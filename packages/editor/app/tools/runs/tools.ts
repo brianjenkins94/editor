@@ -37,6 +37,21 @@ const runs: ToolFamily = ({ request }) => [
 		})
 	},
 	{
+		"timeoutMs": 60000,
+		"tool": defineTool({
+			"name": "runs_history",
+			"config": {
+				"description": "How each test has come out over the test runs .silo/runs keeps (Features and Tests' Runs column): everyone's runs of a test file, in the editor or out, as committed, each test known by its file and titles (`<file>#<title> › <title>`). Each has the runs it was in, its last verdict and when, its last failure (if any), its streak (the latest verdict, and how many runs in a row had it), and its typical time. `file` narrows it to one test file's. Returns { runs, tests: [{ id, runs, last, lastFailed?, streak, ms? }] }.",
+				"inputSchema": { "file": z.string().optional().describe("Only this test file's tests (relative to the workspace).") }
+			},
+			"handler": async ({ file }, { signal }) => {
+				const { runs, standings } = await request("tests.standings", {}, signal) as { "runs": number; "standings": { "id": string }[] };
+
+				return ok({ "runs": runs, "tests": file === undefined ? standings : standings.filter((standing) => standing.id.startsWith(`${file}#`)) });
+			}
+		})
+	},
+	{
 		"timeoutMs": 120000,
 		"tool": defineTool({
 			"name": "runs_tests",

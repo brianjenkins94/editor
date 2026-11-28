@@ -40,6 +40,7 @@ interface Model {
 	"slowerBy": number;
 	"titles": Map<string, Set<string | RegExp>>;
 	"ci": { "byFile": Map<string, TestStanding[]>; "runs": number; "refused"?: string };
+	"runs": { "byFile": Map<string, TestStanding[]>; "runs": number };
 	"coverage": Map<string, FeatureCoverage>;
 	"capabilities": Map<string, FeatureCapabilities>;
 	"tools"?: ToolUses;
@@ -373,7 +374,7 @@ function Table({ model, running, onRun, onOpen }: { "model": Model; "running": S
 			<Unnamed features={model.features} uses={model.tools} />
 			<table class="fv-table">
 				<thead>
-					<tr><th>Test</th><th>Type</th><th>Can't run in parallel</th><th>Effects</th><th>Reach</th><th>Last passed</th><th>Last failed</th><th>Typical</th><th title={`How its tests have come out in CI, over the branch's last ${String(model.ci.runs)} runs that ran tests.`}>CI</th><th /></tr>
+					<tr><th>Test</th><th>Type</th><th>Can't run in parallel</th><th>Effects</th><th>Reach</th><th>Last passed</th><th>Last failed</th><th>Typical</th><th title={`How its tests have come out over the ${String(model.runs.runs)} test runs .silo/runs keeps: everyone's, wherever they ran, as committed.`}>Runs</th><th title={`How its tests have come out in CI, over the branch's last ${String(model.ci.runs)} runs that ran tests.`}>CI</th><th /></tr>
 				</thead>
 				<tbody>
 					{shown.flatMap(([name, entry]) => {
@@ -394,6 +395,7 @@ function Table({ model, running, onRun, onOpen }: { "model": Model; "running": S
 										<AgentTools entry={entry} uses={model.tools} />
 									</span>
 								</td>
+								<td />
 								<td />
 								<td />
 								<td>{toRun.length === 0 ? null : <wa-button size="small" appearance="plain" aria-label={`Run ${name}`} onClick={() => { onRun(toRun); }}>Run</wa-button>}</td>
@@ -437,10 +439,11 @@ function Table({ model, running, onRun, onOpen }: { "model": Model; "running": S
 														</span>
 													)}
 										</td>
+										<td><Ci standings={model.runs.byFile.get(file)} /></td>
 										<td><Ci standings={model.ci.byFile.get(file)} /></td>
 										<td>{running.has(file) ? <wa-spinner /> : runnable(file) ? <wa-button size="small" appearance="plain" aria-label={`Run ${file}`} onClick={() => { onRun([file]); }}>Run</wa-button> : null}</td>
 									</tr>,
-									...opened && last?.output !== undefined ? [<tr key={`${file} output`}><td class="fv-case" colSpan={10}>{last.output}</td></tr>] : [],
+									...opened && last?.output !== undefined ? [<tr key={`${file} output`}><td class="fv-case" colSpan={11}>{last.output}</td></tr>] : [],
 									...opened ? (last?.tests ?? []).map((test) => (
 										<tr key={test.id} title={test.error}>
 											<td class="fv-case">{test.id.split(" › ").slice(1).join(" › ")}</td>
@@ -454,6 +457,7 @@ function Table({ model, running, onRun, onOpen }: { "model": Model; "running": S
 													{slower.has(test.id) ? <SlowerBadge slower={slower.get(test.id) as Slower} /> : null}
 												</span>
 											</td>
+											<td />
 											<td />
 											<td />
 										</tr>
@@ -473,7 +477,7 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Log
 	const ledgerUri = vscode.Uri.file(`${ROOT}/${ledgerPath()}`);
 	const approved: string[] = [];
 	const running = new Set<string>();
-	let model: Model = { "features": [], "files": new Map(), "kinds": new Map(), "history": [], "reach": new Map(), "touched": new Set(), "unchecked": { "not run": [], "lines not run": [], "config": [] }, "slowerBy": 25, "titles": new Map(), "ci": { "byFile": new Map(), "runs": 0 }, "coverage": new Map(), "capabilities": new Map() };
+	let model: Model = { "features": [], "files": new Map(), "kinds": new Map(), "history": [], "reach": new Map(), "touched": new Set(), "unchecked": { "not run": [], "lines not run": [], "config": [] }, "slowerBy": 25, "titles": new Map(), "ci": { "byFile": new Map(), "runs": 0 }, "runs": { "byFile": new Map(), "runs": 0 }, "coverage": new Map(), "capabilities": new Map() };
 	const redraws = new Set<() => void>();
 	const redraw = (): void => {
 		for (const each of redraws) {
@@ -526,7 +530,7 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Log
 
 		const tools = await rpc.request("agent.tools", undefined, { "timeoutMs": 5000, "waitForResponderMs": 1500 }).then((answer) => answer as ToolUses, () => undefined);
 
-		model = { "features": features, "files": files, "kinds": kinds, "history": history, "reach": reachOf(reach), "touched": new Set(affected.filter((test) => test.stale).map((test) => test.file)), "unchecked": { "not run": changesThat("not run"), "lines not run": changesThat("lines not run"), "config": changesThat("config") }, "slowerBy": vscode.workspace.getConfiguration("run.tests").get<number>("slowerBy", 25), "titles": new Map([...texts].map(([file, text]) => [file, titlesOf(text)])), "ci": model.ci, "coverage": coverageByFeature(ledger, code, coverage, featuresOfTests(files)), "capabilities": capabilitiesByFeature(ledger, canOf, history, files), ...tools === undefined ? {} : { "tools": tools } };
+		model = { "features": features, "files": files, "kinds": kinds, "history": history, "reach": reachOf(reach), "touched": new Set(affected.filter((test) => test.stale).map((test) => test.file)), "unchecked": { "not run": changesThat("not run"), "lines not run": changesThat("lines not run"), "config": changesThat("config") }, "slowerBy": vscode.workspace.getConfiguration("run.tests").get<number>("slowerBy", 25), "titles": new Map([...texts].map(([file, text]) => [file, titlesOf(text)])), "ci": model.ci, "runs": model.runs, "coverage": coverageByFeature(ledger, code, coverage, featuresOfTests(files)), "capabilities": capabilitiesByFeature(ledger, canOf, history, files), ...tools === undefined ? {} : { "tools": tools } };
 		model.ci = { ...model.ci, "byFile": joined(standings) };
 		span.end({ "count": features.length, "tests": kinds.size, "runs": history.length, "files": code.length, "read": capabilitiesRead, "toolUses": tools?.tools.length ?? -1 });
 		redraw();
@@ -537,6 +541,21 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Log
 
 		standings = answer.standings;
 		model = { ...model, "ci": { "byFile": joined(standings), "runs": answer.runs, ...answer.refused === undefined ? {} : { "refused": answer.refused } } };
+		redraw();
+	};
+
+	let asked = 0;
+	const readRuns = async (): Promise<void> => {
+		asked += 1;
+
+		const asking = asked;
+		const answer = await rpc.request("tests.standings", {}, { "timeoutMs": 60_000, "waitForResponderMs": 60_000 }).catch(() => ({ "standings": [], "runs": 0 })) as { "standings": TestStanding[]; "runs": number };
+
+		if (asking !== asked) {
+			return;
+		}
+
+		model = { ...model, "runs": { "byFile": Map.groupBy(answer.standings, (standing) => standing.id.slice(0, standing.id.indexOf("#"))), "runs": answer.runs } };
 		redraw();
 	};
 
@@ -604,6 +623,7 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Log
 	vscode.commands.registerCommand("editor.features.show", async () => {
 		await vscode.commands.executeCommand("editor.features.focus");
 		await read();
+		void readRuns();
 		void readCi();
 	});
 
@@ -613,6 +633,10 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Log
 
 	hub.subscribe("tests.kept", () => {
 		void read();
+	});
+
+	hub.subscribe("runs.recorded", () => {
+		void readRuns();
 	});
 
 	vscode.workspace.onDidChangeConfiguration((event) => {
@@ -629,5 +653,5 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Log
 		});
 	}
 
-	void read().then(readCi);
+	void read().then(async () => Promise.all([readRuns(), readCi()]));
 }

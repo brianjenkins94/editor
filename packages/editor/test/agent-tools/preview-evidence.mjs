@@ -1,6 +1,6 @@
 /**
  * What a preview's page observed, kept in git (previews/page-evidence.ts): its counts, under its dev server's run, as
- * the server stops.
+ * the server stops; and a page that goes while its server runs (a reload, say) as a run of its own, as it goes.
  *
  *   node --test --test-global-setup=test/architecture-harness.mjs test/agent-tools/preview-evidence.mjs
  */
@@ -27,6 +27,28 @@ test("what a preview observed is kept too: its page's counts on this machine and
 	}
 
 	assert.equal(await button(), "many");
+
+	// (a page that goes while its server runs — reloaded here — is a run of its own: what it loaded, and what it ran)
+	await session.page.evaluate(() => {
+		for (const frame of document.querySelectorAll("app-window[data-preview-port] iframe")) {
+			frame.contentWindow?.location.reload();
+		}
+	});
+	await session.eventually("the page, loaded again", async () => (await button()) === "ready" || undefined, 90_000);
+
+	const pageRun = await session.eventually("the page's run", async () => {
+		for (const file of (await ask("files.glob", { "pattern": ".silo/runs/*.jsonl" })).files) {
+			const found = (await ask("files.read", { "path": file })).content.split("\n").map((line) => line.slice(line.indexOf("\t") + 1)).filter((line) => line.startsWith("{")).map((line) => JSON.parse(line)).find((run) => run.environment?.runtime === "preview" && run.title === "vite (/)" && Object.keys(run.files).includes("evpreview/src/main.ts"));
+
+			if (found !== undefined) {
+				return found;
+			}
+		}
+
+		return undefined;
+	}, 30_000);
+
+	assert.equal(pageRun.exit, 0);
 
 	const server = (await ask("runs.list")).find(({ cwd, state }) => cwd.endsWith("/evpreview") && state === "running");
 

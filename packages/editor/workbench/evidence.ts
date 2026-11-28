@@ -245,7 +245,7 @@ export function installEvidence(vscode: typeof vscodeApi, hub: Hub, runs: RunReg
 	const previews = new Map<string, { "pages": Map<string, ModuleEvidence[]>; "sources": Map<string, Promise<string | undefined>>; "versions": Map<string, string[]>; "packages": Set<string> }>();
 
 	hub.subscribe("evidence.preview", (data) => {
-		const { window, page, modules, "packages": loaded } = (data ?? {}) as { "window"?: unknown; "page"?: unknown; "modules"?: unknown; "packages"?: unknown };
+		const { window, page, address, startedAt, ended, modules, "packages": loaded } = (data ?? {}) as { "window"?: unknown; "page"?: unknown; "address"?: unknown; "startedAt"?: unknown; "ended"?: unknown; "modules"?: unknown; "packages"?: unknown };
 		const port = Number(/^preview:(\d+)/u.exec(typeof window === "string"
 			? window
 			: "")?.[1]);
@@ -283,6 +283,26 @@ export function installEvidence(vscode: typeof vscodeApi, hub: Hub, runs: RunReg
 					version
 				]);
 			}
+		}
+
+		if (ended === true && run.endedAt === undefined) {
+			const visit = { ...preview, "pages": new Map([[page, modules as ModuleEvidence[]]]) };
+			const pageRun: RunInfo = {
+				"id": page,
+				"title": `${run.title} (${typeof address === "string" && address !== "" ? address : "/"})`,
+				"kind": "task",
+				"cwd": run.cwd,
+				"origin": run.origin,
+				"state": "exited",
+				"startedAt": typeof startedAt === "number" ? startedAt : Date.now(),
+				"endedAt": Date.now(),
+				"exitCode": 0,
+				"runtime": "preview",
+				...run.entry === undefined ? {} : { "entry": run.entry }
+			};
+
+			preview.pages.delete(page);
+			writing = writing.then(async () => record(pageRun, await previewCoverage(visit), [], {}, [...preview.packages])).catch(() => { /* evidence never breaks a run */ });
 		}
 	});
 
@@ -483,7 +503,10 @@ export function installEvidence(vscode: typeof vscodeApi, hub: Hub, runs: RunReg
 			"files": Object.fromEntries(await Promise.all(covered.map(async (each) => [
 				repoRelative(each.file),
 				await blobOid(each.source)
-			] as const)))
+			] as const))),
+			...run.tests === undefined
+				? {}
+				: { "tests": run.tests }
 		};
 
 		for (const [file, oids] of Object.entries(versions)) {
@@ -539,6 +562,7 @@ export function installEvidence(vscode: typeof vscodeApi, hub: Hub, runs: RunReg
 			...before,
 			...new TextEncoder().encode(envelopeLine(envelope))
 		]));
+		hub.publish("runs.recorded", { "id": envelope.id });
 		span.end({ "statements": statements, "sites": sites, "files": covered.length });
 	});
 
@@ -581,7 +605,7 @@ export function installEvidence(vscode: typeof vscodeApi, hub: Hub, runs: RunReg
 		} else if (preview !== undefined) {
 			writing = writing.then(async () => record(run, await previewCoverage(preview), [], Object.fromEntries(preview.versions), [...preview.packages])).catch(() => { /* evidence never breaks a run */ });
 		} else {
-			effectsOf.delete(run.id);
+			writing = writing.then(async () => record(run, [], loaded)).catch(() => { /* evidence never breaks a run */ });
 		}
 	}
 

@@ -205,6 +205,11 @@ stopped server's versions until another starts on its port, so they can still be
 **Recording: core folds a preview run like any other.** A report carries the page's port, and core finds the run there,
 so the page never needs to know a run id (P6).
 
+- **A page that goes is a run.** Every run is recorded as it ends, whatever it observed (the user, 2026-11-28: "all runs
+  should record"), and a preview's page that goes while its server runs — reloaded, navigated, its window closed —
+  is a run of its own, recorded as it goes: its last report says so, and core keeps it as a run (`<server's title>
+  (<path>)`, runtime `preview`, from its load to its going) with its counts, which leave the server's. What's still
+  open when the server stops is the server's run, as below. A page still open when the editor itself goes is lost.
 - **Versions, then spans.** Core keeps each page's latest totals per (file, version) until the run ends. Then it maps
   each version's ranges to spans through BABLR, adds up what every page and version saw under each span, and folds each
   file once. Code an HMR edit didn't touch has the same span ids in every version, so its counts add up across

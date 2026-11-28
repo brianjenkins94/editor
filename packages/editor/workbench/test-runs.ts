@@ -4,7 +4,11 @@ import type * as vscodeApi from "vscode";
 import type { GitService } from "./git-service";
 import type { NodeRunner } from "./node-runner";
 import type { RunFile } from "./test-notice";
+import type { TestStanding } from "@brianjenkins94/util/silo/outcomes";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
+import { parseRuns, testId } from "@brianjenkins94/util/silo/evidence";
+import { SILO_DIR } from "@brianjenkins94/util/silo/layout";
+import { runStandings } from "@brianjenkins94/util/silo/outcomes";
 import { alignedRows, hunksOf } from "../shared/git-hunks";
 import { waitFor } from "./readiness";
 import { isTestFile } from "./terminal/commands/node/node";
@@ -433,6 +437,15 @@ export function installTestRuns(vscode: typeof vscodeApi, hub: Hub, git: GitServ
 
 	serve(hub, "tests.history", async () => ({ "history": await readHistory() }));
 
+	serve(hub, "tests.standings", async () => {
+		const folder = vscode.Uri.file(`${ROOT}/${SILO_DIR}/runs`);
+		const files = await Promise.resolve(vscode.workspace.fs.readDirectory(folder)).catch(() => [] as [string, vscodeApi.FileType][]);
+		const envelopes = (await Promise.all(files.filter(([name]) => name.endsWith(".jsonl")).map(async ([name]) => parseRuns(await read(`${SILO_DIR}/runs/${name}`) ?? "")))).flat();
+		const standings: TestStanding[] = [...runStandings(envelopes).values()];
+
+		return { "standings": standings, "runs": envelopes.filter((envelope) => envelope.tests !== undefined).length };
+	});
+
 	const keepReach = async (file: string, tests: TestReport[]): Promise<void> => {
 		const reach = Object.fromEntries(tests.map((test) => [[file, ...test.titles].join(" › "), Object.fromEntries(test.files.map((ran) => [ran.file.replace(/^\/workspace\//u, ""), linesOf(ran.statements)]))]));
 
@@ -538,6 +551,10 @@ export function installTestRuns(vscode: typeof vscodeApi, hub: Hub, git: GitServ
 				}
 			});
 
+			const ranTests = (reported?.tests ?? []).map((test) => ({ "id": testId(file, test.titles), "outcome": test.outcome, ...test.ms === undefined ? {} : { "ms": test.ms } }));
+			const exitCode = debugged.attached && stalled === undefined ? debugged.exitCode : 1;
+
+			run.update({ "tests": diedOutsideATest(exitCode, ranTests) ? [...ranTests, { "id": testId(file, []), "outcome": "fail" as const }] : ranTests });
 			run.end(debugged.attached ? debugged.exitCode : 1, controller.signal.aborted);
 
 			const { "effects": kept } = await rpc.request("run.effects", { "run": run.id }, { "timeoutMs": 5000, "waitForResponderMs": 5000 }).catch(() => ({ "effects": [] as Effect[] })) as { "effects": Effect[] };

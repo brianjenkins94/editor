@@ -1,7 +1,8 @@
 /**
  * Features and tests (workbench/features-view.tsx), as a person has them: the ledger's features with their test files under
  * them, each saying what kind it is, and once run, when it passed and failed, how long it takes, its effects, and if it can't run
- * beside the others, why. Runs in the editor: test/in-editor.mjs.
+ * beside the others, why; and how its tests have come out over the runs .silo/runs keeps (each test run's entry, with its
+ * tests). Runs in the editor: test/in-editor.mjs.
  */
 import { expect, test } from "@playwright/test";
 
@@ -75,6 +76,8 @@ test("each feature's tests, what kind they are, run from there, how they came ou
 	await run("add.test.mjs");
 	await expect(row("add.test.mjs").locator("wa-relative-time")).toHaveCount(1, { "timeout": 60_000 });
 	await expect(row("add.test.mjs")).not.toContainText("not run");
+	// (its run's entry in .silo/runs, with its test: how it's come out over the runs kept there)
+	await expect(row("add.test.mjs")).toContainText("1 run green", { "timeout": 30_000 });
 	// (and the code it ran, of a feature's: add's half of math.mjs, not times')
 	await expect(row("Multiplying")).toContainText("50% of its code run", { "timeout": 30_000 });
 	await expect(row("Multiplying")).not.toContainText("no test loads");
@@ -84,6 +87,7 @@ test("each feature's tests, what kind they are, run from there, how they came ou
 	// One that fails says so on its feature, and when; opened, each test.
 	await run("break.test.mjs");
 	await expect(row("Breaking")).toContainText("1 failing", { "timeout": 60_000 });
+	await expect(row("break.test.mjs").locator("wa-badge", { "hasText": "1 failing" })).toHaveCount(1, { "timeout": 30_000 });
 	await row("break.test.mjs").locator(".fv-toggle").click();
 	await expect(row("keeps")).toBeVisible();
 	await expect(row("breaks")).toContainText("fail");
@@ -123,6 +127,9 @@ test("each feature's tests, what kind they are, run from there, how they came ou
 	await touched.click();
 	await expect(touched).toHaveCount(0, { "timeout": 60_000 });
 	await expect(row("add.test.mjs")).not.toContainText("touched");
+	// (math.mjs's first line commented out, add.test.mjs didn't load this time: its file failed, as a whole, in its runs)
+	await expect(row("add.test.mjs").locator("wa-badge", { "hasText": "1 failing" })).toHaveCount(1, { "timeout": 30_000 });
+	await expect(row("add.test.mjs").locator("[title*='add.test.mjs#: fail']")).toHaveCount(1);
 
 	// Two that write one file: each says it can't run in parallel, and why.
 	await run("one.test.mjs");

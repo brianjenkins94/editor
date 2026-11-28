@@ -27,13 +27,16 @@ const page = crypto.randomUUID();
 const port = Number(/\/__virtual__\/[^/]+\/(\d+)/u.exec(location.pathname)?.[1]);
 
 if (to !== undefined) {
-	const { flush } = installPageEvidence((modules, packages) => {
+	const { flush } = installPageEvidence((modules, packages, ended) => {
 		to.postMessage({
 			"channel": CHANNEL,
 			"port": port,
 			"page": page,
+			"address": location.pathname.replace(/^.*?\/__virtual__\/[^/]+\/\d+/u, ""),
+			"startedAt": performance.timeOrigin,
 			"modules": modules,
-			"packages": packages
+			"packages": packages,
+			...ended ? { "ended": true } : {}
 		}, location.origin);
 	}, (stops) => {
 		to.postMessage({

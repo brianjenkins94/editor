@@ -1,3 +1,5 @@
+import type { RanTest } from "@brianjenkins94/util/silo/evidence";
+
 export type RunKind = "service" | "task";
 export type RunState = "running" | "exited" | "failed" | "stopped";
 
@@ -14,4 +16,5 @@ export interface RunInfo {
 	"port"?: number;
 	"entry"?: string;
 	"runtime"?: "tsval" | "almostnode" | "preview" | (string & {});
+	"tests"?: RanTest[];
 }

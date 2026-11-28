@@ -106,7 +106,7 @@ Paths are lib `layout.ts`'s, the shapes its modules'. *Trust* is what a reader m
 | `baseline.json` | what each package can do, what the code uses of it, and what that can reach | `audit.ts` `Baseline` | `silo install`; the editor's capabilities extension | derived |
 | `versions.json` | the version each dependency loads at, where no lockfile says | the editor's `workbench/versions.ts` `VersionsFile` | the editor's resolver | derived |
 | `last-run/reach.json` | what each test ran, by statement: each file's statements by start line, with the tests that ran each | `observed.ts` `ReachRecord` | the editor's `build/reach-record.ts`, by hand | derived |
-| `runs/<user>.jsonl` | each run: who, where, on what code, what it did and was stopped from doing | `evidence.ts` `RunEnvelope` | the editor, as a run ends; util/mcp (kept local unless shared) | claim |
+| `runs/<user>.jsonl` | each run: who, where, on what code, what it did and was stopped from doing; a test run's tests, each `<file>#<titles>` and how it came out | `evidence.ts` `RunEnvelope` | the editor, as every run ends (a preview's page, as it goes); silo's node:test reporter; util/mcp (kept local unless shared) | claim |
 | `evidence/<user>/<environment>/<file>.jsonl` | what those runs saw, by span: a statement ran or not, a value's types and whether one was nullish, a branch's arms taken, a function's kinds of impurity; each with the runs it rests on (1, 3, 10, 30 or 100 at least), and what its counts claim once past 30 runs and 100 tries (`claim`: `neverRan`, `neverNullish`, `onlyArm`, `pure`). Not how often or when, so a run that behaves as the ones before changes no line | `evidence.ts` `StableObservation` | the editor, as a run ends | claim |
 | `vouches/<user>.jsonl` | a test that passed, and the fingerprint of all it reached | `select.ts` `Vouch` | the editor's commit | claim (evidence for which tests run) |
 
@@ -527,10 +527,15 @@ to build on it (*Dogfooding in the editor*, at the end).
   ran. Nothing is recorded for it: a CI already keeps each run, its attempts and each job's log, and the runner's
   report in a log says how each test came out. A CI adapter reads that history (GitHub Actions' first) and a runner's
   reader the report (node:test's spec reporter first); `standings` answers per test: its last verdict, when it last
-  failed, its flakes and its streak. It reaches back as far as the CI keeps logs (GitHub's default: 90 days). A
-  machine's own runs are its traces, and stay on it. It's *Which tests reach what*'s "outcomes in the run", and
-  decision 8 (a selection's safety) can be judged from it. In the editor: `node test/outcomes.mjs`, over the
-  architecture shards. Not yet read: its unit tests, which run in lib's shared CI workflow.
+  failed, its flakes and its streak. It reaches back as far as the CI keeps logs (GitHub's default: 90 days). It's
+  *Which tests reach what*'s "outcomes in the run", and decision 8 (a selection's safety) can be judged from it.
+  **And from the test runs kept in git** (the user, 2026-11-28: "tests should produce run entries"): a test file's run
+  is a run, so its entry in `runs/<user>.jsonl` carries its tests, each as `<file>#<titles>` (file first: a test is
+  told apart by where it is) and how it came out — a file that failed as a whole, not loading, as `<file>#` failing.
+  The editor writes it as a test file's run ends; silo's node:test reporter, outside it. `runStandings` answers per
+  test from them, whoever ran it and wherever, and they're committed with the work, so the history isn't the CI's
+  retention: Features and Tests' Runs column, debug-mcp's `runs_history`. CI's own runs write none (nothing commits
+  from CI): its column is still its logs.
 - **Selection by test, from reach and the ledger.** A test runs when the change reaches its code, it failed or flaked
   lately, it's new, or nothing has recorded what it reaches. Otherwise it **rests**: skipped, and run again by a
   scheduled full run (weekly; a test rests after 20 green runs in a row) that refreshes every test's reach and

@@ -238,10 +238,10 @@ function install(hub: Hub): void {
 	});
 
 	addEventListener("message", (event: MessageEvent) => {
-		const { channel, port, page, modules, packages } = (event.data ?? {}) as { "channel"?: unknown; "port"?: unknown; "page"?: unknown; "modules"?: unknown; "packages"?: unknown };
+		const { channel, port, page, address, startedAt, ended, modules, packages } = (event.data ?? {}) as { "channel"?: unknown; "port"?: unknown; "page"?: unknown; "address"?: unknown; "startedAt"?: unknown; "ended"?: unknown; "modules"?: unknown; "packages"?: unknown };
 
 		if (channel === "editor-evidence" && event.origin === location.origin && typeof port === "number") {
-			hub.publish("evidence.preview", { "window": `preview:${String(port)}`, "page": page, "modules": modules, "packages": packages });
+			hub.publish("evidence.preview", { "window": `preview:${String(port)}`, "page": page, "address": address, "startedAt": startedAt, "ended": ended === true, "modules": modules, "packages": packages });
 		}
 	});
 

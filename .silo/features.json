@@ -1025,6 +1025,8 @@
       "command|editor.features.show",
       "core module|installFeaturesView",
       "hub request|tests.history",
+      "hub request|tests.standings",
+      "hub subscription|runs.recorded",
       "hub request|run.effects",
       "hub subscription|tests.kept",
       "hub request|tests.coverage",
@@ -2665,6 +2667,7 @@
       "packages/editor/test/in-editor/vouches.spec.mjs",
       "packages/editor/test/vouches.test.mjs",
       "packages/silo/test/test-command-git.test.ts",
+      "packages/silo/test/reporter.test.ts",
       "packages/silo/test/test-command.test.ts"
     ]
   },
@@ -2676,6 +2679,7 @@
     "docs": "packages/editor/RUNNING.md, *Tests*",
     "ways": [
       "agent tool|runs_affected",
+      "agent tool|runs_history",
       "agent tool|runs_notice",
       "agent tool|runs_tests",
       "command|editor.tests.notice",

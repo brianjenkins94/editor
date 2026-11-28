@@ -84,7 +84,7 @@ function pagePackages(): string[] {
 	return loadedPackages(performance.getEntriesByType("resource").map((entry) => entry.name));
 }
 
-export function installPageEvidence(report: (modules: ModuleEvidence[], packages: string[]) => void, reportStops: (stops: RecordedStop[]) => void = () => undefined): { "flush": () => void } {
+export function installPageEvidence(report: (modules: ModuleEvidence[], packages: string[], ended: boolean) => void, reportStops: (stops: RecordedStop[]) => void = () => undefined): { "flush": () => void } {
 	const stops = new Map<string, RecordedStop & { "count": number }>();
 	let stopTimer: ReturnType<typeof setTimeout> | undefined;
 	const stopsNow = (): void => {
@@ -352,10 +352,10 @@ export function installPageEvidence(report: (modules: ModuleEvidence[], packages
 		})
 	}));
 
-	const flush = (): void => {
+	const flush = (ended = false): void => {
 		if (versions.size > 0) {
 			changed = false;
-			report(evidence(), pagePackages());
+			report(evidence(), pagePackages(), ended);
 		}
 	};
 
@@ -372,7 +372,9 @@ export function installPageEvidence(report: (modules: ModuleEvidence[], packages
 			flush();
 		}
 	});
-	addEventListener("pagehide", flush);
+	addEventListener("pagehide", () => {
+		flush(true);
+	});
 
 	return { "flush": flush };
 }

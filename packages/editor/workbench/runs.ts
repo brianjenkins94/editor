@@ -4,7 +4,7 @@ import { serve } from "@brianjenkins94/hub";
 
 export interface RunHandle {
 	"id": string;
-	"update": (change: Partial<Pick<RunInfo, "port" | "title" | "kind" | "runtime">>) => void;
+	"update": (change: Partial<Pick<RunInfo, "port" | "title" | "kind" | "runtime" | "tests">>) => void;
 	"say": (text: string) => void;
 	"end": (exitCode: number, stopped?: boolean) => void;
 }
