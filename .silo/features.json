@@ -2693,6 +2693,8 @@
     "paths": [
       "packages/editor/app/tools/runs/",
       "packages/editor/extensions/tsval/worker/busy.ts",
+      "packages/editor/build/selection-replay.ts",
+      "packages/editor/shared/test-selection.ts",
       "packages/editor/workbench/readiness.ts",
       "packages/editor/workbench/test-notice.ts",
       "packages/editor/workbench/test-runs.ts"

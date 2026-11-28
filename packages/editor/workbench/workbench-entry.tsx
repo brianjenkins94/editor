@@ -370,7 +370,7 @@ function maybeBoot(): void {
 				serveUnpushed(workbenchHub);
 				installDecisions(api as typeof import("vscode"), workbenchHub);
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
-				installTestNotice(api as typeof import("vscode"), workbenchHub, paneLog, installTestRuns(api as typeof import("vscode"), workbenchHub, git, nodeRunner).runFile);
+				installTestNotice(api as typeof import("vscode"), workbenchHub, paneLog, installTestRuns(api as typeof import("vscode"), workbenchHub, git, nodeRunner, paneLog).runFile);
 				installCiOutcomes(api as typeof import("vscode"), workbenchHub, paneLog);
 				installFeaturesView(api as typeof import("vscode"), workbenchHub, paneLog);
 				installCapabilityConfirm(api as typeof import("vscode"), workbenchHub, paneLog);

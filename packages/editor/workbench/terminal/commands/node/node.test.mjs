@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { juvy } from "@brianjenkins94/util/juvy";
 
 import definition from "./command.ts";
-import { invocationOf, isTestFile, matchesGlob } from "./node.ts";
+import { isTestFile } from "../../../../shared/test-selection.ts";
+import { invocationOf, matchesGlob } from "./node.ts";
 
 /** node's arguments, as juvy parses them by its definition. */
 const parsed = async (args) => invocationOf(await juvy(definition.options, { "stopEarly": true }).parse(args));

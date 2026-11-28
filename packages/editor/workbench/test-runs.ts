@@ -1,6 +1,8 @@
 import type { CoverageEvent, Effect, Skip, TestReport, TestsEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type * as vscodeApi from "vscode";
+import type { Logger } from "@brianjenkins94/util/logger";
+import type { Change, Selection, Statics } from "../shared/test-selection";
 import type { GitService } from "./git-service";
 import type { NodeRunner } from "./node-runner";
 import type { RunFile } from "./test-notice";
@@ -10,8 +12,8 @@ import { parseRuns, testId } from "@brianjenkins94/util/silo/evidence";
 import { SILO_DIR } from "@brianjenkins94/util/silo/layout";
 import { runStandings } from "@brianjenkins94/util/silo/outcomes";
 import { alignedRows, hunksOf } from "../shared/git-hunks";
+import { CONFIG, isTestFile, selectionOf, staticsOf } from "../shared/test-selection";
 import { waitFor } from "./readiness";
-import { isTestFile } from "./terminal/commands/node/node";
 
 const ROOT = "/workspace";
 
@@ -266,11 +268,6 @@ interface Affected {
 	"reaches": string[];
 }
 
-const CONFIG = /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|\.npmrc|tsconfig[^/]*\.json)$|^\.silo\/policy\.json$/u;
-
-export interface Change { "path": string; "lines"?: [number, number][] }
-
-export type Why = "test" | "lines run" | "lines not run" | "not run" | "config" | "not code";
 
 export function changedLines(head: string, working: string): [number, number][] {
 	const lines: [number, number][] = [];
@@ -282,40 +279,6 @@ export function changedLines(head: string, working: string): [number, number][] 
 	}
 
 	return lines;
-}
-
-export function selectionOf(changes: Change[], reach: Record<string, Record<string, [number, number][]>>, isTest: (path: string) => boolean): { "tests": Map<string, string[]>; "why": { "path": string; "why": Why; "tests": number }[] } {
-	const tests = new Map<string, string[]>();
-	const why = changes.map(({ path, lines }) => {
-		if (isTest(path)) {
-			const own = Object.keys(reach).filter((id) => id.split(" › ")[0] === path);
-
-			for (const id of own) {
-				tests.set(id, [...tests.get(id) ?? [], path]);
-			}
-
-			return { "path": path, "why": "test" as Why, "tests": own.length };
-		}
-
-		if (CONFIG.test(path)) {
-			return { "path": path, "why": "config" as Why, "tests": 0 };
-		}
-
-		if (!CODE.test(path)) {
-			return { "path": path, "why": "not code" as Why, "tests": 0 };
-		}
-
-		const ranIt = Object.entries(reach).filter(([, files]) => Object.hasOwn(files, path));
-		const ranLines = ranIt.filter(([, files]) => lines === undefined || files[path].some(([from, to]) => lines.some(([first, last]) => first <= to && from <= last)));
-
-		for (const [id] of ranLines) {
-			tests.set(id, [...tests.get(id) ?? [], path]);
-		}
-
-		return { "path": path, "why": (ranIt.length === 0 ? "not run" : ranLines.length === 0 ? "lines not run" : "lines run") as Why, "tests": ranLines.length };
-	});
-
-	return { "tests": tests, "why": why };
 }
 
 export function ranFirst(ran: readonly Ran[], asking: readonly string[], left: readonly string[]): string {
@@ -331,7 +294,7 @@ export function ranFirst(ran: readonly Ran[], asking: readonly string[], left: r
 	].join(" ");
 }
 
-export function installTestRuns(vscode: typeof vscodeApi, hub: Hub, git: GitService, runner: NodeRunner): { "runFile": RunFile } {
+export function installTestRuns(vscode: typeof vscodeApi, hub: Hub, git: GitService, runner: NodeRunner, log: Logger): { "runFile": RunFile } {
 	const rpc = createRpcClient(hub);
 	const decoder = new TextDecoder();
 	const read = async (path: string): Promise<string | undefined> => Promise.resolve(vscode.workspace.fs.readFile(vscode.Uri.file(`${ROOT}/${path}`))).then((bytes) => decoder.decode(bytes), () => undefined);
@@ -355,6 +318,49 @@ export function installTestRuns(vscode: typeof vscodeApi, hub: Hub, git: GitServ
 	};
 	const readReach = async (): Promise<Record<string, Record<string, [number, number][]>>> => Object.assign({}, ...await keptIn(REACH)) as Record<string, Record<string, [number, number][]>>;
 
+	const EXCLUDED = "**/{node_modules,.*}/**";
+	const texts = new Map<string, string>();
+	let statics: Promise<Statics> | undefined;
+	const readStatics = async (): Promise<Statics> => {
+		statics ??= log.span("editor.workbench.test-runs.statics", {}, async (span) => {
+			const [code, manifests] = await Promise.all([
+				vscode.workspace.findFiles("**/*.{js,mjs,cjs,ts,mts,cts,tsx,jsx}", EXCLUDED),
+				vscode.workspace.findFiles("**/package.json", EXCLUDED)
+			]);
+			const textsOf = async (uris: vscodeApi.Uri[]): Promise<Map<string, string>> => new Map(await Promise.all(uris.map(async (uri): Promise<[string, string]> => {
+				const path = vscode.workspace.asRelativePath(uri, false);
+				let text = texts.get(path);
+
+				if (text === undefined) {
+					text = await read(path) ?? "";
+					texts.set(path, text);
+				}
+
+				return [path, text];
+			})));
+			const found = staticsOf(await textsOf(code), await textsOf(manifests), isTestFile);
+
+			span.end({ "count": code.length, "packages": found.packages.length });
+
+			return found;
+		});
+
+		return statics.catch((error: unknown) => {
+			statics = undefined;
+
+			throw error;
+		});
+	};
+	const staticsWatcher = vscode.workspace.createFileSystemWatcher("**/{*.js,*.mjs,*.cjs,*.ts,*.mts,*.cts,*.tsx,*.jsx,package.json}");
+	const forget = (uri: vscodeApi.Uri): void => {
+		texts.delete(vscode.workspace.asRelativePath(uri, false));
+		statics = undefined;
+	};
+
+	for (const event of [staticsWatcher.onDidChange, staticsWatcher.onDidCreate, staticsWatcher.onDidDelete]) {
+		event(forget);
+	}
+
 	const kindsKnown = new Map<string, Kind>();
 	const kindOfFile = async (path: string): Promise<Kind> => {
 		let kind = kindsKnown.get(path);
@@ -374,7 +380,7 @@ export function installTestRuns(vscode: typeof vscodeApi, hub: Hub, git: GitServ
 		});
 	}
 
-	const affected = async (paths?: string[], glance = false): Promise<{ "tests": Affected[]; "changed": string[]; "why": { "path": string; "why": Why; "tests": number }[]; "untraced": string[]; "untracedLeftOut"?: number; "outside": number }> => {
+	const affected = async (paths?: string[], glance = false): Promise<{ "tests": Affected[]; "changed": string[]; "why": Selection[]; "untraced": string[]; "untracedLeftOut"?: number; "outside": number }> => {
 		const changed = paths ?? (await git.status({ "whole": !glance })).files.filter((change) => change.status !== "D").map((change) => change.path);
 		const changes = await Promise.all(changed.map(async (path): Promise<Change> => {
 			if (!CODE.test(path) || isTestFile(path)) {
@@ -386,7 +392,9 @@ export function installTestRuns(vscode: typeof vscodeApi, hub: Hub, git: GitServ
 			return texts === undefined || texts.head === "" || texts.head === texts.working ? { "path": path } : { "path": path, "lines": changedLines(texts.head, texts.working) };
 		}));
 		const reach = await readReach();
-		const selected = selectionOf(changes, reach, isTestFile);
+		const ran = new Set(Object.values(reach).flatMap((files) => Object.keys(files)));
+		const unknown = changes.some(({ path }) => CONFIG.test(path) || (CODE.test(path) && !isTestFile(path) && !ran.has(path)));
+		const selected = selectionOf(changes, reach, isTestFile, unknown ? await readStatics() : undefined);
 		const lastRuns = new Map((await readHistory()).map((run) => [run.file, run]));
 		const changedAt = new Map(await Promise.all([...new Set([...selected.tests.values()].flat())].map(async (path): Promise<[string, number]> => [path, await Promise.resolve(vscode.workspace.fs.stat(vscode.Uri.file(`${ROOT}/${path}`))).then((stat) => stat.mtime, () => 0)])));
 		const tests = [...selected.tests].map(([id, reaches]): Affected => {

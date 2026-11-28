@@ -88,3 +88,32 @@ test("a run's stages are spans: under its run's, the runtime loaded, its entry p
 	assert.match(run, /"exitCode":\d/u, run);
 	assert.match(run, /"readFile":\d+,"readFileMs":\d+/u, run);
 });
+
+test("a change to code no test here ran takes the tests of what imports it (runs_affected's by)", async () => {
+	await session.request("files.write", { "path": "affected-by/later.mjs", "content": "export const later = 1;\n" }, 30_000);
+	await session.request("files.write", { "path": "affected-by/first.test.mjs", "content": `import assert from "node:assert/strict";
+import { test } from "node:test";
+
+test("never loads its neighbour", async () => {
+	if (Date.now() < 0) {
+		await import("./later.mjs");
+	}
+
+	assert.ok(true);
+});
+` }, 30_000);
+
+	const answer = await runTests(["affected-by/first.test.mjs"]);
+
+	assert.equal(answer.counts.pass, 1, JSON.stringify(answer).slice(0, 2000));
+
+	const affected = await session.eventually("the run's trace", async () => {
+		const found = await ask("tests.affected", { "paths": ["affected-by/later.mjs"] });
+
+		return found.why[0]?.tests > 0 ? found : undefined;
+	}, 60_000);
+
+	assert.deepEqual([affected.why[0].why, affected.why[0].by], ["not run", "importers"]);
+	assert.deepEqual(affected.tests.map(({ id }) => id), ["affected-by/first.test.mjs › never loads its neighbour"]);
+	await ask("files.delete", { "path": "affected-by" });
+});

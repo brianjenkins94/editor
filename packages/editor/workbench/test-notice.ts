@@ -5,7 +5,7 @@ import type * as vscodeApi from "vscode";
 import type { FileRun } from "./test-runs";
 import { serve } from "@brianjenkins94/hub";
 import { waitFor } from "./readiness";
-import { isTestFile } from "./terminal/commands/node/node";
+import { isTestFile } from "../shared/test-selection";
 
 const ROOT = "/workspace";
 

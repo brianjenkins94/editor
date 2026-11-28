@@ -3,6 +3,7 @@ import type { CommandHost, Handler } from "../../catalog";
 import type { NodeOutput } from "../../../node-runner";
 
 import { lifecycleOfSource } from "@brianjenkins94/editor-api/lifecycle";
+import { isTestFile } from "../../../../shared/test-selection";
 
 function resolvePosix(base: string, path: string): string {
 	const combined = path.startsWith("/") ? path : `${base.endsWith("/") ? base.slice(0, -1) : base}/${path}`;
@@ -30,17 +31,6 @@ export function matchesGlob(pattern: string, path: string): boolean {
 }
 
 const isGlob = (arg: string): boolean => /[*?]/u.test(arg);
-
-export function isTestFile(path: string): boolean {
-	const parts = path.split("/");
-	const name = parts.at(-1) ?? "";
-
-	if (!/\.[cm]?[jt]s$/u.test(name) || parts.some((part) => part === "node_modules" || part.startsWith("."))) {
-		return false;
-	}
-
-	return /(?:^test\.|^test-|[.\-_]test\.[cm]?[jt]s$)/u.test(name) || parts.slice(0, -1).includes("test");
-}
 
 export function invocationOf(config: Juvy): NodeInvocation {
 	const program = config.get("program") as string[];

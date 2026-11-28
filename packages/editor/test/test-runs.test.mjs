@@ -10,7 +10,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { changedLines, contentionsOf, coverageOf, kindOf, ranFirst, selectionOf, slowerOf, statementsOf } from "../workbench/test-runs.ts";
+import { selectionOf, staticsOf } from "../shared/test-selection.ts";
+import { changedLines, contentionsOf, coverageOf, kindOf, ranFirst, slowerOf, statementsOf } from "../workbench/test-runs.ts";
 
 const ID = "a.test.mjs › adds";
 
@@ -100,6 +101,55 @@ test("a change nothing here checks says so: lines no test ran, code no test runs
 
 	assert.deepEqual([...tests.keys()], ["times.test.mjs › times"]);
 	assert.deepEqual(why.map((each) => each.why), ["lines not run", "not run", "config", "not code", "test"]);
+});
+
+test("code no test here ran is taken by what imports it, then by a test that names it, then by its package's tests; a package's config by its package's, the root's by every test", () => {
+	const code = new Map([
+		["pkg/src/math.mjs", ""],
+		["pkg/src/types.ts", "export interface Sum { total: number }\n"],
+		["pkg/src/sum.mjs", "import type { Sum } from \"./types.ts\";\nimport { add } from \"./math.mjs\";\n"],
+		["pkg/src/index.mjs", "export * from \"./sum.mjs\";\n"],
+		["pkg/src/server.mjs", ""],
+		["pkg/src/script.mjs", ""],
+		["pkg/test/add.test.mjs", "import { add } from \"../src/math.mjs\";\n"],
+		["pkg/test/server.test.mjs", "spawn(\"node\", [\"src/server.mjs\"]);\n"],
+		["other/src/use.mjs", "import { sum } from \"@example/pkg\";\n"],
+		["other/test/use.test.mjs", "import { use } from \"../src/use.mjs\";\n"],
+		["site/src/page.mjs", ""]
+	]);
+	const manifests = new Map([
+		["pkg/package.json", JSON.stringify({ "name": "@example/pkg", "exports": { ".": "./src/index.mjs" } })],
+		["other/package.json", JSON.stringify({ "name": "@example/other" })],
+		["site/package.json", JSON.stringify({ "name": "site" })]
+	]);
+	const isTestHere = (path) => path.includes("/test/");
+	const statics = staticsOf(code, manifests, isTestHere);
+	const reach = {
+		"pkg/test/add.test.mjs › adds": { "pkg/test/add.test.mjs": [[0, 1]], "pkg/src/math.mjs": [[0, 1]], "pkg/src/sum.mjs": [[0, 1]] },
+		"pkg/test/server.test.mjs › serves": { "pkg/test/server.test.mjs": [[0, 1]] },
+		"other/test/use.test.mjs › uses": { "other/test/use.test.mjs": [[0, 1]], "other/src/use.mjs": [[0, 1]] }
+	};
+	const { tests, why } = selectionOf([
+		{ "path": "pkg/src/types.ts" },
+		{ "path": "pkg/src/index.mjs" },
+		{ "path": "pkg/src/server.mjs" },
+		{ "path": "pkg/src/script.mjs" },
+		{ "path": "site/src/page.mjs" },
+		{ "path": "pkg/package.json" },
+		{ "path": "pnpm-lock.yaml" }
+	], reach, isTestHere, statics);
+
+	assert.deepEqual(why.map(({ path, why: reason, by, tests: count }) => [path, reason, by, count]), [
+		["pkg/src/types.ts", "not run", "importers", 1],
+		["pkg/src/index.mjs", "not run", "importers", 1],
+		["pkg/src/server.mjs", "not run", "naming", 1],
+		["pkg/src/script.mjs", "not run", "package", 2],
+		["site/src/page.mjs", "not run", "package", 0],
+		["pkg/package.json", "config", "package", 2],
+		["pnpm-lock.yaml", "config", "every test", 3]
+	]);
+	assert.deepEqual(tests.get("other/test/use.test.mjs › uses"), ["pkg/src/index.mjs", "pnpm-lock.yaml"], "through the package's name");
+	assert.equal(selectionOf([{ "path": "pkg/src/script.mjs" }], reach, isTestHere).why[0].tests, 0, "without what imports what, as before");
 });
 
 test("a test file's kind is what its imports say, not what its text mentions: a test folder's helper isn't a test", () => {

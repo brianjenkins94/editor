@@ -640,6 +640,17 @@ needed all 25 traced specs even with reach as fresh as the commit before, and wi
 line, at best no better. What does pay is what the suites are made of: the architecture workflow runs only for a change
 to it (`paths`; 17 of the 52 changed none), and weekly for what changes upstream.
 
+**What no run reached** (built 2026-11-28, the editor's `tests.affected`, `runs_affected`'s `by`). Reach selects by
+what tests ran, so a change to code no test ran selected nothing, which a full run was the only safe answer to. Now that
+code's tests come from what's known without running it, in order: the tests that ran what imports it, or the test files
+that do (an import, `import()`, `require`, `new URL`, a workspace package's name and its exports), past importers no test
+ran either; a test that names it or what imports it by path (one that starts it as a program: a harness, a reporter, a
+build script); its package's tests (any that ran a file in it, and its own), or the package around it. A package's
+manifest, tsconfig or vite config takes its package's; the repository's own, every test. Replayed over the 80 commits
+before 9ec68429 by file, against `.silo/last-run/reach.json` (`node --import tsx build/selection-replay.ts` in
+packages/editor): 20 ran everything; now none does, the median commit running 13 of 2,135 tests and the largest 417 (the
+editor's starter, by its package). A workflow is not code here: what CI does with a change is its own.
+
 **Dogfooding in the editor.** The editor is where this is tried first, and what it already has maps onto it:
 - **Reach** is its traces: tests run on tsval's `node:test` in the editor, and their reach is BABLR span ids, kept per
   file (`.silo/local/traces`).

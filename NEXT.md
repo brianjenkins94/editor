@@ -195,16 +195,7 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      of, so it's keyed by the file's text (editor-api policy.ts; policy.test rewrites it at the same size and mtime);
      and a place a run couldn't resolve (BABLR unparsable or unavailable) dropped the rule without a word, so it's
      asked three times and then the run says it goes without it (bridge placed-rules.ts).
-4. **Which tests a change runs, here** (the user, 2026-11-04: ideally the minimal set). Built: each test's reach kept
-   (`.silo/local/reach/`), a change selecting by its changed lines and saying why for each file (`runs_affected`'s `why`,
-   the table's touched), a UI spec's reach the editor it drives (`COVERAGE=1 npm run dev`). CI's specs aren't selected by
-   reach: each boots the whole workbench (silo README, *Built*). Target, decided 2026-11-24: fewer than 10 of 80 commits
-   run everything. Replayed 2026-11-24 over the last 80 by file, against `.silo/last-run/reach.json`: 26, from 34
-   on 2026-11-16 — 20 for code nothing there reaches (types alone, as the debugger's protocol is, and modules that only
-   re-export: run by no test, though their importers are; build and dev scripts), 3 a package.json, 3 a workflow.
-   **Done when** the same replay says under 10; taking a file no test runs by its importers is
-   most of what's left.
-5. **Every test in the editor** (the end goal; the user, 2026-11-03). What's left stays outside, each for its reason
+4. **Every test in the editor** (the end goal; the user, 2026-11-03). What's left stays outside, each for its reason
    (RUNNING.md, *Tests*); decided 2026-11-24 to leave it there. 141 of 176 unit test files pass in its debugger (2026-11-23).
    Four browser suites stay out: worker-realms.mjs (dist/ in fresh workers on the editor's origin), test/agent-tools/ (the
    agents' requests, no UI), test/workbench/ (what a page can't do to its own window) and performance.mjs (budgets).
@@ -378,12 +369,12 @@ packages/editor (`--all`, `--runs N`, `--json`).
   wrote one, which is why what silo says of a test was read from CI's logs instead. Open: their size — a full run of the
   editor's unit tests is 69 entries, 83 KB, every time; compacted (a file's passes folded once its standing is kept),
   thinned, or kept as they are.
-- **Code from strings in a run** (queue item 5). Decided 2026-11-23: a debug run gives a program `eval`, as Node does —
+- **Code from strings in a run** (queue item 4). Decided 2026-11-23: a debug run gives a program `eval`, as Node does —
   compiled in the run's scope (RUNNING.md, *Deterministic*); a direct eval's own scope isn't modeled, so it's global code.
-- **Item 5's verdicts** (item 4 until 2026-11-24). Decided 2026-11-23, as proposed: what stays outside, the host its subject (in
+- **Item 4's verdicts** (item 5 until 2026-11-28, 4 before 2026-11-24). Decided 2026-11-23, as proposed: what stays outside, the host its subject (in
   RUNNING.md, *Tests*); the tests that lacked only scaffolding change; the gaps a person's program would hit are fixed;
   a run has a `BroadcastChannel` of its own, Node's being the process's.
-- **How few tests is enough** (queue item 4). Decided 2026-11-24: fewer than 10 of 80 commits run everything.
+- **How few tests is enough** (a queue item until 2026-11-28). Decided 2026-11-24: fewer than 10 of 80 commits run everything. Met 2026-11-28: none of the 80 before 9ec68429 does, code no test ran taken by what imports it, names it, or its package (silo README, *What no run reached*).
 - **Several owners** (a queue item until 2026-11-24). Decided 2026-11-22: a file may be several features' if and only if real coverage
   shows it — each owner's tests running it, as the last run's reach has it (`.silo/last-run/reach.json`, kept by
   packages/editor/build/reach-record.ts), not static reach; otherwise it's split, or one feature's.
