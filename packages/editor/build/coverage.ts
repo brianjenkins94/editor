@@ -34,7 +34,7 @@ export const levelOf = (setting = process.env["COVERAGE"]): Level | undefined =>
 		return "full";
 	}
 
-	return setting === "1" ? "coverage" : undefined;
+	return setting === "0" ? undefined : "coverage";
 };
 
 export const RUNTIME_ID = "virtual:editor-evidence";

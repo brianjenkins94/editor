@@ -252,7 +252,7 @@ Decided 2026-10-04: every one as recommended (the **bold** option).
 
 The editor is a program like any other, and its own code has evidence when an editor runs inside it (the user,
 2026-11-27: "we should be able to instrument editor in editor and get coverage/run information in doing so"). Served
-with `COVERAGE=full` (`COVERAGE=1` counts statements only, for the reach record), every realm's modules are
+with `COVERAGE=full` (every build counts statements only: the reach record, and the editor as used), every realm's modules are
 instrumented as a preview's page is — statements, values, branches, what a return gave — by build/coverage.ts, each
 versioned by its source's git blob, and each realm loads previews/editor-evidence.ts once: page-evidence's recorder,
 answering the coverage channel (the realms, what ran, the counts, and all of it when asked). When a spec in the editor
@@ -261,11 +261,17 @@ its own ("The editor, driven by a test"); the workbench takes each module's sour
 blob matches what ran, so evidence never lands on a different version of a file. The hover, the Margin and what could
 go then read it on the editor's own source: the hub's `envelope.from ?? data.replyTo`, "32 values in 1 run, never
 nullish", sampled as "workbench", "shell", "bridge", "debug-worker#…". And the editor a person is using (the user,
-2026-11-27: "Yes, build that"; shell/own-evidence.ts): served with `COVERAGE=full`, every ten minutes and whenever its
-page is hidden, it keeps what its realms did since the last keep as a run, "This editor, as used" — only statements
+2026-11-27: "Yes, build that"; shell/own-evidence.ts): every ten minutes and whenever its page is hidden, it keeps
+what its realms did since the last keep as a run, "This editor, as used" — only statements
 that ran and sites that saw something since, so a stretch it sat idle isn't a run in which its code didn't run (it would
 earn `neverRan` claims for nothing), and what a test drove, taken as that test's, isn't counted again; it waits while a
-test drives an editor. With its own repository open, its source fills with what using it did. Keeping is BABLR's per
+test drives an editor. With its own repository open, its source fills with what using it did; with any other, nothing
+is kept (the workbench's `evidence.ours`: none of the modules that ran is a workspace file at the version that ran), and
+a run lists only the files that are. Every build counts statements since 2026-11-28 (the user: "this is something i
+expect it to do and record even"; build/coverage.ts, `COVERAGE=0` not to): code not run in tsval, which can step back,
+is at least recorded, so what nothing ran, neither tests nor use (History's *What Nothing Ran…*), is what's left to
+delete, and what use ran and no test does, a test owed. Counting cost, measured on the dev server against a plain one:
+memory +4%, a 1000-file load +5%, each realm's script 9–39% more. Keeping is BABLR's per
 file: about a dozen files a half minute the first time a version is parsed (510 files on a first keep, some 20
 minutes); a version placed before is read from what BABLR's worker keeps, in milliseconds (see *Bottlenecks to
 expect*).

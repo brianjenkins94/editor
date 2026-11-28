@@ -357,6 +357,31 @@ export function installEvidence(vscode: typeof vscodeApi, hub: Hub, runs: RunReg
 		return folded;
 	};
 
+	serve(hub, "evidence.ours", async (args) => {
+		const { modules } = (args ?? {}) as { "modules"?: { "file"?: unknown; "version"?: unknown }[] };
+		const asked = Array.isArray(modules) ? modules : [];
+
+		return log.span("editor.workbench.evidence.ours", { "count": asked.length }, async (span) => {
+			let read = 0;
+
+			for (const { file, version } of asked) {
+				const source = typeof file === "string" ? await text(file) : "";
+
+				read += 1;
+
+				if (source !== "" && await blobOid(source) === version) {
+					span.end({ "matched": 1, "read": read });
+
+					return { "matched": 1 };
+				}
+			}
+
+			span.end({ "matched": 0, "read": read });
+
+			return { "matched": 0 };
+		});
+	});
+
 	let user: string | undefined;
 	const currentUser = async (): Promise<string> => {
 		user ??= userSlug(await text(".git/config"));
@@ -601,7 +626,7 @@ export function installEvidence(vscode: typeof vscodeApi, hub: Hub, runs: RunReg
 		packages.delete(run.id);
 
 		if (covered !== undefined) {
-			writing = writing.then(async () => record(run, await sourced(covered), loaded)).catch(() => { /* evidence never breaks a run */ });
+			writing = writing.then(async () => record(run, (await sourced(covered)).filter((each) => each.source !== "" || each.version === undefined), loaded)).catch(() => { /* evidence never breaks a run */ });
 		} else if (preview !== undefined) {
 			writing = writing.then(async () => record(run, await previewCoverage(preview), [], Object.fromEntries(preview.versions), [...preview.packages])).catch(() => { /* evidence never breaks a run */ });
 		} else {

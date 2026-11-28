@@ -35,8 +35,8 @@ async function asked(ask) {
 	return answers;
 }
 
-test("COVERAGE=1 counts statements, COVERAGE=full everything, unset nothing", () => {
-	assert.deepEqual([levelOf("1"), levelOf("full"), levelOf(undefined), levelOf("0")], ["coverage", "full", undefined, undefined]);
+test("statements are counted unless COVERAGE=0; COVERAGE=full counts everything", () => {
+	assert.deepEqual([levelOf("1"), levelOf("full"), levelOf(undefined), levelOf(""), levelOf("0")], ["coverage", "full", "coverage", "coverage", undefined]);
 	assert.equal(instrumented(SOURCE, "/elsewhere/sample.ts", "full"), undefined, "code that isn't the editor's own isn't instrumented");
 });
 

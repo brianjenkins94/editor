@@ -293,7 +293,9 @@ packages/editor (`--all`, `--runs N`, `--json`).
   the same point, in the same page: the palette closes when its window loses focus, and an Enter then runs nothing. Not
   reproduced locally (three runs of the preview specs two at a time, CPU four times slower). editor.mjs's `openTerminal`
   now asks again if none has come in 15 s, and `runCommand` opens the palette again if it lost focus before Enter (not by
-  its keys, Ctrl+Shift+`: with a file open that brought none). If it comes back, it wasn't the focus.
+  its keys, Ctrl+Shift+`: with a file open that brought none). If it comes back, it wasn't the focus. Again 2026-11-28,
+  locally, reload.spec's "a folder deleted and made again" alone: the palette's list had no focused row, 3 of 5 runs with
+  statements not counted (COVERAGE=0) and 4 of 5 counted; it passed in the full run before that day's commits.
 
 - **preview-session.spec saw no debug session** (local, 2026-11-10, once in three with the CPU four times slower and the preview
   specs two at a time): the dev server served its page, and the toolbar, the session list and the status bar had nothing.

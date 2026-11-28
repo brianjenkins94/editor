@@ -36,6 +36,29 @@ export async function askRealms(ask: Record<string, unknown>): Promise<RealmAnsw
 
 export const inFull = (): boolean => (globalThis as { "__evidence"?: { "full"?: true } }).__evidence?.full === true;
 
+export const counting = (): boolean => "__evidence" in globalThis;
+
+interface Counted { "file": string; "version": string; "counts": number[]; "statements"?: [number, number, number, number][] }
+
+export function countedModules(answers: readonly { "realm": string; "modules"?: unknown }[], places: Map<string, [number, number, number, number][]>): RealmAnswer[] {
+	return answers.map(({ realm, modules }) => ({
+		"realm": realm,
+		"modules": (Array.isArray(modules) ? modules as Counted[] : []).flatMap((module): ModuleEvidence[] => {
+			const key = `${realm}\0${module.file}\0${module.version}`;
+
+			if (module.statements !== undefined) {
+				places.set(key, module.statements);
+			}
+
+			const at = places.get(key);
+
+			return at === undefined
+				? []
+				: [{ "file": module.file, "version": module.version, "statements": at.map(([startLine, startCharacter, endLine, endCharacter], index) => ({ "start": [startLine, startCharacter], "end": [endLine, endCharacter], "count": module.counts[index] ?? 0 })), "sites": [] }];
+		})
+	}));
+}
+
 const siteKey = ({ site, start, end }: SiteObservation): string => `${site}:${start.join(",")}:${end.join(",")}`;
 
 function tagsSince(before: Record<string, number> = {}, now: Record<string, number> = {}): Record<string, number> {
@@ -85,7 +108,14 @@ export async function keepEvidence(hub: Hub, title: string, answers: RealmAnswer
 		return 0;
 	}
 
-	const { id } = await createRpcClient(hub).request("runs.begin", { "title": title, "cwd": "/workspace", "runtime": "browser" }, { "timeoutMs": 10_000 }) as { "id": string };
+	const rpc = createRpcClient(hub);
+	const { matched } = await rpc.request("evidence.ours", { "modules": modules.map(({ file, version }) => ({ "file": file, "version": version })) }, { "timeoutMs": 30_000 }) as { "matched": number };
+
+	if (matched === 0) {
+		return 0;
+	}
+
+	const { id } = await rpc.request("runs.begin", { "title": title, "cwd": "/workspace", "runtime": "browser" }, { "timeoutMs": 10_000 }) as { "id": string };
 	const coverage = ({ file, version, statements, sites }: ModuleEvidence): Record<string, unknown> => ({ "file": file, "version": version, "source": "", "statements": statements, "sites": sites });
 
 	hub.publish("evidence.observed", { "runId": id, ...coverage(first), "files": rest.map(coverage) });
@@ -96,10 +126,14 @@ export async function keepEvidence(hub: Hub, title: string, answers: RealmAnswer
 
 export const ownEvidence: ShellFeature = {
 	"start": ({ hub }) => {
-		if (!inFull()) {
+		if (!counting()) {
 			return;
 		}
 
+		const places = new Map<string, [number, number, number, number][]>();
+		const answered = async (realms: string[]): Promise<RealmAnswer[]> => (inFull()
+			? askRealms({ "ask": "full", "realms": realms })
+			: countedModules((await askRealms({ "ask": "evidence", "known": [...places.keys()] })).filter(({ realm }) => realms.includes(realm)), places));
 		let keeping = false;
 		const keep = (): void => {
 			if (keeping || driving.size > 0) {
@@ -109,7 +143,7 @@ export const ownEvidence: ShellFeature = {
 			keeping = true;
 			void log.span("editor.shell.own-evidence.keep", {}, async (span) => {
 				const realms = (await askRealms({ "ask": "realms" })).map(({ realm }) => realm);
-				const kept = await keepEvidence(hub, "This editor, as used", await askRealms({ "ask": "full", "realms": realms }));
+				const kept = await keepEvidence(hub, "This editor, as used", await answered(realms));
 
 				span.end({ "count": realms.length, "files": kept });
 			}).catch((error: unknown) => {
