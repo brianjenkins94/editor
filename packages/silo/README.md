@@ -649,7 +649,10 @@ build script); its package's tests (any that ran a file in it, and its own), or 
 manifest, tsconfig or vite config takes its package's; the repository's own, every test. Replayed over the 80 commits
 before 9ec68429 by file, against `.silo/last-run/reach.json` (`node --import tsx build/selection-replay.ts` in
 packages/editor): 20 ran everything; now none does, the median commit running 13 of 2,135 tests and the largest 417 (the
-editor's starter, by its package). A workflow is not code here: what CI does with a change is its own.
+editor's starter, by its package). A workflow is not code here: what CI does with a change is its own. The editor builds
+what imports what only when a change needs it and keeps it until a code file or manifest changes: on this repository's
+2,291 code files, in a harness editor, 1.5 s the first time, 0.5 s again after an edit (each file's text kept), nothing
+once built (`editor.workbench.test-runs.statics`).
 
 **Dogfooding in the editor.** The editor is where this is tried first, and what it already has maps onto it:
 - **Reach** is its traces: tests run on tsval's `node:test` in the editor, and their reach is BABLR span ids, kept per
