@@ -1,0 +1,136 @@
+/**
+ * Edit history (workbench/edit-history.ts) keeps an Automerge document for every text file changed since HEAD, whoever
+ * wrote it: an editor's typing, or a write the workspace reports (`workspace.changed`: the terminal, git, a tool), and
+ * a document's text is the file's. A deleted file's document says it's gone; a binary file, `.silo/` and a file that's
+ * HEAD's have none. VS Code's API stood in for what it reaches; on zen-fs's in-memory filesystem.
+ *
+ *   node --import tsx --test test/edit-history.test.mjs
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import * as Automerge from "@automerge/automerge";
+import { createHub } from "@brianjenkins94/hub";
+import { fs } from "@zenfs/core";
+import * as git from "isomorphic-git";
+
+const { installEditHistory, readHistory } = await import("../workbench/edit-history.ts");
+const { WORKSPACE_CHANGED } = await import("../shared/workspace-changes.ts");
+
+const ROOT = "/workspace";
+
+function nothing() {
+	return {
+		"dispose": () => undefined
+	};
+}
+
+const vscode = {
+	"workspace": {
+		"textDocuments": [],
+		"onDidChangeTextDocument": nothing,
+		"onWillSaveTextDocument": nothing,
+		"onDidSaveTextDocument": nothing
+	}
+};
+const log = {
+	"info": () => undefined,
+	"warn": () => undefined,
+	"error": () => undefined,
+	"span": async (_name, _attrs, body) => body({
+		"end": () => undefined
+	})
+};
+
+async function eventually(what, check) {
+	for (let tries = 0; tries < 100; tries += 1) {
+		const found = await check();
+
+		if (found !== undefined) {
+			return found;
+		}
+
+		await new Promise((resolve) => {
+			setTimeout(resolve, 50);
+		});
+	}
+
+	assert.fail(`never: ${what}`);
+}
+
+async function docOf(path) {
+	const bytes = await readHistory(path);
+
+	return bytes === null
+		? undefined
+		: Automerge.load(bytes);
+}
+
+test("every text file written since HEAD has a history whose text is the file's, whoever wrote it", async () => {
+	fs.rmSync(ROOT, { "recursive": true, "force": true });
+	fs.mkdirSync(ROOT, { "recursive": true });
+	await git.init({ "fs": fs, "dir": ROOT, "defaultBranch": "main" });
+
+	for (const [path, text] of Object.entries({ "README.md": "one\n", "gone.md": "here\n", "same.md": "same\n" })) {
+		fs.writeFileSync(`${ROOT}/${path}`, text);
+		await git.add({ "fs": fs, "dir": ROOT, "filepath": path });
+	}
+
+	await git.commit({
+		"fs": fs,
+		"dir": ROOT,
+		"message": "HEAD",
+		"author": { "name": "test", "email": "test@example.com" }
+	});
+
+	const hub = createHub({ "id": "workbench" });
+
+	installEditHistory(vscode, hub, {}, log);
+
+	const wrote = (changes) => {
+		hub.publish(WORKSPACE_CHANGED, changes.map(([path, type]) => ({ "path": `${ROOT}/${path}`, "type": type })));
+	};
+
+	fs.writeFileSync(`${ROOT}/README.md`, "one\ntwo\n");
+	fs.writeFileSync(`${ROOT}/notes.txt`, "made in the terminal\n");
+	fs.rmSync(`${ROOT}/gone.md`);
+	fs.writeFileSync(`${ROOT}/same.md`, "same\n");
+	fs.writeFileSync(`${ROOT}/image.png`, new Uint8Array([137, 80, 78, 71, 0, 1]));
+	fs.mkdirSync(`${ROOT}/.silo/runs`, { "recursive": true });
+	fs.writeFileSync(`${ROOT}/.silo/runs/x.jsonl`, "{}\n");
+	wrote([
+		["README.md", "changed"],
+		["notes.txt", "added"],
+		["gone.md", "deleted"],
+		["same.md", "changed"],
+		["image.png", "added"],
+		[".silo/runs/x.jsonl", "added"]
+	]);
+
+	assert.equal((await eventually("README.md's history", async () => docOf("README.md"))).text, "one\ntwo\n", "a Markdown file, not only code");
+	assert.equal((await eventually("notes.txt's history", async () => docOf("notes.txt"))).text, "made in the terminal\n");
+
+	const gone = await eventually("gone.md's history", async () => docOf("gone.md"));
+
+	assert.deepEqual({ "text": gone.text, "gone": gone.gone }, { "text": "", "gone": true });
+	assert.equal(await readHistory("same.md"), null, "a file that's HEAD's has none");
+	assert.equal(await readHistory("image.png"), null, "a binary file has none");
+	assert.equal(await readHistory(".silo/runs/x.jsonl"), null, ".silo has none");
+
+	// (made again: not gone, and the whole way there kept)
+	fs.writeFileSync(`${ROOT}/gone.md`, "back\n");
+	wrote([
+		["gone.md", "added"]
+	]);
+
+	const back = await eventually("gone.md made again", async () => {
+		const doc = await docOf("gone.md");
+
+		return doc?.text === "back\n"
+			? doc
+			: undefined;
+	});
+
+	assert.equal(back.gone, undefined);
+	assert.deepEqual(Automerge.getHistory(back).map(({ snapshot }) => snapshot.text), ["here\n", "", "back\n"]);
+});

@@ -1,18 +1,24 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { Bablr, EditGroup } from "./bablr";
 import { failureText } from "@brianjenkins94/editor-api/failures";
+import { LOADING } from "@brianjenkins94/editor-api/git";
 import { serve } from "@brianjenkins94/hub";
 import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
+import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import * as engine from "./git-engine";
 
 const DIR = "/workspace";
 const CLASSIFIABLE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/u;
 const BURST_IDLE_MS = 600;
+const UNRECORDED = /^(?:\.git|\.silo)(?:\/|$)|(?:^|\/)node_modules(?:\/|$)/u;
+const MOST_BYTES = 512 * 1024;
+const strict = new TextDecoder("utf-8", { "fatal": true });
 
-interface AutomergeDoc { "text": string }
+interface AutomergeDoc { "text": string; "gone"?: boolean }
 interface AutomergeApi {
 	"init": () => AutomergeDoc;
 	"change": (doc: AutomergeDoc, message: string, mutate: (draft: AutomergeDoc) => void) => AutomergeDoc;
@@ -47,6 +53,8 @@ export async function writeHistory(path: string, bytes: Uint8Array): Promise<voi
 	await fs.promises.writeFile(HISTORY + "/" + encodeURIComponent(path) + ".bin", bytes);
 }
 
+const recorded = (path: string): boolean => !UNRECORDED.test(path);
+
 function repoRelative(uri: vscodeApi.Uri): string | undefined {
 	if (uri.scheme !== "file" || !uri.path.startsWith(DIR + "/")) {
 		return undefined;
@@ -54,9 +62,19 @@ function repoRelative(uri: vscodeApi.Uri): string | undefined {
 
 	const path = uri.path.slice(DIR.length + 1);
 
-	return CLASSIFIABLE.test(path)
+	return recorded(path)
 		? path
 		: undefined;
+}
+
+async function textOnDisk(path: string): Promise<string | null | undefined> {
+	try {
+		const data = await fs.promises.readFile(`${DIR}/${path}`);
+
+		return data.byteLength > MOST_BYTES || data.includes(0) ? undefined : strict.decode(data);
+	} catch (error) {
+		return (error as { "code"?: string }).code === "ENOENT" ? null : undefined;
+	}
 }
 
 export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, log: Logger): void {
@@ -107,16 +125,22 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 		}
 	};
 
-	const flushNow = async (path: string, text: string): Promise<void> => {
+	const flushNow = async (path: string, text: string, gone = false): Promise<void> => {
 		const AM = await automerge();
 		const doc = await docFor(path);
 
-		if (doc.text === text) {
+		if (doc.text === text && (doc.gone === true) === gone) {
 			return;
 		}
 
-		const next = AM.change(doc, "burst", (draft) => {
+		const next = AM.change(doc, gone ? "deleted" : "burst", (draft) => {
 			AM.updateText(draft, ["text"], text);
+
+			if (gone) {
+				draft.gone = true;
+			} else if (draft.gone !== undefined) {
+				delete draft.gone;
+			}
 		});
 
 		docs.set(path, next);
@@ -132,8 +156,8 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 	};
 
 	const flushing = new Map<string, Promise<void>>();
-	const flush = async (path: string, text: string): Promise<void> => {
-		const next = (flushing.get(path) ?? Promise.resolve()).then(async () => flushNow(path, text));
+	const flush = async (path: string, text: string, gone = false): Promise<void> => {
+		const next = (flushing.get(path) ?? Promise.resolve()).then(async () => flushNow(path, text, gone));
 
 		flushing.set(path, next.catch(() => undefined));
 
@@ -165,7 +189,11 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 		const path = repoRelative(event.document.uri);
 
 		if (path !== undefined && event.contentChanges.length > 0) {
-			schedule(path, event.document.getText());
+			const text = event.document.getText();
+
+			if (text.length <= MOST_BYTES) {
+				schedule(path, text);
+			}
 		}
 	});
 
@@ -206,6 +234,60 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 					"error": failureText(error)
 				});
 			});
+		}
+	});
+
+	const written = new Set<string>();
+	let writing: ReturnType<typeof setTimeout> | undefined;
+
+	const followWrites = async (): Promise<void> => {
+		const paths = [...written];
+
+		written.clear();
+
+		if (fs.existsSync(`${DIR}/${LOADING}`)) {
+			return;
+		}
+
+		await log.span("editor.workbench.edit-history.written", { "count": paths.length }, async (span) => {
+			const { staged, unstaged } = await engine.status(paths);
+			const changed = new Set([...staged, ...unstaged].map((change) => change.path));
+			const unsaved = new Set(vscode.workspace.textDocuments.filter((document) => document.isDirty).map((document) => repoRelative(document.uri)));
+			let flushed = 0;
+
+			for (const path of paths) {
+				if (unsaved.has(path) || timers.has(path) || !(changed.has(path) || docs.has(path) || await readHistory(path) !== null)) {
+					continue;
+				}
+
+				const text = await textOnDisk(path);
+
+				if (text !== undefined) {
+					await flush(path, text ?? "", text === null);
+					flushed += 1;
+				}
+			}
+
+			span.end({ "flushed": flushed });
+		});
+	};
+
+	hub.subscribe(WORKSPACE_CHANGED, (data) => {
+		for (const change of data as WorkspaceChange[]) {
+			const path = change.path.startsWith(`${DIR}/`) ? change.path.slice(DIR.length + 1) : undefined;
+
+			if (path !== undefined && recorded(path)) {
+				written.add(path);
+			}
+		}
+
+		if (written.size > 0) {
+			clearTimeout(writing);
+			writing = setTimeout(() => {
+				void followWrites().catch((error: unknown) => {
+					log.error("edit-history: following written files failed", { "error": failureText(error) });
+				});
+			}, BURST_IDLE_MS);
 		}
 	});
 

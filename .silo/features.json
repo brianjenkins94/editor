@@ -3257,7 +3257,7 @@
     "status": "active",
     "why": "reintroduced as it was (the user, 2026-11-09: rough feature parity with full-editor), but for its command for placed rules, which nothing uses now",
     "since": "2026-11-10",
-    "what": "Every burst of edits since the last commit is recorded per file and shown, under the file's row in the changes panel (Your edits), as small chunks grouped by the code they touched, surviving reloads; hovering one spotlights its lines in the open diff.",
+    "what": "Every burst of edits since the last commit is recorded per file, in an Automerge document whose text is the file's: any text file (not .git, .silo or node_modules, nor over 512 KB), whoever wrote it (an editor's typing, or a write the workspace reports: the terminal, git, a tool), a deletion as the file gone. A code file's are shown, under its row in the changes panel (Your edits), as small chunks grouped by the code they touched, surviving reloads; hovering one spotlights its lines in the open diff.",
     "ways": [
       "button|Your edits",
       "core module|installEditHistory",
@@ -3268,6 +3268,7 @@
       "packages/editor/workbench/edit-history.ts"
     ],
     "tests": [
+      "packages/editor/test/edit-history.test.mjs",
       "packages/editor/test/in-editor/your-edits.spec.mjs"
     ]
   },
