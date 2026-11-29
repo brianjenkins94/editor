@@ -887,6 +887,20 @@ computed facts, no model. It's Remember (what was decided) and Gate (the checks 
   areas came from grouping the editor's features by that coverage (16, from the old manifest's 26: accounts, the API's
   protection and the admin app are one area, as are Git and Changes, and the runtime and previews; 121 of 157 features
   judged by their tests, none misplaced). Moving one feature moves its neighbours: their tests run its code.
+- **Tasks** (2026-11-29; the user: "silo is going to need to become something of a project management tool as well";
+  "let's do it"): work to do, kept as decisions about it and held to the code (lib `tasks.ts`). A task is a file of its
+  own, `.silo/tasks/<id>.json`: JSON with its prose in strings, as the ledger's, not Markdown (the user: "i feel like then
+  i'm going to find myself needing to parse markdown"), its shape `TASK_SCHEMA` (JSON Schema). It names the feature it
+  serves, the tasks it waits on (`blockedBy`) or came out of (`discoveredFrom`), and what done means as `criteria`, each in
+  words with the tests that show it, by their ids (`<file>#<titles>`, as runs record them). **Done isn't stored:** a task
+  is done when it has criteria, each names tests, and each test's latest run passed (`.silo/runs/`, `runStandings`).
+  What's stored is a person's decision, `claim`: doing, held or dropped. Its state, in order: dropped or held as claimed;
+  done as its tests show; blocked while a task it waits on isn't done; doing as claimed; else ready. `silo check` says
+  how many are in each, and fails on a task that names what isn't so: unreadable, an unknown feature or task, a test its
+  feature doesn't name or whose file is gone, or one the last run's reach has running none of its feature's code.
+  Chosen after a survey of trackers (Backlog.md, Beads, git-bug, Tektite, Seeds, Radicle's issues and others): each
+  either stores status as a field someone sets, or keeps its data outside the working tree in a stack a browser can't
+  read; ideas taken are Seeds' `blockedBy`/`discoveredFrom` and Radicle's and sit's state derived rather than stored.
 - **Budgets:** bytes per realm beside the performance suite's; raising one is a line in the diff. Built 2026-10-25 (the
   editor's test/performance.mjs, `scriptKB.<realm>` in performance-budgets.json): the script each realm loaded by the
   time it's idle, decoded, from each frame's and worker's resource timing — the shell, the workbench, the extension

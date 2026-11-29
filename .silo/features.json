@@ -3485,7 +3485,7 @@
     "status": "active",
     "why": "moved from the manifest (decision 21), area silo: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
-    "what": "Reports where the feature ledger and the code disagree (a stopped feature still in the code, a removed one still documented, a way in no feature owns, code no feature owns) and fails CI on it.",
+    "what": "Reports where the feature ledger and the code disagree (a stopped feature still in the code, a removed one still documented, a way in no feature owns, code no feature owns) and fails CI on it; and each task under .silo/tasks/ (lib tasks.ts): its state computed, done from its criteria's tests' latest runs, and what it names held to the ledger, the files and the last run's reach.",
     "area": "silo",
     "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes (designed 2026-10-12; step 1 built 2026-10-23)*",
     "ways": [

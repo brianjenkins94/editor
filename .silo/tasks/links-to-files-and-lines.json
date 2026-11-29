@@ -1,0 +1,22 @@
+{
+  "title": "Link people to a file, its lines or characters",
+  "why": "the user, 2026-11-29: \"we also want to be able to link people directly to files, lines and ranges but i think we can use hashes for that\"",
+  "feature": "Links to files and lines",
+  "criteria": [
+    {
+      "says": "An address's hash names a file, a line, lines or characters, with a leading slash",
+      "tests": [
+        "packages/editor/test/file-link.test.mjs#a hash names a file, a line, lines, or characters",
+        "packages/editor/test/file-link.test.mjs#what isn't a link to a file is left alone: a Playground link, an empty path, a climb out"
+      ]
+    },
+    {
+      "says": "A selection copies as the shortest link that says it",
+      "tests": [
+        "packages/editor/test/file-link.test.mjs#a selection makes the shortest link that says it",
+        "packages/editor/test/file-link.test.mjs#a name with a colon or a space is still a path, and a link reads back as made"
+      ]
+    }
+  ],
+  "since": "2026-11-29"
+}

@@ -56,6 +56,9 @@ features, and `silo check` (CI's `silo` job, `.github/workflows/silo.yml`) holds
   what it owns (`ways`, `paths`, `tests`); `silo check` holds the area to the code its tests run. `silo check` fails on a way in no feature owns, so a new command, view, setting, tool or hub
   request goes in the `ways` of the feature it serves, in the same change.
 - **An active feature has tests** — `silo check` fails on one that names none, unless its `why` says why (`no tests: …`).
+- **Work is tasks** — `.silo/tasks/<id>.json` (packages/silo/README.md, *Tasks*): the feature a task serves, and what
+  done means as criteria naming tests. Done isn't set: `silo check` computes it from the tests' latest runs; a task's
+  `claim` says only doing, held or dropped.
 - **An experiment starts with an entry** — `silo status "<name>" experiment "<why>" --until <date>`; it expires by
   default, and `silo check` says so.
 
