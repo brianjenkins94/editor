@@ -20,17 +20,17 @@ import files from "../app/tools/files/tools.ts";
 import git from "../app/tools/git/tools.ts";
 import { createToolHost, toPageTools } from "../app/tools/page-tools.ts";
 import runs from "../app/tools/runs/tools.ts";
-import tasks from "../app/tools/tasks/tools.ts";
 import terminal from "../app/tools/terminal/tools.ts";
+import work from "../app/tools/work/tools.ts";
 
 /** Every family's tools, as the tab serves them (tools/index.ts finds the families; Node can't read its glob). */
-const FAMILIES = [code, decisions, editor, files, git, runs, tasks, terminal];
+const FAMILIES = [code, decisions, editor, files, git, runs, terminal, work];
 
 let debugMcp;
 let mcp;
 let socket;
 const read = [];
-const claimed = [];
+const asked = [];
 
 before(async () => {
 	debugMcp = createDebugMcp({ "port": 0 });
@@ -43,10 +43,10 @@ before(async () => {
 
 		return { "path": args.path, "content": "1\thello" };
 	});
-	serve(root, "silo.tasks.claim", (args) => {
-		claimed.push(args);
+	serve(root, "silo.work", () => {
+		asked.push("silo.work");
 
-		return { "id": args.id, "title": "Some work", "state": "held", "waitingOn": [], "criteria": [] };
+		return { "summary": "Work: 1 planned (1 under way).", "features": [{ "name": "Subtracting", "status": "planned", "why": "next", "planned": "under way", "tests": ["test/subtract.test.mjs"], "items": [{ "kind": "planned", "says": "planned: under way" }] }], "repository": [], "parked": [] };
 	});
 	const host = createToolHost(root);
 
@@ -81,7 +81,7 @@ test("the editor's tools are listed while its tab is connected, each named <fami
 		return listed.includes("files_read") ? listed : undefined;
 	});
 
-	for (const name of ["editor_state", "editor_trace", "editor_problems", "editor_notifications", "decisions_for", "tasks_list", "tasks_claim", "tasks_new", "files_read", "files_write", "files_edit", "files_replace", "files_glob", "files_grep", "files_delete", "files_trace", "terminal_output", "runs_affected", "runs_tests", "runs_list", "runs_stop", "git_status", "git_diff", "git_log", "git_show", "git_blame", "git_review", "git_commit", "git_discard", "git_branch", "git_checkout", "git_pull", "git_push"]) {
+	for (const name of ["editor_state", "editor_trace", "editor_problems", "editor_notifications", "decisions_for", "work_list", "files_read", "files_write", "files_edit", "files_replace", "files_glob", "files_grep", "files_delete", "files_trace", "terminal_output", "runs_affected", "runs_tests", "runs_list", "runs_stop", "git_status", "git_diff", "git_log", "git_show", "git_blame", "git_review", "git_commit", "git_discard", "git_branch", "git_checkout", "git_pull", "git_push"]) {
 		assert.ok(names.includes(name), name + " in " + names.join(", "));
 	}
 
@@ -105,7 +105,7 @@ test("a tool runs in the tab: files_read asks the tab's tree, and its answer com
 	assert.deepEqual(read, ["src/index.ts"]);
 });
 
-test("a task's claim goes to the request the Tasks view's menu calls, and its answer comes back", async () => {
-	assert.equal((await call("tasks_claim", { "id": "some-work", "claim": "held" })).value.state, "held");
-	assert.deepEqual(claimed, [{ "id": "some-work", "claim": "held" }]);
+test("the work asks the request the Work view reads, and its answer comes back", async () => {
+	assert.equal((await call("work_list")).value.features[0].planned, "under way");
+	assert.deepEqual(asked, ["silo.work"]);
 });

@@ -1,7 +1,0 @@
-{
-  "title": "Find why a test run holds up the page on a modest machine",
-  "why": "On CI's runner a file of 1,000 small tests took 88 s and the page spent 14.8 s of it in long frames; none here (the user, 2026-11-29: \"Yes, look into it\"). Found so far (CI run on c7c92cfb): the long frames are our scripts, not rendering — VS Code's MessagePort messages 1.35 s, IndexedDB reads in workbench.js 0.9 s, the hub's window messages 0.76 s — the main thread handling a run's traffic for each of 1,000 tests. Next: which messages and which store, and batch them.",
-  "feature": "Architecture suites and performance budgets",
-  "claim": "doing",
-  "since": "2026-11-29"
-}

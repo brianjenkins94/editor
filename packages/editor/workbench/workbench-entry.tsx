@@ -73,7 +73,7 @@ import { installTestRuns } from "./test-runs";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { serveUnpushed } from "./unpushed";
 import { pinned, watchVersions } from "./versions";
-import { installWorkTasksView } from "./work-tasks-view";
+import { installWorkView } from "./work-view";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
 import { holdFiles, installWorkspaceFs } from "./workspace-fs";
@@ -378,7 +378,7 @@ function maybeBoot(): void {
 				installTestNotice(api as typeof import("vscode"), workbenchHub, paneLog, installTestRuns(api as typeof import("vscode"), workbenchHub, git, nodeRunner, paneLog).runFile);
 				installCiOutcomes(api as typeof import("vscode"), workbenchHub, paneLog);
 				installFeaturesView(api as typeof import("vscode"), workbenchHub, paneLog);
-				installWorkTasksView(api as typeof import("vscode"), workbenchHub, paneLog);
+				installWorkView(api as typeof import("vscode"), workbenchHub, paneLog);
 				installCapabilityConfirm(api as typeof import("vscode"), workbenchHub, paneLog);
 
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => { publishColors?.(); });

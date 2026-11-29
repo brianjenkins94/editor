@@ -887,27 +887,23 @@ computed facts, no model. It's Remember (what was decided) and Gate (the checks 
   areas came from grouping the editor's features by that coverage (16, from the old manifest's 26: accounts, the API's
   protection and the admin app are one area, as are Git and Changes, and the runtime and previews; 121 of 157 features
   judged by their tests, none misplaced). Moving one feature moves its neighbours: their tests run its code.
-- **Tasks** (2026-11-29; the user: "silo is going to need to become something of a project management tool as well";
-  "let's do it"): work to do, kept as decisions about it and held to the code (lib `tasks.ts`). A task is a file of its
-  own, `.silo/tasks/<id>.json`: JSON with its prose in strings, as the ledger's, not Markdown (the user: "i feel like then
-  i'm going to find myself needing to parse markdown"), its shape `TASK_SCHEMA` (JSON Schema). It names the feature it
-  serves, the tasks it waits on (`blockedBy`) or came out of (`discoveredFrom`), and what done means as `criteria`, each in
-  words with the tests that show it, by their ids (`<file>#<titles>`, as runs record them). **Done isn't stored:** a task
-  is done when it has criteria, each names tests, and each test's latest run passed (`.silo/runs/`, `runStandings`).
-  What's stored is a person's decision, `claim`: doing, held or dropped. Its state, in order: dropped or held as claimed;
-  done as its tests show; blocked while a task it waits on isn't done; doing as claimed; else ready. `silo check` says
-  how many are in each, and fails on a task that names what isn't so: unreadable, an unknown feature or task, a test its
-  feature doesn't name or whose file is gone, or one the last run's reach has running none of its feature's code.
-  Chosen after a survey of trackers (Backlog.md, Beads, git-bug, Tektite, Seeds, Radicle's issues and others): each
-  either stores status as a field someone sets, or keeps its data outside the working tree in a stack a browser can't
-  read; ideas taken are Seeds' `blockedBy`/`discoveredFrom` and Radicle's and sit's state derived rather than stored.
-  In the editor, the panel's **Tasks** view (`Silo: Show Tasks`; workbench/work-tasks-view.tsx) lists them, the doing
-  first, each in its state with each criterion's tests' latest verdicts (`tests.standings`, as the Features view reads
-  them), and does what a person does with one: opens it or a test where it's written, sets or takes off a claim (the
-  file rewritten with `since` the day), runs its tests (`tests.run`, so done shows when they pass), and makes a new one
-  from a title and the feature it serves (`Silo: New Task…`). Agents do the same through `tasks_list`, `tasks_claim`
-  and `tasks_new`, on the hub requests the view's own reading, menu and New Task… call (`silo.tasks.*`); a task's tests
-  run through `runs_tests`, and what a title doesn't say goes in its file through `files_edit`, as a person adds it.
+- **Work** (2026-11-29; the user: "features are the unit, derive the rest"): what's to do, derived rather than written
+  down beside the code (lib `work.ts`). Something to build is a feature like any other, in the ledger with status
+  `planned`: its `what`, `why` and `area`, the paths and ways in it'll have, and its `tests`, which are what done means.
+  Its code isn't there yet, so it isn't held to stale entry, missing path, gone way in or empty feature; once active,
+  it is. A planned feature is not started (nothing it names is there), under way (some of it is), or built (each test it
+  names is there and every test in them passed in its latest run, `.silo/runs/`), and built while still planned is
+  drift (`planned but built`: the ledger is behind). The rest of the work is what's already found: a live feature's
+  failing tests, an active one untested, and every check's finding, on the feature it's about or, about none, the
+  repository's. Parked features are listed with why, not worked. `silo check` says it in a line (`Work: 1 failing,
+  2 planned (1 under way, 1 not started), 3 findings; 2 parked.`, the whole of it under `--json`'s `work`); the editor's
+  **Work** view (`Silo: Show Work`, workbench/work-view.tsx) shows it by feature, its findings read back from silo's
+  problems in Problems, a feature opening at its ledger entry and its tests run from there; agents read the same
+  through `work_list` (`silo.work`). This replaced tasks, a file each under `.silo/tasks/` (built and dropped the same
+  day): each said again what the ledger and the runs already said, tied to them by one name and some test ids (the
+  user: "i feel like i've fallen into your trap again where you just use the code that was already written rather
+  than address the problem we're facing"). Not derived yet: the API's queue, and performance budgets measured over in
+  CI; and a planned feature's done is only as exact as its tests (one whose test passes before it's built reads built).
 - **Budgets:** bytes per realm beside the performance suite's; raising one is a line in the diff. Built 2026-10-25 (the
   editor's test/performance.mjs, `scriptKB.<realm>` in performance-budgets.json): the script each realm loaded by the
   time it's idle, decoded, from each frame's and worker's resource timing — the shell, the workbench, the extension
@@ -917,7 +913,7 @@ computed facts, no model. It's Remember (what was decided) and Gate (the checks 
   (lib `removalOf`), as a change for review; the tombstone's restore is a checkout.
 - **Agents:** replacing an approach removes the old one in the same change; an experiment starts with an entry, so it
   expires by default.
-- **In the editor:** drift in Problems; tasks in the Tasks view.
+- **In the editor:** drift in Problems; the work by feature in the Work view.
 
 Where it lives: lib's `util/silo` (`ledger.ts` for the file, the drift rules, a removal's plan; `cost.ts` for prices —
 not `reach.ts`, which is capability reach); `silo status` and `silo check` here, `check` in CI's `silo` job.

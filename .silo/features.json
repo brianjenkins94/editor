@@ -3485,7 +3485,7 @@
     "status": "active",
     "why": "moved from the manifest (decision 21), area silo: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
-    "what": "Reports where the feature ledger and the code disagree (a stopped feature still in the code, a removed one still documented, a way in no feature owns, code no feature owns) and fails CI on it; and each task under .silo/tasks/ (lib tasks.ts): its state computed, done from its criteria's tests' latest runs, and what it names held to the ledger, the files and the last run's reach.",
+    "what": "Reports where the feature ledger and the code disagree (a stopped feature still in the code, a removed one still documented, a way in no feature owns, code no feature owns) and fails CI on it, and a planned feature its tests' latest runs show built; and what's to do, by feature (lib work.ts), in a line.",
     "area": "silo",
     "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes (designed 2026-10-12; step 1 built 2026-10-23)*",
     "ways": [
@@ -3644,33 +3644,43 @@
       "packages/editor/test/in-editor/file-links.spec.mjs"
     ]
   },
-  "Tasks": {
-    "status": "active",
-    "why": "the user, 2026-11-29: \"build the tasks view in the editor\", after tasks came to silo (\"silo is going to need to become something of a project management tool as well\")",
+  "Test runs that don't hold up the page": {
+    "status": "planned",
+    "why": "the user, 2026-11-29: \"Yes, look into it\", on CI's runner, where a file of 1,000 small tests took 88 s and the page spent 14.8 s of it in long frames (none here). Found so far (CI run on c7c92cfb): the long frames are our scripts, not rendering: VS Code's MessagePort messages 1.35 s, IndexedDB reads in workbench.js 0.9 s, the hub's window messages 0.76 s, the main thread handling a run's traffic for each of 1,000 tests. Next: which messages and which store, and batch them. Done when the performance suite's run case passes with runLongFramesMs back near the 3 s it was before CI's numbers raised it to 22 s (performance-budgets.json).",
     "since": "2026-11-29",
-    "what": "A view in the panel of the tasks under .silo/tasks/, the doing first: each in its state as silo check computes it (done when the tests its criteria name passed in their latest runs, blocked while a task it waits on isn't), the feature it serves, why, what it waits on, and each criterion met or not with its tests' latest verdicts, a test opening where it's written; a claim set or taken off from there (doing, held, dropped), its tests run from there, and a new task made from a title and the feature it serves. For agents, the same as tasks_list, tasks_claim and tasks_new, on the hub requests the view's own reading, menu and New Task… call (silo.tasks.*); a task's tests run through runs_tests.",
+    "what": "A test run's traffic (each test's messages over VS Code's ports and the hub, and the IndexedDB reads they cause) handled in batches, so a run of a thousand tests on a modest machine doesn't hold up typing.",
+    "area": "Observability and debug-mcp",
+    "tests": [
+      "packages/editor/test/performance.mjs"
+    ]
+  },
+  "Coverage that follows edits": {
+    "status": "parked",
+    "why": "the record of what each test ran refreshed by the runs a commit already makes, for the tests the edited files relate to, instead of a coverage run by hand: the user, 2026-11-29: \"coverage should just sort of always be running, retriggered off of edits to files that we know relate to what tests\"; held: \"we need to have some awareness of resource utilization before we potentially tank the performance of the user of the editor\"; parked until \"Test runs that don't hold up the page\" is built",
+    "since": "2026-11-29"
+  },
+  "Work": {
+    "status": "active",
+    "why": "the user, 2026-11-29: \"yes, features are the unit, derive the rest\", after \"i feel like i've fallen into your trap again where you just use the code that was already written rather than address the problem we're facing\": the Tasks view (hand-written task files beside the ledger) went for this",
+    "since": "2026-11-29",
+    "what": "A view in the panel of what's to do, by feature, derived from the ledger, its tests' latest runs and silo's checks in Problems (lib work.ts), nothing written down apart from the ledger: each planned feature not started, under way or built (its tests all there and passing, so the ledger should say active), each feature's failing tests, an active one untested, and each check's finding on the feature it's about, failing first; the findings about no feature; the parked features with why. A feature opens at its ledger entry, a test where it's written, and its tests run from there. For agents, work_list on the request the view reads (silo.work).",
     "area": "Insights and history",
-    "docs": "packages/silo/README.md, *Tasks*",
+    "docs": "packages/silo/README.md, *Work*",
     "ways": [
-      "command|editor.tasks.show",
-      "command|editor.tasks.new",
-      "core module|installWorkTasksView",
-      "hub request|silo.tasks.list",
-      "hub request|silo.tasks.claim",
-      "hub request|silo.tasks.new",
-      "agent tool|tasks_list",
-      "agent tool|tasks_claim",
-      "agent tool|tasks_new"
+      "command|editor.work.show",
+      "core module|installWorkView",
+      "hub request|silo.work",
+      "agent tool|work_list"
     ],
     "paths": [
-      "packages/editor/app/tools/tasks/tools.ts",
-      "packages/editor/workbench/work-tasks.ts",
-      "packages/editor/workbench/work-tasks-view.tsx",
-      "packages/theme/src/styles/work-tasks-view.ts"
+      "packages/editor/app/tools/work/tools.ts",
+      "packages/editor/workbench/work.ts",
+      "packages/editor/workbench/work-view.tsx",
+      "packages/theme/src/styles/work-view.ts"
     ],
     "tests": [
-      "packages/editor/test/work-tasks.test.mjs",
-      "packages/editor/test/in-editor/work-tasks-view.spec.mjs",
+      "packages/editor/test/work.test.mjs",
+      "packages/editor/test/in-editor/work-view.spec.mjs",
       "packages/editor/test/page-tools.test.mjs"
     ]
   }

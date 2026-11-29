@@ -24,7 +24,6 @@ import type { Price } from "@brianjenkins94/util/silo/cost";
 import type { Analyzer, DeclarationGraph } from "@brianjenkins94/util/silo/graph";
 import type { Drift, Ledger, LedgerStatus } from "@brianjenkins94/util/silo/ledger";
 import type { Rolldown } from "@brianjenkins94/util/silo/slice";
-import type { Task } from "@brianjenkins94/util/silo/tasks";
 import type { TypeScriptModules } from "@brianjenkins94/util/silo/typescript";
 import { spawnSync } from "node:child_process";
 import * as path from "node:path";
@@ -38,14 +37,14 @@ import { installCommand, packageManagerOf, pinOfRequest, workspacePins } from "@
 import { beyondBaseline } from "@brianjenkins94/util/silo/evidence";
 import { featuresOf } from "@brianjenkins94/util/silo/features";
 import { includeByDefault } from "@brianjenkins94/util/silo/history";
-import { lastRunReachPath, ledgerPath, tasksDir } from "@brianjenkins94/util/silo/layout";
+import { lastRunReachPath, ledgerPath } from "@brianjenkins94/util/silo/layout";
 import { declaredDrift, declaredFeatures, drift, isOwnedCode, ledgerText, ownedByOthers, parseLedger, STATUSES, withStatus } from "@brianjenkins94/util/silo/ledger";
 import { loadRuns } from "@brianjenkins94/util/silo/runs";
 import { typescriptAnalyzer, typescriptModules } from "@brianjenkins94/util/silo/typescript";
 import { filesOf, repoOf } from "./git.ts";
-import { areaReach, filesRanByTest, ranByFile } from "@brianjenkins94/util/silo/observed";
+import { areaReach, ranByFile } from "@brianjenkins94/util/silo/observed";
 import { runStandings } from "@brianjenkins94/util/silo/outcomes";
-import { parseTask, taskDrift, taskStates, taskSummary } from "@brianjenkins94/util/silo/tasks";
+import { plannedDrift, untested, workOf } from "@brianjenkins94/util/silo/work";
 
 /** rolldown, for the baseline's slices (`install`, which makes one): loaded when one's asked for, not as the CLI
  *  starts — its native binding doesn't load where there's no native code (the editor's debugger), and nothing else needs it. */
@@ -134,21 +133,11 @@ function ledgerOf(repo: string): Ledger {
 	return parseLedger(fs.existsSync(path.join(repo, ledgerPath())) ? fs.readFileSync(path.join(repo, ledgerPath())) : undefined);
 }
 
-/** A finding of `silo check`: lib's, or a declared feature's with no tests (`untested`). */
+/** A finding of `silo check`: lib's drift, or a declared feature's with no tests (lib work.ts' `untested`: one can stop
+ *  working with nothing to notice, its entry active all along, as Run's debugger did for three weeks). */
 export type Finding = Omit<Drift, "check"> & { "check": Drift["check"] | "no tests" };
 
-/** The active declared features that name no tests, and whose `why` doesn't say why there are none (`no tests: …`): one
- *  can stop working with nothing to notice, its entry active all along (as Run's debugger did for three weeks). */
-export function untested(ledger: Ledger): Finding[] {
-	return declaredFeatures(ledger).filter(([name, { tests = [] }]) => ledger[name].status === "active" && tests.length === 0 && !/\bno tests: \S/u.test(ledger[name].why)).map(([name]) => ({ "check": "no tests", "entry": name, "message": `"${name}" names no tests, so nothing notices when it stops working`, "code": `test it, and name the test (\`silo status "${name}" --tests <path> --add\`)`, "decision": "say in its why that it has none, and why (`no tests: …`)" }));
-}
-
-/** The repository's tasks (lib util/silo/tasks, a file each under .silo/tasks/): each by its id, or why it isn't one. */
-export function tasksOf(repo: string): Map<string, Task | string> {
-	const folder = path.join(repo, tasksDir());
-
-	return new Map(fs.existsSync(folder) ? (fs.readdirSync(folder) as string[]).filter((name) => name.endsWith(".json")).toSorted().map((name) => [name.slice(0, -".json".length), parseTask(name.slice(0, -".json".length), fs.readFileSync(path.join(folder, name)))]) : []);
-}
+export { untested };
 
 /** The feature ledger's drift from `repo` as it is (the checks that need no reach: lib util/silo/ledger). */
 export async function ledgerDrift(repo: string, today = new Date().toISOString().slice(0, 10), program?: Awaited<ReturnType<typeof currentProgram>>): Promise<Finding[]> {
@@ -172,9 +161,9 @@ export async function ledgerDrift(repo: string, today = new Date().toISOString()
 		// (and a file several own held to what the last run's reach shows of it: real coverage, nothing else)
 		...declaredFeatures(ledger).length === 0 ? {} : { "owned": { "files": files.filter(isOwnedCode), "ran": ranByFile(reach) } }
 		// (and each feature's area held to where its tests reach in it)
-	}), ...declaredDrift(ledger, { "ways": ways, "exists": exists, "areas": areaReach(ledger, reach)?.features }), ...untested(ledger),
-	// (and each task held to the ledger, the repository's files and what its tests ran)
-	...taskDrift(tasksOf(repo), { "ledger": ledger, "exists": exists, "ran": filesRanByTest(reach), "folder": tasksDir() })];
+	}), ...declaredDrift(ledger, { "ways": ways, "exists": exists, "areas": areaReach(ledger, reach)?.features }), ...untested(ledger) as Finding[],
+	// (and a planned feature its tests' latest runs show built: the ledger behind the code)
+	...plannedDrift(ledger, exists, [...runStandings(loadRuns(siloPaths(repo))).values()])];
 }
 
 const repoArgument = { "format": String, "default": ".", "positional": true, "doc": "A directory in the repository (default: the current one)." } as const;
@@ -344,9 +333,8 @@ export const app = subcommands({
 				const priceOfEntry = (entry: string | undefined): Price | undefined => (entry === undefined ? undefined : priced.get(entry));
 				const runs = loadRuns(paths);
 				const found = fs.existsSync(paths.baseline) ? beyondBaseline(runs, loadBaseline(paths).packages) : undefined;
-				// (each task's state: done as its tests' latest runs show, else as claimed — lib util/silo/tasks)
-				const tasks = new Map([...tasksOf(repo)].filter((entry): entry is [string, Task] => typeof entry[1] !== "string"));
-				const states = taskStates(tasks, runStandings(runs));
+				// (what's to do, by feature, derived: lib util/silo/work)
+				const work = workOf({ "ledger": ledgerOf(repo), "exists": (each) => fs.existsSync(path.join(repo, each)), "standings": [...runStandings(runs).values()], "findings": drifted });
 
 				// (errors since 2026-10-25: every check was quiet here — silo README, *The feature ledger*)
 				if (drifted.length > 0) {
@@ -354,15 +342,13 @@ export const app = subcommands({
 				}
 
 				if (config.get("json")) {
-					process.stdout.write(JSON.stringify({ "drift": drifted.map((each) => ({ ...each, ...priceOfEntry(each.entry) === undefined ? {} : { "price": priceOfEntry(each.entry) } })), ...config.get("prices") ? { "prices": Object.fromEntries(priced) } : {}, "beyondBaseline": found ?? null, "tasks": Object.fromEntries(states) }, undefined, "\t") + "\n");
+					process.stdout.write(JSON.stringify({ "drift": drifted.map((each) => ({ ...each, ...priceOfEntry(each.entry) === undefined ? {} : { "price": priceOfEntry(each.entry) } })), ...config.get("prices") ? { "prices": Object.fromEntries(priced) } : {}, "beyondBaseline": found ?? null, "work": work }, undefined, "\t") + "\n");
 					process.exitCode = (found?.length ?? 0) > 0 || drifted.length > 0 ? 1 : 0;
 
 					return;
 				}
 
-				if (tasks.size > 0) {
-					process.stdout.write(taskSummary(states) + "\n");
-				}
+				process.stdout.write(work.summary + "\n");
 
 				if (drifted.length === 0) {
 					process.stdout.write("The ledger and the code agree.\n");

@@ -21,13 +21,8 @@
         "category": "Features and Tests"
       },
       {
-        "command": "editor.tasks.show",
-        "title": "Show Tasks",
-        "category": "Silo"
-      },
-      {
-        "command": "editor.tasks.new",
-        "title": "New Task…",
+        "command": "editor.work.show",
+        "title": "Show Work",
         "category": "Silo"
       },
       {
