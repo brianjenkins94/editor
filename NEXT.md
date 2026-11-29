@@ -33,10 +33,11 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      it says it can't find its source (2026-11-26).
    - The terminal's `git commit` with nothing to commit says "fatal: EISDIR: illegal operation on a directory, open
      '/workspace'", not that there's nothing to commit (2026-11-26).
-   - One repository at a time: loading another (`/env/<owner>/<repo>`, or the GitHub menu's *Load a repo*) replaces the
-     workspace, and what of it isn't pushed. Sandboxes that import each other (the user's aim: a component's repository
-     installed by tarball URL in another) can't be open side by side, and trying one costs the other's unpushed work
-     (2026-11-29, example-consumer from a dev editor, the live one being on this repository).
+   - Loading another repository (`/env/<owner>/<repo>`, or the GitHub menu's *Load a repo*) replaces the workspace, and
+     what of it isn't pushed. One repository open at a time is intended; the gap is the step between them, saving and
+     publishing: work isn't saved anywhere it outlives the switch, and a sandbox's change reaches another (a component's
+     repository installed by tarball URL) only through commit, push and cd by hand (the user, 2026-11-29: "there would be
+     a saving/publishing step in between", "a sort of google docs version history/automerge").
    - The preview misses an edit to a page navigated to inside it: example-consumer's `with-web-awesome.html`, after
      `src/page.ts` changed, kept its old text though vite printed `hmr update /src/page.ts`; and its reload goes back to
      the server's root, not the page it was on (2026-11-29).
