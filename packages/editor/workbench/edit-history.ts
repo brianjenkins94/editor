@@ -8,6 +8,7 @@ import { LOADING } from "@brianjenkins94/editor-api/git";
 import { serve } from "@brianjenkins94/hub";
 import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
+import { diffLines } from "diff";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import * as engine from "./git-engine";
 
@@ -54,6 +55,95 @@ export async function writeHistory(path: string, bytes: Uint8Array): Promise<voi
 }
 
 const recorded = (path: string): boolean => !UNRECORDED.test(path);
+
+function survivors(from: string, to: string): (number | undefined)[] {
+	const map: (number | undefined)[] = [];
+	let after = 0;
+
+	const parts = diffLines(from, to);
+
+	for (const [index, part] of parts.entries()) {
+		const count = part.count ?? 0;
+
+		if (part.added) {
+			after += count;
+		} else if (part.removed) {
+			const replaced = parts[index + 1]?.added === true ? parts[index + 1].count ?? 0 : 0;
+
+			for (let line = 0; line < count; line += 1) {
+				map.push(replaced > 0 ? after + Math.min(line, replaced - 1) : undefined);
+			}
+		} else {
+			for (let line = 0; line < count; line += 1) {
+				map.push(after);
+				after += 1;
+			}
+		}
+	}
+
+	return map;
+}
+
+function touched(from: string, to: string): { "line": number; "added": boolean }[] {
+	const lines: { "line": number; "added": boolean }[] = [];
+	let after = 0;
+
+	for (const part of diffLines(from, to)) {
+		if (part.added) {
+			for (let line = 0; line < (part.count ?? 0); line += 1) {
+				lines.push({ "line": after, "added": true });
+				after += 1;
+			}
+		} else if (part.removed) {
+			lines.push({ "line": after, "added": false });
+		} else {
+			after += part.count ?? 0;
+		}
+	}
+
+	return lines;
+}
+
+export function lineGroups(chain: string[]): { "groups": EditGroup[]; "bursts": number } {
+	const last = chain.at(-1) ?? "";
+	const lines = last.split("\n");
+	const final = Math.max(0, lines.length - (last.endsWith("\n") ? 2 : 1));
+	const ranges: { "start": number; "end": number; "edits": number; "added": boolean }[] = [];
+
+	for (const { line, added } of touched(chain[0] ?? "", last).map((each) => ({ ...each, "line": Math.min(each.line, final) })).sort((a, b) => a.line - b.line)) {
+		const previous = ranges.at(-1);
+
+		if (previous !== undefined && line <= previous.end + 1) {
+			previous.end = Math.max(previous.end, line);
+			previous.added ||= added;
+		} else {
+			ranges.push({ "start": line, "end": line, "edits": 0, "added": added });
+		}
+	}
+
+	for (let burst = 1; burst < chain.length; burst += 1) {
+		const map = survivors(chain[burst], last);
+		const reached = touched(chain[burst - 1], chain[burst]).map(({ line }) => Math.min(map[line] ?? map.slice(line).find((each) => each !== undefined) ?? final, final));
+
+		for (const range of ranges) {
+			if (reached.some((line) => line >= range.start && line <= range.end)) {
+				range.edits += 1;
+			}
+		}
+	}
+
+	return {
+		"groups": ranges.map(({ start, end, edits, added }) => ({
+			"label": added ? lines.slice(start, end + 1).map((line) => line.trim()).find((line) => line !== "")?.slice(0, 80) ?? "(blank lines)" : "(lines removed)",
+			"kind": "lines",
+			"startLine": start + 1,
+			"endLine": end + 1,
+			"edits": Math.max(1, edits),
+			"nodeIds": []
+		})),
+		"bursts": chain.length - 1
+	};
+}
 
 function repoRelative(uri: vscodeApi.Uri): string | undefined {
 	if (uri.scheme !== "file" || !uri.path.startsWith(DIR + "/")) {
@@ -291,7 +381,7 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 		}
 	});
 
-	const sinceCommit = async (path: string): Promise<{ "chain": string[]; "lastTime": number }> => {
+	const sinceCommit = async (path: string): Promise<{ "chain": string[]; "lastTime": number; "gone": boolean }> => {
 		const AM = await automerge();
 		const doc = await docFor(path);
 		const head = await engine.headContent(path);
@@ -307,14 +397,15 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 
 		return {
 			"chain": history.slice(base).map((entry) => entry.snapshot.text),
-			"lastTime": history.at(-1)?.change.time ?? 0
+			"lastTime": history.at(-1)?.change.time ?? 0,
+			"gone": doc.gone === true
 		};
 	};
 
 	serve(hub, "history.chunks", async (args): Promise<{ "groups": EditGroup[]; "bursts": number; "lastTime": number }> => {
 		const path = (args as { "path"?: string } | null)?.path;
 
-		if (typeof path !== "string" || !CLASSIFIABLE.test(path)) {
+		if (typeof path !== "string" || !recorded(path)) {
 			return { "groups": [], "bursts": 0, "lastTime": 0 };
 		}
 
@@ -331,13 +422,15 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 
 			await flushing.get(path);
 
-			const { chain, lastTime } = await sinceCommit(path);
+			const { chain, lastTime, gone } = await sinceCommit(path);
 
 			if (chain.length <= 1) {
 				return { "groups": [], "bursts": 0, "lastTime": 0 };
 			}
 
-			const { groups, bursts } = await bablr.editGroups(chain);
+			const { groups, bursts } = gone
+				? { "groups": [{ "label": "Deleted", "kind": "file", "startLine": 1, "endLine": 1, "edits": chain.length - 1, "nodeIds": [] }], "bursts": chain.length - 1 }
+				: CLASSIFIABLE.test(path) ? await bablr.editGroups(chain) : lineGroups(chain);
 
 			span.end({ "count": groups.length, "bursts": bursts });
 

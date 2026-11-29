@@ -37,8 +37,9 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      in between", "a sort of google docs version history/automerge"; one repository open at a time is intended).
      Automerge holds edits until a commit and push, enriching them (history, later multiplayer) and agreeing with
      Changes' BABLR verdict; the push publishes, through Actions. Done: what isn't pushed is kept across a switch
-     (ARCHITECTURE.md, *A workspace holds one repository at a time*); Automerge for every text file, whoever writes it.
-     Open, in order: version history with cosmetic steps folded; commit and push as one step, the history counting from the
+     (ARCHITECTURE.md, *A workspace holds one repository at a time*); Automerge for every text file, whoever writes it,
+     shown in Changes' Your edits (any file's, by lines where it isn't code). Open, in order: cosmetic steps folded there,
+     by BABLR's verdict; commit and push as one step, the history counting from the
      push; a component repository publishing on push, installed by another.
    - The preview misses an edit to a page navigated to inside it: example-consumer's `with-web-awesome.html`, after
      `src/page.ts` changed, kept its old text though vite printed `hmr update /src/page.ts`; and its reload goes back to

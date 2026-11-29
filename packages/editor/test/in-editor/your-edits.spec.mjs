@@ -50,3 +50,20 @@ test("a file's bursts of typing are kept, and Your edits shows the code each tou
 	await expect(workbench.getByRole("treeitem").first()).toBeVisible({ "timeout": 120_000 });
 	await expect(await yourEdits(page, "program.ts")).toContainText("doubled", { "timeout": 60_000 });
 });
+
+test("any text file's edits are there too, grouped by the lines they changed", async ({ page }) => {
+	await openEditor(page, { "notes.md": "# Notes\n\nfirst\n" });
+
+	const workbench = page.frameLocator("iframe[title='editor']").frameLocator("iframe");
+
+	await openFile(workbench, "notes.md");
+	await codeOf(workbench).press("ControlOrMeta+End");
+	await codeOf(workbench).pressSequentially("second, typed here\n");
+	await codeOf(workbench).press("ControlOrMeta+s");
+	await expect(workbench.locator(".tab.dirty")).toHaveCount(0, { "timeout": 30_000 });
+
+	const chunks = await yourEdits(page, "notes.md");
+
+	await expect(chunks).toContainText("second, typed here", { "timeout": 60_000 });
+	await expect(chunks).toContainText("lines");
+});

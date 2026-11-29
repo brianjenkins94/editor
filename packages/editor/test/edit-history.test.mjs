@@ -10,11 +10,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as Automerge from "@automerge/automerge";
-import { createHub } from "@brianjenkins94/hub";
+import { createHub, createRpcClient } from "@brianjenkins94/hub";
 import { fs } from "@zenfs/core";
 import * as git from "isomorphic-git";
 
-const { installEditHistory, readHistory } = await import("../workbench/edit-history.ts");
+const { installEditHistory, lineGroups, readHistory } = await import("../workbench/edit-history.ts");
 const { WORKSPACE_CHANGED } = await import("../shared/workspace-changes.ts");
 
 const ROOT = "/workspace";
@@ -133,4 +133,28 @@ test("every text file written since HEAD has a history whose text is the file's,
 
 	assert.equal(back.gone, undefined);
 	assert.deepEqual(Automerge.getHistory(back).map(({ snapshot }) => snapshot.text), ["here\n", "", "back\n"]);
+
+	// (what Changes' Your edits shows of them: a file that isn't code by its lines, a deleted one as deleted)
+	const chunks = async (path) => createRpcClient(hub).request("history.chunks", { "path": path }, { "timeoutMs": 10_000 });
+
+	assert.deepEqual((await chunks("README.md")).groups.map(({ label, kind, startLine }) => [label, kind, startLine]), [["two", "lines", 2]]);
+	fs.rmSync(`${ROOT}/gone.md`);
+	wrote([["gone.md", "deleted"]]);
+	await eventually("gone.md deleted again", async () => (await docOf("gone.md"))?.gone);
+	assert.deepEqual((await chunks("gone.md")).groups.map(({ label, kind }) => [label, kind]), [["Deleted", "file"]]);
+});
+
+test("a file's bursts, grouped by the lines they changed in its text now", () => {
+	const chain = ["# Title\n\nintro\n\nend\n", "# Title\n\nintro, longer\n\nend\n", "# Title\n\nintro, longer still\n\nend\nadded\n", "# Title\n\nintro, longer still\n\nend\nadded\n"];
+
+	assert.deepEqual(lineGroups(chain), {
+		"groups": [
+			{ "label": "intro, longer still", "kind": "lines", "startLine": 3, "endLine": 3, "edits": 2, "nodeIds": [] },
+			{ "label": "added", "kind": "lines", "startLine": 6, "endLine": 6, "edits": 1, "nodeIds": [] }
+		],
+		"bursts": 3
+	});
+	assert.deepEqual(lineGroups(["a\nb\nc\n", "a\nc\n"]).groups.map(({ label, startLine }) => [label, startLine]), [["(lines removed)", 2]], "a removal, at the line after it");
+	assert.deepEqual(lineGroups(["a\nb\n", "a\n\n\nb\n"]).groups.map(({ label }) => label), ["(blank lines)"]);
+	assert.deepEqual(lineGroups(["a\n\n\n", "a\n"]).groups.map(({ label }) => label), ["(lines removed)"]);
 });

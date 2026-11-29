@@ -93,8 +93,6 @@ const prefersDark = (): boolean => window.matchMedia("(prefers-color-scheme: dar
 
 interface EditGroup { "label": string; "kind": string; "startLine": number; "endLine": number; "edits": number; "nodeIds": string[] }
 
-const isCodeFile = (file: GitFileChange): boolean => /\.(?:ts|tsx|js|jsx|mjs|cjs)$/u.test(file.path) && file.status !== "D";
-
 const CHUNK_INFO = "gp-chunk-info wa-font-size-2xs wa-color-text-quiet";
 
 const CHUNK_NOTES = { "loading": "Loading your edits…", "error": "Couldn't load your edits.", "empty": "No edits recorded since the last commit." };
@@ -216,7 +214,7 @@ function FileRow({ file, state, current, expanded, problems, onPick, onOpen, onT
 			<ProblemCounts problems={problems} />
 
 			<span class="wa-cluster wa-flex-nowrap wa-gap-2xs">
-				{isCodeFile(file) && <wa-button class="gp-expand" appearance="plain" size="small" title="Your edits" aria-label="Your edits" aria-expanded={expanded} onClick={clickExpand}>{expanded ? "▾" : "▸"}</wa-button>}
+				<wa-button class="gp-expand" appearance="plain" size="small" title="Your edits" aria-label="Your edits" aria-expanded={expanded} onClick={clickExpand}>{expanded ? "▾" : "▸"}</wa-button>
 
 				<wa-button class={"gp-discard" + (armed ? " armed" : "")} appearance="plain" size="small" variant="danger" title="Discard changes" aria-label="Discard changes" onClick={clickDiscard}>{armed ? "Discard?" : "⨯"}</wa-button>
 			</span>
