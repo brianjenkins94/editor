@@ -407,6 +407,17 @@ Live since 2026-10-15; `.github/workflows/production.yml` deploys the API, the e
    ids, then set the repository variable `PRODUCTION_DEPLOYS` to `on`.
 6. Then the WAF rule (*Still to do*).
 
+**Package addresses.** `https://editor.unusuallygood.dev/env/<owner>/<repo>/<workspace>@<version>.tgz` is a package for a
+package.json to name (packages/site/src/tarballs.ts, the only path on that domain that runs a Worker): a version redirects
+to its published release's tarball on GitHub, where util-publish uploads it, so the bytes stay GitHub's; `@latest`
+redirects to the newest published version's own address, so an install records the version; `@prerelease`, and `@latest`
+until a series has a published release, go to the copy util-publish keeps on the repository's Pages. GitHub's release
+downloads send no CORS headers, so a browser can't follow one (Pages' copies it can): the editor's own install can't yet
+take a version by its address (NEXT.md). It lists
+releases through GitHub's API, which allows 60 requests an hour without a token from the Worker's shared address; each
+answer is cached (a version's for good, `latest`'s for five minutes), and a `GITHUB_TOKEN` secret, any fine-grained token
+with no permissions, lifts the limit: `npx wrangler secret put GITHUB_TOKEN --config editor.jsonc`, in packages/site.
+
 ### Secrets
 
 Made without being printed, each piped to `npx wrangler secret put <NAME> --env <dev|production>`:

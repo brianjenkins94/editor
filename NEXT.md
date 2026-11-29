@@ -39,6 +39,10 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      shown in Changes' Your edits (any file's, by lines where it isn't code). Cosmetic bursts folded there, by BABLR's verdict.
      Commit and push one step from Changes (the files picked, pushed when signed in, and said), Your edits counting from
      the push. Open: a component repository publishing on push, installed by another.
+     Package addresses are built (packages/api/README.md, *Package addresses*): a version redirects to its release on
+     GitHub. The editor's in-browser `npm install` can't follow that redirect (GitHub's release downloads send no CORS
+     headers), only one to Pages' copies: its install needs the proxy for a version's address. No editor release is
+     published yet, so every address is Pages' copy for now.
    - The preview misses an edit to a page navigated to inside it: example-consumer's `with-web-awesome.html`, after
      `src/page.ts` changed, kept its old text though vite printed `hmr update /src/page.ts`; and its reload goes back to
      the server's root, not the page it was on (2026-11-29).
