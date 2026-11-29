@@ -15,20 +15,24 @@ const asked: { "url": string; "authorization": string | null }[] = [];
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
 	asked.push({ "url": String(url), "authorization": new Headers(init?.headers).get("Authorization") });
 
+	if (String(url).includes("/releases/download/")) {
+		return status === 200 ? new Response(new Uint8Array([31, 139, 8]), { "headers": { "Content-Length": "3" } }) : new Response("", { "status": status });
+	}
+
 	return status === 200 ? Response.json(listed) : new Response("", { "status": status });
 }) as typeof fetch;
 
 const { "default": worker } = await import("../src/tarballs.ts");
 
-async function ask(path: string, env: Record<string, string> = {}): Promise<{ "status": number; "location": string | null; "cache": string | null; "served": boolean; "text": string }> {
+async function ask(path: string, env: Record<string, string> = {}, headers: Record<string, string> = {}): Promise<{ "status": number; "location": string | null; "cache": string | null; "cors": string | null; "served": boolean; "text": string }> {
 	let served = false;
-	const response = await worker.fetch(new Request(`https://editor.unusuallygood.dev${path}`), { "ASSETS": { "fetch": async () => {
+	const response = await worker.fetch(new Request(`https://editor.unusuallygood.dev${path}`, { "headers": headers }), { "ASSETS": { "fetch": async () => {
 		served = true;
 
 		return new Response("the editor");
 	} }, ...env } as never, { "waitUntil": () => undefined, "passThroughOnException": () => undefined } as never);
 
-	return { "status": response.status, "location": response.headers.get("Location"), "cache": response.headers.get("Cache-Control"), "served": served, "text": await response.text() };
+	return { "status": response.status, "location": response.headers.get("Location"), "cache": response.headers.get("Cache-Control"), "cors": response.headers.get("Access-Control-Allow-Origin"), "served": served, "text": await response.text() };
 }
 
 test("a version redirects to its release's tarball, kept for good", async () => {
@@ -43,6 +47,19 @@ test("a version redirects to its release's tarball, kept for good", async () => 
 	assert.equal(answer.location, "https://github.com/someone/thing/releases/download/components/app-window@0.2.0/app-window.2026-11-20.tgz");
 	assert.match(answer.cache ?? "", /immutable/u);
 	assert.equal((await ask("/env/someone/thing/components/app-window@0.3.0.tgz")).status, 404, "a draft isn't published");
+});
+
+test("a page's fetch of a version gets the release's bytes, since GitHub's downloads send no CORS headers", async () => {
+	listed = [{ "tag_name": "components/app-window@0.2.0", "draft": false, "prerelease": false, "assets": [asset("components/app-window@0.2.0", "2026-11-20")] }];
+	asked.length = 0;
+
+	const answer = await ask("/env/someone/thing/components/app-window@0.2.0.tgz", {}, { "Sec-Fetch-Mode": "cors" });
+
+	assert.deepEqual([answer.status, answer.cors, answer.location], [200, "*", null]);
+	assert.match(answer.cache ?? "", /immutable/u);
+	assert.equal(asked.at(-1)?.url, "https://github.com/someone/thing/releases/download/components/app-window@0.2.0/app-window.2026-11-20.tgz");
+	assert.equal((await ask("/env/someone/thing/components/app-window@0.2.0.tgz", {}, { "Sec-Fetch-Mode": "navigate" })).status, 302, "a link opened is still the redirect");
+	assert.equal((await ask("/env/someone/thing/components/app-window@latest.tgz", {}, { "Sec-Fetch-Mode": "cors" })).location, "https://editor.unusuallygood.dev/env/someone/thing/components/app-window@0.2.0.tgz", "latest still names the version, which the page then fetches");
 });
 
 test("latest is the newest published version of the workspace's own series, by its address", async () => {

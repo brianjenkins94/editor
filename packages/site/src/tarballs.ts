@@ -4,6 +4,8 @@
 // to the newest published release of the workspace's series, by its own address, so what installs it records the version;
 // a series with none published yet, and `@prerelease`, go to the copies util-publish keeps on the repository's Pages.
 // Only these paths run this (editor.jsonc's run_worker_first); every other is the editor's static site.
+// A page's fetch of a version (the editor's in-browser install) is answered with the release's bytes instead: GitHub's
+// downloads send no CORS headers, so a page can't follow that redirect. Only a published release's tarball passes through.
 
 interface Env { "ASSETS": Fetcher; "GITHUB_TOKEN"?: string }
 
@@ -17,6 +19,22 @@ const PINNED = 60 * 60 * 24 * 365;
 const redirect = (to: string, seconds: number): Response => new Response(null, { "status": 302, "headers": { "Location": to, "Cache-Control": `public, max-age=${String(seconds)}${seconds === PINNED ? ", immutable" : ""}`, "Access-Control-Allow-Origin": "*" } });
 
 const said = (status: number, text: string): Response => new Response(`${text}\n`, { "status": status, "headers": { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
+
+const fromPage = (request: Request): boolean => {
+	const mode = request.headers.get("Sec-Fetch-Mode");
+
+	return mode !== null && mode !== "navigate";
+};
+
+async function through(to: string): Promise<Response> {
+	const answer = await fetch(to);
+
+	if (!answer.ok || answer.body === null) {
+		return said(503, `GitHub didn't send ${to} (${String(answer.status)}): try again shortly.`);
+	}
+
+	return new Response(answer.body, { "status": 200, "headers": { "Content-Type": "application/gzip", "Cache-Control": `public, max-age=${String(PINNED)}, immutable`, "Access-Control-Allow-Origin": "*", ...answer.headers.has("Content-Length") ? { "Content-Length": answer.headers.get("Content-Length")! } : {} } });
+}
 
 const newer = (a: string, b: string): boolean => {
 	const [one, other] = [VERSION.exec(a), VERSION.exec(b)];
@@ -90,7 +108,11 @@ export async function resolve(request: Request, env: Env): Promise<Response> {
 
 	const asset = series.find((release) => release.tag_name === `${workspace}@${wanted}`)?.assets.find((each) => each.name.endsWith(".tgz"));
 
-	return asset === undefined ? said(404, `${owner}/${repo} has no published release ${workspace}@${wanted} with a tarball.`) : redirect(asset.browser_download_url, PINNED);
+	if (asset === undefined) {
+		return said(404, `${owner}/${repo} has no published release ${workspace}@${wanted} with a tarball.`);
+	}
+
+	return fromPage(request) ? through(asset.browser_download_url) : redirect(asset.browser_download_url, PINNED);
 }
 
 export default {
@@ -100,7 +122,14 @@ export default {
 		}
 
 		const cache = (globalThis as unknown as { "caches"?: { "default": Cache } }).caches?.default;
-		const kept = request.method === "GET" ? await cache?.match(request) : undefined;
+		const keyed = new URL(request.url);
+
+		if (fromPage(request)) {
+			keyed.searchParams.set("page", "");
+		}
+
+		const key = new Request(keyed.href);
+		const kept = request.method === "GET" ? await cache?.match(key) : undefined;
 
 		if (kept !== undefined) {
 			return kept;
@@ -108,8 +137,8 @@ export default {
 
 		const answer = await resolve(request, env);
 
-		if (answer.status === 302 && request.method === "GET") {
-			context.waitUntil(cache?.put(request, answer.clone()) ?? Promise.resolve());
+		if ((answer.status === 302 || answer.status === 200) && request.method === "GET") {
+			context.waitUntil(cache?.put(key, answer.clone()) ?? Promise.resolve());
 		}
 
 		return answer;

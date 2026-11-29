@@ -412,8 +412,10 @@ package.json to name (packages/site/src/tarballs.ts, the only path on that domai
 to its published release's tarball on GitHub, where util-publish uploads it, so the bytes stay GitHub's; `@latest`
 redirects to the newest published version's own address, so an install records the version; `@prerelease`, and `@latest`
 until a series has a published release, go to the copy util-publish keeps on the repository's Pages. GitHub's release
-downloads send no CORS headers, so a browser can't follow one (Pages' copies it can): the editor's own install can't yet
-take a version by its address (NEXT.md). It lists
+downloads send no CORS headers, so a page can't follow one (Pages' copies it can): a page's fetch of a version (its
+`Sec-Fetch-Mode` anything but `navigate`, as the editor's in-browser install's is) gets that release's tarball passed
+through instead, with CORS, and nothing but a published release's tarball passes. npm, and a link opened, get the
+redirect. It lists
 releases through GitHub's API, which allows 60 requests an hour without a token from the Worker's shared address; each
 answer is cached (a version's for good, `latest`'s for five minutes), and a `GITHUB_TOKEN` secret, any fine-grained token
 with no permissions, lifts the limit: `npx wrangler secret put GITHUB_TOKEN --config editor.jsonc`, in packages/site.
