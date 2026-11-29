@@ -236,6 +236,18 @@ time in long frames, and while any span is failing, how many. It reads the plane
 last readings as a sparkline and what it's made of (memory by realm, failing spans by name), rather than a view of
 charts to open.
 
+**What a run costs** (workbench/run-cost.ts; the user, 2026-11-29: awareness of resource use before tests rerun on
+edits). Every run goes through the workbench's run registry (runs.ts: a test file's, Run and Debug's, the terminal's
+`node` and `vite`), which adds up what the editor paid while it ran and keeps it as the run's `cost` (runs.list,
+`runs_list`): its time; the long animation frames the workbench had meanwhile, the part of each inside the run (time
+typing waits); and the tab's memory, its peak among readings taken while it ran and the first reading after it ended,
+and how much that grew from the reading before it began. The after-reading matters: a measurement waits for every realm,
+so a debug worker busy interpreting holds it until the run yields, and a run gets no reading inside it however long it
+is. The workbench's `runs` gauge has how many are running and the last one's cost, and the status bar's Runs item
+(monitor.ts) shows its long-frame time, its hover the rest. The performance suite runs a file of 1,000 small tests in the
+debugger and holds `runMs`, `runLongFramesMs` and `runGrewMB` to budgets (first measured 2026-11-29, here: 16 s, no
+long frames, the tab 366 MB to 1.2 GB).
+
 ## Diagram — realms & channels
 
 ```mermaid

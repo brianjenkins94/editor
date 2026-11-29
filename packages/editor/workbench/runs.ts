@@ -1,6 +1,8 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { RunInfo } from "../shared/runs";
+import type { RunCosts } from "./run-cost";
 import { serve } from "@brianjenkins94/hub";
+import { runCosts } from "./run-cost";
 
 export interface RunHandle {
 	"id": string;
@@ -31,7 +33,7 @@ function endedState(exitCode: number, stopped: boolean): RunInfo["state"] {
 	return exitCode === 0 ? "exited" : "failed";
 }
 
-export function createRunRegistry(hub: Hub): RunRegistry {
+export function createRunRegistry(hub: Hub, costs: RunCosts = runCosts): RunRegistry {
 	const running = new Map<string, { "info": RunInfo; "stop": () => void; "restart"?: () => void; "said": string; "followers": Set<(text: string) => void> }>();
 	const ended: RunInfo[] = [];
 	const endListeners = new Set<(run: RunInfo) => void>();
@@ -46,6 +48,7 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 			const entry = { "info": info, "stop": stop, "restart": restart, "said": "", "followers": new Set<(text: string) => void>() };
 
 			running.set(id, entry);
+			costs.started(id);
 			hub.publish("session.event", { "name": "run.started", "detail": info.kind });
 
 			return {
@@ -67,7 +70,9 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 						return;
 					}
 
-					Object.assign(info, { "state": endedState(exitCode, stopped), "endedAt": Date.now(), "exitCode": exitCode });
+					const cost = costs.ended(id);
+
+					Object.assign(info, { "state": endedState(exitCode, stopped), "endedAt": Date.now(), "exitCode": exitCode, ...cost === undefined ? {} : { "cost": cost } });
 					hub.publish("session.event", { "name": "run.ended", "detail": info.state });
 					ended.unshift(info);
 					ended.length = Math.min(ended.length, KEEP_ENDED);

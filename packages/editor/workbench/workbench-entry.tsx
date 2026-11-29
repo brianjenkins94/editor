@@ -55,6 +55,7 @@ import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
 import { createNodeModulesProvider } from "./node-modules-provider";
 import { createNodeRunner } from "./node-runner";
+import { observeLongFrames, runCosts } from "./run-cost";
 import { serveDevServers } from "./terminal/commands/vite/vite";
 import { installPaneViews } from "./pane-views";
 import { installPreviewSessions } from "./preview-session";
@@ -353,7 +354,8 @@ function maybeBoot(): void {
 				installProfileTimes(api as typeof import("vscode"), workbenchHub, nodeRunner.runs, bablr, evidence, paneLog);
 
 				wireWorkbenchHub(api as typeof import("vscode"), workbenchHub, paneLog, workspaceFs?.buffer);
-				reportWorkbenchMetrics(workbenchHub, workspaceFs?.buffer, architectureStore(workbenchHub), documentOpens);
+				observeLongFrames(window, runCosts);
+				reportWorkbenchMetrics(workbenchHub, workspaceFs?.buffer, architectureStore(workbenchHub), documentOpens, runCosts);
 				const git = installGitService(api as typeof import("vscode"), workbenchHub, paneLog, { "part": commitPart });
 
 				installGitReview(workbenchHub, git);

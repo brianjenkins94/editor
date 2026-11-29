@@ -48,12 +48,14 @@ export function registerMonitor(context: vscode.ExtensionContext): void {
 	const workspace = vscode.window.createStatusBarItem("insights.workspace", vscode.StatusBarAlignment.Right, 99);
 	const longFrames = vscode.window.createStatusBarItem("insights.longFrames", vscode.StatusBarAlignment.Right, 98);
 	const spanErrors = vscode.window.createStatusBarItem("insights.spanErrors", vscode.StatusBarAlignment.Right, 97);
+	const runs = vscode.window.createStatusBarItem("insights.runs", vscode.StatusBarAlignment.Right, 96);
 
 	for (const [item, name] of [
 		[memory, "Memory"],
 		[workspace, "Workspace"],
 		[longFrames, "Long frames"],
-		[spanErrors, "Failing spans"]
+		[spanErrors, "Failing spans"],
+		[runs, "What runs cost"]
 	] as const) {
 		item.name = `Performance: ${name}`;
 	}
@@ -103,6 +105,27 @@ export function registerMonitor(context: vscode.ExtensionContext): void {
 			? "workbench:longFrames"
 			: "shell:longFrames", [`workbench: ${workbench.toFixed(0)}%`, `shell (the preview windows): ${shell.toFixed(0)}%`]);
 		longFrames.show();
+
+		const ended = latest("workbench:runs.ended") ?? 0;
+
+		if (ended > 0) {
+			const ms = latest("workbench:runs.last.ms") ?? 0;
+			const blocked = latest("workbench:runs.last.longFramesMs") ?? 0;
+			const peak = latest("workbench:runs.last.peakMB");
+			const after = latest("workbench:runs.last.afterMB");
+			const grew = latest("workbench:runs.last.grewMB");
+			const running = latest("workbench:runs.running") ?? 0;
+			const tooltip = new vscode.MarkdownString(`**What the last run cost the editor**\n\n`);
+
+			tooltip.appendMarkdown([
+				`It ran ${(ms / 1000).toFixed(1)} s, and the page spent ${blocked.toFixed(0)} ms of it in ${String(latest("workbench:runs.last.longFrames") ?? 0)} long frames (over 50 ms each), when typing waits.`,
+				peak === undefined && after === undefined ? "No memory reading yet: the tab's is read every 10 s, and a busy debug worker holds a reading until the run yields." : `The tab's memory was ${formatMB(Math.max(peak ?? 0, after ?? 0))} at most, read ${peak === undefined ? "just after it ended" : "while it ran"}${grew === undefined ? "" : `, ${grew >= 0 ? `${formatMB(grew)} more` : `${formatMB(-grew)} less`} than as it began`}.`,
+				`${String(running)} running now; ${String(ended)} ended since the editor started. Each run's own: runs_list's \`cost\`.`
+			].join("  \n"));
+			runs.text = `$(beaker) ${blocked.toFixed(0)} ms`;
+			runs.tooltip = tooltip;
+			runs.show();
+		}
 
 		const failing = [
 			...series.keys()
@@ -162,7 +185,7 @@ export function registerMonitor(context: vscode.ExtensionContext): void {
 		void poll();
 	}, 1000);
 
-	context.subscriptions.push(memory, workspace, longFrames, spanErrors, {
+	context.subscriptions.push(memory, workspace, longFrames, spanErrors, runs, {
 		"dispose": () => {
 			clearInterval(timer);
 		}

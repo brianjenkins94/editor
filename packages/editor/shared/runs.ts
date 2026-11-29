@@ -1,6 +1,15 @@
 import type { RanTest } from "@brianjenkins94/util/silo/evidence";
 
 export type RunKind = "service" | "task";
+
+export interface RunCost {
+	"ms": number;
+	"longFrames": number;
+	"longFramesMs": number;
+	"peakMB"?: number;
+	"afterMB"?: number;
+	"grewMB"?: number;
+}
 export type RunState = "running" | "exited" | "failed" | "stopped";
 
 export interface RunInfo {
@@ -17,4 +26,5 @@ export interface RunInfo {
 	"entry"?: string;
 	"runtime"?: "tsval" | "almostnode" | "preview" | (string & {});
 	"tests"?: RanTest[];
+	"cost"?: RunCost;
 }

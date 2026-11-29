@@ -1761,22 +1761,25 @@
     "status": "active",
     "why": "reintroduced in the status bar, its charts in each number's hover rather than a view of their own (the user, 2026-11-06: no out-of-the-way panels); the objective is rough feature parity with full-editor",
     "since": "2026-11-10",
-    "what": "The status bar shows the editor's memory, how full its workspace is, the share of time in long frames, and spans that are failing, as they happen; each one's hover has what it did over the last readings as a sparkline, and what it's made of.",
+    "what": "The status bar shows the editor's memory, how full its workspace is, the share of time in long frames, spans that are failing, and what the last run cost it (its time, long frames and memory), as they happen; each one's hover has what it did over the last readings as a sparkline, and what it's made of.",
     "area": "Observability and debug-mcp",
     "docs": "packages/editor/ARCHITECTURE.md, *The metrics plane*",
     "ways": [
       "command|editor.metrics.read",
       "status bar item|insights.longFrames",
       "status bar item|insights.memory",
+      "status bar item|insights.runs",
       "status bar item|insights.spanErrors",
       "status bar item|insights.workspace"
     ],
     "paths": [
       "packages/editor/extensions/insights/monitor.ts",
-      "packages/editor/extensions/bridge/metrics-bridge.ts"
+      "packages/editor/extensions/bridge/metrics-bridge.ts",
+      "packages/editor/workbench/run-cost.ts"
     ],
     "tests": [
-      "packages/editor/test/in-editor/performance-monitor.spec.mjs"
+      "packages/editor/test/in-editor/performance-monitor.spec.mjs",
+      "packages/editor/test/run-cost.test.mjs"
     ]
   },
   "Playground links": {

@@ -213,6 +213,14 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      of, so it's keyed by the file's text (editor-api policy.ts; policy.test rewrites it at the same size and mtime);
      and a place a run couldn't resolve (BABLR unparsable or unavailable) dropped the rule without a word, so it's
      asked three times and then the run says it goes without it (bridge placed-rules.ts).
+   Coverage that follows edits (the user, 2026-11-29: "coverage should just sort of always be running, retriggered off
+   of edits to files that we know relate to what tests"): the editor's commit already reruns the tests its change
+   touches and those older than a file they ran; feeding those runs into the record is the first step, held (the user:
+   "we need to have some awareness of resource utilization before we potentially tank the performance of the user of
+   the editor"). Built first, that awareness: each run's `cost` (packages/editor/ARCHITECTURE.md, *What a run costs*),
+   the status bar's Runs item and budgets in the performance suite. First numbers (1,000 small tests): 16 s, no long
+   frames (the debugger's worker doesn't block the page), the tab 366 MB → 1.2 GB. Open: what keeps that memory after a
+   run (the debug worker's, or a leak), and what a commit's whole set of runs costs, before the record follows them.
    Areas, from it (2026-11-29; the user: "An area each"): each feature's `area`, held by `silo check` to what its tests
    run (packages/silo/README.md, *Areas*). Open: the record goes out of date unseen, so a lease on it (`silo check`
    failing once it's older than some days) once a coverage run makes it without hands; Surface styles and Stitches has no test of its own (it borrows

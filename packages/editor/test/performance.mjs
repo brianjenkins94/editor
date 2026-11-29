@@ -273,6 +273,35 @@ test("loading a 1000-file project", async () => {
 	measured("repoLoadMs", ms);
 });
 
+// What a test file's run costs the editor while it runs (workbench/run-cost.ts, the run's `cost`), as the commit's runs and
+// runs_tests run one: in the debugger, beside a person typing. Its time, the page's long frames meanwhile and how much
+// the tab grew, held to budgets.
+test("a test file's run, and what it cost the editor", async () => {
+	await editor();
+
+	const file = "perf/cost.test.mjs";
+	const cases = "for (let index = 0; index < 1000; index += 1) {\n\ttest(\"case \" + index, () => {\n\t\tconst values = Array.from({ \"length\": 2000 }, (_, at) => (at * 7919) % 2000);\n\n\t\tassert.equal(values.toSorted((one, other) => one - other)[index], index);\n\t});\n}\n";
+
+	await session.request("files.write", { "path": file, "content": `import assert from "node:assert/strict";\nimport { test } from "node:test";\n\n${cases}` }, 30_000);
+
+	let answer = await session.request("tests.run", { "files": [file] }, 120_000);
+
+	while (answer.running !== undefined) {
+		answer = await session.request("tests.run", { "run": answer.run }, 120_000);
+	}
+
+	assert.equal(answer.counts?.pass, 1000, `the run passed: ${JSON.stringify(answer.counts)}`);
+
+	// (its memory: the first reading after it ended, as a busy debug worker holds a reading until the run yields — every 10 s)
+	const run = await until("the run's memory, read after it ended", async () => (await session.request("runs.list", undefined, 30_000)).find((each) => each.entry?.endsWith(file) && each.cost?.afterMB !== undefined), { "timeoutMs": 60_000, "intervalMs": 1000, "sleep": (ms) => session.page.waitForTimeout(ms) });
+
+	console.log("the run's cost:", JSON.stringify(run.cost));
+	measured("runMs", run.cost.ms);
+	measured("runLongFramesMs", run.cost.longFramesMs);
+	measured("runGrewMB", run.cost.grewMB ?? 0);
+	recorded("runAfterMB", run.cost.afterMB);
+});
+
 /** Write the results, compare them with the last green run's, and — in CI — summarize them for the job. */
 function report() {
 	fs.writeFileSync(path.join(fs.tmpdir(), "performance.json"), JSON.stringify(results, null, "\t"));
