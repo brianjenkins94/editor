@@ -3648,22 +3648,30 @@
     "status": "active",
     "why": "the user, 2026-11-29: \"build the tasks view in the editor\", after tasks came to silo (\"silo is going to need to become something of a project management tool as well\")",
     "since": "2026-11-29",
-    "what": "A view in the panel of the tasks under .silo/tasks/, the doing first: each in its state as silo check computes it (done when the tests its criteria name passed in their latest runs, blocked while a task it waits on isn't), the feature it serves, why, what it waits on, and each criterion met or not with its tests' latest verdicts, a test opening where it's written; a claim set or taken off from there (doing, held, dropped), its tests run from there, and a new task made from a title and the feature it serves.",
+    "what": "A view in the panel of the tasks under .silo/tasks/, the doing first: each in its state as silo check computes it (done when the tests its criteria name passed in their latest runs, blocked while a task it waits on isn't), the feature it serves, why, what it waits on, and each criterion met or not with its tests' latest verdicts, a test opening where it's written; a claim set or taken off from there (doing, held, dropped), its tests run from there, and a new task made from a title and the feature it serves. For agents, the same as tasks_list, tasks_claim and tasks_new, on the hub requests the view's own reading, menu and New Task… call (silo.tasks.*); a task's tests run through runs_tests.",
     "area": "Insights and history",
     "docs": "packages/silo/README.md, *Tasks*",
     "ways": [
       "command|editor.tasks.show",
       "command|editor.tasks.new",
-      "core module|installWorkTasksView"
+      "core module|installWorkTasksView",
+      "hub request|silo.tasks.list",
+      "hub request|silo.tasks.claim",
+      "hub request|silo.tasks.new",
+      "agent tool|tasks_list",
+      "agent tool|tasks_claim",
+      "agent tool|tasks_new"
     ],
     "paths": [
+      "packages/editor/app/tools/tasks/tools.ts",
       "packages/editor/workbench/work-tasks.ts",
       "packages/editor/workbench/work-tasks-view.tsx",
       "packages/theme/src/styles/work-tasks-view.ts"
     ],
     "tests": [
       "packages/editor/test/work-tasks.test.mjs",
-      "packages/editor/test/in-editor/work-tasks-view.spec.mjs"
+      "packages/editor/test/in-editor/work-tasks-view.spec.mjs",
+      "packages/editor/test/page-tools.test.mjs"
     ]
   }
 }

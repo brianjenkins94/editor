@@ -905,7 +905,9 @@ computed facts, no model. It's Remember (what was decided) and Gate (the checks 
   first, each in its state with each criterion's tests' latest verdicts (`tests.standings`, as the Features view reads
   them), and does what a person does with one: opens it or a test where it's written, sets or takes off a claim (the
   file rewritten with `since` the day), runs its tests (`tests.run`, so done shows when they pass), and makes a new one
-  from a title and the feature it serves (`Silo: New Task…`).
+  from a title and the feature it serves (`Silo: New Task…`). Agents do the same through `tasks_list`, `tasks_claim`
+  and `tasks_new`, on the hub requests the view's own reading, menu and New Task… call (`silo.tasks.*`); a task's tests
+  run through `runs_tests`, and what a title doesn't say goes in its file through `files_edit`, as a person adds it.
 - **Budgets:** bytes per realm beside the performance suite's; raising one is a line in the diff. Built 2026-10-25 (the
   editor's test/performance.mjs, `scriptKB.<realm>` in performance-budgets.json): the script each realm loaded by the
   time it's idle, decoded, from each frame's and worker's resource timing — the shell, the workbench, the extension

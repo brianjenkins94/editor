@@ -5,8 +5,8 @@ import type { TestStanding } from "@brianjenkins94/util/silo/outcomes";
 import type { Claim, TaskState } from "@brianjenkins94/util/silo/tasks";
 import type { JSX } from "preact";
 import type * as vscodeApi from "vscode";
-import type { TaskRow } from "./work-tasks";
-import { createRpcClient } from "@brianjenkins94/hub";
+import type { TaskAnswer, TaskRow } from "./work-tasks";
+import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { registerCustomView, ViewContainerLocation } from "@brianjenkins94/monaco-vscode-api/main";
 import { ledgerPath, tasksDir } from "@brianjenkins94/util/silo/layout";
 import { parseLedger } from "@brianjenkins94/util/silo/ledger";
@@ -15,7 +15,7 @@ import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { workTasksViewStyles } from "theme/styles/work-tasks-view";
 import { runTestFiles } from "./features-view";
-import { newTaskText, taskIdOf, taskRows, testFileOf, testTitleOf, withClaim } from "./work-tasks";
+import { newTaskText, taskAnswer, taskIdOf, taskRows, testFileOf, testTitleOf, withClaim } from "./work-tasks";
 import "theme/components/badge";
 import "theme/components/button";
 import "theme/components/divider";
@@ -212,6 +212,61 @@ export function installWorkTasksView(vscode: typeof vscodeApi, hub: Hub, log: Lo
 		span.end({ "count": answer.standings.length, "runs": answer.runs });
 	});
 
+	const claimTask = async (id: string, claim: Claim | undefined): Promise<TaskAnswer["tasks"][number] | undefined> => log.span("editor.workbench.work-tasks-view.claim", { "path": `${tasksDir()}/${id}.json`, "op": claim ?? UNCLAIM }, async () => {
+		await read();
+
+		const text = texts.get(id);
+
+		if (text === undefined) {
+			throw new Error(`no task ${id}: ${[...texts.keys()].join(", ") || "there are none"}`);
+		}
+
+		await vscode.workspace.fs.writeFile(uriOf(id), new TextEncoder().encode(withClaim(text, claim, today())));
+		await read();
+
+		return taskAnswer(model.rows).tasks.find((task) => task.id === id);
+	});
+
+	const createTask = async (title: string, feature: string | undefined): Promise<{ "id": string; "path": string }> => log.span("editor.workbench.work-tasks-view.new", {}, async (span) => {
+		await read();
+
+		if (title.trim() === "") {
+			throw new Error("a task needs a title");
+		}
+
+		if (feature !== undefined && !model.features.includes(feature)) {
+			throw new Error(`no active feature ${JSON.stringify(feature)} in ${ledgerPath()}`);
+		}
+
+		const id = taskIdOf(title.trim(), new Set(texts.keys()));
+		const path = `${tasksDir()}/${id}.json`;
+
+		await vscode.workspace.fs.writeFile(uriOf(id), new TextEncoder().encode(newTaskText(title.trim(), feature, today())));
+		await read();
+		span.end({ "path": path });
+
+		return { "id": id, "path": path };
+	});
+
+	serve(hub, "silo.tasks.list", async (args) => {
+		const { state } = (args ?? {}) as { "state"?: TaskState };
+
+		await read();
+		await readRuns();
+
+		return taskAnswer(model.rows, state);
+	});
+	serve(hub, "silo.tasks.claim", async (args) => {
+		const { id, claim } = args as { "id": string; "claim"?: Claim | typeof UNCLAIM };
+
+		return claimTask(id, claim === UNCLAIM ? undefined : claim);
+	});
+	serve(hub, "silo.tasks.new", async (args) => {
+		const { title, feature } = args as { "title": string; "feature"?: string };
+
+		return createTask(title, feature);
+	});
+
 	const actions: Actions = {
 		"open": (id) => {
 			void vscode.window.showTextDocument(uriOf(id));
@@ -229,14 +284,7 @@ export function installWorkTasksView(vscode: typeof vscodeApi, hub: Hub, log: Lo
 			})().catch(() => undefined);
 		},
 		"claim": (id, claim) => {
-			void log.span("editor.workbench.work-tasks-view.claim", { "path": `${tasksDir()}/${id}.json`, "op": claim ?? UNCLAIM }, async () => {
-				const text = texts.get(id) ?? await textOf(uriOf(id));
-
-				if (text !== undefined) {
-					await vscode.workspace.fs.writeFile(uriOf(id), new TextEncoder().encode(withClaim(text, claim, today())));
-					await read();
-				}
-			}).catch((error: unknown) => {
+			void claimTask(id, claim).catch((error: unknown) => {
 				void vscode.window.showErrorMessage(`Couldn't claim ${id}: ${error instanceof Error
 					? error.message
 					: String(error)}`);
@@ -310,7 +358,7 @@ export function installWorkTasksView(vscode: typeof vscodeApi, hub: Hub, log: Lo
 		await readRuns();
 	});
 
-	vscode.commands.registerCommand("editor.tasks.new", async () => log.span("editor.workbench.work-tasks-view.new", {}, async (span) => {
+	vscode.commands.registerCommand("editor.tasks.new", async () => {
 		const title = await vscode.window.showInputBox({ "title": "New Task", "prompt": "What the work is" });
 
 		if (title === undefined || title.trim() === "") {
@@ -326,15 +374,12 @@ export function installWorkTasksView(vscode: typeof vscodeApi, hub: Hub, log: Lo
 			return;
 		}
 
-		const id = taskIdOf(title.trim(), new Set(texts.keys()));
-
-		await vscode.workspace.fs.writeFile(uriOf(id), new TextEncoder().encode(newTaskText(title.trim(), feature === NONE
+		const { id } = await createTask(title, feature === NONE
 			? undefined
-			: feature, today())));
-		await read();
+			: feature);
+
 		await vscode.window.showTextDocument(uriOf(id));
-		span.end({ "path": `${tasksDir()}/${id}.json` });
-	}));
+	});
 
 	hub.subscribe("runs.recorded", () => {
 		void readRuns();

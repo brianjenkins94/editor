@@ -1,6 +1,6 @@
 import type { TestStanding } from "@brianjenkins94/util/silo/outcomes";
 import type { Claim, Task, TaskState, TaskStatus } from "@brianjenkins94/util/silo/tasks";
-import { parseTask, taskStates } from "@brianjenkins94/util/silo/tasks";
+import { parseTask, taskStates, taskSummary } from "@brianjenkins94/util/silo/tasks";
 
 export const STATE_ORDER: TaskState[] = [
 	"doing",
@@ -33,6 +33,22 @@ export function taskRows(texts: ReadonlyMap<string, string>, standings: Iterable
 				"task": each,
 				"status": states.get(id)
 			})).toSorted((one, other) => rank(one) - rank(other) || (one.task?.title ?? one.id).localeCompare(other.task?.title ?? other.id));
+}
+
+export interface TaskAnswer {
+	"summary": string;
+	"tasks": ({ "id": string; "unreadable": string } | ({ "id": string; "state": TaskState; "waitingOn": string[]; "criteria": TaskStatus["criteria"] } & Omit<Task, "criteria">))[];
+}
+
+export function taskAnswer(rows: readonly TaskRow[], state?: TaskState): TaskAnswer {
+	const read = rows.filter((row) => row.task !== undefined && row.status !== undefined);
+
+	return {
+		"summary": taskSummary(new Map(read.map((row) => [row.id, row.status!]))),
+		"tasks": rows.filter((row) => state === undefined || row.status?.state === state).map((row) => (row.task === undefined || row.status === undefined
+			? { "id": row.id, "unreadable": row.unreadable ?? "" }
+			: { "id": row.id, ...row.task, "state": row.status.state, "waitingOn": row.status.waitingOn, "criteria": row.status.criteria }))
+	};
 }
 
 export function withClaim(text: string, claim: Claim | undefined, today: string): string {

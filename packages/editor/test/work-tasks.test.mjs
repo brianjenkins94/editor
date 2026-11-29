@@ -3,7 +3,7 @@
 import * as assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { newTaskText, taskIdOf, taskRows, testFileOf, testTitleOf, withClaim } from "../workbench/work-tasks.ts";
+import { newTaskText, taskAnswer, taskIdOf, taskRows, testFileOf, testTitleOf, withClaim } from "../workbench/work-tasks.ts";
 
 const TEST = "test/a.test.mjs#adds › twice";
 
@@ -103,4 +103,23 @@ test("a new task's id is its title's first words, apart from those taken; its fi
 	assert.equal(newTaskText("Fix it", undefined, "2026-11-29"), json({ "title": "Fix it", "since": "2026-11-29" }));
 	assert.equal(testFileOf(TEST), "test/a.test.mjs");
 	assert.equal(testTitleOf(TEST), "adds › twice");
+});
+
+test("what the tasks tools answer: the view's rows as data, with the summary, narrowed to a state if asked", () => {
+	const rows = taskRows(new Map([
+		["shown", json({ "title": "Shown", "feature": "Adding", "claim": "doing", "criteria": [{ "says": "it adds", "tests": [TEST] }] })],
+		["next", json({ "title": "Next", "blockedBy": ["shown"] })],
+		["broken", "{"]
+	]), []);
+
+	assert.deepEqual(taskAnswer(rows), {
+		"summary": "Tasks: 1 doing, 1 blocked.",
+		"tasks": [
+			{ "id": "broken", "unreadable": rows[0].unreadable },
+			{ "id": "shown", "title": "Shown", "feature": "Adding", "claim": "doing", "state": "doing", "waitingOn": [], "criteria": [{ "says": "it adds", "tests": [{ "id": TEST, "verdict": "not run" }], "met": false }] },
+			{ "id": "next", "title": "Next", "blockedBy": ["shown"], "state": "blocked", "waitingOn": ["shown"], "criteria": [] }
+		]
+	});
+	assert.deepEqual(taskAnswer(rows, "blocked").tasks.map((task) => task.id), ["next"]);
+	assert.equal(taskAnswer(rows, "blocked").summary, "Tasks: 1 doing, 1 blocked.", "the summary is of them all");
 });
