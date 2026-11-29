@@ -245,8 +245,12 @@ and how much that grew from the reading before it began. The after-reading matte
 so a debug worker busy interpreting holds it until the run yields, and a run gets no reading inside it however long it
 is. The workbench's `runs` gauge has how many are running and the last one's cost, and the status bar's Runs item
 (monitor.ts) shows its long-frame time, its hover the rest. The performance suite runs a file of 1,000 small tests in the
-debugger and holds `runMs`, `runLongFramesMs` and `runGrewMB` to budgets (first measured 2026-11-29, here: 16 s, no
-long frames, the tab 366 MB to 1.2 GB).
+debugger and holds `runMs`, `runLongFramesMs` and `runGrewMB` to budgets: 16 s and no long frames here (the debugger's
+worker doesn't hold up the page). What the tab keeps after a run, measured 2026-11-29 by realm with readings that wait
+for a collection: about 5 MB, and the same after a second and third run (no leak). The 800 MB first read as the run's was
+the test file's language services starting as it was written — ESLint 292 MB, cSpell 115 MB, TypeScript's semantic
+server +63 MB, as when a person opens a code file — and garbage a reading that doesn't wait for a collection counts. So
+the suite lets them come up before the run, and its readings, eager, count the run's garbage too (177 MB here).
 
 ## Diagram — realms & channels
 

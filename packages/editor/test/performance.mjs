@@ -275,7 +275,9 @@ test("loading a 1000-file project", async () => {
 
 // What a test file's run costs the editor while it runs (workbench/run-cost.ts, the run's `cost`), as the commit's runs and
 // runs_tests run one: in the debugger, beside a person typing. Its time, the page's long frames meanwhile and how much
-// the tab grew, held to budgets.
+// the tab grew, held to budgets. (The tab's growth after a run was first read as about 800 MB: that was the file's language
+// services starting, and garbage. This suite's readings are eager, not waiting for a collection, so its growth is the
+// run's garbage too, 176 MB here; the run keeps a few MB.)
 test("a test file's run, and what it cost the editor", async () => {
 	await editor();
 
@@ -283,6 +285,20 @@ test("a test file's run, and what it cost the editor", async () => {
 	const cases = "for (let index = 0; index < 1000; index += 1) {\n\ttest(\"case \" + index, () => {\n\t\tconst values = Array.from({ \"length\": 2000 }, (_, at) => (at * 7919) % 2000);\n\n\t\tassert.equal(values.toSorted((one, other) => one - other)[index], index);\n\t});\n}\n";
 
 	await session.request("files.write", { "path": file, "content": `import assert from "node:assert/strict";\nimport { test } from "node:test";\n\n${cases}` }, 30_000);
+
+	// (a code file in the workspace starts what works on code — ESLint, cSpell, TypeScript's semantic server: about 500 MB,
+	// measured 2026-11-29 — as a person's opening one does: not the run's, so a memory reading after they're up comes first)
+	const latest = async () => {
+		const [tab] = await debugMcp.tabs(2000).catch(() => []);
+
+		return (tab === undefined ? [] : debugMcp.metricsOf(tab.tab)?.read()["workbench"] ?? []).filter((sample) => sample.values["memory.total"] !== undefined).at(-1);
+	};
+
+	await until("ESLint and cSpell up for the file", async () => (await latest())?.values["memory.eslint"] !== undefined && (await latest())?.values["memory.cspell"] !== undefined, { "timeoutMs": 240_000, "intervalMs": 1000, "sleep": (ms) => session.page.waitForTimeout(ms) });
+
+	const settled = (await latest()).values["memory.total"];
+
+	await until("a memory reading after they're up", async () => (await latest()).values["memory.total"] !== settled, { "timeoutMs": 240_000, "intervalMs": 1000, "sleep": (ms) => session.page.waitForTimeout(ms) });
 
 	let answer = await session.request("tests.run", { "files": [file] }, 120_000);
 
@@ -292,12 +308,18 @@ test("a test file's run, and what it cost the editor", async () => {
 
 	assert.equal(answer.counts?.pass, 1000, `the run passed: ${JSON.stringify(answer.counts)}`);
 
-	// (its memory: the first reading after it ended, as a busy debug worker holds a reading until the run yields — every 10 s)
-	const run = await until("the run's memory, read after it ended", async () => (await session.request("runs.list", undefined, 30_000)).find((each) => each.entry?.endsWith(file) && each.cost?.afterMB !== undefined), { "timeoutMs": 60_000, "intervalMs": 1000, "sleep": (ms) => session.page.waitForTimeout(ms) });
+	const ended = (await session.request("runs.list", undefined, 30_000)).find((each) => each.entry?.endsWith(file) && each.cost !== undefined);
+
+	assert.ok(ended !== undefined, "the run has its cost");
+	console.log("the run's time and long frames:", JSON.stringify(ended.cost));
+	measured("runMs", ended.cost.ms);
+	measured("runLongFramesMs", ended.cost.longFramesMs);
+
+	// (its memory: the first reading after it ended, as a busy debug worker holds a reading until the run yields — every
+	// 10 s here, and in CI a reading can take minutes, as the idle memory case's does)
+	const run = await until("the run's memory, read after it ended", async () => (await session.request("runs.list", undefined, 30_000)).find((each) => each.entry?.endsWith(file) && each.cost?.afterMB !== undefined), { "timeoutMs": 240_000, "intervalMs": 1000, "sleep": (ms) => session.page.waitForTimeout(ms) });
 
 	console.log("the run's cost:", JSON.stringify(run.cost));
-	measured("runMs", run.cost.ms);
-	measured("runLongFramesMs", run.cost.longFramesMs);
 	measured("runGrewMB", run.cost.grewMB ?? 0);
 	recorded("runAfterMB", run.cost.afterMB);
 });

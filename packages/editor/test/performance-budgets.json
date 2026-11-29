@@ -4,7 +4,7 @@
   "repoLoadMs": { "max": 30000, "warnAbove": 0.5 },
   "runMs": { "max": 60000, "warnAbove": 0.5 },
   "runLongFramesMs": { "max": 3000, "warnAbove": 0.5 },
-  "runGrewMB": { "max": 1300, "warnAbove": 0.25 },
+  "runGrewMB": { "max": 600, "warnAbove": 0.5 },
   "memoryMB.total": { "max": 2200, "warnAbove": 0.15 },
   "memoryMB.workbench": { "max": 300, "warnAbove": 0.25 },
   "memoryMB.extension host": { "max": 100, "warnAbove": 0.25 },
