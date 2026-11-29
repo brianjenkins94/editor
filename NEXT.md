@@ -27,8 +27,6 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      it is (the user, 2026-11-26): it belongs to a bigger decision about sensible defaults.
    - A signed-out editor isn't told its workspace is behind GitHub: the editor's requests to GitHub all need the sign-in,
      a public repository's fetch too (the offer to fast-forward, a4404c97, is signed in only).
-   - Changes' *Commit* commits without pushing, and doesn't say so; the toolbar's *Commit and push* commits everything
-     changed, so pushing a commit of some of the changes takes the terminal's `git push`.
    - The terminal has no `/tmp`, and can't make one (`mkdir -p /tmp/x` fails), though scripts expect it; and `cp -r` into
      it says it can't find its source (2026-11-26).
    - The terminal's `git commit` with nothing to commit says "fatal: EISDIR: illegal operation on a directory, open
@@ -39,8 +37,8 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      Changes' BABLR verdict; the push publishes, through Actions. Done: what isn't pushed is kept across a switch
      (ARCHITECTURE.md, *A workspace holds one repository at a time*); Automerge for every text file, whoever writes it,
      shown in Changes' Your edits (any file's, by lines where it isn't code). Cosmetic bursts folded there, by BABLR's verdict.
-     Open, in order: commit and push as one step, the history counting from the
-     push; a component repository publishing on push, installed by another.
+     Commit and push one step from Changes (the files picked, pushed when signed in, and said), Your edits counting from
+     the push. Open: a component repository publishing on push, installed by another.
    - The preview misses an edit to a page navigated to inside it: example-consumer's `with-web-awesome.html`, after
      `src/page.ts` changed, kept its old text though vite printed `hmr update /src/page.ts`; and its reload goes back to
      the server's root, not the page it was on (2026-11-29).

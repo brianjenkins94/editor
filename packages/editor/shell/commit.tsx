@@ -11,12 +11,29 @@ export interface CommitOutcome { "said": string; "failed": boolean; "made"?: str
 
 interface Pulled { "ref": string; "outcome": string; "files"?: string[]; "conflicts"?: string[] }
 
-export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, message: string, repo: string): Promise<CommitOutcome> {
-	const span = githubLog.span("editor.shell.commit.githubCommit", { "repo": repo });
+export interface PickedFile { "path": string; "except"?: number[] }
+
+export async function commitOnly(rpc: Pick<ShellContext["rpc"], "request">, message: string, files: PickedFile[], why: string): Promise<CommitOutcome> {
+	return githubLog.span("editor.shell.commit.commitOnly", { "count": files.length }, async (span) => {
+		try {
+			const committed = await rpc.request("git.commit", { "message": message, "files": files }, { "timeoutMs": 600_000 }) as { "oid": string; "tests"?: string };
+			const made = committed.oid.slice(0, 7);
+
+			return { "said": `Committed ${made}, not pushed: ${why}${committed.tests === undefined ? "" : `. ${committed.tests}`}`, "failed": false, "made": made };
+		} catch (failure) {
+			span.error("commit failed", { "error": errText(failure) });
+
+			return { "said": failure instanceof Error ? failure.message : "Commit failed", "failed": true };
+		}
+	});
+}
+
+export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, message: string, repo: string, files?: PickedFile[]): Promise<CommitOutcome> {
+	const span = githubLog.span("editor.shell.commit.githubCommit", { "repo": repo, ...files === undefined ? {} : { "count": files.length } });
 	let made: string | undefined;
 	let tests = "";
 	const commit = async (): Promise<string> => {
-		const committed = await rpc.request("git.commit", { "message": message }, { "timeoutMs": 600_000 }) as { "oid": string; "tests"?: string };
+		const committed = await rpc.request("git.commit", { "message": message, ...files === undefined ? {} : { "files": files } }, { "timeoutMs": 600_000 }) as { "oid": string; "tests"?: string };
 
 		tests = committed.tests === undefined ? "" : `. ${committed.tests}`;
 
@@ -41,10 +58,10 @@ export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, m
 		}
 
 		const caught = pulled.outcome === "fast-forwarded" || pulled.outcome === "merged" ? `${pulled.outcome === "merged" ? "Merged" : "Caught up with"} GitHub (${String(pulled.files?.length ?? 0)} files). ` : "";
-		const { files } = await rpc.request("git.status", undefined, { "timeoutMs": 120_000 }) as { "files": { "path": string; "offered"?: false }[] };
-		const changed = files.filter(({ path, offered }) => offered !== false && path !== ".silo/.gitignore" && path !== ".silo/.gitattributes");
+		const { "files": status } = await rpc.request("git.status", undefined, { "timeoutMs": 120_000 }) as { "files": { "path": string; "offered"?: false }[] };
+		const changed = status.filter(({ path, offered }) => offered !== false && path !== ".silo/.gitignore" && path !== ".silo/.gitattributes");
 
-		if (changed.length > 0 && made === undefined) {
+		if ((files === undefined ? changed.length > 0 : files.length > 0) && made === undefined) {
 			made = await commit();
 		}
 

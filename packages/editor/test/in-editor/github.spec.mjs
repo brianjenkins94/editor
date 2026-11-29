@@ -9,7 +9,7 @@
 import { expect, test } from "@playwright/test";
 
 import { apiStandIn, TEST_API } from "./api-stand-in.mjs";
-import { openEditor, openFile, openTerminal, READABLE_TERMINAL, retype } from "./editor.mjs";
+import { changesPanel, openEditor, openFile, openTerminal, READABLE_TERMINAL, retype } from "./editor.mjs";
 
 test("signed in from the GitHub button, a repository loads, catches up with GitHub, and takes a push", async ({ page }) => {
 	const api = apiStandIn({ "repositories": { "ann/app": { "files": { "README.md": "# app\n", "src/index.ts": "export const answer = 42;\n" }, "message": "First" } } });
@@ -64,4 +64,14 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 	const tip = api.repository("ann/app").tip();
 
 	expect([tip.message, tip.author.split(" ").slice(0, 2).join(" "), tip.files["src/index.ts"]]).toEqual(["Ask again", "ann <4242+ann@users.noreply.github.com>", "export const answer = 43;\n"]);
+
+	// Another, from the changes panel: committing there pushes too, in one step, and says so.
+	await retype(workbench, "export const answer = 44;\n");
+	await changesPanel(page);
+	await expect(page.locator(".gp-file", { "hasText": "src/index.ts" })).toBeVisible({ "timeout": 60_000 });
+	await expect(page.locator(".gp-commit wa-button")).toContainText("and push");
+	await page.locator(".gp-commit wa-textarea textarea").fill("Once more");
+	await page.locator(".gp-commit wa-button").click();
+	await expect(page.locator(".gp-commit [role='status']")).toContainText(/^Committed \w{7} and pushed main/u, { "timeout": 120_000 });
+	expect([api.repository("ann/app").tip().message, api.repository("ann/app").tip().files["src/index.ts"]]).toEqual(["Once more", "export const answer = 44;\n"]);
 });

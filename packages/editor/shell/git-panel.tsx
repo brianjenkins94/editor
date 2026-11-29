@@ -8,12 +8,15 @@ import { createRpcClient } from "@brianjenkins94/hub";
 import { Fragment, render } from "preact";
 import { useEffect, useReducer, useRef, useState } from "preact/hooks";
 import { ProblemCounts, useChangeProblems } from "./change-problems";
+import { commitAndPush, commitOnly } from "./commit";
+import { shared, useStore } from "./feature";
 import "theme/components/checkbox";
 import "theme/components/textarea";
 import "theme/components/button";
 import "theme/components/badge";
 import "theme/chrome";
 import { gitPanelStyles } from "theme/styles/git-panel";
+import { ghError, ghOk } from "theme/styles/shell";
 
 gitPanelStyles();
 
@@ -81,12 +84,12 @@ function langFor(path: string): string {
 
 const ROW_MARKS: Record<DiffRow["t"] | "gap", string> = { "add": "+", "del": "-", "gap": "", "ctx": " " };
 
-function commitLabelOf(commitError: boolean, allChecked: boolean, chosen: number, total: number): string {
-	if (commitError) {
-		return "Commit failed";
+function commitLabelOf(committing: boolean, pushing: boolean, allChecked: boolean, chosen: number, total: number): string {
+	if (committing) {
+		return pushing ? "Committing and pushing…" : "Committing…";
 	}
 
-	return allChecked ? "Commit all changes" : "Commit " + chosen + " of " + total;
+	return `${allChecked ? "Commit all changes" : `Commit ${String(chosen)} of ${String(total)}`}${pushing ? " and push" : ""}`;
 }
 
 const prefersDark = (): boolean => window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -95,7 +98,7 @@ interface EditGroup { "label": string; "kind": string; "startLine": number; "end
 
 const CHUNK_INFO = "gp-chunk-info wa-font-size-2xs wa-color-text-quiet";
 
-const CHUNK_NOTES = { "loading": "Loading your edits…", "error": "Couldn't load your edits.", "empty": "No edits recorded since the last commit." };
+const CHUNK_NOTES = { "loading": "Loading your edits…", "error": "Couldn't load your edits.", "empty": "No edits recorded since the last push." };
 
 function Chunks({ path, rpc, onOpen }: { "path": string; "rpc": ReturnType<typeof createRpcClient>; "onOpen": (path: string) => void }) {
 	const [state, setState] = useState<{ "status": "loading" | "error" | "empty" | "ready"; "groups"?: EditGroup[]; "folded"?: EditGroup[]; "bursts"?: number; "cosmetic"?: number }>({ "status": "loading" });
@@ -249,7 +252,9 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 	const [selected, setSelected] = useState<string | undefined>(undefined);
 	const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
 	const [committing, setCommitting] = useState(false);
-	const [commitError, setCommitError] = useState(false);
+	const [outcome, setOutcome] = useState<{ "said": string; "failed": boolean } | undefined>(undefined);
+	const { githubUser, boundRepo } = useStore(shared);
+	const pushing = githubUser !== undefined && boundRepo !== undefined;
 	const [, force] = useReducer((x: number) => x + 1, 0);
 
 	const deselected = useRef(new Set<string>()).current;
@@ -496,31 +501,31 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 		}
 
 		setCommitting(true);
-		setCommitError(false);
+		setOutcome(undefined);
 
 		try {
 			const payload = included.map((file) => (fileState(file.path) === "partial" ? { "path": file.path, "except": [...lineDeselect.get(file.path) ?? []] } : { "path": file.path }));
+			const done = pushing
+				? await commitAndPush(rpc, message, `${boundRepo.owner}/${boundRepo.repo}`, payload)
+				: await commitOnly(rpc, message, payload, githubUser === undefined ? "sign in with GitHub to push it" : "this workspace isn't a GitHub repository's");
 
-			await rpc.request("git.commit", { "message": message, "files": payload }, { "timeoutMs": 600_000 });
+			if (done.made !== undefined) {
+				if (msgRef.current !== null) {
+					(msgRef.current as { "value": string }).value = "";
+				}
 
-			if (msgRef.current !== null) {
-				(msgRef.current as { "value": string }).value = "";
+				lineDeselect.clear();
+				changedCount.clear();
 			}
 
-			lineDeselect.clear();
-			changedCount.clear();
-		} catch {
-			setCommitError(true);
-			setTimeout(() => {
-				setCommitError(false);
-			}, 1800);
+			setOutcome({ "said": done.said, "failed": done.failed });
 		} finally {
 			setCommitting(false);
 			refreshLater();
 		}
 	};
 
-	const commitLabel = commitLabelOf(commitError, allChecked, chosen, total);
+	const commitLabel = commitLabelOf(committing, pushing, allChecked, chosen, total);
 
 	return (
 		<div class="gp wa-stack wa-gap-0 wa-font-size-s">
@@ -572,6 +577,8 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 				<wa-textarea ref={msgRef} rows={2} resize="vertical" placeholder="Summary — describe your changes" />
 
 				<wa-button variant="brand" disabled={chosen === 0 || committing} onClick={() => { void commit(); }}>{commitLabel}</wa-button>
+
+				{outcome !== undefined && <span class={`wa-caption-2xs ${outcome.failed ? ghError() : ghOk()}`} role="status">{outcome.said}</span>}
 			</div>
 		</div>
 	);

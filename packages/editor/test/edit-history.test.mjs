@@ -76,12 +76,14 @@ test("every text file written since HEAD has a history whose text is the file's,
 		await git.add({ "fs": fs, "dir": ROOT, "filepath": path });
 	}
 
-	await git.commit({
+	const pushed = await git.commit({
 		"fs": fs,
 		"dir": ROOT,
 		"message": "HEAD",
 		"author": { "name": "test", "email": "test@example.com" }
 	});
+
+	await git.writeRef({ "fs": fs, "dir": ROOT, "ref": "refs/remotes/origin/main", "value": pushed });
 
 	const hub = createHub({ "id": "workbench" });
 
@@ -142,6 +144,11 @@ test("every text file written since HEAD has a history whose text is the file's,
 	wrote([["gone.md", "deleted"]]);
 	await eventually("gone.md deleted again", async () => (await docOf("gone.md"))?.gone);
 	assert.deepEqual((await chunks("gone.md")).groups.map(({ label, kind }) => [label, kind]), [["Deleted", "file"]]);
+
+	// (committed here but not pushed: still there, since Your edits counts from the push)
+	await git.add({ "fs": fs, "dir": ROOT, "filepath": "README.md" });
+	await git.commit({ "fs": fs, "dir": ROOT, "message": "local", "author": { "name": "test", "email": "test@example.com" } });
+	assert.deepEqual((await chunks("README.md")).groups.map(({ label }) => label), ["two"]);
 });
 
 test("a file's bursts, grouped by the lines they changed in its text now", () => {

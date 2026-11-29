@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { commitAndPush } = await import("../shell/commit.tsx");
+const { commitAndPush, commitOnly } = await import("../shell/commit.tsx");
 
 /** An rpc answering each request as `answers` says (a value, or a function of the request's arguments), and the
  *  requests it was asked, in order. */
@@ -94,4 +94,25 @@ test("a push refused after the commit: the commit's kept and said, with GitHub's
 
 	assert.deepEqual(await commitAndPush(refused.rpc, "m", "someone/repo"), { "said": "Committed feedfac, but not pushed: GitHub refused the push to main: protected branch", "failed": true, "made": "feedfac" });
 	assert.equal((await commitAndPush(failed.rpc, "m", "someone/repo")).said, "Committed feedfac, but not pushed: pushing needs you signed in with GitHub");
+});
+
+test("the files picked in Changes are what's committed, then pushed", async () => {
+	const picked = [{ "path": "a.txt" }, { "path": "b.txt", "except": [3] }];
+	let given;
+	const { rpc, asked } = workbench({ "git.pull": { "ref": "main", "outcome": "up to date" }, "git.status": { "files": [{ "path": "a.txt" }, { "path": "b.txt" }, { "path": "c.txt" }] }, "git.commit": ({ files }) => {
+		given = files;
+
+		return { "oid": "abcdef0123" };
+	}, "git.push": pushed });
+
+	assert.equal((await commitAndPush(rpc, "m", "someone/repo", picked)).said, "Committed abcdef0 and pushed main");
+	assert.deepEqual(given, picked, "c.txt left out");
+	assert.deepEqual(asked, ["git.pull", "git.status", "git.commit", "git.push"]);
+});
+
+test("with nothing to push to, committed only, and said so", async () => {
+	const { rpc, asked } = workbench({ "git.commit": { "oid": "abcdef0123" } });
+
+	assert.deepEqual(await commitOnly(rpc, "m", [{ "path": "a.txt" }], "sign in with GitHub to push it"), { "said": "Committed abcdef0, not pushed: sign in with GitHub to push it", "failed": false, "made": "abcdef0" });
+	assert.deepEqual(asked, ["git.commit"]);
 });

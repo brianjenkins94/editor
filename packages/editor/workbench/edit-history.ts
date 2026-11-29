@@ -168,6 +168,12 @@ function repoRelative(uri: vscodeApi.Uri): string | undefined {
 		: undefined;
 }
 
+async function pushedContent(path: string): Promise<string> {
+	const pushed = await engine.pushedCommit();
+
+	return pushed === undefined ? "" : await engine.fileAt(path, pushed) ?? "";
+}
+
 async function textOnDisk(path: string): Promise<string | null | undefined> {
 	try {
 		const data = await fs.promises.readFile(`${DIR}/${path}`);
@@ -191,7 +197,7 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 	const load = async (path: string): Promise<AutomergeDoc> => {
 		const AM = await automerge();
 		const saved = await readHistory(path);
-		const head = await engine.headContent(path);
+		const head = await pushedContent(path);
 		let doc = saved === null
 			? undefined
 			: AM.load(saved);
@@ -392,10 +398,10 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 		}
 	});
 
-	const sinceCommit = async (path: string): Promise<{ "chain": string[]; "lastTime": number; "gone": boolean }> => {
+	const sincePush = async (path: string): Promise<{ "chain": string[]; "lastTime": number; "gone": boolean }> => {
 		const AM = await automerge();
 		const doc = await docFor(path);
-		const head = await engine.headContent(path);
+		const head = await pushedContent(path);
 		const history = AM.getHistory(doc);
 
 		let base = 0;
@@ -449,7 +455,7 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 
 			await flushing.get(path);
 
-			const { chain, lastTime, gone } = await sinceCommit(path);
+			const { chain, lastTime, gone } = await sincePush(path);
 
 			if (chain.length <= 1) {
 				return none;
