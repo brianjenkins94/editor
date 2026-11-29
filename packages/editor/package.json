@@ -37,6 +37,7 @@
     "codehike": "latest",
     "cspell-lib": "latest",
     "diff": "latest",
+    "diff3": "0.0.3",
     "eslint": "latest",
     "isomorphic-git": "latest",
     "just-bash": "latest",

@@ -6,9 +6,11 @@ import type { WorkspaceFs } from "./workspace-fs";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { LOADING } from "@brianjenkins94/editor-api/git";
 import { serve } from "@brianjenkins94/hub";
+import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs as store } from "@zenfs/core";
 import { callerFs } from "../shared/fs-caller";
 import * as gitEngine from "./git-engine";
+import { keepUnpushed, restoredMessage, restoreUnpushed, UNPUSHED } from "./unpushed-work";
 
 const workspaceStore = callerFs(store, "project");
 
@@ -53,10 +55,25 @@ export async function openProject(vscode: typeof vscodeApi, root: string, log: L
 	const madeDirs = new Set<string>();
 
 	if (replace) {
+		if (!workspaceStore.existsSync(`${root}/${LOADING}`)) {
+			await keepUnpushed(vscode, root, log);
+		}
+
 		await clearWorkspace(vscode, root);
 
 		await vscode.workspace.fs.delete(vscode.Uri.file(root + "/.git"), { "recursive": true, "useTrash": false }).then(undefined, () => { /* none yet */ });
-		await vscode.workspace.fs.delete(vscode.Uri.file(root + "/.silo/local"), { "recursive": true, "useTrash": false }).then(undefined, () => { /* none yet */ });
+
+		const local = LOCAL_DIR.slice(LOCAL_DIR.lastIndexOf("/") + 1);
+		const silo = LOCAL_DIR.slice(0, LOCAL_DIR.lastIndexOf("/"));
+
+		for (const [dir, leave] of [[silo, local], [LOCAL_DIR, UNPUSHED]]) {
+			for (const [name] of await vscode.workspace.fs.readDirectory(vscode.Uri.file(`${root}/${dir}`)).then((entries) => entries, () => [])) {
+				if (name !== leave) {
+					await vscode.workspace.fs.delete(vscode.Uri.file(`${root}/${dir}/${name}`), { "recursive": true, "useTrash": false }).then(undefined, () => { /* already gone */ });
+				}
+			}
+		}
+
 		workspaceStore.mkdirSync(`${root}/${LOADING.slice(0, LOADING.lastIndexOf("/"))}`, { "recursive": true });
 		workspaceStore.writeFileSync(`${root}/${LOADING}`, encoder.encode(""));
 	}
@@ -102,6 +119,12 @@ export async function openProject(vscode: typeof vscodeApi, root: string, log: L
 		}
 
 		workspaceStore.unlinkSync(`${root}/${LOADING}`);
+
+		const restored = await restoreUnpushed(root, log);
+
+		if (restored !== undefined) {
+			void vscode.window.showInformationMessage?.(restoredMessage(restored));
+		}
 	}
 
 	for (const path of openEditors) {
@@ -191,7 +214,7 @@ export function serveOrigin(hub: Hub, log: Logger, root = "/workspace"): void {
 			return null;
 		}
 
-		const [owner, repo] = /github\.com\/(.+)\.git$/u.exec(await gitEngine.githubRemote() ?? "")?.[1].split("/") ?? [];
+		const [owner, repo] = (await gitEngine.githubRepo())?.split("/") ?? [];
 
 		return owner === undefined || repo === undefined ? null : { "owner": owner, "repo": repo, "branch": (await gitEngine.branches()).current ?? "main" };
 	});

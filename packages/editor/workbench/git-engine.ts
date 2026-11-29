@@ -722,6 +722,40 @@ export async function blobBytes(oid: string): Promise<Uint8Array> {
 	return (await readBlob({ "fs": fs, "dir": DIR, "oid": oid })).blob;
 }
 
+export async function bytesAt(path: string, ref: string): Promise<Uint8Array | undefined> {
+	try {
+		return (await readBlob({ "fs": fs, "dir": DIR, "oid": await oidOf(ref), "filepath": path })).blob;
+	} catch {
+		return undefined;
+	}
+}
+
+export async function githubRepo(): Promise<string | undefined> {
+	return /github\.com\/(.+)\.git$/u.exec(await githubRemote() ?? "")?.[1];
+}
+
+export async function pushedCommit(): Promise<string | undefined> {
+	const branchName = await currentBranch({ "fs": fs, "dir": DIR }).catch(() => undefined);
+
+	for (const ref of [...branchName === undefined ? [] : [`refs/remotes/origin/${branchName}`], "HEAD"]) {
+		const oid = await resolveRef({ "fs": fs, "dir": DIR, "ref": ref }).catch(() => undefined);
+
+		if (oid !== undefined) {
+			return oid;
+		}
+	}
+
+	return undefined;
+}
+
+export async function unpushedPaths(pushed: string | undefined): Promise<string[]> {
+	const head = await headCommit();
+	const committed = pushed === undefined || head === undefined || pushed === head ? [] : await changedBetween(pushed, head);
+	const { staged, unstaged } = await status();
+
+	return [...new Set([...committed, ...staged, ...unstaged].map(({ path }) => path))].sort();
+}
+
 export async function fileAt(path: string, ref: string): Promise<string | undefined> {
 	try {
 		const oid = await oidOf(ref);

@@ -33,6 +33,10 @@ declare module "cspell:server-node" {
 	export default code;
 }
 
+declare module "diff3" {
+	export default function diff3Merge(a: string[], o: string[], b: string[]): { "ok"?: string[]; "conflict"?: { "a": string[]; "o": string[]; "b": string[] } }[];
+}
+
 /** Vite `?raw` imports — file contents as a string (used to register the TS server plugin source). */
 declare module "*?raw" {
 	const content: string;

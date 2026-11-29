@@ -139,7 +139,7 @@ async function fromAddressNow(rpc: ShellContext["rpc"]): Promise<void> {
 	shared.set({ "githubOpen": true });
 
 	if (bound !== undefined) {
-		state.set({ "input": `${wanted.owner}/${wanted.repo}`, "error": `This workspace is ${bound.owner}/${bound.repo}: Load replaces it, and whatever of it isn't pushed.` });
+		state.set({ "input": `${wanted.owner}/${wanted.repo}`, "error": `This workspace is ${bound.owner}/${bound.repo}. Load opens ${wanted.owner}/${wanted.repo} in its place; what of ${bound.owner}/${bound.repo} isn't pushed is kept in this browser, and comes back when it's loaded again.` });
 
 		return;
 	}

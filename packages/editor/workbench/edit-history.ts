@@ -32,7 +32,7 @@ async function automerge(): Promise<AutomergeApi> {
 
 const HISTORY = `${DIR}/${LOCAL_DIR}/edit-history`;
 
-async function readHistory(path: string): Promise<Uint8Array | null> {
+export async function readHistory(path: string): Promise<Uint8Array | null> {
 	try {
 		const data = await fs.promises.readFile(`${HISTORY}/${encodeURIComponent(path)}.bin`);
 
@@ -42,7 +42,7 @@ async function readHistory(path: string): Promise<Uint8Array | null> {
 	}
 }
 
-async function writeHistory(path: string, bytes: Uint8Array): Promise<void> {
+export async function writeHistory(path: string, bytes: Uint8Array): Promise<void> {
 	await fs.promises.mkdir(HISTORY, { "recursive": true });
 	await fs.promises.writeFile(HISTORY + "/" + encodeURIComponent(path) + ".bin", bytes);
 }
@@ -62,6 +62,12 @@ function repoRelative(uri: vscodeApi.Uri): string | undefined {
 export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, log: Logger): void {
 	const docs = new Map<string, AutomergeDoc>();
 	const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+	hub.subscribe("workbench.openProject", (data) => {
+		if ((data as { "replace"?: boolean } | null)?.replace === true) {
+			docs.clear();
+		}
+	});
 
 	const load = async (path: string): Promise<AutomergeDoc> => {
 		const AM = await automerge();

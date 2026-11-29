@@ -126,6 +126,14 @@ reload keeps what's changed since. Following a link never replaces the workspace
 instance. The top bar's Share goes the other way: the workspace's files (`workbench.files`, the editor's scaffolding left
 out) and the editor in front, as a Playground v2 link on the site's root, copied as it opens.
 
+A workspace holds one repository at a time, and loading another doesn't lose what of the first isn't pushed
+(workbench/unpushed-work.ts): before the load clears it, every file that differs from what was last pushed (the
+`origin` branch's commit, so a commit not pushed counts; an unsaved editor's text over its file) is kept with its
+Automerge edit history in `.silo/local/unpushed/<owner>/<repo>.json`, which the load leaves. Loading that repository again
+puts each back over the fresh clone: as it was where GitHub's copy is still what it was pushed from, merged line by line
+(diff3) where GitHub changed it since, conflicts marked as a pull marks them. Commits not pushed come back as changes.
+The load clears `.silo/` but for `local/`, so one repository's records (its runs, its evidence) don't reach the next.
+
 ### The dev server
 
 `vite` in the terminal (or a project's `"dev": "vite"`) starts almostnode's in-browser Vite dev server in the dev-server

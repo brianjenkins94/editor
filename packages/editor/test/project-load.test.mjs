@@ -24,6 +24,7 @@ const vscode = {
 	"window": { "tabGroups": { "all": [], "close": async () => undefined }, "showTextDocument": async () => undefined },
 	"commands": { "executeCommand": async () => undefined },
 	"workspace": {
+		"textDocuments": [],
 		"openTextDocument": async () => ({}),
 		"fs": {
 			"readDirectory": async ({ path }) => fs.readdirSync(path).map((name) => [name, fs.statSync(`${path}/${name}`).isDirectory() ? 2 : 1]),
