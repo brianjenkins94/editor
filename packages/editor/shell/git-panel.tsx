@@ -98,7 +98,8 @@ const CHUNK_INFO = "gp-chunk-info wa-font-size-2xs wa-color-text-quiet";
 const CHUNK_NOTES = { "loading": "Loading your edits…", "error": "Couldn't load your edits.", "empty": "No edits recorded since the last commit." };
 
 function Chunks({ path, rpc, onOpen }: { "path": string; "rpc": ReturnType<typeof createRpcClient>; "onOpen": (path: string) => void }) {
-	const [state, setState] = useState<{ "status": "loading" | "error" | "empty" | "ready"; "groups"?: EditGroup[]; "bursts"?: number }>({ "status": "loading" });
+	const [state, setState] = useState<{ "status": "loading" | "error" | "empty" | "ready"; "groups"?: EditGroup[]; "folded"?: EditGroup[]; "bursts"?: number; "cosmetic"?: number }>({ "status": "loading" });
+	const [unfolded, setUnfolded] = useState(false);
 	const highlightRef = useRef<(range: { "start": number; "end": number } | null) => void>(() => undefined);
 
 	useEffect(() => {
@@ -110,10 +111,11 @@ function Chunks({ path, rpc, onOpen }: { "path": string; "rpc": ReturnType<typeo
 
 		void (async () => {
 			try {
-				const result = await rpc.request("history.chunks", { "path": path }) as { "groups": EditGroup[]; "bursts": number };
+				const result = await rpc.request("history.chunks", { "path": path }) as { "groups": EditGroup[]; "folded"?: EditGroup[]; "bursts": number; "cosmetic"?: number };
+				const folded = result.folded ?? [];
 
 				if (live) {
-					setState(result.groups.length === 0 ? { "status": "empty" } : { "status": "ready", "groups": result.groups, "bursts": result.bursts });
+					setState(result.groups.length === 0 && folded.length === 0 ? { "status": "empty" } : { "status": "ready", "groups": result.groups, "folded": folded, "bursts": result.bursts, "cosmetic": result.cosmetic ?? 0 });
 				}
 			} catch {
 				if (live) {
@@ -132,29 +134,43 @@ function Chunks({ path, rpc, onOpen }: { "path": string; "rpc": ReturnType<typeo
 	}
 
 	const groups = state.groups ?? [];
-	const bursts = state.bursts ?? 0;
+	const folded = state.folded ?? [];
+	const cosmetic = state.cosmetic ?? 0;
+	const edits = (state.bursts ?? 0) - cosmetic;
+	const plural = (count: number, what: string): string => `${String(count)} ${what}${count === 1 ? "" : "s"}`;
+	const row = (group: EditGroup, index: number) => (
+		<div
+			key={index}
+			class="gp-chunk wa-cluster wa-flex-nowrap wa-gap-xs wa-align-items-baseline wa-border-radius-s wa-font-size-xs"
+			onMouseEnter={() => { highlightRef.current({ "start": group.startLine, "end": group.endLine }); }}
+			onMouseLeave={() => { highlightRef.current(null); }}
+			onClick={() => { onOpen(path); }}
+		>
+			<span class="wa-font-size-3xs wa-text-lowercase wa-color-text-quiet">{group.kind}</span>
+
+			<span class="gp-chunk-label wa-text-truncate">{group.label}</span>
+
+			{group.edits > 1 && <wa-badge variant="neutral" appearance="outlined" title={`${String(group.edits)} bursts of editing touched this`}>{`${String(group.edits)} edits`}</wa-badge>}
+
+			<span class="wa-font-size-2xs wa-color-text-quiet">{group.endLine > group.startLine ? `L${String(group.startLine)}–${String(group.endLine)}` : `L${String(group.startLine)}`}</span>
+		</div>
+	);
 
 	return (
 		<div class="gp-chunks wa-stack wa-gap-0">
-			<div class={CHUNK_INFO}>{`${String(groups.length)} change${groups.length === 1 ? "" : "s"} · ${String(bursts)} edit${bursts === 1 ? "" : "s"}`}</div>
+			<div class={CHUNK_INFO}>{`${plural(groups.length, "change")} · ${plural(edits, "edit")}${cosmetic > 0 ? ` · ${String(cosmetic)} cosmetic` : ""}`}</div>
 
-			{groups.map((group, index) => (
-				<div
-					key={index}
-					class="gp-chunk wa-cluster wa-flex-nowrap wa-gap-xs wa-align-items-baseline wa-border-radius-s wa-font-size-xs"
-					onMouseEnter={() => { highlightRef.current({ "start": group.startLine, "end": group.endLine }); }}
-					onMouseLeave={() => { highlightRef.current(null); }}
-					onClick={() => { onOpen(path); }}
-				>
-					<span class="wa-font-size-3xs wa-text-lowercase wa-color-text-quiet">{group.kind}</span>
+			{groups.map(row)}
 
-					<span class="gp-chunk-label wa-text-truncate">{group.label}</span>
+			{folded.length > 0 && (
+				<div class="gp-chunk wa-cluster wa-flex-nowrap wa-gap-xs wa-align-items-baseline wa-border-radius-s wa-font-size-xs wa-color-text-quiet" role="button" aria-expanded={unfolded} title="Edits that changed only whitespace or comments" onClick={() => { setUnfolded(!unfolded); }}>
+					<span class="wa-font-size-2xs">{unfolded ? "▾" : "▸"}</span>
 
-					{group.edits > 1 && <wa-badge variant="neutral" appearance="outlined" title={`${String(group.edits)} bursts of editing touched this`}>{`${String(group.edits)} edits`}</wa-badge>}
-
-					<span class="wa-font-size-2xs wa-color-text-quiet">{group.endLine > group.startLine ? `L${String(group.startLine)}–${String(group.endLine)}` : `L${String(group.startLine)}`}</span>
+					<span class="gp-chunk-label wa-text-truncate">{`${plural(cosmetic, "cosmetic edit")}: whitespace, comments`}</span>
 				</div>
-			))}
+			)}
+
+			{unfolded && folded.map(row)}
 		</div>
 	);
 }

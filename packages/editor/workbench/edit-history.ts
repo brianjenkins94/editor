@@ -104,11 +104,17 @@ function touched(from: string, to: string): { "line": number; "added": boolean }
 	return lines;
 }
 
-export function lineGroups(chain: string[]): { "groups": EditGroup[]; "bursts": number } {
+const spacing = (text: string): string => text.split("\n").map((line) => line.trim().replace(/\s+/gu, " ")).filter((line) => line !== "").join("\n");
+
+export const spacedOnly = (chain: string[]): boolean[] => chain.slice(1).map((text, index) => spacing(chain[index]) === spacing(text));
+
+export interface Folded { "groups": EditGroup[]; "folded": EditGroup[]; "bursts": number; "cosmetic": number }
+
+export function lineGroups(chain: string[], cosmetic: boolean[] = []): Folded {
 	const last = chain.at(-1) ?? "";
 	const lines = last.split("\n");
 	const final = Math.max(0, lines.length - (last.endsWith("\n") ? 2 : 1));
-	const ranges: { "start": number; "end": number; "edits": number; "added": boolean }[] = [];
+	const ranges: { "start": number; "end": number; "edits": number; "cosmetic": number; "added": boolean }[] = [];
 
 	for (const { line, added } of touched(chain[0] ?? "", last).map((each) => ({ ...each, "line": Math.min(each.line, final) })).sort((a, b) => a.line - b.line)) {
 		const previous = ranges.at(-1);
@@ -117,7 +123,7 @@ export function lineGroups(chain: string[]): { "groups": EditGroup[]; "bursts": 
 			previous.end = Math.max(previous.end, line);
 			previous.added ||= added;
 		} else {
-			ranges.push({ "start": line, "end": line, "edits": 0, "added": added });
+			ranges.push({ "start": line, "end": line, "edits": 0, "cosmetic": 0, "added": added });
 		}
 	}
 
@@ -127,21 +133,26 @@ export function lineGroups(chain: string[]): { "groups": EditGroup[]; "bursts": 
 
 		for (const range of ranges) {
 			if (reached.some((line) => line >= range.start && line <= range.end)) {
-				range.edits += 1;
+				range[cosmetic[burst - 1] === true ? "cosmetic" : "edits"] += 1;
 			}
 		}
 	}
 
+	const group = ({ start, end, added }: typeof ranges[number], kind: string, edits: number): EditGroup => ({
+		"label": added ? lines.slice(start, end + 1).map((line) => line.trim()).find((line) => line !== "")?.slice(0, 80) ?? "(blank lines)" : "(lines removed)",
+		"kind": kind,
+		"startLine": start + 1,
+		"endLine": end + 1,
+		"edits": Math.max(1, edits),
+		"nodeIds": []
+	});
+	const folds = (range: typeof ranges[number]): boolean => range.edits === 0 && range.cosmetic > 0;
+
 	return {
-		"groups": ranges.map(({ start, end, edits, added }) => ({
-			"label": added ? lines.slice(start, end + 1).map((line) => line.trim()).find((line) => line !== "")?.slice(0, 80) ?? "(blank lines)" : "(lines removed)",
-			"kind": "lines",
-			"startLine": start + 1,
-			"endLine": end + 1,
-			"edits": Math.max(1, edits),
-			"nodeIds": []
-		})),
-		"bursts": chain.length - 1
+		"groups": ranges.filter((range) => !folds(range)).map((range) => group(range, "lines", range.edits)),
+		"folded": ranges.filter(folds).map((range) => group(range, "cosmetic", range.cosmetic)),
+		"bursts": chain.length - 1,
+		"cosmetic": cosmetic.filter(Boolean).length
 	};
 }
 
@@ -402,11 +413,27 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 		};
 	};
 
-	serve(hub, "history.chunks", async (args): Promise<{ "groups": EditGroup[]; "bursts": number; "lastTime": number }> => {
+	const none = { "groups": [], "folded": [], "bursts": 0, "cosmetic": 0, "lastTime": 0 };
+
+	const foldedOf = async (path: string, chain: string[], gone: boolean): Promise<Folded> => {
+		if (gone) {
+			return { "groups": [{ "label": "Deleted", "kind": "file", "startLine": 1, "endLine": 1, "edits": chain.length - 1, "nodeIds": [] }], "folded": [], "bursts": chain.length - 1, "cosmetic": 0 };
+		}
+
+		if (!CLASSIFIABLE.test(path)) {
+			return lineGroups(chain, spacedOnly(chain));
+		}
+
+		const { groups, bursts, cosmetic = [] } = await bablr.editGroups(chain);
+
+		return { "groups": groups, "folded": lineGroups(chain, cosmetic).folded, "bursts": bursts, "cosmetic": cosmetic.filter(Boolean).length };
+	};
+
+	serve(hub, "history.chunks", async (args): Promise<Folded & { "lastTime": number }> => {
 		const path = (args as { "path"?: string } | null)?.path;
 
 		if (typeof path !== "string" || !recorded(path)) {
-			return { "groups": [], "bursts": 0, "lastTime": 0 };
+			return none;
 		}
 
 		return log.span("editor.workbench.edit-history.chunks", { "path": path }, async (span) => {
@@ -425,16 +452,14 @@ export function installEditHistory(vscode: typeof vscodeApi, hub: Hub, bablr: Ba
 			const { chain, lastTime, gone } = await sinceCommit(path);
 
 			if (chain.length <= 1) {
-				return { "groups": [], "bursts": 0, "lastTime": 0 };
+				return none;
 			}
 
-			const { groups, bursts } = gone
-				? { "groups": [{ "label": "Deleted", "kind": "file", "startLine": 1, "endLine": 1, "edits": chain.length - 1, "nodeIds": [] }], "bursts": chain.length - 1 }
-				: CLASSIFIABLE.test(path) ? await bablr.editGroups(chain) : lineGroups(chain);
+			const folded = await foldedOf(path, chain, gone);
 
-			span.end({ "count": groups.length, "bursts": bursts });
+			span.end({ "count": folded.groups.length, "bursts": folded.bursts, "folded": folded.folded.length, "cosmetic": folded.cosmetic });
 
-			return { "groups": groups, "bursts": bursts, "lastTime": lastTime };
+			return { ...folded, "lastTime": lastTime };
 		});
 	});
 

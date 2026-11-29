@@ -5,7 +5,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile } from "./editor.mjs";
+import { codeOf, commitAll, openEditor, openFile } from "./editor.mjs";
 
 /** The changes panel's Your edits for `file`, opened: its chunks. */
 async function yourEdits(page, file) {
@@ -66,4 +66,29 @@ test("any text file's edits are there too, grouped by the lines they changed", a
 
 	await expect(chunks).toContainText("second, typed here", { "timeout": 60_000 });
 	await expect(chunks).toContainText("lines");
+});
+
+test("a burst that only changed whitespace or comments is folded, and not counted as an edit", async ({ page }) => {
+	await openEditor(page, { "tidy.ts": "const value = 1;\n\nconst kept = 2;\n" });
+	await commitAll(page, "tidy");
+
+	const workbench = page.frameLocator("iframe[title='editor']").frameLocator("iframe");
+
+	await openFile(workbench, "tidy.ts");
+	await codeOf(workbench).press("ControlOrMeta+Home");
+	await codeOf(workbench).pressSequentially("const other = 3;\n");
+	await page.waitForTimeout(1500);
+	// (on the blank line: an Enter inside a comment would carry `//` onto the next line, commenting it out)
+	await codeOf(workbench).press("ArrowDown");
+	await codeOf(workbench).pressSequentially("// why");
+	await codeOf(workbench).press("ControlOrMeta+s");
+	await expect(workbench.locator(".tab.dirty")).toHaveCount(0, { "timeout": 30_000 });
+
+	const chunks = await yourEdits(page, "tidy.ts");
+
+	await expect(chunks).toContainText("other", { "timeout": 60_000 });
+	await expect(chunks).toContainText("1 edit · 1 cosmetic");
+	await expect(chunks).not.toContainText("// why");
+	await chunks.getByRole("button", { "name": /cosmetic edit/u }).click();
+	await expect(chunks).toContainText("// why");
 });

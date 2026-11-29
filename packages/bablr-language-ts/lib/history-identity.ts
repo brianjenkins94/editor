@@ -250,11 +250,11 @@ function mergeGroups(nodes: { "id": string; "label": string; "kind": string; "st
  * the nodes that are NET new/changed HEAD→working, each with a display label and its current line range — the range the
  * pane highlights when the reviewer hovers the chunk. `bursts` is how many edit-bursts produced this change.
  */
-export async function editGroups(contents: string[], options: IdentityOptions = {}): Promise<{ "groups": EditGroup[]; "bursts": number }> {
+export async function editGroups(contents: string[], options: IdentityOptions = {}): Promise<{ "groups": EditGroup[]; "bursts": number; "cosmetic": boolean[] }> {
 	const production = options.production ?? "Program";
 
 	if (contents.length < 2) {
-		return { "groups": [], "bursts": 0 };
+		return { "groups": [], "bursts": 0, "cosmetic": [] };
 	}
 
 	try {
@@ -304,6 +304,10 @@ export async function editGroups(contents: string[], options: IdentityOptions = 
 		const minimal = changed.filter((node) => !changed.some((other) =>
 			other !== node && other.startLine >= node.startLine && other.endLine <= node.endLine && (other.startLine > node.startLine || other.endLine < node.endLine)));
 
+		// A burst that changed only trivia (whitespace, comments) is cosmetic, as Changes' verdict has it: it isn't counted
+		// in a chunk's edits, and the caller folds it.
+		const cosmetic = atomsChain.slice(1).map((atoms, index) => atomsEqual(atomsChain[index], atoms));
+
 		// Attribute bursts to final lines, then count the distinct bursts each chunk's line range saw (≥1: it exists).
 		const perLine = burstAttribution(contents);
 		const groups: EditGroup[] = mergeGroups(minimal).map((group) => {
@@ -311,19 +315,21 @@ export async function editGroups(contents: string[], options: IdentityOptions = 
 
 			for (let line = group.startLine; line <= group.endLine; line += 1) {
 				for (const step of perLine[line] ?? []) {
-					steps.add(step);
+					if (cosmetic[step - 1] !== true) {
+						steps.add(step);
+					}
 				}
 			}
 
 			return { ...group, "edits": Math.max(1, steps.size) };
 		});
 
-		return { "groups": groups, "bursts": contents.length - 1 };
+		return { "groups": groups, "bursts": contents.length - 1, "cosmetic": cosmetic };
 	} catch (error) {
 		if (error instanceof DOMException && error.name === "AbortError") {
 			throw error;
 		}
 
-		return { "groups": [], "bursts": contents.length - 1 };
+		return { "groups": [], "bursts": contents.length - 1, "cosmetic": [] };
 	}
 }

@@ -14,7 +14,7 @@ import { createHub, createRpcClient } from "@brianjenkins94/hub";
 import { fs } from "@zenfs/core";
 import * as git from "isomorphic-git";
 
-const { installEditHistory, lineGroups, readHistory } = await import("../workbench/edit-history.ts");
+const { installEditHistory, lineGroups, readHistory, spacedOnly } = await import("../workbench/edit-history.ts");
 const { WORKSPACE_CHANGED } = await import("../shared/workspace-changes.ts");
 
 const ROOT = "/workspace";
@@ -152,9 +152,24 @@ test("a file's bursts, grouped by the lines they changed in its text now", () =>
 			{ "label": "intro, longer still", "kind": "lines", "startLine": 3, "endLine": 3, "edits": 2, "nodeIds": [] },
 			{ "label": "added", "kind": "lines", "startLine": 6, "endLine": 6, "edits": 1, "nodeIds": [] }
 		],
-		"bursts": 3
+		"folded": [],
+		"bursts": 3,
+		"cosmetic": 0
 	});
 	assert.deepEqual(lineGroups(["a\nb\nc\n", "a\nc\n"]).groups.map(({ label, startLine }) => [label, startLine]), [["(lines removed)", 2]], "a removal, at the line after it");
 	assert.deepEqual(lineGroups(["a\nb\n", "a\n\n\nb\n"]).groups.map(({ label }) => label), ["(blank lines)"]);
 	assert.deepEqual(lineGroups(["a\n\n\n", "a\n"]).groups.map(({ label }) => label), ["(lines removed)"]);
+});
+
+test("a burst that only spaced the text is cosmetic: not counted where a real one reached, folded where only it did", () => {
+	const chain = ["# Title\n\nkept\n\nbody\n", "# Title\n\nkept\n\nbody, edited\n", "#  Title\n\nkept\n\nbody, edited\n", "#  Title\n\nkept\n\nbody, edited again\n"];
+	const cosmetic = spacedOnly(chain);
+
+	assert.deepEqual(cosmetic, [false, true, false]);
+
+	const grouped = lineGroups(chain, cosmetic);
+
+	assert.deepEqual(grouped.groups.map(({ label, edits }) => [label, edits]), [["body, edited again", 2]]);
+	assert.deepEqual(grouped.folded.map(({ label, kind, startLine, endLine }) => [label, kind, startLine, endLine]), [["#  Title", "cosmetic", 1, 1]]);
+	assert.equal(grouped.cosmetic, 1);
 });

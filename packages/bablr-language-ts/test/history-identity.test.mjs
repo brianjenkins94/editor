@@ -58,3 +58,13 @@ test("editGroups: decomposes a burst chain into node-grouped chunks with hover r
 	assert.equal(refined.groups[0].edits, 3, "refined-in-place across 3 bursts → 3 edits");
 	assert.deepEqual(added.groups.map((group) => group.edits), [1, 1], "each once-added statement → 1 edit");
 });
+
+test("editGroups: a burst that changed only whitespace or comments is cosmetic, and not counted in a chunk's edits", async () => {
+	const chain = ["let z = 0;\n", "let z = 1;\n", "let  z = 1; // one\n", "let z = 2; // one\n"];
+	const { groups, cosmetic } = await editGroups(chain);
+
+	assert.deepEqual(cosmetic, [false, true, false], "the middle burst only spaced it and commented it");
+	assert.equal(groups.length, 1);
+	assert.equal(groups[0].edits, 2, "the cosmetic burst touched the line too, and isn't counted");
+	assert.deepEqual((await editGroups(["let z = 0;\n", "let z = 0; // why\n"])).groups, [], "only a comment: no chunk (its bursts fold)");
+});

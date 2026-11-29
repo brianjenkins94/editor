@@ -22,7 +22,7 @@ export interface Bablr {
 	"stripped": (text: string, signal?: AbortSignal) => Promise<string | undefined>;
 	"spans": (source: string) => Promise<{ "spans"?: { "id": string; "type"?: string; "start": number; "end": number }[]; "unparsable"?: string }>;
 	"refer": (source: string, file: string, ranges: { "start": number; "end": number }[]) => Promise<{ "refs"?: (SpanRef | null)[]; "unparsable"?: string }>;
-	"editGroups": (chain: string[]) => Promise<{ "groups": EditGroup[]; "bursts": number }>;
+	"editGroups": (chain: string[]) => Promise<{ "groups": EditGroup[]; "bursts": number; "cosmetic"?: boolean[] }>;
 }
 
 export interface EditGroup { "label": string; "kind": string; "startLine": number; "endLine": number; "edits": number; "nodeIds": string[] }
