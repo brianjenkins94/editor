@@ -901,6 +901,11 @@ computed facts, no model. It's Remember (what was decided) and Gate (the checks 
   Chosen after a survey of trackers (Backlog.md, Beads, git-bug, Tektite, Seeds, Radicle's issues and others): each
   either stores status as a field someone sets, or keeps its data outside the working tree in a stack a browser can't
   read; ideas taken are Seeds' `blockedBy`/`discoveredFrom` and Radicle's and sit's state derived rather than stored.
+  In the editor, the panel's **Tasks** view (`Silo: Show Tasks`; workbench/work-tasks-view.tsx) lists them, the doing
+  first, each in its state with each criterion's tests' latest verdicts (`tests.standings`, as the Features view reads
+  them), and does what a person does with one: opens it or a test where it's written, sets or takes off a claim (the
+  file rewritten with `since` the day), runs its tests (`tests.run`, so done shows when they pass), and makes a new one
+  from a title and the feature it serves (`Silo: New Task…`).
 - **Budgets:** bytes per realm beside the performance suite's; raising one is a line in the diff. Built 2026-10-25 (the
   editor's test/performance.mjs, `scriptKB.<realm>` in performance-budgets.json): the script each realm loaded by the
   time it's idle, decoded, from each frame's and worker's resource timing — the shell, the workbench, the extension
@@ -910,7 +915,7 @@ computed facts, no model. It's Remember (what was decided) and Gate (the checks 
   (lib `removalOf`), as a change for review; the tombstone's restore is a checkout.
 - **Agents:** replacing an approach removes the old one in the same change; an experiment starts with an entry, so it
   expires by default.
-- **In the editor:** drift in Problems.
+- **In the editor:** drift in Problems; tasks in the Tasks view.
 
 Where it lives: lib's `util/silo` (`ledger.ts` for the file, the drift rules, a removal's plan; `cost.ts` for prices —
 not `reach.ts`, which is capability reach); `silo status` and `silo check` here, `check` in CI's `silo` job.

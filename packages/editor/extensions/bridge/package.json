@@ -21,6 +21,16 @@
         "category": "Features and Tests"
       },
       {
+        "command": "editor.tasks.show",
+        "title": "Show Tasks",
+        "category": "Silo"
+      },
+      {
+        "command": "editor.tasks.new",
+        "title": "New Task…",
+        "category": "Silo"
+      },
+      {
         "command": "editor.fs.trace",
         "title": "Trace File Calls…",
         "category": "Editor"

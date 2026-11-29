@@ -473,6 +473,25 @@ function Table({ model, running, onRun, onOpen }: { "model": Model; "running": S
 	);
 }
 
+export async function runTestFiles(vscode: typeof vscodeApi, rpc: ReturnType<typeof createRpcClient>, files: string[], approved: string[]): Promise<void> {
+	let answer = await rpc.request("tests.run", { "files": files, "approved": approved }, { "timeoutMs": 120_000, "waitForResponderMs": 60_000 }) as Answer;
+
+	for (;;) {
+		if (answer.ask !== undefined) {
+			if (await vscode.window.showWarningMessage(answer.ask.message, "Allow") !== "Allow") {
+				return;
+			}
+
+			approved.push(answer.ask.key);
+			answer = await rpc.request("tests.run", { "run": answer.run, "approved": approved }, { "timeoutMs": 120_000 }) as Answer;
+		} else if (answer.running === undefined) {
+			return;
+		} else {
+			answer = await rpc.request("tests.run", { "run": answer.run }, { "timeoutMs": 120_000 }) as Answer;
+		}
+	}
+}
+
 export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Logger): void {
 	const rpc = createRpcClient(hub);
 	const ledgerUri = vscode.Uri.file(`${ROOT}/${ledgerPath()}`);
@@ -568,22 +587,7 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Log
 		redraw();
 
 		try {
-			let answer = await rpc.request("tests.run", { "files": files, "approved": approved }, { "timeoutMs": 120_000, "waitForResponderMs": 60_000 }) as Answer;
-
-			for (;;) {
-				if (answer.ask !== undefined) {
-					if (await vscode.window.showWarningMessage(answer.ask.message, "Allow") !== "Allow") {
-						break;
-					}
-
-					approved.push(answer.ask.key);
-					answer = await rpc.request("tests.run", { "run": answer.run, "approved": approved }, { "timeoutMs": 120_000 }) as Answer;
-				} else if (answer.running === undefined) {
-					break;
-				} else {
-					answer = await rpc.request("tests.run", { "run": answer.run }, { "timeoutMs": 120_000 }) as Answer;
-				}
-			}
+			await runTestFiles(vscode, rpc, files, approved);
 		} finally {
 			for (const file of files) {
 				running.delete(file);
