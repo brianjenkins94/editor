@@ -134,6 +134,13 @@ puts each back over the fresh clone: as it was where GitHub's copy is still what
 (diff3) where GitHub changed it since, conflicts marked as a pull marks them. Commits not pushed come back as changes.
 The load clears `.silo/` but for `local/`, so one repository's records (its runs, its evidence) don't reach the next.
 
+A link to a file, its lines or characters is the address's hash, with a leading slash (shared/file-link.ts):
+`env/<owner>/<repo>#/src/page.ts`, `:12`, `:12-20` or `:12:5-14:2`, so it never reaches a server and is never a Playground
+link's (`#code/`, `#src=`). The workbench reads its shell's address (its host's parent, not `window.top`, which is another
+page's when the editor is embedded) and opens the file with the range selected once that repository is the workspace's: at
+once if it is, after the load if the address is loading it (workbench/file-links.ts), and again when the hash changes.
+Files: Copy Link to Selection, also on the editor's right-click menu, makes one; the hash stays in the address.
+
 ### The dev server
 
 `vite` in the terminal (or a project's `"dev": "vite"`) starts almostnode's in-browser Vite dev server in the dev-server

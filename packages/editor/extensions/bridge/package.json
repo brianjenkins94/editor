@@ -101,11 +101,24 @@
         "category": "CI"
       },
       {
+        "command": "editor.files.copyLink",
+        "title": "Copy Link to Selection",
+        "category": "Files"
+      },
+      {
         "command": "tsval.stepRecordedStop",
         "title": "Step a Recorded Stop",
         "category": "Debug"
       }
     ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "editor.files.copyLink",
+          "group": "9_cutcopypaste@9"
+        }
+      ]
+    },
     "taskDefinitions": [
       {
         "type": "run",

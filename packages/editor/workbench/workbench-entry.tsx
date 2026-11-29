@@ -64,6 +64,7 @@ import { announceWorkspaceSettings, followProjectSwitches, openProject, OVERRIDA
 import { markReady, whenDebuggerUp } from "./readiness";
 import { installScriptRun } from "./script-run";
 import { installTarballs } from "./tarballs";
+import { installFileLinks, showLinked } from "./file-links";
 import { installTasks } from "./tasks";
 import { createBashProcess, serveTerminalState } from "./terminal";
 import { installTestNotice } from "./test-notice";
@@ -294,7 +295,7 @@ function maybeBoot(): void {
 			});
 
 			void apiReady.then(async () => (openEditors.length > 0
-				? openProject(vscodeApi, workspaceFolder ?? "/workspace", paneLog, { "openEditors": openEditors })
+				? openProject(vscodeApi, workspaceFolder ?? "/workspace", paneLog, { "openEditors": openEditors }).then(async () => showLinked(vscodeApi, paneLog))
 				: undefined))
 				.catch((error: unknown) => {
 					bootSpan.error("initial open failed", {
@@ -366,6 +367,7 @@ function maybeBoot(): void {
 				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
 				installGitRefs(api as typeof import("vscode"), workbenchHub, paneLog, bablr, remote);
 				serveOrigin(workbenchHub, paneLog);
+				installFileLinks(api as typeof import("vscode"), paneLog);
 				serveFiles(api as typeof import("vscode"), workbenchHub, workspaceFolder ?? "/workspace", paneLog);
 				serveUnpushed(workbenchHub);
 				installDecisions(api as typeof import("vscode"), workbenchHub);
@@ -468,6 +470,7 @@ void (async () => {
 followProjectSwitches(workbenchHub, async (project) => {
 	await apiReady;
 	await openProject(vscodeApi, init?.workspaceFolder ?? "/workspace", paneLog, project);
+	await showLinked(vscodeApi, paneLog);
 }, paneLog);
 
 installDebugBridge(() => vscodeApi);
