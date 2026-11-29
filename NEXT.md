@@ -33,6 +33,18 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      it says it can't find its source (2026-11-26).
    - The terminal's `git commit` with nothing to commit says "fatal: EISDIR: illegal operation on a directory, open
      '/workspace'", not that there's nothing to commit (2026-11-26).
+   - One repository at a time: loading another (`/env/<owner>/<repo>`, or the GitHub menu's *Load a repo*) replaces the
+     workspace, and what of it isn't pushed. Sandboxes that import each other (the user's aim: a component's repository
+     installed by tarball URL in another) can't be open side by side, and trying one costs the other's unpushed work
+     (2026-11-29, example-consumer from a dev editor, the live one being on this repository).
+   - The preview misses an edit to a page navigated to inside it: example-consumer's `with-web-awesome.html`, after
+     `src/page.ts` changed, kept its old text though vite printed `hmr update /src/page.ts`; and its reload goes back to
+     the server's root, not the page it was on (2026-11-29).
+   - In a repository installed in the editor, `tsconfig.json` says "Cannot find type definition file for 'vite/client'"
+     (`types: ["vite/client"]`), before `npm install` and after it: what loads from the CDN as it's used has no types
+     there (2026-11-29). The tarballs' own types do resolve (src/types.ts's `@ts-expect-error`s all used).
+   - The spell checker reads `.silo/local/versions.json`: most of example-consumer's 58 problems on opening were its
+     package names (2026-11-29).
    **Done when** each gap listed is fixed or decided.
 2. **Runtime evidence, used** (packages/editor/RUNTIME-EVIDENCE.md). Built: values, branches and types on
    hover, what could go, coverage, previews' evidence, time. But none is kept for this repository (no `.silo/evidence`),
