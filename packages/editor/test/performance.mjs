@@ -300,10 +300,35 @@ test("a test file's run, and what it cost the editor", async () => {
 
 	await until("a memory reading after they're up", async () => (await latest()).values["memory.total"] !== settled, { "timeoutMs": 240_000, "intervalMs": 1000, "sleep": (ms) => session.page.waitForTimeout(ms) });
 
+	// (what its long frames were made of, by script and outside them — style, layout, paint — said, for where it differs:
+	// 2026-11-29, none here and 14.8 s in CI's)
+	const frames = { "workbench": session.workbench(), "page": session.page.mainFrame() };
+
+	for (const frame of Object.values(frames)) {
+		await frame.evaluate(() => {
+			globalThis.__longFrames = [];
+			new PerformanceObserver((list) => {
+				globalThis.__longFrames.push(...list.getEntries().map((entry) => ({ "duration": entry.duration, "render": entry.renderStart > 0 ? entry.startTime + entry.duration - entry.renderStart : 0, "scripts": entry.scripts.map((script) => ({ "where": `${script.invokerType} ${script.invoker} @ ${script.sourceURL.replace(/^.*\/\/[^/]+/u, "").replace(/\?.*$/u, "")}:${script.sourceFunctionName}`, "duration": script.duration })) })));
+			}).observe({ "type": "long-animation-frame" });
+		});
+	}
+
 	let answer = await session.request("tests.run", { "files": [file] }, 120_000);
 
 	while (answer.running !== undefined) {
 		answer = await session.request("tests.run", { "run": answer.run }, 120_000);
+	}
+
+	for (const [name, frame] of Object.entries(frames)) {
+		const entries = await frame.evaluate(() => globalThis.__longFrames ?? []);
+		const scripts = Map.groupBy(entries.flatMap((entry) => entry.scripts), (script) => script.where);
+		const total = (list) => Math.round(list.reduce((sum, each) => sum + each.duration, 0));
+
+		console.log(`the run's long frames in the ${name}: ${String(entries.length)}, ${String(total(entries))} ms; in scripts ${String(total(entries.flatMap((entry) => entry.scripts)))} ms; rendering ${String(Math.round(entries.reduce((sum, entry) => sum + entry.render, 0)))} ms`);
+
+		for (const [where, ran] of [...scripts].sort((one, other) => total(other[1]) - total(one[1])).slice(0, 8)) {
+			console.log(`  ${String(total(ran))} ms ×${String(ran.length)} ${where.slice(0, 180)}`);
+		}
 	}
 
 	assert.equal(answer.counts?.pass, 1000, `the run passed: ${JSON.stringify(answer.counts)}`);
