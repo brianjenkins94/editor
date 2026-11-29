@@ -52,8 +52,8 @@ features, and `silo check` (CI's `silo` job, `.github/workflows/silo.yml`) holds
   not a rule: how to handle sharing is reassessed from runs and traces, once silo can ingest them.
 - **Replacing an approach removes the old one in the same change** — delete what only it reaches (the editor's *What …
   reaches* on its way in lists it, with its package manifests' entries) and `silo status` it removed with where it went.
-- **The ledger declares the features** — an entry holds what a feature is for (`what`, `docs`) and what it owns (`ways`,
-  `paths`, `tests`). `silo check` fails on a way in no feature owns, so a new command, view, setting, tool or hub
+- **The ledger declares the features** — an entry holds what a feature is for (`what`, `docs`), the `area` it's in, and
+  what it owns (`ways`, `paths`, `tests`); `silo check` holds the area to the code its tests run. `silo check` fails on a way in no feature owns, so a new command, view, setting, tool or hub
   request goes in the `ways` of the feature it serves, in the same change.
 - **An active feature has tests** — `silo check` fails on one that names none, unless its `why` says why (`no tests: …`).
 - **An experiment starts with an entry** — `silo status "<name>" experiment "<why>" --until <date>`; it expires by

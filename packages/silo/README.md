@@ -876,6 +876,17 @@ computed facts, no model. It's Remember (what was decided) and Gate (the checks 
   2026-10-25 and taken out 2026-11-25 with its weekly deletion pull request (the user; its marks in the editor went
   2026-11-04): it read `.silo/evidence/ci/architecture.json`, which the reduction stopped making, so for three weeks it listed nothing.
   A feature's own test, failing when the feature's broken, says more.
+- **Areas** (2026-11-29; the user: "An area each"): one level above features, declared as each entry's `area` and held
+  to coverage, since features relate by the code their tests run (lib `observed.ts` `areaReach`, `ledger.ts`
+  `declaredDrift`). From the last run's reach (`.silo/last-run/reach.json`, by statement), a feature's tests count the
+  statements they ran that the tests of at most 3% of features ran (`FEATURE_RARE`: what nearly everyone's tests run, a
+  session's boot or the runtime under it, says nothing), by the area of the feature whose `paths` hold them. `no area`:
+  once any feature has one, one without. `misplaced`: one whose tests ran more of another area's code than its own's,
+  judged only from 20 such statements (`FEW_TO_PLACE`) and only when the record holds some of its own code. A
+  hierarchy declared, not inferred, as decision 22 has ownership, and verified, so it can't drift unseen. The first
+  areas came from grouping the editor's features by that coverage (16, from the old manifest's 26: accounts, the API's
+  protection and the admin app are one area, as are Git and Changes, and the runtime and previews; 121 of 157 features
+  judged by their tests, none misplaced). Moving one feature moves its neighbours: their tests run its code.
 - **Budgets:** bytes per realm beside the performance suite's; raising one is a line in the diff. Built 2026-10-25 (the
   editor's test/performance.mjs, `scriptKB.<realm>` in performance-budgets.json): the script each realm loaded by the
   time it's idle, decoded, from each frame's and worker's resource timing — the shell, the workbench, the extension

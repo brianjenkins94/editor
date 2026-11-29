@@ -42,7 +42,7 @@ import { declaredDrift, declaredFeatures, drift, isOwnedCode, ledgerText, ownedB
 import { loadRuns } from "@brianjenkins94/util/silo/runs";
 import { typescriptAnalyzer, typescriptModules } from "@brianjenkins94/util/silo/typescript";
 import { filesOf, repoOf } from "./git.ts";
-import { ranByFile } from "@brianjenkins94/util/silo/observed";
+import { areaReach, ranByFile } from "@brianjenkins94/util/silo/observed";
 
 /** rolldown, for the baseline's slices (`install`, which makes one): loaded when one's asked for, not as the CLI
  *  starts — its native binding doesn't load where there's no native code (the editor's debugger), and nothing else needs it. */
@@ -150,6 +150,7 @@ export async function ledgerDrift(repo: string, today = new Date().toISOString()
 
 	const exists = (each: string): boolean => fs.existsSync(path.join(repo, each));
 	const code = files.filter((file) => includeByDefault(file) && /\.[cm]?[jt]sx?$/u.test(file));
+	const reach = fs.existsSync(path.join(repo, lastRunReachPath())) ? fs.readFileSync(path.join(repo, lastRunReachPath())) : undefined;
 
 	return [...drift(ledger, {
 		"today": today,
@@ -159,8 +160,9 @@ export async function ledgerDrift(repo: string, today = new Date().toISOString()
 		"code": code.map(read),
 		// (every code file a feature's, tests and vendored code among them: decision 22; a repository declaring none isn't held)
 		// (and a file several own held to what the last run's reach shows of it: real coverage, nothing else)
-		...declaredFeatures(ledger).length === 0 ? {} : { "owned": { "files": files.filter(isOwnedCode), "ran": ranByFile(fs.existsSync(path.join(repo, lastRunReachPath())) ? fs.readFileSync(path.join(repo, lastRunReachPath())) : undefined) } }
-	}), ...declaredDrift(ledger, { "ways": ways, "exists": exists }), ...untested(ledger)];
+		...declaredFeatures(ledger).length === 0 ? {} : { "owned": { "files": files.filter(isOwnedCode), "ran": ranByFile(reach) } }
+		// (and each feature's area held to where its tests reach in it)
+	}), ...declaredDrift(ledger, { "ways": ways, "exists": exists, "areas": areaReach(ledger, reach)?.features }), ...untested(ledger)];
 }
 
 const repoArgument = { "format": String, "default": ".", "positional": true, "doc": "A directory in the repository (default: the current one)." } as const;

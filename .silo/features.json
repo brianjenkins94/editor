@@ -5,6 +5,7 @@
     "why": "reintroduced after ESLint (user, 2026-11-03), as what's built on it — with the UI an agent's tool mirrors first: the review panel shows each changed file's (user's choice)",
     "since": "2026-11-03",
     "what": "The TypeScript and ESLint problems a change made and the ones it fixed, against HEAD — each changed file's on its row in the review panel, and for agents as code_problems: its changed files and the files importing them, each checked now and as HEAD had it, with what wasn't checked said.",
+    "area": "Git and changes",
     "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
     "ways": [
       "agent tool|code_problems",
@@ -28,6 +29,7 @@
     "why": "the rewrite's Measure reads full-editor, and Reintroduce a removed feature's code at its tombstone, in the editor (user, 2026-11-03: the editor's gap first)",
     "since": "2026-11-03",
     "what": "Open a branch, tag or commit read-only beside the work: a folder, .refs/<name>/, its files as that commit has them, fetched one commit deep when the clone hasn't it — browsed, searched and read as any folder, never written, and out of git.",
+    "area": "Git and changes",
     "docs": "packages/editor/ARCHITECTURE.md, *The rewrite, in place*",
     "ways": [
       "agent tool|git_open",
@@ -48,6 +50,7 @@
     "why": "the user, 2026-11-23: \"we are going to want to be able to build mcp servers and test them inside the editor\" — a program that reads a browser through its DevTools endpoint finds one in a run, the editor itself",
     "since": "2026-11-23",
     "what": "A run has a browser's DevTools endpoint at 127.0.0.1:9222, answered in the run: the editor's realms its targets (each window a page, each worker a worker), their memory as the editor last measured it, for what a program asks of a browser's memory (debug-mcp's memory by realm reads it as it reads Chrome's).",
+    "area": "Interpreter",
     "docs": "packages/editor/RUNNING.md, *Deterministic*",
     "ways": [
       "hub request|devtools.realms"
@@ -64,6 +67,7 @@
     "why": "moved from the manifest (decision 21), area Admin app: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Shows the API as it describes itself: its routes, data stores and tables, the GitHub calls it passes through, who calls it, and what it calls.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *The architecture page*",
     "paths": [
       "packages/admin/src/architecture.tsx",
@@ -79,6 +83,7 @@
     "why": "moved from the manifest (decision 21), area Admin app: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Shows an overview page and the list of accounts, and for each user their identities, sessions and audit rows.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *The UI*",
     "paths": [
       "packages/admin/src/users.tsx"
@@ -93,6 +98,7 @@
     "why": "moved from the manifest (decision 21), area Admin app: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Gives the admin app its own sign-in, separate from the editor's, and shows each person only the pages their roles allow.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Roles and permissions*",
     "paths": [
       "packages/admin/src/logins.ts",
@@ -112,6 +118,7 @@
     "why": "moved from the manifest (decision 21), area Admin app: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lists live sign-ins and lets an admin revoke one or open its timeline: the requests, editor events, audit rows and errors in order.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Errors and timelines (O4–O7)*",
     "paths": [
       "packages/admin/src/timeline.tsx",
@@ -129,6 +136,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Each open tab offers its tools to an agent through debug-mcp, addressed by tab so one agent can drive several, plus a scripting hook for automation on localhost.",
+    "area": "Observability and debug-mcp",
     "ways": [
       "core module|installDebugBridge"
     ],
@@ -146,6 +154,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "An agent reads what's on screen as data: the active file, cursor and open tabs, the Problems view, and the notifications showing.",
+    "area": "Workbench",
     "ways": [
       "agent tool|editor_notifications",
       "agent tool|editor_problems",
@@ -174,6 +183,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "An agent reads, writes, edits, globs and greps the workspace's files, reads what the terminals printed, and checks status, diffs and commits with git: through the editor, not a shell.",
+    "area": "Workbench",
     "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
     "ways": [
       "agent tool|files_delete",
@@ -225,6 +235,7 @@
     "why": "written again from what it's for, each tool a thing a person does in the editor (CLAUDE.md, *Agent tools*): the objective is rough feature parity with full-editor. Explore Orderings waits for its feature",
     "since": "2026-11-07",
     "what": "An AI agent runs a file as Run does, steps it as the toolbar does, sets breakpoints in the gutter, answers a call's question as the Margin's buttons do, stops it, and reads where it is and what the Margin shows.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNNING.md, *For agents*",
     "ways": [
       "agent tool|debug_breakpoints",
@@ -260,6 +271,7 @@
     "why": "gutter coverage's marks have to stay on their code through edits, and so does whatever comes back on annotations (user, 2026-11-04)",
     "since": "2026-11-04",
     "what": "Notes, rules and evidence placed on a piece of code, by the editor or an extension, stay on that code through edits, moves and reformatting.",
+    "area": "Language and parsing",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Durable annotations on spans*",
     "ways": [
       "command|editor.annotations.refer",
@@ -283,6 +295,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "When a run reaches a call that touches files, the network or commands and nothing has decided it yet, the run stops on that line and asks in the margin, for as long as it waits: allow, skip or deny, for this call, this run or always.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNNING.md, *Capability stops*",
     "ways": [
       "command|editor.capability.decide",
@@ -306,6 +319,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Every context reports itself and its traffic on the architecture plane, and its memory, timing and traffic numbers on the metrics plane, for debug-mcp (architecture_state, metrics_query) and the architecture harness.",
+    "area": "Extensions",
     "docs": "packages/editor/ARCHITECTURE.md, *Discovered, not declared*",
     "ways": [
       "agent tool|files_trace",
@@ -341,6 +355,7 @@
     "why": "moved from the manifest (decision 21), area Repository: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Browser suites tour the real editor (runs, previews, capabilities, sessions), record what each test reached for CI's evidence, and hold boot time, hover latency, a large repo's load and memory to budgets.",
+    "area": "Repository",
     "paths": [
       ".github/workflows/architecture.yml",
       "packages/editor/test/performance-budgets.json",
@@ -355,6 +370,7 @@
     "why": "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Sets up Web Awesome with its design tokens adjusted for the brand, following the system's light or dark mode, with or without Web Awesome's native styles, and kept within a size budget.",
+    "area": "The API and accounts",
     "docs": "packages/theme/README.md, *Usage*",
     "paths": [
       "packages/theme/budget.json",
@@ -375,6 +391,7 @@
     "why": "reintroduced: what a page's code had in scope each time a line ran, beside it, though a page can't stop; and a recorded call stepped again in the debugger. The objective is rough feature parity with full-editor",
     "since": "2026-11-09",
     "what": "A breakpoint in a web app's page code records what was in scope each time its line ran (and the event the page was handling), and the Margin shows it, a column per time; the lightbulb on the line, or Debug: Step a Recorded Stop, runs a recorded call again in the tsval debugger, stopped at the stop, on what it read in the page.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNNING.md, *Apps: recorded stops, not live ones*",
     "ways": [
       "code actions provider||workbench/recorded-stops.ts",
@@ -410,6 +427,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "The editor's build (build.ts, build/vite.ts: the workbench, its extensions and workers; each feature's own part in build/, by its name), its dev server (dev.ts), and the ambient types the build provides.",
+    "area": "Repository",
     "paths": [
       "components/monaco-vscode-api/vite.config.ts",
       "packages/editor/build.ts",
@@ -429,6 +447,7 @@
     "why": "the user: continuously re-confirm that code uses a capability rather than letting it grow but never shrink (2026-11-04)",
     "since": "2026-11-04",
     "what": "An allow rule no kept test run has used is a problem on the rule, with a quick fix that takes it out, saying whether any of the workspace's own code could still make the call (each file's capabilities as its text says) and which; a test's row in the table says what it newly uses, or has stopped using, against its run before.",
+    "area": "Capabilities",
     "docs": "packages/silo/README.md, *Each dependency, seen four ways*",
     "ways": [
       "code actions provider||workbench/capability-confirm.ts",
@@ -457,6 +476,7 @@
     "why": "reintroduced from the reduction (user 2026-11-04): what code can reach, shown where it's written; the static half of what capabilities runs confirm",
     "since": "2026-11-04",
     "what": "Calls that reach the network, files, commands, the environment or eval are underlined in the code and listed in Problems, with the actual URL or path filled in by a background run.",
+    "area": "Capabilities",
     "docs": "packages/editor/ARCHITECTURE.md, *Capabilities*",
     "ways": [
       "diagnostic collection|capabilities"
@@ -479,6 +499,7 @@
     "why": "written again from what it's for: a preview can't reach out unseen, and the question's on the app (user, 2026-11-06)",
     "since": "2026-11-06",
     "what": "When your app reaches the network, a WebSocket or WebRTC that the policy hasn't decided, its preview window asks you, and the answer holds until the server stops, or always as a rule about the site; a preview nobody is watching is answered from what the call returned last time, or refused.",
+    "area": "Capabilities",
     "docs": "packages/editor/RUNNING.md, *Rules*",
     "ways": [
       "core module|installPreviewGate",
@@ -518,6 +539,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Commit every change in the workspace with a message and push it to the repo it was loaded from, on the branch it's on, from the top bar.",
+    "area": "Git and changes",
     "ways": [
       "button|Commit"
     ],
@@ -533,6 +555,7 @@
     "why": "moved from the manifest (decision 21), area Hub: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "A message bus for each window, frame or worker, linked into a tree with permissions on each link, so a message crosses a boundary only when something on the other side wants it; it comes with a simulated network for deterministic tests.",
+    "area": "Hub",
     "docs": "packages/hub/README.md, *What it promises*",
     "paths": [
       "packages/hub/src/index.ts",
@@ -549,6 +572,7 @@
     "why": "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Tests tsval against test262 and TypeScript's own test cases, with scripts to fetch, sample and report on them.",
+    "area": "Interpreter",
     "docs": "packages/tsval/README.md, *Conformance: test262*",
     "paths": [
       "packages/tsval/scripts",
@@ -567,6 +591,7 @@
     "why": "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Finds the editor tabs and preview apps connected right now (flagging ones on an outdated protocol) so tools can target one, and gives a health snapshot of the hub tree.",
+    "area": "Observability and debug-mcp",
     "ways": [
       "agent tool|tabs_list",
       "agent tool|tree_state",
@@ -592,6 +617,7 @@
     "why": "shows on the code what ran, and is a check on the reach data; the first of what the live loop needs (user, 2026-11-04)",
     "since": "2026-11-04",
     "what": "After a run, marks beside each line say whether any run this session reached it and how often, the same colors in the scrollbar, and they stay on their code as it's edited.",
+    "area": "Debugger",
     "ways": [
       "command|coverage.paneView",
       "text editor decoration type||margin/coverage.ts",
@@ -609,6 +635,7 @@
     "why": "reintroduced: the session driving a preview's page stepped from that page's window, where you're looking; the objective is rough feature parity with full-editor",
     "since": "2026-11-09",
     "what": "The active debug session's continue or pause, steps and restart also appear in the title bar of the preview window it drives (the window of its port you used last), and control the same session: a dev server's own session has Restart there, a recorded call of its page being stepped has the steps too.",
+    "area": "Debugger",
     "docs": "packages/editor/ARCHITECTURE.md, *Preview windows*",
     "ways": [
       "debug adapter tracker provider|*|bridge/debug-toolbar.ts",
@@ -628,6 +655,7 @@
     "why": "reintroduced on the code, not in a view (the user, 2026-11-06 and 2026-11-09): what each dependency's own code can do, kept as it's added, and what goes beyond it said where it is; the objective is rough feature parity with full-editor",
     "since": "2026-11-09",
     "what": "What each dependency's own code can do is recorded as the project opens and its dependencies and code change (.silo/baseline.json, or its local copy), with what the code's use of each reaches. A version that grew a capability is warned on its line in package.json, and the code's use that reaches more on its import, each with the lightbulb's allow always or refuse as a rule in your policy about that package. And what people answered at a call in their runs, allowed once or refused, is said on that call, beside how the policy decides it: a run's capability calls are kept in its envelope.",
+    "area": "Capabilities",
     "docs": "packages/editor/ARCHITECTURE.md, *Dependency baseline*",
     "ways": [
       "code actions provider||capabilities/growth.ts",
@@ -689,6 +717,7 @@
     "why": "reintroduced first (user, 2026-11-03): what contributes an ESLint rule comes back early, so the rules CI holds the code to — util's preset, the Web Awesome plugin, the realms' boundaries — hold as code is written in the editor",
     "since": "2026-11-03",
     "what": "Real ESLint checks your code as you type, with quick fixes, fix-all on save, formatting, and the usual eslint.* settings.",
+    "area": "Workbench",
     "ways": [
       "code actions provider||eslint/extension.ts",
       "command|_eslint.problems",
@@ -718,6 +747,7 @@
     "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets an extension attach things to a range of code so they stay with that code as the file changes, and add a tab beside every editor drawn from its own data.",
+    "area": "Language and parsing",
     "paths": [
       "packages/editor-api/src/anchors.ts",
       "packages/editor-api/src/annotations.ts"
@@ -732,6 +762,7 @@
     "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets an extension read the capability policy and a run's effects, get the gate's verdict, run untrusted code in a locked-down realm, and read or edit rules.",
+    "area": "Capabilities",
     "paths": [
       "packages/editor-api/src/effects.ts",
       "packages/editor-api/src/gate.ts",
@@ -753,6 +784,7 @@
     "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "What a debugger extension and its worker send and answer during a run: custom debug events (values, coverage, effects, ended, ask and others), requests (decide, stdin, getCoverage), a live-values recorder, recorded values for replay, the workspace's files as almostnode's VirtualFS, and the editor's network probes.",
+    "area": "Workbench",
     "ways": [
       "hub request|`virtual.debug.${listening}`"
     ],
@@ -776,6 +808,7 @@
     "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets an extension read the runtime evidence kept for a file, CPU profiles, whether something is a service or a task, how a worker failed, and the editor's git status with BABLR's verdict on each change.",
+    "area": "Workbench",
     "paths": [
       "packages/editor-api/src/cpuprofile.ts",
       "packages/editor-api/src/evidence.ts",
@@ -794,6 +827,7 @@
     "why": "user, 2026-11-04: isolation first. An editor run inside an editor's preview window shared the real one's IndexedDB and localStorage, so a test in it could damage your work, and every test running in the editor needs that to be safe",
     "since": "2026-11-04",
     "what": "`?instance=<name>` runs an editor with its own workspace, VS Code state and settings on the same origin, in a tab or a frame, starting with the files its address gives (`&seed=`) if any, and its reset takes only its own.",
+    "area": "Workbench",
     "docs": "packages/editor/ARCHITECTURE.md, *Instances*",
     "ways": [
       "url parameter|?instance"
@@ -811,6 +845,7 @@
     "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Sends the API's email, receives mail for its own addresses, runs a full email sign-in smoke test, sends alerts to the owner, and shows all of this on the admin app's Mail page.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *The Mail page*",
     "paths": [
       "packages/admin/src/mail.tsx",
@@ -830,6 +865,7 @@
     "why": "reintroduced as it was (the user, 2026-11-09: rough feature parity with full-editor)",
     "since": "2026-11-10",
     "what": "Every realm's uncaught errors, and a signed-in session's timeline (repo loaded, commands run, panes shown, runs), sent to the API from the shell; an error reported shows its id, to quote.",
+    "area": "Observability and debug-mcp",
     "docs": "packages/api/README.md, *Errors and timelines (O4–O7)*",
     "ways": [
       "hub subscription|session.event"
@@ -847,6 +883,7 @@
     "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Every uncaught error, the API's and the editor's alike, gets an id the person is shown to quote; errors are grouped, and the admin app shows each occurrence with a source-mapped stack and, for a signed-in session, what happened just before.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Errors and timelines (O4–O7)*",
     "paths": [
       "packages/admin/src/errors.tsx",
@@ -864,6 +901,7 @@
     "why": "the user, 2026-11-26: a mailbox or queue so that discovered items don't go unnoticed or uninvestigated — agent usage findings and the editor's reported errors, which had generally gone uninvestigated — with an agent-usage item added weekly, so asking Claude to address the queue addresses them; kept in the admin console (the user's choice)",
     "since": "2026-11-26",
     "what": "What was found that someone should look into is queued in the API: each new error group as it's first recorded, and every week a review of agents' tool use. An item stays open until it's closed with what was done; the admin app's Queue page shows and closes them, and `npm run queue` in packages/api does the same from a terminal, for an agent asked to address the queue.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *The queue*",
     "paths": [
       "packages/api/migrations/0019_queue.sql",
@@ -894,6 +932,7 @@
     "why": "reintroduced after the debugger's runs' evidence: a preview's run kept in git as a debugger's is, so the hover and the purple read what an app did too. The objective is rough feature parity with full-editor",
     "since": "2026-11-08",
     "what": "A preview's dev server instruments the workspace's modules as it serves them and puts a small runtime first in each page, which counts what ran and went through each site across hot updates and reports it to the editor; when the server's run ends, its pages report once more and the run is kept in git like a debugger's. `silo.evidence.previews` says how much is instrumented (everything, statements only, or nothing). The editor is such an app too: every build counts its statements (COVERAGE=0 doesn't; COVERAGE=full counts values and branches too), what an editor a test drives does is kept as that run's, and what this editor does as it's used is kept every ten minutes and when it's hidden — only what changed since — on its own source, where its own files are the workspace's at the version that ran, and nowhere else.",
+    "area": "Runtime and previews",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Third slice: previews, under HMR*",
     "ways": [
       "core module|installPageEvidence",
@@ -920,6 +959,7 @@
     "why": "written again from what it's for, a person's commands first and the agent's tools on them (CLAUDE.md, *Agent tools*): the objective is rough feature parity with full-editor",
     "since": "2026-11-07",
     "what": "Save a checkpoint of the working tree, try a change, see what it breaks, and restore it to put every file back as it was, from the palette or as an agent.",
+    "area": "Git and changes",
     "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
     "ways": [
       "agent tool|workspace_checkpoint",
@@ -944,6 +984,7 @@
     "why": "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Runs a program under every distinct event-loop ordering to find all its possible outcomes and races, each with a schedule that replays it.",
+    "area": "Interpreter",
     "paths": [
       "packages/tsval/src/event-loop.ts",
       "packages/tsval/src/explore.ts"
@@ -958,6 +999,7 @@
     "why": "reintroduced on the code, not in a list (the user, 2026-11-06: no out-of-the-way views): what depends on the order of events said on the line it's about; the objective is rough feature parity with full-editor",
     "since": "2026-11-09",
     "what": "Runs a program under every ordering of its events (which call's answer comes first, a timer before or after) and says on each line that prints or throws differently from one ordering to another how it goes in each, with the lightbulb's Debug ordering to run any of them exactly that way. Agents explore with debug_explore, which runs the same command, and debug one with debug_start's eventLoop.",
+    "area": "Interpreter",
     "docs": "packages/editor/RUNNING.md, *Explore orderings*",
     "ways": [
       "agent tool|debug_explore",
@@ -980,6 +1022,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Load extensions from outside the editor (an interpreter or renderer from editor-contrib) by URL, reloading as they're rebuilt.",
+    "area": "Extensions",
     "docs": "packages/editor/ARCHITECTURE.md, *Extension points*",
     "ways": [
       "url parameter|?extension"
@@ -998,6 +1041,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Where what's been decided about a feature no longer matches the code, a problem says so on the ledger and offers both ways out.",
+    "area": "Insights and history",
     "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes*",
     "ways": [
       "diagnostic collection|silo"
@@ -1022,6 +1066,7 @@
     "why": "the user wants to see the test suite and its coverage whole, by feature, and from there work out which tests can share an editor and run in parallel; the design's list view (silo README, *Tests by feature, in your face*)",
     "since": "2026-11-04",
     "what": "A table in the panel of the ledger's features with their test files under them, each opening to its tests and what each did (its effects); each feature saying how much of its own code the tests here ran, which of its files none loads, and which other features' tests run, what its own code can do (each file's capabilities as its text says) and which of that no last run of its tests did; each file's kind, whether it can't run in parallel and why, its last run's effects, how much code it reaches and how much of that only it does, whether code it ran has changed since, when it last passed and failed, how long it typically takes, how its tests have come out in CI on the branch (failing, how many runs green, which flaked: GitHub's runs and logs, read as the view opens), and a button that runs it.",
+    "area": "Insights and history",
     "docs": "packages/silo/README.md, *Tests by feature, in your face*",
     "ways": [
       "command|editor.features.show",
@@ -1079,6 +1124,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Quick Open, Find in Files and extensions' file searches over the workspace, honouring files-to-include and files-to-exclude globs.",
+    "area": "Workbench",
     "ways": [
       "search result provider|file"
     ],
@@ -1094,6 +1140,7 @@
     "why": "reintroduced as it was (the user, 2026-11-09: rough feature parity with full-editor)",
     "since": "2026-11-10",
     "what": "Each change is judged formatting-only or meaningful; a file whose changes are only whitespace, semicolons or comments gets a badge and a dimmed name in Source Control and the Explorer.",
+    "area": "Git and changes",
     "ways": [
       "command|cosmetic.list",
       "command|editor.annotations.classify",
@@ -1117,6 +1164,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "The workspace is a real git repository, with no git binary, which VS Code's Source Control view and extensions read and commit to.",
+    "area": "Git and changes",
     "ways": [
       "command|editor.git.commit",
       "command|editor.git.file",
@@ -1142,6 +1190,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Passes the editor's GitHub API calls, a clone's git reads, a push, and CI's reads (a commit's runs, a run's jobs, a job's log) through to GitHub with the user's GitHub token kept on the server, and refuses anything else.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *The proxy*",
     "paths": [
       "packages/api/src/proxy.ts"
@@ -1155,6 +1204,7 @@
     "why": "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets a host inspect every value and call that crosses in from the host, watch statements and coverage, hook async calls, resolve imports (almostnode does this in the editor), and optionally add TypeScript's type checker.",
+    "area": "Interpreter",
     "docs": "packages/tsval/README.md, *Host seams*",
     "paths": [
       "packages/tsval/src/errors.ts",
@@ -1178,6 +1228,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Gives every client app one locked-down sign-in page on the API (started by a pushed authorization request), so no app's own page ever sees a password; the app then gets short-lived DPoP-bound access tokens and rotating refresh tokens, plus OAuth metadata and a JWKS.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Tokens and the flow*",
     "paths": [
       "packages/api/public/sign-in.css",
@@ -1198,6 +1249,7 @@
     "why": "reintroduced: whether what you pushed passed, in the status bar, without going to GitHub; and agents read the same. The objective is rough feature parity with full-editor",
     "since": "2026-11-07",
     "what": "The status bar says how HEAD did in GitHub Actions on the workspace's origin (passed, failed naming what, or going), asked again as HEAD changes and while a run goes. Clicking it lists the runs and the failed jobs with their failed steps; a job opens its log up to its first error with the tests it failed, a run opens on GitHub. Through the editor's sign-in; agents read the same.",
+    "area": "Git and changes",
     "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
     "ways": [
       "agent tool|ci_status",
@@ -1222,6 +1274,7 @@
     "why": "moved from the manifest (decision 21), area Hub: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Links hubs in two pages over a WebRTC data channel, and groups a browser's open tabs into a lobby with one tab chosen as host.",
+    "area": "Hub",
     "docs": "packages/hub/README.md, *Beside the hub*",
     "paths": [
       "packages/hub/src/rtc.ts"
@@ -1235,6 +1288,7 @@
     "why": "moved from the manifest (decision 21), area Hub: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets one context serve a named request and another context call it across the hub tree, with timeouts and an error when nobody answers.",
+    "area": "Hub",
     "ways": [
       "hub subscription|RPC_CALL + \".\" + name",
       "hub subscription|RPC_REPLY + \".\" + id"
@@ -1249,6 +1303,7 @@
     "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Runs bundled Node programs, such as language servers, on the browser's main thread, with Node's built-in modules, an in-memory file system, and HTTP servers that a service worker routes requests to.",
+    "area": "Runtime and previews",
     "docs": "packages/almostnode/README.md, *Node's built-ins: unenv, Node's own code, and ours where we must differ*",
     "paths": [
       "packages/almostnode/builtins.ts",
@@ -1277,6 +1332,7 @@
     "why": "reintroduced (user, 2026-11-03: the end goal is every test running in the editor, with in-editor Playwright driving previews): what Preview windows and Playwright stand on. The agent's forced cold-start race (provoke) stays out, having no UI, and instrumenting, recorded stops and taps come back with their own features",
     "since": "2026-11-03",
     "what": "Your app's dev server (Vite) runs inside the browser on the workspace's files, started by `vite` or `npm run dev` in the terminal, or by a program's vite `preview()` or `createServer()` in the debugger: its pages answered at their own address by the service worker, hot updates on every change, and a program's own server answered the same way.",
+    "area": "Runtime and previews",
     "docs": "packages/editor/ARCHITECTURE.md, *The dev server*",
     "ways": [
       "hub request|`virtual.request.${tab}`",
@@ -1307,6 +1363,7 @@
     "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets the owner pause the whole API (maintenance mode) or smaller parts of it from the admin app, and the health and status endpoints report it.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *The kill switch (O1) and narrower switches (O8)*",
     "paths": [
       "packages/admin/src/maintenance.tsx",
@@ -1325,6 +1382,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets a person add a GitHub account or another email address to their account, and merge in a separate account that already had it.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Linking accounts, and roles*",
     "paths": [
       "packages/api/src/identities.ts",
@@ -1339,6 +1397,7 @@
     "why": "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Reports every context (hubs, workers, extension hosts, webviews, network endpoints) and the traffic between them, with optional capture of message payloads: for an agent (architecture_state, payloads_capture) and a person (Developer: Show the Editor's Messages, in the Output).",
+    "area": "Observability and debug-mcp",
     "ways": [
       "agent tool|architecture_state",
       "agent tool|payloads_capture",
@@ -1392,6 +1451,7 @@
     "why": "written again from what it's for: the objective is rough feature parity with full-editor (user, 2026-11-05). What a save reaches, and halting those runs, waits for the live loop",
     "since": "2026-11-06",
     "what": "The file you're editing runs again on save and on a timer so the margin stays current, without asking you anything. A call these unwatched runs can't make says so on its line, where it can be pinned to a value a past run saw or given a rule.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Live runs*",
     "ways": [
       "command|margin.pin",
@@ -1417,6 +1477,7 @@
     "why": "reintroduced from the reduction (user 2026-11-04): what a run computed, line by line, is what the surrounding features and the live loop build on",
     "since": "2026-11-04",
     "what": "Beside the code, each line shows the values it produced when it ran, one column per turn of a loop; you can hold a column or pick a call to look at, and while stopped the latest value appears inline. Where a run crashed or was stopped is marked on its line.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Live values*",
     "ways": [
       "command|margin.hold",
@@ -1437,6 +1498,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets a person see the sessions signed in as them, revoke one or all of them, and delete their account; deleted data is purged after a grace period.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Identity and the data we keep*",
     "paths": [
       "packages/api/migrations/0005_soft_delete.sql",
@@ -1453,6 +1515,7 @@
     "why": "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Samples gauges in every context once a second (memory, frame rate, long frames, durations, data channels) and lets an agent query them.",
+    "area": "Observability and debug-mcp",
     "ways": [
       "agent tool|metrics_query",
       "hub subscription|METRICS_SUBJECT + \".>\""
@@ -1473,6 +1536,7 @@
     "why": "written again from what it's for, from the lightbulb rather than a form (user, 2026-11-06): the objective is rough feature parity with full-editor",
     "since": "2026-11-06",
     "what": "From the lightbulb on the line: set a variable now, at a stop, or on every run by a rule placed on its line, const or not; or give the program its arguments on every run, by a rule about the program.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNNING.md, *Rules*",
     "ways": [
       "code actions provider||margin/mock.ts",
@@ -1493,6 +1557,7 @@
     "why": "written again from what it's for, shown beside the code rather than as a thread to open (user, 2026-11-06, of what's out of the way): the objective is rough feature parity with full-editor",
     "since": "2026-11-06",
     "what": "A note attached to a piece of code shows beside it in the Margin and follows that code as it moves and changes; when the code is gone, the note waits in Problems to be put back or dismissed, from the lightbulb.",
+    "area": "Git and changes",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Durable annotations on spans*",
     "ways": [
       "agent tool|notes_add",
@@ -1524,6 +1589,7 @@
     "why": "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "One call that sends an app's logs, console output and errors onto its hub, keeps a preview app's records under their own scope, and connects to debug-mcp on localhost or when ?debug is set.",
+    "area": "Observability and debug-mcp",
     "ways": [
       "url parameter|?debug"
     ],
@@ -1550,6 +1616,7 @@
     "why": "written again from what it's for: the objective is rough feature parity with full-editor (user, 2026-11-05)",
     "since": "2026-11-05",
     "what": "Every package.json script is a task you can run, listed in Run Task and in the shell's run picker, and each runs in its own terminal.",
+    "area": "Terminal and tasks",
     "ways": [
       "core module|installTasks",
       "hub request|tasks.list",
@@ -1568,6 +1635,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Any import type-checks and go-to-definition reaches real package source without installing anything, at dependency versions pinned for everyone.",
+    "area": "Runtime and previews",
     "ways": [
       "command|editor.nodeModules.prefetch",
       "core module|installPackage",
@@ -1599,6 +1667,7 @@
     "why": "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets a page offer its own tools, such as evaluating JavaScript or running a CSS selector in the live page, which debug-mcp passes to an agent for one tab.",
+    "area": "Observability and debug-mcp",
     "ways": [
       "agent tool|page_eval",
       "agent tool|page_query",
@@ -1621,6 +1690,7 @@
     "why": "the Margin is where a stopped run asks, and it's a pane view; reintroduced 2026-11-03 for that (user: a notification can be dismissed, and then it's unclear the program is stopped)",
     "since": "2026-11-03",
     "what": "A strip of tabbed views beside the code (the Margin and each extension's), level with the lines they describe, or shown instead as VS Code's own code lenses, hints and hovers.",
+    "area": "Workbench",
     "docs": "packages/editor/ARCHITECTURE.md, *4. Pane views*",
     "ways": [
       "code lens provider||workbench/pane-native.ts",
@@ -1653,6 +1723,7 @@
     "why": "moved from the manifest (decision 21), area Language and parsing: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Our own BABLR grammar for the TypeScript subset tsval runs; it parses source into a syntax tree that keeps every character, as spans (sync or async), and has a command-line parser and a parse version for checking caches.",
+    "area": "Language and parsing",
     "paths": [
       "packages/bablr-language-ts/lib/anchors.ts",
       "packages/bablr-language-ts/lib/cosmetic.ts",
@@ -1674,6 +1745,7 @@
     "why": "reintroduced from the reduction (user 2026-11-04): what a run computed stays to be looked at, the next piece the live loop writes to",
     "since": "2026-11-04",
     "what": "Each run of a file is kept on this machine, and picking it at the top of the margin shows its values and how it ended.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Runs kept, as balls*",
     "ways": [
       "command|margin.pickRun"
@@ -1690,6 +1762,7 @@
     "why": "reintroduced in the status bar, its charts in each number's hover rather than a view of their own (the user, 2026-11-06: no out-of-the-way panels); the objective is rough feature parity with full-editor",
     "since": "2026-11-10",
     "what": "The status bar shows the editor's memory, how full its workspace is, the share of time in long frames, and spans that are failing, as they happen; each one's hover has what it did over the last readings as a sparkline, and what it's made of.",
+    "area": "Observability and debug-mcp",
     "docs": "packages/editor/ARCHITECTURE.md, *The metrics plane*",
     "ways": [
       "command|editor.metrics.read",
@@ -1711,6 +1784,7 @@
     "why": "reintroduced (the user, 2026-11-09: rough feature parity with full-editor); a link opens in an editor of its own rather than replacing the workspace, so following one loses nothing",
     "since": "2026-11-09",
     "what": "Open a TypeScript Playground link here as a real workspace (swap its host for the editor's): an editor of its own, named by the link, so the workspace you're in is kept. And share your workspace as a Playground v2 link, which opens here or in the Playground.",
+    "area": "Workbench",
     "docs": "packages/editor/ARCHITECTURE.md, *Instances*",
     "ways": [
       "button|Share",
@@ -1730,6 +1804,7 @@
     "why": "reintroduced (user, 2026-11-03): \"we made our own fake playwright so we could drive previews so we can run everything in editor in the browser, that's the end goal\". packages/playwright as it was, held to real Playwright by its own tests",
     "since": "2026-11-03",
     "what": "A Playwright test file (`@playwright/test`) runs in the debugger against the preview you have open: its locators, actions and expect are the editor's own Playwright (packages/playwright), each op run on the preview's page, its own HTTP requests (`request`) made by the shell as a client's, and its tests told and traced as node:test's are. A program that launches a browser with the `playwright` library has the editor for one, each page a preview window of its own, its colorScheme what the page sees as the system's, its uncaught errors its `pageerror`s. A test's `page.route`s answer the preview's requests they match — fulfilled, continued or aborted — held by the service worker for the shell (shell/preview-routes.ts) until the test's handler says.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNNING.md, *Tests*",
     "ways": [
       "core module|installPreviewRoutes",
@@ -1761,6 +1836,7 @@
     "why": "moved from the manifest (decision 21), area Extension template: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Another extension's debugger can be the one Run starts; its worker reads and writes the workspace through the editor, under the same policy as any run.",
+    "area": "Extensions",
     "docs": "packages/editor/RUNNING.md, *Another interpreter*",
     "ways": [
       "hub request|runtime.fs.attach",
@@ -1780,6 +1856,7 @@
     "why": "reworked (the user, 2026-11-09): a list of hotspots in a pop-up, and a notification when a page ran slow, were the out-of-the-way surfaces nobody uses; where the time went is on the functions now, kept with the run like the rest of its evidence",
     "since": "2026-11-09",
     "what": "A Profile button in each preview window's title bar samples its page for 5 seconds (the JS Self-Profiling API); where each of the app's functions' time went is kept with the dev server's run as evidence on the function's span, and each function says on its line its share of the time and its own time a profile, its head tinted the warmer the more it took, with what it called and who called it on hover. Agents profile the same way.",
+    "area": "Runtime and previews",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Time*",
     "ways": [
       "agent tool|previews_profile",
@@ -1806,6 +1883,7 @@
     "why": "reintroduced: a previewed app's console, elements and network where its window is, without leaving the editor; and agents ask its page the same. The objective is rough feature parity with full-editor",
     "since": "2026-11-09",
     "what": "A DevTools button in each preview window's title bar docks Chrome's DevTools (console, elements, network, application) under its page, talking to it over the hub through chobitsu, added to the page on first use; agents send the same DevTools protocol.",
+    "area": "Runtime and previews",
     "docs": "packages/editor/ARCHITECTURE.md, *Preview windows*",
     "ways": [
       "agent tool|previews_cdp",
@@ -1826,6 +1904,7 @@
     "why": "reintroduced (user, 2026-11-03): what in-editor Playwright drives, the end goal being every test running in the editor. Written again without DevTools, profiling, debug toolbars and capability prompts, each a feature of its own; a page's console and errors come back with its tap",
     "since": "2026-11-03",
     "what": "Running a dev server opens movable windows onto your app, as many per server as you like, hot-reloading on every change.",
+    "area": "Runtime and previews",
     "docs": "packages/editor/ARCHITECTURE.md, *Preview windows*",
     "ways": [
       "button|Another window onto this server",
@@ -1844,6 +1923,7 @@
     "why": "written again from what it's for: the objective is rough feature parity with full-editor (user, 2026-11-05)",
     "since": "2026-11-05",
     "what": "A running preview's dev server shows up in Run and Debug, with Restart and Stop on the debug toolbar, and its output goes to the Debug Console.",
+    "area": "Runtime and previews",
     "docs": "packages/editor/RUNNING.md, *The model*",
     "ways": [
       "core module|installPreviewSessions",
@@ -1862,6 +1942,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "A program started from the terminal, a task or Run runs in the debugger with its output streamed back, and a server it starts opens a preview; a status bar entry lists what's running, stops each, and says how each ended.",
+    "area": "Observability and debug-mcp",
     "docs": "packages/editor/RUNNING.md, *The model*",
     "ways": [
       "agent tool|runs_list",
@@ -1906,6 +1987,7 @@
     "why": "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Components published for use outside the app: the movable, collapsible <app-window> element (and an appWindow() function).",
+    "area": "Runtime and previews",
     "docs": "packages/theme/README.md, *Published: `components/<name>`*",
     "paths": [
       "components/app-window"
@@ -1919,6 +2001,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "A branch of the workspace's git pushed to the GitHub repository it was loaded from, through the editor's sign-in, its commits by the signed-in user, and brought up to the repository's first: a fast-forward, or a merge when each has moved on, its conflicts marked in the files to settle and commit (or given up, git merge --abort); fetched, and its history deepened past the clone's one commit; branches made and switched to.",
+    "area": "Git and changes",
     "ways": [
       "agent tool|git_branch",
       "agent tool|git_checkout",
@@ -1951,6 +2034,7 @@
     "why": "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Shows a person every context's log records and spans as they come (Developer: Show the Editor's Log, in the Output), and lets an agent query them, or wait until a matching record arrives.",
+    "area": "Observability and debug-mcp",
     "ways": [
       "agent tool|logs_query",
       "agent tool|logs_wait",
@@ -1977,6 +2061,7 @@
     "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Refuses sign-in, token and error-report requests that go over per-IP or per-target limits, before doing the work.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Hardening*",
     "paths": [
       "packages/api/src/limits.ts"
@@ -1990,6 +2075,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Your policy decides whether each file, network or command call a run or preview makes really happens; what an allowed call returned is recorded so a rule can give it back later, and what each run did is kept.",
+    "area": "Debugger",
     "docs": "packages/editor/ARCHITECTURE.md, *Capabilities*",
     "paths": [
       "packages/editor/extensions/bridge/capabilities/coalesce.ts",
@@ -2014,6 +2100,7 @@
     "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Sends all of the API's logs and traces through one allowlist, so nothing personal or secret is ever logged.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Visibility, and the redaction rule*",
     "paths": [
       "packages/api/src/log.ts"
@@ -2028,6 +2115,7 @@
     "why": "written again from what it's for, each tool what a person does (CLAUDE.md, *Agent tools*): Find All References, Rename Symbol, and the Explorer's move, which now keeps imports right. code_query and code_rewrite stay out: nothing a person does is them yet",
     "since": "2026-11-07",
     "what": "A file moved or renamed in the Explorer keeps its imports right, as TypeScript works them out, with nothing asked; and an agent finds where a name is used, renames it everywhere, and moves a file, each as a person does it, every file it touches saved.",
+    "area": "Insights and history",
     "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
     "ways": [
       "agent tool|code_move",
@@ -2051,6 +2139,7 @@
     "why": "moved from the manifest (decision 21), area Repository: outside the editor's reduction, kept as it was; no tests: it's the workflows, which run on each push to main, and a failed one says so",
     "since": "2026-11-03",
     "what": "Each push to main tests, builds and publishes every package as a GitHub release tarball and deploys the site, with no npm registry.",
+    "area": "Repository",
     "paths": [
       ".github/workflows/cd.yml",
       ".github/workflows/ci.yml",
@@ -2064,6 +2153,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Type owner/repo, or open an env/<owner>/<repo> address, and that GitHub repo is cloned into the workspace, history and all, and the address bar shows it; a workspace kept from before that GitHub has moved on from is offered a fast-forward. Loading another keeps what of the one open isn't pushed in this browser (.silo/local/unpushed/), and loading it again brings that back over the fresh clone, merged with what GitHub changed meanwhile.",
+    "area": "Git and changes",
     "ways": [
       "button|Fast-forward",
       "hub request|git.origin",
@@ -2091,6 +2181,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Start the editor again as new: everything this browser keeps for it deleted — the workspace and its git, settings, caches, its service worker — keeping the sign-in unless asked, from the top bar or a `?reset` address.",
+    "area": "Workbench",
     "ways": [
       "button|Reset the editor",
       "hub request|git.unpushed",
@@ -2110,6 +2201,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "The working tree's changes as hunks with ids; a commit or a discard takes some of a file's hunks, by an agent's ids or the review panel's line picks.",
+    "area": "Git and changes",
     "ways": [
       "agent tool|git_discard",
       "agent tool|git_review",
@@ -2129,6 +2221,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "A changes panel on the right listing changed files, with a side-by-side diff, per-file discard and a commit box, like GitHub Desktop. Its commit is the files (and lines) picked, pushed in the same step to the repository the workspace was loaded from when signed in, through Commit to GitHub's commitAndPush; otherwise committed only, saying why it wasn't pushed.",
+    "area": "Git and changes",
     "ways": [
       "button|Close diff",
       "button|Collapse changes panel",
@@ -2153,6 +2246,7 @@
     "why": "written again from what it's for, as a picker rather than a form under a panel (user, 2026-11-06): the objective is rough feature parity with full-editor",
     "since": "2026-11-06",
     "what": "From a call's lightbulb or a stop: pick what a rule covers (just this, a folder, its site, its program or every call of it) and what happens (allow, skip, deny or give a value), or give a value for this call only. Anything more particular is an edit to the policy file, which its schema checks.",
+    "area": "Capabilities",
     "docs": "packages/editor/RUNNING.md, *Rules*",
     "ways": [
       "command|capabilities.makeRule",
@@ -2176,6 +2270,7 @@
     "why": "written again from what it's for, without its panel (user, 2026-11-06: the old panels were too out of the way and easy to ignore): the objective is rough feature parity with full-editor",
     "since": "2026-11-06",
     "what": "A capability call says how it's decided and by which rule, and is as loud as that asks for (denied an error, undecided a warning, allowed quiet); its lightbulb allows, skips or denies it always, takes out your rule or opens it. The whole list is the policy file, opened by Open Rules, with each rule's sentence above it.",
+    "area": "Capabilities",
     "docs": "packages/editor/RUNNING.md, *Rules*",
     "ways": [
       "code actions provider||capabilities/findings.ts",
@@ -2196,6 +2291,7 @@
     "why": "written again from what it's for: a rule's place in the code, shown where it is rather than in a panel (user, 2026-11-06)",
     "since": "2026-11-06",
     "what": "A rule tied to a statement stays with its code through edits, shows as a gutter mark with its sentence on hover, as the value in the Margin and as an information on the line. A place that's lost or uncertain doesn't apply and says so in the file, and the lightbulb puts it back or takes it out.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNNING.md, *Rules*",
     "ways": [
       "code actions provider||margin/placed.ts",
@@ -2216,6 +2312,7 @@
     "why": "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Runs TypeScript source straight from its syntax tree, synchronously or async, and returns the value of the last expression.",
+    "area": "Interpreter",
     "docs": "packages/tsval/README.md, *Usage*",
     "paths": [
       "packages/tsval/src/frontend.ts",
@@ -2243,6 +2340,7 @@
     "why": "reintroduced (user 2026-11-05): the first of running a program; 12 features in, F5 was the only way to run a file",
     "since": "2026-11-05",
     "what": "Run (the editor's play button) runs the open file in the debugger, the one way every program runs, whichever debugger is set to run it.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNNING.md, *The model*",
     "ways": [
       "command|editor.debugFile"
@@ -2259,6 +2357,7 @@
     "why": "written again from what it's for: the objective is rough feature parity with full-editor (user, 2026-11-05)",
     "since": "2026-11-05",
     "what": "A Run menu in the top bar runs the file in the editor in the debugger, or one of the workspace's scripts and tasks, showing a running service's preview instead of starting it twice.",
+    "area": "Terminal and tasks",
     "docs": "packages/editor/RUNNING.md, *The model*",
     "ways": [
       "button|Run",
@@ -2285,6 +2384,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "A service worker makes the editor work from a plain static site: it supplies the isolation the editor needs (after one reload), serves package files from a CDN and answers preview requests.",
+    "area": "Runtime and previews",
     "ways": [
       "url parameter|?coep",
       "worker||editor/coi-serviceworker.js"
@@ -2306,6 +2406,7 @@
     "why": "reintroduced for runs in the debugger first: what the hover and the purple read. The objective is rough feature parity with full-editor",
     "since": "2026-11-07",
     "what": "What a run in the debugger observed (which statements ran and how often, what went through each `?.`, `??`, parameter and return, which way each branch went) is folded, keyed on BABLR spans, into `.silo/evidence/<user>/<environment>/<file>.jsonl` beside the code, and the run's envelope (whose, where, on what commit and file versions, which packages) appended to `.silo/runs/<user>.jsonl`; the values themselves stay on the machine. Live runs aren't recorded.",
+    "area": "Workbench",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *The model*",
     "ways": [
       "core module|installEvidence",
@@ -2326,6 +2427,7 @@
     "why": "back as an agent-only tool, the user's exception to CLAUDE.md's *Agent tools* (2026-11-07): agents have no terminal, and a person's way to this is the terminal's node, which they have. The objective is rough feature parity with full-editor",
     "since": "2026-11-07",
     "what": "JavaScript an agent runs for counting or joining data across the workspace's files, which it reads but can't change, in a locked-down realm with no network; the answer says what it read and what it was refused.",
+    "area": "Capabilities",
     "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
     "ways": [
       "agent tool|script_run",
@@ -2346,6 +2448,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Signs a person in with a one-time code emailed to their address, which they type in or reach through the email's link.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Email (C2)*",
     "ways": [
       "url parameter|?code"
@@ -2364,6 +2467,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Signs a person in to the editor or the admin app with their GitHub account, through a GitHub App that reads only their numeric GitHub id.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *A GitHub App, not an OAuth App*",
     "paths": [
       "packages/api/src/github.ts",
@@ -2379,6 +2483,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets a person register passkeys, sign in with one instead of a password, and remove them.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Passkeys*",
     "paths": [
       "packages/api/public/passkey.html",
@@ -2395,6 +2500,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Lets a person set a password, sign in with their email and password, and reset a forgotten password using a code sent by email.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Passwords and reset (C3, C4)*",
     "paths": [
       "packages/api/src/action-code.html",
@@ -2413,6 +2519,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "An optional sign-in (GitHub or email) for private repos and commits, with your account, where you're signed in, signing out everywhere and deleting the account. A sign-in started in a named instance comes back to it. On localhost, `?api=/__test-api` gives an instance an API at its own origin's /__test-api, which a test's routes answer (test/in-editor/api-stand-in.mjs).",
+    "area": "Git and changes",
     "ways": [
       "button|GitHub",
       "url parameter|?api",
@@ -2434,6 +2541,7 @@
     "why": "moved from the manifest (decision 21), area Hosting: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Serves the root domain (which redirects browsers to the editor and asks anything else to pay over x402), the editor and the admin app as Cloudflare sites; only the root domain runs a Worker, and on the editor's, a package's address (/env/<owner>/<repo>/<workspace>@<version>.tgz), which redirects to the release's tarball on GitHub, or for a page's fetch passes it through.",
+    "area": "Repository",
     "docs": "packages/api/README.md, *A7 · production*",
     "paths": [
       "packages/admin/deployment.ts",
@@ -2458,6 +2566,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "The Source Control view shows staged and unstaged changes with diffs against the last commit, and commits from its input box.",
+    "area": "Git and changes",
     "docs": "packages/editor/ARCHITECTURE.md, *Worked example: git*",
     "ways": [
       "command|sourceControl.commit",
@@ -2477,6 +2586,7 @@
     "why": "reintroduced (the user, 2026-11-09: rough feature parity with full-editor), its unknown words as hints, on the code, not infos in Problems, which a file's worth drowned when it was in",
     "since": "2026-11-10",
     "what": "The real cspell engine spell-checks code and prose; an unknown word is dotted under, with its message on hover, and not listed in Problems.",
+    "area": "Workbench",
     "ways": [],
     "paths": [
       "packages/editor/extensions/cspell"
@@ -2490,6 +2600,7 @@
     "why": "moved from the manifest (decision 21), area Extension template: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "The template's Reopen Editor With → Rendered view: a custom editor that shows a file rendered and writes your changes back to its text.",
+    "area": "Extensions",
     "docs": "contrib/README.md, *The renderer — `src/renderer.ts`*",
     "ways": [
       "custom editor provider|contrib.renderer"
@@ -2506,6 +2617,7 @@
     "why": "moved from the manifest (decision 21), area Extension template: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "A template extension you can fork, whose interpreter runs a file when you press Run, and which is rebuilt and reloaded into the editor as you change it.",
+    "area": "Extensions",
     "docs": "contrib/README.md, *The interpreter — `src/interpreter.ts`*",
     "ways": [
       "debug adapter descriptor provider|contrib",
@@ -2529,6 +2641,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Breakpoints, stepping forward and backward, and variables, on a predictable clock whose timer waits can be skipped or made real.",
+    "area": "Debugger",
     "ways": [
       "command|tsval.skipWaits",
       "command|tsval.waitRealTime",
@@ -2560,6 +2673,7 @@
     "why": "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Gives each part of the app its own styles, written with Stitches in an ordered set of style layers.",
+    "area": "Git and changes",
     "docs": "packages/theme/README.md, *Surface styles: `theme/styles/*`*",
     "paths": [
       "packages/theme/src/component.ts",
@@ -2583,6 +2697,7 @@
     "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Records every security event (sign-ins, refusals, account changes) in D1 and in locked R2 copies that can't be changed or deleted, and shows the log in the admin app.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *A tamper-evident audit log*",
     "paths": [
       "packages/api/scripts/audit.ts",
@@ -2600,6 +2715,7 @@
     "why": "written again from what it's for: the objective is rough feature parity with full-editor (user, 2026-11-05)",
     "since": "2026-11-06",
     "what": "The terminal's other commands: code and open (a file into the editor), less, more and history, pnpm, yarn and npx (npm in their words), and the commands that say they aren't here and what to do instead (vim, python, docker, …) and git's subcommands that do the same. A terminal running one task's command went to the tasks (Package scripts as tasks and the run picker).",
+    "area": "Terminal and tasks",
     "paths": [
       "packages/editor/workbench/terminal/commands/bun/",
       "packages/editor/workbench/terminal/commands/code/",
@@ -2636,6 +2752,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Typing `node <file>` in the terminal starts a debug session that prints and reads input in that terminal, and Ctrl-C stops it.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNNING.md, *The model*",
     "ways": [
       "debug adapter tracker provider|*|bridge/debug-events.ts",
@@ -2659,6 +2776,7 @@
     "why": "NEXT.md item 3, built 2026-11-22: CI runs fewer tests, those the rest of are vouched for or resting",
     "since": "2026-11-22",
     "what": "Runs only the tests a change needs: what the change reaches, less what a vouch made where the code was written or a long green streak excuses, more what failed lately; and vouches for passing tests, for a commit to carry — silo vouch's, and the editor's tsval runs', which its next commit carries.",
+    "area": "Insights and history",
     "docs": "packages/silo/README.md, *Tests by feature, in your face*",
     "ways": [
       "cli command|test",
@@ -2682,6 +2800,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Which tests a change reaches, by the traces of their runs here (each stale, as a changed file is all it can tell by, and the test files never run named), and test files run in the debugger with each test's result as data: outcome, error, a failed assertion's sides, time, and how it came out before.",
+    "area": "Git and changes",
     "docs": "packages/editor/RUNNING.md, *Tests*",
     "ways": [
       "agent tool|runs_affected",
@@ -2716,6 +2835,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "`node --test` runs test files in the debugger with breakpoints and stepping, and remembers which code each test reached.",
+    "area": "Debugger",
     "docs": "packages/editor/RUNNING.md, *Tests*",
     "paths": [
       "packages/editor/extensions/tsval/node-test.js",
@@ -2731,6 +2851,7 @@
     "why": "declared 2026-11-03 so every code file has an owner (decision 22): the Worker's entry and bindings, what every API feature is routed through",
     "since": "2026-11-03",
     "what": "The API's Cloudflare Worker: its entry, which routes each request to the feature that answers it, and its bindings.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md",
     "paths": [
       "packages/api/scripts/keep-source-maps.ts",
@@ -2747,6 +2868,7 @@
     "why": "declared 2026-11-03 so every code file has an owner (decision 22)",
     "since": "2026-11-03",
     "what": "`npm run harness`: the API run locally in Wrangler's test harness, with a page beside it showing everything it stores and what each step of a flow wrote; and what the API's tests share.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, C0",
     "paths": [
       "packages/api/harness"
@@ -2763,6 +2885,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "Core's one crossing into VS Code: the extension that holds the workbench's hub for the others, exports the workspace runtime, and is the only extension on the hub.",
+    "area": "Debugger",
     "docs": "packages/editor/ARCHITECTURE.md, *Extensions: which one, which host*",
     "paths": [
       "packages/editor/extensions/bridge/extension.ts",
@@ -2778,6 +2901,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "A real editor in headless Chromium for the browser suites (the architecture harness, through the workbench's `__architecture` and `__editor` hooks).",
+    "area": "Repository",
     "paths": [
       "packages/editor/test/architecture-harness.mjs",
       "packages/editor/workbench/debug-bridge.ts"
@@ -2791,6 +2915,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "The top window: the page, the editor in its iframe, the shell hub linked to the app, and where each of the shell's features is started and its control placed (shell/feature.ts).",
+    "area": "Workbench",
     "paths": [
       "packages/editor/shell/feature.ts",
       "packages/editor/shell/icon.tsx",
@@ -2805,6 +2930,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "The project a fresh editor opens on when no repository is loaded: a small React app with the editor's preferred settings, baked into the build (build/snapshot.ts).",
+    "area": "Workbench",
     "paths": [
       "packages/editor/build/snapshot.ts",
       "packages/editor/demo/"
@@ -2819,6 +2945,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "A bash-like terminal on the workspace's files with npm, node, git, vite and other commands, which VS Code tasks also run in.",
+    "area": "Terminal and tasks",
     "paths": [
       "components/monaco-vscode-api/terminal-backend.ts",
       "packages/editor/workbench/terminal/catalog.ts",
@@ -2848,6 +2975,7 @@
     "why": "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Maps the theme onto whichever VS Code color theme is active in the workbench.",
+    "area": "Theme and components",
     "docs": "packages/theme/README.md, *In VS Code's document: `theme/vscode`*",
     "paths": [
       "packages/theme/src/vscode-colors.d.ts",
@@ -2865,6 +2993,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "The editor switches light or dark with the operating system, and the surrounding chrome takes on VS Code's colours.",
+    "area": "Workbench",
     "ways": [
       "hub subscription|theme.colorScheme",
       "hub subscription|theme.colors"
@@ -2882,6 +3011,7 @@
     "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Shows Cloudflare's traffic analytics (top paths, user agents, status codes) in the admin app, checks the account's spend every hour, and alerts or pauses if usage runs away.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *The cost guard (O2)*",
     "paths": [
       "packages/api/src/spend.ts",
@@ -2898,6 +3028,7 @@
     "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Checks every row a signed-in request reads and treats any row that belongs to another user as an incident, alerting the owner.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *The tripwire (O3)*",
     "paths": [
       "packages/api/src/tripwire.ts"
@@ -2912,6 +3043,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Adds a second step to sign-in: a code from an authenticator app or an emailed code, plus recovery codes for getting back in.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Two-factor (C5, C6)*",
     "paths": [
       "packages/api/src/mfa-state.ts",
@@ -2926,6 +3058,7 @@
     "why": "reintroduced as it was (the user, 2026-11-09: rough feature parity with full-editor)",
     "since": "2026-11-09",
     "what": "A `// ^?` comment under an expression shows that expression's type at the end of the comment, as in the TypeScript Playground: what hovering the character the caret points at would say, again when another file changes it.",
+    "area": "Workbench",
     "ways": [
       "inlay hints provider||type-queries/extension.ts"
     ],
@@ -2942,6 +3075,7 @@
     "why": "the rewrite's Measure: what of the scope BABLR parses, measured before comments become notes (a file BABLR can't parse can't hold one); reintroduced 2026-11-03 (user: BABLR back, over a node run)",
     "since": "2026-11-03",
     "what": "A file the editor can't parse gets a warning in Problems, because notes and evidence can't attach to it until it parses again; and a folder can be checked for how much of it BABLR parses.",
+    "area": "Language and parsing",
     "docs": "packages/editor/ARCHITECTURE.md, *Comments become notes*",
     "ways": [
       "agent tool|code_parses",
@@ -2966,6 +3100,7 @@
     "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Scores each sign-in's requests and client against a learned model of normal behavior (without keeping the actual values), and lists the unusual ones, worst first, in the admin app.",
+    "area": "The API and accounts",
     "docs": "packages/api/README.md, *Behavior (B7–B9)*",
     "paths": [
       "packages/api/migrations/0006_behavior.sql",
@@ -2983,6 +3118,7 @@
     "why": "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "A published Web Awesome theme in VS Code's default colors that follows the live color theme when used inside VS Code or a webview.",
+    "area": "Theme and components",
     "docs": "packages/theme/README.md, *The look: Web Awesome as VS Code*",
     "paths": [
       "components/vscode-theme",
@@ -2997,6 +3133,7 @@
     "why": "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "The only way for app code to load the Web Awesome components it is allowed to use.",
+    "area": "Theme and components",
     "docs": "packages/theme/README.md, *Components: `theme/components/*`*",
     "paths": [
       "packages/admin/src/wa-jsx.d.ts",
@@ -3013,6 +3150,7 @@
     "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "ESLint rules that flag native HTML elements that have a Web Awesome equivalent, and HTML or CSS written inside strings.",
+    "area": "Theme and components",
     "docs": "packages/theme/README.md, *The four lint gaps*",
     "paths": [
       "packages/eslint-plugin-webawesome/src/index.js"
@@ -3035,6 +3173,7 @@
     "why": "reintroduced: before changing, moving or removing a way in, what it reaches, asked on its registration (the lightbulb) or from the palette, and by agents through the same command",
     "since": "2026-11-07",
     "what": "For a way in (a command, hub request, agent tool, core module, setting, view), the lightbulb on its registration and History: What a Way In Reaches… show the feature that owns it, where it's registered, what only it reaches (what removing it frees, and its code left by hand in files it shares), and everywhere code, tests and docs name it, each place opening it. Agents ask the same.",
+    "area": "Insights and history",
     "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
     "ways": [
       "agent tool|code_reach",
@@ -3058,6 +3197,7 @@
     "why": "reintroduced on the evidence kept in git, on the code only: the Suggestions view beside Problems isn't back, as a list somewhere else is somewhere nobody looks (the user, 2026-11-06, of the old panels). The objective is rough feature parity with full-editor",
     "since": "2026-11-07",
     "what": "Code the runs show was never needed, such as a `?.` that never met an empty value, a `??` or `&&`/`||` whose right side never ran, a branch never taken or code never run, is marked in purple where it is, more strongly the more tries say so, with how rare it could still be and a quick fix to remove it. On someone else's committed evidence, only what a commit claims (30+ runs and 100+ tries on its machine), and nothing any committed line contradicts.",
+    "area": "Insights and history",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Fourth slice: what could go, in purple, across inputs*",
     "ways": [
       "code actions provider||insights/fixes.ts",
@@ -3081,6 +3221,7 @@
     "since": "2026-11-03",
     "until": "2027-02-01",
     "what": "With COVERAGE=1, the editor's own modules are instrumented in every realm. In the editor, a UI spec run in the debugger keeps, as its reach, what the editor in its window ran, every realm of it, frames and workers (shell/preview-windows.tsx asks them on the origin's editor.coverage channel); and from outside, the browser suites record which statements of which files each test ran (the admin app's and the monaco-vscode-api component's modules counted by their own builds, and the API's tests that run the Worker in workerd by an instrumented copy of it, packages/api/test/worker.ts), which build/reach-record.ts compares with what each test's file declares, keeping it in .silo/last-run/reach.json. With COVERAGE=full, the editor's own code is counted in full — values, branches, what a return gave — and what an editor a test drives does is kept as a run's evidence on the editor's own source, where its hover and Margin show it.",
+    "area": "Runtime and previews",
     "docs": "packages/silo/README.md, *Declared against observed*",
     "paths": [
       "packages/editor/build/coverage.ts",
@@ -3096,6 +3237,7 @@
     "why": "NEXT.md item 3: the declarations no test ran, by feature, seen in the editor before a tool — with what runs did counted too (the user, 2026-11-27: \"use information that we ambiently accrue from usage of our own code to help us identify where code can be removed/improved\"; \"yes, build the view\")",
     "since": "2026-11-27",
     "what": "History: What Nothing Ran… lists each declaration no test ran, by the tests' reach (.silo/last-run/reach.json, by statement), in four groups: nothing calls it and nothing ran it (to remove), exported and nothing here names it (for what's outside the program to vouch for), other code calls it but nothing ran it (to look into), and a run here ran it but no test does (to test) — what runs did read from the evidence kept in this editor, the editor's own use included under COVERAGE=full; each with its feature and callers, opening where it is.",
+    "area": "Insights and history",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *What nothing ran*",
     "ways": [
       "command|history.unrun.show"
@@ -3114,6 +3256,7 @@
     "why": "the evidence diff, NEXT.md item 2 (the user, 2026-11-26: \"Yes, start it\"): with evidence committed as what was seen, a committed line that changed since the last commit is behavior that changed",
     "since": "2026-11-26",
     "what": "Problems says what runs did since the last commit that they hadn't by it, on the code they did it in, edited or not: a statement that runs now, a value nullish now or of a new type, an arm taken now, a function impure in a new way. Each partition's committed evidence at HEAD against the working tree's (util's stableChanges), placed by span.",
+    "area": "Git and changes",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Storage in git*",
     "ways": [
       "diagnostic collection|evidence-changes"
@@ -3130,6 +3273,7 @@
     "why": "reintroduced on the evidence kept in git: what a run saw, read where the code is. The objective is rough feature parity with full-editor",
     "since": "2026-11-07",
     "what": "Hovering code shows which values passed through it across runs, how often they were empty, what kinds they were next to the declared type, and how often each branch ran.",
+    "area": "Insights and history",
     "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Second slice: values, branches and types*",
     "ways": [
       "hover provider||insights/hover.ts"
@@ -3148,6 +3292,7 @@
     "why": "reintroduced from the reduction (user 2026-11-04): an edit says at once what it changed and whether anything ran it, what the live loop reads",
     "since": "2026-11-04",
     "what": "When you pause typing, the History output says which features your edits added, removed or changed, and whether runs used them.",
+    "area": "Git and changes",
     "docs": "packages/silo/README.md, *Derived history: features, reach, what runs say*",
     "ways": [
       "command|history.show",
@@ -3165,6 +3310,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "For a file (its path or name) or a name (an identifier, a tool, a hub request, a feature), what's been decided about it before it's changed: the feature ledger's entries naming it or whose paths hold the file, the manifest's features owning it, and each docs line naming it under its heading.",
+    "area": "Insights and history",
     "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
     "ways": [
       "agent tool|decisions_for",
@@ -3188,6 +3334,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "The editor page boots VS Code's workbench in a frame, hands it the workspace, and keeps the two talking even when the editor is popped out.",
+    "area": "Workbench",
     "docs": "packages/editor/ARCHITECTURE.md, *Cross-realm communication*",
     "ways": [
       "hub request|workbench.init",
@@ -3217,6 +3364,7 @@
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
     "what": "One in-memory workspace shared by the editor, terminal, previews and debugger, saved across reloads, where a change made anywhere is seen everywhere.",
+    "area": "Workbench",
     "docs": "packages/editor/ARCHITECTURE.md, *The workspace filesystem (zen-fs)*",
     "ways": [
       "core module|installWorkspaceFs",
@@ -3242,6 +3390,7 @@
     "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "One Preact account page, shared by the editor and the admin app, for managing ways to sign in, passkeys, two-factor and a password.",
+    "area": "The API and accounts",
     "paths": [
       "packages/account/src/account.tsx",
       "packages/api/src/account-routes.ts",
@@ -3260,6 +3409,7 @@
     "why": "reintroduced as it was (the user, 2026-11-09: rough feature parity with full-editor), but for its command for placed rules, which nothing uses now",
     "since": "2026-11-10",
     "what": "Every burst of edits since the last commit is recorded per file, in an Automerge document whose text is the file's: any text file (not .git, .silo or node_modules, nor over 512 KB), whoever wrote it (an editor's typing, or a write the workspace reports: the terminal, git, a tool), a deletion as the file gone. Every changed file's are shown under its row in the changes panel (Your edits), as small chunks: a code file's grouped by the code they touched (BABLR), any other's by the lines they changed, a deleted file's as deleted; surviving reloads; hovering one spotlights its lines in the open diff. A burst that changed only whitespace or comments (BABLR's verdict for code, as Changes has it; only spacing for any other file) is cosmetic: not counted as an edit, and folded into one row that opens to the lines only such bursts touched.",
+    "area": "Git and changes",
     "ways": [
       "button|Your edits",
       "core module|installEditHistory",
@@ -3285,6 +3435,7 @@
     "why": "the user, 2026-11-26: see which tools exist and how often each is used, and audit the use for patterns (a tool used where a better one is there, or where one could be written); first said 2026-11-02, the agent's tool use monitored so its tools get better",
     "since": "2026-11-26",
     "what": "Every tool call an agent makes is counted per tool, through the editor's MCP or around it (Claude Code's own, from its hooks): calls, failures, time, answer sizes, and the shell's programs while an editor was linked, kept across restarts in .silo/local/agent-tools.json. What that says is audited: bypasses (an editor tool does it), candidates (a program run often that no tool does), workarounds, friction and oversize answers. Features and Tests shows each feature's agent tools with their use, those never called, and the findings; agent_usage answers the same to an agent.",
+    "area": "Observability and debug-mcp",
     "ways": [
       "agent tool|agent_usage",
       "hub request|agent.tools"
@@ -3304,6 +3455,7 @@
     "why": "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Runs a local collector that the editor's hubs connect to over a WebSocket, and offers what they send to an agent as MCP tools over stdio; every agent session on the machine gets them, a second through the one holding the port, taking it when that one goes.",
+    "area": "Observability and debug-mcp",
     "paths": [
       "packages/debug-mcp/src/bin.ts",
       "packages/debug-mcp/src/mcp.ts",
@@ -3331,6 +3483,7 @@
     "why": "moved from the manifest (decision 21), area silo: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Reports where the feature ledger and the code disagree (a stopped feature still in the code, a removed one still documented, a way in no feature owns, code no feature owns) and fails CI on it.",
+    "area": "silo",
     "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes (designed 2026-10-12; step 1 built 2026-10-23)*",
     "ways": [
       "cli command|check"
@@ -3392,6 +3545,7 @@
     "why": "moved from the manifest (decision 21), area silo: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Installs with the project's package manager, taking nothing under a week old but what's pinned exactly; the first time it starts .silo/ and makes the baseline, then keeps it synced with what's installed.",
+    "area": "silo",
     "ways": [
       "cli command|install"
     ],
@@ -3417,6 +3571,7 @@
     "why": "moved from the manifest (decision 21), area silo: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Records a decision about a feature (active, experimental, stopped and so on) in the shared feature ledger.",
+    "area": "silo",
     "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes (designed 2026-10-12; step 1 built 2026-10-23)*",
     "ways": [
       "cli command|status"
@@ -3444,6 +3599,7 @@
     "why": "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
     "since": "2026-11-03",
     "what": "Steps through a run one step at a time, pauses and resumes it, sets breakpoints, and snapshots or forks the running state.",
+    "area": "Interpreter",
     "docs": "packages/tsval/README.md, *Usage*",
     "paths": [
       "packages/tsval/src/frame.ts",
@@ -3470,6 +3626,7 @@
     "why": "the user, 2026-11-29: \"we also want to be able to link people directly to files, lines and ranges but i think we can use hashes for that\"; a leading slash, which also keeps it apart from a Playground link's #code/",
     "since": "2026-11-29",
     "what": "An address whose hash is #/<path>, #/<path>:12, :12-20 or :12:5-14:2 opens that file with those lines or characters selected, once its repository is the workspace's; Copy Link to Selection makes one from the editor's selection.",
+    "area": "Workbench",
     "docs": "packages/editor/ARCHITECTURE.md, *Instances*",
     "ways": [
       "command|editor.files.copyLink",
