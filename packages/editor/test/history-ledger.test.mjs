@@ -106,3 +106,24 @@ test("a file two features own is theirs when the last run's reach shows each one
 	assert.deepEqual(twice(record([0])), ["owned twice: src/shared.ts is owned by \"Loading\" and \"Saving\", and no test of \"Saving\" ran it"]);
 	assert.deepEqual(twice(undefined), ["owned twice: src/shared.ts is owned by \"Loading\" and \"Saving\", and no test's coverage shows it run"]);
 });
+
+test("a feature whose tests run more of another area's code than its own's is misplaced, at its entry; one with no area says so", () => {
+	const ledger = {
+		"Loading": { ...LEDGER.Loading, "what": "Loads.", "area": "Reading", "paths": ["src/load.ts"], "tests": ["test/load.test.mjs"] },
+		"Saving": { "status": "active", "why": "it saves", "since": "2026-11-02", "what": "Saves.", "area": "Writing", "paths": ["src/save.ts"], "tests": ["test/save.test.mjs"] }
+	};
+	const texts = workspace("", { "src/load.ts": "", "src/save.ts": "", "test/load.test.mjs": "", "test/save.test.mjs": "" }, ledger);
+	const lines = (count) => Object.fromEntries(Array.from({ "length": count }, (_, line) => [String(line + 1), [1]]));
+	const reach = JSON.stringify({ "version": 3, "at": TODAY, "tests": [{ "file": "test/load.test.mjs", "name": "loads" }, { "file": "test/save.test.mjs", "name": "saves" }], "files": { "src/load.ts": lines(25), "src/save.ts": lines(3) } });
+	const areas = (text, reached) => driftOf(text, new Set(texts.keys()), texts, new Map(), TODAY, reached).filter((each) => each.check === "misplaced" || each.check === "no area");
+	const [misplaced] = areas(texts.get(".silo/features.json"), reach);
+
+	assert.equal(misplaced.message.split(" — ")[0], "misplaced: \"Saving\" is in Writing, and its tests run more of Reading's code (25 statements few features' tests ran, to 3 of Writing's)");
+	assert.equal(misplaced.path, ".silo/features.json");
+	assert.match(texts.get(".silo/features.json").split("\n")[misplaced.line], /"Saving"/u);
+	assert.deepEqual(areas(texts.get(".silo/features.json"), undefined), [], "without a record, nothing to tell");
+
+	const { area: _, ...unplaced } = ledger.Saving;
+
+	assert.deepEqual(areas(JSON.stringify({ ...ledger, "Saving": unplaced }, null, 2), undefined).map((each) => each.message.split(" — ")[0]), ["no area: \"Saving\" is in no area"]);
+});

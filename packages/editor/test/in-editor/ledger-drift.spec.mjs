@@ -28,3 +28,28 @@ test("a file no feature owns is a problem on it, saying both ways out; named in 
 	await retype(workbench, JSON.stringify(greeting(["greet.mjs", "stray.mjs"])));
 	await expect(rows.filter({ "hasText": "stray.mjs" })).toHaveCount(0, { "timeout": 60_000 });
 });
+
+test("a feature whose tests run another area's code more than its own's is a problem at its entry; put in that area, it goes", async ({ page }) => {
+	const features = (savingArea) => ({
+		"Loading": { "status": "active", "why": "it loads", "since": "2026-11-29", "what": "Loads.", "area": "Reading", "paths": ["load.mjs"], "tests": ["load.test.mjs"] },
+		"Saving": { "status": "active", "why": "it saves", "since": "2026-11-29", "what": "Saves.", "area": savingArea, "paths": ["save.mjs"], "tests": ["save.test.mjs"] }
+	});
+	const lines = (count) => Object.fromEntries(Array.from({ "length": count }, (_, line) => [String(line + 1), [1]]));
+	const workbench = await openEditor(page, {
+		".silo/features.json": JSON.stringify(features("Writing"), null, 2) + "\n",
+		".silo/last-run/reach.json": JSON.stringify({ "version": 3, "at": "2026-11-29", "tests": [{ "file": "load.test.mjs", "name": "loads" }, { "file": "save.test.mjs", "name": "saves" }], "files": { "load.mjs": lines(25), "save.mjs": lines(3) } }) + "\n",
+		"load.mjs": "export const load = () => 1;\n",
+		"save.mjs": "export const save = () => 1;\n",
+		"load.test.mjs": "export {};\n",
+		"save.test.mjs": "export {};\n"
+	});
+	const rows = await problems(workbench);
+	const misplaced = rows.filter({ "hasText": "misplaced: \"Saving\" is in Writing, and its tests run more of Reading's code" });
+
+	await expect(misplaced).toHaveCount(1, { "timeout": 120_000 });
+	await expect(misplaced).toContainText("or the decision: put it in Reading");
+
+	await openFile(workbench, ".silo/features.json");
+	await retype(workbench, JSON.stringify(features("Reading"), null, 2));
+	await expect(rows.filter({ "hasText": "misplaced" })).toHaveCount(0, { "timeout": 60_000 });
+});

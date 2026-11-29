@@ -1,8 +1,8 @@
 import type { Feature } from "@brianjenkins94/util/silo/features";
 import { includeByDefault } from "@brianjenkins94/util/silo/history";
 import { ledgerPath } from "@brianjenkins94/util/silo/layout";
-import { declaredFeatures, drift, isOwnedCode, parseLedger } from "@brianjenkins94/util/silo/ledger";
-import { ranByFile } from "@brianjenkins94/util/silo/observed";
+import { declaredDrift, declaredFeatures, drift, isOwnedCode, parseLedger } from "@brianjenkins94/util/silo/ledger";
+import { areaReach, ranByFile } from "@brianjenkins94/util/silo/observed";
 
 const DOC_LINES = 60;
 
@@ -67,7 +67,8 @@ export interface Placed {
 
 export function driftOf(ledgerText: string | undefined, files: ReadonlySet<string>, texts: ReadonlyMap<string, string>, features: ReadonlyMap<string, Feature>, today: string, reachText?: string): Placed[] {
 	const ledger = parseLedger(ledgerText);
-	const found = drift(ledger, {
+	const exists = (path: string): boolean => files.has(path) || [...files].some((file) => file.startsWith(path.replace(/\/+$/u, "") + "/"));
+	const found = [...drift(ledger, {
 		"today": today,
 		"ways": [
 			...features.values()
@@ -77,7 +78,7 @@ export function driftOf(ledgerText: string | undefined, files: ReadonlySet<strin
 			"id": feature.id,
 			"sides": feature.sides
 		})),
-		"exists": (path) => files.has(path) || [...files].some((file) => file.startsWith(path.replace(/\/+$/u, "") + "/")),
+		"exists": exists,
 		"docs": [...texts].filter(([path]) => path.endsWith(".md")).map(([path, text]) => ({ "file": path, "text": text })),
 		"code": [...texts].filter(([path]) => !path.endsWith(".md") && includeByDefault(path)).map(([path, text]) => ({ "file": path, "text": text })),
 		...declaredFeatures(ledger).length === 0
@@ -88,7 +89,7 @@ export function driftOf(ledgerText: string | undefined, files: ReadonlySet<strin
 						"ran": ranByFile(reachText)
 					}
 				}
-	});
+	}), ...declaredDrift(ledger, { "ways": [], "exists": exists, "areas": areaReach(ledger, reachText)?.features }).filter((each) => each.check === "no area" || each.check === "misplaced")];
 	const lines = (ledgerText ?? "").split("\n");
 
 	return found.map((each) => {

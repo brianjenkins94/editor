@@ -215,8 +215,7 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      asked three times and then the run says it goes without it (bridge placed-rules.ts).
    Areas, from it (2026-11-29; the user: "An area each"): each feature's `area`, held by `silo check` to what its tests
    run (packages/silo/README.md, *Areas*). Open: the record goes out of date unseen, so a lease on it (`silo check`
-   failing once it's older than some days) once a coverage run makes it without hands; areas in the editor's Problems
-   (declaredDrift's checks aren't shown there); Surface styles and Stitches has no test of its own (it borrows
+   failing once it's older than some days) once a coverage run makes it without hands; Surface styles and Stitches has no test of its own (it borrows
    source-control's and workbench's, so it reads as Git and changes'), and Published theme components' is a preview's.
 4. **Every test in the editor** (the end goal; the user, 2026-11-03). What's left stays outside, each for its reason
    (RUNNING.md, *Tests*); decided 2026-11-24 to leave it there. 141 of 176 unit test files pass in its debugger (2026-11-23).

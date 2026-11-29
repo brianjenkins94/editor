@@ -1040,7 +1040,7 @@
     "status": "active",
     "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
     "since": "2026-11-02",
-    "what": "Where what's been decided about a feature no longer matches the code, a problem says so on the ledger and offers both ways out.",
+    "what": "Where what's been decided about a feature no longer matches the code, a problem says so on the ledger and offers both ways out; and a feature in no area, or misplaced (its tests run more of another area's code than its own's), at its entry.",
     "area": "Insights and history",
     "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes*",
     "ways": [
