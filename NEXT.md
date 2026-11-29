@@ -220,7 +220,10 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
    the editor"). Built first, that awareness: each run's `cost` (packages/editor/ARCHITECTURE.md, *What a run costs*),
    the status bar's Runs item and budgets in the performance suite. First numbers (1,000 small tests): 16 s, no long
    frames (the debugger's worker doesn't block the page), about 5 MB kept after it, none more after a second or third
-   (what first read as 800 MB was the file's language services starting, and garbage). Open: what a commit's whole set
+   (what first read as 800 MB was the file's language services starting, and garbage). On CI's runner (run
+   46296948669) the same run took 88 s and the page spent 14.8 s of it in 190 long frames: on a modest machine a run
+   does hold up typing, about a sixth of its time. Open: why (the worker contending for the CPU, or work it causes on
+   the page), and what a commit's whole set
    of runs costs, before the record follows them; and the language services' ~500 MB for a first code file (ESLint alone
    292 MB) is the larger cost, a person's as much as a run's.
    Areas, from it (2026-11-29; the user: "An area each"): each feature's `area`, held by `silo check` to what its tests
