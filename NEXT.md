@@ -205,6 +205,11 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
 How each architecture test has gone in CI lately, failing and flaky first: `node test/outcomes.mjs` in
 packages/editor (`--all`, `--runs N`, `--json`).
 
+- **Two script budgets are nearly spent since builds count** (test/performance.mjs, CI's run on 9ce78dd1): eslint's
+  worker 9,670 KB of 9,800 (99%), the TypeScript syntax server 7,549 of 7,800 (97%), each 6–7% more than before counting.
+  The next addition to either fails the performance job: that's counting's share, not a regression, so raise the budget
+  in the same change, saying so.
+
 - **A TextMate tokenizer error under COVERAGE=full** (2026-11-27, once): reloading an editor served with
   `COVERAGE=full` with packages/hub/src/index.ts (1,700 lines) open, the workbench's tokenizer threw "Cannot set
   null/undefined state" (reported as E-NEUF-J89K); plain, a reload with another file open didn't. Whether it's the
