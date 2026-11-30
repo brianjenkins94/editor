@@ -1,0 +1,9 @@
+{
+  "$version": 2,
+  "name": "Behind GitHub, signed out",
+  "status": "planned",
+  "why": "found using the editor (NEXT.md's *The editor's gaps, from using it*, 2026-11-26: the editor's requests to GitHub all need the sign-in, a public repository's fetch too; the offer to fast-forward, a4404c97, is signed in only)",
+  "since": "2026-11-29",
+  "what": "A signed-out editor is told its workspace is behind a public repository on GitHub, and offered to fast-forward, without the sign-in.",
+  "area": "Git and changes"
+}

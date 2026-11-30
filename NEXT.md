@@ -1,12 +1,14 @@
 # Next
 
-The work queued, in order. One list, so nothing open lives only in a chat or a memory. The design is in the docs each
-item points to; this is only the order, and what done means.
+The work queued, in order. Something to build, or a gap found using the editor, is a planned feature in the ledger
+(`.silo/features/`, status `planned`, its tests what done means) and shows in the Work view; something set aside is a
+parked one. What's here is what isn't yet: the queue's measurement work, what's watched, and decisions.
 
 How it's kept:
 
 - **Done** is: committed, CI green, and the item deleted from this file in that same commit.
-- **Found while working** — a flake, a gap, a follow-up — goes here, not into a chat.
+- **Found while working**: a gap or a follow-up is a planned feature in the ledger; a flake goes under *Watching*; nothing
+  only into a chat.
 - **Decisions only you can make** are under *Decisions*; an item waiting on one says so.
 - **In parallel**: an item that waits on nothing above it can be a session of its own ("do NEXT.md item N"), which takes
   its line out when it lands.
@@ -15,44 +17,7 @@ How it's kept:
 
 Each item says what finishes it. One that has no such line yet waits on a decision, under *Decisions*.
 
-1. **The editor's gaps, from using it.** Work on this repository and on example-consumer happens in the live editor,
-   editor.unusuallygood.dev (each green `cd` deploys it, `EDITOR_DEPLOYS`); what it lacks is listed here as it's found,
-   and errors and agents' tool use come in through the queue (CLAUDE.md, *The queue*). It began as two weeks of only that,
-   to 2026-12-08, with no new test machinery meanwhile (2026-11-24); the user took the hold off 2026-11-26: "if that's
-   where the next work takes us, that's fine". Open:
-   - `npm run build` is `tsc && vite build`: `tsc` isn't a gap (the user, 2026-11-24: Problems has what it would say);
-     `vite build` isn't one the editor's `vite` takes (it serves only), so example-consumer's test checks the pages as
-     served, not built (the user's choice, 2026-11-26).
-   - A repository with no ESLint config is held to the editor's own style rules (`object-shorthand` on its tests). Left as
-     it is (the user, 2026-11-26): it belongs to a bigger decision about sensible defaults.
-   - A signed-out editor isn't told its workspace is behind GitHub: the editor's requests to GitHub all need the sign-in,
-     a public repository's fetch too (the offer to fast-forward, a4404c97, is signed in only).
-   - The terminal has no `/tmp`, and can't make one (`mkdir -p /tmp/x` fails), though scripts expect it; and `cp -r` into
-     it says it can't find its source (2026-11-26).
-   - The terminal's `git commit` with nothing to commit says "fatal: EISDIR: illegal operation on a directory, open
-     '/workspace'", not that there's nothing to commit (2026-11-26).
-   - The step between repositories, saving and publishing (the user, 2026-11-29: "there would be a saving/publishing step
-     in between", "a sort of google docs version history/automerge"; one repository open at a time is intended).
-     Automerge holds edits until a commit and push, enriching them (history, later multiplayer) and agreeing with
-     Changes' BABLR verdict; the push publishes, through Actions. Done: what isn't pushed is kept across a switch
-     (ARCHITECTURE.md, *A workspace holds one repository at a time*); Automerge for every text file, whoever writes it,
-     shown in Changes' Your edits (any file's, by lines where it isn't code). Cosmetic bursts folded there, by BABLR's verdict.
-     Commit and push one step from Changes (the files picked, pushed when signed in, and said), Your edits counting from
-     the push. Open: a component repository publishing on push, installed by another.
-     Package addresses are built (packages/api/README.md, *Package addresses*): a version redirects to its release on
-     GitHub, and a page's fetch of one (the editor's in-browser install) gets the bytes passed through, GitHub's
-     downloads sending no CORS headers. Not tried against a real release: no editor release is published yet, so every
-     address is Pages' copy for now.
-   - The preview misses an edit to a page navigated to inside it: example-consumer's `with-web-awesome.html`, after
-     `src/page.ts` changed, kept its old text though vite printed `hmr update /src/page.ts`; and its reload goes back to
-     the server's root, not the page it was on (2026-11-29).
-   - In a repository installed in the editor, `tsconfig.json` says "Cannot find type definition file for 'vite/client'"
-     (`types: ["vite/client"]`), before `npm install` and after it: what loads from the CDN as it's used has no types
-     there (2026-11-29). The tarballs' own types do resolve (src/types.ts's `@ts-expect-error`s all used).
-   - The spell checker reads `.silo/local/versions.json`: most of example-consumer's 58 problems on opening were its
-     package names (2026-11-29).
-   **Done when** each gap listed is fixed or decided.
-2. **Runtime evidence, used** (packages/editor/RUNTIME-EVIDENCE.md). Built: values, branches and types on
+1. **Runtime evidence, used** (packages/editor/RUNTIME-EVIDENCE.md). Built: values, branches and types on
    hover, what could go, coverage, previews' evidence, time. But none is kept for this repository (no `.silo/evidence`),
    so nothing it says has been read in real work. In order: run this repository's own programs in it as it's used;
    decide from the diffs whether evidence is committed by default (its *Open questions*, the first); then the evidence
@@ -73,7 +38,7 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
    this machine's counts pass 30 runs and 100 tries (the stricter bar proposed), and loses it when a run breaks it; a
    teammate's editor offers the quick fix on a claim alone, and not when any committed line contradicts it
    (RUNTIME-EVIDENCE.md, *Storage in git*). Not yet seen: a claim earned in real use (30 runs of one thing).
-3. **Unused code, from a coverage run** (the user, 2026-11-25: "by having detailed coverage information we can eliminate
+2. **Unused code, from a coverage run** (the user, 2026-11-25: "by having detailed coverage information we can eliminate
    unused code"). A dispatched architecture run records what each test ran,
    by statement, and `.silo/last-run/reach.json` keeps of it each file and the tests that ran any: what nothing ran is never
    asked, and the dormant check, which meant to (by way in), went 2026-11-25. In order: which realms and packages that run
@@ -213,24 +178,11 @@ Each item says what finishes it. One that has no such line yet waits on a decisi
      of, so it's keyed by the file's text (editor-api policy.ts; policy.test rewrites it at the same size and mtime);
      and a place a run couldn't resolve (BABLR unparsable or unavailable) dropped the rule without a word, so it's
      asked three times and then the run says it goes without it (bridge placed-rules.ts).
-   Coverage that follows edits (the user, 2026-11-29: "coverage should just sort of always be running, retriggered off
-   of edits to files that we know relate to what tests"): the editor's commit already reruns the tests its change
-   touches and those older than a file they ran; feeding those runs into the record is the first step, held (the user:
-   "we need to have some awareness of resource utilization before we potentially tank the performance of the user of
-   the editor"). Built first, that awareness: each run's `cost` (packages/editor/ARCHITECTURE.md, *What a run costs*),
-   the status bar's Runs item and budgets in the performance suite. First numbers (1,000 small tests): 16 s, no long
-   frames (the debugger's worker doesn't block the page), about 5 MB kept after it, none more after a second or third
-   (what first read as 800 MB was the file's language services starting, and garbage). On CI's runner (run
-   46296948669) the same run took 88 s and the page spent 14.8 s of it in 190 long frames: on a modest machine a run
-   does hold up typing, about a sixth of its time. Open: why (the worker contending for the CPU, or work it causes on
-   the page), and what a commit's whole set
-   of runs costs, before the record follows them; and the language services' ~500 MB for a first code file (ESLint alone
-   292 MB) is the larger cost, a person's as much as a run's.
-   Areas, from it (2026-11-29; the user: "An area each"): each feature's `area`, held by `silo check` to what its tests
-   run (packages/silo/README.md, *Areas*). Open: the record goes out of date unseen, so a lease on it (`silo check`
-   failing once it's older than some days) once a coverage run makes it without hands; Surface styles and Stitches has no test of its own (it borrows
-   source-control's and workbench's, so it reads as Git and changes'), and Published theme components' is a preview's.
-4. **Every test in the editor** (the end goal; the user, 2026-11-03). What's left stays outside, each for its reason
+   Areas (2026-11-29): Surface styles and Stitches has no test of its own (it borrows source-control's and workbench's,
+   so it reads as Git and changes'), and Published theme components' is a preview's. What moved to the ledger, as
+   planned and parked features: coverage that follows edits, test runs that don't hold up the page, the reach record kept
+   current, a first code file's language services (`.silo/features/`, the Work view).
+3. **Every test in the editor** (the end goal; the user, 2026-11-03). What's left stays outside, each for its reason
    (RUNNING.md, *Tests*); decided 2026-11-24 to leave it there. 141 of 176 unit test files pass in its debugger (2026-11-23).
    Four browser suites stay out: worker-realms.mjs (dist/ in fresh workers on the editor's origin), test/agent-tools/ (the
    agents' requests, no UI), test/workbench/ (what a page can't do to its own window) and performance.mjs (budgets).
@@ -437,38 +389,3 @@ packages/editor (`--all`, `--runs N`, `--json`).
   running tests; the ledger holds what the manifest did (`what`, `docs`, `paths`, `ways`, `tests`) and becomes the
   source of truth, `silo check` erroring on drift; ownership by file, runs, tests and traces giving continuous
   coverage. Decided 2026-11-20: a note migrated from a comment is the repository's, its `git blame` author kept on it.
-
-## Parked
-
-- **The workspace's load cost** (parked by the user, 2026-11-22: not ready to). Each zen-fs lookup in the workspace's
-  shared SingleBuffer walks from the root (StoreFS with `no_id_tables`, set for shared buffers); upstream won't keep
-  id tables there before ECMAScript structs (#329, closed 2026-11-03). On 2.9.0 (2026-11-22, Node, this repository's
-  2,597 files in 128 MB) a shared buffer writes them in 3.3 s against 0.74, stats each in 95 µs against 13, reads them
-  all in 1.0 s against 0.16. Already done: the provider's `stat`, `readFile` and `readdir` ask once, and its stats are
-  kept until a change says otherwise (workbench/stat-cache.ts: 32,490 of a reload's first 39,718). How it could come
-  back: a path's inode kept per thread, dropped when a shared counter beside the buffer says another moved or removed
-  one, on the StoreFS instance the workspace mounts; the numbers taken upstream; the file store's work in a worker. A
-  first load measured 2026-11-11: the buffer at 32 of 128 MB, the first write-back 1.6 s, the restore 0.43 s (0.71 s,
-  3,065 files, 2026-11-20).
-- **The Event Sheet and building a game by painting a level** (far off, still the mission): what the editor is for,
-  after the house is in order.
-- **Docking editors into windows** (parked by the user, 2026-11-10: fine for now, another time). How it could come back,
-  as proposed: full-editor's way was a dockview layout as the shell's main region, VS Code's windows and the previews its panels, but the previews are `app-window`s now, so that's a second kind of window. Instead: (1) VS Code's Move Editor into New Window opens in an `app-window` in the shell, as the previews do, through the component's `openAuxiliaryWindow` hook, still there and unused (its place kept, closing it as VS Code closes a window: a clean editor closes, a dirty one goes back); (2) a preview's window shown as an editor tab, full-editor's hosted-editor.ts with what it found (an inactive pane is taken out of the page, so the preview is laid over its pane, hidden but loaded); and (3) docking proper, a window snapped to the shell's edges or tabbed with another, in `app-window` itself if it's wanted, decided by use.
-- **Tests inside the editor's real extension host** (2026-11-02): an extension's tests run where it does — the
-  editor's extension host, with VS Code's real API — as VS Code's own test runner runs extension tests inside one,
-  rather than against a stand-in. Until then an extension's wiring is tested in Node against a small fake of the API
-  (packages/editor/test), which grows only as extensions need it.
-- **What the agent is doing, in the editor** (2026-11-02): a view of the agent's work as it happens — the files it reads
-  and edits, the command it runs, failures — as [claude-files-pane](https://github.com/Marius-Adam/claude-files-pane)
-  shows beside Claude's chat, drawn from debug-mcp's `agent` spans (the editor's tools at its transport, the rest from
-  Claude Code's hooks: packages/debug-mcp/agent-hook.mjs). Parked until the spans have run a while.
-- **Logpoints in the editor's own code** (`debug_logpoint`, its values as data; deferred 2026-10-30, not dropped: we
-  may want it once Playwright tests run in the editor). A logpoint
-  needs a hook where it's set, and the editor runs as bundled code with no DevTools Protocol attached: it would take
-  the coverage build's instrumentation (a hook at every statement, `COVERAGE=1`) carrying an expression to evaluate,
-  in a dev build only. Meanwhile `editor_trace`, the logs and spans, and `page_eval` cover most of it.
-- **The terminal's first-hour commands and the tools agents expect** (2026-10-24: until someone asks for one; not
-  `tsc`, the user, 2026-11-24): `eslint`, `curl`/`wget`, `man`, `date`, `ln -s`; `code_definition`,
-  `code_hover`, `code_symbols`, `editor_open` (`runs_tests` and `code_references` are
-  done). Conventions when one is
-  asked for: workbench/terminal/catalog.ts, app/tools/host.ts.

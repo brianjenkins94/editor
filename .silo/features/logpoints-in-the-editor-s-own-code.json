@@ -1,0 +1,7 @@
+{
+  "$version": 2,
+  "name": "Logpoints in the editor's own code",
+  "status": "parked",
+  "why": "debug_logpoint, values as data: deferred, not dropped, until Playwright tests run in the editor want it. It needs the coverage build's hook at every statement carrying an expression, in a dev build only; editor_trace, the logs and spans, and page_eval cover most of it meanwhile",
+  "since": "2026-10-30"
+}

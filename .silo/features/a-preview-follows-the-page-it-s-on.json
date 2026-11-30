@@ -1,0 +1,9 @@
+{
+  "$version": 2,
+  "name": "A preview follows the page it's on",
+  "status": "planned",
+  "why": "found using the editor (NEXT.md's *The editor's gaps, from using it*, 2026-11-29: example-consumer's with-web-awesome.html kept its old text after src/page.ts changed, though vite printed `hmr update /src/page.ts`; and its reload went back to the server's root)",
+  "since": "2026-11-29",
+  "what": "A preview shows an edit to a page navigated to inside it, and its reload stays on that page.",
+  "area": "Runtime and previews"
+}
