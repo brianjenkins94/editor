@@ -7,7 +7,7 @@ import type { JSX } from "preact";
 import type * as vscodeApi from "vscode";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { registerCustomView, ViewContainerLocation } from "@brianjenkins94/monaco-vscode-api/main";
-import { ledgerPath } from "@brianjenkins94/util/silo/layout";
+import { featurePath } from "@brianjenkins94/util/silo/layout";
 import { parseLedger } from "@brianjenkins94/util/silo/ledger";
 import { workOf } from "@brianjenkins94/util/silo/work";
 import { render } from "preact";
@@ -15,7 +15,8 @@ import { useEffect, useState } from "preact/hooks";
 import { workViewStyles } from "theme/styles/work-view";
 import { isTestFile } from "../shared/test-selection";
 import { runTestFiles } from "./features-view";
-import { entryLines, findingsOf, testFileOf, testTitleOf } from "./work";
+import { ledgerGlob, readLedger } from "./ledger";
+import { findingsOf, testFileOf, testTitleOf } from "./work";
 import "theme/components/badge";
 import "theme/components/button";
 import "theme/components/divider";
@@ -107,7 +108,7 @@ function Feature({ feature, running, actions }: { "feature": FeatureWork; "runni
 
 export function installWorkView(vscode: typeof vscodeApi, hub: Hub, log: Logger): void {
 	const rpc = createRpcClient(hub);
-	const ledgerUri = vscode.Uri.file(`${ROOT}/${ledgerPath()}`);
+	let fileOf = new Map<string, string>();
 	const approved: string[] = [];
 	const running = new Set<string>();
 	let standings: TestStanding[] = [];
@@ -119,21 +120,23 @@ export function installWorkView(vscode: typeof vscodeApi, hub: Hub, log: Logger)
 		}
 	};
 
-	const textOf = async (uri: vscodeApi.Uri): Promise<string | undefined> => Promise.resolve(vscode.workspace.fs.readFile(uri)).then((bytes) => new TextDecoder().decode(bytes), () => undefined);
 	const typeOf = async (path: string): Promise<vscodeApi.FileType | undefined> => Promise.resolve(vscode.workspace.fs.stat(vscode.Uri.file(`${ROOT}/${path}`))).then((stat) => stat.type, () => undefined);
 
 	const read = async (): Promise<Work> => log.span("editor.workbench.work-view.read", {
-		"path": ledgerPath()
+		"path": ledgerGlob()
 	}, async (span) => {
-		const text = await textOf(ledgerUri) ?? "";
-		const ledger = parseLedger(text);
-		const named = [
+		const { files, ledger } = await readLedger(vscode, ROOT);
+		const named = new Map(files.flatMap(([path, text]) => Object.keys(parseLedger([[path, text]])).map((name): [string, string] => [path, name])));
+
+		fileOf = new Map([...named].map(([path, name]) => [name, path]));
+
+		const planned = [
 			...new Set(Object.values(ledger).filter((entry) => entry.status === "planned").flatMap((entry) => [
 				...entry.paths ?? [],
 				...entry.tests ?? []
 			]))
 		];
-		const there = new Set((await Promise.all(named.map(async (path) => ((await typeOf(path)) === undefined
+		const there = new Set((await Promise.all(planned.map(async (path) => ((await typeOf(path)) === undefined
 			? []
 			: [path])))).flat());
 		const problems = vscode.languages.getDiagnostics().flatMap(([uri, diagnostics]) => diagnostics.filter((diagnostic) => diagnostic.source === "silo").map((diagnostic) => ({
@@ -149,7 +152,7 @@ export function installWorkView(vscode: typeof vscodeApi, hub: Hub, log: Logger)
 			"ledger": ledger,
 			"exists": (path) => there.has(path),
 			"standings": standings,
-			"findings": findingsOf(problems, ledgerPath(), text)
+			"findings": findingsOf(problems, named)
 		});
 		redraw();
 		span.end({ "count": work.features.length, "findings": problems.length, "standings": standings.length });
@@ -181,14 +184,7 @@ export function installWorkView(vscode: typeof vscodeApi, hub: Hub, log: Logger)
 	const actions: Actions = {
 		"openEntry": (name) => {
 			void (async () => {
-				const document = await vscode.workspace.openTextDocument(ledgerUri);
-				const line = [
-					...entryLines(document.getText())
-				].find(([, each]) => each === name)?.[0] ?? 0;
-
-				await vscode.window.showTextDocument(document, {
-					"selection": new vscode.Range(line, 0, line, 0)
-				});
+				await vscode.window.showTextDocument(vscode.Uri.file(`${ROOT}/${fileOf.get(name) ?? featurePath(name)}`));
 			})().catch(() => undefined);
 		},
 		"openTest": (test) => {
@@ -310,7 +306,7 @@ export function installWorkView(vscode: typeof vscodeApi, hub: Hub, log: Logger)
 		}
 	});
 
-	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(ROOT), ledgerPath()));
+	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(ROOT), ledgerGlob()));
 
 	for (const event of [watcher.onDidChange, watcher.onDidCreate, watcher.onDidDelete]) {
 		event(() => {

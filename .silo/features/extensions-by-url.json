@@ -1,0 +1,21 @@
+{
+  "$version": 2,
+  "name": "Extensions by URL",
+  "status": "active",
+  "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "since": "2026-11-02",
+  "what": "Load extensions from outside the editor (an interpreter or renderer from editor-contrib) by URL, reloading as they're rebuilt.",
+  "area": "Extensions",
+  "docs": "packages/editor/ARCHITECTURE.md, *Extension points*",
+  "ways": [
+    "url parameter|?extension"
+  ],
+  "paths": [
+    "packages/editor/workbench/extensions.ts"
+  ],
+  "tests": [
+    "packages/editor/test/fixtures/url-extension/",
+    "packages/editor/test/in-editor/workbench.spec.mjs",
+    "packages/editor/test/workbench/contrib.mjs"
+  ]
+}

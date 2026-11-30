@@ -1,0 +1,9 @@
+{
+  "$version": 2,
+  "name": "Run with Inputs",
+  "status": "removed",
+  "why": "the margin's Mock… and a rule giving process.argv replaced it (RUNNING.md, *Rules*)",
+  "since": "2026-10-23",
+  "key": "command|editor.runWithInputs",
+  "in": "9482074"
+}

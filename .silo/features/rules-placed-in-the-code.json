@@ -1,0 +1,23 @@
+{
+  "$version": 2,
+  "name": "Rules placed in the code",
+  "status": "active",
+  "why": "written again from what it's for: a rule's place in the code, shown where it is rather than in a panel (user, 2026-11-06)",
+  "since": "2026-11-06",
+  "what": "A rule tied to a statement stays with its code through edits, shows as a gutter mark with its sentence on hover, as the value in the Margin and as an information on the line. A place that's lost or uncertain doesn't apply and says so in the file, and the lightbulb puts it back or takes it out.",
+  "area": "Debugger",
+  "docs": "packages/editor/RUNNING.md, *Rules*",
+  "ways": [
+    "code actions provider||margin/placed.ts",
+    "command|margin.placeRule",
+    "core module|installPlaced",
+    "diagnostic collection|rules"
+  ],
+  "paths": [
+    "packages/editor/extensions/bridge/placed-rules.ts",
+    "packages/editor/extensions/margin/placed.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/mock-value.spec.mjs"
+  ]
+}

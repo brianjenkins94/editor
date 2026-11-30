@@ -1,0 +1,10 @@
+{
+  "$version": 2,
+  "name": "tsval compiled tier",
+  "status": "parked",
+  "why": "until a program is too slow in practice (tsval README, *A compiled tier*)",
+  "since": "2026-10-23",
+  "paths": [
+    "packages/tsval/bench/compile-ceiling.ts"
+  ]
+}

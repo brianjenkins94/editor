@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import * as path from "node:path";
 import { test } from "node:test";
+import type { LedgerEntry } from "@brianjenkins94/util/silo/ledger";
 import * as fs from "@brianjenkins94/util/fs";
+import { ledgerFiles } from "@brianjenkins94/util/silo/ledger";
 
 import { installArgs, untested } from "../src/cli.ts";
 import { filesOf, headOf, repoOf } from "../src/git.ts";
@@ -161,21 +163,21 @@ test("silo status, then silo check: the ledger's decisions held to the code — 
 
 	assert.equal(set.status, 0, String(set.stderr));
 	assert.match(String(set.stdout), /"old exporter" is removed \(since \d{4}-\d\d-\d\d\)/u);
-	assert.equal(JSON.parse(fs.readFileSync(path.join(ledgered, ".silo/features.json")))["old exporter"].in, "abc1234");
+	assert.equal(JSON.parse(fs.readFileSync(path.join(ledgered, ".silo/features/old-exporter.json"))).in, "abc1234");
 	assert.equal(silo("status", "half", "experiment", "trying", "--repo", ledgered).status, 1, "an experiment needs an end");
 
 	// (a feature declared, then a way in and a test added to it without restating its status or why)
 	assert.equal(silo("status", "Notes", "active", "the core keeps notes", "--what", "Notes beside their code.", "--paths", "notes/extension.ts", "--ways", "command|notes.add", "--repo", ledgered).status, 0);
 	assert.equal(silo("status", "Notes", "--ways", "setting|notes.size", "--tests", "notes/test", "--add", "--repo", ledgered).status, 0);
 
-	const notes = JSON.parse(fs.readFileSync(path.join(ledgered, ".silo/features.json")))["Notes"];
+	const notes = JSON.parse(fs.readFileSync(path.join(ledgered, ".silo/features/notes.json")));
 
 	assert.deepEqual([notes.status, notes.why, notes.what, notes.paths, notes.ways, notes.tests], ["active", "the core keeps notes", "Notes beside their code.", ["notes/extension.ts"], ["command|notes.add", "setting|notes.size"], ["notes/test"]]);
 	assert.equal(silo("status", "nothing yet", "--repo", ledgered).status, 1, "a new entry says its status and why");
 	assert.equal(silo("status", "Notes", "removed", "out", "--repo", ledgered).status, 0);
-	assert.equal(JSON.parse(fs.readFileSync(path.join(ledgered, ".silo/features.json")))["Notes"].status, "removed");
+	assert.equal(JSON.parse(fs.readFileSync(path.join(ledgered, ".silo/features/notes.json"))).status, "removed");
 	// (taken out again: a declared feature holds every code file to an owner, which isn't what the check below is about)
-	fs.writeFileSync(path.join(ledgered, ".silo/features.json"), JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(ledgered, ".silo/features.json")))).filter(([name]) => name !== "Notes")), null, "\t"));
+	await fs.rm(path.join(ledgered, ".silo/features/notes.json"));
 
 	const checked = silo("check", ledgered, "--json");
 	const { drift } = JSON.parse(String(checked.stdout)) as { "drift": { "check": string; "entry"?: string; "message": string }[] };
@@ -217,9 +219,9 @@ test("silo check: an active feature names its tests, or says why it has none", a
 });
 
 test("prices: another feature's code isn't freed, though no way in reaches it but this one's", async () => {
-	const entry = (paths: string[]): unknown => ({ "status": "active", "why": "no tests: a fixture", "since": "2026-10-01", "what": "W.", "paths": paths });
+	const entry = (paths: string[]): LedgerEntry => ({ "status": "active", "why": "no tests: a fixture", "since": "2026-10-01", "what": "W.", "paths": paths });
 	const fresh = await repository({ "2026-10-01": {
-		".silo/features.json": JSON.stringify({ "Switch": entry(["api/switch.ts"]), "Log": entry(["api/log.ts"]), "Routes": entry(["api/index.ts"]) }),
+		...Object.fromEntries(ledgerFiles({ "Switch": entry(["api/switch.ts"]), "Log": entry(["api/log.ts"]), "Routes": entry(["api/index.ts"]) })),
 		"api/log.ts": "export function log(): number {\n\treturn stamp();\n}\n\nimport { stamp } from \"./stamp\";\n",
 		"api/stamp.ts": "export function stamp(): number {\n\treturn 1;\n}\n",
 		"api/only.ts": "export function only(): number {\n\treturn 2;\n}\n",

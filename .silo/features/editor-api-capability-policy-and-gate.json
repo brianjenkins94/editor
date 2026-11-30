@@ -1,0 +1,24 @@
+{
+  "$version": 2,
+  "name": "Editor API: capability policy and gate",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Lets an extension read the capability policy and a run's effects, get the gate's verdict, run untrusted code in a locked-down realm, and read or edit rules.",
+  "area": "Capabilities",
+  "paths": [
+    "packages/editor-api/src/effects.ts",
+    "packages/editor-api/src/gate.ts",
+    "packages/editor-api/src/gated-eval.ts",
+    "packages/editor-api/src/policy.ts",
+    "packages/editor-api/src/rules.ts"
+  ],
+  "tests": [
+    "packages/editor-api/test/effects.test.mjs",
+    "packages/editor-api/test/gate.test.mjs",
+    "packages/editor-api/test/rules.test.mjs",
+    "packages/editor-api/test/policy.test.mjs",
+    "packages/editor/test/workbench/gated-eval.mjs",
+    "packages/editor-api/test/vscode-stand-in.mjs"
+  ]
+}

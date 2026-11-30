@@ -4,6 +4,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { FileRun } from "./test-runs";
 import { serve } from "@brianjenkins94/hub";
+import { readLedger } from "./ledger";
 import { waitFor } from "./readiness";
 import { isTestFile } from "../shared/test-selection";
 
@@ -11,7 +12,6 @@ const ROOT = "/workspace";
 
 const KEPT = ".silo/local/notice";
 
-const LEDGER = ".silo/features.json";
 
 const READY_MS = 300_000;
 
@@ -164,7 +164,7 @@ export function installTestNotice(vscode: typeof vscodeApi, hub: Hub, log: Logge
 	const keptUri = (file: string): vscodeApi.Uri => vscode.Uri.file(`${ROOT}/${KEPT}/${file}.json`);
 	const diagnostics = vscode.languages.createDiagnosticCollection("tests-notice");
 	const ownPaths = async (file: string): Promise<string[]> => {
-		const ledger = JSON.parse(await read(LEDGER) ?? "{}") as Record<string, { "paths"?: string[]; "tests"?: string[] }>;
+		const { ledger } = await readLedger(vscode, ROOT);
 
 		return Object.values(ledger).filter((feature) => feature.tests?.includes(file) === true).flatMap((feature) => feature.paths ?? []);
 	};

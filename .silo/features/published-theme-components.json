@@ -1,0 +1,16 @@
+{
+  "$version": 2,
+  "name": "Published theme components",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Components published for use outside the app: the movable, collapsible <app-window> element (and an appWindow() function).",
+  "area": "Runtime and previews",
+  "docs": "packages/theme/README.md, *Published: `components/<name>`*",
+  "paths": [
+    "components/app-window"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/preview-windows.spec.mjs"
+  ]
+}

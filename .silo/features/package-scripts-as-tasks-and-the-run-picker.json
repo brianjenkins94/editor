@@ -1,0 +1,21 @@
+{
+  "$version": 2,
+  "name": "Package scripts as tasks and the run picker",
+  "status": "active",
+  "why": "written again from what it's for: the objective is rough feature parity with full-editor (user, 2026-11-05)",
+  "since": "2026-11-05",
+  "what": "Every package.json script is a task you can run, listed in Run Task and in the shell's run picker, and each runs in its own terminal.",
+  "area": "Terminal and tasks",
+  "ways": [
+    "core module|installTasks",
+    "hub request|tasks.list",
+    "hub request|tasks.run",
+    "task provider|run"
+  ],
+  "paths": [
+    "packages/editor/workbench/tasks.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/run-menu.spec.mjs"
+  ]
+}

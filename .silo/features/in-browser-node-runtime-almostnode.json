@@ -1,0 +1,31 @@
+{
+  "$version": 2,
+  "name": "In-browser Node runtime (almostnode)",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Runs bundled Node programs, such as language servers, on the browser's main thread, with Node's built-in modules, an in-memory file system, and HTTP servers that a service worker routes requests to.",
+  "area": "Runtime and previews",
+  "docs": "packages/almostnode/README.md, *Node's built-ins: unenv, Node's own code, and ours where we must differ*",
+  "paths": [
+    "packages/almostnode/builtins.ts",
+    "packages/almostnode/config",
+    "packages/almostnode/create-runtime.ts",
+    "packages/almostnode/dev-server.ts",
+    "packages/almostnode/frameworks",
+    "packages/almostnode/index.ts",
+    "packages/almostnode/run-global.ts",
+    "packages/almostnode/runtime-interface.ts",
+    "packages/almostnode/runtime.ts",
+    "packages/almostnode/server-bridge.ts",
+    "packages/almostnode/shims",
+    "packages/almostnode/types",
+    "packages/almostnode/npm-util.ts",
+    "packages/almostnode/unenv-resolve.ts",
+    "packages/almostnode/utils",
+    "packages/almostnode/virtual-fs.ts"
+  ],
+  "tests": [
+    "packages/almostnode/test"
+  ]
+}

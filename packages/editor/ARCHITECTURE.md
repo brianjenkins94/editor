@@ -7,7 +7,7 @@ What an extension may plug into is *Extension points*, below; how a run's real e
 This is the core's architecture: the editor reduced to the least it needs to be worked in (*The rewrite, in place*,
 below). What the full editor had — previews, the Margin, runtime evidence, notes, the features map, insights, the
 event sheet, cspell and ESLint, docking, the live architecture diagram — is this file at the `full-editor` tag, and
-each feature's ledger tombstone (`.silo/features.json`) says what it was and how to bring it back.
+each feature's ledger tombstone (its file under `.silo/features/`) says what it was and how to bring it back.
 
 ## The two axes behind every placement decision
 

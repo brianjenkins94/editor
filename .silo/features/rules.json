@@ -1,0 +1,23 @@
+{
+  "$version": 2,
+  "name": "Rules",
+  "status": "active",
+  "why": "written again from what it's for, without its panel (user, 2026-11-06: the old panels were too out of the way and easy to ignore): the objective is rough feature parity with full-editor",
+  "since": "2026-11-06",
+  "what": "A capability call says how it's decided and by which rule, and is as loud as that asks for (denied an error, undecided a warning, allowed quiet); its lightbulb allows, skips or denies it always, takes out your rule or opens it. The whole list is the policy file, opened by Open Rules, with each rule's sentence above it.",
+  "area": "Capabilities",
+  "docs": "packages/editor/RUNNING.md, *Rules*",
+  "ways": [
+    "code actions provider||capabilities/findings.ts",
+    "code lens provider||capabilities/decisions.ts",
+    "command|capabilities.decide",
+    "command|capabilities.openRules",
+    "command|capabilities.takeOut"
+  ],
+  "paths": [
+    "packages/editor/extensions/capabilities/decisions.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/rules.spec.mjs"
+  ]
+}

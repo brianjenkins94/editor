@@ -7,7 +7,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { openEditor, openTerminal, previewWindows, READABLE_TERMINAL, runCommand } from "./editor.mjs";
+import { ledger, openEditor, openTerminal, previewWindows, READABLE_TERMINAL, runCommand } from "./editor.mjs";
 
 const spec = (body) => `import { expect, test } from "@playwright/test";\n\n${body}\n`;
 const LEDGER = {
@@ -15,7 +15,7 @@ const LEDGER = {
 };
 const files = {
 	...READABLE_TERMINAL,
-	".silo/features.json": JSON.stringify(LEDGER, null, 2) + "\n",
+	...ledger(LEDGER),
 	"pwapp/index.html": "<!doctype html><html><body><h1>App</h1><button>not yet</button><script type=\"module\" src=\"/src/main.ts\"></script></body></html>\n",
 	// (it says it's there on the button, so nothing clicks before it listens)
 	"pwapp/src/main.ts": "let count = 0;\nconst button = document.querySelector(\"button\")!;\n\nbutton.textContent = \"ready\";\nbutton.addEventListener(\"click\", () => {\n\tcount += 1;\n\tbutton.textContent = \"clicked \" + String(count);\n});\n",

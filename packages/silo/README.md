@@ -100,7 +100,7 @@ Paths are lib `layout.ts`'s, the shapes its modules'. *Trust* is what a reader m
 
 | In `.silo/` | Holds | Shape | Written by | Trust |
 |---|---|---|---|---|
-| `features.json` | what's been decided about each feature | `ledger.ts` `LedgerEntry` | `silo status`, or by hand (the editor reads it) | decision |
+| `features/<feature>.json` | what's been decided about one feature: a file each, named for it (`layout.ts` `featurePath`), holding its `name` | `ledger.ts` `LedgerEntry`, with `$version` and `name` | `silo status`, or by hand (the editor reads it) | decision |
 | `policy.json`, `policy/<user>.json` | the rules: everyone's, then one person's over them | `policy.ts` `Policy` | by hand; Always allow, at a call | decision |
 | `notes/<user>/<file>.jsonl` (any collection of annotations) | a person's notes, each on a span | `annotations.ts` `Annotation` | the editor | decision |
 | `baseline.json` | what each package can do, what the code uses of it, and what that can reach | `audit.ts` `Baseline` | `silo install`; the editor's capabilities extension | derived |
@@ -143,7 +143,7 @@ one depends on which of three it is:
 What's written above is what the code does, and another program can rely on it:
 
 - **A version where a meaning can change** (lib `layout.ts` `VERSIONS`). Each line of `runs` and `vouches` says
-  `"version": 1`; `baseline.json` says it once, and `features.json` as `"$version": 1`, a key no feature is named.
+  `"version": 1`; `baseline.json` says it once, and each feature's file as `"$version": 2` (2 since 2026-11-29, a file a feature; 1 was one `features.json` of them all, the version a key no feature is named).
   `policy.json` (1), `last-run/reach.json` (3 since 2026-11-27, by statement) and `versions.json` (`"format": 3`) already had one. Evidence and annotations
   name how their spans are made instead (`"key": "bablr1"`). None, in a file from before, is the first. A version changes
   only when a reader of the old one would misread the new; a new field or kind doesn't change it.
@@ -162,7 +162,7 @@ What's written above is what the code does, and another program can rely on it:
 |---|---|---|---|---|---|
 | Anticipate | What could this package do? | `install` | the capabilities extension's `baseline.ts`, reading packages in its worker | `detect`, `audit`, `slice`; `packages`, `deobfuscate` (unused, see below) | `baseline.json` |
 | Track | Has a package started doing something new? | `install`, `check` | the resolver takes nothing under a week old; what grew, where it's imported | `audit`, `install`, `evidence` (`syncPackages`, `settledCaps`, `beyondBaseline`) | `baseline.json`, `versions.json`, `runs/` |
-| Remember | What does my program do, what ran, how has it grown? What's been decided about it? | `status`; `run`, as what it leaves | coverage and what went through code, notes, the Margin's kept runs, the ledger's drift in Problems | `evidence`, `runs`, `features`, `graph`, `history`, `ts-analysis`, `typescript`, `git-snapshots`, `annotations`, `traces`, `layout`, `ledger`, `cost`, `observed` | `runs/`, `evidence/`, `features.json`, `notes/`, `last-run/` |
+| Remember | What does my program do, what ran, how has it grown? What's been decided about it? | `status`; `run`, as what it leaves | coverage and what went through code, notes, the Margin's kept runs, the ledger's drift in Problems | `evidence`, `runs`, `features`, `graph`, `history`, `ts-analysis`, `typescript`, `git-snapshots`, `annotations`, `traces`, `layout`, `ledger`, `cost`, `observed` | `runs/`, `evidence/`, `features/`, `notes/`, `last-run/` |
 | Gate | Should this call happen? Does the code keep to what's decided? Which tests must run? | `check`, `run` (`test`) | the bridge's `decide` (the prompt), the debugger's capability stops | `policy`, `enforce`, `reach`, `select`; util/mcp's broker for MCP tools | `policy.json`, `policy/<user>.json`, `vouches/` |
 
 ## What the prototype had, and where it is now
@@ -508,7 +508,7 @@ editor is its first user, and the editor's rewrite, where features are declared 
 to build on it (*Dogfooding in the editor*, at the end).
 
 **What a project gives it.** Four things, each read through an adapter, so nothing assumes one stack:
-- **Features**, declared, in the feature ledger (`.silo/features.json`, *The feature ledger*): what's been decided
+- **Features**, declared, in the feature ledger (`.silo/features/`, a file a feature, *The feature ledger*): what's been decided
   about each feature, which is what lasts. Declared first, an entry is where a feature starts, before its code: its
   name, what it's for, its status, the code it owns and the tests it claims, so a test belongs to a feature by
   declaration, not by inference. (`.silo/manifest.json`, *The feature manifest*, was an AI-written inventory of this
@@ -835,7 +835,7 @@ keeps its id across rewrites), Unison (history per definition), Smalltalk's chan
 
 ### The feature ledger: code keeps its place, or goes (designed 2026-10-12; step 1 built 2026-10-23)
 
-**Built (step 1):** the ledger (`ledger.ts`, `.silo/features.json`), `silo status`, and in the editor Set Status… on a
+**Built (step 1):** the ledger (`ledger.ts`, then `.silo/features.json`; a file a feature since 2026-11-29), `silo status`, and in the editor Set Status… on a
 feature of the Features view; `silo check` reports the checks that need no reach as warnings — stopped but present,
 removed but documented (a removed entry's id or paths in a `.md`), experiment expired, stale entry, and dead ends (a
 command or view declared and never registered, a setting whose name its code never quotes). This repository's ledger
@@ -843,7 +843,7 @@ holds its standing decisions (Run with Inputs removed; derived history, the comp
 parked); its first check found one dead end, `eslint.workingDirectories` — not dead but half-honored then (ESLint
 linted from the workspace root, its default), and honored since 2026-10-24. Since 2026-10-25 every check is an error
 (each was quiet here): `silo check` exits 1 on drift and runs in CI's lint job, and the editor shows the same drift in
-Problems, on `.silo/features.json` at the entry it's about (the History extension, which reads the ways in).
+Problems, on the file of the feature it's about (the History extension, which reads the ways in).
 
 Code is easy to add and hard to remove: removing takes an argument, keeping takes none, so a codebase built fast keeps
 everything it tried. A cleanup audit of this repo found almost nothing dead. The weight was code whose reason had lapsed
@@ -855,7 +855,11 @@ The ledger flips the default: **a feature keeps its place by having a current re
 used; deleting it is priced, cheap and recorded.** Deterministic, like `features` and `history`: fixed rules over
 computed facts, no model. It's Remember (what was decided) and Gate (the checks in CI).
 
-- **The ledger:** `.silo/features.json`, shared, in `layout.ts`. Decisions only, not an inventory: a feature it doesn't
+- **The ledger:** `.silo/features/`, shared, a file a feature (`layout.ts` `featurePath`: its name as a file name, and
+  the name inside; 2026-11-29, after a third of a month's commits touched the one file it was, the user: "at least in
+  concept i liked backlog.md"), so a feature's history is its file's and two decisions about two features never touch
+  the same file. A file that isn't a decision, one not where its name says, or a name in two files is drift
+  (`ledgerFileDrift`). Decisions only, not an inventory: a feature it doesn't
   name is kept by evidence alone. Statuses `active` (with a reason), `experiment` (with an `until`), `parked`,
   `stopped`, `removed` (a tombstone: where it went, why, and the command that restores it). An entry names a feature
   key (`command|tsval.explore`) or a name with `paths`; most code worth deciding about is reached from a way in rather

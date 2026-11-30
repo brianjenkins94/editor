@@ -9,11 +9,11 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile, openTerminal, READABLE_TERMINAL, runCommand } from "./editor.mjs";
+import { codeOf, ledger, openEditor, openFile, openTerminal, READABLE_TERMINAL, runCommand } from "./editor.mjs";
 
 test("a test file run from Features and tests: each test's outcome, a failure's sides, a timer, a read", async ({ page }) => {
 	const workbench = await openEditor(page, {
-		".silo/features.json": JSON.stringify({ "Adding": { "status": "active", "why": "Adds.", "since": "2026-11-16", "what": "Adds.", "tests": ["adds.test.mjs"] } }, null, 2) + "\n",
+		...ledger({ "Adding": { "status": "active", "why": "Adds.", "since": "2026-11-16", "what": "Adds.", "tests": ["adds.test.mjs"] } }),
 		"adds.test.mjs": [
 			"import assert from \"node:assert/strict\";",
 			"import { readFileSync } from \"node:fs\";",

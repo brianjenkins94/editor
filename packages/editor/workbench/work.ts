@@ -4,30 +4,10 @@ export interface Problem { "path": string; "line": number; "check": string; "mes
 
 const SAID = /^(?<check>[^:]+): (?<message>.*) — change the code: (?<code>.*); or the decision: (?<decision>.*)$/su;
 
-export function entryLines(ledgerText: string): Map<number, string> {
-	const lines = new Map<number, string>();
-
-	for (const [index, line] of ledgerText.split("\n").entries()) {
-		const key = /^ {2}"(?<name>(?:[^"\\]|\\.)+)": \{/u.exec(line)?.groups?.["name"];
-
-		if (key !== undefined && key !== "$version") {
-			lines.set(index, JSON.parse(`"${key}"`) as string);
-		}
-	}
-
-	return lines;
-}
-
-export function findingsOf(problems: readonly Problem[], ledgerPath: string, ledgerText: string): Finding[] {
-	const entries = [
-		...entryLines(ledgerText)
-	].toSorted(([one], [other]) => one - other);
-
+export function findingsOf(problems: readonly Problem[], features: ReadonlyMap<string, string>): Finding[] {
 	return problems.map((problem) => {
 		const said = SAID.exec(problem.message)?.groups;
-		const entry = problem.path === ledgerPath
-			? entries.findLast(([line]) => line <= problem.line)?.[1]
-			: undefined;
+		const entry = features.get(problem.path);
 
 		return {
 			"check": problem.check,

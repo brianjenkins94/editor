@@ -1,0 +1,17 @@
+{
+  "$version": 2,
+  "name": "Explore event-loop schedules",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Runs a program under every distinct event-loop ordering to find all its possible outcomes and races, each with a schedule that replays it.",
+  "area": "Interpreter",
+  "paths": [
+    "packages/tsval/src/event-loop.ts",
+    "packages/tsval/src/explore.ts"
+  ],
+  "tests": [
+    "packages/tsval/test/vm/event-loop.test.ts",
+    "packages/tsval/test/vm/explore.test.ts"
+  ]
+}

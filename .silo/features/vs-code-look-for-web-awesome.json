@@ -1,0 +1,17 @@
+{
+  "$version": 2,
+  "name": "VS Code look for Web Awesome",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "A published Web Awesome theme in VS Code's default colors that follows the live color theme when used inside VS Code or a webview.",
+  "area": "Theme and components",
+  "docs": "packages/theme/README.md, *The look: Web Awesome as VS Code*",
+  "paths": [
+    "components/vscode-theme",
+    "packages/theme/src/vscode-theme.ts"
+  ],
+  "tests": [
+    "packages/editor/test/workbench/theme-follows.mjs"
+  ]
+}

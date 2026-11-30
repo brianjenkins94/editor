@@ -1,0 +1,16 @@
+{
+  "$version": 2,
+  "name": "Rate limits",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Refuses sign-in, token and error-report requests that go over per-IP or per-target limits, before doing the work.",
+  "area": "The API and accounts",
+  "docs": "packages/api/README.md, *Hardening*",
+  "paths": [
+    "packages/api/src/limits.ts"
+  ],
+  "tests": [
+    "packages/api/test/detection.test.ts"
+  ]
+}

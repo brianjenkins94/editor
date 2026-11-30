@@ -5,7 +5,8 @@
  *   silo install [package…] [--min-age 7] [--project …] install — nothing newer than a week but what's pinned exactly —
  *                                                        then start or sync .silo/'s baseline
  *   silo status <entry> <status> [why] [--key …] [--paths …] [--until …]
- *                                                      a decision about a feature, in the ledger (.silo/features.json)
+ *                                                      a decision about a feature, in the ledger (.silo/features/,
+ *                                                        a file a feature)
  *   silo check [repo] [--prices] [--json]              the ledger's drift from the code (each with what deleting its
  *                                                        feature would free), and what the runs' packages did
  *                                                        beyond the baseline
@@ -37,8 +38,8 @@ import { installCommand, packageManagerOf, pinOfRequest, workspacePins } from "@
 import { beyondBaseline } from "@brianjenkins94/util/silo/evidence";
 import { featuresOf } from "@brianjenkins94/util/silo/features";
 import { includeByDefault } from "@brianjenkins94/util/silo/history";
-import { lastRunReachPath, ledgerPath } from "@brianjenkins94/util/silo/layout";
-import { declaredDrift, declaredFeatures, drift, isOwnedCode, ledgerText, ownedByOthers, parseLedger, STATUSES, withStatus } from "@brianjenkins94/util/silo/ledger";
+import { featurePath, lastRunReachPath, ledgerDir } from "@brianjenkins94/util/silo/layout";
+import { declaredDrift, declaredFeatures, drift, featureText, isOwnedCode, ledgerFileDrift, ownedByOthers, parseLedger, STATUSES, withStatus } from "@brianjenkins94/util/silo/ledger";
 import { loadRuns } from "@brianjenkins94/util/silo/runs";
 import { typescriptAnalyzer, typescriptModules } from "@brianjenkins94/util/silo/typescript";
 import { filesOf, repoOf } from "./git.ts";
@@ -128,9 +129,16 @@ export function prices(repo: string, ledger: Ledger, program: Awaited<ReturnType
 	return new Map(Object.entries(ledger).filter(([, entry]) => entry.status !== "removed").map(([name, entry]) => [name, priceOf(program.graph, roots, { "roots": entry.key === undefined ? [] : program.features.get(entry.key)?.roots ?? [], ...entry.paths === undefined ? {} : { "paths": entry.paths } }, textOf, ownedByOthers(ledger, name, entry.key))]));
 }
 
-/** `repo`'s ledger (.silo/features.json): none, when it has none. */
+/** `repo`'s ledger's files (.silo/features/, a file a feature): each by its path from the root, with its text. */
+function ledgerFilesOf(repo: string): [string, string][] {
+	const folder = path.join(repo, ledgerDir());
+
+	return fs.existsSync(folder) ? (fs.readdirSync(folder) as string[]).filter((name) => name.endsWith(".json")).toSorted().map((name) => [`${ledgerDir()}/${name}`, fs.readFileSync(path.join(folder, name))]) : [];
+}
+
+/** `repo`'s ledger: none, when it has none. */
 function ledgerOf(repo: string): Ledger {
-	return parseLedger(fs.existsSync(path.join(repo, ledgerPath())) ? fs.readFileSync(path.join(repo, ledgerPath())) : undefined);
+	return parseLedger(ledgerFilesOf(repo));
 }
 
 /** A finding of `silo check`: lib's drift, or a declared feature's with no tests (lib work.ts' `untested`: one can stop
@@ -161,7 +169,7 @@ export async function ledgerDrift(repo: string, today = new Date().toISOString()
 		// (and a file several own held to what the last run's reach shows of it: real coverage, nothing else)
 		...declaredFeatures(ledger).length === 0 ? {} : { "owned": { "files": files.filter(isOwnedCode), "ran": ranByFile(reach) } }
 		// (and each feature's area held to where its tests reach in it)
-	}), ...declaredDrift(ledger, { "ways": ways, "exists": exists, "areas": areaReach(ledger, reach)?.features }), ...untested(ledger) as Finding[],
+	}), ...ledgerFileDrift(ledgerFilesOf(repo)), ...declaredDrift(ledger, { "ways": ways, "exists": exists, "areas": areaReach(ledger, reach)?.features }), ...untested(ledger) as Finding[],
 	// (and a planned feature its tests' latest runs show built: the ledger behind the code)
 	...plannedDrift(ledger, exists, [...runStandings(loadRuns(siloPaths(repo))).values()])];
 }
@@ -266,7 +274,7 @@ export const app = subcommands({
 		}),
 		command({
 			"name": "status",
-			"description": "Write a decision about a feature into the ledger (.silo/features.json, shared — commit it): its status (active, experiment, parked, stopped, removed) and why, stamped with today when the status changes; what it is by a way in's key (as `silo check` names one no feature owns) and/or paths; what it's for and where it's written up; the ways in, code and tests it owns (each list in place of its own, or with --add, added to it — a new command into the ways of the feature it serves); an experiment's end; a removal's commit and how to restore it. An entry there keeps its status and why when they're left out. `silo check` holds the code to it.",
+			"description": "Write a decision about a feature into the ledger (its file under .silo/features/, shared — commit it): its status (active, experiment, parked, stopped, removed) and why, stamped with today when the status changes; what it is by a way in's key (as `silo check` names one no feature owns) and/or paths; what it's for and where it's written up; the ways in, code and tests it owns (each list in place of its own, or with --add, added to it — a new command into the ways of the feature it serves); an experiment's end; a removal's commit and how to restore it. An entry there keeps its status and why when they're left out. `silo check` holds the code to it.",
 			"config": juvy({
 				"entry": { "format": String, "default": "", "positional": true, "doc": "Its name, as people call it (\"capability engine\")." },
 				"status": { "format": String, "default": "", "positional": true, "doc": `One of ${STATUSES.join(", ")}.` },
@@ -285,9 +293,9 @@ export const app = subcommands({
 			}),
 			"handler": async (config) => {
 				const repo = await repoOf(config.get("repo"));
-				const file = path.join(repo, ledgerPath());
 				const entry = config.get("entry") as string;
-				const before = parseLedger(fs.existsSync(file) ? fs.readFileSync(file) : undefined);
+				const file = path.join(repo, featurePath(entry));
+				const before = ledgerOf(repo);
 				// (an entry there keeps its status and why: a way in declared needn't restate them)
 				const status = (config.get("status") as string) || before[entry]?.status;
 				const why = (config.get("why") as string) || before[entry]?.why;
@@ -312,7 +320,8 @@ export const app = subcommands({
 
 					// (.silo/ as silo keeps it: its .gitignore keeping local/ out of git, its .gitattributes)
 					await ensureSiloDir(siloPaths(repo));
-					fs.writeFileSync(file, ledgerText(ledger));
+					await fs.mkdir(path.dirname(file), { "recursive": true });
+					fs.writeFileSync(file, featureText(entry, ledger[entry]));
 					process.stdout.write(`"${entry}" is ${ledger[entry].status} (since ${ledger[entry].since}), in ${path.relative(process.cwd(), file) || file}. Commit it.\n`);
 				} catch (error) {
 					process.stderr.write(`silo status: ${error instanceof Error ? error.message : String(error)}\n`);

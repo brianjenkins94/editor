@@ -8,7 +8,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 const VERSIONS = {
-	"features": 1,
+	"features": 2,
 	"baseline": 1,
 	"runs": 1,
 	"vouches": 1
@@ -86,7 +86,9 @@ function wholeFile(file, version, versionKey) {
 
 export function readSilo(repo) {
 	const silo = path.join(repo, ".silo");
-	const ledger = wholeFile(path.join(silo, "features.json"), VERSIONS.features, "$version");
+	const folder = path.join(silo, "features");
+	// (the ledger, a file a feature: each holds its name)
+	const ledger = fs.existsSync(folder) ? fs.readdirSync(folder).filter((name) => name.endsWith(".json")).sort().map((name) => wholeFile(path.join(folder, name), VERSIONS.features, "$version")) : undefined;
 	const baseline = wholeFile(path.join(silo, "baseline.json"), VERSIONS.baseline, "version");
 	const policy = wholeFile(path.join(silo, "policy.json"), 1, "version");
 	const reach = wholeFile(path.join(silo, "last-run", "reach.json"), 3, "version");
@@ -127,8 +129,8 @@ export function readSilo(repo) {
 	return {
 		"features": ledger === undefined
 			? undefined
-			: Object.fromEntries(Object.entries(ledger).filter(([name]) => name !== "$version").map(([name, entry]) => [
-					name,
+			: Object.fromEntries(ledger.map((entry) => [
+					entry.name,
 					{
 						"status": entry.status,
 						"why": entry.why,

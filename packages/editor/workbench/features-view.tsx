@@ -9,14 +9,14 @@ import type { Why } from "../shared/test-selection";
 import type { Contention, Kind, RunRecord, Slower } from "./test-runs";
 import { registerCustomView, ViewContainerLocation } from "@brianjenkins94/monaco-vscode-api/main";
 import { createRpcClient } from "@brianjenkins94/hub";
-import { ledgerPath } from "@brianjenkins94/util/silo/layout";
-import { isOwnedCode, ownersOf, parseLedger } from "@brianjenkins94/util/silo/ledger";
+import { isOwnedCode, ownersOf } from "@brianjenkins94/util/silo/ledger";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { featuresViewStyles } from "theme/styles/features-view";
 import { isTestFile } from "../shared/test-selection";
 import { capabilitiesOf } from "./capability-confirm";
 import { fileOf, titlesOf } from "./ci-outcomes";
+import { ledgerGlob, readLedger } from "./ledger";
 import { contentionsOf, kindOf, slowerOf } from "./test-runs";
 import "theme/components/badge";
 import "theme/components/button";
@@ -494,7 +494,6 @@ export async function runTestFiles(vscode: typeof vscodeApi, rpc: ReturnType<typ
 
 export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Logger): void {
 	const rpc = createRpcClient(hub);
-	const ledgerUri = vscode.Uri.file(`${ROOT}/${ledgerPath()}`);
 	const approved: string[] = [];
 	const running = new Set<string>();
 	let model: Model = { "features": [], "files": new Map(), "kinds": new Map(), "history": [], "reach": new Map(), "touched": new Set(), "unchecked": { "not run": [], "lines not run": [], "config": [] }, "slowerBy": 25, "titles": new Map(), "ci": { "byFile": new Map(), "runs": 0 }, "runs": { "byFile": new Map(), "runs": 0 }, "coverage": new Map(), "capabilities": new Map() };
@@ -533,8 +532,8 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Log
 		return byFile;
 	};
 
-	const read = async (): Promise<void> => log.span("editor.workbench.features-view.read", { "path": ledgerPath() }, async (span) => {
-		const ledger = parseLedger(await textOf(ledgerUri));
+	const read = async (): Promise<void> => log.span("editor.workbench.features-view.read", { "path": ledgerGlob() }, async (span) => {
+		const { ledger } = await readLedger(vscode, ROOT);
 		const features = Object.entries(ledger).toSorted(([one], [other]) => one.localeCompare(other));
 		const files = new Map(await Promise.all(features.map(async ([name, entry]): Promise<[string, string[]]> => [name, [...new Set((await Promise.all((entry.tests ?? []).map(filesIn))).flat())]])));
 		const texts = new Map(await Promise.all([...new Set([...files.values()].flat())].map(async (file): Promise<[string, string]> => [file, await textOf(vscode.Uri.file(`${ROOT}/${file}`)) ?? ""])));
@@ -650,7 +649,7 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, log: Log
 		}
 	});
 
-	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(ROOT), ledgerPath()));
+	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(ROOT), ledgerGlob()));
 
 	for (const event of [watcher.onDidChange, watcher.onDidCreate, watcher.onDidDelete]) {
 		event(() => {

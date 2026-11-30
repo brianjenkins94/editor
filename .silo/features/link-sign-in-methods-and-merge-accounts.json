@@ -1,0 +1,17 @@
+{
+  "$version": 2,
+  "name": "Link sign-in methods and merge accounts",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Lets a person add a GitHub account or another email address to their account, and merge in a separate account that already had it.",
+  "area": "The API and accounts",
+  "docs": "packages/api/README.md, *Linking accounts, and roles*",
+  "paths": [
+    "packages/api/src/identities.ts",
+    "packages/api/src/link.ts"
+  ],
+  "tests": [
+    "packages/api/test/link.test.ts"
+  ]
+}

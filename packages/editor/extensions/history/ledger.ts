@@ -1,5 +1,5 @@
 import type { Feature } from "@brianjenkins94/util/silo/features";
-import { lastRunReachPath, ledgerPath } from "@brianjenkins94/util/silo/layout";
+import { lastRunReachPath, ledgerDir } from "@brianjenkins94/util/silo/layout";
 import * as vscode from "vscode";
 
 import { decisionsFor, driftOf } from "./ledger-checks";
@@ -10,12 +10,12 @@ const EXCLUDE = "**/node_modules/**";
 export interface LedgerView {
 	"check": (features: ReadonlyMap<string, Feature>) => Promise<void>;
 	"workspace": () => Promise<{ "files": ReadonlySet<string>; "texts": ReadonlyMap<string, string> }>;
-	"ledgerText": () => Promise<string | undefined>;
+	"ledgerFiles": () => Promise<[string, string][]>;
 }
 
 export function ledgerView(context: vscode.ExtensionContext, root: vscode.Uri): LedgerView {
 	const problems = vscode.languages.createDiagnosticCollection("silo");
-	const ledgerUri = vscode.Uri.joinPath(root, ledgerPath());
+	const ledgerUri = vscode.Uri.joinPath(root, ledgerDir());
 	let files: Set<string> | undefined;
 	const texts = new Map<string, string>();
 	const relative = (uri: vscode.Uri): string | undefined => (uri.path.startsWith(root.path + "/")
@@ -71,7 +71,15 @@ export function ledgerView(context: vscode.ExtensionContext, root: vscode.Uri): 
 	}), read.onDidCreate(reread), read.onDidChange(reread));
 
 	const today = (): string => new Date().toISOString().slice(0, 10);
-	const ledgerNow = async (): Promise<string | undefined> => texts.get(ledgerPath()) ?? await textOf(ledgerUri);
+	const ledgerNow = async (): Promise<[string, string][]> => {
+		const names = await Promise.resolve(vscode.workspace.fs.readDirectory(ledgerUri)).then((entries) => entries.filter(([name, type]) => type === vscode.FileType.File && name.endsWith(".json")).map(([name]) => name), () => []);
+
+		return (await Promise.all(names.map(async (name): Promise<[string, string][]> => {
+			const text = await textOf(vscode.Uri.joinPath(ledgerUri, name));
+
+			return text === undefined ? [] : [[`${ledgerDir()}/${name}`, text]];
+		}))).flat();
+	};
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand("history.decisions", async (target: unknown) => {
@@ -83,13 +91,12 @@ export function ledgerView(context: vscode.ExtensionContext, root: vscode.Uri): 
 
 	return {
 		"workspace": async () => ({ "files": await load(), "texts": texts }),
-		"ledgerText": ledgerNow,
+		"ledgerFiles": ledgerNow,
 		"check": async (features) => {
 			const there = await load();
-			const placed = Map.groupBy(driftOf(texts.get(ledgerPath()) ?? await textOf(ledgerUri), there, texts, features, today(), await textOf(vscode.Uri.joinPath(root, lastRunReachPath()))), (each) => each.path);
+			const placed = Map.groupBy(driftOf(await ledgerNow(), there, texts, features, today(), await textOf(vscode.Uri.joinPath(root, lastRunReachPath()))), (each) => each.path);
 
 			problems.clear();
-			problems.set(ledgerUri, []);
 
 			for (const [path, each] of placed) {
 				problems.set(vscode.Uri.joinPath(root, path), each.map(({ line, length, check, message }) => {

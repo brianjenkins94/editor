@@ -1,0 +1,20 @@
+{
+  "$version": 2,
+  "name": "Agent connection",
+  "status": "active",
+  "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "since": "2026-11-02",
+  "what": "Each open tab offers its tools to an agent through debug-mcp, addressed by tab so one agent can drive several, plus a scripting hook for automation on localhost.",
+  "area": "Observability and debug-mcp",
+  "ways": [
+    "core module|installDebugBridge"
+  ],
+  "paths": [
+    "packages/editor/app/tools/host.ts",
+    "packages/editor/app/tools/index.ts",
+    "packages/editor/app/tools/page-tools.ts"
+  ],
+  "tests": [
+    "packages/editor/test/page-tools.test.mjs"
+  ]
+}

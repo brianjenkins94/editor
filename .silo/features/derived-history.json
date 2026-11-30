@@ -1,0 +1,7 @@
+{
+  "$version": 2,
+  "name": "derived history",
+  "status": "parked",
+  "why": "its ways-in list is this repository's alone; features from tests are the portable way in (silo README, *Derived history*)",
+  "since": "2026-10-23"
+}

@@ -1,0 +1,28 @@
+{
+  "$version": 2,
+  "name": "Git in the browser",
+  "status": "active",
+  "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "since": "2026-11-02",
+  "what": "The workspace is a real git repository, with no git binary, which VS Code's Source Control view and extensions read and commit to.",
+  "area": "Git and changes",
+  "ways": [
+    "command|editor.git.commit",
+    "command|editor.git.file",
+    "command|editor.git.status",
+    "core module|installGitService"
+  ],
+  "paths": [
+    "packages/editor/workbench/git-engine.ts",
+    "packages/editor/workbench/git-service.ts",
+    "packages/editor/workbench/terminal/commands/git/git.ts"
+  ],
+  "tests": [
+    "packages/editor/test/git-status.test.mjs",
+    "packages/editor/test/git-fast-forward.test.mjs",
+    "packages/editor/test/git-diff.test.mjs",
+    "packages/editor/test/silo-kept.test.mjs",
+    "packages/editor/workbench/terminal/commands/git/git.test.mjs",
+    "packages/editor/test/git-service.test.mjs"
+  ]
+}

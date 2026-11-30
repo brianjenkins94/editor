@@ -4,6 +4,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { test } from "node:test";
+import { ledgerFiles } from "@brianjenkins94/util/silo/ledger";
+
 import { recordReach } from "../build/reach-record.ts";
 
 function repository(files) {
@@ -27,7 +29,7 @@ const statements = (from) => Array.from({ "length": 25 }, (_, index) => [from + 
 test("each test against what its file declares, from a folder of its suite's reach, kept for silo check", () => {
 	const reach = fs.mkdtempSync(path.join(os.tmpdir(), "reach-"));
 	const repo = repository({
-		".silo/features.json": JSON.stringify({ "Notes": entry(["notes.ts"], ["test/notes.mjs"]), "Git": entry(["git.ts"]) }),
+		...Object.fromEntries(ledgerFiles({ "Notes": entry(["notes.ts"], ["test/notes.mjs"]), "Git": entry(["git.ts"]) })),
 		"notes.ts": "",
 		"git.ts": "",
 		"test/notes.mjs": ""
@@ -48,7 +50,7 @@ test("each test against what its file declares, from a folder of its suite's rea
 test("a suite that runs other test files, each its test named by it, has each test its file's", () => {
 	const reach = fs.mkdtempSync(path.join(os.tmpdir(), "reach-"));
 	const repo = repository({
-		".silo/features.json": JSON.stringify({ "Notes": entry(["notes.ts"], ["test/specs/notes.spec.mjs"]), "Runner": entry(["runner.ts"], ["test/specs.mjs"]) }),
+		...Object.fromEntries(ledgerFiles({ "Notes": entry(["notes.ts"], ["test/specs/notes.spec.mjs"]), "Runner": entry(["runner.ts"], ["test/specs.mjs"]) })),
 		"notes.ts": "",
 		"runner.ts": "",
 		"test/specs.mjs": "",
@@ -66,7 +68,7 @@ test("a suite that runs other test files, each its test named by it, has each te
 test("the editor's reach, each test file's at its own path, as its runs keep them (.silo/local/reach/)", () => {
 	const reach = fs.mkdtempSync(path.join(os.tmpdir(), "reach-"));
 	const repo = repository({
-		".silo/features.json": JSON.stringify({ "Notes": entry(["src/notes.ts"], ["test/notes.test.mjs"]), "Git": entry(["src/git.ts"]) }),
+		...Object.fromEntries(ledgerFiles({ "Notes": entry(["src/notes.ts"], ["test/notes.test.mjs"]), "Git": entry(["src/git.ts"]) })),
 		"src/notes.ts": "",
 		"src/git.ts": "",
 		"test/notes.test.mjs": ""

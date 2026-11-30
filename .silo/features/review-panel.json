@@ -1,0 +1,27 @@
+{
+  "$version": 2,
+  "name": "Review panel",
+  "status": "active",
+  "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "since": "2026-11-02",
+  "what": "A changes panel on the right listing changed files, with a side-by-side diff, per-file discard and a commit box, like GitHub Desktop. Its commit is the files (and lines) picked, pushed in the same step to the repository the workspace was loaded from when signed in, through Commit to GitHub's commitAndPush; otherwise committed only, saying why it wasn't pushed.",
+  "area": "Git and changes",
+  "ways": [
+    "button|Close diff",
+    "button|Collapse changes panel",
+    "button|Discard changes",
+    "button|Toggle changes panel",
+    "hub request|git.commit",
+    "hub request|git.discard",
+    "hub request|git.file",
+    "hub request|git.status",
+    "hub subscription|git.changed"
+  ],
+  "paths": [
+    "packages/editor/shell/git-codehike.tsx",
+    "packages/editor/shell/git-panel.tsx"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/review-panel.spec.mjs"
+  ]
+}

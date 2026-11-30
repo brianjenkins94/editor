@@ -5,7 +5,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { openEditor, openFile, runCommand } from "./editor.mjs";
+import { ledger, openEditor, openFile, runCommand } from "./editor.mjs";
 
 const LEDGER = {
 	"Loading": {
@@ -19,7 +19,7 @@ const LEDGER = {
 test("what's been decided about the file in front: its feature in the ledger, the docs' lines naming it, beside it", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		"a.ts": "export const a = 1;\n",
-		".silo/features.json": JSON.stringify(LEDGER, null, "\t") + "\n",
+		...ledger(LEDGER),
 		"NEXT.md": "# Next\n\n## Queue\n\n- a.ts loads the repository first.\n"
 	});
 

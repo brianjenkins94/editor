@@ -1,0 +1,17 @@
+{
+  "$version": 2,
+  "name": "Editor API: annotations",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Lets an extension attach things to a range of code so they stay with that code as the file changes, and add a tab beside every editor drawn from its own data.",
+  "area": "Language and parsing",
+  "paths": [
+    "packages/editor-api/src/anchors.ts",
+    "packages/editor-api/src/annotations.ts"
+  ],
+  "tests": [
+    "packages/editor-api/test/anchors.test.mjs",
+    "packages/editor-api/test/annotations.test.mjs"
+  ]
+}

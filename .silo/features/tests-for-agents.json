@@ -1,0 +1,37 @@
+{
+  "$version": 2,
+  "name": "Tests for agents",
+  "status": "active",
+  "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "since": "2026-11-02",
+  "what": "Which tests a change reaches, by the traces of their runs here (each stale, as a changed file is all it can tell by, and the test files never run named), and test files run in the debugger with each test's result as data: outcome, error, a failed assertion's sides, time, and how it came out before.",
+  "area": "Git and changes",
+  "docs": "packages/editor/RUNNING.md, *Tests*",
+  "ways": [
+    "agent tool|runs_affected",
+    "agent tool|runs_history",
+    "agent tool|runs_notice",
+    "agent tool|runs_tests",
+    "command|editor.tests.notice",
+    "core module|installTestNotice",
+    "diagnostic collection|tests-notice",
+    "core module|installTestRuns",
+    "hub request|tests.affected",
+    "hub request|tests.notice",
+    "hub request|tests.run"
+  ],
+  "paths": [
+    "packages/editor/app/tools/runs/",
+    "packages/editor/extensions/tsval/worker/busy.ts",
+    "packages/editor/build/selection-replay.ts",
+    "packages/editor/shared/test-selection.ts",
+    "packages/editor/workbench/readiness.ts",
+    "packages/editor/workbench/test-notice.ts",
+    "packages/editor/workbench/test-runs.ts"
+  ],
+  "tests": [
+    "packages/editor/test/test-notice.test.mjs",
+    "packages/editor/test/test-runs.test.mjs",
+    "packages/editor/test/agent-tools/runs-tests.mjs"
+  ]
+}

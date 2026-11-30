@@ -1,0 +1,30 @@
+{
+  "$version": 2,
+  "name": "Run TypeScript in the interpreter",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Runs TypeScript source straight from its syntax tree, synchronously or async, and returns the value of the last expression.",
+  "area": "Interpreter",
+  "docs": "packages/tsval/README.md, *Usage*",
+  "paths": [
+    "packages/tsval/src/frontend.ts",
+    "packages/tsval/src/globals.ts",
+    "packages/tsval/src/handlers",
+    "packages/tsval/src/handlers.ts",
+    "packages/tsval/src/index.ts",
+    "packages/tsval/src/interpret.ts",
+    "packages/tsval/src/stacks.ts"
+  ],
+  "tests": [
+    "packages/tsval/test/vm/globals.test.ts",
+    "packages/tsval/test/vm/handler-modules.test.ts",
+    "packages/tsval/test/vm/regressions.test.ts",
+    "packages/tsval/test/vm/stacks.test.ts",
+    "packages/tsval/test/vm/toplevel-await.test.ts",
+    "packages/tsval/test/differential/differential.test.ts",
+    "packages/tsval/test/differential/test262.test.ts",
+    "packages/tsval/test/differential/ts-cases.test.ts",
+    "packages/tsval/test/differential/ts-evaluator.test.ts"
+  ]
+}

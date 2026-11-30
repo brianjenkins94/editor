@@ -1,0 +1,22 @@
+{
+  "$version": 2,
+  "name": "Run from the shell",
+  "status": "active",
+  "why": "written again from what it's for: the objective is rough feature parity with full-editor (user, 2026-11-05)",
+  "since": "2026-11-05",
+  "what": "A Run menu in the top bar runs the file in the editor in the debugger, or one of the workspace's scripts and tasks, showing a running service's preview instead of starting it twice.",
+  "area": "Terminal and tasks",
+  "docs": "packages/editor/RUNNING.md, *The model*",
+  "ways": [
+    "button|Run",
+    "hub request|tasks.runFile",
+    "hub subscription|preview.show"
+  ],
+  "paths": [
+    "packages/editor/shell/run-menu.tsx",
+    "packages/editor/workbench/terminal/commands/node/node.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/run-menu.spec.mjs"
+  ]
+}

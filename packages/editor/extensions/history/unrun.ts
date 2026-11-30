@@ -70,7 +70,7 @@ export function unrunView(context: vscode.ExtensionContext, root: vscode.Uri, le
 
 			return { "unrun": unrunOf({ graph, analyses, texts, tested, used }), "at": at };
 		});
-		const parsed = parseLedger(await ledger.ledgerText());
+		const parsed = parseLedger(await ledger.ledgerFiles());
 		const featureOf = (file: string): string => ownersOf(parsed, file).join(", ") || "no feature";
 
 		type Item = vscode.QuickPickItem & { "place"?: Unrun };

@@ -1,0 +1,18 @@
+{
+  "$version": 2,
+  "name": "Tests run in the debugger",
+  "status": "active",
+  "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "since": "2026-11-02",
+  "what": "`node --test` runs test files in the debugger with breakpoints and stepping, and remembers which code each test reached.",
+  "area": "Debugger",
+  "docs": "packages/editor/RUNNING.md, *Tests*",
+  "paths": [
+    "packages/editor/extensions/tsval/node-test.js",
+    "packages/editor/extensions/tsval/worker/tests.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/debugger.spec.mjs",
+    "packages/editor/test/node-test.test.mjs"
+  ]
+}

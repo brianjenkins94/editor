@@ -1,0 +1,26 @@
+{
+  "$version": 2,
+  "name": "Breakpoints in a page's code",
+  "status": "active",
+  "why": "reintroduced: what a page's code had in scope each time a line ran, beside it, though a page can't stop; and a recorded call stepped again in the debugger. The objective is rough feature parity with full-editor",
+  "since": "2026-11-09",
+  "what": "A breakpoint in a web app's page code records what was in scope each time its line ran (and the event the page was handling), and the Margin shows it, a column per time; the lightbulb on the line, or Debug: Step a Recorded Stop, runs a recorded call again in the tsval debugger, stopped at the stop, on what it read in the page.",
+  "area": "Debugger",
+  "docs": "packages/editor/RUNNING.md, *Apps: recorded stops, not live ones*",
+  "ways": [
+    "code actions provider||workbench/recorded-stops.ts",
+    "command|tsval.stepRecordedStop",
+    "core module|installRecordedStops",
+    "hub request|preview.stops",
+    "hub subscription|stops.preview"
+  ],
+  "paths": [
+    "packages/editor/extensions/tsval/replay-run.ts",
+    "packages/editor/workbench/recorded-stops.ts",
+    "packages/editor-api/src/recorded.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/recorded-stops.spec.mjs",
+    "packages/editor/test/replay.test.mjs"
+  ]
+}

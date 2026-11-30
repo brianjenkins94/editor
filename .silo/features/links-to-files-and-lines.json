@@ -1,0 +1,22 @@
+{
+  "$version": 2,
+  "name": "Links to files and lines",
+  "status": "active",
+  "why": "the user, 2026-11-29: \"we also want to be able to link people directly to files, lines and ranges but i think we can use hashes for that\"; a leading slash, which also keeps it apart from a Playground link's #code/",
+  "since": "2026-11-29",
+  "what": "An address whose hash is #/<path>, #/<path>:12, :12-20 or :12:5-14:2 opens that file with those lines or characters selected, once its repository is the workspace's; Copy Link to Selection makes one from the editor's selection.",
+  "area": "Workbench",
+  "docs": "packages/editor/ARCHITECTURE.md, *Instances*",
+  "ways": [
+    "command|editor.files.copyLink",
+    "core module|installFileLinks"
+  ],
+  "paths": [
+    "packages/editor/shared/file-link.ts",
+    "packages/editor/workbench/file-links.ts"
+  ],
+  "tests": [
+    "packages/editor/test/file-link.test.mjs",
+    "packages/editor/test/in-editor/file-links.spec.mjs"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "$version": 2,
+  "name": "Evidence from previews",
+  "status": "active",
+  "why": "reintroduced after the debugger's runs' evidence: a preview's run kept in git as a debugger's is, so the hover and the purple read what an app did too. The objective is rough feature parity with full-editor",
+  "since": "2026-11-08",
+  "what": "A preview's dev server instruments the workspace's modules as it serves them and puts a small runtime first in each page, which counts what ran and went through each site across hot updates and reports it to the editor; when the server's run ends, its pages report once more and the run is kept in git like a debugger's. `silo.evidence.previews` says how much is instrumented (everything, statements only, or nothing). The editor is such an app too: every build counts its statements (COVERAGE=0 doesn't; COVERAGE=full counts values and branches too), what an editor a test drives does is kept as that run's, and what this editor does as it's used is kept every ten minutes and when it's hidden — only what changed since — on its own source, where its own files are the workspace's at the version that ran, and nowhere else.",
+  "area": "Runtime and previews",
+  "docs": "packages/editor/RUNTIME-EVIDENCE.md, *Third slice: previews, under HMR*",
+  "ways": [
+    "core module|installPageEvidence",
+    "hub request|evidence.level",
+    "hub request|evidence.ours",
+    "hub request|preview.version",
+    "hub subscription|evidence.flush",
+    "hub subscription|evidence.preview",
+    "setting|silo.evidence.previews"
+  ],
+  "paths": [
+    "packages/editor/previews/",
+    "packages/editor/shell/own-evidence.ts",
+    "packages/editor/workbench/evidence.ts"
+  ],
+  "tests": [
+    "packages/editor/test/agent-tools/preview-evidence.mjs",
+    "packages/editor/test/own-evidence.test.mjs",
+    "packages/editor/test/workbench/own-evidence.mjs"
+  ]
+}

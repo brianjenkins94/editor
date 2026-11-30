@@ -1,0 +1,27 @@
+{
+  "$version": 2,
+  "name": "Work",
+  "status": "active",
+  "why": "the user, 2026-11-29: \"yes, features are the unit, derive the rest\", after \"i feel like i've fallen into your trap again where you just use the code that was already written rather than address the problem we're facing\": the Tasks view (hand-written task files beside the ledger) went for this",
+  "since": "2026-11-29",
+  "what": "A view in the panel of what's to do, by feature, derived from the ledger, its tests' latest runs and silo's checks in Problems (lib work.ts), nothing written down apart from the ledger: each planned feature not started, under way or built (its tests all there and passing, so the ledger should say active), each feature's failing tests, an active one untested, and each check's finding on the feature it's about, failing first; the findings about no feature; the parked features with why. A feature opens at its ledger entry, a test where it's written, and its tests run from there. For agents, work_list on the request the view reads (silo.work).",
+  "area": "Insights and history",
+  "docs": "packages/silo/README.md, *Work*",
+  "ways": [
+    "command|editor.work.show",
+    "core module|installWorkView",
+    "hub request|silo.work",
+    "agent tool|work_list"
+  ],
+  "paths": [
+    "packages/editor/app/tools/work/tools.ts",
+    "packages/editor/workbench/work.ts",
+    "packages/editor/workbench/work-view.tsx",
+    "packages/theme/src/styles/work-view.ts"
+  ],
+  "tests": [
+    "packages/editor/test/work.test.mjs",
+    "packages/editor/test/in-editor/work-view.spec.mjs",
+    "packages/editor/test/page-tools.test.mjs"
+  ]
+}

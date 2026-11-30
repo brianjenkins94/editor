@@ -1,0 +1,17 @@
+{
+  "$version": 2,
+  "name": "Dormant features marked in History",
+  "status": "removed",
+  "why": "not coming back (user, 2026-11-04): silo check lists a dormant way in, and that's the decision's place",
+  "since": "2026-11-04",
+  "what": "A way in whose files CI's runs load and whose code they never run is tinted purple where it's registered, with what deleting it frees, and a choice to keep it for 90 days or remove it.",
+  "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes*",
+  "ways": [
+    "code actions provider||history/ledger.ts",
+    "command|history.ledger.keep",
+    "command|history.ledger.remove",
+    "diagnostic collection|silo-dormant",
+    "text editor decoration type||history/ledger.ts"
+  ],
+  "in": "39b30c64"
+}

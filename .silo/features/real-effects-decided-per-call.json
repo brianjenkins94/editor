@@ -1,0 +1,27 @@
+{
+  "$version": 2,
+  "name": "Real effects, decided per call",
+  "status": "active",
+  "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "since": "2026-11-02",
+  "what": "Your policy decides whether each file, network or command call a run or preview makes really happens; what an allowed call returned is recorded so a rule can give it back later, and what each run did is kept.",
+  "area": "Debugger",
+  "docs": "packages/editor/ARCHITECTURE.md, *Capabilities*",
+  "paths": [
+    "packages/editor/extensions/bridge/capabilities/coalesce.ts",
+    "packages/editor/extensions/bridge/capabilities/decide.ts",
+    "packages/editor/extensions/bridge/runtime-fs.ts",
+    "packages/editor/extensions/tsval/canary.ts",
+    "packages/editor/extensions/tsval/capability-calls.ts",
+    "packages/editor/extensions/tsval/worker/gate.ts",
+    "packages/editor/extensions/tsval/worker/loopback.ts",
+    "packages/editor/extensions/tsval/worker/package-calls.ts",
+    "packages/editor/silo-enforce.d.ts"
+  ],
+  "tests": [
+    "packages/editor/test/agent-tools/real-effects.mjs",
+    "packages/editor/test/capabilities.test.mjs",
+    "packages/editor/test/in-editor/package-calls.spec.mjs",
+    "packages/editor/test/loopback-fetch.test.mjs"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "$version": 2,
+  "name": "Editor API: what the editor keeps",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Lets an extension read the runtime evidence kept for a file, CPU profiles, whether something is a service or a task, how a worker failed, and the editor's git status with BABLR's verdict on each change.",
+  "area": "Workbench",
+  "paths": [
+    "packages/editor-api/src/cpuprofile.ts",
+    "packages/editor-api/src/evidence.ts",
+    "packages/editor-api/src/failures.ts",
+    "packages/editor-api/src/git.ts",
+    "packages/editor-api/src/lifecycle.ts"
+  ],
+  "tests": [
+    "packages/editor-api/test/cpuprofile.test.mjs",
+    "packages/editor-api/test/lifecycle.test.mjs",
+    "packages/editor-api/test/evidence.test.mjs"
+  ]
+}

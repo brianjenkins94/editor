@@ -18,6 +18,12 @@ export async function openEditor(page, files, { extension, api } = {}) {
 	return workbench;
 }
 
+/** A feature ledger as a workspace's files: a file a feature, named for it, holding its name (lib util/silo's layout
+ *  `featurePath` and ledger `featureText`, which a spec can't import). */
+export function ledger(entries) {
+	return Object.fromEntries(Object.entries(entries).map(([name, entry]) => [`.silo/features/${name.toLowerCase().replaceAll(/[^a-z0-9._-]+/gu, "-").replaceAll(/^-+|-+$/gu, "")}.json`, JSON.stringify({ "$version": 2, "name": name, ...entry }, null, 2) + "\n"]));
+}
+
 /** A command, from the palette, as a person runs one. The palette closes when its window loses focus, as it does to another
  *  spec's editor in the same page (test/in-editor.mjs runs two at once), and an Enter then runs nothing: so it's opened
  *  again until Enter goes to it. */

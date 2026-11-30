@@ -5,11 +5,11 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile, quickFix } from "./editor.mjs";
+import { codeOf, ledger, openEditor, openFile, quickFix } from "./editor.mjs";
 
 const files = {
 	".vscode/settings.json": "{ \"run.liveRuns\": false }\n",
-	".silo/features.json": `${JSON.stringify({
+	...ledger({
 		"Greeting": {
 			"status": "active",
 			"why": "says hello",
@@ -18,7 +18,7 @@ const files = {
 			"ways": ["hub request|demo.greet"],
 			"paths": ["app.mjs"]
 		}
-	}, undefined, "\t")}\n`,
+	}),
 	"tsconfig.json": "{ \"compilerOptions\": { \"allowJs\": true, \"checkJs\": false, \"module\": \"esnext\", \"target\": \"esnext\" }, \"include\": [\"**/*\"] }\n",
 	"hub.mjs": "export const hub = {};\n\nexport function serve(_hub, _name, handler) {\n\treturn handler;\n}\n",
 	"app.mjs": "import { hub, serve } from \"./hub.mjs\";\n\nfunction greet() {\n\treturn \"hello\";\n}\n\nserve(hub, \"demo.greet\", greet);\n",

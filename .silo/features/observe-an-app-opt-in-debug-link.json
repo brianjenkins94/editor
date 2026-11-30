@@ -1,0 +1,29 @@
+{
+  "$version": 2,
+  "name": "Observe an app (opt-in debug link)",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "One call that sends an app's logs, console output and errors onto its hub, keeps a preview app's records under their own scope, and connects to debug-mcp on localhost or when ?debug is set.",
+  "area": "Observability and debug-mcp",
+  "ways": [
+    "url parameter|?debug"
+  ],
+  "paths": [
+    "packages/observability/src/index.ts",
+    "packages/observability/src/scope.ts"
+  ],
+  "tests": [
+    "packages/observability/test/backlog.test.ts",
+    "packages/observability/test/errors.test.ts",
+    "packages/observability/test/hub.ts",
+    "packages/observability/test/observe.test.ts",
+    "packages/observability/test/page-links.test.ts",
+    "packages/observability/test/preview.test.ts",
+    "packages/observability/test/realm.test.ts",
+    "packages/observability/test/records.test.ts",
+    "packages/observability/test/relay.test.ts",
+    "packages/observability/test/scope.test.ts",
+    "packages/observability/test/until.ts"
+  ]
+}

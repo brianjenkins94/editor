@@ -1,0 +1,25 @@
+{
+  "$version": 2,
+  "name": "Explore orderings",
+  "status": "active",
+  "why": "reintroduced on the code, not in a list (the user, 2026-11-06: no out-of-the-way views): what depends on the order of events said on the line it's about; the objective is rough feature parity with full-editor",
+  "since": "2026-11-09",
+  "what": "Runs a program under every ordering of its events (which call's answer comes first, a timer before or after) and says on each line that prints or throws differently from one ordering to another how it goes in each, with the lightbulb's Debug ordering to run any of them exactly that way. Agents explore with debug_explore, which runs the same command, and debug one with debug_start's eventLoop.",
+  "area": "Interpreter",
+  "docs": "packages/editor/RUNNING.md, *Explore orderings*",
+  "ways": [
+    "agent tool|debug_explore",
+    "code actions provider||tsval/explore.ts",
+    "command|tsval.debugOrdering",
+    "command|tsval.exploreOrderings",
+    "diagnostic collection|orderings",
+    "hub request|debug.explore"
+  ],
+  "paths": [
+    "packages/editor/extensions/tsval/explore.ts",
+    "packages/editor/extensions/tsval/worker/explore.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/explore-orderings.spec.mjs"
+  ]
+}

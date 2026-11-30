@@ -5,11 +5,11 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { codeOf, moved, openEditor, openFile, retype, runCommand } from "./editor.mjs";
+import { codeOf, ledger, moved, openEditor, openFile, retype, runCommand } from "./editor.mjs";
 
 const unit = (name, body) => `import assert from "node:assert/strict";\nimport { test } from "node:test";\nimport { add, times } from "./math.mjs";\n\ntest("${name}", () => {\n\t${body}\n});\n`;
 const files = {
-	".silo/features.json": JSON.stringify({ "Math": { "status": "active", "why": "it adds", "since": "2026-11-04", "what": "Math.", "tests": ["add.test.mjs", "times.test.mjs"] } }) + "\n",
+	...ledger({ "Math": { "status": "active", "why": "it adds", "since": "2026-11-04", "what": "Math.", "tests": ["add.test.mjs", "times.test.mjs"] } }),
 	"math.mjs": "export function add(one, other) {\n\treturn one + other;\n}\n\nexport function times(one, other) {\n\treturn one * other;\n}\n",
 	"add.test.mjs": unit("adds", "assert.equal(add(1, 1), 2); assert.ok(times);"),
 	"times.test.mjs": unit("times", "assert.equal(times(2, 2), 4); assert.ok(add);")

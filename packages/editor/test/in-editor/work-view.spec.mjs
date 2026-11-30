@@ -5,12 +5,11 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { openEditor, runCommand } from "./editor.mjs";
+import { ledger, openEditor, runCommand } from "./editor.mjs";
 
-const json = (value) => JSON.stringify(value, null, 2) + "\n";
 const unit = (imports, body) => `import assert from "node:assert/strict";\nimport { test } from "node:test";\n\n${imports}\n\n${body}\n`;
 const files = {
-	".silo/features.json": json({
+	...ledger({
 		"Adding": {
 			"status": "active",
 			"why": "w",

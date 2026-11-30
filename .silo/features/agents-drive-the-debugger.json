@@ -1,0 +1,38 @@
+{
+  "$version": 2,
+  "name": "Agents drive the debugger",
+  "status": "active",
+  "why": "written again from what it's for, each tool a thing a person does in the editor (CLAUDE.md, *Agent tools*): the objective is rough feature parity with full-editor. Explore Orderings waits for its feature",
+  "since": "2026-11-07",
+  "what": "An AI agent runs a file as Run does, steps it as the toolbar does, sets breakpoints in the gutter, answers a call's question as the Margin's buttons do, stops it, and reads where it is and what the Margin shows.",
+  "area": "Debugger",
+  "docs": "packages/editor/RUNNING.md, *For agents*",
+  "ways": [
+    "agent tool|debug_breakpoints",
+    "agent tool|debug_decide",
+    "agent tool|debug_list",
+    "agent tool|debug_start",
+    "agent tool|debug_state",
+    "agent tool|debug_step",
+    "agent tool|debug_stop",
+    "agent tool|margin_state",
+    "command|margin.state",
+    "debug adapter tracker provider|*|bridge/debug-control.ts",
+    "hub request|`${prefix}decide`",
+    "hub request|`${prefix}state`",
+    "hub request|`${prefix}step`",
+    "hub request|`${prefix}stop`",
+    "hub request|debug.breakpoints",
+    "hub request|debug.sessions",
+    "hub request|debug.start",
+    "hub request|margin.state"
+  ],
+  "paths": [
+    "packages/editor/app/tools/debug/tools.ts",
+    "packages/editor/app/tools/margin/tools.ts",
+    "packages/editor/extensions/bridge/debug-control.ts"
+  ],
+  "tests": [
+    "packages/editor/test/agent-tools/debugger-driven.mjs"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "$version": 2,
+  "name": "Programs, services and what's running",
+  "status": "active",
+  "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "since": "2026-11-02",
+  "what": "A program started from the terminal, a task or Run runs in the debugger with its output streamed back, and a server it starts opens a preview; a status bar entry lists what's running, stops each, and says how each ended.",
+  "area": "Observability and debug-mcp",
+  "docs": "packages/editor/RUNNING.md, *The model*",
+  "ways": [
+    "agent tool|runs_list",
+    "agent tool|runs_stop",
+    "hub request|runs.begin",
+    "hub request|runs.list",
+    "hub request|runs.stop",
+    "hub subscription|`debug.declined.${runId}`",
+    "hub subscription|`node.exit.${run.id}`",
+    "hub subscription|`node.exit.${runId}`",
+    "hub subscription|`node.listening.${run.id}`",
+    "hub subscription|`node.listening.${runId}`",
+    "hub subscription|`node.out.${runId}`"
+  ],
+  "paths": [
+    "packages/editor/shared/runs.ts",
+    "packages/editor/workbench/runs.ts"
+  ],
+  "tests": [
+    "packages/editor/test/runs.test.mjs"
+  ]
+}

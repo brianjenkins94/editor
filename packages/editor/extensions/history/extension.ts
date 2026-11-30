@@ -462,7 +462,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
 	context.subscriptions.push(watcher, watcher.onDidChange(manifestsChanged), watcher.onDidCreate(manifestsChanged), watcher.onDidDelete(manifestsChanged));
 
-	const decided = vscode.workspace.createFileSystemWatcher("**/{features.json,*.md}");
+	const decided = vscode.workspace.createFileSystemWatcher("**/{.silo/features/*.json,*.md}");
 	const ledgerChanged = (): void => {
 		queue = queue.then(checkLedger).catch(() => undefined);
 	};

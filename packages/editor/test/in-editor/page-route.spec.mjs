@@ -6,14 +6,14 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { openEditor, openTerminal, READABLE_TERMINAL, runCommand } from "./editor.mjs";
+import { ledger, openEditor, openTerminal, READABLE_TERMINAL, runCommand } from "./editor.mjs";
 
 const LEDGER = {
 	"The app": { "status": "active", "why": "An app to test.", "since": "2026-11-27", "what": "An app to test.", "tests": ["pwapp/route.spec.mjs"] }
 };
 const files = {
 	...READABLE_TERMINAL,
-	".silo/features.json": JSON.stringify(LEDGER, null, 2) + "\n",
+	...ledger(LEDGER),
 	"pwapp/index.html": "<!doctype html><html><body><button>not yet</button><output></output><script type=\"module\" src=\"/src/main.ts\"></script></body></html>\n",
 	"pwapp/real.txt": "real",
 	"pwapp/src/main.ts": [

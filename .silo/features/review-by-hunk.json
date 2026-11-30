@@ -1,0 +1,22 @@
+{
+  "$version": 2,
+  "name": "Review by hunk",
+  "status": "active",
+  "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "since": "2026-11-02",
+  "what": "The working tree's changes as hunks with ids; a commit or a discard takes some of a file's hunks, by an agent's ids or the review panel's line picks.",
+  "area": "Git and changes",
+  "ways": [
+    "agent tool|git_discard",
+    "agent tool|git_review",
+    "core module|installGitReview",
+    "hub request|git.review"
+  ],
+  "paths": [
+    "packages/editor/shared/git-hunks.ts",
+    "packages/editor/workbench/git-review.ts"
+  ],
+  "tests": [
+    "packages/editor/test/git-hunks.test.mjs"
+  ]
+}

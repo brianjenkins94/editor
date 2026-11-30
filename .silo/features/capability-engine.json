@@ -1,0 +1,8 @@
+{
+  "$version": 2,
+  "name": "capability engine",
+  "status": "removed",
+  "why": "went with the capabilities extension, which the rewrite reduced out",
+  "since": "2026-11-02",
+  "in": "e16b2b75"
+}

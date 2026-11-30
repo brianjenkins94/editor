@@ -1,0 +1,21 @@
+{
+  "$version": 2,
+  "name": "silo check",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area silo: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Reports where the feature ledger and the code disagree (a stopped feature still in the code, a removed one still documented, a way in no feature owns, code no feature owns) and fails CI on it, and a planned feature its tests' latest runs show built; and what's to do, by feature (lib work.ts), in a line.",
+  "area": "silo",
+  "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes (designed 2026-10-12; step 1 built 2026-10-23)*",
+  "ways": [
+    "cli command|check"
+  ],
+  "paths": [
+    ".github/workflows/silo.yml",
+    "packages/silo/src/cli.ts",
+    "packages/silo/src/git.ts"
+  ],
+  "tests": [
+    "packages/silo/test/cli.test.ts"
+  ]
+}

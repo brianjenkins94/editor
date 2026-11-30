@@ -1,0 +1,23 @@
+{
+  "$version": 2,
+  "name": "Metrics",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Samples gauges in every context once a second (memory, frame rate, long frames, durations, data channels) and lets an agent query them.",
+  "area": "Observability and debug-mcp",
+  "ways": [
+    "agent tool|metrics_query",
+    "hub subscription|METRICS_SUBJECT + \".>\""
+  ],
+  "paths": [
+    "packages/debug-mcp/src/tools/metrics.ts",
+    "packages/debug-mcp/src/cdp-memory.ts",
+    "packages/observability/src/metrics.ts"
+  ],
+  "tests": [
+    "packages/observability/test/metrics.test.ts",
+    "packages/debug-mcp/test/cdp-memory.test.ts",
+    "packages/debug-mcp/test/cdp-memory-realms.test.ts"
+  ]
+}

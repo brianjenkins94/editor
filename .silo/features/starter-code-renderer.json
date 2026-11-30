@@ -1,0 +1,19 @@
+{
+  "$version": 2,
+  "name": "Starter code renderer",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Extension template: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "The template's Reopen Editor With → Rendered view: a custom editor that shows a file rendered and writes your changes back to its text.",
+  "area": "Extensions",
+  "docs": "contrib/README.md, *The renderer — `src/renderer.ts`*",
+  "ways": [
+    "custom editor provider|contrib.renderer"
+  ],
+  "paths": [
+    "contrib/src/renderer.ts"
+  ],
+  "tests": [
+    "packages/editor/test/workbench/contrib.mjs"
+  ]
+}

@@ -5,11 +5,11 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { openEditor, openFile, openTerminal, READABLE_TERMINAL, retype, runCommand } from "./editor.mjs";
+import { ledger, openEditor, openFile, openTerminal, READABLE_TERMINAL, retype, runCommand } from "./editor.mjs";
 
 const files = {
 	...READABLE_TERMINAL,
-	".silo/features.json": JSON.stringify({ "Adding": { "status": "active", "why": "Adds.", "since": "2026-11-22", "what": "Adds.", "paths": ["math.mjs"], "tests": ["add.test.mjs"] } }, null, 2) + "\n",
+	...ledger({ "Adding": { "status": "active", "why": "Adds.", "since": "2026-11-22", "what": "Adds.", "paths": ["math.mjs"], "tests": ["add.test.mjs"] } }),
 	"math.mjs": "export function add(one, other) {\n\treturn one + other;\n}\n",
 	// (a constant it reads, whose file ran only as it loaded, before the test: held too)
 	"one.mjs": "export const ONE = 1;\n",

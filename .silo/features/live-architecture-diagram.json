@@ -1,0 +1,20 @@
+{
+  "$version": 2,
+  "name": "Live architecture diagram",
+  "status": "removed",
+  "why": "not coming back (user, 2026-11-04)",
+  "since": "2026-11-04",
+  "what": "A live diagram of the editor's parts and the messages between them, opened at boot, checked against a declared model of what may talk to what (conformance), with the violations for debug-mcp's architecture_state.",
+  "docs": "packages/editor/ARCHITECTURE.md, *Discovered, not declared*",
+  "ways": [
+    "hub request|\"tool.architecture_violations.\" + tab",
+    "hub request|architecture.violations"
+  ],
+  "paths": [
+    "packages/editor/shared/architecture-model.ts",
+    "packages/editor/test/architecture-model.test.mjs",
+    "packages/editor/workbench/architecture-view.ts",
+    "packages/theme/src/styles/architecture-view.ts"
+  ],
+  "in": "87a1e23f"
+}

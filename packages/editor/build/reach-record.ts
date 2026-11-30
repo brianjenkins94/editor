@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import * as path from "node:path";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
-import { lastRunReachPath, ledgerPath } from "@brianjenkins94/util/silo/layout";
+import { lastRunReachPath, ledgerDir } from "@brianjenkins94/util/silo/layout";
 import { parseLedger } from "@brianjenkins94/util/silo/ledger";
 import { observedAgainstDeclared, observedText, parseReach, reachRecord } from "@brianjenkins94/util/silo/observed";
 
@@ -37,8 +37,9 @@ export function testsIn(folder: string, tracked: readonly string[]): Test[] {
 export function recordReach(folder: string, repo: string, today = new Date().toISOString().slice(0, 10), commit?: string): string {
 	const tracked = execFileSync("git", ["ls-files"], { "cwd": repo, "encoding": "utf8", "maxBuffer": 1 << 28 }).split("\n").filter((file) => file !== "");
 	const tests = testsIn(folder, tracked);
-	const ledger = path.join(repo, ledgerPath());
-	const observed = observedAgainstDeclared(parseLedger(fs.existsSync(ledger) ? fs.readFileSync(ledger) : undefined), tests);
+	const features = path.join(repo, ledgerDir());
+	const ledger = fs.existsSync(features) ? fs.readdirSync(features).filter((name) => name.endsWith(".json")).map((name): [string, string] => [`${ledgerDir()}/${name}`, fs.readFileSync(path.join(features, name))]) : [];
+	const observed = observedAgainstDeclared(parseLedger(ledger), tests);
 	const record = path.join(repo, lastRunReachPath());
 
 	fs.mkdirSync(path.dirname(record), { "recursive": true });

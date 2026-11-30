@@ -7,8 +7,8 @@ import * as fs from "@brianjenkins94/util/fs";
 import { annotationsText } from "@brianjenkins94/util/silo/annotations";
 import { saveBaseline } from "@brianjenkins94/util/silo/audit";
 import { envelopeLine, foldReached, stableOf, stableText } from "@brianjenkins94/util/silo/evidence";
-import { annotationsPath, evidencePathFor, lastRunReachPath, ledgerPath, runsPath, vouchesPath } from "@brianjenkins94/util/silo/layout";
-import { ledgerText, withStatus } from "@brianjenkins94/util/silo/ledger";
+import { annotationsPath, evidencePathFor, featurePath, lastRunReachPath, runsPath, vouchesPath } from "@brianjenkins94/util/silo/layout";
+import { ledgerFiles, withStatus } from "@brianjenkins94/util/silo/ledger";
 import { reachRecord } from "@brianjenkins94/util/silo/observed";
 import { siloPaths } from "@brianjenkins94/util/silo/paths";
 import { vouchesText } from "@brianjenkins94/util/silo/select";
@@ -70,7 +70,7 @@ test("silo's files, as silo writes them, read by a program that isn't silo", asy
 		"paths": ["src/old.ts"]
 	});
 	const repo = await written({
-		[ledgerPath()]: ledgerText(ledger),
+		...Object.fromEntries(ledgerFiles(ledger)),
 		[runsPath("ada")]: envelopeLine(run("r1")) + envelopeLine(run("r2")),
 		[vouchesPath("ada")]: vouchesText([
 			{
@@ -204,6 +204,7 @@ test("a newer version: a line of one skipped, a whole file of one refused, and a
 		"skipped": 1
 	}, "silo's writer kept the newer line");
 
-	await fs.writeFile(path.join(repo, ledgerPath()), JSON.stringify({ "$version": 2 }));
-	assert.throws(() => readSilo(repo), /features\.json is version 2/u);
+	await fs.mkdir(path.dirname(path.join(repo, featurePath("notes"))), { "recursive": true });
+	await fs.writeFile(path.join(repo, featurePath("notes")), JSON.stringify({ "$version": 3, "name": "notes" }));
+	assert.throws(() => readSilo(repo), /notes\.json is version 3/u);
 });

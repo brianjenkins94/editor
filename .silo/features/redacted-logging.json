@@ -1,0 +1,17 @@
+{
+  "$version": 2,
+  "name": "Redacted logging",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Sends all of the API's logs and traces through one allowlist, so nothing personal or secret is ever logged.",
+  "area": "The API and accounts",
+  "docs": "packages/api/README.md, *Visibility, and the redaction rule*",
+  "paths": [
+    "packages/api/src/log.ts"
+  ],
+  "tests": [
+    "packages/api/test/log.test.ts",
+    "packages/api/test/sessions.test.ts"
+  ]
+}

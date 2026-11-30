@@ -1,0 +1,27 @@
+{
+  "$version": 2,
+  "name": "Sites on unusuallygood.dev",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Hosting: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Serves the root domain (which redirects browsers to the editor and asks anything else to pay over x402), the editor and the admin app as Cloudflare sites; only the root domain runs a Worker, and on the editor's, a package's address (/env/<owner>/<repo>/<workspace>@<version>.tgz), which redirects to the release's tarball on GitHub, or for a page's fetch passes it through.",
+  "area": "Repository",
+  "docs": "packages/api/README.md, *A7 · production*",
+  "paths": [
+    "packages/admin/deployment.ts",
+    "packages/admin/public/_headers",
+    "packages/admin/src/deployment.d.ts",
+    "packages/admin/vite.config.ts",
+    "packages/site/admin.jsonc",
+    "packages/site/editor.jsonc",
+    "packages/site/public/_redirects",
+    "packages/site/public/robots.txt",
+    "packages/site/src/gate.ts",
+    "packages/site/src/tarballs.ts",
+    "packages/site/wrangler.jsonc"
+  ],
+  "tests": [
+    "packages/site/test/gate.test.ts",
+    "packages/site/test/tarballs.test.ts"
+  ]
+}

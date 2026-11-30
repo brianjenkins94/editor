@@ -1,0 +1,19 @@
+{
+  "$version": 2,
+  "name": "Traffic and cost guard",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Shows Cloudflare's traffic analytics (top paths, user agents, status codes) in the admin app, checks the account's spend every hour, and alerts or pauses if usage runs away.",
+  "area": "The API and accounts",
+  "docs": "packages/api/README.md, *The cost guard (O2)*",
+  "paths": [
+    "packages/api/src/spend.ts",
+    "packages/admin/src/traffic.tsx",
+    "packages/api/src/traffic.ts"
+  ],
+  "tests": [
+    "packages/api/test/spend.test.ts",
+    "packages/api/test/traffic.test.ts"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "$version": 2,
+  "name": "Run a file in the debugger",
+  "status": "active",
+  "why": "reintroduced (user 2026-11-05): the first of running a program; 12 features in, F5 was the only way to run a file",
+  "since": "2026-11-05",
+  "what": "Run (the editor's play button) runs the open file in the debugger, the one way every program runs, whichever debugger is set to run it.",
+  "area": "Debugger",
+  "docs": "packages/editor/RUNNING.md, *The model*",
+  "ways": [
+    "command|editor.debugFile"
+  ],
+  "paths": [
+    "packages/editor/extensions/tsval/run-file.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/run-file.spec.mjs"
+  ]
+}

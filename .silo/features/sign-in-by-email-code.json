@@ -1,0 +1,21 @@
+{
+  "$version": 2,
+  "name": "Sign in by email code",
+  "status": "active",
+  "why": "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
+  "since": "2026-11-03",
+  "what": "Signs a person in with a one-time code emailed to their address, which they type in or reach through the email's link.",
+  "area": "The API and accounts",
+  "docs": "packages/api/README.md, *Email (C2)*",
+  "ways": [
+    "url parameter|?code"
+  ],
+  "paths": [
+    "packages/api/src/email-code.html",
+    "packages/api/src/email-code.txt",
+    "packages/api/src/email.ts"
+  ],
+  "tests": [
+    "packages/api/test/email.test.ts"
+  ]
+}

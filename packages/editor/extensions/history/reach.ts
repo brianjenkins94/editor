@@ -63,7 +63,7 @@ export function reachView(context: vscode.ExtensionContext, root: vscode.Uri, le
 	async function reachOf(way: Feature): Promise<Reach> {
 		const { files, texts } = await ledger.workspace();
 		const tracked = [...files];
-		const parsed = parseLedger(await ledger.ledgerText());
+		const parsed = parseLedger(await ledger.ledgerFiles());
 		const manifests = new Map<string, string>();
 
 		for (const file of tracked.filter((each) => /(?:^|\/)package\.json$/u.test(each) && includeByDefault(each))) {
@@ -298,7 +298,7 @@ export function reachView(context: vscode.ExtensionContext, root: vscode.Uri, le
 				: undefined);
 
 			if (way === undefined) {
-				const owners = new Map(declaredFeatures(parseLedger(await ledger.ledgerText())).flatMap(([name, entry]) => (entry.ways ?? []).map((each) => [each, name] as const)));
+				const owners = new Map(declaredFeatures(parseLedger(await ledger.ledgerFiles())).flatMap(([name, entry]) => (entry.ways ?? []).map((each) => [each, name] as const)));
 				const choices = (here.length > 1
 					? here
 					: [

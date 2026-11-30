@@ -6,7 +6,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile, openTerminal, READABLE_TERMINAL, retype, runCommand } from "./editor.mjs";
+import { codeOf, ledger, openEditor, openFile, openTerminal, READABLE_TERMINAL, retype, runCommand } from "./editor.mjs";
 
 const entry = (what, tests) => ({ "status": "active", "why": what, "since": "2026-11-04", "what": what, ...tests === undefined ? {} : { "tests": tests } });
 const unit = (body) => `import assert from "node:assert/strict";\nimport * as fs from "node:fs";\nimport { test } from "node:test";\n\n${body}\n`;
@@ -28,7 +28,7 @@ const rule = (capability, resource) => ({ "when": { "logicalType_id": "all", "pr
 const WRITES = "test(\"writes\", () => {\n\tfs.writeFileSync(\"/workspace/shared.txt\", \"x\");\n\tassert.ok(fs);\n});";
 const files = {
 	...READABLE_TERMINAL,
-	".silo/features.json": JSON.stringify(LEDGER, null, 2) + "\n",
+	...ledger(LEDGER),
 	// (one rule these tests use, one none does: what's confirmed by running, and what isn't)
 	".silo/policy.json": JSON.stringify({ "version": 1, "rules": [rule("fs:write", "/workspace/*"), rule("net", "https://nobody.example/*")] }, null, 2) + "\n",
 	"grow.test.mjs": unit("test(\"grows\", () => {\n\tassert.ok(fs);\n});"),
