@@ -110,11 +110,12 @@ Paths are lib `layout.ts`'s, the shapes its modules'. *Trust* is what a reader m
 | `evidence/<user>/<environment>/<file>.jsonl` | what those runs saw, by span: a statement ran or not, a value's types and whether one was nullish, a branch's arms taken, a function's kinds of impurity; each with the runs it rests on (1, 3, 10, 30 or 100 at least), and what its counts claim once past 30 runs and 100 tries (`claim`: `neverRan`, `neverNullish`, `onlyArm`, `pure`). Not how often or when, so a run that behaves as the ones before changes no line | `evidence.ts` `StableObservation` | the editor, as a run ends | claim |
 | `vouches/<user>.jsonl` | a test that passed, and the fingerprint of all it reached | `select.ts` `Vouch` | the editor's commit | claim (evidence for which tests run) |
 
-Beside them, `.gitignore` (`/local/`) and `.gitattributes` (`*.jsonl merge=union`), which silo seeds and adds to.
+Beside them, `.gitignore` (`!*`, then `/local/`: everything in git but `local/`, whatever the repository's own rules
+say) and `.gitattributes` (`*.jsonl merge=union`), which silo seeds and adds to.
 `local/` is this machine's, never in git, and nobody's contract: runs kept local, every count behind the evidence
 (`local/evidence/`, `Observation`: how often, how strong, the last run), value samples, traces, recorded results, the
 editor's reach, coverage and edit history, and its copy of `baseline.json` or `versions.json` until the
-repository commits one. `last-run/outcomes.json` and `zero-knowledge.json`, here, are the rewrite's records, not silo's.
+repository commits one.
 
 Whose a file is, is in its path: anything a person or their runs write is in a file named for them (a slug of their git
 identity), and evidence is also by environment (the machine's name as its user set it, runtime, engine, OS). So two people

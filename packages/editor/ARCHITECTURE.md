@@ -610,8 +610,9 @@ attributed by declaration from the first one (packages/silo/README.md, decision 
 feature owns (decision 22). The core's tests are the first written.
 - **The old suite is the record of what was tested.** Its last run (step 1) keeps, per test, what it reached and how it
   came out: CI's ledger and the editor's traces. Run 2026-11-03, after the reduction, at `full-editor`: `.silo/last-run/`
-  (each test's outcome, in CI and in the editor's debugger; the architecture suites' reach, from CI — the editor kept none,
-  its traces being the Margin's). A removed feature's old tests are what that feature was held to. When
+  as 0e3de8c1 has it (each test's outcome, in CI and in the editor's debugger, `outcomes.json`, out of the tree since
+  2026-11-30; the architecture suites' reach, from CI — the editor kept none, its traces being the Margin's — since
+  replaced by each coverage run's). A removed feature's old tests are what that feature was held to. When
   it's reintroduced, what its old tests reached and its new ones don't is shown: a behaviour dropped on purpose, said
   so with its reason, or a test still missing. That's how existing behaviour is codified rather than lost with the
   tests. The old tests are read beside the new, at the tombstone, as its old code is.
@@ -683,16 +684,17 @@ the docs, which are the answers. Agents answer them through the editor's tools i
 - the code as it is;
 - the code, comments stripped, with notes through the tools.
 
-The third (2026-11-22, main after the migration, `.silo/zero-knowledge.json`'s `with notes`): 14.5 of 15, as with the
+The third (2026-11-22, main after the migration, `.silo/zero-knowledge.json`'s `with notes`, as 13c9abec has it: out
+of the tree since 2026-11-30, since nothing reads it): 14.5 of 15, as with the
 comments, each why the code alone missed answered from a note. Notes lose nothing the pass asks. Left as comments: a
 tool's directives, comments inside JSX, and the tests'.
 
 The first against the second is what comments carry today. The baseline (2026-11-03, three features,
-`.silo/zero-knowledge.json`): 12 of 15 from the code alone, 14.5 as it is — and what the comments carried was the whys,
+the same file): 12 of 15 from the code alone, 14.5 as it is — and what the comments carried was the whys,
 only: what a feature's for, its ways in, what's its own and what removing it takes held without them. The third against the second is whether notes lose any of
 it. Each question the code alone gets wrong is fixed one of three ways: the code says it (a name, a structure), a note
 (a why the code can't), or a doc (it spans many places). A feature's pass runs again when it's reintroduced, against
-its baseline.
+its baseline (`git show 13c9abec:.silo/zero-knowledge.json`).
 
 **How the code looks** is written from the gaps the pass finds, each rule beside what checks it. The pass of 2026-11-22
 found none in the code (its one half-mark was the key's), so the standard is what the rewrite already holds to:
