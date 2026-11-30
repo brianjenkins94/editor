@@ -7,6 +7,14 @@ import { expect, test } from "@playwright/test";
 
 import { codeOf, commitAll, openEditor, openFile } from "./editor.mjs";
 
+/** To the start of `line` from the first, as arrows take it on any platform (the end of a file is Ctrl+End on Linux,
+ *  Cmd+Down on a Mac: `ControlOrMeta+End` there does nothing, and the typing went in at the top). */
+async function toLine(workbench, line) {
+	for (let at = 1; at < line; at += 1) {
+		await codeOf(workbench).press("ArrowDown");
+	}
+}
+
 /** The changes panel's Your edits for `file`, opened: its chunks. */
 async function yourEdits(page, file) {
 	const panel = page.locator(".gp");
@@ -29,7 +37,7 @@ test("a file's bursts of typing are kept, and Your edits shows the code each tou
 	await openFile(workbench, "program.ts");
 
 	// Two bursts, a pause between them (a burst ends when the typing does), then saved.
-	await codeOf(workbench).press("ControlOrMeta+End");
+	await toLine(workbench, 2);
 	await codeOf(workbench).pressSequentially("const total = start + 1;\n");
 	await page.waitForTimeout(1500);
 	await codeOf(workbench).pressSequentially("const doubled = total * 2;\n");
@@ -53,11 +61,13 @@ test("a file's bursts of typing are kept, and Your edits shows the code each tou
 
 test("any text file's edits are there too, grouped by the lines they changed", async ({ page }) => {
 	await openEditor(page, { "notes.md": "# Notes\n\nfirst\n" });
+	// (committed, so only the typing is an edit: a file no commit has is all edits, its first line their label)
+	await commitAll(page, "notes");
 
 	const workbench = page.frameLocator("iframe[title='editor']").frameLocator("iframe");
 
 	await openFile(workbench, "notes.md");
-	await codeOf(workbench).press("ControlOrMeta+End");
+	await toLine(workbench, 4);
 	await codeOf(workbench).pressSequentially("second, typed here\n");
 	await codeOf(workbench).press("ControlOrMeta+s");
 	await expect(workbench.locator(".tab.dirty")).toHaveCount(0, { "timeout": 30_000 });
@@ -66,6 +76,7 @@ test("any text file's edits are there too, grouped by the lines they changed", a
 
 	await expect(chunks).toContainText("second, typed here", { "timeout": 60_000 });
 	await expect(chunks).toContainText("lines");
+	await expect(chunks).toContainText(/L4$/u);
 });
 
 test("a burst that only changed whitespace or comments is folded, and not counted as an edit", async ({ page }) => {

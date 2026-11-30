@@ -148,7 +148,11 @@ export async function status(changed?: readonly string[]): Promise<GitStatus> {
 		rows = new Map((await statusMatrix({ "fs": readingIgnoresOnce(), "dir": DIR })).map((row) => [row[0], row]));
 	}
 
-	known = { "stamp": await stampOf(), "rows": rows };
+	const after = await stampOf();
+
+	known = after === stamp
+		? { "stamp": stamp, "rows": rows }
+		: undefined;
 
 	const staged: GitChange[] = [];
 	const unstaged: GitChange[] = [];

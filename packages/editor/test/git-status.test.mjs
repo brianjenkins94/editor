@@ -61,3 +61,23 @@ test("when the index has moved since (a stage the working tree didn't say), stat
 	assert.ok(after.staged.some(({ path }) => path === "a.txt"), "the stage shows, though no path was said to change");
 	assert.equal(said(after), said(await engine.status()));
 });
+
+test("a status that a commit lands during isn't kept for after it: the files committed aren't still changed", async () => {
+	await fs.promises.rm(DIR, { "recursive": true, "force": true });
+	await fs.promises.mkdir(DIR, { "recursive": true });
+	await engine.ensureRepo();
+
+	for (let index = 0; index < 50; index += 1) {
+		await fs.promises.writeFile(`${DIR}/file-${String(index)}.txt`, `${String(index)}\n`);
+	}
+
+	// (edit history's status after a write, while the panel's commit runs)
+	const during = engine.status();
+
+	await add({ "fs": fs, "dir": DIR, "filepath": "." });
+	await commit({ "fs": fs, "dir": DIR, "message": "all", "author": AUTHOR });
+	await during;
+
+	assert.equal(said(await engine.status([])), said(await engine.status()), "told nothing changed, as a whole walk says");
+	assert.deepEqual(JSON.parse(said(await engine.status([]))), { "staged": [], "unstaged": [] });
+});
