@@ -3,6 +3,10 @@
   "name": "Live values in the margin",
   "status": "active",
   "why": "reintroduced from the reduction (user 2026-11-04): what a run computed, line by line, is what the surrounding features and the live loop build on",
+  "open": [
+    "The Margin opens once a file has something to show: should it be open from the start again?",
+    "Are the bounds right (a loop's first 50 turns, 2000 values a call, 200 calls), and how many calls should the Margin let you pick between?"
+  ],
   "since": "2026-11-04",
   "what": "Beside the code, each line shows the values it produced when it ran, one column per turn of a loop; you can hold a column or pick a call to look at, and while stopped the latest value appears inline. Where a run crashed or was stopped is marked on its line.",
   "area": "Debugger",

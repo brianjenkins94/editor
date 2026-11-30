@@ -3,6 +3,9 @@
   "name": "Run TypeScript in the interpreter",
   "status": "active",
   "why": "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
+  "open": [
+    "Should tsval refuse V8's early errors (a redeclared `let`, a stray `break`, a malformed regex) before a file runs, with TypeScript's checker for its grammar codes and 2451, at about 13 ms a file?"
+  ],
   "since": "2026-11-03",
   "what": "Runs TypeScript source straight from its syntax tree, synchronously or async, and returns the value of the last expression.",
   "area": "Interpreter",

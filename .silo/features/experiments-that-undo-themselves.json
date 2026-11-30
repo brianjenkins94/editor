@@ -6,7 +6,7 @@
   "since": "2026-11-07",
   "what": "Save a checkpoint of the working tree, try a change, see what it breaks, and restore it to put every file back as it was, from the palette or as an agent.",
   "area": "Git and changes",
-  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
+  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools*",
   "ways": [
     "agent tool|workspace_checkpoint",
     "agent tool|workspace_restore",

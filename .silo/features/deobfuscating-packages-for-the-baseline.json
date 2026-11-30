@@ -1,0 +1,7 @@
+{
+  "$version": 2,
+  "name": "Deobfuscating packages for the baseline",
+  "status": "parked",
+  "why": "lib's `packages` and `deobfuscate` (webcrack ∪ wakaru) were cut off when `audit` was ported; a call the scan misses is still caught at the call. Comes back when a package the scan is shown to miss turns up. Its write-up: packages/silo/README.md at e264d26c, *What doesn't fit (open questions)*, 1",
+  "since": "2026-11-29"
+}

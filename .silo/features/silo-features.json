@@ -5,7 +5,7 @@
   "why": "cut from the command line (the user, 2026-11-25: the files are the interface): what it printed is worked out from the code, and the editor's History does; features --score was an experiment whose result is in the README, and lib's derive.ts went with it",
   "since": "2026-11-25",
   "what": "Lists every way into a program (commands, views, settings, buttons, agent tools, hub requests and more) by reading its code.",
-  "docs": "packages/silo/README.md, *The files are the interface (designed 2026-11-25)*",
+  "docs": "packages/silo/README.md at e264d26c, *The files are the interface (designed 2026-11-25)*",
   "ways": [
     "cli command|features"
   ]

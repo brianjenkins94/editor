@@ -6,7 +6,7 @@
   "since": "2026-11-03",
   "what": "The TypeScript and ESLint problems a change made and the ones it fixed, against HEAD — each changed file's on its row in the review panel, and for agents as code_problems: its changed files and the files importing them, each checked now and as HEAD had it, with what wasn't checked said.",
   "area": "Git and changes",
-  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
+  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools*",
   "ways": [
     "agent tool|code_problems",
     "core module|installCodeProblems",

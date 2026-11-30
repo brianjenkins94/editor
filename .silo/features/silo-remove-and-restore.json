@@ -5,7 +5,7 @@
   "why": "cut from the command line (the user, 2026-11-25: \"Cut it anyway\"): deleting is an edit somebody reviews; the editor shows the plan on a way in (lib's removalOf), a person carries it out and `silo status` it removed, and a tombstone's restore is a git checkout to run as it is",
   "since": "2026-11-25",
   "what": "Takes a feature out of the code (the files only it uses, plus its package manifests' entries) and leaves a tombstone that can bring it back later.",
-  "docs": "packages/silo/README.md, *The files are the interface (designed 2026-11-25)*",
+  "docs": "packages/silo/README.md at e264d26c, *The files are the interface (designed 2026-11-25)*",
   "ways": [
     "cli command|remove",
     "cli command|restore"

@@ -5,7 +5,7 @@
   "why": "folded into silo install (the user, 2026-11-25: \"Keep install\"): the first install starts .silo/ and makes the baseline",
   "since": "2026-11-25",
   "what": "Sets up .silo/ in a repository, with its git settings and a baseline of what the code imports.",
-  "docs": "packages/silo/README.md, *The files are the interface (designed 2026-11-25)*",
+  "docs": "packages/silo/README.md at e264d26c, *The files are the interface (designed 2026-11-25)*",
   "ways": [
     "cli command|init"
   ]

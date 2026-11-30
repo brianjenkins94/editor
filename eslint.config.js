@@ -51,7 +51,7 @@ const EDITOR = "packages/editor";
 const REALMS = ["app", "shell", "workbench", "workers", "previews", "extensions"];
 const EXTENSIONS = readdirSync(new URL(EDITOR + "/extensions", import.meta.url), { "withFileTypes": true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 const SOURCES = "*.{ts,tsx,mts,js,mjs}";
-// An extension imports core's code from editor-api, never shared/ (packages/editor/ARCHITECTURE.md, "Features as extensions") — but the bridge, which is
+// An extension imports core's code from editor-api, never shared/ (packages/editor/ARCHITECTURE.md, "Extensions: which one, which host") — but the bridge, which is
 // core's.
 const STILL_IN_SHARED = new Set(["bridge"]);
 // And tsval's privilege (packages/editor/ARCHITECTURE.md, *Extension points* 2): almostnode on the workspace's buffer, as core runs it — only these.
@@ -62,7 +62,7 @@ function realmImports(files, banned, ignores = [], allowed = []) {
 	const shared = allowed.length === 0 ? "" : "|shared/(?!(?:" + allowed.map((file) => file.replaceAll(".", "\\.")).join("|") + ")$)";
 	const pattern = {
 		"regex": "^(?:\\.\\./)+(?:(?:" + banned.join("|") + ")(?:/|$)" + shared + ")",
-		"message": "Realms import each other only through shared/, and extensions core's code only through editor-api (packages/editor/ARCHITECTURE.md, \"The realms\" and \"Features as extensions\")."
+		"message": "Realms import each other only through shared/, and extensions core's code only through editor-api (packages/editor/ARCHITECTURE.md, \"The realms\" and \"Extensions: which one, which host\")."
 	};
 
 	return { "files": files, "ignores": ignores, "rules": { "no-restricted-imports": ["error", { "patterns": [pattern] }] } };

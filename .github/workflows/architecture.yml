@@ -4,7 +4,7 @@
   # the harness and these suites, the manifests that install them, and this workflow. Docs, unit tests, the benches and
   # the repository's other packages can't change how a suite comes out — of the 52 commits after eef840c4, 17 changed
   # none of it (2026-11-22). Selecting specs by what each ran was measured too, and saves nothing: every spec boots the
-  # whole workbench, so every change to the editor's code reaches every spec's reach (packages/silo/README.md, *Built*).
+  # whole workbench, so every change to the editor's code reaches every spec's reach (packages/silo/README.md, *Tests by feature, in your face*).
   # The weekly run catches what changes with no push here: the monaco-vscode-api component installs its latest.
   "on": {
     "pull_request": {

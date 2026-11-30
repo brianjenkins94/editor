@@ -6,7 +6,7 @@
   "since": "2026-11-02",
   "what": "An agent reads, writes, edits, globs and greps the workspace's files, reads what the terminals printed, and checks status, diffs and commits with git: through the editor, not a shell.",
   "area": "Workbench",
-  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
+  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools*",
   "ways": [
     "agent tool|files_delete",
     "agent tool|files_edit",

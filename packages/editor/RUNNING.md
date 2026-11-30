@@ -1,17 +1,13 @@
 # Running: one way, in the debugger
 
-How a program is started, whatever started it, and what happens when it reaches a call with real effects. Written
-2026-10-07 from a survey of every way the UI could start one. Supersedes the two-mode plan (tsval for debugging, an
-almostnode "production" mode for real runs): there is one mode, and it is the debugger.
-
-This is the core's (packages/editor/ARCHITECTURE.md, *The rewrite, in place*). The runs a save reaches went with the
-reduction: this file at the `full-editor` tag has how they ran, and the ledger's tombstones say what each was. The file you're editing also runs on its own, on a save or an interval, quietly and without effects
-(RUNTIME-EVIDENCE.md, *Live runs*).
+How a program is started, whatever started it, and what happens when it reaches a call with real effects. There is one
+mode, and it is the debugger: no second, "production" mode for real runs. The file you're editing also runs on its own,
+on a save or an interval, quietly and without effects (RUNTIME-EVIDENCE.md, *Live runs*).
 
 ## Why
 
-The survey found fourteen entry points and four runtimes, each entry point choosing by a rule of its own (a regex over
-the source, a mention of `ReactDOM`, which button). One program, run from two places — or edited to add a
+There were fourteen entry points and four runtimes, each entry point choosing by a rule of its own (a regex over the
+source, a mention of `ReactDOM`, which button). One program, run from two places — or edited to add a
 `setInterval` — ran in different worlds: inert effects and values, or real effects and none. The cause was that running
 and debugging were two things, a debug run with values but no effects and a real run with effects but no values, and
 every entry point picked one.
@@ -38,7 +34,7 @@ asks, no popups. A denied call fails as Node's would. Stand-ins remain only for 
 jobs its own (the order the same on any host: Node's, in the browser or in a tsval running tsval); its waits can
 be skipped (*Skip Waits*) or made real. A run's globals are Node's, with what varies run to run the event loop's own:
 `performance.now` is its clock, and `crypto`'s random numbers its generator. `BroadcastChannel` is the run's own
-(extensions/tsval/worker/broadcast.ts, 2026-11-23), as Node's is the process's: channels of a name in the run hear each
+(extensions/tsval/worker/broadcast.ts), as Node's is the process's: channels of a name in the run hear each
 other, and nothing reaches the origin's other tabs, the editor's own included, as the browser's would. And a `fetch` to a
 server listening in the run is answered there (loopback.ts), as Node's loopback is — never sent out. And a run has an
 `eval` (the user, 2026-11-23): code from a string compiled as global code in the run's scope, as almostnode compiles a
@@ -138,8 +134,7 @@ stepping back through UI code, but stepping back needs stopping first. Not plann
 
 A test file is a program like any other: `node --test` in the terminal runs each file it's given (or every test file
 under the directory, as node finds them) in the debugger, one after another, and fails if a test did. Breakpoints,
-stepping and capability stops work in a test as anywhere. Decided 2026-10-23: tests run on
-tsval, in the editor.
+stepping and capability stops work in a test as anywhere.
 
 **`node:test` is the editor's** (extensions/tsval/node-test.js): JavaScript tsval runs as the program's own code, so a
 test's awaits are on the run's deterministic event loop — a host-side runner calling guest tests would take them off
@@ -158,7 +153,7 @@ unbound, any test that runs the code throws, which says the code ran, not that t
 none of those tried is in Problems, a drop candidate for a person to decide, as a feature's removal is; it's never dropped.
 Only a passing file is checked.
 
-**For agents** (2026-10-29; workbench/test-runs.ts): `runs_tests` runs test files as `node --test` does and answers
+**For agents** (workbench/test-runs.ts): `runs_tests` runs test files as `node --test` does and answers
 each test as data. A failed assertion's sides come as node-test.js shows them; the time is the debug worker's clock,
 since the program's own runs on the deterministic loop; and a test's outcome from before the run is beside it, so a
 test that just broke reads apart from one that was already failing. A run waits for the editor to be up first
@@ -166,7 +161,7 @@ test that just broke reads apart from one that was already failing. A run waits 
 on after 5 minutes. A gated call the policy leaves undecided doesn't wait on a person who isn't watching: the run ends
 there and asks it through debug-mcp, as util/mcp's broker asks its own tools' (BERNARD's redline only as a
 break-glass, JUDICIAL if it's set, else the person by MRTR); re-invoked with the approval, the run allows that call
-once and goes on. And a call answers within 50 seconds, done or not (2026-10-31): a run still going answers with its
+once and goes on. And a call answers within 50 seconds, done or not: a run still going answers with its
 id, what it's doing and for how long, and the files done so far, and `runs_tests` with that `run` waits on it again.
 
 `runs_affected` reads what each test last ran (`.silo/local/reach/`: each test's lines of each file it ran, this machine's),
@@ -186,7 +181,7 @@ called in a test), `.fixme`, `.describe` and its modifiers, the four hooks, `ste
 `test.use`'s options, other browsers, contexts, timeouts, and `playwright` itself (a browser launched). With no
 window open, a test fails rather than hangs, though what it says doesn't yet say why.
 
-**The editor's own unit tests run here** (2026-11-17: 39 of its 41 files, all in one call). The two that don't check the
+**The editor's own unit tests run here**, all but two. Those two check the
 editor against a program a browser can't host — git-push.test against git's own `http-backend` as GitHub, node-test.test
 against Node's `node:test` — and stay outside, run by `npm test`: our own code standing in would hold the editor to
 itself. A test failing here asks first whether it tests its subject directly (the user, 2026-11-16, after a day of shims
@@ -195,8 +190,7 @@ copy's destination asked about, a timer native code sets — not for a test's sc
 Worker, a module loaded that the test doesn't use. Where it's the test, its logic moves out of its wiring to be tested
 directly (history's ledger-checks.ts, cosmetic's verdicts.ts).
 
-**The repository's other tests**, judged the same way test by test (2026-11-23, after every one was run here: 138 of
-176 files green in an editor cloned from main, e283640d; 104 of 163 that morning). These stay outside, the host being what they test: packages/api's suite (the Worker in workerd —
+**The repository's other tests**, judged the same way test by test. These stay outside, the host being what they test: packages/api's suite (the Worker in workerd —
 Durable Objects, D1, R2, the rate limiters, the crons — its tests of pure functions apart); almostnode's builtins
 floor test and vm.test (Node's own modules are the reference they're held to); playwright's engine and request tests
 and debug-mcp cdp-memory's endpoint test (Playwright in a launched Chromium is the reference); tsval's
@@ -207,11 +201,10 @@ thread blocked in `Atomics.wait` while this one answers); debug-mcp's sessions (
 port).
 
 **Each of the editor's own specs has an editor of its own** (test/in-editor/; `openEditor`: an instance of its own,
-`?instance=test-<id>&seed=…`, shared/instance.ts). Each test still makes what it needs and assumes nothing it didn't make
-(the user, 2026-11-17; silo decision 15). From 2026-11-18 to 2026-11-20 specs shared editors, each reset for the next
-test; it saved 44 s of 350 here, and its reset grew a step for each leftover a test found (filters, channels, a first debug
-session), with misses on CI that didn't reproduce here, so the user had it taken out (2026-11-20; 3bbc7f6e is the commit
-that added it). Specs run one at a time in each session, two sessions here and one on CI (`IN_EDITOR_SESSIONS`), each its
+`?instance=test-<id>&seed=…`, shared/instance.ts). Each test makes what it needs and assumes nothing it didn't make
+(the user, 2026-11-17; silo decision 15). Specs sharing editors, each reset for the next, saved little (44 s of 350), and
+the reset grew a step for each leftover a test found, with misses on CI that didn't reproduce here, so the user had it
+taken out (2026-11-20; 3bbc7f6e added it). Specs run one at a time in each session, two sessions here and one on CI (`IN_EDITOR_SESSIONS`), each its
 own browser, CI's in two shards (`IN_EDITOR_SHARD`): an editor is about 0.8 GB of JavaScript and 2 GB of renderer, and a
 renderer crashes near 9 GB.
 
@@ -220,7 +213,7 @@ renderer crashes near 9 GB.
 A call the policy hasn't decided (a write, a fetch, a spawn) stops the run at its line, with what the call would do from
 the run's own values (`writeFileSync '/workspace/out.txt' fs:write`), and is answered with `editor.capability.decide`
 (extensions/bridge/capability-stops.ts): allow, skip or deny, each for this call, this run or always (a rule in my
-policy, `.silo/policy.json`, for the resource the call reaches). *Skip*: the call isn't made, and the run goes on with
+policy, `.silo/policy/<you>.json`, for the resource the call reaches). *Skip*: the call isn't made, and the run goes on with
 the debugger's inert stand-in's result. A capability line is armed from the source alone, so a stop checks the call's
 actual resource against the policy and goes on when it's allowed. How a call is decided, a package's included, is
 ARCHITECTURE.md, *Capabilities*.
@@ -255,14 +248,14 @@ site until the server stops, or always, as a rule about the site. A preview nobo
 tab hidden) is given what the call returned last time, or refused, and asked when someone is. It fails closed. Not asked about: what a
 page loads (its scripts, images and packages), a socket to its own machine, and what a worker of the page does.
 
-There's no view of calls or of rules to go and look at: the previous iteration had them (Capability Calls, Rules, Exceptions)
-and they were too out of the way and easy to ignore (the user, 2026-11-06). A decision made at a stop or in the file shows on
+There's no view of calls or of rules to go and look at: such views (Capability Calls, Rules, Exceptions) were too out of
+the way and easy to ignore (the user, 2026-11-06). A decision made at a stop or in the file shows on
 the call as soon as the file changes. What this gives up: findings are only worked out for what's open in an editor, so there's
 no list of a whole project's calls, and a rule that matches nothing open is only seen in its file.
 
 ## What can't run this way
 
-The hope is none; the plan is as few as possible, each a named case with a reason, kept on a list here and shrunk.
+As few as possible, each a named case with a reason, kept on a list here and shrunk.
 There's no fallback: a program that meets something tsval can't run **fails loudly**. The run ends there, saying what it
 met (*Can't run this yet — the debugger doesn't support …*), marked on that line as a crash is, never dressed as the
 program's own error and never naming a runtime. A second, native world would be a second set of behaviours to keep
@@ -270,15 +263,16 @@ honest, and it would hide each gap instead of making it a bug to fix.
 
 1. **A browser page's own code**: observed, its breakpoints recorded stops (*Apps: recorded stops, not live ones*).
 2. **Too slow to interpret**: a program whose own code computes heavily, a simulation or a game's update loop (*What it
-   costs*). The answer is making tsval faster, not keeping a second world. None of the repository's tests is, as of
-   2026-11-23: the slowest, hub/model's 1,000 seeds of routing, passes here in 196 s.
+   costs*). The answer is making tsval faster, not keeping a second world. None of the repository's tests is: the
+   slowest, hub/model's 1,000 seeds of routing, passes here in 196 s. A compiled tier is parked until a program is too
+   slow in practice (the ledger's *tsval compiled tier*).
 3. **Packages** are native already (packages/tsval/README.md, *Modules*), inside the run, not a separate mode. Their own
    async work is on the host's loop, outside the deterministic one.
 4. **What tsval doesn't support yet**, a syntax or a builtin: each a bug to fix, not a mode.
 
 ## What it costs
 
-Measured 2026-10-07 (`bench/running.ts`, Node 24, median of 5): the same program natively on almostnode, on tsval, and
+Measured 2026-10-07 with `bench/running.ts` (Node 24, median of 5): the same program natively on almostnode, on tsval, and
 on tsval as the debug worker runs it (coverage, profile, observed sites, the value trace).
 
 | Workload | native | tsval | the debugger's |
@@ -292,7 +286,7 @@ Ordinary program code runs 40–70× slower than native, and tight numeric loops
 thousands of times slower. The debugger's instrumentation adds about 40%. But a package's work is native under tsval, so
 a build, a bundler or a type-check costs nothing more, and a request is a tenth of a millisecond, so a server answers at
 an interactive pace. Speed isn't the aim; this is where a fallback would be felt first, and where making tsval faster
-pays (done once: ~2.8×, 2026-10-07).
+pays.
 
 ## Another interpreter
 
@@ -300,10 +294,3 @@ What Run starts is a debug type, `run.debugger`, tsval by default. Another exten
 from editor-contrib's `contrib/`, loaded by URL). It reaches the editor only through the run contract
 (packages/editor-api), the Debug Adapter Protocol and the policy (`__policy`, `ask`, `decide`), as tsval does. What
 stays tsval's: a terminal's `node` (it's Node's semantics).
-
-## Open
-
-- A fast path for case 1: tsval faster, or a compiled tier (packages/tsval/README.md, *A compiled tier*, parked until a
-  program is too slow).
-- Step-back past a real write doesn't undo it: show where a run's real effects are.
-- A package's own calls: its network is the worker's, unasked.

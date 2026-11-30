@@ -6,7 +6,7 @@
   "since": "2026-11-03",
   "what": "Records a decision about a feature (active, experimental, stopped and so on) in the shared feature ledger.",
   "area": "silo",
-  "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes (designed 2026-10-12; step 1 built 2026-10-23)*",
+  "docs": "packages/silo/README.md, *The feature ledger: code keeps its place, or goes*",
   "ways": [
     "cli command|status"
   ],

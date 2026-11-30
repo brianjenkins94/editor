@@ -6,7 +6,7 @@
   "since": "2026-11-07",
   "what": "A file moved or renamed in the Explorer keeps its imports right, as TypeScript works them out, with nothing asked; and an agent finds where a name is used, renames it everywhere, and moves a file, each as a person does it, every file it touches saved.",
   "area": "Insights and history",
-  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
+  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools*",
   "ways": [
     "agent tool|code_move",
     "agent tool|code_references",

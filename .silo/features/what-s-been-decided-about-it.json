@@ -6,7 +6,7 @@
   "since": "2026-11-02",
   "what": "For a file (its path or name) or a name (an identifier, a tool, a hub request, a feature), what's been decided about it before it's changed: the feature ledger's entries naming it or whose paths hold the file, the manifest's features owning it, and each docs line naming it under its heading.",
   "area": "Insights and history",
-  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools (2026-10-10)*",
+  "docs": "packages/editor/ARCHITECTURE.md, *Workspace tools*",
   "ways": [
     "agent tool|decisions_for",
     "command|history.decisions",

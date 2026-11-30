@@ -1,0 +1,7 @@
+{
+  "$version": 2,
+  "name": "Real effects shown on step back",
+  "status": "parked",
+  "why": "stepping back past a real write doesn't undo it: show where a run's real effects are. Its write-up: packages/editor/RUNNING.md at e264d26c, *Open*",
+  "since": "2026-11-29"
+}

@@ -1,0 +1,7 @@
+{
+  "$version": 2,
+  "name": "Evidence carried across an edit",
+  "status": "parked",
+  "why": "a function's evidence starts over when any line in it changes. Decided, not built: reidentify carrying an enclosing span's history across the edit at reduced weight, and a time floor in the fading so a target nobody runs for months reads as stale. Comes back when a profile or hover starting over is felt. Its write-up: packages/editor/RUNTIME-EVIDENCE.md at e264d26c, *Decisions* (D1, D2)",
+  "since": "2026-11-29"
+}
