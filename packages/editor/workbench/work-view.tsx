@@ -32,6 +32,7 @@ const STATE_VARIANT: Record<string, Variant> = { "under way": "brand", "not star
 
 const KIND_VARIANT: Record<WorkItem["kind"], Variant> = {
 	"failing": "danger",
+	"decision": "brand",
 	"planned": "brand",
 	"untested": "warning",
 	"finding": "warning"
@@ -266,6 +267,7 @@ export function installWorkView(vscode: typeof vscodeApi, hub: Hub, log: Logger)
 										<a href="#" onClick={(event) => { event.preventDefault(); actions.openEntry(parked.name); }}>{parked.name}</a>
 
 										{`: ${parked.why}`}
+										{(parked.open ?? []).map((question) => <Item key={question} item={{ "kind": "decision", "says": question }} actions={actions} />)}
 									</div>
 								))}
 							</div>

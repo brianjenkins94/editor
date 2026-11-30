@@ -3,6 +3,9 @@
   "name": "Surface styles and Stitches",
   "status": "active",
   "why": "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
+  "open": [
+    "It has no test of its own: it borrows source-control's and workbench's, so its tests read as Git and changes' area. A test of its own, or is borrowing right for styles?"
+  ],
   "since": "2026-11-03",
   "what": "Gives each part of the app its own styles, written with Stitches in an ordered set of style layers.",
   "area": "Git and changes",

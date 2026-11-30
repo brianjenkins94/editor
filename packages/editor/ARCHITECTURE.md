@@ -213,6 +213,12 @@ cause). So a write is saved and seen the same way whoever made it: the editor's 
 a debug run. The architecture reports label workbench operations by caller (`vscode ·`, `direct ·`, `seed ·`,
 `restore ·`, `persist ·`).
 
+A file made on disk (a checkout, a pull, the terminal) doesn't join the TypeScript project until a language feature asks
+of it: VS Code's TypeScript extension builds the watchers its browser server asks for from `Uri.file(path)`, and that
+server names files by URI (`/file/ts-nul-authority/workspace/…`), so it watches nothing. Core watches for code files
+made or deleted and tells the projects (ts-projects.ts, `_history.files`); the fix is the extension's path mapping in
+its watcher, in the vendored build (components/monaco-vscode-api).
+
 ### The metrics plane
 
 Beside the logs (`$sys.log`) and the architecture (`$sys.arch`), each context can publish numbers once a second on
@@ -360,6 +366,14 @@ shell, which holds the sign-in and sends them through the API's proxy (shell/git
 commit is by (`git.identity`, the signed-in GitHub user). What part of a file a commit or a discard takes is the
 service's too (shared/git-hunks.ts): the panel names the changed rows it leaves out, an agent the hunks it picks, by
 the ids `git.review` gives them (git-review.ts).
+
+What it doesn't do yet, each to fix if it bites: isomorphic-git's "racy git", a rewrite of the same size within the
+second it was staged going unseen (real git guards against it; the terminal's `git` test notes it); collecting the packs
+a fetch brings (a fast-forwarding pull adds ~70 KB, and this repository's clone leaves the store at 36 of 128 MB; a fetch
+names origin's tip as what it has, `haveRef`, so one that doesn't move the branch sends nothing again; if the store
+fills, collect by repacking what's reachable, which decides how much history a workspace keeps); and a second tab that
+arrives after a load ends but before its files are written back clones again (a load holds a Web Lock, shell/repo-load.tsx,
+so tabs that arrive together don't: if that's seen, the load wants a signal that its write-back is done).
 
 ## The one gotcha the realms impose
 
@@ -571,7 +585,7 @@ composition roots and the extensions: about 20k lines of glue. almostnode, the B
 API's apps are fine as they are. Why in place, the user's decision: the secrets, deploys, CI and configuration stay as
 they are, untouched, and the rewrite is done *in the editor*, by people or by agents over debug-mcp. So the rewrite is
 also how the editor becomes the place this repository is worked on. Something the rewrite needs that the editor can't
-do yet is the editor's gap: it goes in NEXT.md, not around the editor from a local shell.
+do yet is the editor's gap: it's a planned feature in the ledger, not done around the editor from a local shell.
 
 **Reduce, then reintroduce** (the user, 2026-11-02). Not a port of one feature at a time beside the rest, and no
 allowance for code not yet ported: the editor is reduced to its minimally necessary core, and features come back one
@@ -749,7 +763,7 @@ line; the editor), and what supersedes what. Where it starts:
 
 **Visibility: anything we'd ever debug, without a profiler.** What exists: the metrics plane, span rates and latencies
 from every context's `→ x` / `← x (12ms)` records, the workspace's fill, and each zen-fs store operation counted as an
-architecture edge by caller with its bytes (`observeZenfs`). What it didn't show: the repository's load (NEXT.md, *Parked*: *The workspace's load cost*)
+architecture edge by caller with its bytes (`observeZenfs`). What it didn't show: the repository's load (parked: the ledger's *The workspace's load cost*)
 was explained by CPU profiles and hand-placed logpoints counting the provider's calls (~190,000 for 14,000 paths) and
 finding who walked the tree. So every boundary between the filesystems is a span: VS Code's file service into the
 workspace provider and the node_modules provider, zen-fs (its operations timed, not only counted, and its path
@@ -803,6 +817,11 @@ folder per family; answered in the workbench by workspace-tools.ts, git-service.
 git-history.ts, test-runs.ts, runs.ts, editor-state.ts and decisions.ts). Each mirrors something a person can do in the editor (CLAUDE.md, *Agent
 tools*). What the code doesn't say:
 
+- A save can be dropped silently: VS Code abandons a save when its code actions on save are cancelled, and
+  getCodeActions cancels itself when a code action provider registers while it waits, as extensions starting up do.
+  ESLint's fix saves again when it sees that cancel (`extensions/eslint/extension.ts`), and `files_edit` and `files_write`
+  try again (workspace-tools.ts `applyAndSave`); another provider slow to answer could still lose one.
+
 - Every tool answers relative to a baseline (HEAD, or its last call), with ids that chain from tool to tool, as hunk
   ids do; bounds its output and says what it left out; and says what it couldn't see (TypeScript still initializing,
   say) rather than passing an answer off as complete.
@@ -839,7 +858,7 @@ tools*). What the code doesn't say:
 - **No shell (2026-10-27).** The agents' shell tool (core's just-bash, a shell per call) was removed: an agent with one
   used it for everything (grep, sed, `git`) and went around the editor, skipping the WorkspaceEdit, the hunk review and
   the debugger, and finding just-bash's gaps instead of the editor's. The terminal is for people; `terminal_output`
-  still reads what it printed. What only the shell did is a tool to write, in NEXT.md.
+  still reads what it printed. What only the shell did is a tool to write, a planned feature in the ledger.
 - `git_diff` is jsdiff's (the `diff` package, already bundled for just-bash) in git's format: isomorphic-git has no
   text diff of its own.
 - `git_log`, `git_show` and `git_blame` (2026-10-29) read what this clone holds, which is shallow on the bench, and say
@@ -855,8 +874,8 @@ tools*). What the code doesn't say:
   nothing: it's a delayed instance behind a proxy.
 - `decisions_for` (2026-10-30; History's ledger.ts `history.decisions`, asked through workbench/decisions.ts) is what's
   been decided about a file or a name before it's changed. It returns the ledger's entries that name it or whose paths
-  hold the file or whose ways in name it, and each docs line naming it, under its heading (NEXT.md's items
-  and the design sections among them), so a reason is read rather than worked out again. A path is matched as itself
+  hold the file or whose ways in name it, and each docs line naming it, under its heading (the design
+  sections among them), so a reason is read rather than worked out again. A path is matched as itself
   and by its file name, a name as a word.
 - `runs_tests` and `runs_affected` (test-runs.ts) run test files in the debugger, one at a time as `node --test` runs
   each, and answer each test's outcome, error, a failed assertion's sides and time (RUNNING.md, *Tests*).

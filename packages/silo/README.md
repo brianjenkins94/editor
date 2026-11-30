@@ -843,7 +843,9 @@ holds its standing decisions (Run with Inputs removed; derived history, the comp
 parked); its first check found one dead end, `eslint.workingDirectories` — not dead but half-honored then (ESLint
 linted from the workspace root, its default), and honored since 2026-10-24. Since 2026-10-25 every check is an error
 (each was quiet here): `silo check` exits 1 on drift and runs in CI's lint job, and the editor shows the same drift in
-Problems, on the file of the feature it's about (the History extension, which reads the ways in).
+Problems, on the file of the feature it's about (the History extension, which reads the ways in). On GitHub, main's
+ruleset (26500207, in GitHub's settings) needs `silo / silo check` on a pull request; admins bypass it, so direct pushes
+and the editor's commit flow go on, and `cd` doesn't deploy after a red `ci`.
 
 Code is easy to add and hard to remove: removing takes an argument, keeping takes none, so a codebase built fast keeps
 everything it tried. A cleanup audit of this repo found almost nothing dead. The weight was code whose reason had lapsed
@@ -897,7 +899,8 @@ computed facts, no model. It's Remember (what was decided) and Gate (the checks 
   Its code isn't there yet, so it isn't held to stale entry, missing path, gone way in or empty feature; once active,
   it is. A planned feature is not started (nothing it names is there), under way (some of it is), or built (each test it
   names is there and every test in them passed in its latest run, `.silo/runs/`), and built while still planned is
-  drift (`planned but built`: the ledger is behind). The rest of the work is what's already found: a live feature's
+  drift (`planned but built`: the ledger is behind). A decision only a person can make is a question in the `open` of the feature it's about, shown as
+  a decision on it. The rest of the work is what's already found: a live feature's
   failing tests, an active one untested, and every check's finding, on the feature it's about or, about none, the
   repository's. Parked features are listed with why, not worked. `silo check` says it in a line (`Work: 1 failing,
   2 planned (1 under way, 1 not started), 3 findings; 2 parked.`, the whole of it under `--json`'s `work`); the editor's

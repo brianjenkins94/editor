@@ -399,7 +399,7 @@ open is too easy to ignore (the user, 2026-11-06, of panels). Add Note is in the
 selected or the cursor's line, and in the lightbulb on a selection. What else happens to one is on the lightbulb of its line too:
 dismiss it, or, lost, put it back where the cursor is. One whose code changed, or perhaps moved, asks *Still about this?* with
 *Keep here*. Reintroduced without the typed strategy's signals, as runs' evidence isn't back to give them. Agents add them with
-`notes_add`; reading them where a comment was is NEXT.md item 2's *Notes for comments, and agents reading them*.
+`notes_add`; reading them where a comment was was NEXT.md's *Notes for comments, and agents reading them* (built since: `decisions_for` returns a file's notes).
 
 ## Live values
 
@@ -520,7 +520,7 @@ counts runs or reads what they said seeds `run.liveRuns` off, since a save start
 
 Reintroduced 2026-11-06 (`extensions/tsval/live-run.ts`), but not yet what a save reaches: the old one also ran again each test
 and program whose trace held code the save changed, and ended one of those before a call with nothing to give it. That's the
-live loop's (NEXT.md, *Which tests a change runs, here*), which waits for parity. Nor is a line's *replayed* or *skipped* kept
+live loop's (*Which tests a change runs, here*, an item of NEXT.md before it went), which waits for parity. Nor is a line's *replayed* or *skipped* kept
 across a reload with its buttons: a run restored from `.silo/local/traces/` shows the value and not *Pin…* or *Rule…* until the
 next one.
 

@@ -68,6 +68,12 @@ is written in, and the surface Node's own type-stripping accepts. Anything outsi
   `stackTraceLimit` is kept to. Not there: built-ins' own frames (`at JSON.parse (<anonymous>)`), and where a frame
   evaluates a simple expression whole, its column is the expression's start rather than the part that threw.
 
+Not refused, though V8 refuses them: what V8 calls early errors and TypeScript leaves to its binder and checker. A file
+the parser rejects fails at its load, as in Node; but `let a; let a;` runs on, a stray `break` ends the file there, and
+a malformed regular expression throws only when it's reached. TypeScript's checker reports all three (2451, 1105, 1005)
+on a one-file program with no lib, 13 ms for seven lines: a check before a file runs, only for its grammar codes and
+2451, since others vary with the options and would refuse a valid program.
+
 The differential oracle runs Node in strict mode with an undefined receiver to match.
 
 ## Host seams

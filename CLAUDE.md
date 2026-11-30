@@ -59,7 +59,9 @@ features, and `silo check` (CI's `silo` job, `.github/workflows/silo.yml`) holds
 - **Features are the unit of work; the rest is derived** (packages/silo/README.md, *Work*) — something to build is a
   ledger entry with status `planned` and the tests that say it's done; what's to do (planned features, failing tests,
   findings) is computed from the ledger, the runs and the checks, in the Work view and `silo check`'s line, not written
-  down beside them. A planned feature whose tests are there and pass is drift until it's made active.
+  down beside them. A planned feature whose tests are there and pass is drift until it's made active. A gap or a
+  follow-up found while working is a planned feature; something set aside, a parked one; a decision only the user can
+  make, a question in the `open` of the feature it's about. There's no list beside the ledger (NEXT.md went 2026-11-29).
 - **An experiment starts with an entry** — `silo status "<name>" experiment "<why>" --until <date>`; it expires by
   default, and `silo check` says so.
 
@@ -73,7 +75,8 @@ group: its occurrences and stack, `#/errors/<ref>`; the weekly review: debug-mcp
 `npm run queue -- --close <id> --outcome "<what was done, with the commit if any>"`. It needs wrangler logged in (or a
 `CLOUDFLARE_API_TOKEN`); without, the Queue page (admin.unusuallygood.dev, `#/queue`) in the user's signed-in browser
 does the same. Something found that needs
-deciding, not doing, goes in NEXT.md's *Decisions* and the item closes saying so.
+deciding, not doing, goes in the `open` of the feature it's about (its file in `.silo/features/`), and the item closes
+saying so.
 
 ## Agent tools
 

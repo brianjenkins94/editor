@@ -3,6 +3,9 @@
   "name": "Tests for agents",
   "status": "active",
   "why": "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+  "open": [
+    "Test runs in .silo/runs: how big may they get? A full run of the editor's unit tests is 69 entries, 83 KB, every time: compacted (a file's passes folded once its standing is kept), thinned, or kept as they are (NEXT.md's *Decisions*, 2026-11-28)"
+  ],
   "since": "2026-11-02",
   "what": "Which tests a change reaches, by the traces of their runs here (each stale, as a changed file is all it can tell by, and the test files never run named), and test files run in the debugger with each test's result as data: outcome, error, a failed assertion's sides, time, and how it came out before.",
   "area": "Git and changes",

@@ -36,6 +36,7 @@ const files = {
 		"Graphing": {
 			"status": "parked",
 			"why": "after the math",
+			"open": ["Bars or lines?"],
 			"since": "2026-11-29",
 			"what": "Graphs."
 		}
@@ -57,6 +58,9 @@ test("what's to do by feature: a planned one under way, then built once its test
 	await expect(state("Subtracting")).toHaveText("under way", { "timeout": 30_000 });
 	await expect(state("Dividing")).toHaveText("not started");
 	await expect(feature("(parked)")).toContainText("Graphing: after the math");
+	// (and a question still to decide about it, a person's)
+	await expect(feature("(parked)").locator("wa-badge", { "hasText": "decision" })).toHaveCount(1);
+	await expect(feature("(parked)")).toContainText("Bars or lines?");
 	await expect(feature("Adding")).toHaveCount(0);
 
 	// Its tests run from there, green: built, and the view says to make it active.

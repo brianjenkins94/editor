@@ -19,8 +19,8 @@ const write = async (path, text) => {
 	await fs.promises.mkdir(`${DIR}/${path.split("/").slice(0, -1).join("/")}`, { "recursive": true });
 	await fs.promises.writeFile(`${DIR}/${path}`, text);
 };
-// (each edit changes a file's size: isomorphic-git misses a same-size rewrite within the second it was staged, NEXT.md
-// *Watching*, "racy git")
+// (each edit changes a file's size: isomorphic-git misses a same-size rewrite within the second it was staged, "racy
+// git": ARCHITECTURE.md, *Worked example: git*)
 const read = async (path) => fs.promises.readFile(`${DIR}/${path}`, "utf8").catch(() => undefined);
 const commitAll = async (message) => {
 	await engine.stageAll();

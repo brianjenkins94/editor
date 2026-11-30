@@ -3,6 +3,9 @@
   "name": "In-browser Node runtime (almostnode)",
   "status": "active",
   "why": "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
+  "open": [
+    "The shims nothing reaches (130 declarations: esbuild's build, chokidar, readdirp, rollup, http2, tls, brotli, dns): kept for the programs that may call them, or out until one does?"
+  ],
   "since": "2026-11-03",
   "what": "Runs bundled Node programs, such as language servers, on the browser's main thread, with Node's built-in modules, an in-memory file system, and HTTP servers that a service worker routes requests to.",
   "area": "Runtime and previews",

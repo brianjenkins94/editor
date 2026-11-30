@@ -3,6 +3,9 @@
   "name": "Capability findings in the code",
   "status": "active",
   "why": "reintroduced from the reduction (user 2026-11-04): what code can reach, shown where it's written; the static half of what capabilities runs confirm",
+  "open": [
+    "Move them to TypeScript 7 once it loads a tsserver plugin (TypeScript's to do), or keep them on the editor's TypeScript?"
+  ],
   "since": "2026-11-04",
   "what": "Calls that reach the network, files, commands, the environment or eval are underlined in the code and listed in Problems, with the actual URL or path filled in by a background run.",
   "area": "Capabilities",
