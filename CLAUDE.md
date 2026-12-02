@@ -1,5 +1,157 @@
 # CLAUDE.md
 
+What a repository is, and how to run it, is in its `README.md`. This file is how its author likes to work and how
+they like things written, in every repository. From *Styling* on, it's the editor's own.
+
+When the user corrects how something is written or how we work, the correction becomes a rule here, with its reason.
+Fixing the one instance isn't enough.
+
+## How we build
+
+Stub first, then build what gets hit. Don't race ahead.
+
+- **A stub is the shape and nothing else:** the signature, the types that are a contract, and a body of
+  `throw new Error("Not yet implemented.");`.
+- **A stub is built when something hits it:** a test or a run reaches the throw. Build that one, and only as much of
+  it as the hit needs. Its neighbours stay stubs.
+- **Stubs can stay:** a "Not yet implemented." nothing reaches yet is fine to leave in, however long.
+- **The happy path first:** tests write valid input and check what comes back.
+- **No guard clauses:** code used wrong may throw or behave oddly, and that's fixed when someone hits it. Guards
+  written ahead of a hit litter the code, and they may one day be generated instead. What a tool reports about its
+  input, like a spec's check rules, isn't a guard: it's a feature, built when a test hits it. So code that runs
+  alongside such a rule has to get through the input the rule reports, or the rule never gets to report it.
+- **Stop at each hit:** say which stub was hit and what hit it, then build it with the user. Don't fill in several
+  in one go.
+- **Don't ask about what nothing hits yet:** take the default, the spec's or the obvious one, and leave the question
+  where it's tracked. A decision is due when a hit needs it.
+- **A question brings its context:** what the thing is, where it sits in what a person does with the tool, and why it
+  has to be decided now. A name from the code, like `Snapshot`, is explained the first time it comes up.
+- **Decisions and open questions live where the project keeps them:** the spec's Open questions, or a record. Not in
+  chat, where they're lost, and not here, which is only for how we work.
+
+## Layout
+
+`index` is the implied entrypoint. A thing starts as one file, `feature.ts`. When it outgrows that file, it becomes a
+folder, and `feature.ts` moves to `feature/index.ts`, with its new pieces beside it.
+
+Import it as `./feature`: no extension, no `/index`. That way an importer doesn't change when a file becomes a
+folder. In lib, `util/esbuild/index.ts` is imported as `./util/esbuild`.
+
+The top level stays minimal: `.github/`, `.vscode/`, `.gitignore`, `CLAUDE.md`, `eslint.config.js`, `LICENSE`,
+`package.json`, `README.md`, `tsconfig.json`, plus `.backlog/` and `.silo/` where a repository has them. Everything
+else goes in a folder.
+
+The app's entrypoint may sit at the top level, but it's better as a folder with an `index.ts`, so
+`npx tsx <folder>` runs it.
+
+## Setup
+
+- **No build step:** `tsx` runs TypeScript directly, and `tsconfig.json` has `noEmit`.
+- **ESLint is the formatter:** it fixes on save, for JS and TS only. Prettier is unwanted. Style rules are hidden in
+  the editor, because saving fixes them.
+- **Code is indented with tabs; JSON with 2 spaces.** The preference is tabs, but the ecosystem writes JSON with 2
+  spaces (npm rewrites `package.json` that way), so JSON follows it rather than fight it.
+- **The ESLint config is `eslint.config.js`:** a `.ts` config needs `jiti` installed just to load it.
+- **Types are loose, with a few strict checks:** `strict` is off, but `strictBindCallApply`, `strictFunctionTypes`,
+  `noImplicitReturns`, `noImplicitOverride` and `noPropertyAccessFromIndexSignature` are on. The last is the
+  compiler's half of brackets meaning "may be absent".
+- **Dependencies float, and no lockfile is committed:** `latest`, or `*` for a peer; util comes from its Pages
+  tarball. Every install takes the newest release that's been out for a week: `silo install` applies that cooldown
+  itself, so there's no `preinstall` hook. New versions bring security fixes, and taking them as they come beats a
+  task to update everything someday. Node is 24 or newer, as an ES module (`"type": "module"`).
+- **Where `silo install` can't run yet, npm takes the cooldown:**
+  `npm install --before="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)"`. npm skips install scripts it hasn't been
+  allowed to run, and that's fine until something needs one.
+- **`.gitignore` is lib's, copied whole:** GitHub's macOS, Node and Visual Studio templates, then an Addenda that
+  ignores every lockfile.
+- **Config files hold only this project's settings:** one copied from another project loses that project's ignores,
+  rules and excludes.
+
+## Code
+
+lib's `util/eslint.ts` (`@brianjenkins94/util/eslint`) is the style: what it can check, it checks, and its comments
+say why. This section holds only what a linter can't check.
+
+The evidence is lib at 629bb38 (2025-07-23), its last commit before AI wrote in it. Code marked `FROM:` or `SOURCE:`
+there is borrowed and keeps its own style, so it says nothing about this one. What Claude wrote isn't evidence:
+lib's commits from 2026 on, and the files lib's `VIBES.md` lists. Where it differs from 2025, ask.
+
+- **Callbacks are `function` expressions:** `.map(function(line) { … })`. An arrow is for a callback that is one
+  expression: `.filter((path) => path !== "")`. Lint allows both, so this is the writer's call (2025: 167 to 65).
+- **A callback that calls itself is named:** `new Promise(function recurse(resolve, reject) { … })`,
+  `setTimeout(function poll() { … }, 500)`.
+- **Brackets mean "may be absent", dots mean "is there":** `options["timeout"]`, `result.errors`. A linter can't read
+  that intent, which is why `dot-notation` is off.
+- **Compare explicitly:** `!== undefined`, `=== null`, `.length > 0`, not truthiness.
+- **Error messages are sentences:** `throw new Error("Unable to find table.")`.
+- **Types are inferred unless they're a contract:** write code the compiler can trivially infer, and leave a
+  parameter untyped where its use makes the type obvious. Be explicit where a type is a contract (what another
+  package calls, a file's format) or is shared across files.
+- **No doc comments:** no module headers, no `/** … */`. A name says what a thing is; a decision record says why.
+- **Comments are few, and a flag is tagged:** `// TODO:`, `// WARN:`, `// WORKAROUND:`, `// SOURCE: <url>`.
+- **A module that can run on its own says so:** `if (isEntry(import.meta)) { … }`, and its tests go there, on
+  `node:assert`'s strict mode. No test runner.
+- **An inline test awaits at the top of its block:** no async wrapper. `assert` is typed,
+  `const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;`, or TypeScript refuses
+  the assertions. It's imported there, not at the top, as is anything else only the test uses, so the module carries
+  no test code when imported.
+- **An inline test doesn't import a module that imports its own:** the module is still running its top-level `await`
+  as the entry, so the import waits on it forever, and Node exits with 13. Test the function itself, not its caller.
+- **A test that needs files writes them:** into a folder from `fs.mkdtemp`, removed in a `finally`. No fixtures held
+  in memory and handed in.
+- **Two copies make a helper:** code written a second time, tests included, moves into one function, so a change to
+  it is made once. Within a package, that is. A small helper copied across packages can stay copied: moving it to lib
+  costs more than keeping two copies in step.
+- **Code reads the disk itself, through `@brianjenkins94/util/fs`:** the editor backs `node:fs` with ZenFS, so the
+  same code runs in the browser. No snapshot of inputs handed in, and no adapters. Nothing can be spawned there
+  (`ENOSYS`), so code that spawns needs a way without, as silo's `git.ts` falls back to isomorphic-git.
+- **A command line is `@brianjenkins94/util/juvy/cli`:** `subcommands`, a `command` each with a `juvy` config, and
+  `run(app)` under `isEntry`, as backlog's `packages/backlog/cli/index.ts` does.
+- **Work runs in a span from `@brianjenkins94/util/logger`, so a trace shows which code ran, inside what, and for how
+  long.** Lint's `logger/span-names` fixes a span's name: where it is, then one word for what it does.
+- **Spans nest by hand:** the logger keeps no ambient context, so a span's parent is the handle it was opened from,
+  and `log.span(…)` starts a new trace. A function that does work takes its caller's span last, as
+  `parent: Logger = log`. It opens its own with `using span = parent.span("backlog.check.check");` and passes `span`
+  to what it calls. Only an entrypoint, like a command's handler, opens from `log`. `using` ends the span when the
+  function returns or throws. `parent.span(name, attrs, function(span) { … })` lasts as long as its function instead,
+  and is also the active span in a runtime's tracer (`setTracer`, for Workers or OpenTelemetry).
+- **What only CI does sits behind `isCI`** from `@brianjenkins94/util/env`: releasing, minifying, a repository
+  checking itself. Not what's run while developing, though, where it would mean typing `CI=true` before every run.
+- **Few dependencies:** an optional one is imported where it's used, in a `try`, so the rest works without it.
+
+## Common code
+
+Whatever more than one repository needs goes to lib, as part of `@brianjenkins94/util` (`lib/util/<name>`), in the
+commit that first needs it. A repository keeps only its own command line and its records.
+
+A tool's code lives with the tool, not in lib. lib keeps only what lib itself runs: its setup action, its install
+hooks and its own tools. So silo's install, layout, evidence and policy stay in lib, and the rest of silo is in the
+editor's `packages/silo`. Move code out of lib in two steps: the consumer switches to its own copy first, then lib
+drops the module, because nothing pins util's version.
+
+lib's main is the release. A push that passes lib's `ci` is published by `cd` to Pages, and consumers install
+`util@latest.tgz` with no lockfile, so it reaches them on their next install. A change to util must not break a
+consumer, because nothing pins the version before it.
+
+## Commits
+
+One line, no body. Say what changed, in a few words: "Use pnpm", "Fail on failure", "`mapAsync` filters now",
+"Don't exit early from the shell script". The reasoning goes in a decision record, and the diff speaks for itself.
+
+Commits go on `main`, not a branch, unless a branch is asked for. Every repository's history is commits on `main`.
+
+## Prose
+
+From backlog's spec (its 91 revisions were edited with the user) and the editor's sections below:
+
+- **The rule first, then why, then what follows from it.** "If evidence could fully decide a field, don't store it…
+  This is why there is no `planned` status."
+- **Name what enforces a claim:** a rule's key, a test, a file.
+- **Say what's true now and why, not how it got there.** History lives in git.
+- **Plain words and short sentences.** A number beats an adjective: "780 KB over 640 runs".
+- **Examples are real:** `F-12`, `src/editor/find/`, never `foo`.
+- **Say whether a thing is stored or derived.** Store what a person decided; derive the rest.
+
 ## Styling
 
 All styling goes through `packages/theme` (its README is the vocabulary, and the why after it). ESLint enforces it, and its
@@ -18,53 +170,6 @@ messages name what to use instead.
   stylesheet. It's budgeted: `packages/theme/budget.json` may only go down
   (`node --test packages/theme/test/budget.mjs`). If you remove styling, lower the budget; if you must add, raise it
   there, where the diff shows it.
-
-## Spans
-
-Anything someone may one day need to explain is a span, from `@brianjenkins94/util/logger` through the context's
-source logger (observability's `relayLoggerToHub`), so it shows in the monitor, `metrics_query` and `logs_query`
-without a profiler. Not `console.*`, and not a pair of `performance.now()`s.
-
-- **What gets one:** whatever crosses a boundary (a realm, a hub request, a filesystem layer, the network, a worker,
-  IndexedDB), waits, or does work a person waits on (a load, a parse, a walk, an install, a command, a tool call).
-- **The function form:** `parent.span("<feature>.<operation>", attrs, async (span) => …)`, which ends itself on
-  return or throw. A handle only when the end is an event somewhere else, then `using` or an `end()` on every path.
-- **Parentage is passed, not found:** hand the span down (it's a logger) and open children off it; across a hub
-  message, send `traceContext` and `continueSpan` on the far side.
-- **The name is where it is, then one word for what it does:** the file's path from the repository's root (no
-  leading `packages/`, no `src/`, no extension; `index`, `extension` or a file named after its folder drops out; `/`
-  as `.`), then the word: in `packages/editor/extensions/history/ledger.ts`, `editor.extensions.history.ledger.reach`.
-  ESLint holds it (`logger/span-names`, util's): `--fix` writes the place and keeps the word, so a moved file's
-  names follow it. The feature a span belongs to is joined from its path at read time, through the ledger's paths.
-- **Attributes** say who asked (`caller`), what (`op`, `path`) and how much (`bytes`, `count`); results go on
-  `end({ … })`. No secrets, no contents.
-- **Hot paths are counted, not spanned:** something done thousands of times a second (a zen-fs lookup, a provider
-  `stat`) adds its count and time to the span that caused it (`end({ "stats": n, "statMs": t })`) and to a
-  metrics-plane gauge. A span per call only when asked for, as `editor_trace` keeps VS Code's log.
-
-## Features
-
-The feature ledger (`.silo/features/`, a file a feature; packages/silo/README.md, *The feature ledger*) is what's been decided about
-features, and `silo check` (CI's `silo` job, `.github/workflows/silo.yml`) holds the code to it:
-
-- **Everything is attributed** — the rewrite's outcome is every code file owned by a feature, tests, scripts and vendored
-  code included. A check covering less than that means the work isn't finished. One owner per file is where it starts,
-  not a rule: how to handle sharing is reassessed from runs and traces, once silo can ingest them.
-- **Replacing an approach removes the old one in the same change** — delete what only it reaches (the editor's *What …
-  reaches* on its way in lists it, with its package manifests' entries) and `silo status` it removed with where it went.
-- **The ledger declares the features** — an entry holds what a feature is for (`what`, `docs`), the `area` it's in, and
-  what it owns (`ways`, `paths`, `tests`); `silo check` holds the area to the code its tests run. `silo check` fails on a way in no feature owns, so a new command, view, setting, tool or hub
-  request goes in the `ways` of the feature it serves, in the same change.
-- **An active feature has tests** — `silo check` fails on one that names none, unless its `why` says why (`no tests: …`).
-- **Features are the unit of work; the rest is derived** (packages/silo/README.md, *Work*) — something to build is a
-  ledger entry with status `planned` and the tests that say it's done; what's to do (planned features, failing tests,
-  findings) is computed from the ledger, the runs and the checks, in the Work view and `silo check`'s line, not written
-  down beside them. A planned feature whose tests are there and pass is drift until it's made active. A gap or a
-  follow-up found while working is a planned feature; something set aside, a parked one; a decision only the user can
-  make, a question in the `open` of the feature it's about. There's no list beside the ledger (NEXT.md went 2026-11-29).
-- **An experiment starts with an entry** — `silo status "<name>" experiment "<why>" --until <date>`; it expires by
-  default, and `silo check` says so.
-
 
 ## The queue
 
