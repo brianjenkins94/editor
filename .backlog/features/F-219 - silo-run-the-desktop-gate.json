@@ -1,8 +1,0 @@
-{
-  "title": "silo run: the desktop gate",
-  "why": [
-    "nothing gates a program run from a terminal. `silo run` would be Node with silo's `--import` preload: `fetch` overridden, `node:fs` and `node:child_process` wrapped by `module.registerHooks`; lib's enforce/intercept.mjs and broker.mjs hold the capability mapping and the gate's order already. Comes back when code needs gating where the editor isn't, a desktop say. Its write-up: packages/silo/README.md at e264d26c, *The desktop gate: a `--import` preload*",
-    "Since 2026-11-29."
-  ],
-  "parked": true
-}

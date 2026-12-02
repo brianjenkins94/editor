@@ -1,7 +1,0 @@
-{
-  "$version": 2,
-  "name": "Coverage that follows edits",
-  "status": "parked",
-  "why": "the record of what each test ran refreshed by the runs a commit already makes, for the tests the edited files relate to, instead of a coverage run by hand: the user, 2026-11-29: \"coverage should just sort of always be running, retriggered off of edits to files that we know relate to what tests\"; held: \"we need to have some awareness of resource utilization before we potentially tank the performance of the user of the editor\"; parked until \"Test runs that don't hold up the page\" is built",
-  "since": "2026-11-29"
-}

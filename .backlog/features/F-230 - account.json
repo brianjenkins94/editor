@@ -1,8 +1,0 @@
-{
-  "title": "account",
-  "why": "Your account, for the editor and the admin app alike: how you sign in, a password, two-factor. Preact components over packages/api's account routes; the app passes how to reach them, and registers the Web Awesome components they use.",
-  "owns": [
-    "npm:uqr",
-    "packages/account/package.json"
-  ]
-}

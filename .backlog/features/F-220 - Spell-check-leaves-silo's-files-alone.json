@@ -1,9 +1,0 @@
-{
-  "title": "Spell check leaves silo's files alone",
-  "why": [
-    "The spell checker doesn't read .silo/local/ (versions.json's package names were most of example-consumer's 58 problems on opening).",
-    "found using the editor (2026-11-29)",
-    "Since 2026-11-29."
-  ],
-  "parent": "F-16"
-}

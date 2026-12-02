@@ -1,7 +1,0 @@
-{
-  "$version": 2,
-  "name": "A program as cards",
-  "status": "parked",
-  "why": "Automator-style cards over a function's steps: read-only first, then options edited and written back, a library, interlocking. The pane draws groups as cards; the Margin has given none since the reduction. Open within it: what a card is inside a longer function, and how loops and branches look. Near the Event Sheet. Its write-up: RUNTIME-EVIDENCE.md, *Projections: cards* (fuller at e264d26c)",
-  "since": "2026-11-29"
-}

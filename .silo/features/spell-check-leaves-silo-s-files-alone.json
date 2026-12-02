@@ -1,9 +1,0 @@
-{
-  "$version": 2,
-  "name": "Spell check leaves silo's files alone",
-  "status": "planned",
-  "why": "found using the editor (2026-11-29)",
-  "since": "2026-11-29",
-  "what": "The spell checker doesn't read .silo/local/ (versions.json's package names were most of example-consumer's 58 problems on opening).",
-  "area": "Workbench"
-}

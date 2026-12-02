@@ -1,7 +1,0 @@
-{
-  "title": "bridge",
-  "why": "The bridge between the editor's core runtime and VS Code — the one extension that touches the hub: core's vscode API is its; every debugger's editor-api events and capability stops, and the workspace runtime it gives a debugger (tsval, or an interpreter plugged in).",
-  "owns": [
-    "packages/editor/extensions/bridge/package.json"
-  ]
-}

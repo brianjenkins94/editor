@@ -1,9 +1,0 @@
-{
-  "$version": 2,
-  "name": "Types for what loads from the CDN",
-  "status": "planned",
-  "why": "found using the editor (2026-11-29: tsconfig.json says \"Cannot find type definition file for 'vite/client'\"; the tarballs' own types do resolve)",
-  "since": "2026-11-29",
-  "what": "A repository installed in the editor resolves `types: [\"vite/client\"]` and the like: what loads from the CDN as it's used has its types too, before `npm install` and after.",
-  "area": "Runtime and previews"
-}

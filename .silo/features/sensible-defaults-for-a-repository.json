@@ -1,7 +1,0 @@
-{
-  "$version": 2,
-  "name": "Sensible defaults for a repository",
-  "status": "parked",
-  "why": "a repository with no ESLint config is held to the editor's own style rules (`object-shorthand` on its tests); left as it is, part of a bigger decision about sensible defaults (the user, 2026-11-26)",
-  "since": "2026-11-26"
-}

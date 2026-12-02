@@ -1,9 +1,0 @@
-{
-  "title": "A temporary folder in the terminal",
-  "why": [
-    "The terminal has a /tmp a script can make folders in (`mkdir -p /tmp/x`) and copy into (`cp -r`), as scripts expect.",
-    "found using the editor (2026-11-26: `mkdir -p /tmp/x` fails, and `cp -r` into it says it can't find its source)",
-    "Since 2026-11-29."
-  ],
-  "parent": "F-13"
-}

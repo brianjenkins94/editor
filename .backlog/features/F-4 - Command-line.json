@@ -1,0 +1,8 @@
+{
+  "title": "Command line",
+  "why": "backlog check: the report as text or JSON, failing CI on errors.",
+  "parent": "F-1",
+  "owns": [
+    "packages/backlog/cli/"
+  ]
+}

@@ -1,9 +1,0 @@
-{
-  "$version": 2,
-  "name": "A first code file without 500 MB of language services",
-  "status": "planned",
-  "why": "measured while finding what a test run keeps (ARCHITECTURE.md, *What a run costs*): the larger cost, a person's as much as a run's",
-  "since": "2026-11-29",
-  "what": "Opening a first code file doesn't bring up ~500 MB of language services: ESLint (292 MB), cSpell (115 MB) and TypeScript's semantic server (+63 MB) as measured 2026-11-29.",
-  "area": "Workbench"
-}

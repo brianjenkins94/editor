@@ -1,9 +1,0 @@
-{
-  "$version": 2,
-  "name": "silo for lib",
-  "status": "planned",
-  "why": "silo is a reusable workflow since 2026-11-03 (.github/workflows/silo.yml, its default running packages/silo@latest.tgz, published since 2026-11-23; installing it clean not tried again): lib adopts it next",
-  "since": "2026-11-03",
-  "what": "lib's CI runs silo's reusable workflow, a `silo` job held to a ledger of lib's own.",
-  "area": "silo"
-}

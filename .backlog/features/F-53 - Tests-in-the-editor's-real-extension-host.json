@@ -1,8 +1,0 @@
-{
-  "title": "Tests in the editor's real extension host",
-  "why": [
-    "an extension's tests run where it does, with VS Code's real API, as VS Code's own runner does; until then its wiring is tested in Node against a small fake that grows only as extensions need it",
-    "Since 2026-11-02."
-  ],
-  "parked": true
-}

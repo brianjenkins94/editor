@@ -1,8 +1,0 @@
-{
-  "title": "Real effects shown on step back",
-  "why": [
-    "stepping back past a real write doesn't undo it: show where a run's real effects are. Its write-up: packages/editor/RUNNING.md at e264d26c, *Open*",
-    "Since 2026-11-29."
-  ],
-  "parked": true
-}

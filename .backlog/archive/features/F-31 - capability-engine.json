@@ -1,8 +1,0 @@
-{
-  "title": "capability engine",
-  "why": [
-    "went with the capabilities extension, which the rewrite reduced out",
-    "Since 2026-11-02.",
-    "Removed in e16b2b75."
-  ]
-}

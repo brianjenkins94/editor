@@ -1,9 +1,0 @@
-{
-  "$version": 2,
-  "name": "One rule for which span stands for a node",
-  "status": "planned",
-  "why": "found trimming RUNTIME-EVIDENCE.md (2026-11-29): evidence takes the exact span (workbench/evidence.ts `exactSpans`), notes `pickAnchor`; they agree today, but nothing holds them together, so a change to either would part a note from the evidence at its code",
-  "since": "2026-11-29",
-  "what": "Evidence and notes pick the span that stands for a node by one function both call.",
-  "area": "Language and parsing"
-}

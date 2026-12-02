@@ -1,7 +1,0 @@
-{
-  "title": "@brianjenkins94/app-window",
-  "why": "<app-window>, a movable, collapsible window in light DOM, and appWindow(), the same as a function taking its slots as arrays and its handlers; Web Awesome's buttons when Web Awesome is there, native ones when it isn't.",
-  "owns": [
-    "npm:theme"
-  ]
-}

@@ -1,8 +1,0 @@
-{
-  "title": "The terminal's first-hour commands",
-  "why": [
-    "until someone asks for one (not tsc, the user, 2026-11-24): eslint, curl/wget, man, date, ln -s; the agents' code_definition, code_hover, code_symbols, editor_open. When one is asked for: workbench/terminal/catalog.ts, app/tools/host.ts",
-    "Since 2026-10-24."
-  ],
-  "parked": true
-}

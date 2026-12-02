@@ -1,9 +1,0 @@
-{
-  "title": "A preview follows the page it's on",
-  "why": [
-    "A preview shows an edit to a page navigated to inside it, and its reload stays on that page.",
-    "found using the editor (2026-11-29: example-consumer's with-web-awesome.html kept its old text after src/page.ts changed, though vite printed `hmr update /src/page.ts`; and its reload went back to the server's root)",
-    "Since 2026-11-29."
-  ],
-  "parent": "F-11"
-}

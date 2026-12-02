@@ -1,7 +1,0 @@
-{
-  "$version": 2,
-  "name": "Declarations narrowed from observed types",
-  "status": "parked",
-  "why": "a quick fix, on request, editing a declaration to what runs observed; never a tsserver plugin narrowing types, never generated overlays. Decided, not built; comes back once the hover's declared-against-observed is used. Its write-up: packages/editor/RUNTIME-EVIDENCE.md at e264d26c, *Decisions* (D8)",
-  "since": "2026-11-29"
-}

@@ -61,7 +61,7 @@ export function summaryLine(report: Report, parent: Logger = log): string {
 	return "Work: " + counts.join(", ") + "; " + features.filter((feature) => feature.parked && feature.state !== "built").length + " parked";
 }
 
-function lineOf(problem: Problem) {
+export function lineOf(problem: Problem) {
 	return problem.severity + ": " + problem.message + " (" + problem.key + ")";
 }
 

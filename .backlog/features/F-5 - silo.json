@@ -1,0 +1,11 @@
+{
+  "title": "silo",
+  "why": "What a program's runs and code say about it, derived, never kept by hand: the tests a change needs, what its packages may do, and installs that take nothing too new.",
+  "owns": [
+    "packages/silo/README.md",
+    "packages/silo/cli/",
+    "packages/silo/package.json",
+    "packages/silo/src/repo.ts",
+    "packages/silo/tsconfig.json"
+  ]
+}

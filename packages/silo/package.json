@@ -1,34 +1,25 @@
 {
   "name": "@brianjenkins94/silo",
-  "version": "0.0.0",
-  "description": "silo's command line: what a file under .silo/ can't do — install (nothing under a week old, and the baseline of what each package can do), status (a decision about a feature), check (the code held to the ledger and the baseline) and test (CI's: the tests a change needs). The logic is @brianjenkins94/util/silo; the editor uses the same internals.",
-  "type": "module",
-  "bin": {
-    "silo": "./cli.js"
-  },
-  "exports": {
-    "./cli": "./src/cli.ts"
-  },
+  "description": "What a program's runs and code say about it, derived, never kept by hand.",
   "license": "MIT",
-  "engines": {
-    "node": ">=24"
+  "type": "module",
+  "exports": {
+    "./cli": "./cli/index.ts"
   },
   "scripts": {
-    "silo": "tsx src/cli.ts",
-    "test": "node --import tsx --test \"test/**/*.test.ts\"",
+    "silo": "tsx cli/index.ts",
+    "test": "tsx cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\"",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@brianjenkins94/backlog": "file:../backlog",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
-    "@typescript/typescript-wasip1-wasm": "7.1.0-dev.20261107.1",
-    "cmd-ts": "latest",
-    "ignore": "latest",
-    "isomorphic-git": "latest",
-    "rolldown": "latest",
-    "typescript-7": "npm:typescript@7.1.0-dev.20261107.1"
+    "typescript": "^6"
   },
   "devDependencies": {
-    "@types/node": "latest",
     "tsx": "latest"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

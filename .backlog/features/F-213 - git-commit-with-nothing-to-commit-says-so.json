@@ -1,9 +1,0 @@
-{
-  "title": "git commit with nothing to commit says so",
-  "why": [
-    "The terminal's `git commit` with nothing staged says there's nothing to commit, as git does.",
-    "found using the editor (2026-11-26: it says \"fatal: EISDIR: illegal operation on a directory, open '/workspace'\")",
-    "Since 2026-11-29."
-  ],
-  "parent": "F-13"
-}

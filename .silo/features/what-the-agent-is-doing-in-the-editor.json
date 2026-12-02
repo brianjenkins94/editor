@@ -1,7 +1,0 @@
-{
-  "$version": 2,
-  "name": "What the agent is doing, in the editor",
-  "status": "parked",
-  "why": "a view of the agent's work as it happens (files read and edited, commands, failures), as claude-files-pane shows beside Claude's chat, from debug-mcp's agent spans; until the spans have run a while",
-  "since": "2026-11-02"
-}

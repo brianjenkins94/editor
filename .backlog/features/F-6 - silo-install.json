@@ -1,0 +1,5 @@
+{
+  "title": "silo install",
+  "why": "Install with the project's package manager, taking nothing published in the last week, so a release compromised and caught within days never lands. A version pinned exactly is taken however young.",
+  "parent": "F-5"
+}

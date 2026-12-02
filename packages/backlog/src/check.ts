@@ -35,7 +35,7 @@ export interface Report {
 	"features": Record<string, FeatureReport>;
 }
 
-function stateOf(model: Model, feature: string, parent: Logger): State {
+export function stateOf(model: Model, feature: string, parent: Logger = log): State {
 	const tests = testsOf(model, feature, parent);
 
 	if (tests.length === 0 && filesOwnedBy(model, model.features[feature]).length === 0) {

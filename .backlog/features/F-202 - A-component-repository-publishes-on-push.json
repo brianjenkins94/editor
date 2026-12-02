@@ -1,9 +1,0 @@
-{
-  "title": "A component repository publishes on push",
-  "why": [
-    "A component repository's push publishes it, through Actions, and another repository installs it by its package address; tried against a real release (none is published yet, so every address is Pages' copy).",
-    "the user, 2026-11-29: \"there would be a saving/publishing step in between\" repositories; the rest of that step is built (ARCHITECTURE.md, *A workspace holds one repository at a time*; packages/api/README.md, *Package addresses*)",
-    "Since 2026-11-29."
-  ],
-  "parent": "F-10"
-}

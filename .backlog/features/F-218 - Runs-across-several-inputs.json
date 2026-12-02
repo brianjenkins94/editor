@@ -1,8 +1,0 @@
-{
-  "title": "Runs across several inputs",
-  "why": [
-    "a program gets one `process.argv` set, by a rule. Several sets a run, inputs beyond arguments (stdin, files, a function's own arguments) and generated ones would make the purple \"what none of the inputs reached\"; it wants a design of its own. Its write-up: packages/editor/RUNTIME-EVIDENCE.md at e264d26c, *Fourth slice: what could go, in purple, across inputs*",
-    "Since 2026-11-29."
-  ],
-  "parked": true
-}

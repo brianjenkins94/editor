@@ -1,7 +1,0 @@
-{
-  "$version": 2,
-  "name": "The workspace's load cost",
-  "status": "parked",
-  "why": "parked by the user, 2026-11-22: not ready to. Each zen-fs lookup in the workspace's shared SingleBuffer walks from the root (no id tables for shared buffers; upstream #329 won't before ECMAScript structs): on 2.9.0 a shared buffer writes this repository's 2,597 files in 3.3 s against 0.74, stats each in 95 µs against 13, reads them all in 1.0 s against 0.16. Done already: the provider's stat, readFile and readdir ask once and keep stats (workbench/stat-cache.ts). How it could come back: a path's inode kept per thread, dropped when a shared counter says another moved it; the numbers taken upstream; the file store's work in a worker",
-  "since": "2026-11-22"
-}

@@ -1,8 +1,0 @@
-{
-  "title": "Notes re-placed by their types",
-  "why": [
-    "lib's `typed` re-scorer exists, but the editor's refs record no `inferred` or `observed` type: notes came back without those signals while runs' evidence was out, and evidence is back now. Its weights came from one case; the corpus has six. Its write-up: RUNTIME-EVIDENCE.md, *The typed strategy*",
-    "Since 2026-11-29."
-  ],
-  "parked": true
-}
