@@ -1,0 +1,35 @@
+{
+  "title": "Features and tests",
+  "why": [
+    "A table in the panel of the ledger's features with their test files under them, each opening to its tests and what each did (its effects); each feature saying how much of its own code the tests here ran, which of its files none loads, and which other features' tests run, what its own code can do (each file's capabilities as its text says) and which of that no last run of its tests did; each file's kind, whether it can't run in parallel and why, its last run's effects, how much code it reaches and how much of that only it does, whether code it ran has changed since, when it last passed and failed, how long it typically takes, how its tests have come out in CI on the branch (failing, how many runs green, which flaked: GitHub's runs and logs, read as the view opens), and a button that runs it.",
+    "the user wants to see the test suite and its coverage whole, by feature, and from there work out which tests can share an editor and run in parallel; the design's list view (silo README, *Tests by feature, in your face*)",
+    "Docs: packages/silo/README.md, *Tests by feature, in your face*.",
+    "Since 2026-11-04."
+  ],
+  "parent": "F-6",
+  "owns": [
+    "packages/editor/test/ci-outcomes.test.mjs",
+    "packages/editor/workbench/ci-outcomes.ts",
+    "packages/editor/workbench/features-view.tsx",
+    "packages/theme/src/styles/features-view.ts"
+  ],
+  "ways": [
+    "button|Run touched",
+    "command|editor.features.show",
+    "core module|installCiOutcomes",
+    "core module|installFeaturesView",
+    "hub request|ci.outcomes",
+    "hub request|run.effects",
+    "hub request|tests.coverage",
+    "hub request|tests.history",
+    "hub request|tests.reach",
+    "hub request|tests.standings",
+    "hub subscription|runs.recorded",
+    "hub subscription|tests.kept",
+    "setting|run.tests.slowerBy"
+  ],
+  "tests": [
+    "packages/editor/test/ci-outcomes.test.mjs",
+    "packages/editor/test/in-editor/features-view.spec.mjs"
+  ]
+}

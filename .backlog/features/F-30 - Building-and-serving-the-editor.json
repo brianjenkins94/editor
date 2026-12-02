@@ -1,0 +1,24 @@
+{
+  "title": "Building and serving the editor",
+  "why": [
+    "The editor's build (build.ts, build/vite.ts: the workbench, its extensions and workers; each feature's own part in build/, by its name), its dev server (dev.ts), and the ambient types the build provides.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-10",
+  "owns": [
+    "components/monaco-vscode-api/vite.config.ts",
+    "packages/editor/build.ts",
+    "packages/editor/build/stale-entries.ts",
+    "packages/editor/build/vite.ts",
+    "packages/editor/dev.ts",
+    "packages/editor/env.d.ts",
+    "packages/editor/test/stale-entries.test.mjs",
+    "packages/editor/test/worker-realms.mjs",
+    "packages/editor/wa-jsx.d.ts"
+  ],
+  "tests": [
+    "packages/editor/test/stale-entries.test.mjs",
+    "packages/editor/test/worker-realms.mjs"
+  ]
+}

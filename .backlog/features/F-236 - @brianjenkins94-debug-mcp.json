@@ -1,0 +1,12 @@
+{
+  "title": "@brianjenkins94/debug-mcp",
+  "why": "A Node hub-tree node that collects the span/log stream and metrics plane a page's composable hubs federate out over a WebSocket, and serves them to an agent over MCP — logs_query / spans_query / metrics_query / tree_state / logs_wait — so the live editor's rendered and errored state is queryable without screenshots.",
+  "owns": [
+    "npm:@modelcontextprotocol/sdk",
+    "npm:@types/ws",
+    "npm:ws",
+    "npm:zod",
+    "packages/debug-mcp/package.json",
+    "packages/debug-mcp/tsconfig.json"
+  ]
+}

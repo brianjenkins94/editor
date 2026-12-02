@@ -1,0 +1,15 @@
+{
+  "title": "monaco-vscode-api",
+  "why": "The components/monaco-vscode-api/ package's manifest, configuration and docs.",
+  "owns": [
+    "components/monaco-vscode-api/.gitignore",
+    "components/monaco-vscode-api/install.sh",
+    "components/monaco-vscode-api/package.json",
+    "components/monaco-vscode-api/tsconfig.json",
+    "npm:@brianjenkins94/util",
+    "npm:@tsconfig/node-lts",
+    "npm:@types/node",
+    "npm:typescript",
+    "npm:vite"
+  ]
+}

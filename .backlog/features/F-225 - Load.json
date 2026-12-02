@@ -1,0 +1,9 @@
+{
+  "title": "Load",
+  "why": "Read a repository's records, its tracked files, its packages and silo's run records into one model, which every rule checks.",
+  "parent": "F-224",
+  "owns": [
+    "packages/backlog/src/git.ts",
+    "packages/backlog/src/load.ts"
+  ]
+}

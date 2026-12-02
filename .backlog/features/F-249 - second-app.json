@@ -1,0 +1,8 @@
+{
+  "title": "second-app",
+  "why": "The packages/editor/demo/apps/second/ package's manifest, configuration and docs.",
+  "owns": [
+    "npm:react",
+    "npm:react-dom"
+  ]
+}

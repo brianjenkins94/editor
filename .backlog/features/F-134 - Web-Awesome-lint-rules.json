@@ -1,0 +1,17 @@
+{
+  "title": "Web Awesome lint rules",
+  "why": [
+    "ESLint rules that flag native HTML elements that have a Web Awesome equivalent, and HTML or CSS written inside strings.",
+    "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
+    "Docs: packages/theme/README.md, *The four lint gaps*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-15",
+  "owns": [
+    "packages/eslint-plugin-webawesome/src/index.js",
+    "packages/eslint-plugin-webawesome/test/"
+  ],
+  "tests": [
+    "packages/eslint-plugin-webawesome/test/"
+  ]
+}

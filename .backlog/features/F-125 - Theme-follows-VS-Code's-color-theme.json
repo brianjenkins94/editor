@@ -1,0 +1,20 @@
+{
+  "title": "Theme follows VS Code's color theme",
+  "why": [
+    "Maps the theme onto whichever VS Code color theme is active in the workbench.",
+    "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
+    "Docs: packages/theme/README.md, *In VS Code's document: `theme/vscode`*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-15",
+  "owns": [
+    "packages/theme/src/vscode-colors.d.ts",
+    "packages/theme/src/vscode-colors.js",
+    "packages/theme/src/vscode-skin.ts",
+    "packages/theme/src/vscode.d.ts",
+    "packages/theme/src/vscode.js"
+  ],
+  "tests": [
+    "packages/editor/test/workbench/theme-follows.mjs"
+  ]
+}

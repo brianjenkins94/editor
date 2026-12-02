@@ -1,0 +1,27 @@
+{
+  "title": "Answer a call where it stops",
+  "why": [
+    "When a run reaches a call that touches files, the network or commands and nothing has decided it yet, the run stops on that line and asks in the margin, for as long as it waits: allow, skip or deny, for this call, this run or always.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Docs: packages/editor/RUNNING.md, *Capability stops*.",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-2",
+  "owns": [
+    "packages/editor/extensions/bridge/capability-stops.ts",
+    "packages/editor/extensions/margin/extension.ts",
+    "packages/editor/extensions/margin/package.json",
+    "packages/editor/extensions/tsval/adapter/stops.ts",
+    "packages/editor/extensions/tsval/worker/stops.ts",
+    "packages/editor/test/in-editor/debugger.spec.mjs"
+  ],
+  "ways": [
+    "command|editor.capability.decide",
+    "command|margin.decide",
+    "command|margin.paneView",
+    "debug adapter tracker provider|*|bridge/capability-stops.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/debugger.spec.mjs"
+  ]
+}

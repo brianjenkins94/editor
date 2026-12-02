@@ -1,0 +1,23 @@
+{
+  "title": "Admin: sign-in and roles",
+  "why": [
+    "Gives the admin app its own sign-in, separate from the editor's, and shows each person only the pages their roles allow.",
+    "moved from the manifest (decision 21), area Admin app: outside the editor's reduction, kept as it was",
+    "Docs: packages/api/README.md, *Roles and permissions*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/admin/src/logins.ts",
+    "packages/admin/src/main.tsx",
+    "packages/admin/src/session.ts",
+    "packages/admin/src/ui.tsx",
+    "packages/api/src/admin.ts",
+    "packages/api/src/rbac.ts",
+    "packages/api/test/rbac.test.ts"
+  ],
+  "tests": [
+    "packages/api/test/admin.test.ts",
+    "packages/api/test/rbac.test.ts"
+  ]
+}

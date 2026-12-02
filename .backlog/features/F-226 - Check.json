@@ -1,0 +1,16 @@
+{
+  "title": "Check",
+  "why": "Hold the records to the repository and its test runs: the rules, each feature's state, and the work that follows.",
+  "parent": "F-224",
+  "owns": [
+    "packages/backlog/src/check.ts",
+    "packages/backlog/src/decisions.ts",
+    "packages/backlog/src/evidence.ts",
+    "packages/backlog/src/index.ts",
+    "packages/backlog/src/links.ts",
+    "packages/backlog/src/ownership.ts",
+    "packages/backlog/src/records.ts",
+    "packages/backlog/src/repo.ts",
+    "packages/backlog/src/work.ts"
+  ]
+}

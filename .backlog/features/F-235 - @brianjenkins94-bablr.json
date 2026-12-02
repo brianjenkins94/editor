@@ -1,0 +1,8 @@
+{
+  "title": "@brianjenkins94/bablr",
+  "why": "The packages/bablr/ package's manifest, configuration and docs.",
+  "owns": [
+    "packages/bablr/.gitignore",
+    "packages/bablr/package.json"
+  ]
+}

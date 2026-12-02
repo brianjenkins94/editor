@@ -1,0 +1,32 @@
+{
+  "title": "Surface styles and Stitches",
+  "why": [
+    "Gives each part of the app its own styles, written with Stitches in an ordered set of style layers.",
+    "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
+    "Docs: packages/theme/README.md, *Surface styles: `theme/styles/*`*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-4",
+  "owns": [
+    "packages/theme/src/component.ts",
+    "packages/theme/src/documents.d.ts",
+    "packages/theme/src/documents.js",
+    "packages/theme/src/sheet.d.ts",
+    "packages/theme/src/sheet.js",
+    "packages/theme/src/stitches.ts",
+    "packages/theme/src/styles/admin.ts",
+    "packages/theme/src/styles/git-panel.ts",
+    "packages/theme/src/styles/shell.ts",
+    "packages/theme/src/styles/workbench.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/source-control.spec.mjs",
+    "packages/editor/test/in-editor/workbench.spec.mjs"
+  ],
+  "questions": [
+    {
+      "id": "it-has-no-test",
+      "text": "It has no test of its own: it borrows source-control's and workbench's, so its tests read as Git and changes' area. A test of its own, or is borrowing right for styles?"
+    }
+  ]
+}

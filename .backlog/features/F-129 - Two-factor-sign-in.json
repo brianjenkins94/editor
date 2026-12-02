@@ -1,0 +1,17 @@
+{
+  "title": "Two-factor sign-in",
+  "why": [
+    "Adds a second step to sign-in: a code from an authenticator app or an emailed code, plus recovery codes for getting back in.",
+    "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
+    "Docs: packages/api/README.md, *Two-factor (C5, C6)*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/api/src/mfa-state.ts",
+    "packages/api/src/mfa.ts"
+  ],
+  "tests": [
+    "packages/api/test/password.test.ts"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "title": "A change's problems",
+  "why": [
+    "The TypeScript and ESLint problems a change made and the ones it fixed, against HEAD — each changed file's on its row in the review panel, and for agents as code_problems: its changed files and the files importing them, each checked now and as HEAD had it, with what wasn't checked said.",
+    "reintroduced after ESLint (user, 2026-11-03), as what's built on it — with the UI an agent's tool mirrors first: the review panel shows each changed file's (user's choice)",
+    "Docs: packages/editor/ARCHITECTURE.md, *Workspace tools*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-4",
+  "owns": [
+    "packages/editor/app/tools/code/",
+    "packages/editor/extensions/change-problems/",
+    "packages/editor/shell/change-problems.tsx",
+    "packages/editor/test/code-problems.test.mjs",
+    "packages/editor/test/in-editor/change-problems.spec.mjs",
+    "packages/editor/workbench/code-problems.ts"
+  ],
+  "ways": [
+    "agent tool|code_problems",
+    "core module|installCodeProblems",
+    "hub request|code.problems"
+  ],
+  "tests": [
+    "packages/editor/test/code-problems.test.mjs",
+    "packages/editor/test/in-editor/change-problems.spec.mjs",
+    "packages/editor/test/page-tools.test.mjs"
+  ]
+}

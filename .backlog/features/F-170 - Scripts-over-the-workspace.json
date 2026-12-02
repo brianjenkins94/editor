@@ -1,0 +1,25 @@
+{
+  "title": "Scripts over the workspace",
+  "why": [
+    "JavaScript an agent runs for counting or joining data across the workspace's files, which it reads but can't change, in a locked-down realm with no network; the answer says what it read and what it was refused.",
+    "back as an agent-only tool, the user's exception to CLAUDE.md's *Agent tools* (2026-11-07): agents have no terminal, and a person's way to this is the terminal's node, which they have. The objective is rough feature parity with full-editor",
+    "Docs: packages/editor/ARCHITECTURE.md, *Workspace tools*.",
+    "Since 2026-11-07."
+  ],
+  "parent": "F-1",
+  "owns": [
+    "packages/editor/app/tools/script/tools.ts",
+    "packages/editor/test/agent-tools/workspace-scripts.mjs",
+    "packages/editor/test/script-run.test.mjs",
+    "packages/editor/workbench/script-run.ts"
+  ],
+  "ways": [
+    "agent tool|script_run",
+    "core module|installScriptRun",
+    "hub request|script.run"
+  ],
+  "tests": [
+    "packages/editor/test/agent-tools/workspace-scripts.mjs",
+    "packages/editor/test/script-run.test.mjs"
+  ]
+}

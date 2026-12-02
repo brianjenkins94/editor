@@ -1,0 +1,21 @@
+{
+  "title": "Manage your sign-ins and delete your account",
+  "why": [
+    "Lets a person see the sessions signed in as them, revoke one or all of them, and delete their account; deleted data is purged after a grace period.",
+    "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
+    "Docs: packages/api/README.md, *Identity and the data we keep*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/api/migrations/0005_soft_delete.sql",
+    "packages/api/src/account.ts",
+    "packages/api/test/account.test.ts",
+    "packages/api/test/device-label.test.ts"
+  ],
+  "tests": [
+    "packages/api/test/account.test.ts",
+    "packages/api/test/device-label.test.ts",
+    "packages/api/test/sessions.test.ts"
+  ]
+}

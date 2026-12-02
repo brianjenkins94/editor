@@ -1,0 +1,21 @@
+{
+  "title": "Your account page",
+  "why": [
+    "One Preact account page, shared by the editor and the admin app, for managing ways to sign in, passkeys, two-factor and a password.",
+    "moved from the manifest (decision 21), area Accounts and sign-in: outside the editor's reduction, kept as it was",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/account/src/account.tsx",
+    "packages/api/src/account-routes.ts",
+    "packages/theme/src/styles/account.ts"
+  ],
+  "tests": [
+    "packages/api/test/account.test.ts",
+    "packages/api/test/link.test.ts",
+    "packages/api/test/passkeys.test.ts",
+    "packages/api/test/password.test.ts",
+    "packages/editor/test/workbench/admin.mjs"
+  ]
+}

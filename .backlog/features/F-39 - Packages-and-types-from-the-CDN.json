@@ -1,0 +1,40 @@
+{
+  "title": "Packages and types from the CDN",
+  "why": [
+    "Any import type-checks and go-to-definition reaches real package source without installing anything, at dependency versions pinned for everyone.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-11",
+  "owns": [
+    "packages/editor/build/package-types.ts",
+    "packages/editor/extensions/tsval/worker/install.ts",
+    "packages/editor/test/agent-tools/packages-in-run.mjs",
+    "packages/editor/test/ata.test.mjs",
+    "packages/editor/test/in-editor/package-types.spec.mjs",
+    "packages/editor/test/node-modules-prefetch.test.mjs",
+    "packages/editor/test/tarballs.test.mjs",
+    "packages/editor/test/versions.test.mjs",
+    "packages/editor/workbench/ata.ts",
+    "packages/editor/workbench/install.ts",
+    "packages/editor/workbench/node-modules-prefetch.ts",
+    "packages/editor/workbench/node-modules-provider.ts",
+    "packages/editor/workbench/tarballs.ts",
+    "packages/editor/workbench/versions.ts"
+  ],
+  "ways": [
+    "command|editor.nodeModules.prefetch",
+    "core module|installPackage",
+    "core module|installTarballs",
+    "core module|installTypeAcquisition",
+    "hub request|packages.tarball"
+  ],
+  "tests": [
+    "packages/editor/test/agent-tools/packages-in-run.mjs",
+    "packages/editor/test/ata.test.mjs",
+    "packages/editor/test/in-editor/package-types.spec.mjs",
+    "packages/editor/test/node-modules-prefetch.test.mjs",
+    "packages/editor/test/tarballs.test.mjs",
+    "packages/editor/test/versions.test.mjs"
+  ]
+}

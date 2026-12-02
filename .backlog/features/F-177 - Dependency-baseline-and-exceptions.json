@@ -1,0 +1,31 @@
+{
+  "title": "Dependency baseline and exceptions",
+  "why": [
+    "What each dependency's own code can do is recorded as the project opens and its dependencies and code change (.silo/baseline.json, or its local copy), with what the code's use of each reaches. A version that grew a capability is warned on its line in package.json, and the code's use that reaches more on its import, each with the lightbulb's allow always or refuse as a rule in your policy about that package. And what people answered at a call in their runs, allowed once or refused, is said on that call, beside how the policy decides it: a run's capability calls are kept in its envelope.",
+    "reintroduced on the code, not in a view (the user, 2026-11-06 and 2026-11-09): what each dependency's own code can do, kept as it's added, and what goes beyond it said where it is; the objective is rough feature parity with full-editor",
+    "Docs: packages/editor/ARCHITECTURE.md, *Dependency baseline*.",
+    "Since 2026-11-09."
+  ],
+  "parent": "F-1",
+  "owns": [
+    "packages/editor/extensions/capabilities/baseline.ts",
+    "packages/editor/extensions/capabilities/exceptions.ts",
+    "packages/editor/extensions/capabilities/growth.ts",
+    "packages/editor/extensions/capabilities/packages-worker.ts",
+    "packages/editor/extensions/capabilities/resolved.ts",
+    "packages/editor/test/baseline-resolved.test.mjs",
+    "packages/editor/test/in-editor/dependency-baseline.spec.mjs"
+  ],
+  "ways": [
+    "code actions provider||capabilities/growth.ts",
+    "command|capabilities.decideGrowth",
+    "diagnostic collection|baseline",
+    "hub subscription|evidence.effects",
+    "setting|silo.baseline",
+    "worker||capabilities/packages-worker.ts"
+  ],
+  "tests": [
+    "packages/editor/test/baseline-resolved.test.mjs",
+    "packages/editor/test/in-editor/dependency-baseline.spec.mjs"
+  ]
+}

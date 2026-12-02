@@ -1,0 +1,23 @@
+{
+  "title": "Email, inbox and the Mail page",
+  "why": [
+    "Sends the API's email, receives mail for its own addresses, runs a full email sign-in smoke test, sends alerts to the owner, and shows all of this on the admin app's Mail page.",
+    "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
+    "Docs: packages/api/README.md, *The Mail page*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/admin/src/mail.tsx",
+    "packages/api/src/inbox.ts",
+    "packages/api/src/mail-report.ts",
+    "packages/api/src/mail.ts",
+    "packages/api/src/owner-alert.html",
+    "packages/api/src/owner-alert.txt",
+    "packages/api/src/smoke.ts",
+    "packages/api/test/email.test.ts"
+  ],
+  "tests": [
+    "packages/api/test/email.test.ts"
+  ]
+}

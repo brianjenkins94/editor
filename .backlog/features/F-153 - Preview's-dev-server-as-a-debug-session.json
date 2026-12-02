@@ -1,0 +1,22 @@
+{
+  "title": "Preview's dev server as a debug session",
+  "why": [
+    "A running preview's dev server shows up in Run and Debug, with Restart and Stop on the debug toolbar, and its output goes to the Debug Console.",
+    "written again from what it's for: the objective is rough feature parity with full-editor (user, 2026-11-05)",
+    "Docs: packages/editor/RUNNING.md, *The model*.",
+    "Since 2026-11-05."
+  ],
+  "parent": "F-11",
+  "owns": [
+    "packages/editor/test/in-editor/preview-session.spec.mjs",
+    "packages/editor/workbench/preview-session.ts"
+  ],
+  "ways": [
+    "core module|installPreviewSessions",
+    "debug adapter descriptor provider|preview",
+    "debugger|preview"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/preview-session.spec.mjs"
+  ]
+}

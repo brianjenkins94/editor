@@ -1,0 +1,24 @@
+{
+  "title": "Capabilities confirmed by runs",
+  "why": [
+    "An allow rule no kept test run has used is a problem on the rule, with a quick fix that takes it out, saying whether any of the workspace's own code could still make the call (each file's capabilities as its text says) and which; a test's row in the table says what it newly uses, or has stopped using, against its run before.",
+    "the user: continuously re-confirm that code uses a capability rather than letting it grow but never shrink (2026-11-04)",
+    "Docs: packages/silo/README.md, *Each dependency, seen four ways*.",
+    "Since 2026-11-04."
+  ],
+  "parent": "F-1",
+  "owns": [
+    "packages/editor/test/capability-confirm.test.mjs",
+    "packages/editor/test/in-editor/features-view.spec.mjs",
+    "packages/editor/workbench/capability-confirm.ts"
+  ],
+  "ways": [
+    "code actions provider||workbench/capability-confirm.ts",
+    "core module|installCapabilityConfirm",
+    "diagnostic collection|capabilities-confirmed"
+  ],
+  "tests": [
+    "packages/editor/test/capability-confirm.test.mjs",
+    "packages/editor/test/in-editor/features-view.spec.mjs"
+  ]
+}

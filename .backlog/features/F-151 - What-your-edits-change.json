@@ -1,0 +1,21 @@
+{
+  "title": "What your edits change",
+  "why": [
+    "When you pause typing, the History output says which features your edits added, removed or changed, and whether runs used them.",
+    "reintroduced from the reduction (user 2026-11-04): an edit says at once what it changed and whether anything ran it, what the live loop reads",
+    "Docs: packages/silo/README.md, *Derived history: features, reach, what runs say*.",
+    "Since 2026-11-04."
+  ],
+  "parent": "F-4",
+  "owns": [
+    "packages/editor/extensions/history/runs-say.ts",
+    "packages/editor/test/in-editor/edits-change.spec.mjs"
+  ],
+  "ways": [
+    "command|history.show",
+    "output channel|History"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/edits-change.spec.mjs"
+  ]
+}

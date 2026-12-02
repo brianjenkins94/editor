@@ -1,0 +1,28 @@
+{
+  "title": "Admin: sign-ins and their timelines",
+  "why": [
+    "Lists live sign-ins and lets an admin revoke one or open its timeline: the requests, editor events, audit rows and errors in order.",
+    "moved from the manifest (decision 21), area Admin app: outside the editor's reduction, kept as it was",
+    "Docs: packages/api/README.md, *Errors and timelines (O4–O7)*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/admin/src/sessions.tsx",
+    "packages/admin/src/timeline.tsx",
+    "packages/api/src/session-events.ts",
+    "packages/api/src/timeline.ts",
+    "packages/api/test/session-events.test.ts",
+    "packages/api/test/timeline.test.ts"
+  ],
+  "tests": [
+    "packages/api/test/session-events.test.ts",
+    "packages/api/test/timeline.test.ts"
+  ],
+  "questions": [
+    {
+      "id": "timeline-tsx-has-no",
+      "text": "timeline.tsx has no test (admin.mjs runs the rest of the admin app): a test, or kept a manual check?"
+    }
+  ]
+}

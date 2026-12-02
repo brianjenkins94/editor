@@ -1,0 +1,24 @@
+{
+  "title": "Playground links",
+  "why": [
+    "Open a TypeScript Playground link here as a real workspace (swap its host for the editor's): an editor of its own, named by the link, so the workspace you're in is kept. And share your workspace as a Playground v2 link, which opens here or in the Playground.",
+    "reintroduced (the user, 2026-11-09: rough feature parity with full-editor); a link opens in an editor of its own rather than replacing the workspace, so following one loses nothing",
+    "Docs: packages/editor/ARCHITECTURE.md, *Instances*.",
+    "Since 2026-11-09."
+  ],
+  "parent": "F-16",
+  "owns": [
+    "packages/editor/shared/playground-link.ts",
+    "packages/editor/shell/playground.tsx",
+    "packages/editor/test/in-editor/playground-links.spec.mjs",
+    "packages/editor/test/playground-link.test.mjs"
+  ],
+  "ways": [
+    "button|Share",
+    "hub request|workbench.files"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/playground-links.spec.mjs",
+    "packages/editor/test/playground-link.test.mjs"
+  ]
+}

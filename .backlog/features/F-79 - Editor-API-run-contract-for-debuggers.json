@@ -1,0 +1,31 @@
+{
+  "title": "Editor API: run contract for debuggers",
+  "why": [
+    "What a debugger extension and its worker send and answer during a run: custom debug events (values, coverage, effects, ended, ask and others), requests (decide, stdin, getCoverage), a live-values recorder, recorded values for replay, the workspace's files as almostnode's VirtualFS, and the editor's network probes.",
+    "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-16",
+  "owns": [
+    "packages/editor-api/src/index.ts",
+    "packages/editor-api/src/probes.ts",
+    "packages/editor-api/src/runtime-vfs.ts",
+    "packages/editor-api/src/runtime.ts",
+    "packages/editor-api/src/values.ts",
+    "packages/editor-api/test/exchanges.test.mjs",
+    "packages/editor-api/test/layer.test.mjs",
+    "packages/editor-api/test/mailbox.test.mjs",
+    "packages/editor-api/test/runtime-vfs.test.mjs",
+    "packages/editor-api/test/values.test.mjs"
+  ],
+  "ways": [
+    "hub request|`virtual.debug.${listening}`"
+  ],
+  "tests": [
+    "packages/editor-api/test/exchanges.test.mjs",
+    "packages/editor-api/test/layer.test.mjs",
+    "packages/editor-api/test/mailbox.test.mjs",
+    "packages/editor-api/test/runtime-vfs.test.mjs",
+    "packages/editor-api/test/values.test.mjs"
+  ]
+}

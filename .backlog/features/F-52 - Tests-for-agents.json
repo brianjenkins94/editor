@@ -1,0 +1,46 @@
+{
+  "title": "Tests for agents",
+  "why": [
+    "Which tests a change reaches, by the traces of their runs here (each stale, as a changed file is all it can tell by, and the test files never run named), and test files run in the debugger with each test's result as data: outcome, error, a failed assertion's sides, time, and how it came out before.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Docs: packages/editor/RUNNING.md, *Tests*.",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-4",
+  "owns": [
+    "packages/editor/app/tools/runs/",
+    "packages/editor/build/selection-replay.ts",
+    "packages/editor/extensions/tsval/worker/busy.ts",
+    "packages/editor/shared/test-selection.ts",
+    "packages/editor/test/agent-tools/runs-tests.mjs",
+    "packages/editor/test/test-notice.test.mjs",
+    "packages/editor/test/test-runs.test.mjs",
+    "packages/editor/workbench/readiness.ts",
+    "packages/editor/workbench/test-notice.ts",
+    "packages/editor/workbench/test-runs.ts"
+  ],
+  "ways": [
+    "agent tool|runs_affected",
+    "agent tool|runs_history",
+    "agent tool|runs_notice",
+    "agent tool|runs_tests",
+    "command|editor.tests.notice",
+    "core module|installTestNotice",
+    "core module|installTestRuns",
+    "diagnostic collection|tests-notice",
+    "hub request|tests.affected",
+    "hub request|tests.notice",
+    "hub request|tests.run"
+  ],
+  "tests": [
+    "packages/editor/test/agent-tools/runs-tests.mjs",
+    "packages/editor/test/test-notice.test.mjs",
+    "packages/editor/test/test-runs.test.mjs"
+  ],
+  "questions": [
+    {
+      "id": "test-runs-in-silo",
+      "text": "Test runs in .silo/runs: how big may they get? A full run of the editor's unit tests is 69 entries, 83 KB, every time: compacted (a file's passes folded once its standing is kept), thinned, or kept as they are (NEXT.md's *Decisions*, 2026-11-28)"
+    }
+  ]
+}

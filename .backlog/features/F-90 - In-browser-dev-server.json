@@ -1,0 +1,36 @@
+{
+  "title": "In-browser dev server",
+  "why": [
+    "Your app's dev server (Vite) runs inside the browser on the workspace's files, started by `vite` or `npm run dev` in the terminal, or by a program's vite `preview()` or `createServer()` in the debugger: its pages answered at their own address by the service worker, hot updates on every change, and a program's own server answered the same way.",
+    "reintroduced (user, 2026-11-03: the end goal is every test running in the editor, with in-editor Playwright driving previews): what Preview windows and Playwright stand on. The agent's forced cold-start race (provoke) stays out, having no UI, and instrumenting, recorded stops and taps come back with their own features",
+    "Docs: packages/editor/ARCHITECTURE.md, *The dev server*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-11",
+  "owns": [
+    "packages/editor/extensions/tsval/vite.js",
+    "packages/editor/shared/virtual-path.ts",
+    "packages/editor/shell/preview-windows.tsx",
+    "packages/editor/test/in-editor/dev-server.spec.mjs",
+    "packages/editor/test/in-editor/playwright-library.spec.mjs",
+    "packages/editor/test/virtual-path.test.mjs",
+    "packages/editor/workbench/terminal/commands/vite/vite.ts",
+    "packages/editor/workers/node-worker.ts"
+  ],
+  "ways": [
+    "hub request|`virtual.request.${tab}`",
+    "hub request|devServer.start",
+    "hub request|devServer.stop",
+    "hub request|preview.start",
+    "hub request|preview.stop",
+    "hub request|virtual.request",
+    "hub request|virtual.tab",
+    "hub request|workspace.buffer",
+    "hub subscription|`preview.hmr.${String(port)}`"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/dev-server.spec.mjs",
+    "packages/editor/test/in-editor/playwright-library.spec.mjs",
+    "packages/editor/test/virtual-path.test.mjs"
+  ]
+}

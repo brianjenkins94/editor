@@ -1,0 +1,20 @@
+{
+  "title": "The API Worker",
+  "why": [
+    "The API's Cloudflare Worker: its entry, which routes each request to the feature that answers it, and its bindings.",
+    "declared 2026-11-03 so every code file has an owner (decision 22): the Worker's entry and bindings, what every API feature is routed through",
+    "Docs: packages/api/README.md.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/api/scripts/keep-source-maps.ts",
+    "packages/api/src/env.ts",
+    "packages/api/src/index.ts",
+    "packages/api/src/text.d.ts",
+    "packages/api/test/api.test.ts"
+  ],
+  "tests": [
+    "packages/api/test/api.test.ts"
+  ]
+}

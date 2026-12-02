@@ -1,0 +1,27 @@
+{
+  "title": "Rule editor",
+  "why": [
+    "From a call's lightbulb or a stop: pick what a rule covers (just this, a folder, its site, its program or every call of it) and what happens (allow, skip, deny or give a value), or give a value for this call only. Anything more particular is an edit to the policy file, which its schema checks.",
+    "written again from what it's for, as a picker rather than a form under a panel (user, 2026-11-06): the objective is rough feature parity with full-editor",
+    "Docs: packages/editor/RUNNING.md, *Rules*.",
+    "Since 2026-11-06."
+  ],
+  "parent": "F-1",
+  "owns": [
+    "packages/editor/extensions/capabilities/rule-picker.ts",
+    "packages/editor/test/in-editor/rules.spec.mjs",
+    "packages/editor/test/rules.test.mjs"
+  ],
+  "ways": [
+    "command|capabilities.makeRule",
+    "command|capabilities.pickRule",
+    "command|capabilities.pickValue",
+    "command|margin.give",
+    "command|margin.rule",
+    "core module|installRulePicker"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/rules.spec.mjs",
+    "packages/editor/test/rules.test.mjs"
+  ]
+}

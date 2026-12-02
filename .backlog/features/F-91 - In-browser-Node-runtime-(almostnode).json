@@ -1,0 +1,38 @@
+{
+  "title": "In-browser Node runtime (almostnode)",
+  "why": [
+    "Runs bundled Node programs, such as language servers, on the browser's main thread, with Node's built-in modules, an in-memory file system, and HTTP servers that a service worker routes requests to.",
+    "moved from the manifest (decision 21), area Libraries: outside the editor's reduction, kept as it was",
+    "Docs: packages/almostnode/README.md, *Node's built-ins: unenv, Node's own code, and ours where we must differ*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-11",
+  "owns": [
+    "packages/almostnode/builtins.ts",
+    "packages/almostnode/config/",
+    "packages/almostnode/create-runtime.ts",
+    "packages/almostnode/dev-server.ts",
+    "packages/almostnode/frameworks/",
+    "packages/almostnode/index.ts",
+    "packages/almostnode/npm-util.ts",
+    "packages/almostnode/run-global.ts",
+    "packages/almostnode/runtime-interface.ts",
+    "packages/almostnode/runtime.ts",
+    "packages/almostnode/server-bridge.ts",
+    "packages/almostnode/shims/",
+    "packages/almostnode/test/",
+    "packages/almostnode/types/",
+    "packages/almostnode/unenv-resolve.ts",
+    "packages/almostnode/utils/",
+    "packages/almostnode/virtual-fs.ts"
+  ],
+  "tests": [
+    "packages/almostnode/test/"
+  ],
+  "questions": [
+    {
+      "id": "the-shims-nothing-reaches",
+      "text": "The shims nothing reaches (130 declarations: esbuild's build, chokidar, readdirp, rollup, http2, tls, brotli, dns): kept for the programs that may call them, or out until one does?"
+    }
+  ]
+}

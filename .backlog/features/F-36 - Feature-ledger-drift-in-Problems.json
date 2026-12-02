@@ -1,0 +1,30 @@
+{
+  "title": "Feature ledger drift in Problems",
+  "why": [
+    "Where what's been decided about a feature no longer matches the code, a problem says so on the ledger and offers both ways out; and a feature in no area, or misplaced (its tests run more of another area's code than its own's), at its entry.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Docs: packages/silo/README.md, *The feature ledger: code keeps its place, or goes*.",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-6",
+  "owns": [
+    "packages/editor/build/history.ts",
+    "packages/editor/extensions/history/engine.ts",
+    "packages/editor/extensions/history/extension.ts",
+    "packages/editor/extensions/history/ledger-checks.ts",
+    "packages/editor/extensions/history/ledger.ts",
+    "packages/editor/extensions/history/package.json",
+    "packages/editor/extensions/history/ts-external.js",
+    "packages/editor/extensions/history/ts-plugin.js",
+    "packages/editor/test/history-ledger.test.mjs",
+    "packages/editor/test/in-editor/ledger-drift.spec.mjs",
+    "packages/editor/workbench/ledger.ts"
+  ],
+  "ways": [
+    "diagnostic collection|silo"
+  ],
+  "tests": [
+    "packages/editor/test/history-ledger.test.mjs",
+    "packages/editor/test/in-editor/ledger-drift.spec.mjs"
+  ]
+}

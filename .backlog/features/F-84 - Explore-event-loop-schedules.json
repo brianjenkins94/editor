@@ -1,0 +1,19 @@
+{
+  "title": "Explore event-loop schedules",
+  "why": [
+    "Runs a program under every distinct event-loop ordering to find all its possible outcomes and races, each with a schedule that replays it.",
+    "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-7",
+  "owns": [
+    "packages/tsval/src/event-loop.ts",
+    "packages/tsval/src/explore.ts",
+    "packages/tsval/test/vm/event-loop.test.ts",
+    "packages/tsval/test/vm/explore.test.ts"
+  ],
+  "tests": [
+    "packages/tsval/test/vm/event-loop.test.ts",
+    "packages/tsval/test/vm/explore.test.ts"
+  ]
+}

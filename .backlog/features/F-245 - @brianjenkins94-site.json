@@ -1,0 +1,11 @@
+{
+  "title": "@brianjenkins94/site",
+  "why": "The packages/site/ package's manifest, configuration and docs.",
+  "owns": [
+    "npm:@coinbase/x402",
+    "npm:@x402/core",
+    "npm:@x402/evm",
+    "npm:@x402/hono",
+    "packages/site/package.json"
+  ]
+}

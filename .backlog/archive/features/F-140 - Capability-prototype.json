@@ -1,0 +1,17 @@
+{
+  "title": "Capability prototype",
+  "why": [
+    "The canary, effect journal, preflight, stubs and CST anchoring as first written, before tsval's debugger and the editor's capability gate took their place.",
+    "the first capability engine: nothing imports it, nothing ran its tests and they no longer passed (2026-11-03). tsval's debugger and the editor's capability gate took its place",
+    "Since 2026-11-04.",
+    "To bring it back: git checkout ecf6a96f -- src/anchor.ts src/bridge.ts src/canary.ts src/journal.ts src/preflight.ts src/stub.ts test/silo-anchor.ts test/silo-stub.ts"
+  ],
+  "owns": [
+    "src/anchor.ts",
+    "src/journal.ts",
+    "src/preflight.ts",
+    "src/stub.ts",
+    "test/silo-anchor.ts",
+    "test/silo-stub.ts"
+  ]
+}

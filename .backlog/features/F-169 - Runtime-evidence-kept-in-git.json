@@ -1,0 +1,25 @@
+{
+  "title": "Runtime evidence kept in git",
+  "why": [
+    "What a run in the debugger observed (which statements ran and how often, what went through each `?.`, `??`, parameter and return, which way each branch went) is folded, keyed on BABLR spans, into `.silo/evidence/<user>/<environment>/<file>.jsonl` beside the code, and the run's envelope (whose, where, on what commit and file versions, which packages) appended to `.silo/runs/<user>.jsonl`; the values themselves stay on the machine. Live runs aren't recorded.",
+    "reintroduced for runs in the debugger first: what the hover and the purple read. The objective is rough feature parity with full-editor",
+    "Docs: packages/editor/RUNTIME-EVIDENCE.md, *The model*.",
+    "Since 2026-11-07."
+  ],
+  "parent": "F-16",
+  "owns": [
+    "packages/editor/extensions/tsval/site-sums.ts",
+    "packages/editor/test/agent-tools/evidence-kept.mjs",
+    "packages/editor/test/site-sums.test.mjs",
+    "packages/editor/workbench/evidence.ts"
+  ],
+  "ways": [
+    "core module|installEvidence",
+    "hub subscription|evidence.observed",
+    "setting|silo.machine"
+  ],
+  "tests": [
+    "packages/editor/test/agent-tools/evidence-kept.mjs",
+    "packages/editor/test/site-sums.test.mjs"
+  ]
+}

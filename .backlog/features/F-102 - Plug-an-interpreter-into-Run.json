@@ -1,0 +1,22 @@
+{
+  "title": "Plug an interpreter into Run",
+  "why": [
+    "Another extension's debugger can be the one Run starts; its worker reads and writes the workspace through the editor, under the same policy as any run.",
+    "moved from the manifest (decision 21), area Extension template: outside the editor's reduction, kept as it was",
+    "Docs: packages/editor/RUNNING.md, *Another interpreter*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-3",
+  "owns": [
+    "components/monaco-vscode-api/runtime.worker.ts",
+    "packages/editor-api/src/debugger.ts"
+  ],
+  "ways": [
+    "hub request|runtime.fs.attach",
+    "hub subscription|bridge.ready",
+    "setting|run.debugger"
+  ],
+  "tests": [
+    "packages/editor/test/workbench/contrib.mjs"
+  ]
+}

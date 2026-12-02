@@ -1,0 +1,17 @@
+{
+  "title": "Hub links over WebRTC, and tab lobbies",
+  "why": [
+    "Links hubs in two pages over a WebRTC data channel, and groups a browser's open tabs into a lobby with one tab chosen as host.",
+    "moved from the manifest (decision 21), area Hub: outside the editor's reduction, kept as it was",
+    "Docs: packages/hub/README.md, *Beside the hub*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-5",
+  "owns": [
+    "packages/hub/src/rtc.ts",
+    "packages/hub/test/rtc.test.ts"
+  ],
+  "tests": [
+    "packages/hub/test/rtc.test.ts"
+  ]
+}

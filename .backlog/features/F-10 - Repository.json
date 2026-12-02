@@ -1,0 +1,11 @@
+{
+  "title": "Repository",
+  "why": "Groups the editor's features in Repository.",
+  "owns": [
+    ".gitignore",
+    ".mcp.json",
+    "CLAUDE.md",
+    "package.json",
+    "tsconfig.json"
+  ]
+}

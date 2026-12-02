@@ -1,0 +1,22 @@
+{
+  "title": "What went through this code, on hover",
+  "why": [
+    "Hovering code shows which values passed through it across runs, how often they were empty, what kinds they were next to the declared type, and how often each branch ran.",
+    "reintroduced on the evidence kept in git: what a run saw, read where the code is. The objective is rough feature parity with full-editor",
+    "Docs: packages/editor/RUNTIME-EVIDENCE.md, *Second slice: values, branches and types*.",
+    "Since 2026-11-07."
+  ],
+  "parent": "F-6",
+  "owns": [
+    "packages/editor/extensions/insights/extension.ts",
+    "packages/editor/extensions/insights/hover.ts",
+    "packages/editor/extensions/insights/package.json",
+    "packages/editor/test/in-editor/evidence-hover.spec.mjs"
+  ],
+  "ways": [
+    "hover provider||insights/hover.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/evidence-hover.spec.mjs"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "title": "Stepping debugger with step back",
+  "why": [
+    "Breakpoints, stepping forward and backward, and variables, on a predictable clock whose timer waits can be skipped or made real.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-2",
+  "owns": [
+    "packages/editor/bench/running.ts",
+    "packages/editor/extensions/tsval/debug-adapter.ts",
+    "packages/editor/extensions/tsval/debug-protocol.ts",
+    "packages/editor/extensions/tsval/debug-worker.ts",
+    "packages/editor/extensions/tsval/extension.ts",
+    "packages/editor/extensions/tsval/worker/broadcast.ts",
+    "packages/editor/extensions/tsval/worker/guest-console.ts",
+    "packages/editor/extensions/tsval/worker/runtime.ts",
+    "packages/editor/extensions/tsval/worker/session.ts",
+    "packages/editor/extensions/tsval/worker/state.ts",
+    "packages/editor/test/guest-console.test.mjs",
+    "packages/editor/test/run-broadcast.test.mjs"
+  ],
+  "ways": [
+    "command|tsval.skipWaits",
+    "command|tsval.waitRealTime",
+    "debug adapter descriptor provider|tsval",
+    "debug configuration provider|tsval",
+    "debugger|tsval",
+    "worker||tsval/debug-worker.ts"
+  ],
+  "tests": [
+    "packages/editor/test/guest-console.test.mjs",
+    "packages/editor/test/in-editor/debugger.spec.mjs",
+    "packages/editor/test/run-broadcast.test.mjs"
+  ]
+}

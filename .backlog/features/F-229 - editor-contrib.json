@@ -1,0 +1,18 @@
+{
+  "title": "editor-contrib",
+  "why": "An interpreter and a code renderer for brianjenkins94/editor, as a VS Code web extension.",
+  "owns": [
+    "contrib/.github/workflows/ci.yml",
+    "contrib/.gitignore",
+    "contrib/.npmrc",
+    "contrib/.vscode/extensions.json",
+    "contrib/.vscode/settings.json",
+    "contrib/README.md",
+    "contrib/package.json",
+    "contrib/tsconfig.json",
+    "npm:@brianjenkins94/editor-api",
+    "npm:@brianjenkins94/hub",
+    "npm:@brianjenkins94/observability",
+    "npm:@types/vscode"
+  ]
+}

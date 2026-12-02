@@ -1,0 +1,8 @@
+{
+  "title": "A reach record kept current",
+  "why": [
+    "`silo check` failing once .silo/last-run/reach.json is older than some days, once a coverage run makes it without hands; until then it goes out of date unseen. Waits on \"Coverage that follows edits\"",
+    "Since 2026-11-29."
+  ],
+  "parked": true
+}

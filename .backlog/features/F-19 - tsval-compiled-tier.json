@@ -1,0 +1,11 @@
+{
+  "title": "tsval compiled tier",
+  "why": [
+    "a second, compiled tier beside the frame machine, compiling plain sync function bodies to closures: its prototype (bench/compile-ceiling.ts) measured about 13× on compute, 4× on data and 9× on objects. Parked until a program is too slow in practice in its own code rather than its packages; it would start with the closure tier, compiled only while nothing is armed. Its write-up: packages/tsval/README.md at e264d26c, *A compiled tier (parked)*",
+    "Since 2026-10-23."
+  ],
+  "owns": [
+    "packages/tsval/bench/compile-ceiling.ts"
+  ],
+  "parked": true
+}

@@ -1,0 +1,35 @@
+{
+  "title": "Sites on unusuallygood.dev",
+  "why": [
+    "Serves the root domain (which redirects browsers to the editor and asks anything else to pay over x402), the editor and the admin app as Cloudflare sites; only the root domain runs a Worker, and on the editor's, a package's address (/env/<owner>/<repo>/<workspace>@<version>.tgz), which redirects to the release's tarball on GitHub, or for a page's fetch passes it through.",
+    "moved from the manifest (decision 21), area Hosting: outside the editor's reduction, kept as it was",
+    "Docs: packages/api/README.md, *A7 · production*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-10",
+  "owns": [
+    "packages/admin/deployment.ts",
+    "packages/admin/public/_headers",
+    "packages/admin/src/deployment.d.ts",
+    "packages/admin/vite.config.ts",
+    "packages/site/admin.jsonc",
+    "packages/site/editor.jsonc",
+    "packages/site/public/_redirects",
+    "packages/site/public/robots.txt",
+    "packages/site/src/gate.ts",
+    "packages/site/src/tarballs.ts",
+    "packages/site/test/gate.test.ts",
+    "packages/site/test/tarballs.test.ts",
+    "packages/site/wrangler.jsonc"
+  ],
+  "tests": [
+    "packages/site/test/gate.test.ts",
+    "packages/site/test/tarballs.test.ts"
+  ],
+  "questions": [
+    {
+      "id": "the-admin-app-s",
+      "text": "The admin app's deployment.ts has no test: a test, or kept a manual check?"
+    }
+  ]
+}

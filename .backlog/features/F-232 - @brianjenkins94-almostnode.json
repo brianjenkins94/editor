@@ -1,0 +1,22 @@
+{
+  "title": "@brianjenkins94/almostnode",
+  "why": "Vendored, trimmed fork of macaly/almostnode@0.2.14 — the same-origin, main-thread in-browser node runtime only (used to run bundled node language servers in the editor).",
+  "owns": [
+    "npm:@noble/hashes",
+    "npm:@pkgjs/parseargs",
+    "npm:@types/pako",
+    "npm:assert",
+    "npm:events",
+    "npm:node-inspect-extracted",
+    "npm:pako",
+    "npm:path-browserify",
+    "npm:readable-stream",
+    "npm:resolve.exports",
+    "npm:string_decoder",
+    "npm:unenv",
+    "npm:util",
+    "packages/almostnode/LICENSE",
+    "packages/almostnode/README.md",
+    "packages/almostnode/package.json"
+  ]
+}

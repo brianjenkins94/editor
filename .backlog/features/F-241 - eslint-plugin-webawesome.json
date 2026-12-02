@@ -1,0 +1,7 @@
+{
+  "title": "eslint-plugin-webawesome",
+  "why": "ESLint rules that push UI code onto Web Awesome components and JSX: flag native HTML elements that have a `<wa-*>` complement, and flag HTML markup baked into strings/template literals. Authored as plain ESM so the flat config loads it with no build step.",
+  "owns": [
+    "packages/eslint-plugin-webawesome/package.json"
+  ]
+}

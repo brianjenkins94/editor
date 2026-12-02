@@ -1,0 +1,17 @@
+{
+  "title": "Release pipeline",
+  "why": [
+    "Each push to main tests, builds and publishes every package as a GitHub release tarball and deploys the site, with no npm registry.",
+    "moved from the manifest (decision 21), area Repository: outside the editor's reduction, kept as it was",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-10",
+  "owns": [
+    ".github/workflows/cd.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/contrib.yml",
+    ".github/workflows/production.yml",
+    "eslint.config.js"
+  ],
+  "untested": "it's the workflows, which run on each push to main, and a failed one says so"
+}

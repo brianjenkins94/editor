@@ -1,0 +1,23 @@
+{
+  "title": "Source Control for git",
+  "why": [
+    "The Source Control view shows staged and unstaged changes with diffs against the last commit, and commits from its input box.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Docs: packages/editor/ARCHITECTURE.md, *Worked example: git*.",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-4",
+  "owns": [
+    "packages/editor/extensions/source-control/",
+    "packages/editor/test/in-editor/source-control.spec.mjs"
+  ],
+  "ways": [
+    "command|sourceControl.commit",
+    "command|sourceControl.refresh",
+    "source control|git",
+    "text document content provider||source-control/extension.ts"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/source-control.spec.mjs"
+  ]
+}

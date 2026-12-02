@@ -1,0 +1,10 @@
+{
+  "title": "Capability calls panel",
+  "why": [
+    "A panel lists the program's capability calls and lets you allow, deny or clear each one; a denied call is marked as an error in the code.",
+    "not coming back as a panel (user, 2026-11-06: too out of the way and easy to ignore). What it did is on the call: *Rules*, the diagnostic and its lightbulb",
+    "Since 2026-11-06.",
+    "Removed in e16b2b75.",
+    "To bring it back: from the full-editor tag: its ways in are in its extension or service there"
+  ]
+}

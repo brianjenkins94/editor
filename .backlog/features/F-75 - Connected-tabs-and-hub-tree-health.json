@@ -1,0 +1,31 @@
+{
+  "title": "Connected tabs and hub tree health",
+  "why": [
+    "Finds the editor tabs and preview apps connected right now (flagging ones on an outdated protocol) so tools can target one, and gives a health snapshot of the hub tree.",
+    "moved from the manifest (decision 21), area Observability and debug-mcp: outside the editor's reduction, kept as it was",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-9",
+  "owns": [
+    "packages/debug-mcp/src/forward.ts",
+    "packages/debug-mcp/src/tools/context.ts",
+    "packages/debug-mcp/src/tools/tabs.ts",
+    "packages/debug-mcp/src/tools/tree.ts",
+    "packages/debug-mcp/test/outdated.test.ts",
+    "packages/debug-mcp/test/preview-tabs.test.ts",
+    "packages/debug-mcp/test/tabs.test.ts",
+    "packages/observability/src/tabs.ts"
+  ],
+  "ways": [
+    "agent tool|tabs_list",
+    "agent tool|tree_state",
+    "hub subscription|TAB_DISCOVER",
+    "hub subscription|TAB_HERE",
+    "hub subscription|TAB_LEAVING"
+  ],
+  "tests": [
+    "packages/debug-mcp/test/outdated.test.ts",
+    "packages/debug-mcp/test/preview-tabs.test.ts",
+    "packages/debug-mcp/test/tabs.test.ts"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "title": "silo init",
+  "why": [
+    "Sets up .silo/ in a repository, with its git settings and a baseline of what the code imports.",
+    "folded into silo install (the user, 2026-11-25: \"Keep install\"): the first install starts .silo/ and makes the baseline",
+    "Docs: packages/silo/README.md at e264d26c, *The files are the interface (designed 2026-11-25)*.",
+    "Since 2026-11-25."
+  ],
+  "ways": [
+    "cli command|init"
+  ]
+}

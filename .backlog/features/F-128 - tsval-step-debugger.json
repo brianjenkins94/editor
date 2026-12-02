@@ -1,0 +1,39 @@
+{
+  "title": "tsval step debugger",
+  "why": [
+    "Steps through a run one step at a time, pauses and resumes it, sets breakpoints, and snapshots or forks the running state.",
+    "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
+    "Docs: packages/tsval/README.md, *Usage*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-7",
+  "owns": [
+    "packages/tsval/src/frame.ts",
+    "packages/tsval/src/promises.ts",
+    "packages/tsval/src/scope.ts",
+    "packages/tsval/src/shared-builtins.ts",
+    "packages/tsval/src/vm.ts",
+    "packages/tsval/test/vm/call-steps.test.ts",
+    "packages/tsval/test/vm/fork.test.ts",
+    "packages/tsval/test/vm/promise-order.test.ts",
+    "packages/tsval/test/vm/shared-builtins.test.ts",
+    "packages/tsval/test/vm/skip.test.ts",
+    "packages/tsval/test/vm/step.test.ts",
+    "packages/tsval/test/vm/stepped-async.test.ts",
+    "packages/tsval/test/vm/stepped-patterns.test.ts",
+    "packages/tsval/test/vm/stepping.test.ts",
+    "packages/tsval/test/vm/throw-site.test.ts"
+  ],
+  "tests": [
+    "packages/tsval/test/vm/call-steps.test.ts",
+    "packages/tsval/test/vm/fork.test.ts",
+    "packages/tsval/test/vm/promise-order.test.ts",
+    "packages/tsval/test/vm/shared-builtins.test.ts",
+    "packages/tsval/test/vm/skip.test.ts",
+    "packages/tsval/test/vm/step.test.ts",
+    "packages/tsval/test/vm/stepped-async.test.ts",
+    "packages/tsval/test/vm/stepped-patterns.test.ts",
+    "packages/tsval/test/vm/stepping.test.ts",
+    "packages/tsval/test/vm/throw-site.test.ts"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "title": "Runs on a static host",
+  "why": [
+    "A service worker makes the editor work from a plain static site: it supplies the isolation the editor needs (after one reload), serves package files from a CDN and answers preview requests.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-11",
+  "owns": [
+    "packages/editor/app/coi.ts",
+    "packages/editor/build/static-host.ts",
+    "packages/editor/coi-serviceworker.js",
+    "packages/editor/index.html",
+    "packages/editor/test/static-host.test.mjs",
+    "packages/editor/test/workbench/controlled.mjs"
+  ],
+  "ways": [
+    "url parameter|?coep",
+    "worker||editor/coi-serviceworker.js"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/workbench.spec.mjs",
+    "packages/editor/test/static-host.test.mjs",
+    "packages/editor/test/workbench/controlled.mjs"
+  ]
+}

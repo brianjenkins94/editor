@@ -1,0 +1,24 @@
+{
+  "title": "Preview DevTools",
+  "why": [
+    "A DevTools button in each preview window's title bar docks Chrome's DevTools (console, elements, network, application) under its page, talking to it over the hub through chobitsu, added to the page on first use; agents send the same DevTools protocol.",
+    "reintroduced: a previewed app's console, elements and network where its window is, without leaving the editor; and agents ask its page the same. The objective is rough feature parity with full-editor",
+    "Docs: packages/editor/ARCHITECTURE.md, *Preview windows*.",
+    "Since 2026-11-09."
+  ],
+  "parent": "F-11",
+  "owns": [
+    "packages/editor/app/tools/previews/",
+    "packages/editor/shell/preview-devtools.ts",
+    "packages/editor/test/in-editor/preview-devtools.spec.mjs"
+  ],
+  "ways": [
+    "agent tool|previews_cdp",
+    "core module|installPreviewCdp",
+    "hub request|PREVIEW_CDP",
+    "hub subscription|PREVIEW_CDP_EVENT + key"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/preview-devtools.spec.mjs"
+  ]
+}

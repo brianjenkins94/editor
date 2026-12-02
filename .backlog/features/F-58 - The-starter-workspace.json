@@ -1,0 +1,18 @@
+{
+  "title": "The starter workspace",
+  "why": [
+    "The project a fresh editor opens on when no repository is loaded: a small React app with the editor's preferred settings, baked into the build (build/snapshot.ts).",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-16",
+  "owns": [
+    "packages/editor/build/snapshot.ts",
+    "packages/editor/demo/",
+    "packages/editor/test/starter.test.mjs"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/workbench.spec.mjs",
+    "packages/editor/test/starter.test.mjs"
+  ]
+}

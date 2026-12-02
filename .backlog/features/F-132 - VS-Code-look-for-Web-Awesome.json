@@ -1,0 +1,17 @@
+{
+  "title": "VS Code look for Web Awesome",
+  "why": [
+    "A published Web Awesome theme in VS Code's default colors that follows the live color theme when used inside VS Code or a webview.",
+    "moved from the manifest (decision 21), area Theme and components: outside the editor's reduction, kept as it was",
+    "Docs: packages/theme/README.md, *The look: Web Awesome as VS Code*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-15",
+  "owns": [
+    "components/vscode-theme/",
+    "packages/theme/src/vscode-theme.ts"
+  ],
+  "tests": [
+    "packages/editor/test/workbench/theme-follows.mjs"
+  ]
+}

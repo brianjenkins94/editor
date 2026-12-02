@@ -1,0 +1,24 @@
+{
+  "title": "Extensions by URL",
+  "why": [
+    "Load extensions from outside the editor (an interpreter or renderer from editor-contrib) by URL, reloading as they're rebuilt.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Docs: packages/editor/ARCHITECTURE.md, *Extension points*.",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-3",
+  "owns": [
+    "packages/editor/test/fixtures/url-extension/",
+    "packages/editor/test/in-editor/workbench.spec.mjs",
+    "packages/editor/test/workbench/contrib.mjs",
+    "packages/editor/workbench/extensions.ts"
+  ],
+  "ways": [
+    "url parameter|?extension"
+  ],
+  "tests": [
+    "packages/editor/test/fixtures/url-extension/",
+    "packages/editor/test/in-editor/workbench.spec.mjs",
+    "packages/editor/test/workbench/contrib.mjs"
+  ]
+}

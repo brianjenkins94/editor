@@ -1,0 +1,20 @@
+{
+  "title": "Admin: architecture",
+  "why": [
+    "Shows the API as it describes itself: its routes, data stores and tables, the GitHub calls it passes through, who calls it, and what it calls.",
+    "moved from the manifest (decision 21), area Admin app: outside the editor's reduction, kept as it was",
+    "Docs: packages/api/README.md, *The architecture page*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/admin/src/architecture.tsx",
+    "packages/api/src/architecture.ts",
+    "packages/api/test/admin.test.ts",
+    "packages/editor/test/workbench/admin.mjs"
+  ],
+  "tests": [
+    "packages/api/test/admin.test.ts",
+    "packages/editor/test/workbench/admin.mjs"
+  ]
+}

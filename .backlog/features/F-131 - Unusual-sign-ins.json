@@ -1,0 +1,22 @@
+{
+  "title": "Unusual sign-ins",
+  "why": [
+    "Scores each sign-in's requests and client against a learned model of normal behavior (without keeping the actual values), and lists the unusual ones, worst first, in the admin app.",
+    "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
+    "Docs: packages/api/README.md, *Behavior (B7–B9)*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/admin/src/unusual.tsx",
+    "packages/api/migrations/0006_behavior.sql",
+    "packages/api/src/behavior.ts",
+    "packages/api/test/behavior-model.test.ts",
+    "packages/api/test/behavior.test.ts"
+  ],
+  "tests": [
+    "packages/api/test/behavior-model.test.ts",
+    "packages/api/test/behavior.test.ts",
+    "packages/api/test/detection.test.ts"
+  ]
+}

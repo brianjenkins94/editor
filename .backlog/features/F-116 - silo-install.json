@@ -1,0 +1,21 @@
+{
+  "title": "silo install",
+  "why": [
+    "Installs with the project's package manager, taking nothing under a week old but what's pinned exactly; the first time it starts .silo/ and makes the baseline, then keeps it synced with what's installed.",
+    "moved from the manifest (decision 21), area silo: outside the editor's reduction, kept as it was",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-12",
+  "owns": [
+    "packages/silo/test/files.test.ts",
+    "packages/silo/test/reader.mjs"
+  ],
+  "ways": [
+    "cli command|install"
+  ],
+  "tests": [
+    "packages/silo/test/cli.test.ts",
+    "packages/silo/test/files.test.ts",
+    "packages/silo/test/reader.mjs"
+  ]
+}

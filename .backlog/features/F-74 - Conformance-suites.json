@@ -1,0 +1,21 @@
+{
+  "title": "Conformance suites",
+  "why": [
+    "Tests tsval against test262 and TypeScript's own test cases, with scripts to fetch, sample and report on them.",
+    "moved from the manifest (decision 21), area tsval: outside the editor's reduction, kept as it was",
+    "Docs: packages/tsval/README.md, *Conformance: test262*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-7",
+  "owns": [
+    "packages/tsval/scripts/",
+    "packages/tsval/test/differential/",
+    "packages/tsval/vendor/"
+  ],
+  "tests": [
+    "packages/tsval/test/differential/differential.test.ts",
+    "packages/tsval/test/differential/test262.test.ts",
+    "packages/tsval/test/differential/ts-cases.test.ts",
+    "packages/tsval/test/differential/ts-evaluator.test.ts"
+  ]
+}

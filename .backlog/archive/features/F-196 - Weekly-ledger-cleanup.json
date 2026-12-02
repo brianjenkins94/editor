@@ -1,0 +1,11 @@
+{
+  "title": "Weekly ledger cleanup",
+  "why": [
+    "Each week CI runs `silo check` and opens one pull request deleting the first dormant way in that `silo remove` can take out.",
+    "taken out with silo check's dormant list (user, 2026-11-25): both read CI's record of what its suites reached, gone with the reduction (2026-11-02), so neither found anything; a feature whose test fails when it's broken says more than code that loads and doesn't run",
+    "Since 2026-11-25."
+  ],
+  "owns": [
+    ".github/workflows/ledger.yml"
+  ]
+}

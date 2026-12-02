@@ -1,0 +1,17 @@
+{
+  "title": "Rate limits",
+  "why": [
+    "Refuses sign-in, token and error-report requests that go over per-IP or per-target limits, before doing the work.",
+    "moved from the manifest (decision 21), area API protection and operations: outside the editor's reduction, kept as it was",
+    "Docs: packages/api/README.md, *Hardening*.",
+    "Since 2026-11-03."
+  ],
+  "parent": "F-14",
+  "owns": [
+    "packages/api/src/limits.ts",
+    "packages/api/test/detection.test.ts"
+  ],
+  "tests": [
+    "packages/api/test/detection.test.ts"
+  ]
+}

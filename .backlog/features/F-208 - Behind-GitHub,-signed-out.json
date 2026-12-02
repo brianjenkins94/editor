@@ -1,0 +1,9 @@
+{
+  "title": "Behind GitHub, signed out",
+  "why": [
+    "A signed-out editor is told its workspace is behind a public repository on GitHub, and offered to fast-forward, without the sign-in.",
+    "found using the editor (2026-11-26: the editor's requests to GitHub all need the sign-in, a public repository's fetch too; the offer to fast-forward, a4404c97, is signed in only)",
+    "Since 2026-11-29."
+  ],
+  "parent": "F-4"
+}

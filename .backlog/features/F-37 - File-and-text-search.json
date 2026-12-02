@@ -1,0 +1,19 @@
+{
+  "title": "File and text search",
+  "why": [
+    "Quick Open, Find in Files and extensions' file searches over the workspace, honouring files-to-include and files-to-exclude globs.",
+    "core: the least the editor needs to be worked in, so the rewrite is worked in it (packages/editor/ARCHITECTURE.md, *The rewrite, in place*)",
+    "Since 2026-11-02."
+  ],
+  "parent": "F-16",
+  "owns": [
+    "components/monaco-vscode-api/workspace-search.ts",
+    "packages/editor/test/agent-tools/search.mjs"
+  ],
+  "ways": [
+    "search result provider|file"
+  ],
+  "tests": [
+    "packages/editor/test/agent-tools/search.mjs"
+  ]
+}

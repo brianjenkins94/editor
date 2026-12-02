@@ -1,0 +1,28 @@
+{
+  "title": "Capability prompts for previews",
+  "why": [
+    "When your app reaches the network, a WebSocket or WebRTC that the policy hasn't decided, its preview window asks you, and the answer holds until the server stops, or always as a rule about the site; a preview nobody is watching is answered from what the call returned last time, or refused.",
+    "written again from what it's for: a preview can't reach out unseen, and the question's on the app (user, 2026-11-06)",
+    "Docs: packages/editor/RUNNING.md, *Rules*.",
+    "Since 2026-11-06."
+  ],
+  "parent": "F-1",
+  "owns": [
+    "packages/editor/coi-serviceworker.js",
+    "packages/editor/extensions/bridge/preview-gate.ts",
+    "packages/editor/shared/socket-gate.ts",
+    "packages/editor/shell/preview-ask.tsx",
+    "packages/editor/test/in-editor/preview-prompts.spec.mjs"
+  ],
+  "ways": [
+    "core module|installPreviewGate",
+    "hub request|`capability.decide.${tab}`",
+    "hub request|`capability.record.${tab}`",
+    "hub request|capability.decide",
+    "hub request|capability.record",
+    "hub request|preview.ask"
+  ],
+  "tests": [
+    "packages/editor/test/in-editor/preview-prompts.spec.mjs"
+  ]
+}
