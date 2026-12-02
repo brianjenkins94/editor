@@ -1,0 +1,127 @@
+import { execFileSync } from "node:child_process";
+import * as path from "node:path";
+import * as fs from "@brianjenkins94/util/fs";
+
+export const findAndReplace = {
+	".backlog/config.json": {
+		"prefixes": { "decision": "D", "feature": "F" }
+	},
+	".backlog/features/F-1 - Find-and-replace.json": {
+		"title": "Find and replace",
+		"why": "Search and replace across open files and the workspace.",
+		"questions": [
+			{ "id": "undo-scope", "text": "Is replace-all one undo step or one per file?" }
+		]
+	},
+	".backlog/features/F-2 - Replace-in-selection.json": {
+		"title": "Replace in selection",
+		"why": "Limit a replace to the selected text.",
+		"parent": "F-1",
+		"owns": ["src/find/selection.ts"],
+		"tests": [
+			"src/find/selection.test.ts#Replace in selection › replaces only the selected text",
+			"src/find/selection.test.ts#Replace in selection › keeps the selection after replacing"
+		]
+	},
+	".backlog/decisions/D-1 - Replace-all-is-a-single-undo-step.json": {
+		"title": "Replace-all is a single undo step",
+		"features": ["F-1"],
+		"answers": ["F-1#undo-scope"],
+		"decision": "One replace-all is one undo step, across every file it changed."
+	}
+};
+
+export const regularExpressions = {
+	"title": "Replace with a regular expression",
+	"why": "Match with a regular expression and use its groups in the replacement."
+};
+
+export const retitled = {
+	...findAndReplace,
+	".backlog/features/F-2 - Replace-in-selection.json": {
+		...findAndReplace[".backlog/features/F-2 - Replace-in-selection.json"],
+		"title": "Replace within the selection"
+	}
+};
+
+const { title, why, questions } = findAndReplace[".backlog/features/F-1 - Find-and-replace.json"];
+
+export const kept = {
+	...retitled,
+	".backlog/decisions/D-2 - Keep-the-file-name.json": {
+		"title": "Keep the file name",
+		"features": ["F-2"],
+		"accepts": ["record.filename:F-2"],
+		"decision": "F-2's file keeps its first title, so links to it from outside the repository still work."
+	}
+};
+
+export const looped = {
+	...findAndReplace,
+	".backlog/features/F-1 - Find-and-replace.json": {
+		"title": title,
+		"why": why,
+		"parent": "F-2",
+		"questions": questions
+	}
+};
+
+export const nested = {
+	...findAndReplace,
+	".backlog/features/F-1 - Find-and-replace.json": {
+		"title": title,
+		"why": why,
+		"owns": ["src/find/"],
+		"questions": questions
+	}
+};
+
+export const run = {
+	"type": "run",
+	"id": "0b7e6a52-3c1f-4d8e-9a2b-5f6c7d8e9f01",
+	"user": "ada",
+	"commit": "4537099",
+	"endedAt": "2026-12-01T10:00:00.000Z",
+	"tests": [
+		{ "id": "src/find/selection.test.ts#Replace in selection › replaces only the selected text", "outcome": "pass" }
+	]
+};
+
+export const later = {
+	...run,
+	"id": "5d2c8f14-7a9b-4e3c-8d1f-2b6a9c0e4f73",
+	"endedAt": "2026-12-02T10:00:00.000Z",
+	"tests": [
+		{ "id": "src/find/selection.test.ts#Replace in selection › replaces only the selected text", "outcome": "pass" },
+		{ "id": "src/find/selection.test.ts#Replace in selection › keeps the selection after replacing", "outcome": "pass" }
+	]
+};
+
+export function runLines(...runs: unknown[]) {
+	return runs.map((each) => JSON.stringify(each) + "\n").join("");
+}
+
+export async function withRepo(files: Record<string, unknown>, run: (repo: string) => unknown) {
+	const repo = await fs.mkdtemp(path.join(fs.tmpdir(), "backlog-"));
+
+	try {
+		for (const [file, contents] of Object.entries(files)) {
+			await fs.mkdir(path.join(repo, path.dirname(file)), { "recursive": true });
+			await fs.writeFile(path.join(repo, file), typeof contents === "string"
+				? contents
+				: JSON.stringify(contents, undefined, 2) + "\n");
+		}
+
+		execFileSync("git", ["init", "--quiet"], { "cwd": repo });
+		execFileSync("git", [
+			"-c",
+			"core.autocrlf=false",
+			"add",
+			"--all"
+		], { "cwd": repo });
+
+		await run(repo);
+	} finally {
+		await fs.rm(repo, { "force": true, "recursive": true });
+	}
+}

@@ -1,0 +1,24 @@
+{
+  "name": "@brianjenkins94/backlog",
+  "description": "What's been decided about a codebase's features, checked against the repository and silo's test runs.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cli": "./cli/index.ts"
+  },
+  "scripts": {
+    "backlog": "tsx cli",
+    "test": "for file in src/*.ts; do tsx \"$file\" || exit 1; done",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz"
+  },
+  "devDependencies": {
+    "tsx": "latest"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
