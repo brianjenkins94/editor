@@ -457,6 +457,8 @@ export async function boot(options: BootOptions): Promise<void> {
 
 	const fileSystemProvider = new RegisteredFileSystemProvider(false);
 
+	fileSystemProvider.mkdirSync(URI.file(workspaceFolder));
+
 	for (const file of files) {
 		const uri = URI.file(file.path);
 
