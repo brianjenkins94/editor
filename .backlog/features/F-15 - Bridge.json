@@ -1,0 +1,8 @@
+{
+  "title": "Bridge",
+  "why": "The one extension on the editor's hub: core reaches VS Code through it, and VS Code reaches core.",
+  "parent": "F-9",
+  "owns": [
+    "packages/editor/extensions/bridge/"
+  ]
+}

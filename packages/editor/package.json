@@ -23,6 +23,7 @@
     "@brianjenkins94/bablr": "file:../bablr",
     "@brianjenkins94/editor-api": "file:../editor-api",
     "@brianjenkins94/hub": "file:../hub",
+    "@brianjenkins94/monaco-vscode-api": "file:../../components/monaco-vscode-api",
     "@brianjenkins94/observability": "file:../observability",
     "@brianjenkins94/playwright": "file:../playwright",
     "@brianjenkins94/tsval": "file:../tsval",

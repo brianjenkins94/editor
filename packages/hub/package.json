@@ -11,10 +11,13 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test --test-force-exit \"test/**/*.test.ts\"",
+    "test": "node --import ../silo/node_modules/tsx/dist/loader.mjs ../silo/cli/index.ts test --inline --files \"src/*.ts\" --run node",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "latest"
+  },
+  "dependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz"
   }
 }

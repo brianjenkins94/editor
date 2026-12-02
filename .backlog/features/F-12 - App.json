@@ -1,0 +1,8 @@
+{
+  "title": "App",
+  "why": "The editor's frame and the top of the hub tree: it boots the workbench and links it to the shell.",
+  "parent": "F-9",
+  "owns": [
+    "packages/editor/app/"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "title": "Editor",
+  "why": "VS Code's workbench in the browser, where every program runs in the debugger, with nothing to install.",
+  "owns": [
+    "packages/editor/index.html",
+    "packages/editor/main.ts",
+    "packages/editor/package.json"
+  ]
+}

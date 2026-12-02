@@ -93,11 +93,14 @@ lib's commits from 2026 on, and the files lib's `VIBES.md` lists. Where it diffe
 - **No doc comments:** no module headers, no `/** … */`. A name says what a thing is; a decision record says why.
 - **Comments are few, and a flag is tagged:** `// TODO:`, `// WARN:`, `// WORKAROUND:`, `// SOURCE: <url>`.
 - **A module that can run on its own says so:** `if (isEntry(import.meta)) { … }`, and its tests go there, on
-  `node:assert`'s strict mode. No test runner.
+  `node:assert`'s strict mode. No test runner. Code that runs in a browser too does the same: the editor's Vite
+  setup serves `util/env`'s `node:` imports and `process` from unenv (util's `polyfillNode`), so it loads there.
 - **An inline test awaits at the top of its block:** no async wrapper. `assert` is typed,
   `const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;`, or TypeScript refuses
   the assertions. It's imported there, not at the top, as is anything else only the test uses, so the module carries
-  no test code when imported.
+  no test code when imported. A bundle carries none either: a bundle is never the entry, so its build turns
+  `isEntry(import.meta)` into `false` and the block drops out, top-level `await` and all (an extension's CommonJS
+  bundle can't hold one).
 - **An inline test doesn't import a module that imports its own:** the module is still running its top-level `await`
   as the entry, so the import waits on it forever, and Node exits with 13. Test the function itself, not its caller.
 - **A test that needs files writes them:** into a folder from `fs.mkdtemp`, removed in a `finally`. No fixtures held

@@ -80,6 +80,9 @@ cd "$CWD"
 
 mkdir node_modules
 
+# WORKAROUND: Git Bash's ln copies a folder unless told to make a native symlink, which Windows allows in Developer Mode.
+export MSYS=winsymlinks:nativestrict
+
 for pkg in "@codingame" "monaco-editor" "vscode" "ansi-colors"; do
 	ln -sfn "../demo/node_modules/$pkg" "node_modules/$pkg"
 done
