@@ -5,5 +5,5 @@
   "owns": [
     "packages/editor/dev.ts"
   ],
-  "untested": "It only starts Vite on the editor's folder, with util's Node polyfills: a broken server shows the moment anyone runs it."
+  "untested": "It only starts Vite on the editor's shared setup: a broken server shows the moment anyone runs it."
 }

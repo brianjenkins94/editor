@@ -1,11 +1,13 @@
-import { startApp } from "./app";
-import { renderShell } from "./shell";
-import { startWorkbench } from "./workbench";
-
 if (location.pathname.endsWith("/__vscode__/host.html")) {
-	void startWorkbench();
+	const { startWorkbench } = await import("./workbench");
+
+	await startWorkbench();
 } else if (window.parent === window) {
+	const { renderShell } = await import("./shell");
+
 	renderShell();
 } else {
+	const { startApp } = await import("./app");
+
 	startApp();
 }
