@@ -65,6 +65,13 @@ The app's entrypoint may sit at the top level, but it's better as a folder with 
 - **Where `silo install` can't run yet, npm takes the cooldown:**
   `npm install --before="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)"`. npm skips install scripts it hasn't been
   allowed to run, and that's fine until something needs one.
+- **npm installs locally, pnpm only in CI:** lib's setup action makes the checkout a pnpm workspace for the run, and
+  pnpm refuses things npm lets by. A `package.json` change that npm installs can still fail CI, so it gets pnpm's
+  resolve before it's pushed: in a clone with that action's `pnpm-workspace.yaml`, `npx pnpm install --lockfile-only`.
+- **A package others reach by `file:` takes our tarballs as dev dependencies:** pnpm refuses a URL dependency under
+  a `file:` one. Its code still finds them: npm and pnpm both install a linked package's dev dependencies in its own
+  folder, and a consumer of its tarball brings its own. No `*` peer for them either: it only declares a need every
+  consumer already meets.
 - **`.gitignore` is lib's, copied whole:** GitHub's macOS, Node and Visual Studio templates, then an Addenda that
   ignores every lockfile.
 - **Config files hold only this project's settings:** one copied from another project loses that project's ignores,

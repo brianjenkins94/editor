@@ -38,12 +38,6 @@
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@types/vscode": "latest"
   },
-  "peerDependencies": {
-    "@brianjenkins94/util": "*",
-    "@brianjenkins94/hub": "*",
-    "@brianjenkins94/observability": "*",
-    "@brianjenkins94/almostnode": "*"
-  },
   "peerDependenciesMeta": {
     "@brianjenkins94/hub": {
       "optional": true

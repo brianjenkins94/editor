@@ -15,9 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@types/node": "latest"
-  },
-  "dependencies": {
-    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz"
   }
 }
