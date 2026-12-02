@@ -7,5 +7,6 @@
     "packages/silo/package.json",
     "packages/silo/src/repo.ts",
     "packages/silo/tsconfig.json"
-  ]
+  ],
+  "untested": "Its command line only wires silo test and silo check, which are tested, to flags, output and the exit code, and repo.ts runs in every test that uses it. A test would catch only a lost exit code or --out, which isn't worth one."
 }

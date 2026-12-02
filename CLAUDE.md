@@ -16,6 +16,9 @@ Stub first, then build what gets hit. Don't race ahead.
   it as the hit needs. Its neighbours stay stubs.
 - **Stubs can stay:** a "Not yet implemented." nothing reaches yet is fine to leave in, however long.
 - **The happy path first:** tests write valid input and check what comes back.
+- **No test for completeness' sake:** a test earns its place by catching what other tests failing wouldn't already
+  signal. Code that only wires tested functions together, like a command line's flags and exit code, gets an
+  `untested` reason in its feature's record instead.
 - **No guard clauses:** code used wrong may throw or behave oddly, and that's fixed when someone hits it. Guards
   written ahead of a hit litter the code, and they may one day be generated instead. What a tool reports about its
   input, like a spec's check rules, isn't a guard: it's a feature, built when a test hits it. So code that runs
