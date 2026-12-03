@@ -22,12 +22,6 @@ Stub first, then build what gets hit. Don't race ahead.
 - **A test fails when its feature's `why` stops being true:** one that pins down a line, a branch or how the code
   happens to work breaks on a rewrite that changes nothing anyone relies on, and passes while what they rely on breaks.
   A test from before the rebuild comes back only if it meets this, rewritten as needed; fewer tests, each with a reason.
-- **No guard clauses:** code used wrong may throw or behave oddly, and that's fixed when someone hits it. Guards
-  written ahead of a hit litter the code, and they may one day be generated instead. What a tool reports about its
-  input, like a spec's check rules, isn't a guard: it's a feature, built when a test hits it. So code that runs
-  alongside such a rule has to get through the input the rule reports, or the rule never gets to report it.
-- **Stop at each hit:** say which stub was hit and what hit it, then build it with the user. Don't fill in several
-  in one go.
 - **Don't ask about what nothing hits yet:** take the default, the spec's or the obvious one, and leave the question
   where it's tracked. A decision is due when a hit needs it.
 - **A question brings its context:** what the thing is, where it sits in what a person does with the tool, and why it

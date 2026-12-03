@@ -3,6 +3,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import { createRpcClient, portTransport } from "@brianjenkins94/hub";
 import { virtualUrl } from "../shared/virtual-path";
+import { keepRun } from "./run";
 import { serveSpecFiles } from "./serve";
 
 export interface SpecResult { "titles": string[]; "outcome": "pass" | "fail" | "skip" | "todo"; "error"?: string }
@@ -20,18 +21,21 @@ export function helpersUrl(): string {
 export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logger): void {
 	vscode.commands.registerCommand("editor.spec.run", async () => {
 		using span = parent.span("editor.spec.run");
-		const path = vscode.window.activeTextEditor?.document.uri.path;
+		const uri = vscode.window.activeTextEditor?.document.uri;
 
-		if (path === undefined) {
+		if (uri === undefined) {
 			void vscode.window.showErrorMessage("Run Spec runs the spec open in the editor, and none is.");
 
 			return;
 		}
 
+		const path = uri.path;
+		const startedAt = new Date().toISOString();
 		let results: SpecResult[];
 
 		try {
 			results = await runSpec(path, hub, span);
+			await keepRun(vscode.workspace.getWorkspaceFolder(uri)!.uri.path, path, startedAt, results, span);
 		} catch (error) {
 			span.error("the run failed", { "error": error instanceof Error ? error.message : String(error) });
 			void vscode.window.showErrorMessage(`Run Spec couldn't run ${path}: ${error instanceof Error ? error.message : String(error)}`);
