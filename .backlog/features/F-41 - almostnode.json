@@ -12,6 +12,7 @@
     "npm:acorn",
     "npm:acorn-jsx",
     "npm:ai",
+    "npm:almostnode",
     "npm:brotli",
     "npm:brotli-wasm",
     "npm:comlink",

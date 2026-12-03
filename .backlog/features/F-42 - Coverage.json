@@ -1,0 +1,12 @@
+{
+  "title": "Coverage",
+  "why": "The editor's own modules count each statement they run, in every realm they run in, and say what they ran when asked over the editor.coverage channel, so a run can keep what of the editor's code it ran. COVERAGE=0 builds the editor without the counters.",
+  "parent": "F-6",
+  "owns": [
+    "packages/editor/build/coverage.ts"
+  ],
+  "needs": [
+    "F-41"
+  ],
+  "untested": "What a spec run keeps of what each test ran says whether it counts, once Run Spec keeps it."
+}

@@ -9,6 +9,7 @@ import { buildPackage } from "@brianjenkins94/util/vite/build";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { build, createLogger } from "vite";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
+import { coverage } from "./build/coverage";
 import { editorTypesPlugin, editorVersionsPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
@@ -44,7 +45,7 @@ async function bundleCode(folder: string, file: string, id: string, format: "cjs
 		"logLevel": "silent",
 		"root": root,
 		"resolve": { "dedupe": SHARED_PACKAGES },
-		"plugins": plugins,
+		"plugins": [...coverage(), ...plugins],
 		"build": {
 			"write": false,
 			"minify": isCI,
@@ -102,6 +103,7 @@ function releasePlugin(): Plugin {
 export function hostPlugins(): Plugin[] {
 	return [
 		releasePlugin(),
+		...coverage(),
 		polyfillNode(["fs", "path", "url", "util", "buffer"]),
 		{
 			"name": "coi-headers",
@@ -125,7 +127,7 @@ export async function preBuild(): Promise<void> {
 	await buildPackage(root, {
 		"customLogger": logger,
 		"base": "./",
-		"plugins": [bundledExtension("bridge"), editorSettingsDefaultsPlugin(), polyfillNode(["path", "url", "buffer", "assert"])],
+		"plugins": [...coverage(), bundledExtension("bridge"), editorSettingsDefaultsPlugin(), polyfillNode(["path", "url", "buffer", "assert"])],
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
 		"resolve": { "dedupe": SHARED_PACKAGES, "alias": { "node:util": "@pkgjs/parseargs", "@playwright/test": resolvePath("./spec/runner.ts"), "node:test": resolvePath("./spec/node-test.js") } },
 		"worker": { "format": "es" },

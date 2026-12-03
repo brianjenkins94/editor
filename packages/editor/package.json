@@ -37,6 +37,7 @@
     "@types/react": "latest",
     "@types/react-dom": "latest",
     "@types/vscode": "latest",
+    "almostnode": "file:../almostnode",
     "tsx": "latest",
     "typescript": "^6",
     "unenv": "2.0.0-rc.25",
