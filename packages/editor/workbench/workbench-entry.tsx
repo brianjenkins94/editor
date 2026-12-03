@@ -20,7 +20,7 @@ import { installGitPush } from "./git-push";
 import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
 import { followProjectSwitches, openProject, serveOrigin } from "./project";
-import { showVsCodeTheme } from "./theme-follow";
+import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
 import { holdFiles, installWorkspaceFs } from "./workspace-fs";
@@ -205,7 +205,7 @@ function maybeBoot(): void {
 	})
 		.then(async () => {
 			bootSpan.info("monaco booted");
-			showVsCodeTheme(workbenchHub);
+			const publishColors = showVsCodeTheme(workbenchHub);
 			setTimeout(bootDone, PAINT_FIRST_MS);
 			await mounting;
 
@@ -236,6 +236,9 @@ function maybeBoot(): void {
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
+				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {
+					publishColors?.();
+				});
 				apiReady(api as typeof import("vscode"));
 				bootSpan.info("the bridge's vscode api, for core");
 				await loadContributedExtensions(api as typeof import("vscode"), paneLog);

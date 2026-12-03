@@ -8,7 +8,8 @@
     "packages/editor/workbench/Workbench.tsx",
     "packages/editor/workbench/theme-follow.ts",
     "packages/editor/workbench/workbench-entry.tsx",
-    "packages/editor/workbench/workspace.ts"
+    "packages/editor/workbench/workspace.ts",
+    "packages/editor/test/in-editor/color-theme.spec.mjs"
   ],
   "needs": [
     "F-7",
@@ -25,6 +26,5 @@
     "F-28",
     "F-35",
     "F-39"
-  ],
-  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+  ]
 }

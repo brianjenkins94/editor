@@ -8,11 +8,11 @@
     "packages/editor/shared/workspace-changes.ts",
     "packages/editor/workbench/provider-base.ts",
     "packages/editor/workbench/stat-cache.ts",
-    "packages/editor/workbench/workspace-fs.ts"
+    "packages/editor/workbench/workspace-fs.ts",
+    "packages/editor/test/in-editor/reload.spec.mjs"
   ],
   "needs": [
     "F-8",
     "F-18"
-  ],
-  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+  ]
 }

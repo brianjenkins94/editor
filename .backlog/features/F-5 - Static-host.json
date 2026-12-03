@@ -10,12 +10,12 @@
     "packages/editor/index.html",
     "packages/editor/package.json",
     "packages/editor/shared/socket-gate.ts",
-    "packages/editor/shared/virtual-path.ts"
+    "packages/editor/shared/virtual-path.ts",
+    "packages/editor/test/in-editor/cdn-packages.spec.mjs"
   ],
   "needs": [
     "F-3",
     "F-7",
     "F-8"
-  ],
-  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+  ]
 }
