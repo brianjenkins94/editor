@@ -1,9 +1,10 @@
 {
   "title": "Repository",
-  "why": "What every package here shares: how it's installed, type-checked and linted, what git ignores, and how its author likes to work (CLAUDE.md).",
+  "why": "What every package here shares: how it's installed, type-checked and linted, what git ignores, how its author likes to work (CLAUDE.md), and what of the editor is still to bring back (REMAINING.md).",
   "owns": [
     ".gitignore",
     "CLAUDE.md",
+    "REMAINING.md",
     "eslint.config.js",
     "npm:@brianjenkins94/util",
     "npm:@tsconfig/node-lts",
