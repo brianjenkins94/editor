@@ -1,17 +1,21 @@
-import type { Plugin } from "vite";
+import type { Plugin, RollupOutput } from "vite";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import * as url from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { isCI, isEntry } from "@brianjenkins94/util/env";
+import * as fs from "@brianjenkins94/util/fs";
 import { buildPackage } from "@brianjenkins94/util/vite/build";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
-import { createLogger } from "vite";
+import { build, createLogger } from "vite";
+import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { editorTypesPlugin, editorVersionsPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
 import { vscodePlugin, workbenchPreloadPlugin } from "./build/vite";
 
 export const root = url.fileURLToPath(new URL(".", import.meta.url));
+const resolvePath = (relative: string): string => url.fileURLToPath(new URL(relative, import.meta.url));
 
 const SHARED_PACKAGES = ["@brianjenkins94/util", "@brianjenkins94/hub", "@brianjenkins94/observability", "@brianjenkins94/almostnode", "@awesome.me/webawesome"];
 
@@ -27,6 +31,54 @@ for (const level of ["warn", "warnOnce"] as const) {
 	logger[level] = (message, options) => {
 		if (!KNOWN_WARNINGS.some((known) => known.test(stripVTControlCharacters(message)))) {
 			say(message, options);
+		}
+	};
+}
+
+const MODULE_PROCESS_SHIM = "var process=globalThis.process||{\"env\":{},\"argv\":[],\"platform\":\"browser\",\"cwd\":function(){return \"/\";}};";
+
+async function bundleCode(folder: string, file: string, id: string, format: "cjs" | "es" | "iife", externals: string[] | ((source: string, importer: string | undefined) => boolean), plugins: Plugin[] = [], banner?: string): Promise<string> {
+	const dir = url.fileURLToPath(new URL(`./${folder}/`, import.meta.url));
+	const output = await build({
+		"configFile": false,
+		"logLevel": "silent",
+		"root": root,
+		"resolve": { "dedupe": SHARED_PACKAGES },
+		"plugins": plugins,
+		"build": {
+			"write": false,
+			"minify": isCI,
+			"sourcemap": isCI ? false : "inline",
+			"target": "esnext",
+			"lib": { "entry": dir + file, "formats": [format], "fileName": id, ...format === "iife" ? { "name": id.replaceAll("-", "_") } : {} },
+			"rollupOptions": { "external": externals, "output": { "codeSplitting": false, "keepNames": true, ...banner === undefined ? {} : { "banner": banner } } }
+		}
+	}) as RollupOutput[];
+
+	return output[0].output.find((chunk) => chunk.type === "chunk")?.code ?? "";
+}
+
+function bundledExtension(name: string): Plugin {
+	const virtual = `${name}:extension`;
+	const resolved = "\0" + virtual;
+	const folder = `extensions/${name}`;
+
+	return {
+		"name": `${name}-extension`,
+		"resolveId": (source) => (source === virtual ? resolved : undefined),
+		"load": async function(moduleId) {
+			if (moduleId !== resolved) {
+				return undefined;
+			}
+
+			const code = await bundleCode(folder, "extension.ts", "extension", "cjs", (source, importer) => source === "vscode" && importer === TAPPED_VSCODE, [commandTap(name)], MODULE_PROCESS_SHIM);
+			const entry = `extension-${createHash("sha256").update(code).digest("hex").slice(0, 8)}.js`;
+			const manifest = { ...JSON.parse(fs.readFileSync(resolvePath(`./${folder}/package.json`), "utf8")) as Record<string, unknown>, "browser": entry };
+
+			this.emitFile({ "type": "asset", "fileName": `${folder}/${entry}`, "source": code });
+			this.emitFile({ "type": "asset", "fileName": `${folder}/package.json`, "source": JSON.stringify(manifest, null, "\t") + "\n" });
+
+			return `export default ${JSON.stringify({ "base": `./${folder}/`, "manifest": manifest })};`;
 		}
 	};
 }
@@ -73,7 +125,7 @@ export async function preBuild(): Promise<void> {
 	await buildPackage(root, {
 		"customLogger": logger,
 		"base": "./",
-		"plugins": [editorSettingsDefaultsPlugin(), polyfillNode(["path", "url", "buffer"])],
+		"plugins": [bundledExtension("bridge"), editorSettingsDefaultsPlugin(), polyfillNode(["path", "url", "buffer"])],
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
 		"resolve": { "dedupe": SHARED_PACKAGES, "alias": { "node:util": "@pkgjs/parseargs" } },
 		"build": {

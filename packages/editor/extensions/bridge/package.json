@@ -1,0 +1,38 @@
+{
+  "name": "bridge",
+  "displayName": "Bridge",
+  "description": "The bridge between the editor's hub and VS Code: the one extension that touches the hub, and whose vscode API is core's.",
+  "publisher": "brianjenkins94",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "*"
+  },
+  "browser": "extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "editor.log.show",
+        "title": "Show the Editor's Log",
+        "category": "Developer"
+      },
+      {
+        "command": "editor.messages.show",
+        "title": "Show the Editor's Messages",
+        "category": "Developer"
+      },
+      {
+        "command": "editor.log.stop",
+        "title": "Stop the Editor's Log",
+        "category": "Developer"
+      },
+      {
+        "command": "editor.messages.stop",
+        "title": "Stop the Editor's Messages",
+        "category": "Developer"
+      }
+    ]
+  }
+}

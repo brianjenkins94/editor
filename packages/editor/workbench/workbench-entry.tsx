@@ -4,12 +4,15 @@ import "../shared/instance";
 import "../shared/hidden-timers";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { createHub, createRpcClient } from "@brianjenkins94/hub";
-import { boot, onWorkbenchActivity, registerExtension } from "@brianjenkins94/monaco-vscode-api/main";
+import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension } from "@brianjenkins94/monaco-vscode-api/main";
 import { isCancellation, observe } from "@brianjenkins94/observability";
+import bridgeExtension from "bridge:extension";
 import settingsDefaults from "editor:settings-defaults";
 import { render } from "preact";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { windowClientTransport } from "../shared/pane-link";
+import { wireWorkbenchHub } from "./bridge-link";
+import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
 import { showVsCodeTheme } from "./theme-follow";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
@@ -86,6 +89,10 @@ function reasonText(reason: unknown): string {
 	return reason instanceof Error
 		? reason.message
 		: failureText(reason);
+}
+
+function builtIn(extension: { "base": string; "manifest": Parameters<typeof registerExtensionFolder>[0] }, kind: ExtensionHostKind): ReturnType<typeof registerExtensionFolder> {
+	return registerExtensionFolder(extension.manifest, new URL(extension.base, location.href), kind);
 }
 
 function errText(error: unknown): string {
@@ -198,6 +205,24 @@ function maybeBoot(): void {
 				"contributes": { "configurationDefaults": settingsDefaults }
 			});
 
+			const bridgeExt = builtIn(bridgeExtension, ExtensionHostKind.LocalProcess);
+
+			bridgeExt.setAsDefaultApi().catch((error: unknown) => {
+				bootSpan.error("setAsDefaultApi failed", {
+					"error": errText(error)
+				});
+			});
+			bridgeExt.getApi().then(async (api: unknown) => {
+				wireWorkbenchHub(api as typeof import("vscode"), workbenchHub, paneLog);
+				bootSpan.info("the bridge's vscode api, for core");
+				await loadContributedExtensions(api as typeof import("vscode"), paneLog);
+			}).catch((error: unknown) => {
+				bootSpan.error("the bridge's setup failed", {
+					"error": errText(error)
+				});
+			});
+
+			bootSpan.info("extensions registered", { "extensions": ["bridge"] });
 			workbenchHub.publish("workbench.online");
 			bootSpan.end();
 			void onWorkbenchActivity((event) => {

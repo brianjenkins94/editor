@@ -1,0 +1,21 @@
+/** Each of the editor's extensions (`<name>:extension`): the folder build.ts built it into (bundledExtension), relative to
+ *  the workbench, and its manifest — `browser` its entry there, `files` what else is. */
+declare module "*:extension" {
+	const extension: { "base": string; "manifest": Parameters<typeof import("@brianjenkins94/monaco-vscode-api/main").registerExtension>[0] & { "browser": string; "files"?: string[] } };
+
+	export default extension;
+}
+
+/** The commit being built (build.ts, `releasePlugin`): what the editor's error reports say they came from. */
+declare module "editor:release" {
+	const release: string;
+
+	export default release;
+}
+
+/** settings-defaults.jsonc, parsed — registered as the editor's configuration defaults (see snapshot.ts). */
+declare module "editor:settings-defaults" {
+	const defaults: Record<string, unknown>;
+
+	export default defaults;
+}

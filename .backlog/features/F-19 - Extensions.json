@@ -1,0 +1,16 @@
+{
+  "title": "Extensions",
+  "why": "The editor's own extensions are bundled into the site and registered as VS Code's built-ins, and a site's extensions.json or a ?extension= address adds more, each loaded in the web worker host; every command an extension registers or calls is reported to the architecture view.",
+  "parent": "F-15",
+  "owns": [
+    "packages/editor/build/command-tap.ts",
+    "packages/editor/env.d.ts",
+    "packages/editor/extensions/command-tap.ts",
+    "packages/editor/workbench/extensions.ts"
+  ],
+  "needs": [
+    "F-17",
+    "F-18"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}
