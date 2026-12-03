@@ -411,10 +411,10 @@ if (isEntry(import.meta)) {
 		const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 		const { Replayer } = await import("./history");
 
-		// The TypeScript ≥ 7.1 silo tests with (its dev dependency `typescript`; `typescript-6` is what it reads files with).
-		const modules = await typescriptModules(import.meta.dirname);
+		// The TypeScript ≥ 7.1 silo tests with (its dev dependency `typescript-7`; its own `typescript` is 6).
+		const modules = await typescriptModules(import.meta.dirname, "typescript-7");
 
-		assert.ok(modules !== undefined, "typescript (silo's dev dependency, 7.1) is installed");
+		assert.ok(modules !== undefined, "typescript-7 (silo's dev dependency) is installed");
 		assert.ok(modules.wasm !== undefined, "and its WebAssembly build, at its version");
 
 		// The same analysis from the native compiler and from its WebAssembly build (where no native one can start).
