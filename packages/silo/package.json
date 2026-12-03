@@ -15,8 +15,7 @@
     "@brianjenkins94/backlog": "file:../backlog",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "rolldown": "latest",
-    "typescript": "^6",
-    "webcrack": "latest"
+    "typescript": "^6"
   },
   "devDependencies": {
     "@typescript/typescript-wasip1-wasm": "7.1.0-dev.20261107.1",

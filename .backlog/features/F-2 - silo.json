@@ -6,7 +6,6 @@
     "npm:@typescript/typescript-wasip1-wasm",
     "npm:rolldown",
     "npm:typescript-7",
-    "npm:webcrack",
     "packages/silo/"
   ],
   "needs": [
