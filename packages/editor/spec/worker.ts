@@ -3,49 +3,18 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Fetched, Outcome, Routed } from "@brianjenkins94/playwright";
 import { createHub, createRpcClient, portTransport } from "@brianjenkins94/hub";
 import { expect as playwrightExpect, Page } from "@brianjenkins94/playwright";
+import { askRealms, linesRan } from "../shared/coverage";
 
 const specHub = createHub({ "id": "spec" });
 
-const coverage = new BroadcastChannel("editor.coverage");
-
-const LISTEN_MS = 1000;
-
-async function asked(question: Record<string, unknown>): Promise<{ "realm": string; "ran"?: Record<string, [number, number][]> }[]> {
-	const nonce = crypto.randomUUID();
-	const heard = [];
-	const listener = (event: MessageEvent) => {
-		if (event.data?.answer === nonce) {
-			heard.push(event.data);
-		}
-	};
-
-	coverage.addEventListener("message", listener);
-	coverage.postMessage({ ...question, "nonce": nonce });
-	await new Promise((resolve) => {
-		setTimeout(resolve, LISTEN_MS);
-	});
-	coverage.removeEventListener("message", listener);
-
-	return heard;
-}
-
 async function realms() {
-	return (await asked({ "ask": "realms" })).map((answer) => answer.realm);
+	return (await askRealms({ "ask": "realms" })).map((answer) => answer.realm);
 }
 
 async function ranSince(before: string[], ran: Record<string, number[]> = {}) {
 	const fresh = (await realms()).filter((realm) => !before.includes(realm));
-	const lines = Object.fromEntries(Object.entries(ran).map(([file, started]) => [file, new Set(started)]));
 
-	for (const answer of fresh.length > 0 ? await asked({ "ask": "ran", "realms": fresh }) : []) {
-		for (const [file, statements] of Object.entries(answer.ran ?? {})) {
-			for (const [line] of statements) {
-				(lines[file] ??= new Set()).add(line);
-			}
-		}
-	}
-
-	return Object.fromEntries(Object.entries(lines).map(([file, started]) => [file, [...started].toSorted((one, other) => one - other)]));
+	return linesRan(fresh.length > 0 ? await askRealms({ "ask": "ran", "realms": fresh }) : [], ran);
 }
 
 addEventListener("message", (event: MessageEvent) => {

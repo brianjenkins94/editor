@@ -729,7 +729,7 @@ export async function extensionContributions(key: string): Promise<{ "extension"
 
 /** The commands that typing, moving the cursor and the suggest widget run many times a second, the internal ones, and
  *  the editor's own request/answer reads (the hub and the shell poll them: annotations, metrics, the architecture, git
- *  status, a pane's refresh): left out of onWorkbenchActivity. */
+ *  status, a pane's refresh): left out of onWorkbenchActivity and onCommandRun. */
 const NOISY = /^(?:_|editor\.(?:annotations|metrics|arch|history)\.|editor\.git\.(?:status|file)$|editor\.pane\.refresh$|type$|default:type$|compositionType$|compositionStart$|compositionEnd$|replacePreviousChar$|setContext$|cursor|delete|tab$|outdent$|scroll|undo$|redo$|editor\.action\.(?:trigger|inlineSuggest|wordHighlight|hideSuggestWidget|selectNextSuggestion|selectPrevSuggestion|clipboard)|acceptSelectedSuggestion|hideSuggestWidget|selectNextSuggestion|selectPrevSuggestion|editor\.action\.internal|notifications\.)/u;
 
 /**
@@ -752,6 +752,31 @@ export async function onWorkbenchActivity(listener: (event: { "name": "command.r
 		"dispose": () => {
 			commands.dispose();
 			views.dispose();
+		}
+	};
+}
+
+export async function onCommandRun(listener: (id: string) => () => void): Promise<{ "dispose": () => void }> {
+	const commands = await getService(ICommandService);
+	const original = commands.executeCommand;
+
+	// WORKAROUND: VS Code's onDidExecuteCommand fires once a command's handler is called, not once what it returns has
+	// settled, so a command's finish is found by wrapping the call. The service is made when first used, behind a proxy
+	// that keeps each method it hands out: the kept one goes, so the next call reads the wrapper.
+	delete (commands as Partial<typeof commands>).executeCommand;
+	commands.executeCommand = async function<R>(id: string, ...args: unknown[]): Promise<R | undefined> {
+		const finished = NOISY.test(id) ? undefined : listener(id);
+
+		try {
+			return await original.call(commands, id, ...args) as R | undefined;
+		} finally {
+			finished?.();
+		}
+	};
+
+	return {
+		"dispose": () => {
+			commands.executeCommand = original;
 		}
 	};
 }

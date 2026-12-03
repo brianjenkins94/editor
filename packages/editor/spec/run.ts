@@ -1,6 +1,7 @@
 import type { SpecResult } from ".";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Environment, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
+import type { ReachRecord, TestReach } from "@brianjenkins94/util/silo/reach";
 import { envelopeLine, testId, userSlug } from "@brianjenkins94/util/silo/evidence";
 import { lastRunReachPath, runsPath } from "@brianjenkins94/util/silo/layout";
 import { parseReach, reachRecord, testsOf } from "@brianjenkins94/util/silo/reach";
@@ -44,7 +45,7 @@ function osOf(ua: string, platform: string) {
 	return platform.includes("linux") ? "linux" : "unknown";
 }
 
-function environment(): Environment {
+export function environment(): Environment {
 	const agent = (navigator as Navigator & { "userAgentData"?: UserAgentData }).userAgentData;
 	const memory = (navigator as Navigator & { "deviceMemory"?: number }).deviceMemory;
 
@@ -58,8 +59,19 @@ function environment(): Environment {
 	};
 }
 
-function readText(path: string) {
+export function readText(path: string) {
 	return fs.existsSync(path) ? fs.readFileSync(path, "utf8") : "";
+}
+
+export async function keepReach(root: string, replaced: (test: TestReach) => boolean, tests: TestReach[], at: string): Promise<ReachRecord> {
+	const reach = `${root}/${lastRunReachPath()}`;
+	const last = fs.existsSync(reach) ? parseReach(readText(reach)) : undefined;
+	const record = reachRecord([...last === undefined ? [] : testsOf(last).filter((test) => !replaced(test)), ...tests], at);
+
+	await fs.promises.mkdir(reach.slice(0, reach.lastIndexOf("/")), { "recursive": true });
+	await fs.promises.writeFile(reach, JSON.stringify(record) + "\n");
+
+	return record;
 }
 
 export async function keepRun(root: string, path: string, startedAt: string, results: SpecResult[], parent: Logger): Promise<RunEnvelope> {
@@ -86,13 +98,7 @@ export async function keepRun(root: string, path: string, startedAt: string, res
 	await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
 	await fs.promises.appendFile(kept, envelopeLine(run));
 
-	const reach = `${root}/${lastRunReachPath()}`;
-	const last = fs.existsSync(reach) ? parseReach(readText(reach)) : undefined;
-	const others = last === undefined ? [] : testsOf(last).filter((test) => test.file !== entry);
-	const record = reachRecord([...others, ...results.map((result) => ({ "file": entry, "name": result.titles.join(" › "), "ran": result.ran ?? {} }))], run.endedAt);
-
-	await fs.promises.mkdir(reach.slice(0, reach.lastIndexOf("/")), { "recursive": true });
-	await fs.promises.writeFile(reach, JSON.stringify(record) + "\n");
+	const record = await keepReach(root, (test) => test.file === entry, results.map((result) => ({ "file": entry, "name": result.titles.join(" › "), "ran": result.ran ?? {} })), run.endedAt);
 
 	span.end({ "kept": kept, "tests": run.tests.length, "files": Object.keys(record.files).length });
 

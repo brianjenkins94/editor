@@ -21,6 +21,7 @@ import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
 import { followProjectSwitches, openProject, serveOrigin } from "./project";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
+import { installWaysInUsed } from "./ways-in";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
 import { holdFiles, installWorkspaceFs } from "./workspace-fs";
@@ -233,6 +234,7 @@ function maybeBoot(): void {
 
 				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
 				installRunSpec(api as typeof import("vscode"), workbenchHub, paneLog);
+				installWaysInUsed(api as typeof import("vscode"), paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
