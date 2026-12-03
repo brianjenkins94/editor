@@ -19,6 +19,9 @@ Stub first, then build what gets hit. Don't race ahead.
 - **No test for completeness' sake:** a test earns its place by catching what other tests failing wouldn't already
   signal. Code that only wires tested functions together, like a command line's flags and exit code, gets an
   `untested` reason in its feature's record instead.
+- **A test fails when its feature's `why` stops being true:** one that pins down a line, a branch or how the code
+  happens to work breaks on a rewrite that changes nothing anyone relies on, and passes while what they rely on breaks.
+  A test from before the rebuild comes back only if it meets this, rewritten as needed; fewer tests, each with a reason.
 - **No guard clauses:** code used wrong may throw or behave oddly, and that's fixed when someone hits it. Guards
   written ahead of a hit litter the code, and they may one day be generated instead. What a tool reports about its
   input, like a spec's check rules, isn't a guard: it's a feature, built when a test hits it. So code that runs
