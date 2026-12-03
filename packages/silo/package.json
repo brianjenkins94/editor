@@ -14,7 +14,6 @@
   "dependencies": {
     "@brianjenkins94/backlog": "file:../backlog",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
-    "rolldown": "latest",
     "typescript": "^6"
   },
   "devDependencies": {
