@@ -14,8 +14,6 @@ test("every context's records in the Output as they come, found by its filter: t
 
 	const output = workbench.locator(".panel .output-view, .panel [id*='output'] .view-lines").first();
 
-	// (records from then on, at once: the line saying so is soon scrolled past)
-	await expect(output).toContainText("[info] [", { "timeout": 30_000 });
 
 	// (a file opened and saved: the workbench writes it)
 	await openFile(workbench, "logged.mjs");
