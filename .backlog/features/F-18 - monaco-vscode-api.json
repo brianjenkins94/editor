@@ -1,0 +1,11 @@
+{
+  "title": "monaco-vscode-api",
+  "why": "The VS Code build: install.sh assembles upstream monaco-vscode-api's demo app, and main.ts on top of it boots a full workbench in the browser, the one vendored thing in the tree.",
+  "owns": [
+    "components/monaco-vscode-api/"
+  ],
+  "needs": [
+    "F-3"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

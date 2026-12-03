@@ -1,0 +1,24 @@
+{
+  "title": "Workbench boot",
+  "why": "The app frame opens the workbench frame and hands it the workspace's files; the workbench links its hub to the app frame's, boots VS Code with the editor's settings, and follows VS Code's colors into the shell.",
+  "parent": "F-15",
+  "owns": [
+    "packages/editor/app/vscode.tsx",
+    "packages/editor/shared/pane-link.ts",
+    "packages/editor/workbench/Workbench.tsx",
+    "packages/editor/workbench/theme-follow.ts",
+    "packages/editor/workbench/workbench-entry.tsx",
+    "packages/editor/workbench/workspace.ts"
+  ],
+  "needs": [
+    "F-7",
+    "F-8",
+    "F-9",
+    "F-10",
+    "F-12",
+    "F-14",
+    "F-17",
+    "F-18"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

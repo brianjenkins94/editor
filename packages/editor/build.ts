@@ -2,17 +2,22 @@ import type { Plugin } from "vite";
 import { execFileSync } from "node:child_process";
 import * as url from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { isEntry } from "@brianjenkins94/util/env";
+import { isCI, isEntry } from "@brianjenkins94/util/env";
 import { buildPackage } from "@brianjenkins94/util/vite/build";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { createLogger } from "vite";
+import { editorTypesPlugin, editorVersionsPlugin } from "./build/package-types";
+import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
+import { vscodePlugin, workbenchPreloadPlugin } from "./build/vite";
 
 export const root = url.fileURLToPath(new URL(".", import.meta.url));
 
 const SHARED_PACKAGES = ["@brianjenkins94/util", "@brianjenkins94/hub", "@brianjenkins94/observability", "@brianjenkins94/almostnode", "@awesome.me/webawesome"];
 
 const KNOWN_WARNINGS = [/has been externalized for browser compatibility, imported by "[^"]*[\\/]@brianjenkins94[\\/]util[\\/]/u, /\[EVAL\][\s\S]*[\\/](?:almostnode|vm-browserify)[\\/]/u];
+
+const sourcemap: boolean | "hidden" = !isCI || (process.env["SOURCE_MAPS"] === "hidden" ? "hidden" : false);
 
 export const logger = createLogger();
 
@@ -55,11 +60,35 @@ export function hostPlugins(): Plugin[] {
 					next();
 				});
 			}
-		}
+		},
+		editorWorkspacePlugin(),
+		editorTypesPlugin(),
+		editorVersionsPlugin(),
+		vscodePlugin(),
+		workbenchPreloadPlugin()
 	];
 }
 
 export async function preBuild(): Promise<void> {
+	await buildPackage(root, {
+		"customLogger": logger,
+		"base": "./",
+		"plugins": [editorSettingsDefaultsPlugin(), polyfillNode(["path", "url", "buffer"])],
+		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
+		"resolve": { "dedupe": SHARED_PACKAGES, "alias": { "node:util": "@pkgjs/parseargs" } },
+		"build": {
+			"outDir": "dist",
+			"emptyOutDir": false,
+			"minify": isCI,
+			"sourcemap": sourcemap,
+			"rollupOptions": {
+				"input": { "workbench": "workbench/workbench-entry.tsx" },
+				"external": ["@brianjenkins94/monaco-vscode-api/main"],
+				"output": { "chunkFileNames": "[name].js", "keepNames": true, "paths": { "@brianjenkins94/monaco-vscode-api/main": "./main.js" } }
+			}
+		}
+	});
+
 	await buildServiceWorker(root, logger);
 }
 

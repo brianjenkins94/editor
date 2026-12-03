@@ -1,10 +1,12 @@
 /** @jsxImportSource preact */
-import { isEditorTop } from "./shared/instance";
+import { isEditorTop, seedFiles } from "./shared/instance";
 import "./shared/hidden-timers";
 import { createHub, serve, windowTransport } from "@brianjenkins94/hub";
 import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, tapConsoleAndErrors } from "@brianjenkins94/observability";
+import moduleVersions from "editor:versions";
 import { ensureCrossOriginIsolated, serviceWorkerActive } from "./app/coi";
 import { hostLog } from "./app/logging";
+import { createVscodeWindow } from "./app/vscode";
 import { reportArchitecture } from "./shared/architecture";
 import { reportSpanMetrics } from "./shared/editor-metrics";
 import { followResets, resetAsked, resetEditor, waitForReset } from "./shell/reset";
@@ -23,6 +25,9 @@ if (reset === "wait") {
 		renderShell(hostLog.span("editor.main.controlled", {}, async () => serviceWorkerActive()));
 	});
 } else if (isolated) {
+	const seeded = seedFiles(location.search);
+	const files = Promise.all([import("editor:workspace"), import("editor:types")]).then(([workspace, types]) => [...seeded === undefined ? workspace.default : Object.entries(seeded).map(([path, contents]) => ({ "path": `/workspace/${path}`, "contents": contents })), ...types.default]);
+
 	const rootHub = createHub({ "id": "root" });
 
 	const architecture = reportArchitecture(rootHub);
@@ -55,6 +60,18 @@ if (reset === "wait") {
 	linkDebugMcp(rootHub);
 
 	const embedded = window.parent !== window;
+
+	createVscodeWindow({
+		"workspaceFolder": "/workspace",
+		"files": files,
+		"moduleVersions": moduleVersions,
+		"rootHub": rootHub,
+		"tab": tab,
+		"openEditors": seeded === undefined ? ["/workspace/src/index.ts"] : [],
+		"onSave": (path: string, contents: string) => {
+			hostLog.info("saved", { "path": path, "bytes": contents.length });
+		}
+	});
 
 	if (embedded) {
 		rootHub.link(windowTransport(window.parent));

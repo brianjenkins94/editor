@@ -106,6 +106,6 @@ export default [
 		}
 	},
 	{
-		"ignores": ["**/dist/**", "**/*.md"]
+		"ignores": ["**/dist/**", "**/demo/**", "**/*.md"]
 	}
 ];

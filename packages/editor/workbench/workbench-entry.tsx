@@ -1,0 +1,257 @@
+/** @jsxImportSource preact */
+import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
+import "../shared/instance";
+import "../shared/hidden-timers";
+import { failureText } from "@brianjenkins94/editor-api/failures";
+import { createHub, createRpcClient } from "@brianjenkins94/hub";
+import { boot, onWorkbenchActivity, registerExtension } from "@brianjenkins94/monaco-vscode-api/main";
+import { isCancellation, observe } from "@brianjenkins94/observability";
+import settingsDefaults from "editor:settings-defaults";
+import { render } from "preact";
+import { NETWORK_PROBES } from "../shared/architecture";
+import { windowClientTransport } from "../shared/pane-link";
+import { showVsCodeTheme } from "./theme-follow";
+import { Workbench } from "./Workbench";
+import { configuration, keybindings } from "./workspace";
+import { holdFiles, installWorkspaceFs } from "./workspace-fs";
+import "theme/documents";
+
+performance.mark("editor/entry");
+
+interface Init { "files": WorkbenchFile[]; "openEditors": string[]; "workspaceFolder"?: string; "moduleVersions"?: Record<string, string>; "tab"?: string }
+
+const host = window.opener ?? window.parent;
+const paneId = new URLSearchParams(location.search).get("pane") ?? "editor";
+
+window.addEventListener("scroll", () => {
+	if (document.body.scrollLeft !== 0 || document.body.scrollTop !== 0) {
+		document.body.scrollLeft = 0;
+		document.body.scrollTop = 0;
+	}
+
+	if (document.documentElement.scrollLeft !== 0 || document.documentElement.scrollTop !== 0) {
+		document.documentElement.scrollLeft = 0;
+		document.documentElement.scrollTop = 0;
+	}
+}, true);
+
+const workbenchHub = createHub({ "id": "workbench" });
+
+workbenchHub.link(windowClientTransport(paneId, host));
+
+const { "log": paneLog, architecture } = observe(workbenchHub, { "network": NETWORK_PROBES });
+
+window.addEventListener("error", (event) => {
+	if (!event.message.includes("ResizeObserver loop")) {
+		paneLog.error("uncaught error", {
+			"message": event.message,
+			"file": event.filename,
+			"line": event.lineno,
+			"stack": stackOf(event.error)
+		});
+	}
+});
+window.addEventListener("unhandledrejection", (event) => {
+	const { reason } = event;
+
+	if (isCancellation(reason)) {
+		event.preventDefault();
+
+		return;
+	}
+
+	paneLog.error("unhandled rejection", {
+		"reason": reasonText(reason),
+		"stack": stackOf(reason instanceof ErrorEvent
+			? reason.error
+			: reason)
+	});
+});
+
+function stackOf(thrown: unknown): string | undefined {
+	const stack = (thrown as { "stack"?: unknown } | null | undefined)?.stack;
+
+	return typeof stack === "string"
+		? stack
+		: undefined;
+}
+
+function reasonText(reason: unknown): string {
+	if (reason instanceof ErrorEvent) {
+		return `${reason.message || "a worker failed"}${reason.filename === ""
+			? ""
+			: ` (${reason.filename}:${reason.lineno})`}`;
+	}
+
+	return reason instanceof Error
+		? reason.message
+		: failureText(reason);
+}
+
+function errText(error: unknown): string {
+	if (error instanceof Error) {
+		return error.message;
+	}
+
+	if (typeof error === "string") {
+		return error;
+	}
+
+	try {
+		return JSON.stringify(error);
+	} catch {
+		return "unknown error";
+	}
+}
+
+let workbenchContainer: HTMLElement | undefined;
+let init: Init | undefined;
+let booted = false;
+
+function bootWithFallbackViewport(root: HTMLElement): void {
+	if (root.clientWidth > 0 && root.clientHeight > 0) {
+		return;
+	}
+
+	/* eslint-disable webawesome/no-inline-styles -- fallback viewport dims for an unlaid-out host (0×0), so the workbench can measure at boot; restored below. Intrinsic geometry, not themeable chrome. */
+	root.style.width = "1280px";
+	root.style.height = "720px";
+	/* eslint-enable webawesome/no-inline-styles */
+
+	const restore = (): void => {
+		if (window.innerWidth === 0 || window.innerHeight === 0) {
+			return;
+		}
+
+		root.style.removeProperty("width");
+		root.style.removeProperty("height");
+		window.removeEventListener("resize", restore);
+	};
+
+	window.addEventListener("resize", restore);
+}
+
+const BOOT_WAITS_AT_MOST_MS = 10_000;
+const PAINT_FIRST_MS = 100;
+
+function maybeBoot(): void {
+	if (booted || workbenchContainer === undefined || init === undefined) {
+		return;
+	}
+
+	booted = true;
+	performance.mark("editor/boot");
+	const { files, openEditors, workspaceFolder } = init;
+
+	const bootSpan = paneLog.span("editor.workbench.workbench-entry.boot", { "files": files.length, "openEditors": openEditors.length });
+	const { "promise": bootOver, "resolve": bootDone } = Promise.withResolvers<void>();
+	const mounting = bootOver.then(async () => installWorkspaceFs(files, paneLog, { "hub": workbenchHub, "architecture": architecture })).catch((error: unknown) => {
+		bootSpan.error("workspace zen-fs failed", {
+			"error": errText(error)
+		});
+
+		return undefined;
+	});
+
+	holdFiles(mounting, workspaceFolder ?? "/workspace");
+	setTimeout(bootDone, BOOT_WAITS_AT_MOST_MS);
+
+	bootWithFallbackViewport(document.documentElement);
+
+	const baseFiles = files.filter((file) => file.readonly === true);
+
+	boot({
+		"layout": "workbench",
+		"container": workbenchContainer,
+		"configurationDefaults": {
+			"window.menuBarVisibility": "hidden",
+			"window.customTitleBarVisibility": "never",
+			"window.commandCenter": false,
+			"workbench.layoutControl.enabled": false,
+			"scm.diffDecorations": "none",
+			"window.density.layout": "compact",
+			"workbench.experimental.modernUIUppercaseViewHeaders": true
+		},
+		"hiddenViewContainers": ["workbench.view.scm", "workbench.view.extensions"],
+		"windowIndicator": { "label": "", "command": "" },
+		"files": baseFiles,
+		"openEditors": [],
+		"workspaceFolder": workspaceFolder,
+		"configuration": configuration,
+		"keybindings": keybindings,
+		"onSave": (path, contents) => {
+			workbenchHub.publish("workbench.save", { "path": path, "contents": contents });
+			paneLog.info("saved", { "path": path, "bytes": contents.length });
+		}
+	})
+		.then(async () => {
+			bootSpan.info("monaco booted");
+			showVsCodeTheme(workbenchHub);
+			setTimeout(bootDone, PAINT_FIRST_MS);
+			await mounting;
+
+			registerExtension({
+				"name": "editor-defaults",
+				"publisher": "brianjenkins94",
+				"version": "0.0.1",
+				"engines": { "vscode": "*" },
+				"contributes": { "configurationDefaults": settingsDefaults }
+			});
+
+			workbenchHub.publish("workbench.online");
+			bootSpan.end();
+			void onWorkbenchActivity((event) => {
+				workbenchHub.publish("session.event", event);
+			});
+		})
+		.catch((error: unknown) => {
+			bootSpan.error("workbench boot failed", {
+				"error": errText(error)
+			});
+			bootSpan.end();
+		});
+}
+
+const paneRpc = createRpcClient(workbenchHub);
+
+void (async () => {
+	for (;;) {
+		try {
+			performance.mark("editor/init-request");
+			const data = await paneRpc.request("workbench.init", undefined, { "timeoutMs": 1500, "waitForResponderMs": 10_000 }) as Init;
+
+			performance.mark("editor/init-received");
+
+			init = {
+				"files": data.files ?? [],
+				"openEditors": data.openEditors ?? [],
+				"workspaceFolder": data.workspaceFolder,
+				"moduleVersions": data.moduleVersions,
+				"tab": data.tab
+			};
+			maybeBoot();
+
+			return;
+		} catch (error) {
+			performance.mark("editor/init-retry", {
+				"detail": String(error)
+			});
+			await new Promise((resolve) => {
+				setTimeout(resolve, 250);
+			});
+		}
+	}
+})();
+
+render(
+	<Workbench
+		onReady={(container) => {
+			performance.mark("editor/container");
+			workbenchContainer = container;
+			maybeBoot();
+		}}
+	/>,
+	document.body
+);
+
+paneLog.info("pane ready", { "pane": paneId });

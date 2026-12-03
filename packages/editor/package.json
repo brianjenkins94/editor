@@ -16,13 +16,18 @@
     "@brianjenkins94/hub": "file:../hub",
     "@brianjenkins94/observability": "file:../observability",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "@pkgjs/parseargs": "latest",
+    "@zenfs/core": "2.9.0",
+    "@zenfs/dom": "latest",
     "lucide": "latest",
     "preact": "latest",
     "theme": "file:../theme"
   },
   "devDependencies": {
     "@types/node": "latest",
+    "@types/vscode": "latest",
     "tsx": "latest",
+    "typescript": "^6",
     "unenv": "2.0.0-rc.25",
     "vite": "latest"
   }
