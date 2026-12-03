@@ -1,6 +1,6 @@
-import type { IFileSystemProviderWithFileReadWriteCapability, IStat } from "@brianjenkins94/monaco-vscode-api/main";
+import type { IFileChange, IFileSystemProviderWithFileReadWriteCapability, IStat } from "@brianjenkins94/monaco-vscode-api/main";
 import type { fs as zenfs } from "@zenfs/core";
-import { FileSystemProviderCapabilities, FileSystemProviderError, FileSystemProviderErrorCode, FileType } from "@brianjenkins94/monaco-vscode-api/main";
+import { FileChangeType, FileSystemProviderCapabilities, FileSystemProviderError, FileSystemProviderErrorCode, FileType, Uri } from "@brianjenkins94/monaco-vscode-api/main";
 
 type Workspace = typeof zenfs;
 
@@ -24,11 +24,21 @@ function never() {
 	};
 }
 
-export function workspaceProvider(workspace: Workspace): IFileSystemProviderWithFileReadWriteCapability {
-	return {
+export function workspaceProvider(workspace: Workspace) {
+	const listeners = new Set<(changes: readonly IFileChange[]) => void>();
+
+	const provider: IFileSystemProviderWithFileReadWriteCapability = {
 		"capabilities": FileSystemProviderCapabilities.FileReadWrite,
 		"onDidChangeCapabilities": never,
-		"onDidChangeFile": never,
+		"onDidChangeFile": function(listener) {
+			listeners.add(listener);
+
+			return {
+				"dispose": function() {
+					listeners.delete(listener);
+				}
+			};
+		},
 		"watch": never,
 		"stat": async function(resource): Promise<IStat> {
 			const stats = await asVscode(workspace.promises.stat(resource.path));
@@ -62,6 +72,20 @@ export function workspaceProvider(workspace: Workspace): IFileSystemProviderWith
 		},
 		"rename": async function() {
 			throw new Error("Not yet implemented.");
+		}
+	};
+
+	return {
+		"provider": provider,
+		"added": function(paths: string[]) {
+			const changes = paths.map((path) => ({
+				"type": FileChangeType.ADDED,
+				"resource": Uri.file(path)
+			}));
+
+			for (const listener of listeners) {
+				listener(changes);
+			}
 		}
 	};
 }

@@ -30,10 +30,11 @@
       # builds every workspace (packages/editor's workbench app → docs/), then publishes the `release` workspaces'
       # tarballs, each onto its own GitHub release series (one draft; bump its package.json.version to publish) —
       # packages/editor's being the built site itself (its publishConfig.directory, docs/): what editor-contrib's
-      # site unpacks, its extension added, to be an editor of its own.
+      # site unpacks, its extension added, to be an editor of its own. BASE: Pages serves the site at /editor/, so its
+      # URLs are absolute from there (packages/editor/vite.ts; production.yml's build keeps the default, /).
       "uses": "brianjenkins94/lib/.github/workflows/deploy.yml@main",
       "with": {
-        "run": "npx util-publish",
+        "run": "BASE=/editor/ npx util-publish",
         "workspace-packages": "packages/*,components/*",
         "release": "packages/*,components/*"
       },

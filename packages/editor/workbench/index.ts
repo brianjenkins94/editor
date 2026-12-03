@@ -17,13 +17,9 @@ export async function startWorkbench(): Promise<void> {
 	document.body.append(container);
 
 	const workspace = await mountWorkspace(new SharedArrayBuffer(128 * 1024 * 1024));
-	const repo = new URLSearchParams(location.search).get("repo");
+	const files = workspaceProvider(workspace);
 
-	if (repo !== null) {
-		await loadRepository(workspace, repo);
-	}
-
-	registerFileSystemOverlay(2, workspaceProvider(workspace));
+	registerFileSystemOverlay(2, files.provider);
 
 	await boot({ "layout": "workbench", "container": container });
 
@@ -35,4 +31,11 @@ export async function startWorkbench(): Promise<void> {
 	const extension = api.extensions.getExtension<Transport>("brianjenkins94.bridge");
 
 	hub.link(await extension.activate());
+
+	const repo = new URLSearchParams(location.search).get("repo");
+
+	if (repo !== null) {
+		await loadRepository(workspace, repo);
+		files.added(workspace.readdirSync("/workspace").map((name) => "/workspace/" + name));
+	}
 }

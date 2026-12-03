@@ -46,7 +46,7 @@ export async function extensionBundle(name: string) {
 
 export const config: InlineConfig = {
 	"root": root,
-	"base": "./",
+	"base": process.env["BASE"] ?? "/",
 	"configFile": false,
 	"plugins": [
 		polyfillNode(builtins),
