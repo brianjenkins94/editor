@@ -30,12 +30,10 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logge
 		}
 
 		const path = uri.path;
-		const startedAt = new Date().toISOString();
 		let results: SpecResult[];
 
 		try {
-			results = await runSpec(path, hub, span);
-			await keepRun(vscode.workspace.getWorkspaceFolder(uri)!.uri.path, path, startedAt, results, span);
+			results = await runAndKeep(vscode, uri, hub, span);
 		} catch (error) {
 			span.error("the run failed", { "error": error instanceof Error ? error.message : String(error) });
 			void vscode.window.showErrorMessage(`Run Spec couldn't run ${path}: ${error instanceof Error ? error.message : String(error)}`);
@@ -49,6 +47,51 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logge
 			? vscode.window.showInformationMessage(`${String(results.length)} passed: ${path}`)
 			: vscode.window.showErrorMessage(`${String(failed.length)} of ${String(results.length)} failed: ${failed.map((result) => `${result.titles.join(" › ")}: ${result.error ?? ""}`).join("; ")}`));
 	});
+
+	vscode.commands.registerCommand("editor.spec.runAll", async () => {
+		using span = parent.span("editor.spec.runAll");
+		const specs = (await vscode.workspace.findFiles("**/*.spec.mjs", "**/node_modules/**")).toSorted((one, other) => one.path.localeCompare(other.path));
+
+		if (specs.length === 0) {
+			void vscode.window.showErrorMessage("Run All Specs runs the workspace's specs (*.spec.mjs), and it has none.");
+
+			return;
+		}
+
+		let tests = 0;
+		const failed: string[] = [];
+
+		await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": "Run All Specs" }, async function(progress) {
+			for (const [index, uri] of specs.entries()) {
+				const spec = vscode.workspace.asRelativePath(uri);
+
+				progress.report({ "message": `${String(index + 1)} of ${String(specs.length)}: ${spec}` });
+
+				try {
+					const results = await runAndKeep(vscode, uri, hub, span);
+
+					tests += results.length;
+					failed.push(...results.filter((result) => result.outcome === "fail").map((result) => `${spec} › ${result.titles.join(" › ")}: ${result.error ?? ""}`));
+				} catch (error) {
+					failed.push(`${spec}: ${error instanceof Error ? error.message : String(error)}`);
+				}
+			}
+		});
+		span.end({ "specs": specs.length, "tests": tests, "failed": failed.length });
+
+		void (failed.length === 0
+			? vscode.window.showInformationMessage(`${String(tests)} passed in ${String(specs.length)} specs.`)
+			: vscode.window.showErrorMessage(`${String(failed.length)} failed in ${String(specs.length)} specs: ${failed.join("; ")}`));
+	});
+}
+
+async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub, parent: Logger): Promise<SpecResult[]> {
+	const startedAt = new Date().toISOString();
+	const results = await runSpec(uri.path, hub, parent);
+
+	await keepRun(vscode.workspace.getWorkspaceFolder(uri)!.uri.path, uri.path, startedAt, results, parent);
+
+	return results;
 }
 
 export async function runSpec(path: string, hub: Hub, parent: Logger): Promise<SpecResult[]> {

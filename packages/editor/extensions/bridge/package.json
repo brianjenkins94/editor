@@ -39,6 +39,11 @@
         "category": "Test"
       },
       {
+        "command": "editor.spec.runAll",
+        "title": "Run All Specs",
+        "category": "Test"
+      },
+      {
         "command": "editor.fs.trace",
         "title": "Trace File Calls…",
         "category": "Editor"
