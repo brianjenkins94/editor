@@ -103,9 +103,8 @@ export default [
 		// when one exists, and author markup as JSX — never native elements or HTML baked into strings. (Vendored/
 		// generated paths are already dropped by the global `ignores` above.)
 		"files": ["**/*.{ts,tsx,mjs,cjs,js}"],
-		// contrib/ is the editor-contrib template: someone else's extension, drawing its own webview however it likes.
 		// theme/styles/workbench is VS Code's baseline: overrides of VS Code's own CSS, on --vscode-* (packages/theme/README.md, *Outside the rules*).
-		"ignores": ["packages/editor/demo/**", "packages/theme/src/styles/workbench.ts", "contrib/**"],
+		"ignores": ["packages/editor/demo/**", "packages/theme/src/styles/workbench.ts"],
 		"plugins": { "webawesome": webawesome },
 		"rules": {
 			"webawesome/prefer-components": "error",

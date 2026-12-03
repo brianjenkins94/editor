@@ -33,7 +33,7 @@
         # lib's published composite action: setup-node + pnpm + store cache + allowBuilds + cooldown install.
         # workspace-packages makes CI an ephemeral pnpm workspace (editor uses npm locally, no committed
         # pnpm-workspace.yaml) so sibling packages link — a `"*"` dep on a sibling resolves locally, not 404.
-        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*,contrib" } },
+        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*" } },
         # The tests a change needs (`silo test`, decision 20): from the push's base, reading how each test did in this
         # workflow's earlier runs from their logs (hence `actions: read`); a pull request, the schedule, or a base it
         # can't read run everything.
@@ -54,7 +54,7 @@
       "uses": "./.github/workflows/silo.yml",
       "with": {
         "command": "pnpm --filter ./packages/silo run silo check",
-        "workspace-packages": "packages/*,components/*,contrib"
+        "workspace-packages": "packages/*,components/*"
       }
     }
   }
