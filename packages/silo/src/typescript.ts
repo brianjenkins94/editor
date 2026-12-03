@@ -247,7 +247,8 @@ export async function typescriptAnalyzer(options: TypeScriptAnalyzerOptions): Pr
 	}
 
 	const kinds = ts.ast.SyntaxKind;
-	const root = options.root.replace(/\/$/u, "");
+	// (TypeScript names its files with forward slashes, on Windows too: a root written Windows' way matches none of them)
+	const root = options.root.replaceAll("\\", "/").replace(/\/$/u, "");
 	const api = await apiOf(ts, root);
 	// The program reads the JavaScript sources too. A project with no tsconfig (plain JavaScript, say) is read with
 	// TypeScript's defaults for a module that a bundler resolves.
