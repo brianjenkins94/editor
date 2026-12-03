@@ -6,7 +6,7 @@ export type Step = "continue" | "next" | "stepIn" | "stepOut";
 
 export interface Variable { "name": string; "value": string; "type": string; "variablesReference": number }
 
-export type Snapshot = { "name": string; "line": number; "column": number; "scope": number }[];
+export type Snapshot = { "name": string; "line": number; "column": number; "scopes": { "name": string; "reference": number }[] }[];
 
 export type ToWorker = { "type": "launch"; "source": string; "lines": number[] } | { "type": "step"; "step": Step } | { "type": "variables"; "seq": number; "reference": number };
 
@@ -81,9 +81,11 @@ export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapt
 
 			case "scopes":
 				this.respond(request, {
-					"scopes": [
-						{ "name": "Locals", "variablesReference": this.snapshot[(request.arguments["frameId"] as number) - 1].scope, "expensive": false }
-					]
+					"scopes": this.snapshot[(request.arguments["frameId"] as number) - 1].scopes.map((scope) => ({
+						"name": scope.name,
+						"variablesReference": scope.reference,
+						"expensive": false
+					}))
 				});
 				break;
 

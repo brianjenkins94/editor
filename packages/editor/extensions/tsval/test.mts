@@ -43,7 +43,7 @@ if (isEntry(import.meta)) {
 
 		await press("Step Over");
 		await stoppedAt(/^main.*4:1$/u);
-		await workbench.getByRole("treeitem", { "name": "Locals" }).click();
+		await workbench.getByRole("treeitem", { "name": "Local" }).click();
 		await local(/^sum, value 5/u);
 		await local(/^point, value \{x: 1, y: Array\(2\)\}/u);
 		await workbench.getByRole("treeitem", { "name": /^point, value/u }).click();
@@ -52,6 +52,8 @@ if (isEntry(import.meta)) {
 		await press("Step Into");
 		await stoppedAt(/^add.*2:23$/u);
 		await local(/^a, value 5/u);
+		assert.equal(await workbench.getByRole("treeitem", { "name": /^sum, value/u }).count(), 0);
+		await workbench.getByRole("treeitem", { "name": "Closure" }).waitFor();
 
 		await press("Step Out");
 		await stoppedAt(/^main.*5:1$/u);

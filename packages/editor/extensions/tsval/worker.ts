@@ -136,11 +136,11 @@ function variable(name: string, value: unknown): Variable {
 	};
 }
 
-function localsOf(scope: Scope): Variable[] {
+function bindingsOf(levels: Scope[]): Variable[] {
 	const seen = new Set<string>();
 	const rows: Variable[] = [];
 
-	for (let level: Scope | undefined = scope; level !== undefined; level = level.parent) {
+	for (const level of levels) {
 		for (const [name, binding] of level.bindings) {
 			if (!seen.has(name)) {
 				seen.add(name);
@@ -157,6 +157,32 @@ function localsOf(scope: Scope): Variable[] {
 	}
 
 	return rows;
+}
+
+function scopesOf(scope: Scope): { "name": string; "reference": number }[] {
+	const levels: Scope[] = [];
+
+	for (let level: Scope | undefined = scope; level !== undefined; level = level.parent) {
+		levels.push(level);
+	}
+
+	const boundary = levels.findIndex((level) => level.isolated) + 1 || levels.length;
+
+	return [
+		{
+			"name": "Local",
+			"levels": levels.slice(0, boundary)
+		},
+		{
+			"name": "Closure",
+			"levels": levels.slice(boundary)
+		}
+	]
+		.filter((group) => group.levels.some((level) => level.bindings.size > 0))
+		.map((group) => ({
+			"name": group.name,
+			"reference": expansion(() => bindingsOf(group.levels))
+		}));
 }
 
 function snapshot(): Snapshot {
@@ -178,7 +204,7 @@ function snapshot(): Snapshot {
 			"name": functionName(stop.node),
 			"line": at.line + 1,
 			"column": at.character + 1,
-			"scope": expansion(() => localsOf(stop.scope))
+			"scopes": scopesOf(stop.scope)
 		};
 	});
 }
