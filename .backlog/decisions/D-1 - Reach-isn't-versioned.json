@@ -1,0 +1,11 @@
+{
+  "title": "Reach isn't versioned",
+  "features": [
+    "F-40",
+    "F-43"
+  ],
+  "context": "reach.json keeps each test's and each way in's lines from its last run, and a run kept later keeps the others' as they were. After an edit, an older entry's line numbers describe the file before it: tree.misplaced:F-5 came from cdn-packages.spec run after fb00da6d added two lines to workbench-entry.tsx, beside four specs run before it.",
+  "decision": "reach.json holds lines without the version of the file they're from. Old entries decay instead: each run replaces its own entry, so what's run often is current, and a finding from a stale entry goes when the entries around it run again.",
+  "consequences": "A finding can come from entries of two versions of a file. Before acting on one, check when the entries it compares ran.",
+  "alternatives": "Each file's blob oid in reach.json, an older entry's lines dropped when a newer run has another version: exact, but a test then counts for nothing in a file until it runs again, and lib's reach format changes."
+}
