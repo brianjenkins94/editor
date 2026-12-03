@@ -1,0 +1,17 @@
+{
+  "title": "Repository",
+  "why": "What every package here shares: how it's installed, type-checked and linted, what git ignores, and how its author likes to work (CLAUDE.md).",
+  "owns": [
+    ".gitignore",
+    "CLAUDE.md",
+    "eslint.config.js",
+    "npm:@brianjenkins94/util",
+    "npm:@tsconfig/node-lts",
+    "npm:@types/node",
+    "npm:tsx",
+    "npm:typescript",
+    "package.json",
+    "tsconfig.json"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

@@ -1,8 +1,0 @@
-{
-  "title": "silo check",
-  "why": "Fail CI where the code or its runs disagree with what's been decided: a way in no feature declares, one declared that's gone, a dead end, or a package doing more than its baseline allows.",
-  "parent": "F-5",
-  "owns": [
-    "packages/silo/src/check.ts"
-  ]
-}

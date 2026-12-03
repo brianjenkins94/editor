@@ -13,30 +13,28 @@
     "workflow_call": {}
   },
   # One run per branch at a time. A pull request's superseded run is cancelled; on main a run always finishes and only
-  # the latest push waits behind it — cancelling there could starve cd (it deploys only after a successful ci) while
-  # pushes keep arriving faster than a run takes.
+  # the latest push waits behind it.
   "concurrency": {
     "group": "${{ github.workflow }}-${{ github.ref }}",
     "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
   },
   "jobs": {
-    "build-lint": {
+    "lint-test": {
       "runs-on": "ubuntu-latest",
       "permissions": { "contents": "read", "actions": "read" },
       "strategy": {
         "matrix": {
-          "script": ["build", "lint", "test"]
+          "script": ["lint", "test"]
         }
       },
       "steps": [
         { "uses": "actions/checkout@v4" },
         # lib's published composite action: setup-node + pnpm + store cache + allowBuilds + cooldown install.
-        # workspace-packages makes CI an ephemeral pnpm workspace (editor uses npm locally, no committed
-        # pnpm-workspace.yaml) so sibling packages link — a `"*"` dep on a sibling resolves locally, not 404.
-        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*,contrib" } },
-        # The tests a change needs (`silo test`, decision 20): from the push's base, reading how each test did in this
-        # workflow's earlier runs from their logs (hence `actions: read`); a pull request, the schedule, or a base it
-        # can't read run everything.
+        # workspace-packages makes CI an ephemeral pnpm workspace, so silo's `file:` dependency on backlog links.
+        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*" } },
+        # The tests a change needs (`silo test`): from the push's base, reading how each test did in this workflow's
+        # earlier runs from their logs (hence `actions: read`); a pull request, the schedule, or a base it can't read
+        # run everything.
         {
           "run": "pnpm run --if-present ${{ matrix.script }}",
           "env": {
@@ -48,13 +46,23 @@
       ],
       "timeout-minutes": 15
     },
-    # The feature ledger's drift and code no feature owns (packages/silo/README.md, *The feature ledger*): its own job, so
-    # lint failing first can't hide it. Reusable, from silo's own source here.
+    # The records held to the tree (packages/backlog/README.md): its own job, so lint failing first can't hide it.
+    "backlog": {
+      "runs-on": "ubuntu-latest",
+      "permissions": { "contents": "read" },
+      "steps": [
+        { "uses": "actions/checkout@v4" },
+        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*" } },
+        { "run": "npx tsx packages/backlog/cli check" }
+      ],
+      "timeout-minutes": 15
+    },
+    # silo check, reusable, from silo's own source here.
     "silo": {
       "uses": "./.github/workflows/silo.yml",
       "with": {
         "command": "pnpm --filter ./packages/silo run silo check",
-        "workspace-packages": "packages/*,components/*,contrib"
+        "workspace-packages": "packages/*"
       }
     }
   }

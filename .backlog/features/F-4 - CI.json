@@ -1,0 +1,12 @@
+{
+  "title": "CI",
+  "why": "Hold every push to main to lint, backlog's and silo's tests, backlog check and silo check, so what's broken shows on the commit that broke it.",
+  "owns": [
+    ".github/"
+  ],
+  "needs": [
+    "F-1",
+    "F-2",
+    "F-3"
+  ]
+}

@@ -1,9 +1,0 @@
-{
-  "title": "Command line",
-  "why": "backlog check: the report as text or JSON, failing CI on errors.",
-  "parent": "F-1",
-  "owns": [
-    "packages/backlog/cli/"
-  ],
-  "untested": "It only wires Load and Check, which are tested, to flags, output and the exit code. A test would catch only a lost exit code or --runs, which isn't worth one."
-}

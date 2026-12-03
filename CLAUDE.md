@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 What a repository is, and how to run it, is in its `README.md`. This file is how its author likes to work and how
-they like things written, in every repository. From *Styling* on, it's the editor's own.
+they like things written, in every repository. From *The rebuild* on, it's the editor's own.
 
 When the user corrects how something is written or how we work, the correction becomes a rule here, with its reason.
 Fixing the one instance isn't enough.
@@ -167,6 +167,17 @@ From backlog's spec (its 91 revisions were edited with the user) and the editor'
 - **Plain words and short sentences.** A number beats an adjective: "780 KB over 640 runs".
 - **Examples are real:** `F-12`, `src/editor/find/`, never `foo`.
 - **Say whether a thing is stored or derived.** Store what a person decided; derive the rest.
+
+## The rebuild
+
+`packages/` holds backlog and silo, and the rest of the editor comes back one feature at a time, in the order
+[Plan: the editor running in the editor](https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf) gives. Each step writes
+its backlog record first, then brings its files over whole from the old tree: the `pre-cut` tag, checked out beside
+this one as `../editor-reference`.
+
+Until a package is back, a section here that names it describes the editor at `pre-cut`: *Styling*
+(`packages/theme`), *The queue* (`packages/api`) and *Agent tools* (`packages/editor`, debug-mcp). Each holds again
+from the step that brings its package back.
 
 ## Styling
 

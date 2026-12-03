@@ -1,9 +1,10 @@
 {
   "title": "backlog",
-  "why": "What's been decided about a codebase's features, checked against the repository and silo's test runs. Spec: https://claude.ai/artifact/Uo858TfmFq7nFc6Ch8MMS5",
+  "why": "What's been decided about a codebase's features, checked against the repository and silo's test runs: it reads the records, holds them to the code and the runs, and prints what's wrong and what's next, failing CI on errors. Spec: https://claude.ai/artifact/Uo858TfmFq7nFc6Ch8MMS5",
   "owns": [
-    "packages/backlog/README.md",
-    "packages/backlog/package.json",
-    "packages/backlog/tsconfig.json"
+    "packages/backlog/"
+  ],
+  "needs": [
+    "F-3"
   ]
 }
