@@ -1,0 +1,23 @@
+{
+  "title": "Changes panel",
+  "why": "The shell's right side lists what's changed, opens a file's diff over the editor, picks the files and lines a commit takes, and commits them.",
+  "parent": "F-27",
+  "owns": [
+    "npm:@types/react",
+    "npm:@types/react-dom",
+    "npm:codehike",
+    "npm:react",
+    "npm:react-dom",
+    "packages/editor/shell/git-codehike.tsx",
+    "packages/editor/shell/git-panel.tsx"
+  ],
+  "needs": [
+    "F-7",
+    "F-9",
+    "F-10",
+    "F-26",
+    "F-28",
+    "F-30"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

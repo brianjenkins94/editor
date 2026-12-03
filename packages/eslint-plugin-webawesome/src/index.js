@@ -969,8 +969,10 @@ const knownComponents = {
 			},
 			"CallExpression": function(node) {
 				const [first] = node.arguments;
+				// (an event's name isn't a tag, though Web Awesome's share their prefix: `wa-select` is wa-dropdown's)
+				const listening = node.callee.type === "MemberExpression" && ["addEventListener", "removeEventListener"].includes(node.callee.property.name);
 
-				if (first?.type === "Literal" && typeof first.value === "string") {
+				if (!listening && first?.type === "Literal" && typeof first.value === "string") {
 					check(first, first.value);
 				}
 			}

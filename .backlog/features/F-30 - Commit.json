@@ -1,0 +1,12 @@
+{
+  "title": "Commit",
+  "why": "A commit asked for in the shell is made in the workbench's repository (git.commit), and what came of it is said: the commit's id, and why it wasn't pushed.",
+  "parent": "F-27",
+  "owns": [
+    "packages/editor/shell/commit.tsx"
+  ],
+  "needs": [
+    "F-26"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

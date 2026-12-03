@@ -14,6 +14,9 @@ import { installRunSpec } from "../spec";
 import { windowClientTransport } from "../shared/pane-link";
 import { wireWorkbenchHub } from "./bridge-link";
 import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
+import { installGitHistory } from "./git-history";
+import { commitPart, installGitReview } from "./git-review";
+import { installGitService } from "./git-service";
 import { showVsCodeTheme } from "./theme-follow";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
@@ -215,6 +218,10 @@ function maybeBoot(): void {
 			});
 			bridgeExt.getApi().then(async (api: unknown) => {
 				wireWorkbenchHub(api as typeof import("vscode"), workbenchHub, paneLog);
+				const git = installGitService(api as typeof import("vscode"), workbenchHub, paneLog, { "part": commitPart });
+
+				installGitReview(workbenchHub, git);
+				installGitHistory(api as typeof import("vscode"), workbenchHub);
 				installRunSpec(api as typeof import("vscode"), workbenchHub, paneLog);
 				bootSpan.info("the bridge's vscode api, for core");
 				await loadContributedExtensions(api as typeof import("vscode"), paneLog);

@@ -1,0 +1,22 @@
+{
+  "title": "Git in the browser",
+  "why": "The workbench keeps the workspace a git repository, with isomorphic-git over zen-fs, and answers over the hub what changed, each file's diff and history, and a commit of all or part of it (git.status, git.review, git.diff, git.log, git.commit).",
+  "parent": "F-27",
+  "owns": [
+    "npm:diff",
+    "npm:isomorphic-git",
+    "packages/editor/shared/git-hunks.ts",
+    "packages/editor/workbench/git-engine.ts",
+    "packages/editor/workbench/git-history.ts",
+    "packages/editor/workbench/git-review.ts",
+    "packages/editor/workbench/git-service.ts"
+  ],
+  "needs": [
+    "F-3",
+    "F-7",
+    "F-9",
+    "F-15",
+    "F-17"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

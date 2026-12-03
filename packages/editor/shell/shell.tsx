@@ -10,6 +10,7 @@ import { asidePane, editorFrame, injectGlobals, mainWrap, overlay, overlayBar, o
 import { applyVsCodeColors } from "theme/vscode-colors";
 import { reportArchitecture } from "../shared/architecture";
 import { reportShellMetrics } from "../shared/editor-metrics";
+import { renderGitPanel } from "./git-panel";
 import { Icon } from "./icon";
 import { previewWindows } from "./preview-windows";
 import "theme/components/page";
@@ -97,6 +98,13 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 		tapConsoleAndErrors(shellHub, "shell");
 		shellHub.link(windowTransport(appFrame.contentWindow));
 		reportShellMetrics(shellHub);
+
+		renderGitPanel(gitPanelRef.current, {
+			"el": overlayRef.current,
+			"title": overlayTitleRef.current,
+			"body": overlayBodyRef.current,
+			"close": overlayCloseRef.current
+		}, shellHub, (<wa-button appearance="plain" size="small" title="Collapse" aria-label="Collapse changes panel" onClick={() => { setRhsCollapsed(true); }}><Icon node={ChevronRight} /></wa-button>));
 
 		const scheme = window.matchMedia("(prefers-color-scheme: dark)");
 		const publishScheme = (): void => {

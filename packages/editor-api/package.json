@@ -5,11 +5,13 @@
   "type": "module",
   "exports": {
     "./failures": "./src/failures.ts",
+    "./git": "./src/git.ts",
     "./probes": "./src/probes.ts"
   },
   "license": "MIT",
   "devDependencies": {
-    "@brianjenkins94/observability": "file:../observability"
+    "@brianjenkins94/observability": "file:../observability",
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz"
   },
   "peerDependenciesMeta": {
     "@brianjenkins94/observability": {
