@@ -230,10 +230,6 @@ debug-mcp (10), playwright (5), hub (4), site (2), theme (2) and eslint-plugin-w
 
 ## Gaps in what's back
 
-- **Commands behind two tools**: `files_trace` and `git_blame` are back, and their commands are registered
-  (`editor.fs.trace` in `workbench/fs-trace.ts`, `editor.git.blame` in `workbench/git-history.ts`). But their Command
-  Palette entries, Trace File Calls… and Show Blame for This File, were cut from `extensions/bridge/package.json` in
-  step 4. CLAUDE.md's *Agent tools* wants the command first, so the entries come back next.
 - **Preview windows**: a running dev server opened movable windows onto the app, hot-reloading on every change.
   HEAD has no dev server (no almostnode, no `workers/node-worker.ts`), so its windows open only for specs.
 - **The bridge**: it exported the workspace runtime to other extensions. That export, editor-api's `runtime.ts` through
