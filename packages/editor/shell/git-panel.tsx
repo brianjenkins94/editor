@@ -6,7 +6,7 @@ import type { DiffRowInfo, Review, ReviewFile } from "../shared/git-hunks";
 import { createRpcClient } from "@brianjenkins94/hub";
 import { render } from "preact";
 import { useEffect, useReducer, useRef, useState } from "preact/hooks";
-import { commitOnly } from "./commit";
+import { commitAndPush, commitOnly } from "./commit";
 import { shared, useStore } from "./feature";
 import "theme/components/checkbox";
 import "theme/components/textarea";
@@ -82,12 +82,12 @@ function langFor(path: string): string {
 
 const ROW_MARKS: Record<DiffRow["t"] | "gap", string> = { "add": "+", "del": "-", "gap": "", "ctx": " " };
 
-function commitLabelOf(committing: boolean, allChecked: boolean, chosen: number, total: number): string {
+function commitLabelOf(committing: boolean, pushing: boolean, allChecked: boolean, chosen: number, total: number): string {
 	if (committing) {
-		return "Committing…";
+		return pushing ? "Committing and pushing…" : "Committing…";
 	}
 
-	return allChecked ? "Commit all changes" : `Commit ${String(chosen)} of ${String(total)}`;
+	return `${allChecked ? "Commit all changes" : `Commit ${String(chosen)} of ${String(total)}`}${pushing ? " and push" : ""}`;
 }
 
 const prefersDark = (): boolean => window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -153,7 +153,8 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 	const [selected, setSelected] = useState<string | undefined>(undefined);
 	const [committing, setCommitting] = useState(false);
 	const [outcome, setOutcome] = useState<{ "said": string; "failed": boolean } | undefined>(undefined);
-	const { githubUser } = useStore(shared);
+	const { githubUser, boundRepo } = useStore(shared);
+	const pushing = githubUser !== undefined && boundRepo !== undefined;
 	const [, force] = useReducer((x: number) => x + 1, 0);
 
 	const deselected = useRef(new Set<string>()).current;
@@ -404,7 +405,9 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 
 		try {
 			const payload = included.map((file) => (fileState(file.path) === "partial" ? { "path": file.path, "except": [...lineDeselect.get(file.path) ?? []] } : { "path": file.path }));
-			const done = await commitOnly(rpc, message, payload, githubUser === undefined ? "sign in with GitHub to push it" : "this workspace isn't a GitHub repository's");
+			const done = pushing
+				? await commitAndPush(rpc, message, `${boundRepo.owner}/${boundRepo.repo}`, payload)
+				: await commitOnly(rpc, message, payload, githubUser === undefined ? "sign in with GitHub to push it" : "this workspace isn't a GitHub repository's");
 
 			if (done.made !== undefined) {
 				if (msgRef.current !== null) {
@@ -422,7 +425,7 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 		}
 	};
 
-	const commitLabel = commitLabelOf(committing, allChecked, chosen, total);
+	const commitLabel = commitLabelOf(committing, pushing, allChecked, chosen, total);
 
 	return (
 		<div class="gp wa-stack wa-gap-0 wa-font-size-s">

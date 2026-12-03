@@ -1,0 +1,18 @@
+{
+  "title": "Push",
+  "why": "The workbench's repository pulls from and pushes to the GitHub repository it was loaded from, its requests carried by the shell through the API (git.pull, git.push, git.branch); the shell also says who a commit is by (git.identity).",
+  "parent": "F-32",
+  "owns": [
+    "packages/editor/shared/git-remote.ts",
+    "packages/editor/shell/git-push.ts",
+    "packages/editor/shell/push.ts",
+    "packages/editor/workbench/git-push.ts"
+  ],
+  "needs": [
+    "F-7",
+    "F-26",
+    "F-28",
+    "F-33"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

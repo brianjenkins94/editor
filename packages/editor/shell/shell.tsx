@@ -10,9 +10,14 @@ import { asidePane, editorFrame, injectGlobals, mainWrap, overlay, overlayBar, o
 import { applyVsCodeColors } from "theme/vscode-colors";
 import { reportArchitecture } from "../shared/architecture";
 import { reportShellMetrics } from "../shared/editor-metrics";
+import { commit } from "./commit";
 import { renderGitPanel } from "./git-panel";
+import { github } from "./github-control";
 import { Icon } from "./icon";
 import { previewWindows } from "./preview-windows";
+import { push } from "./push";
+import { repoLoad } from "./repo-load";
+import { signIn } from "./sign-in";
 import "theme/components/page";
 import "theme/components/popover";
 import "theme/components/button";
@@ -23,7 +28,14 @@ import "theme/components/input";
 import "theme/components/relative-time";
 import "theme/chrome";
 
-const FEATURES: ShellFeature[] = [previewWindows];
+const FEATURES: ShellFeature[] = [
+	push,
+	signIn,
+	repoLoad,
+	commit,
+	github,
+	previewWindows
+];
 
 const PANE = { "asideDefault": 380, "asideMin": 300 };
 const paneMax = (): number => Math.min(600, Math.round(window.innerWidth * 0.45));

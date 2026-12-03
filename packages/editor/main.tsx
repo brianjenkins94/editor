@@ -61,7 +61,7 @@ if (reset === "wait") {
 
 	const embedded = window.parent !== window;
 
-	createVscodeWindow({
+	const vscodeWindow = createVscodeWindow({
 		"workspaceFolder": "/workspace",
 		"files": files,
 		"moduleVersions": moduleVersions,
@@ -76,5 +76,13 @@ if (reset === "wait") {
 	if (embedded) {
 		rootHub.link(windowTransport(window.parent));
 		hostLog.info("shell link established");
+		rootHub.subscribe("project.openFiles", (data) => {
+			const request = data as { "files"?: { "path": string; "contents"?: string; "bytes"?: Uint8Array }[]; "openEditors"?: string[] } | null;
+
+			if (Array.isArray(request?.files) && request.files.length > 0) {
+				vscodeWindow.replaceProject(request.files, request.openEditors ?? []);
+				hostLog.info("project.openFiles", { "files": request.files.length });
+			}
+		});
 	}
 }

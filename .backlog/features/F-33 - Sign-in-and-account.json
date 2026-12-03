@@ -1,0 +1,23 @@
+{
+  "title": "Sign-in and account",
+  "why": "A person signs in with GitHub, their session held by the API and its requests signed (DPoP), and manages their account from the shell: how they sign in, a password, two-factor, their sessions.",
+  "parent": "F-32",
+  "owns": [
+    "npm:account",
+    "npm:uqr",
+    "packages/account/",
+    "packages/editor/shell/account-dialog.tsx",
+    "packages/editor/shell/address.ts",
+    "packages/editor/shell/github-auth.ts",
+    "packages/editor/shell/github.ts",
+    "packages/editor/shell/session.ts",
+    "packages/editor/shell/sign-in.tsx"
+  ],
+  "needs": [
+    "F-3",
+    "F-10",
+    "F-14",
+    "F-26"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

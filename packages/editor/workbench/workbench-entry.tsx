@@ -15,8 +15,10 @@ import { windowClientTransport } from "../shared/pane-link";
 import { wireWorkbenchHub } from "./bridge-link";
 import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
 import { installGitHistory } from "./git-history";
+import { installGitPush } from "./git-push";
 import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
+import { followProjectSwitches, openProject, serveOrigin } from "./project";
 import { showVsCodeTheme } from "./theme-follow";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
@@ -118,6 +120,10 @@ function errText(error: unknown): string {
 let workbenchContainer: HTMLElement | undefined;
 let init: Init | undefined;
 let booted = false;
+let apiReady: (api: typeof import("vscode")) => void;
+const vscodeApi = new Promise<typeof import("vscode")>((resolve) => {
+	apiReady = resolve;
+});
 
 function bootWithFallbackViewport(root: HTMLElement): void {
 	if (root.clientWidth > 0 && root.clientHeight > 0) {
@@ -221,8 +227,12 @@ function maybeBoot(): void {
 				const git = installGitService(api as typeof import("vscode"), workbenchHub, paneLog, { "part": commitPart });
 
 				installGitReview(workbenchHub, git);
-				installGitHistory(api as typeof import("vscode"), workbenchHub);
+				const remote = installGitPush(workbenchHub, paneLog);
+
+				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
 				installRunSpec(api as typeof import("vscode"), workbenchHub, paneLog);
+				serveOrigin(workbenchHub, paneLog);
+				apiReady(api as typeof import("vscode"));
 				bootSpan.info("the bridge's vscode api, for core");
 				await loadContributedExtensions(api as typeof import("vscode"), paneLog);
 			}).catch((error: unknown) => {
@@ -287,5 +297,9 @@ render(
 	/>,
 	document.body
 );
+
+followProjectSwitches(workbenchHub, async (project) => {
+	await openProject(await vscodeApi, init?.workspaceFolder ?? "/workspace", paneLog, project);
+}, paneLog);
 
 paneLog.info("pane ready", { "pane": paneId });

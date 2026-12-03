@@ -21,6 +21,7 @@
     "@pkgjs/parseargs": "latest",
     "@zenfs/core": "2.9.0",
     "@zenfs/dom": "latest",
+    "account": "file:../account",
     "codehike": "latest",
     "diff": "latest",
     "isomorphic-git": "latest",

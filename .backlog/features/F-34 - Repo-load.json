@@ -1,0 +1,20 @@
+{
+  "title": "Repo load",
+  "why": "A GitHub repository, named in the address (env/<owner>/<repo>) or picked from the GitHub control in the shell's header, beside signing in, is cloned through the API into the workspace, which is then bound to it for pushing.",
+  "parent": "F-32",
+  "owns": [
+    "packages/editor/shell/git-clone.ts",
+    "packages/editor/shell/github-control.tsx",
+    "packages/editor/shell/repo-load.tsx",
+    "packages/editor/workbench/project.ts"
+  ],
+  "needs": [
+    "F-10",
+    "F-14",
+    "F-15",
+    "F-26",
+    "F-28",
+    "F-33"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

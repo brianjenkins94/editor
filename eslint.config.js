@@ -36,7 +36,8 @@ const KNOWN_CLASSES = WEB_AWESOME_STYLES === undefined ? [] : [...new Set([
 ].flatMap(classesIn).concat(["packages/editor", "packages/theme/src"].flatMap((folder) => sourceFiles(url.fileURLToPath(new URL(folder, import.meta.url)))).flatMap(stitchesClasses)))];
 // The classes no stylesheet of ours declares that are still meant: VS Code's own (its codicons, styled by VS Code).
 const KNOWN_ELSEWHERE = [
-	"^codicon(?:-|$)"
+	"^codicon(?:-|$)",
+	"^table$" // TODO: The account page's table, styled by the admin app's (theme/styles/admin.ts): drop this when it's back.
 ];
 const WEB_AWESOME_PREFIXES = WEB_AWESOME_STYLES === undefined ? [] : [...new Set(cssFiles(path.join(WEB_AWESOME_STYLES, "utilities")).flatMap((text) => [...text.matchAll(/\[class\*=['"](wa-[a-z-]+)['"]\]/gu)].map((match) => match[1])))];
 
@@ -63,9 +64,10 @@ export default [
 		}
 	},
 	{
-		// The ways in to Web Awesome that aren't the theme's re-exports: the theme itself, a composed component, and this plugin, whose maps name
+		// The ways in to Web Awesome that aren't the theme's re-exports: the theme itself, a composed component, the API's sign-in pages, which
+		// bundle Web Awesome themselves (the api doesn't depend on theme: packages/theme/README.md, *Outside the rules*), and this plugin, whose maps name
 		// Web Awesome's components as data.
-		"files": ["packages/theme/**", "components/app-window/**", "packages/eslint-plugin-webawesome/**"],
+		"files": ["packages/theme/**", "components/app-window/**", "packages/api/scripts/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
 	},
 	{
@@ -96,6 +98,12 @@ export default [
 		"rules": { "webawesome/css-in-js-tokens": "off" }
 	},
 	{
+		// The API's sign-in pages bundle Web Awesome themselves (the api doesn't depend on theme): their one sheet centres the
+		// card (packages/theme/README.md, *Outside the rules*).
+		"files": ["packages/api/public/sign-in.css"],
+		"rules": { "webawesome/css-only-in-theme": "off" }
+	},
+	{
 		// `void promise;` is how this repo says "fired on purpose, not awaited" — what no-floating-promises asks for.
 		"files": ["**/*.{ts,tsx,mts,cts,js,mjs,cjs}"],
 		"rules": {
@@ -106,6 +114,6 @@ export default [
 		}
 	},
 	{
-		"ignores": ["**/dist/**", "**/demo/**", "**/*.md"]
+		"ignores": ["**/dist/**", "**/demo/**", "**/*.md", "packages/api/public/webawesome.js", "packages/api/public/webawesome.css"]
 	}
 ];

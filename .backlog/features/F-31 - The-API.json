@@ -1,0 +1,18 @@
+{
+  "title": "The API",
+  "why": "A Cloudflare Worker that signs a person in, keeps their session, account and two-factor, proxies their GitHub calls with the token it holds for them, and keeps the audit log, error reports and the queue of what someone should look into.",
+  "owns": [
+    "npm:@cloudflare/workers-types",
+    "npm:@noble/hashes",
+    "npm:@simplewebauthn/server",
+    "npm:hono",
+    "npm:jose",
+    "npm:wrangler",
+    "packages/api/"
+  ],
+  "needs": [
+    "F-3",
+    "F-10"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

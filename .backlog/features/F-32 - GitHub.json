@@ -1,0 +1,10 @@
+{
+  "title": "GitHub",
+  "why": "The editor works on a GitHub repository: a person signs in with GitHub through the API, loads a repository into the workspace, and pushes what they commit, from one control in the shell's header.",
+  "needs": [
+    "F-33",
+    "F-34",
+    "F-35"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}
