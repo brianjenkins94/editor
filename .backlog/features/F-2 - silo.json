@@ -4,7 +4,7 @@
   "owns": [
     "npm:@brianjenkins94/backlog",
     "npm:@typescript/typescript-wasip1-wasm",
-    "npm:typescript-7",
+    "npm:typescript-6",
     "packages/silo/"
   ],
   "needs": [

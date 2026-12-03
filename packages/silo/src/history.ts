@@ -157,11 +157,11 @@ if (isEntry(import.meta)) {
 	void (async function() {
 		const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 		// TypeScript's readings, for the tests: this module loads no analyzer itself. A file on its own, by lib's TypeScript;
-		// a history, by TypeScript 7.1's analyzer (lib's dev dependency `typescript-7`) over a folder with only a tsconfig.
+		// a history, by TypeScript 7.1's analyzer (silo's dev dependency `typescript`) over a folder with only a tsconfig.
 		// (Specifiers made at run time, so a bundler of this module doesn't follow them: the tests only run here.)
 		const { readText }: typeof import("@brianjenkins94/util/silo/ts-analysis") = await import(/* @vite-ignore */ ["@brianjenkins94/util/silo/ts-analysis"].join(""));
 		const { typescriptAnalyzer, typescriptModules }: typeof import("./typescript") = await import(/* @vite-ignore */ ["./typescript"].join(""));
-		const ts: typeof import("typescript") = (await import(/* @vite-ignore */ ["typescript"].join(""))).default;
+		const ts: typeof import("typescript-6") = (await import(/* @vite-ignore */ ["typescript-6"].join(""))).default;
 		const fs = await import("node:fs");
 		const os = await import("node:os");
 		const path = await import("node:path");
@@ -194,7 +194,7 @@ if (isEntry(import.meta)) {
 		async function run(snapshots: Snapshot[]): Promise<Step[]> {
 			const steps: Step[] = [];
 
-			const analyzer = (await typescriptAnalyzer({ "root": folder, "typescript": (await typescriptModules(import.meta.dirname, "typescript-7"))! }))!;
+			const analyzer = (await typescriptAnalyzer({ "root": folder, "typescript": (await typescriptModules(import.meta.dirname))! }))!;
 
 			try {
 				const replayer = new Replayer(read, { "analyzer": analyzer });

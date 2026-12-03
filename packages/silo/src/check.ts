@@ -8,7 +8,7 @@ import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
 import { beyondBaseline as callsBeyond } from "@brianjenkins94/util/silo/evidence";
 import { baselinePath } from "@brianjenkins94/util/silo/layout";
-import ts from "typescript";
+import ts from "typescript-6";
 
 export interface Way {
 	"key": string;
