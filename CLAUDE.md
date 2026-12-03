@@ -177,6 +177,13 @@ Until a package is back, a section here that names it describes the editor at `p
 (`packages/theme`), *The queue* (`packages/api`) and *Agent tools* (`packages/editor`, debug-mcp). Each holds again
 from the step that brings its package back.
 
+## In the editor
+
+Everything is meant to run in the editor: it's the author's development environment. A test, a script, the editor in
+use: each runs there, and each run is kept (`.silo/runs/`) with what of the code it ran. That's how a feature's code is
+found: from what ran, not only from tests. A way of running code the editor doesn't have yet is a gap in the editor, so
+the terminal is a stopgap until the editor closes it, not where the work belongs.
+
 ## Styling
 
 All styling goes through `packages/theme` (its README is the vocabulary, and the why after it). ESLint enforces it, and its
