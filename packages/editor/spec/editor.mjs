@@ -26,16 +26,17 @@ export function ledger(entries) {
 
 /** A command, from the palette, as a person runs one. The palette closes when its window loses focus, as it does to another
  *  spec's editor in the same page (test/in-editor.mjs runs two at once), and an Enter then runs nothing: so it's opened
- *  again until Enter goes to it. */
+ *  again until Enter goes to it. So it is when the command isn't listed: an extension's commands are registered a moment
+ *  after the editor shows its files, and a palette opened before then doesn't list them, even once they are. */
 export async function runCommand(workbench, title) {
 	const input = workbench.locator(".quick-input-widget input[type='text'], .quick-input-widget input:not([type])").first();
+	const row = workbench.locator(".quick-input-list .monaco-list-row.focused", { "hasText": title }).first();
 
 	for (let tries = 1; tries <= 3; tries += 1) {
 		await workbench.locator(".monaco-workbench").first().press("F1");
 		await input.fill(`>${title}`);
-		await expect(workbench.locator(".quick-input-list .monaco-list-row.focused", { "hasText": title }).first()).toBeVisible({ "timeout": 15_000 });
 
-		const focused = await expect(input).toBeFocused({ "timeout": 1000 }).then(() => true, (error) => {
+		const ready = await expect(row).toBeVisible({ "timeout": 5000 }).then(async () => expect(input).toBeFocused({ "timeout": 1000 })).then(() => true, (error) => {
 			if (tries === 3) {
 				throw error;
 			}
@@ -43,11 +44,13 @@ export async function runCommand(workbench, title) {
 			return false;
 		});
 
-		if (focused) {
+		if (ready) {
 			await input.press("Enter");
 
 			return;
 		}
+
+		await input.press("Escape");
 	}
 }
 
