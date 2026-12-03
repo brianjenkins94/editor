@@ -1,6 +1,6 @@
 {
   "title": "Run a file",
-  "why": "Press F5 on a JavaScript or TypeScript file and it runs in the debugger: what it logs shows in the Debug Console.",
+  "why": "Press F5 on a JavaScript or TypeScript file and it runs in the debugger: it stops at a breakpoint, steps over, into and out of calls, shows the call stack and each frame's locals, and what it logs shows in the Debug Console.",
   "parent": "F-9",
   "owns": [
     "packages/editor/extensions/tsval/"
@@ -9,5 +9,5 @@
     "F-17",
     "F-21"
   ],
-  "untested": "It happens in the browser, from a key pressed in the workbench to text in the Debug Console, and the rebuild has no browser tests yet."
+  "untested": "It happens in the browser, from a key pressed in the workbench to a stop shown in the editor and text in the Debug Console, and the rebuild has no browser tests yet."
 }

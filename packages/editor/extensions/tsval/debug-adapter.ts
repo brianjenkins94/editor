@@ -2,7 +2,15 @@ import * as vscode from "vscode";
 
 interface Request { "seq": number; "type": "request"; "command": string; "arguments"?: Record<string, unknown> }
 
-export type WorkerEvent = { "type": "output"; "text": string } | { "type": "terminated" };
+export type Step = "continue" | "next" | "stepIn" | "stepOut";
+
+export interface Variable { "name": string; "value": string; "type": string; "variablesReference": 0 }
+
+export type Snapshot = { "name": string; "line": number; "column": number; "variables": Variable[] }[];
+
+export type ToWorker = { "type": "launch"; "source": string; "lines": number[] } | { "type": "step"; "step": Step };
+
+export type WorkerEvent = { "type": "output"; "text": string } | { "type": "stopped"; "snapshot": Snapshot } | { "type": "terminated" };
 
 export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapter {
 	private readonly sent = new vscode.EventEmitter<vscode.DebugProtocolMessage>();
@@ -11,6 +19,10 @@ export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapt
 
 	private seq = 0;
 	private program = "";
+	private lines: number[] = [];
+	private step: Step = "continue";
+	private snapshot: Snapshot = [];
+	private worker: Worker;
 
 	public constructor() {
 		super(() => undefined);
@@ -30,6 +42,16 @@ export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapt
 				this.respond(request);
 				break;
 
+			case "setBreakpoints": {
+				const breakpoints = request.arguments["breakpoints"] as { "line": number }[];
+
+				this.lines = breakpoints.map((breakpoint) => breakpoint.line);
+				this.respond(request, {
+					"breakpoints": this.lines.map((line) => ({ "verified": true, "line": line }))
+				});
+				break;
+			}
+
 			case "configurationDone":
 				this.respond(request);
 				void this.run();
@@ -41,6 +63,40 @@ export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapt
 						{ "id": 1, "name": "main" }
 					]
 				});
+				break;
+
+			case "stackTrace":
+				this.respond(request, {
+					"stackFrames": this.snapshot.map((frame, index) => ({
+						"id": index + 1,
+						"name": frame.name,
+						"line": frame.line,
+						"column": frame.column,
+						"source": { "path": this.program }
+					})),
+					"totalFrames": this.snapshot.length
+				});
+				break;
+
+			case "scopes":
+				this.respond(request, {
+					"scopes": [
+						{ "name": "Locals", "variablesReference": request.arguments["frameId"], "expensive": false }
+					]
+				});
+				break;
+
+			case "variables":
+				this.respond(request, { "variables": this.snapshot[(request.arguments["variablesReference"] as number) - 1].variables });
+				break;
+
+			case "continue":
+			case "next":
+			case "stepIn":
+			case "stepOut":
+				this.step = request.command;
+				this.worker.postMessage({ "type": "step", "step": this.step } satisfies ToWorker);
+				this.respond(request, { "allThreadsContinued": true });
 				break;
 
 			case "disconnect":
@@ -58,18 +114,36 @@ export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapt
 
 	private async run(): Promise<void> {
 		const source = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(this.program)));
-		const worker = new Worker(new URL("../extensions/tsval/worker.js", location.href), { "type": "module" });
 
-		worker.addEventListener("message", (event: MessageEvent<WorkerEvent>) => {
-			if (event.data.type === "output") {
-				this.event("output", { "category": "stdout", "output": event.data.text });
-			} else {
-				worker.terminate();
-				this.event("terminated");
+		this.worker = new Worker(new URL("../extensions/tsval/worker.js", location.href), { "type": "module" });
+
+		this.worker.addEventListener("message", (event: MessageEvent<WorkerEvent>) => {
+			switch (event.data.type) {
+				case "output":
+					this.event("output", { "category": "stdout", "output": event.data.text });
+					break;
+
+				case "stopped":
+					this.snapshot = event.data.snapshot;
+					this.event("stopped", {
+						"reason": this.step === "continue"
+							? "breakpoint"
+							: "step",
+						"threadId": 1
+					});
+					break;
+
+				case "terminated":
+					this.worker.terminate();
+					this.event("terminated");
+					break;
+
+				default:
+					throw new Error("Not yet implemented.");
 			}
 		});
 
-		worker.postMessage({ "source": source });
+		this.worker.postMessage({ "type": "launch", "source": source, "lines": this.lines } satisfies ToWorker);
 	}
 
 	private respond(request: Request, body?: Record<string, unknown>): void {
