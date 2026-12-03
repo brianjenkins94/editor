@@ -1,0 +1,10 @@
+{
+  "title": "Cross-origin isolation",
+  "why": "The editor's pages are cross-origin isolated, in dev and on Pages, so they can share a SharedArrayBuffer.",
+  "parent": "F-11",
+  "owns": [
+    "packages/editor/public/coi-serviceworker.js",
+    "packages/editor/shell/isolation.ts"
+  ],
+  "untested": "The browser decides isolation from the headers, which a test can't stand in for: a broken worker shows on Pages as a workbench that won't start."
+}

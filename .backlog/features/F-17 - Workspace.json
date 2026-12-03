@@ -1,0 +1,12 @@
+{
+  "title": "Workspace",
+  "why": "The workbench and the code it runs share one file system: what one realm writes in /workspace, every realm that mounts it reads.",
+  "parent": "F-13",
+  "owns": [
+    "packages/editor/shared/workspace.ts",
+    "packages/editor/workbench/workspace.ts"
+  ],
+  "needs": [
+    "F-18"
+  ]
+}

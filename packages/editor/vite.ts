@@ -9,6 +9,11 @@ export const root = import.meta.dirname;
 
 export const componentDist = path.join(root, "../../components/monaco-vscode-api/dist");
 
+const isolated = {
+	"Cross-Origin-Opener-Policy": "same-origin",
+	"Cross-Origin-Embedder-Policy": "require-corp"
+};
+
 const neverEntry: Plugin = {
 	"name": "never-entry",
 	"apply": "build",
@@ -72,6 +77,7 @@ export const config: InlineConfig = {
 		}
 	},
 	"server": {
+		"headers": isolated,
 		"fs": {
 			"allow": [root, componentDist]
 		}

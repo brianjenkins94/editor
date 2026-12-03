@@ -9,7 +9,8 @@
   "scripts": {
     "build": "tsx build.ts",
     "dev": "tsx dev.ts",
-    "lint": "util-lint"
+    "lint": "util-lint",
+    "test": "node --import ../silo/node_modules/tsx/dist/loader.mjs ../silo/cli/index.ts test --inline --files \"shared/*.ts\" --run node"
   },
   "dependencies": {
     "@automerge/automerge": "latest",
