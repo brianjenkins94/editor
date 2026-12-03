@@ -6,6 +6,7 @@ import { serve } from "@brianjenkins94/hub";
 import { AppWindow } from "lucide";
 import { render } from "preact";
 import { previewBody, previewFrame } from "theme/styles/shell";
+import { site } from "./address";
 import { Icon } from "./icon";
 import { installPreviewRoutes } from "./preview-routes";
 import "theme/components/button";
@@ -270,7 +271,10 @@ function install(hub: Hub): void {
 
 		const { windowDriver } = await import("@brianjenkins94/playwright");
 
-		return (windowDriver(page)[call] as (...rest: unknown[]) => Promise<unknown>)(...given);
+		// (a relative address is from the editor's site, as from Playwright's baseURL: not from where the page or the shell is)
+		const sent = call === "goto" ? [new URL(String(given[0]), site()).href] : given;
+
+		return (windowDriver(page)[call] as (...rest: unknown[]) => Promise<unknown>)(...sent);
 	});
 }
 
