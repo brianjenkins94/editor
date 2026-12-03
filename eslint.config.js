@@ -81,6 +81,11 @@ export default [
 		"rules": { "webawesome/no-html-in-strings": "off" }
 	},
 	{
+		// The plugin's tests hand each rule the markup it catches, as text.
+		"files": ["packages/eslint-plugin-webawesome/test/**"],
+		"rules": { "webawesome/no-html-in-strings": "off" }
+	},
+	{
 		// The CSS half of the guardrails (packages/theme/README.md, *The four lint gaps*), in ESLint's CSS language (util's preset registers
 		// it): every stylesheet on Web Awesome's tokens, in a layer, reading VS Code's theme only through theme/vscode, not
 		// selecting Web Awesome's components, and in the theme package.
