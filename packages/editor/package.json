@@ -12,9 +12,11 @@
   },
   "dependencies": {
     "@awesome.me/webawesome": "latest",
+    "@brianjenkins94/app-window": "file:../../components/app-window",
     "@brianjenkins94/editor-api": "file:../editor-api",
     "@brianjenkins94/hub": "file:../hub",
     "@brianjenkins94/observability": "file:../observability",
+    "@brianjenkins94/playwright": "file:../playwright",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@pkgjs/parseargs": "latest",
     "@zenfs/core": "2.9.0",

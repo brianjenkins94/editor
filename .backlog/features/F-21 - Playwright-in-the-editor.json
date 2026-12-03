@@ -1,0 +1,10 @@
+{
+  "title": "Playwright in the editor",
+  "why": "A Playwright spec written in the workspace runs in the editor and drives its pages in preview windows, so the editor can test itself, an editor of its own included.",
+  "needs": [
+    "F-22",
+    "F-23",
+    "F-25"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

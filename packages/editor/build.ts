@@ -125,16 +125,18 @@ export async function preBuild(): Promise<void> {
 	await buildPackage(root, {
 		"customLogger": logger,
 		"base": "./",
-		"plugins": [bundledExtension("bridge"), editorSettingsDefaultsPlugin(), polyfillNode(["path", "url", "buffer"])],
+		"plugins": [bundledExtension("bridge"), editorSettingsDefaultsPlugin(), polyfillNode(["path", "url", "buffer", "assert"])],
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
-		"resolve": { "dedupe": SHARED_PACKAGES, "alias": { "node:util": "@pkgjs/parseargs" } },
+		"resolve": { "dedupe": SHARED_PACKAGES, "alias": { "node:util": "@pkgjs/parseargs", "@playwright/test": resolvePath("./spec/runner.ts"), "node:test": resolvePath("./spec/node-test.js") } },
+		"worker": { "format": "es" },
 		"build": {
 			"outDir": "dist",
 			"emptyOutDir": false,
 			"minify": isCI,
 			"sourcemap": sourcemap,
 			"rollupOptions": {
-				"input": { "workbench": "workbench/workbench-entry.tsx" },
+				"input": { "workbench": "workbench/workbench-entry.tsx", "spec/runner": "spec/runner.ts", "spec/editor": "spec/editor.mjs" },
+				"preserveEntrySignatures": "strict",
 				"external": ["@brianjenkins94/monaco-vscode-api/main"],
 				"output": { "chunkFileNames": "[name].js", "keepNames": true, "paths": { "@brianjenkins94/monaco-vscode-api/main": "./main.js" } }
 			}

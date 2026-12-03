@@ -63,9 +63,9 @@ export default [
 		}
 	},
 	{
-		// The ways in to Web Awesome that aren't the theme's re-exports: the theme itself, and this plugin, whose maps name
+		// The ways in to Web Awesome that aren't the theme's re-exports: the theme itself, a composed component, and this plugin, whose maps name
 		// Web Awesome's components as data.
-		"files": ["packages/theme/**", "packages/eslint-plugin-webawesome/**"],
+		"files": ["packages/theme/**", "components/app-window/**", "packages/eslint-plugin-webawesome/**"],
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
 	},
 	{

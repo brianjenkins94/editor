@@ -1,0 +1,13 @@
+{
+  "title": "Playwright engine",
+  "why": "Playwright's Page, Locator and expect run in the browser, against a page whose DOM is in reach, as a preview's frame is to the shell.",
+  "parent": "F-21",
+  "owns": [
+    "npm:@brianjenkins94/playwright",
+    "packages/playwright/"
+  ],
+  "needs": [
+    "F-3"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

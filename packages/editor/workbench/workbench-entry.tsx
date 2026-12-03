@@ -10,6 +10,7 @@ import bridgeExtension from "bridge:extension";
 import settingsDefaults from "editor:settings-defaults";
 import { render } from "preact";
 import { NETWORK_PROBES } from "../shared/architecture";
+import { installRunSpec } from "../spec";
 import { windowClientTransport } from "../shared/pane-link";
 import { wireWorkbenchHub } from "./bridge-link";
 import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
@@ -214,6 +215,7 @@ function maybeBoot(): void {
 			});
 			bridgeExt.getApi().then(async (api: unknown) => {
 				wireWorkbenchHub(api as typeof import("vscode"), workbenchHub, paneLog);
+				installRunSpec(api as typeof import("vscode"), workbenchHub, paneLog);
 				bootSpan.info("the bridge's vscode api, for core");
 				await loadContributedExtensions(api as typeof import("vscode"), paneLog);
 			}).catch((error: unknown) => {

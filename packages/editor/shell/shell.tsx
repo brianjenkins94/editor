@@ -11,6 +11,7 @@ import { applyVsCodeColors } from "theme/vscode-colors";
 import { reportArchitecture } from "../shared/architecture";
 import { reportShellMetrics } from "../shared/editor-metrics";
 import { Icon } from "./icon";
+import { previewWindows } from "./preview-windows";
 import "theme/components/page";
 import "theme/components/popover";
 import "theme/components/button";
@@ -21,7 +22,7 @@ import "theme/components/input";
 import "theme/components/relative-time";
 import "theme/chrome";
 
-const FEATURES: ShellFeature[] = [];
+const FEATURES: ShellFeature[] = [previewWindows];
 
 const PANE = { "asideDefault": 380, "asideMin": 300 };
 const paneMax = (): number => Math.min(600, Math.round(window.innerWidth * 0.45));

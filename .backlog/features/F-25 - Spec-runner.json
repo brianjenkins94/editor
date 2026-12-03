@@ -1,0 +1,16 @@
+{
+  "title": "Spec runner",
+  "why": "Run Spec runs the spec open in the editor as plain JavaScript in a worker of its own: it imports the spec through the service worker, gives it Playwright's test API with a page in a preview window, and shows what passed.",
+  "parent": "F-21",
+  "owns": [
+    "packages/editor/spec/"
+  ],
+  "needs": [
+    "F-7",
+    "F-8",
+    "F-12",
+    "F-20",
+    "F-22"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

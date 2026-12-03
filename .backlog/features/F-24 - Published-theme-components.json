@@ -1,0 +1,13 @@
+{
+  "title": "Published theme components",
+  "why": "The theme's composed components publish as packages of their own: <app-window>, the movable window every preview opens in, and vscode-theme, Web Awesome with VS Code's look.",
+  "owns": [
+    "components/app-window/",
+    "components/vscode-theme/",
+    "npm:@brianjenkins94/app-window"
+  ],
+  "needs": [
+    "F-10"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

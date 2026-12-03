@@ -1,0 +1,14 @@
+{
+  "title": "Shell features",
+  "why": "What a feature of the shell plugs into: its hub and rpc when the shell starts it, the shell's stores, and the icons it draws with, so a feature like the preview windows can be added without the shell knowing its insides.",
+  "parent": "F-13",
+  "owns": [
+    "packages/editor/shell/feature.ts",
+    "packages/editor/shell/icon.tsx"
+  ],
+  "needs": [
+    "F-7",
+    "F-12"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

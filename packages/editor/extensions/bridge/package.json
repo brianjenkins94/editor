@@ -32,6 +32,11 @@
         "command": "editor.messages.stop",
         "title": "Stop the Editor's Messages",
         "category": "Developer"
+      },
+      {
+        "command": "editor.spec.run",
+        "title": "Run Spec",
+        "category": "Test"
       }
     ]
   }
