@@ -12,6 +12,10 @@ function callDepth(): number {
 	return vm.frames.filter((frame) => frame.kind === "call" || frame.kind === "construct").length;
 }
 
+function isExpressionBody(node: ts.Node | null): boolean {
+	return node !== null && ts.isArrowFunction(node.parent) && node.parent.body === node;
+}
+
 function stepUntil(reached: (depth: number, from: number) => boolean): void {
 	const from = callDepth();
 
@@ -27,19 +31,28 @@ const steps: Record<Step, () => void> = {
 		stepUntil((depth, from) => depth <= from);
 	},
 	"stepIn": () => {
-		vm.stepStatement();
+		vm.step();
+		vm.runUntil(() => vm.atBreakpoint() || vm.atStatementBoundary() || isExpressionBody(vm.currentNode));
 	},
 	"stepOut": () => {
 		stepUntil((depth, from) => depth < from);
 	}
 };
 
+function nameOf(declaration: ts.SignatureDeclaration): string {
+	const name = declaration.name ?? (ts.isVariableDeclaration(declaration.parent)
+		? declaration.parent.name
+		: undefined);
+
+	return name?.getText() ?? "(anonymous)";
+}
+
 function functionName(node: ts.Node): string {
 	const enclosing = ts.findAncestor(node.parent, ts.isFunctionLike);
 
 	return enclosing === undefined
 		? "main"
-		: enclosing.name?.getText() ?? "(anonymous)";
+		: nameOf(enclosing);
 }
 
 function format(value: unknown): string {

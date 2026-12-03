@@ -32,12 +32,12 @@ export async function startWorkbench(): Promise<void> {
 
 	await boot({ "layout": "workbench", "container": container });
 
+	loadExtension(tsvalManifest);
+
 	const api = await loadExtension(bridgeManifest).getApi();
 	const bridge = api.extensions.getExtension<Transport>("brianjenkins94.bridge");
 
 	hub.link(await bridge.activate());
-
-	loadExtension(tsvalManifest);
 
 	const repo = new URLSearchParams(location.search).get("repo");
 

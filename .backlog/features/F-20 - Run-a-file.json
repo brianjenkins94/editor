@@ -8,6 +8,5 @@
   "needs": [
     "F-17",
     "F-21"
-  ],
-  "untested": "It happens in the browser, from a key pressed in the workbench to a stop shown in the editor and text in the Debug Console, and the rebuild has no browser tests yet."
+  ]
 }

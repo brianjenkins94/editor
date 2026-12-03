@@ -10,7 +10,7 @@
     "build": "tsx build.ts",
     "dev": "tsx dev.ts",
     "lint": "util-lint",
-    "test": "node --import ../silo/node_modules/tsx/dist/loader.mjs ../silo/cli/index.ts test --inline --files \"shared/*.ts\" --run \"node --import tsx\""
+    "test": "node --import ../silo/node_modules/tsx/dist/loader.mjs ../silo/cli/index.ts test --inline --files \"shared/*.ts,extensions/*/test.mts\" --run \"node --import tsx\""
   },
   "dependencies": {
     "@automerge/automerge": "latest",
