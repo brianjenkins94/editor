@@ -35,11 +35,3 @@ for (const name of fs.readdirSync(path.join(root, "extensions"))) {
 	await fs.mkdir(path.join(out, "extensions", name), { "recursive": true });
 	await fs.writeFile(path.join(out, "extensions", name, "extension.js"), await extensionBundle(name));
 }
-
-const folders = fs.readdirSync(out, { "withFileTypes": true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-
-await fs.writeFile(path.join(out, "_redirects"), [
-	"/ /index.html 200",
-	...folders.map((folder) => `/${folder}/* /${folder}/:splat 200`),
-	"/:owner/:repo /index.html 200"
-].join("\n") + "\n");

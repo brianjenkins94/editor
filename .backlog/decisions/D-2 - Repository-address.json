@@ -4,7 +4,7 @@
   "context": "The editor is served from Pages under /editor/, and from editor.unusuallygood.dev and the dev server at the root. A repository's address that is a path makes each host serve the page there, and the page's URLs must still reach the site's files. Each host has its own build: cd's for Pages, production.yml's for editor.unusuallygood.dev.",
   "decision": [
     "A repository's address is /owner/repo, under the site's root. The build's URLs are absolute from that root: BASE, / unless set, and /editor/ in cd's build for Pages. The repository is the path after it.",
-    "Pages serves 404.html, a copy of index.html, at any path that isn't a file. editor.unusuallygood.dev reads the _redirects the build writes: the root and /:owner/:repo are the page, after a rule for each of the site's folders that keeps their files theirs, since a redirect is followed even where a file matches. The dev server serves the page at any path already.",
+    "Pages serves 404.html, a copy of index.html, at any path that isn't a file. editor.unusuallygood.dev has not_found_handling \"single-page-application\": a page load that matches no file gets index.html. The dev server serves the page at any path already.",
     "The workbench boots before the repository is cloned, and the workspace announces the files the clone added, so a clone that fails leaves a working, empty editor."
   ],
   "consequences": [
@@ -16,7 +16,7 @@
     "One build whose page has no static script or stylesheet tags, inserted by a script that knows the root by host: no 404 and one tarball for any host, but HTML rewritten after the build.",
     "?repo=owner/name: works on every host as it is, but isn't the address wanted.",
     "/env/owner/repo, as before the rebuild: the base found by cutting at /env/, but the address carries a word that isn't the repository's.",
-    "not_found_handling \"single-page-application\" on editor.unusuallygood.dev: navigations get the page and nothing else, but a change to the Worker's settings.",
+    "_redirects on editor.unusuallygood.dev: the root and /:owner/:repo as the page, after a rule for each of the site's folders that keeps their files theirs, since a redirect is followed even where a file matches. It worked under wrangler dev, but deployed, /:owner/:repo answered every file two segments deep with the page, and the editor didn't load.",
     "The Worker serving the page where no file matches: no settings change, but a Worker run on every load at a repository's address."
   ]
 }
