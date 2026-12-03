@@ -13,6 +13,10 @@
     "onDebugResolve:tsval"
   ],
   "contributes": {
+    "breakpoints": [
+      { "language": "javascript" },
+      { "language": "typescript" }
+    ],
     "debuggers": [
       {
         "type": "tsval",
