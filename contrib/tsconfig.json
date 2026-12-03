@@ -3,6 +3,8 @@
   "compilerOptions": {
     // JavaScript is as welcome as TypeScript: a .js file is bundled the same, and not type-checked.
     "allowJs": true,
+    // hub, observability and editor-api come as their folders' TypeScript, which imports with .ts extensions.
+    "allowImportingTsExtensions": true,
     "alwaysStrict": true,
     "forceConsistentCasingInFileNames": false,
     "isolatedModules": true,
