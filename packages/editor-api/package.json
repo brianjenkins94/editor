@@ -33,8 +33,8 @@
   },
   "devDependencies": {
     "@brianjenkins94/almostnode": "https://brianjenkins94.github.io/editor/packages/almostnode@latest.tgz",
-    "@brianjenkins94/hub": "https://brianjenkins94.github.io/editor/packages/hub@latest.tgz",
-    "@brianjenkins94/observability": "https://brianjenkins94.github.io/editor/packages/observability@latest.tgz",
+    "@brianjenkins94/hub": "file:../hub",
+    "@brianjenkins94/observability": "file:../observability",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@types/vscode": "latest"
   },
