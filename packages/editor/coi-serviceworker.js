@@ -1,0 +1,639 @@
+/*! coi-serviceworker — cross-origin isolation + same-origin module resolver + dev-server bridge for the editor.
+ *
+ * The workbench needs SharedArrayBuffer, which requires the page to be crossOriginIsolated
+ * (Cross-Origin-Opener-Policy: same-origin + a Cross-Origin-Embedder-Policy). A dev server sets those
+ * headers directly (vite.config.ts coi-headers), but a static host can't — so this worker stamps them
+ * onto every response instead. COEP is `credentialless` (not require-corp) so the cross-origin CDN fetch
+ * below, whose response carries no CORP header, keeps working — except in WebKit, which has no credentialless:
+ * there coi.ts registers this worker with `?coep=require-corp`, and that is what it stamps.
+ *
+ * ONE service worker owns two roles, over one path space and with no magic module namespaces:
+ *   • node_modules resolver — for a request under /workspace/node_modules/, it fetches the package from the CDN
+ *     internally and hands it back same-origin (the fold-in that RETIRED the old `__proxy__` route — the worker's
+ *     own fetch follows the CDN's unversioned 302s and isn't bound by the document's COEP), so go-to-definition
+ *     and runtime type acquisition can read dep source over ordinary fetch. Any other /workspace/ request falls
+ *     through to the network, so the resolver only ADDS node_modules serving. The real workspace SOURCE is NOT
+ *     served here: the editor, type-checker and LSP workers read it through the zen-fs FileSystemProvider (and
+ *     the shared SharedArrayBuffer, see workspace-fs.ts / zenfs-vfs.ts) — so the old IndexedDB "vfs store" serving
+ *     path was retired.
+ *   • COI stamping — every other response is passed through with the isolation headers added.
+ *
+ * Registered by coi.ts (in prod to provide isolation; in dev, additionally, for the resolver). Pattern
+ * adapted from github.com/gzuidhof/coi-serviceworker (MIT). Bundled as an ES MODULE (sw.config.ts) so it can
+ * import the hub below; registered {type:module} (coi.ts / server-bridge.ts).
+ */
+import { createHub, createRpcClient, portTransport } from "@brianjenkins94/hub";
+import { observe } from "@brianjenkins94/observability";
+import { NETWORK_PROBES } from "./shared/architecture";
+import { installSocketGate } from "./shared/socket-gate";
+import { parseVirtual } from "./shared/virtual-path";
+
+// The SW is a first-class hub node. Its otherwise-invisible lifecycle (CDN fallbacks, dev-server relays,
+// errors) is recorded through a source-scoped logger whose records — timed SPANS included — ride the hub to
+// the page's `$sys.log.>` collector. It links to the page over a DEDICATED hub port (the {type:"hub"} message
+// below). Standalone until linked — records just drop, by design.
+//
+// The SW holds NO state worth keeping: the browser stops an idle one and starts a fresh global on the next event,
+// so everything it needs is asked for per request (over the hub) and nothing is remembered between them.
+//
+// One SW serves EVERY tab of the origin, and each tab's root hub links to it. Those links are non-transit: tabs are
+// never joined through the SW.
+const swHub = createHub({ "id": "sw" });
+// Its logs and uncaught errors, and its hub + upstream requests (CDN) on $sys.arch.
+const { "log": swLog } = observe(swHub, { "network": NETWORK_PROBES });
+
+// Anything else: fetched, isolation-stamped. A request that fails on the network (offline, a host that doesn't answer,
+// the page going away) is a network error for the page either way: answered as one, rather than a rejection respondWith
+// leaves uncaught here — which the editor would report as an error of its own.
+async function passThrough(request) {
+	return fetch(request).then(stamp).catch((error) => {
+		console.warn("[coi-serviceworker] network error:", request.url, String(error));
+
+		return Response.error();
+	});
+}
+
+// ── node_modules resolver (CDN fallback) ──────────────────────────────────────────────────────────────────
+const WORKSPACE_ROOT = "/workspace/";                 // requests here resolve deps against node_modules → CDN
+const NODE_MODULES = "/workspace/node_modules/";      // where bare specifiers resolve; CDN-fallback on a miss
+const CDN = "https://unpkg.com";                      // node_modules miss → fetched here, served same-origin
+// /workspace/ (WORKSPACE_ROOT) is recognised under ANY deploy-base prefix — on GitHub Pages the SW is scoped to /editor/.
+
+// Split a node_modules-relative path ("<pkg>/<sub>" or "<pkg>") into package + subpath, honouring scopes.
+function splitPackage(rel) {
+	const at = rel[0] === "@" ? rel.indexOf("/", rel.indexOf("/") + 1) : rel.indexOf("/");
+
+	return { "pkg": at === -1 ? rel : rel.slice(0, at), "sub": at === -1 ? "" : rel.slice(at + 1) };
+}
+
+// The COEP this worker stamps: `credentialless`, or `require-corp` where the browser doesn't take credentialless
+// (WebKit), as coi.ts registers it then (`?coep=require-corp`): the one Safari isolates with.
+const COEP = new URL(globalThis.location.href).searchParams.get("coep") === "require-corp" ? "require-corp" : "credentialless";
+
+// Statuses whose Response must not carry a body.
+const NULL_BODY = new Set([101, 103, 204, 205, 304]);
+
+// Add cross-origin isolation headers to a response (opaque responses can't be modified — pass them through). A
+// null-body status (204, 304…) gets no body: WebKit hands one over (empty) and then refuses it in a new Response.
+function stamp(response) {
+	if (response.status === 0) {
+		return response;
+	}
+
+	const headers = new Headers(response.headers);
+
+	headers.set("Cross-Origin-Embedder-Policy", COEP);
+	headers.set("Cross-Origin-Opener-Policy", "same-origin");
+
+	return new Response(NULL_BODY.has(response.status) ? null : response.body, { "status": response.status, "statusText": response.statusText, "headers": headers });
+}
+
+// CDN fallback for a node_modules store miss (the fold-in that retired `__proxy__`). Reconstruct the CDN URL
+// from the real path + `?v=` (pinned version) + `?meta` (directory listing), fetch it here — the worker's own
+// fetch follows the CDN's unversioned 302 and isn't bound by the document's COEP — and hand it back
+// same-origin. Serves RAW source (no import rewrite): the consumer is go-to-definition, which shows real dep
+// source. Keep in sync with build/package-types.ts nodeModulesCdnPlugin (the dev mirror).
+// Whether the CDN answers for `pkg@version` at all (its package.json comes with CORS), asked once per version: what
+// tells a missing file from an unreachable CDN.
+const answering = new Map();
+
+function packageAnswers(pinned) {
+	if (!answering.has(pinned)) {
+		answering.set(pinned, fetch(CDN + "/" + pinned + "/package.json").then((response) => response.ok, () => {
+			answering.delete(pinned); // unreachable now: ask again next time
+
+			return false;
+		}));
+	}
+
+	return answering.get(pinned);
+}
+
+async function fetchCdn(pathname, requestUrl) {
+	// (`p`: the package an npm alias is, which the CDN has by that name — the folder is the alias's)
+	const { pkg: folder, sub } = splitPackage(pathname.slice(NODE_MODULES.length));
+	const pkg = requestUrl.searchParams.get("p") ?? folder;
+	const meta = requestUrl.searchParams.has("meta");
+	let version = requestUrl.searchParams.get("v");
+	let spec = pkg + (version === null ? "" : "@" + version) + (sub === "" ? "" : "/" + sub);
+	// A timed span: the collector shows `→ cdn` / `← cdn (Xms)`, so a slow/failed CDN fallback is visible.
+	const span = swLog.span("editor.coi-serviceworker.cdn", { "spec": spec });
+
+	try {
+		// unpkg's redirect for an UNVERSIONED `?meta` carries no CORS header (its file redirects do), so this fetch would
+		// fail on it: pin the version from the package's package.json first.
+		if (meta && version === null) {
+			version = (await (await fetch(CDN + "/" + pkg + "/package.json")).json()).version ?? null;
+			spec = pkg + (version === null ? "" : "@" + version) + (sub === "" ? "" : "/" + sub);
+		}
+
+		const response = await fetch(CDN + "/" + spec + (meta ? "?meta" : ""));
+		const headers = new Headers(response.headers);
+
+		headers.set("Cross-Origin-Embedder-Policy", COEP);
+		headers.set("Cross-Origin-Opener-Policy", "same-origin");
+		headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+
+		span.end({ "status": response.status });
+
+		return new Response(response.body, { "status": response.status, "statusText": response.statusText, "headers": headers });
+	} catch (error) {
+		// unpkg's 404 carries no CORS header either, so a file that isn't there (tsserver probing `react/index.d.ts`,
+		// whose types live in @types/react) throws here like an outage would. If the package itself answers, the CDN
+		// is up and the file is missing: say 404, which the node_modules provider caches, rather than a 502 it retries.
+		if (version !== null && await packageAnswers(pkg + "@" + version)) {
+			span.end({ "status": 404 });
+
+			return new Response("not found", { "status": 404, "statusText": "Not Found" });
+		}
+
+		console.error("[coi-serviceworker] cdn", spec, error);
+		span.error("cdn failed", { "spec": spec, "error": String(error) });
+		span.end();
+
+		return new Response("cdn error", { "status": 502, "statusText": "Bad Gateway" });
+	}
+}
+
+// Resolver: a request under /workspace/node_modules/ resolves the dep from the CDN (served same-origin); any
+// other /workspace/ request passes through to the network, isolation-stamped — so this only ADDS serving of
+// node_modules and can't break a fetch. (The editor + type-checker + LSP workers read the real workspace files
+// through the zen-fs FileSystemProvider / shared SharedArrayBuffer, not through the SW. So the SW no longer serves
+// workspace source — only the node_modules CDN fold-in remains.)
+async function serveWorkspace(request, requestUrl, pathname) {
+	if (pathname.startsWith(NODE_MODULES)) {
+		return fetchCdn(pathname, requestUrl);
+	}
+
+	return stamp(await fetch(request));   // non-node_modules /workspace/ → network, isolation-stamped
+}
+
+// The hub link to each tab's root, by window client id (a tab relinking replaces its own; a closed tab's is dropped).
+const tabLinks = new Map();
+
+async function linkTab(clientId, port) {
+	tabLinks.get(clientId)?.();
+	tabLinks.set(clientId, swHub.link(portTransport(port), { "transit": false }));
+
+	for (const id of [...tabLinks.keys()]) {
+		if (id !== clientId && !(await globalThis.clients.get(id))) {
+			tabLinks.get(id)();
+			tabLinks.delete(id);
+		}
+	}
+}
+
+globalThis.addEventListener("message", (event) => {
+	const data = event.data;
+
+	// Dedicated observability link: the page hands us a hub port (observability's linkServiceWorkerHub). Link our
+	// hub over it so `$sys.log.sw` records federate to the page's collector.
+	if (data && data.type === "hub" && event.ports && event.ports[0]) {
+		void linkTab(event.source && event.source.id, event.ports[0]).then(() => {
+			swLog.info("hub linked", { "tabs": tabLinks.size });
+		});
+	}
+});
+
+// The browser stops an idle service worker and starts a FRESH one on the next event — a new global, whose hub no
+// page has linked (the page only relinks on controllerchange, which a restart doesn't fire). Unlinked, the SW
+// drops out of the tree: its logs and architecture reports vanish. So on every start, ask the window clients for a hub port
+// (only the app realm's linkServiceWorkerHub answers; a first install gets linked twice, harmlessly).
+void globalThis.clients.matchAll({ "type": "window" }).then((clients) => {
+	for (const client of clients) {
+		client.postMessage({ "type": "sw-needs-hub" });
+	}
+});
+
+const rpc = createRpcClient(swHub);
+// (a tab's root links only after this worker starts: a request may get here first)
+const RESPONDER_WAIT_MS = 10_000;
+
+// Add the isolation and iframe-embedding headers a dev server's response needs, and the JS Self-Profiling policy, so the
+// editor can profile a preview's page (shell/preview-profile.ts): a Profiler can be made only in a document served with it.
+function virtualHeaders(source) {
+	const headers = new Headers(source || {});
+
+	headers.set("Document-Policy", "js-profiling");
+	headers.set("Cross-Origin-Embedder-Policy", COEP);
+	headers.set("Cross-Origin-Opener-Policy", "same-origin");
+	headers.set("Cross-Origin-Resource-Policy", "cross-origin");
+	headers.delete("X-Frame-Options");
+
+	return headers;
+}
+
+// One exchange with the server on `port` (a dev server in the node worker, or a run's own; over the hub — editor-api's
+// `exchanges` is the other end): both bodies stream. A body that fits in its first REQUEST_PIECE goes whole with the
+// request; a longer one follows in writes, each sent once the server has taken the last. The answer comes at its head;
+// the rest of its body is read a piece at a time as the page reads it, and the page going away cancels it. Every call
+// goes the request's way (its route and port), so it reaches the same server.
+const REQUEST_PIECE = 262144;
+const EXCHANGE_CALL = { "timeoutMs": 30000, "waitForResponderMs": RESPONDER_WAIT_MS };
+
+// The start of a request's body: up to REQUEST_PIECE of it, and whether there's more (its reader, to go on with).
+async function requestStart(request) {
+	if (request.method === "GET" || request.method === "HEAD") {
+		return { "body": undefined, "rest": undefined };
+	}
+
+	if (request.body === null || request.body === undefined) {
+		return { "body": new Uint8Array(await request.arrayBuffer()), "rest": undefined };
+	}
+
+	const reader = request.body.getReader();
+	const pieces = [];
+	let bytes = 0;
+
+	for (;;) {
+		const { done, value } = await reader.read();
+
+		if (done) {
+			return { "body": joinBytes(pieces), "rest": undefined };
+		}
+
+		pieces.push(value);
+		bytes += value.byteLength;
+
+		if (bytes >= REQUEST_PIECE) {
+			return { "body": joinBytes(pieces), "rest": reader };
+		}
+	}
+}
+
+function joinBytes(pieces) {
+	const joined = new Uint8Array(pieces.reduce((total, piece) => total + piece.byteLength, 0));
+	let at = 0;
+
+	for (const piece of pieces) {
+		joined.set(piece, at);
+		at += piece.byteLength;
+	}
+
+	return joined;
+}
+
+// Send the rest of a request's body in writes: `first` (what requestStart read), then what's left of `reader`.
+async function sendBody(call, first, reader) {
+	try {
+		let ok = (await call({ "write": first })).ok;
+
+		while (ok) {
+			const { done, value } = await reader.read();
+
+			ok = (await call(done ? { "end": true } : { "write": value })).ok && !done;
+		}
+	} catch (error) {
+		swLog.warn("request body not sent", { "error": String(error) });
+	}
+
+	void reader.cancel().catch(() => undefined);
+}
+
+// Answer `request` from the server on `port` in `tab`, as `path` on it.
+// ── a preview's outside calls ──────────────────────────────────────────────────────────────────
+// The worker holds no policy: it asks this tab's root, which asks the bridge (extensions/bridge/preview-gate.ts), which may ask a
+// person, in the preview's window. It fails closed: a tab or bridge that can't be reached is a refusal.
+const DECIDE = { "timeoutMs": 300000, "waitForResponderMs": 10000 };
+const SOCKET_GATE = "/__capability";
+const RECORD_LIMIT = 64 * 1024;
+
+async function decideCall(tab, port, capability, resource) {
+	try {
+		return await rpc.request(`capability.decide.${tab}`, { "port": port, "capability": capability, "resource": resource }, DECIDE);
+	} catch (error) {
+		swLog.error("capability.decide unreachable: refusing", { "capability": capability, "error": String(error) });
+
+		return { "allow": false };
+	}
+}
+
+// A result given in a call's place, as the page reads one: JSON for a value, its text for a string.
+function givenResponse(value, by) {
+	const text = typeof value === "string";
+
+	return new Response(text ? value : JSON.stringify(value), { "status": 200, "headers": { "content-type": text ? "text/plain; charset=utf-8" : "application/json", "x-given-by": by } });
+}
+
+// What an allowed read returned, kept so it can be given when nobody's watching. Not what it's too big or binary to keep.
+async function recordFetch(tab, port, resource, response) {
+	const type = response.headers.get("content-type") ?? "";
+	const size = Number(response.headers.get("content-length") ?? 0);
+
+	if (!response.ok || size > RECORD_LIMIT || !/json|text/u.test(type)) {
+		return;
+	}
+
+	const text = await response.text();
+
+	if (text.length <= RECORD_LIMIT) {
+		let value = text;
+
+		if (type.includes("json")) {
+			try {
+				value = JSON.parse(text);
+			} catch {
+				// (it said it was: kept as what it is)
+			}
+		}
+
+		await rpc.request(`capability.record.${tab}`, { "port": port, "capability": "net", "resource": resource, "value": value }, { "timeoutMs": 30000, "waitForResponderMs": 2000 }).catch(() => undefined);
+	}
+}
+
+// A fetch or an XHR a preview's page makes outside its own server. (What it loads, its scripts and images and packages, isn't
+// asked about: it's the page being what it is.)
+async function gatedFetch(event, request) {
+	let preview;
+
+	try {
+		const client = await globalThis.clients.get(event.clientId);
+
+		preview = client ? parseVirtual(new URL(client.url).pathname) : undefined;
+	} catch {
+		preview = undefined;
+	}
+
+	if (preview === undefined) {
+		return passThrough(request);
+	}
+
+	const answer = await decideCall(preview.tab, preview.port, "net", request.url);
+
+	if ("give" in answer) {
+		return givenResponse(answer.give, answer.by);
+	}
+
+	if (answer.allow !== true) {
+		return Response.error();
+	}
+
+	const response = await passThrough(request);
+
+	if (request.method === "GET" && response.type !== "error") {
+		void recordFetch(preview.tab, preview.port, request.url, response.clone());
+	}
+
+	return response;
+}
+
+// A preview's page, with the gate on its sockets first, before anything of its own runs.
+function withSocketGate(html, prefix) {
+	// eslint-disable-next-line webawesome/no-html-in-strings -- it goes in the page of someone's app, whatever that's written in: a worker has no document to build it with
+	const script = `<script>(${installSocketGate.toString()})(${JSON.stringify(prefix + SOCKET_GATE)});</script>`;
+	const head = /<head[^>]*>/iu.exec(html);
+
+	return head === null ? script + html : html.slice(0, head.index + head[0].length) + script + html.slice(head.index + head[0].length);
+}
+
+async function handleVirtualRequest(request, tab, port, path) {
+	const span = swLog.span("editor.coi-serviceworker.virtual", { "tab": tab, "port": port, "method": request.method, "path": path });
+	const route = `virtual.request.${tab}`;
+	const stream = Math.random().toString(36).slice(2) + Date.now().toString(36);
+	const call = (step) => rpc.request(route, { "port": port, "stream": stream, ...step }, EXCHANGE_CALL);
+
+	try {
+		const headers = {};
+
+		request.headers.forEach((value, key) => {
+			headers[key] = value;
+		});
+
+		const { body, rest } = await requestStart(request);
+		const answering = rpc.request(route, { "port": port, "method": request.method, "url": path, "headers": headers, "body": rest === undefined ? body : undefined, "more": rest === undefined ? undefined : true, "stream": stream }, EXCHANGE_CALL);
+
+		if (rest !== undefined) {
+			void sendBody(call, body, rest);
+		}
+
+		const response = await answering;
+
+		span.end({ "status": response.status, "streamed": response.stream !== undefined });
+
+		const nullBody = NULL_BODY.has(response.status) || request.method === "HEAD";
+
+		if (nullBody && response.stream !== undefined) {
+			void call({ "cancel": true }).catch(() => undefined);
+		}
+
+		let content = response.stream === undefined ? response.body : streamedBody(call, response.body);
+		const address = parseVirtual(new URL(request.url).pathname);
+
+		// A page of the server, when it's come whole: its sockets are asked about.
+		if (request.mode === "navigate" && address !== undefined && response.stream === undefined && /html/iu.test(new Headers(response.headers || {}).get("content-type") ?? "")) {
+			content = withSocketGate(new TextDecoder().decode(Uint8Array.from(content)), address.prefix);
+			delete response.headers["content-length"];
+			delete response.headers["Content-Length"];
+		}
+
+		return new Response(nullBody ? null : content, { "status": response.status, "statusText": response.statusText, "headers": virtualHeaders(response.headers) });
+	} catch (error) {
+		span.error("dev server unreachable", { "error": String(error) });
+		span.end();
+
+		return new Response(`dev server unreachable: ${error.message}`, { "status": 502, "headers": virtualHeaders({ "content-type": "text/plain" }) });
+	}
+}
+
+// The rest of a streamed answer's body, read from the server as the page reads it (a read with nothing yet answers empty
+// after a while, and is asked again), starting with `first`.
+function streamedBody(call, first) {
+	return new ReadableStream({
+		"start": (controller) => {
+			if (first.byteLength > 0) {
+				controller.enqueue(first);
+			}
+		},
+		"pull": async (controller) => {
+			const piece = await call({ "read": true });
+
+			// (not a piece: the server's gone — its run stopped)
+			if (piece === null || typeof piece !== "object" || !(piece.body instanceof Uint8Array)) {
+				controller.close();
+
+				return;
+			}
+
+			if (piece.body.byteLength > 0) {
+				controller.enqueue(piece.body);
+			}
+
+			if (piece.done) {
+				controller.close();
+			}
+		},
+		"cancel": () => {
+			void call({ "cancel": true }).catch(() => undefined);
+		}
+	}, { "highWaterMark": 0 });
+}
+
+// A new worker takes over at once, rather than waiting for every tab to close: it holds nothing worth keeping, and a tab left on an
+// old one would go on being gated, or not, by what it says.
+globalThis.addEventListener("install", () => {
+	void globalThis.skipWaiting();
+});
+globalThis.addEventListener("activate", (event) => {
+	event.waitUntil(globalThis.clients.claim());
+});
+
+// ── a test's routes (packages/playwright's page.route) ───────────────────────────────────────────────────────
+// While a tab's tests have routes, its previews' requests are its shell's first (shell/preview-routes.ts): held for a
+// route's handler, which fulfills, aborts or continues them; one no route matches goes on at once.
+const routing = new Set();
+
+const TEST_API = "/__test-api/";
+
+swHub.subscribe("playwright.routes", (data) => {
+	if (data?.routing === true) {
+		routing.add(data.tab);
+	} else {
+		routing.delete(data?.tab);
+	}
+});
+
+const bytesToBase64 = (bytes) => {
+	let binary = "";
+
+	for (const byte of bytes) {
+		binary += String.fromCodePoint(byte);
+	}
+
+	return btoa(binary);
+};
+
+async function routedFirst(event, answerer) {
+	const request = event.request;
+	let preview = answerer.preview;
+	let client;
+
+	try {
+		client = event.clientId ? await globalThis.clients.get(event.clientId) : undefined;
+		preview ??= client ? parseVirtual(new URL(client.url).pathname) : undefined;
+	} catch {
+		preview = undefined;
+	}
+
+	// A preview's tab, or with no server's address (a test's window: an editor driven by a spec), every tab that's routing,
+	// the window known by its address: the referrer's, which follows the page's history (a client's is where it loaded).
+	const asked = preview === undefined ? [...routing].map((tab) => ({ "tab": tab, "port": 0 })) : routing.has(preview.tab) ? [preview] : [];
+
+	if (asked.length === 0) {
+		return answerer.answer();
+	}
+
+	const answer = await swLog.span("editor.coi-serviceworker.route", { "op": request.method, "port": asked[0].port }, async (span) => {
+		const headers = {};
+
+		request.headers.forEach((value, key) => {
+			headers[key] = value;
+		});
+
+		const body = request.method === "GET" || request.method === "HEAD" ? undefined : bytesToBase64(new Uint8Array(await request.clone().arrayBuffer()));
+		let answered = { "continue": true };
+
+		for (const { tab, port } of asked) {
+			answered = await rpc.request(`playwright.route.${tab}`, { "port": port, "client": request.referrer || client?.url, "url": request.url, "method": request.method, "headers": headers, "body": body, "resourceType": request.destination || "fetch" }, { "timeoutMs": 120000, "waitForResponderMs": 2000 }).catch((error) => {
+				span.warn("the routes didn't answer: continued", { "error": String(error) });
+
+				return { "continue": true };
+			});
+
+			if (answered.continue !== true) {
+				break;
+			}
+		}
+
+		span.end({ "answer": Object.keys(answered)[0] });
+
+		return answered;
+	});
+
+	if (answer.abort !== undefined) {
+		return Response.error();
+	}
+
+	if (answer.fulfill !== undefined) {
+		const { status, headers, body } = answer.fulfill;
+
+		if (status >= 300 && status < 400 && headers.location !== undefined) {
+			return Response.redirect(new URL(headers.location, request.url).href, status);
+		}
+
+		return new Response(NULL_BODY.has(status) ? null : Uint8Array.from(atob(body), (character) => character.codePointAt(0)), { "status": status, "headers": headers });
+	}
+
+	return answerer.answer();
+}
+
+// How a request is answered here: a function to answer it, or nothing, for the browser to.
+function answererOf(event) {
+	const request = event.request;
+	const requestUrl = new URL(request.url);
+	const pathname = requestUrl.pathname;
+
+	// A dev server's address: <base>/__virtual__/<tab>/<port>/…
+	const virtual = parseVirtual(pathname);
+
+	// A preview's page, asking about a socket (shared/socket-gate.ts).
+	if (virtual !== undefined && virtual.rest === SOCKET_GATE && request.method === "POST") {
+		return { "answer": () => request.json().then(({ capability, resource }) => decideCall(virtual.tab, virtual.port, capability, resource)).then((answer) => new Response(JSON.stringify({ "allow": answer.allow === true }), { "headers": { "content-type": "application/json" } })) };
+	}
+
+	if (virtual !== undefined) {
+		return { "preview": virtual, "answer": () => handleVirtualRequest(request, virtual.tab, virtual.port, (virtual.rest || "/") + requestUrl.search) };
+	}
+
+	// Module resolver: <base>/workspace/… (store + node_modules CDN fallback). Strip any base prefix so the
+	// logical /workspace/… path keys the store and reconstructs the CDN URL.
+	const wsIndex = pathname.indexOf(WORKSPACE_ROOT);
+
+	if (wsIndex !== -1) {
+		return { "answer": () => serveWorkspace(request, requestUrl, pathname.slice(wsIndex)) };
+	}
+
+	// A test's API (shell/session.ts: ?api=/__test-api on a localhost editor): nothing serves it but a test's routes.
+	if (requestUrl.origin === globalThis.location.origin && pathname.startsWith(TEST_API)) {
+		return { "fromPreview": true, "answer": () => passThrough(request) };
+	}
+
+	// A same-origin request with no address, but a referer from a page of a server: the app used an absolute path or
+	// navigated. Keep it inside its server: sent to its address there, so a module's own imports are its server's too
+	// (one answered here would resolve them against the address it was asked by). Origin-guarded, so a cross-origin import (react from the CDN) is never hijacked.
+	if (requestUrl.origin === globalThis.location.origin && request.referrer) {
+		const from = parseVirtual(new URL(request.referrer).pathname);
+
+		if (from !== undefined) {
+			const target = pathname + requestUrl.search;
+
+			const follows = request.mode === "navigate" || (request.method === "GET" && request.redirect === "follow");
+
+			return { "preview": from, "answer": () => (follows ? Response.redirect(requestUrl.origin + from.prefix + target, 302) : handleVirtualRequest(request, from.tab, from.port, target)) };
+		}
+	}
+
+	// A range/only-if-cached cross-origin request can't be re-fetched here — leave it to the browser.
+	if (request.cache === "only-if-cached" && request.mode !== "same-origin") {
+		return undefined;
+	}
+
+	// A preview's fetch to somewhere else is decided. (`destination` is empty for a fetch or an XHR.)
+	if (requestUrl.origin !== globalThis.location.origin && request.destination === "" && event.clientId) {
+		return { "fromPreview": true, "answer": () => gatedFetch(event, request) };
+	}
+
+	// Everything else passes straight through with COI stamping.
+	return { "answer": () => passThrough(request) };
+}
+
+globalThis.addEventListener("fetch", (event) => {
+	const answerer = answererOf(event);
+
+	if (answerer === undefined) {
+		return;
+	}
+
+	const routable = routing.size > 0 && (answerer.preview !== undefined || answerer.fromPreview === true);
+
+	event.respondWith(routable ? routedFirst(event, answerer) : answerer.answer());
+});

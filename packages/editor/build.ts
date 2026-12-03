@@ -6,7 +6,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { buildPackage } from "@brianjenkins94/util/vite/build";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { createLogger } from "vite";
-import { staticHostPlugin } from "./build/static-host";
+import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
 
 export const root = url.fileURLToPath(new URL(".", import.meta.url));
 
@@ -59,6 +59,10 @@ export function hostPlugins(): Plugin[] {
 	];
 }
 
+export async function preBuild(): Promise<void> {
+	await buildServiceWorker(root, logger);
+}
+
 async function hostBuild(): Promise<void> {
 	await buildPackage(root, {
 		"customLogger": logger,
@@ -71,5 +75,6 @@ async function hostBuild(): Promise<void> {
 }
 
 if (isEntry(import.meta)) {
+	await preBuild();
 	await hostBuild();
 }

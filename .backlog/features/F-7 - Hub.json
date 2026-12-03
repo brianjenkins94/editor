@@ -1,0 +1,9 @@
+{
+  "title": "Hub",
+  "why": "Composable message hubs: each context (the shell, the app frame, the workbench, a worker, the service worker) runs its own subject-routed bus, and hubs link across window, iframe, worker and tab boundaries so only what something else subscribes to crosses one.",
+  "owns": [
+    "npm:@brianjenkins94/hub",
+    "packages/hub/"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

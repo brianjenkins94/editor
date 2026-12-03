@@ -1,0 +1,12 @@
+{
+  "title": "Editor API",
+  "why": "What an extension of the editor imports. For now only the network probes the editor reports its architecture with.",
+  "owns": [
+    "npm:@brianjenkins94/editor-api",
+    "packages/editor-api/"
+  ],
+  "needs": [
+    "F-8"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

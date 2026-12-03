@@ -1,0 +1,63 @@
+/** @jsxImportSource preact */
+import { isEditorTop } from "./shared/instance";
+import "./shared/hidden-timers";
+import { createHub, serve, windowTransport } from "@brianjenkins94/hub";
+import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, tapConsoleAndErrors } from "@brianjenkins94/observability";
+import { ensureCrossOriginIsolated, serviceWorkerActive } from "./app/coi";
+import { hostLog } from "./app/logging";
+import { reportArchitecture } from "./shared/architecture";
+import { reportSpanMetrics } from "./shared/editor-metrics";
+import { followResets, resetAsked, resetEditor, waitForReset } from "./shell/reset";
+
+const reset = isEditorTop() ? resetAsked() : undefined;
+const isolated = reset === undefined && ensureCrossOriginIsolated();
+
+if (reset === "wait") {
+	waitForReset();
+} else if (reset !== undefined) {
+	void resetEditor((import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.BASE_URL ?? "/", reset === "all");
+} else if (isolated && isEditorTop()) {
+	followResets();
+	performance.mark("shell/import");
+	void import("./shell/shell.tsx").then(({ renderShell }) => {
+		renderShell(hostLog.span("editor.main.controlled", {}, async () => serviceWorkerActive()));
+	});
+} else if (isolated) {
+	const rootHub = createHub({ "id": "root" });
+
+	const architecture = reportArchitecture(rootHub);
+
+	installWindowMessageProbe(architecture, (source) => {
+		if (source === window.parent) {
+			return "shell";
+		}
+
+		return [...document.querySelectorAll("iframe")].some((frame) => frame.contentWindow === source && frame.src.includes("/__vscode__/host.html")) ? "workbench" : undefined;
+	});
+	const spans = reportSpanMetrics(rootHub);
+
+	installHubCollector(rootHub, (record) => {
+		consoleCollector(record);
+		spans.record(record);
+
+		const attrs = (record.attrs ?? {}) as { "src"?: unknown; "line"?: unknown; "stack"?: unknown; "message"?: unknown; "reason"?: unknown };
+
+		if (record.level === "error" && ("src" in attrs || record.message === "uncaught error" || record.message === "unhandled rejection" || record.message.startsWith("unhandledrejection: "))) {
+			rootHub.publish("session.event", { "name": "error", "error": { "message": String(attrs.message ?? attrs.reason ?? record.message), "stack": typeof attrs.stack === "string" ? attrs.stack : undefined, "source": record.context?.["source"] } });
+		}
+	});
+
+	tapConsoleAndErrors(rootHub, "host");
+	const tab = crypto.randomUUID().slice(0, 8);
+
+	linkServiceWorkerHub(rootHub);
+	serve(rootHub, "virtual.tab", () => tab);
+	linkDebugMcp(rootHub);
+
+	const embedded = window.parent !== window;
+
+	if (embedded) {
+		rootHub.link(windowTransport(window.parent));
+		hostLog.info("shell link established");
+	}
+}

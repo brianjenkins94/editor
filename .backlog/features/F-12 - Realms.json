@@ -1,0 +1,20 @@
+{
+  "title": "Realms",
+  "why": "The editor runs in separate frames, each with its own hub, linked to the one above: the shell at the top, the app frame inside it. Each reports what it is and how it performs over the hub.",
+  "owns": [
+    "npm:lucide",
+    "npm:preact",
+    "packages/editor/shared/architecture.ts",
+    "packages/editor/shared/editor-metrics.ts",
+    "packages/editor/shared/fs-boundaries.ts",
+    "packages/editor/shared/hidden-timers.ts"
+  ],
+  "needs": [
+    "F-5",
+    "F-7",
+    "F-8",
+    "F-9",
+    "F-10"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

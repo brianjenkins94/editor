@@ -1,0 +1,12 @@
+{
+  "title": "Observability",
+  "why": "Logs and spans from every context ride the hub to the root, where one collector prints the merged, span-nested stream; the same plane reports the architecture and metrics a debugger reads.",
+  "owns": [
+    "npm:@brianjenkins94/observability",
+    "packages/observability/"
+  ],
+  "needs": [
+    "F-7"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

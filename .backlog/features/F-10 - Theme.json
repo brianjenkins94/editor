@@ -1,0 +1,11 @@
+{
+  "title": "Theme",
+  "why": "All styling goes through one package: Web Awesome retoned for the brand, its components the only way in to Web Awesome, VS Code's colors mapped onto its tokens, and each surface's own styles, in Stitches.",
+  "owns": [
+    "npm:@awesome.me/webawesome",
+    "npm:@stitches/core",
+    "npm:theme",
+    "packages/theme/"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

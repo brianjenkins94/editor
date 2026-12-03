@@ -1,0 +1,10 @@
+{
+  "title": "Editor instances",
+  "why": "Two editors in one browser stay apart: ?instance=<name> gives a tab its own storage and databases, and a reset clears one instance's stores without touching another's.",
+  "parent": "F-12",
+  "owns": [
+    "packages/editor/shared/instance.ts",
+    "packages/editor/shell/reset.ts"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

@@ -74,7 +74,9 @@ The app's entrypoint may sit at the top level, but it's better as a folder with 
 - **A package others reach by `file:` takes our tarballs as dev dependencies:** pnpm refuses a URL dependency under
   a `file:` one. Its code still finds them: npm and pnpm both install a linked package's dev dependencies in its own
   folder, and a consumer of its tarball brings its own. No `*` peer for them either: it only declares a need every
-  consumer already meets.
+  consumer already meets. A package from the same repository is the exception, taken from its folder
+  (`"@brianjenkins94/hub": "file:../hub"`): from Pages, the linked package installs a second copy beside the
+  consumer's, and TypeScript sees two `Hub` classes. Lint failed CI that way at `a214439`.
 - **`.gitignore` is lib's, copied whole:** GitHub's macOS, Node and Visual Studio templates, then an Addenda that
   ignores every lockfile.
 - **Config files hold only this project's settings:** one copied from another project loses that project's ignores,

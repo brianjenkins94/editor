@@ -1,0 +1,8 @@
+{
+  "title": "eslint-plugin-webawesome",
+  "why": "Lint holds UI code to the theme: a Web Awesome component where one exists, JSX not HTML in strings, tokens not literal values, and Web Awesome only through the theme.",
+  "owns": [
+    "packages/eslint-plugin-webawesome/"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

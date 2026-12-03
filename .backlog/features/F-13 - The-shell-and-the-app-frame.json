@@ -1,0 +1,19 @@
+{
+  "title": "The shell and the app frame",
+  "why": "main.tsx boots the right realm for the window it runs in: the shell, which draws the editor's chrome around the app frame, or the app frame, whose root hub every other hub links to.",
+  "parent": "F-12",
+  "owns": [
+    "packages/editor/app/logging.ts",
+    "packages/editor/main.tsx",
+    "packages/editor/shell/feature.ts",
+    "packages/editor/shell/icon.tsx",
+    "packages/editor/shell/shell.tsx"
+  ],
+  "needs": [
+    "F-5",
+    "F-7",
+    "F-8",
+    "F-10"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}
