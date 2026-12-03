@@ -20,20 +20,30 @@ const neverEntry: Plugin = {
 	"transform": (code) => code.replaceAll("isEntry(import.meta)", "false")
 };
 
-export async function extensionBundle(name: string) {
+export const bundles = {
+	"extension": {
+		"format": "cjs",
+		"plugins": [
+			polyfillNode(builtins)
+		]
+	},
+	"worker": { "format": "es", "plugins": [] }
+} as const;
+
+export async function extensionBundle(name: string, file: keyof typeof bundles) {
 	const [bundle] = await build({
 		"configFile": false,
 		"logLevel": "warn",
 		"plugins": [
-			polyfillNode(builtins),
+			...bundles[file].plugins,
 			neverEntry
 		],
 		"build": {
 			"write": false,
 			"minify": false,
 			"lib": {
-				"entry": path.join(root, "extensions", name, "extension.ts"),
-				"formats": ["cjs"]
+				"entry": path.join(root, "extensions", name, file + ".ts"),
+				"formats": [bundles[file].format]
 			},
 			"rolldownOptions": {
 				"external": ["vscode"]
@@ -55,13 +65,13 @@ export const config: InlineConfig = {
 			"name": "extension-bundles",
 			"configureServer": function(server) {
 				server.middlewares.use(function(request, response, next) {
-					const name = /^\/extensions\/([\w-]+)\/extension\.js$/u.exec(request.url ?? "")?.[1];
+					const [, name, file] = /^\/extensions\/([\w-]+)\/(extension|worker)\.js$/u.exec(request.url ?? "") ?? [];
 
 					if (name === undefined) {
 						next();
 					} else {
-						extensionBundle(name).then(function(code) {
-							response.setHeader("content-type", "text/javascript");
+						extensionBundle(name, file as keyof typeof bundles).then(function(code) {
+							response.setHeaders(new Map(Object.entries({ ...isolated, "content-type": "text/javascript" })));
 							response.end(code);
 						}, next);
 					}

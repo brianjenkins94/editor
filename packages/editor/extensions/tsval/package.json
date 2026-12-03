@@ -1,0 +1,35 @@
+{
+  "name": "tsval",
+  "displayName": "Run",
+  "description": "Every program runs in the debugger: tsval runs it, its output in the Debug Console.",
+  "publisher": "brianjenkins94",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "*"
+  },
+  "browser": "./extension.js",
+  "activationEvents": [
+    "onDebug",
+    "onDebugResolve:tsval"
+  ],
+  "contributes": {
+    "debuggers": [
+      {
+        "type": "tsval",
+        "label": "Run",
+        "languages": ["javascript", "typescript"],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The file to run.",
+                "default": "${file}"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

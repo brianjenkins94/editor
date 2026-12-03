@@ -1,0 +1,132 @@
+/**
+ * What almostnode's `dns` has over unenv's (builtins.ts): lookups that answer — every name is this machine (localhost),
+ * as the browser can't resolve names — where unenv's only say they aren't implemented. Vite resolves `localhost` with
+ * `dns.promises.lookup` as its dev server starts.
+ */
+
+// DNS lookup callback type
+type LookupCallback = (err: Error | null, address?: string, family?: number) => void;
+type LookupAllCallback = (err: Error | null, addresses?: { "address": string; "family": number }[]) => void;
+
+/**
+ * Lookup a hostname - returns localhost in browser
+ */
+export function lookup(
+	hostname: string,
+	callback: LookupCallback
+): void;
+export function lookup(
+	hostname: string,
+	options: { "family"?: number; "all"?: true },
+	callback: LookupAllCallback
+): void;
+export function lookup(
+	hostname: string,
+	options: { "family"?: number; "all"?: boolean },
+	callback: LookupCallback | LookupAllCallback
+): void;
+export function lookup(
+	hostname: string,
+	optionsOrCallback: { "family"?: number; "all"?: boolean } | LookupCallback,
+	callback?: LookupCallback | LookupAllCallback
+): void {
+	const cb = typeof optionsOrCallback === "function" ? optionsOrCallback : callback;
+	const options = typeof optionsOrCallback === "object" ? optionsOrCallback : {};
+
+  // In browser, we can't do real DNS lookups
+  // Return localhost for localhost, or a fake IP for other hostnames
+	setImmediate(() => {
+		if (hostname === "localhost" || hostname === "127.0.0.1") {
+			if (options.all) {
+				(cb as LookupAllCallback)(null, [{ "address": "127.0.0.1", "family": 4 }]);
+			} else {
+				(cb as LookupCallback)(null, "127.0.0.1", 4);
+			}
+		} else {
+      // For other hostnames, we can't resolve them in browser
+      // Return an error or a placeholder
+			if (options.all) {
+				(cb as LookupAllCallback)(null, [{ "address": "0.0.0.0", "family": 4 }]);
+			} else {
+				(cb as LookupCallback)(null, "0.0.0.0", 4);
+			}
+		}
+	});
+}
+
+/**
+ * Resolve hostname - stub
+ */
+export function resolve(
+	hostname: string,
+	callback: (err: Error | null, addresses?: string[]) => void
+): void {
+	setImmediate(() => {
+		callback(null, ["0.0.0.0"]);
+	});
+}
+
+export function resolve4(
+	hostname: string,
+	callback: (err: Error | null, addresses?: string[]) => void
+): void {
+	resolve(hostname, callback);
+}
+
+export function resolve6(
+	hostname: string,
+	callback: (err: Error | null, addresses?: string[]) => void
+): void {
+	setImmediate(() => {
+		callback(null, ["::1"]);
+	});
+}
+
+/**
+ * Reverse lookup - stub
+ */
+export function reverse(
+	ip: string,
+	callback: (err: Error | null, hostnames?: string[]) => void
+): void {
+	setImmediate(() => {
+		callback(null, ["localhost"]);
+	});
+}
+
+// Promises API
+export const promises = {
+	"lookup": (hostname: string, options?: { "family"?: number; "all"?: boolean }) => {
+		return new Promise((resolve, reject) => {
+			if (options?.all) {
+				lookup(hostname, options, ((err: Error | null, addresses?: { "address": string; "family": number }[]) => {
+					if (err) { reject(err); } else { resolve(addresses || []); }
+				}) as LookupAllCallback);
+
+				return;
+			}
+
+			lookup(hostname, options || {}, (err, address, family) => {
+				if (err) { reject(err); } else { resolve({ "address": address, "family": family }); }
+			});
+		});
+	},
+	"resolve": (hostname: string) => {
+		return new Promise<string[]>((promiseResolve, promiseReject) => {
+			resolve(hostname, (err, addresses) => {
+				if (err) { promiseReject(err); } else { promiseResolve(addresses || []); }
+			});
+		});
+	},
+	"resolve4": (hostname: string) => promises.resolve(hostname),
+	"resolve6": (hostname: string) => {
+		return new Promise<string[]>((resolve) => {
+			resolve(["::1"]);
+		});
+	},
+	"reverse": (ip: string) => {
+		return new Promise<string[]>((resolve) => {
+			resolve(["localhost"]);
+		});
+	}
+};

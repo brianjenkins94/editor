@@ -17,6 +17,7 @@
     "@awesome.me/webawesome": "latest",
     "@brianjenkins94/hub": "file:../hub",
     "@brianjenkins94/monaco-vscode-api": "file:../../components/monaco-vscode-api",
+    "@brianjenkins94/tsval": "file:../tsval",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@pkgjs/parseargs": "latest",
     "@rolldown/browser": "latest",

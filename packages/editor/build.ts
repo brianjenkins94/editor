@@ -2,7 +2,7 @@ import * as path from "node:path";
 import { isCI } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { build, mergeConfig } from "vite";
-import { componentDist, config, extensionBundle, root } from "./vite";
+import { bundles, componentDist, config, extensionBundle, root } from "./vite";
 
 const out = path.join(root, "../../docs");
 const component = "@brianjenkins94/monaco-vscode-api/main";
@@ -33,5 +33,7 @@ await fs.cp(componentDist, path.join(out, "__vscode__"), { "recursive": true });
 
 for (const name of fs.readdirSync(path.join(root, "extensions"))) {
 	await fs.mkdir(path.join(out, "extensions", name), { "recursive": true });
-	await fs.writeFile(path.join(out, "extensions", name, "extension.js"), await extensionBundle(name));
+	for (const file of Object.keys(bundles).filter((file) => fs.existsSync(path.join(root, "extensions", name, file + ".ts")))) {
+		await fs.writeFile(path.join(out, "extensions", name, file + ".js"), await extensionBundle(name, file as keyof typeof bundles));
+	}
 }
