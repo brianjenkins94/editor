@@ -11,7 +11,7 @@ import { after, afterEach } from "node:test";
 import * as fs from "@brianjenkins94/util/fs";
 import { createTestHarness } from "wrangler";
 
-const ROOT = new URL("..", import.meta.url).pathname;
+const ROOT = path.join(import.meta.dirname, "..");
 const REPO = path.resolve(ROOT, "../..");
 
 /** Where COVERAGE=1 writes each test file's reach. */

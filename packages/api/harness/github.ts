@@ -4,9 +4,9 @@
  * exchange, a refresh, /user, an authorization revoked) as GitHub would. Used when `.dev.vars` has no
  * GITHUB_CLIENT_SECRET; with one, the harness talks to the real GitHub through the dev GitHub App.
  */
+import { createServer } from "node:http";
 import * as fs from "@brianjenkins94/util/fs";
 import { escapeHtml } from "@brianjenkins94/util/text";
-import { createServer } from "node:http";
 
 /** Who the stand-in signs in as: GitHub user ids and logins. */
 export interface Person { "id": number; "login": string }
@@ -15,12 +15,19 @@ export interface Person { "id": number; "login": string }
 export function githubStandIn(port: number, owner: Person): Promise<string> {
 	const people = new Map<string, Person>(); // code or token → who it's for
 	const issue = (person: Person): Record<string, unknown> => {
-		const token = { "access_token": `ghu_standin_${crypto.randomUUID()}`, "refresh_token": `ghr_standin_${crypto.randomUUID()}`, "expires_in": 28800, "refresh_token_expires_in": 15897600, "token_type": "bearer" };
+		const token = {
+			"access_token": `ghu_standin_${crypto.randomUUID()}`,
+			"refresh_token": `ghr_standin_${crypto.randomUUID()}`,
+			"expires_in": 28800,
+			"refresh_token_expires_in": 15897600,
+			"token_type": "bearer"
+		};
 
 		people.set(token.access_token, person).set(token.refresh_token, person);
 
 		return token;
 	};
+
 	const server = createServer((request, response) => {
 		const url = new URL(request.url ?? "/", `http://localhost:${port}`);
 		let body = "";
@@ -39,6 +46,7 @@ export function githubStandIn(port: number, owner: Person): Promise<string> {
 
 					return callback.href;
 				};
+
 				const someone = { "id": 1_000_000 + Math.floor(Math.random() * 1e9), "login": `someone-${Math.floor(Math.random() * 1e4)}` };
 
 				const cancel = new URL(url.searchParams.get("redirect_uri") ?? "");
@@ -46,10 +54,18 @@ export function githubStandIn(port: number, owner: Person): Promise<string> {
 				cancel.search = new URLSearchParams({ "error": "access_denied", "state": url.searchParams.get("state") ?? "" }).toString();
 
 				// github.html, its {{placeholders}} filled (HTML-escaped; they're ours, but a login could be anything).
-				const fill: Record<string, string> = { "owner.href": back(owner), "owner.login": owner.login, "owner.id": String(owner.id), "someone.href": back(someone), "someone.login": someone.login, "someone.id": String(someone.id), "cancel.href": cancel.href };
+				const fill: Record<string, string> = {
+					"owner.href": back(owner),
+					"owner.login": owner.login,
+					"owner.id": String(owner.id),
+					"someone.href": back(someone),
+					"someone.login": someone.login,
+					"someone.id": String(someone.id),
+					"cancel.href": cancel.href
+				};
 
 				response.setHeader("content-type", "text/html; charset=utf-8");
-				response.end(fs.readFileSync(new URL("github.html", import.meta.url).pathname, { "encoding": "utf-8" }).replace(/\{\{([\w.]+)\}\}/gu, (_, key: string) => escapeHtml(fill[key] ?? "")));
+				response.end(fs.readFileSync(new URL("github.html", import.meta.url), { "encoding": "utf-8" }).replace(/\{\{([\w.]+)\}\}/gu, (_, key: string) => escapeHtml(fill[key] ?? "")));
 
 				return;
 			}
@@ -61,7 +77,9 @@ export function githubStandIn(port: number, owner: Person): Promise<string> {
 				const form = new URLSearchParams(body);
 				const person = people.get(form.get("code") ?? form.get("refresh_token") ?? "");
 
-				response.end(JSON.stringify(person === undefined ? { "error": "bad_verification_code" } : issue(person)));
+				response.end(JSON.stringify(person === undefined
+					? { "error": "bad_verification_code" }
+					: issue(person)));
 
 				return;
 			}

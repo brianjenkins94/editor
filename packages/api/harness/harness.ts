@@ -16,16 +16,17 @@
  * authorize page asks who to be: you, the owner, or someone new. State lives in memory: a restart starts empty.
  */
 import type { Changes, Snapshot } from "./state.ts";
+import { createServer } from "node:http";
+import * as path from "node:path";
 import * as fs from "@brianjenkins94/util/fs";
 import { proxy } from "@brianjenkins94/util/proxy";
-import { createServer } from "node:http";
 import { base64url, exportJWK, generateKeyPair } from "jose";
 import { createTestHarness } from "wrangler";
 import { githubStandIn } from "./github.ts";
 import { diff, snapshot } from "./state.ts";
 
 const PORT = Number(process.env["PORT"] ?? 8787);
-const root = new URL("..", import.meta.url).pathname;
+const root = path.join(import.meta.dirname, "..");
 const random = (): string => base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
 
 /** `.dev.vars`' KEY=VALUE lines, for the GitHub client secret: none with HARNESS_STAND_IN, as a test runs it. */
@@ -35,14 +36,18 @@ function devVars(): Record<string, string> {
 	}
 
 	try {
-		return Object.fromEntries(fs.readFileSync(`${root}.dev.vars`, { "encoding": "utf-8" }).split("\n").map((line) => /^(\w+)\s*=\s*"?(.*?)"?\s*$/u.exec(line)).filter((match) => match !== null).map((match) => [match[1], match[2]]));
+		return Object.fromEntries(fs.readFileSync(path.join(root, ".dev.vars"), { "encoding": "utf-8" }).split("\n").map((line) => /^(\w+)\s*=\s*"?(.*?)"?\s*$/u.exec(line)).filter((match) => match !== null).map((match) => [match[1], match[2]]));
 	} catch {
 		return {};
 	}
 }
 
 const secrets = {
-	"SIGNING_JWK": JSON.stringify({ ...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey), "alg": "ES256", "kid": "harness" }),
+	"SIGNING_JWK": JSON.stringify({
+		...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
+		"alg": "ES256",
+		"kid": "harness"
+	}),
 	"NONCE_KEY": random(),
 	"TOKEN_KEK": random(),
 	"AUDIT_KEY": random(),
@@ -51,11 +56,25 @@ const secrets = {
 	"TOTP_KEK": random(),
 	"GITHUB_CLIENT_SECRET": devVars()["GITHUB_CLIENT_SECRET"] ?? "the stand-in takes any",
 	// Cloudflare's read-only analytics (src/traffic.ts), for the admin app's Traffic page: real data, from `.dev.vars`.
-	...devVars()["ANALYTICS_TOKEN"] === undefined ? {} : { "ANALYTICS_TOKEN": devVars()["ANALYTICS_TOKEN"] }
+	...devVars()["ANALYTICS_TOKEN"] === undefined
+		? {}
+		: { "ANALYTICS_TOKEN": devVars()["ANALYTICS_TOKEN"] }
 };
-const standIn = devVars()["GITHUB_CLIENT_SECRET"] === undefined ? await githubStandIn(8786, { "id": 9398474, "login": "brianjenkins94" }) : undefined;
-const vars = { "EMAIL_OUTBOX": `http://localhost:${PORT}/__harness/outbox`, ...standIn === undefined ? {} : { "GITHUB_ORIGIN": standIn, "GITHUB_API": standIn } };
-const harness = createTestHarness({ "root": root, "workers": [{ "configPath": "wrangler.jsonc", "secrets": secrets, "vars": vars }] });
+const standIn = devVars()["GITHUB_CLIENT_SECRET"] === undefined
+	? await githubStandIn(8786, { "id": 9398474, "login": "brianjenkins94" })
+	: undefined;
+const vars = {
+	"EMAIL_OUTBOX": `http://localhost:${PORT}/__harness/outbox`,
+	...standIn === undefined
+		? {}
+		: { "GITHUB_ORIGIN": standIn, "GITHUB_API": standIn }
+};
+const harness = createTestHarness({
+	"root": root,
+	"workers": [
+		{ "configPath": "wrangler.jsonc", "secrets": secrets, "vars": vars }
+	]
+});
 
 await harness.listen();
 await harness.getWorker().applyD1Migrations("DB");
@@ -72,7 +91,10 @@ async function state(): Promise<{ "state": Snapshot; "log": typeof log; "outbox"
 	const changes = diff(last, now);
 
 	if (Object.keys(changes).length > 0) {
-		log.unshift({ "at": new Date().toISOString(), "changes": changes });
+		log.unshift({
+			"at": new Date().toISOString(),
+			"changes": changes
+		});
 		log.length = Math.min(log.length, 200);
 	}
 
@@ -87,7 +109,7 @@ createServer(async (request, response) => {
 	try {
 		if (url.pathname === "/__harness" || url.pathname === "/__harness/") {
 			response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-			response.end(fs.readFileSync(new URL("page.html", import.meta.url).pathname, { "encoding": "utf-8" }));
+			response.end(fs.readFileSync(new URL("page.html", import.meta.url), { "encoding": "utf-8" }));
 
 			return;
 		}
@@ -101,7 +123,12 @@ createServer(async (request, response) => {
 
 			const mail = JSON.parse(body) as { "to": string; "subject": string; "text": string };
 
-			outbox.unshift({ "at": new Date().toISOString(), "to": mail.to, "subject": mail.subject, "text": mail.text });
+			outbox.unshift({
+				"at": new Date().toISOString(),
+				"to": mail.to,
+				"subject": mail.subject,
+				"text": mail.text
+			});
 			response.writeHead(202).end();
 
 			return;
@@ -119,14 +146,22 @@ createServer(async (request, response) => {
 		// Cloudflare would give it.
 		// The harness's fetch is Wrangler's own undici, which won't take Node's Request: it gets the request's parts.
 		await proxy(request, response, {
-			"fetch": async (forwarded) => harness.fetch(forwarded.url, { "method": forwarded.method, "headers": [...forwarded.headers], "body": forwarded.body ?? undefined, "redirect": forwarded.redirect, "duplex": "half" } as never) as unknown as Promise<Response>,
+			"fetch": async (forwarded) => harness.fetch(forwarded.url, {
+				"method": forwarded.method,
+				"headers": [...forwarded.headers],
+				"body": forwarded.body ?? undefined,
+				"redirect": forwarded.redirect,
+				"duplex": "half"
+			} as never) as unknown as Promise<Response>,
 			"to": url.href,
 			"headers": { "cf-connecting-ip": request.socket.remoteAddress ?? "127.0.0.1" },
 			"redirect": "manual"
 		});
 	} catch (error) {
 		response.writeHead(500, { "content-type": "text/plain" });
-		response.end(error instanceof Error ? error.message : String(error));
+		response.end(error instanceof Error
+			? error.message
+			: String(error));
 	}
 }).listen(PORT, () => {
 	process.stdout.write(`API on http://localhost:${PORT}/ · harness at http://localhost:${PORT}/__harness · GitHub: ${standIn ?? "the real one (dev GitHub App)"}\n`);
