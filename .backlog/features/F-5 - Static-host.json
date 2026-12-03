@@ -1,0 +1,15 @@
+{
+  "title": "Static host",
+  "why": "The editor is a site: unpacked on any static host, it serves an editor of its own, cross-origin isolated, with every path landing on the one page.",
+  "owns": [
+    "npm:unenv",
+    "npm:vite",
+    "packages/editor/build/static-host.ts",
+    "packages/editor/index.html",
+    "packages/editor/package.json"
+  ],
+  "needs": [
+    "F-3"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

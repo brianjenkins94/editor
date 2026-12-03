@@ -1,0 +1,13 @@
+{
+  "title": "Building and serving the editor",
+  "why": "npm run dev serves the editor while it's worked on, and npm run build writes the site to docs/, both with the headers that make the page cross-origin isolated.",
+  "parent": "F-5",
+  "owns": [
+    "packages/editor/build.ts",
+    "packages/editor/dev.ts"
+  ],
+  "needs": [
+    "F-3"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}
