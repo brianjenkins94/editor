@@ -14,10 +14,14 @@
   "dependencies": {
     "@brianjenkins94/backlog": "file:../backlog",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
-    "typescript": "^6"
+    "rolldown": "latest",
+    "typescript": "^6",
+    "webcrack": "latest"
   },
   "devDependencies": {
-    "tsx": "latest"
+    "@typescript/typescript-wasip1-wasm": "7.1.0-dev.20261107.1",
+    "tsx": "latest",
+    "typescript-7": "npm:typescript@7.1.0-dev.20261107.1"
   },
   "engines": {
     "node": ">=24"

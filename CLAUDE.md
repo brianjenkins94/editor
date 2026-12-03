@@ -142,9 +142,11 @@ lib's commits from 2026 on, and the files lib's `VIBES.md` lists. Where it diffe
 Whatever more than one repository needs goes to lib, as part of `@brianjenkins94/util` (`lib/util/<name>`), in the
 commit that first needs it. A repository keeps only its own command line and its records.
 
-A tool's code lives with the tool, not in lib. lib keeps only what lib itself runs: its setup action, its install
-hooks and its own tools. So silo's install, layout, evidence and policy stay in lib, and the rest of silo is in the
-editor's `packages/silo`. Move code out of lib in two steps: the consumer switches to its own copy first, then lib
+A tool's code lives with the tool, not in lib, unless more than one consumer uses it. lib keeps what lib itself runs
+(its setup action, its install hooks and its own tools) and what two or more consumers import, with what those import.
+A module with one consumer lives in that consumer, where a change to it can't break another. So silo's install,
+layout, evidence, paths, runs, select, policy, annotations and `enforce/` decide and broker stay in lib, and its
+single-consumer modules are in the editor's `packages/silo`. Move code out of lib in two steps: the consumer switches to its own copy first, then lib
 drops the module, because nothing pins util's version.
 
 lib's main is the release. A push that passes lib's `ci` is published by `cd` to Pages, and consumers install
