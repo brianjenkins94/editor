@@ -126,7 +126,7 @@ export default [
 		// The ways in to Web Awesome that aren't the theme's re-exports: the theme itself, and a composed component; the API's sign-in pages, which
 		// bundle Web Awesome themselves (the api doesn't depend on theme: packages/theme/README.md, *Outside the rules*); and this plugin, whose maps name
 		// Web Awesome's components as data.
-		"files": ["packages/theme/**", "components/app-window/**", "packages/api/scripts/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
+		"files": ["packages/theme/**", "packages/api/scripts/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
 	},
 	{
@@ -182,7 +182,7 @@ export default [
 		//   • build output (dist) and monaco's regenerated demo (vendored CodinGame source)
 		//   • tsval's vendored differential corpora, generated test reports, and markdown (no tsconfig for typed rules)
 		//   • the sign-in pages' Web Awesome bundle (packages/api/scripts/webawesome.ts), build output
-		"ignores": ["**/dist/**", "**/demo/**", "packages/tsval/vendor/**", "packages/*/test/reports/**", "**/*.md", "packages/api/public/webawesome.js", "packages/api/public/webawesome.css"]
+		"ignores": ["**/dist/**", "**/demo/**", "packages/*/test/reports/**", "**/*.md", "packages/api/public/webawesome.js", "packages/api/public/webawesome.css"]
 	},
 	{
 		// tsval's tests run on `node:test`, not vitest. @antfu's test config assumes vitest and its auto-fix

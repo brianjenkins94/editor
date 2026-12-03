@@ -9,24 +9,13 @@
   "scripts": {
     "build": "tsx build.ts",
     "dev": "tsx dev.ts",
-    "lint": "util-lint",
-    "test": "node --import ../silo/node_modules/tsx/dist/loader.mjs ../silo/cli/index.ts test --files \"test/*.test.mjs,workbench/terminal/commands/*/*.test.mjs,extensions/*/test/*.test.mjs\" --run \"node --import tsx --test --test-concurrency=4\"",
-    "test:architecture": "npm run test:architecture:realms && npm run test:architecture:performance",
-    "test:architecture:realms": "node --test --test-global-setup=test/architecture-harness.mjs test/worker-realms.mjs test/debugger-runs.mjs",
-    "test:architecture:performance": "node --import tsx --test --test-global-setup=test/architecture-harness.mjs test/performance.mjs"
+    "lint": "util-lint"
   },
   "dependencies": {
     "@automerge/automerge": "latest",
     "@awesome.me/webawesome": "latest",
-    "@brianjenkins94/almostnode": "file:../almostnode",
-    "@brianjenkins94/app-window": "file:../../components/app-window",
-    "@brianjenkins94/bablr": "file:../bablr",
-    "@brianjenkins94/editor-api": "file:../editor-api",
     "@brianjenkins94/hub": "file:../hub",
     "@brianjenkins94/monaco-vscode-api": "file:../../components/monaco-vscode-api",
-    "@brianjenkins94/observability": "file:../observability",
-    "@brianjenkins94/playwright": "file:../playwright",
-    "@brianjenkins94/tsval": "file:../tsval",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@pkgjs/parseargs": "latest",
     "@rolldown/browser": "latest",
