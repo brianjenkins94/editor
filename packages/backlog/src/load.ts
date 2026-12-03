@@ -2,12 +2,14 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Problem } from "./check";
 import type { Decision, Feature, Kind } from "./records";
+import type { ReachRecord } from "@brianjenkins94/util/silo/reach";
 import * as path from "node:path";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
 import { parseRuns } from "@brianjenkins94/util/silo/evidence";
 import { lastRunReachPath } from "@brianjenkins94/util/silo/layout";
+import { parseReach } from "@brianjenkins94/util/silo/reach";
 import { siloPaths } from "@brianjenkins94/util/silo/paths";
 import { loadRuns } from "@brianjenkins94/util/silo/runs";
 import { filesOf } from "./git";
@@ -42,21 +44,6 @@ export interface Model {
 	"current": RunEnvelope[];
 	"reach": ReachRecord | undefined;
 	"problems": Problem[];
-}
-
-export type TestRuns = (number | [number, number])[];
-
-export interface ReachRecord {
-	"version": 3;
-	"at": string;
-	"tests": { "file": string; "name": string }[];
-	"files": Record<string, Record<string, TestRuns>>;
-}
-
-export function parseReach(text: string): ReachRecord | undefined {
-	const record = JSON.parse(text) as { "version"?: unknown };
-
-	return record.version === 3 ? record as ReachRecord : undefined;
 }
 
 function folderOf(kind: Kind, archived: boolean) {

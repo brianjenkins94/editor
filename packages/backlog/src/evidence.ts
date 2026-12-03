@@ -1,6 +1,6 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { RunEnvelope } from "@brianjenkins94/util/silo/evidence";
-import type { Model, TestRuns } from "./load";
+import type { Model } from "./load";
 import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
 import { covers, ownersOf } from "./ownership";
@@ -67,10 +67,6 @@ export function latestOutcome(runs: RunEnvelope[], test: string) {
 
 export function currentOutcome(model: Model, test: string) {
 	return latestOutcome(model.current, test) ?? latestOutcome(model.runs, test) ?? "unknown";
-}
-
-export function testsIn(runs: TestRuns) {
-	return runs.flatMap((run) => (Array.isArray(run) ? Array.from({ "length": run[1] - run[0] + 1 }, (_, offset) => run[0] + offset) : [run]));
 }
 
 if (isEntry(import.meta)) {

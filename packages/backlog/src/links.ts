@@ -4,7 +4,8 @@ import type { Feature } from "./records";
 import type { Logger } from "@brianjenkins94/util/logger";
 import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
-import { isTestFile, testsIn, testsOf } from "./evidence";
+import { testsIn } from "@brianjenkins94/util/silo/reach";
+import { isTestFile, testsOf } from "./evidence";
 import { ownersOf } from "./ownership";
 
 interface Link {
