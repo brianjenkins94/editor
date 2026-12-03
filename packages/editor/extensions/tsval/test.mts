@@ -32,25 +32,29 @@ if (isEntry(import.meta)) {
 		await page.keyboard.press("Enter");
 		await workbench.locator(".monaco-editor .view-lines").click();
 		await page.keyboard.press("Control+a");
-		await page.keyboard.type("const add = (a, b) => a + b;\nconst sum = add(2, 3);\nconst twice = add(sum, sum);\nconsole.log(\"twice\", twice);\n");
+		await page.keyboard.type("const point = { x: 1, y: [2, 3] };\nconst add = (a, b) => a + b;\nconst sum = add(2, 3);\nconst twice = add(sum, sum);\nconsole.log(\"twice\", twice);\n");
 		await page.keyboard.press("Control+s");
 		await page.keyboard.press("Control+Home");
 		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("ArrowDown");
 		await page.keyboard.press("F9");
 		await page.keyboard.press("F5");
-		await stoppedAt(/^main.*2:1$/u);
+		await stoppedAt(/^main.*3:1$/u);
 
 		await press("Step Over");
-		await stoppedAt(/^main.*3:1$/u);
+		await stoppedAt(/^main.*4:1$/u);
 		await workbench.getByRole("treeitem", { "name": "Locals" }).click();
 		await local(/^sum, value 5/u);
+		await local(/^point, value \{x: 1, y: Array\(2\)\}/u);
+		await workbench.getByRole("treeitem", { "name": /^point, value/u }).click();
+		await local(/^y, value \(2\) \[2, 3\]/u);
 
 		await press("Step Into");
-		await stoppedAt(/^add.*1:23$/u);
+		await stoppedAt(/^add.*2:23$/u);
 		await local(/^a, value 5/u);
 
 		await press("Step Out");
-		await stoppedAt(/^main.*4:1$/u);
+		await stoppedAt(/^main.*5:1$/u);
 		assert.equal(await callStack.count(), 1);
 
 		await press("Continue");

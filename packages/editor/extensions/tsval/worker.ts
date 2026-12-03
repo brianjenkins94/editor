@@ -1,6 +1,6 @@
 import type { Scope, VM } from "@brianjenkins94/tsval";
 import type { Snapshot, Step, ToWorker, Variable, WorkerEvent } from "./debug-adapter";
-import { createVM, ts } from "@brianjenkins94/tsval";
+import { createVM, isGuestFunction, ts, typeTag } from "@brianjenkins94/tsval";
 
 let vm: VM;
 
@@ -55,10 +55,85 @@ function functionName(node: ts.Node): string {
 		: nameOf(enclosing);
 }
 
-function format(value: unknown): string {
-	return typeof value === "string"
-		? JSON.stringify(value)
-		: String(value);
+type Callable = (...args: never[]) => unknown;
+
+function isObject(value: unknown): value is object {
+	return typeof value === "object" && value !== null;
+}
+
+function functionLabel(value: Callable): string {
+	return isGuestFunction(value)
+		? value.__tsval.name + "(" + value.__tsval.node.parameters.map((parameter) => parameter.getText()).join(", ") + ")"
+		: value.name + "()";
+}
+
+function entriesOf(value: object): [string, unknown][] {
+	return Object.entries(Object.getOwnPropertyDescriptors(value))
+		.filter(([, descriptor]) => descriptor.enumerable === true && "value" in descriptor)
+		.map(([key, descriptor]) => [key, descriptor.value]);
+}
+
+function properties(value: object): string {
+	return "{" + entriesOf(value).map(([key, entry]) => key + ": " + summary(entry)).join(", ") + "}";
+}
+
+function summary(value: unknown): string {
+	switch (typeTag(value)) {
+		case "array":
+			return "Array(" + (value as unknown[]).length + ")";
+
+		case "object":
+			return "{…}";
+
+		case "function":
+			return "ƒ";
+
+		default:
+			return isObject(value)
+				? typeTag(value)
+				: preview(value);
+	}
+}
+
+function preview(value: unknown): string {
+	switch (typeTag(value)) {
+		case "string":
+			return JSON.stringify(value);
+
+		case "bigint":
+			return String(value) + "n";
+
+		case "function":
+			return "ƒ " + functionLabel(value as Callable);
+
+		case "array":
+			return "(" + (value as unknown[]).length + ") [" + (value as unknown[]).map(summary).join(", ") + "]";
+
+		case "object":
+			return properties(value as object);
+
+		default:
+			return isObject(value)
+				? typeTag(value) + " " + properties(value)
+				: String(value);
+	}
+}
+
+let expansions: (() => Variable[])[] = [];
+
+function expansion(children: () => Variable[]): number {
+	return expansions.push(children);
+}
+
+function variable(name: string, value: unknown): Variable {
+	return {
+		"name": name,
+		"value": preview(value),
+		"type": typeTag(value),
+		"variablesReference": isObject(value)
+			? expansion(() => entriesOf(value).map(([key, entry]) => variable(key, entry)))
+			: 0
+	};
 }
 
 function localsOf(scope: Scope): Variable[] {
@@ -69,14 +144,14 @@ function localsOf(scope: Scope): Variable[] {
 		for (const [name, binding] of level.bindings) {
 			if (!seen.has(name)) {
 				seen.add(name);
-				rows.push({
-					"name": name,
-					"value": binding.initialized
-						? format(binding.value)
-						: "<uninitialized>",
-					"type": typeof binding.value,
-					"variablesReference": 0
-				});
+				rows.push(binding.initialized
+					? variable(name, binding.value)
+					: {
+							"name": name,
+							"value": "<uninitialized>",
+							"type": "undefined",
+							"variablesReference": 0
+						});
 			}
 		}
 	}
@@ -94,6 +169,8 @@ function snapshot(): Snapshot {
 			.reverse()
 	];
 
+	expansions = [];
+
 	return stops.map(function(stop) {
 		const at = vm.location(stop.node);
 
@@ -101,32 +178,57 @@ function snapshot(): Snapshot {
 			"name": functionName(stop.node),
 			"line": at.line + 1,
 			"column": at.character + 1,
-			"variables": localsOf(stop.scope)
+			"scope": expansion(() => localsOf(stop.scope))
 		};
 	});
 }
 
-globalThis.addEventListener("message", function(event: MessageEvent<ToWorker>) {
-	if (event.data.type === "launch") {
-		const print = (...values: unknown[]) => {
-			send({ "type": "output", "text": values.map(String).join(" ") + "\n" });
-		};
-
-		vm = createVM(event.data.source, {
-			"globals": {
-				"console": { "log": print }
-			}
-		}).vm;
-		vm.addBreakpointsByLine(...event.data.lines);
-		steps.continue();
-	} else {
-		steps[event.data.step]();
-	}
-
-	send(vm.finished
+function stopped(): WorkerEvent {
+	return vm.finished
 		? { "type": "terminated" }
 		: {
 				"type": "stopped",
 				"snapshot": snapshot()
+			};
+}
+
+globalThis.addEventListener("message", function(event: MessageEvent<ToWorker>) {
+	switch (event.data.type) {
+		case "launch": {
+			const print = (...values: unknown[]) => {
+				send({
+					"type": "output",
+					"text": values.map((value) => (typeof value === "string"
+						? value
+						: preview(value))).join(" ") + "\n"
+				});
+			};
+
+			vm = createVM(event.data.source, {
+				"globals": {
+					"console": { "log": print }
+				}
+			}).vm;
+			vm.addBreakpointsByLine(...event.data.lines);
+			steps.continue();
+			send(stopped());
+			break;
+		}
+
+		case "step":
+			steps[event.data.step]();
+			send(stopped());
+			break;
+
+		case "variables":
+			send({
+				"type": "variables",
+				"seq": event.data.seq,
+				"variables": expansions[event.data.reference - 1]()
 			});
+			break;
+
+		default:
+			throw new Error("Not yet implemented.");
+	}
 });

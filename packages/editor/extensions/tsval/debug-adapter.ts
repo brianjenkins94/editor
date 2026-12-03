@@ -4,13 +4,13 @@ interface Request { "seq": number; "type": "request"; "command": string; "argume
 
 export type Step = "continue" | "next" | "stepIn" | "stepOut";
 
-export interface Variable { "name": string; "value": string; "type": string; "variablesReference": 0 }
+export interface Variable { "name": string; "value": string; "type": string; "variablesReference": number }
 
-export type Snapshot = { "name": string; "line": number; "column": number; "variables": Variable[] }[];
+export type Snapshot = { "name": string; "line": number; "column": number; "scope": number }[];
 
-export type ToWorker = { "type": "launch"; "source": string; "lines": number[] } | { "type": "step"; "step": Step };
+export type ToWorker = { "type": "launch"; "source": string; "lines": number[] } | { "type": "step"; "step": Step } | { "type": "variables"; "seq": number; "reference": number };
 
-export type WorkerEvent = { "type": "output"; "text": string } | { "type": "stopped"; "snapshot": Snapshot } | { "type": "terminated" };
+export type WorkerEvent = { "type": "output"; "text": string } | { "type": "stopped"; "snapshot": Snapshot } | { "type": "variables"; "seq": number; "variables": Variable[] } | { "type": "terminated" };
 
 export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapter {
 	private readonly sent = new vscode.EventEmitter<vscode.DebugProtocolMessage>();
@@ -22,6 +22,7 @@ export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapt
 	private lines: number[] = [];
 	private step: Step = "continue";
 	private snapshot: Snapshot = [];
+	private readonly pending = new Map<number, Request>();
 	private worker: Worker;
 
 	public constructor() {
@@ -81,13 +82,14 @@ export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapt
 			case "scopes":
 				this.respond(request, {
 					"scopes": [
-						{ "name": "Locals", "variablesReference": request.arguments["frameId"], "expensive": false }
+						{ "name": "Locals", "variablesReference": this.snapshot[(request.arguments["frameId"] as number) - 1].scope, "expensive": false }
 					]
 				});
 				break;
 
 			case "variables":
-				this.respond(request, { "variables": this.snapshot[(request.arguments["variablesReference"] as number) - 1].variables });
+				this.pending.set(request.seq, request);
+				this.worker.postMessage({ "type": "variables", "seq": request.seq, "reference": request.arguments["variablesReference"] as number } satisfies ToWorker);
 				break;
 
 			case "continue":
@@ -131,6 +133,11 @@ export class DebugAdapter extends vscode.Disposable implements vscode.DebugAdapt
 							: "step",
 						"threadId": 1
 					});
+					break;
+
+				case "variables":
+					this.respond(this.pending.get(event.data.seq), { "variables": event.data.variables });
+					this.pending.delete(event.data.seq);
 					break;
 
 				case "terminated":
