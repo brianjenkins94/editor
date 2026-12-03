@@ -6,7 +6,7 @@ import { virtualUrl } from "../shared/virtual-path";
 import { keepRun } from "./run";
 import { serveSpecFiles } from "./serve";
 
-export interface SpecResult { "titles": string[]; "outcome": "pass" | "fail" | "skip" | "todo"; "error"?: string }
+export interface SpecResult { "titles": string[]; "outcome": "pass" | "fail" | "skip" | "todo"; "error"?: string; "ran"?: Record<string, number[]> }
 
 export const SPEC_PORT = 0;
 

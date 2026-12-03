@@ -408,7 +408,7 @@ async function runTest(node, titles, suite, depth) {
 	};
 	const suites = chain(suite);
 
-	tell("start", JSON.stringify(titles));
+	await tell("start", JSON.stringify(titles));
 
 	try {
 		// (its hooks, itself and its subtests, within its `timeout`, as node times them)

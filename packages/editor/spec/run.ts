@@ -2,8 +2,76 @@ import type { SpecResult } from ".";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Environment, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import { envelopeLine, testId, userSlug } from "@brianjenkins94/util/silo/evidence";
-import { runsPath } from "@brianjenkins94/util/silo/layout";
+import { lastRunReachPath, runsPath } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
+
+type TestRuns = (number | [number, number])[];
+
+export interface ReachRecord {
+	"version": 3;
+	"at": string;
+	"tests": { "file": string; "name": string }[];
+	"files": Record<string, Record<string, TestRuns>>;
+}
+
+interface TestReach { "file": string; "name": string; "ran": Record<string, number[]> }
+
+function runsOf(indices: number[]): TestRuns {
+	const runs: TestRuns = [];
+
+	for (const index of [...new Set(indices)].toSorted((one, other) => one - other)) {
+		const last = runs.at(-1);
+		const end = Array.isArray(last) ? last[1] : last;
+
+		if (end !== undefined && index === end + 1) {
+			runs[runs.length - 1] = [Array.isArray(last) ? last[0] : end, index];
+		} else {
+			runs.push(index);
+		}
+	}
+
+	return runs;
+}
+
+function testsIn(runs: TestRuns) {
+	return runs.flatMap((run) => (Array.isArray(run) ? Array.from({ "length": run[1] - run[0] + 1 }, (_, offset) => run[0] + offset) : [run]));
+}
+
+export function reachRecord(tests: TestReach[], at: string): ReachRecord {
+	const sorted = tests.toSorted((one, other) => one.file.localeCompare(other.file) || one.name.localeCompare(other.name));
+	const files: Record<string, Map<number, number[]>> = {};
+
+	for (const [index, test] of sorted.entries()) {
+		for (const [file, lines] of Object.entries(test.ran)) {
+			files[file] ??= new Map();
+
+			for (const line of lines) {
+				files[file].set(line, [...files[file].get(line) ?? [], index]);
+			}
+		}
+	}
+
+	return {
+		"version": 3,
+		"at": at,
+		"tests": sorted.map(({ file, name }) => ({ "file": file, "name": name })),
+		"files": Object.fromEntries(Object.entries(files).toSorted(([one], [other]) => one.localeCompare(other)).map(([file, lines]) => [file, Object.fromEntries([...lines].toSorted(([one], [other]) => one - other).map(([line, ran]) => [String(line), runsOf(ran)]))]))
+	};
+}
+
+export function testsOf(record: ReachRecord): TestReach[] {
+	const tests = record.tests.map((test) => ({ ...test, "ran": {} as Record<string, number[]> }));
+
+	for (const [file, lines] of Object.entries(record.files)) {
+		for (const [line, runs] of Object.entries(lines)) {
+			for (const index of testsIn(runs)) {
+				(tests[index].ran[file] ??= []).push(Number(line));
+			}
+		}
+	}
+
+	return tests;
+}
 
 interface UserAgentData { "brands"?: { "brand": string; "version": string }[]; "platform"?: string }
 
@@ -85,7 +153,14 @@ export async function keepRun(root: string, path: string, startedAt: string, res
 	await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
 	await fs.promises.appendFile(kept, envelopeLine(run));
 
-	span.end({ "kept": kept, "tests": run.tests.length });
+	const reach = `${root}/${lastRunReachPath()}`;
+	const others = fs.existsSync(reach) ? testsOf(JSON.parse(readText(reach)) as ReachRecord).filter((test) => test.file !== entry) : [];
+	const record = reachRecord([...others, ...results.map((result) => ({ "file": entry, "name": result.titles.join(" › "), "ran": result.ran ?? {} }))], run.endedAt);
+
+	await fs.promises.mkdir(reach.slice(0, reach.lastIndexOf("/")), { "recursive": true });
+	await fs.promises.writeFile(reach, JSON.stringify(record) + "\n");
+
+	span.end({ "kept": kept, "tests": run.tests.length, "files": Object.keys(record.files).length });
 
 	return run;
 }
