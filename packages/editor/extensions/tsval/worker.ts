@@ -35,7 +35,10 @@ const steps: Record<Step, () => void> = {
 		vm.runUntil(() => vm.atBreakpoint() || vm.atStatementBoundary() || isExpressionBody(vm.currentNode));
 	},
 	"stepOut": () => {
-		stepUntil((depth, from) => depth < from);
+		const from = callDepth();
+
+		vm.step();
+		vm.runUntil(() => vm.atBreakpoint() || callDepth() < from);
 	}
 };
 

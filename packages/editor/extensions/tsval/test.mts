@@ -56,7 +56,7 @@ if (isEntry(import.meta)) {
 		await workbench.getByRole("treeitem", { "name": "Closure" }).waitFor();
 
 		await press("Step Out");
-		await stoppedAt(/^main.*5:1$/u);
+		await stoppedAt(/^main.*4:15$/u);
 		assert.equal(await callStack.count(), 1);
 
 		await press("Continue");
