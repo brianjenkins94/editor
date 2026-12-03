@@ -1,8 +1,9 @@
 // editor.unusuallygood.dev (packages/api/README.md, A7): the editor's built site — the same docs/ GitHub Pages serves — as static
 // assets, so no request for it runs a Worker or counts against its daily requests; only a package's address,
 // /env/<owner>/<repo>/<workspace>@<version>.tgz, runs src/tarballs.ts, which redirects to the release's tarball on GitHub
-// (run_worker_first: Cloudflare matches `*` across slashes). not_found_handling "single-page-application": a page load
-// that matches no file, a repository's address /<owner>/<repo> or the root, gets index.html (decision D-2).
+// (run_worker_first: Cloudflare matches `*` across slashes). The build writes what the host reads beside it
+// (packages/editor/build.ts, staticHostPlugin): `_headers` (cross-origin isolation), `_redirects` (`env/<owner>/<repo>`
+// serves the editor's page) and `.assetsignore` (the package tarballs stay Pages').
 // html_handling "none": the editor's .html files are fetched by their real names, and the default would answer each with a
 // 307 to the name without `.html` (a round trip on every load, for the extension host's iframe).
 {
@@ -10,7 +11,7 @@
   "name": "editor",
   "compatibility_date": "2026-10-01",
   "main": "src/tarballs.ts",
-  "assets": { "directory": "../../docs", "binding": "ASSETS", "html_handling": "none", "not_found_handling": "single-page-application","run_worker_first": ["/env/*.tgz"] },
+  "assets": { "directory": "../../docs", "binding": "ASSETS", "html_handling": "none", "run_worker_first": ["/env/*.tgz"] },
   "observability": { "enabled": true },
   "workers_dev": false,
   "routes": [{ "pattern": "editor.unusuallygood.dev", "custom_domain": true }]

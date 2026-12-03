@@ -1,9 +1,0 @@
-{
-  "title": "Workbench",
-  "why": "VS Code's workbench, booted in a frame of its own: the workspace's files, the vscode API and the extensions, linked to the app over the hub.",
-  "parent": "F-9",
-  "owns": [
-    "packages/editor/workbench/",
-    "packages/editor/__vscode__/"
-  ]
-}

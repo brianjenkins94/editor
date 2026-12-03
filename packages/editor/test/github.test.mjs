@@ -1,0 +1,105 @@
+// The GitHub data plane, proven against a fake provider (a recording fetch) — no network. Covers where requests go
+// (GitHub's paths under the API's proxy, signed in), the Git Data commit flow
+// (ref → base commit → blobs → tree → commit → move ref, with text inline and binary uploaded as a blob), and the
+// error surface (a 404 is `undefined` for existence checks, a real error otherwise). Run: tsx --test.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createGitHub, decodeBase64ToText, GitHubError } from "../shell/github.ts";
+
+/** A provider (fetch) that records calls and replies from a routing table; parses JSON bodies for assertions. */
+function fakeProvider(routes) {
+	const calls = [];
+
+	const provider = async (input, init = {}) => {
+		const url = input instanceof URL ? input : new URL(typeof input === "string" ? input : input.url);
+		const method = (init.method ?? "GET").toUpperCase();
+		const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+
+		calls.push({ "method": method, "path": url.pathname, "query": url.search, "body": body, "auth": new Headers(init.headers).get("Authorization") });
+
+		for (const [match, reply] of routes) {
+			if (match.method === method && url.pathname.endsWith(match.path)) {
+				const { status = 200, json } = reply(body);
+
+				return new Response(json === undefined ? null : JSON.stringify(json), { "status": status, "headers": { "Content-Type": "application/json" } });
+			}
+		}
+
+		return new Response(JSON.stringify({ "message": "no route for " + method + " " + url.pathname }), { "status": 404, "headers": { "Content-Type": "application/json" } });
+	};
+
+	return { "provider": provider, "calls": calls };
+}
+
+test("the client goes where it's pointed: GitHub's paths under the API's proxy when signed in", async () => {
+	const { provider } = fakeProvider([[{ "method": "GET", "path": "/user" }, () => ({ "json": { "login": "me" } })]]);
+	const requested = [];
+
+	const me = await createGitHub(async (input, init) => {
+		requested.push(String(input));
+
+		return provider(input, init);
+	}, "https://api.example.dev/github/api").viewer();
+
+	assert.equal(me.login, "me");
+	assert.deepEqual(requested, ["https://api.example.dev/github/api/user"]);
+});
+
+test("readTree requests the recursive tree; getRepo returns undefined on 404 but throws otherwise", async () => {
+	const { provider, calls } = fakeProvider([
+		[{ "method": "GET", "path": "/git/trees/HEAD" }, () => ({ "json": { "sha": "T", "tree": [{ "path": "a", "type": "blob", "sha": "s", "mode": "100644" }], "truncated": false } })],
+		[{ "method": "GET", "path": "/repos/me/missing" }, () => ({ "status": 404, "json": { "message": "Not Found" } })],
+		[{ "method": "GET", "path": "/repos/me/boom" }, () => ({ "status": 500, "json": { "message": "Server Error" } })]
+	]);
+	const gh = createGitHub(provider);
+
+	const tree = await gh.readTree("me", "games");
+
+	assert.equal(tree.tree.length, 1);
+	assert.match(calls.find((call) => call.path.includes("/git/trees/")).query, /recursive=1/u, "tree is fetched recursively");
+
+	assert.equal(await gh.getRepo("me", "missing"), undefined, "a 404 existence check is undefined");
+
+	await assert.rejects(() => gh.getRepo("me", "boom"), (error) => error instanceof GitHubError && error.status === 500, "a non-404 error still throws");
+});
+
+test("readRepo returns every blob as decoded bytes (text + binary), skipping tree entries", async () => {
+	const textB64 = Buffer.from("hello\n", "utf8").toString("base64");
+	const pngBytes = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]); // PNG magic — arbitrary binary
+	const pngB64 = Buffer.from(pngBytes).toString("base64");
+	const { provider } = fakeProvider([
+		[
+			{ "method": "GET", "path": "/git/trees/HEAD" },
+			() => ({
+				"json": {
+					"sha": "T",
+					"truncated": false,
+					"tree": [
+						{ "path": "dir", "type": "tree", "sha": "d", "mode": "040000" },
+						{ "path": "a.ts", "type": "blob", "sha": "s1", "mode": "100644" },
+						{ "path": "assets/img.png", "type": "blob", "sha": "s2", "mode": "100644" }
+					]
+				}
+			})
+		],
+		[{ "method": "GET", "path": "/git/blobs/s1" }, () => ({ "json": { "content": textB64, "encoding": "base64" } })],
+		[{ "method": "GET", "path": "/git/blobs/s2" }, () => ({ "json": { "content": pngB64, "encoding": "base64" } })]
+	]);
+	const gh = createGitHub(provider);
+
+	const files = await gh.readRepo("me", "games");
+	const byPath = new Map(files.map((file) => [file.path, file.bytes]));
+
+	assert.deepEqual([...byPath.keys()].sort(), ["a.ts", "assets/img.png"], "blobs only — the tree entry is skipped");
+	assert.equal(new TextDecoder().decode(byPath.get("a.ts")), "hello\n", "text decodes");
+	assert.deepEqual([...byPath.get("assets/img.png")], [...pngBytes], "binary bytes are preserved");
+});
+
+test("decodeBase64ToText round-trips UTF-8 through GitHub's wrapped base64", () => {
+	const text = "const π = 3.14;\nexport { π };\n";
+	const base64 = Buffer.from(text, "utf8").toString("base64");
+	// GitHub wraps blob base64 at 60 columns — the decoder must tolerate the newlines.
+	const wrapped = base64.replace(/(.{4})/u, "$1\n");
+
+	assert.equal(decodeBase64ToText(wrapped), text);
+});

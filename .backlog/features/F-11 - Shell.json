@@ -1,8 +1,0 @@
-{
-  "title": "Shell",
-  "why": "The page around the editor: its top bar and panels, and the frame the editor runs in, linked to it over the hub.",
-  "parent": "F-9",
-  "owns": [
-    "packages/editor/shell/"
-  ]
-}

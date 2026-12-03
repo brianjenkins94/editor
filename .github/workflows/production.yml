@@ -42,7 +42,7 @@
           "run": "test \"$(gh run list --workflow cd --commit \"$(git rev-parse HEAD)\" --status success --json databaseId --jq length)\" -gt 0 || { echo \"cd hasn't succeeded for $(git rev-parse HEAD)\"; exit 1; }",
           "env": { "GH_TOKEN": "${{ github.token }}" }
         },
-        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*" } },
+        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*,contrib" } },
         # The same build as Pages' (docs/), from the same commit, with hidden source maps (packages/editor/build.ts).
         { "run": "pnpm run --if-present build", "env": { "SOURCE_MAPS": "hidden" } },
         # Those maps kept per release in R2, outside the site, for the admin app to map an editor stack through

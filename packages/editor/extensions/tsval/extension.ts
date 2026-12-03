@@ -1,22 +1,19 @@
-import * as vscode from "vscode";
-import { DebugAdapter } from "./debug-adapter";
+import type * as vscode from "vscode";
+import { workspaceRuntime } from "@brianjenkins94/editor-api/runtime";
+import { registerTsvalDebug } from "./debug-adapter";
+import { registerExplore } from "./explore";
+import { registerLiveRuns } from "./live-run";
+import { registerRunFile } from "./run-file";
 
 export function activate(context: vscode.ExtensionContext): void {
-	context.subscriptions.push(vscode.debug.registerDebugConfigurationProvider("tsval", {
-		"resolveDebugConfiguration": function(folder, configuration) {
-			return {
-				"type": "tsval",
-				"request": "launch",
-				"name": "Run",
-				"program": vscode.window.activeTextEditor?.document.uri.path,
-				...configuration
-			};
-		}
-	}));
+	const runtime = workspaceRuntime();
 
-	context.subscriptions.push(vscode.debug.registerDebugAdapterDescriptorFactory("tsval", {
-		"createDebugAdapterDescriptor": function() {
-			return new vscode.DebugAdapterInlineImplementation(new DebugAdapter());
-		}
-	}));
+	if (runtime === undefined) {
+		throw new Error("tsval needs the editor's workspace runtime, and this extension host has none");
+	}
+
+	registerTsvalDebug(context, runtime);
+	registerExplore(context, runtime);
+	registerRunFile(context);
+	registerLiveRuns(context);
 }

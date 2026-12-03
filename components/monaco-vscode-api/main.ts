@@ -457,8 +457,6 @@ export async function boot(options: BootOptions): Promise<void> {
 
 	const fileSystemProvider = new RegisteredFileSystemProvider(false);
 
-	fileSystemProvider.mkdirSync(URI.file(workspaceFolder));
-
 	for (const file of files) {
 		const uri = URI.file(file.path);
 
@@ -543,7 +541,7 @@ export async function boot(options: BootOptions): Promise<void> {
 	const views = layout === "views" ? await import("@codingame/monaco-vscode-views-service-override") : undefined;
 	const layoutServices = views === undefined
 		? (await import("@codingame/monaco-vscode-workbench-service-override")).default(undefined, undefined)
-		: views.default({ "openEditorFallback": (await import("./demo/src/features/editor")).openNewCodeEditor });
+		: views.default((await import("./demo/src/features/editor")).openNewCodeEditor, undefined);
 
 	await initializeMonacoService(
 		{

@@ -1,7 +1,0 @@
-{
-  "title": "hub",
-  "why": "A tree of message hubs, one per realm, joined over windows, ports and sockets, so a message crosses a link only when the far side subscribed to it.",
-  "owns": [
-    "packages/hub/"
-  ]
-}

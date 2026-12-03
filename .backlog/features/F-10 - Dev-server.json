@@ -1,9 +1,0 @@
-{
-  "title": "Dev server",
-  "why": "npm run dev serves the editor from its source, so a change shows on reload.",
-  "parent": "F-9",
-  "owns": [
-    "packages/editor/dev.ts"
-  ],
-  "untested": "It only starts Vite on the editor's shared setup: a broken server shows the moment anyone runs it."
-}

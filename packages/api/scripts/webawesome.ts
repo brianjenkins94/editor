@@ -6,41 +6,28 @@
  *
  *   node scripts/webawesome.ts
  */
-import * as path from "node:path";
 import { build } from "esbuild";
 
 /** The components the pages use. */
-const COMPONENTS = [
-	"button",
-	"callout",
-	"card",
-	"checkbox",
-	"input"
-];
+const COMPONENTS = ["button", "callout", "card", "checkbox", "input"];
 
-const root = path.join(import.meta.dirname, "..");
+const root = new URL("..", import.meta.url).pathname;
 
 await build({
-	"stdin": {
-		"contents": COMPONENTS.map((name) => `import "@awesome.me/webawesome/dist/components/${name}/${name}.js";`).join("\n"),
-		"resolveDir": root,
-		"sourcefile": "webawesome.js"
-	},
+	"stdin": { "contents": COMPONENTS.map((name) => `import "@awesome.me/webawesome/dist/components/${name}/${name}.js";`).join("\n"), "resolveDir": root, "sourcefile": "webawesome.js" },
 	"bundle": true,
 	"format": "esm",
 	"minify": true,
 	"legalComments": "none",
-	"outfile": path.join(root, "public", "webawesome.js"),
+	"outfile": root + "public/webawesome.js",
 	"logLevel": "warning"
 });
 
 // Its layers, native styles, utility classes and default theme.
 await build({
-	"entryPoints": [
-		path.join(root, "node_modules", "@awesome.me", "webawesome", "dist", "styles", "webawesome.css")
-	],
+	"entryPoints": [root + "node_modules/@awesome.me/webawesome/dist/styles/webawesome.css"],
 	"bundle": true,
 	"minify": true,
-	"outfile": path.join(root, "public", "webawesome.css"),
+	"outfile": root + "public/webawesome.css",
 	"logLevel": "warning"
 });

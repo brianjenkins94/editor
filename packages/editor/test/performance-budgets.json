@@ -1,0 +1,20 @@
+{
+  "bootMs": { "max": 15000, "warnAbove": 0.5 },
+  "typedHoverMs": { "max": 30000, "warnAbove": 0.5 },
+  "repoLoadMs": { "max": 30000, "warnAbove": 0.5 },
+  "runMs": { "max": 130000, "warnAbove": 0.5 },
+  "runLongFramesMs": { "max": 22000, "warnAbove": 0.5 },
+  "runGrewMB": { "max": 600, "warnAbove": 0.5 },
+  "memoryMB.total": { "max": 2200, "warnAbove": 0.15 },
+  "memoryMB.workbench": { "max": 300, "warnAbove": 0.25 },
+  "memoryMB.extension host": { "max": 100, "warnAbove": 0.25 },
+  "memoryMB.TS semantic server": { "max": 1000, "warnAbove": 0.25 },
+  "memoryMB.TS syntax server": { "max": 550, "warnAbove": 0.25 },
+  "memoryMB.eslint": { "max": 400, "warnAbove": 0.25 },
+  "scriptKB.shell": { "max": 11000, "warnAbove": 0.05 },
+  "scriptKB.workbench": { "max": 49000, "warnAbove": 0.05 },
+  "scriptKB.extension host": { "max": 16700, "warnAbove": 0.05 },
+  "scriptKB.TS semantic server": { "max": 7800, "warnAbove": 0.05 },
+  "scriptKB.TS syntax server": { "max": 7800, "warnAbove": 0.05 },
+  "scriptKB.eslint": { "max": 9800, "warnAbove": 0.05 }
+}

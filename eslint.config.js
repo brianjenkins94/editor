@@ -44,19 +44,25 @@ const KNOWN_ELSEWHERE = [
 ];
 const WEB_AWESOME_PREFIXES = WEB_AWESOME_STYLES === undefined ? [] : [...new Set(cssFiles(path.join(WEB_AWESOME_STYLES, "utilities")).flatMap((text) => [...text.matchAll(/\[class\*=['"](wa-[a-z-]+)['"]\]/gu)].map((match) => match[1])))];
 
-// The editor's folders are its realms (the Shell, App, Workbench and Bridge records): a realm imports another realm's
-// code only through shared/. A relative import that climbs out of its folder and into another realm's is an error. The
-// composition roots (main.ts, dev.ts) may reach anywhere, and the workbench's entry registers the extensions.
+// The editor's folders are its realms (packages/editor/ARCHITECTURE.md): a realm imports another realm's code only
+// through shared/. A relative import that climbs out of its folder and into another realm's is an error. The
+// composition roots (main.tsx, build.ts, dev.ts), the tests and the benches may reach anywhere.
 const EDITOR = "packages/editor";
-const REALMS = ["app", "shell", "workbench", "extensions"];
+const REALMS = ["app", "shell", "workbench", "workers", "previews", "extensions"];
+const EXTENSIONS = readdirSync(new URL(EDITOR + "/extensions", import.meta.url), { "withFileTypes": true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 const SOURCES = "*.{ts,tsx,mts,js,mjs}";
-const WORKBENCH_ENTRY = `${EDITOR}/workbench/index.ts`;
+// An extension imports core's code from editor-api, never shared/ (packages/editor/ARCHITECTURE.md, "Extensions: which one, which host") — but the bridge, which is
+// core's.
+const STILL_IN_SHARED = new Set(["bridge"]);
+// And tsval's privilege (packages/editor/ARCHITECTURE.md, *Extension points* 2): almostnode on the workspace's buffer, as core runs it — only these.
+const PRIVILEGED = { "tsval": ["workspace-runtime", "zenfs-vfs.js"] };
 
-/** `files` may not climb into any of the `banned` folders. */
-function realmImports(files, banned, ignores = []) {
+/** `files` may not climb into any of the `banned` folders — but for `allowed`, shared/ files they may import. */
+function realmImports(files, banned, ignores = [], allowed = []) {
+	const shared = allowed.length === 0 ? "" : "|shared/(?!(?:" + allowed.map((file) => file.replaceAll(".", "\\.")).join("|") + ")$)";
 	const pattern = {
-		"regex": "^(?:\\.\\./)+(?:" + banned.join("|") + ")(?:/|$)",
-		"message": "Realms import each other only through shared/ (the Shell, App, Workbench and Bridge records)."
+		"regex": "^(?:\\.\\./)+(?:(?:" + banned.join("|") + ")(?:/|$)" + shared + ")",
+		"message": "Realms import each other only through shared/, and extensions core's code only through editor-api (packages/editor/ARCHITECTURE.md, \"The realms\" and \"Extensions: which one, which host\")."
 	};
 
 	return { "files": files, "ignores": ignores, "rules": { "no-restricted-imports": ["error", { "patterns": [pattern] }] } };
@@ -64,8 +70,13 @@ function realmImports(files, banned, ignores = []) {
 
 const otherRealms = (...own) => REALMS.filter((realm) => !own.includes(realm));
 const realmBoundaries = [
-	...[...REALMS, "shared"].map((realm) => realmImports([`${EDITOR}/${realm}/**/${SOURCES}`], otherRealms(realm), [WORKBENCH_ENTRY])),
-	realmImports([WORKBENCH_ENTRY], otherRealms("workbench", "extensions"))
+	...["app", "shell", "workers", "previews", "shared", "build"].map((realm) => realmImports([`${EDITOR}/${realm}/**/${SOURCES}`], otherRealms(realm))),
+	realmImports([`${EDITOR}/workbench/**/${SOURCES}`], otherRealms("workbench"), [`${EDITOR}/workbench/workbench-entry.tsx`]),
+	// workbench-entry registers the extensions (their package.json, worker-pod's bridge): its one reach into them.
+	realmImports([`${EDITOR}/workbench/workbench-entry.tsx`], otherRealms("workbench", "extensions")),
+	// What sits directly in extensions/ is every extension's; an extension reaches no other extension's folder.
+	realmImports([`${EDITOR}/extensions/${SOURCES}`], otherRealms("extensions")),
+	...EXTENSIONS.map((name) => realmImports([`${EDITOR}/extensions/${name}/**/${SOURCES}`], [...otherRealms("extensions"), ...EXTENSIONS.filter((other) => other !== name), ...STILL_IN_SHARED.has(name) || name in PRIVILEGED ? [] : ["shared"]], [], PRIVILEGED[name]))
 ];
 
 /** A comment a tool reads: a directive (where it starts), a triple-slash reference, a license. */
@@ -103,8 +114,9 @@ export default [
 		// when one exists, and author markup as JSX — never native elements or HTML baked into strings. (Vendored/
 		// generated paths are already dropped by the global `ignores` above.)
 		"files": ["**/*.{ts,tsx,mjs,cjs,js}"],
+		// contrib/ is the editor-contrib template: someone else's extension, drawing its own webview however it likes.
 		// theme/styles/workbench is VS Code's baseline: overrides of VS Code's own CSS, on --vscode-* (packages/theme/README.md, *Outside the rules*).
-		"ignores": ["packages/editor/demo/**", "packages/theme/src/styles/workbench.ts"],
+		"ignores": ["packages/editor/demo/**", "packages/theme/src/styles/workbench.ts", "contrib/**"],
 		"plugins": { "webawesome": webawesome },
 		"rules": {
 			"webawesome/prefer-components": "error",
@@ -125,7 +137,7 @@ export default [
 		// The ways in to Web Awesome that aren't the theme's re-exports: the theme itself, and a composed component; the API's sign-in pages, which
 		// bundle Web Awesome themselves (the api doesn't depend on theme: packages/theme/README.md, *Outside the rules*); and this plugin, whose maps name
 		// Web Awesome's components as data.
-		"files": ["packages/theme/**", "packages/api/scripts/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
+		"files": ["packages/theme/**", "components/app-window/**", "packages/api/scripts/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
 	},
 	{

@@ -19,9 +19,6 @@ Stub first, then build what gets hit. Don't race ahead.
 - **No test for completeness' sake:** a test earns its place by catching what other tests failing wouldn't already
   signal. Code that only wires tested functions together, like a command line's flags and exit code, gets an
   `untested` reason in its feature's record instead.
-- **A test fails when its feature's `why` stops being true:** one that pins down a line, a branch or how the code
-  happens to work breaks on a rewrite that changes nothing anyone relies on, and passes while what they rely on breaks.
-  A test from before the rebuild comes back only if it meets this, rewritten as needed; fewer tests, each with a reason.
 - **No guard clauses:** code used wrong may throw or behave oddly, and that's fixed when someone hits it. Guards
   written ahead of a hit litter the code, and they may one day be generated instead. What a tool reports about its
   input, like a spec's check rules, isn't a guard: it's a feature, built when a test hits it. So code that runs
@@ -68,13 +65,6 @@ The app's entrypoint may sit at the top level, but it's better as a folder with 
 - **Where `silo install` can't run yet, npm takes the cooldown:**
   `npm install --before="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)"`. npm skips install scripts it hasn't been
   allowed to run, and that's fine until something needs one.
-- **npm installs locally, pnpm only in CI:** lib's setup action makes the checkout a pnpm workspace for the run, and
-  pnpm refuses things npm lets by. A `package.json` change that npm installs can still fail CI, so it gets pnpm's
-  resolve before it's pushed: in a clone with that action's `pnpm-workspace.yaml`, `npx pnpm install --lockfile-only`.
-- **A package others reach by `file:` takes our tarballs as dev dependencies:** pnpm refuses a URL dependency under
-  a `file:` one. Its code still finds them: npm and pnpm both install a linked package's dev dependencies in its own
-  folder, and a consumer of its tarball brings its own. No `*` peer for them either: it only declares a need every
-  consumer already meets.
 - **`.gitignore` is lib's, copied whole:** GitHub's macOS, Node and Visual Studio templates, then an Addenda that
   ignores every lockfile.
 - **Config files hold only this project's settings:** one copied from another project loses that project's ignores,
@@ -103,14 +93,11 @@ lib's commits from 2026 on, and the files lib's `VIBES.md` lists. Where it diffe
 - **No doc comments:** no module headers, no `/** … */`. A name says what a thing is; a decision record says why.
 - **Comments are few, and a flag is tagged:** `// TODO:`, `// WARN:`, `// WORKAROUND:`, `// SOURCE: <url>`.
 - **A module that can run on its own says so:** `if (isEntry(import.meta)) { … }`, and its tests go there, on
-  `node:assert`'s strict mode. No test runner. Code that runs in a browser too does the same: the editor's Vite
-  setup serves `util/env`'s `node:` imports and `process` from unenv (util's `polyfillNode`), so it loads there.
+  `node:assert`'s strict mode. No test runner.
 - **An inline test awaits at the top of its block:** no async wrapper. `assert` is typed,
   `const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;`, or TypeScript refuses
   the assertions. It's imported there, not at the top, as is anything else only the test uses, so the module carries
-  no test code when imported. A bundle carries none either: a bundle is never the entry, so its build turns
-  `isEntry(import.meta)` into `false` and the block drops out, top-level `await` and all (an extension's CommonJS
-  bundle can't hold one).
+  no test code when imported.
 - **An inline test doesn't import a module that imports its own:** the module is still running its top-level `await`
   as the entry, so the import waits on it forever, and Node exits with 13. Test the function itself, not its caller.
 - **A test that needs files writes them:** into a folder from `fs.mkdtemp`, removed in a `finally`. No fixtures held

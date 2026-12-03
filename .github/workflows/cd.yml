@@ -26,16 +26,15 @@
       # Only after a manual dispatch or a successful CI run on main.
       "if": "${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}",
       # lib's reusable app-deploy workflow: setup → run → pages-deploy(docs). workspace-packages makes CI an
-      # ephemeral pnpm workspace so sibling packages link (the editor → hub). util-publish
+      # ephemeral pnpm workspace so sibling packages link (bablr → its bablr-language-ts sibling). util-publish
       # builds every workspace (packages/editor's workbench app → docs/), then publishes the `release` workspaces'
       # tarballs, each onto its own GitHub release series (one draft; bump its package.json.version to publish) —
       # packages/editor's being the built site itself (its publishConfig.directory, docs/): what editor-contrib's
-      # site unpacks, its extension added, to be an editor of its own. BASE: Pages serves the site at /editor/, so its
-      # URLs are absolute from there (packages/editor/vite.ts; production.yml's build keeps the default, /).
+      # site unpacks, its extension added, to be an editor of its own.
       "uses": "brianjenkins94/lib/.github/workflows/deploy.yml@main",
       "with": {
-        "run": "BASE=/editor/ npx util-publish",
-        "workspace-packages": "packages/*,components/*",
+        "run": "npx util-publish",
+        "workspace-packages": "packages/*,components/*,contrib",
         "release": "packages/*,components/*"
       },
       "secrets": {

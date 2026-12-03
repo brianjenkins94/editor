@@ -15,7 +15,7 @@ import { ExtensionHostKind } from "@codingame/monaco-vscode-api/extensions";
 import { ChannelClient } from "@codingame/monaco-vscode-api/vscode/vs/base/parts/ipc/common/ipc";
 import { RPCProtocol } from "@codingame/monaco-vscode-api/vscode/vs/workbench/services/extensions/common/rpcProtocol";
 import { ExtensionHostManager } from "@codingame/monaco-vscode-extensions-service-override/vscode/vs/workbench/services/extensions/common/extensionHostManager";
-import { WebviewElement } from "@codingame/monaco-vscode-api/vscode/vs/workbench/contrib/webview/browser/webviewElement";
+import { WebviewElement } from "@codingame/monaco-vscode-view-common-service-override/vscode/vs/workbench/contrib/webview/browser/webviewElement";
 import { workerBootstrapUrl } from "./bootstrapUrl";
 import { approxSize, describeMessage, isHubFrame, isMessagePort } from "./protocol";
 

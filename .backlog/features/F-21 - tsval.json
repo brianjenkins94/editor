@@ -1,7 +1,0 @@
-{
-  "title": "tsval",
-  "why": "A stepped TypeScript interpreter: a program runs one statement at a time, so a debugger can pause it, step it and fork it.",
-  "owns": [
-    "packages/tsval/"
-  ]
-}
