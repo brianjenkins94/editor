@@ -23,7 +23,8 @@
     "F-20",
     "F-25",
     "F-28",
-    "F-35"
+    "F-35",
+    "F-39"
   ],
   "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
 }

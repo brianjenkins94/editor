@@ -1,0 +1,14 @@
+{
+  "title": "Connected tabs and hub tree health",
+  "why": "An agent sees which editor tabs are linked and whether each one's hub tree is whole: tabs_list names every connected tab, and tree_state shows its nodes and their links, so a call goes to the tab it names.",
+  "parent": "F-36",
+  "owns": [
+    "packages/debug-mcp/src/tools/tabs.ts",
+    "packages/debug-mcp/src/tools/tree.ts",
+    "packages/observability/src/tabs.ts"
+  ],
+  "needs": [
+    "F-7"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}

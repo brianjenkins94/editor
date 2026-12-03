@@ -2,7 +2,7 @@
 import { isEditorTop, seedFiles } from "./shared/instance";
 import "./shared/hidden-timers";
 import { createHub, serve, windowTransport } from "@brianjenkins94/hub";
-import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, tapConsoleAndErrors } from "@brianjenkins94/observability";
+import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
 import moduleVersions from "editor:versions";
 import { ensureCrossOriginIsolated, serviceWorkerActive } from "./app/coi";
 import { hostLog } from "./app/logging";
@@ -58,6 +58,9 @@ if (reset === "wait") {
 	linkServiceWorkerHub(rootHub);
 	serve(rootHub, "virtual.tab", () => tab);
 	linkDebugMcp(rootHub);
+	void import("./app/tools").then(({ editorTools }) => {
+		servePageTools(rootHub, { "tab": tab, "tools": editorTools(rootHub) });
+	});
 
 	const embedded = window.parent !== window;
 

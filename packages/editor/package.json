@@ -29,7 +29,8 @@
     "preact": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "theme": "file:../theme"
+    "theme": "file:../theme",
+    "zod": "latest"
   },
   "devDependencies": {
     "@types/node": "latest",

@@ -5,6 +5,7 @@
     "npm:@cloudflare/workers-types",
     "npm:@noble/hashes",
     "npm:@simplewebauthn/server",
+    "npm:esbuild",
     "npm:hono",
     "npm:jose",
     "npm:wrangler",

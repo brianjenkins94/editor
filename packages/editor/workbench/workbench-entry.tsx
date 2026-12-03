@@ -14,6 +14,7 @@ import { installRunSpec } from "../spec";
 import { windowClientTransport } from "../shared/pane-link";
 import { wireWorkbenchHub } from "./bridge-link";
 import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
+import { installFsTrace } from "./fs-trace";
 import { installGitHistory } from "./git-history";
 import { installGitPush } from "./git-push";
 import { commitPart, installGitReview } from "./git-review";
@@ -23,6 +24,7 @@ import { showVsCodeTheme } from "./theme-follow";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
 import { holdFiles, installWorkspaceFs } from "./workspace-fs";
+import { installWorkspaceTools } from "./workspace-tools";
 import "theme/documents";
 
 performance.mark("editor/entry");
@@ -232,6 +234,8 @@ function maybeBoot(): void {
 				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
 				installRunSpec(api as typeof import("vscode"), workbenchHub, paneLog);
 				serveOrigin(workbenchHub, paneLog);
+				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
+				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
 				apiReady(api as typeof import("vscode"));
 				bootSpan.info("the bridge's vscode api, for core");
 				await loadContributedExtensions(api as typeof import("vscode"), paneLog);

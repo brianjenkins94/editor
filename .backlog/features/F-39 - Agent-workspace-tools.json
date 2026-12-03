@@ -1,0 +1,16 @@
+{
+  "title": "Agent workspace tools",
+  "why": "An agent reads, writes and searches the workspace and works its git as a person does in the editor: each files_* and git_* tool asks the same hub request the editor answers, and the tab serves them as its page tools through debug-mcp.",
+  "owns": [
+    "packages/editor/app/tools/",
+    "packages/editor/workbench/fs-trace.ts",
+    "packages/editor/workbench/workspace-tools.ts"
+  ],
+  "needs": [
+    "F-17",
+    "F-20",
+    "F-28",
+    "F-36"
+  ],
+  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+}
