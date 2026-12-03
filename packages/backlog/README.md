@@ -1,6 +1,6 @@
 # backlog
 
-> What's been decided about a codebase's features, checked against the repository and silo's test runs.
+> What's been decided about a codebase's features, checked against the repository and silo's runs.
 
 The spec is [Evidence-first feature records: spec](https://claude.ai/artifact/Uo858TfmFq7nFc6Ch8MMS5), a claude.ai
 doc. Gaps found while building go in its Open questions.

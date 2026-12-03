@@ -132,7 +132,8 @@ export function misplaced(model: Model, parent: Logger = log): Problem[] {
 	}
 
 	const tests = Object.fromEntries(Object.keys(model.features).map((feature) => [feature, testsOf(model, feature, span)]));
-	const featuresOf = record.tests.map((test) => Object.keys(tests).filter((feature) => tests[feature].includes(test.file + "#" + test.name)));
+	// What isn't a test is a way in the editor kept as it was used (`command|editor.spec.run`): its registering file's owner's.
+	const featuresOf = record.tests.map((test) => (isTestFile(model, test.file) ? Object.keys(tests).filter((feature) => tests[feature].includes(test.file + "#" + test.name)) : ownersOf(model, test.file)));
 	const limit = Math.max(1, Math.ceil(new Set(featuresOf.flat()).size * RARE));
 	const ran: Record<string, Record<string, number>> = {};
 
@@ -167,7 +168,7 @@ export function misplaced(model: Model, parent: Logger = log): Problem[] {
 				"severity": "finding",
 				"from": "backlog",
 				"features": [feature, most],
-				"message": feature + "'s tests ran more of " + most + "'s code than of its own line's: " + String(lines) + " lines few features' tests ran, to " + String(own) + ". Test what " + feature + " does with its own code, or make it part of " + most + "'s line."
+				"message": feature + "'s tests and ways in ran more of " + most + "'s code than of its own line's: " + String(lines) + " lines few features ran, to " + String(own) + ". Test what " + feature + " does with its own code, or make it part of " + most + "'s line."
 			}
 		];
 	});
@@ -179,7 +180,7 @@ if (isEntry(import.meta)) {
 	const { findAndReplace, looped, nested, runLines, withRepo } = await import("./repo");
 
 	const lines = (from: number, to: number) => Object.fromEntries(Array.from({ "length": to - from + 1 }, (_, offset) => [String(from + offset), [0]]));
-	const reaching = (files: Record<string, Record<string, number[]>>) => ({
+	const reaching = (files: Record<string, Record<string, number[]>>, ran = { "file": "src/tabs.test.ts", "name": "Tabs › opens a file beside" }) => ({
 		...nested,
 		".backlog/features/F-3 - Tabs.json": {
 			"title": "Tabs",
@@ -188,13 +189,17 @@ if (isEntry(import.meta)) {
 		},
 		"src/tabs.test.ts": "",
 		".silo/runs/ada.jsonl": runLines({ "type": "run", "id": "9a1f", "user": "ada", "endedAt": "2026-12-03T10:00:00.000Z", "tests": [{ "id": "src/tabs.test.ts#Tabs › opens a file beside", "outcome": "pass" }] }),
-		".silo/last-run/reach.json": JSON.stringify({ "version": 3, "at": "2026-12-03T10:00:00.000Z", "tests": [{ "file": "src/tabs.test.ts", "name": "Tabs › opens a file beside" }], "files": files }) + "\n"
+		".silo/last-run/reach.json": JSON.stringify({ "version": 3, "at": "2026-12-03T10:00:00.000Z", "tests": [ran], "files": files }) + "\n"
 	});
+	const toFind = "F-3's tests and ways in ran more of F-1's code than of its own line's: 25 lines few features ran, to 5. Test what F-3 does with its own code, or make it part of F-1's line.";
 
 	await withRepo(reaching({ "src/find/panel.ts": lines(0, 24), "src/tabs.ts": lines(0, 4) }), function(repo) {
-		assert.deepEqual(misplaced(load(repo)).map((problem) => problem.message), [
-			"F-3's tests ran more of F-1's code than of its own line's: 25 lines few features' tests ran, to 5. Test what F-3 does with its own code, or make it part of F-1's line."
-		]);
+		assert.deepEqual(misplaced(load(repo)).map((problem) => problem.message), [toFind]);
+	});
+
+	// A way in the editor kept as it was used counts for the feature that owns the file registering it, as a test does.
+	await withRepo(reaching({ "src/find/panel.ts": lines(0, 24), "src/tabs.ts": lines(0, 4) }, { "file": "src/tabs.ts", "name": "command|tabs.split" }), function(repo) {
+		assert.deepEqual(misplaced(load(repo)).map((problem) => problem.message), [toFind]);
 	});
 
 	await withRepo(reaching({ "src/find/panel.ts": lines(0, 9), "src/tabs.ts": lines(0, 14) }), function(repo) {
