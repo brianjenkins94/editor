@@ -8,7 +8,11 @@ export function startApp(): void {
 	injectGlobals();
 	frame.className = editorFrame();
 	frame.title = "workbench";
-	frame.src = new URL("__vscode__/host.html", location.href).href;
+	const repo = location.pathname.slice(new URL(document.baseURI).pathname.length);
+
+	frame.src = new URL("__vscode__/host.html" + (repo === ""
+		? ""
+		: "?repo=" + repo), document.baseURI).href;
 	document.body.append(frame);
 
 	hub.link(windowTransport(window.parent));

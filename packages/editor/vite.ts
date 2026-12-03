@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { polyfillNode, polyfillNodeRolldown } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { build } from "vite";
 
-const builtins = ["path", "url"];
+const builtins = ["buffer", "path", "url"];
 
 export const root = import.meta.dirname;
 

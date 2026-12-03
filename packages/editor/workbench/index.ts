@@ -3,6 +3,7 @@ import { createHub, windowTransport } from "@brianjenkins94/hub";
 import { boot, ExtensionHostKind, registerExtension, registerFileSystemOverlay } from "@brianjenkins94/monaco-vscode-api/main";
 import { mountCss } from "theme/styles/workbench";
 import bridgeManifest from "../extensions/bridge/package.json";
+import { loadRepository } from "../shared/repository";
 import { mountWorkspace } from "../shared/workspace";
 import { workspaceProvider } from "./workspace";
 
@@ -15,7 +16,14 @@ export async function startWorkbench(): Promise<void> {
 	container.className = mountCss();
 	document.body.append(container);
 
-	registerFileSystemOverlay(2, workspaceProvider(await mountWorkspace(new SharedArrayBuffer(128 * 1024 * 1024))));
+	const workspace = await mountWorkspace(new SharedArrayBuffer(128 * 1024 * 1024));
+	const repo = new URLSearchParams(location.search).get("repo");
+
+	if (repo !== null) {
+		await loadRepository(workspace, repo);
+	}
+
+	registerFileSystemOverlay(2, workspaceProvider(workspace));
 
 	await boot({ "layout": "workbench", "container": container });
 

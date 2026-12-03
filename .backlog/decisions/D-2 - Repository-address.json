@@ -1,0 +1,19 @@
+{
+  "title": "A repository's address is /owner/repo",
+  "features": ["F-19"],
+  "context": "The editor is served from Pages under /editor/, and from editor.unusuallygood.dev and the dev server at the root, all from the same build with relative URLs. A repository's address that is a path makes each host serve the page there, and makes the page find the site's root from it.",
+  "decision": [
+    "A repository's address is /owner/repo, under the site's root. The page's first script sets a <base> two segments up, so the site's files resolve from its root.",
+    "Pages serves 404.html, a copy of index.html, at any path that isn't a file. editor.unusuallygood.dev reads the _redirects the build writes: the root and /:owner/:repo are the page, after a rule for each of the site's folders that keeps their files theirs, since a redirect is followed even where a file matches. The dev server serves the page at any path already."
+  ],
+  "consequences": [
+    "The browser's preload scanner fetches the page's script before the <base> is set, so each built page makes one request under the repository's path that 404s, before the real one.",
+    "A file at two segments outside the site's folders, or /editor/index.html typed out on Pages, is taken for a repository."
+  ],
+  "alternatives": [
+    "?repo=owner/name: works on every host as it is, but isn't the address wanted.",
+    "/env/owner/repo, as before the rebuild: the base found by cutting at /env/, but the address carries a word that isn't the repository's.",
+    "not_found_handling \"single-page-application\" on editor.unusuallygood.dev: navigations get the page and nothing else, but a change to the Worker's settings.",
+    "The Worker serving the page where no file matches: no settings change, but a Worker run on every load at a repository's address."
+  ]
+}
