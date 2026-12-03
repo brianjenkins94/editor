@@ -1,7 +1,11 @@
 import type { Problem } from "./check";
 import type { Model } from "./load";
 import type { Feature } from "./records";
+import type { Logger } from "@brianjenkins94/util/logger";
 import { isEntry } from "@brianjenkins94/util/env";
+import { log } from "@brianjenkins94/util/logger";
+import { isTestFile, testsIn, testsOf } from "./evidence";
+import { ownersOf } from "./ownership";
 
 interface Link {
 	"from": string;
@@ -109,10 +113,92 @@ export function cycles(model: Model): Problem[] {
 	];
 }
 
+export const RARE = 0.03;
+
+export const FEW = 20;
+
+function related(model: Model, one: string, other: string) {
+	return ancestry(model, one).includes(other) || ancestry(model, other).includes(one);
+}
+
+export function misplaced(model: Model, parent: Logger = log): Problem[] {
+	using span = parent.span("backlog.links.misplaced");
+
+	const record = model.reach;
+
+	if (record === undefined) {
+		return [];
+	}
+
+	const tests = Object.fromEntries(Object.keys(model.features).map((feature) => [feature, testsOf(model, feature, span)]));
+	const featuresOf = record.tests.map((test) => Object.keys(tests).filter((feature) => tests[feature].includes(test.file + "#" + test.name)));
+	const limit = Math.max(1, Math.ceil(new Set(featuresOf.flat()).size * RARE));
+	const ran: Record<string, Record<string, number>> = {};
+
+	for (const [file, lines] of Object.entries(record.files)) {
+		const owners = isTestFile(model, file) ? [] : ownersOf(model, file);
+
+		for (const runs of owners.length === 0 ? [] : Object.values(lines)) {
+			const users = new Set(testsIn(runs).flatMap((index) => featuresOf[index] ?? []));
+
+			for (const user of users.size > limit ? [] : users) {
+				for (const owner of owners) {
+					ran[user] ??= {};
+					ran[user][owner] = (ran[user][owner] ?? 0) + 1;
+				}
+			}
+		}
+	}
+
+	return Object.entries(ran).flatMap(function([feature, byOwner]) {
+		const own = Object.entries(byOwner).filter(([owner]) => related(model, feature, owner)).reduce((sum, [, lines]) => sum + lines, 0);
+		const others = Object.entries(byOwner).filter(([owner]) => !related(model, feature, owner)).toSorted(([one, many], [other, more]) => more - many || one.localeCompare(other));
+		const [most, lines] = others[0] ?? [];
+
+		if (own + others.reduce((sum, [, count]) => sum + count, 0) < FEW || most === undefined || lines <= own) {
+			return [];
+		}
+
+		return [
+			{
+				"rule": "tree.misplaced",
+				"key": "tree.misplaced:" + feature,
+				"severity": "finding",
+				"from": "backlog",
+				"features": [feature, most],
+				"message": feature + "'s tests ran more of " + most + "'s code than of its own line's: " + String(lines) + " lines few features' tests ran, to " + String(own) + ". Test what " + feature + " does with its own code, or make it part of " + most + "'s line."
+			}
+		];
+	});
+}
+
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { load } = await import("./load");
-	const { findAndReplace, looped, withRepo } = await import("./repo");
+	const { findAndReplace, looped, nested, runLines, withRepo } = await import("./repo");
+
+	const lines = (from: number, to: number) => Object.fromEntries(Array.from({ "length": to - from + 1 }, (_, offset) => [String(from + offset), [0]]));
+	const reaching = (files: Record<string, Record<string, number[]>>) => ({
+		...nested,
+		".backlog/features/F-3 - Tabs.json": {
+			"title": "Tabs",
+			"why": "Open files side by side.",
+			"owns": ["src/tabs.ts", "src/tabs.test.ts"]
+		},
+		"src/tabs.test.ts": "",
+		".silo/runs/ada.jsonl": runLines({ "type": "run", "id": "9a1f", "user": "ada", "endedAt": "2026-12-03T10:00:00.000Z", "tests": [{ "id": "src/tabs.test.ts#Tabs › opens a file beside", "outcome": "pass" }] }),
+		".silo/last-run/reach.json": JSON.stringify({ "version": 3, "at": "2026-12-03T10:00:00.000Z", "tests": [{ "file": "src/tabs.test.ts", "name": "Tabs › opens a file beside" }], "files": files }) + "\n"
+	});
+
+	await withRepo(reaching({ "src/find/panel.ts": lines(0, 24), "src/tabs.ts": lines(0, 4) }), function(repo) {
+		assert.deepEqual(misplaced(load(repo)).map((problem) => problem.message), [
+			"F-3's tests ran more of F-1's code than of its own line's: 25 lines few features' tests ran, to 5. Test what F-3 does with its own code, or make it part of F-1's line."
+		]);
+	});
+
+	await withRepo(reaching({ "src/find/panel.ts": lines(0, 9), "src/tabs.ts": lines(0, 14) }), function(repo) {
+		assert.deepEqual(misplaced(load(repo)), []);
+	});
 
 	await withRepo(findAndReplace, function(repo) {
 		assert.deepEqual(brokenLinks(load(repo)), []);

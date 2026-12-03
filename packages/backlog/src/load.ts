@@ -7,6 +7,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
 import { parseRuns } from "@brianjenkins94/util/silo/evidence";
+import { lastRunReachPath } from "@brianjenkins94/util/silo/layout";
 import { siloPaths } from "@brianjenkins94/util/silo/paths";
 import { loadRuns } from "@brianjenkins94/util/silo/runs";
 import { filesOf } from "./git";
@@ -39,7 +40,23 @@ export interface Model {
 	"today": string;
 	"runs": RunEnvelope[];
 	"current": RunEnvelope[];
+	"reach": ReachRecord | undefined;
 	"problems": Problem[];
+}
+
+export type TestRuns = (number | [number, number])[];
+
+export interface ReachRecord {
+	"version": 3;
+	"at": string;
+	"tests": { "file": string; "name": string }[];
+	"files": Record<string, Record<string, TestRuns>>;
+}
+
+export function parseReach(text: string): ReachRecord | undefined {
+	const record = JSON.parse(text) as { "version"?: unknown };
+
+	return record.version === 3 ? record as ReachRecord : undefined;
 }
 
 function folderOf(kind: Kind, archived: boolean) {
@@ -128,6 +145,7 @@ export function load(repo = ".", options: LoadOptions = {}, parent: Logger = log
 		"today": new Date().toISOString().slice(0, "YYYY-MM-DD".length),
 		"runs": loadRuns(siloPaths(repo)),
 		"current": (options["runs"] ?? []).flatMap((file) => parseRuns(fs.readFileSync(file))),
+		"reach": fs.existsSync(path.join(repo, lastRunReachPath())) ? parseReach(fs.readFileSync(path.join(repo, lastRunReachPath()))) : undefined,
 		"problems": files.filter((file) => file["record"] === undefined).map(function(file) {
 			return {
 				"rule": "record.invalid",
