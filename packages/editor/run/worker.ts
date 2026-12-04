@@ -1,6 +1,6 @@
 import type { Run } from "@brianjenkins94/tsval";
 import type { RealmAnswer } from "../shared/coverage";
-import { configure, InMemory, SingleBuffer } from "@zenfs/core";
+import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
 
 // What the run starts with: the file, the workspace's buffer, and for the debugger, its breakpoints (lines from 0, by
 // file) and the word it continues the program with.
@@ -74,7 +74,20 @@ addEventListener("message", async function(event: MessageEvent) {
 				}
 			}
 		},
-		"load": (specifier, from) => packages.requireFrom(from)(specifier)
+		"load": (specifier, from) => packages.requireFrom(from)(specifier),
+		// (almostnode finds what an import names; one that's a file of the workspace's own, as a package of this repository
+		// is, linked into node_modules, runs in tsval as the program does, D-7)
+		"resolve": function(specifier, from) {
+			try {
+				const file = fs.realpathSync(packages.requireFrom(from).resolve(specifier));
+
+				return file.startsWith("/workspace/") && !file.includes("/node_modules/")
+					? file
+					: undefined;
+			} catch {
+				return undefined;
+			}
+		}
 	});
 
 	const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"]; "versions": (ran: RealmAnswer["ran"]) => RealmAnswer["versions"] } }).__evidence;

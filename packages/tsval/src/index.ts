@@ -1,11 +1,11 @@
-import type { Load, Statement, Time } from "./machine";
+import type { Load, Resolve, Statement, Time } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "statement"?: Statement }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), and what it threw, if it did.
 export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
@@ -13,7 +13,7 @@ export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
 // The program runs as a task, so a top-level await waits as a module's does: what it ran is said once it ends. An async
 // call it doesn't wait for may run on after.
 export async function run(file: string, options: RunOptions = {}): Promise<Run> {
-	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"]);
+	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"]);
 	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
 		each,
 		[...lines].toSorted((one, other) => one - other)
@@ -571,6 +571,29 @@ if (isEntry(import.meta)) {
 				"tallies",
 				at("packages.ts")
 			]
+		]);
+
+		// A package the host says is the program's own, as one of its repository is, runs as the program does: stepped,
+		// and its lines counted.
+		logged.length = 0;
+		await program("tallies.ts", ["export const size = 2;"]);
+		assert.deepEqual(await run(await program("own.ts", [
+			"import { size } from \"tallies\";",
+			"",
+			"console.log(size);"
+		]), {
+			"globals": { "console": console },
+			"resolve": (specifier) => (specifier === "tallies"
+				? at("tallies.ts")
+				: undefined)
+		}), {
+			"ran": {
+				[at("tallies.ts")]: [0],
+				[at("own.ts")]: [2]
+			}
+		});
+		assert.deepEqual(logged, [
+			[2]
 		]);
 
 		// As a file in the editor asks isEntry(import.meta) whether it was run: its import.meta says where it is.

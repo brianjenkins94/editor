@@ -40,7 +40,7 @@ it's back, and the step when all of it is.
 The first plan's nine steps are done: the cut and the reference copy, the static host, the hub and realms, the
 workbench, the extensions and the bridge, Playwright in the editor, git, the API and GitHub, and the agents (F-1 to
 F-39). After them, tsval (F-44) and the debugger (F-47) came back stub first, almostnode (F-41) as a fork, and Runs,
-Coverage, Ways in used and Run File (F-40, F-42, F-43, F-45). D-1 to D-6 record what was decided on the way.
+Coverage, Ways in used and Run File (F-40, F-42, F-43, F-45). D-1 to D-7 record what was decided on the way.
 
 2,106 of `pre-cut`'s 2,490 files aren't in HEAD. 409 of them are code outside tests, vendored inputs and records, six of
 those the packages' `tsconfig.json`s that HEAD leaves to the root's. The rest are tsval's vendored test inputs (1,333),
@@ -79,29 +79,22 @@ editor records for whoever signed in, by its login (lib `7876941`). util no long
 
 ### 2. Packages under Run File
 
-A module that imports a package fails under Run File with *Cannot find module*, and every module with an inline test
-does, since each imports `isEntry` from `@brianjenkins94/util/env` (F-45's `node-modules`). Until this step, no inline
-test runs in the editor, so D-6's vouches can't happen there. It needs F-45's two questions decided: how packages get
-into the workspace's `node_modules` in the editor, and whether a package of this repository runs in tsval as the
-program's own code.
+A module that imports a package runs under Run File (D-7, F-48): a package from Pages or of this repository is in the
+workspace's `node_modules`, one from npm is fetched when a run first requires it, and one of this repository runs in
+tsval as the program's own code. silo's `local/` is in the workspace's store again, so a run's worker reads
+`.silo/local/versions.json`. What's left of the step is what no run has reached yet:
 
-- **Packages and types from the CDN**: `workbench/install.ts`, `ata.ts` (automatic type acquisition),
-  `node-modules-provider.ts`, `node-modules-prefetch.ts`, `tarballs.ts` and `versions.ts` (a week's cooldown), and
-  `extensions/tsval/worker/install.ts`. `packages/site/src/tarballs.ts` serves tarballs.
+- **Types from the CDN**: `workbench/ata.ts` (automatic type acquisition) and `node-modules-provider.ts`, for a cloned
+  repository's packages; `build/package-types.ts` seeds only the demo's. `packages/site/src/tarballs.ts` served
+  tarballs from `/env/`, which goes (*Not in a step*): Pages and npm send CORS headers themselves.
 - **almostnode's built-ins**: HEAD's are upstream's shims. `pre-cut`'s were unenv's, with Node's own code from npm where
   there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts` and
   `utils/buffer.ts`). A run there had a global object of its own (`run-global.ts`). ESLint, cspell, the terminal's
   `node` and previews ran on it.
-- **The program's functions as functions.** tsval's `Closure` and `Class` are plain objects, so
-  `[1, 2].map((n) => n * 2)` throws "not a function", and so does any callback a program hands a package. `pre-cut`
-  made each a real function tagged `__tsval`.
-- **almostnode resolves, tsval evaluates.** HEAD has two resolvers: tsval finds relative imports itself (`CANDIDATES`
-  and `fs.statSync`, `packages/tsval/src/module.ts`), and almostnode finds package names (`requireFrom`). `pre-cut`'s
-  almostnode said which kind each import is, a built-in, a package or a program file, and handed program files to tsval
-  (its `packages/tsval/src/modules.ts`). That takes a `resolve` in almostnode and an `evaluateProgram` hook into tsval.
-  F-45's `packages` question is one consequence of the split.
-- **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`, so the architecture view counts
-  tsval's and almostnode's as direct. Running Run File's program inside `asCaller("run", …)` names them.
+- **The program's classes as functions.** Its functions are real functions (`closure`, `packages/tsval/src/bindings.ts`),
+  but a `Class` is a plain object, and constructing one, or `instanceof` it, is *Not yet implemented*.
+- **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`. Nothing counts them yet: the worker's
+  ZenFS isn't observed, only the workbench's (`observeStores`). Due with the architecture view, step 11.
 
 ### 3. backlog and silo in the editor
 
@@ -364,8 +357,6 @@ Each lives where the project keeps it; this only says when it's due.
 
 | Decision | Where | Due at |
 | --- | --- | --- |
-| How packages get into the workspace in the editor | F-45 `node-modules` | step 2 |
-| Run this repository's packages in tsval, or count them with the instrumenter | F-45 `packages` | step 2 |
 | Keep `pre-cut`'s `@bablr/record` with validation compiled out | BABLR's record, when it's written | step 5 |
 | Which of tsval and the instrumenter counts evidence | F-46 `source` | step 6 |
 | Declarations and assignments as value sites | F-46 `value-sites` | step 6 |

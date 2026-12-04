@@ -12,6 +12,10 @@ import { STATEMENTS } from "./statements";
 // program's own files.
 export type Load = (specifier: string, from: string) => unknown;
 
+// The program file a bare import names when it's one of the program's own, as a package of its repository is, and
+// undefined for a package the host loads: the host's, as it's the host that finds packages (D-7).
+export type Resolve = (specifier: string, from: string) => string | undefined;
+
 // A statement keeps what it holds while its body runs, like a loop's iterator, on its frame, so a return that leaves it
 // drops it with the frame.
 // A pattern or parameter frame holds what it binds, as `value`.
@@ -104,6 +108,7 @@ export class Machine {
 	public readonly ran = new Map<string, Set<number>>();
 
 	public readonly load: Load;
+	public readonly resolve: Resolve | undefined;
 	public readonly starting: Statement | undefined;
 	// (timers, when they come, move it: nothing else does)
 	public readonly clock: number;
@@ -112,8 +117,9 @@ export class Machine {
 	private working = false;
 	private seed: number;
 
-	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement) {
+	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement, resolve?: Resolve) {
 		this.load = load;
+		this.resolve = resolve;
 		this.starting = starting;
 		this.globals = globals;
 		this.clock = time.now ?? Date.now();
@@ -237,6 +243,14 @@ export class Machine {
 
 	// What a specifier names, from a file: a program file's module, or what the host loads for a package.
 	public source(specifier: string, from: string): Module | object {
+		const own = specifier.startsWith(".")
+			? undefined
+			: this.resolve?.(specifier, from)?.replaceAll("\\", "/");
+
+		if (own !== undefined) {
+			return this.modules.get(own) ?? this.module(own);
+		}
+
 		if (!specifier.startsWith(".")) {
 			if (this.load === undefined) {
 				throw new Error(`Loading the package ${specifier} takes a host's load, and this run has none.`);
