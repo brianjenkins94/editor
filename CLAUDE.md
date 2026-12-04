@@ -183,6 +183,9 @@ dev server and the instrumenter. Past that it's changed only where the editor ne
 reference for what that was: unenv's built-ins, TypeScript's CommonJS emit, and the hook that hands a program's own
 files to tsval.
 
+Both are ours now, so both are linted as the rest of the editor is, with nothing ignored. What almostnode kept of
+upstream takes this code's style, not upstream's: an ignore is how the old tsval came in full of warnings.
+
 Until a package is back, a section here that names it describes the editor at `pre-cut`: *Styling*
 (`packages/theme`), *The queue* (`packages/api`) and *Agent tools* (`packages/editor`, debug-mcp). Each holds again
 from the step that brings its package back.

@@ -125,9 +125,5 @@ export default [
 	},
 	{
 		"ignores": ["**/dist/**", "**/demo/**", "**/*.md", "packages/api/public/webawesome.js", "packages/api/public/webawesome.css"]
-	},
-	{
-		// The almostnode fork is upstream's code, in upstream's style, but for what we add to it.
-		"ignores": ["packages/almostnode/**/*", "!packages/almostnode/frameworks/instrument.ts"]
 	}
 ];
