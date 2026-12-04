@@ -58,6 +58,35 @@
         "title": "Show Blame for This File",
         "category": "Git"
       }
+    ],
+    "debuggers": [
+      {
+        "type": "tsval",
+        "label": "Run",
+        "languages": [
+          "typescript",
+          "javascript"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The file to run.",
+                "default": "${file}"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "typescript"
+      },
+      {
+        "language": "javascript"
+      }
     ]
   }
 }

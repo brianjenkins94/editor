@@ -4,6 +4,107 @@ import type { Ended, Said, Started } from "./worker";
 import { linesRan } from "../shared/coverage";
 import { startRun } from "../workbench/runs";
 
+// What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
+export interface Running { "log": (line: string) => void; "stopped": Promise<void> }
+
+// A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw.
+export function exitOf(result: Ended | undefined): number {
+	if (result === undefined) {
+		return 130;
+	}
+
+	return "error" in result
+		? 1
+		: 0;
+}
+
+// The file runs in a worker of its own, which ends when the program does or as it's stopped (D-3). One in the workspace
+// is kept as a run (F-40): what it ran, or that it was stopped. What it comes to, undefined if it was stopped.
+export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, buffer: SharedArrayBuffer, title: string, running: Running, parent: Logger): Promise<Ended | undefined> {
+	using span = parent.span("editor.run.worker", { "path": uri.path });
+	// A file outside the workspace is run but not kept: a run's entry is a file in the repository.
+	const root = vscode.workspace.getWorkspaceFolder(uri)?.uri.path;
+	const cwd = root ?? "/";
+	const entry = uri.path.slice(cwd.length + 1);
+	const run = root === undefined
+		? undefined
+		: startRun(root, { "title": `${title} ${entry}`, "entry": entry, "runtime": "tsval" }, span);
+	let result: Ended | undefined;
+
+	try {
+		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
+		const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
+
+		worker.addEventListener("message", function(event: MessageEvent) {
+			const said = event.data as Said;
+
+			if ("log" in said) {
+				running.log(said.log);
+			} else {
+				resolve(said);
+			}
+		});
+		worker.addEventListener("error", (event) => {
+			reject(new Error(event.message));
+		});
+		void running.stopped.then(() => {
+			resolve(undefined);
+		});
+		worker.postMessage({ "path": uri.path, "cwd": cwd, "buffer": buffer } satisfies Started);
+
+		try {
+			result = await ended;
+		} finally {
+			worker.terminate();
+		}
+	} catch (error) {
+		await run?.keep({ "exit": 1 });
+
+		throw error;
+	}
+
+	// (a stopped program is kept as stopped, with nothing of what it ran: that went with its worker)
+	if (result === undefined) {
+		await run?.keep({
+			"exit": exitOf(result),
+			"stopped": true
+		});
+		span.end({ "stopped": true });
+
+		return undefined;
+	}
+
+	if ("error" in result) {
+		span.error("the program threw", { "error": result.error });
+	}
+
+	if (run === undefined) {
+		return result;
+	}
+
+	// (the program's lines, and the editor's own that ran it: tsval's and almostnode's)
+	const ran = linesRan([
+		{ "realm": "run", "ran": result.counted }
+	], Object.fromEntries(Object.entries(result.ran).filter(([file]) => file.startsWith(root + "/")).map(([file, lines]) => [
+		file.slice(root.length + 1),
+		lines
+	])));
+
+	await run.keep({
+		"versions": result.versions,
+		"exit": exitOf(result),
+		"reach": {
+			"tests": [
+				{ "file": entry, "name": "run|" + entry, "ran": ran }
+			],
+			"replaced": (test) => test.name === "run|" + entry
+		}
+	});
+	span.end({ "entry": entry, "files": Object.keys(ran).length });
+
+	return result;
+}
+
 export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
 
@@ -37,87 +138,25 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 		output.clear();
 		output.show(true);
 
-		// A file outside the workspace is run but not kept: a run's entry is a file in the repository.
-		const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path;
-		const cwd = root ?? "/";
-		const entry = document.uri.path.slice(cwd.length + 1);
-		const run = root === undefined
-			? undefined
-			: startRun(root, { "title": `Run File ${entry}`, "entry": entry, "runtime": "tsval" }, span);
-		let result: Ended | undefined;
+		const result = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": `Run File ${vscode.workspace.asRelativePath(document.uri)}`, "cancellable": true }, async function(_progress, cancelled) {
+			const { "promise": stopped, resolve } = Promise.withResolvers<void>();
 
-		try {
-			result = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": `Run File ${entry}`, "cancellable": true }, async function(_progress, cancelled) {
-				const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
-				const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
-
-				worker.addEventListener("message", function(event: MessageEvent) {
-					const said = event.data as Said;
-
-					if ("log" in said) {
-						output.appendLine(said.log);
-					} else {
-						resolve(said);
-					}
-				});
-				worker.addEventListener("error", (event) => {
-					reject(new Error(event.message));
-				});
-				cancelled.onCancellationRequested(() => {
-					resolve(undefined);
-				});
-				worker.postMessage({ "path": document.uri.path, "cwd": cwd, "buffer": buffer } satisfies Started);
-
-				try {
-					return await ended;
-				} finally {
-					worker.terminate();
-				}
+			cancelled.onCancellationRequested(() => {
+				resolve();
 			});
-		} catch (error) {
-			await run?.keep({ "exit": 1 });
 
-			throw error;
-		}
+			return runInWorker(vscode, document.uri, buffer, "Run File", {
+				"log": function(line) {
+					output.appendLine(line);
+				},
+				"stopped": stopped
+			}, span);
+		});
 
-		// (a stopped program is kept as stopped, with nothing of what it ran: that went with its worker)
 		if (result === undefined) {
 			output.appendLine("Stopped.");
-			await run?.keep({ "exit": 130, "stopped": true });
-			span.end({ "stopped": true });
-
-			return;
-		}
-
-		if ("error" in result) {
-			span.error("the program threw", { "error": result.error });
+		} else if ("error" in result) {
 			output.appendLine(result.error);
 		}
-
-		if (run === undefined) {
-			return;
-		}
-
-		// (the program's lines, and the editor's own that ran it: tsval's and almostnode's)
-		const ran = linesRan([
-			{ "realm": "run", "ran": result.counted }
-		], Object.fromEntries(Object.entries(result.ran).filter(([file]) => file.startsWith(root + "/")).map(([file, lines]) => [
-			file.slice(root.length + 1),
-			lines
-		])));
-
-		await run.keep({
-			"versions": result.versions,
-			"exit": "error" in result
-				? 1
-				: 0,
-			"reach": {
-				"tests": [
-					{ "file": entry, "name": "run|" + entry, "ran": ran }
-				],
-				"replaced": (test) => test.name === "run|" + entry
-			}
-		});
-		span.end({ "entry": entry, "files": Object.keys(ran).length });
 	});
 }

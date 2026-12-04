@@ -1,7 +1,12 @@
 {
   "title": "Debugger",
-  "why": "F5 runs the open file under a debugger: it stops at a breakpoint, steps forward and back, and shows the stack, the scopes and their values, through VS Code's debug views. It steps the program in Run File's worker (D-3), so the editor has one way to run a program, and it's rebuilt stub first, as tsval was (D-5). An extension plugs its own interpreter in the same way (run.debugger), which is what contrib/ shows, so contrib comes back after it.",
+  "why": "F5 runs the open file under the debugger, in Run File's worker (D-3), so the editor has one way to run a program: what it logs shows in the Debug Console, Stop stops it, and it's kept as a run (F-40), a stopped one as stopped. With no launch configuration, F5 runs the open file. It's rebuilt stub first (D-5): breakpoints, stepping, the stack and its scopes are requests the adapter (packages/editor/debug.ts) answers with Not yet implemented until a run reaches them. contrib/ plugs its own interpreter into it, so it comes back after.",
+  "owns": [
+    "packages/editor/debug.ts",
+    "packages/editor/test/in-editor/debug.spec.mjs"
+  ],
   "needs": [
+    "F-40",
     "F-44",
     "F-45"
   ]
