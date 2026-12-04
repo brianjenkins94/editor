@@ -3,17 +3,17 @@
  */
 
 export class AsyncResource {
-	constructor(_type: string, _options?: object) {}
+	public constructor(_type: string, _options?: object) {}
 
-	runInAsyncScope<T>(fn: (...args: any[]) => T, thisArg?: unknown, ...args: any[]): T {
+	public runInAsyncScope<T>(fn: (...args: any[]) => T, thisArg?: unknown, ...args: any[]): T {
 		return fn.apply(thisArg, args);
 	}
 
-	emitDestroy(): this { return this; }
-	asyncId(): number { return 0; }
-	triggerAsyncId(): number { return 0; }
+	public emitDestroy(): this { return this; }
+	public asyncId(): number { return 0; }
+	public triggerAsyncId(): number { return 0; }
 
-	static bind<T extends (...args: any[]) => any>(fn: T, _type?: string): T {
+	public static bind<T extends (...args: any[]) => any>(fn: T, _type?: string): T {
 		return fn;
 	}
 }
@@ -21,13 +21,13 @@ export class AsyncResource {
 export class AsyncLocalStorage<T> {
 	private store: T | undefined;
 
-	disable(): void {}
+	public disable(): void {}
 
-	getStore(): T | undefined {
+	public getStore(): T | undefined {
 		return this.store;
 	}
 
-	run<R>(store: T, callback: () => R): R {
+	public run<R>(store: T, callback: () => R): R {
 		const prev = this.store;
 
 		this.store = store;
@@ -38,7 +38,7 @@ export class AsyncLocalStorage<T> {
 		}
 	}
 
-	exit<R>(callback: () => R): R {
+	public exit<R>(callback: () => R): R {
 		const prev = this.store;
 
 		this.store = undefined;
@@ -49,7 +49,7 @@ export class AsyncLocalStorage<T> {
 		}
 	}
 
-	enterWith(store: T): void {
+	public enterWith(store: T): void {
 		this.store = store;
 	}
 }

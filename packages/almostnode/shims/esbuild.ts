@@ -391,7 +391,7 @@ function resolveSubpathImport(
 			const exportPath = resolveExportConditions(exportEntry);
 
 			if (exportPath) {
-				const resolvedPath = nodeModulesBase + "/" + exportPath.replace(/^\.\//, "");
+				const resolvedPath = nodeModulesBase + "/" + exportPath.replace(/^\.\//u, "");
 				const foundPath = findVFSFile(vfs, resolvedPath, ["", ".js", ".ts", ".mjs"]);
 
 				if (foundPath) {
@@ -436,7 +436,7 @@ function resolveMainImport(
 		const exportPath = resolveExportConditions(mainExport);
 
 		if (exportPath) {
-			const resolvedPath = nodeModulesBase + "/" + exportPath.replace(/^\.\//, "");
+			const resolvedPath = nodeModulesBase + "/" + exportPath.replace(/^\.\//u, "");
 			const foundPath = findVFSFile(vfs, resolvedPath, ["", ".js", ".ts", ".mjs"]);
 
 			if (foundPath) {
@@ -448,7 +448,7 @@ function resolveMainImport(
   // Fall back to module/main fields
   // Prefer "module" (ESM) over "main" (CJS) for better tree-shaking
 	const mainField = packageJson.module || packageJson.main || "index.js";
-	const resolvedPath = nodeModulesBase + "/" + mainField.replace(/^\.\//, "");
+	const resolvedPath = nodeModulesBase + "/" + mainField.replace(/^\.\//u, "");
 
 	return findVFSFile(vfs, resolvedPath, extensions);
 }
@@ -690,7 +690,7 @@ function createVFSPlugin(externals?: string[]): unknown {
 			}
 
       // Resolve file paths - handles both imports and entry points
-			b.onResolve({ "filter": /.*/ }, (args: { "path": string; "importer": string }) => {
+			b.onResolve({ "filter": /.*/u }, (args: { "path": string; "importer": string }) => {
 				const { "path": importPath, importer } = args;
 
         // Skip external modules (node_modules, bare imports)
@@ -794,7 +794,7 @@ function createVFSPlugin(externals?: string[]): unknown {
         // patchExternalRequires() converts them to bare ESM imports that the
         // browser can't resolve. An empty stub is safe because these builtins
         // are typically only used in server-only code paths (e.g., @vercel/oidc).
-				const bareModule = importPath.replace(/^node:/, "");
+				const bareModule = importPath.replace(/^node:/u, "");
 
 				if (NODE_BUILTINS.has(bareModule)) {
 					return { "path": `/__node_stub__/${bareModule}`, "namespace": "node-stub" };
@@ -805,13 +805,13 @@ function createVFSPlugin(externals?: string[]): unknown {
 			});
 
       // Load empty stubs for Node.js builtins not available in VFS
-			b.onLoad({ "filter": /.*/, "namespace": "node-stub" }, () => {
+			b.onLoad({ "filter": /.*/u, "namespace": "node-stub" }, () => {
 				return { "contents": "module.exports = {};", "loader": "js" as const };
 			});
 
       // Load file contents from VFS
       // Apply path remapping when reading to find the actual file
-			b.onLoad({ "filter": /^\/.*/ }, (args: { "path": string; "pluginData"?: { "fromVFS"?: boolean; "realPath"?: string } }) => {
+			b.onLoad({ "filter": /^\/.*/u }, (args: { "path": string; "pluginData"?: { "fromVFS"?: boolean; "realPath"?: string } }) => {
         // Only handle files that were resolved by our plugin
 				if (!args.pluginData?.fromVFS) {
 					return null; // Let other loaders handle it
@@ -944,7 +944,7 @@ export async function build(options: BuildOptions): Promise<BuildResult> {
 	if (result.outputFiles) {
 		for (const file of result.outputFiles) {
 			if (file.path.includes("vfs:")) {
-				file.path = file.path.replace(/vfs:/g, "");
+				file.path = file.path.replace(/vfs:/gu, "");
 			}
 		}
 	}
@@ -958,7 +958,7 @@ export async function build(options: BuildOptions): Promise<BuildResult> {
 			if (obj) {
 				for (const k of Object.keys(obj)) {
 					if (k.includes("vfs:")) {
-						obj[k.replace(/vfs:/g, "")] = obj[k];
+						obj[k.replace(/vfs:/gu, "")] = obj[k];
 						delete obj[k];
 					}
 				}

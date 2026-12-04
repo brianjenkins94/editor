@@ -5,16 +5,16 @@
 export class Script {
 	private readonly code: string;
 
-	constructor(code: string, _options?: object) {
+	public constructor(code: string, _options?: object) {
 		this.code = code;
 	}
 
-	runInThisContext(_options?: object): unknown {
+	public runInThisContext(_options?: object): unknown {
 		// eslint-disable-next-line no-eval -- running code is what vm is for
 		return eval(this.code);
 	}
 
-	runInNewContext(contextObject?: object, _options?: object): unknown {
+	public runInNewContext(contextObject?: object, _options?: object): unknown {
 		const keys = contextObject
 			? Object.keys(contextObject)
 			: [];
@@ -27,11 +27,11 @@ export class Script {
 		return fn(...values);
 	}
 
-	runInContext(_context: object, _options?: object): unknown {
+	public runInContext(_context: object, _options?: object): unknown {
 		return this.runInNewContext(_context, _options);
 	}
 
-	createCachedData(): Buffer {
+	public createCachedData(): Buffer {
 		return Buffer.from("");
 	}
 }
@@ -65,19 +65,19 @@ export function compileFunction(code: string, params?: string[], _options?: obje
 }
 
 export class Module {
-	readonly status: string = "unlinked";
-	readonly identifier: string = "";
+	public readonly status: string = "unlinked";
+	public readonly identifier: string = "";
 
-	constructor(_code: string, _options?: object) {}
-	link(_linker: unknown): Promise<void> { return Promise.resolve(); }
-	evaluate(_options?: object): Promise<unknown> { return Promise.resolve(); }
-	get context(): object { return {}; }
-	get namespace(): object { return {}; }
+	public constructor(_code: string, _options?: object) {}
+	public link(_linker: unknown): Promise<void> { return Promise.resolve(); }
+	public evaluate(_options?: object): Promise<unknown> { return Promise.resolve(); }
+	public get context(): object { return {}; }
+	public get namespace(): object { return {}; }
 }
 
 export class SourceTextModule extends Module {}
 export class SyntheticModule extends Module {
-	setExport(_name: string, _value: unknown): void {}
+	public setExport(_name: string, _value: unknown): void {}
 }
 
 export default {

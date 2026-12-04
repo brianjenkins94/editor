@@ -17,17 +17,17 @@ export const performance = globalThis.performance || {
 };
 
 export class PerformanceObserver {
-	constructor(_callback: (list: PerformanceObserverEntryList) => void) {}
+	public constructor(_callback: (list: PerformanceObserverEntryList) => void) {}
 
-	observe(_options: { "entryTypes"?: string[]; "type"?: string }): void {}
+	public observe(_options: { "entryTypes"?: string[]; "type"?: string }): void {}
 
-	disconnect(): void {}
+	public disconnect(): void {}
 
-	takeRecords(): PerformanceEntry[] {
+	public takeRecords(): PerformanceEntry[] {
 		return [];
 	}
 
-	static supportedEntryTypes = [
+	public static supportedEntryTypes = [
 		"mark",
 		"measure",
 		"resource",
@@ -50,14 +50,14 @@ export interface PerformanceEntry {
 
 // Histogram stub
 export class Histogram {
-	min = 0;
-	max = 0;
-	mean = 0;
-	stddev = 0;
-	percentiles = new Map<number, number>();
-	exceeds = 0;
+	public min = 0;
+	public max = 0;
+	public mean = 0;
+	public stddev = 0;
+	public percentiles = new Map<number, number>();
+	public exceeds = 0;
 
-	reset(): void {
+	public reset(): void {
 		this.min = 0;
 		this.max = 0;
 		this.mean = 0;
@@ -66,7 +66,7 @@ export class Histogram {
 		this.exceeds = 0;
 	}
 
-	percentile(percentile: number): number {
+	public percentile(percentile: number): number {
 		return this.percentiles.get(percentile) || 0;
 	}
 }

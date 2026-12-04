@@ -6,13 +6,13 @@
 import { EventEmitter } from "./events";
 
 export class Domain extends EventEmitter {
-	members: unknown[] = [];
+	public members: unknown[] = [];
 
-	add(emitter: EventEmitter): void {
+	public add(emitter: EventEmitter): void {
 		this.members.push(emitter);
 	}
 
-	remove(emitter: EventEmitter): void {
+	public remove(emitter: EventEmitter): void {
 		const index = this.members.indexOf(emitter);
 
 		if (index !== -1) {
@@ -20,27 +20,27 @@ export class Domain extends EventEmitter {
 		}
 	}
 
-	bind<T extends (...args: unknown[]) => unknown>(callback: T): T {
+	public bind<T extends (...args: unknown[]) => unknown>(callback: T): T {
 		return callback;
 	}
 
-	intercept<T extends (...args: unknown[]) => unknown>(callback: T): T {
+	public intercept<T extends (...args: unknown[]) => unknown>(callback: T): T {
 		return callback;
 	}
 
-	run<T>(fn: () => T): T {
+	public run<T>(fn: () => T): T {
 		return fn();
 	}
 
-	dispose(): void {
+	public dispose(): void {
 		this.members = [];
 	}
 
-	enter(): void {
+	public enter(): void {
     // Stub
 	}
 
-	exit(): void {
+	public exit(): void {
     // Stub
 	}
 }

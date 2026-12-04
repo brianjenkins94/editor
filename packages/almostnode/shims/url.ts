@@ -168,7 +168,7 @@ export function fileURLToPath(url: string | URL): string {
  */
 export function pathToFileURL(path: string): URL {
   // Encode special characters in path
-	const encoded = encodeURIComponent(path).replace(/%2F/g, "/");
+	const encoded = encodeURIComponent(path).replace(/%2F/gu, "/");
 
 	return new globalThis.URL("file://" + encoded);
 }

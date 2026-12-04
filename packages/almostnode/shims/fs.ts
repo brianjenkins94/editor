@@ -77,41 +77,41 @@ export interface FsConstants {
  * Dirent class - represents a directory entry returned by readdirSync with withFileTypes: true
  */
 export class Dirent {
-	name: string;
+	public name: string;
 	private readonly _isDirectory: boolean;
 	private readonly _isFile: boolean;
 
-	constructor(name: string, isDirectory: boolean, isFile: boolean) {
+	public constructor(name: string, isDirectory: boolean, isFile: boolean) {
 		this.name = name;
 		this._isDirectory = isDirectory;
 		this._isFile = isFile;
 	}
 
-	isDirectory(): boolean {
+	public isDirectory(): boolean {
 		return this._isDirectory;
 	}
 
-	isFile(): boolean {
+	public isFile(): boolean {
 		return this._isFile;
 	}
 
-	isBlockDevice(): boolean {
+	public isBlockDevice(): boolean {
 		return false;
 	}
 
-	isCharacterDevice(): boolean {
+	public isCharacterDevice(): boolean {
 		return false;
 	}
 
-	isFIFO(): boolean {
+	public isFIFO(): boolean {
 		return false;
 	}
 
-	isSocket(): boolean {
+	public isSocket(): boolean {
 		return false;
 	}
 
-	isSymbolicLink(): boolean {
+	public isSymbolicLink(): boolean {
 		return false;
 	}
 }

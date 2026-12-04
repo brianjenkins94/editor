@@ -64,7 +64,7 @@ import { simpleHash } from "./utils/hash";
 // types. Its `if (isEntry(import.meta))` block drops out, inline tests and top-level await with it: a module that's
 // imported is never the entry, as a bundle's isn't. What's left of import.meta is the transform's.
 function forImport(code: string, filename: string): string {
-	if (filename.endsWith(".cjs") || (!/\.[cm]?tsx?$/.test(filename) && !/\b(?:import|export)\b/.test(code))) {
+	if (filename.endsWith(".cjs") || (!/\.[cm]?tsx?$/u.test(filename) && !/\b(?:import|export)\b/u.test(code))) {
 		return code;
 	}
 
@@ -121,7 +121,7 @@ function walkAst(node: any, callback: (node: any) => void): void {
  * Regex-based fallback for when AST parsing fails.
  */
 function transformDynamicImportsRegex(code: string): string {
-	return code.replace(/(?<![.$\w])import\s*\(/g, "__dynamicImport(");
+	return code.replace(/(?<![.$\w])import\s*\(/gu, "__dynamicImport(");
 }
 
 /**
@@ -131,7 +131,7 @@ function transformDynamicImportsRegex(code: string): string {
  */
 function transformEsmToCjs(code: string, filename: string): string {
   // Quick check: does the code have any ESM-like patterns?
-	const maybeEsm = /\bimport\b|\bexport\b/.test(code);
+	const maybeEsm = /\bimport\b|\bexport\b/u.test(code);
 
 	if (!maybeEsm) { return code; }
 
@@ -202,17 +202,17 @@ function transformEsmToCjsRegexFallback(code: string, filename: string): string 
 	let transformed = code;
 
   // Replace import.meta (regex — may match in strings, but this is the fallback)
-	transformed = transformed.replace(/\bimport\.meta\.url\b/g, `"file://${filename}"`);
-	transformed = transformed.replace(/\bimport\.meta\.dirname\b/g, `"${pathShim.dirname(filename)}"`);
-	transformed = transformed.replace(/\bimport\.meta\.filename\b/g, `"${filename}"`);
-	transformed = transformed.replace(/\bimport\.meta\b/g, `({ url: "file://${filename}", dirname: "${pathShim.dirname(filename)}", filename: "${filename}" })`);
+	transformed = transformed.replace(/\bimport\.meta\.url\b/gu, `"file://${filename}"`);
+	transformed = transformed.replace(/\bimport\.meta\.dirname\b/gu, `"${pathShim.dirname(filename)}"`);
+	transformed = transformed.replace(/\bimport\.meta\.filename\b/gu, `"${filename}"`);
+	transformed = transformed.replace(/\bimport\.meta\b/gu, `({ url: "file://${filename}", dirname: "${pathShim.dirname(filename)}", filename: "${filename}" })`);
 
   // Replace dynamic imports
 	transformed = transformDynamicImportsRegex(transformed);
 
   // Transform import/export (AST with its own regex fallback)
-	const hasImport = /\bimport\s+[\w{*'"]/.test(code);
-	const hasExport = /\bexport\s+(?:default|const|let|var|function|class|\{|\*)/.test(code);
+	const hasImport = /\bimport\s+[\w{*'"]/u.test(code);
+	const hasExport = /\bexport\s+(?:default|const|let|var|function|class|\{|\*)/u.test(code);
 
 	if (hasImport || hasExport) {
 		transformed = transformEsmToCjsSimple(transformed);
@@ -279,16 +279,16 @@ export interface RequireFunction {
  */
 function createStringDecoderModule() {
 	class StringDecoder {
-		encoding: string;
-		constructor(encoding?: string) {
+		public encoding: string;
+		public constructor(encoding?: string) {
 			this.encoding = encoding || "utf8";
 		}
 
-		write(buffer: Uint8Array): string {
+		public write(buffer: Uint8Array): string {
 			return new TextDecoder(this.encoding).decode(buffer);
 		}
 
-		end(buffer?: Uint8Array): string {
+		public end(buffer?: Uint8Array): string {
 			if (buffer) { return this.write(buffer); }
 
 			return "";
@@ -404,7 +404,7 @@ const builtinModules: Record<string, unknown> = {
 		"Console": class Console {
 			private readonly _stdout: { "write": (s: string) => void } | null;
 			private readonly _stderr: { "write": (s: string) => void } | null;
-			constructor(options?: unknown, ...rest: unknown[]) {
+			public constructor(options?: unknown, ...rest: unknown[]) {
         // Node's Console accepts (stdout, stderr) or { stdout, stderr }
 				const opts = options as Record<string, unknown> | undefined;
 
@@ -433,24 +433,24 @@ const builtinModules: Record<string, unknown> = {
 				if (target) { target.write(msg); } else if (stream === "err") { console.error(...args); } else { console.log(...args); }
 			}
 
-			log(...args: unknown[]) { this._write("out", args); }
-			error(...args: unknown[]) { this._write("err", args); }
-			warn(...args: unknown[]) { this._write("err", args); }
-			info(...args: unknown[]) { this._write("out", args); }
-			debug(...args: unknown[]) { this._write("out", args); }
-			trace(...args: unknown[]) { this._write("err", args); }
-			dir(obj: unknown) { this._write("out", [obj]); }
-			time(_label?: string) {}
-			timeEnd(_label?: string) {}
-			timeLog(_label?: string) {}
-			assert(value: unknown, ...args: unknown[]) { if (!value) { this._write("err", ["Assertion failed:", ...args]); } }
-			clear() {}
-			count(_label?: string) {}
-			countReset(_label?: string) {}
-			group(..._args: unknown[]) {}
-			groupCollapsed(..._args: unknown[]) {}
-			groupEnd() {}
-			table(data: unknown) { this._write("out", [data]); }
+			public log(...args: unknown[]) { this._write("out", args); }
+			public error(...args: unknown[]) { this._write("err", args); }
+			public warn(...args: unknown[]) { this._write("err", args); }
+			public info(...args: unknown[]) { this._write("out", args); }
+			public debug(...args: unknown[]) { this._write("out", args); }
+			public trace(...args: unknown[]) { this._write("err", args); }
+			public dir(obj: unknown) { this._write("out", [obj]); }
+			public time(_label?: string) {}
+			public timeEnd(_label?: string) {}
+			public timeLog(_label?: string) {}
+			public assert(value: unknown, ...args: unknown[]) { if (!value) { this._write("err", ["Assertion failed:", ...args]); } }
+			public clear() {}
+			public count(_label?: string) {}
+			public countReset(_label?: string) {}
+			public group(..._args: unknown[]) {}
+			public groupCollapsed(..._args: unknown[]) {}
+			public groupEnd() {}
+			public table(data: unknown) { this._write("out", [data]); }
 		}
 	},
   // util/types is accessed as a subpath
@@ -649,7 +649,7 @@ function createRequire(
       // Build relative path from package root (e.g., "./lib/node.js")
 			const relPath = "./" + pathShim.relative(pkgRoot, resolvedPath);
       // Also check without extension for common patterns
-			const relPathNoExt = relPath.replace(/\.(js|json|cjs|mjs)$/, "");
+			const relPathNoExt = relPath.replace(/\.(?:js|json|cjs|mjs)$/u, "");
 
 			for (const key of [relPath, relPathNoExt]) {
 				if (key in browserMap) {
@@ -1111,7 +1111,7 @@ export class Runtime {
 	private readonly processedCodeCache = new Map<string, string>();
 
   // The editor's: with no VirtualFS, the runtime reads the disk itself, through util/fs (in the editor, the workspace).
-	constructor(vfs: VirtualFS = disk as unknown as VirtualFS, options: RuntimeOptions = {}) {
+	public constructor(vfs: VirtualFS = disk as unknown as VirtualFS, options: RuntimeOptions = {}) {
 		this.vfs = vfs;
     // Create process first so we can get cwd for fs shim
 		this.process = createProcess({
@@ -1190,7 +1190,7 @@ export class Runtime {
 			private readonly encoding: string;
 			private readonly decoder: TextDecoder | null = null;
 
-			constructor(encoding = "utf-8", options?: TextDecoderOptions) {
+			public constructor(encoding = "utf-8", options?: TextDecoderOptions) {
 				this.encoding = encoding.toLowerCase();
 
         // For valid text encodings, use the real TextDecoder
@@ -1217,7 +1217,7 @@ export class Runtime {
         // For binary encodings (base64, base64url, hex), decoder stays null
 			}
 
-			decode(input?: BufferSource, options?: TextDecodeOptions): string {
+			public decode(input?: BufferSource, options?: TextDecodeOptions): string {
 				if (this.decoder) {
 					return this.decoder.decode(input, options);
 				}
@@ -1234,7 +1234,7 @@ export class Runtime {
 				}
 
 				if (this.encoding === "base64url") {
-					return uint8ToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/[=]/g, "");
+					return uint8ToBase64(bytes).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/[=]/gu, "");
 				}
 
 				if (this.encoding === "hex") {
@@ -1245,11 +1245,11 @@ export class Runtime {
 				return new OriginalTextDecoder("utf-8").decode(input, options);
 			}
 
-			get fatal(): boolean {
+			public get fatal(): boolean {
 				return this.decoder?.fatal ?? false;
 			}
 
-			get ignoreBOM(): boolean {
+			public get ignoreBOM(): boolean {
 				return this.decoder?.ignoreBOM ?? false;
 			}
 		}
@@ -1284,7 +1284,7 @@ export class Runtime {
 				if (!line || line.startsWith("Error") || line.startsWith("TypeError")) { continue; }
 
         // Safari format: "functionName@file:line:col" or "@file:line:col"
-				const safariMatch = /^(.*)@(.*?):(\d+):(\d+)$/.exec(line);
+				const safariMatch = /^(.*)@(.*?):(\d+):(\d+)$/u.exec(line);
 
 				if (safariMatch) {
 					frames.push({
@@ -1297,7 +1297,7 @@ export class Runtime {
 				}
 
         // Chrome format: "at functionName (file:line:col)" or "at file:line:col"
-				const chromeMatch = /^at\s+(?:(.+?)\s+\()?(.*?):(\d+):(\d+)\)?$/.exec(line);
+				const chromeMatch = /^at\s+(?:(.+?)\s+\()?(.*?):(\d+):(\d+)\)?$/u.exec(line);
 
 				if (chromeMatch) {
 					frames.push({
@@ -1414,7 +1414,7 @@ export class Runtime {
   /**
    * Execute code as a module (synchronous - backward compatible)
    */
-	execute(
+	public execute(
 		code: string,
 		filename = "/index.js"
 	): { "exports": unknown; "module": Module } {
@@ -1516,12 +1516,12 @@ ${code}
    * Execute code as a module (async version for IRuntime interface)
    * Alias: executeSync() is the same as execute() for backward compatibility
    */
-	executeSync = this.execute;
+	public executeSync = this.execute;
 
   /**
    * Execute code as a module (async - for IRuntime interface)
    */
-	async executeAsync(
+	public async executeAsync(
 		code: string,
 		filename = "/index.js"
 	): Promise<IExecuteResult> {
@@ -1531,7 +1531,7 @@ ${code}
   /**
    * Run a file from the virtual file system (synchronous - backward compatible)
    */
-	runFile(filename: string): { "exports": unknown; "module": Module } {
+	public runFile(filename: string): { "exports": unknown; "module": Module } {
 		const code = this.vfs.readFileSync(filename, "utf8");
 
 		return this.execute(code, filename);
@@ -1540,12 +1540,12 @@ ${code}
   /**
    * Alias for runFile (backward compatibility)
    */
-	runFileSync = this.runFile;
+	public runFileSync = this.runFile;
 
   /**
    * Run a file from the virtual file system (async - for IRuntime interface)
    */
-	async runFileAsync(filename: string): Promise<IExecuteResult> {
+	public async runFileAsync(filename: string): Promise<IExecuteResult> {
 		return Promise.resolve(this.runFile(filename));
 	}
 
@@ -1553,7 +1553,7 @@ ${code}
    * Clear the module cache
    */
   // The editor's: what `require` gives the file at `from`, as tsval asks for a program's package imports.
-	requireFrom(from: string): RequireFunction {
+	public requireFrom(from: string): RequireFunction {
 		const require = createRequire(
 			this.vfs,
 			this.fsShim,
@@ -1569,7 +1569,7 @@ ${code}
 		return require;
 	}
 
-	clearCache(): void {
+	public clearCache(): void {
     // Clear contents in-place so closures that captured the reference still see the cleared cache
 		for (const key of Object.keys(this.moduleCache)) {
 			delete this.moduleCache[key];
@@ -1579,14 +1579,14 @@ ${code}
   /**
    * Get the virtual file system
    */
-	getVFS(): VirtualFS {
+	public getVFS(): VirtualFS {
 		return this.vfs;
 	}
 
   /**
    * Get the process object
    */
-	getProcess(): Process {
+	public getProcess(): Process {
 		return this.process;
 	}
 
@@ -1607,7 +1607,7 @@ ${code}
    * (var hoists to the generator's function scope, const/let are block-scoped
    * to each eval call and would be lost).
    */
-	createREPL(): { "eval": (code: string) => unknown } {
+	public createREPL(): { "eval": (code: string) => unknown } {
 		const require = createRequire(
 			this.vfs,
 			this.fsShim,
@@ -1650,7 +1650,7 @@ while (true) {
         // Transform const/let to var for persistence across REPL calls.
         // var declarations in direct eval are added to the enclosing function
         // scope (the generator), so they survive across yields.
-				const transformed = code.replace(/^\s*(const|let)\s+/gm, "var ");
+				const transformed = code.replace(/^\s*(?:const|let)\s+/gmu, "var ");
 
         // Try as expression first (wrapping in parens), fall back to statement.
         // replGen.next(code) sends code to the generator, which evals it and

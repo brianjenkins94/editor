@@ -10,30 +10,30 @@ import { Runtime } from "./runtime";
 class AsyncRuntimeWrapper implements IRuntime {
 	private readonly runtime: Runtime;
 
-	constructor(vfs: VirtualFS, options: IRuntimeOptions = {}) {
+	public constructor(vfs: VirtualFS, options: IRuntimeOptions = {}) {
 		this.runtime = new Runtime(vfs, options);
 	}
 
-	async execute(code: string, filename?: string): Promise<IExecuteResult> {
+	public async execute(code: string, filename?: string): Promise<IExecuteResult> {
 		return Promise.resolve(this.runtime.execute(code, filename));
 	}
 
-	async runFile(filename: string): Promise<IExecuteResult> {
+	public async runFile(filename: string): Promise<IExecuteResult> {
 		return Promise.resolve(this.runtime.runFile(filename));
 	}
 
-	clearCache(): void {
+	public clearCache(): void {
 		this.runtime.clearCache();
 	}
 
-	getVFS(): VirtualFS {
+	public getVFS(): VirtualFS {
 		return this.runtime.getVFS();
 	}
 
   /**
    * Get the underlying sync Runtime for direct access to sync methods
    */
-	getSyncRuntime(): Runtime {
+	public getSyncRuntime(): Runtime {
 		return this.runtime;
 	}
 }

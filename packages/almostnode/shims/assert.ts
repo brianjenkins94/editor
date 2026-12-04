@@ -9,13 +9,13 @@ type ErrorValidator = (abstract new (...args: never[]) => unknown) | ((...args: 
  * AssertionError class - thrown when an assertion fails
  */
 export class AssertionError extends Error {
-	actual: unknown;
-	expected: unknown;
-	operator: string;
-	generatedMessage: boolean;
-	code = "ERR_ASSERTION";
+	public actual: unknown;
+	public expected: unknown;
+	public operator: string;
+	public generatedMessage: boolean;
+	public code = "ERR_ASSERTION";
 
-	constructor(options: {
+	public constructor(options: {
 		"message"?: string;
 		"actual"?: unknown;
 		"expected"?: unknown;

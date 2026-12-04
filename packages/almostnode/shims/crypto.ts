@@ -68,11 +68,11 @@ class Hash {
 	private readonly algorithm: string;
 	private readonly data: Uint8Array[] = [];
 
-	constructor(algorithm: string) {
+	public constructor(algorithm: string) {
 		this.algorithm = normalizeHashAlgorithm(algorithm);
 	}
 
-	update(data: string | Buffer | Uint8Array, encoding?: string): this {
+	public update(data: string | Buffer | Uint8Array, encoding?: string): this {
 		let buffer: Buffer;
 
 		if (typeof data === "string") {
@@ -90,7 +90,7 @@ class Hash {
 		return this;
 	}
 
-	async digestAsync(encoding?: string): Promise<string | Buffer> {
+	public async digestAsync(encoding?: string): Promise<string | Buffer> {
 		const combined = concatBuffers(this.data);
 		const dataBuffer = new Uint8Array(combined).buffer;
 		const hashBuffer = await crypto.subtle.digest(this.algorithm, dataBuffer);
@@ -98,7 +98,7 @@ class Hash {
 		return encodeResult(new Uint8Array(hashBuffer), encoding);
 	}
 
-	digest(encoding?: string): string | Buffer {
+	public digest(encoding?: string): string | Buffer {
     // WebCrypto is async-only, so we store a pending promise and return a placeholder
     // This is a limitation - for sync usage, packages should use the async version
     // For now, we compute synchronously using a fallback
@@ -124,14 +124,14 @@ class Hmac {
 	private readonly key: Buffer;
 	private readonly data: Uint8Array[] = [];
 
-	constructor(algorithm: string, key: string | Buffer) {
+	public constructor(algorithm: string, key: string | Buffer) {
 		this.algorithm = normalizeHashAlgorithm(algorithm);
 		this.key = typeof key === "string"
 			? Buffer.from(key)
 			: key;
 	}
 
-	update(data: string | Buffer | Uint8Array, encoding?: string): this {
+	public update(data: string | Buffer | Uint8Array, encoding?: string): this {
 		const buffer = typeof data === "string"
 			? Buffer.from(data)
 			: data;
@@ -141,7 +141,7 @@ class Hmac {
 		return this;
 	}
 
-	async digestAsync(encoding?: string): Promise<string | Buffer> {
+	public async digestAsync(encoding?: string): Promise<string | Buffer> {
 		const combined = concatBuffers(this.data);
 		const keyBuffer = new Uint8Array(this.key).buffer;
 		const dataBuffer = new Uint8Array(combined).buffer;
@@ -159,7 +159,7 @@ class Hmac {
 		return encodeResult(new Uint8Array(signature), encoding);
 	}
 
-	digest(encoding?: string): string | Buffer {
+	public digest(encoding?: string): string | Buffer {
     // Synchronous fallback - uses simple HMAC approximation
 		const combined = concatBuffers(this.data);
 		const hash = syncHmac(combined, this.key, this.algorithm);
@@ -403,12 +403,12 @@ class Sign extends EventEmitter {
 	private readonly algorithm: string;
 	private readonly data: Uint8Array[] = [];
 
-	constructor(algorithm: string) {
+	public constructor(algorithm: string) {
 		super();
 		this.algorithm = algorithm;
 	}
 
-	update(data: string | Buffer | Uint8Array, encoding?: string): this {
+	public update(data: string | Buffer | Uint8Array, encoding?: string): this {
 		const buffer = typeof data === "string"
 			? Buffer.from(data)
 			: data;
@@ -418,7 +418,7 @@ class Sign extends EventEmitter {
 		return this;
 	}
 
-	sign(privateKey: KeyLike, outputEncoding?: string): Buffer | string {
+	public sign(privateKey: KeyLike, outputEncoding?: string): Buffer | string {
 		const combined = concatBuffers(this.data);
 		const keyInfo = extractKeyInfo(privateKey);
 		const signature = signSync(this.algorithm, combined, keyInfo);
@@ -439,12 +439,12 @@ class Verify extends EventEmitter {
 	private readonly algorithm: string;
 	private readonly data: Uint8Array[] = [];
 
-	constructor(algorithm: string) {
+	public constructor(algorithm: string) {
 		super();
 		this.algorithm = algorithm;
 	}
 
-	update(data: string | Buffer | Uint8Array, encoding?: string): this {
+	public update(data: string | Buffer | Uint8Array, encoding?: string): this {
 		const buffer = typeof data === "string"
 			? Buffer.from(data)
 			: data;
@@ -454,7 +454,7 @@ class Verify extends EventEmitter {
 		return this;
 	}
 
-	verify(publicKey: KeyLike, signature: Buffer | string, signatureEncoding?: string): boolean {
+	public verify(publicKey: KeyLike, signature: Buffer | string, signatureEncoding?: string): boolean {
 		const combined = concatBuffers(this.data);
 		const keyInfo = extractKeyInfo(publicKey);
 
@@ -464,7 +464,7 @@ class Verify extends EventEmitter {
 			if (signatureEncoding === "base64") {
 				sig = Buffer.from(atob(signature));
 			} else if (signatureEncoding === "hex") {
-				sig = Buffer.from(signature.match(/.{2}/g).map((byte) => Number.parseInt(byte, 16)));
+				sig = Buffer.from(signature.match(/.{2}/gu).map((byte) => Number.parseInt(byte, 16)));
 			} else {
 				sig = Buffer.from(signature);
 			}
@@ -485,17 +485,17 @@ export class KeyObject {
 	private readonly _type: "public" | "private" | "secret";
 	private readonly _algorithm?: string;
 
-	constructor(type: "public" | "private" | "secret", keyData: CryptoKey | Uint8Array, algorithm?: string) {
+	public constructor(type: "public" | "private" | "secret", keyData: CryptoKey | Uint8Array, algorithm?: string) {
 		this._type = type;
 		this._keyData = keyData;
 		this._algorithm = algorithm;
 	}
 
-	get type(): string {
+	public get type(): string {
 		return this._type;
 	}
 
-	get asymmetricKeyType(): string | undefined {
+	public get asymmetricKeyType(): string | undefined {
 		if (this._type === "secret") { return undefined; }
     // Infer from algorithm
 		if (this._algorithm?.includes("RSA")) { return "rsa"; }
@@ -505,7 +505,7 @@ export class KeyObject {
 		return undefined;
 	}
 
-	get symmetricKeySize(): number | undefined {
+	public get symmetricKeySize(): number | undefined {
 		if (this._type !== "secret") { return undefined; }
 		if (this._keyData instanceof Uint8Array) {
 			return this._keyData.length * 8;
@@ -514,7 +514,7 @@ export class KeyObject {
 		return undefined;
 	}
 
-	export(options?: { "type"?: string; "format"?: string }): Buffer | string {
+	public export(options?: { "type"?: string; "format"?: string }): Buffer | string {
     // Simplified export - returns the key data
 		if (this._keyData instanceof Uint8Array) {
 			return Buffer.from(this._keyData);
@@ -596,7 +596,7 @@ interface KeyInfo {
 }
 
 function normalizeHashAlgorithm(alg: string): string {
-	const normalized = alg.toUpperCase().replace(/[^A-Z0-9]/g, "");
+	const normalized = alg.toUpperCase().replace(/[^A-Z0-9]/gu, "");
 
 	switch (normalized) {
 		case "SHA1": return "SHA-1";
@@ -609,24 +609,24 @@ function normalizeHashAlgorithm(alg: string): string {
 }
 
 function getWebCryptoAlgorithm(nodeAlgorithm: string): { "name": string; "hash"?: string } {
-	const alg = nodeAlgorithm.toUpperCase().replace(/[^A-Z0-9]/g, "");
+	const alg = nodeAlgorithm.toUpperCase().replace(/[^A-Z0-9]/gu, "");
 
   // RSA algorithms
 	if (alg.includes("RSA")) {
 		if (alg.includes("PSS")) {
-			const hash = (/SHA(\d+)/.exec(alg))?.[0] || "SHA-256";
+			const hash = (/SHA\d+/u.exec(alg))?.[0] || "SHA-256";
 
 			return { "name": "RSA-PSS", "hash": `SHA-${hash.replace("SHA", "")}` };
 		}
 
-		const hash = (/SHA(\d+)/.exec(alg))?.[0] || "SHA-256";
+		const hash = (/SHA\d+/u.exec(alg))?.[0] || "SHA-256";
 
 		return { "name": "RSASSA-PKCS1-v1_5", "hash": `SHA-${hash.replace("SHA", "")}` };
 	}
 
   // ECDSA algorithms (ES256, ES384, ES512)
 	if (alg.startsWith("ES") || alg.includes("ECDSA")) {
-		const bits = (/\d+/.exec(alg))?.[0] || "256";
+		const bits = (/\d+/u.exec(alg))?.[0] || "256";
 		const hash = bits === "512"
 			? "SHA-512"
 			: bits === "384"
@@ -643,7 +643,7 @@ function getWebCryptoAlgorithm(nodeAlgorithm: string): { "name": string; "hash"?
 
   // HMAC
 	if (alg.includes("HS") || alg.includes("HMAC")) {
-		const bits = (/\d+/.exec(alg))?.[0] || "256";
+		const bits = (/\d+/u.exec(alg))?.[0] || "256";
 
 		return { "name": "HMAC", "hash": `SHA-${bits}` };
 	}
@@ -677,9 +677,9 @@ function extractKeyInfo(key: KeyLike): KeyInfo {
 
     // Extract the base64 content
 		const base64 = keyStr
-			.replace(/-----BEGIN [^-]+-----/, "")
-			.replace(/-----END [^-]+-----/, "")
-			.replace(/\s/g, "");
+			.replace(/-----BEGIN [^-]+-----/u, "")
+			.replace(/-----END [^-]+-----/u, "")
+			.replace(/\s/gu, "");
 
 		const keyData = Buffer.from(atob(base64));
 

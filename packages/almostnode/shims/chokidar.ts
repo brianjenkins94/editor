@@ -38,7 +38,7 @@ export class FSWatcher extends EventEmitter {
 	private ready = false;
 	private _eventCounts?: Map<string, number>;
 
-	constructor(options: ChokidarOptions = {}) {
+	public constructor(options: ChokidarOptions = {}) {
 		super();
 		if (!globalVFS) {
 			throw new Error("chokidar: VirtualFS not initialized. Call setVFS first.");
@@ -84,7 +84,7 @@ export class FSWatcher extends EventEmitter {
 		return path;
 	}
 
-	add(paths: string | readonly string[]): this {
+	public add(paths: string | readonly string[]): this {
 		if (this.closed) { return this; }
 
 		const pathArray = Array.isArray(paths)
@@ -283,7 +283,7 @@ export class FSWatcher extends EventEmitter {
 		}
 	}
 
-	unwatch(paths: string | readonly string[]): this {
+	public unwatch(paths: string | readonly string[]): this {
 		const pathArray = Array.isArray(paths)
 			? paths
 			: [paths];
@@ -301,7 +301,7 @@ export class FSWatcher extends EventEmitter {
 		return this;
 	}
 
-	close(): Promise<void> {
+	public close(): Promise<void> {
 		this.closed = true;
 
 		for (const watcher of this.watched.values()) {
@@ -315,7 +315,7 @@ export class FSWatcher extends EventEmitter {
 		return Promise.resolve();
 	}
 
-	getWatched(): Record<string, string[]> {
+	public getWatched(): Record<string, string[]> {
 		const result: Record<string, string[]> = {};
 
 		for (const path of this.watched.keys()) {

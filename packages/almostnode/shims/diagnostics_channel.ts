@@ -10,15 +10,15 @@ export class Channel {
 	private readonly name: string;
 	private readonly _subscribers = new Set<(message: unknown, name: string) => void>();
 
-	constructor(name: string) {
+	public constructor(name: string) {
 		this.name = name;
 	}
 
-	get hasSubscribers(): boolean {
+	public get hasSubscribers(): boolean {
 		return this._subscribers.size > 0;
 	}
 
-	publish(message: unknown): void {
+	public publish(message: unknown): void {
 		for (const subscriber of this._subscribers) {
 			try {
 				subscriber(message, this.name);
@@ -28,19 +28,19 @@ export class Channel {
 		}
 	}
 
-	subscribe(onMessage: (message: unknown, name: string) => void): void {
+	public subscribe(onMessage: (message: unknown, name: string) => void): void {
 		this._subscribers.add(onMessage);
 	}
 
-	unsubscribe(onMessage: (message: unknown, name: string) => void): boolean {
+	public unsubscribe(onMessage: (message: unknown, name: string) => void): boolean {
 		return this._subscribers.delete(onMessage);
 	}
 
-	bindStore(store: unknown, transform?: (message: unknown) => unknown): void {
+	public bindStore(store: unknown, transform?: (message: unknown) => unknown): void {
     // Stub - AsyncLocalStorage integration not implemented
 	}
 
-	unbindStore(store: unknown): boolean {
+	public unbindStore(store: unknown): boolean {
 		return false;
 	}
 }
@@ -101,7 +101,7 @@ export class TracingChannel {
 		"error": Channel;
 	};
 
-	constructor(nameOrChannels: string | { "start": Channel; "end": Channel; "asyncStart": Channel; "asyncEnd": Channel; "error": Channel }) {
+	public constructor(nameOrChannels: string | { "start": Channel; "end": Channel; "asyncStart": Channel; "asyncEnd": Channel; "error": Channel }) {
 		if (typeof nameOrChannels === "string") {
 			this.channels = {
 				"start": channel(`tracing:${nameOrChannels}:start`),
@@ -115,11 +115,11 @@ export class TracingChannel {
 		}
 	}
 
-	get hasSubscribers(): boolean {
+	public get hasSubscribers(): boolean {
 		return Object.values(this.channels).some((ch) => ch.hasSubscribers);
 	}
 
-	subscribe(handlers: {
+	public subscribe(handlers: {
 		"start"?: (message: unknown) => void;
 		"end"?: (message: unknown) => void;
 		"asyncStart"?: (message: unknown) => void;
@@ -133,7 +133,7 @@ export class TracingChannel {
 		if (handlers.error) { this.channels.error.subscribe(handlers.error); }
 	}
 
-	unsubscribe(handlers: {
+	public unsubscribe(handlers: {
 		"start"?: (message: unknown) => void;
 		"end"?: (message: unknown) => void;
 		"asyncStart"?: (message: unknown) => void;
@@ -147,7 +147,7 @@ export class TracingChannel {
 		if (handlers.error) { this.channels.error.unsubscribe(handlers.error); }
 	}
 
-	traceSync<T>(fn: () => T, context?: unknown, thisArg?: unknown): T {
+	public traceSync<T>(fn: () => T, context?: unknown, thisArg?: unknown): T {
 		this.channels.start.publish(context);
 		try {
 			const result = fn.call(thisArg);
@@ -161,7 +161,7 @@ export class TracingChannel {
 		}
 	}
 
-	async tracePromise<T>(fn: () => Promise<T>, context?: unknown, thisArg?: unknown): Promise<T> {
+	public async tracePromise<T>(fn: () => Promise<T>, context?: unknown, thisArg?: unknown): Promise<T> {
 		this.channels.start.publish(context);
 		try {
 			const result = await fn.call(thisArg);
@@ -175,7 +175,7 @@ export class TracingChannel {
 		}
 	}
 
-	traceCallback<T extends (...args: unknown[]) => unknown>(
+	public traceCallback<T extends (...args: unknown[]) => unknown>(
 		fn: T,
 		position?: number,
 		context?: unknown,

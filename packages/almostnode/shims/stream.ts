@@ -14,11 +14,11 @@ export class Readable extends EventEmitter {
 	private _ended = false;
 	private _flowing = false;
 	private _endEmitted = false;
-	readable = true;
-	readableEnded = false;
-	readableFlowing: boolean | null = null;
+	public readable = true;
+	public readableEnded = false;
+	public readableFlowing: boolean | null = null;
 
-	constructor() {
+	public constructor() {
 		super();
 	}
 
@@ -31,7 +31,7 @@ export class Readable extends EventEmitter {
 	}
 
   // Override on() to auto-flow when 'data' listener is added
-	on(event: string | symbol, listener: (...args: unknown[]) => void): this {
+	public on(event: string | symbol, listener: (...args: unknown[]) => void): this {
 		this._addListenerInternal(event, listener);
 
     // In Node.js, adding a 'data' listener puts the stream into flowing mode
@@ -49,11 +49,11 @@ export class Readable extends EventEmitter {
 	}
 
   // Also handle addListener (alias for on)
-	addListener(event: string | symbol, listener: (...args: unknown[]) => void): this {
+	public addListener(event: string | symbol, listener: (...args: unknown[]) => void): this {
 		return this.on(event, listener);
 	}
 
-	push(chunk: Uint8Array | string | null): boolean {
+	public push(chunk: Uint8Array | string | null): boolean {
 		if (chunk === null) {
 			this._ended = true;
 			this.readableEnded = true;
@@ -97,7 +97,7 @@ export class Readable extends EventEmitter {
 		}
 	}
 
-	read(size?: number): Buffer | null {
+	public read(size?: number): Buffer | null {
 		if (this._buffer.length === 0) {
 			return null;
 		}
@@ -132,7 +132,7 @@ export class Readable extends EventEmitter {
 			: null;
 	}
 
-	resume(): this {
+	public resume(): this {
 		this._flowing = true;
 		this.readableFlowing = true;
 
@@ -142,14 +142,14 @@ export class Readable extends EventEmitter {
 		return this;
 	}
 
-	pause(): this {
+	public pause(): this {
 		this._flowing = false;
 		this.readableFlowing = false;
 
 		return this;
 	}
 
-	pipe<T extends Writable | Duplex>(destination: T): T {
+	public pipe<T extends Writable | Duplex>(destination: T): T {
 		this.on("data", (chunk: unknown) => {
 			(destination as Writable).write(chunk as Uint8Array | string);
 		});
@@ -163,19 +163,19 @@ export class Readable extends EventEmitter {
 		return destination;
 	}
 
-	unpipe(destination?: Writable): this {
+	public unpipe(destination?: Writable): this {
 		this.removeAllListeners("data");
 		this.removeAllListeners("end");
 
 		return this;
 	}
 
-	setEncoding(encoding: string): this {
+	public setEncoding(encoding: string): this {
     // Simplified - just store encoding for reference
 		return this;
 	}
 
-	destroy(error?: Error): this {
+	public destroy(error?: Error): this {
 		this._buffer = [];
 		this._ended = true;
 		this.readable = false;
@@ -193,14 +193,14 @@ export class Readable extends EventEmitter {
    * @param iterable - An iterable or async iterable to create the stream from
    * @param options - Optional stream options
    */
-	static from(
+	public static from(
 		iterable: Iterable<unknown> | AsyncIterable<unknown>,
 		options?: { "objectMode"?: boolean; "highWaterMark"?: number }
 	): Readable {
 		const readable = new Readable();
 
     // Handle async iteration
-		(async () => {
+		void (async () => {
 			try {
         // Use for-await-of which works with both sync and async iterables
 				for await (const chunk of iterable as AsyncIterable<unknown>) {
@@ -227,15 +227,15 @@ export class Readable extends EventEmitter {
 export class Writable extends EventEmitter {
 	private _chunks: Uint8Array[] = [];
 	private _ended = false;
-	writable = true;
-	writableEnded = false;
-	writableFinished = false;
+	public writable = true;
+	public writableEnded = false;
+	public writableFinished = false;
 
-	constructor() {
+	public constructor() {
 		super();
 	}
 
-	write(
+	public write(
 		chunk: Uint8Array | string,
 		encodingOrCallback?: string | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -269,7 +269,7 @@ export class Writable extends EventEmitter {
 		return true;
 	}
 
-	end(
+	public end(
 		chunkOrCallback?: Uint8Array | string | (() => void),
 		encodingOrCallback?: string | (() => void),
 		callback?: () => void
@@ -299,15 +299,15 @@ export class Writable extends EventEmitter {
 		return this;
 	}
 
-	getBuffer(): Buffer {
+	public getBuffer(): Buffer {
 		return Buffer.concat(this._chunks);
 	}
 
-	getBufferAsString(encoding: BufferEncoding = "utf8"): string {
+	public getBufferAsString(encoding: BufferEncoding = "utf8"): string {
 		return this.getBuffer().toString(encoding);
 	}
 
-	destroy(error?: Error): this {
+	public destroy(error?: Error): this {
 		this._chunks = [];
 		this._ended = true;
 		this.writable = false;
@@ -320,15 +320,15 @@ export class Writable extends EventEmitter {
 		return this;
 	}
 
-	cork(): void {
+	public cork(): void {
     // No-op in this implementation
 	}
 
-	uncork(): void {
+	public uncork(): void {
     // No-op in this implementation
 	}
 
-	setDefaultEncoding(encoding: string): this {
+	public setDefaultEncoding(encoding: string): this {
 		return this;
 	}
 }
@@ -336,11 +336,11 @@ export class Writable extends EventEmitter {
 export class Duplex extends Readable {
 	private readonly _writeChunks: Buffer[] = [];
 	private _writeEnded = false;
-	writable = true;
-	writableEnded = false;
-	writableFinished = false;
+	public writable = true;
+	public writableEnded = false;
+	public writableFinished = false;
 
-	write(
+	public write(
 		chunk: Buffer | string,
 		encodingOrCallback?: string | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -366,7 +366,7 @@ export class Duplex extends Readable {
 		return true;
 	}
 
-	end(
+	public end(
 		chunkOrCallback?: Buffer | string | (() => void),
 		encodingOrCallback?: string | (() => void),
 		callback?: () => void
@@ -394,11 +394,11 @@ export class Duplex extends Readable {
 }
 
 export class PassThrough extends Duplex {
-	constructor() {
+	public constructor() {
 		super();
 	}
 
-	write(
+	public write(
 		chunk: Buffer | string,
 		encodingOrCallback?: string | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -423,11 +423,11 @@ export class PassThrough extends Duplex {
 }
 
 export class Transform extends Duplex {
-	constructor() {
+	public constructor() {
 		super();
 	}
 
-	_transform(
+	public _transform(
 		chunk: Buffer | Uint8Array,
 		encoding: string,
 		callback: (error?: Error | null, data?: Buffer | Uint8Array) => void
@@ -436,11 +436,11 @@ export class Transform extends Duplex {
 		callback(null, chunk);
 	}
 
-	_flush(callback: (error?: Error | null, data?: Buffer) => void): void {
+	public _flush(callback: (error?: Error | null, data?: Buffer) => void): void {
 		callback(null);
 	}
 
-	write(
+	public write(
 		chunk: Buffer | string,
 		encodingOrCallback?: string | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -472,7 +472,7 @@ export class Transform extends Duplex {
 		return true;
 	}
 
-	end(
+	public end(
 		chunkOrCallback?: Buffer | string | (() => void),
 		encodingOrCallback?: string | (() => void),
 		callback?: () => void
@@ -490,7 +490,7 @@ export class Transform extends Duplex {
 
 // Base Stream class that some code extends
 export class Stream extends EventEmitter {
-	pipe<T extends Writable>(destination: T): T {
+	public pipe<T extends Writable>(destination: T): T {
 		return destination;
 	}
 }
@@ -543,15 +543,15 @@ declare global {
 
 class BufferPolyfill extends Uint8Array {
   // BYTES_PER_ELEMENT for TypedArray compatibility
-	static readonly BYTES_PER_ELEMENT = 1;
+	public static readonly BYTES_PER_ELEMENT = 1;
 
   // Overloads for Buffer.from compatibility
-	static from(arrayLike: ArrayLike<number>): BufferPolyfill;
-	static from<T>(arrayLike: ArrayLike<T>, mapfn: (v: T, k: number) => number, thisArg?: unknown): BufferPolyfill;
-	static from(data: string, encoding?: string): BufferPolyfill;
-	static from(data: ArrayBuffer | Uint8Array): BufferPolyfill;
-	static from(data: Iterable<number>): BufferPolyfill;
-	static from(
+	public static from(arrayLike: ArrayLike<number>): BufferPolyfill;
+	public static from<T>(arrayLike: ArrayLike<T>, mapfn: (v: T, k: number) => number, thisArg?: unknown): BufferPolyfill;
+	public static from(data: string, encoding?: string): BufferPolyfill;
+	public static from(data: ArrayBuffer | Uint8Array): BufferPolyfill;
+	public static from(data: Iterable<number>): BufferPolyfill;
+	public static from(
 		value: string | ArrayBuffer | Uint8Array | number[] | ArrayLike<number> | Iterable<number>,
 		encodingOrMapfn?: string | ((v: unknown, k: number) => number),
 		thisArg?: unknown
@@ -579,7 +579,7 @@ class BufferPolyfill extends Uint8Array {
 				let base64 = data;
 
 				if (enc === "base64url") {
-					base64 = data.replace(/-/g, "+").replace(/_/g, "/");
+					base64 = data.replace(/-/gu, "+").replace(/_/gu, "/");
           // Add padding if needed
 					while (base64.length % 4 !== 0) {
 						base64 += "=";
@@ -629,7 +629,7 @@ class BufferPolyfill extends Uint8Array {
 		return new BufferPolyfill(data);
 	}
 
-	static alloc(size: number, fill?: number): BufferPolyfill {
+	public static alloc(size: number, fill?: number): BufferPolyfill {
 		const buffer = new BufferPolyfill(size);
 
 		if (fill !== undefined) {
@@ -639,15 +639,15 @@ class BufferPolyfill extends Uint8Array {
 		return buffer;
 	}
 
-	static allocUnsafe(size: number): BufferPolyfill {
+	public static allocUnsafe(size: number): BufferPolyfill {
 		return new BufferPolyfill(size);
 	}
 
-	static allocUnsafeSlow(size: number): BufferPolyfill {
+	public static allocUnsafeSlow(size: number): BufferPolyfill {
 		return new BufferPolyfill(size);
 	}
 
-	static concat(buffers: (Uint8Array | BufferPolyfill)[]): BufferPolyfill {
+	public static concat(buffers: (Uint8Array | BufferPolyfill)[]): BufferPolyfill {
 		const totalLength = buffers.reduce((sum, buf) => sum + buf.length, 0);
 		const result = new BufferPolyfill(totalLength);
 		let offset = 0;
@@ -660,11 +660,11 @@ class BufferPolyfill extends Uint8Array {
 		return result;
 	}
 
-	static isBuffer(obj: unknown): obj is BufferPolyfill {
+	public static isBuffer(obj: unknown): obj is BufferPolyfill {
 		return obj instanceof BufferPolyfill || obj instanceof Uint8Array;
 	}
 
-	static isEncoding(encoding: string): boolean {
+	public static isEncoding(encoding: string): boolean {
 		return [
 			"utf8",
 			"utf-8",
@@ -677,12 +677,12 @@ class BufferPolyfill extends Uint8Array {
 		].includes(encoding.toLowerCase());
 	}
 
-	static byteLength(string: string, encoding?: string): number {
+	public static byteLength(string: string, encoding?: string): number {
 		const enc = (encoding || "utf8").toLowerCase();
 
 		if (enc === "base64" || enc === "base64url") {
       // Remove padding and calculate
-			const base64 = string.replace(/[=]/g, "");
+			const base64 = string.replace(/[=]/gu, "");
 
 			return Math.floor(base64.length * 3 / 4);
 		}
@@ -694,7 +694,7 @@ class BufferPolyfill extends Uint8Array {
 		return _encoder.encode(string).length;
 	}
 
-	toString(encoding: BufferEncoding = "utf8"): string {
+	public toString(encoding: BufferEncoding = "utf8"): string {
 		const enc = (encoding || "utf8").toLowerCase();
 
 		if (enc === "base64") {
@@ -702,7 +702,7 @@ class BufferPolyfill extends Uint8Array {
 		}
 
 		if (enc === "base64url") {
-			return uint8ToBase64(this).replace(/\+/g, "-").replace(/\//g, "_").replace(/[=]/g, "");
+			return uint8ToBase64(this).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/[=]/gu, "");
 		}
 
 		if (enc === "hex") {
@@ -717,15 +717,15 @@ class BufferPolyfill extends Uint8Array {
 		return _decoder.decode(this);
 	}
 
-	slice(start?: number, end?: number): BufferPolyfill {
+	public slice(start?: number, end?: number): BufferPolyfill {
 		return new BufferPolyfill(super.slice(start, end));
 	}
 
-	subarray(start?: number, end?: number): BufferPolyfill {
+	public subarray(start?: number, end?: number): BufferPolyfill {
 		return new BufferPolyfill(super.subarray(start, end));
 	}
 
-	write(string: string, offset?: number): number {
+	public write(string: string, offset?: number): number {
 		const bytes = _encoder.encode(string);
 
 		this.set(bytes, offset || 0);
@@ -733,7 +733,7 @@ class BufferPolyfill extends Uint8Array {
 		return bytes.length;
 	}
 
-	copy(target: BufferPolyfill, targetStart?: number, sourceStart?: number, sourceEnd?: number): number {
+	public copy(target: BufferPolyfill, targetStart?: number, sourceStart?: number, sourceEnd?: number): number {
 		const src = this.subarray(sourceStart || 0, sourceEnd);
 
 		target.set(src, targetStart || 0);
@@ -741,7 +741,7 @@ class BufferPolyfill extends Uint8Array {
 		return src.length;
 	}
 
-	compare(otherBuffer: Uint8Array): number {
+	public compare(otherBuffer: Uint8Array): number {
 		const len = Math.min(this.length, otherBuffer.length);
 
 		for (let i = 0; i < len; i++) {
@@ -755,11 +755,11 @@ class BufferPolyfill extends Uint8Array {
 		return 0;
 	}
 
-	equals(otherBuffer: Uint8Array): boolean {
+	public equals(otherBuffer: Uint8Array): boolean {
 		return this.compare(otherBuffer) === 0;
 	}
 
-	toJSON(): { "type": string; "data": number[] } {
+	public toJSON(): { "type": string; "data": number[] } {
 		return {
 			"type": "Buffer",
 			"data": Array.from(this)
@@ -767,51 +767,51 @@ class BufferPolyfill extends Uint8Array {
 	}
 
   // Add Object prototype methods that TypedArrays don't have directly
-	hasOwnProperty(prop: PropertyKey): boolean {
+	public hasOwnProperty(prop: PropertyKey): boolean {
 		return Object.hasOwn(this, prop);
 	}
 
-	readUInt8(offset: number): number {
+	public readUInt8(offset: number): number {
 		return this[offset];
 	}
 
-	readUInt16BE(offset: number): number {
+	public readUInt16BE(offset: number): number {
 		return (this[offset] << 8) | this[offset + 1];
 	}
 
-	readUInt16LE(offset: number): number {
+	public readUInt16LE(offset: number): number {
 		return this[offset] | (this[offset + 1] << 8);
 	}
 
-	readUInt32BE(offset: number): number {
+	public readUInt32BE(offset: number): number {
 		return (this[offset] << 24) | (this[offset + 1] << 16) | (this[offset + 2] << 8) | this[offset + 3];
 	}
 
-	readUInt32LE(offset: number): number {
+	public readUInt32LE(offset: number): number {
 		return this[offset] | (this[offset + 1] << 8) | (this[offset + 2] << 16) | (this[offset + 3] << 24);
 	}
 
-	writeUInt8(value: number, offset: number): number {
+	public writeUInt8(value: number, offset: number): number {
 		this[offset] = value & 0xFF;
 
 		return offset + 1;
 	}
 
-	writeUInt16BE(value: number, offset: number): number {
+	public writeUInt16BE(value: number, offset: number): number {
 		this[offset] = (value >> 8) & 0xFF;
 		this[offset + 1] = value & 0xFF;
 
 		return offset + 2;
 	}
 
-	writeUInt16LE(value: number, offset: number): number {
+	public writeUInt16LE(value: number, offset: number): number {
 		this[offset] = value & 0xFF;
 		this[offset + 1] = (value >> 8) & 0xFF;
 
 		return offset + 2;
 	}
 
-	writeUInt32BE(value: number, offset: number): number {
+	public writeUInt32BE(value: number, offset: number): number {
 		this[offset] = (value >> 24) & 0xFF;
 		this[offset + 1] = (value >> 16) & 0xFF;
 		this[offset + 2] = (value >> 8) & 0xFF;
@@ -820,7 +820,7 @@ class BufferPolyfill extends Uint8Array {
 		return offset + 4;
 	}
 
-	writeUInt32LE(value: number, offset: number): number {
+	public writeUInt32LE(value: number, offset: number): number {
 		this[offset] = value & 0xFF;
 		this[offset + 1] = (value >> 8) & 0xFF;
 		this[offset + 2] = (value >> 16) & 0xFF;
@@ -830,48 +830,48 @@ class BufferPolyfill extends Uint8Array {
 	}
 
   // Lowercase aliases for UInt methods (Node.js Buffer API compatibility)
-	readUint8(offset: number): number {
+	public readUint8(offset: number): number {
 		return this.readUInt8(offset);
 	}
 
-	readUint16BE(offset: number): number {
+	public readUint16BE(offset: number): number {
 		return this.readUInt16BE(offset);
 	}
 
-	readUint16LE(offset: number): number {
+	public readUint16LE(offset: number): number {
 		return this.readUInt16LE(offset);
 	}
 
-	readUint32BE(offset: number): number {
+	public readUint32BE(offset: number): number {
 		return this.readUInt32BE(offset);
 	}
 
-	readUint32LE(offset: number): number {
+	public readUint32LE(offset: number): number {
 		return this.readUInt32LE(offset);
 	}
 
-	writeUint8(value: number, offset: number): number {
+	public writeUint8(value: number, offset: number): number {
 		return this.writeUInt8(value, offset);
 	}
 
-	writeUint16BE(value: number, offset: number): number {
+	public writeUint16BE(value: number, offset: number): number {
 		return this.writeUInt16BE(value, offset);
 	}
 
-	writeUint16LE(value: number, offset: number): number {
+	public writeUint16LE(value: number, offset: number): number {
 		return this.writeUInt16LE(value, offset);
 	}
 
-	writeUint32BE(value: number, offset: number): number {
+	public writeUint32BE(value: number, offset: number): number {
 		return this.writeUInt32BE(value, offset);
 	}
 
-	writeUint32LE(value: number, offset: number): number {
+	public writeUint32LE(value: number, offset: number): number {
 		return this.writeUInt32LE(value, offset);
 	}
 
   // Signed integer methods
-	readInt8(offset: number): number {
+	public readInt8(offset: number): number {
 		const val = this[offset];
 
 		return val & 0x80
@@ -879,7 +879,7 @@ class BufferPolyfill extends Uint8Array {
 			: val;
 	}
 
-	readInt16BE(offset: number): number {
+	public readInt16BE(offset: number): number {
 		const val = this.readUInt16BE(offset);
 
 		return val & 0x8000
@@ -887,7 +887,7 @@ class BufferPolyfill extends Uint8Array {
 			: val;
 	}
 
-	readInt16LE(offset: number): number {
+	public readInt16LE(offset: number): number {
 		const val = this.readUInt16LE(offset);
 
 		return val & 0x8000
@@ -895,56 +895,56 @@ class BufferPolyfill extends Uint8Array {
 			: val;
 	}
 
-	readInt32BE(offset: number): number {
+	public readInt32BE(offset: number): number {
 		const val = this.readUInt32BE(offset);
 
 		return val | 0; // Convert to signed 32-bit
 	}
 
-	readInt32LE(offset: number): number {
+	public readInt32LE(offset: number): number {
 		const val = this.readUInt32LE(offset);
 
 		return val | 0; // Convert to signed 32-bit
 	}
 
-	writeInt8(value: number, offset: number): number {
+	public writeInt8(value: number, offset: number): number {
 		this[offset] = value & 0xFF;
 
 		return offset + 1;
 	}
 
-	writeInt16BE(value: number, offset: number): number {
+	public writeInt16BE(value: number, offset: number): number {
 		return this.writeUInt16BE(value & 0xFFFF, offset);
 	}
 
-	writeInt16LE(value: number, offset: number): number {
+	public writeInt16LE(value: number, offset: number): number {
 		return this.writeUInt16LE(value & 0xFFFF, offset);
 	}
 
-	writeInt32BE(value: number, offset: number): number {
+	public writeInt32BE(value: number, offset: number): number {
 		return this.writeUInt32BE(value >>> 0, offset);
 	}
 
-	writeInt32LE(value: number, offset: number): number {
+	public writeInt32LE(value: number, offset: number): number {
 		return this.writeUInt32LE(value >>> 0, offset);
 	}
 
   // BigInt methods (64-bit)
-	readBigUInt64LE(offset: number): bigint {
+	public readBigUInt64LE(offset: number): bigint {
 		const lo = BigInt(this[offset] | (this[offset + 1] << 8) | (this[offset + 2] << 16) | (this[offset + 3] << 24)) & 0xFFFFFFFFn;
 		const hi = BigInt(this[offset + 4] | (this[offset + 5] << 8) | (this[offset + 6] << 16) | (this[offset + 7] << 24)) & 0xFFFFFFFFn;
 
 		return lo | (hi << 32n);
 	}
 
-	readBigUInt64BE(offset: number): bigint {
+	public readBigUInt64BE(offset: number): bigint {
 		const hi = BigInt(this[offset] << 24 | this[offset + 1] << 16 | this[offset + 2] << 8 | this[offset + 3]) & 0xFFFFFFFFn;
 		const lo = BigInt(this[offset + 4] << 24 | this[offset + 5] << 16 | this[offset + 6] << 8 | this[offset + 7]) & 0xFFFFFFFFn;
 
 		return lo | (hi << 32n);
 	}
 
-	readBigInt64LE(offset: number): bigint {
+	public readBigInt64LE(offset: number): bigint {
 		const val = this.readBigUInt64LE(offset);
 
     // If high bit is set, it's negative
@@ -955,7 +955,7 @@ class BufferPolyfill extends Uint8Array {
 		return val;
 	}
 
-	readBigInt64BE(offset: number): bigint {
+	public readBigInt64BE(offset: number): bigint {
 		const val = this.readBigUInt64BE(offset);
 
     // If high bit is set, it's negative
@@ -966,7 +966,7 @@ class BufferPolyfill extends Uint8Array {
 		return val;
 	}
 
-	writeBigUInt64LE(value: bigint, offset: number): number {
+	public writeBigUInt64LE(value: bigint, offset: number): number {
 		const lo = value & 0xFFFFFFFFn;
 		const hi = (value >> 32n) & 0xFFFFFFFFn;
 
@@ -982,7 +982,7 @@ class BufferPolyfill extends Uint8Array {
 		return offset + 8;
 	}
 
-	writeBigUInt64BE(value: bigint, offset: number): number {
+	public writeBigUInt64BE(value: bigint, offset: number): number {
 		const lo = value & 0xFFFFFFFFn;
 		const hi = (value >> 32n) & 0xFFFFFFFFn;
 
@@ -998,7 +998,7 @@ class BufferPolyfill extends Uint8Array {
 		return offset + 8;
 	}
 
-	writeBigInt64LE(value: bigint, offset: number): number {
+	public writeBigInt64LE(value: bigint, offset: number): number {
     // Convert signed to unsigned representation
 		const unsigned = value < 0n
 			? value + 0x10000000000000000n
@@ -1007,7 +1007,7 @@ class BufferPolyfill extends Uint8Array {
 		return this.writeBigUInt64LE(unsigned, offset);
 	}
 
-	writeBigInt64BE(value: bigint, offset: number): number {
+	public writeBigInt64BE(value: bigint, offset: number): number {
     // Convert signed to unsigned representation
 		const unsigned = value < 0n
 			? value + 0x10000000000000000n
@@ -1017,48 +1017,48 @@ class BufferPolyfill extends Uint8Array {
 	}
 
   // Lowercase aliases for BigInt methods (Node.js Buffer API compatibility)
-	readBigUint64LE(offset: number): bigint {
+	public readBigUint64LE(offset: number): bigint {
 		return this.readBigUInt64LE(offset);
 	}
 
-	readBigUint64BE(offset: number): bigint {
+	public readBigUint64BE(offset: number): bigint {
 		return this.readBigUInt64BE(offset);
 	}
 
-	writeBigUint64LE(value: bigint, offset: number): number {
+	public writeBigUint64LE(value: bigint, offset: number): number {
 		return this.writeBigUInt64LE(value, offset);
 	}
 
-	writeBigUint64BE(value: bigint, offset: number): number {
+	public writeBigUint64BE(value: bigint, offset: number): number {
 		return this.writeBigUInt64BE(value, offset);
 	}
 
   // Float methods
-	readFloatLE(offset: number): number {
+	public readFloatLE(offset: number): number {
 		const view = new DataView(this.buffer, this.byteOffset + offset, 4);
 
 		return view.getFloat32(0, true);
 	}
 
-	readFloatBE(offset: number): number {
+	public readFloatBE(offset: number): number {
 		const view = new DataView(this.buffer, this.byteOffset + offset, 4);
 
 		return view.getFloat32(0, false);
 	}
 
-	readDoubleLE(offset: number): number {
+	public readDoubleLE(offset: number): number {
 		const view = new DataView(this.buffer, this.byteOffset + offset, 8);
 
 		return view.getFloat64(0, true);
 	}
 
-	readDoubleBE(offset: number): number {
+	public readDoubleBE(offset: number): number {
 		const view = new DataView(this.buffer, this.byteOffset + offset, 8);
 
 		return view.getFloat64(0, false);
 	}
 
-	writeFloatLE(value: number, offset: number): number {
+	public writeFloatLE(value: number, offset: number): number {
 		const view = new DataView(this.buffer, this.byteOffset + offset, 4);
 
 		view.setFloat32(0, value, true);
@@ -1066,7 +1066,7 @@ class BufferPolyfill extends Uint8Array {
 		return offset + 4;
 	}
 
-	writeFloatBE(value: number, offset: number): number {
+	public writeFloatBE(value: number, offset: number): number {
 		const view = new DataView(this.buffer, this.byteOffset + offset, 4);
 
 		view.setFloat32(0, value, false);
@@ -1074,7 +1074,7 @@ class BufferPolyfill extends Uint8Array {
 		return offset + 4;
 	}
 
-	writeDoubleLE(value: number, offset: number): number {
+	public writeDoubleLE(value: number, offset: number): number {
 		const view = new DataView(this.buffer, this.byteOffset + offset, 8);
 
 		view.setFloat64(0, value, true);
@@ -1082,7 +1082,7 @@ class BufferPolyfill extends Uint8Array {
 		return offset + 8;
 	}
 
-	writeDoubleBE(value: number, offset: number): number {
+	public writeDoubleBE(value: number, offset: number): number {
 		const view = new DataView(this.buffer, this.byteOffset + offset, 8);
 
 		view.setFloat64(0, value, false);
@@ -1091,7 +1091,7 @@ class BufferPolyfill extends Uint8Array {
 	}
 
   // Variable-length unsigned integer methods
-	readUIntLE(offset: number, byteLength: number): number {
+	public readUIntLE(offset: number, byteLength: number): number {
 		let val = 0;
 		let mul = 1;
 
@@ -1103,11 +1103,11 @@ class BufferPolyfill extends Uint8Array {
 		return val;
 	}
 
-	readUintLE(offset: number, byteLength: number): number {
+	public readUintLE(offset: number, byteLength: number): number {
 		return this.readUIntLE(offset, byteLength);
 	}
 
-	readUIntBE(offset: number, byteLength: number): number {
+	public readUIntBE(offset: number, byteLength: number): number {
 		let val = 0;
 		let mul = 1;
 
@@ -1119,11 +1119,11 @@ class BufferPolyfill extends Uint8Array {
 		return val;
 	}
 
-	readUintBE(offset: number, byteLength: number): number {
+	public readUintBE(offset: number, byteLength: number): number {
 		return this.readUIntBE(offset, byteLength);
 	}
 
-	readIntLE(offset: number, byteLength: number): number {
+	public readIntLE(offset: number, byteLength: number): number {
 		let val = this.readUIntLE(offset, byteLength);
 		const limit = 2 ** ((byteLength * 8) - 1);
 
@@ -1134,7 +1134,7 @@ class BufferPolyfill extends Uint8Array {
 		return val;
 	}
 
-	readIntBE(offset: number, byteLength: number): number {
+	public readIntBE(offset: number, byteLength: number): number {
 		let val = this.readUIntBE(offset, byteLength);
 		const limit = 2 ** ((byteLength * 8) - 1);
 
@@ -1145,7 +1145,7 @@ class BufferPolyfill extends Uint8Array {
 		return val;
 	}
 
-	writeUIntLE(value: number, offset: number, byteLength: number): number {
+	public writeUIntLE(value: number, offset: number, byteLength: number): number {
 		let val = value;
 
 		for (let i = 0; i < byteLength; i++) {
@@ -1156,11 +1156,11 @@ class BufferPolyfill extends Uint8Array {
 		return offset + byteLength;
 	}
 
-	writeUintLE(value: number, offset: number, byteLength: number): number {
+	public writeUintLE(value: number, offset: number, byteLength: number): number {
 		return this.writeUIntLE(value, offset, byteLength);
 	}
 
-	writeUIntBE(value: number, offset: number, byteLength: number): number {
+	public writeUIntBE(value: number, offset: number, byteLength: number): number {
 		let val = value;
 
 		for (let i = byteLength - 1; i >= 0; i--) {
@@ -1171,11 +1171,11 @@ class BufferPolyfill extends Uint8Array {
 		return offset + byteLength;
 	}
 
-	writeUintBE(value: number, offset: number, byteLength: number): number {
+	public writeUintBE(value: number, offset: number, byteLength: number): number {
 		return this.writeUIntBE(value, offset, byteLength);
 	}
 
-	writeIntLE(value: number, offset: number, byteLength: number): number {
+	public writeIntLE(value: number, offset: number, byteLength: number): number {
 		let val = value;
 
 		if (val < 0) {
@@ -1185,7 +1185,7 @@ class BufferPolyfill extends Uint8Array {
 		return this.writeUIntLE(val, offset, byteLength);
 	}
 
-	writeIntBE(value: number, offset: number, byteLength: number): number {
+	public writeIntBE(value: number, offset: number, byteLength: number): number {
 		let val = value;
 
 		if (val < 0) {
@@ -1196,7 +1196,7 @@ class BufferPolyfill extends Uint8Array {
 	}
 
   // Swap methods
-	swap16(): this {
+	public swap16(): this {
 		const len = this.length;
 
 		if (len % 2 !== 0) {
@@ -1213,7 +1213,7 @@ class BufferPolyfill extends Uint8Array {
 		return this;
 	}
 
-	swap32(): this {
+	public swap32(): this {
 		const len = this.length;
 
 		if (len % 4 !== 0) {
@@ -1233,7 +1233,7 @@ class BufferPolyfill extends Uint8Array {
 		return this;
 	}
 
-	swap64(): this {
+	public swap64(): this {
 		const len = this.length;
 
 		if (len % 8 !== 0) {

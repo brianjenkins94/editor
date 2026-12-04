@@ -10,7 +10,7 @@ export function format(fmt: string, ...args: unknown[]): string {
 
 	let i = 0;
 
-	return fmt.replace(/%[sdjifoO%]/g, (match) => {
+	return fmt.replace(/%[sdjifoO%]/gu, (match) => {
 		if (match === "%%") { return "%"; }
 		if (i >= args.length) { return match; }
 
@@ -289,7 +289,7 @@ export const debug = debuglog;
  * Node.js 16.11+ API used by tinyrainbow, vitest, etc.
  */
 export function stripVTControlCharacters(str: string): string {
-	return str.replace(/\x1B\[[0-9;]*[a-zA-Z]|\x1B\].*?(\x07|\x1B\\)|\x1B[()][A-Z0-9]|\x1B[#=]|\x1B./g, "");
+	return str.replace(/\x1B\[[0-9;]*[a-zA-Z]|\x1B\].*?(?:\x07|\x1B\\)|\x1B[()][A-Z0-9]|\x1B[#=]|\x1B./gu, "");
 }
 
 export const types = {

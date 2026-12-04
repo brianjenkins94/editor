@@ -286,7 +286,7 @@ export class ViteDevServer extends DevServer {
 	private hmrTargetWindow: Window | null = null;
 	private readonly transformCache = new Map<string, { "code": string; "hash": string }>();
 
-	constructor(vfs: VirtualFS, options: ViteDevServerOptions) {
+	public constructor(vfs: VirtualFS, options: ViteDevServerOptions) {
 		super(vfs, options);
 	}
 
@@ -294,14 +294,14 @@ export class ViteDevServer extends DevServer {
    * Set the target window for HMR updates (typically iframe.contentWindow)
    * This enables HMR to work with sandboxed iframes via postMessage
    */
-	setHMRTarget(targetWindow: Window): void {
+	public setHMRTarget(targetWindow: Window): void {
 		this.hmrTargetWindow = targetWindow;
 	}
 
   /**
    * Handle an incoming HTTP request
    */
-	async handleRequest(
+	public async handleRequest(
 		method: string,
 		url: string,
 		headers: Record<string, string>,
@@ -387,7 +387,7 @@ export class ViteDevServer extends DevServer {
   /**
    * Start file watching for HMR
    */
-	startWatching(): void {
+	public startWatching(): void {
     // Watch /src directory for changes
 		const srcPath = this.root === "/"
 			? "/src"
@@ -438,7 +438,7 @@ export class ViteDevServer extends DevServer {
     // - CSS and JS/JSX/TSX files: 'update' (handled by HMR client)
     // - Other files: 'full-reload'
 		const isCSS = path.endsWith(".css");
-		const isJS = /\.(jsx?|tsx?)$/.test(path);
+		const isJS = /\.(?:jsx?|tsx?)$/u.test(path);
 		const updateType = (isCSS || isJS)
 			? "update"
 			: "full-reload";
@@ -465,7 +465,7 @@ export class ViteDevServer extends DevServer {
   /**
    * Stop the server
    */
-	stop(): void {
+	public stop(): void {
 		if (this.watcherCleanup) {
 			this.watcherCleanup();
 			this.watcherCleanup = null;
@@ -480,7 +480,7 @@ export class ViteDevServer extends DevServer {
    * Check if a file needs transformation
    */
 	private needsTransform(path: string): boolean {
-		return /\.(jsx|tsx|ts)$/.test(path);
+		return /\.(?:jsx|tsx|ts)$/u.test(path);
 	}
 
   /**
@@ -582,7 +582,7 @@ export class ViteDevServer extends DevServer {
 		});
 
     // Add React Refresh registration for JSX/TSX files
-		if (/\.(jsx|tsx)$/.test(filename)) {
+		if (/\.(?:jsx|tsx)$/u.test(filename)) {
 			return this.addReactRefresh(result.code, filename);
 		}
 
@@ -666,7 +666,7 @@ export default css;
       // Inject React Refresh preamble before any app module scripts.
       // Firefox requires all <script type="importmap"> to appear before any <script type="module">,
       // so if the HTML contains an import map, inject AFTER the last one (not right after <head>).
-			const importMapRegex = /<script\b[^>]+\btype\s*=\s*["']importmap["'][^>]*>[\s\S]*?<\/script>/gi;
+			const importMapRegex = /<script\b[^>]+\btype\s*=\s*["']importmap["'][^>]*>[\s\S]*?<\/script>/giu;
 			let lastImportMapEnd = -1;
 			let match;
 
@@ -681,7 +681,7 @@ export default css;
 				content = content.replace("<head>", `<head>${REACT_REFRESH_PREAMBLE}`);
 			} else if (content.includes("<html")) {
         // If no <head>, inject after <html...>
-				content = content.replace(/<html[^>]*>/, `$&${REACT_REFRESH_PREAMBLE}`);
+				content = content.replace(/<html[^>]*>/u, `$&${REACT_REFRESH_PREAMBLE}`);
 			} else {
         // Prepend if no html tag
 				content = REACT_REFRESH_PREAMBLE + content;

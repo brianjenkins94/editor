@@ -64,20 +64,20 @@ export function deserialize(buffer: Buffer): unknown {
 }
 
 export class Serializer {
-	writeHeader() {}
-	writeValue(_value: unknown) {}
-	releaseBuffer(): Buffer {
+	public writeHeader() {}
+	public writeValue(_value: unknown) {}
+	public releaseBuffer(): Buffer {
 		return Buffer.from("");
 	}
 }
 
 export class Deserializer {
-	constructor(_buffer: Buffer) {}
-	readHeader(): boolean {
+	public constructor(_buffer: Buffer) {}
+	public readHeader(): boolean {
 		return true;
 	}
 
-	readValue(): unknown {
+	public readValue(): unknown {
 		return null;
 	}
 }

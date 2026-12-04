@@ -11,61 +11,61 @@ export const workerData = null;
 export const threadId = 0;
 
 export class Worker extends EventEmitter {
-	threadId = 0;
-	resourceLimits = {};
+	public threadId = 0;
+	public resourceLimits = {};
 
-	constructor(filename: string, options?: { "workerData"?: unknown }) {
+	public constructor(filename: string, options?: { "workerData"?: unknown }) {
 		super();
 		console.warn("Worker threads are not fully supported in browser environment");
 	}
 
-	postMessage(value: unknown, transferList?: unknown[]): void {
+	public postMessage(value: unknown, transferList?: unknown[]): void {
     // No-op
 	}
 
-	terminate(): Promise<number> {
+	public terminate(): Promise<number> {
 		return Promise.resolve(0);
 	}
 
-	ref(): void {}
-	unref(): void {}
+	public ref(): void {}
+	public unref(): void {}
 
-	getHeapSnapshot(): Promise<unknown> {
+	public getHeapSnapshot(): Promise<unknown> {
 		return Promise.resolve({});
 	}
 }
 
 export class MessageChannel {
-	port1 = new MessagePort();
-	port2 = new MessagePort();
+	public port1 = new MessagePort();
+	public port2 = new MessagePort();
 }
 
 export class MessagePort extends EventEmitter {
-	postMessage(value: unknown, transferList?: unknown[]): void {
+	public postMessage(value: unknown, transferList?: unknown[]): void {
     // No-op
 	}
 
-	start(): void {}
-	close(): void {}
-	ref(): void {}
-	unref(): void {}
+	public start(): void {}
+	public close(): void {}
+	public ref(): void {}
+	public unref(): void {}
 }
 
 export class BroadcastChannel extends EventEmitter {
-	name: string;
+	public name: string;
 
-	constructor(name: string) {
+	public constructor(name: string) {
 		super();
 		this.name = name;
 	}
 
-	postMessage(message: unknown): void {
+	public postMessage(message: unknown): void {
     // No-op in single-threaded environment
 	}
 
-	close(): void {}
-	ref(): void {}
-	unref(): void {}
+	public close(): void {}
+	public ref(): void {}
+	public unref(): void {}
 }
 
 export function moveMessagePortToContext(

@@ -6,56 +6,56 @@
 import { EventEmitter } from "./events";
 
 export class TLSSocket extends EventEmitter {
-	authorized = false;
-	encrypted = true;
+	public authorized = false;
+	public encrypted = true;
 
-	constructor(_socket?: unknown, _options?: unknown) {
+	public constructor(_socket?: unknown, _options?: unknown) {
 		super();
 	}
 
-	getPeerCertificate(_detailed?: boolean): object {
+	public getPeerCertificate(_detailed?: boolean): object {
 		return {};
 	}
 
-	getCipher(): { "name": string; "version": string } | null {
+	public getCipher(): { "name": string; "version": string } | null {
 		return null;
 	}
 
-	getProtocol(): string | null {
+	public getProtocol(): string | null {
 		return null;
 	}
 
-	setServername(_name: string): void {}
+	public setServername(_name: string): void {}
 
-	renegotiate(_options: unknown, _callback: (err: Error | null) => void): boolean {
+	public renegotiate(_options: unknown, _callback: (err: Error | null) => void): boolean {
 		return false;
 	}
 }
 
 export class Server extends EventEmitter {
-	constructor(_options?: unknown, _connectionListener?: (socket: TLSSocket) => void) {
+	public constructor(_options?: unknown, _connectionListener?: (socket: TLSSocket) => void) {
 		super();
 	}
 
-	listen(..._args: unknown[]): this {
+	public listen(..._args: unknown[]): this {
 		return this;
 	}
 
-	close(_callback?: (err?: Error) => void): this {
+	public close(_callback?: (err?: Error) => void): this {
 		return this;
 	}
 
-	address(): { "port": number; "family": string; "address": string } | string | null {
+	public address(): { "port": number; "family": string; "address": string } | string | null {
 		return null;
 	}
 
-	getTicketKeys(): Buffer {
+	public getTicketKeys(): Buffer {
 		return Buffer.from("");
 	}
 
-	setTicketKeys(_keys: Buffer): void {}
+	public setTicketKeys(_keys: Buffer): void {}
 
-	setSecureContext(_options: unknown): void {}
+	public setSecureContext(_options: unknown): void {}
 }
 
 export function createServer(_options?: unknown, _connectionListener?: (socket: TLSSocket) => void): Server {

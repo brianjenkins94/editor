@@ -5,10 +5,10 @@
 import { EventEmitter } from "./events";
 
 export class Session extends EventEmitter {
-	connect(): void {}
-	connectToMainThread(): void {}
-	disconnect(): void {}
-	post(_method: string, _params?: object, _callback?: (err: Error | null, result?: object) => void): void {
+	public connect(): void {}
+	public connectToMainThread(): void {}
+	public disconnect(): void {}
+	public post(_method: string, _params?: object, _callback?: (err: Error | null, result?: object) => void): void {
 		if (_callback) { setTimeout(_callback, 0, null, {}); }
 	}
 }

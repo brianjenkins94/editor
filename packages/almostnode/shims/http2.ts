@@ -5,43 +5,43 @@
 import { EventEmitter } from "./events";
 
 export class Http2Session extends EventEmitter {
-	readonly destroyed: boolean = false;
-	readonly encrypted: boolean = false;
-	readonly closed: boolean = false;
+	public readonly destroyed: boolean = false;
+	public readonly encrypted: boolean = false;
+	public readonly closed: boolean = false;
 
-	close(_callback?: () => void): void {
+	public close(_callback?: () => void): void {
 		if (_callback) { setTimeout(_callback, 0); }
 	}
 
-	destroy(_error?: Error, _code?: number): void {}
-	ping(_callback: (err: Error | null, duration: number, payload: Buffer) => void): boolean {
+	public destroy(_error?: Error, _code?: number): void {}
+	public ping(_callback: (err: Error | null, duration: number, payload: Buffer) => void): boolean {
 		return false;
 	}
 
-	ref(): void {}
-	unref(): void {}
-	setTimeout(_msecs: number, _callback?: () => void): void {}
+	public ref(): void {}
+	public unref(): void {}
+	public setTimeout(_msecs: number, _callback?: () => void): void {}
 }
 
 export class ClientHttp2Session extends Http2Session {}
 export class ServerHttp2Session extends Http2Session {}
 
 export class Http2Stream extends EventEmitter {
-	readonly id: number = 0;
-	readonly pending: boolean = false;
-	readonly destroyed: boolean = false;
-	readonly closed: boolean = false;
+	public readonly id: number = 0;
+	public readonly pending: boolean = false;
+	public readonly destroyed: boolean = false;
+	public readonly closed: boolean = false;
 
-	close(_code?: number, _callback?: () => void): void {}
-	priority(_options: unknown): void {}
-	setTimeout(_msecs: number, _callback?: () => void): void {}
-	end(_data?: unknown, _encoding?: string, _callback?: () => void): void {}
+	public close(_code?: number, _callback?: () => void): void {}
+	public priority(_options: unknown): void {}
+	public setTimeout(_msecs: number, _callback?: () => void): void {}
+	public end(_data?: unknown, _encoding?: string, _callback?: () => void): void {}
 }
 
 export class Http2ServerRequest extends EventEmitter {}
 export class Http2ServerResponse extends EventEmitter {
-	writeHead(_statusCode: number, _headers?: object): this { return this; }
-	end(_data?: unknown): void {}
+	public writeHead(_statusCode: number, _headers?: object): this { return this; }
+	public end(_data?: unknown): void {}
 }
 
 export function createServer(_options?: unknown, _onRequestHandler?: unknown): EventEmitter {

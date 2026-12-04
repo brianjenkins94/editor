@@ -15,48 +15,48 @@ export interface ReadLineOptions {
 export class Interface extends EventEmitter {
 	private promptText: string;
 
-	constructor(_options?: ReadLineOptions) {
+	public constructor(_options?: ReadLineOptions) {
 		super();
 		this.promptText = _options?.prompt ?? "";
 	}
 
-	prompt(_preserveCursor?: boolean): void {
+	public prompt(_preserveCursor?: boolean): void {
     // No-op in browser
 	}
 
-	setPrompt(prompt: string): void {
+	public setPrompt(prompt: string): void {
 		this.promptText = prompt;
 	}
 
-	getPrompt(): string {
+	public getPrompt(): string {
 		return this.promptText;
 	}
 
-	question(_query: string, callback: (answer: string) => void): void {
+	public question(_query: string, callback: (answer: string) => void): void {
     // In browser, we can't get input - just call callback with empty
 		setTimeout(() => { callback(""); }, 0);
 	}
 
-	pause(): this {
+	public pause(): this {
 		return this;
 	}
 
-	resume(): this {
+	public resume(): this {
 		return this;
 	}
 
-	close(): void {
+	public close(): void {
 		this.emit("close");
 	}
 
-	write(_data: string, _key?: { "ctrl"?: boolean; "name"?: string }): void {
+	public write(_data: string, _key?: { "ctrl"?: boolean; "name"?: string }): void {
     // No-op
 	}
 
-	line = "";
-	cursor = 0;
+	public line = "";
+	public cursor = 0;
 
-	getCursorPos(): { "rows": number; "cols": number } {
+	public getCursorPos(): { "rows": number; "cols": number } {
 		return { "rows": 0, "cols": 0 };
 	}
 }

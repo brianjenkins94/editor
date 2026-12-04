@@ -9,16 +9,16 @@ export const isPrimary = true;
 export const isWorker = false;
 
 export class Worker extends EventEmitter {
-	id = 0;
-	process = null;
-	send(_message: unknown, _callback?: (error: Error | null) => void): boolean {
+	public id = 0;
+	public process = null;
+	public send(_message: unknown, _callback?: (error: Error | null) => void): boolean {
 		return false;
 	}
 
-	kill(_signal?: string): void {}
-	disconnect(): void {}
-	isDead(): boolean { return false; }
-	isConnected(): boolean { return false; }
+	public kill(_signal?: string): void {}
+	public disconnect(): void {}
+	public isDead(): boolean { return false; }
+	public isConnected(): boolean { return false; }
 }
 
 export const worker: Worker | null = null;

@@ -51,14 +51,14 @@ export interface InitServiceWorkerOptions {
  * Server Bridge manages virtual HTTP servers and routes requests
  */
 export class ServerBridge extends EventEmitter {
-	static DEBUG = false;
+	public static DEBUG = false;
 	private readonly servers = new Map<number, VirtualServer>();
 	private readonly baseUrl: string;
 	private readonly options: BridgeOptions;
 	private messageChannel: MessageChannel | null = null;
 	private serviceWorkerReady = false;
 
-	constructor(options: BridgeOptions = {}) {
+	public constructor(options: BridgeOptions = {}) {
 		super();
 		this.options = options;
 
@@ -82,7 +82,7 @@ export class ServerBridge extends EventEmitter {
   /**
    * Register a server on a port
    */
-	registerServer(server: Server | IVirtualServer, port: number, hostname = "0.0.0.0"): void {
+	public registerServer(server: Server | IVirtualServer, port: number, hostname = "0.0.0.0"): void {
 		this.servers.set(port, { "server": server, "port": port, "hostname": hostname });
 
     // Emit server-ready event
@@ -101,7 +101,7 @@ export class ServerBridge extends EventEmitter {
   /**
    * Unregister a server
    */
-	unregisterServer(port: number): void {
+	public unregisterServer(port: number): void {
 		this.servers.delete(port);
 		this.notifyServiceWorker("server-unregistered", { "port": port });
 	}
@@ -109,14 +109,14 @@ export class ServerBridge extends EventEmitter {
   /**
    * Get server URL for a port
    */
-	getServerUrl(port: number): string {
+	public getServerUrl(port: number): string {
 		return `${this.baseUrl}/__virtual__/${port}`;
 	}
 
   /**
    * Get all registered server ports
    */
-	getServerPorts(): number[] {
+	public getServerPorts(): number[] {
 		return [
 			...this.servers.keys()
 		];
@@ -125,7 +125,7 @@ export class ServerBridge extends EventEmitter {
   /**
    * Handle an incoming request from Service Worker
    */
-	async handleRequest(
+	public async handleRequest(
 		port: number,
 		method: string,
 		url: string,
@@ -168,7 +168,7 @@ export class ServerBridge extends EventEmitter {
    * @param options - Configuration options for the service worker
    * @param options.swUrl - Custom URL path to the service worker file (default: '/__sw__.js')
    */
-	async initServiceWorker(options?: InitServiceWorkerOptions): Promise<void> {
+	public async initServiceWorker(options?: InitServiceWorkerOptions): Promise<void> {
 		if (!("serviceWorker" in navigator)) {
 			throw new Error("Service Workers not supported");
 		}
@@ -433,12 +433,12 @@ export class ServerBridge extends EventEmitter {
   /**
    * Create a mock request handler for testing without Service Worker
    */
-	createFetchHandler(): (request: Request) => Promise<Response> {
+	public createFetchHandler(): (request: Request) => Promise<Response> {
 		return async (request: Request): Promise<Response> => {
 			const url = new URL(request.url);
 
       // Check if this is a virtual server request
-			const match = /^\/__virtual__\/(\d+)(\/.*)?$/.exec(url.pathname);
+			const match = /^\/__virtual__\/(\d+)(\/.*)?$/u.exec(url.pathname);
 
 			if (!match) {
 				throw new Error("Not a virtual server request");

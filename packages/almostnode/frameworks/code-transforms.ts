@@ -173,35 +173,35 @@ function transformEsmToCjsRegex(code: string): string {
 	let transformed = code;
 
 	transformed = transformed.replace(
-		/import\s+(\w+)\s+from\s+['"]([^'"]+)['"]/g,
+		/import\s+(\w+)\s+from\s+['"]([^'"]+)['"]/gu,
 		"const $1 = require(\"$2\")"
 	);
 	transformed = transformed.replace(
-		/import\s+\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]/g,
+		/import\s+\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]/gu,
 		"const {$1} = require(\"$2\")"
 	);
 	transformed = transformed.replace(
-		/export\s+default\s+function\s+(\w+)/g,
+		/export\s+default\s+function\s+(\w+)/gu,
 		"module.exports = function $1"
 	);
 	transformed = transformed.replace(
-		/export\s+default\s+function\s*\(/g,
+		/export\s+default\s+function\s*\(/gu,
 		"module.exports = function("
 	);
 	transformed = transformed.replace(
-		/export\s+default\s+/g,
+		/export\s+default\s+/gu,
 		"module.exports = "
 	);
 	transformed = transformed.replace(
-		/export\s+async\s+function\s+(\w+)/g,
+		/export\s+async\s+function\s+(\w+)/gu,
 		"exports.$1 = async function $1"
 	);
 	transformed = transformed.replace(
-		/export\s+function\s+(\w+)/g,
+		/export\s+function\s+(\w+)/gu,
 		"exports.$1 = function $1"
 	);
 	transformed = transformed.replace(
-		/export\s+const\s+(\w+)\s*=/g,
+		/export\s+const\s+(\w+)\s*=/gu,
 		"exports.$1 ="
 	);
 
@@ -330,7 +330,7 @@ function detectReactComponentsAst(code: string): string[] {
 function detectReactComponentsRegex(code: string): string[] {
 	const components: string[] = [];
 
-	const funcDeclRegex = /(?:^|\n)(?:export\s+)?(?:async\s+)?function\s+([A-Z][a-zA-Z0-9]*)\s*\(/g;
+	const funcDeclRegex = /(?:^|\n)(?:export\s+)?(?:async\s+)?function\s+([A-Z][a-zA-Z0-9]*)\s*\(/gu;
 	let match;
 
 	while ((match = funcDeclRegex.exec(code)) !== null) {
@@ -339,7 +339,7 @@ function detectReactComponentsRegex(code: string): string[] {
 		}
 	}
 
-	const arrowRegex = /(?:^|\n)(?:export\s+)?(?:const|let|var)\s+([A-Z][a-zA-Z0-9]*)\s*=/g;
+	const arrowRegex = /(?:^|\n)(?:export\s+)?(?:const|let|var)\s+([A-Z][a-zA-Z0-9]*)\s*=/gu;
 
 	while ((match = arrowRegex.exec(code)) !== null) {
 		if (!components.includes(match[1])) {

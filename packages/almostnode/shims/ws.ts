@@ -9,10 +9,10 @@ import { EventEmitter } from "./events";
 const CloseEventPolyfill = typeof CloseEvent !== "undefined"
 	? CloseEvent
 	: class CloseEvent extends Event {
-		code: number;
-		reason: string;
-		wasClean: boolean;
-		constructor(type: string, init?: { "code"?: number; "reason"?: string; "wasClean"?: boolean }) {
+		public code: number;
+		public reason: string;
+		public wasClean: boolean;
+		public constructor(type: string, init?: { "code"?: number; "reason"?: string; "wasClean"?: boolean }) {
 			super(type);
 			this.code = init?.code ?? 1000;
 			this.reason = init?.reason ?? "";
@@ -24,8 +24,8 @@ const CloseEventPolyfill = typeof CloseEvent !== "undefined"
 const MessageEventPolyfill = typeof MessageEvent !== "undefined"
 	? MessageEvent
 	: class MessageEvent extends Event {
-		data: unknown;
-		constructor(type: string, init?: { "data"?: unknown }) {
+		public data: unknown;
+		public constructor(type: string, init?: { "data"?: unknown }) {
 			super(type);
 			this.data = init?.data;
 		}
@@ -45,34 +45,34 @@ const servers = new Map<string, WebSocketServer>();
 let clientIdCounter = 0;
 
 export class WebSocket extends EventEmitter {
-	static readonly CONNECTING = 0;
-	static readonly OPEN = 1;
-	static readonly CLOSING = 2;
-	static readonly CLOSED = 3;
+	public static readonly CONNECTING = 0;
+	public static readonly OPEN = 1;
+	public static readonly CLOSING = 2;
+	public static readonly CLOSED = 3;
 
-	readonly CONNECTING = WebSocket.CONNECTING;
-	readonly OPEN = WebSocket.OPEN;
-	readonly CLOSING = WebSocket.CLOSING;
-	readonly CLOSED = WebSocket.CLOSED;
+	public readonly CONNECTING = WebSocket.CONNECTING;
+	public readonly OPEN = WebSocket.OPEN;
+	public readonly CLOSING = WebSocket.CLOSING;
+	public readonly CLOSED = WebSocket.CLOSED;
 
-	readyState: number = WebSocket.CONNECTING;
-	url: string;
-	protocol = "";
-	extensions = "";
-	bufferedAmount = 0;
-	binaryType: "blob" | "arraybuffer" = "blob";
+	public readyState: number = WebSocket.CONNECTING;
+	public url: string;
+	public protocol = "";
+	public extensions = "";
+	public bufferedAmount = 0;
+	public binaryType: "blob" | "arraybuffer" = "blob";
 
 	private readonly _id: string;
 	private _server: WebSocketServer | null = null;
 	private _nativeWs: globalThis.WebSocket | null = null;
 
   // Event handler properties
-	onopen: ((event: Event) => void) | null = null;
-	onclose: ((event: CloseEvent) => void) | null = null;
-	onerror: ((event: Event) => void) | null = null;
-	onmessage: ((event: MessageEvent) => void) | null = null;
+	public onopen: ((event: Event) => void) | null = null;
+	public onclose: ((event: CloseEvent) => void) | null = null;
+	public onerror: ((event: Event) => void) | null = null;
+	public onmessage: ((event: MessageEvent) => void) | null = null;
 
-	constructor(url: string, protocols?: string | string[]) {
+	public constructor(url: string, protocols?: string | string[]) {
 		super();
 		this.url = url;
 		clientIdCounter += 1;
@@ -256,7 +256,7 @@ export class WebSocket extends EventEmitter {
 		};
 	}
 
-	send(data: string | ArrayBuffer | Uint8Array): void {
+	public send(data: string | ArrayBuffer | Uint8Array): void {
 		if (this.readyState !== WebSocket.OPEN) {
 			throw new Error("WebSocket is not open");
 		}
@@ -286,7 +286,7 @@ export class WebSocket extends EventEmitter {
 		}
 	}
 
-	close(code?: number, reason?: string): void {
+	public close(code?: number, reason?: string): void {
 		if (this.readyState === WebSocket.CLOSED || this.readyState === WebSocket.CLOSING) {
 			return;
 		}
@@ -323,15 +323,15 @@ export class WebSocket extends EventEmitter {
 		}, 0);
 	}
 
-	ping(): void {
+	public ping(): void {
     // No-op in browser
 	}
 
-	pong(): void {
+	public pong(): void {
     // No-op in browser
 	}
 
-	terminate(): void {
+	public terminate(): void {
 		if (this._nativeWs) {
 			this._nativeWs.close();
 			this._nativeWs = null;
@@ -349,11 +349,11 @@ export class WebSocket extends EventEmitter {
 	}
 
   // For internal server use
-	_setServer(server: WebSocketServer): void {
+	public _setServer(server: WebSocketServer): void {
 		this._server = server;
 	}
 
-	_receiveMessage(data: unknown): void {
+	public _receiveMessage(data: unknown): void {
 		const msgEvent = new MessageEventPolyfill("message", { "data": data });
 
 		this.emit("message", msgEvent);
@@ -373,12 +373,12 @@ export interface ServerOptions {
 }
 
 export class WebSocketServer extends EventEmitter {
-	clients = new Set<WebSocket>();
-	options: ServerOptions;
+	public clients = new Set<WebSocket>();
+	public options: ServerOptions;
 	private readonly _path: string;
 	private _channelHandler: ((event: MessageEvent) => void) | null = null;
 
-	constructor(options: ServerOptions = {}) {
+	public constructor(options: ServerOptions = {}) {
 		super();
 		this.options = options;
 		this._path = options.path || "/";
@@ -442,14 +442,14 @@ export class WebSocketServer extends EventEmitter {
 		channel.addEventListener("message", this._channelHandler);
 	}
 
-	_handleClientMessage(client: WebSocket, data: unknown): void {
+	public _handleClientMessage(client: WebSocket, data: unknown): void {
     // Broadcast to server-side handlers
 		const msgEvent = new MessageEventPolyfill("message", { "data": data });
 
 		client.emit("message", msgEvent);
 	}
 
-	handleUpgrade(
+	public handleUpgrade(
 		request: unknown,
 		socket: unknown,
 		head: unknown,
@@ -471,7 +471,7 @@ export class WebSocketServer extends EventEmitter {
 		}, 0);
 	}
 
-	close(callback?: () => void): void {
+	public close(callback?: () => void): void {
     // Close all clients
 		for (const client of this.clients) {
 			client.close(1001, "Server shutting down");
@@ -495,7 +495,7 @@ export class WebSocketServer extends EventEmitter {
 		}
 	}
 
-	address(): { "port": number; "family": string; "address": string } | null {
+	public address(): { "port": number; "family": string; "address": string } | null {
 		return {
 			"port": this.options.port || 0,
 			"family": "IPv4",

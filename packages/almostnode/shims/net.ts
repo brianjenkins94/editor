@@ -39,20 +39,20 @@ export class Socket extends Duplex {
 	private readonly _localAddress = "127.0.0.1";
 	private readonly _localPort = 0;
 
-	localAddress = "127.0.0.1";
-	localPort = 0;
-	remoteAddress?: string;
-	remotePort?: number;
-	remoteFamily?: string;
-	connecting = false;
-	destroyed = false;
-	readyState = "closed";
+	public localAddress = "127.0.0.1";
+	public localPort = 0;
+	public remoteAddress?: string;
+	public remotePort?: number;
+	public remoteFamily?: string;
+	public connecting = false;
+	public destroyed = false;
+	public readyState = "closed";
 
-	constructor(options?: SocketOptions) {
+	public constructor(options?: SocketOptions) {
 		super();
 	}
 
-	connect(
+	public connect(
 		portOrOptions: number | { "port": number; "host"?: string },
 		hostOrCallback?: string | (() => void),
 		callback?: () => void
@@ -95,7 +95,7 @@ export class Socket extends Duplex {
 		return this;
 	}
 
-	address(): AddressInfo | null {
+	public address(): AddressInfo | null {
 		if (!this._connected) { return null; }
 
 		return {
@@ -105,11 +105,11 @@ export class Socket extends Duplex {
 		};
 	}
 
-	setEncoding(encoding: BufferEncoding): this {
+	public setEncoding(encoding: BufferEncoding): this {
 		return this;
 	}
 
-	setTimeout(timeout: number, callback?: () => void): this {
+	public setTimeout(timeout: number, callback?: () => void): this {
 		if (callback) {
 			this.once("timeout", callback);
 		}
@@ -117,23 +117,23 @@ export class Socket extends Duplex {
 		return this;
 	}
 
-	setNoDelay(noDelay?: boolean): this {
+	public setNoDelay(noDelay?: boolean): this {
 		return this;
 	}
 
-	setKeepAlive(enable?: boolean, initialDelay?: number): this {
+	public setKeepAlive(enable?: boolean, initialDelay?: number): this {
 		return this;
 	}
 
-	ref(): this {
+	public ref(): this {
 		return this;
 	}
 
-	unref(): this {
+	public unref(): this {
 		return this;
 	}
 
-	destroy(error?: Error): this {
+	public destroy(error?: Error): this {
 		if (this._destroyed) { return this; }
 
 		this._destroyed = true;
@@ -153,7 +153,7 @@ export class Socket extends Duplex {
 	}
 
   // Internal: simulate receiving data from remote
-	_receiveData(data: Buffer | string): void {
+	public _receiveData(data: Buffer | string): void {
 		const buffer = typeof data === "string"
 			? Buffer.from(data)
 			: data;
@@ -162,7 +162,7 @@ export class Socket extends Duplex {
 	}
 
   // Internal: signal end of remote data
-	_receiveEnd(): void {
+	public _receiveEnd(): void {
 		this.push(null);
 	}
 }
@@ -175,10 +175,10 @@ export class Server extends EventEmitter {
 	private _address: AddressInfo | null = null;
 	private readonly _connections = new Set<Socket>();
 
-	listening = false;
-	maxConnections?: number;
+	public listening = false;
+	public maxConnections?: number;
 
-	constructor(
+	public constructor(
 		optionsOrConnectionListener?: ServerOptions | ((socket: Socket) => void),
 		connectionListener?: (socket: Socket) => void
 	) {
@@ -197,7 +197,7 @@ export class Server extends EventEmitter {
 		}
 	}
 
-	listen(
+	public listen(
 		portOrOptions?: number | ListenOptions,
 		hostOrCallback?: string | number | (() => void),
 		backlogOrCallback?: number | (() => void),
@@ -262,11 +262,11 @@ export class Server extends EventEmitter {
 		return this;
 	}
 
-	address(): AddressInfo | null {
+	public address(): AddressInfo | null {
 		return this._address;
 	}
 
-	close(callback?: (err?: Error) => void): this {
+	public close(callback?: (err?: Error) => void): this {
 		this._listening = false;
 		this.listening = false;
 
@@ -285,20 +285,20 @@ export class Server extends EventEmitter {
 		return this;
 	}
 
-	getConnections(callback: (err: Error | null, count: number) => void): void {
+	public getConnections(callback: (err: Error | null, count: number) => void): void {
 		callback(null, this._connections.size);
 	}
 
-	ref(): this {
+	public ref(): this {
 		return this;
 	}
 
-	unref(): this {
+	public unref(): this {
 		return this;
 	}
 
   // Internal: handle incoming connection
-	_handleConnection(socket: Socket): void {
+	public _handleConnection(socket: Socket): void {
 		if (!this._listening) {
 			socket.destroy();
 
@@ -336,12 +336,12 @@ export const connect = createConnection;
 
 export function isIP(input: string): number {
   // Simple IPv4 check
-	if (/^(\d{1,3}\.){3}\d{1,3}$/.test(input)) {
+	if (/^(?:\d{1,3}\.){3}\d{1,3}$/u.test(input)) {
 		return 4;
 	}
 
   // Simple IPv6 check
-	if (/^([0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}$/i.test(input)) {
+	if (/^(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}$/iu.test(input)) {
 		return 6;
 	}
 

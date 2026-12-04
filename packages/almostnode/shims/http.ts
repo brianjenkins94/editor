@@ -35,28 +35,28 @@ export interface RequestOptions {
  * Incoming HTTP request (Node.js compatible)
  */
 export class IncomingMessage extends Readable {
-	httpVersion = "1.1";
-	httpVersionMajor = 1;
-	httpVersionMinor = 1;
-	complete = false;
-	headers: Record<string, string | string[] | undefined> = {};
-	rawHeaders: string[] = [];
-	trailers: Record<string, string | undefined> = {};
-	rawTrailers: string[] = [];
-	method?: string;
-	url?: string;
-	statusCode?: number;
-	statusMessage?: string;
-	socket: Socket;
+	public httpVersion = "1.1";
+	public httpVersionMajor = 1;
+	public httpVersionMinor = 1;
+	public complete = false;
+	public headers: Record<string, string | string[] | undefined> = {};
+	public rawHeaders: string[] = [];
+	public trailers: Record<string, string | undefined> = {};
+	public rawTrailers: string[] = [];
+	public method?: string;
+	public url?: string;
+	public statusCode?: number;
+	public statusMessage?: string;
+	public socket: Socket;
 
 	private _body: Buffer | null = null;
 
-	constructor(socket?: Socket) {
+	public constructor(socket?: Socket) {
 		super();
 		this.socket = socket || new Socket();
 	}
 
-	setTimeout(msecs: number, callback?: () => void): this {
+	public setTimeout(msecs: number, callback?: () => void): this {
 		if (callback) {
 			this.once("timeout", callback);
 		}
@@ -64,14 +64,14 @@ export class IncomingMessage extends Readable {
 		return this;
 	}
 
-	destroy(error?: Error): this {
+	public destroy(error?: Error): this {
 		super.destroy(error);
 
 		return this;
 	}
 
   // Internal: set body data
-	_setBody(body: Buffer | string | null): void {
+	public _setBody(body: Buffer | string | null): void {
 		if (body === null) {
 			this._body = null;
 		} else {
@@ -89,7 +89,7 @@ export class IncomingMessage extends Readable {
 	}
 
   // Internal: initialize from raw request
-	static fromRequest(
+	public static fromRequest(
 		method: string,
 		url: string,
 		headers: Record<string, string>,
@@ -121,28 +121,28 @@ export class IncomingMessage extends Readable {
  * Outgoing HTTP response (Node.js compatible)
  */
 export class ServerResponse extends Writable {
-	statusCode = 200;
-	statusMessage = "OK";
-	headersSent = false;
-	finished = false;
-	sendDate = true;
-	socket: Socket | null;
+	public statusCode = 200;
+	public statusMessage = "OK";
+	public headersSent = false;
+	public finished = false;
+	public sendDate = true;
+	public socket: Socket | null;
 
 	private readonly _headers = new Map<string, string | string[]>();
 	private readonly _body: Uint8Array[] = [];
 	private _resolve?: (response: ResponseData) => void;
 
-	constructor(req: IncomingMessage) {
+	public constructor(req: IncomingMessage) {
 		super();
 		this.socket = req.socket;
 	}
 
   // Internal: set resolver for async response handling
-	_setResolver(resolve: (response: ResponseData) => void): void {
+	public _setResolver(resolve: (response: ResponseData) => void): void {
 		this._resolve = resolve;
 	}
 
-	setHeader(name: string, value: string | string[] | number): this {
+	public setHeader(name: string, value: string | string[] | number): this {
 		if (this.headersSent) {
 			throw new Error("Cannot set headers after they are sent");
 		}
@@ -152,11 +152,11 @@ export class ServerResponse extends Writable {
 		return this;
 	}
 
-	getHeader(name: string): string | string[] | undefined {
+	public getHeader(name: string): string | string[] | undefined {
 		return this._headers.get(name.toLowerCase());
 	}
 
-	getHeaders(): Record<string, string | string[]> {
+	public getHeaders(): Record<string, string | string[]> {
 		const headers: Record<string, string | string[]> = {};
 
 		for (const [key, value] of this._headers) {
@@ -166,17 +166,17 @@ export class ServerResponse extends Writable {
 		return headers;
 	}
 
-	getHeaderNames(): string[] {
+	public getHeaderNames(): string[] {
 		return [
 			...this._headers.keys()
 		];
 	}
 
-	hasHeader(name: string): boolean {
+	public hasHeader(name: string): boolean {
 		return this._headers.has(name.toLowerCase());
 	}
 
-	removeHeader(name: string): void {
+	public removeHeader(name: string): void {
 		if (this.headersSent) {
 			throw new Error("Cannot remove headers after they are sent");
 		}
@@ -184,7 +184,7 @@ export class ServerResponse extends Writable {
 		this._headers.delete(name.toLowerCase());
 	}
 
-	writeHead(
+	public writeHead(
 		statusCode: number,
 		statusMessageOrHeaders?: string | Record<string, string | string[] | number>,
 		headers?: Record<string, string | string[] | number>
@@ -207,7 +207,7 @@ export class ServerResponse extends Writable {
 		return this;
 	}
 
-	write(
+	public write(
 		chunk: Uint8Array | string,
 		encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -230,7 +230,7 @@ export class ServerResponse extends Writable {
 		return true;
 	}
 
-	end(
+	public end(
 		chunkOrCallback?: Uint8Array | string | (() => void),
 		encodingOrCallback?: BufferEncoding | (() => void),
 		callback?: () => void
@@ -275,7 +275,7 @@ export class ServerResponse extends Writable {
 	}
 
   // Convenience method for simple responses
-	send(data: string | Buffer | object): this {
+	public send(data: string | Buffer | object): this {
 		if (typeof data === "object" && !Buffer.isBuffer(data)) {
 			this.setHeader("Content-Type", "application/json");
 			data = JSON.stringify(data);
@@ -293,19 +293,19 @@ export class ServerResponse extends Writable {
 	}
 
   // Express compatibility
-	json(data: unknown): this {
+	public json(data: unknown): this {
 		this.setHeader("Content-Type", "application/json");
 
 		return this.end(JSON.stringify(data));
 	}
 
-	status(code: number): this {
+	public status(code: number): this {
 		this.statusCode = code;
 
 		return this;
 	}
 
-	redirect(urlOrStatus: string | number, url?: string): void {
+	public redirect(urlOrStatus: string | number, url?: string): void {
 		if (typeof urlOrStatus === "number") {
 			this.statusCode = urlOrStatus;
 			this.setHeader("Location", url);
@@ -318,11 +318,11 @@ export class ServerResponse extends Writable {
 	}
 
   // Get body for testing/debugging
-	_getBody(): Buffer {
+	public _getBody(): Buffer {
 		return Buffer.concat(this._body);
 	}
 
-	_getBodyAsString(): string {
+	public _getBodyAsString(): string {
 		return this._getBody().toString("utf8");
 	}
 }
@@ -341,14 +341,14 @@ export class Server extends EventEmitter {
 	private readonly _netServer: NetServer;
 	private readonly _requestListener?: RequestListener;
 
-	listening = false;
-	maxHeadersCount: number | null = null;
-	timeout = 0;
-	keepAliveTimeout = 5000;
-	headersTimeout = 60000;
-	requestTimeout = 0;
+	public listening = false;
+	public maxHeadersCount: number | null = null;
+	public timeout = 0;
+	public keepAliveTimeout = 5000;
+	public headersTimeout = 60000;
+	public requestTimeout = 0;
 
-	constructor(requestListener?: RequestListener) {
+	public constructor(requestListener?: RequestListener) {
 		super();
 		this._requestListener = requestListener;
 		this._netServer = new NetServer();
@@ -368,7 +368,7 @@ export class Server extends EventEmitter {
 		});
 	}
 
-	listen(
+	public listen(
 		portOrOptions?: number | { "port"?: number; "host"?: string },
 		hostOrCallback?: string | (() => void),
 		callback?: () => void
@@ -411,7 +411,7 @@ export class Server extends EventEmitter {
 		return this;
 	}
 
-	close(callback?: (err?: Error) => void): this {
+	public close(callback?: (err?: Error) => void): this {
 		const addr = this._netServer.address();
 
 		if (addr) {
@@ -423,11 +423,11 @@ export class Server extends EventEmitter {
 		return this;
 	}
 
-	address(): AddressInfo | null {
+	public address(): AddressInfo | null {
 		return this._netServer.address();
 	}
 
-	setTimeout(msecs?: number, callback?: () => void): this {
+	public setTimeout(msecs?: number, callback?: () => void): this {
 		this.timeout = msecs || 0;
 		if (callback) {
 			this.on("timeout", callback);
@@ -436,13 +436,13 @@ export class Server extends EventEmitter {
 		return this;
 	}
 
-	ref(): this {
+	public ref(): this {
 		this._netServer.ref();
 
 		return this;
 	}
 
-	unref(): this {
+	public unref(): this {
 		this._netServer.unref();
 
 		return this;
@@ -451,7 +451,7 @@ export class Server extends EventEmitter {
   /**
    * Handle an incoming request (used by server bridge)
    */
-	async handleRequest(
+	public async handleRequest(
 		method: string,
 		url: string,
 		headers: Record<string, string>,
@@ -548,9 +548,9 @@ function getCorsProxy(): string | null {
  * HTTP Client Request - makes real HTTP requests using fetch()
  */
 export class ClientRequest extends Writable {
-	method: string;
-	path: string;
-	headers: Record<string, string>;
+	public method: string;
+	public path: string;
+	public headers: Record<string, string>;
 
 	private readonly _options: RequestOptions;
 	private readonly _protocol: "http" | "https";
@@ -560,7 +560,7 @@ export class ClientRequest extends Writable {
 	private _timeoutId: ReturnType<typeof setTimeout> | null = null;
 	private _requestEnded = false;
 
-	constructor(options: RequestOptions, protocol: "http" | "https" = "http") {
+	public constructor(options: RequestOptions, protocol: "http" | "https" = "http") {
 		super();
 		this._options = options;
 		this._protocol = protocol;
@@ -577,19 +577,19 @@ export class ClientRequest extends Writable {
 		}
 	}
 
-	setHeader(name: string, value: string): void {
+	public setHeader(name: string, value: string): void {
 		this.headers[name.toLowerCase()] = value;
 	}
 
-	getHeader(name: string): string | undefined {
+	public getHeader(name: string): string | undefined {
 		return this.headers[name.toLowerCase()];
 	}
 
-	removeHeader(name: string): void {
+	public removeHeader(name: string): void {
 		delete this.headers[name.toLowerCase()];
 	}
 
-	write(
+	public write(
 		chunk: Uint8Array | string,
 		encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -611,7 +611,7 @@ export class ClientRequest extends Writable {
 		return true;
 	}
 
-	end(
+	public end(
 		dataOrCallback?: Uint8Array | string | (() => void),
 		encodingOrCallback?: BufferEncoding | (() => void),
 		callback?: () => void
@@ -642,7 +642,7 @@ export class ClientRequest extends Writable {
 		return this;
 	}
 
-	abort(): void {
+	public abort(): void {
 		this._aborted = true;
 		if (this._timeoutId) {
 			clearTimeout(this._timeoutId);
@@ -651,7 +651,7 @@ export class ClientRequest extends Writable {
 		this.emit("abort");
 	}
 
-	setTimeout(ms: number, callback?: () => void): this {
+	public setTimeout(ms: number, callback?: () => void): this {
 		this._timeout = ms;
 		if (callback) {
 			this.once("timeout", callback);
@@ -789,7 +789,7 @@ export class ClientRequest extends Writable {
    */
 	private _handleWebSocketUpgrade(url: string): void {
     // Convert http(s):// to ws(s)://
-		const wsUrl = url.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+		const wsUrl = url.replace(/^https:/u, "wss:").replace(/^http:/u, "ws:");
 
     // Get Sec-WebSocket-Key from request headers (sent by ws library)
 		const wsKey = this.headers["sec-websocket-key"] || "";
@@ -1127,15 +1127,15 @@ export interface AgentOptions {
 }
 
 export class Agent extends EventEmitter {
-	maxSockets: number;
-	maxFreeSockets: number;
-	maxTotalSockets: number;
-	sockets: Record<string, Socket[]>;
-	freeSockets: Record<string, Socket[]>;
-	requests: Record<string, IncomingMessage[]>;
-	options: AgentOptions;
+	public maxSockets: number;
+	public maxFreeSockets: number;
+	public maxTotalSockets: number;
+	public sockets: Record<string, Socket[]>;
+	public freeSockets: Record<string, Socket[]>;
+	public requests: Record<string, IncomingMessage[]>;
+	public options: AgentOptions;
 
-	constructor(opts?: AgentOptions) {
+	public constructor(opts?: AgentOptions) {
 		super();
 		this.options = opts || {};
 		this.maxSockets = opts?.maxSockets ?? Infinity;
@@ -1146,7 +1146,7 @@ export class Agent extends EventEmitter {
 		this.requests = {};
 	}
 
-	createConnection(
+	public createConnection(
 		_options: Record<string, unknown>,
 		callback?: (err: Error | null, socket: Socket) => void
 	): Socket {
@@ -1159,18 +1159,18 @@ export class Agent extends EventEmitter {
 		return socket;
 	}
 
-	getName(options: { "host"?: string; "port"?: number; "localAddress"?: string }): string {
+	public getName(options: { "host"?: string; "port"?: number; "localAddress"?: string }): string {
 		const host = options.host || "localhost";
 		const port = options.port || 80;
 
 		return `${host}:${port}:${options.localAddress || ""}`;
 	}
 
-	addRequest(_req: ClientRequest, _options: Record<string, unknown>): void {
+	public addRequest(_req: ClientRequest, _options: Record<string, unknown>): void {
     // Stub - in browser we use fetch instead
 	}
 
-	destroy(): void {
+	public destroy(): void {
     // Clean up - stub
 		this.sockets = {};
 		this.freeSockets = {};

@@ -74,7 +74,7 @@ export abstract class DevServer extends EventEmitter {
 	protected root: string;
 	protected running = false;
 
-	constructor(vfs: VirtualFS, options: DevServerOptions) {
+	public constructor(vfs: VirtualFS, options: DevServerOptions) {
 		super();
 		this.vfs = vfs;
 		this.port = options.port;
@@ -85,7 +85,7 @@ export abstract class DevServer extends EventEmitter {
    * Handle an incoming HTTP request
    * Must be implemented by framework-specific subclass
    */
-	abstract handleRequest(
+	public abstract handleRequest(
 		method: string,
 		url: string,
 		headers: Record<string, string>,
@@ -96,12 +96,12 @@ export abstract class DevServer extends EventEmitter {
    * Start file watching for HMR
    * Must be implemented by framework-specific subclass
    */
-	abstract startWatching(): void;
+	public abstract startWatching(): void;
 
   /**
    * Stop the server and cleanup
    */
-	stop(): void {
+	public stop(): void {
 		this.running = false;
 		this.emit("close");
 	}
@@ -109,7 +109,7 @@ export abstract class DevServer extends EventEmitter {
   /**
    * Start the server
    */
-	start(): void {
+	public start(): void {
 		this.running = true;
 		this.startWatching();
 		this.emit("listening", this.port);
@@ -118,14 +118,14 @@ export abstract class DevServer extends EventEmitter {
   /**
    * Check if server is running
    */
-	isRunning(): boolean {
+	public isRunning(): boolean {
 		return this.running;
 	}
 
   /**
    * Get the server's port
    */
-	getPort(): number {
+	public getPort(): number {
 		return this.port;
 	}
 

@@ -15,8 +15,8 @@ interface EventStorage {
 }
 
 export class EventEmitter {
-	[kEvents]?: Map<string, EventListener[]>;
-	[kMaxListeners]?: number;
+	public [kEvents]?: Map<string, EventListener[]>;
+	public [kMaxListeners]?: number;
 
   // Helper to get events map, creating it if needed
 	private _getEvents(): Map<string, EventListener[]> {
@@ -29,11 +29,11 @@ export class EventEmitter {
 		return self[kEvents];
 	}
 
-	on(event: string, listener: EventListener): this {
+	public on(event: string, listener: EventListener): this {
 		return this.addListener(event, listener);
 	}
 
-	addListener(event: string, listener: EventListener): this {
+	public addListener(event: string, listener: EventListener): this {
 		const events = this._getEvents();
 
 		if (!events.has(event)) {
@@ -45,7 +45,7 @@ export class EventEmitter {
 		return this;
 	}
 
-	once(event: string, listener: EventListener): this {
+	public once(event: string, listener: EventListener): this {
 		const onceWrapper = (...args: unknown[]) => {
 			this.removeListener(event, onceWrapper);
 			listener.apply(this, args);
@@ -54,11 +54,11 @@ export class EventEmitter {
 		return this.addListener(event, onceWrapper);
 	}
 
-	off(event: string, listener: EventListener): this {
+	public off(event: string, listener: EventListener): this {
 		return this.removeListener(event, listener);
 	}
 
-	removeListener(event: string, listener: EventListener): this {
+	public removeListener(event: string, listener: EventListener): this {
 		const events = this._getEvents();
 		const listeners = events.get(event);
 
@@ -73,7 +73,7 @@ export class EventEmitter {
 		return this;
 	}
 
-	removeAllListeners(event?: string): this {
+	public removeAllListeners(event?: string): this {
 		const events = this._getEvents();
 
 		if (event) {
@@ -85,7 +85,7 @@ export class EventEmitter {
 		return this;
 	}
 
-	emit(event: string, ...args: unknown[]): boolean {
+	public emit(event: string, ...args: unknown[]): boolean {
 		const events = this._getEvents();
 		const listeners = events.get(event);
 
@@ -115,7 +115,7 @@ export class EventEmitter {
 		return true;
 	}
 
-	listeners(event: string): EventListener[] {
+	public listeners(event: string): EventListener[] {
 		const events = this._getEvents();
 
 		return [
@@ -123,17 +123,17 @@ export class EventEmitter {
 		];
 	}
 
-	rawListeners(event: string): EventListener[] {
+	public rawListeners(event: string): EventListener[] {
 		return this.listeners(event);
 	}
 
-	listenerCount(event: string): number {
+	public listenerCount(event: string): number {
 		const events = this._getEvents();
 
 		return events.get(event)?.length || 0;
 	}
 
-	eventNames(): string[] {
+	public eventNames(): string[] {
 		const events = this._getEvents();
 
 		return [
@@ -141,17 +141,17 @@ export class EventEmitter {
 		];
 	}
 
-	setMaxListeners(n: number): this {
+	public setMaxListeners(n: number): this {
 		(this as EventStorage)[kMaxListeners] = n;
 
 		return this;
 	}
 
-	getMaxListeners(): number {
+	public getMaxListeners(): number {
 		return (this as EventStorage)[kMaxListeners] || 10;
 	}
 
-	prependListener(event: string, listener: EventListener): this {
+	public prependListener(event: string, listener: EventListener): this {
 		const events = this._getEvents();
 
 		if (!events.has(event)) {
@@ -163,7 +163,7 @@ export class EventEmitter {
 		return this;
 	}
 
-	prependOnceListener(event: string, listener: EventListener): this {
+	public prependOnceListener(event: string, listener: EventListener): this {
 		const onceWrapper = (...args: unknown[]) => {
 			this.removeListener(event, onceWrapper);
 			listener.apply(this, args);
@@ -173,7 +173,7 @@ export class EventEmitter {
 	}
 
   // Static methods for compatibility
-	static listenerCount(emitter: EventEmitter, event: string): number {
+	public static listenerCount(emitter: EventEmitter, event: string): number {
 		return emitter.listenerCount(event);
 	}
 }

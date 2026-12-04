@@ -111,7 +111,7 @@ export class VirtualFS {
 	private readonly watchers = new Map<string, Set<WatcherEntry>>();
 	private readonly eventListeners = new Map<string, Set<VFSEventListener>>();
 
-	constructor() {
+	public constructor() {
 		this.root = {
 			"type": "directory",
 			"children": new Map(),
@@ -122,9 +122,9 @@ export class VirtualFS {
   /**
    * Add event listener (for change notifications to workers)
    */
-	on(event: "change", listener: VFSChangeListener): this;
-	on(event: "delete", listener: VFSDeleteListener): this;
-	on(event: string, listener: VFSEventListener): this {
+	public on(event: "change", listener: VFSChangeListener): this;
+	public on(event: "delete", listener: VFSDeleteListener): this;
+	public on(event: string, listener: VFSEventListener): this {
 		if (!this.eventListeners.has(event)) {
 			this.eventListeners.set(event, new Set());
 		}
@@ -137,9 +137,9 @@ export class VirtualFS {
   /**
    * Remove event listener
    */
-	off(event: "change", listener: VFSChangeListener): this;
-	off(event: "delete", listener: VFSDeleteListener): this;
-	off(event: string, listener: VFSEventListener): this {
+	public off(event: "change", listener: VFSChangeListener): this;
+	public off(event: "delete", listener: VFSDeleteListener): this;
+	public off(event: string, listener: VFSEventListener): this {
 		const listeners = this.eventListeners.get(event);
 
 		if (listeners) {
@@ -171,7 +171,7 @@ export class VirtualFS {
   /**
    * Serialize the entire file tree to a snapshot (for worker transfer)
    */
-	toSnapshot(): VFSSnapshot {
+	public toSnapshot(): VFSSnapshot {
 		const files: VFSFileEntry[] = [];
 
 		this.serializeNode("/", this.root, files);
@@ -206,7 +206,7 @@ export class VirtualFS {
   /**
    * Create a VirtualFS from a snapshot
    */
-	static fromSnapshot(snapshot: VFSSnapshot): VirtualFS {
+	public static fromSnapshot(snapshot: VFSSnapshot): VirtualFS {
 		const vfs = new VirtualFS();
 
     // Sort entries to ensure directories are created before their contents
@@ -388,14 +388,14 @@ export class VirtualFS {
   /**
    * Check if path exists
    */
-	existsSync(path: string): boolean {
+	public existsSync(path: string): boolean {
 		return this.getNode(path) !== undefined;
 	}
 
   /**
    * Get stats for path
    */
-	statSync(path: string): Stats {
+	public statSync(path: string): Stats {
 		const node = this.getNode(path);
 
 		if (!node) {
@@ -441,16 +441,16 @@ export class VirtualFS {
   /**
    * lstatSync - same as statSync for our virtual FS (no symlinks)
    */
-	lstatSync(path: string): Stats {
+	public lstatSync(path: string): Stats {
 		return this.statSync(path);
 	}
 
   /**
    * Read file contents as Uint8Array
    */
-	readFileSync(path: string): Uint8Array;
-	readFileSync(path: string, encoding: "utf8" | "utf-8"): string;
-	readFileSync(path: string, encoding?: "utf8" | "utf-8"): Uint8Array | string {
+	public readFileSync(path: string): Uint8Array;
+	public readFileSync(path: string, encoding: "utf8" | "utf-8"): string;
+	public readFileSync(path: string, encoding?: "utf8" | "utf-8"): Uint8Array | string {
 		const node = this.getNode(path);
 
 		if (!node) {
@@ -473,14 +473,14 @@ export class VirtualFS {
   /**
    * Write data to file, creating parent directories as needed
    */
-	writeFileSync(path: string, data: string | Uint8Array): void {
+	public writeFileSync(path: string, data: string | Uint8Array): void {
 		this.writeFileSyncInternal(path, data, true);
 	}
 
   /**
    * Create directory, optionally with recursive parent creation
    */
-	mkdirSync(path: string, options?: { "recursive"?: boolean }): void {
+	public mkdirSync(path: string, options?: { "recursive"?: boolean }): void {
 		const normalized = this.normalizePath(path);
 
 		if (options?.recursive) {
@@ -520,7 +520,7 @@ export class VirtualFS {
   /**
    * Read directory contents
    */
-	readdirSync(path: string): string[] {
+	public readdirSync(path: string): string[] {
 		const node = this.getNode(path);
 
 		if (!node) {
@@ -537,7 +537,7 @@ export class VirtualFS {
   /**
    * Remove file
    */
-	unlinkSync(path: string): void {
+	public unlinkSync(path: string): void {
 		const normalized = this.normalizePath(path);
 		const parentPath = this.getParentPath(normalized);
 		const basename = this.getBasename(normalized);
@@ -569,7 +569,7 @@ export class VirtualFS {
   /**
    * Remove directory (must be empty)
    */
-	rmdirSync(path: string): void {
+	public rmdirSync(path: string): void {
 		const normalized = this.normalizePath(path);
 		const parentPath = this.getParentPath(normalized);
 		const basename = this.getBasename(normalized);
@@ -604,7 +604,7 @@ export class VirtualFS {
   /**
    * Rename/move file or directory
    */
-	renameSync(oldPath: string, newPath: string): void {
+	public renameSync(oldPath: string, newPath: string): void {
 		const normalizedOld = this.normalizePath(oldPath);
 		const normalizedNew = this.normalizePath(newPath);
 
@@ -638,7 +638,7 @@ export class VirtualFS {
   /**
    * Read file with optional options parameter
    */
-	readFile(
+	public readFile(
 		path: string,
 		optionsOrCallback?: { "encoding"?: string } | ((err: Error | null, data?: Uint8Array | string) => void),
 		callback?: (err: Error | null, data?: Uint8Array | string) => void
@@ -668,7 +668,7 @@ export class VirtualFS {
   /**
    * Async stat
    */
-	stat(path: string, callback: (err: Error | null, stats?: Stats) => void): void {
+	public stat(path: string, callback: (err: Error | null, stats?: Stats) => void): void {
 		try {
 			const stats = this.statSync(path);
 
@@ -681,14 +681,14 @@ export class VirtualFS {
   /**
    * Async lstat
    */
-	lstat(path: string, callback: (err: Error | null, stats?: Stats) => void): void {
+	public lstat(path: string, callback: (err: Error | null, stats?: Stats) => void): void {
 		this.stat(path, callback);
 	}
 
   /**
    * Async readdir
    */
-	readdir(
+	public readdir(
 		path: string,
 		optionsOrCallback?: { "withFileTypes"?: boolean } | ((err: Error | null, files?: string[]) => void),
 		callback?: (err: Error | null, files?: string[]) => void
@@ -713,7 +713,7 @@ export class VirtualFS {
   /**
    * Async realpath
    */
-	realpath(path: string, callback: (err: Error | null, resolvedPath?: string) => void): void {
+	public realpath(path: string, callback: (err: Error | null, resolvedPath?: string) => void): void {
 		try {
 			const resolved = this.realpathSync(path);
 
@@ -726,7 +726,7 @@ export class VirtualFS {
   /**
    * Sync realpath - in our VFS, just normalize the path
    */
-	realpathSync(path: string): string {
+	public realpathSync(path: string): string {
 		const normalized = this.normalizePath(path);
 
 		if (!this.existsSync(normalized)) {
@@ -739,7 +739,7 @@ export class VirtualFS {
   /**
    * Watch for file changes
    */
-	watch(
+	public watch(
 		filename: string,
 		optionsOrListener?: { "persistent"?: boolean; "recursive"?: boolean; "encoding"?: string } | WatchListener,
 		listener?: WatchListener
@@ -848,7 +848,7 @@ export class VirtualFS {
   /**
    * Access check - in our VFS, always succeeds if file exists
    */
-	accessSync(path: string, mode?: number): void {
+	public accessSync(path: string, mode?: number): void {
 		if (!this.existsSync(path)) {
 			throw createNodeError("ENOENT", "access", path);
 		}
@@ -857,7 +857,7 @@ export class VirtualFS {
   /**
    * Async access
    */
-	access(path: string, modeOrCallback?: number | ((err: Error | null) => void), callback?: (err: Error | null) => void): void {
+	public access(path: string, modeOrCallback?: number | ((err: Error | null) => void), callback?: (err: Error | null) => void): void {
 		const actualCallback = typeof modeOrCallback === "function"
 			? modeOrCallback
 			: callback;
@@ -873,7 +873,7 @@ export class VirtualFS {
   /**
    * Copy file
    */
-	copyFileSync(src: string, dest: string): void {
+	public copyFileSync(src: string, dest: string): void {
 		const content = this.readFileSync(src);
 
 		this.writeFileSync(dest, content);
@@ -882,7 +882,7 @@ export class VirtualFS {
   /**
    * Create read stream - simplified implementation
    */
-	createReadStream(path: string): {
+	public createReadStream(path: string): {
 		"on": (event: string, cb: (...args: unknown[]) => void) => void;
 		"pipe": (dest: unknown) => unknown;
 	} {
@@ -918,7 +918,7 @@ export class VirtualFS {
   /**
    * Create write stream - simplified implementation
    */
-	createWriteStream(path: string): {
+	public createWriteStream(path: string): {
 		"write": (data: string | Uint8Array) => boolean;
 		"end": (data?: string | Uint8Array) => void;
 		"on": (event: string, cb: (...args: unknown[]) => void) => void;

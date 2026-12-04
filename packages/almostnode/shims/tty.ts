@@ -6,10 +6,10 @@
 import { Readable, Writable } from "./stream";
 
 export class ReadStream extends Readable {
-	isTTY = false;
-	isRaw = false;
+	public isTTY = false;
+	public isRaw = false;
 
-	setRawMode(mode: boolean): this {
+	public setRawMode(mode: boolean): this {
 		this.isRaw = mode;
 
 		return this;
@@ -17,43 +17,43 @@ export class ReadStream extends Readable {
 }
 
 export class WriteStream extends Writable {
-	isTTY = false;
-	columns = 80;
-	rows = 24;
+	public isTTY = false;
+	public columns = 80;
+	public rows = 24;
 
-	clearLine(dir: number, callback?: () => void): boolean {
+	public clearLine(dir: number, callback?: () => void): boolean {
 		if (callback) { callback(); }
 
 		return true;
 	}
 
-	clearScreenDown(callback?: () => void): boolean {
+	public clearScreenDown(callback?: () => void): boolean {
 		if (callback) { callback(); }
 
 		return true;
 	}
 
-	cursorTo(x: number, y?: number, callback?: () => void): boolean {
+	public cursorTo(x: number, y?: number, callback?: () => void): boolean {
 		if (callback) { callback(); }
 
 		return true;
 	}
 
-	moveCursor(dx: number, dy: number, callback?: () => void): boolean {
+	public moveCursor(dx: number, dy: number, callback?: () => void): boolean {
 		if (callback) { callback(); }
 
 		return true;
 	}
 
-	getColorDepth(env?: object): number {
+	public getColorDepth(env?: object): number {
 		return 1; // No color support in browser
 	}
 
-	hasColors(count?: number | object, env?: object): boolean {
+	public hasColors(count?: number | object, env?: object): boolean {
 		return false;
 	}
 
-	getWindowSize(): [number, number] {
+	public getWindowSize(): [number, number] {
 		return [this.columns, this.rows];
 	}
 }

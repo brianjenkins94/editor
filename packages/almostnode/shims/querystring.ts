@@ -28,10 +28,10 @@ export function parse(
 		let value: string;
 
 		if (idx >= 0) {
-			key = decodeURIComponent(pair.slice(0, idx).replace(/\+/g, " "));
-			value = decodeURIComponent(pair.slice(idx + 1).replace(/\+/g, " "));
+			key = decodeURIComponent(pair.slice(0, idx).replace(/\+/gu, " "));
+			value = decodeURIComponent(pair.slice(idx + 1).replace(/\+/gu, " "));
 		} else {
-			key = decodeURIComponent(pair.replace(/\+/g, " "));
+			key = decodeURIComponent(pair.replace(/\+/gu, " "));
 			value = "";
 		}
 
@@ -69,7 +69,7 @@ export function stringify(
 
 		if (Array.isArray(value)) {
 			for (const v of value) {
-				pairs.push(`${encodedKey}${eq}${encodeURIComponent(String(v))}`);
+				pairs.push(`${encodedKey}${eq}${encodeURIComponent(v)}`);
 			}
 		} else {
 			pairs.push(`${encodedKey}${eq}${encodeURIComponent(String(value))}`);
@@ -84,7 +84,7 @@ export function escape(str: string): string {
 }
 
 export function unescape(str: string): string {
-	return decodeURIComponent(str.replace(/\+/g, " "));
+	return decodeURIComponent(str.replace(/\+/gu, " "));
 }
 
 export const encode = stringify;

@@ -36,7 +36,7 @@ class ReaddirpStream {
 	private readonly entries: EntryInfo[] = [];
 	private collected = false;
 
-	constructor(root: string, options: ReaddirpOptions = {}) {
+	public constructor(root: string, options: ReaddirpOptions = {}) {
 		this.root = root;
 		this.options = options;
 	}
@@ -150,7 +150,7 @@ class ReaddirpStream {
 	}
 
   // Async iterator
-	async *[Symbol.asyncIterator](): AsyncIterableIterator<EntryInfo> {
+	public async *[Symbol.asyncIterator](): AsyncIterableIterator<EntryInfo> {
 		if (!this.collected) {
 			this.collect(this.root, 0);
 			this.collected = true;
@@ -162,7 +162,7 @@ class ReaddirpStream {
 	}
 
   // Promise-based API
-	async toArray(): Promise<EntryInfo[]> {
+	public async toArray(): Promise<EntryInfo[]> {
 		if (!this.collected) {
 			this.collect(this.root, 0);
 			this.collected = true;
@@ -172,7 +172,7 @@ class ReaddirpStream {
 	}
 
   // Stream-like API for compatibility
-	on(event: string, callback: (...args: unknown[]) => void): this {
+	public on(event: string, callback: (...args: unknown[]) => void): this {
 		if (event === "data") {
       // Emit entries asynchronously
 			setTimeout(async () => {
@@ -205,7 +205,7 @@ class ReaddirpStream {
 		}
 	}
 
-	once(event: string, callback: (...args: unknown[]) => void): this {
+	public once(event: string, callback: (...args: unknown[]) => void): this {
 		const wrapper = (...args: unknown[]) => {
 			callback(...args);
 			this.off(event, wrapper);
@@ -214,7 +214,7 @@ class ReaddirpStream {
 		return this.on(event, wrapper);
 	}
 
-	off(event: string, callback: (...args: unknown[]) => void): this {
+	public off(event: string, callback: (...args: unknown[]) => void): this {
 		const handlers = this.listeners.get(event);
 
 		if (handlers) {
