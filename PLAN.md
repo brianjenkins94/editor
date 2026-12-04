@@ -13,6 +13,24 @@ The order follows three rules, each from what the user has said the editor is fo
 - **Each step is the same three moves:** write the record, bring the code over from `../editor-reference` (or stub it
   first, for tsval and the debugger), make sure it works. Improving the code is a later pass, one feature at a time.
 
+Each step keeps the records exact as code comes over, so every file arrives owned and nothing arrives that its step
+doesn't need:
+
+- **Record first.** The feature is in backlog, with its `why`, `parent`, `needs` and the paths it will own, before
+  any file comes over. backlog check holds it (`own.unowned`, `link.broken`, `link.cycle`).
+- **Whole files, without their tests.** A file comes over as it was, except the composition roots (`build.ts`,
+  `dev.ts`, `workbench-entry.tsx`), which take back only the step's part. Its record gets an `untested` reason until
+  step 10.
+- **Only what's needed.** A file comes over when the step names it or something already back imports it.
+- **Nothing vendored.** Third-party code comes from npm as published. The VS Code build and almostnode's fork (F-41) are
+  the two exceptions.
+- **Needs match imports.** The commit lists the other records' files it imports, and `needs` names their records.
+  Review holds it, since backlog doesn't compare the two.
+- **Split for the reader.** A feature gets subfeatures where its parts do things a reader would look up separately; a
+  package that does one job (the API, the VS Code build, contrib, backlog, silo) stays one feature.
+- **Who does what.** The main session writes the records and keeps this plan; a subagent brings one feature's code
+  back and checks it, and reports what it brought and what the check showed.
+
 A step's list is what `pre-cut` had that HEAD doesn't, read from the code. A path ending in `/` is a whole folder.
 *Tool* names an agent tool (`app/tools/<family>/tools.ts`) that comes back with it. A step's entry leaves the plan when
 it's back, and the step when all of it is.
@@ -56,6 +74,14 @@ silo keeps its runs through util's `appendRun` (`a58f6e81`), a run keeps the edi
 workspace holds them (`a889f7cd`), Run File keeps a module's inline tests under `<file>#` (`7088478a`), and a module
 with inline tests is still its feature's code (`72c3e7cf`).
 
+Left over:
+
+- **One person, one name.** In the browser the editor names its user `local`, because the workspace's `.git/config`
+  has no `[user]`, while silo names the same person `brianjenkins94` (util's `gitUser`). Until the editor knows who's
+  signed in, one person's runs are in two files, which D-6 says they aren't.
+- **lib drops `lastRunReachPath`.** Nothing reads `.silo/last-run/reach.json` now; util keeps the path only because a
+  module leaves lib in two steps.
+
 ### 2. Packages under Run File
 
 A module that imports a package fails under Run File with *Cannot find module*, and every module with an inline test
@@ -71,6 +97,11 @@ program's own code.
   there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts` and
   `utils/buffer.ts`). A run there had a global object of its own (`run-global.ts`). ESLint, cspell, the terminal's
   `node` and previews ran on it.
+- **The program's functions as functions.** tsval's `Closure` and `Class` are plain objects, so
+  `[1, 2].map((n) => n * 2)` throws "not a function", and so does any callback a program hands a package. `pre-cut`
+  made each a real function tagged `__tsval`.
+- **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`, so the architecture view counts
+  tsval's and almostnode's as direct. Running Run File's program inside `asCaller("run", …)` names them.
 
 ### 3. backlog and silo in the editor
 
@@ -102,24 +133,21 @@ value's type (step 6).
   plugs into Run. The bridge exported this workspace runtime to other extensions, through `extensions/bridge/hub.ts`.
 - **A run's DevTools endpoint**: `extensions/tsval/worker/devtools.ts`.
 
-### 5. Span ids
+### 5. BABLR
 
-Evidence, notes and annotations are kept on spans, not lines, so an edit keeps what the code around it saw. At
-`pre-cut` BABLR made those ids: a hash of a node's type and its text, whitespace and comments left out. The first plan
-settled that BABLR doesn't come back, but F-46 says evidence returns "with the plan's BABLR step", and there is none.
-This decides what makes span ids instead:
+Evidence, notes and annotations are kept on spans, not lines, so an edit keeps what the code around it saw. BABLR makes
+those spans' ids: a hash of a node's type and its text, whitespace and comments left out. `bablr-language-ts` comes back
+(the user, 2026-12-04), imported directly by the BABLR worker, as the editor imports tsval. The
+`@brianjenkins94/bablr` bundle doesn't. Five features wait on it: evidence (F-46), notes and annotations (step 11),
+the ≈ badge on a formatting-only change and `git_open`'s stripped form (step 11).
 
-- **TypeScript's tree, hashed the same way.** The editor already parses with TypeScript, and the old notes say BABLR's
-  only job was placement, not analysis.
-- **BABLR, for ids alone.** Its cost is why it went: about 13 ms a line, and 20 minutes for a first keep of 510 files.
+Whether to keep `pre-cut`'s copy of `@bablr/record` with its validation compiled out, about 30% of a parse, is
+decided here, in BABLR's record. Its cost is what to weigh: about 13 ms a line at `pre-cut`, and 20 minutes for a first
+keep of 510 files.
 
-Five features wait on it: evidence (F-46), notes and annotations (step 11), the ≈ badge on a formatting-only change and
-`git_open`'s stripped form (step 11). Recorded as a question on F-46, with D-6's "with BABLR" corrected to whatever it
-decides.
-
-- **BABLR**, if it's chosen: `packages/bablr/` and `packages/bablr-language-ts/` parse TypeScript into a lossless CST.
-  `workbench/bablr.ts` (Check Which Files Parse) and `workers/bablr-worker.ts`, `bablr-parses.ts` and
-  `bablr-fast-freeze.ts` use it. *Tool*: `code_parses`.
+- **BABLR**: `packages/bablr-language-ts/` parses TypeScript into a lossless CST. `workbench/bablr.ts` (Check Which
+  Files Parse) and `workers/bablr-worker.ts`, `bablr-parses.ts` and `bablr-fast-freeze.ts` use it. *Tool*:
+  `code_parses`.
 
 ### 6. Evidence
 
@@ -316,6 +344,20 @@ stops being true. The 32 records whose `untested` reason points at the first pla
 - **`.mcp.json`** started debug-mcp for an agent session in this repository. It isn't on CLAUDE.md's list of what the
   top level holds.
 
+## Not in a step
+
+Smaller things that were asked for or found along the way, each done when something reaches it:
+
+- **Ways in beyond commands.** F-43 keeps what a command ran. Views, hub requests and buttons are ways in too, and
+  aren't counted yet.
+- **`/env/` and `<base>` go.** `packages/editor/index.html` and `build/static-host.ts` still carry them.
+- **One counting rule, held by a test.** D-2 says tsval and the instrumenter count a statement the same way
+  (`packages/tsval/src/machine.ts`'s `counted`, `almostnode/frameworks/instrument.ts`), but only care keeps them so.
+- **Type-checking the repository.** `tsc --noEmit` reports 636 errors, many in build output it shouldn't read
+  (`docs/`, `components/monaco-vscode-api/dist/`), and nothing in CI runs it.
+- **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it. CLAUDE.md's
+  *The rebuild* still links the first plan.
+
 ## Decisions due
 
 Each lives where the project keeps it; this only says when it's due.
@@ -324,8 +366,9 @@ Each lives where the project keeps it; this only says when it's due.
 | --- | --- | --- |
 | How packages get into the workspace in the editor | F-45 `node-modules` | step 2 |
 | Run this repository's packages in tsval, or count them with the instrumenter | F-45 `packages` | step 2 |
-| What makes span ids | F-46, new | step 5 |
-| Declarations and assignments as value sites | F-46, new | step 6 |
+| Keep `pre-cut`'s `@bablr/record` with validation compiled out | BABLR's record, when it's written | step 5 |
+| Which of tsval and the instrumenter counts evidence | F-46 `source` | step 6 |
+| Declarations and assignments as value sites | F-46 `value-sites` | step 6 |
 | Instrument preview pages, and at which level | F-41 `preview` | step 7 |
 | Tell realms apart by the editor they're in | F-43 `other-editors` | step 7 |
 | Where a waiting commit is pushed | F-35 `push-later` | when a run hits it |

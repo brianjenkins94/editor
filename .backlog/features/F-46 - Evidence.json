@@ -1,6 +1,6 @@
 {
   "title": "Evidence",
-  "why": "Coverage says which lines a run ran; evidence says how they ran, so the editor can show it beside the code: which way each branch went, what values went through a site (how many nullish, of which types), whether a function's calls were pure, and where its time went. Each file's is kept per user and environment in .silo/evidence/ (lib's util/silo/evidence, which also fades it: 20 runs of a file halve what earlier ones saw), stored as what runs saw, never decided by a person. It's tied to the code by spans, not line numbers, so an edit keeps what the code around it saw; at pre-cut BABLR made the spans' ids. At pre-cut, packages/editor/workbench/evidence.ts took it in from tsval's debug events and from preview pages' instrumented modules, and wrote it after each run. It comes back once something makes span ids again (span-ids, PLAN.md's step 5); until then nothing here takes it in.",
+  "why": "Coverage says which lines a run ran; evidence says how they ran, so the editor can show it beside the code: which way each branch went, what values went through a site (how many nullish, of which types), whether a function's calls were pure, and where its time went. Each file's is kept per user and environment in .silo/evidence/ (lib's util/silo/evidence, which also fades it: 20 runs of a file halve what earlier ones saw), stored as what runs saw, never decided by a person. It's tied to the code by spans, not line numbers, so an edit keeps what the code around it saw; bablr-language-ts makes the spans' ids. At pre-cut, packages/editor/workbench/evidence.ts took it in from tsval's debug events and from preview pages' instrumented modules, and wrote it after each run. It comes back after bablr-language-ts (PLAN.md's step 5); until then nothing here takes it in.",
   "needs": [
     "F-40",
     "F-42",
@@ -10,10 +10,6 @@
     {
       "id": "source",
       "text": "Evidence needs more than whether a line ran: each branch's arm, each value site's values, each function's impurities. Two things could count them. tsval steps every expression of a program Run File runs, so it can see all of it, but only for programs in tsval. The instrumenter (almostnode/instrument) adds a counter per statement to the editor's own code as Vite builds it, and could add one per branch and value site, but not impurity, which needs to see each write and call. At pre-cut both supplied it: tsval for programs, the instrumenter for preview pages. Both again, or one?"
-    },
-    {
-      "id": "span-ids",
-      "text": "Evidence, notes and annotations are kept on spans, so what a run saw stays on its code through an edit. At pre-cut BABLR made a span's id: a hash of a node's type and its text, whitespace and comments left out. BABLR didn't come back, for its cost (about 13 ms a line, 20 minutes for a first keep of 510 files), and nothing makes ids now. TypeScript's tree, which the editor already parses, could be hashed the same way, or BABLR could come back for ids alone. Five things wait on it: this record, notes, annotations, the ≈ badge on a formatting-only change and git_open's stripped form. Which?"
     },
     {
       "id": "value-sites",
