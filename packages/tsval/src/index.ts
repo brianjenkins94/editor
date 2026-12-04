@@ -178,6 +178,10 @@ function hoist(statements: ts.NodeArray<ts.Statement>, scope: Scope): void {
 	}
 }
 
+function done(machine: Machine): void {
+	machine.frames.pop();
+}
+
 function isBody(node: ts.Node): boolean {
 	return ts.isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
 }
@@ -271,7 +275,12 @@ function bindImports(declaration: ts.ImportDeclaration, imported: Module, scope:
 		throw notYet(named);
 	}
 
-	for (const element of (named as ts.NamedImports | undefined)?.elements ?? []) {
+	bindNamed((named as ts.NamedImports | undefined)?.elements ?? [], imported, scope);
+}
+
+// An import's or a re-export's names: each the exporting module's binding, under the name it's given here.
+function bindNamed(elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[], imported: Module, scope: Scope): void {
+	for (const element of elements) {
 		if (!element.isTypeOnly) {
 			scope.bindings.set(element.name.text, new Imported(imported.scope, (element.propertyName ?? element.name).text));
 		}
@@ -301,12 +310,12 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			}
 		}
 	],
-	[
-		ts.SyntaxKind.ImportDeclaration,
-		function(machine) {
-			machine.frames.pop();
-		}
-	],
+	// What linking or hoisting did before any statement ran, or is only a type: nothing is left to do when it is reached.
+	[ts.SyntaxKind.ImportDeclaration, done],
+	[ts.SyntaxKind.ExportDeclaration, done],
+	[ts.SyntaxKind.FunctionDeclaration, done],
+	[ts.SyntaxKind.InterfaceDeclaration, done],
+	[ts.SyntaxKind.TypeAliasDeclaration, done],
 	// Phase 1 has what it iterates, and keeps its iterator. Each phase after takes the next value into a scope of its own,
 	// as `const` and `let` are per iteration, and runs the body in it.
 	[
@@ -373,24 +382,6 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			}
 
 			frame.phase += 1;
-		}
-	],
-	[
-		ts.SyntaxKind.FunctionDeclaration,
-		function(machine) {
-			machine.frames.pop();
-		}
-	],
-	[
-		ts.SyntaxKind.InterfaceDeclaration,
-		function(machine) {
-			machine.frames.pop();
-		}
-	],
-	[
-		ts.SyntaxKind.TypeAliasDeclaration,
-		function(machine) {
-			machine.frames.pop();
 		}
 	],
 	[
@@ -925,24 +916,35 @@ class Machine {
 		this.enter(ts.createSourceFile(module.file, fs.readFileSync(module.file), ts.ScriptTarget.Latest, true), module.scope);
 	}
 
-	// The module's functions are declared and its imports bound, then the files it imports that haven't run are pushed
-	// above it, last first, so the first runs first.
+	// The module's functions are declared and its imports and re-exports bound, then the files they're from that haven't
+	// run are pushed above it, last first, so the first runs first.
 	public link(sourceFile: ts.SourceFile, scope: Scope): void {
 		const starting: Module[] = [];
+		const load = (specifier: ts.Expression): Module => {
+			const file = resolve((specifier as ts.StringLiteral).text, sourceFile.fileName);
+			let imported = this.modules.get(file);
+
+			if (imported === undefined) {
+				imported = this.module(file);
+				starting.push(imported);
+			}
+
+			return imported;
+		};
 
 		hoist(sourceFile.statements, scope);
 
 		for (const statement of sourceFile.statements) {
 			if (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
-				const file = resolve((statement.moduleSpecifier as ts.StringLiteral).text, sourceFile.fileName);
-				let imported = this.modules.get(file);
+				bindImports(statement, load(statement.moduleSpecifier), scope);
+			} else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
+				const { exportClause, moduleSpecifier } = statement;
 
-				if (imported === undefined) {
-					imported = this.module(file);
-					starting.push(imported);
+				if (moduleSpecifier === undefined || exportClause === undefined || !ts.isNamedExports(exportClause)) {
+					throw notYet(statement);
 				}
 
-				bindImports(statement, imported, scope);
+				bindNamed(exportClause.elements, load(moduleSpecifier), scope);
 			}
 		}
 
@@ -1205,6 +1207,29 @@ if (isEntry(import.meta)) {
 		});
 		assert.deepEqual(logged, [
 			["function"]
+		]);
+
+		// As packages/backlog/src/index.ts is only what its files export: a re-export is the other file's binding.
+		logged.length = 0;
+		await program("records.ts", ["export const nextId = (ids: number[]): number => ids.length + 1;"]);
+		await program("backlog.ts", [
+			"export { nextId } from \"./records\";",
+			"export type { Feature } from \"./records\";"
+		]);
+		assert.deepEqual(run(await program("uses-backlog.ts", [
+			"import { nextId } from \"./backlog\";",
+			"",
+			"console.log(nextId([1, 2]));"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("records.ts")]: [0],
+				[at("uses-backlog.ts")]: [2]
+			}
+		});
+		assert.deepEqual(logged, [
+			[3]
 		]);
 
 		// A file and what it imports, as shell/github-auth.ts imports shell/address.ts: the imported file runs first, its
