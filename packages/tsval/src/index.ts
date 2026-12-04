@@ -125,6 +125,23 @@ class Closure {
 	}
 }
 
+// The program's functions are real functions, so the language's built-ins and packages can call them: each is tied to
+// its declaration and scope here. tsval calls one by pushing its frames; native code calls the function itself, which
+// runs it to its end (Machine.nested).
+const CLOSURES = new WeakMap<object, Closure>();
+
+function closure(machine: Machine, declaration: ts.FunctionDeclaration | ts.ArrowFunction, scope: Scope): (...values: unknown[]) => unknown {
+	function fn(...values: unknown[]): unknown {
+		return machine.nested(CLOSURES.get(fn), values);
+	}
+
+	Object.defineProperty(fn, "name", { "value": declaration.name?.text ?? "" });
+	Object.defineProperty(fn, "length", { "value": declaration.parameters.filter((parameter) => parameter.initializer === undefined && parameter.dotDotDotToken === undefined).length });
+	CLOSURES.set(fn, new Closure(declaration, scope));
+
+	return fn;
+}
+
 // A program file, parsed when it's first imported. `meta` is its import.meta, and `namespace` what `import * as` gives:
 // each one object, as each read of it is the same.
 class Module {
@@ -238,10 +255,10 @@ function bind(name: ts.BindingName, value: unknown, scope: Scope): void {
 }
 
 // A function declared in a module or a block can be called before its declaration is reached.
-function hoist(statements: ts.NodeArray<ts.Statement>, scope: Scope): void {
+function hoist(machine: Machine, statements: ts.NodeArray<ts.Statement>, scope: Scope): void {
 	for (const statement of statements) {
 		if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
-			scope.bindings.set(statement.name.text, new Closure(statement, scope));
+			scope.bindings.set(statement.name.text, closure(machine, statement, scope));
 		}
 	}
 }
@@ -484,7 +501,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 					frame.scope = new Scope(frame.scope);
 				}
 
-				hoist(block.statements, frame.scope);
+				hoist(machine, block.statements, frame.scope);
 			} else if (frame.phase - 1 < block.statements.length) {
 				machine.statement(block.statements[frame.phase - 1]);
 			} else if (isBody(block)) {
@@ -644,7 +661,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 				const values = machine.values.splice(machine.values.length - args.length);
 				const constructor = machine.values.pop();
 
-				if (constructor instanceof Closure || constructor instanceof Class) {
+				if (CLOSURES.has(constructor as object) || constructor instanceof Class) {
 					throw new TypeError("Constructing a function or class of the program's own is not yet implemented.");
 				}
 
@@ -659,7 +676,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 	[
 		ts.SyntaxKind.ArrowFunction,
 		function(machine, frame) {
-			machine.leave(new Closure(frame.node as ts.ArrowFunction, frame.scope));
+			machine.leave(closure(machine, frame.node as ts.ArrowFunction, frame.scope));
 		}
 	],
 	// The callee's object is kept as its `this`: phase 0 evaluates it, 1 reads the method, then one phase per argument.
@@ -688,8 +705,11 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 				const values = machine.values.splice(machine.values.length - args.length);
 				const [receiver, fn] = machine.values.splice(-2);
 
-				if (fn instanceof Closure) {
-					machine.call(fn, values);
+				const own = CLOSURES.get(fn as object);
+
+				if (own !== undefined) {
+					machine.frames.pop();
+					machine.call(own, values);
 				} else {
 					machine.leave(Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values));
 				}
@@ -752,7 +772,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			} else {
 				const value = machine.values.pop();
 
-				machine.leave(value instanceof Closure || value instanceof Class
+				machine.leave(value instanceof Class
 					? "function"
 					: typeof value);
 			}
@@ -1065,7 +1085,7 @@ class Machine {
 			return imported;
 		};
 
-		hoist(sourceFile.statements, scope);
+		hoist(this, sourceFile.statements, scope);
 
 		for (const statement of sourceFile.statements) {
 			if (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
@@ -1090,11 +1110,11 @@ class Machine {
 		}
 	}
 
-	// The call's frame is replaced by its body's, in a scope holding the parameters. A parameter left undefined that has a
-	// default gets it first, in order, from a frame above the body's.
-	public call(closure: Closure, values: unknown[]): void {
-		const { declaration } = closure;
-		const scope = new Scope(closure.scope);
+	// The body's frame goes on the stack, in a scope holding the parameters. A parameter left undefined that has a default
+	// gets it first, in order, from a frame above the body's.
+	public call(callee: Closure, values: unknown[]): void {
+		const { declaration } = callee;
+		const scope = new Scope(callee.scope);
 		const defaults: ts.ParameterDeclaration[] = [];
 
 		declaration.parameters.forEach(function(parameter, index) {
@@ -1109,11 +1129,32 @@ class Machine {
 			}
 		});
 
-		this.frames.pop();
 		this.enter(declaration.body, scope);
 
 		for (const parameter of defaults.toReversed()) {
 			this.enter(parameter, scope);
+		}
+	}
+
+	// A program function native code called, as `[1, 2].map(double)` calls `double`: it runs to its end here, its frames
+	// above the native caller's, and what it returns is what the native call gets. What it throws leaves its frames.
+	public nested(callee: Closure, values: unknown[]): unknown {
+		const frames = this.frames.length;
+		const stack = this.values.length;
+
+		try {
+			this.call(callee, values);
+
+			while (this.frames.length > frames) {
+				this.step();
+			}
+
+			return this.values.pop();
+		} catch (error) {
+			this.frames.length = frames;
+			this.values.length = stack;
+
+			throw error;
 		}
 	}
 
@@ -1452,6 +1493,31 @@ if (isEntry(import.meta)) {
 				2,
 				"main",
 				"Module"
+			]
+		]);
+
+		// The program's functions are functions: the language's built-ins call them back, and a package could.
+		logged.length = 0;
+		assert.deepEqual(run(await program("callbacks.ts", [
+			"function keep(name: string): boolean {",
+			"\treturn name !== \"hidden\";",
+			"}",
+			"",
+			"console.log([1, 2].map((n) => n + 1), [\"shown\", \"hidden\"].filter(keep), typeof keep, keep.name, keep.length);"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("callbacks.ts")]: [1, 4]
+			}
+		});
+		assert.deepEqual(logged, [
+			[
+				[2, 3],
+				["shown"],
+				"function",
+				"keep",
+				1
 			]
 		]);
 
