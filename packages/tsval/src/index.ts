@@ -411,6 +411,22 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// A callback that calls itself is named, as CLAUDE.md asks: its name is its own, not the module's.
+		logged.length = 0;
+		run(await program("poll.ts", [
+			"let polls = 0;",
+			"const poll = function again(times: number): number {",
+			"polls += 1;",
+			"return times === 0 ? polls : again(times - 1);",
+			"};",
+			"console.log(poll(2), typeof again);"
+		]), {
+			"globals": { "console": console }
+		});
+		assert.deepEqual(logged, [
+			[3, "undefined"]
+		]);
+
 		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
 		logged.length = 0;
 		const asked: string[][] = [];

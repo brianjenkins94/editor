@@ -57,7 +57,7 @@ export class Closure {
 // runs it to its end (Machine.nested).
 export const CLOSURES = new WeakMap<object, Closure>();
 
-export function closure(machine: Machine, declaration: ts.FunctionDeclaration | ts.ArrowFunction, scope: Scope): (...values: unknown[]) => unknown {
+export function closure(machine: Machine, declaration: ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction, scope: Scope): (...values: unknown[]) => unknown {
 	function fn(...values: unknown[]): unknown {
 		return machine.nested(CLOSURES.get(fn), values);
 	}

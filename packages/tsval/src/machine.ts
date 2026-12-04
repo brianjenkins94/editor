@@ -36,6 +36,7 @@ const BUILT_INS = new Set([
 	"Number",
 	"Object",
 	"Promise",
+	"Proxy",
 	"RangeError",
 	"ReferenceError",
 	"Reflect",
@@ -170,6 +171,12 @@ export class Machine {
 	}
 
 	public read(imported: Imported): unknown {
+		// (a module's export is a binding of its own, so one it hasn't set is read before it's declared: in a cycle of
+		// imports, the module importing it hasn't finished running)
+		if (imported.source instanceof Scope && !imported.source.bindings.has(imported.name)) {
+			throw new ReferenceError(`Cannot access '${imported.name}' before initialization`);
+		}
+
 		if (imported.source instanceof Scope) {
 			return this.lookup(imported.name, imported.source);
 		}

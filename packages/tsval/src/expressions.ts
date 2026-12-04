@@ -1,6 +1,6 @@
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
-import { Class, closure, CLOSURES, notYet, property } from "./bindings";
+import { Class, closure, CLOSURES, notYet, property, Scope } from "./bindings";
 
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 function wrapped(machine: Machine, frame: Frame): void {
@@ -119,6 +119,29 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 		ts.SyntaxKind.ArrowFunction,
 		function(machine, frame) {
 			machine.leave(closure(machine, frame.node as ts.ArrowFunction, frame.scope));
+		}
+	],
+	// A named one sees its own name, as `setTimeout(function poll() { … }, 500)` calls itself again.
+	[
+		ts.SyntaxKind.FunctionExpression,
+		function(machine, frame) {
+			const node = frame.node as ts.FunctionExpression;
+			const async = ts.getModifiers(node)?.find((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+
+			if (async !== undefined || node.asteriskToken !== undefined) {
+				throw notYet(async ?? node.asteriskToken);
+			}
+
+			const scope = node.name === undefined
+				? frame.scope
+				: new Scope(frame.scope);
+			const fn = closure(machine, node, scope);
+
+			if (node.name !== undefined) {
+				scope.bindings.set(node.name.text, fn);
+			}
+
+			machine.leave(fn);
 		}
 	],
 	// The callee's object is kept as its `this`: phase 0 evaluates it, 1 reads the method, then one phase per argument.
