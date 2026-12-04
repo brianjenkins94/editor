@@ -20,5 +20,5 @@
       "text": "A commit made while signed out can't be pushed once signed in: the Changes pane offers Commit and push only with changes to commit, and no command pushes. Run Spec's runs committed in a fresh instance hit this. Where does a person push a commit that's waiting?"
     }
   ],
-  "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
+  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
 }
