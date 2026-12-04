@@ -15,13 +15,24 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 			return;
 		}
 
+		if (document.isUntitled) {
+			void vscode.window.showErrorMessage("Run File runs a file from the disk, and this one hasn't been saved.");
+
+			return;
+		}
+
+		// (tsval reads the file and what it imports from the disk, so what's run is what's saved)
+		if (document.isDirty) {
+			await document.save();
+		}
+
 		output.clear();
 		output.show(true);
 
 		// (TypeScript is 9 MB: it loads when a file is first run, not with the workbench)
 		const { run } = await import("@brianjenkins94/tsval");
 		const startedAt = new Date().toISOString();
-		const result = run(document.getText(), {
+		const result = run(document.uri.path, {
 			"globals": {
 				"console": {
 					"log": function(...values: unknown[]) {
@@ -30,7 +41,6 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 				}
 			}
 		});
-		const { ran } = result;
 
 		if ("error" in result) {
 			const threw = result.error instanceof Error
@@ -41,7 +51,7 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 			output.appendLine(threw);
 		}
 
-		// A file outside the workspace, or not yet saved, is run but not kept: a run's entry is a file in the repository.
+		// A file outside the workspace is run but not kept: a run's entry is a file in the repository.
 		const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path;
 
 		if (root === undefined) {
@@ -49,6 +59,10 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 		}
 
 		const entry = document.uri.path.slice(root.length + 1);
+		const ran = Object.fromEntries(Object.entries(result.ran).filter(([file]) => file.startsWith(root + "/")).map(([file, lines]) => [
+			file.slice(root.length + 1),
+			lines
+		]));
 		const { "run": kept } = await keepEnvelope(root, {
 			"id": crypto.randomUUID(),
 			"title": `Run File ${entry}`,
@@ -64,9 +78,9 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 			{
 				"file": entry,
 				"name": "run|" + entry,
-				"ran": { [entry]: ran }
+				"ran": ran
 			}
 		], kept.endedAt);
-		span.end({ "entry": entry, "lines": ran.length });
+		span.end({ "entry": entry, "files": Object.keys(ran).length });
 	});
 }

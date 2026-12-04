@@ -1,17 +1,30 @@
+import * as path from "node:path";
 import { isEntry } from "@brianjenkins94/util/env";
+import * as fs from "@brianjenkins94/util/fs";
 import ts from "typescript";
 
 export interface RunOptions { "globals"?: Record<string, unknown> }
 
-// The lines its statements start on (from 0, as TypeScript counts them), and what it threw, if it did.
-export interface Run { "ran": number[]; "error"?: unknown }
+// By file, the lines its statements started on (from 0, as TypeScript counts them), and what it threw, if it did.
+export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
 
-interface Frame { "node": ts.Node; "phase": number }
+interface Frame { "node": ts.Node; "phase": number; "scope": Scope }
 
 type Handler = (machine: Machine, frame: Frame) => void;
 
 // WARN: SyntaxKind gives some numbers two names, a kind's own and a range marker's (`FirstStatement`): the marker's isn't the kind.
 const KIND_NAMES = new Map(Object.entries(ts.SyntaxKind).filter(([name, kind]) => typeof kind === "number" && !/^(?:First|Last)/u.test(name)).map(([name, kind]) => [kind as ts.SyntaxKind, name]));
+
+// As TypeScript's bundler resolution finds a relative import: `./feature` is feature.ts, or feature/index.ts once it's a folder.
+const CANDIDATES = [
+	"",
+	".ts",
+	".tsx",
+	".js",
+	".mjs",
+	"/index.ts",
+	"/index.js"
+];
 
 function notYet(node: ts.Node) {
 	return new Error(KIND_NAMES.get(node.kind) + " is not yet implemented.");
@@ -22,35 +35,116 @@ function counted(node: ts.Statement) {
 	return node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !(ts.isVariableStatement(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword));
 }
 
-class Closure {
-	public readonly declaration: ts.FunctionDeclaration;
+class Scope {
+	public readonly bindings = new Map<string, unknown>();
+	public readonly parent: Scope | undefined;
 
-	public constructor(declaration: ts.FunctionDeclaration) {
+	public constructor(parent?: Scope) {
+		this.parent = parent;
+	}
+}
+
+// What an import binds: the exporting module's own binding, read when it's used, so it's live.
+class Imported {
+	public readonly scope: Scope;
+	public readonly name: string;
+
+	public constructor(scope: Scope, name: string) {
+		this.scope = scope;
+		this.name = name;
+	}
+}
+
+class Closure {
+	public readonly declaration: ts.FunctionDeclaration | ts.ArrowFunction;
+	public readonly scope: Scope;
+
+	public constructor(declaration: ts.FunctionDeclaration | ts.ArrowFunction, scope: Scope) {
 		this.declaration = declaration;
+		this.scope = scope;
+	}
+}
+
+interface Module { "file": string; "scope": Scope }
+
+function property(object: unknown, name: string): unknown {
+	if (object === undefined || object === null) {
+		throw new TypeError(`Cannot read properties of ${object === null
+			? "null"
+			: "undefined"} (reading '${name}')`);
+	}
+
+	return (object as Record<string, unknown>)[name];
+}
+
+function resolve(specifier: string, from: string): string {
+	if (!specifier.startsWith(".")) {
+		throw new Error(`Loading the package ${specifier} is not yet implemented.`);
+	}
+
+	const base = path.join(path.dirname(from), specifier).replaceAll("\\", "/");
+	const file = CANDIDATES.map((extension) => base + extension).find(function(candidate) {
+		try {
+			return fs.statSync(candidate).isFile();
+		} catch {
+			return false;
+		}
+	});
+
+	if (file === undefined) {
+		throw new Error(`Cannot find module '${specifier}' imported from ${from}`);
+	}
+
+	return file;
+}
+
+function bindImports(declaration: ts.ImportDeclaration, imported: Module, scope: Scope): void {
+	const { importClause } = declaration;
+
+	if (importClause?.name !== undefined) {
+		throw notYet(importClause.name);
+	}
+
+	const named = importClause?.namedBindings;
+
+	if (named !== undefined && !ts.isNamedImports(named)) {
+		throw notYet(named);
+	}
+
+	for (const element of (named as ts.NamedImports | undefined)?.elements ?? []) {
+		if (!element.isTypeOnly) {
+			scope.bindings.set(element.name.text, new Imported(imported.scope, (element.propertyName ?? element.name).text));
+		}
 	}
 }
 
 const HANDLERS = new Map<ts.SyntaxKind, Handler>([
+	// Phase 0 links the module: its functions are declared and its imports bound before any statement runs, and the files
+	// it imports run first, each once. Then one phase per statement.
 	[
 		ts.SyntaxKind.SourceFile,
 		function(machine, frame) {
 			const { statements } = frame.node as ts.SourceFile;
 
-			// A function is declared before any statement runs, so one can call it from above.
 			if (frame.phase === 0) {
-				for (const statement of statements) {
-					if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
-						machine.bindings.set(statement.name.text, new Closure(statement));
-					}
-				}
+				machine.link(frame.node as ts.SourceFile, frame.scope);
+				frame.phase = 1;
+
+				return;
 			}
 
-			if (frame.phase < statements.length) {
-				machine.statement(statements[frame.phase]);
+			if (frame.phase - 1 < statements.length) {
+				machine.statement(statements[frame.phase - 1]);
 				frame.phase += 1;
 			} else {
 				machine.frames.pop();
 			}
+		}
+	],
+	[
+		ts.SyntaxKind.ImportDeclaration,
+		function(machine) {
+			machine.frames.pop();
 		}
 	],
 	[
@@ -74,7 +168,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			}
 
 			if (frame.phase % 2 === 1) {
-				machine.bindings.set(declaration.name.text, machine.values.pop());
+				frame.scope.bindings.set(declaration.name.text, machine.values.pop());
 			} else if (declaration.initializer === undefined) {
 				machine.values.push(undefined);
 			} else {
@@ -97,6 +191,12 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 		}
 	],
 	[
+		ts.SyntaxKind.TypeAliasDeclaration,
+		function(machine) {
+			machine.frames.pop();
+		}
+	],
+	[
 		ts.SyntaxKind.ExpressionStatement,
 		function(machine, frame) {
 			if (frame.phase === 0) {
@@ -106,6 +206,23 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 				machine.values.pop();
 				machine.frames.pop();
 			}
+		}
+	],
+	[
+		ts.SyntaxKind.ParenthesizedExpression,
+		function(machine, frame) {
+			if (frame.phase === 0) {
+				machine.enter((frame.node as ts.ParenthesizedExpression).expression);
+				frame.phase = 1;
+			} else {
+				machine.leave(machine.values.pop());
+			}
+		}
+	],
+	[
+		ts.SyntaxKind.ArrowFunction,
+		function(machine, frame) {
+			machine.leave(new Closure(frame.node as ts.ArrowFunction, frame.scope));
 		}
 	],
 	// The callee's object is kept as its `this`: phase 0 evaluates it, 1 reads the method, then one phase per argument.
@@ -124,7 +241,10 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 
 				machine.values.push(...method === undefined
 					? [undefined, value]
-					: [value, (value as Record<string, unknown>)[method.name.text]]);
+					: [
+							value,
+							property(value, method.name.text)
+						]);
 			} else if (frame.phase - 2 < args.length) {
 				machine.enter(args[frame.phase - 2]);
 			} else {
@@ -132,11 +252,10 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 				const [receiver, fn] = machine.values.splice(-2);
 
 				if (fn instanceof Closure) {
-					throw new TypeError("Calling a function the program declares is not yet implemented.");
+					machine.call(fn, values);
+				} else {
+					machine.leave(Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values));
 				}
-
-				machine.frames.pop();
-				machine.values.push(Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values));
 
 				return;
 			}
@@ -145,17 +264,41 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 		}
 	],
 	[
-		ts.SyntaxKind.Identifier,
+		ts.SyntaxKind.PropertyAccessExpression,
 		function(machine, frame) {
-			const name = (frame.node as ts.Identifier).text;
+			const node = frame.node as ts.PropertyAccessExpression;
 
-			if (!machine.declares(name)) {
-				throw new ReferenceError(name + " is not defined");
+			if (frame.phase === 0) {
+				machine.enter(node.expression);
+				frame.phase = 1;
+
+				return;
 			}
 
-			machine.leave(machine.bindings.has(name)
-				? machine.bindings.get(name)
-				: machine.globals[name]);
+			if (!ts.isIdentifier(node.name)) {
+				throw notYet(node.name);
+			}
+
+			const object = machine.values.pop();
+
+			if ((object === undefined || object === null) && node.questionDotToken !== undefined) {
+				// (`a?.b.c` stops the whole chain at a nullish `a`)
+				if (ts.isOptionalChain(node.parent) && (node.parent as ts.PropertyAccessExpression).expression === node) {
+					throw new Error("An optional chain of more than one link is not yet implemented.");
+				}
+
+				machine.leave(undefined);
+
+				return;
+			}
+
+			machine.leave(property(object, node.name.text));
+		}
+	],
+	[
+		ts.SyntaxKind.Identifier,
+		function(machine, frame) {
+			machine.leave(machine.lookup((frame.node as ts.Identifier).text, frame.scope));
 		}
 	],
 	[
@@ -164,7 +307,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			const { expression } = frame.node as ts.TypeOfExpression;
 
 			// (a name nothing declares is "undefined" to `typeof`, where reading it throws)
-			if (frame.phase === 0 && ts.isIdentifier(expression) && !machine.declares(expression.text)) {
+			if (frame.phase === 0 && ts.isIdentifier(expression) && !machine.declares(expression.text, frame.scope)) {
 				machine.leave("undefined");
 			} else if (frame.phase === 0) {
 				machine.enter(expression);
@@ -210,6 +353,8 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 					machine.leave(one === other);
 				} else if (operator === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
 					machine.leave(one !== other);
+				} else if (operator === ts.SyntaxKind.MinusToken) {
+					machine.leave((one as number) - (other as number));
 				} else {
 					throw notYet(operatorToken);
 				}
@@ -249,9 +394,9 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			if (frame.phase === 0) {
 				machine.values.push({});
 			} else {
-				const property = properties[frame.phase - 1] as ts.PropertyAssignment;
+				const assignment = properties[frame.phase - 1] as ts.PropertyAssignment;
 				const value = machine.values.pop();
-				const name = property.name as ts.StringLiteral | ts.Identifier;
+				const name = assignment.name as ts.StringLiteral | ts.Identifier;
 
 				(machine.values.at(-1) as Record<string, unknown>)[name.text] = value;
 			}
@@ -293,6 +438,50 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			}
 		}
 	],
+	// One phase per substitution: each evaluates it, and the next adds it and the text after it.
+	[
+		ts.SyntaxKind.TemplateExpression,
+		function(machine, frame) {
+			const { head, templateSpans } = frame.node as ts.TemplateExpression;
+
+			if (frame.phase === 0) {
+				machine.values.push(head.text);
+			} else {
+				const value = machine.values.pop();
+				const text = machine.values.pop() as string;
+
+				machine.values.push(`${text}${value as string}${templateSpans[frame.phase - 1].literal.text}`);
+			}
+
+			if (frame.phase < templateSpans.length) {
+				machine.enter(templateSpans[frame.phase].expression);
+				frame.phase += 1;
+			} else {
+				machine.leave(machine.values.pop());
+			}
+		}
+	],
+	[
+		ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+		function(machine, frame) {
+			machine.leave((frame.node as ts.NoSubstitutionTemplateLiteral).text);
+		}
+	],
+	[
+		ts.SyntaxKind.RegularExpressionLiteral,
+		function(machine, frame) {
+			const { text } = frame.node as ts.RegularExpressionLiteral;
+			const end = text.lastIndexOf("/");
+
+			machine.leave(new RegExp(text.slice(1, end), text.slice(end + 1)));
+		}
+	],
+	[
+		ts.SyntaxKind.StringLiteral,
+		function(machine, frame) {
+			machine.leave((frame.node as ts.StringLiteral).text);
+		}
+	],
 	[
 		ts.SyntaxKind.NumericLiteral,
 		function(machine, frame) {
@@ -310,23 +499,6 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 		function(machine) {
 			machine.leave(false);
 		}
-	],
-	[
-		ts.SyntaxKind.RegularExpressionLiteral,
-		function(machine, frame) {
-			const { text } = frame.node as ts.RegularExpressionLiteral;
-			const end = text.lastIndexOf("/");
-
-			machine.frames.pop();
-			machine.values.push(new RegExp(text.slice(1, end), text.slice(end + 1)));
-		}
-	],
-	[
-		ts.SyntaxKind.StringLiteral,
-		function(machine, frame) {
-			machine.frames.pop();
-			machine.values.push((frame.node as ts.StringLiteral).text);
-		}
 	]
 ]);
 
@@ -334,15 +506,15 @@ class Machine {
 	public readonly frames: Frame[] = [];
 	public readonly values: unknown[] = [];
 	public readonly globals: Record<string, unknown>;
-	public readonly bindings = new Map<string, unknown>();
-	public readonly ran = new Set<number>();
+	public readonly modules = new Map<string, Module>();
+	public readonly ran = new Map<string, Set<number>>();
 
 	public constructor(globals: Record<string, unknown>) {
 		this.globals = globals;
 	}
 
-	public enter(node: ts.Node): void {
-		this.frames.push({ "node": node, "phase": 0 });
+	public enter(node: ts.Node, scope = this.frames.at(-1).scope): void {
+		this.frames.push({ "node": node, "phase": 0, "scope": scope });
 	}
 
 	public leave(value: unknown): void {
@@ -350,16 +522,112 @@ class Machine {
 		this.values.push(value);
 	}
 
-	public declares(name: string): boolean {
-		return this.bindings.has(name) || Object.hasOwn(this.globals, name);
-	}
-
 	public statement(node: ts.Statement): void {
 		if (counted(node)) {
-			this.ran.add(node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line);
+			const sourceFile = node.getSourceFile();
+			const lines = this.ran.get(sourceFile.fileName) ?? new Set();
+
+			lines.add(sourceFile.getLineAndCharacterOfPosition(node.getStart()).line);
+			this.ran.set(sourceFile.fileName, lines);
 		}
 
 		this.enter(node);
+	}
+
+	public declares(name: string, scope: Scope): boolean {
+		for (let each = scope; each !== undefined; each = each.parent) {
+			if (each.bindings.has(name)) {
+				return true;
+			}
+		}
+
+		return name === "globalThis" || Object.hasOwn(this.globals, name);
+	}
+
+	public lookup(name: string, scope: Scope): unknown {
+		for (let each = scope; each !== undefined; each = each.parent) {
+			if (each.bindings.has(name)) {
+				const value = each.bindings.get(name);
+
+				return value instanceof Imported
+					? this.lookup(value.name, value.scope)
+					: value;
+			}
+		}
+
+		if (name === "globalThis") {
+			return this.globals;
+		}
+
+		if (!Object.hasOwn(this.globals, name)) {
+			throw new ReferenceError(name + " is not defined");
+		}
+
+		return this.globals[name];
+	}
+
+	// (TypeScript names a source file with forward slashes, so every path here is one)
+	public module(file: string): Module {
+		const module: Module = {
+			"file": file,
+			"scope": new Scope()
+		};
+
+		this.modules.set(file, module);
+
+		return module;
+	}
+
+	public start(module: Module): void {
+		this.enter(ts.createSourceFile(module.file, fs.readFileSync(module.file), ts.ScriptTarget.Latest, true), module.scope);
+	}
+
+	// The module's functions are declared and its imports bound, then the files it imports that haven't run are pushed
+	// above it, last first, so the first runs first.
+	public link(sourceFile: ts.SourceFile, scope: Scope): void {
+		const starting: Module[] = [];
+
+		for (const statement of sourceFile.statements) {
+			if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
+				scope.bindings.set(statement.name.text, new Closure(statement, scope));
+			} else if (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
+				const file = resolve((statement.moduleSpecifier as ts.StringLiteral).text, sourceFile.fileName);
+				let imported = this.modules.get(file);
+
+				if (imported === undefined) {
+					imported = this.module(file);
+					starting.push(imported);
+				}
+
+				bindImports(statement, imported, scope);
+			}
+		}
+
+		for (const imported of starting.toReversed()) {
+			this.start(imported);
+		}
+	}
+
+	// An arrow with an expression for its body: its value is the call's.
+	public call(closure: Closure, values: unknown[]): void {
+		const { declaration } = closure;
+
+		if (!ts.isArrowFunction(declaration) || ts.isBlock(declaration.body)) {
+			throw new Error("Calling a function with a block for its body is not yet implemented.");
+		}
+
+		const scope = new Scope(closure.scope);
+
+		declaration.parameters.forEach(function(parameter, index) {
+			if (!ts.isIdentifier(parameter.name) || parameter.initializer !== undefined || parameter.dotDotDotToken !== undefined) {
+				throw notYet(parameter);
+			}
+
+			scope.bindings.set(parameter.name.text, values[index]);
+		});
+
+		this.frames.pop();
+		this.enter(declaration.body, scope);
 	}
 
 	public step(): void {
@@ -374,13 +642,16 @@ class Machine {
 	}
 }
 
-export function run(source: string, options: RunOptions = {}): Run {
+export function run(file: string, options: RunOptions = {}): Run {
 	const machine = new Machine(options["globals"] ?? {});
-	const ran = () => [...machine.ran].toSorted((one, other) => one - other);
-
-	machine.enter(ts.createSourceFile("program.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
+	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
+		each,
+		[...lines].toSorted((one, other) => one - other)
+	]));
 
 	try {
+		machine.start(machine.module(file.replaceAll("\\", "/")));
+
 		while (machine.frames.length > 0) {
 			machine.step();
 		}
@@ -398,63 +669,126 @@ export function run(source: string, options: RunOptions = {}): Run {
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const folder = await fs.mkdtemp(path.join(fs.tmpdir(), "tsval-"));
 	const logged: unknown[][] = [];
 	const console = {
 		"log": (...values: unknown[]) => logged.push(values)
 	};
+	const at = (name: string) => path.join(folder, name).replaceAll("\\", "/");
 
-	assert.deepEqual(run("console.log(\"Hello from the editor.\");\n\nconsole.log(\"Goodbye.\");", {
-		"globals": { "console": console }
-	}), {
-		"ran": [0, 2]
-	});
-	assert.deepEqual(logged, [
-		["Hello from the editor."],
-		["Goodbye."]
-	]);
+	async function program(name: string, lines: string[]) {
+		await fs.writeFile(at(name), lines.join("\n"));
 
-	// What ran before it threw still ran. (strict mode has no `with`, so it stays unbuilt)
-	const { ran, error } = run("console.log(\"Hello from the editor.\");\nwith (Math) { PI; }", {
-		"globals": { "console": console }
-	});
+		return at(name);
+	}
 
-	assert.deepEqual(ran, [0, 1]);
-	assert.equal((error as Error).message, "WithStatement is not yet implemented.");
+	try {
+		assert.deepEqual(run(await program("hello.ts", ["console.log(\"Hello from the editor.\");", "", "console.log(\"Goodbye.\");"]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("hello.ts")]: [0, 2]
+			}
+		});
+		assert.deepEqual(logged, [
+			["Hello from the editor."],
+			["Goodbye."]
+		]);
 
-	// A module's declarations: a `const` binds what it's given, and only statements count as ran, as the editor's coverage
-	// counts them, not a function or an interface.
-	logged.length = 0;
-	assert.deepEqual(run("const pattern = /^[a-z]+$/u;\n\nexport function virtualUrl() {}\n\ninterface VirtualPath {}\nconsole.log(pattern);", {
-		"globals": { "console": console }
-	}), {
-		"ran": [0, 5]
-	});
-	assert.deepEqual(logged, [
-		[/^[a-z]+$/u]
-	]);
+		// What ran before it threw still ran. (strict mode has no `with`, so it stays unbuilt)
+		const { ran, error } = run(await program("with.ts", ["console.log(\"Hello from the editor.\");", "with (Math) { PI; }"]), {
+			"globals": { "console": console }
+		});
 
-	// Settings as workbench/workspace.ts makes them: `typeof` a name nothing declares, `&&` stopping at its left (so
-	// `window.matchMedia` is never read), a conditional, and object and array literals.
-	logged.length = 0;
-	assert.deepEqual(run([
-		"const prefersDark = typeof window !== \"undefined\" && window.matchMedia(\"(prefers-color-scheme: dark)\").matches;",
-		"console.log(prefersDark, { \"workbench.colorTheme\": prefersDark ? \"Default Dark+\" : \"Default Light+\", \"editor.fontSize\": 12, \"files.exclude\": { \"**/node_modules\": true } }, [{ \"key\": \"ctrl+d\" }]);"
-	].join("\n"), {
-		"globals": { "console": console }
-	}), {
-		"ran": [0, 1]
-	});
-	assert.deepEqual(logged, [
-		[
-			false,
-			{
-				"workbench.colorTheme": "Default Light+",
-				"editor.fontSize": 12,
-				"files.exclude": { "**/node_modules": true }
-			},
+		assert.deepEqual(ran, {
+			[at("with.ts")]: [0, 1]
+		});
+		assert.equal((error as Error).message, "WithStatement is not yet implemented.");
+
+		// A module's declarations: a `const` binds what it's given, and only statements count as ran, as the editor's
+		// coverage counts them, not a function or an interface.
+		logged.length = 0;
+		assert.deepEqual(run(await program("virtual-path.ts", [
+			"const pattern = /^[a-z]+$/u;",
+			"",
+			"export function virtualUrl() {}",
+			"",
+			"interface VirtualPath {}",
+			"console.log(pattern);"
+		]), {
+			"globals": { "console": console }
+		}).ran, {
+			[at("virtual-path.ts")]: [0, 5]
+		});
+		assert.deepEqual(logged, [
+			[/^[a-z]+$/u]
+		]);
+
+		// Settings as workbench/workspace.ts makes them: `typeof` a name nothing declares, `&&` stopping at its left (so
+		// `window.matchMedia` is never read), a conditional, and object and array literals.
+		logged.length = 0;
+		run(await program("workspace.ts", [
+			"const prefersDark = typeof window !== \"undefined\" && window.matchMedia(\"(prefers-color-scheme: dark)\").matches;",
+			"console.log(prefersDark, { \"workbench.colorTheme\": prefersDark ? \"Default Dark+\" : \"Default Light+\", \"editor.fontSize\": 12, \"files.exclude\": { \"**/node_modules\": true } }, [{ \"key\": \"ctrl+d\" }]);"
+		]), {
+			"globals": { "console": console }
+		});
+		assert.deepEqual(logged, [
 			[
-				{ "key": "ctrl+d" }
+				false,
+				{
+					"workbench.colorTheme": "Default Light+",
+					"editor.fontSize": 12,
+					"files.exclude": { "**/node_modules": true }
+				},
+				[
+					{ "key": "ctrl+d" }
+				]
 			]
-		]
-	]);
+		]);
+
+		// A call is a frame on tsval's own stack, not a recursion in JavaScript's, so a program can call itself deeper than
+		// JavaScript could.
+		logged.length = 0;
+		assert.deepEqual(run(await program("deep.ts", [
+			"const down = (n: number): number => (n === 0 ? 0 : down(n - 1));",
+			"",
+			"console.log(down(100000));"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("deep.ts")]: [0, 2]
+			}
+		});
+		assert.deepEqual(logged, [
+			[0]
+		]);
+
+		// A file and what it imports, as shell/github-auth.ts imports shell/address.ts: the imported file runs first, its
+		// arrow is called at load, and each file's lines are its own.
+		logged.length = 0;
+		await program("address.ts", [
+			"export const PRODUCTION = { \"site\": \"https://editor.unusuallygood.dev\", \"app\": \"unusually-good-editor\" };",
+			"",
+			"export const isProduction = (): boolean => globalThis.location?.origin === PRODUCTION.site;"
+		]);
+		assert.deepEqual(run(await program("github-auth.ts", [
+			"import { isProduction, PRODUCTION } from \"./address\";",
+			"",
+			"export type AuthProvider = typeof fetch;",
+			"",
+			`console.log(\`https://github.com/apps/\${isProduction() ? PRODUCTION.app : "unusually-good-editor-dev"}/installations/new\`);`
+		]), {
+			"globals": { "console": console }
+		}).ran, {
+			[at("address.ts")]: [0, 2],
+			[at("github-auth.ts")]: [4]
+		});
+		assert.deepEqual(logged, [
+			["https://github.com/apps/unusually-good-editor-dev/installations/new"]
+		]);
+	} finally {
+		await fs.rm(folder, { "recursive": true, "force": true });
+	}
 }

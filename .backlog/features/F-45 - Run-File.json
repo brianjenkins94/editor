@@ -1,6 +1,6 @@
 {
   "title": "Run File",
-  "why": "Run File runs the file open in the editor in tsval, and what it logs shows in the Run File output. A file in the workspace keeps its run: in .silo/runs, and the lines it ran in .silo/last-run/reach.json, as the way in run|<file> under the file itself, so the feature that owns the file is credited with them.",
+  "why": "Run File saves the file open in the editor and runs it in tsval, and what it logs shows in the Run File output. A file in the workspace keeps its run: in .silo/runs, and the lines it and the workspace files it imports ran in .silo/last-run/reach.json, as the way in run|<file> under the file itself, so each file's owner is credited with its lines.",
   "owns": [
     "packages/editor/run/"
   ],
