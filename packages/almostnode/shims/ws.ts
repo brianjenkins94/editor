@@ -36,6 +36,8 @@ let messageChannel: BroadcastChannel | null = null;
 
 try {
 	messageChannel = new BroadcastChannel("vite-ws-channel");
+	// (in Node, an open channel keeps the process running: one nothing has used yet shouldn't)
+	(messageChannel as BroadcastChannel & { "unref"?: () => void }).unref?.();
 } catch {
   // BroadcastChannel not available in some environments
 }

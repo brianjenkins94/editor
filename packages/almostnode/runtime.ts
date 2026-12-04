@@ -10,7 +10,9 @@ import type { FsShim } from "./shims/fs";
 import type { Process } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
 import type { VirtualFS } from "./virtual-fs";
-import * as disk from "@brianjenkins94/util/fs";
+// eslint-disable-next-line ts/no-restricted-imports -- a program's fs: it needs all of Node's API and raw bytes, which util/fs leaves out
+import * as disk from "node:fs";
+import { isEntry } from "@brianjenkins94/util/env";
 import * as acorn from "acorn";
 import { resolve as resolveExports, imports as resolveImports } from "resolve.exports";
 import ts from "typescript";
@@ -1573,7 +1575,8 @@ export class Runtime {
 	/** Cache for pre-processed code (after ESM transform) before eval */
 	private readonly processedCodeCache = new Map<string, string>();
 
-	// The editor's: with no VirtualFS, the runtime reads the disk itself, through util/fs (in the editor, the workspace).
+	// The editor's: with no VirtualFS, the runtime reads the disk through node:fs, with all of Node's API and raw bytes,
+	// as a program's own fs does. In the editor, node:fs is the workspace's ZenFS.
 	public constructor(vfs: VirtualFS = disk as unknown as VirtualFS, options: RuntimeOptions = {}) {
 		this.vfs = vfs;
 		// Create process first so we can get cwd for fs shim
@@ -1902,3 +1905,33 @@ export function execute(
 export type { IExecuteResult, IRuntime, IRuntimeOptions } from "./runtime-interface";
 
 export default Runtime;
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const files = await import("@brianjenkins94/util/fs");
+	// (almostnode's paths are POSIX: on Windows, the temporary folder without its drive)
+	const folder = (await files.mkdtemp(`${files.tmpdir()}/almostnode-`)).replaceAll("\\", "/").replace(/^[A-Za-z]:/u, "");
+
+	try {
+		disk.writeFileSync(`${folder}/pixel.bin`, new Uint8Array([0x89, 0x50, 0xFF, 0x00]));
+		disk.writeFileSync(`${folder}/package.js`, [
+			"const fs = require(\"fs\");",
+			"const bytes = fs.readFileSync(__dirname + \"/pixel.bin\");",
+			"fs.unlinkSync(__dirname + \"/pixel.bin\");",
+			"module.exports = { \"bytes\": [...bytes], \"gone\": !fs.existsSync(__dirname + \"/pixel.bin\") };"
+		].join("\n"));
+
+		// A package given no VirtualFS reads the disk's bytes as they are, and can delete what it wrote.
+		const { exports } = new Runtime(undefined, {
+			"cwd": folder,
+			"sharesPage": true
+		}).runFile(`${folder}/package.js`);
+
+		assert.deepEqual(exports, {
+			"bytes": [0x89, 0x50, 0xFF, 0x00],
+			"gone": true
+		});
+	} finally {
+		await files.rm(folder, { "recursive": true, "force": true });
+	}
+}

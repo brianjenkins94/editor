@@ -33,6 +33,9 @@
     "./instrument": "./frameworks/instrument.ts"
   },
   "sideEffects": false,
+  "scripts": {
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"runtime.ts\" --run \"node --import tsx\""
+  },
   "dependencies": {
     "acorn": "^8.15.0",
     "brotli-wasm": "^3.0.1",
@@ -43,7 +46,8 @@
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@types/node": "^25.0.10",
     "@types/pako": "^2.0.4",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "tsx": "latest"
   },
   "peerDependencies": {
     "typescript": "*"

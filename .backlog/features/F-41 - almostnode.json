@@ -1,6 +1,6 @@
 {
   "title": "almostnode",
-  "why": "Upstream's almostnode, forked at 6ab61f3 and cut back to what the editor uses: the runtime, the virtual filesystem, the server bridge, the Vite dev server and the instrumenter. Past that it's changed only where the editor needs it. The instrumenter (frameworks/instrument.ts) adds a counter to each statement of a module as it's compiled, so a run can say which code it ran. A runtime given no virtual filesystem reads the disk itself, through util/fs, which in the editor is the workspace. An ES module, JavaScript's or TypeScript's, runs as TypeScript's CommonJS emit, with its isEntry block dropped, since an imported module is never the entry. requireFrom gives what a file's require would: it's how Run File loads a program's packages. child_process fails with ENOSYS, since nothing can be spawned in the editor.",
+  "why": "Upstream's almostnode, forked at 6ab61f3 and cut back to what the editor uses: the runtime, the virtual filesystem, the server bridge, the Vite dev server and the instrumenter. Past that it's changed only where the editor needs it. The instrumenter (frameworks/instrument.ts) adds a counter to each statement of a module as it's compiled, so a run can say which code it ran. A runtime given no virtual filesystem reads the disk itself, through node:fs, which in the editor is the workspace: a program's packages get all of Node's API and a file's bytes as they are. An ES module, JavaScript's or TypeScript's, runs as TypeScript's CommonJS emit, with its isEntry block dropped, since an imported module is never the entry. requireFrom gives what a file's require would: it's how Run File loads a program's packages. child_process fails with ENOSYS, since nothing can be spawned in the editor.",
   "owns": [
     "npm:@types/pako",
     "npm:acorn",
@@ -9,6 +9,5 @@
     "npm:pako",
     "npm:resolve.exports",
     "packages/almostnode/"
-  ],
-  "untested": "Tested through what spec runs say each test ran, once Run Spec keeps it."
+  ]
 }
