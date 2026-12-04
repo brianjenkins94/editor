@@ -177,6 +177,12 @@ tsval is the exception: it's rebuilt stub first, not brought over. The old one w
 against test262 before anything ran a real program in it, and before lint, so it came in full of warnings. Its
 `src/` and the brief (`git show e037ff52:ASSIGNMENT.md`) are a reference for what each kind of syntax must do.
 
+almostnode is the other: it's upstream's code, forked at 6ab61f3 (`.backlog/features/F-41 - almostnode.json`), not
+`pre-cut`'s copy. It keeps only what the editor uses: the runtime, the virtual filesystem, the server bridge, the Vite
+dev server and the instrumenter. Past that it's changed only where the editor needs it. `pre-cut`'s README is a
+reference for what that was: unenv's built-ins, TypeScript's CommonJS emit, and the hook that hands a program's own
+files to tsval.
+
 Until a package is back, a section here that names it describes the editor at `pre-cut`: *Styling*
 (`packages/theme`), *The queue* (`packages/api`) and *Agent tools* (`packages/editor`, debug-mcp). Each holds again
 from the step that brings its package back.

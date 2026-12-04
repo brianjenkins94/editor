@@ -5,6 +5,7 @@
  * using esbuild-wasm. This runtime just executes the pre-transformed CJS code.
  */
 
+import * as disk from '@brianjenkins94/util/fs';
 import { VirtualFS } from './virtual-fs';
 import type { IRuntime, IExecuteResult, IRuntimeOptions } from './runtime-interface';
 import type { PackageJson } from './types/package-json';
@@ -55,6 +56,30 @@ import assertShim from './shims/assert';
 import { resolve as resolveExports, imports as resolveImports } from 'resolve.exports';
 import { transformEsmToCjsSimple } from './frameworks/code-transforms';
 import * as acorn from 'acorn';
+import ts from 'typescript';
+
+// The editor's: an ES module, TypeScript's or JavaScript's, becomes CommonJS as TypeScript writes it, which keeps an
+// export's local binding (the transform below loses `X` in `export const X = 1; X + 1`), and TypeScript loses its
+// types. Its `if (isEntry(import.meta))` block drops out, inline tests and top-level await with it: a module that's
+// imported is never the entry, as a bundle's isn't. What's left of import.meta is the transform's.
+function forImport(code: string, filename: string): string {
+  if (filename.endsWith('.cjs') || (!/\.[cm]?tsx?$/.test(filename) && !/\b(?:import|export)\b/.test(code))) {
+    return code;
+  }
+
+  const dropEntry: ts.TransformerFactory<ts.SourceFile> = () => (sourceFile) => ts.factory.updateSourceFile(sourceFile, sourceFile.statements.filter((statement) => !(
+    ts.isIfStatement(statement)
+    && ts.isCallExpression(statement.expression)
+    && ts.isIdentifier(statement.expression.expression)
+    && statement.expression.expression.text === 'isEntry'
+  )));
+
+  return ts.transpileModule(code, {
+    fileName: filename,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    transformers: { before: [dropEntry] },
+  }).outputText;
+}
 
 /**
  * Walk an acorn AST recursively, calling the callback for every node.
@@ -227,6 +252,9 @@ export interface RuntimeOptions {
   onConsole?: (method: string, args: unknown[]) => void;
   onStdout?: (data: string) => void;
   onStderr?: (data: string) => void;
+  // The editor's: a runtime that shares its page with the editor leaves the page's timers, Error and TextDecoder as
+  // they are, so a package that needs Node's has to do without.
+  sharesPage?: boolean;
 }
 
 export interface RequireFunction {
@@ -505,16 +533,18 @@ function createRequire(
           resolutionCache.set(cacheKey, resolved);
           return resolved;
         }
-        // Directory - look for index.js
-        const indexPath = pathShim.join(resolved, 'index.js');
-        if (vfs.existsSync(indexPath)) {
-          resolutionCache.set(cacheKey, indexPath);
-          return indexPath;
+        // Directory - look for index.js (the editor's: or index.ts)
+        for (const index of ['index.js', 'index.ts']) {
+          const indexPath = pathShim.join(resolved, index);
+          if (vfs.existsSync(indexPath)) {
+            resolutionCache.set(cacheKey, indexPath);
+            return indexPath;
+          }
         }
       }
 
       // Try with extensions
-      const extensions = ['.js', '.json'];
+      const extensions = ['.js', '.ts', '.json'];
       for (const ext of extensions) {
         const withExt = resolved + ext;
         if (vfs.existsSync(withExt)) {
@@ -535,15 +565,17 @@ function createRequire(
         if (stats.isFile()) {
           return basePath;
         }
-        // Directory - look for index.js
-        const indexPath = pathShim.join(basePath, 'index.js');
-        if (vfs.existsSync(indexPath)) {
-          return indexPath;
+        // Directory - look for index.js (the editor's: or index.ts)
+        for (const index of ['index.js', 'index.ts']) {
+          const indexPath = pathShim.join(basePath, index);
+          if (vfs.existsSync(indexPath)) {
+            return indexPath;
+          }
         }
       }
 
       // Try with extensions
-      const extensions = ['.js', '.json', '.node'];
+      const extensions = ['.js', '.ts', '.json', '.node'];
       for (const ext of extensions) {
         const withExt = basePath + ext;
         if (vfs.existsSync(withExt)) {
@@ -718,6 +750,8 @@ function createRequire(
       if (code.startsWith('#!')) {
         code = code.slice(code.indexOf('\n') + 1);
       }
+
+      code = forImport(code, resolvedPath);
 
       // Transform ESM to CJS if needed (for .mjs files or ESM that wasn't pre-transformed)
       // transformEsmToCjs uses AST to handle import/export, import.meta, and dynamic imports
@@ -971,7 +1005,8 @@ export class Runtime {
   /** Cache for pre-processed code (after ESM transform) before eval */
   private processedCodeCache: Map<string, string> = new Map();
 
-  constructor(vfs: VirtualFS, options: RuntimeOptions = {}) {
+  // The editor's: with no VirtualFS, the runtime reads the disk itself, through util/fs (in the editor, the workspace).
+  constructor(vfs: VirtualFS = disk as unknown as VirtualFS, options: RuntimeOptions = {}) {
     this.vfs = vfs;
     // Create process first so we can get cwd for fs shim
     this.process = createProcess({
@@ -993,6 +1028,10 @@ export class Runtime {
 
     // Initialize esbuild shim with VFS for file access
     esbuildShim.setVFS(vfs);
+
+    if (options.sharesPage === true) {
+      return;
+    }
 
     // Polyfill setImmediate/clearImmediate (Node.js globals not available in browsers)
     if (typeof globalThis.setImmediate === 'undefined') {
@@ -1375,6 +1414,23 @@ ${code}
   /**
    * Clear the module cache
    */
+  // The editor's: what `require` gives the file at `from`, as tsval asks for a program's package imports.
+  requireFrom(from: string): RequireFunction {
+    const require = createRequire(
+      this.vfs,
+      this.fsShim,
+      this.process,
+      pathShim.dirname(from),
+      this.moduleCache,
+      this.options,
+      this.processedCodeCache
+    );
+
+    require.cache = this.moduleCache;
+
+    return require;
+  }
+
   clearCache(): void {
     // Clear contents in-place so closures that captured the reference still see the cleared cache
     for (const key of Object.keys(this.moduleCache)) {

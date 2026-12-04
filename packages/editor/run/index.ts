@@ -30,7 +30,13 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 		output.show(true);
 
 		// (TypeScript is 9 MB: it loads when a file is first run, not with the workbench)
-		const { run } = await import("@brianjenkins94/tsval");
+		const [{ run }, { Runtime }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime")]);
+		// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program
+		// does. It shares the workbench's page, so it leaves the page's globals alone.
+		const packages = new Runtime(undefined, {
+			"cwd": vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path ?? "/",
+			"sharesPage": true
+		});
 		const startedAt = new Date().toISOString();
 		const result = run(document.uri.path, {
 			"globals": {
@@ -39,7 +45,8 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 						output.appendLine(values.map(String).join(" "));
 					}
 				}
-			}
+			},
+			"load": (specifier, from) => packages.requireFrom(from)(specifier)
 		});
 
 		if ("error" in result) {

@@ -1,11 +1,12 @@
 {
   "title": "Run File",
-  "why": "Run File saves the file open in the editor and runs it in tsval, and what it logs shows in the Run File output. A file in the workspace keeps its run: in .silo/runs, and the lines it and the workspace files it imports ran in .silo/last-run/reach.json, as the way in run|<file> under the file itself, so each file's owner is credited with its lines.",
+  "why": "Run File saves the file open in the editor and runs it in tsval, and what it logs shows in the Run File output. The packages and built-ins it imports load in almostnode, reading the workspace as the program does; almostnode shares the workbench's page, so it leaves the page's globals alone. A file in the workspace keeps its run: in .silo/runs, and the lines it and the workspace files it imports ran in .silo/last-run/reach.json, as the way in run|<file> under the file itself, so each file's owner is credited with its lines.",
   "owns": [
     "packages/editor/run/"
   ],
   "needs": [
     "F-20",
+    "F-41",
     "F-44"
   ],
   "questions": [
