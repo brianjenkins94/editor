@@ -3,10 +3,11 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import { createRpcClient, portTransport } from "@brianjenkins94/hub";
 import { virtualUrl } from "../shared/virtual-path";
+import { startRun } from "../workbench/runs";
 import { keepRun } from "./run";
 import { serveSpecFiles } from "./serve";
 
-export interface SpecResult { "titles": string[]; "outcome": "pass" | "fail" | "skip" | "todo"; "error"?: string; "ran"?: Record<string, number[]> }
+export interface SpecResult { "titles": string[]; "outcome": "pass" | "fail" | "skip" | "todo"; "error"?: string; "ran"?: Record<string, number[]>; "versions"?: Record<string, string> }
 
 export const SPEC_PORT = 0;
 
@@ -29,14 +30,20 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logge
 			return;
 		}
 
-		const path = uri.path;
+		const { path } = uri;
 		let results: SpecResult[];
 
 		try {
 			results = await runAndKeep(vscode, uri, hub, span);
 		} catch (error) {
-			span.error("the run failed", { "error": error instanceof Error ? error.message : String(error) });
-			void vscode.window.showErrorMessage(`Run Spec couldn't run ${path}: ${error instanceof Error ? error.message : String(error)}`);
+			span.error("the run failed", {
+				"error": error instanceof Error
+					? error.message
+					: String(error)
+			});
+			void vscode.window.showErrorMessage(`Run Spec couldn't run ${path}: ${error instanceof Error
+				? error.message
+				: String(error)}`);
 
 			return;
 		}
@@ -73,7 +80,9 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logge
 					tests += results.length;
 					failed.push(...results.filter((result) => result.outcome === "fail").map((result) => `${spec} › ${result.titles.join(" › ")}: ${result.error ?? ""}`));
 				} catch (error) {
-					failed.push(`${spec}: ${error instanceof Error ? error.message : String(error)}`);
+					failed.push(`${spec}: ${error instanceof Error
+						? error.message
+						: String(error)}`);
 				}
 			}
 		});
@@ -86,10 +95,21 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logge
 }
 
 async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub, parent: Logger): Promise<SpecResult[]> {
-	const startedAt = new Date().toISOString();
-	const results = await runSpec(uri.path, hub, parent);
+	const root = vscode.workspace.getWorkspaceFolder(uri).uri.path;
+	const entry = uri.path.slice(root.length + 1);
+	const run = startRun(root, { "title": `Run Spec ${entry}`, "entry": entry, "runtime": "preview" }, parent);
+	let results: SpecResult[];
 
-	await keepRun(vscode.workspace.getWorkspaceFolder(uri)!.uri.path, uri.path, startedAt, results, parent);
+	// (a spec that throws is kept too, as failing)
+	try {
+		results = await runSpec(uri.path, hub, parent);
+	} catch (error) {
+		await run.keep({ "exit": 1 });
+
+		throw error;
+	}
+
+	await keepRun(run, entry, results);
 
 	return results;
 }
@@ -119,7 +139,12 @@ export async function runSpec(path: string, hub: Hub, parent: Logger): Promise<S
 		worker.addEventListener("error", (event) => {
 			reject(new Error(event.message));
 		});
-		worker.postMessage({ "url": url, "runner": runnerUrl(), "helpers": helpersUrl(), "hub": channel.port2 }, [channel.port2]);
+		worker.postMessage({
+			"url": url,
+			"runner": runnerUrl(),
+			"helpers": helpersUrl(),
+			"hub": channel.port2
+		}, [channel.port2]);
 
 		const results = await ended;
 

@@ -2,7 +2,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Ended, Said, Started } from "./worker";
 import { linesRan } from "../shared/coverage";
-import { keepEnvelope, keepReach } from "../spec/run";
+import { startRun } from "../workbench/runs";
 
 export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
@@ -37,40 +37,54 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 		output.clear();
 		output.show(true);
 
-		const cwd = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path ?? "/";
-		const startedAt = new Date().toISOString();
-		const result = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": `Run File ${document.uri.path.slice(cwd.length + 1)}`, "cancellable": true }, async function(_progress, cancelled) {
-			const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
-			const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
+		// A file outside the workspace is run but not kept: a run's entry is a file in the repository.
+		const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path;
+		const cwd = root ?? "/";
+		const entry = document.uri.path.slice(cwd.length + 1);
+		const run = root === undefined
+			? undefined
+			: startRun(root, { "title": `Run File ${entry}`, "entry": entry, "runtime": "tsval" }, span);
+		let result: Ended | undefined;
 
-			worker.addEventListener("message", function(event: MessageEvent) {
-				const said = event.data as Said;
+		try {
+			result = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": `Run File ${entry}`, "cancellable": true }, async function(_progress, cancelled) {
+				const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
+				const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
 
-				if ("log" in said) {
-					output.appendLine(said.log);
-				} else {
-					resolve(said);
+				worker.addEventListener("message", function(event: MessageEvent) {
+					const said = event.data as Said;
+
+					if ("log" in said) {
+						output.appendLine(said.log);
+					} else {
+						resolve(said);
+					}
+				});
+				worker.addEventListener("error", (event) => {
+					reject(new Error(event.message));
+				});
+				cancelled.onCancellationRequested(() => {
+					resolve(undefined);
+				});
+				worker.postMessage({ "path": document.uri.path, "cwd": cwd, "buffer": buffer } satisfies Started);
+
+				try {
+					return await ended;
+				} finally {
+					worker.terminate();
 				}
 			});
-			worker.addEventListener("error", (event) => {
-				reject(new Error(event.message));
-			});
-			cancelled.onCancellationRequested(() => {
-				resolve(undefined);
-			});
-			worker.postMessage({ "path": document.uri.path, "cwd": cwd, "buffer": buffer } satisfies Started);
+		} catch (error) {
+			await run?.keep({ "exit": 1 });
 
-			try {
-				return await ended;
-			} finally {
-				worker.terminate();
-			}
-		});
+			throw error;
+		}
 
-		// (a stopped program is not kept: its worker is gone, and with it what it ran)
+		// (a stopped program is kept as stopped, with nothing of what it ran: that went with its worker)
 		if (result === undefined) {
-			span.end({ "stopped": true });
 			output.appendLine("Stopped.");
+			await run?.keep({ "exit": 130, "stopped": true });
+			span.end({ "stopped": true });
 
 			return;
 		}
@@ -80,14 +94,10 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 			output.appendLine(result.error);
 		}
 
-		// A file outside the workspace is run but not kept: a run's entry is a file in the repository.
-		const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path;
-
-		if (root === undefined) {
+		if (run === undefined) {
 			return;
 		}
 
-		const entry = document.uri.path.slice(root.length + 1);
 		// (the program's lines, and the editor's own that ran it: tsval's and almostnode's)
 		const ran = linesRan([
 			{ "realm": "run", "ran": result.counted }
@@ -95,24 +105,19 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 			file.slice(root.length + 1),
 			lines
 		])));
-		const { "run": kept } = await keepEnvelope(root, {
-			"id": crypto.randomUUID(),
-			"title": `Run File ${entry}`,
-			"entry": entry,
-			"startedAt": startedAt,
-			"endedAt": new Date().toISOString(),
+
+		await run.keep({
+			"versions": result.versions,
 			"exit": "error" in result
 				? 1
-				: 0
-		});
-
-		await keepReach(root, (test) => test.name === "run|" + entry, [
-			{
-				"file": entry,
-				"name": "run|" + entry,
-				"ran": ran
+				: 0,
+			"reach": {
+				"tests": [
+					{ "file": entry, "name": "run|" + entry, "ran": ran }
+				],
+				"replaced": (test) => test.name === "run|" + entry
 			}
-		], kept.endedAt);
+		});
 		span.end({ "entry": entry, "files": Object.keys(ran).length });
 	});
 }

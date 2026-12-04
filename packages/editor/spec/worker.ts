@@ -3,7 +3,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Fetched, Outcome, Routed } from "@brianjenkins94/playwright";
 import { createHub, createRpcClient, portTransport } from "@brianjenkins94/hub";
 import { expect as playwrightExpect, Page } from "@brianjenkins94/playwright";
-import { askRealms, linesRan } from "../shared/coverage";
+import { askRealms, linesRan, versionsOf } from "../shared/coverage";
 
 const specHub = createHub({ "id": "spec" });
 
@@ -11,10 +11,11 @@ async function realms() {
 	return (await askRealms({ "ask": "realms" })).map((answer) => answer.realm);
 }
 
-async function ranSince(before: string[], ran: Record<string, number[]> = {}) {
+// What the realms started since `before` ran (a test's preview pages), as their answers.
+async function ranSince(before: string[]) {
 	const fresh = (await realms()).filter((realm) => !before.includes(realm));
 
-	return linesRan(fresh.length > 0 ? await askRealms({ "ask": "ran", "realms": fresh }) : [], ran);
+	return fresh.length > 0 ? await askRealms({ "ask": "ran", "realms": fresh }) : [];
 }
 
 addEventListener("message", (event: MessageEvent) => {
@@ -81,17 +82,21 @@ export async function runSpecFile(url: string, runner: string, helpers: string, 
 	const { "promise": done, resolve } = Promise.withResolvers<SpecResult[]>();
 	let before: string[] = [];
 	let ran: Record<string, number[]> | undefined;
+	let versions: Record<string, string> = {};
 
 	Object.assign(globalThis, {
 		"__editorPlaywright": editorPlaywright(hub, async () => {
-			ran = await ranSince(before, ran);
+			const answers = await ranSince(before);
+
+			ran = linesRan(answers, ran);
+			versions = versionsOf(answers, versions);
 		}),
 		"__editorTest": async (kind: string, titles?: string, outcome?: SpecResult["outcome"], error?: string) => {
 			if (kind === "start") {
 				ran = undefined;
 				before = await realms();
 			} else if (kind === "end") {
-				results.push({ "titles": JSON.parse(titles!) as string[], "outcome": outcome!, ...error === undefined ? {} : { "error": error }, ...ran === undefined ? {} : { "ran": ran } });
+				results.push({ "titles": JSON.parse(titles!) as string[], "outcome": outcome!, ...error === undefined ? {} : { "error": error }, ...ran === undefined ? {} : { "ran": ran, "versions": versions } });
 				ran = undefined;
 			} else if (kind === "done") {
 				resolve(results);

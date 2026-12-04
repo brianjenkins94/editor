@@ -1,0 +1,176 @@
+import type { Logger } from "@brianjenkins94/util/logger";
+import type { Environment, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
+import type { ReachRecord, TestReach } from "@brianjenkins94/util/silo/reach";
+import { envelopeLine, userSlug } from "@brianjenkins94/util/silo/evidence";
+import { lastRunReachPath, runsPath } from "@brianjenkins94/util/silo/layout";
+import { parseReach, reachRecord, testsOf } from "@brianjenkins94/util/silo/reach";
+import { fs } from "@zenfs/core";
+import { blobOid } from "./git-engine";
+
+// What a run is, said once as it starts: what to call it, the file it runs, and what runs it (tsval, or the browser).
+export interface Started { "title": string; "entry": string; "runtime": Environment["runtime"] }
+
+// What a run comes to: its exit, and whether its user stopped it; each test's outcome, if it has tests; and what each
+// test or way in ran, with which of reach.json's it replaces.
+export interface Ended {
+	"exit": number;
+	"stopped"?: true;
+	"tests"?: RunEnvelope["tests"];
+	"reach"?: { "tests": TestReach[]; "replaced": (test: TestReach) => boolean };
+	// (the editor's own files that ran, each by its version: its blob oid as the build compiled it)
+	"versions"?: Record<string, string>;
+}
+
+export interface Run { "id": string; "keep": (ended: Ended) => Promise<RunEnvelope> }
+
+interface UserAgentData { "brands"?: { "brand": string; "version": string }[]; "platform"?: string }
+
+function engineOf(ua: string, agent: UserAgentData | undefined) {
+	const chromium = agent?.brands?.find((brand) => brand.brand === "Chromium")?.version ?? /Chrom(?:e|ium)\/(\d+)/u.exec(ua)?.[1];
+	const firefox = /Firefox\/(\d+)/u.exec(ua)?.[1];
+	const safari = /Version\/(\d+)(?:\D.*)?Safari/u.exec(ua)?.[1];
+
+	if (chromium !== undefined) {
+		return `chromium-${chromium}`;
+	}
+
+	if (firefox !== undefined) {
+		return `firefox-${firefox}`;
+	}
+
+	return safari === undefined
+		? "unknown"
+		: `webkit-${safari}`;
+}
+
+function osOf(ua: string, platform: string) {
+	if (ua.includes("android")) {
+		return "android";
+	}
+
+	if (/iphone|ipad/u.test(ua)) {
+		return "ios";
+	}
+
+	if (platform.startsWith("mac")) {
+		return "macos";
+	}
+
+	if (platform.startsWith("win")) {
+		return "windows";
+	}
+
+	return platform.includes("linux")
+		? "linux"
+		: "unknown";
+}
+
+function environment(runtime: Environment["runtime"]): Environment {
+	const agent = (navigator as Navigator & { "userAgentData"?: UserAgentData }).userAgentData;
+	const memory = (navigator as Navigator & { "deviceMemory"?: number }).deviceMemory;
+
+	return {
+		"runtime": runtime,
+		"engine": engineOf(navigator.userAgent, agent),
+		"os": osOf(navigator.userAgent.toLowerCase(), (agent?.platform ?? navigator.platform).toLowerCase()),
+		"cores": navigator.hardwareConcurrency,
+		...memory === undefined
+			? {}
+			: { "memoryGb": memory },
+		"name": "default"
+	};
+}
+
+export function readText(path: string) {
+	return fs.existsSync(path)
+		? fs.readFileSync(path, "utf8")
+		: "";
+}
+
+// Each file the run ran, by its blob oid: the editor's own by its version, as the build compiled it, and the rest (the
+// entry, a program's files) as they are in the workspace, where tsval read them. An entry that's a folder has none.
+async function filesOf(root: string, entry: string, tests: TestReach[], versions: Record<string, string>): Promise<Record<string, string>> {
+	const files = new Set([
+		entry,
+		...tests.flatMap((test) => Object.keys(test.ran))
+	]);
+	const oids = await Promise.all([...files].map(async function(file): Promise<[string, string] | undefined> {
+		if (versions[file] !== undefined) {
+			return [file, versions[file]];
+		}
+
+		const path = `${root}/${file}`;
+
+		return fs.existsSync(path) && fs.statSync(path).isFile()
+			? [file, await blobOid(readText(path))]
+			: undefined;
+	}));
+
+	return Object.fromEntries(oids.filter((oid) => oid !== undefined).toSorted(([one], [other]) => one.localeCompare(other)));
+}
+
+async function keepReach(root: string, replaced: (test: TestReach) => boolean, tests: TestReach[], at: string): Promise<ReachRecord> {
+	const reach = `${root}/${lastRunReachPath()}`;
+	const last = fs.existsSync(reach)
+		? parseReach(readText(reach))
+		: undefined;
+	const record = reachRecord([
+		...last === undefined
+			? []
+			: testsOf(last).filter((test) => !replaced(test)),
+		...tests
+	], at);
+
+	await fs.promises.mkdir(reach.slice(0, reach.lastIndexOf("/")), { "recursive": true });
+	await fs.promises.writeFile(reach, JSON.stringify(record, undefined, 2) + "\n");
+
+	return record;
+}
+
+// Every run of the editor's starts here, said once what it is, and is kept as silo keeps a run: its envelope in
+// .silo/runs, and what it ran in .silo/last-run/reach.json. One that ends is kept once, as it ends; one that lasts, like
+// the editor as it's used, is kept again as it goes, under the same id.
+export function startRun(root: string, started: Started, parent: Logger): Run {
+	const id = crypto.randomUUID();
+	const startedAt = new Date().toISOString();
+
+	return {
+		"id": id,
+		"keep": async function(ended) {
+			using span = parent.span("editor.workbench.runs.keep", { "entry": started.entry });
+			const user = userSlug(readText(`${root}/.git/config`)) ?? "local";
+			const endedAt = new Date().toISOString();
+			const envelope: RunEnvelope = {
+				"type": "run",
+				"id": id,
+				"title": started.title,
+				"entry": started.entry,
+				"cwd": "",
+				"startedAt": startedAt,
+				"endedAt": endedAt,
+				"exit": ended.exit,
+				...ended.stopped === undefined
+					? {}
+					: { "stopped": ended.stopped },
+				"user": user,
+				"environment": environment(started.runtime),
+				"files": await filesOf(root, started.entry, ended.reach?.tests ?? [], ended.versions ?? {}),
+				...ended.tests === undefined
+					? {}
+					: { "tests": ended.tests }
+			};
+			const kept = `${root}/${runsPath(user)}`;
+
+			await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
+			await fs.promises.appendFile(kept, envelopeLine(envelope));
+
+			if (ended.reach !== undefined) {
+				await keepReach(root, ended.reach.replaced, ended.reach.tests, endedAt);
+			}
+
+			span.end({ "kept": kept, "files": Object.keys(envelope.files).length });
+
+			return envelope;
+		}
+	};
+}

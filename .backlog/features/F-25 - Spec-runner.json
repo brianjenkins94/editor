@@ -1,6 +1,6 @@
 {
   "title": "Spec runner",
-  "why": "Run Spec runs the spec open in the editor as plain JavaScript in a worker of its own: it imports the spec through the service worker, gives it Playwright's test API with a page in a preview window, and shows what passed. Run All Specs runs every spec in the workspace (*.spec.mjs) the same way, one after another, so each test's run is current.",
+  "why": "Run Spec runs the spec open in the editor as plain JavaScript in a worker of its own: it imports the spec through the service worker, gives it Playwright's test API with a page in a preview window, and shows what passed. Run All Specs runs every spec in the workspace (*.spec.mjs) the same way, one after another, so each test's run is current. Each spec's run is kept (F-40) with each test's outcome, and what each test ran in place of what the spec's tests ran before (packages/editor/spec/run.ts).",
   "parent": "F-21",
   "owns": [
     "packages/editor/spec/"
@@ -10,7 +10,8 @@
     "F-8",
     "F-12",
     "F-20",
-    "F-22"
+    "F-22",
+    "F-40"
   ],
   "untested": "No tests until the new test strategy; see the reintroduction plan: https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf"
 }

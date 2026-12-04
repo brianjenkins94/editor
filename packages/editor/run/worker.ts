@@ -8,7 +8,7 @@ export type Said = { "log": string } | Ended;
 
 // What the program ran, the editor's own code that ran it (this worker's counts, all the run's: it's started for the
 // run), and the message of what the program threw if it threw.
-export interface Ended { "ran": Run["ran"]; "counted": RealmAnswer["ran"]; "error"?: string }
+export interface Ended { "ran": Run["ran"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string }
 
 function say(said: Said): void {
 	postMessage(said);
@@ -47,15 +47,18 @@ addEventListener("message", async function(event: MessageEvent) {
 		"load": (specifier, from) => packages.requireFrom(from)(specifier)
 	});
 
-	const counted = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"] } }).__evidence?.ran() ?? {};
+	const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"]; "versions": (ran: RealmAnswer["ran"]) => RealmAnswer["versions"] } }).__evidence;
+	const counted = evidence?.ran() ?? {};
+	const versions = evidence?.versions(counted) ?? {};
 
 	say("error" in result
 		? {
 				"ran": result.ran,
 				"counted": counted,
+				"versions": versions,
 				"error": result.error instanceof Error
 					? result.error.message
 					: JSON.stringify(result.error)
 			}
-		: { "ran": result.ran, "counted": counted });
+		: { "ran": result.ran, "counted": counted, "versions": versions });
 }, { "once": true });

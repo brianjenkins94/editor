@@ -1,0 +1,12 @@
+{
+  "title": "Runs",
+  "why": "Every run in the editor, a spec's, Run File's or the editor as it's used, starts and is kept in one place (packages/editor/workbench/runs.ts), as silo keeps a run: its envelope in .silo/runs/, saying what ran it (tsval, or the browser) and each file it ran by its blob oid, and what it ran in .silo/last-run/reach.json, so a feature's code is found from what ran. One that ends is kept as it ends, and one its user stopped as stopped; one that lasts is kept again as it goes, under the same id. A file of the editor's own is listed by its version as the build compiled it, and a program's files as they are in the workspace, where tsval read them.",
+  "owns": [
+    "packages/editor/workbench/runs.ts"
+  ],
+  "needs": [
+    "F-17",
+    "F-42"
+  ],
+  "untested": "A run is kept after what it runs has finished, so nothing run sees its own. A spec that runs a spec in an editor of its own can, once one passes there."
+}

@@ -1,8 +1,9 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Run } from "./runs";
 import { onCommandRun } from "@brianjenkins94/monaco-vscode-api/main";
-import { askRealms, linesRan, tellRealms } from "../shared/coverage";
-import { keepEnvelope, keepReach, readText } from "../spec/run";
+import { askRealms, linesRan, tellRealms, versionsOf } from "../shared/coverage";
+import { readText, startRun } from "./runs";
 
 const KEEP_EVERY_MS = 10 * 60_000;
 
@@ -12,8 +13,13 @@ function registeredIn(root: string, command: string, files: string[]) {
 
 export function installWaysInUsed(vscode: typeof vscodeApi, parent: Logger): void {
 	const used = new Map<string, Record<string, number[]>>();
-	const id = crypto.randomUUID();
-	const startedAt = new Date().toISOString();
+	let versions: Record<string, string> = {};
+	// (the editor as it's used is one run, from when it starts, kept again as it goes; started once there's a workspace)
+	const start = (root: string) => startRun(root, { "title": "This editor, as used", "entry": "packages/editor", "runtime": "preview" }, parent);
+	const opened = vscode.workspace.workspaceFolders?.[0]?.uri.path;
+	let run: Run | undefined = opened === undefined
+		? undefined
+		: start(opened);
 	let changed = false;
 	let keeping = false;
 
@@ -28,6 +34,8 @@ export function installWaysInUsed(vscode: typeof vscodeApi, parent: Logger): voi
 			void askRealms({ "ask": "since", "id": mark }).then(function(answers) {
 				const key = `command|${command}`;
 				const ran = linesRan(answers, used.get(key));
+
+				versions = versionsOf(answers, versions);
 
 				if (Object.keys(ran).length > 0) {
 					used.set(key, ran);
@@ -48,15 +56,6 @@ export function installWaysInUsed(vscode: typeof vscodeApi, parent: Logger): voi
 		changed = false;
 		void parent.span("editor.workbench.ways-in.keep", { "ways": used.size }, async function(span) {
 			try {
-				const endedAt = new Date().toISOString();
-				const { kept } = await keepEnvelope(root, {
-					"id": id,
-					"title": "This editor, as used",
-					"entry": "packages/editor",
-					"startedAt": startedAt,
-					"endedAt": endedAt,
-					"exit": 0
-				});
 				// A way in of the editor's is one its code registers: VS Code's own commands (the palette's, say) aren't kept.
 				const ways = [...used].flatMap(([name, ran]) => {
 					const file = registeredIn(root, name.slice("command|".length), Object.keys(ran));
@@ -68,8 +67,16 @@ export function installWaysInUsed(vscode: typeof vscodeApi, parent: Logger): voi
 							];
 				});
 
-				await keepReach(root, (test) => used.has(test.name), ways, endedAt);
-				span.end({ "kept": kept });
+				run ??= start(root);
+				await run.keep({
+					"exit": 0,
+					"versions": versions,
+					"reach": {
+						"tests": ways,
+						"replaced": (test) => used.has(test.name)
+					}
+				});
+				span.end({ "ways": ways.length });
 			} catch (error) {
 				span.error("the ways in used weren't kept", {
 					"error": error instanceof Error
