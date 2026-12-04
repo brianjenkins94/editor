@@ -8,7 +8,9 @@ export interface RunOptions { "globals"?: Record<string, unknown> }
 // By file, the lines its statements started on (from 0, as TypeScript counts them), and what it threw, if it did.
 export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
 
-interface Frame { "node": ts.Node; "phase": number; "scope": Scope }
+// A statement keeps what it holds while its body runs, like a loop's iterator, on its frame, so a return that leaves it
+// drops it with the frame.
+interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown> }
 
 type Handler = (machine: Machine, frame: Frame) => void;
 
@@ -119,6 +121,41 @@ function property(object: unknown, name: PropertyKey): unknown {
 	return (object as Record<PropertyKey, unknown>)[name];
 }
 
+function lexical(list: ts.VariableDeclarationList): void {
+	if ((list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0) {
+		throw new Error("var is not yet implemented.");
+	}
+}
+
+// What a declaration names: an identifier, or an array pattern taking what the value iterates, in order.
+function bind(name: ts.BindingName, value: unknown, scope: Scope): void {
+	if (ts.isIdentifier(name)) {
+		scope.bindings.set(name.text, value);
+
+		return;
+	}
+
+	if (!ts.isArrayBindingPattern(name)) {
+		throw notYet(name);
+	}
+
+	const iterator = (value as Iterable<unknown>)[Symbol.iterator]();
+
+	for (const element of name.elements) {
+		const next = iterator.next();
+
+		if (ts.isBindingElement(element)) {
+			if (element.initializer !== undefined || element.dotDotDotToken !== undefined) {
+				throw notYet(element);
+			}
+
+			bind(element.name, next.done === true
+				? undefined
+				: next.value, scope);
+		}
+	}
+}
+
 // A function declared in a module or a block can be called before its declaration is reached.
 function hoist(statements: ts.NodeArray<ts.Statement>, scope: Scope): void {
 	for (const statement of statements) {
@@ -149,7 +186,9 @@ function assign(machine: Machine, frame: Frame): void {
 		throw notYet(left);
 	}
 
-	if (operatorToken.kind !== ts.SyntaxKind.QuestionQuestionEqualsToken) {
+	const operator = operatorToken.kind;
+
+	if (operator !== ts.SyntaxKind.EqualsToken && operator !== ts.SyntaxKind.QuestionQuestionEqualsToken) {
 		throw notYet(operatorToken);
 	}
 
@@ -157,6 +196,8 @@ function assign(machine: Machine, frame: Frame): void {
 		machine.enter(left.expression);
 	} else if (frame.phase === 1) {
 		machine.enter(left.argumentExpression);
+	} else if (frame.phase === 2 && operator === ts.SyntaxKind.EqualsToken) {
+		machine.enter(right);
 	} else if (frame.phase === 2) {
 		const [object, key] = machine.values.slice(-2) as [unknown, PropertyKey];
 		const value = property(object, key);
@@ -253,15 +294,56 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			machine.frames.pop();
 		}
 	],
+	// Phase 1 has what it iterates, and keeps its iterator. Each phase after takes the next value into a scope of its own,
+	// as `const` and `let` are per iteration, and runs the body in it.
+	[
+		ts.SyntaxKind.ForOfStatement,
+		function(machine, frame) {
+			const { awaitModifier, initializer, expression, statement } = frame.node as ts.ForOfStatement;
+
+			if (awaitModifier !== undefined) {
+				throw notYet(awaitModifier);
+			}
+
+			if (!ts.isVariableDeclarationList(initializer)) {
+				throw notYet(initializer);
+			}
+
+			lexical(initializer);
+
+			if (frame.phase === 0) {
+				machine.enter(expression);
+				frame.phase = 1;
+
+				return;
+			}
+
+			if (frame.phase === 1) {
+				frame.iterator = (machine.values.pop() as Iterable<unknown>)[Symbol.iterator]();
+				frame.phase = 2;
+			}
+
+			const next = frame.iterator.next();
+
+			if (next.done === true) {
+				machine.frames.pop();
+
+				return;
+			}
+
+			const scope = new Scope(frame.scope);
+
+			bind(initializer.declarations[0].name, next.value, scope);
+			machine.statement(statement, scope);
+		}
+	],
 	[
 		ts.SyntaxKind.VariableStatement,
 		function(machine, frame) {
 			const { declarationList } = frame.node as ts.VariableStatement;
 			const declaration = declarationList.declarations[Math.floor(frame.phase / 2)];
 
-			if ((declarationList.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0) {
-				throw new Error("var is not yet implemented.");
-			}
+			lexical(declarationList);
 
 			if (declaration === undefined) {
 				machine.frames.pop();
@@ -269,12 +351,8 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 				return;
 			}
 
-			if (!ts.isIdentifier(declaration.name)) {
-				throw notYet(declaration.name);
-			}
-
 			if (frame.phase % 2 === 1) {
-				frame.scope.bindings.set(declaration.name.text, machine.values.pop());
+				bind(declaration.name, machine.values.pop(), frame.scope);
 			} else if (declaration.initializer === undefined) {
 				machine.values.push(undefined);
 			} else {
@@ -381,7 +459,6 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 		}
 	],
 	// A return leaves every frame of its function, down to its body's, and its value is the call's.
-	// WARN: a statement that holds values while its body runs, as a loop holds its iterator, has to drop them here.
 	[
 		ts.SyntaxKind.ReturnStatement,
 		function(machine, frame) {
@@ -577,6 +654,8 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 					machine.leave(one === other);
 				} else if (operator === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
 					machine.leave(one !== other);
+				} else if (operator === ts.SyntaxKind.PlusToken) {
+					machine.leave((one as string) + (other as string));
 				} else if (operator === ts.SyntaxKind.MinusToken) {
 					machine.leave((one as number) - (other as number));
 				} else {
@@ -746,7 +825,7 @@ class Machine {
 		this.values.push(value);
 	}
 
-	public statement(node: ts.Statement): void {
+	public statement(node: ts.Statement, scope = this.frames.at(-1).scope): void {
 		if (counted(node)) {
 			const sourceFile = node.getSourceFile();
 			const lines = this.ran.get(sourceFile.fileName) ?? new Set();
@@ -755,7 +834,7 @@ class Machine {
 			this.ran.set(sourceFile.fileName, lines);
 		}
 
-		this.enter(node);
+		this.enter(node, scope);
 	}
 
 	public declares(name: string, scope: Scope): boolean {
@@ -1042,6 +1121,35 @@ if (isEntry(import.meta)) {
 		});
 		assert.deepEqual(logged, [
 			["none", "worker"]
+		]);
+
+		// As shared/workspace-changes.ts fills its table of mutations: `for…of` over entries, each taken apart.
+		logged.length = 0;
+		assert.deepEqual(run(await program("changes.ts", [
+			"const MUTATIONS: Record<string, string> = {};",
+			"",
+			"for (const [method, type] of Object.entries({ \"mkdir\": \"added\", \"unlink\": \"deleted\" })) {",
+			"\tMUTATIONS[method] = type;",
+			"\tMUTATIONS[method + \"Sync\"] = type;",
+			"}",
+			"",
+			"console.log(MUTATIONS);"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("changes.ts")]: [0, 2, 3, 4, 7]
+			}
+		});
+		assert.deepEqual(logged, [
+			[
+				{
+					"mkdir": "added",
+					"mkdirSync": "added",
+					"unlink": "deleted",
+					"unlinkSync": "deleted"
+				}
+			]
 		]);
 
 		// A file and what it imports, as shell/github-auth.ts imports shell/address.ts: the imported file runs first, its
