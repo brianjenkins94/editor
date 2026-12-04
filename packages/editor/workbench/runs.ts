@@ -137,6 +137,21 @@ function keepReach(root: string, user: string, replaced: (test: TestReach) => bo
 	return kept;
 }
 
+// The editor's own files belong to its repository (D-6): what a run counted of tsval, almostnode or the workbench is kept
+// only where the workspace holds that file, so a run in another repository keeps only that repository's lines.
+function keptHere(root: string, ended: Ended) {
+	const versions = ended.versions ?? {};
+	const elsewhere = new Set(Object.keys(versions).filter((file) => !fs.existsSync(`${root}/${file}`)));
+
+	return {
+		"tests": (ended.reach?.tests ?? []).map((test) => ({
+			...test,
+			"ran": Object.fromEntries(Object.entries(test.ran).filter(([file]) => !elsewhere.has(file)))
+		})),
+		"versions": Object.fromEntries(Object.entries(versions).filter(([file]) => !elsewhere.has(file)))
+	};
+}
+
 // Every run of the editor's starts here, said once what it is, and is kept as silo keeps a run: its envelope in
 // .silo/runs, and what it ran in its user's .silo/reach/<user>.json. One that ends is kept once, as it ends; one that
 // lasts is kept again as it goes, under the same id, in .silo/local/runs.
@@ -150,6 +165,7 @@ export function startRun(root: string, started: Started, parent: Logger): Run {
 			using span = parent.span("editor.workbench.runs.keep", { "entry": started.entry });
 			const user = userSlug(readText(`${root}/.git/config`)) ?? "local";
 			const endedAt = new Date().toISOString();
+			const here = keptHere(root, ended);
 			const envelope: RunEnvelope = {
 				"type": "run",
 				"id": id,
@@ -164,7 +180,7 @@ export function startRun(root: string, started: Started, parent: Logger): Run {
 					: { "stopped": ended.stopped },
 				"user": user,
 				"environment": environment(started.runtime),
-				"files": await filesOf(root, started.entry, ended.reach?.tests ?? [], ended.versions ?? {}),
+				"files": await filesOf(root, started.entry, here.tests, here.versions),
 				...ended.tests === undefined
 					? {}
 					: { "tests": ended.tests }
@@ -178,7 +194,7 @@ export function startRun(root: string, started: Started, parent: Logger): Run {
 			await fs.promises.appendFile(kept, envelopeLine(envelope));
 
 			if (ended.reach !== undefined) {
-				await keepReach(root, user, ended.reach.replaced, ended.reach.tests, endedAt);
+				await keepReach(root, user, ended.reach.replaced, here.tests, endedAt);
 			}
 
 			span.end({ "kept": kept, "files": Object.keys(envelope.files).length });
