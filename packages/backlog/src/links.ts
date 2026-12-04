@@ -189,7 +189,7 @@ if (isEntry(import.meta)) {
 		},
 		"src/tabs.test.ts": "",
 		".silo/runs/ada.jsonl": runLines({ "type": "run", "id": "9a1f", "user": "ada", "endedAt": "2026-12-03T10:00:00.000Z", "tests": [{ "id": "src/tabs.test.ts#Tabs › opens a file beside", "outcome": "pass" }] }),
-		".silo/last-run/reach.json": JSON.stringify({ "version": 3, "at": "2026-12-03T10:00:00.000Z", "tests": [ran], "files": files }) + "\n"
+		".silo/reach/ada.json": JSON.stringify({ "version": 3, "at": "2026-12-03T10:00:00.000Z", "tests": [ran], "files": files }) + "\n"
 	});
 	const toFind = "F-3's tests and ways in ran more of F-1's code than of its own line's: 25 lines few features ran, to 5. Test what F-3 does with its own code, or make it part of F-1's line.";
 

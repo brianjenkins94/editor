@@ -1,6 +1,6 @@
 {
   "version": 3,
-  "at": "2026-12-04T20:32:38.903Z",
+  "at": "2026-12-04T20:59:47.648Z",
   "tests": [
     {
       "file": "packages/editor/extensions/bridge/log-channel.ts",
@@ -15,30 +15,37 @@
       "name": "command|editor.spec.run"
     },
     {
+      "at": "2026-12-04T20:58:58.268Z",
       "file": "packages/editor/test/in-editor/cdn-packages.spec.mjs",
       "name": "the service worker serves a package's file from the CDN: same-origin, isolated"
     },
     {
+      "at": "2026-12-04T20:59:03.515Z",
       "file": "packages/editor/test/in-editor/color-theme.spec.mjs",
       "name": "a colour theme picked: VS Code draws in it, and so does the shell"
     },
     {
+      "at": "2026-12-04T20:59:14.813Z",
       "file": "packages/editor/test/in-editor/debug.spec.mjs",
       "name": "F5 runs the open file, and what it logs is the Debug Console's"
     },
     {
+      "at": "2026-12-04T20:59:14.813Z",
       "file": "packages/editor/test/in-editor/debug.spec.mjs",
       "name": "F5 stops at a breakpoint, before its line runs, and goes on when continued"
     },
     {
+      "at": "2026-12-04T20:59:25.530Z",
       "file": "packages/editor/test/in-editor/log.spec.mjs",
       "name": "every context's records in the Output as they come, found by its filter: the workbench's span on a save"
     },
     {
+      "at": "2026-12-04T20:59:38.520Z",
       "file": "packages/editor/test/in-editor/messages.spec.mjs",
       "name": "the messages between the editor's contexts in the Output as they come, with what each carried"
     },
     {
+      "at": "2026-12-04T20:59:47.648Z",
       "file": "packages/editor/test/in-editor/reload.spec.mjs",
       "name": "the open file comes back as it was saved"
     },
@@ -1025,31 +1032,31 @@
       ],
       "46": [
         [
-          6,
+          5,
           8
         ]
       ],
       "48": [
         [
-          6,
+          5,
           8
         ]
       ],
       "49": [
         [
-          6,
+          5,
           8
         ]
       ],
       "50": [
         [
-          6,
+          5,
           8
         ]
       ],
       "53": [
         [
-          6,
+          5,
           8
         ]
       ],
@@ -1061,55 +1068,55 @@
       ],
       "57": [
         [
-          6,
+          5,
           8
         ]
       ],
       "59": [
         [
-          6,
+          5,
           8
         ]
       ],
       "63": [
         [
-          6,
+          5,
           8
         ]
       ],
       "64": [
         [
-          6,
+          5,
           8
         ]
       ],
       "65": [
         [
-          6,
+          5,
           8
         ]
       ],
       "68": [
         [
-          6,
+          5,
           8
         ]
       ],
       "70": [
         [
-          6,
+          5,
           8
         ]
       ],
       "83": [
         [
-          6,
+          5,
           8
         ]
       ],
       "94": [
         [
-          6,
+          5,
           8
         ]
       ],
@@ -1436,25 +1443,25 @@
       ],
       "23": [
         [
-          6,
+          5,
           8
         ]
       ],
       "25": [
         [
-          6,
+          5,
           8
         ]
       ],
       "26": [
         [
-          6,
+          5,
           8
         ]
       ],
       "28": [
         [
-          6,
+          5,
           8
         ]
       ],
@@ -4529,17 +4536,11 @@
           9
         ]
       ],
-      "268": [
-        5
-      ],
       "273": [
         [
           3,
           9
         ]
-      ],
-      "274": [
-        5
       ],
       "279": [
         [
@@ -7949,11 +7950,11 @@
       ],
       "112": [
         [
-          5,
-          6
+          3,
+          9
         ]
       ],
-      "113": [
+      "115": [
         [
           5,
           6
@@ -7965,19 +7966,31 @@
           6
         ]
       ],
-      "123": [
+      "117": [
         [
           5,
           6
         ]
       ],
-      "124": [
+      "120": [
         [
           5,
           6
         ]
       ],
-      "126": [
+      "127": [
+        [
+          5,
+          6
+        ]
+      ],
+      "128": [
+        [
+          5,
+          6
+        ]
+      ],
+      "130": [
         [
           5,
           6
@@ -7985,35 +7998,11 @@
       ],
       "133": [
         [
-          3,
-          9
-        ]
-      ],
-      "134": [
-        [
-          3,
-          9
-        ]
-      ],
-      "136": [
-        [
-          3,
-          9
-        ]
-      ],
-      "139": [
-        [
           5,
           6
         ]
       ],
-      "140": [
-        [
-          5,
-          6
-        ]
-      ],
-      "141": [
+      "135": [
         [
           5,
           6
@@ -8021,35 +8010,41 @@
       ],
       "142": [
         [
-          5,
-          6
+          3,
+          9
         ]
       ],
-      "161": [
+      "143": [
+        [
+          3,
+          9
+        ]
+      ],
+      "145": [
+        [
+          3,
+          9
+        ]
+      ],
+      "148": [
         [
           5,
           6
         ]
       ],
-      "163": [
+      "149": [
         [
           5,
           6
         ]
       ],
-      "164": [
+      "150": [
         [
           5,
           6
         ]
       ],
-      "166": [
-        [
-          5,
-          6
-        ]
-      ],
-      "167": [
+      "151": [
         [
           5,
           6
@@ -8062,6 +8057,36 @@
         ]
       ],
       "172": [
+        [
+          5,
+          6
+        ]
+      ],
+      "173": [
+        [
+          5,
+          6
+        ]
+      ],
+      "175": [
+        [
+          5,
+          6
+        ]
+      ],
+      "176": [
+        [
+          5,
+          6
+        ]
+      ],
+      "179": [
+        [
+          5,
+          6
+        ]
+      ],
+      "181": [
         [
           5,
           6
@@ -13776,9 +13801,6 @@
           2,
           9
         ]
-      ],
-      "304": [
-        8
       ],
       "310": [
         [

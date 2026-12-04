@@ -143,7 +143,7 @@ function ownership(ledger: Ledger, owned: NonNullable<DriftFacts["owned"]>): Dri
 			const unshown = owners.filter((name) => !ran.some((test) => (ledger[name]!.tests ?? []).some((path) => holds(path, test))));
 
 			if (unshown.length > 0) {
-				found.push({ "check": "owned twice", "entry": owners[0], "message": `${file} is owned by ${owners.map((name) => `"${name}"`).join(" and ")}${ran.length === 0 ? ", and no test's coverage shows it run" : `, and no test of ${unshown.map((name) => `"${name}"`).join(" or ")} ran it`}`, "code": "split it, so each part is one feature's", "decision": "take it out of the `paths` of all but one, or show each one's tests running it in the last run's reach (`.silo/last-run/reach.json`)" });
+				found.push({ "check": "owned twice", "entry": owners[0], "message": `${file} is owned by ${owners.map((name) => `"${name}"`).join(" and ")}${ran.length === 0 ? ", and no test's coverage shows it run" : `, and no test of ${unshown.map((name) => `"${name}"`).join(" or ")} ran it`}`, "code": "split it, so each part is one feature's", "decision": "take it out of the `paths` of all but one, or show each one's tests running it in everyone's reach (`.silo/reach/`)" });
 			}
 		}
 	}
@@ -391,7 +391,7 @@ function placement(name: string, area: string | undefined, areas: boolean, reach
 		return [];
 	}
 
-	return [{ "check": "misplaced", "entry": name, "message": `"${name}" is in ${area}, and its tests run more of ${most}'s code (${String(count)} statements few features' tests ran, to ${String(home)} of ${area}'s)`, "code": "test what it does with its own area's code, or move the code it runs to its area", "decision": `put it in ${most}, as its tests show (the last run's reach, \`.silo/last-run/reach.json\`)` }];
+	return [{ "check": "misplaced", "entry": name, "message": `"${name}" is in ${area}, and its tests run more of ${most}'s code (${String(count)} statements few features' tests ran, to ${String(home)} of ${area}'s)`, "code": "test what it does with its own area's code, or move the code it runs to its area", "decision": `put it in ${most}, as its tests show (everyone's reach, \`.silo/reach/\`)` }];
 }
 
 /** The declared features' drift from the code, their own first, then the ways in none owns (decision 21: the ledger's are

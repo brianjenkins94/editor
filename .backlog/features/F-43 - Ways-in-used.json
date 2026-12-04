@@ -1,6 +1,6 @@
 {
   "title": "Ways in used",
-  "why": "What the editor's own code runs as it's used is kept by the way in that ran it: each command run in the workbench counts, from its start to its finish, the lines it ran in every realm, and they go in .silo/last-run/reach.json beside the tests, under the file that registers the command, so a feature's code is found from use as well as from its tests.",
+  "why": "What the editor's own code runs as it's used is kept by the way in that ran it: each command run in the workbench counts, from its start to its finish, the lines it ran in every realm, and they go in its person's .silo/reach/<user>.json beside the tests, under the file that registers the command, so a feature's code is found from use as well as from its tests.",
   "parent": "F-42",
   "owns": [
     "packages/editor/workbench/ways-in.ts"

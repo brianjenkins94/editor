@@ -1,16 +1,16 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { RunEnvelope } from "@brianjenkins94/util/silo/evidence";
+import type { ReachRecord, TestReach } from "@brianjenkins94/util/silo/reach";
 import type { Problem } from "./check";
 import type { Decision, Feature, Kind } from "./records";
-import type { ReachRecord } from "@brianjenkins94/util/silo/reach";
 import * as path from "node:path";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
 import { parseRuns } from "@brianjenkins94/util/silo/evidence";
-import { lastRunReachPath } from "@brianjenkins94/util/silo/layout";
-import { parseReach } from "@brianjenkins94/util/silo/reach";
+import { REACH_DIR } from "@brianjenkins94/util/silo/layout";
 import { siloPaths } from "@brianjenkins94/util/silo/paths";
+import { parseReach, reachRecord, testsOf } from "@brianjenkins94/util/silo/reach";
 import { loadRuns } from "@brianjenkins94/util/silo/runs";
 import { filesOf } from "./git";
 
@@ -91,6 +91,38 @@ function packagesOf(repo, tracked: string[]) {
 	].toSorted().map((name) => "npm:" + name);
 }
 
+// Everyone's reach (.silo/reach/<user>.json) as one: each test's latest, by when the run that reached it ended.
+function reachOf(repo): ReachRecord | undefined {
+	const folder = path.join(repo, REACH_DIR);
+
+	if (!fs.existsSync(folder)) {
+		return undefined;
+	}
+
+	const records = fs.readdirSync(folder).filter((name) => name.endsWith(".json")).map((name) => parseReach(fs.readFileSync(path.join(folder, name)))).filter((record) => record !== undefined);
+
+	if (records.length === 0) {
+		return undefined;
+	}
+
+	const latest = new Map<string, TestReach>();
+
+	for (const record of records) {
+		for (const test of testsOf(record)) {
+			const at = test.at ?? record.at;
+			const key = test.file + "#" + test.name;
+
+			if (!latest.has(key) || latest.get(key).at < at) {
+				latest.set(key, { ...test, "at": at });
+			}
+		}
+	}
+
+	return reachRecord([
+		...latest.values()
+	], records.map((record) => record.at).toSorted().at(-1));
+}
+
 export function pathOf(file: RecordFile) {
 	return folderOf(file.kind, file.archived) + "/" + file.name;
 }
@@ -132,7 +164,7 @@ export function load(repo = ".", options: LoadOptions = {}, parent: Logger = log
 		"today": new Date().toISOString().slice(0, "YYYY-MM-DD".length),
 		"runs": loadRuns(siloPaths(repo)),
 		"current": (options["runs"] ?? []).flatMap((file) => parseRuns(fs.readFileSync(file))),
-		"reach": fs.existsSync(path.join(repo, lastRunReachPath())) ? parseReach(fs.readFileSync(path.join(repo, lastRunReachPath()))) : undefined,
+		"reach": reachOf(repo),
 		"problems": files.filter((file) => file["record"] === undefined).map(function(file) {
 			return {
 				"rule": "record.invalid",
@@ -171,6 +203,52 @@ if (isEntry(import.meta)) {
 		assert.equal(model.features["F-1"].title, "Find and replace");
 		assert.deepEqual(model.decisions["D-1"].answers, ["F-1#undo-scope"]);
 		assert.deepEqual(model.problems, []);
+	});
+
+	// Each person keeps their own reach, and a test counts as its latest run had it, whoever ran it.
+	await withRepo({
+		...findAndReplace,
+		".silo/reach/ada.json": reachRecord([
+			{
+				"file": "src/find.test.ts",
+				"name": "Find › finds",
+				"ran": {
+					"src/find.ts": [1]
+				}
+			},
+			{
+				"file": "src/find.test.ts",
+				"name": "Find › replaces",
+				"ran": {
+					"src/find.ts": [2]
+				}
+			}
+		], "2026-12-04T10:00:00.000Z"),
+		".silo/reach/grace.json": reachRecord([
+			{
+				"file": "src/find.test.ts",
+				"name": "Find › finds",
+				"at": "2026-12-04T11:00:00.000Z",
+				"ran": {
+					"src/find.ts": [3]
+				}
+			}
+		], "2026-12-04T11:00:00.000Z")
+	}, function(repo) {
+		assert.deepEqual(testsOf(load(repo).reach).map((test) => [test.name, test.ran]), [
+			[
+				"Find › finds",
+				{
+					"src/find.ts": [3]
+				}
+			],
+			[
+				"Find › replaces",
+				{
+					"src/find.ts": [2]
+				}
+			]
+		]);
 	});
 
 	const broken = {

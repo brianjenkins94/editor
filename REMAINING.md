@@ -96,7 +96,7 @@ plan's BABLR step, and which of tsval and the instrumenter supplies it is its op
   `page-script.ts`); and `shell/own-evidence.ts`. HEAD's `build/coverage.ts` counts which statements ran, but not its
   `full` level, which kept values too, through `previews/editor-evidence.ts`.
 - **What each browser suite's test ran**: the browser suites recorded which statements of which files each test ran
-  (`build/reach-record.ts`). HEAD keeps it for a spec run in the editor, in `.silo/last-run/reach.json`.
+  (`build/reach-record.ts`). HEAD keeps it for a spec run in the editor, in its person's `.silo/reach/<user>.json`.
 - **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`.
 
 ## History, tests and the feature ledger

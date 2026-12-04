@@ -2,7 +2,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Environment, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { ReachRecord, TestReach } from "@brianjenkins94/util/silo/reach";
 import { envelopeLine, userSlug } from "@brianjenkins94/util/silo/evidence";
-import { lastRunReachPath, runsPath } from "@brianjenkins94/util/silo/layout";
+import { reachPath, runsPath } from "@brianjenkins94/util/silo/layout";
 import { parseReach, reachRecord, testsOf } from "@brianjenkins94/util/silo/reach";
 import { fs } from "@zenfs/core";
 import { blobOid } from "./git-engine";
@@ -109,26 +109,35 @@ async function filesOf(root: string, entry: string, tests: TestReach[], versions
 	return Object.fromEntries(oids.filter((oid) => oid !== undefined).toSorted(([one], [other]) => one.localeCompare(other)));
 }
 
-async function keepReach(root: string, replaced: (test: TestReach) => boolean, tests: TestReach[], at: string): Promise<ReachRecord> {
-	const reach = `${root}/${lastRunReachPath()}`;
-	const last = fs.existsSync(reach)
-		? parseReach(readText(reach))
-		: undefined;
-	const record = reachRecord([
-		...last === undefined
-			? []
-			: testsOf(last).filter((test) => !replaced(test)),
-		...tests
-	], at);
+// The keep before this one, so two of this browser's keeps never read the same reach and lose one's lines.
+let keeping: Promise<unknown> = Promise.resolve();
 
-	await fs.promises.mkdir(reach.slice(0, reach.lastIndexOf("/")), { "recursive": true });
-	await fs.promises.writeFile(reach, JSON.stringify(record, undefined, 2) + "\n");
+function keepReach(root: string, user: string, replaced: (test: TestReach) => boolean, tests: TestReach[], at: string): Promise<ReachRecord> {
+	const reach = `${root}/${reachPath(user)}`;
+	const kept = keeping.catch(() => undefined).then(async function() {
+		const last = fs.existsSync(reach)
+			? parseReach(readText(reach))
+			: undefined;
+		const record = reachRecord([
+			...last === undefined
+				? []
+				: testsOf(last).filter((test) => !replaced(test)),
+			...tests.map((test) => ({ ...test, "at": test.at ?? at }))
+		], at);
 
-	return record;
+		await fs.promises.mkdir(reach.slice(0, reach.lastIndexOf("/")), { "recursive": true });
+		await fs.promises.writeFile(reach, JSON.stringify(record, undefined, 2) + "\n");
+
+		return record;
+	});
+
+	keeping = kept;
+
+	return kept;
 }
 
 // Every run of the editor's starts here, said once what it is, and is kept as silo keeps a run: its envelope in
-// .silo/runs, and what it ran in .silo/last-run/reach.json. One that ends is kept once, as it ends; one that lasts, like
+// .silo/runs, and what it ran in its user's .silo/reach/<user>.json. One that ends is kept once, as it ends; one that lasts, like
 // the editor as it's used, is kept again as it goes, under the same id.
 export function startRun(root: string, started: Started, parent: Logger): Run {
 	const id = crypto.randomUUID();
@@ -165,7 +174,7 @@ export function startRun(root: string, started: Started, parent: Logger): Run {
 			await fs.promises.appendFile(kept, envelopeLine(envelope));
 
 			if (ended.reach !== undefined) {
-				await keepReach(root, ended.reach.replaced, ended.reach.tests, endedAt);
+				await keepReach(root, user, ended.reach.replaced, ended.reach.tests, endedAt);
 			}
 
 			span.end({ "kept": kept, "files": Object.keys(envelope.files).length });
