@@ -119,6 +119,19 @@ function property(object: unknown, name: PropertyKey): unknown {
 	return (object as Record<PropertyKey, unknown>)[name];
 }
 
+// A function declared in a module or a block can be called before its declaration is reached.
+function hoist(statements: ts.NodeArray<ts.Statement>, scope: Scope): void {
+	for (const statement of statements) {
+		if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
+			scope.bindings.set(statement.name.text, new Closure(statement, scope));
+		}
+	}
+}
+
+function isBody(node: ts.Node): boolean {
+	return ts.isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
+}
+
 function wrapped(machine: Machine, frame: Frame): void {
 	if (frame.phase === 0) {
 		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression).expression);
@@ -301,6 +314,98 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			}
 		}
 	],
+	// Phase 0 declares the block's functions, in a scope of its own unless it's a function's body, which has the call's.
+	// Then one phase per statement. A function's body that runs out is a call that returns undefined.
+	[
+		ts.SyntaxKind.Block,
+		function(machine, frame) {
+			const block = frame.node as ts.Block;
+
+			if (frame.phase === 0) {
+				if (!isBody(block)) {
+					frame.scope = new Scope(frame.scope);
+				}
+
+				hoist(block.statements, frame.scope);
+			} else if (frame.phase - 1 < block.statements.length) {
+				machine.statement(block.statements[frame.phase - 1]);
+			} else if (isBody(block)) {
+				machine.leave(undefined);
+
+				return;
+			} else {
+				machine.frames.pop();
+
+				return;
+			}
+
+			frame.phase += 1;
+		}
+	],
+	[
+		ts.SyntaxKind.Parameter,
+		function(machine, frame) {
+			const { name, initializer } = frame.node as ts.ParameterDeclaration;
+
+			if (frame.phase === 0) {
+				machine.enter(initializer);
+				frame.phase = 1;
+			} else {
+				frame.scope.bindings.set((name as ts.Identifier).text, machine.values.pop());
+				machine.frames.pop();
+			}
+		}
+	],
+	// Phase 1 has the condition's value: the branch it picks replaces the `if`.
+	[
+		ts.SyntaxKind.IfStatement,
+		function(machine, frame) {
+			const { expression, thenStatement, elseStatement } = frame.node as ts.IfStatement;
+
+			if (frame.phase === 0) {
+				machine.enter(expression);
+				frame.phase = 1;
+
+				return;
+			}
+
+			const branch = machine.values.pop()
+				? thenStatement
+				: elseStatement;
+
+			machine.frames.pop();
+
+			if (branch !== undefined) {
+				machine.statement(branch);
+			}
+		}
+	],
+	// A return leaves every frame of its function, down to its body's, and its value is the call's.
+	// WARN: a statement that holds values while its body runs, as a loop holds its iterator, has to drop them here.
+	[
+		ts.SyntaxKind.ReturnStatement,
+		function(machine, frame) {
+			const { expression } = frame.node as ts.ReturnStatement;
+
+			if (frame.phase === 0 && expression !== undefined) {
+				machine.enter(expression);
+				frame.phase = 1;
+
+				return;
+			}
+
+			const value = expression === undefined
+				? undefined
+				: machine.values.pop();
+			let left: Frame;
+
+			do {
+				left = machine.frames.pop();
+			} while (!isBody(left.node));
+
+			machine.values.push(value);
+		}
+	],
 	[ts.SyntaxKind.ParenthesizedExpression, wrapped],
 	[ts.SyntaxKind.AsExpression, wrapped],
 	// Phase 0 evaluates the constructor, then one phase per argument.
@@ -444,12 +549,15 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 				return;
 			}
 
+			const logical = operator === ts.SyntaxKind.AmpersandAmpersandToken || operator === ts.SyntaxKind.BarBarToken;
+
 			if (frame.phase === 0) {
 				machine.enter(left);
-			} else if (frame.phase === 1 && operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+			} else if (frame.phase === 1 && logical) {
 				const value = machine.values.pop();
 
-				if (!value) {
+				// (a falsy left decides `&&`, and a truthy one `||`)
+				if (Boolean(value) === (operator === ts.SyntaxKind.BarBarToken)) {
 					machine.leave(value);
 
 					return;
@@ -458,7 +566,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 				machine.enter(right);
 			} else if (frame.phase === 1) {
 				machine.enter(right);
-			} else if (operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+			} else if (logical) {
 				machine.leave(machine.values.pop());
 
 				return;
@@ -707,10 +815,10 @@ class Machine {
 	public link(sourceFile: ts.SourceFile, scope: Scope): void {
 		const starting: Module[] = [];
 
+		hoist(sourceFile.statements, scope);
+
 		for (const statement of sourceFile.statements) {
-			if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
-				scope.bindings.set(statement.name.text, new Closure(statement, scope));
-			} else if (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
+			if (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
 				const file = resolve((statement.moduleSpecifier as ts.StringLiteral).text, sourceFile.fileName);
 				let imported = this.modules.get(file);
 
@@ -728,26 +836,31 @@ class Machine {
 		}
 	}
 
-	// An arrow with an expression for its body: its value is the call's.
+	// The call's frame is replaced by its body's, in a scope holding the parameters. A parameter left undefined that has a
+	// default gets it first, in order, from a frame above the body's.
 	public call(closure: Closure, values: unknown[]): void {
 		const { declaration } = closure;
-
-		if (!ts.isArrowFunction(declaration) || ts.isBlock(declaration.body)) {
-			throw new Error("Calling a function with a block for its body is not yet implemented.");
-		}
-
 		const scope = new Scope(closure.scope);
+		const defaults: ts.ParameterDeclaration[] = [];
 
 		declaration.parameters.forEach(function(parameter, index) {
-			if (!ts.isIdentifier(parameter.name) || parameter.initializer !== undefined || parameter.dotDotDotToken !== undefined) {
+			if (!ts.isIdentifier(parameter.name) || parameter.dotDotDotToken !== undefined) {
 				throw notYet(parameter);
 			}
 
 			scope.bindings.set(parameter.name.text, values[index]);
+
+			if (parameter.initializer !== undefined && values[index] === undefined) {
+				defaults.push(parameter);
+			}
 		});
 
 		this.frames.pop();
 		this.enter(declaration.body, scope);
+
+		for (const parameter of defaults.toReversed()) {
+			this.enter(parameter, scope);
+		}
 	}
 
 	public step(): void {
@@ -906,6 +1019,30 @@ if (isEntry(import.meta)) {
 			[true, 0, 50_000]
 		]);
 		assert.ok(globals[Symbol.for("editor.fs-boundaries") as unknown as string] instanceof Map);
+
+		// As shared/hidden-timers.ts installs itself only where there's a Worker: a function with a block for its body, a
+		// default for its parameter, and an `if` that returns early.
+		logged.length = 0;
+		assert.deepEqual(run(await program("timers.ts", [
+			"function kind(realm: { \"Worker\"?: unknown } = globalThis): string {",
+			"\tif (typeof window === \"undefined\" || realm.Worker === undefined) {",
+			"\t\treturn \"none\";",
+			"\t}",
+			"",
+			"\treturn \"worker\";",
+			"}",
+			"",
+			"console.log(kind(), kind({ \"Worker\": 1 }));"
+		]), {
+			"globals": { "console": console, "window": {} }
+		}), {
+			"ran": {
+				[at("timers.ts")]: [1, 2, 5, 8]
+			}
+		});
+		assert.deepEqual(logged, [
+			["none", "worker"]
+		]);
 
 		// A file and what it imports, as shell/github-auth.ts imports shell/address.ts: the imported file runs first, its
 		// arrow is called at load, and each file's lines are its own.
