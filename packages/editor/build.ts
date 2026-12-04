@@ -134,7 +134,8 @@ export async function preBuild(): Promise<void> {
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
 		// `node:fs` is the workspace's ZenFS, so code that reads the disk, through util/fs or as almostnode does, reads the
 		// workspace (`node:fs/promises` too). One copy of it, found from here, whoever imports it: it's where the workspace is mounted.
-		"resolve": { "dedupe": [...SHARED_PACKAGES, "@zenfs/core"], "alias": { "node:fs": "@zenfs/core", "node:util": "@pkgjs/parseargs", "@playwright/test": resolvePath("./spec/runner.ts"), "node:test": resolvePath("./spec/node-test.js") } },
+		// node:util is only parseArgs, for a command line's flags, found from here too.
+		"resolve": { "dedupe": [...SHARED_PACKAGES, "@zenfs/core", "@pkgjs/parseargs"], "alias": { "node:fs": "@zenfs/core", "node:util": "@pkgjs/parseargs", "@playwright/test": resolvePath("./spec/runner.ts"), "node:test": resolvePath("./spec/node-test.js") } },
 		"worker": { "format": "es" },
 		"build": {
 			"outDir": "dist",

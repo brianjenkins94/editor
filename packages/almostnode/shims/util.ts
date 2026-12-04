@@ -2,6 +2,7 @@
  * Node.js util module shim
  * Basic utility functions
  */
+import { parseArgs } from "node:util";
 
 export function format(fmt: string, ...args: unknown[]): string {
 	if (typeof fmt !== "string") {
@@ -343,6 +344,9 @@ export const types = {
 export const { TextEncoder } = globalThis;
 export const { TextDecoder } = globalThis;
 
+// Node's own: in the editor, node:util is @pkgjs/parseargs, the same parser published on its own.
+export { parseArgs };
+
 export default {
 	"format": format,
 	"inspect": inspect,
@@ -369,5 +373,6 @@ export default {
 	"isBuffer": isBuffer,
 	"types": types,
 	"TextEncoder": TextEncoder,
-	"TextDecoder": TextDecoder
+	"TextDecoder": TextDecoder,
+	"parseArgs": parseArgs
 };
