@@ -75,40 +75,27 @@ export class Module {
 		this.exportMap = map;
 
 		for (const statement of this.sourceFile.statements) {
-			const modifiers = ts.canHaveModifiers(statement)
-				? ts.getModifiers(statement) ?? []
-				: [];
-			const exported = modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
-
-			if (ts.isExportAssignment(statement)) {
-				if (statement.isExportEquals === true) {
-					throw notYet(statement);
-				}
-
-				map.set("default", new Imported(this.scope, "default"));
-			} else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
+			if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
 				const { exportClause, moduleSpecifier } = statement;
-				const from = moduleSpecifier === undefined
+				const source = moduleSpecifier === undefined
 					? this.scope
 					: machine.source((moduleSpecifier as ts.StringLiteral).text, this.sourceFile.fileName);
 
 				if (exportClause === undefined) {
-					stars.push(from);
+					stars.push(source);
 				} else if (ts.isNamespaceExport(exportClause)) {
 					throw notYet(exportClause);
 				} else {
 					for (const element of exportClause.elements.filter((each) => !each.isTypeOnly)) {
-						map.set(element.name.text, new Imported(from, (element.propertyName ?? element.name).text));
+						map.set(element.name.text, new Imported(source, (element.propertyName ?? element.name).text));
 					}
 				}
-			} else if (exported && modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)) {
-				map.set("default", new Imported(this.scope, (statement as ts.FunctionDeclaration | ts.ClassDeclaration).name?.text ?? "default"));
-			} else if (exported && ts.isVariableStatement(statement)) {
-				for (const name of statement.declarationList.declarations.flatMap((declaration) => namesOf(declaration.name))) {
-					map.set(name, new Imported(this.scope, name));
+			} else {
+				for (const name of declaredExports(statement)) {
+					map.set(name, new Imported(this.scope, name === "default"
+						? (statement as ts.FunctionDeclaration).name?.text ?? "default"
+						: name));
 				}
-			} else if (exported && (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name !== undefined) {
-				map.set(statement.name.text, new Imported(this.scope, statement.name.text));
 			}
 		}
 
@@ -126,6 +113,33 @@ export class Module {
 
 		return map;
 	}
+}
+
+// What a statement declares and exports, by the names it exports: `default` for `export default`.
+function declaredExports(statement: ts.Statement): string[] {
+	const modifiers = ts.canHaveModifiers(statement)
+		? ts.getModifiers(statement) ?? []
+		: [];
+
+	if (ts.isExportAssignment(statement) && statement.isExportEquals === true) {
+		throw notYet(statement);
+	}
+
+	if (ts.isExportAssignment(statement) || modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)) {
+		return ["default"];
+	}
+
+	if (!modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
+		return [];
+	}
+
+	if (ts.isVariableStatement(statement)) {
+		return statement.declarationList.declarations.flatMap((declaration) => namesOf(declaration.name));
+	}
+
+	return (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name !== undefined
+		? [statement.name.text]
+		: [];
 }
 
 // The names a declaration binds: an identifier's, or each of a pattern's.
