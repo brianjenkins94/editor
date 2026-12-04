@@ -1,12 +1,14 @@
 import type { Run } from "@brianjenkins94/tsval";
+import type { RealmAnswer } from "../shared/coverage";
 import { configure, InMemory, SingleBuffer } from "@zenfs/core";
 
 export interface Started { "path": string; "cwd": string; "buffer": SharedArrayBuffer }
 
 export type Said = { "log": string } | Ended;
 
-// What the program ran, and the message of what it threw if it threw.
-export interface Ended { "ran": Run["ran"]; "error"?: string }
+// What the program ran, the editor's own code that ran it (this worker's counts, all the run's: it's started for the
+// run), and the message of what the program threw if it threw.
+export interface Ended { "ran": Run["ran"]; "counted": RealmAnswer["ran"]; "error"?: string }
 
 function say(said: Said): void {
 	postMessage(said);
@@ -41,12 +43,15 @@ addEventListener("message", async function(event: MessageEvent) {
 		"load": (specifier, from) => packages.requireFrom(from)(specifier)
 	});
 
+	const counted = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"] } }).__evidence?.ran() ?? {};
+
 	say("error" in result
 		? {
 				"ran": result.ran,
+				"counted": counted,
 				"error": result.error instanceof Error
 					? result.error.message
 					: JSON.stringify(result.error)
 			}
-		: { "ran": result.ran });
+		: { "ran": result.ran, "counted": counted });
 }, { "once": true });

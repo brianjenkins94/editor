@@ -1,6 +1,7 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Ended, Said, Started } from "./worker";
+import { linesRan } from "../shared/coverage";
 import { keepEnvelope, keepReach } from "../spec/run";
 
 export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger): void {
@@ -87,10 +88,13 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 		}
 
 		const entry = document.uri.path.slice(root.length + 1);
-		const ran = Object.fromEntries(Object.entries(result.ran).filter(([file]) => file.startsWith(root + "/")).map(([file, lines]) => [
+		// (the program's lines, and the editor's own that ran it: tsval's and almostnode's)
+		const ran = linesRan([
+			{ "realm": "run", "ran": result.counted }
+		], Object.fromEntries(Object.entries(result.ran).filter(([file]) => file.startsWith(root + "/")).map(([file, lines]) => [
 			file.slice(root.length + 1),
 			lines
-		]));
+		])));
 		const { "run": kept } = await keepEnvelope(root, {
 			"id": crypto.randomUUID(),
 			"title": `Run File ${entry}`,
