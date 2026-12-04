@@ -50,6 +50,7 @@ export interface Process {
 	"version": string;
 	"versions": { "node": string; "v8": string; "uv": string };
 	"argv": string[];
+	"getBuiltinModule"?: (id: string) => unknown;
 	"argv0": string;
 	"execPath": string;
 	"execArgv": string[];
@@ -215,6 +216,7 @@ function createProcessStream(
 export function createProcess(options?: {
 	"cwd"?: string;
 	"env"?: ProcessEnv;
+	"argv"?: string[];
 	"onExit"?: (code: number) => void;
 	"onStdout"?: (data: string) => void;
 	"onStderr"?: (data: string) => void;
@@ -262,7 +264,7 @@ export function createProcess(options?: {
 		"version": "v20.0.0",
 		"versions": { "node": "20.0.0", "v8": "11.3.244.8", "uv": "1.44.2" },
 
-		"argv": ["node", "/index.js"],
+		"argv": options?.argv ?? ["node", "/index.js"],
 		"argv0": "node",
 		"execPath": "/usr/local/bin/node",
 		"execArgv": [],

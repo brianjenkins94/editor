@@ -1,6 +1,6 @@
 {
   "title": "Run File",
-  "why": "Run File saves the file open in the editor and runs it in tsval, in a worker that its notification's Cancel stops (D-3), and what it logs shows in the Run File output. The packages and built-ins it imports load in almostnode, in the same worker, reading the workspace as the program does. A file in the workspace keeps its run: in .silo/runs, and the lines it and the workspace files it imports ran in .silo/last-run/reach.json, as the way in run|<file> under the file itself, so each file's owner is credited with its lines. The same way in keeps the lines of the editor's own code that ran the program in the worker, tsval's and almostnode's.",
+  "why": "Run File saves the file open in the editor and runs it in tsval, in a worker that its notification's Cancel stops (D-3), and what it logs shows in the Run File output. It's started as Node starts a file, its argv [\"node\", <file>], so a module's isEntry block, its inline tests, runs. The packages and built-ins it imports load in almostnode, in the same worker, reading the workspace as the program does. A file in the workspace keeps its run: in .silo/runs, and the lines it and the workspace files it imports ran in .silo/last-run/reach.json, as the way in run|<file> under the file itself, so each file's owner is credited with its lines. The same way in keeps the lines of the editor's own code that ran the program in the worker, tsval's and almostnode's.",
   "owns": [
     "packages/editor/run/"
   ],

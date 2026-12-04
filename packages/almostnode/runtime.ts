@@ -273,6 +273,9 @@ export interface Module {
 export interface RuntimeOptions {
 	"cwd"?: string;
 	"env"?: Record<string, string>;
+	// The editor's: what was started, as Node's process.argv has it: ["node", <file>, …args]. So a package asked whether a
+	// file is the entry (util's isEntry) answers as Node would.
+	"argv"?: string[];
 	"onConsole"?: (method: string, args: unknown[]) => void;
 	"onStdout"?: (data: string) => void;
 	"onStderr"?: (data: string) => void;
@@ -554,6 +557,21 @@ const builtinModules: Record<string, unknown> = {
 		}
 	}
 };
+
+// What require answers itself, besides builtinModules: each a built-in of Node's.
+const OWN_BUILT_INS = new Set([
+	"fs",
+	"fs/promises",
+	"module",
+	"process",
+	"querystring",
+	"url",
+	"util"
+]);
+
+function isBuiltin(id: string): boolean {
+	return builtinModules[id] !== undefined || OWN_BUILT_INS.has(id);
+}
 
 // Intercept rollup and esbuild - always use our shims
 // These packages have native binaries that don't work in browser
@@ -888,7 +906,7 @@ function createRequire(
 		}
 
 		// Built-in modules
-		if (builtinModules[id] || id === "fs" || id === "process" || id === "url" || id === "querystring" || id === "util") {
+		if (isBuiltin(id)) {
 			return id;
 		}
 
@@ -1583,12 +1601,22 @@ export class Runtime {
 		this.process = createProcess({
 			"cwd": options.cwd || "/",
 			"env": options.env,
+			"argv": options.argv,
 			"onStdout": options.onStdout,
 			"onStderr": options.onStderr
 		});
 		// Create fs shim with cwd getter for relative path resolution
 		this.fsShim = createFsShim(vfs, () => this.process.cwd());
 		this.options = options;
+		// The editor's: process.getBuiltinModule (Node 22.3), a built-in by its name as require gives it, and undefined for
+		// anything else. util's isEntry reads node:fs through it.
+		this.process.getBuiltinModule = (id: string): unknown => {
+			const name = id.replace(/^node:/u, "");
+
+			return isBuiltin(name)
+				? this.requireFrom(this.process.cwd() + "/")(name)
+				: undefined;
+		};
 
 		// Initialize child_process with VFS for bash command support
 		initChildProcess(vfs);
@@ -1930,6 +1958,21 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(exports, {
 			"bytes": [0x89, 0x50, 0xFF, 0x00],
 			"gone": true
+		});
+
+		// A package asks the process what was started, and for a built-in by name, as util's isEntry does: Run File gives
+		// the file it runs, and a built-in is what require gives.
+		disk.writeFileSync(`${folder}/entry.js`, "module.exports = { \"entry\": process.argv[1], \"fs\": process.getBuiltinModule(\"node:fs\") === require(\"fs\"), \"url\": process.getBuiltinModule(\"url\") === require(\"url\"), \"package\": process.getBuiltinModule(\"acorn\") };");
+
+		assert.deepEqual(new Runtime(undefined, {
+			"cwd": folder,
+			"sharesPage": true,
+			"argv": ["node", `${folder}/entry.js`]
+		}).runFile(`${folder}/entry.js`).exports, {
+			"entry": `${folder}/entry.js`,
+			"fs": true,
+			"url": true,
+			"package": undefined
 		});
 	} finally {
 		await files.rm(folder, { "recursive": true, "force": true });

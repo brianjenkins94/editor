@@ -29,7 +29,11 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
 	const [{ run }, { Runtime }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime")]);
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
-	const packages = new Runtime(undefined, { "cwd": cwd });
+	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
+	const packages = new Runtime(undefined, {
+		"cwd": cwd,
+		"argv": ["node", path]
+	});
 	const result = await run(path, {
 		"globals": {
 			"console": {
