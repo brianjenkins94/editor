@@ -1,0 +1,13 @@
+{
+  "title": "tsval counts what it runs",
+  "features": [
+    "F-41",
+    "F-42",
+    "F-44",
+    "F-45"
+  ],
+  "context": "Two things count which lines ran. tsval counts each statement it steps through, for a program the editor runs (F-44, F-45). almostnode's instrumenter puts a counter before each statement as a module is compiled, for the editor's own code in its windows and workers (F-41, F-42). Both write to the same reach.json, so a feature's code is found from either.",
+  "decision": "A program runs in tsval wherever it can, and tsval counts its lines. The instrumenter counts only what tsval can't own: code the browser or the editor runs itself, like the editor's own windows and workers, or a preview page's modules. Both count the same statements, so their lines merge: tsval's test runs a file through both and compares the lines (packages/tsval/src/index.ts).",
+  "consequences": "What a program imports from a package runs in almostnode, so nothing counts it, even a package of this repository imported by name (F-45's packages question). A preview page's modules aren't counted until the Vite dev server instruments them (F-41's preview question). A change to what counts as a statement changes both.",
+  "alternatives": "Everything instrumented, with programs run by almostnode: counting every realm alike, but a program then can't be stepped, which is why tsval runs it. Everything in tsval: the editor's own code runs in the browser's realms, where tsval can't own it."
+}

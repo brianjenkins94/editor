@@ -13,6 +13,10 @@
     {
       "id": "worker",
       "text": "Run File runs a program in the workbench, so a program that doesn't end freezes the editor. In a worker it can be stopped, but a worker started after the command has no mark, so its lines aren't counted as Run File's way in. It's the same choice as how the debugger comes back: at pre-cut, F5 ran a program in tsval's debugger, in a worker, and reported values and coverage through editor-api's run contract, which is also how another interpreter plugged in (the run.debugger setting). Either Run File becomes the debugger's, in its worker, or the editor has two ways to run a program. Which?"
+    },
+    {
+      "id": "packages",
+      "text": "Run File runs what a program imports from a package in almostnode, where nothing counts its lines. A package of this repository imported by name, like @brianjenkins94/backlog, is the workspace's own code, but its feature gets no credit for the run. At pre-cut, tsval ran such a package as the program's own. Run them in tsval, or count them with the instrumenter?"
     }
   ],
   "untested": "It only hands the open file to tsval and its console to the output, and tsval's tests run programs."

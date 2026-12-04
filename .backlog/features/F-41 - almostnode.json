@@ -9,5 +9,11 @@
     "npm:pako",
     "npm:resolve.exports",
     "packages/almostnode/"
+  ],
+  "questions": [
+    {
+      "id": "preview",
+      "text": "The Vite dev server serves a program's page uninstrumented, so nothing counts what a preview page runs. At pre-cut it instrumented each module it served, for coverage and values. Does it again, and at which level, coverage or full?"
+    }
   ]
 }
