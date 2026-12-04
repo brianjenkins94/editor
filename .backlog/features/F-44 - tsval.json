@@ -1,6 +1,6 @@
 {
   "title": "tsval",
-  "why": "A program in the workspace runs in the editor, where nothing can be spawned: tsval walks TypeScript's own syntax tree and runs it one step at a time, the types left out. A kind of syntax it hasn't met yet throws, naming it, so what it runs grows from the programs run in it.",
+  "why": "A program in the workspace runs in the editor, where nothing can be spawned: tsval walks TypeScript's own syntax tree and runs it one step at a time, the types left out, and says which lines its statements ran on, up to where it threw if it did. A kind of syntax it hasn't met yet throws, naming it, so what it runs grows from the programs run in it.",
   "owns": [
     "npm:@brianjenkins94/tsval",
     "packages/tsval/"

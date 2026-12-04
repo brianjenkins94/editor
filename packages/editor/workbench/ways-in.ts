@@ -1,12 +1,8 @@
 import type { Logger } from "@brianjenkins94/util/logger";
-import type { RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import { onCommandRun } from "@brianjenkins94/monaco-vscode-api/main";
-import { envelopeLine, userSlug } from "@brianjenkins94/util/silo/evidence";
-import { runsPath } from "@brianjenkins94/util/silo/layout";
-import { fs } from "@zenfs/core";
 import { askRealms, linesRan, tellRealms } from "../shared/coverage";
-import { environment, keepReach, readText } from "../spec/run";
+import { keepEnvelope, keepReach, readText } from "../spec/run";
 
 const KEEP_EVERY_MS = 10 * 60_000;
 
@@ -52,36 +48,34 @@ export function installWaysInUsed(vscode: typeof vscodeApi, parent: Logger): voi
 		changed = false;
 		void parent.span("editor.workbench.ways-in.keep", { "ways": used.size }, async function(span) {
 			try {
-				const user = userSlug(readText(`${root}/.git/config`)) ?? "local";
 				const endedAt = new Date().toISOString();
-				const run: RunEnvelope = {
-					"type": "run",
+				const { kept } = await keepEnvelope(root, {
 					"id": id,
 					"title": "This editor, as used",
 					"entry": "packages/editor",
-					"cwd": "",
 					"startedAt": startedAt,
 					"endedAt": endedAt,
-					"exit": 0,
-					"user": user,
-					"environment": environment(),
-					"files": {}
-				};
-				const kept = `${root}/${runsPath(user)}`;
-
-				await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
-				await fs.promises.appendFile(kept, envelopeLine(run));
+					"exit": 0
+				});
 				// A way in of the editor's is one its code registers: VS Code's own commands (the palette's, say) aren't kept.
 				const ways = [...used].flatMap(([name, ran]) => {
 					const file = registeredIn(root, name.slice("command|".length), Object.keys(ran));
 
-					return file === undefined ? [] : [{ "file": file, "name": name, "ran": ran }];
+					return file === undefined
+						? []
+						: [
+								{ "file": file, "name": name, "ran": ran }
+							];
 				});
 
 				await keepReach(root, (test) => used.has(test.name), ways, endedAt);
 				span.end({ "kept": kept });
 			} catch (error) {
-				span.error("the ways in used weren't kept", { "error": error instanceof Error ? error.message : String(error) });
+				span.error("the ways in used weren't kept", {
+					"error": error instanceof Error
+						? error.message
+						: String(error)
+				});
 			} finally {
 				keeping = false;
 			}

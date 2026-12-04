@@ -1,5 +1,6 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import { keepEnvelope, keepReach } from "../spec/run";
 
 export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
@@ -19,26 +20,53 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 
 		// (TypeScript is 9 MB: it loads when a file is first run, not with the workbench)
 		const { run } = await import("@brianjenkins94/tsval");
-
-		try {
-			run(document.getText(), {
-				"globals": {
-					"console": {
-						"log": function(...values: unknown[]) {
-							output.appendLine(values.map(String).join(" "));
-						}
+		const startedAt = new Date().toISOString();
+		const result = run(document.getText(), {
+			"globals": {
+				"console": {
+					"log": function(...values: unknown[]) {
+						output.appendLine(values.map(String).join(" "));
 					}
 				}
-			});
-		} catch (error) {
-			span.error("the program threw", {
-				"error": error instanceof Error
-					? error.message
-					: String(error)
-			});
-			output.appendLine(error instanceof Error
-				? error.message
-				: String(error));
+			}
+		});
+		const { ran } = result;
+
+		if ("error" in result) {
+			const threw = result.error instanceof Error
+				? result.error.message
+				: JSON.stringify(result.error);
+
+			span.error("the program threw", { "error": threw });
+			output.appendLine(threw);
 		}
+
+		// A file outside the workspace, or not yet saved, is run but not kept: a run's entry is a file in the repository.
+		const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path;
+
+		if (root === undefined) {
+			return;
+		}
+
+		const entry = document.uri.path.slice(root.length + 1);
+		const { "run": kept } = await keepEnvelope(root, {
+			"id": crypto.randomUUID(),
+			"title": `Run File ${entry}`,
+			"entry": entry,
+			"startedAt": startedAt,
+			"endedAt": new Date().toISOString(),
+			"exit": "error" in result
+				? 1
+				: 0
+		});
+
+		await keepReach(root, (test) => test.name === "run|" + entry, [
+			{
+				"file": entry,
+				"name": "run|" + entry,
+				"ran": { [entry]: ran }
+			}
+		], kept.endedAt);
+		span.end({ "entry": entry, "lines": ran.length });
 	});
 }

@@ -3,6 +3,9 @@ import ts from "typescript";
 
 export interface RunOptions { "globals"?: Record<string, unknown> }
 
+// The lines its statements start on (from 0, as TypeScript counts them), and what it threw, if it did.
+export interface Run { "ran": number[]; "error"?: unknown }
+
 interface Frame { "node": ts.Node; "phase": number }
 
 type Handler = (machine: Machine, frame: Frame) => void;
@@ -17,7 +20,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			const { statements } = frame.node as ts.SourceFile;
 
 			if (frame.phase < statements.length) {
-				machine.enter(statements[frame.phase]);
+				machine.statement(statements[frame.phase]);
 				frame.phase += 1;
 			} else {
 				machine.frames.pop();
@@ -94,6 +97,7 @@ class Machine {
 	public readonly frames: Frame[] = [];
 	public readonly values: unknown[] = [];
 	public readonly globals: Record<string, unknown>;
+	public readonly ran = new Set<number>();
 
 	public constructor(globals: Record<string, unknown>) {
 		this.globals = globals;
@@ -101,6 +105,11 @@ class Machine {
 
 	public enter(node: ts.Node): void {
 		this.frames.push({ "node": node, "phase": 0 });
+	}
+
+	public statement(node: ts.Statement): void {
+		this.ran.add(node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line);
+		this.enter(node);
 	}
 
 	public step(): void {
@@ -115,33 +124,50 @@ class Machine {
 	}
 }
 
-export function run(source: string, options: RunOptions = {}): void {
+export function run(source: string, options: RunOptions = {}): Run {
 	const machine = new Machine(options["globals"] ?? {});
+	const ran = () => [...machine.ran].toSorted((one, other) => one - other);
 
 	machine.enter(ts.createSourceFile("program.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
 
-	while (machine.frames.length > 0) {
-		machine.step();
+	try {
+		while (machine.frames.length > 0) {
+			machine.step();
+		}
+	} catch (error) {
+		return {
+			"ran": ran(),
+			"error": error
+		};
 	}
+
+	return {
+		"ran": ran()
+	};
 }
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const logged: unknown[][] = [];
+	const console = {
+		"log": (...values: unknown[]) => logged.push(values)
+	};
 
-	run("console.log(\"Hello from the editor.\");", {
-		"globals": {
-			"console": {
-				"log": (...values: unknown[]) => logged.push(values)
-			}
-		}
+	assert.deepEqual(run("console.log(\"Hello from the editor.\");\n\nconsole.log(\"Goodbye.\");", {
+		"globals": { "console": console }
+	}), {
+		"ran": [0, 2]
 	});
 	assert.deepEqual(logged, [
-		["Hello from the editor."]
+		["Hello from the editor."],
+		["Goodbye."]
 	]);
 
-	// (strict mode has no `with`, so it stays unbuilt)
-	assert.throws(() => {
-		run("with (Math) { PI; }");
-	}, { "message": "WithStatement is not yet implemented." });
+	// What ran before it threw still ran. (strict mode has no `with`, so it stays unbuilt)
+	const { ran, error } = run("console.log(\"Hello from the editor.\");\nwith (Math) { PI; }", {
+		"globals": { "console": console }
+	});
+
+	assert.deepEqual(ran, [0, 1]);
+	assert.equal((error as Error).message, "WithStatement is not yet implemented.");
 }
