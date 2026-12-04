@@ -15,7 +15,12 @@ export function installWaysInUsed(vscode: typeof vscodeApi, parent: Logger): voi
 	const used = new Map<string, Record<string, number[]>>();
 	let versions: Record<string, string> = {};
 	// (the editor as it's used is one run, from when it starts, kept again as it goes; started once there's a workspace)
-	const start = (root: string) => startRun(root, { "title": "This editor, as used", "entry": "packages/editor", "runtime": "preview" }, parent);
+	const start = (root: string) => startRun(root, {
+		"title": "This editor, as used",
+		"entry": "packages/editor",
+		"runtime": "preview",
+		"lasts": true
+	}, parent);
 	const opened = vscode.workspace.workspaceFolders?.[0]?.uri.path;
 	let run: Run | undefined = opened === undefined
 		? undefined

@@ -8,7 +8,8 @@ import { fs } from "@zenfs/core";
 import { blobOid } from "./git-engine";
 
 // What a run is, said once as it starts: what to call it, the file it runs, and what runs it (tsval, or the browser).
-export interface Started { "title": string; "entry": string; "runtime": Environment["runtime"] }
+// One that lasts, like the editor as it's used, is kept again as it goes, so its envelope stays on this machine (D-6).
+export interface Started { "title": string; "entry": string; "runtime": Environment["runtime"]; "lasts"?: true }
 
 // What a run comes to: its exit, and whether its user stopped it; each test's outcome, if it has tests; and what each
 // test or way in ran, with which of reach.json's it replaces.
@@ -137,8 +138,8 @@ function keepReach(root: string, user: string, replaced: (test: TestReach) => bo
 }
 
 // Every run of the editor's starts here, said once what it is, and is kept as silo keeps a run: its envelope in
-// .silo/runs, and what it ran in its user's .silo/reach/<user>.json. One that ends is kept once, as it ends; one that lasts, like
-// the editor as it's used, is kept again as it goes, under the same id.
+// .silo/runs, and what it ran in its user's .silo/reach/<user>.json. One that ends is kept once, as it ends; one that
+// lasts is kept again as it goes, under the same id, in .silo/local/runs.
 export function startRun(root: string, started: Started, parent: Logger): Run {
 	const id = crypto.randomUUID();
 	const startedAt = new Date().toISOString();
@@ -168,7 +169,10 @@ export function startRun(root: string, started: Started, parent: Logger): Run {
 					? {}
 					: { "tests": ended.tests }
 			};
-			const kept = `${root}/${runsPath(user)}`;
+			const scope = started.lasts === true
+				? "local"
+				: undefined;
+			const kept = `${root}/${runsPath(user, scope)}`;
 
 			await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
 			await fs.promises.appendFile(kept, envelopeLine(envelope));
