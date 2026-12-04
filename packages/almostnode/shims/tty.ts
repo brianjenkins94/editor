@@ -21,26 +21,35 @@ export class WriteStream extends Writable {
 	public columns = 80;
 	public rows = 24;
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
 	public clearLine(dir: number, callback?: () => void): boolean {
-		if (callback) { callback(); }
+		if (callback) {
+			callback();
+		}
 
 		return true;
 	}
 
 	public clearScreenDown(callback?: () => void): boolean {
-		if (callback) { callback(); }
+		if (callback) {
+			callback();
+		}
 
 		return true;
 	}
 
 	public cursorTo(x: number, y?: number, callback?: () => void): boolean {
-		if (callback) { callback(); }
+		if (callback) {
+			callback();
+		}
 
 		return true;
 	}
 
 	public moveCursor(dx: number, dy: number, callback?: () => void): boolean {
-		if (callback) { callback(); }
+		if (callback) {
+			callback();
+		}
 
 		return true;
 	}
@@ -52,6 +61,7 @@ export class WriteStream extends Writable {
 	public hasColors(count?: number | object, env?: object): boolean {
 		return false;
 	}
+	/* eslint-enable ts/class-methods-use-this */
 
 	public getWindowSize(): [number, number] {
 		return [this.columns, this.rows];

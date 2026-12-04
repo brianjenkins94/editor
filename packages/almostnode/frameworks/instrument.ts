@@ -131,7 +131,10 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 
 		if (stops.size > 0) {
 			(function link(node: ts.Node): void {
-				node.forEachChild((child) => { parents.set(child, node); link(child); });
+				node.forEachChild(function(child) {
+					parents.set(child, node);
+					link(child);
+				});
 			})(sourceFile);
 		}
 
@@ -169,6 +172,13 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 
 		/** The lines (1-based) whose stop is placed: the first statement starting on each. */
 		const placed = new Set<number>();
+
+		function position(offset: number): [number, number] {
+			const { line, character } = sourceFile.getLineAndCharacterOfPosition(offset);
+
+			return [line, character];
+		}
+
 		/** A recorded stop before `statement`, if one of `stops` is its line and none is placed there yet. */
 		const stopBefore = (statement: ts.Statement): ts.Statement[] => {
 			const start = statement.getStart(sourceFile);
@@ -196,12 +206,6 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 					factory.createStringLiteral(where)
 				]))
 			];
-		};
-
-		const position = (offset: number): [number, number] => {
-			const { line, character } = sourceFile.getLineAndCharacterOfPosition(offset);
-
-			return [line, character];
 		};
 
 		const site = (kind: SiteKind, node: ts.Node): number => {
@@ -303,11 +307,13 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 				? call("v", site("return", node), value)
 				: value;
 
-			return observed.length === 0
-				? (full && ts.isArrowFunction(node)
-						? factory.createParenthesizedExpression(returned)
-						: returned)
-				: factory.createParenthesizedExpression(factory.createCommaListExpression([...observed, returned]));
+			if (observed.length > 0) {
+				return factory.createParenthesizedExpression(factory.createCommaListExpression([...observed, returned]));
+			}
+
+			return full && ts.isArrowFunction(node)
+				? factory.createParenthesizedExpression(returned)
+				: returned;
 		};
 
 		/** `callee` of an optional call, unwrapped of its parentheses (which keep a member's `this`). */
@@ -323,30 +329,87 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 				: undefined;
 		};
 
-		const visit = (node: ts.Node): ts.Node => {
-			if (ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node)) {
-				const statements = counting(node.statements);
+		function visitStatements(node: StatementHolder): ts.Node {
+			const statements = counting(node.statements);
 
-				if (ts.isSourceFile(node)) {
-					return factory.updateSourceFile(node, statements);
-				}
-
-				if (ts.isBlock(node)) {
-					return factory.updateBlock(node, statements);
-				}
-
-				if (ts.isModuleBlock(node)) {
-					return factory.updateModuleBlock(node, statements);
-				}
-
-				return ts.isCaseClause(node)
-					? factory.updateCaseClause(node, ts.visitNode(node.expression, visit) as ts.Expression, statements)
-					: factory.updateDefaultClause(node, statements);
+			if (ts.isSourceFile(node)) {
+				return factory.updateSourceFile(node, statements);
 			}
 
-			// In a replayable function: each call made as before, its result recorded where it was made — but a call in an
-			// optional chain (wrapping it would change where the chain stops), `super(…)` and `import(…)`.
-			if (replaying > 0 && (ts.isCallExpression(node) || ts.isNewExpression(node)) && !ts.isOptionalChain(node) && !(ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.SuperKeyword || node.expression.kind === ts.SyntaxKind.ImportKeyword)) && !ts.isOptionalChain(parents.get(node) ?? node)) {
+			if (ts.isBlock(node)) {
+				return factory.updateBlock(node, statements);
+			}
+
+			if (ts.isModuleBlock(node)) {
+				return factory.updateModuleBlock(node, statements);
+			}
+
+			return ts.isCaseClause(node)
+				? factory.updateCaseClause(node, ts.visitNode(node.expression, visit) as ts.Expression, statements)
+				: factory.updateDefaultClause(node, statements);
+		}
+
+		// In a replayable function: each call made as before, its result recorded where it was made — but a call in an
+		// optional chain (wrapping it would change where the chain stops), `super(…)` and `import(…)`.
+		const recordsCall = (node: ts.Node): node is ts.CallExpression | ts.NewExpression => replaying > 0 && (ts.isCallExpression(node) || ts.isNewExpression(node)) && !ts.isOptionalChain(node) && !(ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.SuperKeyword || node.expression.kind === ts.SyntaxKind.ImportKeyword)) && !ts.isOptionalChain(parents.get(node) ?? node);
+
+		function visitLogical(node: ts.BinaryExpression): ts.Node {
+			const operator = node.operatorToken.kind;
+			const left = ts.visitNode(node.left, visit) as ts.Expression;
+			let observed: ts.Expression;
+
+			if (operator === ts.SyntaxKind.QuestionQuestionToken) {
+				observed = call("v", site("nullish", node), left);
+			} else {
+				observed = call(operator === ts.SyntaxKind.AmpersandAmpersandToken
+					? "a"
+					: "o", site("branch", node), left);
+			}
+
+			return factory.updateBinaryExpression(node, observed, node.operatorToken, ts.visitNode(node.right, visit) as ts.Expression);
+		}
+
+		function visitOptionalCall(node: ts.CallExpression): ts.Node {
+			const args = node.arguments.map((argument) => ts.visitNode(argument, visit) as ts.Expression);
+			const member = memberOf(node.expression);
+
+			if (member === undefined) {
+				return factory.updateCallChain(node as ts.CallChain, tested(node, node.expression), node.questionDotToken, node.typeArguments, args);
+			}
+
+			// `obj.m?.(…)`: its object and callee read once, through temporaries, and called with its `this` —
+			// unless the member is itself in an optional chain (splitting it would change where the chain stops)
+			// or on `super`.
+			if (ts.isOptionalChain(member) || member.expression.kind === ts.SyntaxKind.SuperKeyword || containsOptionalChain(member.expression)) {
+				return ts.visitEachChild(node, visit, context);
+			}
+
+			const index = site("optional", node);
+			const object = factory.createTempVariable((name) => {
+				context.hoistVariableDeclaration(name);
+			});
+			const callee = factory.createTempVariable((name) => {
+				context.hoistVariableDeclaration(name);
+			});
+			const read = ts.isPropertyAccessExpression(member)
+				? factory.createPropertyAccessExpression(object, member.name)
+				: factory.createElementAccessExpression(object, ts.visitNode(member.argumentExpression, visit) as ts.Expression);
+			const reads = factory.createParenthesizedExpression(factory.createCommaListExpression([
+				factory.createAssignment(object, ts.visitNode(member.expression, visit) as ts.Expression),
+				factory.createAssignment(callee, read),
+				call("v", index, callee),
+				callee
+			]));
+
+			return factory.createCallChain(factory.createPropertyAccessChain(reads, factory.createToken(ts.SyntaxKind.QuestionDotToken), "call"), undefined, undefined, [object, ...args]);
+		}
+
+		function visit(node: ts.Node): ts.Node {
+			if (holdsStatements(node)) {
+				return visitStatements(node);
+			}
+
+			if (recordsCall(node)) {
 				const at = factory.createArrayLiteralExpression(position(node.getStart(sourceFile)).map((each) => factory.createNumericLiteral(each)));
 
 				return factory.createCallExpression(factory.createPropertyAccessExpression(factory.createIdentifier(EV), "k"), undefined, [
@@ -363,7 +426,7 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 					: condition, embedded(node.thenStatement), embedded(node.elseStatement));
 			}
 
-			if (ts.isIterationStatement(node, false) || ts.isLabeledStatement(node) || ts.isWithStatement(node)) {
+			if (holdsStatement(node)) {
 				// Their bodies are statements in a place that holds one.
 				const body = node.statement;
 
@@ -373,7 +436,7 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 			}
 
 			if (!full) {
-				return ts.isFunctionLike(node) && "body" in node && node.body !== undefined
+				return hasBody(node)
 					? visitFunction(node)
 					: ts.visitEachChild(node, visit, context);
 			}
@@ -382,16 +445,8 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 				return factory.updateConditionalExpression(node, call("b", site("branch", node), ts.visitNode(node.condition, visit) as ts.Expression), node.questionToken, ts.visitNode(node.whenTrue, visit) as ts.Expression, node.colonToken, ts.visitNode(node.whenFalse, visit) as ts.Expression);
 			}
 
-			if (ts.isBinaryExpression(node) && (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken || node.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
-				const operator = node.operatorToken.kind;
-				const left = ts.visitNode(node.left, visit) as ts.Expression;
-				const observed = operator === ts.SyntaxKind.QuestionQuestionToken
-					? call("v", site("nullish", node), left)
-					: call(operator === ts.SyntaxKind.AmpersandAmpersandToken
-							? "a"
-							: "o", site("branch", node), left);
-
-				return factory.updateBinaryExpression(node, observed, node.operatorToken, ts.visitNode(node.right, visit) as ts.Expression);
+			if (isLogical(node)) {
+				return visitLogical(node);
 			}
 
 			if ((ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && node.questionDotToken !== undefined) {
@@ -404,34 +459,7 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 			}
 
 			if (ts.isCallExpression(node) && node.questionDotToken !== undefined) {
-				const args = node.arguments.map((argument) => ts.visitNode(argument, visit) as ts.Expression);
-				const member = memberOf(node.expression);
-
-				if (member === undefined) {
-					return factory.updateCallChain(node as ts.CallChain, tested(node, node.expression), node.questionDotToken, node.typeArguments, args);
-				}
-
-				// `obj.m?.(…)`: its object and callee read once, through temporaries, and called with its `this` —
-				// unless the member is itself in an optional chain (splitting it would change where the chain stops)
-				// or on `super`.
-				if (ts.isOptionalChain(member) || member.expression.kind === ts.SyntaxKind.SuperKeyword || containsOptionalChain(member.expression)) {
-					return ts.visitEachChild(node, visit, context);
-				}
-
-				const index = site("optional", node);
-				const object = factory.createTempVariable(context.hoistVariableDeclaration);
-				const callee = factory.createTempVariable(context.hoistVariableDeclaration);
-				const read = ts.isPropertyAccessExpression(member)
-					? factory.createPropertyAccessExpression(object, member.name)
-					: factory.createElementAccessExpression(object, ts.visitNode(member.argumentExpression, visit) as ts.Expression);
-				const reads = factory.createParenthesizedExpression(factory.createCommaListExpression([
-					factory.createAssignment(object, ts.visitNode(member.expression, visit) as ts.Expression),
-					factory.createAssignment(callee, read),
-					call("v", index, callee),
-					callee
-				]));
-
-				return factory.createCallChain(factory.createPropertyAccessChain(reads, factory.createToken(ts.SyntaxKind.QuestionDotToken), "call"), undefined, undefined, [object, ...args]);
+				return visitOptionalCall(node);
 			}
 
 			if (ts.isReturnStatement(node)) {
@@ -440,49 +468,34 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 					: ts.visitNode(node.expression, visit) as ts.Expression));
 			}
 
-			if (ts.isFunctionLike(node) && "body" in node && node.body !== undefined) {
+			if (hasBody(node)) {
 				return visitFunction(node);
 			}
 
 			return ts.visitEachChild(node, visit, context);
-		};
-
-		/** Whether `node` holds an optional chain anywhere along its own chain. */
-		const containsOptionalChain = (node: ts.Expression): boolean => {
-			for (let inner: ts.Expression = node; ;) {
-				if (ts.isOptionalChain(inner)) {
-					return true;
-				}
-
-				if (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner) || ts.isCallExpression(inner) || ts.isNonNullExpression(inner) || ts.isParenthesizedExpression(inner)) {
-					inner = inner.expression;
-				} else {
-					return false;
-				}
-			}
-		};
+		}
 
 		/** A function: its parameters' own children (defaults, decorators) visited, its body with its observed parameters. */
-		const visitFunction = (node: ts.SignatureDeclaration & { "body"?: ts.ConciseBody }): ts.Node => {
+		function visitFunction(node: FunctionWithBody): ts.Node {
 			const replays = replayable.has(ts.getOriginalNode(node));
 
 			replaying += replays ? 1 : 0;
 
 			// Parameters are visited first, so their sites come before the body's (tsval tells them in that order).
 			const visited = withParameters(node, node.body);
-			const updated = ts.visitEachChild(node, (child) => (child === node.body
+			const updated = ts.visitEachChild<FunctionWithBody>(node, (child) => (child === node.body
 				? child
-				: visit(child)), context) as ts.SignatureDeclaration & { "body"?: ts.ConciseBody };
+				: visit(child)), context);
 
 			replaying -= replays ? 1 : 0;
 
 			return replaceBody(factory, updated, replays
 				? recording(node, visited)
 				: visited);
-		};
+		}
 
 		/** A replayable function's body, recording: `__ev.e(…)` on entry, its body in a `try`, `__ev.x(…)` as it leaves. */
-		const recording = (node: ts.SignatureDeclaration, body: ts.ConciseBody): ts.Block => {
+		function recording(node: ts.SignatureDeclaration, body: ts.ConciseBody): ts.Block {
 			const arrow = (expression: ts.Expression): ts.ArrowFunction => factory.createArrowFunction(undefined, undefined, [], undefined, factory.createToken(ts.SyntaxKind.EqualsGreaterThanToken), expression);
 			const free = freeNames(node, parents).map((name) => factory.createPropertyAssignment(name, factory.createConditionalExpression(factory.createStrictEquality(factory.createTypeOfExpression(factory.createIdentifier(name)), factory.createStringLiteral("undefined")), undefined, factory.createVoidZero(), undefined, factory.createIdentifier(name))));
 			const args = ts.isArrowFunction(node)
@@ -515,7 +528,7 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 				entry,
 				factory.createTryStatement(factory.createBlock(statements, true), undefined, leave)
 			], true);
-		};
+		}
 
 		// In a lexical environment of the module's: what an optional call on a member hoists (its object and callee's
 		// temporaries) is declared at its top. Without one they're dropped, and a module, strict, throws on the first.
@@ -540,6 +553,42 @@ export function instrument(file: string, version: string, level: InstrumentLevel
 	};
 }
 
+type StatementHolder = ts.SourceFile | ts.Block | ts.ModuleBlock | ts.CaseClause | ts.DefaultClause;
+
+type FunctionWithBody = ts.SignatureDeclaration & { "body"?: ts.ConciseBody };
+
+function holdsStatements(node: ts.Node): node is StatementHolder {
+	return ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node);
+}
+
+// A loop, a label or a `with`: its body is a statement in a place that holds one.
+function holdsStatement(node: ts.Node): node is ts.IterationStatement | ts.LabeledStatement | ts.WithStatement {
+	return ts.isIterationStatement(node, false) || ts.isLabeledStatement(node) || ts.isWithStatement(node);
+}
+
+function isLogical(node: ts.Node): node is ts.BinaryExpression {
+	return ts.isBinaryExpression(node) && (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken || node.operatorToken.kind === ts.SyntaxKind.BarBarToken);
+}
+
+function hasBody(node: ts.Node): node is FunctionWithBody {
+	return ts.isFunctionLike(node) && "body" in node && node.body !== undefined;
+}
+
+// Whether `node` holds an optional chain anywhere along its own chain.
+function containsOptionalChain(node: ts.Expression): boolean {
+	for (let inner: ts.Expression = node; ;) {
+		if (ts.isOptionalChain(inner)) {
+			return true;
+		}
+
+		if (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner) || ts.isCallExpression(inner) || ts.isNonNullExpression(inner) || ts.isParenthesizedExpression(inner)) {
+			inner = inner.expression;
+		} else {
+			return false;
+		}
+	}
+}
+
 /** Whether a replay can step `node`: a function or an arrow, its arguments recoverable — not a method, a constructor, an
  *  accessor or a generator, nor an arrow with a pattern for a parameter (its arguments aren't to hand). */
 function replayableFunction(node: ts.Node): boolean {
@@ -561,27 +610,14 @@ function freeNames(fn: ts.SignatureDeclaration, parents: Map<ts.Node, ts.Node>):
 			return;
 		}
 
-		if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) && !ts.isObjectBindingPattern(node.name) && !ts.isArrayBindingPattern(node.name)) {
-			declared.add((node.name).text);
-		} else if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node)) && node.name !== undefined) {
-			declared.add(node.name.text);
+		const name = declaredName(node);
+
+		if (name !== undefined) {
+			declared.add(name);
 		}
 
-		if (ts.isIdentifier(node)) {
-			const parent = parents.get(node);
-			const name = parent !== undefined && (
-				(ts.isPropertyAccessExpression(parent) && parent.name === node)
-				|| (ts.isPropertyAssignment(parent) && parent.name === node)
-				|| ((ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isGetAccessorDeclaration(parent) || ts.isSetAccessorDeclaration(parent)) && parent.name === node)
-				|| (ts.isBindingElement(parent) && parent.propertyName === node)
-				|| ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)
-				|| ((ts.isJsxAttribute(parent) || ts.isJsxNamespacedName(parent)) && parent.name === node)
-				|| ((ts.isJsxOpeningElement(parent) || ts.isJsxSelfClosingElement(parent) || ts.isJsxClosingElement(parent)) && parent.tagName === node && /^[a-z]/u.test(node.text))
-			);
-
-			if (!name) {
-				used.add(node.text);
-			}
+		if (ts.isIdentifier(node) && !isName(node, parents.get(node))) {
+			used.add(node.text);
 		}
 
 		node.forEachChild(walk);
@@ -590,14 +626,54 @@ function freeNames(fn: ts.SignatureDeclaration, parents: Map<ts.Node, ts.Node>):
 	return [...used].filter((name) => !declared.has(name) && !STANDARD.has(name)).slice(0, MAX_SCOPE);
 }
 
+// The name `node` declares, if it declares one: a variable, a parameter, a function or a class.
+function declaredName(node: ts.Node): string | undefined {
+	if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) && !ts.isObjectBindingPattern(node.name) && !ts.isArrayBindingPattern(node.name)) {
+		return (node.name).text;
+	}
+
+	if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isFunctionExpression(node) || ts.isClassExpression(node)) && node.name !== undefined) {
+		return node.name.text;
+	}
+
+	return undefined;
+}
+
+// Whether `node` names a member: a property read or written, a method, a property or an accessor declared, or the key a
+// binding element reads.
+function isMemberName(node: ts.Identifier, parent: ts.Node): boolean {
+	return (ts.isPropertyAccessExpression(parent) && parent.name === node)
+		|| (ts.isPropertyAssignment(parent) && parent.name === node)
+		|| ((ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isGetAccessorDeclaration(parent) || ts.isSetAccessorDeclaration(parent)) && parent.name === node)
+		|| (ts.isBindingElement(parent) && parent.propertyName === node);
+}
+
+// Whether `node` is a JSX attribute's name or an intrinsic element's tag (`div`), neither of them a value.
+function isJsxName(node: ts.Identifier, parent: ts.Node): boolean {
+	return ((ts.isJsxAttribute(parent) || ts.isJsxNamespacedName(parent)) && parent.name === node)
+		|| ((ts.isJsxOpeningElement(parent) || ts.isJsxSelfClosingElement(parent) || ts.isJsxClosingElement(parent)) && parent.tagName === node && /^[a-z]/u.test(node.text));
+}
+
+// Whether `node` is a name that isn't a value read: a member's, a label's or JSX's.
+function isName(node: ts.Identifier, parent: ts.Node | undefined): boolean {
+	return parent !== undefined && (
+		isMemberName(node, parent)
+		|| ts.isLabeledStatement(parent) || ts.isBreakOrContinueStatement(parent)
+		|| isJsxName(node, parent)
+	);
+}
+
 /** A function passed to a call, named by the call: `addEventListener("click")`, `map`, `setTimeout`. */
 function callbackName(call: ts.CallExpression): string {
-	const callee = ts.isPropertyAccessExpression(call.expression)
-		? call.expression.name.text
-		: ts.isIdentifier(call.expression)
-			? call.expression.text
-			: "anonymous";
-	const first = call.arguments[0];
+	let callee = "anonymous";
+
+	if (ts.isPropertyAccessExpression(call.expression)) {
+		callee = call.expression.name.text;
+	} else if (ts.isIdentifier(call.expression)) {
+		callee = call.expression.text;
+	}
+
+	const [first] = call.arguments;
 
 	return first !== undefined && ts.isStringLiteral(first)
 		? `${callee}(${JSON.stringify(first.text)})`
@@ -611,6 +687,68 @@ function boundNames(name: ts.BindingName): string[] {
 		: name.elements.flatMap((element) => (ts.isOmittedExpression(element)
 				? []
 				: boundNames(element.name)));
+}
+
+// What `statements` declare that a stop at `start` among them can read: what's declared before it, the functions (they're
+// hoisted) and the imports, in order.
+function declaredIn(statements: ts.NodeArray<ts.Statement>, start: number): string[] {
+	const names: string[] = [];
+
+	for (const each of statements) {
+		const before = each.getEnd() <= start;
+
+		if (ts.isVariableStatement(each) && before && !each.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)) {
+			names.push(...each.declarationList.declarations.flatMap((declaration) => boundNames(declaration.name)));
+		} else if (ts.isFunctionDeclaration(each) && each.name !== undefined && each.body !== undefined) {
+			names.push(each.name.text); // hoisted
+		} else if (ts.isClassDeclaration(each) && each.name !== undefined && before) {
+			names.push(each.name.text);
+		// eslint-disable-next-line ts/no-deprecated -- `phaseModifier` is only in TypeScript 5.9 on, and the compile may bring an older copy
+		} else if (ts.isImportDeclaration(each) && each.importClause !== undefined && !each.importClause.isTypeOnly) {
+			names.push(...importedNames(each.importClause));
+		}
+	}
+
+	return names;
+}
+
+// The value names an import clause binds.
+function importedNames(clause: ts.ImportClause): string[] {
+	const names = clause.name === undefined
+		? []
+		: [clause.name.text];
+
+	if (clause.namedBindings === undefined) {
+		return names;
+	}
+
+	if (ts.isNamespaceImport(clause.namedBindings)) {
+		return [...names, clause.namedBindings.name.text];
+	}
+
+	return [
+		...names,
+		...clause.namedBindings.elements.filter((element) => !element.isTypeOnly).map((element) => element.name.text)
+	];
+}
+
+// A function's name: its own, or the variable, property or call it's handed to.
+function functionName(fn: ts.SignatureDeclaration, holder: ts.Node | undefined): string {
+	const named = (fn as { "name"?: ts.Node }).name;
+
+	if (named !== undefined && (ts.isIdentifier(named) || ts.isPrivateIdentifier(named))) {
+		return named.text;
+	}
+
+	if (holder !== undefined && (ts.isVariableDeclaration(holder) || ts.isPropertyAssignment(holder)) && ts.isIdentifier(holder.name)) {
+		return holder.name.text;
+	}
+
+	if (holder !== undefined && ts.isCallExpression(holder)) {
+		return callbackName(holder);
+	}
+
+	return "anonymous";
 }
 
 /** What a recorded stop before `statement` (starting at `start`) reads of its scope, innermost first — the parameters of
@@ -628,45 +766,11 @@ function scopeOf(statement: ts.Statement, start: number, parents: Map<ts.Node, t
 	};
 
 	for (let node: ts.Node = statement, parent = parents.get(node); parent !== undefined; node = parent, parent = parents.get(node)) {
-		if (ts.isSourceFile(parent) || ts.isBlock(parent) || ts.isModuleBlock(parent) || ts.isCaseClause(parent) || ts.isDefaultClause(parent)) {
-			for (const each of parent.statements) {
-				const before = each.getEnd() <= start;
-
-				if (ts.isVariableStatement(each) && before && !each.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)) {
-					add(...each.declarationList.declarations.flatMap((declaration) => boundNames(declaration.name)));
-				} else if (ts.isFunctionDeclaration(each) && each.name !== undefined && each.body !== undefined) {
-					add(each.name.text); // hoisted
-				} else if (ts.isClassDeclaration(each) && each.name !== undefined && before) {
-					add(each.name.text);
-				} else if (ts.isImportDeclaration(each) && each.importClause !== undefined && !each.importClause.isTypeOnly) {
-					const clause = each.importClause;
-
-					add(...clause.name === undefined
-						? []
-						: [clause.name.text]);
-
-					if (clause.namedBindings !== undefined) {
-						add(...ts.isNamespaceImport(clause.namedBindings)
-							? [clause.namedBindings.name.text]
-							: clause.namedBindings.elements.filter((element) => !element.isTypeOnly).map((element) => element.name.text));
-					}
-				}
-			}
+		if (holdsStatements(parent)) {
+			add(...declaredIn(parent.statements, start));
 		} else if (ts.isFunctionLike(parent)) {
 			add(...parent.parameters.flatMap((parameter) => boundNames(parameter.name)));
-
-			const named = (parent as { "name"?: ts.Node }).name;
-			const holder = parents.get(parent);
-
-			functions.unshift(named !== undefined && (ts.isIdentifier(named) || ts.isPrivateIdentifier(named))
-				? named.text
-				: holder !== undefined && ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name)
-					? holder.name.text
-					: holder !== undefined && ts.isPropertyAssignment(holder) && ts.isIdentifier(holder.name)
-						? holder.name.text
-						: holder !== undefined && ts.isCallExpression(holder)
-							? callbackName(holder)
-							: "anonymous");
+			functions.unshift(functionName(parent, parents.get(parent)));
 		} else if ((ts.isForStatement(parent) || ts.isForInStatement(parent) || ts.isForOfStatement(parent)) && parent.initializer !== undefined && ts.isVariableDeclarationList(parent.initializer) && node !== parent.initializer) {
 			add(...parent.initializer.declarations.flatMap((declaration) => boundNames(declaration.name)));
 		} else if (ts.isCatchClause(parent) && parent.variableDeclaration !== undefined) {

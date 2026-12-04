@@ -3,7 +3,7 @@
  * Connects Service Worker requests to virtual HTTP servers
  */
 
-import type { ResponseData,	Server } from "./shims/http";
+import type { ResponseData, Server } from "./shims/http";
 import { EventEmitter } from "./shims/events";
 import {
 	setServerCloseCallback,
@@ -26,6 +26,18 @@ export interface IVirtualServer {
 		headers: Record<string, string>,
 		body?: Buffer | string
 	) => Promise<ResponseData>;
+}
+
+interface StreamingServer {
+	"handleStreamingRequest"?: (
+		method: string,
+		url: string,
+		headers: Record<string, string>,
+		body: Buffer | undefined,
+		onStart: (statusCode: number, statusMessage: string, headers: Record<string, string>) => void,
+		onChunk: (chunk: string | Uint8Array) => void,
+		onEnd: () => void
+	) => Promise<void>;
 }
 
 export interface VirtualServer {
@@ -181,7 +193,9 @@ export class ServerBridge extends EventEmitter {
 		const controllerReady = navigator.serviceWorker.controller
 			? Promise.resolve()
 			: new Promise<void>((resolve) => {
-					navigator.serviceWorker.addEventListener("controllerchange", () => { resolve(); }, { "once": true });
+					navigator.serviceWorker.addEventListener("controllerchange", () => {
+						resolve();
+					}, { "once": true });
 				});
 
     // Register service worker
@@ -253,6 +267,55 @@ export class ServerBridge extends EventEmitter {
 
 		this.serviceWorkerReady = true;
 		this.emit("sw-ready");
+	}
+
+  /**
+   * Create a mock request handler for testing without Service Worker
+   */
+	public createFetchHandler(): (request: Request) => Promise<Response> {
+		return async (request: Request): Promise<Response> => {
+			const url = new URL(request.url);
+
+      // Check if this is a virtual server request
+			const match = /^\/__virtual__\/(\d+)(\/.*)?$/u.exec(url.pathname);
+
+			if (!match) {
+				throw new Error("Not a virtual server request");
+			}
+
+			const port = parseInt(match[1], 10);
+			const path = match[2] || "/";
+
+      // Build headers object
+			const headers: Record<string, string> = {};
+
+			request.headers.forEach((value, key) => {
+				headers[key] = value;
+			});
+
+      // Get body if present
+			let body: ArrayBuffer | undefined;
+
+			if (request.method !== "GET" && request.method !== "HEAD") {
+				body = await request.arrayBuffer();
+			}
+
+      // Handle request
+			const response = await this.handleRequest(
+				port,
+				request.method,
+				path + url.search,
+				headers,
+				body
+			);
+
+      // Convert to fetch Response
+			return new Response(response.body, {
+				"status": response.statusCode,
+				"statusText": response.statusMessage,
+				"headers": response.headers
+			});
+		};
 	}
 
   /**
@@ -342,7 +405,7 @@ export class ServerBridge extends EventEmitter {
 		}
 
     // Check if the server supports streaming (has handleStreamingRequest method)
-		const server = virtualServer.server as any;
+		const server = virtualServer.server as VirtualServer["server"] & StreamingServer;
 
 		if (typeof server.handleStreamingRequest === "function") {
 			ServerBridge.DEBUG && console.log("[ServerBridge] 🟢 Server has streaming support, calling handleStreamingRequest");
@@ -428,55 +491,6 @@ export class ServerBridge extends EventEmitter {
 		if (this.serviceWorkerReady && this.messageChannel) {
 			this.messageChannel.port1.postMessage({ "type": type, "data": data });
 		}
-	}
-
-  /**
-   * Create a mock request handler for testing without Service Worker
-   */
-	public createFetchHandler(): (request: Request) => Promise<Response> {
-		return async (request: Request): Promise<Response> => {
-			const url = new URL(request.url);
-
-      // Check if this is a virtual server request
-			const match = /^\/__virtual__\/(\d+)(\/.*)?$/u.exec(url.pathname);
-
-			if (!match) {
-				throw new Error("Not a virtual server request");
-			}
-
-			const port = parseInt(match[1], 10);
-			const path = match[2] || "/";
-
-      // Build headers object
-			const headers: Record<string, string> = {};
-
-			request.headers.forEach((value, key) => {
-				headers[key] = value;
-			});
-
-      // Get body if present
-			let body: ArrayBuffer | undefined;
-
-			if (request.method !== "GET" && request.method !== "HEAD") {
-				body = await request.arrayBuffer();
-			}
-
-      // Handle request
-			const response = await this.handleRequest(
-				port,
-				request.method,
-				path + url.search,
-				headers,
-				body
-			);
-
-      // Convert to fetch Response
-			return new Response(response.body, {
-				"status": response.statusCode,
-				"statusText": response.statusMessage,
-				"headers": response.headers
-			});
-		};
 	}
 }
 

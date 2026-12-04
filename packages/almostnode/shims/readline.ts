@@ -13,6 +13,8 @@ export interface ReadLineOptions {
 }
 
 export class Interface extends EventEmitter {
+	public line = "";
+	public cursor = 0;
 	private promptText: string;
 
 	public constructor(_options?: ReadLineOptions) {
@@ -20,6 +22,7 @@ export class Interface extends EventEmitter {
 		this.promptText = _options?.prompt ?? "";
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and there's no terminal to read from in the editor */
 	public prompt(_preserveCursor?: boolean): void {
     // No-op in browser
 	}
@@ -34,7 +37,9 @@ export class Interface extends EventEmitter {
 
 	public question(_query: string, callback: (answer: string) => void): void {
     // In browser, we can't get input - just call callback with empty
-		setTimeout(() => { callback(""); }, 0);
+		setTimeout(function() {
+			callback("");
+		}, 0);
 	}
 
 	public pause(): this {
@@ -53,12 +58,10 @@ export class Interface extends EventEmitter {
     // No-op
 	}
 
-	public line = "";
-	public cursor = 0;
-
 	public getCursorPos(): { "rows": number; "cols": number } {
 		return { "rows": 0, "cols": 0 };
 	}
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 export function createInterface(options?: ReadLineOptions): Interface {

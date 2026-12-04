@@ -16,151 +16,128 @@ export function transformEsmToCjsSimple(code: string): string {
 	}
 }
 
-/** AST-based ESM→CJS transform using acorn. */
-function transformEsmToCjsAst(code: string): string {
-	const ast = acorn.parse(code, { "ecmaVersion": "latest", "sourceType": "module" });
+function importReplacement(node: acorn.ImportDeclaration): string {
+	const source = node.source.value;
+	const specs = node.specifiers;
 
-  // Collect replacements as [start, end, replacement] sorted by start descending
-	const replacements: [number, number, string][] = [];
+	if (specs.length === 0) {
+		// Side-effect import: import './polyfill'
+		return `require(${JSON.stringify(source)})`;
+	}
 
-	for (const node of (ast as any).body) {
-		if (node.type === "ImportDeclaration") {
-			const source = node.source.value;
-			const specs = node.specifiers;
+	const defaultSpec = specs.find((spec) => spec.type === "ImportDefaultSpecifier");
+	const nsSpec = specs.find((spec) => spec.type === "ImportNamespaceSpecifier");
+	const namedSpecs = specs.filter((spec) => spec.type === "ImportSpecifier");
 
-			if (specs.length === 0) {
-        // Side-effect import: import './polyfill'
-				replacements.push([node.start, node.end, `require(${JSON.stringify(source)})`]);
-			} else {
-				const defaultSpec = specs.find((s: any) => s.type === "ImportDefaultSpecifier");
-				const nsSpec = specs.find((s: any) => s.type === "ImportNamespaceSpecifier");
-				const namedSpecs = specs.filter((s: any) => s.type === "ImportSpecifier");
+	const parts: string[] = [];
 
-				const parts: string[] = [];
+	if (defaultSpec) {
+		parts.push(`const ${defaultSpec.local.name} = require(${JSON.stringify(source)})`);
+	}
 
-				if (defaultSpec) {
-					parts.push(`const ${defaultSpec.local.name} = require(${JSON.stringify(source)})`);
-				}
+	if (nsSpec) {
+		parts.push(`const ${nsSpec.local.name} = require(${JSON.stringify(source)})`);
+	}
 
-				if (nsSpec) {
-					parts.push(`const ${nsSpec.local.name} = require(${JSON.stringify(source)})`);
-				}
+	if (namedSpecs.length > 0) {
+		const bindings = namedSpecs.map(function(spec) {
+			const importedName = (spec.imported as acorn.Identifier).name;
 
-				if (namedSpecs.length > 0) {
-					const bindings = namedSpecs.map((s: any) => {
-						if (s.imported.name === s.local.name) { return s.local.name; }
-
-						return `${s.imported.name}: ${s.local.name}`;
-					}).join(", ");
-
-					if (defaultSpec) {
-            // Mixed: import React, { useState } from 'react'
-            // Default already handled, just destructure from same require
-						parts.push(`const { ${bindings} } = require(${JSON.stringify(source)})`);
-					} else {
-						parts.push(`const { ${bindings} } = require(${JSON.stringify(source)})`);
-					}
-				}
-
-				replacements.push([
-					node.start,
-					node.end,
-					parts.join(";\n")
-				]);
+			if (importedName === spec.local.name) {
+				return spec.local.name;
 			}
-		} else if (node.type === "ExportDefaultDeclaration") {
-			const decl = node.declaration;
 
-			if (decl.type === "FunctionDeclaration") {
-        // export default function X() {} → module.exports = function X() {}
-				const funcCode = code.slice(decl.start, node.end);
+			return `${importedName}: ${spec.local.name}`;
+		}).join(", ");
 
-				replacements.push([node.start, node.end, `module.exports = ${funcCode}`]);
-			} else if (decl.type === "ClassDeclaration") {
-				const classCode = code.slice(decl.start, node.end);
+		// Mixed (import React, { useState } from 'react'): the default is already handled, so this destructures from the same require.
+		parts.push(`const { ${bindings} } = require(${JSON.stringify(source)})`);
+	}
 
-				replacements.push([node.start, node.end, `module.exports = ${classCode}`]);
-			} else {
-        // export default <expression>
-				const exprCode = code.slice(decl.start, node.end);
+	return parts.join(";\n");
+}
 
-				replacements.push([node.start, node.end, `module.exports = ${exprCode}`]);
+function exportNamedReplacement(node: acorn.ExportNamedDeclaration, code: string): string | undefined {
+	if (node.declaration) {
+		const decl = node.declaration;
+
+		if (decl.type === "FunctionDeclaration" || decl.type === "ClassDeclaration") {
+			const { name } = decl.id;
+			const declCode = code.slice(decl.start, node.end);
+
+			return `exports.${name} = ${declCode}`;
+		}
+
+		if (decl.type === "VariableDeclaration") {
+			// export const X = ..., export let Y = ...
+			const parts: string[] = [];
+
+			for (const declarator of decl.declarations) {
+				const { name } = declarator.id as acorn.Identifier;
+				const initCode = declarator.init
+					? code.slice(declarator.init.start, declarator.init.end)
+					: "undefined";
+
+				parts.push(`exports.${name} = ${initCode}`);
 			}
-		} else if (node.type === "ExportNamedDeclaration") {
-			if (node.declaration) {
-				const decl = node.declaration;
 
-				if (decl.type === "FunctionDeclaration") {
-					const { name } = decl.id;
-					const funcCode = code.slice(decl.start, node.end);
+			return parts.join(";\n");
+		}
 
-					replacements.push([node.start, node.end, `exports.${name} = ${funcCode}`]);
-				} else if (decl.type === "ClassDeclaration") {
-					const { name } = decl.id;
-					const classCode = code.slice(decl.start, node.end);
+		return undefined;
+	}
 
-					replacements.push([node.start, node.end, `exports.${name} = ${classCode}`]);
-				} else if (decl.type === "VariableDeclaration") {
-          // export const X = ..., export let Y = ...
-					const parts: string[] = [];
+	const parts: string[] = [];
 
-					for (const declarator of decl.declarations) {
-						const { name } = declarator.id;
-						const initCode = declarator.init
-							? code.slice(declarator.init.start, declarator.init.end)
-							: "undefined";
+	if (node.source) {
+		// Re-export: export { X } from './module'
+		const source = node.source.value;
+		const tmpVar = `__reexport_${node.start}`;
 
-						parts.push(`exports.${name} = ${initCode}`);
-					}
-
-					replacements.push([
-						node.start,
-						node.end,
-						parts.join(";\n")
-					]);
-				}
-			} else if (node.source) {
-        // Re-export: export { X } from './module'
-				const source = node.source.value;
-				const parts: string[] = [];
-				const tmpVar = `__reexport_${node.start}`;
-
-				parts.push(`const ${tmpVar} = require(${JSON.stringify(source)})`);
-				for (const spec of node.specifiers) {
-					parts.push(`exports.${spec.exported.name} = ${tmpVar}.${spec.local.name}`);
-				}
-
-				replacements.push([
-					node.start,
-					node.end,
-					parts.join(";\n")
-				]);
-			} else {
-        // Local re-export: export { foo, bar }
-				const parts: string[] = [];
-
-				for (const spec of node.specifiers) {
-					parts.push(`exports.${spec.exported.name} = ${spec.local.name}`);
-				}
-
-				replacements.push([
-					node.start,
-					node.end,
-					parts.join(";\n")
-				]);
-			}
-		} else if (node.type === "ExportAllDeclaration") {
-      // export * from './helpers'
-			const source = node.source.value;
-
-			replacements.push([node.start, node.end, `Object.assign(exports, require(${JSON.stringify(source)}))`]);
+		parts.push(`const ${tmpVar} = require(${JSON.stringify(source)})`);
+		for (const spec of node.specifiers) {
+			parts.push(`exports.${(spec.exported as acorn.Identifier).name} = ${tmpVar}.${(spec.local as acorn.Identifier).name}`);
+		}
+	} else {
+		// Local re-export: export { foo, bar }
+		for (const spec of node.specifiers) {
+			parts.push(`exports.${(spec.exported as acorn.Identifier).name} = ${(spec.local as acorn.Identifier).name}`);
 		}
 	}
 
-  // Apply replacements from end to start to preserve positions
+	return parts.join(";\n");
+}
+
+function transformEsmToCjsAst(code: string): string {
+	const ast = acorn.parse(code, { "ecmaVersion": "latest", "sourceType": "module" });
+
+	// Collect replacements as [start, end, replacement] sorted by start descending
+	const replacements: [number, number, string][] = [];
+
+	for (const node of ast.body) {
+		let replacement: string | undefined;
+
+		if (node.type === "ImportDeclaration") {
+			replacement = importReplacement(node);
+		} else if (node.type === "ExportDefaultDeclaration") {
+			// export default function X() {}, class X {} or <expression> → module.exports = …
+			replacement = `module.exports = ${code.slice(node.declaration.start, node.end)}`;
+		} else if (node.type === "ExportNamedDeclaration") {
+			replacement = exportNamedReplacement(node, code);
+		} else if (node.type === "ExportAllDeclaration") {
+			// export * from './helpers'
+			replacement = `Object.assign(exports, require(${JSON.stringify(node.source.value)}))`;
+		}
+
+		if (replacement !== undefined) {
+			replacements.push([node.start, node.end, replacement]);
+		}
+	}
+
+	// Apply replacements from end to start to preserve positions
 	let result = code;
 
-	replacements.sort((a, b) => b[0] - a[0]);
+	replacements.sort((one, other) => other[0] - one[0]);
 	for (const [start, end, replacement] of replacements) {
 		result = result.slice(0, start) + replacement + result.slice(end);
 	}
@@ -267,59 +244,49 @@ function detectReactComponents(code: string): string[] {
 	}
 }
 
+function isComponentDeclarator(declarator: acorn.VariableDeclarator): boolean {
+	if (declarator.id.type !== "Identifier" || !isUppercaseStart(declarator.id.name) || !declarator.init) {
+		return false;
+	}
+
+	const initType = declarator.init.type;
+
+	// Only a function or arrow counts, or React.memo(Component) and React.forwardRef(...), not a string, number or object.
+	return initType === "ArrowFunctionExpression"
+		|| initType === "FunctionExpression"
+		|| initType === "CallExpression";
+}
+
+function componentNames(node: acorn.Program["body"][number]): string[] {
+	const declaration = node.type === "ExportDefaultDeclaration" || node.type === "ExportNamedDeclaration"
+		? node.declaration
+		: node;
+
+	// function App() {}, async function App() {}, and either exported, default or not
+	if (declaration?.type === "FunctionDeclaration") {
+		return declaration.id && isUppercaseStart(declaration.id.name)
+			? [declaration.id.name]
+			: [];
+	}
+
+	// const App = () => {} or const App = function() {}, and either exported
+	if (declaration?.type === "VariableDeclaration") {
+		return declaration.declarations
+			.filter(isComponentDeclarator)
+			.map((declarator) => (declarator.id as acorn.Identifier).name);
+	}
+
+	return [];
+}
+
 function detectReactComponentsAst(code: string): string[] {
 	const ast = acorn.parse(code, { "ecmaVersion": "latest", "sourceType": "module" });
 	const components: string[] = [];
 
-	for (const node of (ast as any).body) {
-    // function App() {} or async function App() {}
-		if (node.type === "FunctionDeclaration" && node.id && isUppercaseStart(node.id.name)) {
-			if (!components.includes(node.id.name)) {
-				components.push(node.id.name);
-			}
-		}
-
-    // export default function App() {}
-		if (node.type === "ExportDefaultDeclaration"
-			&& node.declaration?.type === "FunctionDeclaration"
-			&& node.declaration.id && isUppercaseStart(node.declaration.id.name)) {
-			if (!components.includes(node.declaration.id.name)) {
-				components.push(node.declaration.id.name);
-			}
-		}
-
-    // export function App() {} or export async function App() {}
-		if (node.type === "ExportNamedDeclaration"
-			&& node.declaration?.type === "FunctionDeclaration"
-			&& node.declaration.id && isUppercaseStart(node.declaration.id.name)) {
-			if (!components.includes(node.declaration.id.name)) {
-				components.push(node.declaration.id.name);
-			}
-		}
-
-    // const App = () => {} or const App = function() {}
-    // Handles both plain and export: export const App = () => {}
-		const varDecl = node.type === "VariableDeclaration"
-			? node
-			: (node.type === "ExportNamedDeclaration" && node.declaration?.type === "VariableDeclaration")
-					? node.declaration
-					: null;
-
-		if (varDecl) {
-			for (const declarator of varDecl.declarations) {
-				if (declarator.id?.name && isUppercaseStart(declarator.id.name) && declarator.init) {
-					const initType = declarator.init.type;
-
-          // Only count as component if assigned a function/arrow, not a string/number/object
-					if (initType === "ArrowFunctionExpression"
-						|| initType === "FunctionExpression"
-              // React.memo(Component), React.forwardRef(...)
-						|| initType === "CallExpression") {
-						if (!components.includes(declarator.id.name)) {
-							components.push(declarator.id.name);
-						}
-					}
-				}
+	for (const node of ast.body) {
+		for (const name of componentNames(node)) {
+			if (!components.includes(name)) {
+				components.push(name);
 			}
 		}
 	}
@@ -331,9 +298,8 @@ function detectReactComponentsRegex(code: string): string[] {
 	const components: string[] = [];
 
 	const funcDeclRegex = /(?:^|\n)(?:export\s+)?(?:async\s+)?function\s+([A-Z][a-zA-Z0-9]*)\s*\(/gu;
-	let match;
 
-	while ((match = funcDeclRegex.exec(code)) !== null) {
+	for (const match of code.matchAll(funcDeclRegex)) {
 		if (!components.includes(match[1])) {
 			components.push(match[1]);
 		}
@@ -341,7 +307,7 @@ function detectReactComponentsRegex(code: string): string[] {
 
 	const arrowRegex = /(?:^|\n)(?:export\s+)?(?:const|let|var)\s+([A-Z][a-zA-Z0-9]*)\s*=/gu;
 
-	while ((match = arrowRegex.exec(code)) !== null) {
+	for (const match of code.matchAll(arrowRegex)) {
 		if (!components.includes(match[1])) {
 			components.push(match[1]);
 		}

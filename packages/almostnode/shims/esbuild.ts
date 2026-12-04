@@ -494,16 +494,17 @@ export async function initialize(options?: { "wasmURL"?: string }): Promise<void
 	}
 
   // Wait for any in-progress initialization from transform.ts
-	if (typeof window !== "undefined" && window.__esbuildInitPromise) {
+	if (typeof window !== "undefined" && window.__esbuildInitPromise !== undefined) {
 		await window.__esbuildInitPromise;
 		if (window.__esbuild) {
+			// eslint-disable-next-line require-atomic-updates -- Every initialization sets the same shared instance.
 			esbuildInstance = window.__esbuild;
 
 			return;
 		}
 	}
 
-	if (initPromise) {
+	if (initPromise !== null) {
 		return initPromise; // Our initialization in progress
 	}
 
@@ -663,7 +664,7 @@ function createVFSPlugin(externals?: string[]): unknown {
 	return {
 		"name": "vfs-loader",
 		"setup": function(build: unknown) {
-			const b = build as {
+			const builder = build as {
 				"onResolve": (options: { "filter": RegExp; "namespace"?: string }, callback: (args: { "path": string; "importer": string; "kind": string }) => unknown) => void;
 				"onLoad": (options: { "filter": RegExp; "namespace"?: string }, callback: (args: { "path": string }) => unknown) => void;
 			};
@@ -690,7 +691,7 @@ function createVFSPlugin(externals?: string[]): unknown {
 			}
 
       // Resolve file paths - handles both imports and entry points
-			b.onResolve({ "filter": /.*/u }, (args: { "path": string; "importer": string }) => {
+			builder.onResolve({ "filter": /.*/u }, (args: { "path": string; "importer": string }) => {
 				const { "path": importPath, importer } = args;
 
         // Skip external modules (node_modules, bare imports)
@@ -769,7 +770,7 @@ function createVFSPlugin(externals?: string[]): unknown {
         // marking as external (browser bundling, VFS isolation, consistent builds)
 
         // Check externals list first — packages like react must stay as ESM imports
-				if (externals && externals.some((ext) => importPath === ext || importPath.startsWith(ext + "/"))) {
+				if (externals?.some((ext) => importPath === ext || importPath.startsWith(ext + "/"))) {
 					return { "external": true };
 				}
 
@@ -805,13 +806,13 @@ function createVFSPlugin(externals?: string[]): unknown {
 			});
 
       // Load empty stubs for Node.js builtins not available in VFS
-			b.onLoad({ "filter": /.*/u, "namespace": "node-stub" }, () => {
+			builder.onLoad({ "filter": /.*/u, "namespace": "node-stub" }, () => {
 				return { "contents": "module.exports = {};", "loader": "js" as const };
 			});
 
       // Load file contents from VFS
       // Apply path remapping when reading to find the actual file
-			b.onLoad({ "filter": /^\/.*/u }, (args: { "path": string; "pluginData"?: { "fromVFS"?: boolean; "realPath"?: string } }) => {
+			builder.onLoad({ "filter": /^\/.*/u }, (args: { "path": string; "pluginData"?: { "fromVFS"?: boolean; "realPath"?: string } }) => {
         // Only handle files that were resolved by our plugin
 				if (!args.pluginData?.fromVFS) {
 					return null; // Let other loaders handle it
@@ -834,7 +835,15 @@ function createVFSPlugin(externals?: string[]): unknown {
 					const ext = args.path.substring(args.path.lastIndexOf("."));
 					let loader: "ts" | "tsx" | "js" | "jsx" | "json" = "ts";
 
-					if (ext === ".tsx") { loader = "tsx"; } else if (ext === ".js" || ext === ".mjs" || ext === ".cjs") { loader = "js"; } else if (ext === ".jsx") { loader = "jsx"; } else if (ext === ".json") { loader = "json"; }
+					if (ext === ".tsx") {
+						loader = "tsx";
+					} else if (ext === ".js" || ext === ".mjs" || ext === ".cjs") {
+						loader = "js";
+					} else if (ext === ".jsx") {
+						loader = "jsx";
+					} else if (ext === ".json") {
+						loader = "json";
+					}
 
 					return { "contents": contents, "loader": loader };
 				} catch (err) {
@@ -852,6 +861,12 @@ function createVFSPlugin(externals?: string[]): unknown {
 // ============================================================================
 // Build API
 // ============================================================================
+
+function defaultWorkingDir(): string {
+	return typeof globalThis !== "undefined" && globalThis.process && typeof globalThis.process.cwd === "function"
+		? globalThis.process.cwd()
+		: "/";
+}
 
 /**
  * Build/bundle code (limited support in browser)
@@ -881,9 +896,7 @@ export async function build(options: BuildOptions): Promise<BuildResult> {
 	let { entryPoints } = options;
 
 	if (entryPoints && globalVFS) {
-		const absWorkingDir = options.absWorkingDir || (typeof globalThis !== "undefined" && globalThis.process && typeof globalThis.process.cwd === "function"
-			? globalThis.process.cwd()
-			: "/");
+		const absWorkingDir = options.absWorkingDir || defaultWorkingDir();
 
 		entryPoints = entryPoints.map((ep) => {
       // Handle paths that came from previous builds with vfs: namespace prefix
@@ -928,9 +941,7 @@ export async function build(options: BuildOptions): Promise<BuildResult> {
 
   // In browser, we need write: false to get outputFiles
   // Pass absWorkingDir so metafile paths are relative to the correct directory
-	const resolvedAbsWorkingDir = options.absWorkingDir || (typeof globalThis !== "undefined" && globalThis.process && typeof globalThis.process.cwd === "function"
-		? globalThis.process.cwd()
-		: "/");
+	const resolvedAbsWorkingDir = options.absWorkingDir || defaultWorkingDir();
 	const result = await esbuildInstance.build({
 		...options,
 		"entryPoints": entryPoints,
@@ -956,10 +967,10 @@ export async function build(options: BuildOptions): Promise<BuildResult> {
 			const obj = meta[key];
 
 			if (obj) {
-				for (const k of Object.keys(obj)) {
-					if (k.includes("vfs:")) {
-						obj[k.replace(/vfs:/gu, "")] = obj[k];
-						delete obj[k];
+				for (const path of Object.keys(obj)) {
+					if (path.includes("vfs:")) {
+						obj[path.replace(/vfs:/gu, "")] = obj[path];
+						delete obj[path];
 					}
 				}
 			}
@@ -984,8 +995,8 @@ export function version(): string {
 }
 
 // Context API (minimal stub for compatibility)
-export async function context(_options: BuildOptions): Promise<unknown> {
-	throw new Error("esbuild context API is not supported in browser");
+export function context(_options: BuildOptions): Promise<unknown> {
+	return Promise.reject(new Error("esbuild context API is not supported in browser"));
 }
 
 // Default export matching esbuild's API

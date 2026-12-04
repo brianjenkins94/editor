@@ -6,33 +6,51 @@
 export const performance = globalThis.performance || {
 	"now": () => Date.now(),
 	"timeOrigin": Date.now(),
-	"mark": () => {},
-	"measure": () => {},
+	"mark": () => {
+		// (this fallback keeps no entries)
+	},
+	"measure": () => {
+		// (this fallback keeps no entries)
+	},
 	"getEntries": () => [],
 	"getEntriesByName": () => [],
 	"getEntriesByType": () => [],
-	"clearMarks": () => {},
-	"clearMeasures": () => {},
-	"clearResourceTimings": () => {}
+	"clearMarks": () => {
+		// (this fallback keeps no entries)
+	},
+	"clearMeasures": () => {
+		// (this fallback keeps no entries)
+	},
+	"clearResourceTimings": () => {
+		// (this fallback keeps no entries)
+	}
 };
 
 export class PerformanceObserver {
-	public constructor(_callback: (list: PerformanceObserverEntryList) => void) {}
-
-	public observe(_options: { "entryTypes"?: string[]; "type"?: string }): void {}
-
-	public disconnect(): void {}
-
-	public takeRecords(): PerformanceEntry[] {
-		return [];
-	}
-
 	public static supportedEntryTypes = [
 		"mark",
 		"measure",
 		"resource",
 		"navigation"
 	];
+
+	public constructor(_callback: (list: PerformanceObserverEntryList) => void) {
+		// (nothing is observed, so the callback is never called)
+	}
+
+	/* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
+	public observe(_options: { "entryTypes"?: string[]; "type"?: string }): void {
+		// (nothing is observed, so the callback is never called)
+	}
+
+	public disconnect(): void {
+		// (nothing is observed, so there's nothing to stop)
+	}
+
+	public takeRecords(): PerformanceEntry[] {
+		return [];
+	}
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 export interface PerformanceObserverEntryList {

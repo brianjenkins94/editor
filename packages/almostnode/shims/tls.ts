@@ -13,6 +13,7 @@ export class TLSSocket extends EventEmitter {
 		super();
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and there's no TLS connection in the editor */
 	public getPeerCertificate(_detailed?: boolean): object {
 		return {};
 	}
@@ -25,11 +26,14 @@ export class TLSSocket extends EventEmitter {
 		return null;
 	}
 
-	public setServername(_name: string): void {}
+	public setServername(_name: string): void {
+		// (there's no TLS connection in the editor to name)
+	}
 
 	public renegotiate(_options: unknown, _callback: (err: Error | null) => void): boolean {
 		return false;
 	}
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 export class Server extends EventEmitter {
@@ -45,6 +49,7 @@ export class Server extends EventEmitter {
 		return this;
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and a TLS server in the editor never listens */
 	public address(): { "port": number; "family": string; "address": string } | string | null {
 		return null;
 	}
@@ -53,9 +58,14 @@ export class Server extends EventEmitter {
 		return Buffer.from("");
 	}
 
-	public setTicketKeys(_keys: Buffer): void {}
+	public setTicketKeys(_keys: Buffer): void {
+		// (a TLS server in the editor never listens, so it has no tickets to key)
+	}
 
-	public setSecureContext(_options: unknown): void {}
+	public setSecureContext(_options: unknown): void {
+		// (a TLS server in the editor never listens, so it has no context to set)
+	}
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 export function createServer(_options?: unknown, _connectionListener?: (socket: TLSSocket) => void): Server {

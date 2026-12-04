@@ -24,6 +24,7 @@ export * as http from "./shims/http";
 export * as module from "./shims/module";
 export * as net from "./shims/net";
 export * as path from "./shims/path";
+// eslint-disable-next-line camelcase -- Node's module name
 export * as perf_hooks from "./shims/perf_hooks";
 export { createProcess } from "./shims/process";
 export type { Process, ProcessEnv } from "./shims/process";
@@ -33,6 +34,7 @@ export * as rollup from "./shims/rollup";
 export * as stream from "./shims/stream";
 export * as url from "./shims/url";
 export * as util from "./shims/util";
+// eslint-disable-next-line camelcase -- Node's module name
 export * as worker_threads from "./shims/worker_threads";
 export * as ws from "./shims/ws";
 export { VirtualFS } from "./virtual-fs";

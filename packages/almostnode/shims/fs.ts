@@ -66,12 +66,14 @@ export interface FsPromises {
 	"copyFile": (src: PathLike, dest: PathLike) => Promise<void>;
 }
 
+/* eslint-disable ts/naming-convention -- Node's own names. */
 export interface FsConstants {
 	"F_OK": number;
 	"R_OK": number;
 	"W_OK": number;
 	"X_OK": number;
 }
+/* eslint-enable ts/naming-convention */
 
 /**
  * Dirent class - represents a directory entry returned by readdirSync with withFileTypes: true
@@ -95,6 +97,7 @@ export class Dirent {
 		return this._isFile;
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API has these as instance methods. */
 	public isBlockDevice(): boolean {
 		return false;
 	}
@@ -114,6 +117,7 @@ export class Dirent {
 	public isSymbolicLink(): boolean {
 		return false;
 	}
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 /**
@@ -168,6 +172,7 @@ function toPath(pathLike: unknown, getCwd?: () => string): string {
 	} else if (Buffer.isBuffer(pathLike)) {
 		path = pathLike.toString("utf8");
 	} else if (pathLike && typeof pathLike === "object" && "toString" in pathLike) {
+		// eslint-disable-next-line ts/no-base-to-string -- Any object is taken by its string, as Node's shim always has.
 		path = String(pathLike);
 	} else {
 		throw new TypeError(`Path must be a string, URL, or Buffer. Received: ${typeof pathLike}`);
@@ -232,6 +237,17 @@ function trackCall(method: "statSync" | "readdirSync", path: string): void {
 	}
 }
 
+function settle<T>(work: () => T): Promise<T> {
+	return new Promise(function(resolve, reject) {
+		try {
+			resolve(work());
+		} catch (error) {
+			// eslint-disable-next-line ts/prefer-promise-reject-errors -- It passes on whatever the virtual filesystem threw.
+			reject(error);
+		}
+	});
+}
+
 export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
   // Helper to resolve paths with cwd
 	const resolvePath = (pathLike: unknown) => toPath(pathLike, getCwd);
@@ -244,158 +260,105 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 
 	const promises: FsPromises = {
 		"readFile": function(pathLike: unknown, encodingOrOptions?: string | { "encoding"?: string | null }): Promise<Buffer | string> {
-			return new Promise((resolve, reject) => {
-				try {
-					const path = resolvePath(pathLike);
-					let encoding: string | undefined;
+			return settle(function(): Buffer | string {
+				const path = resolvePath(pathLike);
+				let encoding: string | undefined;
 
-					if (typeof encodingOrOptions === "string") {
-						encoding = encodingOrOptions;
-					} else if (encodingOrOptions?.encoding) {
-						encoding = encodingOrOptions.encoding;
-					}
-
-					if (encoding === "utf8" || encoding === "utf-8") {
-						resolve(vfs.readFileSync(path, "utf8"));
-					} else {
-						resolve(createBuffer(vfs.readFileSync(path)));
-					}
-				} catch (err) {
-					reject(err);
+				if (typeof encodingOrOptions === "string") {
+					encoding = encodingOrOptions;
+				} else if (encodingOrOptions?.encoding) {
+					({ encoding } = encodingOrOptions);
 				}
+
+				if (encoding === "utf8" || encoding === "utf-8") {
+					return vfs.readFileSync(path, "utf8");
+				}
+
+				return createBuffer(vfs.readFileSync(path));
 			});
 		},
 		"writeFile": function(pathLike: unknown, data: string | Uint8Array): Promise<void> {
-			return new Promise((resolve, reject) => {
-				try {
-					vfs.writeFileSync(resolvePath(pathLike), data);
-					resolve();
-				} catch (err) {
-					reject(err);
-				}
+			return settle(function() {
+				vfs.writeFileSync(resolvePath(pathLike), data);
 			});
 		},
 		"stat": function(pathLike: unknown): Promise<Stats> {
-			return new Promise((resolve, reject) => {
-				try {
-					const path = typeof pathLike === "string"
-						? pathLike
-						: resolvePath(pathLike);
+			return settle(function() {
+				const path = typeof pathLike === "string"
+					? pathLike
+					: resolvePath(pathLike);
 
-					resolve(vfs.statSync(path));
-				} catch (err) {
-					reject(err);
-				}
+				return vfs.statSync(path);
 			});
 		},
 		"lstat": function(pathLike: unknown): Promise<Stats> {
 			return this.stat(resolvePath(pathLike));
 		},
 		"readdir": function(pathLike: unknown, options?: { "withFileTypes"?: boolean } | string): Promise<string[] | Dirent[]> {
-			return new Promise((resolve, reject) => {
-				try {
-					const path = resolvePath(pathLike);
-					const entries = vfs.readdirSync(path);
-					const opts = typeof options === "string"
-						? {}
-						: options;
+			return settle(function(): string[] | Dirent[] {
+				const path = resolvePath(pathLike);
+				const entries = vfs.readdirSync(path);
+				const opts = typeof options === "string"
+					? {}
+					: options;
 
-					if (opts?.withFileTypes) {
-						const dirents = entries.map((name) => {
-							const entryPath = path.endsWith("/")
-								? path + name
-								: path + "/" + name;
-							let isDir = false;
-							let isFile: boolean;
+				if (opts?.withFileTypes) {
+					return entries.map((name) => {
+						const entryPath = path.endsWith("/")
+							? path + name
+							: path + "/" + name;
+						let isDir = false;
+						let isFile: boolean;
 
-							try {
-								const stat = vfs.statSync(entryPath);
+						try {
+							const stat = vfs.statSync(entryPath);
 
-								isDir = stat.isDirectory();
-								isFile = stat.isFile();
-							} catch {
-								isFile = true;
-							}
+							isDir = stat.isDirectory();
+							isFile = stat.isFile();
+						} catch {
+							isFile = true;
+						}
 
-							return new Dirent(name, isDir, isFile);
-						});
-
-						resolve(dirents);
-					} else {
-						resolve(entries);
-					}
-				} catch (err) {
-					reject(err);
+						return new Dirent(name, isDir, isFile);
+					});
 				}
+
+				return entries;
 			});
 		},
 		"mkdir": function(pathLike: unknown, options?: { "recursive"?: boolean }): Promise<void> {
-			return new Promise((resolve, reject) => {
-				try {
-					vfs.mkdirSync(resolvePath(pathLike), options);
-					resolve();
-				} catch (err) {
-					reject(err);
-				}
+			return settle(function() {
+				vfs.mkdirSync(resolvePath(pathLike), options);
 			});
 		},
 		"unlink": function(pathLike: unknown): Promise<void> {
-			return new Promise((resolve, reject) => {
-				try {
-					vfs.unlinkSync(resolvePath(pathLike));
-					resolve();
-				} catch (err) {
-					reject(err);
-				}
+			return settle(function() {
+				vfs.unlinkSync(resolvePath(pathLike));
 			});
 		},
 		"rmdir": function(path: string): Promise<void> {
-			return new Promise((resolve, reject) => {
-				try {
-					vfs.rmdirSync(path);
-					resolve();
-				} catch (err) {
-					reject(err);
-				}
+			return settle(function() {
+				vfs.rmdirSync(path);
 			});
 		},
 		"rename": function(oldPath: string, newPath: string): Promise<void> {
-			return new Promise((resolve, reject) => {
-				try {
-					vfs.renameSync(oldPath, newPath);
-					resolve();
-				} catch (err) {
-					reject(err);
-				}
+			return settle(function() {
+				vfs.renameSync(oldPath, newPath);
 			});
 		},
 		"access": function(path: string, mode?: number): Promise<void> {
-			return new Promise((resolve, reject) => {
-				try {
-					vfs.accessSync(path, mode);
-					resolve();
-				} catch (err) {
-					reject(err);
-				}
+			return settle(function() {
+				vfs.accessSync(path, mode);
 			});
 		},
 		"realpath": function(path: string): Promise<string> {
-			return new Promise((resolve, reject) => {
-				try {
-					resolve(vfs.realpathSync(path));
-				} catch (err) {
-					reject(err);
-				}
+			return settle(function() {
+				return vfs.realpathSync(path);
 			});
 		},
 		"copyFile": function(src: string, dest: string): Promise<void> {
-			return new Promise((resolve, reject) => {
-				try {
-					vfs.copyFileSync(src, dest);
-					resolve();
-				} catch (err) {
-					reject(err);
-				}
+			return settle(function() {
+				vfs.copyFileSync(src, dest);
 			});
 		}
 	} as FsPromises;
@@ -411,7 +374,7 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 			if (typeof encodingOrOptions === "string") {
 				encoding = encodingOrOptions;
 			} else if (encodingOrOptions?.encoding) {
-				encoding = encodingOrOptions.encoding;
+				({ encoding } = encodingOrOptions);
 			}
 
 			if (encoding === "utf8" || encoding === "utf-8") {
@@ -497,7 +460,7 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 
         // Debug: Log readdirSync results for _generated
 				if (path.includes("_generated")) {
-					console.log(`[fs] readdirSync(${path}, withFileTypes) -> [${dirents.map((d) => d.name).join(", ")}]`);
+					console.log(`[fs] readdirSync(${path}, withFileTypes) -> [${dirents.map((dirent) => dirent.name).join(", ")}]`);
 				}
 
 				return dirents;
@@ -514,6 +477,7 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 		"statSync": function(pathLike: unknown): Stats {
 			const origPath = typeof pathLike === "string"
 				? pathLike
+				// eslint-disable-next-line ts/no-base-to-string -- It's only logged.
 				: String(pathLike);
 			const path = resolvePath(pathLike);
 
@@ -638,8 +602,8 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 				return 0;
 			}
 
-			for (let i = 0; i < bytesToRead; i++) {
-				buffer[offset + i] = entry.content[readPos + i];
+			for (let index = 0; index < bytesToRead; index++) {
+				buffer[offset + index] = entry.content[readPos + index];
 			}
 
 			if (position === null) {
@@ -666,7 +630,7 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 			if (typeof buffer === "string") {
 				data = _encoder.encode(buffer);
 				offset = 0;
-				length = data.length;
+				({ length } = data);
 			} else {
 				data = buffer;
 				offset ??= 0;
@@ -685,8 +649,8 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 			}
 
       // Write data
-			for (let i = 0; i < length; i++) {
-				entry.content[writePos + i] = data[offset + i];
+			for (let index = 0; index < length; index++) {
+				entry.content[writePos + index] = data[offset + index];
 			}
 
 			if (position === null || position === undefined) {
@@ -740,7 +704,10 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 			const path = resolvePath(pathLike);
 
 			if (!vfs.existsSync(path)) {
-				if (options?.force) { return; }
+				if (options?.force) {
+					return;
+				}
+
 				throw createNodeError("ENOENT", "rm", path);
 			}
 

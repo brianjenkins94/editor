@@ -19,6 +19,7 @@ export class Worker extends EventEmitter {
 		console.warn("Worker threads are not fully supported in browser environment");
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and a worker in the editor never runs */
 	public postMessage(value: unknown, transferList?: unknown[]): void {
     // No-op
 	}
@@ -27,28 +28,47 @@ export class Worker extends EventEmitter {
 		return Promise.resolve(0);
 	}
 
-	public ref(): void {}
-	public unref(): void {}
+	public ref(): void {
+		// (a worker in the editor never runs, so nothing keeps the event loop alive)
+	}
+
+	public unref(): void {
+		// (a worker in the editor never runs, so nothing keeps the event loop alive)
+	}
 
 	public getHeapSnapshot(): Promise<unknown> {
 		return Promise.resolve({});
 	}
+	/* eslint-enable ts/class-methods-use-this */
+}
+
+export class MessagePort extends EventEmitter {
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and a port in the editor has no other end */
+	public postMessage(value: unknown, transferList?: unknown[]): void {
+    // No-op
+	}
+
+	public start(): void {
+		// (a port in the editor has no other end, so no messages come to start)
+	}
+
+	public close(): void {
+		// (a port in the editor has no other end, so there's nothing to close)
+	}
+
+	public ref(): void {
+		// (a port in the editor has no other end, so nothing keeps the event loop alive)
+	}
+
+	public unref(): void {
+		// (a port in the editor has no other end, so nothing keeps the event loop alive)
+	}
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 export class MessageChannel {
 	public port1 = new MessagePort();
 	public port2 = new MessagePort();
-}
-
-export class MessagePort extends EventEmitter {
-	public postMessage(value: unknown, transferList?: unknown[]): void {
-    // No-op
-	}
-
-	public start(): void {}
-	public close(): void {}
-	public ref(): void {}
-	public unref(): void {}
 }
 
 export class BroadcastChannel extends EventEmitter {
@@ -59,13 +79,23 @@ export class BroadcastChannel extends EventEmitter {
 		this.name = name;
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and the editor runs on one thread, so there's no one to broadcast to */
 	public postMessage(message: unknown): void {
     // No-op in single-threaded environment
 	}
 
-	public close(): void {}
-	public ref(): void {}
-	public unref(): void {}
+	public close(): void {
+		// (the editor runs on one thread, so there's no channel to close)
+	}
+	/* eslint-enable ts/class-methods-use-this */
+
+	public ref(): this {
+		return this;
+	}
+
+	public unref(): this {
+		return this;
+	}
 }
 
 export function moveMessagePortToContext(

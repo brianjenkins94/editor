@@ -3,6 +3,7 @@
  * Basic event emitter implementation for browser environment
  */
 
+// eslint-disable-next-line ts/no-explicit-any -- a listener takes whatever its event passes, so its parameters can be any type
 export type EventListener = (...args: any[]) => void;
 
 // Symbol for storing events on arbitrary objects (like Express app function)
@@ -14,19 +15,21 @@ interface EventStorage {
 	[kMaxListeners]?: number;
 }
 
+function getEvents(emitter: EventStorage): Map<string, EventListener[]> {
+	if (!emitter[kEvents]) {
+		emitter[kEvents] = new Map();
+	}
+
+	return emitter[kEvents];
+}
+
 export class EventEmitter {
 	public [kEvents]?: Map<string, EventListener[]>;
 	public [kMaxListeners]?: number;
 
-  // Helper to get events map, creating it if needed
-	private _getEvents(): Map<string, EventListener[]> {
-		const self = this as EventStorage;
-
-		if (!self[kEvents]) {
-			self[kEvents] = new Map();
-		}
-
-		return self[kEvents];
+	// Static methods for compatibility
+	public static listenerCount(emitter: EventEmitter, event: string): number {
+		return emitter.listenerCount(event);
 	}
 
 	public on(event: string, listener: EventListener): this {
@@ -34,7 +37,7 @@ export class EventEmitter {
 	}
 
 	public addListener(event: string, listener: EventListener): this {
-		const events = this._getEvents();
+		const events = getEvents(this);
 
 		if (!events.has(event)) {
 			events.set(event, []);
@@ -59,7 +62,7 @@ export class EventEmitter {
 	}
 
 	public removeListener(event: string, listener: EventListener): this {
-		const events = this._getEvents();
+		const events = getEvents(this);
 		const listeners = events.get(event);
 
 		if (listeners) {
@@ -74,7 +77,7 @@ export class EventEmitter {
 	}
 
 	public removeAllListeners(event?: string): this {
-		const events = this._getEvents();
+		const events = getEvents(this);
 
 		if (event) {
 			events.delete(event);
@@ -86,13 +89,13 @@ export class EventEmitter {
 	}
 
 	public emit(event: string, ...args: unknown[]): boolean {
-		const events = this._getEvents();
+		const events = getEvents(this);
 		const listeners = events.get(event);
 
 		if (!listeners || listeners.length === 0) {
       // Special handling for 'error' event
 			if (event === "error") {
-				const err = args[0];
+				const [err] = args;
 
 				if (err instanceof Error) {
 					throw err;
@@ -116,7 +119,7 @@ export class EventEmitter {
 	}
 
 	public listeners(event: string): EventListener[] {
-		const events = this._getEvents();
+		const events = getEvents(this);
 
 		return [
 			...(events.get(event) || [])
@@ -128,21 +131,21 @@ export class EventEmitter {
 	}
 
 	public listenerCount(event: string): number {
-		const events = this._getEvents();
+		const events = getEvents(this);
 
 		return events.get(event)?.length || 0;
 	}
 
 	public eventNames(): string[] {
-		const events = this._getEvents();
+		const events = getEvents(this);
 
 		return [
 			...events.keys()
 		];
 	}
 
-	public setMaxListeners(n: number): this {
-		(this as EventStorage)[kMaxListeners] = n;
+	public setMaxListeners(count: number): this {
+		(this as EventStorage)[kMaxListeners] = count;
 
 		return this;
 	}
@@ -152,7 +155,7 @@ export class EventEmitter {
 	}
 
 	public prependListener(event: string, listener: EventListener): this {
-		const events = this._getEvents();
+		const events = getEvents(this);
 
 		if (!events.has(event)) {
 			events.set(event, []);
@@ -171,17 +174,13 @@ export class EventEmitter {
 
 		return this.prependListener(event, onceWrapper);
 	}
-
-  // Static methods for compatibility
-	public static listenerCount(emitter: EventEmitter, event: string): number {
-		return emitter.listenerCount(event);
-	}
 }
 
 // For Node.js compatibility, the module itself should be the EventEmitter class
 // but also have EventEmitter as a property
 // This allows both: `const EE = require('events')` and `const { EventEmitter } = require('events')`
 const events = EventEmitter as typeof EventEmitter & {
+	// eslint-disable-next-line ts/naming-convention -- Node's own name for it
 	"EventEmitter": typeof EventEmitter;
 	"once": (emitter: EventEmitter, event: string) => Promise<unknown[]>;
 	"on": (emitter: EventEmitter, event: string) => AsyncIterable<unknown[]>;
@@ -192,15 +191,16 @@ const events = EventEmitter as typeof EventEmitter & {
 events.EventEmitter = EventEmitter;
 events.once = async (emitter: EventEmitter, event: string): Promise<unknown[]> => {
 	return new Promise((resolve, reject) => {
-		const onEvent: EventListener = (...args: unknown[]) => {
+		function onEvent(...args: unknown[]) {
 			emitter.removeListener("error", onError);
 			resolve(args);
-		};
+		}
 
-		const onError: EventListener = (...args: unknown[]) => {
+		function onError(...args: unknown[]) {
 			emitter.removeListener(event, onEvent);
+			// eslint-disable-next-line ts/prefer-promise-reject-errors -- Node rejects with whatever the 'error' event passed
 			reject(args[0]);
-		};
+		}
 
 		emitter.once(event, onEvent);
 		emitter.once("error", onError);
@@ -211,7 +211,9 @@ events.on = (emitter: EventEmitter, event: string) => {
 	const iterator = {
 		"next": async function() {
 			return new Promise<{ "value": unknown[]; "done": boolean }>((resolve) => {
-				emitter.once(event, (...args) => { resolve({ "value": args, "done": false }); });
+				emitter.once(event, (...args) => {
+					resolve({ "value": args, "done": false });
+				});
 			});
 		},
 		[Symbol.asyncIterator]: function() {

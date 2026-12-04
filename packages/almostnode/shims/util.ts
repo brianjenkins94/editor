@@ -8,24 +8,29 @@ export function format(fmt: string, ...args: unknown[]): string {
 		return args.map((arg) => inspect(arg)).join(" ");
 	}
 
-	let i = 0;
+	let argIndex = 0;
 
 	return fmt.replace(/%[sdjifoO%]/gu, (match) => {
-		if (match === "%%") { return "%"; }
-		if (i >= args.length) { return match; }
+		if (match === "%%") {
+			return "%";
+		}
 
-		const arg = args[i];
+		if (argIndex >= args.length) {
+			return match;
+		}
 
-		i += 1;
+		const arg = args[argIndex];
+
+		argIndex += 1;
 
 		switch (match) {
 			case "%s":
-				return String(arg);
+				return stringify(arg);
 			case "%d":
 			case "%i":
-				return String(parseInt(String(arg), 10));
+				return String(parseInt(stringify(arg), 10));
 			case "%f":
-				return String(Number.parseFloat(String(arg)));
+				return String(Number.parseFloat(stringify(arg)));
 			case "%j":
 				try {
 					return JSON.stringify(arg);
@@ -42,36 +47,54 @@ export function format(fmt: string, ...args: unknown[]): string {
 	});
 }
 
+function stringify(value: unknown): string {
+	// eslint-disable-next-line ts/no-base-to-string -- Node's util.format stringifies whatever it's given, objects included
+	return String(value);
+}
+
+function inspectPrimitive(value: unknown): string | undefined {
+	if (value === null) {
+		return "null";
+	}
+
+	if (value === undefined) {
+		return "undefined";
+	}
+
+	if (typeof value === "string") {
+		return `'${value}'`;
+	}
+
+	if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
+		return String(value);
+	}
+
+	if (typeof value === "symbol") {
+		return value.toString();
+	}
+
+	if (typeof value === "function") {
+		const name = (value as (...args: unknown[]) => unknown).name || "anonymous";
+
+		return `[Function: ${name}]`;
+	}
+
+	if (typeof value !== "object") {
+		return stringify(value);
+	}
+
+	return undefined;
+}
+
 export function inspect(obj: unknown, options?: { "depth"?: number; "colors"?: boolean }): string {
 	const seen = new WeakSet();
 	const depth = options?.depth ?? 2;
 
 	function inspectValue(value: unknown, currentDepth: number): string {
-		if (value === null) { return "null"; }
-		if (value === undefined) { return "undefined"; }
+		const primitive = inspectPrimitive(value);
 
-		const type = typeof value;
-
-		if (type === "string") {
-			return `'${value}'`;
-		}
-
-		if (type === "number" || type === "boolean" || type === "bigint") {
-			return String(value);
-		}
-
-		if (type === "symbol") {
-			return value.toString();
-		}
-
-		if (type === "function") {
-			const name = (value as (...args: unknown[]) => unknown).name || "anonymous";
-
-			return `[Function: ${name}]`;
-		}
-
-		if (type !== "object") {
-			return String(value);
+		if (primitive !== undefined) {
+			return primitive;
 		}
 
     // Handle circular references
@@ -88,8 +111,11 @@ export function inspect(obj: unknown, options?: { "depth"?: number; "colors"?: b
 		}
 
 		if (Array.isArray(value)) {
-			if (value.length === 0) { return "[]"; }
-			const items = value.map((v) => inspectValue(v, currentDepth + 1));
+			if (value.length === 0) {
+				return "[]";
+			}
+
+			const items = value.map((item) => inspectValue(item, currentDepth + 1));
 
 			return `[ ${items.join(", ")} ]`;
 		}
@@ -110,14 +136,14 @@ export function inspect(obj: unknown, options?: { "depth"?: number; "colors"?: b
 			const entries = [
 				...value.entries()
 			].map(
-				([k, v]) => `${inspectValue(k, currentDepth + 1)} => ${inspectValue(v, currentDepth + 1)}`
+				([key, entry]) => `${inspectValue(key, currentDepth + 1)} => ${inspectValue(entry, currentDepth + 1)}`
 			);
 
 			return `Map(${value.size}) { ${entries.join(", ")} }`;
 		}
 
 		if (value instanceof Set) {
-			const items = [...value].map((v) => inspectValue(v, currentDepth + 1));
+			const items = [...value].map((item) => inspectValue(item, currentDepth + 1));
 
 			return `Set(${value.size}) { ${items.join(", ")} }`;
 		}
@@ -125,7 +151,9 @@ export function inspect(obj: unknown, options?: { "depth"?: number; "colors"?: b
     // Plain object
 		const keys = Object.keys(value as object);
 
-		if (keys.length === 0) { return "{}"; }
+		if (keys.length === 0) {
+			return "{}";
+		}
 
 		const entries = keys.map((key) => {
 			const val = (value as Record<string, unknown>)[key];
@@ -159,7 +187,7 @@ export function inherits(
 		return;
 	}
 
-	(ctor as any).super_ = superCtor;
+	(ctor as unknown as Record<string, unknown>)["super_"] = superCtor;
 	Object.setPrototypeOf(ctor.prototype, superCtor.prototype);
 }
 
@@ -184,10 +212,10 @@ export function deprecate<T extends (...args: never[]) => unknown>(
 	return deprecated as unknown as T;
 }
 
-export function promisify<T>(fn: (...args: any[]) => void): (...args: any[]) => Promise<T> {
-	return (...args: any[]) => {
+export function promisify<T>(fn: (...args: never[]) => void): (...args: unknown[]) => Promise<T> {
+	return (...args: unknown[]) => {
 		return new Promise((resolve, reject) => {
-			fn(...args, (err: Error | null, result: T) => {
+			(fn as (...args: unknown[]) => void)(...args, (err: Error | null, result: T) => {
 				if (err) {
 					reject(err);
 				} else {
@@ -198,11 +226,11 @@ export function promisify<T>(fn: (...args: any[]) => void): (...args: any[]) => 
 	};
 }
 
-export function callbackify<T>(fn: (...args: any[]) => Promise<T>): (...args: any[]) => void {
-	return (...args: any[]) => {
+export function callbackify<T>(fn: (...args: never[]) => Promise<T>): (...args: unknown[]) => void {
+	return (...args: unknown[]) => {
 		const callback = args.pop() as (err: Error | null, result: T) => void;
 
-		fn(...args)
+		(fn as (...args: unknown[]) => Promise<T>)(...args)
 			.then((result) => { callback(null, result); })
 			.catch((err: unknown) => { callback(err as Error, undefined); });
 	};
@@ -278,7 +306,9 @@ export function debuglog(section: string): (...args: unknown[]) => void {
 	}
 
   // Return a no-op function
-	return () => {};
+	return () => {
+		// (NODE_DEBUG doesn't name this section, so there's nothing to log)
+	};
 }
 
 // Alias for debuglog

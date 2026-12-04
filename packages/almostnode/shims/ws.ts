@@ -40,6 +40,13 @@ try {
   // BroadcastChannel not available in some environments
 }
 
+function emitClientMessage(client: WebSocket, data: unknown): void {
+	// Broadcast to server-side handlers
+	const msgEvent = new MessageEventPolyfill("message", { "data": data });
+
+	client.emit("message", msgEvent);
+}
+
 // Track all server instances
 const servers = new Map<string, WebSocketServer>();
 let clientIdCounter = 0;
@@ -62,15 +69,15 @@ export class WebSocket extends EventEmitter {
 	public bufferedAmount = 0;
 	public binaryType: "blob" | "arraybuffer" = "blob";
 
-	private readonly _id: string;
-	private _server: WebSocketServer | null = null;
-	private _nativeWs: globalThis.WebSocket | null = null;
-
   // Event handler properties
 	public onopen: ((event: Event) => void) | null = null;
 	public onclose: ((event: CloseEvent) => void) | null = null;
 	public onerror: ((event: Event) => void) | null = null;
 	public onmessage: ((event: MessageEvent) => void) | null = null;
+
+	private readonly _id: string;
+	private _server: WebSocketServer | null = null;
+	private _nativeWs: globalThis.WebSocket | null = null;
 
 	public constructor(url: string, protocols?: string | string[]) {
 		super();
@@ -85,175 +92,9 @@ export class WebSocket extends EventEmitter {
 		}
 
     // Connect asynchronously
-		setTimeout(() => { this._connect(); }, 0);
-	}
-
-	private _connect(): void {
-    // For internal WebSocket connections (from server to client), connect immediately
-		if (this.url.startsWith("internal://")) {
-			this.readyState = WebSocket.OPEN;
-			this.emit("open");
-			if (this.onopen) { this.onopen(new Event("open")); }
-
-			return;
-		}
-
-    // For external WebSocket connections, use the browser's native WebSocket.
-    // This allows libraries like the Convex CLI (which require('ws')) to
-    // communicate with real remote servers.
-		if (this.url.startsWith("ws://") || this.url.startsWith("wss://")) {
-			this._connectNative();
-
-			return;
-		}
-
-    // For all other URLs, use BroadcastChannel (internal Vite HMR)
-		if (!messageChannel) {
-			setTimeout(() => {
-				this.readyState = WebSocket.OPEN;
-				this.emit("open");
-				if (this.onopen) { this.onopen(new Event("open")); }
-			}, 0);
-
-			return;
-		}
-
-    // Try to connect to a server via BroadcastChannel
-		messageChannel.postMessage({
-			"type": "connect",
-			"clientId": this._id,
-			"url": this.url
-		});
-
-    // Listen for responses
-		const channel = messageChannel;
-		const handler = (event: MessageEvent) => {
-			const { data } = event;
-
-			if (data.targetClient !== this._id) { return; }
-
-			switch (data.type) {
-				case "connected":
-					this.readyState = WebSocket.OPEN;
-					this.emit("open");
-					if (this.onopen) { this.onopen(new Event("open")); }
-					break;
-
-				case "message": {
-					const msgEvent = new MessageEventPolyfill("message", { "data": data.payload });
-
-					this.emit("message", msgEvent);
-					if (this.onmessage) { this.onmessage(msgEvent as unknown as MessageEvent); }
-					break;
-				}
-
-				case "close": {
-					this.readyState = WebSocket.CLOSED;
-					const closeEvent = new CloseEventPolyfill("close", {
-						"code": data.code || 1000,
-						"reason": data.reason || "",
-						"wasClean": true
-					});
-
-					this.emit("close", closeEvent);
-					if (this.onclose) { this.onclose(closeEvent); }
-					channel.removeEventListener("message", handler);
-					break;
-				}
-
-				case "error": {
-					const errorEvent = new Event("error");
-
-					this.emit("error", errorEvent);
-					if (this.onerror) { this.onerror(errorEvent); }
-					break;
-				}
-
-				default:
-					break;
-			}
-		};
-
-		channel.addEventListener("message", handler);
-
-    // Connection timeout
 		setTimeout(() => {
-			if (this.readyState === WebSocket.CONNECTING) {
-        // No server responded, act as if connected (for standalone client use)
-				this.readyState = WebSocket.OPEN;
-				this.emit("open");
-				if (this.onopen) { this.onopen(new Event("open")); }
-			}
-		}, 100);
-	}
-
-	private _connectNative(): void {
-    // Check that the browser's native WebSocket is available and is not our own shim.
-    // Only use native WebSocket in a real browser — Node.js 21+ has native WebSocket
-    // but it connects to real servers, which breaks tests and isn't what the shim needs.
-		const isBrowser = typeof window !== "undefined" && typeof window.document !== "undefined";
-		const NativeWS = isBrowser && typeof globalThis.WebSocket === "function" && globalThis.WebSocket !== (WebSocket as any)
-			? globalThis.WebSocket
-			: null;
-
-		if (!NativeWS) {
-      // No native WebSocket (test env, Node.js, etc.) — act as if connected
-			setTimeout(() => {
-				this.readyState = WebSocket.OPEN;
-				this.emit("open");
-				if (this.onopen) { this.onopen(new Event("open")); }
-			}, 0);
-
-			return;
-		}
-
-		try {
-			this._nativeWs = new NativeWS(this.url);
-			this._nativeWs.binaryType = this.binaryType === "arraybuffer"
-				? "arraybuffer"
-				: "blob";
-		} catch {
-			this.readyState = WebSocket.CLOSED;
-			const errorEvent = new Event("error");
-
-			this.emit("error", errorEvent);
-			if (this.onerror) { this.onerror(errorEvent); }
-
-			return;
-		}
-
-		this._nativeWs.onopen = () => {
-			this.readyState = WebSocket.OPEN;
-			this.emit("open");
-			if (this.onopen) { this.onopen(new Event("open")); }
-		};
-
-		this._nativeWs.onmessage = (event: globalThis.MessageEvent) => {
-			const msgEvent = new MessageEventPolyfill("message", { "data": event.data });
-
-			this.emit("message", msgEvent);
-			if (this.onmessage) { this.onmessage(msgEvent as unknown as MessageEvent); }
-		};
-
-		this._nativeWs.onclose = (event: globalThis.CloseEvent) => {
-			this.readyState = WebSocket.CLOSED;
-			this._nativeWs = null;
-			const closeEvent = new CloseEventPolyfill("close", {
-				"code": event.code,
-				"reason": event.reason,
-				"wasClean": event.wasClean
-			});
-
-			this.emit("close", closeEvent);
-			if (this.onclose) { this.onclose(closeEvent); }
-		};
-
-		this._nativeWs.onerror = () => {
-			const errorEvent = new Event("error");
-
-			this.emit("error", errorEvent);
-			if (this.onerror) { this.onerror(errorEvent); }
-		};
+			this.startConnection();
+		}, 0);
 	}
 
 	public send(data: string | ArrayBuffer | Uint8Array): void {
@@ -270,7 +111,7 @@ export class WebSocket extends EventEmitter {
 
     // If connected to internal server
 		if (this._server) {
-			this._server._handleClientMessage(this, data);
+			emitClientMessage(this, data);
 
 			return;
 		}
@@ -319,10 +160,13 @@ export class WebSocket extends EventEmitter {
 			});
 
 			this.emit("close", closeEvent);
-			if (this.onclose) { this.onclose(closeEvent); }
+			if (this.onclose) {
+				this.onclose(closeEvent);
+			}
 		}, 0);
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- ws's API is instance methods, and a socket in the editor has no heartbeat */
 	public ping(): void {
     // No-op in browser
 	}
@@ -330,6 +174,7 @@ export class WebSocket extends EventEmitter {
 	public pong(): void {
     // No-op in browser
 	}
+	/* eslint-enable ts/class-methods-use-this */
 
 	public terminate(): void {
 		if (this._nativeWs) {
@@ -345,19 +190,223 @@ export class WebSocket extends EventEmitter {
 		});
 
 		this.emit("close", closeEvent);
-		if (this.onclose) { this.onclose(closeEvent); }
+		if (this.onclose) {
+			this.onclose(closeEvent);
+		}
 	}
 
   // For internal server use
-	public _setServer(server: WebSocketServer): void {
+	public setServer(server: WebSocketServer): void {
 		this._server = server;
 	}
 
-	public _receiveMessage(data: unknown): void {
+	public receiveMessage(data: unknown): void {
 		const msgEvent = new MessageEventPolyfill("message", { "data": data });
 
 		this.emit("message", msgEvent);
-		if (this.onmessage) { this.onmessage(msgEvent as unknown as MessageEvent); }
+		if (this.onmessage) {
+			this.onmessage(msgEvent as unknown as MessageEvent);
+		}
+	}
+
+	private startConnection(): void {
+    // For internal WebSocket connections (from server to client), connect immediately
+		if (this.url.startsWith("internal://")) {
+			this.readyState = WebSocket.OPEN;
+			this.emit("open");
+			if (this.onopen) {
+				this.onopen(new Event("open"));
+			}
+
+			return;
+		}
+
+    // For external WebSocket connections, use the browser's native WebSocket.
+    // This allows libraries like the Convex CLI (which require('ws')) to
+    // communicate with real remote servers.
+		if (this.url.startsWith("ws://") || this.url.startsWith("wss://")) {
+			this.startNativeConnection();
+
+			return;
+		}
+
+    // For all other URLs, use BroadcastChannel (internal Vite HMR)
+		if (!messageChannel) {
+			setTimeout(() => {
+				this.readyState = WebSocket.OPEN;
+				this.emit("open");
+				if (this.onopen) {
+					this.onopen(new Event("open"));
+				}
+			}, 0);
+
+			return;
+		}
+
+    // Try to connect to a server via BroadcastChannel
+		messageChannel.postMessage({
+			"type": "connect",
+			"clientId": this._id,
+			"url": this.url
+		});
+
+    // Listen for responses
+		const channel = messageChannel;
+		const handler = (event: MessageEvent) => {
+			const { data } = event;
+
+			if (data.targetClient !== this._id) {
+				return;
+			}
+
+			switch (data.type) {
+				case "connected":
+					this.readyState = WebSocket.OPEN;
+					this.emit("open");
+					if (this.onopen) {
+						this.onopen(new Event("open"));
+					}
+
+					break;
+
+				case "message": {
+					const msgEvent = new MessageEventPolyfill("message", { "data": data.payload });
+
+					this.emit("message", msgEvent);
+					if (this.onmessage) {
+						this.onmessage(msgEvent as unknown as MessageEvent);
+					}
+
+					break;
+				}
+
+				case "close": {
+					this.readyState = WebSocket.CLOSED;
+					const closeEvent = new CloseEventPolyfill("close", {
+						"code": data.code || 1000,
+						"reason": data.reason || "",
+						"wasClean": true
+					});
+
+					this.emit("close", closeEvent);
+					if (this.onclose) {
+						this.onclose(closeEvent);
+					}
+
+					channel.removeEventListener("message", handler);
+					break;
+				}
+
+				case "error": {
+					const errorEvent = new Event("error");
+
+					this.emit("error", errorEvent);
+					if (this.onerror) {
+						this.onerror(errorEvent);
+					}
+
+					break;
+				}
+
+				default:
+					break;
+			}
+		};
+
+		channel.addEventListener("message", handler);
+
+    // Connection timeout
+		setTimeout(() => {
+			if (this.readyState === WebSocket.CONNECTING) {
+        // No server responded, act as if connected (for standalone client use)
+				this.readyState = WebSocket.OPEN;
+				this.emit("open");
+				if (this.onopen) {
+					this.onopen(new Event("open"));
+				}
+			}
+		}, 100);
+	}
+
+	private startNativeConnection(): void {
+    // Check that the browser's native WebSocket is available and is not our own shim.
+    // Only use native WebSocket in a real browser — Node.js 21+ has native WebSocket
+    // but it connects to real servers, which breaks tests and isn't what the shim needs.
+		const isBrowser = typeof window !== "undefined" && typeof window.document !== "undefined";
+		const NativeWS = isBrowser && typeof globalThis.WebSocket === "function" && globalThis.WebSocket !== (WebSocket as unknown)
+			? globalThis.WebSocket
+			: null;
+
+		if (!NativeWS) {
+      // No native WebSocket (test env, Node.js, etc.) — act as if connected
+			setTimeout(() => {
+				this.readyState = WebSocket.OPEN;
+				this.emit("open");
+				if (this.onopen) {
+					this.onopen(new Event("open"));
+				}
+			}, 0);
+
+			return;
+		}
+
+		try {
+			this._nativeWs = new NativeWS(this.url);
+			this._nativeWs.binaryType = this.binaryType === "arraybuffer"
+				? "arraybuffer"
+				: "blob";
+		} catch {
+			this.readyState = WebSocket.CLOSED;
+			const errorEvent = new Event("error");
+
+			this.emit("error", errorEvent);
+			if (this.onerror) {
+				this.onerror(errorEvent);
+			}
+
+			return;
+		}
+
+		this._nativeWs.onopen = () => {
+			this.readyState = WebSocket.OPEN;
+			this.emit("open");
+			if (this.onopen) {
+				this.onopen(new Event("open"));
+			}
+		};
+
+		this._nativeWs.onmessage = (event: globalThis.MessageEvent) => {
+			const msgEvent = new MessageEventPolyfill("message", { "data": event.data });
+
+			this.emit("message", msgEvent);
+			if (this.onmessage) {
+				this.onmessage(msgEvent as unknown as MessageEvent);
+			}
+		};
+
+		this._nativeWs.onclose = (event: globalThis.CloseEvent) => {
+			this.readyState = WebSocket.CLOSED;
+			this._nativeWs = null;
+			const closeEvent = new CloseEventPolyfill("close", {
+				"code": event.code,
+				"reason": event.reason,
+				"wasClean": event.wasClean
+			});
+
+			this.emit("close", closeEvent);
+			if (this.onclose) {
+				this.onclose(closeEvent);
+			}
+		};
+
+		this._nativeWs.onerror = () => {
+			const errorEvent = new Event("error");
+
+			this.emit("error", errorEvent);
+			if (this.onerror) {
+				this.onerror(errorEvent);
+			}
+		};
 	}
 }
 
@@ -385,68 +434,11 @@ export class WebSocketServer extends EventEmitter {
 
     // If not noServer, set up listening
 		if (!options.noServer) {
-			this._setupListener();
+			this.startListening();
 		}
 
     // Register server
 		servers.set(this._path, this);
-	}
-
-	private _setupListener(): void {
-		if (!messageChannel) { return; }
-
-		const channel = messageChannel;
-
-		this._channelHandler = (event: MessageEvent) => {
-			const { data } = event;
-
-			if (data.type === "connect") {
-        // Create a new WebSocket for this client
-				const ws = new WebSocket("internal://" + this._path);
-
-				ws._setServer(this);
-				(ws as unknown as { "_clientId": string })._clientId = data.clientId;
-				this.clients.add(ws);
-
-        // Notify client of connection
-				channel.postMessage({
-					"type": "connected",
-					"targetClient": data.clientId
-				});
-
-        // Emit connection event
-				this.emit("connection", ws, { "url": data.url });
-			}
-
-			if (data.type === "message") {
-        // Find the client and deliver the message
-				for (const client of this.clients) {
-					if ((client as unknown as { "_clientId": string })._clientId === data.clientId) {
-						client._receiveMessage(data.payload);
-						break;
-					}
-				}
-			}
-
-			if (data.type === "disconnect") {
-				for (const client of this.clients) {
-					if ((client as unknown as { "_clientId": string })._clientId === data.clientId) {
-						client.close(data.code, data.reason);
-						this.clients.delete(client);
-						break;
-					}
-				}
-			}
-		};
-
-		channel.addEventListener("message", this._channelHandler);
-	}
-
-	public _handleClientMessage(client: WebSocket, data: unknown): void {
-    // Broadcast to server-side handlers
-		const msgEvent = new MessageEventPolyfill("message", { "data": data });
-
-		client.emit("message", msgEvent);
 	}
 
 	public handleUpgrade(
@@ -458,7 +450,7 @@ export class WebSocketServer extends EventEmitter {
     // Create WebSocket for this upgrade
 		const ws = new WebSocket("internal://" + this._path);
 
-		ws._setServer(this);
+		ws.setServer(this);
 
 		if (this.options.clientTracking !== false) {
 			this.clients.add(ws);
@@ -501,6 +493,58 @@ export class WebSocketServer extends EventEmitter {
 			"family": "IPv4",
 			"address": this.options.host || "0.0.0.0"
 		};
+	}
+
+	private startListening(): void {
+		if (!messageChannel) {
+			return;
+		}
+
+		const channel = messageChannel;
+
+		this._channelHandler = (event: MessageEvent) => {
+			const { data } = event;
+
+			if (data.type === "connect") {
+        // Create a new WebSocket for this client
+				const ws = new WebSocket("internal://" + this._path);
+
+				ws.setServer(this);
+				(ws as unknown as { "clientId": string }).clientId = data.clientId;
+				this.clients.add(ws);
+
+        // Notify client of connection
+				channel.postMessage({
+					"type": "connected",
+					"targetClient": data.clientId
+				});
+
+        // Emit connection event
+				this.emit("connection", ws, { "url": data.url });
+			}
+
+			if (data.type === "message") {
+        // Find the client and deliver the message
+				for (const client of this.clients) {
+					if ((client as unknown as { "clientId": string }).clientId === data.clientId) {
+						client.receiveMessage(data.payload);
+						break;
+					}
+				}
+			}
+
+			if (data.type === "disconnect") {
+				for (const client of this.clients) {
+					if ((client as unknown as { "clientId": string }).clientId === data.clientId) {
+						client.close(data.code, data.reason);
+						this.clients.delete(client);
+						break;
+					}
+				}
+			}
+		};
+
+		channel.addEventListener("message", this._channelHandler);
 	}
 }
 

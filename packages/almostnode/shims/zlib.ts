@@ -12,8 +12,11 @@ let brotliModule: BrotliModule | null = null;
 let brotliLoadPromise: Promise<BrotliModule | null> | null = null;
 
 async function loadBrotli(): Promise<BrotliModule | null> {
-	if (brotliModule) { return brotliModule; }
-	if (!brotliLoadPromise) {
+	if (brotliModule) {
+		return brotliModule;
+	}
+
+	if (brotliLoadPromise === null) {
 		brotliLoadPromise = (async () => {
 			try {
         // Dynamic import - brotli-wasm handles environment detection automatically

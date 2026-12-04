@@ -56,38 +56,6 @@ export class IncomingMessage extends Readable {
 		this.socket = socket || new Socket();
 	}
 
-	public setTimeout(msecs: number, callback?: () => void): this {
-		if (callback) {
-			this.once("timeout", callback);
-		}
-
-		return this;
-	}
-
-	public destroy(error?: Error): this {
-		super.destroy(error);
-
-		return this;
-	}
-
-  // Internal: set body data
-	public _setBody(body: Buffer | string | null): void {
-		if (body === null) {
-			this._body = null;
-		} else {
-			this._body = typeof body === "string"
-				? Buffer.from(body)
-				: body;
-		}
-
-		if (this._body) {
-			this.push(this._body);
-		}
-
-		this.push(null);
-		this.complete = true;
-	}
-
   // Internal: initialize from raw request
 	public static fromRequest(
 		method: string,
@@ -115,6 +83,39 @@ export class IncomingMessage extends Readable {
 
 		return msg;
 	}
+
+	public setTimeout(msecs: number, callback?: () => void): this {
+		if (callback) {
+			this.once("timeout", callback);
+		}
+
+		return this;
+	}
+
+	public destroy(error?: Error): this {
+		super.destroy(error);
+
+		return this;
+	}
+
+  // Internal: set body data
+	// eslint-disable-next-line ts/naming-convention -- The underscore marks it internal, and it's public API.
+	public _setBody(body: Buffer | string | null): void {
+		if (body === null) {
+			this._body = null;
+		} else {
+			this._body = typeof body === "string"
+				? Buffer.from(body)
+				: body;
+		}
+
+		if (this._body) {
+			this.push(this._body);
+		}
+
+		this.push(null);
+		this.complete = true;
+	}
 }
 
 /**
@@ -138,6 +139,7 @@ export class ServerResponse extends Writable {
 	}
 
   // Internal: set resolver for async response handling
+	// eslint-disable-next-line ts/naming-convention -- The underscore marks it internal, and it's public API.
 	public _setResolver(resolve: (response: ResponseData) => void): void {
 		this._resolve = resolve;
 	}
@@ -224,7 +226,9 @@ export class ServerResponse extends Writable {
 			: callback;
 
 		if (cb) {
-			queueMicrotask(() => { cb(null); });
+			queueMicrotask(() => {
+				cb(null);
+			});
 		}
 
 		return true;
@@ -268,7 +272,9 @@ export class ServerResponse extends Writable {
 
 		queueMicrotask(() => {
 			this.emit("finish");
-			if (callback) { callback(); }
+			if (callback) {
+				callback();
+			}
 		});
 
 		return this;
@@ -318,10 +324,12 @@ export class ServerResponse extends Writable {
 	}
 
   // Get body for testing/debugging
+	// eslint-disable-next-line ts/naming-convention -- The underscore marks it internal, and it's public API.
 	public _getBody(): Buffer {
 		return Buffer.concat(this._body);
 	}
 
+	// eslint-disable-next-line ts/naming-convention -- The underscore marks it internal, and it's public API.
 	public _getBodyAsString(): string {
 		return this._getBody().toString("utf8");
 	}
@@ -338,15 +346,15 @@ export interface ResponseData {
  * HTTP Server (Node.js compatible)
  */
 export class Server extends EventEmitter {
-	private readonly _netServer: NetServer;
-	private readonly _requestListener?: RequestListener;
-
 	public listening = false;
 	public maxHeadersCount: number | null = null;
 	public timeout = 0;
 	public keepAliveTimeout = 5000;
 	public headersTimeout = 60000;
 	public requestTimeout = 0;
+
+	private readonly _netServer: NetServer;
+	private readonly _requestListener?: RequestListener;
 
 	public constructor(requestListener?: RequestListener) {
 		super();
@@ -386,8 +394,7 @@ export class Server extends EventEmitter {
 				cb = hostOrCallback;
 			}
 		} else if (portOrOptions) {
-			port = portOrOptions.port;
-			host = portOrOptions.host;
+			({ port, host } = portOrOptions);
 			cb = typeof hostOrCallback === "function"
 				? hostOrCallback
 				: callback;
@@ -403,7 +410,9 @@ export class Server extends EventEmitter {
 				_registerServer(addr.port, this);
 			}
 
-			if (originalCb) { originalCb(); }
+			if (originalCb) {
+				originalCb();
+			}
 		};
 
 		this._netServer.listen(port, host, cb);
@@ -471,7 +480,9 @@ export class Server extends EventEmitter {
 				: null;
 
 			res.on("finish", () => {
-				if (timeoutId) { clearTimeout(timeoutId); }
+				if (timeoutId) {
+					clearTimeout(timeoutId);
+				}
 			});
 
 			try {
@@ -481,7 +492,11 @@ export class Server extends EventEmitter {
 					this._requestListener(req, res);
 				}
 			} catch (error) {
-				if (timeoutId) { clearTimeout(timeoutId); }
+				if (timeoutId) {
+					clearTimeout(timeoutId);
+				}
+
+				// eslint-disable-next-line ts/prefer-promise-reject-errors -- It passes on whatever the listener threw.
 				reject(error);
 			}
 		});
@@ -544,6 +559,86 @@ function getCorsProxy(): string | null {
 	return null;
 }
 
+async function responseToIncomingMessage(response: Response): Promise<IncomingMessage> {
+	const msg = new IncomingMessage();
+
+    // Set status
+	msg.statusCode = response.status;
+	msg.statusMessage = response.statusText || STATUS_CODES[response.status] || "";
+
+    // Copy headers
+	response.headers.forEach((value, key) => {
+		msg.headers[key.toLowerCase()] = value;
+		msg.rawHeaders.push(key, value);
+	});
+
+    // Read body and push to stream
+	const body = await response.arrayBuffer();
+
+	msg._setBody(Buffer.from(body));
+
+	return msg;
+}
+
+// Build URL — Node.js supports both `hostname` and `host` (host may include port)
+function requestUrl(options: RequestOptions, protocol: "http" | "https"): string {
+	const scheme = protocol === "https"
+		? "https:"
+		: "http:";
+	let hostname = options.hostname || "";
+	let port = options.port
+		? `:${options.port}`
+		: "";
+
+	if (!hostname && options.host) {
+    // host can be "domain.com" or "domain.com:8080"
+		const hostParts = options.host.split(":");
+
+		[hostname] = hostParts;
+		if (!port && hostParts[1]) {
+			port = `:${hostParts[1]}`;
+		}
+	}
+
+	if (!hostname) {
+		hostname = "localhost";
+	}
+
+	const path = options.path || "/";
+
+	return `${scheme}//${hostname}${port}${path}`;
+}
+
+function forwardWsFrame(nativeWs: globalThis.WebSocket, opcode: number, payload: Uint8Array): void {
+	if (opcode === 0x08) {
+      // Close frame
+		nativeWs.close();
+	} else if (opcode === 0x09) {
+      // Ping — respond with pong (shouldn't happen from client but handle it)
+		nativeWs.send(payload);
+	} else if (opcode === 0x0A) {
+      // Pong — ignore
+	} else if (opcode === 0x01) {
+      // Text frame
+		const text = new TextDecoder().decode(payload);
+
+		nativeWs.send(text);
+	} else if (opcode === 0x02) {
+      // Binary frame
+		nativeWs.send(payload);
+	}
+}
+
+// The ws library reaches for these on its socket.
+type UpgradeSocket = Socket & {
+	"cork"?: () => void;
+	"uncork"?: () => void;
+	// eslint-disable-next-line ts/naming-convention -- Node's own name, which ws reads.
+	"_readableState"?: { "endEmitted": boolean };
+	// eslint-disable-next-line ts/naming-convention -- Node's own name, which ws reads.
+	"_writableState"?: { "finished": boolean; "errorEmitted": boolean };
+};
+
 /**
  * HTTP Client Request - makes real HTTP requests using fetch()
  */
@@ -605,7 +700,9 @@ export class ClientRequest extends Writable {
 			: callback;
 
 		if (cb) {
-			queueMicrotask(() => { cb(null); });
+			queueMicrotask(() => {
+				cb(null);
+			});
 		}
 
 		return true;
@@ -616,7 +713,10 @@ export class ClientRequest extends Writable {
 		encodingOrCallback?: BufferEncoding | (() => void),
 		callback?: () => void
 	): this {
-		if (this._requestEnded) { return this; }
+		if (this._requestEnded) {
+			return this;
+		}
+
 		this._requestEnded = true;
 
     // Handle overloaded arguments
@@ -633,8 +733,10 @@ export class ClientRequest extends Writable {
 		}
 
     // Perform the actual request
-		this._performRequest().then(() => {
-			if (finalCallback) { finalCallback(); }
+		this.performRequest().then(() => {
+			if (finalCallback) {
+				finalCallback();
+			}
 		}).catch((error: unknown) => {
 			this.emit("error", error);
 		});
@@ -660,37 +762,18 @@ export class ClientRequest extends Writable {
 		return this;
 	}
 
-	private async _performRequest(): Promise<void> {
-		if (this._aborted) { return; }
+	private async performRequest(): Promise<void> {
+		if (this._aborted) {
+			return;
+		}
 
 		try {
-      // Build URL — Node.js supports both `hostname` and `host` (host may include port)
-			const protocol = this._protocol === "https"
-				? "https:"
-				: "http:";
-			let hostname = this._options.hostname || "";
-			let port = this._options.port
-				? `:${this._options.port}`
-				: "";
-
-			if (!hostname && this._options.host) {
-        // host can be "domain.com" or "domain.com:8080"
-				const hostParts = this._options.host.split(":");
-
-				hostname = hostParts[0];
-				if (!port && hostParts[1]) {
-					port = `:${hostParts[1]}`;
-				}
-			}
-
-			if (!hostname) { hostname = "localhost"; }
-			const path = this._options.path || "/";
-			const url = `${protocol}//${hostname}${port}${path}`;
+			const url = requestUrl(this._options, this._protocol);
 
       // WebSocket upgrade requests can't use fetch() — browsers strip
       // Connection/Upgrade headers. Bridge to the browser's native WebSocket.
 			if (this.headers["upgrade"]?.toLowerCase() === "websocket") {
-				this._handleWebSocketUpgrade(url);
+				this.handleWebSocketUpgrade(url);
 
 				return;
 			}
@@ -733,10 +816,12 @@ export class ClientRequest extends Writable {
 				this._timeoutId = null;
 			}
 
-			if (this._aborted) { return; }
+			if (this._aborted) {
+				return;
+			}
 
       // Convert response to IncomingMessage
-			const incomingMessage = await this._responseToIncomingMessage(response);
+			const incomingMessage = await responseToIncomingMessage(response);
 
       // Emit response event
 			this.emit("response", incomingMessage);
@@ -745,7 +830,9 @@ export class ClientRequest extends Writable {
 				clearTimeout(this._timeoutId);
 			}
 
-			if (this._aborted) { return; }
+			if (this._aborted) {
+				return;
+			}
 
       // Wrap abort errors
 			if (error instanceof Error && error.name === "AbortError") {
@@ -757,27 +844,6 @@ export class ClientRequest extends Writable {
 		}
 	}
 
-	private async _responseToIncomingMessage(response: Response): Promise<IncomingMessage> {
-		const msg = new IncomingMessage();
-
-    // Set status
-		msg.statusCode = response.status;
-		msg.statusMessage = response.statusText || STATUS_CODES[response.status] || "";
-
-    // Copy headers
-		response.headers.forEach((value, key) => {
-			msg.headers[key.toLowerCase()] = value;
-			msg.rawHeaders.push(key, value);
-		});
-
-    // Read body and push to stream
-		const body = await response.arrayBuffer();
-
-		msg._setBody(Buffer.from(body));
-
-		return msg;
-	}
-
   /**
    * Bridge a WebSocket upgrade request to the browser's native WebSocket.
    *
@@ -787,7 +853,7 @@ export class ClientRequest extends Writable {
    *   - ws library ↔ frame-level I/O on a mock Socket
    *   - browser native WebSocket ↔ message-level I/O
    */
-	private _handleWebSocketUpgrade(url: string): void {
+	private handleWebSocketUpgrade(url: string): void {
     // Convert http(s):// to ws(s)://
 		const wsUrl = url.replace(/^https:/u, "wss:").replace(/^http:/u, "ws:");
 
@@ -820,25 +886,35 @@ export class ClientRequest extends Writable {
 		try {
 			nativeWs = new NativeWS(wsUrl);
 			nativeWs.binaryType = "arraybuffer";
-		} catch (e) {
+		} catch (error) {
 			setTimeout(() => {
-				this.emit("error", e instanceof Error
-					? e
-					: new Error(String(e)));
+				this.emit("error", error instanceof Error
+					? error
+					: new Error(String(error)));
 			}, 0);
 
 			return;
 		}
 
     // Create mock socket for the ws library's frame-level I/O
-		const socket = new Socket();
+		const socket: UpgradeSocket = new Socket();
 
     // ws library calls cork/uncork for batching — add as no-ops if missing
-		if (typeof (socket as any).cork !== "function") { (socket as any).cork = () => {}; }
-		if (typeof (socket as any).uncork !== "function") { (socket as any).uncork = () => {}; }
+		if (typeof socket.cork !== "function") {
+			socket.cork = function() {
+				// (nothing is batched here, so there's nothing to hold back)
+			};
+		}
+
+		if (typeof socket.uncork !== "function") {
+			socket.uncork = function() {
+				// (nothing is batched here, so there's nothing to release)
+			};
+		}
+
     // ws library checks _readableState and _writableState on socket close
-		(socket as any)._readableState = { "endEmitted": false };
-		(socket as any)._writableState = { "finished": false, "errorEmitted": false };
+		socket._readableState = { "endEmitted": false };
+		socket._writableState = { "finished": false, "errorEmitted": false };
 
     // Buffer for partial frame writes from ws library
 		let writeBuffer = new Uint8Array(0);
@@ -867,34 +943,24 @@ export class ClientRequest extends Writable {
 			while (writeBuffer.length >= 2) {
 				const parsed = _parseWsFrame(writeBuffer);
 
-				if (!parsed) { break; } // incomplete frame — wait for more data
+				if (!parsed) {
+					break; // incomplete frame — wait for more data
+				}
 
 				const { opcode, payload, totalLength } = parsed;
 
 				writeBuffer = writeBuffer.slice(totalLength);
 
-				if (nativeWs.readyState !== NativeWS.OPEN) { continue; }
-
-				if (opcode === 0x08) {
-          // Close frame
-					nativeWs.close();
-				} else if (opcode === 0x09) {
-          // Ping — respond with pong (shouldn't happen from client but handle it)
-					nativeWs.send(payload);
-				} else if (opcode === 0x0A) {
-          // Pong — ignore
-				} else if (opcode === 0x01) {
-          // Text frame
-					const text = new TextDecoder().decode(payload);
-
-					nativeWs.send(text);
-				} else if (opcode === 0x02) {
-          // Binary frame
-					nativeWs.send(payload);
+				if (nativeWs.readyState === NativeWS.OPEN) {
+					forwardWsFrame(nativeWs, opcode, payload);
 				}
 			}
 
-			if (cb) { queueMicrotask(() => { cb(null); }); }
+			if (cb) {
+				queueMicrotask(() => {
+					cb(null);
+				});
+			}
 
 			return true;
 		};
@@ -950,7 +1016,7 @@ export class ClientRequest extends Writable {
 			socket._receiveData(Buffer.from(frame));
 
 			setTimeout(() => {
-				(socket as any)._readableState.endEmitted = true;
+				socket._readableState.endEmitted = true;
 				socket._receiveEnd();
 				socket.emit("close", false);
 			}, 10);
@@ -1146,6 +1212,7 @@ export class Agent extends EventEmitter {
 		this.requests = {};
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API has these as instance methods. */
 	public createConnection(
 		_options: Record<string, unknown>,
 		callback?: (err: Error | null, socket: Socket) => void
@@ -1169,6 +1236,7 @@ export class Agent extends EventEmitter {
 	public addRequest(_req: ClientRequest, _options: Record<string, unknown>): void {
     // Stub - in browser we use fetch instead
 	}
+	/* eslint-enable ts/class-methods-use-this */
 
 	public destroy(): void {
     // Clean up - stub
@@ -1190,7 +1258,9 @@ export function _parseWsFrame(data: Uint8Array): {
 	"payload": Uint8Array;
 	"totalLength": number;
 } | null {
-	if (data.length < 2) { return null; }
+	if (data.length < 2) {
+		return null;
+	}
 
 	const opcode = data[0] & 0x0F;
 	const masked = (data[1] & 0x80) !== 0;
@@ -1198,31 +1268,43 @@ export function _parseWsFrame(data: Uint8Array): {
 	let offset = 2;
 
 	if (payloadLength === 126) {
-		if (data.length < 4) { return null; }
+		if (data.length < 4) {
+			return null;
+		}
+
 		payloadLength = (data[2] << 8) | data[3];
 		offset = 4;
 	} else if (payloadLength === 127) {
-		if (data.length < 10) { return null; }
+		if (data.length < 10) {
+			return null;
+		}
+
     // Use lower 32 bits (sufficient for WebSocket messages)
 		payloadLength = (data[6] << 24) | (data[7] << 16) | (data[8] << 8) | data[9];
 		offset = 10;
 	}
 
 	if (masked) {
-		if (data.length < offset + 4 + payloadLength) { return null; }
+		if (data.length < offset + 4 + payloadLength) {
+			return null;
+		}
+
 		const maskKey = data.slice(offset, offset + 4);
 
 		offset += 4;
 
 		const payload = new Uint8Array(payloadLength);
 
-		for (let i = 0; i < payloadLength; i++) {
-			payload[i] = data[offset + i] ^ maskKey[i % 4];
+		for (let index = 0; index < payloadLength; index++) {
+			payload[index] = data[offset + index] ^ maskKey[index % 4];
 		}
 
 		return { "opcode": opcode, "payload": payload, "totalLength": offset + payloadLength };
 	} else {
-		if (data.length < offset + payloadLength) { return null; }
+		if (data.length < offset + payloadLength) {
+			return null;
+		}
+
 		const payload = data.slice(offset, offset + payloadLength);
 
 		return { "opcode": opcode, "payload": payload, "totalLength": offset + payloadLength };
@@ -1264,7 +1346,10 @@ export function _createWsFrame(opcode: number, payload: Uint8Array, masked: bool
 		offset = 4;
 	} else {
 		frame[1] = (masked ? 0x80 : 0) | 127;
-		frame[2] = 0; frame[3] = 0; frame[4] = 0; frame[5] = 0;
+		frame[2] = 0;
+		frame[3] = 0;
+		frame[4] = 0;
+		frame[5] = 0;
 		frame[6] = (length >> 24) & 0xFF;
 		frame[7] = (length >> 16) & 0xFF;
 		frame[8] = (length >> 8) & 0xFF;
@@ -1278,13 +1363,15 @@ export function _createWsFrame(opcode: number, payload: Uint8Array, masked: bool
 		if (typeof crypto !== "undefined" && crypto.getRandomValues) {
 			crypto.getRandomValues(maskKey);
 		} else {
-			for (let i = 0; i < 4; i++) { maskKey[i] = Math.floor(Math.random() * 256); }
+			for (let index = 0; index < 4; index++) {
+				maskKey[index] = Math.floor(Math.random() * 256);
+			}
 		}
 
 		frame.set(maskKey, offset);
 		offset += 4;
-		for (let i = 0; i < length; i++) {
-			frame[offset + i] = payload[i] ^ maskKey[i % 4];
+		for (let index = 0; index < length; index++) {
+			frame[offset + index] = payload[index] ^ maskKey[index % 4];
 		}
 	} else {
 		frame.set(payload, offset);

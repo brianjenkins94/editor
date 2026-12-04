@@ -8,6 +8,7 @@ export const isMaster = true;
 export const isPrimary = true;
 export const isWorker = false;
 
+/* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
 export class Worker extends EventEmitter {
 	public id = 0;
 	public process = null;
@@ -15,11 +16,23 @@ export class Worker extends EventEmitter {
 		return false;
 	}
 
-	public kill(_signal?: string): void {}
-	public disconnect(): void {}
-	public isDead(): boolean { return false; }
-	public isConnected(): boolean { return false; }
+	public kill(_signal?: string): void {
+		// (there are no worker processes in the editor, so there's nothing to kill)
+	}
+
+	public disconnect(): void {
+		// (there are no worker processes in the editor, so there's nothing to disconnect)
+	}
+
+	public isDead(): boolean {
+		return false;
+	}
+
+	public isConnected(): boolean {
+		return false;
+	}
 }
+/* eslint-enable ts/class-methods-use-this */
 
 export const worker: Worker | null = null;
 export const workers: Record<number, Worker> = {};
@@ -29,7 +42,9 @@ export function fork(_env?: object): Worker {
 }
 
 export function disconnect(_callback?: () => void): void {
-	if (_callback) { setTimeout(_callback, 0); }
+	if (_callback) {
+		setTimeout(_callback, 0);
+	}
 }
 
 export const settings = {};
@@ -37,8 +52,13 @@ export const SCHED_NONE = 1;
 export const SCHED_RR = 2;
 export const schedulingPolicy = SCHED_RR;
 
-export function setupMaster(_settings?: object): void {}
-export function setupPrimary(_settings?: object): void {}
+export function setupMaster(_settings?: object): void {
+	// (there's no cluster in the editor, so there's nothing to set up)
+}
+
+export function setupPrimary(_settings?: object): void {
+	// (there's no cluster in the editor, so there's nothing to set up)
+}
 
 const clusterEmitter = new EventEmitter();
 

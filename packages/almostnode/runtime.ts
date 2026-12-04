@@ -92,26 +92,34 @@ function forImport(code: string, filename: string): string {
 /**
  * Walk an acorn AST recursively, calling the callback for every node.
  */
-function walkAst(node: any, callback: (node: any) => void): void {
-	if (!node || typeof node !== "object") { return; }
-	if (typeof node.type === "string") {
-		callback(node);
+function isAstNode(value: unknown): value is Record<string, unknown> {
+	return Boolean(value) && typeof value === "object" && typeof (value as Record<string, unknown>)["type"] === "string";
+}
+
+function walkAst(node: unknown, callback: (node: acorn.AnyNode) => void): void {
+	if (!node || typeof node !== "object") {
+		return;
 	}
 
-	for (const key of Object.keys(node)) {
-		if (key === "type" || key === "start" || key === "end" || key === "loc" || key === "range") { continue; }
-		const child = node[key];
+	const record = node as Record<string, unknown>;
 
-		if (child && typeof child === "object") {
-			if (Array.isArray(child)) {
-				for (const item of child) {
-					if (item && typeof item === "object" && typeof item.type === "string") {
-						walkAst(item, callback);
-					}
+	if (typeof record["type"] === "string") {
+		callback(node as acorn.AnyNode);
+	}
+
+	const keys = Object.keys(record).filter((key) => key !== "type" && key !== "start" && key !== "end" && key !== "loc" && key !== "range");
+
+	for (const key of keys) {
+		const child = record[key];
+
+		if (Array.isArray(child)) {
+			for (const item of child) {
+				if (isAstNode(item)) {
+					walkAst(item, callback);
 				}
-			} else if (typeof child.type === "string") {
-				walkAst(child, callback);
 			}
+		} else if (isAstNode(child)) {
+			walkAst(child, callback);
 		}
 	}
 }
@@ -133,7 +141,9 @@ function transformEsmToCjs(code: string, filename: string): string {
   // Quick check: does the code have any ESM-like patterns?
 	const maybeEsm = /\bimport\b|\bexport\b/u.test(code);
 
-	if (!maybeEsm) { return code; }
+	if (!maybeEsm) {
+		return code;
+	}
 
 	try {
 		return transformEsmToCjsAst(code, filename);
@@ -153,12 +163,12 @@ function transformEsmToCjs(code: string, filename: string): string {
  * Step 3 re-parses the modified code via transformEsmToCjsSimple.
  */
 function transformEsmToCjsAst(code: string, filename: string): string {
-	const ast = acorn.parse(code, { "ecmaVersion": "latest", "sourceType": "module" }) as any;
+	const ast = acorn.parse(code, { "ecmaVersion": "latest", "sourceType": "module" });
 
   // Collect deep replacements: import.meta → import_meta, import() → __dynamicImport()
 	const deepReplacements: [number, number, string][] = [];
 
-	walkAst(ast, (node: any) => {
+	walkAst(ast, (node) => {
     // import.meta → import_meta (variable provided by module wrapper)
 		if (node.type === "MetaProperty" && node.meta?.name === "import" && node.property?.name === "meta") {
 			deepReplacements.push([node.start, node.end, "import_meta"]);
@@ -172,13 +182,13 @@ function transformEsmToCjsAst(code: string, filename: string): string {
 	});
 
   // Check for actual import/export declarations
-	const hasImportDecl = ast.body.some((n: any) => n.type === "ImportDeclaration");
-	const hasExportDecl = ast.body.some((n: any) => n.type?.startsWith("Export"));
+	const hasImportDecl = ast.body.some((statement) => statement.type === "ImportDeclaration");
+	const hasExportDecl = ast.body.some((statement) => statement.type?.startsWith("Export"));
 
   // Apply deep replacements from end to start (preserves earlier positions)
 	let transformed = code;
 
-	deepReplacements.sort((a, b) => b[0] - a[0]);
+	deepReplacements.sort((one, other) => other[0] - one[0]);
 	for (const [start, end, replacement] of deepReplacements) {
 		transformed = transformed.slice(0, start) + replacement + transformed.slice(end);
 	}
@@ -229,6 +239,7 @@ function transformEsmToCjsRegexFallback(code: string, filename: string): string 
  * Returns a function that wraps require() in a Promise
  */
 function createDynamicImport(moduleRequire: RequireFunction): (specifier: string) => Promise<unknown> {
+	// eslint-disable-next-line ts/require-await -- a module that fails to load rejects, as import() does
 	return async (specifier: string): Promise<unknown> => {
 		const mod = moduleRequire(specifier);
 
@@ -289,7 +300,9 @@ function createStringDecoderModule() {
 		}
 
 		public end(buffer?: Uint8Array): string {
-			if (buffer) { return this.write(buffer); }
+			if (buffer) {
+				return this.write(buffer);
+			}
 
 			return "";
 		}
@@ -322,7 +335,9 @@ const prettierShim = {
 	"check": (_source: string, _options?: unknown) => Promise.resolve(true),
 	"resolveConfig": () => Promise.resolve(null),
 	"resolveConfigFile": () => Promise.resolve(null),
-	"clearConfigCache": () => {},
+	"clearConfigCache": () => {
+		// (the shim caches no config)
+	},
 	"getFileInfo": () => Promise.resolve({ "ignored": false, "inferredParser": null }),
 	"getSupportInfo": () => Promise.resolve({ "languages": [], "options": [] }),
 	"version": "3.0.0",
@@ -422,35 +437,98 @@ const builtinModules: Record<string, unknown> = {
 				}
 			}
 
-			private _write(stream: "out" | "err", args: unknown[]) {
-				const msg = args.map((a) => (typeof a === "string"
-					? a
-					: JSON.stringify(a))).join(" ") + "\n";
+			public log(...args: unknown[]) {
+				this.print("out", args);
+			}
+
+			public error(...args: unknown[]) {
+				this.print("err", args);
+			}
+
+			public warn(...args: unknown[]) {
+				this.print("err", args);
+			}
+
+			public info(...args: unknown[]) {
+				this.print("out", args);
+			}
+
+			public debug(...args: unknown[]) {
+				this.print("out", args);
+			}
+
+			public trace(...args: unknown[]) {
+				this.print("err", args);
+			}
+
+			public dir(obj: unknown) {
+				this.print("out", [obj]);
+			}
+
+			public assert(value: unknown, ...args: unknown[]) {
+				if (!value) {
+					this.print("err", ["Assertion failed:", ...args]);
+				}
+			}
+
+			public table(data: unknown) {
+				this.print("out", [data]);
+			}
+
+			/* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
+			public time(_label?: string) {
+				// (this Console keeps no timers)
+			}
+
+			public timeEnd(_label?: string) {
+				// (this Console keeps no timers)
+			}
+
+			public timeLog(_label?: string) {
+				// (this Console keeps no timers)
+			}
+
+			public clear() {
+				// (a stream can't be cleared)
+			}
+
+			public count(_label?: string) {
+				// (this Console keeps no counters)
+			}
+
+			public countReset(_label?: string) {
+				// (this Console keeps no counters)
+			}
+
+			public group(..._args: unknown[]) {
+				// (this Console doesn't indent groups)
+			}
+
+			public groupCollapsed(..._args: unknown[]) {
+				// (this Console doesn't indent groups)
+			}
+
+			public groupEnd() {
+				// (this Console doesn't indent groups)
+			}
+			/* eslint-enable ts/class-methods-use-this */
+
+			private print(stream: "out" | "err", args: unknown[]) {
+				const msg = args.map((arg) => (typeof arg === "string"
+					? arg
+					: JSON.stringify(arg))).join(" ") + "\n";
 				const target = stream === "err"
 					? this._stderr
 					: this._stdout;
 
-				if (target) { target.write(msg); } else if (stream === "err") { console.error(...args); } else { console.log(...args); }
+				if (target) {
+					target.write(msg);
+				} else if (stream === "err") {
+					console.error(...args);
+				} else {
+					console.log(...args);
+				}
 			}
-
-			public log(...args: unknown[]) { this._write("out", args); }
-			public error(...args: unknown[]) { this._write("err", args); }
-			public warn(...args: unknown[]) { this._write("err", args); }
-			public info(...args: unknown[]) { this._write("out", args); }
-			public debug(...args: unknown[]) { this._write("out", args); }
-			public trace(...args: unknown[]) { this._write("err", args); }
-			public dir(obj: unknown) { this._write("out", [obj]); }
-			public time(_label?: string) {}
-			public timeEnd(_label?: string) {}
-			public timeLog(_label?: string) {}
-			public assert(value: unknown, ...args: unknown[]) { if (!value) { this._write("err", ["Assertion failed:", ...args]); } }
-			public clear() {}
-			public count(_label?: string) {}
-			public countReset(_label?: string) {}
-			public group(..._args: unknown[]) {}
-			public groupCollapsed(..._args: unknown[]) {}
-			public groupEnd() {}
-			public table(data: unknown) { this._write("out", [data]); }
 		}
 	},
   // util/types is accessed as a subpath
@@ -474,6 +552,48 @@ const builtinModules: Record<string, unknown> = {
 		}
 	}
 };
+
+// Intercept rollup and esbuild - always use our shims
+// These packages have native binaries that don't work in browser
+// Intercept prettier - uses createRequire which doesn't work in our runtime
+function interceptById(id: string): unknown {
+	if (id === "rollup" || id.startsWith("rollup/") || id.startsWith("@rollup/")) {
+		console.log("[runtime] Intercepted rollup:", id);
+
+		return builtinModules["rollup"];
+	}
+
+	if (id === "esbuild" || id.startsWith("esbuild/") || id.startsWith("@esbuild/")) {
+		console.log("[runtime] Intercepted esbuild:", id);
+
+		return builtinModules["esbuild"];
+	}
+
+	if (id === "prettier" || id.startsWith("prettier/")) {
+		return builtinModules["prettier"];
+	}
+
+	return undefined;
+}
+
+// Also check if resolved path is to rollup, esbuild, or prettier in node_modules
+function interceptByPath(resolved: string): unknown {
+	if (resolved.includes("/node_modules/rollup/")
+		|| resolved.includes("/node_modules/@rollup/")) {
+		return builtinModules["rollup"];
+	}
+
+	if (resolved.includes("/node_modules/esbuild/")
+		|| resolved.includes("/node_modules/@esbuild/")) {
+		return builtinModules["esbuild"];
+	}
+
+	if (resolved.includes("/node_modules/prettier/")) {
+		return builtinModules["prettier"];
+	}
+
+	return undefined;
+}
 
 /**
  * Create a require function for a specific module context
@@ -512,46 +632,269 @@ function createRequire(
 		}
 	};
 
+	// Helper to try resolving a path with extensions
+	const tryResolveFile = (basePath: string): string | null => {
+		// Try exact path first
+		if (vfs.existsSync(basePath)) {
+			const stats = vfs.statSync(basePath);
+
+			if (stats.isFile()) {
+				return basePath;
+			}
+
+			// Directory - look for index.js (the editor's: or index.ts)
+			for (const index of ["index.js", "index.ts"]) {
+				const indexPath = pathShim.join(basePath, index);
+
+				if (vfs.existsSync(indexPath)) {
+					return indexPath;
+				}
+			}
+		}
+
+		// Try with extensions
+		const extensions = [".js", ".ts", ".json", ".node"];
+
+		for (const ext of extensions) {
+			const withExt = basePath + ext;
+
+			if (vfs.existsSync(withExt)) {
+				return withExt;
+			}
+		}
+
+		return null;
+	};
+
+	// Apply browser field object remapping for a resolved file within a package
+	const applyBrowserFieldRemap = (resolvedPath: string, pkg: PackageJson, pkgRoot: string): string | null => {
+		if (!pkg.browser || typeof pkg.browser !== "object") {
+			return resolvedPath;
+		}
+
+		const browserMap = pkg.browser;
+		// Build relative path from package root (e.g., "./lib/node.js")
+		const relPath = "./" + pathShim.relative(pkgRoot, resolvedPath);
+		// Also check without extension for common patterns
+		const relPathNoExt = relPath.replace(/\.(?:js|json|cjs|mjs)$/u, "");
+
+		for (const key of [relPath, relPathNoExt]) {
+			if (key in browserMap) {
+				if (browserMap[key] === false) {
+					return null; // Module excluded in browser
+				}
+
+				return tryResolveFile(pathShim.join(pkgRoot, browserMap[key]));
+			}
+		}
+
+		return resolvedPath;
+	};
+
+	// Skip CJS stub files that just throw "cannot be imported with require()"
+	// These are common in ESM-only packages (vitest, etc.)
+	const isThrowingStub = (file: string): boolean => {
+		if (!file.endsWith(".cjs")) {
+			return false;
+		}
+
+		try {
+			const content = vfs.readFileSync(file, "utf8");
+
+			return content.trimStart().startsWith("throw ");
+		} catch {
+			return false; // proceed if we can't read
+		}
+	};
+
+	// Resolve a package's exports field under one set of conditions
+	const tryResolveExports = (pkg: PackageJson, pkgRoot: string, moduleId: string, conditions: Parameters<typeof resolveExports>[2]): string | null => {
+		try {
+			const resolved = resolveExports(pkg, moduleId, conditions);
+
+			if (resolved && resolved.length > 0) {
+				const [exportPath] = resolved;
+				const fullExportPath = pathShim.join(pkgRoot, exportPath);
+				const resolvedFile = tryResolveFile(fullExportPath);
+
+				if (resolvedFile && !isThrowingStub(resolvedFile)) {
+					return resolvedFile;
+				}
+			}
+		} catch {
+			// resolveExports throws if no match found, try next
+		}
+
+		return null;
+	};
+
+	// The package root's entry: browser (string form), then module, then main
+	const tryResolveMain = (pkg: PackageJson, pkgRoot: string): string | null => {
+		// Prefer browser field (string form) since we're running in a browser
+		let main: string | undefined;
+
+		if (typeof pkg.browser === "string") {
+			main = pkg.browser;
+		}
+
+		if (!main && pkg.module) {
+			// module field is used by ESM-only packages (e.g., estree-walker)
+			main = pkg.module;
+		}
+
+		if (!main) {
+			main = pkg.main || "index.js";
+		}
+
+		const mainPath = pathShim.join(pkgRoot, main);
+
+		return tryResolveFile(mainPath);
+	};
+
+	// Helper to resolve from a node_modules directory
+	const tryResolveFromNodeModules = (nodeModulesDir: string, moduleId: string): string | null => {
+		// Determine the package name and root
+		const parts = moduleId.split("/");
+		const pkgName = parts[0].startsWith("@") && parts.length > 1
+			? `${parts[0]}/${parts[1]}`  // Scoped package
+			: parts[0];
+
+		const pkgRoot = pathShim.join(nodeModulesDir, pkgName);
+		const pkgPath = pathShim.join(pkgRoot, "package.json");
+
+		// Check package.json first — it controls entry points (browser, main, exports)
+		const pkg = getParsedPackageJson(pkgPath);
+
+		if (pkg) {
+			// Use resolve.exports to handle the exports field
+			if (pkg.exports) {
+				// Try require first, then import. Some packages have broken ESM builds (convex).
+				// If the CJS entry throws "cannot be imported with require()", the loadModule
+				// fallback will retry with the import condition.
+				for (const conditions of [
+					{ "require": true },
+					{ "import": true }
+				] as const) {
+					const resolvedFile = tryResolveExports(pkg, pkgRoot, moduleId, conditions);
+
+					if (resolvedFile) {
+						return resolvedFile;
+					}
+				}
+			}
+
+			// If this is the package root (no sub-path), use browser/main/module entry
+			if (pkgName === moduleId) {
+				const resolvedMain = tryResolveMain(pkg, pkgRoot);
+
+				if (resolvedMain) {
+					return resolvedMain;
+				}
+			}
+		}
+
+		// Fall back to direct file/directory resolution (for sub-paths or packages without package.json)
+		const fullPath = pathShim.join(nodeModulesDir, moduleId);
+		const resolved = tryResolveFile(fullPath);
+
+		if (resolved) {
+			return resolved;
+		}
+
+		return null;
+	};
+
+	// Package imports: #something resolves via nearest package.json "imports" field
+	const resolvePackageImport = (id: string, fromDir: string): string => {
+		let searchDir = fromDir;
+
+		while (searchDir !== "/") {
+			const pkgPath = pathShim.join(searchDir, "package.json");
+			const pkg = getParsedPackageJson(pkgPath);
+
+			if (pkg?.imports) {
+				try {
+					const resolved = resolveImports(pkg, id, { "require": true });
+
+					if (resolved && resolved.length > 0) {
+						const fullPath = pathShim.join(searchDir, resolved[0]);
+
+						if (vfs.existsSync(fullPath)) {
+							return fullPath;
+						}
+					}
+				} catch {
+					// resolveImports throws if no match found
+				}
+			}
+
+			searchDir = pathShim.dirname(searchDir);
+		}
+
+		throw new Error(`Cannot find module '${id}'`);
+	};
+
+	// Relative and absolute paths
+	const resolvePath = (id: string, fromDir: string, cacheKey: string): string => {
+		const resolved = id.startsWith("/")
+			? id
+			: pathShim.resolve(fromDir, id);
+
+		// Try exact path
+		if (vfs.existsSync(resolved)) {
+			const stats = vfs.statSync(resolved);
+
+			if (stats.isFile()) {
+				resolutionCache.set(cacheKey, resolved);
+
+				return resolved;
+			}
+
+			// Directory - look for index.js (the editor's: or index.ts)
+			for (const index of ["index.js", "index.ts"]) {
+				const indexPath = pathShim.join(resolved, index);
+
+				if (vfs.existsSync(indexPath)) {
+					resolutionCache.set(cacheKey, indexPath);
+
+					return indexPath;
+				}
+			}
+		}
+
+		// Try with extensions
+		const extensions = [".js", ".ts", ".json"];
+
+		for (const ext of extensions) {
+			const withExt = resolved + ext;
+
+			if (vfs.existsSync(withExt)) {
+				resolutionCache.set(cacheKey, withExt);
+
+				return withExt;
+			}
+		}
+
+		resolutionCache.set(cacheKey, null);
+		throw new Error(`Cannot find module '${id}' from '${fromDir}'`);
+	};
+
 	const resolveModule = (id: string, fromDir: string): string => {
-    // Handle node: protocol prefix (Node.js 16+)
+		// Handle node: protocol prefix (Node.js 16+)
 		if (id.startsWith("node:")) {
 			id = id.slice(5);
 		}
 
-    // Built-in modules
+		// Built-in modules
 		if (builtinModules[id] || id === "fs" || id === "process" || id === "url" || id === "querystring" || id === "util") {
 			return id;
 		}
 
-    // Package imports: #something resolves via nearest package.json "imports" field
 		if (id.startsWith("#")) {
-			let searchDir = fromDir;
-
-			while (searchDir !== "/") {
-				const pkgPath = pathShim.join(searchDir, "package.json");
-				const pkg = getParsedPackageJson(pkgPath);
-
-				if (pkg?.imports) {
-					try {
-						const resolved = resolveImports(pkg, id, { "require": true });
-
-						if (resolved && resolved.length > 0) {
-							const fullPath = pathShim.join(searchDir, resolved[0]);
-
-							if (vfs.existsSync(fullPath)) { return fullPath; }
-						}
-					} catch {
-            // resolveImports throws if no match found
-					}
-				}
-
-				searchDir = pathShim.dirname(searchDir);
-			}
-
-			throw new Error(`Cannot find module '${id}'`);
+			return resolvePackageImport(id, fromDir);
 		}
 
-    // Check resolution cache
+		// Check resolution cache
 		const cacheKey = `${fromDir}|${id}`;
 		const cached = resolutionCache.get(cacheKey);
 
@@ -563,194 +906,11 @@ function createRequire(
 			return cached;
 		}
 
-    // Relative paths
 		if (id.startsWith("./") || id.startsWith("../") || id.startsWith("/")) {
-			const resolved = id.startsWith("/")
-				? id
-				: pathShim.resolve(fromDir, id);
-
-      // Try exact path
-			if (vfs.existsSync(resolved)) {
-				const stats = vfs.statSync(resolved);
-
-				if (stats.isFile()) {
-					resolutionCache.set(cacheKey, resolved);
-
-					return resolved;
-				}
-
-        // Directory - look for index.js (the editor's: or index.ts)
-				for (const index of ["index.js", "index.ts"]) {
-					const indexPath = pathShim.join(resolved, index);
-
-					if (vfs.existsSync(indexPath)) {
-						resolutionCache.set(cacheKey, indexPath);
-
-						return indexPath;
-					}
-				}
-			}
-
-      // Try with extensions
-			const extensions = [".js", ".ts", ".json"];
-
-			for (const ext of extensions) {
-				const withExt = resolved + ext;
-
-				if (vfs.existsSync(withExt)) {
-					resolutionCache.set(cacheKey, withExt);
-
-					return withExt;
-				}
-			}
-
-			resolutionCache.set(cacheKey, null);
-			throw new Error(`Cannot find module '${id}' from '${fromDir}'`);
+			return resolvePath(id, fromDir, cacheKey);
 		}
 
-    // Helper to try resolving a path with extensions
-		const tryResolveFile = (basePath: string): string | null => {
-      // Try exact path first
-			if (vfs.existsSync(basePath)) {
-				const stats = vfs.statSync(basePath);
-
-				if (stats.isFile()) {
-					return basePath;
-				}
-
-        // Directory - look for index.js (the editor's: or index.ts)
-				for (const index of ["index.js", "index.ts"]) {
-					const indexPath = pathShim.join(basePath, index);
-
-					if (vfs.existsSync(indexPath)) {
-						return indexPath;
-					}
-				}
-			}
-
-      // Try with extensions
-			const extensions = [".js", ".ts", ".json", ".node"];
-
-			for (const ext of extensions) {
-				const withExt = basePath + ext;
-
-				if (vfs.existsSync(withExt)) {
-					return withExt;
-				}
-			}
-
-			return null;
-		};
-
-    // Apply browser field object remapping for a resolved file within a package
-		const applyBrowserFieldRemap = (resolvedPath: string, pkg: PackageJson, pkgRoot: string): string | null => {
-			if (!pkg.browser || typeof pkg.browser !== "object") { return resolvedPath; }
-			const browserMap = pkg.browser;
-      // Build relative path from package root (e.g., "./lib/node.js")
-			const relPath = "./" + pathShim.relative(pkgRoot, resolvedPath);
-      // Also check without extension for common patterns
-			const relPathNoExt = relPath.replace(/\.(?:js|json|cjs|mjs)$/u, "");
-
-			for (const key of [relPath, relPathNoExt]) {
-				if (key in browserMap) {
-					if (browserMap[key] === false) { return null; } // Module excluded in browser
-
-					return tryResolveFile(pathShim.join(pkgRoot, browserMap[key]));
-				}
-			}
-
-			return resolvedPath;
-		};
-
-    // Helper to resolve from a node_modules directory
-		const tryResolveFromNodeModules = (nodeModulesDir: string, moduleId: string): string | null => {
-      // Determine the package name and root
-			const parts = moduleId.split("/");
-			const pkgName = parts[0].startsWith("@") && parts.length > 1
-				? `${parts[0]}/${parts[1]}`  // Scoped package
-				: parts[0];
-
-			const pkgRoot = pathShim.join(nodeModulesDir, pkgName);
-			const pkgPath = pathShim.join(pkgRoot, "package.json");
-
-      // Check package.json first — it controls entry points (browser, main, exports)
-			const pkg = getParsedPackageJson(pkgPath);
-
-			if (pkg) {
-        // Use resolve.exports to handle the exports field
-				if (pkg.exports) {
-          // Try require first, then import. Some packages have broken ESM builds (convex).
-          // If the CJS entry throws "cannot be imported with require()", the loadModule
-          // fallback will retry with the import condition.
-					for (const conditions of [
-						{ "require": true },
-						{ "import": true }
-					] as const) {
-						try {
-							const resolved = resolveExports(pkg, moduleId, conditions);
-
-							if (resolved && resolved.length > 0) {
-								const exportPath = resolved[0];
-								const fullExportPath = pathShim.join(pkgRoot, exportPath);
-								const resolvedFile = tryResolveFile(fullExportPath);
-
-								if (resolvedFile) {
-                  // Skip CJS stub files that just throw "cannot be imported with require()"
-                  // These are common in ESM-only packages (vitest, etc.)
-									if (resolvedFile.endsWith(".cjs")) {
-										try {
-											const content = vfs.readFileSync(resolvedFile, "utf8");
-
-											if (content.trimStart().startsWith("throw ")) {
-												continue; // Skip this entry, try next condition
-											}
-										} catch { /* proceed if we can't read */ }
-									}
-
-									return resolvedFile;
-								}
-							}
-						} catch {
-              // resolveExports throws if no match found, try next
-						}
-					}
-				}
-
-        // If this is the package root (no sub-path), use browser/main/module entry
-				if (pkgName === moduleId) {
-          // Prefer browser field (string form) since we're running in a browser
-					let main: string | undefined;
-
-					if (typeof pkg.browser === "string") {
-						main = pkg.browser;
-					}
-
-					if (!main && pkg.module) {
-            // module field is used by ESM-only packages (e.g., estree-walker)
-						main = pkg.module;
-					}
-
-					if (!main) {
-						main = pkg.main || "index.js";
-					}
-
-					const mainPath = pathShim.join(pkgRoot, main);
-					const resolvedMain = tryResolveFile(mainPath);
-
-					if (resolvedMain) { return resolvedMain; }
-				}
-			}
-
-      // Fall back to direct file/directory resolution (for sub-paths or packages without package.json)
-			const fullPath = pathShim.join(nodeModulesDir, moduleId);
-			const resolved = tryResolveFile(fullPath);
-
-			if (resolved) { return resolved; }
-
-			return null;
-		};
-
-    // Node modules resolution
+		// Node modules resolution
 		let searchDir = fromDir;
 
 		while (searchDir !== "/") {
@@ -766,7 +926,7 @@ function createRequire(
 			searchDir = pathShim.dirname(searchDir);
 		}
 
-    // Try root node_modules as last resort
+		// Try root node_modules as last resort
 		const rootResolved = tryResolveFromNodeModules("/node_modules", id);
 
 		if (rootResolved) {
@@ -988,45 +1148,23 @@ ${code}
 			return builtinModules[id];
 		}
 
-    // Intercept rollup and esbuild - always use our shims
-    // These packages have native binaries that don't work in browser
-		if (id === "rollup" || id.startsWith("rollup/") || id.startsWith("@rollup/")) {
-			console.log("[runtime] Intercepted rollup:", id);
+		const interceptedId = interceptById(id);
 
-			return builtinModules["rollup"];
-		}
-
-		if (id === "esbuild" || id.startsWith("esbuild/") || id.startsWith("@esbuild/")) {
-			console.log("[runtime] Intercepted esbuild:", id);
-
-			return builtinModules["esbuild"];
-		}
-
-    // Intercept prettier - uses createRequire which doesn't work in our runtime
-		if (id === "prettier" || id.startsWith("prettier/")) {
-			return builtinModules["prettier"];
+		if (interceptedId !== undefined) {
+			return interceptedId;
 		}
 
 		const resolved = resolveModule(id, currentDir);
 
-    // If resolved to a built-in name (shouldn't happen but safety check)
+		// If resolved to a built-in name (shouldn't happen but safety check)
 		if (builtinModules[resolved]) {
 			return builtinModules[resolved];
 		}
 
-    // Also check if resolved path is to rollup, esbuild, or prettier in node_modules
-		if (resolved.includes("/node_modules/rollup/")
-			|| resolved.includes("/node_modules/@rollup/")) {
-			return builtinModules["rollup"];
-		}
+		const interceptedPath = interceptByPath(resolved);
 
-		if (resolved.includes("/node_modules/esbuild/")
-			|| resolved.includes("/node_modules/@esbuild/")) {
-			return builtinModules["esbuild"];
-		}
-
-		if (resolved.includes("/node_modules/prettier/")) {
-			return builtinModules["prettier"];
+		if (interceptedPath !== undefined) {
+			return interceptedPath;
 		}
 
 		return loadModule(resolved).exports;
@@ -1097,6 +1235,330 @@ function createConsoleWrapper(
 }
 
 /**
+ * Set up a polyfilled TextDecoder that handles binary encodings
+ */
+function setupTextDecoderPolyfill(): void {
+	const OriginalTextDecoder = globalThis.TextDecoder;
+
+	class PolyfillTextDecoder {
+		private readonly encoding: string;
+		private readonly decoder: TextDecoder | null = null;
+
+		public constructor(encoding = "utf-8", options?: TextDecoderOptions) {
+			this.encoding = encoding.toLowerCase();
+
+			// For valid text encodings, use the real TextDecoder
+			const validTextEncodings = [
+				"utf-8",
+				"utf8",
+				"utf-16le",
+				"utf-16be",
+				"utf-16",
+				"ascii",
+				"iso-8859-1",
+				"latin1",
+				"windows-1252"
+			];
+
+			if (validTextEncodings.includes(this.encoding)) {
+				try {
+					this.decoder = new OriginalTextDecoder(encoding, options);
+				} catch {
+					// Fall back to utf-8
+					this.decoder = new OriginalTextDecoder("utf-8", options);
+				}
+			}
+			// For binary encodings (base64, base64url, hex), decoder stays null
+		}
+
+		public get fatal(): boolean {
+			return this.decoder?.fatal ?? false;
+		}
+
+		public get ignoreBOM(): boolean {
+			return this.decoder?.ignoreBOM ?? false;
+		}
+
+		public decode(input?: BufferSource, options?: TextDecodeOptions): string {
+			if (this.decoder) {
+				return this.decoder.decode(input, options);
+			}
+
+			// Handle binary encodings manually
+			if (!input) {
+				return "";
+			}
+
+			const bytes = input instanceof ArrayBuffer
+				? new Uint8Array(input)
+				: new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+
+			if (this.encoding === "base64") {
+				return uint8ToBase64(bytes);
+			}
+
+			if (this.encoding === "base64url") {
+				return uint8ToBase64(bytes).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/[=]/gu, "");
+			}
+
+			if (this.encoding === "hex") {
+				return uint8ToHex(bytes);
+			}
+
+			// Fallback: decode as utf-8
+			return new OriginalTextDecoder("utf-8").decode(input, options);
+		}
+	}
+
+	globalThis.TextDecoder = PolyfillTextDecoder as unknown as typeof TextDecoder;
+}
+
+interface StackFrame {
+	"fn": string;
+	"file": string;
+	"line": number;
+	"col": number;
+}
+
+type CallSite = ReturnType<typeof createCallSite>;
+
+interface V8ErrorConstructor {
+	"captureStackTrace"?: (target: { "stack"?: unknown }, constructorOpt?: (...args: never[]) => unknown) => void;
+	"prepareStackTrace"?: (error: unknown, callSites: CallSite[]) => unknown;
+	"stackTraceLimit"?: number;
+}
+
+// Parse one line of a stack trace string into a structured frame
+function parseStackLine(raw: string): StackFrame | null {
+	const line = raw.trim();
+
+	if (!line || line.startsWith("Error") || line.startsWith("TypeError")) {
+		return null;
+	}
+
+	// Safari format: "functionName@file:line:col" or "@file:line:col". (the name runs to the line's last `@`, so the file
+	// holds none)
+	const safariMatch = /^(.*)@([^@\n\r\u2028\u2029]*?):(\d+):(\d+)$/u.exec(line);
+
+	if (safariMatch) {
+		return {
+			"fn": safariMatch[1] || "",
+			"file": safariMatch[2],
+			"line": parseInt(safariMatch[3], 10),
+			"col": parseInt(safariMatch[4], 10)
+		};
+	}
+
+	// Chrome format: "at functionName (file:line:col)" or "at file:line:col"
+	// eslint-disable-next-line regexp/no-super-linear-backtracking -- a stack line is the engine's, and short
+	const chromeMatch = /^at\s+(?:(.+?)\s+\()?(.*?):(\d+):(\d+)\)?$/u.exec(line);
+
+	if (chromeMatch) {
+		return {
+			"fn": chromeMatch[1] || "",
+			"file": chromeMatch[2],
+			"line": parseInt(chromeMatch[3], 10),
+			"col": parseInt(chromeMatch[4], 10)
+		};
+	}
+
+	return null;
+}
+
+// Parse a stack trace string into structured frames
+function parseStack(stack: string): StackFrame[] {
+	if (!stack) {
+		return [];
+	}
+
+	const frames: StackFrame[] = [];
+	const lines = stack.split("\n");
+
+	for (const raw of lines) {
+		const frame = parseStackLine(raw);
+
+		if (frame !== null) {
+			frames.push(frame);
+		}
+	}
+
+	return frames;
+}
+
+// Create a mock CallSite object from a parsed frame
+function createCallSite(frame: StackFrame) {
+	return {
+		"getFileName": () => frame.file || null,
+		"getLineNumber": () => frame.line || null,
+		"getColumnNumber": () => frame.col || null,
+		"getFunctionName": () => frame.fn || null,
+		"getMethodName": () => frame.fn || null,
+		"getTypeName": () => null,
+		"getThis": () => undefined,
+		"getFunction": () => undefined,
+		"getEvalOrigin": () => undefined,
+		"isNative": () => false,
+		"isConstructor": () => false,
+		"isToplevel": () => !frame.fn,
+		"isEval": () => false,
+		"toString": () => (frame.fn
+			? `${frame.fn} (${frame.file}:${frame.line}:${frame.col})`
+			: `${frame.file}:${frame.line}:${frame.col}`)
+	};
+}
+
+// Parse stack and create CallSite objects, used by both captureStackTrace and .stack getter
+function buildCallSites(stack: string, constructorOpt?: (...args: never[]) => unknown) {
+	const frames = parseStack(stack);
+	let startIdx = 0;
+
+	if (constructorOpt?.name) {
+		startIdx = frames.findIndex((frame) => frame.fn === constructorOpt.name) + 1;
+	}
+
+	return frames.slice(startIdx).map(createCallSite);
+}
+
+/**
+ * Polyfill V8's Error.captureStackTrace and Error.prepareStackTrace for Safari/WebKit.
+ * Express's `depd` and other npm packages use these V8-specific APIs which don't
+ * exist in Safari, causing "callSite.getFileName is not a function" errors.
+ */
+function setupStackTracePolyfill(): void {
+	const v8Error = Error as unknown as V8ErrorConstructor;
+
+	// Only polyfill if not already available (i.e., not V8/Chrome)
+	if (typeof v8Error["captureStackTrace"] === "function") {
+		return;
+	}
+
+	// Set a default stackTraceLimit so Math.max(10, undefined) doesn't produce NaN
+	// (depd and other packages read this value)
+	if (v8Error["stackTraceLimit"] === undefined) {
+		v8Error["stackTraceLimit"] = 10;
+	}
+
+	// Symbol to store raw stack string, used by the .stack getter
+	const stackSymbol = Symbol("rawStack");
+
+	// Intercept .stack on Error.prototype so that packages using the V8 pattern
+	// "Error.prepareStackTrace = fn; new Error().stack" also get CallSite objects.
+	// In V8, reading .stack lazily triggers prepareStackTrace; Safari doesn't do this.
+	// eslint-disable-next-line no-extend-native -- the V8 stack API is polyfilled on Error itself, for packages that use it
+	Object.defineProperty(Error.prototype, "stack", {
+		"get": function() {
+			const rawStack = (this)[stackSymbol];
+
+			if (rawStack !== undefined && typeof v8Error["prepareStackTrace"] === "function") {
+				const callSites = buildCallSites(rawStack);
+
+				try {
+					return v8Error["prepareStackTrace"](this, callSites);
+				} catch {
+					return rawStack;
+				}
+			}
+
+			return rawStack;
+		},
+		"set": function(value: string) {
+			(this)[stackSymbol] = value;
+		},
+		"configurable": true,
+		"enumerable": false
+	});
+
+	// Polyfill Error.captureStackTrace
+	v8Error["captureStackTrace"] = function(target, constructorOpt) {
+		// Temporarily clear prepareStackTrace to get the raw stack string
+		// (otherwise our .stack getter would call prepareStackTrace recursively)
+		const savedPrepare = v8Error["prepareStackTrace"];
+
+		v8Error["prepareStackTrace"] = undefined;
+		// eslint-disable-next-line unicorn/error-message -- only its stack is wanted, which a message would change
+		const err = new Error();
+		const rawStack = err.stack || "";
+
+		v8Error["prepareStackTrace"] = savedPrepare;
+
+		// If prepareStackTrace is set, provide structured call sites
+		if (typeof savedPrepare === "function") {
+			const callSites = buildCallSites(rawStack, constructorOpt);
+
+			try {
+				target.stack = savedPrepare(target, callSites);
+			} catch (error) {
+				console.warn("[almostnode] Error.prepareStackTrace threw:", error);
+				target.stack = rawStack;
+			}
+		} else {
+			target.stack = rawStack;
+		}
+	};
+}
+
+// The page's globals, for the Node.js ones that are polyfilled onto it
+const pageGlobals = globalThis as unknown as Record<string, unknown>;
+
+// Polyfill setImmediate/clearImmediate (Node.js globals not available in browsers)
+function setupImmediatePolyfill(): void {
+	if (typeof globalThis.setImmediate === "undefined") {
+		pageGlobals["setImmediate"] = (fn: (...args: unknown[]) => void, ...args: unknown[]) => setTimeout(fn, 0, ...args);
+		pageGlobals["clearImmediate"] = (id: number) => {
+			clearTimeout(id);
+		};
+	}
+}
+
+// Patch setTimeout/setInterval to return Node.js-compatible Timeout objects
+// Node.js timers return objects with .ref()/.unref()/.refresh()/.hasRef() methods
+// Browser timers return plain numbers. Many npm packages (vitest, etc.) call .unref()
+function setupTimerPolyfill(): void {
+	if ((globalThis.setTimeout as unknown as Record<string, unknown>)["__patched"]) {
+		return;
+	}
+
+	const origSetTimeout = globalThis.setTimeout.bind(globalThis);
+	const origSetInterval = globalThis.setInterval.bind(globalThis);
+	const origClearTimeout = globalThis.clearTimeout.bind(globalThis);
+	const origClearInterval = globalThis.clearInterval.bind(globalThis);
+	const wrapTimer = (id: ReturnType<typeof origSetTimeout>) => {
+		const timer = {
+			"_id": id,
+			"ref": function() {
+				return timer;
+			},
+			"unref": function() {
+				return timer;
+			},
+			"hasRef": function() {
+				return true;
+			},
+			"refresh": function() {
+				return timer;
+			},
+			[Symbol.toPrimitive]: function() {
+				return id;
+			}
+		};
+
+		return timer;
+	};
+
+	const timerId = (timer: unknown) => (timer as Record<string, unknown> | null | undefined)?.["_id"] ?? timer;
+
+	pageGlobals["setTimeout"] = Object.assign((...args: Parameters<typeof origSetTimeout>) => wrapTimer(origSetTimeout(...args)), { "__patched": true });
+	pageGlobals["setInterval"] = Object.assign((...args: Parameters<typeof origSetInterval>) => wrapTimer(origSetInterval(...args)), { "__patched": true });
+	pageGlobals["clearTimeout"] = (timer: unknown) => {
+		origClearTimeout(timerId(timer) as Parameters<typeof origClearTimeout>[0]);
+	};
+
+	pageGlobals["clearInterval"] = (timer: unknown) => {
+		origClearInterval(timerId(timer) as Parameters<typeof origClearInterval>[0]);
+	};
+}
+
+/**
  * Runtime class for executing code in virtual environment
  * Note: This class has sync methods for backward compatibility.
  * Use createRuntime() factory for IRuntime interface compliance.
@@ -1107,308 +1569,47 @@ export class Runtime {
 	private readonly process: Process;
 	private moduleCache: Record<string, Module> = {};
 	private readonly options: RuntimeOptions;
-  /** Cache for pre-processed code (after ESM transform) before eval */
+	/** Cache for pre-processed code (after ESM transform) before eval */
 	private readonly processedCodeCache = new Map<string, string>();
 
-  // The editor's: with no VirtualFS, the runtime reads the disk itself, through util/fs (in the editor, the workspace).
+	// The editor's: with no VirtualFS, the runtime reads the disk itself, through util/fs (in the editor, the workspace).
 	public constructor(vfs: VirtualFS = disk as unknown as VirtualFS, options: RuntimeOptions = {}) {
 		this.vfs = vfs;
-    // Create process first so we can get cwd for fs shim
+		// Create process first so we can get cwd for fs shim
 		this.process = createProcess({
 			"cwd": options.cwd || "/",
 			"env": options.env,
 			"onStdout": options.onStdout,
 			"onStderr": options.onStderr
 		});
-    // Create fs shim with cwd getter for relative path resolution
+		// Create fs shim with cwd getter for relative path resolution
 		this.fsShim = createFsShim(vfs, () => this.process.cwd());
 		this.options = options;
 
-    // Initialize child_process with VFS for bash command support
+		// Initialize child_process with VFS for bash command support
 		initChildProcess(vfs);
 
-    // Initialize file watcher shims with VFS
+		// Initialize file watcher shims with VFS
 		chokidarShim.setVFS(vfs);
 		readdirpShim.setVFS(vfs);
 
-    // Initialize esbuild shim with VFS for file access
+		// Initialize esbuild shim with VFS for file access
 		esbuildShim.setVFS(vfs);
 
 		if (options.sharesPage === true) {
 			return;
 		}
 
-    // Polyfill setImmediate/clearImmediate (Node.js globals not available in browsers)
-		if (typeof globalThis.setImmediate === "undefined") {
-			(globalThis as any).setImmediate = (fn: (...args: unknown[]) => void, ...args: unknown[]) => setTimeout(fn, 0, ...args);
-			(globalThis as any).clearImmediate = (id: number) => { clearTimeout(id); };
-		}
+		setupImmediatePolyfill();
+		setupTimerPolyfill();
 
-    // Patch setTimeout/setInterval to return Node.js-compatible Timeout objects
-    // Node.js timers return objects with .ref()/.unref()/.refresh()/.hasRef() methods
-    // Browser timers return plain numbers. Many npm packages (vitest, etc.) call .unref()
-		if (!(globalThis.setTimeout as any).__patched) {
-			const origSetTimeout = globalThis.setTimeout.bind(globalThis);
-			const origSetInterval = globalThis.setInterval.bind(globalThis);
-			const origClearTimeout = globalThis.clearTimeout.bind(globalThis);
-			const origClearInterval = globalThis.clearInterval.bind(globalThis);
-			const wrapTimer = (id: ReturnType<typeof origSetTimeout>) => {
-				const t = {
-					"_id": id,
-					"ref": function() { return t; },
-					"unref": function() { return t; },
-					"hasRef": function() { return true; },
-					"refresh": function() { return t; },
-					[Symbol.toPrimitive]: function() { return id; }
-				};
+		// Polyfill Error.captureStackTrace/prepareStackTrace for Safari/WebKit
+		// (V8-specific API used by Express's depd and other npm packages)
+		setupStackTracePolyfill();
 
-				return t;
-			};
-
-			(globalThis as any).setTimeout = Object.assign((...args: Parameters<typeof origSetTimeout>) => wrapTimer(origSetTimeout(...args)), { "__patched": true });
-			(globalThis as any).setInterval = Object.assign((...args: Parameters<typeof origSetInterval>) => wrapTimer(origSetInterval(...args)), { "__patched": true });
-			(globalThis as any).clearTimeout = (t: any) => { origClearTimeout(t?._id ?? t); };
-			(globalThis as any).clearInterval = (t: any) => { origClearInterval(t?._id ?? t); };
-		}
-
-    // Polyfill Error.captureStackTrace/prepareStackTrace for Safari/WebKit
-    // (V8-specific API used by Express's depd and other npm packages)
-		this.setupStackTracePolyfill();
-
-    // Polyfill TextDecoder to handle base64/base64url/hex gracefully
-    // (Some CLI tools incorrectly try to use TextDecoder for these)
-		this.setupTextDecoderPolyfill();
-	}
-
-  /**
-   * Set up a polyfilled TextDecoder that handles binary encodings
-   */
-	private setupTextDecoderPolyfill(): void {
-		const OriginalTextDecoder = globalThis.TextDecoder;
-
-		class PolyfillTextDecoder {
-			private readonly encoding: string;
-			private readonly decoder: TextDecoder | null = null;
-
-			public constructor(encoding = "utf-8", options?: TextDecoderOptions) {
-				this.encoding = encoding.toLowerCase();
-
-        // For valid text encodings, use the real TextDecoder
-				const validTextEncodings = [
-					"utf-8",
-					"utf8",
-					"utf-16le",
-					"utf-16be",
-					"utf-16",
-					"ascii",
-					"iso-8859-1",
-					"latin1",
-					"windows-1252"
-				];
-
-				if (validTextEncodings.includes(this.encoding)) {
-					try {
-						this.decoder = new OriginalTextDecoder(encoding, options);
-					} catch {
-            // Fall back to utf-8
-						this.decoder = new OriginalTextDecoder("utf-8", options);
-					}
-				}
-        // For binary encodings (base64, base64url, hex), decoder stays null
-			}
-
-			public decode(input?: BufferSource, options?: TextDecodeOptions): string {
-				if (this.decoder) {
-					return this.decoder.decode(input, options);
-				}
-
-        // Handle binary encodings manually
-				if (!input) { return ""; }
-
-				const bytes = input instanceof ArrayBuffer
-					? new Uint8Array(input)
-					: new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-
-				if (this.encoding === "base64") {
-					return uint8ToBase64(bytes);
-				}
-
-				if (this.encoding === "base64url") {
-					return uint8ToBase64(bytes).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/[=]/gu, "");
-				}
-
-				if (this.encoding === "hex") {
-					return uint8ToHex(bytes);
-				}
-
-        // Fallback: decode as utf-8
-				return new OriginalTextDecoder("utf-8").decode(input, options);
-			}
-
-			public get fatal(): boolean {
-				return this.decoder?.fatal ?? false;
-			}
-
-			public get ignoreBOM(): boolean {
-				return this.decoder?.ignoreBOM ?? false;
-			}
-		}
-
-		globalThis.TextDecoder = PolyfillTextDecoder as unknown as typeof TextDecoder;
-	}
-
-  /**
-   * Polyfill V8's Error.captureStackTrace and Error.prepareStackTrace for Safari/WebKit.
-   * Express's `depd` and other npm packages use these V8-specific APIs which don't
-   * exist in Safari, causing "callSite.getFileName is not a function" errors.
-   */
-	private setupStackTracePolyfill(): void {
-    // Only polyfill if not already available (i.e., not V8/Chrome)
-		if (typeof (Error as any).captureStackTrace === "function") { return; }
-
-    // Set a default stackTraceLimit so Math.max(10, undefined) doesn't produce NaN
-    // (depd and other packages read this value)
-		if ((Error as any).stackTraceLimit === undefined) {
-			(Error as any).stackTraceLimit = 10;
-		}
-
-    // Parse a stack trace string into structured frames
-		function parseStack(stack: string): { "fn": string; "file": string; "line": number; "col": number }[] {
-			if (!stack) { return []; }
-			const frames: { "fn": string; "file": string; "line": number; "col": number }[] = [];
-			const lines = stack.split("\n");
-
-			for (const raw of lines) {
-				const line = raw.trim();
-
-				if (!line || line.startsWith("Error") || line.startsWith("TypeError")) { continue; }
-
-        // Safari format: "functionName@file:line:col" or "@file:line:col"
-				const safariMatch = /^(.*)@(.*?):(\d+):(\d+)$/u.exec(line);
-
-				if (safariMatch) {
-					frames.push({
-						"fn": safariMatch[1] || "",
-						"file": safariMatch[2],
-						"line": parseInt(safariMatch[3], 10),
-						"col": parseInt(safariMatch[4], 10)
-					});
-					continue;
-				}
-
-        // Chrome format: "at functionName (file:line:col)" or "at file:line:col"
-				const chromeMatch = /^at\s+(?:(.+?)\s+\()?(.*?):(\d+):(\d+)\)?$/u.exec(line);
-
-				if (chromeMatch) {
-					frames.push({
-						"fn": chromeMatch[1] || "",
-						"file": chromeMatch[2],
-						"line": parseInt(chromeMatch[3], 10),
-						"col": parseInt(chromeMatch[4], 10)
-					});
-					continue;
-				}
-			}
-
-			return frames;
-		}
-
-    // Create a mock CallSite object from a parsed frame
-		function createCallSite(frame: { "fn": string; "file": string; "line": number; "col": number }) {
-			return {
-				"getFileName": () => frame.file || null,
-				"getLineNumber": () => frame.line || null,
-				"getColumnNumber": () => frame.col || null,
-				"getFunctionName": () => frame.fn || null,
-				"getMethodName": () => frame.fn || null,
-				"getTypeName": () => null,
-				"getThis": () => undefined,
-				"getFunction": () => undefined,
-				"getEvalOrigin": () => undefined,
-				"isNative": () => false,
-				"isConstructor": () => false,
-				"isToplevel": () => !frame.fn,
-				"isEval": () => false,
-				"toString": () => (frame.fn
-					? `${frame.fn} (${frame.file}:${frame.line}:${frame.col})`
-					: `${frame.file}:${frame.line}:${frame.col}`)
-			};
-		}
-
-    // Helper: parse stack and create CallSite objects, used by both captureStackTrace and .stack getter
-		function buildCallSites(stack: string, constructorOpt?: (...args: never[]) => unknown) {
-			const frames = parseStack(stack);
-			let startIdx = 0;
-
-			if (constructorOpt && constructorOpt.name) {
-				for (let i = 0; i < frames.length; i++) {
-					if (frames[i].fn === constructorOpt.name) {
-						startIdx = i + 1;
-						break;
-					}
-				}
-			}
-
-			return frames.slice(startIdx).map(createCallSite);
-		}
-
-    // Symbol to store raw stack string, used by the .stack getter
-		const stackSymbol = Symbol("rawStack");
-
-    // Intercept .stack on Error.prototype so that packages using the V8 pattern
-    // "Error.prepareStackTrace = fn; new Error().stack" also get CallSite objects.
-    // In V8, reading .stack lazily triggers prepareStackTrace; Safari doesn't do this.
-		// eslint-disable-next-line no-extend-native -- the V8 stack API is polyfilled on Error itself, for packages that use it
-		Object.defineProperty(Error.prototype, "stack", {
-			"get": function() {
-				const rawStack = (this)[stackSymbol];
-
-				if (rawStack !== undefined && typeof (Error as any).prepareStackTrace === "function") {
-					const callSites = buildCallSites(rawStack);
-
-					try {
-						return (Error as any).prepareStackTrace(this, callSites);
-					} catch {
-						return rawStack;
-					}
-				}
-
-				return rawStack;
-			},
-			"set": function(value: string) {
-				(this)[stackSymbol] = value;
-			},
-			"configurable": true,
-			"enumerable": false
-		});
-
-    // Polyfill Error.captureStackTrace
-		(Error as any).captureStackTrace = function(target: any, constructorOpt?: (...args: never[]) => unknown) {
-      // Temporarily clear prepareStackTrace to get the raw stack string
-      // (otherwise our .stack getter would call prepareStackTrace recursively)
-			const savedPrepare = (Error as any).prepareStackTrace;
-
-			(Error as any).prepareStackTrace = undefined;
-			// eslint-disable-next-line unicorn/error-message -- only its stack is wanted, which a message would change
-			const err = new Error();
-			const rawStack = err.stack || "";
-
-			(Error as any).prepareStackTrace = savedPrepare;
-
-      // If prepareStackTrace is set, provide structured call sites
-			if (typeof savedPrepare === "function") {
-				const callSites = buildCallSites(rawStack, constructorOpt);
-
-				try {
-					target.stack = savedPrepare(target, callSites);
-				} catch (e) {
-					console.warn("[almostnode] Error.prepareStackTrace threw:", e);
-					target.stack = rawStack;
-				}
-			} else {
-				target.stack = rawStack;
-			}
-		};
+		// Polyfill TextDecoder to handle base64/base64url/hex gracefully
+		// (Some CLI tools incorrectly try to use TextDecoder for these)
+		setupTextDecoderPolyfill();
 	}
 
   /**
@@ -1512,11 +1713,11 @@ ${code}
 		return { "exports": module.exports, "module": module };
 	}
 
-  /**
-   * Execute code as a module (async version for IRuntime interface)
-   * Alias: executeSync() is the same as execute() for backward compatibility
-   */
-	public executeSync = this.execute;
+	/**
+	 * Execute code as a module (async version for IRuntime interface)
+	 * Alias: executeSync() is the same as execute() for backward compatibility
+	 */
+	public executeSync = (code: string, filename?: string): { "exports": unknown; "module": Module } => this.execute(code, filename);
 
   /**
    * Execute code as a module (async - for IRuntime interface)
@@ -1537,10 +1738,10 @@ ${code}
 		return this.execute(code, filename);
 	}
 
-  /**
-   * Alias for runFile (backward compatibility)
-   */
-	public runFileSync = this.runFile;
+	/**
+	 * Alias for runFile (backward compatibility)
+	 */
+	public runFileSync = (filename: string): { "exports": unknown; "module": Module } => this.runFile(filename);
 
   /**
    * Run a file from the virtual file system (async - for IRuntime interface)
@@ -1625,7 +1826,9 @@ ${code}
     // Generator functions preserve their local scope across yields, so
     // var declarations from eval() persist between calls. Direct eval
     // runs in the generator's scope (not global), providing isolation.
-		const GeneratorFunction = Object.getPrototypeOf(function *() {}).constructor;
+		const GeneratorFunction = Object.getPrototypeOf(function *() {
+			// (only its constructor is wanted)
+		}).constructor;
 		const replGen = new GeneratorFunction(
 			"require",
 			"console",

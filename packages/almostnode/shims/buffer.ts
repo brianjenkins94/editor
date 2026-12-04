@@ -66,6 +66,7 @@ const bufferModule: Record<string, unknown> = {
 // Ensure hasOwnProperty is accessible (should already be from Object.prototype)
 // but we make it explicit
 Object.defineProperty(bufferModule, "hasOwnProperty", {
+	// eslint-disable-next-line ts/unbound-method -- it's installed as a method, so it's called on the module
 	"value": Object.prototype.hasOwnProperty,
 	"enumerable": false,
 	"configurable": true,

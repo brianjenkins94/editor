@@ -40,6 +40,8 @@ declare module "esbuild-wasm" {
 
 // Centralized Window interface augmentation for esbuild
 interface Window {
+	/* eslint-disable ts/naming-convention -- Globals on the page, shared by every copy of almostnode there. */
 	"__esbuild"?: typeof import("esbuild-wasm");
 	"__esbuildInitPromise"?: Promise<void>;
+	/* eslint-enable ts/naming-convention */
 }

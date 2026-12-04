@@ -2,6 +2,7 @@
  * Type definition for package.json files
  */
 export interface PackageJson {
+	[key: string]: unknown;
 	"name"?: string;
 	"version"?: string;
 	"main"?: string;
@@ -13,5 +14,4 @@ export interface PackageJson {
 	"devDependencies"?: Record<string, string>;
 	"peerDependencies"?: Record<string, string>;
 	"scripts"?: Record<string, string>;
-	[key: string]: unknown;
 }

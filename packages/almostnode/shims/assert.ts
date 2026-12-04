@@ -63,6 +63,10 @@ function isDeepStrictEqual(actual: unknown, expected: unknown): boolean {
 		return true;
 	}
 
+	return structuresEqual(actual, expected);
+}
+
+function structuresEqual(actual: unknown, expected: unknown): boolean {
   // Date comparison
 	if (actual instanceof Date && expected instanceof Date) {
 		return actual.getTime() === expected.getTime();
@@ -75,105 +79,188 @@ function isDeepStrictEqual(actual: unknown, expected: unknown): boolean {
 
   // Array comparison
 	if (Array.isArray(actual) && Array.isArray(expected)) {
-		if (actual.length !== expected.length) {
-			return false;
-		}
-
-		for (let i = 0; i < actual.length; i++) {
-			if (!isDeepStrictEqual(actual[i], expected[i])) {
-				return false;
-			}
-		}
-
-		return true;
+		return arraysEqual(actual, expected);
 	}
 
   // Buffer/Uint8Array comparison
 	if (actual instanceof Uint8Array && expected instanceof Uint8Array) {
-		if (actual.length !== expected.length) {
-			return false;
-		}
-
-		for (let i = 0; i < actual.length; i++) {
-			if (actual[i] !== expected[i]) {
-				return false;
-			}
-		}
-
-		return true;
+		return bytesEqual(actual, expected);
 	}
 
   // Map comparison
 	if (actual instanceof Map && expected instanceof Map) {
-		if (actual.size !== expected.size) {
-			return false;
-		}
-
-		const actualEntries = Array.from(actual.entries());
-
-		for (const [key, value] of actualEntries) {
-			if (!expected.has(key) || !isDeepStrictEqual(value, expected.get(key))) {
-				return false;
-			}
-		}
-
-		return true;
+		return mapsEqual(actual, expected);
 	}
 
   // Set comparison
 	if (actual instanceof Set && expected instanceof Set) {
-		if (actual.size !== expected.size) {
-			return false;
-		}
-
-		const actualValues = Array.from(actual.values());
-		const expectedValues = Array.from(expected.values());
-
-		for (const value of actualValues) {
-			if (!expected.has(value)) {
-        // For objects, need deep comparison
-				let found = false;
-
-				for (const expectedValue of expectedValues) {
-					if (isDeepStrictEqual(value, expectedValue)) {
-						found = true;
-						break;
-					}
-				}
-
-				if (!found) { return false; }
-			}
-		}
-
-		return true;
+		return setsEqual(actual, expected);
 	}
 
   // Object comparison
 	if (typeof actual === "object" && typeof expected === "object") {
-		const actualKeys = Object.keys(actual);
-		const expectedKeys = Object.keys(expected);
-
-		if (actualKeys.length !== expectedKeys.length) {
-			return false;
-		}
-
-		for (const key of actualKeys) {
-			if (!Object.hasOwn(expected, key)) {
-				return false;
-			}
-
-			if (!isDeepStrictEqual(
-				(actual as Record<string, unknown>)[key],
-				(expected as Record<string, unknown>)[key]
-			)) {
-				return false;
-			}
-		}
-
-		return true;
+		return objectsEqual(actual, expected);
 	}
 
 	return false;
+}
+
+function arraysEqual(actual: unknown[], expected: unknown[]): boolean {
+	if (actual.length !== expected.length) {
+		return false;
+	}
+
+	for (let index = 0; index < actual.length; index++) {
+		if (!isDeepStrictEqual(actual[index], expected[index])) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+function bytesEqual(actual: Uint8Array, expected: Uint8Array): boolean {
+	if (actual.length !== expected.length) {
+		return false;
+	}
+
+	for (let index = 0; index < actual.length; index++) {
+		if (actual[index] !== expected[index]) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+function mapsEqual(actual: Map<unknown, unknown>, expected: Map<unknown, unknown>): boolean {
+	if (actual.size !== expected.size) {
+		return false;
+	}
+
+	const actualEntries = Array.from(actual.entries());
+
+	for (const [key, value] of actualEntries) {
+		if (!expected.has(key) || !isDeepStrictEqual(value, expected.get(key))) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+function setsEqual(actual: Set<unknown>, expected: Set<unknown>): boolean {
+	if (actual.size !== expected.size) {
+		return false;
+	}
+
+	const actualValues = Array.from(actual.values());
+	const expectedValues = Array.from(expected.values());
+
+	for (const value of actualValues) {
+    // For objects, need deep comparison
+		if (!expected.has(value) && !expectedValues.some((expectedValue) => isDeepStrictEqual(value, expectedValue))) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+function objectsEqual(actual: object, expected: object): boolean {
+	const actualKeys = Object.keys(actual);
+	const expectedKeys = Object.keys(expected);
+
+	if (actualKeys.length !== expectedKeys.length) {
+		return false;
+	}
+
+	for (const key of actualKeys) {
+		if (!Object.hasOwn(expected, key)) {
+			return false;
+		}
+
+		if (!isDeepStrictEqual(
+			(actual as Record<string, unknown>)[key],
+			(expected as Record<string, unknown>)[key]
+		)) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+type ErrorExpectation = RegExp | ErrorValidator | Error | { "message"?: RegExp | string; "code"?: string };
+
+// What throws() and rejects() check of the value thrown, given a validator
+function validateError(
+	reason: unknown,
+	validator: ErrorExpectation,
+	message: string | undefined,
+	operator: "throws" | "rejects",
+	stackStartFn: (...args: never[]) => unknown
+): void {
+	const noun = operator === "throws"
+		? "error"
+		: "rejection";
+
+	if (validator instanceof RegExp) {
+		const errMessage = reason instanceof Error
+			? reason.message
+			// eslint-disable-next-line ts/no-base-to-string -- What was thrown can be anything, and its string is what's matched.
+			: String(reason);
+
+		if (!validator.test(errMessage)) {
+			throw new AssertionError({
+				"message": message || `The ${noun} message did not match the regular expression`,
+				"actual": reason,
+				"expected": validator,
+				"operator": operator,
+				"stackStartFn": stackStartFn
+			});
+		}
+	} else if (typeof validator === "function") {
+		if (!(reason instanceof (validator as new (...args: unknown[]) => Error))) {
+			throw new AssertionError({
+				"message": message || `The ${noun} is not an instance of the expected type`,
+				"actual": reason,
+				"expected": validator,
+				"operator": operator,
+				"stackStartFn": stackStartFn
+			});
+		}
+	} else if (typeof validator === "object") {
+		const expected = validator as { "message"?: RegExp | string; "code"?: string };
+		const err = reason as Error & { "code"?: string };
+
+		if (expected.message !== undefined) {
+			// eslint-disable-next-line ts/no-base-to-string -- What was thrown can be anything, and its string is what's matched.
+			const errMsg = err.message || String(reason);
+
+			if (expected.message instanceof RegExp
+				? !expected.message.test(errMsg)
+				: errMsg !== expected.message) {
+				throw new AssertionError({
+					"message": message || `The ${noun} message did not match`,
+					"actual": errMsg,
+					"expected": expected.message,
+					"operator": operator,
+					"stackStartFn": stackStartFn
+				});
+			}
+		}
+
+		if (expected.code !== undefined && err.code !== expected.code) {
+			throw new AssertionError({
+				"message": message || `The ${noun} code did not match`,
+				"actual": err.code,
+				"expected": expected.code,
+				"operator": operator,
+				"stackStartFn": stackStartFn
+			});
+		}
+	}
 }
 
 /**
@@ -311,7 +398,7 @@ assert.notDeepStrictEqual = function notDeepStrictEqual<T>(
  */
 assert.throws = function throws(
 	fn: () => unknown,
-	errorOrMessage?: RegExp | ErrorValidator | Error | { "message"?: RegExp | string; "code"?: string } | string,
+	errorOrMessage?: ErrorExpectation | string,
 	message?: string
 ): void {
 	let threw = false;
@@ -336,70 +423,9 @@ assert.throws = function throws(
 		});
 	}
 
-  // Validate the thrown error if a validator was provided
+	// Validate the thrown error if a validator was provided
 	if (errorOrMessage !== undefined && typeof errorOrMessage !== "string") {
-		if (errorOrMessage instanceof RegExp) {
-			const errMessage = thrownError instanceof Error
-				? thrownError.message
-				: String(thrownError);
-
-			if (!errorOrMessage.test(errMessage)) {
-				throw new AssertionError({
-					"message": message || `The error message did not match the regular expression`,
-					"actual": thrownError,
-					"expected": errorOrMessage,
-					"operator": "throws",
-					"stackStartFn": throws
-				});
-			}
-		} else if (typeof errorOrMessage === "function") {
-			if (!(thrownError instanceof (errorOrMessage as new (...args: unknown[]) => Error))) {
-				throw new AssertionError({
-					"message": message || `The error is not an instance of the expected type`,
-					"actual": thrownError,
-					"expected": errorOrMessage,
-					"operator": "throws",
-					"stackStartFn": throws
-				});
-			}
-		} else if (typeof errorOrMessage === "object") {
-			const expected = errorOrMessage as { "message"?: RegExp | string; "code"?: string };
-			const err = thrownError as Error & { "code"?: string };
-
-			if (expected.message !== undefined) {
-				const errMsg = err.message || String(thrownError);
-
-				if (expected.message instanceof RegExp) {
-					if (!expected.message.test(errMsg)) {
-						throw new AssertionError({
-							"message": message || `The error message did not match`,
-							"actual": errMsg,
-							"expected": expected.message,
-							"operator": "throws",
-							"stackStartFn": throws
-						});
-					}
-				} else if (errMsg !== expected.message) {
-					throw new AssertionError({
-						"message": message || `The error message did not match`,
-						"actual": errMsg,
-						"expected": expected.message,
-						"operator": "throws",
-						"stackStartFn": throws
-					});
-				}
-			}
-
-			if (expected.code !== undefined && err.code !== expected.code) {
-				throw new AssertionError({
-					"message": message || `The error code did not match`,
-					"actual": err.code,
-					"expected": expected.code,
-					"operator": "throws",
-					"stackStartFn": throws
-				});
-			}
-		}
+		validateError(thrownError, errorOrMessage, message, "throws", throws);
 	}
 };
 
@@ -461,7 +487,7 @@ assert.doesNotThrow = function doesNotThrow(
  */
 assert.rejects = async function rejects(
 	asyncFn: Promise<unknown> | (() => Promise<unknown>),
-	errorOrMessage?: RegExp | ErrorValidator | Error | { "message"?: RegExp | string; "code"?: string } | string,
+	errorOrMessage?: ErrorExpectation | string,
 	message?: string
 ): Promise<void> {
 	const promise = typeof asyncFn === "function"
@@ -490,70 +516,9 @@ assert.rejects = async function rejects(
 		});
 	}
 
-  // Validate the rejection reason if a validator was provided
+	// Validate the rejection reason if a validator was provided
 	if (errorOrMessage !== undefined && typeof errorOrMessage !== "string") {
-		if (errorOrMessage instanceof RegExp) {
-			const errMessage = rejectionReason instanceof Error
-				? rejectionReason.message
-				: String(rejectionReason);
-
-			if (!errorOrMessage.test(errMessage)) {
-				throw new AssertionError({
-					"message": message || "The rejection message did not match the regular expression",
-					"actual": rejectionReason,
-					"expected": errorOrMessage,
-					"operator": "rejects",
-					"stackStartFn": rejects
-				});
-			}
-		} else if (typeof errorOrMessage === "function") {
-			if (!(rejectionReason instanceof (errorOrMessage as new (...args: unknown[]) => Error))) {
-				throw new AssertionError({
-					"message": message || "The rejection is not an instance of the expected type",
-					"actual": rejectionReason,
-					"expected": errorOrMessage,
-					"operator": "rejects",
-					"stackStartFn": rejects
-				});
-			}
-		} else if (typeof errorOrMessage === "object") {
-			const expected = errorOrMessage as { "message"?: RegExp | string; "code"?: string };
-			const err = rejectionReason as Error & { "code"?: string };
-
-			if (expected.message !== undefined) {
-				const errMsg = err.message || String(rejectionReason);
-
-				if (expected.message instanceof RegExp) {
-					if (!expected.message.test(errMsg)) {
-						throw new AssertionError({
-							"message": message || "The rejection message did not match",
-							"actual": errMsg,
-							"expected": expected.message,
-							"operator": "rejects",
-							"stackStartFn": rejects
-						});
-					}
-				} else if (errMsg !== expected.message) {
-					throw new AssertionError({
-						"message": message || "The rejection message did not match",
-						"actual": errMsg,
-						"expected": expected.message,
-						"operator": "rejects",
-						"stackStartFn": rejects
-					});
-				}
-			}
-
-			if (expected.code !== undefined && err.code !== expected.code) {
-				throw new AssertionError({
-					"message": message || "The rejection code did not match",
-					"actual": err.code,
-					"expected": expected.code,
-					"operator": "rejects",
-					"stackStartFn": rejects
-				});
-			}
-		}
+		validateError(rejectionReason, errorOrMessage, message, "rejects", rejects);
 	}
 };
 
@@ -697,6 +662,7 @@ assert.ifError = function ifError(value: unknown): void {
 		}
 
 		throw new AssertionError({
+			// eslint-disable-next-line ts/restrict-template-expressions, ts/no-base-to-string -- Any value is an error here, as in Node.
 			"message": `ifError got unwanted exception: ${value}`,
 			"actual": value,
 			"expected": null,

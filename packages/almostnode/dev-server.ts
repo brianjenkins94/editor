@@ -82,23 +82,6 @@ export abstract class DevServer extends EventEmitter {
 	}
 
   /**
-   * Handle an incoming HTTP request
-   * Must be implemented by framework-specific subclass
-   */
-	public abstract handleRequest(
-		method: string,
-		url: string,
-		headers: Record<string, string>,
-		body?: Buffer
-	): Promise<ResponseData>;
-
-  /**
-   * Start file watching for HMR
-   * Must be implemented by framework-specific subclass
-   */
-	public abstract startWatching(): void;
-
-  /**
    * Stop the server and cleanup
    */
 	public stop(): void {
@@ -166,7 +149,7 @@ export abstract class DevServer extends EventEmitter {
    */
 	protected resolvePath(urlPath: string): string {
     // Remove query string and hash
-		let path = urlPath.split("?")[0].split("#")[0];
+		let [path] = urlPath.split("?")[0].split("#");
 
     // Normalize path
 		if (!path.startsWith("/")) {
@@ -181,6 +164,7 @@ export abstract class DevServer extends EventEmitter {
 		return path;
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- subclasses call these as methods */
   /**
    * Create a 404 Not Found response
    */
@@ -244,6 +228,7 @@ export abstract class DevServer extends EventEmitter {
 
 		return MIME_TYPES[ext] || "application/octet-stream";
 	}
+	/* eslint-enable ts/class-methods-use-this */
 
   /**
    * Check if a path exists in the virtual filesystem
@@ -278,6 +263,23 @@ export abstract class DevServer extends EventEmitter {
 			"timestamp": update.timestamp || Date.now()
 		});
 	}
+
+  /**
+   * Handle an incoming HTTP request
+   * Must be implemented by framework-specific subclass
+   */
+	public abstract handleRequest(
+		method: string,
+		url: string,
+		headers: Record<string, string>,
+		body?: Buffer
+	): Promise<ResponseData>;
+
+  /**
+   * Start file watching for HMR
+   * Must be implemented by framework-specific subclass
+   */
+	public abstract startWatching(): void;
 }
 
 export default DevServer;

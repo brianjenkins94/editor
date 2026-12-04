@@ -20,6 +20,7 @@ export class Domain extends EventEmitter {
 		}
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and a domain in the editor doesn't track what runs in it */
 	public bind<T extends (...args: unknown[]) => unknown>(callback: T): T {
 		return callback;
 	}
@@ -43,6 +44,7 @@ export class Domain extends EventEmitter {
 	public exit(): void {
     // Stub
 	}
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 export function create(): Domain {

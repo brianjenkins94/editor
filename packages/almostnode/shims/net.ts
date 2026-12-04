@@ -34,11 +34,6 @@ export interface ListenOptions {
  * Virtual Socket implementation
  */
 export class Socket extends Duplex {
-	private _connected = false;
-	private _destroyed = false;
-	private readonly _localAddress = "127.0.0.1";
-	private readonly _localPort = 0;
-
 	public localAddress = "127.0.0.1";
 	public localPort = 0;
 	public remoteAddress?: string;
@@ -47,6 +42,11 @@ export class Socket extends Duplex {
 	public connecting = false;
 	public destroyed = false;
 	public readyState = "closed";
+
+	private _connected = false;
+	private _destroyed = false;
+	private readonly _localAddress = "127.0.0.1";
+	private readonly _localPort = 0;
 
 	public constructor(options?: SocketOptions) {
 		super();
@@ -70,7 +70,7 @@ export class Socket extends Duplex {
 				cb = hostOrCallback;
 			}
 		} else {
-			port = portOrOptions.port;
+			({ port } = portOrOptions);
 			host = portOrOptions.host || "127.0.0.1";
 			cb = typeof hostOrCallback === "function"
 				? hostOrCallback
@@ -89,14 +89,18 @@ export class Socket extends Duplex {
 			this.connecting = false;
 			this.readyState = "open";
 			this.emit("connect");
-			if (cb) { cb(); }
+			if (cb) {
+				cb();
+			}
 		});
 
 		return this;
 	}
 
 	public address(): AddressInfo | null {
-		if (!this._connected) { return null; }
+		if (!this._connected) {
+			return null;
+		}
 
 		return {
 			"address": this._localAddress,
@@ -134,7 +138,9 @@ export class Socket extends Duplex {
 	}
 
 	public destroy(error?: Error): this {
-		if (this._destroyed) { return this; }
+		if (this._destroyed) {
+			return this;
+		}
 
 		this._destroyed = true;
 		this._connected = false;
@@ -153,6 +159,7 @@ export class Socket extends Duplex {
 	}
 
   // Internal: simulate receiving data from remote
+	// eslint-disable-next-line ts/naming-convention -- The underscore marks it internal, and it's public API.
 	public _receiveData(data: Buffer | string): void {
 		const buffer = typeof data === "string"
 			? Buffer.from(data)
@@ -162,6 +169,7 @@ export class Socket extends Duplex {
 	}
 
   // Internal: signal end of remote data
+	// eslint-disable-next-line ts/naming-convention -- The underscore marks it internal, and it's public API.
 	public _receiveEnd(): void {
 		this.push(null);
 	}
@@ -171,12 +179,12 @@ export class Socket extends Duplex {
  * Virtual Server implementation
  */
 export class Server extends EventEmitter {
+	public listening = false;
+	public maxConnections?: number;
+
 	private _listening = false;
 	private _address: AddressInfo | null = null;
 	private readonly _connections = new Set<Socket>();
-
-	public listening = false;
-	public maxConnections?: number;
 
 	public constructor(
 		optionsOrConnectionListener?: ServerOptions | ((socket: Socket) => void),
@@ -224,13 +232,11 @@ export class Server extends EventEmitter {
 				cb = typeof backlogOrCallback === "function"
 					? backlogOrCallback
 					: callback;
-			} else {
+			} else if (typeof backlogOrCallback === "function") {
         // hostOrCallback is undefined, check if callback is in third position
-				if (typeof backlogOrCallback === "function") {
-					cb = backlogOrCallback;
-				} else if (typeof callback === "function") {
-					cb = callback;
-				}
+				cb = backlogOrCallback;
+			} else if (typeof callback === "function") {
+				cb = callback;
 			}
 		} else if (portOrOptions) {
 			port = portOrOptions.port || 0;
@@ -256,7 +262,9 @@ export class Server extends EventEmitter {
 
 		queueMicrotask(() => {
 			this.emit("listening");
-			if (cb) { cb(); }
+			if (cb) {
+				cb();
+			}
 		});
 
 		return this;
@@ -279,7 +287,9 @@ export class Server extends EventEmitter {
 
 		queueMicrotask(() => {
 			this.emit("close");
-			if (callback) { callback(); }
+			if (callback) {
+				callback();
+			}
 		});
 
 		return this;
@@ -298,6 +308,7 @@ export class Server extends EventEmitter {
 	}
 
   // Internal: handle incoming connection
+	// eslint-disable-next-line ts/naming-convention -- The underscore marks it internal, and it's public API.
 	public _handleConnection(socket: Socket): void {
 		if (!this._listening) {
 			socket.destroy();

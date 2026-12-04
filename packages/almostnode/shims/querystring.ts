@@ -63,16 +63,16 @@ export function stringify(
 	const pairs: string[] = [];
 
 	for (const [key, value] of Object.entries(obj)) {
-		if (value === undefined) { continue; }
+		if (value !== undefined) {
+			const encodedKey = encodeURIComponent(key);
 
-		const encodedKey = encodeURIComponent(key);
-
-		if (Array.isArray(value)) {
-			for (const v of value) {
-				pairs.push(`${encodedKey}${eq}${encodeURIComponent(v)}`);
+			if (Array.isArray(value)) {
+				for (const item of value) {
+					pairs.push(`${encodedKey}${eq}${encodeURIComponent(item)}`);
+				}
+			} else {
+				pairs.push(`${encodedKey}${eq}${encodeURIComponent(String(value))}`);
 			}
-		} else {
-			pairs.push(`${encodedKey}${eq}${encodeURIComponent(String(value))}`);
 		}
 	}
 

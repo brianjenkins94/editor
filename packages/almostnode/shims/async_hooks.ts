@@ -3,25 +3,40 @@
  */
 
 export class AsyncResource {
-	public constructor(_type: string, _options?: object) {}
+	public constructor(_type: string, _options?: object) {
+		// (nothing tracks async resources in the browser)
+	}
 
-	public runInAsyncScope<T>(fn: (...args: any[]) => T, thisArg?: unknown, ...args: any[]): T {
+	public static bind<T extends (...args: never[]) => unknown>(fn: T, _type?: string): T {
+		return fn;
+	}
+
+	/* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
+	public runInAsyncScope<A extends unknown[], T>(fn: (...args: A) => T, thisArg?: unknown, ...args: A): T {
 		return fn.apply(thisArg, args);
 	}
 
-	public emitDestroy(): this { return this; }
-	public asyncId(): number { return 0; }
-	public triggerAsyncId(): number { return 0; }
-
-	public static bind<T extends (...args: any[]) => any>(fn: T, _type?: string): T {
-		return fn;
+	public emitDestroy(): this {
+		return this;
 	}
+
+	public asyncId(): number {
+		return 0;
+	}
+
+	public triggerAsyncId(): number {
+		return 0;
+	}
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 export class AsyncLocalStorage<T> {
 	private store: T | undefined;
 
-	public disable(): void {}
+	// eslint-disable-next-line ts/class-methods-use-this -- Node's API is an instance method
+	public disable(): void {
+		// (there's no async context to stop tracking)
+	}
 
 	public getStore(): T | undefined {
 		return this.store;
@@ -55,8 +70,8 @@ export class AsyncLocalStorage<T> {
 }
 
 export interface AsyncHook {
-	enable(): this;
-	disable(): this;
+	"enable": () => AsyncHook;
+	"disable": () => AsyncHook;
 }
 
 export function createHook(_callbacks: object): AsyncHook {

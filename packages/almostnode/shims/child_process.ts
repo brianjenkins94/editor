@@ -13,7 +13,9 @@ function enosys(syscall: string): NodeJS.ErrnoException {
 	return error;
 }
 
-export function initChildProcess(_vfs: VirtualFS): void {}
+export function initChildProcess(_vfs: VirtualFS): void {
+	// (nothing can be spawned in the browser, so there's nothing to set up)
+}
 
 export class ChildProcess extends EventEmitter {}
 

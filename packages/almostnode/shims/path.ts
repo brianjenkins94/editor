@@ -7,7 +7,9 @@ export const sep = "/";
 export const delimiter = ":";
 
 export function normalize(path: string): string {
-	if (!path) { return "."; }
+	if (!path) {
+		return ".";
+	}
 
 	const isAbsolute = path.startsWith("/");
 	const parts = path.split("/").filter(Boolean);
@@ -35,7 +37,9 @@ export function normalize(path: string): string {
 }
 
 export function join(...paths: string[]): string {
-	if (paths.length === 0) { return "."; }
+	if (paths.length === 0) {
+		return ".";
+	}
 
 	return normalize(paths.filter(Boolean).join("/"));
 }
@@ -43,13 +47,14 @@ export function join(...paths: string[]): string {
 export function resolve(...paths: string[]): string {
 	let resolvedPath = "";
 
-	for (let i = paths.length - 1; i >= 0 && !resolvedPath.startsWith("/"); i--) {
-		const path = paths[i];
+	for (let index = paths.length - 1; index >= 0 && !resolvedPath.startsWith("/"); index--) {
+		const path = paths[index];
 
-		if (!path) { continue; }
-		resolvedPath = path + (resolvedPath
-			? "/" + resolvedPath
-			: "");
+		if (path) {
+			resolvedPath = path + (resolvedPath
+				? "/" + resolvedPath
+				: "");
+		}
 	}
 
 	if (!resolvedPath.startsWith("/")) {
@@ -71,19 +76,28 @@ export function isAbsolute(path: string): boolean {
 }
 
 export function dirname(path: string): string {
-	if (!path) { return "."; }
+	if (!path) {
+		return ".";
+	}
 
 	const normalized = normalize(path);
 	const lastSlash = normalized.lastIndexOf("/");
 
-	if (lastSlash === -1) { return "."; }
-	if (lastSlash === 0) { return "/"; }
+	if (lastSlash === -1) {
+		return ".";
+	}
+
+	if (lastSlash === 0) {
+		return "/";
+	}
 
 	return normalized.slice(0, lastSlash);
 }
 
 export function basename(path: string, ext?: string): string {
-	if (!path) { return ""; }
+	if (!path) {
+		return "";
+	}
 
 	const normalized = normalize(path);
 	let base = normalized.slice(normalized.lastIndexOf("/") + 1);
@@ -99,7 +113,9 @@ export function extname(path: string): string {
 	const base = basename(path);
 	const dotIndex = base.lastIndexOf(".");
 
-	if (dotIndex <= 0) { return ""; }
+	if (dotIndex <= 0) {
+		return "";
+	}
 
 	return base.slice(dotIndex);
 }
@@ -108,15 +124,20 @@ export function relative(from: string, to: string): string {
 	from = resolve(from);
 	to = resolve(to);
 
-	if (from === to) { return ""; }
+	if (from === to) {
+		return "";
+	}
 
 	const fromParts = from.split("/").filter(Boolean);
 	const toParts = to.split("/").filter(Boolean);
 
 	let commonLength = 0;
 
-	for (let i = 0; i < Math.min(fromParts.length, toParts.length); i++) {
-		if (fromParts[i] !== toParts[i]) { break; }
+	for (let index = 0; index < Math.min(fromParts.length, toParts.length); index++) {
+		if (fromParts[index] !== toParts[index]) {
+			break;
+		}
+
 		commonLength += 1;
 	}
 
@@ -124,7 +145,7 @@ export function relative(from: string, to: string): string {
 	const remainingPath = toParts.slice(commonLength);
 
 	const result = [
-		...new Array(upCount).fill(".."),
+		...Array.from({ "length": upCount }, () => ".."),
 		...remainingPath
 	];
 
@@ -164,8 +185,13 @@ export function format(pathObject: {
 	const dir = pathObject.dir || pathObject.root || "";
 	const base = pathObject.base || (pathObject.name || "") + (pathObject.ext || "");
 
-	if (!dir) { return base; }
-	if (dir === pathObject.root) { return dir + base; }
+	if (!dir) {
+		return base;
+	}
+
+	if (dir === pathObject.root) {
+		return dir + base;
+	}
 
 	return dir + "/" + base;
 }

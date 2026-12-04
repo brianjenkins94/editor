@@ -63,16 +63,26 @@ export function deserialize(buffer: Buffer): unknown {
 	return JSON.parse(buffer.toString());
 }
 
+/* eslint-disable ts/class-methods-use-this -- Node's API has these as instance methods. */
 export class Serializer {
-	public writeHeader() {}
-	public writeValue(_value: unknown) {}
+	public writeHeader() {
+		// (serialize() writes JSON, which has no header)
+	}
+
+	public writeValue(_value: unknown) {
+		// (a stub: nothing is serialized)
+	}
+
 	public releaseBuffer(): Buffer {
 		return Buffer.from("");
 	}
 }
 
 export class Deserializer {
-	public constructor(_buffer: Buffer) {}
+	public constructor(_buffer: Buffer) {
+		// (a stub: nothing is deserialized)
+	}
+
 	public readHeader(): boolean {
 		return true;
 	}
@@ -81,6 +91,7 @@ export class Deserializer {
 		return null;
 	}
 }
+/* eslint-enable ts/class-methods-use-this */
 
 export class DefaultSerializer extends Serializer {}
 export class DefaultDeserializer extends Deserializer {}
@@ -88,13 +99,25 @@ export class DefaultDeserializer extends Deserializer {}
 // Promise hooks (stubs)
 export function promiseHooks() {
 	return {
-		"onInit": () => {},
-		"onSettled": () => {},
-		"onBefore": () => {},
-		"onAfter": () => {},
+		"onInit": () => {
+			// (no promise hooks run in the browser)
+		},
+		"onSettled": () => {
+			// (no promise hooks run in the browser)
+		},
+		"onBefore": () => {
+			// (no promise hooks run in the browser)
+		},
+		"onAfter": () => {
+			// (no promise hooks run in the browser)
+		},
 		"createHook": () => ({
-			"enable": () => {},
-			"disable": () => {}
+			"enable": () => {
+				// (no promise hooks run in the browser)
+			},
+			"disable": () => {
+				// (no promise hooks run in the browser)
+			}
 		})
 	};
 }

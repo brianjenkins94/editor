@@ -5,8 +5,8 @@
 export function simpleHash(str: string): string {
 	let hash = 0;
 
-	for (let i = 0; i < str.length; i++) {
-		hash = ((hash << 5) - hash) + str.charCodeAt(i);
+	for (let index = 0; index < str.length; index++) {
+		hash = ((hash << 5) - hash) + str.charCodeAt(index);
 		hash |= 0;
 	}
 

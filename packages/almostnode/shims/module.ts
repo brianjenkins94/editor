@@ -59,11 +59,19 @@ export function isBuiltin(moduleName: string): boolean {
 }
 
 export const _cache: Record<string, unknown> = {};
+/* eslint-disable ts/naming-convention -- Node's own names. */
 export const _extensions: Record<string, unknown> = {
-	".js": () => {},
-	".json": () => {},
-	".node": () => {}
+	".js": () => {
+		// (the runtime loads modules itself, not through these)
+	},
+	".json": () => {
+		// (the runtime loads modules itself, not through these)
+	},
+	".node": () => {
+		// (the runtime loads modules itself, not through these)
+	}
 };
+/* eslint-enable ts/naming-convention */
 export const _pathCache: Record<string, string> = {};
 
 export function syncBuiltinESMExports(): void {

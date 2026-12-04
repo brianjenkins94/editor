@@ -16,8 +16,13 @@ let loadPromise: Promise<unknown> | null = null;
  * Load Rollup from CDN
  */
 async function loadRollup(): Promise<unknown> {
-	if (rollupInstance) { return rollupInstance; }
-	if (loadPromise) { return loadPromise; }
+	if (rollupInstance !== null) {
+		return rollupInstance;
+	}
+
+	if (loadPromise !== null) {
+		return loadPromise;
+	}
 
 	loadPromise = (async () => {
 		try {
@@ -47,15 +52,15 @@ async function loadRollup(): Promise<unknown> {
 export const VERSION = ROLLUP_BROWSER_VERSION;
 
 export async function rollup(options: unknown): Promise<unknown> {
-	const r = await loadRollup() as { "rollup": (options: unknown) => Promise<unknown> };
+	const instance = await loadRollup() as { "rollup": (options: unknown) => Promise<unknown> };
 
-	return r.rollup(options);
+	return instance.rollup(options);
 }
 
 export async function watch(options: unknown): Promise<unknown> {
-	const r = await loadRollup() as { "watch": (options: unknown) => unknown };
+	const instance = await loadRollup() as { "watch": (options: unknown) => unknown };
 
-	return r.watch(options);
+	return instance.watch(options);
 }
 
 // Export a function to pre-load rollup
@@ -63,14 +68,14 @@ export { loadRollup };
 
 // Define plugin context types that Vite expects
 export interface Plugin {
-	"name": string;
 	[key: string]: unknown;
+	"name": string;
 }
 
 export interface PluginContext {
+	[key: string]: unknown;
 	"meta": { "rollupVersion": string };
 	"parse": (code: string) => unknown;
-	[key: string]: unknown;
 }
 
 // parseAst/parseAstAsync — used by Vite's module system for ESM analysis
@@ -84,6 +89,7 @@ export function parseAst(input: string, options?: { "allowReturnOutsideFunction"
 	});
 }
 
+// eslint-disable-next-line ts/require-await -- a parse error rejects, as Rollup's does
 export async function parseAstAsync(input: string, options?: { "allowReturnOutsideFunction"?: boolean; "jsx"?: boolean; "signal"?: AbortSignal }): Promise<unknown> {
 	return parseAst(input, options);
 }

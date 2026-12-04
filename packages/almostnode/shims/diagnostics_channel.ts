@@ -36,6 +36,7 @@ export class Channel {
 		return this._subscribers.delete(onMessage);
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and the editor has no AsyncLocalStorage to bind */
 	public bindStore(store: unknown, transform?: (message: unknown) => unknown): void {
     // Stub - AsyncLocalStorage integration not implemented
 	}
@@ -43,6 +44,7 @@ export class Channel {
 	public unbindStore(store: unknown): boolean {
 		return false;
 	}
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 // Channel registry
@@ -126,11 +128,25 @@ export class TracingChannel {
 		"asyncEnd"?: (message: unknown) => void;
 		"error"?: (message: unknown) => void;
 	}): void {
-		if (handlers.start) { this.channels.start.subscribe(handlers.start); }
-		if (handlers.end) { this.channels.end.subscribe(handlers.end); }
-		if (handlers.asyncStart) { this.channels.asyncStart.subscribe(handlers.asyncStart); }
-		if (handlers.asyncEnd) { this.channels.asyncEnd.subscribe(handlers.asyncEnd); }
-		if (handlers.error) { this.channels.error.subscribe(handlers.error); }
+		if (handlers.start) {
+			this.channels.start.subscribe(handlers.start);
+		}
+
+		if (handlers.end) {
+			this.channels.end.subscribe(handlers.end);
+		}
+
+		if (handlers.asyncStart) {
+			this.channels.asyncStart.subscribe(handlers.asyncStart);
+		}
+
+		if (handlers.asyncEnd) {
+			this.channels.asyncEnd.subscribe(handlers.asyncEnd);
+		}
+
+		if (handlers.error) {
+			this.channels.error.subscribe(handlers.error);
+		}
 	}
 
 	public unsubscribe(handlers: {
@@ -140,11 +156,25 @@ export class TracingChannel {
 		"asyncEnd"?: (message: unknown) => void;
 		"error"?: (message: unknown) => void;
 	}): void {
-		if (handlers.start) { this.channels.start.unsubscribe(handlers.start); }
-		if (handlers.end) { this.channels.end.unsubscribe(handlers.end); }
-		if (handlers.asyncStart) { this.channels.asyncStart.unsubscribe(handlers.asyncStart); }
-		if (handlers.asyncEnd) { this.channels.asyncEnd.unsubscribe(handlers.asyncEnd); }
-		if (handlers.error) { this.channels.error.unsubscribe(handlers.error); }
+		if (handlers.start) {
+			this.channels.start.unsubscribe(handlers.start);
+		}
+
+		if (handlers.end) {
+			this.channels.end.unsubscribe(handlers.end);
+		}
+
+		if (handlers.asyncStart) {
+			this.channels.asyncStart.unsubscribe(handlers.asyncStart);
+		}
+
+		if (handlers.asyncEnd) {
+			this.channels.asyncEnd.unsubscribe(handlers.asyncEnd);
+		}
+
+		if (handlers.error) {
+			this.channels.error.unsubscribe(handlers.error);
+		}
 	}
 
 	public traceSync<T>(fn: () => T, context?: unknown, thisArg?: unknown): T {
@@ -175,6 +205,7 @@ export class TracingChannel {
 		}
 	}
 
+	// eslint-disable-next-line ts/class-methods-use-this -- Node's API is an instance method
 	public traceCallback<T extends (...args: unknown[]) => unknown>(
 		fn: T,
 		position?: number,

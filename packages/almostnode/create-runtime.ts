@@ -38,6 +38,7 @@ class AsyncRuntimeWrapper implements IRuntime {
 	}
 }
 
+// eslint-disable-next-line ts/require-await -- a failure to construct rejects, as callers expect of an async API
 export async function createRuntime(
 	vfs: VirtualFS,
 	options: CreateRuntimeOptions = {}

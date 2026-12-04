@@ -9,7 +9,7 @@ import { ESBUILD_WASM_BINARY_CDN, ESBUILD_WASM_ESM_CDN, REACT_CDN, REACT_DOM_CDN
 import { DevServer } from "../dev-server";
 import { Buffer } from "../shims/stream";
 import { simpleHash } from "../utils/hash";
-import { addReactRefresh as _addReactRefresh } from "./code-transforms";
+import { addReactRefresh } from "./code-transforms";
 
 // Check if we're in a real browser environment (not jsdom or Node.js)
 // jsdom has window but doesn't have ServiceWorker or SharedArrayBuffer
@@ -24,7 +24,9 @@ const isBrowser = typeof window !== "undefined"
  * Uses window-level singleton to prevent "Cannot call initialize more than once" errors
  */
 async function initEsbuild(): Promise<void> {
-	if (!isBrowser) { return; }
+	if (!isBrowser) {
+		return;
+	}
 
   // Check if already initialized (survives HMR)
 	if (window.__esbuild) {
@@ -32,7 +34,7 @@ async function initEsbuild(): Promise<void> {
 	}
 
   // Check if initialization is in progress
-	if (window.__esbuildInitPromise) {
+	if (window.__esbuildInitPromise !== undefined) {
 		return window.__esbuildInitPromise;
 	}
 
@@ -76,6 +78,60 @@ async function initEsbuild(): Promise<void> {
  */
 function getEsbuild(): typeof import("esbuild-wasm") | undefined {
 	return isBrowser ? window.__esbuild : undefined;
+}
+
+/**
+ * Transform JSX/TS code to browser-compatible JavaScript
+ */
+async function transformCode(code: string, filename: string): Promise<string> {
+	if (!isBrowser) {
+      // In test environment, just return code as-is
+		return code;
+	}
+
+    // Initialize esbuild if needed
+	await initEsbuild();
+
+	const esbuild = getEsbuild();
+
+	if (!esbuild) {
+		throw new Error("esbuild not available");
+	}
+
+    // Determine loader based on extension
+	let loader: "js" | "jsx" | "ts" | "tsx" = "js";
+
+	if (filename.endsWith(".jsx")) {
+		loader = "jsx";
+	} else if (filename.endsWith(".tsx")) {
+		loader = "tsx";
+	} else if (filename.endsWith(".ts")) {
+		loader = "ts";
+	}
+
+	const result = await esbuild.transform(code, {
+		"loader": loader,
+		"format": "esm", // Keep as ES modules for browser
+		"target": "esnext",
+		"jsx": "automatic", // Use React 17+ automatic runtime
+		"jsxImportSource": "react",
+		"sourcemap": "inline",
+		"sourcefile": filename
+	});
+
+    // Add React Refresh registration for JSX/TSX files
+	if (/\.(?:jsx|tsx)$/u.test(filename)) {
+		return addReactRefresh(result.code, filename);
+	}
+
+	return result.code;
+}
+
+/**
+ * Check if a file needs transformation
+ */
+function needsTransform(path: string): boolean {
+	return /\.(?:jsx|tsx|ts)$/u.test(path);
 }
 
 export interface ViteDevServerOptions extends DevServerOptions {
@@ -344,7 +400,7 @@ export class ViteDevServer extends DevServer {
 		}
 
     // Check if file needs transformation (JSX/TS)
-		if (this.needsTransform(pathname)) {
+		if (needsTransform(pathname)) {
 			return this.transformAndServe(filePath, pathname);
 		}
 
@@ -414,7 +470,7 @@ export class ViteDevServer extends DevServer {
     // Also watch for CSS files in root
 		try {
 			const rootWatcher = this.vfs.watch(this.root, { "recursive": false }, (eventType, filename) => {
-				if (eventType === "change" && filename && filename.endsWith(".css")) {
+				if (eventType === "change" && filename?.endsWith(".css")) {
 					this.handleFileChange(`${this.root}/${filename}`);
 				}
 			});
@@ -428,6 +484,20 @@ export class ViteDevServer extends DevServer {
 		} catch {
       // Ignore if root watching fails
 		}
+	}
+
+  /**
+   * Stop the server
+   */
+	public stop(): void {
+		if (this.watcherCleanup) {
+			this.watcherCleanup();
+			this.watcherCleanup = null;
+		}
+
+		this.hmrTargetWindow = null;
+
+		super.stop();
 	}
 
   /**
@@ -456,31 +526,10 @@ export class ViteDevServer extends DevServer {
 		if (this.hmrTargetWindow) {
 			try {
 				this.hmrTargetWindow.postMessage({ ...update, "channel": "vite-hmr" }, "*");
-			} catch (e) {
+			} catch {
         // Window may be closed or unavailable
 			}
 		}
-	}
-
-  /**
-   * Stop the server
-   */
-	public stop(): void {
-		if (this.watcherCleanup) {
-			this.watcherCleanup();
-			this.watcherCleanup = null;
-		}
-
-		this.hmrTargetWindow = null;
-
-		super.stop();
-	}
-
-  /**
-   * Check if a file needs transformation
-   */
-	private needsTransform(path: string): boolean {
-		return /\.(?:jsx|tsx|ts)$/u.test(path);
 	}
 
   /**
@@ -494,7 +543,7 @@ export class ViteDevServer extends DevServer {
       // Check transform cache
 			const cached = this.transformCache.get(filePath);
 
-			if (cached && cached.hash === hash) {
+			if (cached?.hash === hash) {
 				const buffer = Buffer.from(cached.code);
 
 				return {
@@ -511,7 +560,7 @@ export class ViteDevServer extends DevServer {
 				};
 			}
 
-			const transformed = await this.transformCode(content, urlPath);
+			const transformed = await transformCode(content, urlPath);
 
       // Cache the transform result
 			this.transformCache.set(filePath, { "code": transformed, "hash": hash });
@@ -546,51 +595,6 @@ export class ViteDevServer extends DevServer {
 				"body": Buffer.from(body)
 			};
 		}
-	}
-
-  /**
-   * Transform JSX/TS code to browser-compatible JavaScript
-   */
-	private async transformCode(code: string, filename: string): Promise<string> {
-		if (!isBrowser) {
-      // In test environment, just return code as-is
-			return code;
-		}
-
-    // Initialize esbuild if needed
-		await initEsbuild();
-
-		const esbuild = getEsbuild();
-
-		if (!esbuild) {
-			throw new Error("esbuild not available");
-		}
-
-    // Determine loader based on extension
-		let loader: "js" | "jsx" | "ts" | "tsx" = "js";
-
-		if (filename.endsWith(".jsx")) { loader = "jsx"; } else if (filename.endsWith(".tsx")) { loader = "tsx"; } else if (filename.endsWith(".ts")) { loader = "ts"; }
-
-		const result = await esbuild.transform(code, {
-			"loader": loader,
-			"format": "esm", // Keep as ES modules for browser
-			"target": "esnext",
-			"jsx": "automatic", // Use React 17+ automatic runtime
-			"jsxImportSource": "react",
-			"sourcemap": "inline",
-			"sourcefile": filename
-		});
-
-    // Add React Refresh registration for JSX/TSX files
-		if (/\.(?:jsx|tsx)$/u.test(filename)) {
-			return this.addReactRefresh(result.code, filename);
-		}
-
-		return result.code;
-	}
-
-	private addReactRefresh(code: string, filename: string): string {
-		return _addReactRefresh(code, filename);
 	}
 
   /**
@@ -668,10 +672,11 @@ export default css;
       // so if the HTML contains an import map, inject AFTER the last one (not right after <head>).
 			const importMapRegex = /<script\b[^>]+\btype\s*=\s*["']importmap["'][^>]*>[\s\S]*?<\/script>/giu;
 			let lastImportMapEnd = -1;
-			let match;
+			let match = importMapRegex.exec(content);
 
-			while ((match = importMapRegex.exec(content)) !== null) {
+			while (match !== null) {
 				lastImportMapEnd = match.index + match[0].length;
+				match = importMapRegex.exec(content);
 			}
 
 			if (lastImportMapEnd !== -1) {

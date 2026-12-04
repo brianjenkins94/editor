@@ -86,6 +86,7 @@ export interface Process {
 	"send"?: (message: unknown, callback?: (error: Error | null) => void) => boolean;
 	"connected"?: boolean;
   // Internal debug counter
+	// eslint-disable-next-line ts/naming-convention -- a property on the process object packages see, underscored as internal
 	"_cwdCallCount"?: number;
 }
 
@@ -132,8 +133,8 @@ function createProcessStream(
 
 			return stream;
 		},
-		"setMaxListeners": function(n: number) {
-			emitter.setMaxListeners(n);
+		"setMaxListeners": function(count: number) {
+			emitter.setMaxListeners(count);
 
 			return stream;
 		},
@@ -173,12 +174,16 @@ function createProcessStream(
 		},
     // Default write implementation (no-op for readable streams)
 		"write": function(_data: string | Buffer, _encoding?: string, callback?: () => void) {
-			if (callback) { queueMicrotask(callback); }
+			if (callback) {
+				queueMicrotask(callback);
+			}
 
 			return true;
 		},
 		"end": function(_data?: string, callback?: () => void) {
-			if (callback) { queueMicrotask(callback); }
+			if (callback) {
+				queueMicrotask(callback);
+			}
 		},
     // Default read implementation (for stdin)
 		"read": function() {
@@ -196,7 +201,9 @@ function createProcessStream(
 				? data
 				: data.toString());
 
-			if (callback) { queueMicrotask(callback); }
+			if (callback) {
+				queueMicrotask(callback);
+			}
 
 			return result;
 		};
@@ -229,7 +236,10 @@ export function createProcess(options?: {
 
 		"cwd": function() {
       // Debug: Log cwd calls (limited to first 5)
-			if (!proc._cwdCallCount) { proc._cwdCallCount = 0; }
+			if (!proc._cwdCallCount) {
+				proc._cwdCallCount = 0;
+			}
+
 			proc._cwdCallCount += 1;
 			if (proc._cwdCallCount <= 5 || proc._cwdCallCount % 100 === 0) {
 				console.log(`[process] cwd() called (${proc._cwdCallCount}x), returning:`, currentDir);
@@ -270,7 +280,9 @@ export function createProcess(options?: {
 		},
 
 		"nextTick": function(callback, ...args) {
-			queueMicrotask(() => { callback(...args); });
+			queueMicrotask(() => {
+				callback(...args);
+			});
 		},
 
 		"stdout": createProcessStream(true, (data: string) => {
@@ -399,8 +411,8 @@ export function createProcess(options?: {
 			return emitter.eventNames();
 		},
 
-		"setMaxListeners": function(n: number): Process {
-			emitter.setMaxListeners(n);
+		"setMaxListeners": function(count: number): Process {
+			emitter.setMaxListeners(count);
 
 			return proc;
 		},

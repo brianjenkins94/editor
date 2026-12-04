@@ -47,16 +47,13 @@ export function lookup(
 			} else {
 				(cb as LookupCallback)(null, "127.0.0.1", 4);
 			}
+		} else if (options.all) {
+			// Other hostnames can't be resolved in the browser, so they get a placeholder.
+			(cb as LookupAllCallback)(null, [
+				{ "address": "0.0.0.0", "family": 4 }
+			]);
 		} else {
-      // For other hostnames, we can't resolve them in browser
-      // Return an error or a placeholder
-			if (options.all) {
-				(cb as LookupAllCallback)(null, [
-					{ "address": "0.0.0.0", "family": 4 }
-				]);
-			} else {
-				(cb as LookupCallback)(null, "0.0.0.0", 4);
-			}
+			(cb as LookupCallback)(null, "0.0.0.0", 4);
 		}
 	});
 }
@@ -136,21 +133,33 @@ export const promises = {
 		return new Promise((resolve, reject) => {
 			if (options?.all) {
 				lookup(hostname, options, ((err: Error | null, addresses?: { "address": string; "family": number }[]) => {
-					if (err) { reject(err); } else { resolve(addresses || []); }
+					if (err) {
+						reject(err);
+					} else {
+						resolve(addresses || []);
+					}
 				}) as LookupAllCallback);
 
 				return;
 			}
 
 			lookup(hostname, options || {}, (err, address, family) => {
-				if (err) { reject(err); } else { resolve({ "address": address, "family": family }); }
+				if (err) {
+					reject(err);
+				} else {
+					resolve({ "address": address, "family": family });
+				}
 			});
 		});
 	},
 	"resolve": (hostname: string) => {
 		return new Promise<string[]>((promiseResolve, promiseReject) => {
 			resolve(hostname, (err, addresses) => {
-				if (err) { promiseReject(err); } else { promiseResolve(addresses || []); }
+				if (err) {
+					promiseReject(err);
+				} else {
+					promiseResolve(addresses || []);
+				}
 			});
 		});
 	},
@@ -165,7 +174,9 @@ export const promises = {
 			resolve(["localhost"]);
 		});
 	},
-	"setServers": (_servers: string[]) => {},
+	"setServers": (_servers: string[]) => {
+		// (the editor resolves nothing, so there are no servers to set)
+	},
 	"getServers": () => [] as string[]
 };
 

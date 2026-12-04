@@ -3,6 +3,10 @@
  * Uses browser's built-in URL API
  */
 
+// Re-export URL and URLSearchParams from globals
+export const { URL } = globalThis;
+export const { URLSearchParams } = globalThis;
+
 export interface UrlObject {
 	"protocol"?: string | null;
 	"slashes"?: boolean | null;
@@ -110,8 +114,8 @@ export function format(urlObject: UrlObject): string {
 
 			for (const [key, value] of Object.entries(urlObject.query)) {
 				if (Array.isArray(value)) {
-					for (const v of value) {
-						params.append(key, v);
+					for (const item of value) {
+						params.append(key, item);
 					}
 				} else {
 					params.set(key, value);
@@ -140,10 +144,6 @@ export function resolve(from: string, to: string): string {
 		return to;
 	}
 }
-
-// Re-export URL and URLSearchParams from globals
-export const { URL } = globalThis;
-export const { URLSearchParams } = globalThis;
 
 /**
  * Convert a file:// URL to a file path

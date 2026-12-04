@@ -9,30 +9,62 @@ import { EventEmitter } from "./events";
 const _encoder = new TextEncoder();
 const _decoder = new TextDecoder("utf-8");
 
+// Adds a listener without triggering auto-flow, by calling the base EventEmitter's addListener directly.
+function addListenerInternal(emitter: EventEmitter, event: string | symbol, listener: (...args: unknown[]) => void): void {
+	EventEmitter.prototype.addListener.call(emitter, event as string, listener);
+}
+
 export class Readable extends EventEmitter {
+	public readable = true;
+	public readableEnded = false;
+	public readableFlowing: boolean | null = null;
 	private _buffer: Uint8Array[] = [];
 	private _ended = false;
 	private _flowing = false;
 	private _endEmitted = false;
-	public readable = true;
-	public readableEnded = false;
-	public readableFlowing: boolean | null = null;
 
 	public constructor() {
 		super();
 	}
 
-  // Internal method to add listener without triggering auto-flow
-	private _addListenerInternal(event: string | symbol, listener: (...args: unknown[]) => void): this {
-    // Call base EventEmitter's addListener directly
-		EventEmitter.prototype.addListener.call(this, event as string, listener);
+	/**
+	 * Creates a Readable stream from an iterable or async iterable
+	 * @param iterable - An iterable or async iterable to create the stream from
+	 * @param options - Optional stream options
+	 */
+	public static from(
+		iterable: Iterable<unknown> | AsyncIterable<unknown>,
+		options?: { "objectMode"?: boolean; "highWaterMark"?: number }
+	): Readable {
+		const readable = new Readable();
 
-		return this;
+		// Handle async iteration
+		void (async () => {
+			try {
+				// Use for-await-of which works with both sync and async iterables
+				for await (const chunk of iterable as AsyncIterable<unknown>) {
+					if (chunk !== null && chunk !== undefined) {
+						// Convert to Buffer if it's a string
+						const data = typeof chunk === "string"
+							? Buffer.from(chunk)
+							: chunk;
+
+						readable.push(data as Buffer);
+					}
+				}
+
+				readable.push(null); // Signal end of stream
+			} catch (err) {
+				readable.destroy(err as Error);
+			}
+		})();
+
+		return readable;
 	}
 
-  // Override on() to auto-flow when 'data' listener is added
+	// Override on() to auto-flow when 'data' listener is added
 	public on(event: string | symbol, listener: (...args: unknown[]) => void): this {
-		this._addListenerInternal(event, listener);
+		addListenerInternal(this, event, listener);
 
     // In Node.js, adding a 'data' listener puts the stream into flowing mode
     // We need to resume even if ended, because we need to flush buffered data
@@ -83,20 +115,6 @@ export class Readable extends EventEmitter {
 		return true;
 	}
 
-	private _flushBuffer(): void {
-		while (this._buffer.length > 0 && this._flowing) {
-			const data = this._buffer.shift();
-
-			this.emit("data", data);
-		}
-
-    // Emit 'end' after buffer is flushed if stream has ended
-		if (this._ended && this._buffer.length === 0 && !this._endEmitted) {
-			this._endEmitted = true;
-			this.emit("end");
-		}
-	}
-
 	public read(size?: number): Buffer | null {
 		if (this._buffer.length === 0) {
 			return null;
@@ -115,7 +133,7 @@ export class Readable extends EventEmitter {
 		let remaining = size;
 
 		while (remaining > 0 && this._buffer.length > 0) {
-			const chunk = this._buffer[0];
+			const [chunk] = this._buffer;
 
 			if (chunk.length <= remaining) {
 				chunks.push(this._buffer.shift());
@@ -188,48 +206,28 @@ export class Readable extends EventEmitter {
 		return this;
 	}
 
-  /**
-   * Creates a Readable stream from an iterable or async iterable
-   * @param iterable - An iterable or async iterable to create the stream from
-   * @param options - Optional stream options
-   */
-	public static from(
-		iterable: Iterable<unknown> | AsyncIterable<unknown>,
-		options?: { "objectMode"?: boolean; "highWaterMark"?: number }
-	): Readable {
-		const readable = new Readable();
+	// eslint-disable-next-line ts/naming-convention -- underscored as Node's own stream internals are, so a subclass's own names don't collide with it
+	private _flushBuffer(): void {
+		while (this._buffer.length > 0 && this._flowing) {
+			const data = this._buffer.shift();
 
-    // Handle async iteration
-		void (async () => {
-			try {
-        // Use for-await-of which works with both sync and async iterables
-				for await (const chunk of iterable as AsyncIterable<unknown>) {
-					if (chunk !== null && chunk !== undefined) {
-            // Convert to Buffer if it's a string
-						const data = typeof chunk === "string"
-							? Buffer.from(chunk)
-							: chunk;
+			this.emit("data", data);
+		}
 
-						readable.push(data as Buffer);
-					}
-				}
-
-				readable.push(null); // Signal end of stream
-			} catch (err) {
-				readable.destroy(err as Error);
-			}
-		})();
-
-		return readable;
+		// Emit 'end' after buffer is flushed if stream has ended
+		if (this._ended && this._buffer.length === 0 && !this._endEmitted) {
+			this._endEmitted = true;
+			this.emit("end");
+		}
 	}
 }
 
 export class Writable extends EventEmitter {
-	private _chunks: Uint8Array[] = [];
-	private _ended = false;
 	public writable = true;
 	public writableEnded = false;
 	public writableFinished = false;
+	private _chunks: Uint8Array[] = [];
+	private _ended = false;
 
 	public constructor() {
 		super();
@@ -263,7 +261,9 @@ export class Writable extends EventEmitter {
 			: callback;
 
 		if (cb) {
-			queueMicrotask(() => { cb(null); });
+			queueMicrotask(() => {
+				cb(null);
+			});
 		}
 
 		return true;
@@ -320,12 +320,14 @@ export class Writable extends EventEmitter {
 		return this;
 	}
 
+	// eslint-disable-next-line ts/class-methods-use-this -- Node's API is an instance method
 	public cork(): void {
-    // No-op in this implementation
+		// (nothing is buffered in the editor, so there's nothing to hold back)
 	}
 
+	// eslint-disable-next-line ts/class-methods-use-this -- Node's API is an instance method
 	public uncork(): void {
-    // No-op in this implementation
+		// (nothing is buffered in the editor, so there's nothing to flush)
 	}
 
 	public setDefaultEncoding(encoding: string): this {
@@ -334,11 +336,11 @@ export class Writable extends EventEmitter {
 }
 
 export class Duplex extends Readable {
-	private readonly _writeChunks: Buffer[] = [];
-	private _writeEnded = false;
 	public writable = true;
 	public writableEnded = false;
 	public writableFinished = false;
+	private readonly _writeChunks: Buffer[] = [];
+	private _writeEnded = false;
 
 	public write(
 		chunk: Buffer | string,
@@ -360,7 +362,9 @@ export class Duplex extends Readable {
 			: callback;
 
 		if (cb) {
-			queueMicrotask(() => { cb(null); });
+			queueMicrotask(() => {
+				cb(null);
+			});
 		}
 
 		return true;
@@ -415,7 +419,9 @@ export class PassThrough extends Duplex {
 			: callback;
 
 		if (cb) {
-			queueMicrotask(() => { cb(null); });
+			queueMicrotask(() => {
+				cb(null);
+			});
 		}
 
 		return true;
@@ -427,18 +433,20 @@ export class Transform extends Duplex {
 		super();
 	}
 
+	/* eslint-disable ts/class-methods-use-this, ts/naming-convention -- Node's own names, which subclasses override */
 	public _transform(
 		chunk: Buffer | Uint8Array,
 		encoding: string,
 		callback: (error?: Error | null, data?: Buffer | Uint8Array) => void
 	): void {
-    // Default: pass through
+		// Default: pass through
 		callback(null, chunk);
 	}
 
 	public _flush(callback: (error?: Error | null, data?: Buffer) => void): void {
 		callback(null);
 	}
+	/* eslint-enable ts/class-methods-use-this, ts/naming-convention */
 
 	public write(
 		chunk: Buffer | string,
@@ -457,7 +465,9 @@ export class Transform extends Duplex {
 
 		this._transform(buffer, encoding, (error, data) => {
 			if (error) {
-				if (cb) { cb(error); }
+				if (cb) {
+					cb(error);
+				}
 
 				return;
 			}
@@ -466,7 +476,9 @@ export class Transform extends Duplex {
 				this.push(data);
 			}
 
-			if (cb) { cb(null); }
+			if (cb) {
+				cb(null);
+			}
 		});
 
 		return true;
@@ -478,7 +490,7 @@ export class Transform extends Duplex {
 		callback?: () => void
 	): this {
     // Flush before ending
-		this._flush((error, data) => {
+		this._flush((_error, data) => {
 			if (data) {
 				this.push(data);
 			}
@@ -490,6 +502,7 @@ export class Transform extends Duplex {
 
 // Base Stream class that some code extends
 export class Stream extends EventEmitter {
+	// eslint-disable-next-line ts/class-methods-use-this -- Node's API is an instance method
 	public pipe<T extends Writable>(destination: T): T {
 		return destination;
 	}
@@ -505,6 +518,7 @@ export class Stream extends EventEmitter {
 (Stream as unknown as Record<string, unknown>).PassThrough = PassThrough;
 (Stream as unknown as Record<string, unknown>).Stream = Stream;
 // Also expose Readable.from on Stream for compatibility
+// eslint-disable-next-line ts/unbound-method -- Readable.from doesn't use `this`
 (Stream as unknown as Record<string, unknown>).from = Readable.from;
 
 // Promises API
@@ -522,27 +536,35 @@ export function pipeline(...args: unknown[]): unknown {
 	const callback = args[args.length - 1];
 
 	if (typeof callback === "function") {
-		setTimeout(() => { (callback as () => void)(); }, 0);
+		setTimeout(() => {
+			(callback as () => void)();
+		}, 0);
 	}
 
 	return args[args.length - 2] || args[0];
 }
 
 export function finished(stream: unknown, callback: (err?: Error) => void): () => void {
-	setTimeout(() => { callback(); }, 0);
+	setTimeout(() => {
+		callback();
+	}, 0);
 
-	return () => {};
+	return () => {
+		// (no listeners are attached, so there are none to remove)
+	};
 }
 
 // Simple Buffer polyfill for browser
 declare global {
 	interface Window {
+		// eslint-disable-next-line ts/naming-convention -- the global's own name
 		"Buffer": typeof Buffer;
 	}
 }
 
 class BufferPolyfill extends Uint8Array {
   // BYTES_PER_ELEMENT for TypedArray compatibility
+	// eslint-disable-next-line ts/naming-convention -- TypedArray's own name
 	public static readonly BYTES_PER_ELEMENT = 1;
 
   // Overloads for Buffer.from compatibility
@@ -589,8 +611,8 @@ class BufferPolyfill extends Uint8Array {
 				const binary = atob(base64);
 				const bytes = new Uint8Array(binary.length);
 
-				for (let i = 0; i < binary.length; i++) {
-					bytes[i] = binary.charCodeAt(i);
+				for (let index = 0; index < binary.length; index++) {
+					bytes[index] = binary.charCodeAt(index);
 				}
 
 				return new BufferPolyfill(bytes);
@@ -599,8 +621,8 @@ class BufferPolyfill extends Uint8Array {
 			if (enc === "hex") {
 				const bytes = new Uint8Array(data.length / 2);
 
-				for (let i = 0; i < data.length; i += 2) {
-					bytes[i / 2] = Number.parseInt(data.slice(i, i + 2), 16);
+				for (let index = 0; index < data.length; index += 2) {
+					bytes[index / 2] = Number.parseInt(data.slice(index, index + 2), 16);
 				}
 
 				return new BufferPolyfill(bytes);
@@ -609,8 +631,8 @@ class BufferPolyfill extends Uint8Array {
 			if (enc === "latin1" || enc === "binary") {
 				const bytes = new Uint8Array(data.length);
 
-				for (let i = 0; i < data.length; i++) {
-					bytes[i] = data.charCodeAt(i) & 0xFF;
+				for (let index = 0; index < data.length; index++) {
+					bytes[index] = data.charCodeAt(index) & 0xFF;
 				}
 
 				return new BufferPolyfill(bytes);
@@ -744,13 +766,23 @@ class BufferPolyfill extends Uint8Array {
 	public compare(otherBuffer: Uint8Array): number {
 		const len = Math.min(this.length, otherBuffer.length);
 
-		for (let i = 0; i < len; i++) {
-			if (this[i] < otherBuffer[i]) { return -1; }
-			if (this[i] > otherBuffer[i]) { return 1; }
+		for (let index = 0; index < len; index++) {
+			if (this[index] < otherBuffer[index]) {
+				return -1;
+			}
+
+			if (this[index] > otherBuffer[index]) {
+				return 1;
+			}
 		}
 
-		if (this.length < otherBuffer.length) { return -1; }
-		if (this.length > otherBuffer.length) { return 1; }
+		if (this.length < otherBuffer.length) {
+			return -1;
+		}
+
+		if (this.length > otherBuffer.length) {
+			return 1;
+		}
 
 		return 0;
 	}
@@ -1095,8 +1127,8 @@ class BufferPolyfill extends Uint8Array {
 		let val = 0;
 		let mul = 1;
 
-		for (let i = 0; i < byteLength; i++) {
-			val += this[offset + i] * mul;
+		for (let index = 0; index < byteLength; index++) {
+			val += this[offset + index] * mul;
 			mul *= 0x100;
 		}
 
@@ -1111,8 +1143,8 @@ class BufferPolyfill extends Uint8Array {
 		let val = 0;
 		let mul = 1;
 
-		for (let i = byteLength - 1; i >= 0; i--) {
-			val += this[offset + i] * mul;
+		for (let index = byteLength - 1; index >= 0; index--) {
+			val += this[offset + index] * mul;
 			mul *= 0x100;
 		}
 
@@ -1148,8 +1180,8 @@ class BufferPolyfill extends Uint8Array {
 	public writeUIntLE(value: number, offset: number, byteLength: number): number {
 		let val = value;
 
-		for (let i = 0; i < byteLength; i++) {
-			this[offset + i] = val & 0xFF;
+		for (let index = 0; index < byteLength; index++) {
+			this[offset + index] = val & 0xFF;
 			val = Math.floor(val / 0x100);
 		}
 
@@ -1163,8 +1195,8 @@ class BufferPolyfill extends Uint8Array {
 	public writeUIntBE(value: number, offset: number, byteLength: number): number {
 		let val = value;
 
-		for (let i = byteLength - 1; i >= 0; i--) {
-			this[offset + i] = val & 0xFF;
+		for (let index = byteLength - 1; index >= 0; index--) {
+			this[offset + index] = val & 0xFF;
 			val = Math.floor(val / 0x100);
 		}
 
@@ -1203,11 +1235,11 @@ class BufferPolyfill extends Uint8Array {
 			throw new RangeError("Buffer size must be a multiple of 16-bits");
 		}
 
-		for (let i = 0; i < len; i += 2) {
-			const a = this[i];
+		for (let index = 0; index < len; index += 2) {
+			const first = this[index];
 
-			this[i] = this[i + 1];
-			this[i + 1] = a;
+			this[index] = this[index + 1];
+			this[index + 1] = first;
 		}
 
 		return this;
@@ -1220,14 +1252,14 @@ class BufferPolyfill extends Uint8Array {
 			throw new RangeError("Buffer size must be a multiple of 32-bits");
 		}
 
-		for (let i = 0; i < len; i += 4) {
-			const a = this[i];
-			const b = this[i + 1];
+		for (let index = 0; index < len; index += 4) {
+			const first = this[index];
+			const second = this[index + 1];
 
-			this[i] = this[i + 3];
-			this[i + 1] = this[i + 2];
-			this[i + 2] = b;
-			this[i + 3] = a;
+			this[index] = this[index + 3];
+			this[index + 1] = this[index + 2];
+			this[index + 2] = second;
+			this[index + 3] = first;
 		}
 
 		return this;
@@ -1240,20 +1272,20 @@ class BufferPolyfill extends Uint8Array {
 			throw new RangeError("Buffer size must be a multiple of 64-bits");
 		}
 
-		for (let i = 0; i < len; i += 8) {
-			const a = this[i];
-			const b = this[i + 1];
-			const c = this[i + 2];
-			const d = this[i + 3];
+		for (let index = 0; index < len; index += 8) {
+			const first = this[index];
+			const second = this[index + 1];
+			const third = this[index + 2];
+			const fourth = this[index + 3];
 
-			this[i] = this[i + 7];
-			this[i + 1] = this[i + 6];
-			this[i + 2] = this[i + 5];
-			this[i + 3] = this[i + 4];
-			this[i + 4] = d;
-			this[i + 5] = c;
-			this[i + 6] = b;
-			this[i + 7] = a;
+			this[index] = this[index + 7];
+			this[index + 1] = this[index + 6];
+			this[index + 2] = this[index + 5];
+			this[index + 3] = this[index + 4];
+			this[index + 4] = fourth;
+			this[index + 5] = third;
+			this[index + 6] = second;
+			this[index + 7] = first;
 		}
 
 		return this;
@@ -1262,7 +1294,7 @@ class BufferPolyfill extends Uint8Array {
 
 // Set global Buffer if not defined
 if (typeof globalThis.Buffer === "undefined") {
-	(globalThis as any).Buffer = BufferPolyfill;
+	(globalThis as unknown as Record<string, unknown>)["Buffer"] = BufferPolyfill;
 }
 
 export { BufferPolyfill as Buffer };

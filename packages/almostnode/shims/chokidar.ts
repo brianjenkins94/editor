@@ -48,44 +48,10 @@ export class FSWatcher extends EventEmitter {
 		this.options = options;
 	}
 
-	private shouldIgnore(path: string): boolean {
-		const { ignored } = this.options;
-
-		if (!ignored) { return false; }
-
-		const ignoreList = Array.isArray(ignored)
-			? ignored
-			: [ignored];
-
-		for (const pattern of ignoreList) {
-			if (typeof pattern === "string") {
-				if (path === pattern || path.startsWith(pattern + "/")) { return true; }
-			} else if (pattern instanceof RegExp) {
-				if (pattern.test(path)) { return true; }
-			} else if (typeof pattern === "function") {
-				if (pattern(path)) { return true; }
-			}
-		}
-
-		return false;
-	}
-
-	private normalizePath(path: string): string {
-    // Apply cwd if set
-		if (this.options.cwd && !path.startsWith("/")) {
-			path = this.options.cwd + "/" + path;
-		}
-
-    // Normalize path
-		if (!path.startsWith("/")) {
-			path = "/" + path;
-		}
-
-		return path;
-	}
-
 	public add(paths: string | readonly string[]): this {
-		if (this.closed) { return this; }
+		if (this.closed) {
+			return this;
+		}
 
 		const pathArray = Array.isArray(paths)
 			? paths
@@ -94,45 +60,11 @@ export class FSWatcher extends EventEmitter {
 
 		console.log("[chokidar] add:", pathArray);
 
-		for (const p of pathArray) {
-			const normalized = this.normalizePath(p);
+		for (const pathItem of pathArray) {
+			const normalized = this.normalizePath(pathItem);
 
-			if (this.shouldIgnore(normalized)) { continue; }
-			if (this.watched.has(normalized)) { continue; }
-
-			try {
-        // Check if path exists
-				if (!this.vfs.existsSync(normalized)) {
-          // Path doesn't exist yet - that's ok, we'll watch the parent
-					const parentPath = normalized.substring(0, normalized.lastIndexOf("/")) || "/";
-
-					if (this.vfs.existsSync(parentPath)) {
-						this.watchPath(parentPath, normalized);
-					}
-
-					continue;
-				}
-
-				const stats = this.vfs.statSync(normalized);
-
-        // Emit initial 'add' events unless ignoreInitial is set
-				if (!this.options.ignoreInitial) {
-					if (stats.isDirectory()) {
-						this.collectDirContents(normalized, pendingEmits);
-					} else {
-						pendingEmits.push(() => this.emit("add", normalized, stats));
-					}
-				}
-
-        // Set up watching
-				this.watchPath(normalized);
-
-        // If directory, also watch contents recursively
-				if (stats.isDirectory()) {
-					this.watchDirRecursive(normalized);
-				}
-			} catch (err) {
-				this.emit("error", err);
+			if (!this.shouldIgnore(normalized) && !this.watched.has(normalized)) {
+				this.addPath(normalized, pendingEmits);
 			}
 		}
 
@@ -152,6 +84,136 @@ export class FSWatcher extends EventEmitter {
 		return this;
 	}
 
+	public unwatch(paths: string | readonly string[]): this {
+		const pathArray = Array.isArray(paths)
+			? paths
+			: [paths];
+
+		for (const pathItem of pathArray) {
+			const normalized = this.normalizePath(pathItem);
+			const watcher = this.watched.get(normalized);
+
+			if (watcher) {
+				watcher.close();
+				this.watched.delete(normalized);
+			}
+		}
+
+		return this;
+	}
+
+	public close(): Promise<void> {
+		this.closed = true;
+
+		for (const watcher of this.watched.values()) {
+			watcher.close();
+		}
+
+		this.watched.clear();
+
+		this.emit("close");
+
+		return Promise.resolve();
+	}
+
+	public getWatched(): Record<string, string[]> {
+		const result: Record<string, string[]> = {};
+
+		for (const path of this.watched.keys()) {
+			const dir = path.substring(0, path.lastIndexOf("/")) || "/";
+			const basename = path.substring(path.lastIndexOf("/") + 1);
+
+			if (!result[dir]) {
+				result[dir] = [];
+			}
+
+			result[dir].push(basename);
+		}
+
+		return result;
+	}
+
+	private shouldIgnore(path: string): boolean {
+		const { ignored } = this.options;
+
+		if (!ignored) {
+			return false;
+		}
+
+		const ignoreList = Array.isArray(ignored)
+			? ignored
+			: [ignored];
+
+		for (const pattern of ignoreList) {
+			if (typeof pattern === "string") {
+				if (path === pattern || path.startsWith(pattern + "/")) {
+					return true;
+				}
+			} else if (pattern instanceof RegExp) {
+				if (pattern.test(path)) {
+					return true;
+				}
+			} else if (typeof pattern === "function") {
+				if (pattern(path)) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	private addPath(normalized: string, pendingEmits: (() => void)[]): void {
+		try {
+      // Check if path exists
+			if (!this.vfs.existsSync(normalized)) {
+        // Path doesn't exist yet - that's ok, we'll watch the parent
+				const parentPath = normalized.substring(0, normalized.lastIndexOf("/")) || "/";
+
+				if (this.vfs.existsSync(parentPath)) {
+					this.watchPath(parentPath, normalized);
+				}
+
+				return;
+			}
+
+			const stats = this.vfs.statSync(normalized);
+
+      // Emit initial 'add' events unless ignoreInitial is set
+			if (!this.options.ignoreInitial) {
+				if (stats.isDirectory()) {
+					this.collectDirContents(normalized, pendingEmits);
+				} else {
+					pendingEmits.push(() => this.emit("add", normalized, stats));
+				}
+			}
+
+      // Set up watching
+			this.watchPath(normalized);
+
+      // If directory, also watch contents recursively
+			if (stats.isDirectory()) {
+				this.watchDirRecursive(normalized);
+			}
+		} catch (error) {
+			this.emit("error", error);
+		}
+	}
+
+	private normalizePath(path: string): string {
+    // Apply cwd if set
+		if (this.options.cwd && !path.startsWith("/")) {
+			path = this.options.cwd + "/" + path;
+		}
+
+    // Normalize path
+		if (!path.startsWith("/")) {
+			path = "/" + path;
+		}
+
+		return path;
+	}
+
 	private collectDirContents(dirPath: string, pendingEmits: (() => void)[]): void {
 		try {
 			const entries = this.vfs.readdirSync(dirPath);
@@ -161,15 +223,15 @@ export class FSWatcher extends EventEmitter {
 					? "/" + entry
 					: dirPath + "/" + entry;
 
-				if (this.shouldIgnore(fullPath)) { continue; }
+				if (!this.shouldIgnore(fullPath)) {
+					const stats = this.vfs.statSync(fullPath);
 
-				const stats = this.vfs.statSync(fullPath);
-
-				if (stats.isDirectory()) {
-					pendingEmits.push(() => this.emit("addDir", fullPath, stats));
-					this.collectDirContents(fullPath, pendingEmits);
-				} else {
-					pendingEmits.push(() => this.emit("add", fullPath, stats));
+					if (stats.isDirectory()) {
+						pendingEmits.push(() => this.emit("addDir", fullPath, stats));
+						this.collectDirContents(fullPath, pendingEmits);
+					} else {
+						pendingEmits.push(() => this.emit("add", fullPath, stats));
+					}
 				}
 			}
 		} catch {
@@ -178,10 +240,14 @@ export class FSWatcher extends EventEmitter {
 	}
 
 	private watchPath(path: string, watchFor?: string): void {
-		if (this.watched.has(path)) { return; }
+		if (this.watched.has(path)) {
+			return;
+		}
 
 		const watcher = this.vfs.watch(path, { "recursive": true }, (eventType, filename) => {
-			if (this.closed) { return; }
+			if (this.closed) {
+				return;
+			}
 
 			let fullPath: string;
 
@@ -196,7 +262,10 @@ export class FSWatcher extends EventEmitter {
       // Debug: Track watch events per path to detect infinite loops
 			const eventKey = `${eventType}:${fullPath}`;
 
-			if (!this._eventCounts) { this._eventCounts = new Map<string, number>(); }
+			if (!this._eventCounts) {
+				this._eventCounts = new Map<string, number>();
+			}
+
 			const count = (this._eventCounts.get(eventKey) || 0) + 1;
 
 			this._eventCounts.set(eventKey, count);
@@ -255,7 +324,9 @@ export class FSWatcher extends EventEmitter {
 	}
 
 	private watchDirRecursive(dirPath: string, depth = 0): void {
-		if (this.options.depth !== undefined && depth > this.options.depth) { return; }
+		if (this.options.depth !== undefined && depth > this.options.depth) {
+			return;
+		}
 
 		try {
 			const entries = this.vfs.readdirSync(dirPath);
@@ -265,71 +336,22 @@ export class FSWatcher extends EventEmitter {
 					? "/" + entry
 					: dirPath + "/" + entry;
 
-				if (this.shouldIgnore(fullPath)) { continue; }
+				if (!this.shouldIgnore(fullPath)) {
+					try {
+						const stats = this.vfs.statSync(fullPath);
 
-				try {
-					const stats = this.vfs.statSync(fullPath);
-
-					if (stats.isDirectory()) {
-						this.watchPath(fullPath);
-						this.watchDirRecursive(fullPath, depth + 1);
+						if (stats.isDirectory()) {
+							this.watchPath(fullPath);
+							this.watchDirRecursive(fullPath, depth + 1);
+						}
+					} catch {
+            // Ignore errors
 					}
-				} catch {
-          // Ignore errors
 				}
 			}
 		} catch {
       // Ignore errors
 		}
-	}
-
-	public unwatch(paths: string | readonly string[]): this {
-		const pathArray = Array.isArray(paths)
-			? paths
-			: [paths];
-
-		for (const p of pathArray) {
-			const normalized = this.normalizePath(p);
-			const watcher = this.watched.get(normalized);
-
-			if (watcher) {
-				watcher.close();
-				this.watched.delete(normalized);
-			}
-		}
-
-		return this;
-	}
-
-	public close(): Promise<void> {
-		this.closed = true;
-
-		for (const watcher of this.watched.values()) {
-			watcher.close();
-		}
-
-		this.watched.clear();
-
-		this.emit("close");
-
-		return Promise.resolve();
-	}
-
-	public getWatched(): Record<string, string[]> {
-		const result: Record<string, string[]> = {};
-
-		for (const path of this.watched.keys()) {
-			const dir = path.substring(0, path.lastIndexOf("/")) || "/";
-			const basename = path.substring(path.lastIndexOf("/") + 1);
-
-			if (!result[dir]) {
-				result[dir] = [];
-			}
-
-			result[dir].push(basename);
-		}
-
-		return result;
 	}
 }
 

@@ -9,18 +9,33 @@ export class Http2Session extends EventEmitter {
 	public readonly encrypted: boolean = false;
 	public readonly closed: boolean = false;
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
 	public close(_callback?: () => void): void {
-		if (_callback) { setTimeout(_callback, 0); }
+		if (_callback) {
+			setTimeout(_callback, 0);
+		}
 	}
 
-	public destroy(_error?: Error, _code?: number): void {}
+	public destroy(_error?: Error, _code?: number): void {
+		// (there's no connection to tear down in the browser)
+	}
+
 	public ping(_callback: (err: Error | null, duration: number, payload: Buffer) => void): boolean {
 		return false;
 	}
 
-	public ref(): void {}
-	public unref(): void {}
-	public setTimeout(_msecs: number, _callback?: () => void): void {}
+	public ref(): void {
+		// (there's no socket to hold the event loop open)
+	}
+
+	public unref(): void {
+		// (there's no socket to hold the event loop open)
+	}
+	/* eslint-enable ts/class-methods-use-this */
+
+	public setTimeout(_msecs: number, _callback?: () => void): this {
+		return this;
+	}
 }
 
 export class ClientHttp2Session extends Http2Session {}
@@ -32,16 +47,34 @@ export class Http2Stream extends EventEmitter {
 	public readonly destroyed: boolean = false;
 	public readonly closed: boolean = false;
 
-	public close(_code?: number, _callback?: () => void): void {}
-	public priority(_options: unknown): void {}
-	public setTimeout(_msecs: number, _callback?: () => void): void {}
-	public end(_data?: unknown, _encoding?: string, _callback?: () => void): void {}
+	/* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
+	public close(_code?: number, _callback?: () => void): void {
+		// (there's no stream to close in the browser)
+	}
+
+	public priority(_options: unknown): void {
+		// (there's no stream to prioritize in the browser)
+	}
+	/* eslint-enable ts/class-methods-use-this */
+
+	public setTimeout(_msecs: number, _callback?: () => void): this {
+		return this;
+	}
+
+	public end(_data?: unknown, _encoding?: string, _callback?: () => void): this {
+		return this;
+	}
 }
 
 export class Http2ServerRequest extends EventEmitter {}
 export class Http2ServerResponse extends EventEmitter {
-	public writeHead(_statusCode: number, _headers?: object): this { return this; }
-	public end(_data?: unknown): void {}
+	public writeHead(_statusCode: number, _headers?: object): this {
+		return this;
+	}
+
+	public end(_data?: unknown): this {
+		return this;
+	}
 }
 
 export function createServer(_options?: unknown, _onRequestHandler?: unknown): EventEmitter {

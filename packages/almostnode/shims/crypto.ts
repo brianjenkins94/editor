@@ -60,10 +60,6 @@ export function getRandomValues<T extends ArrayBufferView>(array: T): T {
 // Hash functions
 // ============================================================================
 
-export function createHash(algorithm: string): Hash {
-	return new Hash(algorithm);
-}
-
 class Hash {
 	private readonly algorithm: string;
 	private readonly data: Uint8Array[] = [];
@@ -111,13 +107,13 @@ class Hash {
 	}
 }
 
+export function createHash(algorithm: string): Hash {
+	return new Hash(algorithm);
+}
+
 // ============================================================================
 // HMAC functions
 // ============================================================================
-
-export function createHmac(algorithm: string, key: string | Buffer): Hmac {
-	return new Hmac(algorithm, key);
-}
 
 class Hmac {
 	private readonly algorithm: string;
@@ -168,11 +164,27 @@ class Hmac {
 	}
 }
 
+export function createHmac(algorithm: string, key: string | Buffer): Hmac {
+	return new Hmac(algorithm, key);
+}
+
 // ============================================================================
 // PBKDF2 (Password-Based Key Derivation Function 2)
 // ============================================================================
 
 type BinaryLike = string | Buffer | Uint8Array;
+
+function toBytes(value: BinaryLike): Uint8Array {
+	if (typeof value === "string") {
+		return Buffer.from(value);
+	}
+
+	if (value instanceof Uint8Array) {
+		return value;
+	}
+
+	return Buffer.from(value);
+}
 
 /**
  * Async PBKDF2 implementation using WebCrypto
@@ -184,16 +196,8 @@ async function pbkdf2Async(
 	keylen: number,
 	digest: string
 ): Promise<Buffer> {
-	const passwordBuffer = typeof password === "string"
-		? Buffer.from(password)
-		: (password instanceof Uint8Array
-				? password
-				: Buffer.from(password));
-	const saltBuffer = typeof salt === "string"
-		? Buffer.from(salt)
-		: (salt instanceof Uint8Array
-				? salt
-				: Buffer.from(salt));
+	const passwordBuffer = toBytes(password);
+	const saltBuffer = toBytes(salt);
 
   // Convert to ArrayBuffer for WebCrypto compatibility
 	const passwordArrayBuffer = new Uint8Array(passwordBuffer).buffer;
@@ -287,15 +291,15 @@ export function pbkdf2Sync(
 		saltWithBlock.set(saltBuffer);
 		saltWithBlock.set(blockNumBuf, saltBuffer.length);
 
-		let u = syncHmac(saltWithBlock, passwordBuffer, hashAlg);
-		const block = new Uint8Array(u);
+		let chained = syncHmac(saltWithBlock, passwordBuffer, hashAlg);
+		const block = new Uint8Array(chained);
 
     // U2, U3, ... Ui
-		for (let i = 1; i < iterations; i++) {
-			u = syncHmac(u, passwordBuffer, hashAlg);
+		for (let iteration = 1; iteration < iterations; iteration++) {
+			chained = syncHmac(chained, passwordBuffer, hashAlg);
       // XOR with accumulated block
-			for (let j = 0; j < block.length; j++) {
-				block[j] ^= u[j];
+			for (let index = 0; index < block.length; index++) {
+				block[index] ^= chained[index];
 			}
 		}
 
@@ -391,14 +395,6 @@ export function verify(
 // createSign / createVerify (streaming API)
 // ============================================================================
 
-export function createSign(algorithm: string): Sign {
-	return new Sign(algorithm);
-}
-
-export function createVerify(algorithm: string): Verify {
-	return new Verify(algorithm);
-}
-
 class Sign extends EventEmitter {
 	private readonly algorithm: string;
 	private readonly data: Uint8Array[] = [];
@@ -428,7 +424,7 @@ class Sign extends EventEmitter {
 		}
 
 		if (outputEncoding === "hex") {
-			return Array.from(signature).map((b) => b.toString(16).padStart(2, "0")).join("");
+			return Array.from(signature).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 		}
 
 		return signature;
@@ -476,6 +472,14 @@ class Verify extends EventEmitter {
 	}
 }
 
+export function createSign(algorithm: string): Sign {
+	return new Sign(algorithm);
+}
+
+export function createVerify(algorithm: string): Verify {
+	return new Verify(algorithm);
+}
+
 // ============================================================================
 // KeyObject class (for key management)
 // ============================================================================
@@ -496,17 +500,31 @@ export class KeyObject {
 	}
 
 	public get asymmetricKeyType(): string | undefined {
-		if (this._type === "secret") { return undefined; }
+		if (this._type === "secret") {
+			return undefined;
+		}
+
     // Infer from algorithm
-		if (this._algorithm?.includes("RSA")) { return "rsa"; }
-		if (this._algorithm?.includes("EC") || this._algorithm?.includes("ES")) { return "ec"; }
-		if (this._algorithm?.includes("Ed")) { return "ed25519"; }
+		if (this._algorithm?.includes("RSA")) {
+			return "rsa";
+		}
+
+		if (this._algorithm?.includes("EC") || this._algorithm?.includes("ES")) {
+			return "ec";
+		}
+
+		if (this._algorithm?.includes("Ed")) {
+			return "ed25519";
+		}
 
 		return undefined;
 	}
 
 	public get symmetricKeySize(): number | undefined {
-		if (this._type !== "secret") { return undefined; }
+		if (this._type !== "secret") {
+			return undefined;
+		}
+
 		if (this._keyData instanceof Uint8Array) {
 			return this._keyData.length * 8;
 		}
@@ -548,15 +566,15 @@ export function createPrivateKey(key: KeyLike): KeyObject {
 // Utility functions
 // ============================================================================
 
-export function timingSafeEqual(a: Buffer | Uint8Array, b: Buffer | Uint8Array): boolean {
-	if (a.length !== b.length) {
+export function timingSafeEqual(one: Buffer | Uint8Array, other: Buffer | Uint8Array): boolean {
+	if (one.length !== other.length) {
 		return false;
 	}
 
 	let result = 0;
 
-	for (let i = 0; i < a.length; i++) {
-		result |= a[i] ^ b[i];
+	for (let index = 0; index < one.length; index++) {
+		result |= one[index] ^ other[index];
 	}
 
 	return result === 0;
@@ -627,11 +645,13 @@ function getWebCryptoAlgorithm(nodeAlgorithm: string): { "name": string; "hash"?
   // ECDSA algorithms (ES256, ES384, ES512)
 	if (alg.startsWith("ES") || alg.includes("ECDSA")) {
 		const bits = (/\d+/u.exec(alg))?.[0] || "256";
-		const hash = bits === "512"
-			? "SHA-512"
-			: bits === "384"
-				? "SHA-384"
-				: "SHA-256";
+		let hash = "SHA-256";
+
+		if (bits === "512") {
+			hash = "SHA-512";
+		} else if (bits === "384") {
+			hash = "SHA-384";
+		}
 
 		return { "name": "ECDSA", "hash": hash };
 	}
@@ -655,9 +675,9 @@ function getWebCryptoAlgorithm(nodeAlgorithm: string): { "name": string; "hash"?
 function extractKeyInfo(key: KeyLike): KeyInfo {
 	if (key instanceof KeyObject) {
 		return {
-			"keyData": (key as any)._keyData,
-			"algorithm": (key as any)._algorithm,
-			"type": (key as any)._type,
+			"keyData": key["_keyData"],
+			"algorithm": key["_algorithm"],
+			"type": key["_type"],
 			"format": "raw"
 		};
 	}
@@ -686,14 +706,26 @@ function extractKeyInfo(key: KeyLike): KeyInfo {
     // Try to detect algorithm from key header
 		let algorithm: string | undefined;
 
-		if (keyStr.includes("RSA")) { algorithm = "RSA-SHA256"; } else if (keyStr.includes("EC")) { algorithm = "ES256"; } else if (keyStr.includes("ED25519")) { algorithm = "Ed25519"; }
+		if (keyStr.includes("RSA")) {
+			algorithm = "RSA-SHA256";
+		} else if (keyStr.includes("EC")) {
+			algorithm = "ES256";
+		} else if (keyStr.includes("ED25519")) {
+			algorithm = "Ed25519";
+		}
+
+		let type: KeyInfo["type"] = "secret";
+
+		if (isPrivate) {
+			type = "private";
+		} else if (isPublic) {
+			type = "public";
+		}
 
 		return {
 			"keyData": keyData,
 			"algorithm": algorithm,
-			"type": isPrivate
-				? "private"
-				: isPublic ? "public" : "secret",
+			"type": type,
 			"format": "pem"
 		};
 	}
@@ -725,7 +757,7 @@ function concatBuffers(buffers: Uint8Array[]): Uint8Array {
 
 function encodeResult(data: Uint8Array, encoding?: string): string | Buffer {
 	if (encoding === "hex") {
-		return Array.from(data).map((b) => b.toString(16).padStart(2, "0")).join("");
+		return Array.from(data).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 	}
 
 	if (encoding === "base64") {
@@ -766,12 +798,12 @@ function syncHash(data: Uint8Array, algorithm: string): Uint8Array {
 	h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
 
   // Fill result buffer
-	for (let i = 0; i < size; i++) {
-		const mix = i < size / 2
+	for (let index = 0; index < size; index++) {
+		const mix = index < size / 2
 			? h1
 			: h2;
 
-		result[i] = (mix >>> ((i % 4) * 8)) & 0xFF;
+		result[index] = (mix >>> ((index % 4) * 8)) & 0xFF;
 		h1 = Math.imul(h1, 1103515245) + 12345;
 		h2 = Math.imul(h2, 1103515245) + 12345;
 	}
@@ -891,12 +923,15 @@ async function importKey(
 			? "pkcs8"
 			: "spki";
 
-		const importAlg: RsaHashedImportParams | EcKeyImportParams | Algorithm =
-			algorithm.name === "ECDSA"
-				? { "name": "ECDSA", "namedCurve": "P-256" }
-				: algorithm.name === "Ed25519"
-					? { "name": "Ed25519" }
-					: { "name": algorithm.name, "hash": algorithm.hash || "SHA-256" };
+		let importAlg: RsaHashedImportParams | EcKeyImportParams | Algorithm;
+
+		if (algorithm.name === "ECDSA") {
+			importAlg = { "name": "ECDSA", "namedCurve": "P-256" };
+		} else if (algorithm.name === "Ed25519") {
+			importAlg = { "name": "Ed25519" };
+		} else {
+			importAlg = { "name": algorithm.name, "hash": algorithm.hash || "SHA-256" };
+		}
 
 		return crypto.subtle.importKey(
 			format,

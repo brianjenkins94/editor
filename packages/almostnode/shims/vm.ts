@@ -31,6 +31,7 @@ export class Script {
 		return this.runInNewContext(_context, _options);
 	}
 
+	// eslint-disable-next-line ts/class-methods-use-this -- Node's API is an instance method
 	public createCachedData(): Buffer {
 		return Buffer.from("");
 	}
@@ -68,16 +69,24 @@ export class Module {
 	public readonly status: string = "unlinked";
 	public readonly identifier: string = "";
 
-	public constructor(_code: string, _options?: object) {}
-	public link(_linker: unknown): Promise<void> { return Promise.resolve(); }
-	public evaluate(_options?: object): Promise<unknown> { return Promise.resolve(); }
+	public constructor(_code: string, _options?: object) {
+		// (the editor doesn't link modules, so there's nothing to keep)
+	}
+
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance members, and the editor doesn't link modules */
 	public get context(): object { return {}; }
 	public get namespace(): object { return {}; }
+	public link(_linker: unknown): Promise<void> { return Promise.resolve(); }
+	public evaluate(_options?: object): Promise<unknown> { return Promise.resolve(); }
+	/* eslint-enable ts/class-methods-use-this */
 }
 
 export class SourceTextModule extends Module {}
 export class SyntheticModule extends Module {
-	public setExport(_name: string, _value: unknown): void {}
+	// eslint-disable-next-line ts/class-methods-use-this -- Node's API is an instance method
+	public setExport(_name: string, _value: unknown): void {
+		// (the editor doesn't evaluate modules, so there's nowhere to export to)
+	}
 }
 
 export default {
