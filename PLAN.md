@@ -95,6 +95,11 @@ program's own code.
 - **The program's functions as functions.** tsval's `Closure` and `Class` are plain objects, so
   `[1, 2].map((n) => n * 2)` throws "not a function", and so does any callback a program hands a package. `pre-cut`
   made each a real function tagged `__tsval`.
+- **almostnode resolves, tsval evaluates.** HEAD has two resolvers: tsval finds relative imports itself (`CANDIDATES`
+  and `fs.statSync`, `packages/tsval/src/module.ts`), and almostnode finds package names (`requireFrom`). `pre-cut`'s
+  almostnode said which kind each import is, a built-in, a package or a program file, and handed program files to tsval
+  (its `packages/tsval/src/modules.ts`). That takes a `resolve` in almostnode and an `evaluateProgram` hook into tsval.
+  F-45's `packages` question is one consequence of the split.
 - **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`, so the architecture view counts
   tsval's and almostnode's as direct. Running Run File's program inside `asCaller("run", …)` names them.
 
@@ -107,7 +112,8 @@ Both spawn `git`, which the editor can't (`ENOSYS`): backlog's `git.ts` and `rep
 ### 4. The debugger
 
 F-47 is rebuilt stub first (D-5), in Run File's worker: its adapter, `packages/editor/debug.ts`, answers scopes,
-variables and stepping with *Not yet implemented*, and they're next, as runs hit them. Scopes and variables
+variables, stepping, step back and Pause with *Not yet implemented*, and its stack trace is only the stopped line's
+frame, not the calls that led there. They're next, as runs hit them. Scopes and variables
 are the first code at HEAD that reads every variable's value as a program runs, so they're where tsval learns to tag a
 value's type (step 6).
 
