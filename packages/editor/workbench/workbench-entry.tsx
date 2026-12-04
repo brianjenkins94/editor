@@ -235,7 +235,7 @@ function maybeBoot(): void {
 
 				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
 				installRunSpec(api as typeof import("vscode"), workbenchHub, paneLog);
-				installRunFile(api as typeof import("vscode"), paneLog);
+				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, paneLog);
 				installWaysInUsed(api as typeof import("vscode"), paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);

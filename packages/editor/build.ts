@@ -124,11 +124,19 @@ export function hostPlugins(): Plugin[] {
 	];
 }
 
+const NODE_POLYFILLS = [
+	"path",
+	"url",
+	"buffer",
+	"assert",
+	"os"
+];
+
 export async function preBuild(): Promise<void> {
 	await buildPackage(root, {
 		"customLogger": logger,
 		"base": "./",
-		"plugins": [...coverage(), bundledExtension("bridge"), editorSettingsDefaultsPlugin(), polyfillNode(["path", "url", "buffer", "assert", "os"])],
+		"plugins": [...coverage(), bundledExtension("bridge"), editorSettingsDefaultsPlugin(), polyfillNode(NODE_POLYFILLS)],
 		// WORKAROUND: with `process` polyfilled, TypeScript takes the workbench for Node unless `process.browser` says otherwise.
 		"define": { "process.browser": "true" },
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
@@ -136,7 +144,14 @@ export async function preBuild(): Promise<void> {
 		// workspace (`node:fs/promises` too). One copy of it, found from here, whoever imports it: it's where the workspace is mounted.
 		// node:util is only parseArgs, for a command line's flags, found from here too.
 		"resolve": { "dedupe": [...SHARED_PACKAGES, "@zenfs/core", "@pkgjs/parseargs"], "alias": { "node:fs": "@zenfs/core", "node:util": "@pkgjs/parseargs", "@playwright/test": resolvePath("./spec/runner.ts"), "node:test": resolvePath("./spec/node-test.js") } },
-		"worker": { "format": "es" },
+		// A worker is built with plugins of its own: the workbench's polyfills and counting.
+		"worker": {
+			"format": "es",
+			"plugins": () => [
+				...coverage(),
+				polyfillNode(NODE_POLYFILLS)
+			]
+		},
 		"build": {
 			"outDir": "dist",
 			"emptyOutDir": false,

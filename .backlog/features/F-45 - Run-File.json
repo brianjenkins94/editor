@@ -1,6 +1,6 @@
 {
   "title": "Run File",
-  "why": "Run File saves the file open in the editor and runs it in tsval, and what it logs shows in the Run File output. The packages and built-ins it imports load in almostnode, reading the workspace as the program does; almostnode shares the workbench's page, so it leaves the page's globals alone. A file in the workspace keeps its run: in .silo/runs, and the lines it and the workspace files it imports ran in .silo/last-run/reach.json, as the way in run|<file> under the file itself, so each file's owner is credited with its lines.",
+  "why": "Run File saves the file open in the editor and runs it in tsval, in a worker that its notification's Cancel stops (D-3), and what it logs shows in the Run File output. The packages and built-ins it imports load in almostnode, in the same worker, reading the workspace as the program does. A file in the workspace keeps its run: in .silo/runs, and the lines it and the workspace files it imports ran in .silo/last-run/reach.json, as the way in run|<file> under the file itself, so each file's owner is credited with its lines.",
   "owns": [
     "packages/editor/run/"
   ],
@@ -11,13 +11,9 @@
   ],
   "questions": [
     {
-      "id": "worker",
-      "text": "Run File runs a program in the workbench, so a program that doesn't end freezes the editor. In a worker it can be stopped, but a worker started after the command has no mark, so its lines aren't counted as Run File's way in. It's the same choice as how the debugger comes back: at pre-cut, F5 ran a program in tsval's debugger, in a worker, and reported values and coverage through editor-api's run contract, which is also how another interpreter plugged in (the run.debugger setting). Either Run File becomes the debugger's, in its worker, or the editor has two ways to run a program. Which?"
-    },
-    {
       "id": "packages",
       "text": "Run File runs what a program imports from a package in almostnode, where nothing counts its lines. A package of this repository imported by name, like @brianjenkins94/backlog, is the workspace's own code, but its feature gets no credit for the run. At pre-cut, tsval ran such a package as the program's own. Run them in tsval, or count them with the instrumenter?"
     }
   ],
-  "untested": "It only hands the open file to tsval and its console to the output, and tsval's tests run programs."
+  "untested": "It only hands the open file to a worker, the worker hands it to tsval, and the output its console; tsval's tests run programs."
 }

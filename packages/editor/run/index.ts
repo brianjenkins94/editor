@@ -1,8 +1,9 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Ended, Said, Started } from "./worker";
 import { keepEnvelope, keepReach } from "../spec/run";
 
-export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
+export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
 
 	vscode.commands.registerCommand("editor.run.file", async function() {
@@ -21,6 +22,12 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 			return;
 		}
 
+		if (buffer === undefined) {
+			void vscode.window.showErrorMessage("Run File runs a program in a worker, which reads the workspace the editor shares with it, and this page can't share it: it isn't cross-origin isolated.");
+
+			return;
+		}
+
 		// (tsval reads the file and what it imports from the disk, so what's run is what's saved)
 		if (document.isDirty) {
 			await document.save();
@@ -29,33 +36,47 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 		output.clear();
 		output.show(true);
 
-		// (TypeScript is 9 MB: it loads when a file is first run, not with the workbench)
-		const [{ run }, { Runtime }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime")]);
-		// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program
-		// does. It shares the workbench's page, so it leaves the page's globals alone.
-		const packages = new Runtime(undefined, {
-			"cwd": vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path ?? "/",
-			"sharesPage": true
-		});
+		const cwd = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path ?? "/";
 		const startedAt = new Date().toISOString();
-		const result = await run(document.uri.path, {
-			"globals": {
-				"console": {
-					"log": function(...values: unknown[]) {
-						output.appendLine(values.map(String).join(" "));
-					}
+		const result = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": `Run File ${document.uri.path.slice(cwd.length + 1)}`, "cancellable": true }, async function(_progress, cancelled) {
+			const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
+			const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
+
+			worker.addEventListener("message", function(event: MessageEvent) {
+				const said = event.data as Said;
+
+				if ("log" in said) {
+					output.appendLine(said.log);
+				} else {
+					resolve(said);
 				}
-			},
-			"load": (specifier, from) => packages.requireFrom(from)(specifier)
+			});
+			worker.addEventListener("error", (event) => {
+				reject(new Error(event.message));
+			});
+			cancelled.onCancellationRequested(() => {
+				resolve(undefined);
+			});
+			worker.postMessage({ "path": document.uri.path, "cwd": cwd, "buffer": buffer } satisfies Started);
+
+			try {
+				return await ended;
+			} finally {
+				worker.terminate();
+			}
 		});
+
+		// (a stopped program is not kept: its worker is gone, and with it what it ran)
+		if (result === undefined) {
+			span.end({ "stopped": true });
+			output.appendLine("Stopped.");
+
+			return;
+		}
 
 		if ("error" in result) {
-			const threw = result.error instanceof Error
-				? result.error.message
-				: JSON.stringify(result.error);
-
-			span.error("the program threw", { "error": threw });
-			output.appendLine(threw);
+			span.error("the program threw", { "error": result.error });
+			output.appendLine(result.error);
 		}
 
 		// A file outside the workspace is run but not kept: a run's entry is a file in the repository.
