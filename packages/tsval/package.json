@@ -14,6 +14,7 @@
   },
   "devDependencies": {
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "almostnode": "file:../almostnode",
     "tsx": "latest"
   },
   "engines": {

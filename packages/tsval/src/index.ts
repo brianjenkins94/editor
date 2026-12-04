@@ -427,6 +427,32 @@ if (isEntry(import.meta)) {
 			[3, "undefined"]
 		]);
 
+		// tsval counts the statements almostnode's instrumenter counts (D-2), so a run's lines and an instrumented module's
+		// merge in reach.json. Run to its end, a program's lines are every statement the instrumenter puts a counter on.
+		const { instrument } = await import("almostnode/instrument");
+		const ts = (await import("typescript")).default;
+		const shapes = await program("shapes.ts", [
+			"interface Shape { \"sides\": number }",
+			"type Name = string;",
+			"declare const ambient: number;",
+			"const shapes: Shape[] = [{ \"sides\": 3 }];",
+			"function area(shape: Shape): number {",
+			"\treturn shape.sides * 2;",
+			"}",
+			"for (const shape of shapes) {",
+			"\tif (shape.sides > 2) {",
+			"\t\tconsole.log(area(shape));",
+			"\t}",
+			"}",
+			"export default area(shapes[0]);"
+		]);
+		const { before, sites } = instrument(shapes, "1", "coverage");
+
+		ts.transform(ts.createSourceFile(shapes, fs.readFileSync(shapes), ts.ScriptTarget.Latest, true), [before]);
+		assert.deepEqual(run(shapes, {
+			"globals": { "console": console }
+		}).ran[shapes], sites().filter((site) => site.kind === "statement").map((site) => site.start[0]));
+
 		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
 		logged.length = 0;
 		const asked: string[][] = [];
