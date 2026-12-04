@@ -149,19 +149,166 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 		function(machine, frame) {
 			const name = (frame.node as ts.Identifier).text;
 
-			if (machine.bindings.has(name)) {
-				machine.frames.pop();
-				machine.values.push(machine.bindings.get(name));
+			if (!machine.declares(name)) {
+				throw new ReferenceError(name + " is not defined");
+			}
+
+			machine.leave(machine.bindings.has(name)
+				? machine.bindings.get(name)
+				: machine.globals[name]);
+		}
+	],
+	[
+		ts.SyntaxKind.TypeOfExpression,
+		function(machine, frame) {
+			const { expression } = frame.node as ts.TypeOfExpression;
+
+			// (a name nothing declares is "undefined" to `typeof`, where reading it throws)
+			if (frame.phase === 0 && ts.isIdentifier(expression) && !machine.declares(expression.text)) {
+				machine.leave("undefined");
+			} else if (frame.phase === 0) {
+				machine.enter(expression);
+				frame.phase = 1;
+			} else {
+				const value = machine.values.pop();
+
+				machine.leave(value instanceof Closure
+					? "function"
+					: typeof value);
+			}
+		}
+	],
+	// `&&` evaluates its right side only if its left is truthy: phase 1 has the left's value.
+	[
+		ts.SyntaxKind.BinaryExpression,
+		function(machine, frame) {
+			const { left, operatorToken, right } = frame.node as ts.BinaryExpression;
+			const operator = operatorToken.kind;
+
+			if (frame.phase === 0) {
+				machine.enter(left);
+			} else if (frame.phase === 1 && operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+				const value = machine.values.pop();
+
+				if (!value) {
+					machine.leave(value);
+
+					return;
+				}
+
+				machine.enter(right);
+			} else if (frame.phase === 1) {
+				machine.enter(right);
+			} else if (operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+				machine.leave(machine.values.pop());
+
+				return;
+			} else {
+				const [one, other] = machine.values.splice(-2);
+
+				if (operator === ts.SyntaxKind.EqualsEqualsEqualsToken) {
+					machine.leave(one === other);
+				} else if (operator === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
+					machine.leave(one !== other);
+				} else {
+					throw notYet(operatorToken);
+				}
 
 				return;
 			}
 
-			if (!Object.hasOwn(machine.globals, name)) {
-				throw new ReferenceError(name + " is not defined");
+			frame.phase += 1;
+		}
+	],
+	[
+		ts.SyntaxKind.ConditionalExpression,
+		function(machine, frame) {
+			const { condition, whenTrue, whenFalse } = frame.node as ts.ConditionalExpression;
+
+			if (frame.phase === 0) {
+				machine.enter(condition);
+			} else if (frame.phase === 1) {
+				machine.enter(machine.values.pop()
+					? whenTrue
+					: whenFalse);
+			} else {
+				machine.leave(machine.values.pop());
+
+				return;
 			}
 
-			machine.frames.pop();
-			machine.values.push(machine.globals[name]);
+			frame.phase += 1;
+		}
+	],
+	// One phase per property: each evaluates its value, and the next sets it.
+	[
+		ts.SyntaxKind.ObjectLiteralExpression,
+		function(machine, frame) {
+			const { properties } = frame.node as ts.ObjectLiteralExpression;
+
+			if (frame.phase === 0) {
+				machine.values.push({});
+			} else {
+				const property = properties[frame.phase - 1] as ts.PropertyAssignment;
+				const value = machine.values.pop();
+				const name = property.name as ts.StringLiteral | ts.Identifier;
+
+				(machine.values.at(-1) as Record<string, unknown>)[name.text] = value;
+			}
+
+			const next = properties[frame.phase];
+
+			if (next === undefined) {
+				machine.leave(machine.values.pop());
+
+				return;
+			}
+
+			if (!ts.isPropertyAssignment(next)) {
+				throw notYet(next);
+			}
+
+			if (!ts.isStringLiteral(next.name) && !ts.isIdentifier(next.name)) {
+				throw notYet(next.name);
+			}
+
+			machine.enter(next.initializer);
+			frame.phase += 1;
+		}
+	],
+	[
+		ts.SyntaxKind.ArrayLiteralExpression,
+		function(machine, frame) {
+			const { elements } = frame.node as ts.ArrayLiteralExpression;
+
+			if (frame.phase < elements.length) {
+				if (ts.isSpreadElement(elements[frame.phase]) || ts.isOmittedExpression(elements[frame.phase])) {
+					throw notYet(elements[frame.phase]);
+				}
+
+				machine.enter(elements[frame.phase]);
+				frame.phase += 1;
+			} else {
+				machine.leave(machine.values.splice(machine.values.length - elements.length));
+			}
+		}
+	],
+	[
+		ts.SyntaxKind.NumericLiteral,
+		function(machine, frame) {
+			machine.leave(Number((frame.node as ts.NumericLiteral).text));
+		}
+	],
+	[
+		ts.SyntaxKind.TrueKeyword,
+		function(machine) {
+			machine.leave(true);
+		}
+	],
+	[
+		ts.SyntaxKind.FalseKeyword,
+		function(machine) {
+			machine.leave(false);
 		}
 	],
 	[
@@ -196,6 +343,15 @@ class Machine {
 
 	public enter(node: ts.Node): void {
 		this.frames.push({ "node": node, "phase": 0 });
+	}
+
+	public leave(value: unknown): void {
+		this.frames.pop();
+		this.values.push(value);
+	}
+
+	public declares(name: string): boolean {
+		return this.bindings.has(name) || Object.hasOwn(this.globals, name);
 	}
 
 	public statement(node: ts.Statement): void {
@@ -275,5 +431,30 @@ if (isEntry(import.meta)) {
 	});
 	assert.deepEqual(logged, [
 		[/^[a-z]+$/u]
+	]);
+
+	// Settings as workbench/workspace.ts makes them: `typeof` a name nothing declares, `&&` stopping at its left (so
+	// `window.matchMedia` is never read), a conditional, and object and array literals.
+	logged.length = 0;
+	assert.deepEqual(run([
+		"const prefersDark = typeof window !== \"undefined\" && window.matchMedia(\"(prefers-color-scheme: dark)\").matches;",
+		"console.log(prefersDark, { \"workbench.colorTheme\": prefersDark ? \"Default Dark+\" : \"Default Light+\", \"editor.fontSize\": 12, \"files.exclude\": { \"**/node_modules\": true } }, [{ \"key\": \"ctrl+d\" }]);"
+	].join("\n"), {
+		"globals": { "console": console }
+	}), {
+		"ran": [0, 1]
+	});
+	assert.deepEqual(logged, [
+		[
+			false,
+			{
+				"workbench.colorTheme": "Default Light+",
+				"editor.fontSize": 12,
+				"files.exclude": { "**/node_modules": true }
+			},
+			[
+				{ "key": "ctrl+d" }
+			]
+		]
 	]);
 }
