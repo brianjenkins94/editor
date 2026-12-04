@@ -75,7 +75,8 @@ Calls that reach the network, files, commands, the environment or `eval`, found 
 
 ## Runtime evidence and insights
 
-What a program did when it ran, kept in git and shown where the code is.
+What a program did when it ran, kept in git and shown where the code is. Its record is F-46: it comes back with the
+plan's BABLR step, and which of tsval and the instrumenter supplies it is its open question.
 
 - **What went through this code, on hover**: `extensions/insights/` (8 files) shows values seen across runs, how
   often nullish, their kinds, and times.
