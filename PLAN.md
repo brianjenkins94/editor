@@ -74,13 +74,8 @@ silo keeps its runs through util's `appendRun` (`a58f6e81`), a run keeps the edi
 workspace holds them (`a889f7cd`), Run File keeps a module's inline tests under `<file>#` (`7088478a`), and a module
 with inline tests is still its feature's code (`72c3e7cf`).
 
-Left over:
-
-- **One person, one name.** In the browser the editor names its user `local`, because the workspace's `.git/config`
-  has no `[user]`, while silo names the same person `brianjenkins94` (util's `gitUser`). Until the editor knows who's
-  signed in, one person's runs are in two files, which D-6 says they aren't.
-- **lib drops `lastRunReachPath`.** Nothing reads `.silo/last-run/reach.json` now; util keeps the path only because a
-  module leaves lib in two steps.
+One person is one name in the editor, a terminal and CI: util's `userSlug` names GitHub's noreply address, which the
+editor records for whoever signed in, by its login (lib `7876941`). util no longer has `lastRunReachPath` (lib `0354886`).
 
 ### 2. Packages under Run File
 
