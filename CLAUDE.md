@@ -176,7 +176,7 @@ From backlog's spec (its 91 revisions were edited with the user) and the editor'
 ## The rebuild
 
 `packages/` holds backlog and silo, and the rest of the editor comes back one feature at a time, in the order
-[Plan: the editor running in the editor](https://claude.ai/artifact/QoTeH7LjX7JQ5qxNMLE3Cf) gives. Each step writes
+[PLAN.md](PLAN.md) gives. Each step writes
 its backlog record first, then brings its files over whole from the old tree: the `pre-cut` tag, checked out beside
 this one as `../editor-reference`.
 

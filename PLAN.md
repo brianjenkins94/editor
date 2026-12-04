@@ -355,8 +355,7 @@ Smaller things that were asked for or found along the way, each done when someth
   (`packages/tsval/src/machine.ts`'s `counted`, `almostnode/frameworks/instrument.ts`), but only care keeps them so.
 - **Type-checking the repository.** `tsc --noEmit` reports 636 errors, many in build output it shouldn't read
   (`docs/`, `components/monaco-vscode-api/dist/`), and nothing in CI runs it.
-- **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it. CLAUDE.md's
-  *The rebuild* still links the first plan.
+- **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
 
 ## Decisions due
 
