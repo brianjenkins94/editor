@@ -13,11 +13,37 @@ type Handler = (machine: Machine, frame: Frame) => void;
 // WARN: SyntaxKind gives some numbers two names, a kind's own and a range marker's (`FirstStatement`): the marker's isn't the kind.
 const KIND_NAMES = new Map(Object.entries(ts.SyntaxKind).filter(([name, kind]) => typeof kind === "number" && !/^(?:First|Last)/u.test(name)).map(([name, kind]) => [kind as ts.SyntaxKind, name]));
 
+function notYet(node: ts.Node) {
+	return new Error(KIND_NAMES.get(node.kind) + " is not yet implemented.");
+}
+
+// What the editor's coverage counts (almostnode's instrument.ts): a statement that runs, not a declaration made before them.
+function counted(node: ts.Statement) {
+	return node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !(ts.isVariableStatement(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword));
+}
+
+class Closure {
+	public readonly declaration: ts.FunctionDeclaration;
+
+	public constructor(declaration: ts.FunctionDeclaration) {
+		this.declaration = declaration;
+	}
+}
+
 const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 	[
 		ts.SyntaxKind.SourceFile,
 		function(machine, frame) {
 			const { statements } = frame.node as ts.SourceFile;
+
+			// A function is declared before any statement runs, so one can call it from above.
+			if (frame.phase === 0) {
+				for (const statement of statements) {
+					if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
+						machine.bindings.set(statement.name.text, new Closure(statement));
+					}
+				}
+			}
 
 			if (frame.phase < statements.length) {
 				machine.statement(statements[frame.phase]);
@@ -25,6 +51,49 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			} else {
 				machine.frames.pop();
 			}
+		}
+	],
+	[
+		ts.SyntaxKind.VariableStatement,
+		function(machine, frame) {
+			const { declarationList } = frame.node as ts.VariableStatement;
+			const declaration = declarationList.declarations[Math.floor(frame.phase / 2)];
+
+			if ((declarationList.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0) {
+				throw new Error("var is not yet implemented.");
+			}
+
+			if (declaration === undefined) {
+				machine.frames.pop();
+
+				return;
+			}
+
+			if (!ts.isIdentifier(declaration.name)) {
+				throw notYet(declaration.name);
+			}
+
+			if (frame.phase % 2 === 1) {
+				machine.bindings.set(declaration.name.text, machine.values.pop());
+			} else if (declaration.initializer === undefined) {
+				machine.values.push(undefined);
+			} else {
+				machine.enter(declaration.initializer);
+			}
+
+			frame.phase += 1;
+		}
+	],
+	[
+		ts.SyntaxKind.FunctionDeclaration,
+		function(machine) {
+			machine.frames.pop();
+		}
+	],
+	[
+		ts.SyntaxKind.InterfaceDeclaration,
+		function(machine) {
+			machine.frames.pop();
 		}
 	],
 	[
@@ -62,6 +131,10 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 				const values = machine.values.splice(machine.values.length - args.length);
 				const [receiver, fn] = machine.values.splice(-2);
 
+				if (fn instanceof Closure) {
+					throw new TypeError("Calling a function the program declares is not yet implemented.");
+				}
+
 				machine.frames.pop();
 				machine.values.push(Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values));
 
@@ -76,12 +149,29 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 		function(machine, frame) {
 			const name = (frame.node as ts.Identifier).text;
 
+			if (machine.bindings.has(name)) {
+				machine.frames.pop();
+				machine.values.push(machine.bindings.get(name));
+
+				return;
+			}
+
 			if (!Object.hasOwn(machine.globals, name)) {
 				throw new ReferenceError(name + " is not defined");
 			}
 
 			machine.frames.pop();
 			machine.values.push(machine.globals[name]);
+		}
+	],
+	[
+		ts.SyntaxKind.RegularExpressionLiteral,
+		function(machine, frame) {
+			const { text } = frame.node as ts.RegularExpressionLiteral;
+			const end = text.lastIndexOf("/");
+
+			machine.frames.pop();
+			machine.values.push(new RegExp(text.slice(1, end), text.slice(end + 1)));
 		}
 	],
 	[
@@ -97,6 +187,7 @@ class Machine {
 	public readonly frames: Frame[] = [];
 	public readonly values: unknown[] = [];
 	public readonly globals: Record<string, unknown>;
+	public readonly bindings = new Map<string, unknown>();
 	public readonly ran = new Set<number>();
 
 	public constructor(globals: Record<string, unknown>) {
@@ -108,7 +199,10 @@ class Machine {
 	}
 
 	public statement(node: ts.Statement): void {
-		this.ran.add(node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line);
+		if (counted(node)) {
+			this.ran.add(node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line);
+		}
+
 		this.enter(node);
 	}
 
@@ -117,7 +211,7 @@ class Machine {
 		const handler = HANDLERS.get(frame.node.kind);
 
 		if (handler === undefined) {
-			throw new Error(KIND_NAMES.get(frame.node.kind) + " is not yet implemented.");
+			throw notYet(frame.node);
 		}
 
 		handler(this, frame);
@@ -170,4 +264,16 @@ if (isEntry(import.meta)) {
 
 	assert.deepEqual(ran, [0, 1]);
 	assert.equal((error as Error).message, "WithStatement is not yet implemented.");
+
+	// A module's declarations: a `const` binds what it's given, and only statements count as ran, as the editor's coverage
+	// counts them, not a function or an interface.
+	logged.length = 0;
+	assert.deepEqual(run("const pattern = /^[a-z]+$/u;\n\nexport function virtualUrl() {}\n\ninterface VirtualPath {}\nconsole.log(pattern);", {
+		"globals": { "console": console }
+	}), {
+		"ran": [0, 5]
+	});
+	assert.deepEqual(logged, [
+		[/^[a-z]+$/u]
+	]);
 }
