@@ -64,7 +64,7 @@ app.use(async (context, next) => {
 		return context.json({ "error": "request_header_fields_too_large" }, 431);
 	}
 
-	await next();
+	return next();
 });
 
 /** A route's body limit: counted as it streams, so a body without (or lying about) Content-Length can't get past it. */

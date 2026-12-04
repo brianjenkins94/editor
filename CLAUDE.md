@@ -75,6 +75,11 @@ The app's entrypoint may sit at the top level, but it's better as a folder with 
   ignores every lockfile.
 - **Config files hold only this project's settings:** one copied from another project loses that project's ignores,
   rules and excludes.
+- **A package has a `tsconfig.json` only to override the root's:** the root's is every package's, and `tsc` and
+  typescript-eslint find it from any folder. A package's extends it and holds only the values its code needs changed,
+  each because of where that code runs: api's Workers types, monaco-vscode-api's `experimentalDecorators`. One that
+  restates the root's drifts from it: api's, debug-mcp's, hub's and observability's had their own strictness, and hid
+  errors the root's checks catch.
 
 ## Code
 

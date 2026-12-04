@@ -39,6 +39,6 @@ export function limit(limiter: Limiter, key: (context: Context<AppEnv>) => strin
 			return context.json({ "error": "rate_limited" }, 429);
 		}
 
-		await next();
+		return next();
 	});
 }

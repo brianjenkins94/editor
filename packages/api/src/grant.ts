@@ -691,7 +691,7 @@ export class Grant extends DurableObject<Bindings> {
 
 	/** The platform's call: when the code would have expired (begin sets it), and hourly while there's something to
 	 *  flush (step sets it). */
-	public async alarm(): Promise<void> {
+	public override async alarm(): Promise<void> {
 		await this.abandon();
 		await this.flush();
 		await this.expireTimeline();

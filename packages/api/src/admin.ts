@@ -41,7 +41,7 @@ admin.use(async (context, next) => {
 		return down(context);
 	}
 
-	await next();
+	return next();
 });
 
 /** Who you are to the admin app: your user, roles and permissions, for it to draw itself; the kill switch, with why
@@ -115,7 +115,7 @@ admin.get("/users/:id", requires("users:read"), async (context) => {
 	return context.json({
 		"user": { "id": user.id, "githubId": user.github_id, "createdAt": user.created_at, "deletedAt": user.deleted_at },
 		"sessions": (sessions?.results ?? []).map((row) => session(row as Record<string, unknown>, context.get("grant"))),
-		"audit": (rows?.results ?? []).map(auditRow)
+		"audit": (rows?.results ?? []).map((row) => auditRow(row as Record<string, unknown>))
 	});
 });
 

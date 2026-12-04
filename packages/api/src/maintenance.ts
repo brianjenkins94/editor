@@ -187,7 +187,7 @@ export const pausable = (name: Switch) => createMiddleware<AppEnv>(async (contex
 		return paused(context, name);
 	}
 
-	await next();
+	return next();
 });
 
 /** The answer while it's on: 503, the public reason, try again in five minutes. */
@@ -230,5 +230,5 @@ export const maintenanceGate = createMiddleware<AppEnv>(async (context, next) =>
 		return down(context);
 	}
 
-	await next();
+	return next();
 });

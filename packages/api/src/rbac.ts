@@ -82,5 +82,5 @@ export const requires = (permission: Permission) => createMiddleware<AppEnv>(asy
 
 	// A permission is what lets a route read across users: the tripwire's watch lifts for it (src/tripwire.ts).
 	context.env = unwatched(context.env);
-	await next();
+	return next();
 });

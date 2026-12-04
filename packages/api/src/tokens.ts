@@ -280,6 +280,8 @@ const sessionFor = (client: string) => createMiddleware<AppEnv>(async (context, 
 	} catch {
 		await recorded;
 	}
+
+	return undefined;
 });
 
 /** The editor's routes: its account endpoints and the GitHub proxy. */
