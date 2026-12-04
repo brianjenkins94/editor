@@ -1,8 +1,9 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Ended, Paused, Said, Started } from "./worker";
+import { testId } from "@brianjenkins94/util/silo/evidence";
 import { linesRan } from "../shared/coverage";
-import { startRun } from "../workbench/runs";
+import { readText, startRun } from "../workbench/runs";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
 // The debugger's run also has breakpoints, the word that continues it, and what to do when it stops at one.
@@ -37,6 +38,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		? undefined
 		: startRun(root, { "title": `${title} ${entry}`, "entry": entry, "runtime": "tsval" }, span);
 	let result: Ended | undefined;
+	const started = performance.now();
 
 	try {
 		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
@@ -105,9 +107,26 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		lines
 	])));
 
+	// A module's inline tests, under isEntry, ran as it did: their outcome is kept under <file>#, as silo test --inline
+	// keeps it, so a pass in the editor vouches for the files it ran, by their blob oids (D-6).
+	const inline = readText(uri.path).includes("isEntry(import.meta)");
+
 	await run.keep({
 		"versions": result.versions,
 		"exit": exitOf(result),
+		...inline
+			? {
+					"tests": [
+						{
+							"id": testId(entry, []),
+							"outcome": exitOf(result) === 0
+								? "pass"
+								: "fail",
+							"ms": performance.now() - started
+						}
+					]
+				}
+			: {},
 		"reach": {
 			"tests": [
 				{ "file": entry, "name": "run|" + entry, "ran": ran }
