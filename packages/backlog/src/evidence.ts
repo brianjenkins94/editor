@@ -23,8 +23,9 @@ export function testsOf(model: Model, feature: string, parent: Logger = log): st
 	];
 }
 
+// A file is a test file when its tests have titles: a module's inline tests (`<file>#`) test it, and it stays its feature's code.
 export function isTestFile(model: Model, path: string) {
-	return knownTests(model).some((id) => fileOf(id) === path);
+	return knownTests(model).some((id) => fileOf(id) === path && id !== path + "#");
 }
 
 export function claimedTests(model: Model, entries: string[]) {
@@ -116,5 +117,20 @@ if (isEntry(import.meta)) {
 
 	await withRepo(byPattern, function(repo) {
 		assert.deepEqual(testsOf(load(repo), "F-2"), later.tests.map((test) => test.id));
+	});
+
+	await withRepo({
+		...unclaimed,
+		"src/find/selection.ts": "export {};\n",
+		".silo/runs/ada.jsonl": runLines({
+			...later,
+			"tests": [
+				...later.tests,
+				{ "id": "src/find/selection.ts#", "outcome": "pass" }
+			]
+		})
+	}, function(repo) {
+		assert.equal(isTestFile(load(repo), "src/find/selection.ts"), false, "a module with inline tests is still code");
+		assert.equal(isTestFile(load(repo), "src/find/selection.test.ts"), true);
 	});
 }
