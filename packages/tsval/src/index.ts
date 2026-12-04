@@ -125,8 +125,72 @@ class Closure {
 	}
 }
 
-// `meta` is the module's import.meta: one object, as each read of it is the same.
-interface Module { "file": string; "scope": Scope; "meta": { "url": string; "filename": string; "dirname": string } }
+// A program file, parsed when it's first imported. `meta` is its import.meta, and `namespace` what `import * as` gives:
+// each one object, as each read of it is the same.
+class Module {
+	public readonly sourceFile: ts.SourceFile;
+	public readonly scope = new Scope();
+	public readonly meta: { "url": string; "filename": string; "dirname": string };
+	private exports: object | undefined;
+
+	public constructor(file: string) {
+		this.sourceFile = ts.createSourceFile(file, fs.readFileSync(file), ts.ScriptTarget.Latest, true);
+		this.meta = {
+			"url": url.pathToFileURL(file).href,
+			"filename": file,
+			"dirname": path.posix.dirname(file)
+		};
+	}
+
+	// Its exported names, each read from its scope when it's read, so it's live, as a module namespace is.
+	public namespace(machine: Machine): object {
+		if (this.exports !== undefined) {
+			return this.exports;
+		}
+
+		const namespace = Object.create(null) as object;
+
+		// (a namespace's names are in order, as ES sorts them)
+		for (const name of exportedNames(this.sourceFile).toSorted()) {
+			Object.defineProperty(namespace, name, {
+				"enumerable": true,
+				"get": () => machine.lookup(name, this.scope)
+			});
+		}
+
+		Object.defineProperty(namespace, Symbol.toStringTag, { "value": "Module" });
+		this.exports = Object.preventExtensions(namespace);
+
+		return this.exports;
+	}
+}
+
+// What a module exports, by name: its exported declarations, and the names its re-exports give.
+function exportedNames(sourceFile: ts.SourceFile): string[] {
+	const names: string[] = [];
+
+	for (const statement of sourceFile.statements) {
+		const modifiers = ts.canHaveModifiers(statement)
+			? ts.getModifiers(statement) ?? []
+			: [];
+
+		const exported = modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+
+		if (modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)) {
+			throw new Error("A module's default export is not yet implemented.");
+		}
+
+		if (ts.isExportDeclaration(statement) && !statement.isTypeOnly && statement.exportClause !== undefined && ts.isNamedExports(statement.exportClause)) {
+			names.push(...statement.exportClause.elements.filter((element) => !element.isTypeOnly).map((element) => element.name.text));
+		} else if (exported && ts.isVariableStatement(statement)) {
+			names.push(...statement.declarationList.declarations.map((declaration) => (declaration.name as ts.Identifier).text));
+		} else if (exported && (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name !== undefined) {
+			names.push(statement.name.text);
+		}
+	}
+
+	return names;
+}
 
 function property(object: unknown, name: PropertyKey): unknown {
 	if (object === undefined || object === null) {
@@ -264,7 +328,10 @@ function resolve(specifier: string, from: string): string {
 
 // A package's default is its `default` if it was an ES module, and otherwise all it exports, as Node has it; its
 // namespace is what it exports.
-function bindImports(declaration: ts.ImportDeclaration, source: Scope | object, scope: Scope): void {
+function bindImports(declaration: ts.ImportDeclaration, from: Module | object, scope: Scope, machine: Machine): void {
+	const source = from instanceof Module
+		? from.scope
+		: from;
 	const { importClause } = declaration;
 	const named = importClause?.namedBindings;
 
@@ -279,11 +346,9 @@ function bindImports(declaration: ts.ImportDeclaration, source: Scope | object, 
 	}
 
 	if (named !== undefined && ts.isNamespaceImport(named)) {
-		if (source instanceof Scope) {
-			throw notYet(named);
-		}
-
-		scope.bindings.set(named.name.text, source);
+		scope.bindings.set(named.name.text, from instanceof Module
+			? from.namespace(machine)
+			: from);
 	} else {
 		bindNamed((named as ts.NamedImports | undefined)?.elements ?? [], source, scope);
 	}
@@ -531,6 +596,36 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			}
 
 			machine.leave(machine.modules.get(node.getSourceFile().fileName).meta);
+		}
+	],
+	// Phase 1 has the object, and phase 2 the key. `a?.[b]` is undefined at a nullish `a`, without evaluating `b`.
+	[
+		ts.SyntaxKind.ElementAccessExpression,
+		function(machine, frame) {
+			const node = frame.node as ts.ElementAccessExpression;
+
+			if (frame.phase === 0) {
+				machine.enter(node.expression);
+			} else if (frame.phase === 1) {
+				const object = machine.values.at(-1);
+
+				if ((object === undefined || object === null) && node.questionDotToken !== undefined) {
+					machine.values.pop();
+					machine.leave(undefined);
+
+					return;
+				}
+
+				machine.enter(node.argumentExpression);
+			} else {
+				const [object, key] = machine.values.splice(-2) as [unknown, PropertyKey];
+
+				machine.leave(property(object, key));
+
+				return;
+			}
+
+			frame.phase += 1;
 		}
 	],
 	[ts.SyntaxKind.ParenthesizedExpression, wrapped],
@@ -932,15 +1027,7 @@ class Machine {
 
 	// (TypeScript names a source file with forward slashes, so every path here is one)
 	public module(file: string): Module {
-		const module: Module = {
-			"file": file,
-			"scope": new Scope(),
-			"meta": {
-				"url": url.pathToFileURL(file).href,
-				"filename": file,
-				"dirname": path.posix.dirname(file)
-			}
-		};
+		const module = new Module(file);
 
 		this.modules.set(file, module);
 
@@ -948,7 +1035,7 @@ class Machine {
 	}
 
 	public start(module: Module): void {
-		this.enter(ts.createSourceFile(module.file, fs.readFileSync(module.file), ts.ScriptTarget.Latest, true), module.scope);
+		this.enter(module.sourceFile, module.scope);
 	}
 
 	// The module's functions are declared and its imports and re-exports bound, then the files they're from that haven't
@@ -956,7 +1043,7 @@ class Machine {
 	public link(sourceFile: ts.SourceFile, scope: Scope): void {
 		const starting: Module[] = [];
 		// (a package loads here, from the host, before the program's files this one imports run)
-		const load = (specifier: ts.Expression): Scope | object => {
+		const load = (specifier: ts.Expression): Module | object => {
 			const { text } = specifier as ts.StringLiteral;
 
 			if (!text.startsWith(".")) {
@@ -975,14 +1062,14 @@ class Machine {
 				starting.push(imported);
 			}
 
-			return imported.scope;
+			return imported;
 		};
 
 		hoist(sourceFile.statements, scope);
 
 		for (const statement of sourceFile.statements) {
 			if (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
-				bindImports(statement, load(statement.moduleSpecifier), scope);
+				bindImports(statement, load(statement.moduleSpecifier), scope, this);
 			} else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
 				const { exportClause, moduleSpecifier } = statement;
 
@@ -990,7 +1077,11 @@ class Machine {
 					throw notYet(statement);
 				}
 
-				bindNamed(exportClause.elements, load(moduleSpecifier), scope);
+				const from = load(moduleSpecifier);
+
+				bindNamed(exportClause.elements, from instanceof Module
+					? from.scope
+					: from, scope);
 			}
 		}
 
@@ -1337,6 +1428,30 @@ if (isEntry(import.meta)) {
 				at("meta.ts"),
 				path.posix.dirname(at("meta.ts")),
 				true
+			]
+		]);
+
+		// As workbench/git-history.ts imports git-engine.ts whole: the namespace holds what it exports, and nothing else.
+		logged.length = 0;
+		await program("engine.ts", [
+			"export const log = (): number => 2;",
+			"export function head(): string { return \"main\"; }",
+			"const hidden = 1;",
+			"export interface Commit { \"sha\": string }"
+		]);
+		assert.deepEqual(run(await program("history.ts", [
+			"import * as engine from \"./engine\";",
+			"",
+			"console.log(Object.keys(engine), engine.log(), engine.head(), engine[Symbol.toStringTag]);"
+		]), {
+			"globals": { "console": console }
+		}).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				["head", "log"],
+				2,
+				"main",
+				"Module"
 			]
 		]);
 
