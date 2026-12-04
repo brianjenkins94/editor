@@ -84,7 +84,7 @@ export async function keepReach(root: string, replaced: (test: TestReach) => boo
 	], at);
 
 	await fs.promises.mkdir(reach.slice(0, reach.lastIndexOf("/")), { "recursive": true });
-	await fs.promises.writeFile(reach, JSON.stringify(record) + "\n");
+	await fs.promises.writeFile(reach, JSON.stringify(record, undefined, 2) + "\n");
 
 	return record;
 }
