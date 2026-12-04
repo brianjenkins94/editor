@@ -1,0 +1,10 @@
+{
+  "title": "The debugger is rebuilt stub first",
+  "features": [
+    "F-47"
+  ],
+  "context": "At pre-cut the debugger was packages/editor/extensions/tsval/, 6,329 lines, with editor-api's run contract (runtime.ts, 939 lines). It drove old tsval's VM (createVM, its Tracer, Observer and Frame), which the stack machine doesn't have, and ran in a worker of its own. D-3 has the debugger step a program in Run File's worker.",
+  "decision": "The debugger is rebuilt stub first, as tsval was, not brought over: each request of the debug protocol it answers starts as a stub and is built when F5 or a test reaches it, in Run File's worker. tsval gains what a request needs of it (pausing, resuming, a frame's scopes) as that request is built. Pre-cut's extensions/tsval/ and editor-api's runtime.ts are a reference for what each request must do.",
+  "consequences": "What pre-cut's debugger did comes back only as far as something reaches it: stepping back, Skip Waits, exploring orderings and replaying a recorded stop each wait for a run that needs them. contrib/ needs the run contract it plugs into, so it comes back after the part of it the debugger builds.",
+  "alternatives": "Brought over whole, with tsval given the old VM's API underneath: the files as they were, but tsval would carry a second machine's API, built for a VM it isn't."
+}

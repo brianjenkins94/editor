@@ -1,14 +1,8 @@
 {
   "title": "Debugger",
-  "why": "F5 runs the open file under a debugger: it stops at a breakpoint, steps forward and back, and shows the stack, the scopes and their values, through VS Code's debug views. It steps the program in Run File's worker (D-3), so the editor has one way to run a program. An extension plugs its own interpreter in the same way (run.debugger), which is what contrib/ shows, so contrib comes back after it.",
+  "why": "F5 runs the open file under a debugger: it stops at a breakpoint, steps forward and back, and shows the stack, the scopes and their values, through VS Code's debug views. It steps the program in Run File's worker (D-3), so the editor has one way to run a program, and it's rebuilt stub first, as tsval was (D-5). An extension plugs its own interpreter in the same way (run.debugger), which is what contrib/ shows, so contrib comes back after it.",
   "needs": [
     "F-44",
     "F-45"
-  ],
-  "questions": [
-    {
-      "id": "how",
-      "text": "At pre-cut the debugger was packages/editor/extensions/tsval/: a debug adapter (debug-adapter.ts, 671 lines) and its worker (worker/session.ts, 1,220 lines), 6,329 lines in all, plus editor-api's run contract (runtime.ts, 939 lines). It drives old tsval's VM: createVM, its Tracer, Observer and Frame. The stack machine has none of those, and the adapter ran in a worker of its own, not Run File's. It could come back whole, with tsval given the old VM's API underneath, or be rebuilt stub first in Run File's worker, as tsval was: the debug protocol's requests (launch, setBreakpoints, continue, next, stepBack, stackTrace, scopes, variables) as stubs, each built when a test hits it, with pre-cut's code as the reference. Which?"
-    }
   ]
 }

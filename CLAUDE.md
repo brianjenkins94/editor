@@ -180,11 +180,15 @@ From backlog's spec (its 91 revisions were edited with the user) and the editor'
 its backlog record first, then brings its files over whole from the old tree: the `pre-cut` tag, checked out beside
 this one as `../editor-reference`.
 
-tsval is the exception: it's rebuilt stub first, not brought over. The old one was built whole in a day from a brief,
+tsval is an exception: it's rebuilt stub first, not brought over. The old one was built whole in a day from a brief,
 against test262 before anything ran a real program in it, and before lint, so it came in full of warnings. Its
 `src/` and the brief (`git show e037ff52:ASSIGNMENT.md`) are a reference for what each kind of syntax must do.
 
-almostnode is the other: it's upstream's code, forked at 6ab61f3 (`.backlog/features/F-41 - almostnode.json`), not
+The debugger is rebuilt stub first too (D-5), in Run File's worker: the old one drove old tsval's VM, which the stack
+machine doesn't have. `pre-cut`'s `packages/editor/extensions/tsval/` and editor-api's `runtime.ts` are a reference for
+what each request of the debug protocol must do.
+
+almostnode is the third exception: it's upstream's code, forked at 6ab61f3 (`.backlog/features/F-41 - almostnode.json`), not
 `pre-cut`'s copy. It keeps only what the editor uses: the runtime, the virtual filesystem, the server bridge, the Vite
 dev server and the instrumenter. Past that it's changed only where the editor needs it. `pre-cut`'s README is a
 reference for what that was: unenv's built-ins, TypeScript's CommonJS emit, and the hook that hands a program's own
