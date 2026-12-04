@@ -4,9 +4,7 @@ import type { ArchSink } from "@brianjenkins94/observability";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { WorkspaceChange } from "../shared/workspace-changes";
 import { FileChangeType, FileSystemProviderCapabilities, FileType, registerFileSystemOverlay, Uri } from "@brianjenkins94/monaco-vscode-api/main";
-import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
-import { configure, defaultContext, fs, InMemory, resolveMountConfig, SingleBuffer } from "@zenfs/core";
-import { IndexedDB } from "@zenfs/dom";
+import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
 
 import { observeStores, ZENFS_NODE } from "../shared/architecture-zenfs";
 import { countCall, timeCall } from "../shared/fs-boundaries";
@@ -36,9 +34,6 @@ const PERSIST_STORE = "files";
 const FLUSH_MS = 500;
 const BUFFER_BYTES = 128 * 1024 * 1024;
 
-export const LOCAL_MOUNT = `/workspace/${LOCAL_DIR}`;
-const LOCAL_DB = "silo-local";
-const inLocal = (path: string): boolean => path === LOCAL_MOUNT || path.startsWith(LOCAL_MOUNT + "/");
 
 const RETIRED = new Set(["/workspace/ata-ambient.d.ts"]);
 
@@ -148,23 +143,15 @@ function seedFiles(files: WorkbenchFile[], readonlyPaths: Set<string>): Set<stri
 	return seeded;
 }
 
-function restorePersisted(persisted: [string, Uint8Array | null][], localMounted: boolean, folders: Set<string>, mkdir: (path: string) => void, create: (path: string, contents: Uint8Array) => void): { "restored": number; "tombstoned": number; "retired": string[]; "moved": string[] } {
+function restorePersisted(persisted: [string, Uint8Array | null][], folders: Set<string>, mkdir: (path: string) => void, create: (path: string, contents: Uint8Array) => void): { "restored": number; "tombstoned": number; "retired": string[] } {
 	const made = new Set(folders);
 	let restored = 0;
 	let tombstoned = 0;
 	const retired: string[] = [];
-	const moved: string[] = [];
 
 	for (const [path, contents] of persisted) {
 		if (RETIRED.has(path)) {
 			retired.push(path);
-		} else if (localMounted && inLocal(path)) {
-			if (contents !== null && !fs.existsSync(path)) {
-				ensureParent(path);
-				fs.writeFileSync(path, contents);
-			}
-
-			moved.push(path);
 		} else if (contents === null) {
 			try {
 				fs.rmSync(path, { "recursive": true, "force": true });
@@ -193,17 +180,7 @@ function restorePersisted(persisted: [string, Uint8Array | null][], localMounted
 		}
 	}
 
-	return { "restored": restored, "tombstoned": tombstoned, "retired": retired, "moved": moved };
-}
-
-function forgetPersisted(db: IDBDatabase | undefined, paths: string[]): void {
-	if (db !== undefined && paths.length > 0) {
-		const objects = db.transaction(PERSIST_STORE, "readwrite").objectStore(PERSIST_STORE);
-
-		for (const path of paths) {
-			objects.delete(path);
-		}
-	}
+	return { "restored": restored, "tombstoned": tombstoned, "retired": retired };
 }
 
 const HELD_RETRY_MS = 5;
@@ -269,17 +246,6 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 		await configure({ "mounts": { "/": InMemory } });
 	}
 
-	let localStore: object | undefined;
-
-	try {
-		const local = await resolveMountConfig({ "backend": IndexedDB, "storeName": LOCAL_DB });
-
-		fs.mount(LOCAL_MOUNT, local);
-		localStore = local;
-	} catch (error) {
-		log.warn("silo's local/ isn't mounted from IndexedDB — it stays in the workspace store", { "error": String(error) });
-	}
-
 	let caller: string | undefined;
 	const as = <Args extends unknown[], Result>(name: string, method: (...args: Args) => Result) => (...args: Args): Result => {
 		caller = name;
@@ -293,11 +259,8 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 
 	const store = defaultContext.mounts.get(buffer !== undefined ? "/workspace" : "/");
 
-	for (const each of [store, localStore]) {
-		(each as { "attributes"?: Map<string, unknown> } | undefined)?.attributes?.set("no_atime", undefined);
-	}
-
-	observeStores(sink, store, { "store": localStore, "at": LOCAL_DIR }, buffer !== undefined, () => caller ?? fsCaller());
+	(store as { "attributes"?: Map<string, unknown> } | undefined)?.attributes?.set("no_atime", undefined);
+	observeStores(sink, store, buffer !== undefined, () => caller ?? fsCaller());
 
 	const readonlyPaths = new Set<string>();
 
@@ -320,7 +283,6 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 	let tombstoned = 0;
 
 	let retired: string[] = [];
-	let moved: string[] = [];
 
 	if (db !== undefined) {
 		const persisted = await persistLoadAll(db);
@@ -368,7 +330,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 
 		const span = log.span("editor.workbench.workspace-fs.restore", { "count": persisted.length });
 
-		({ restored, tombstoned, retired, moved } = restorePersisted(persisted, localStore !== undefined, folders, mkdir, create));
+		({ restored, tombstoned, retired } = restorePersisted(persisted, folders, mkdir, create));
 		span.end({ "restored": restored, "tombstoned": tombstoned, "folders": made });
 		caller = undefined;
 	}
@@ -489,8 +451,6 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 		persist(path);
 	}
 
-	forgetPersisted(db, moved);
-
 	const { listeners, onDidChangeFile } = createChangeEvent();
 
 	interface Change { "resource": Parameters<IFileSystemProviderWithFileReadWriteCapability["writeFile"]>[0]; "type": FileChangeType }
@@ -540,7 +500,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 		forget(changes);
 
 		for (const change of changes) {
-			if ((change.path === "/workspace" || change.path.startsWith("/workspace/")) && !(localStore !== undefined && inLocal(change.path))) {
+			if ((change.path === "/workspace" || change.path.startsWith("/workspace/"))) {
 				persist(change.path);
 
 				if (!inGit(change.path)) {
@@ -553,14 +513,6 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 	if (store !== undefined) {
 		watchWorkspaceStore(store, buffer !== undefined ? "/workspace" : "", hub === undefined ? apply : (changes) => {
 			hub.publish(WORKSPACE_CHANGED, changes);
-		}, undefined, forget);
-	}
-
-	if (localStore !== undefined) {
-		watchWorkspaceStore(localStore, LOCAL_MOUNT, (changes) => {
-			for (const change of changes) {
-				fire(Uri.file(change.path), CHANGE_TYPES[change.type]);
-			}
 		}, undefined, forget);
 	}
 

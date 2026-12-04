@@ -71,8 +71,6 @@ export function storeNode(shape: string): string {
 export interface ZenfsObserverOptions {
 	"caller"?: () => string | undefined;
 	"unattributed"?: string;
-	"mountedAt"?: string;
-	"shared"?: boolean;
 }
 
 function bytesOf(operation: string, args: unknown[]): number {
@@ -104,11 +102,9 @@ export function observeZenfs(sink: ArchSink, store: object, options: ZenfsObserv
 		if (outermost) {
 			const caller = options.caller === undefined ? undefined : who;
 			const label = caller === undefined ? operation : caller + " · " + operation;
-			const shape = typeof args[0] === "string" && CONTENT.has(operation) ? storeShape((options.mountedAt === undefined ? "" : options.mountedAt + "/") + args[0]) : undefined;
+			const shape = typeof args[0] === "string" && CONTENT.has(operation) ? storeShape(args[0]) : undefined;
 
-			if (options.shared !== false) {
-				sink.record(sink.self, ZENFS_NODE, "request", label, bytesOf(operation, args));
-			}
+			sink.record(sink.self, ZENFS_NODE, "request", label, bytesOf(operation, args));
 
 			if (shape !== undefined) {
 				sink.record(sink.self, storeNode(shape), "request", label);
@@ -123,7 +119,7 @@ export function observeZenfs(sink: ArchSink, store: object, options: ZenfsObserv
 			depth -= 1;
 
 			if (outermost) {
-				countCall(options.mountedAt === undefined ? "zenfs" : "zenfs-local", operation, who, performance.now() - started, typeof args[0] === "string" ? args[0] : undefined, bytesOf(operation, args));
+				countCall("zenfs", operation, who, performance.now() - started, typeof args[0] === "string" ? args[0] : undefined, bytesOf(operation, args));
 
 				if (who === "direct" && (unnamed += 1) % UNNAMED_SAMPLE === 0) {
 					countCall("zenfs-unnamed", operation, callerFrame(new Error("sample").stack), 0);
@@ -157,14 +153,10 @@ export function reportZenfsUsage(sink: ArchSink, store: { "usage": () => { "tota
 	};
 }
 
-export function observeStores(sink: ArchSink | undefined, store: FileSystem | undefined, local: { "store": object | undefined; "at": string }, shared: boolean, caller: () => string | undefined): void {
+export function observeStores(sink: ArchSink | undefined, store: FileSystem | undefined, shared: boolean, caller: () => string | undefined): void {
 	if (sink !== undefined && store !== undefined) {
 		sink.declare({ "id": ZENFS_NODE, "meta": { "backend": shared ? "SingleBuffer (SharedArrayBuffer)" : "InMemory (this realm only)" } });
 		observeZenfs(sink, store, { "caller": caller });
 		reportZenfsUsage(sink, store);
-	}
-
-	if (sink !== undefined && local.store !== undefined) {
-		observeZenfs(sink, local.store, { "caller": caller, "mountedAt": local.at, "shared": false });
 	}
 }

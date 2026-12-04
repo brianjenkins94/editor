@@ -5,7 +5,6 @@ const log = logger({ "source": "shell" });
 
 const DATABASES = new Set([
 	"workspace-fs",
-	"silo-local",
 	"bablr",
 	"ata-cache",
 	"vfs-store"

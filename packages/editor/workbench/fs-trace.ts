@@ -14,7 +14,6 @@ const BOUNDARIES: Record<string, string> = {
 	"provider": "VS Code's file service into the workspace",
 	"node_modules": "VS Code's file service into node_modules",
 	"zenfs": "the workspace's store",
-	"zenfs-local": "the store's local folder",
 	"indexeddb": "the write-back",
 	"changes": "the change stream",
 	"runtime-fs": "the workers' files, through the bridge",
