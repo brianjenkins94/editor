@@ -13,6 +13,10 @@
     {
       "id": "packages",
       "text": "Run File runs what a program imports from a package in almostnode, where nothing counts its lines. A package of this repository imported by name, like @brianjenkins94/backlog, is the workspace's own code, but its feature gets no credit for the run. At pre-cut, tsval ran such a package as the program's own. Run them in tsval, or count them with the instrumenter?"
+    },
+    {
+      "id": "node-modules",
+      "text": "Run File loads what a program imports from a package through almostnode, which finds it in the workspace's node_modules. In the editor that folder holds only the packages' type declarations, which packages/editor/build/package-types.ts seeds so the editor can check types. So a module that imports a package fails under Run File with Cannot find module, and every module with an inline test does, as it imports isEntry from @brianjenkins94/util/env. Packages could be installed into the workspace in the editor, as silo install does outside it (taking the tarballs from where npm and Pages serve them), or each could be fetched when it's first required. Which?"
     }
   ],
   "untested": "It only hands the open file to a worker, the worker hands it to tsval, and the output its console; tsval's tests run programs."
