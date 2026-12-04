@@ -279,6 +279,30 @@ if (isEntry(import.meta)) {
 			["@layer wa-base; @layer app;", "@layer wa-base;"]
 		]);
 
+		// As packages/editor/shell/git-clone.ts takes a request apart, defaults and all, and spreads in what it sends: a
+		// pattern binds what its value holds, by name or in order, and a spread copies or passes on all that's in it.
+		logged.length = 0;
+		assert.deepEqual(run(await program("request.ts", [
+			"const request = ({ url, method = \"GET\", headers = {}, body }: Record<string, unknown>) => ({ url, method, headers, ...body === undefined ? {} : { \"body\": body } });",
+			"const { method, ...rest } = request({ \"url\": \"/repos\", \"body\": null });",
+			"const [first, , ...others] = [method, rest.url, ...[rest.body, rest.headers]];",
+			"const largest = (...values: number[]) => Math.max(...values, 0);",
+			"console.log(first, others, largest(2, 7, 3));"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("request.ts")]: [0, 1, 2, 3, 4]
+			}
+		});
+		assert.deepEqual(logged, [
+			[
+				"GET",
+				[null, {}],
+				7
+			]
+		]);
+
 		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
 		logged.length = 0;
 		const asked: string[][] = [];

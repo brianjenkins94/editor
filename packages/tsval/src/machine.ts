@@ -11,7 +11,8 @@ export type Load = (specifier: string, from: string) => unknown;
 
 // A statement keeps what it holds while its body runs, like a loop's iterator, on its frame, so a return that leaves it
 // drops it with the frame.
-export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown> }
+// A pattern or parameter frame holds what it binds, as `value`.
+export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown }
 
 export type Handler = (machine: Machine, frame: Frame) => void;
 
@@ -213,30 +214,47 @@ export class Machine {
 		}
 	}
 
-	// The body's frame goes on the stack, in a scope holding the parameters. A parameter left undefined that has a default
-	// gets it first, in order, from a frame above the body's.
+	// What a declaration names: an identifier takes the value, and a pattern takes it apart on a frame of its own, above
+	// the caller's, so a default in it is evaluated as any expression is.
+	public declare(name: ts.BindingName, value: unknown, scope: Scope): void {
+		if (ts.isIdentifier(name)) {
+			scope.bindings.set(name.text, value);
+		} else {
+			this.frames.push({
+				"node": name,
+				"phase": 0,
+				"scope": scope,
+				"value": value
+			});
+		}
+	}
+
+	// The body's frame goes on the stack, in a scope holding the parameters. A parameter that's a pattern, or is left
+	// undefined and has a default, is bound first, in order, from a frame of its own above the body's.
 	public call(callee: Closure, values: unknown[]): void {
 		const { declaration } = callee;
 		const scope = new Scope(callee.scope);
-		const defaults: ts.ParameterDeclaration[] = [];
+		const pending: Frame[] = [];
 
 		declaration.parameters.forEach(function(parameter, index) {
-			if (!ts.isIdentifier(parameter.name) || parameter.dotDotDotToken !== undefined) {
-				throw notYet(parameter);
-			}
+			const value = parameter.dotDotDotToken === undefined
+				? values[index]
+				: values.slice(index);
 
-			scope.bindings.set(parameter.name.text, values[index]);
-
-			if (parameter.initializer !== undefined && values[index] === undefined) {
-				defaults.push(parameter);
+			if (ts.isIdentifier(parameter.name) && (parameter.initializer === undefined || value !== undefined)) {
+				scope.bindings.set(parameter.name.text, value);
+			} else {
+				pending.push({
+					"node": parameter,
+					"phase": 0,
+					"scope": scope,
+					"value": value
+				});
 			}
 		});
 
 		this.enter(declaration.body, scope);
-
-		for (const parameter of defaults.toReversed()) {
-			this.enter(parameter, scope);
-		}
+		this.frames.push(...pending.toReversed());
 	}
 
 	// A program function native code called, as `[1, 2].map(double)` calls `double`: it runs to its end here, its frames

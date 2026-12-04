@@ -2,9 +2,10 @@ import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
 import { Class, closure, CLOSURES, notYet, property } from "./bindings";
 
+// What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 function wrapped(machine: Machine, frame: Frame): void {
 	if (frame.phase === 0) {
-		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression).expression);
+		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression | ts.SpreadElement).expression);
 		frame.phase = 1;
 	} else {
 		machine.leave(machine.values.pop());
@@ -57,6 +58,35 @@ function assign(machine: Machine, frame: Frame): void {
 	frame.phase += 1;
 }
 
+// A call's arguments, off the values stack: one value each, and a spread's each of what it iterates.
+function argumentsOf(machine: Machine, args: ts.NodeArray<ts.Expression>): unknown[] {
+	const values = machine.values.splice(machine.values.length - args.length);
+
+	return args.flatMap((arg, index) => (ts.isSpreadElement(arg)
+		? [...values[index] as Iterable<unknown>]
+		: [values[index]]));
+}
+
+// What `{ ...value }` copies: its own enumerable properties, each as its own property here.
+function spread(object: object, value: unknown): void {
+	if (value === undefined || value === null) {
+		return;
+	}
+
+	const source = new Object(value) as Record<PropertyKey, unknown>;
+
+	for (const key of Reflect.ownKeys(source)) {
+		if (Object.prototype.propertyIsEnumerable.call(source, key)) {
+			Object.defineProperty(object, key, {
+				"value": source[key],
+				"writable": true,
+				"enumerable": true,
+				"configurable": true
+			});
+		}
+	}
+}
+
 export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 	[
 		ts.SyntaxKind.MetaProperty,
@@ -102,6 +132,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 	],
 	[ts.SyntaxKind.ParenthesizedExpression, wrapped],
 	[ts.SyntaxKind.AsExpression, wrapped],
+	[ts.SyntaxKind.SpreadElement, wrapped],
 	// Phase 0 evaluates the constructor, then one phase per argument.
 	[
 		ts.SyntaxKind.NewExpression,
@@ -113,7 +144,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else if (frame.phase - 1 < args.length) {
 				machine.enter(args[frame.phase - 1]);
 			} else {
-				const values = machine.values.splice(machine.values.length - args.length);
+				const values = argumentsOf(machine, args);
 				const constructor = machine.values.pop();
 
 				if (CLOSURES.has(constructor as object) || constructor instanceof Class) {
@@ -157,7 +188,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else if (frame.phase - 2 < args.length) {
 				machine.enter(args[frame.phase - 2]);
 			} else {
-				const values = machine.values.splice(machine.values.length - args.length);
+				const values = argumentsOf(machine, args);
 				const [receiver, fn] = machine.values.splice(-2);
 
 				const own = CLOSURES.get(fn as object);
@@ -308,7 +339,8 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			frame.phase += 1;
 		}
 	],
-	// One phase per property: each evaluates its value, and the next sets it.
+	// One phase per property: each evaluates its value (`{ name }` its name's), and the next puts it on the object, or,
+	// for `...value`, each of its own properties.
 	[
 		ts.SyntaxKind.ObjectLiteralExpression,
 		function(machine, frame) {
@@ -317,11 +349,15 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			if (frame.phase === 0) {
 				machine.values.push({});
 			} else {
-				const assignment = properties[frame.phase - 1] as ts.PropertyAssignment;
+				const done = properties[frame.phase - 1] as ts.PropertyAssignment | ts.ShorthandPropertyAssignment | ts.SpreadAssignment;
 				const value = machine.values.pop();
-				const name = assignment.name as ts.StringLiteral | ts.Identifier;
+				const object = machine.values.at(-1) as Record<string, unknown>;
 
-				(machine.values.at(-1) as Record<string, unknown>)[name.text] = value;
+				if (ts.isSpreadAssignment(done)) {
+					spread(object, value);
+				} else {
+					object[(done.name as ts.StringLiteral | ts.Identifier | ts.NumericLiteral).text] = value;
+				}
 			}
 
 			const next = properties[frame.phase];
@@ -332,15 +368,18 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			if (!ts.isPropertyAssignment(next)) {
+			if (ts.isSpreadAssignment(next)) {
+				machine.enter(next.expression);
+			} else if (ts.isShorthandPropertyAssignment(next) && next.objectAssignmentInitializer === undefined) {
+				machine.enter(next.name);
+			} else if (!ts.isPropertyAssignment(next)) {
 				throw notYet(next);
-			}
-
-			if (!ts.isStringLiteral(next.name) && !ts.isIdentifier(next.name)) {
+			} else if (ts.isStringLiteral(next.name) || ts.isIdentifier(next.name) || ts.isNumericLiteral(next.name)) {
+				machine.enter(next.initializer);
+			} else {
 				throw notYet(next.name);
 			}
 
-			machine.enter(next.initializer);
 			frame.phase += 1;
 		}
 	],
@@ -350,14 +389,14 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const { elements } = frame.node as ts.ArrayLiteralExpression;
 
 			if (frame.phase < elements.length) {
-				if (ts.isSpreadElement(elements[frame.phase]) || ts.isOmittedExpression(elements[frame.phase])) {
+				if (ts.isOmittedExpression(elements[frame.phase])) {
 					throw notYet(elements[frame.phase]);
 				}
 
 				machine.enter(elements[frame.phase]);
 				frame.phase += 1;
 			} else {
-				machine.leave(machine.values.splice(machine.values.length - elements.length));
+				machine.leave(argumentsOf(machine, elements));
 			}
 		}
 	],
@@ -421,6 +460,12 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 		ts.SyntaxKind.FalseKeyword,
 		function(machine) {
 			machine.leave(false);
+		}
+	],
+	[
+		ts.SyntaxKind.NullKeyword,
+		function(machine) {
+			machine.leave(null);
 		}
 	]
 ];

@@ -1,6 +1,6 @@
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
-import { bind, Class, hoist, lexical, notYet, Scope } from "./bindings";
+import { Class, hoist, lexical, notYet, property, Scope } from "./bindings";
 
 function done(machine: Machine): void {
 	machine.frames.pop();
@@ -8,6 +8,80 @@ function done(machine: Machine): void {
 
 function isBody(node: ts.Node): boolean {
 	return ts.isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
+}
+
+// The key an object pattern's element reads: its property's name, or its own.
+function keyOf(element: ts.BindingElement): string {
+	const key = element.propertyName ?? element.name;
+
+	if (!ts.isIdentifier(key) && !ts.isStringLiteral(key) && !ts.isNumericLiteral(key)) {
+		throw notYet(key);
+	}
+
+	return key.text;
+}
+
+// What an element takes from what's taken apart: an array pattern's next value, an object pattern's property, or, for
+// `...rest`, what's left.
+function taken(frame: Frame, element: ts.BindingElement): unknown {
+	const node = frame.node as ts.BindingPattern;
+
+	if (ts.isArrayBindingPattern(node) && element.dotDotDotToken !== undefined) {
+		const rest: unknown[] = [];
+
+		for (let next = frame.iterator.next(); next.done !== true; next = frame.iterator.next()) {
+			rest.push(next.value);
+		}
+
+		return rest;
+	}
+
+	if (ts.isArrayBindingPattern(node)) {
+		const next = frame.iterator.next();
+
+		return next.done === true
+			? undefined
+			: next.value;
+	}
+
+	if (element.dotDotDotToken === undefined) {
+		return property(frame.value, keyOf(element));
+	}
+
+	const named = new Set(node.elements.filter((each) => each.dotDotDotToken === undefined).map(keyOf));
+
+	return Object.fromEntries(Object.entries(frame.value as object).filter(([key]) => !named.has(key)));
+}
+
+// Two phases per element: the first finds its value (its default, where that's undefined), and the second declares
+// it. An array pattern takes what the value iterates, in order, and an object pattern its properties.
+function pattern(machine: Machine, frame: Frame): void {
+	const node = frame.node as ts.BindingPattern;
+	const element = node.elements[Math.floor(frame.phase / 2)];
+
+	if (ts.isArrayBindingPattern(node) && frame.phase === 0) {
+		frame.iterator = (frame.value as Iterable<unknown>)[Symbol.iterator]();
+	}
+
+	if (element === undefined) {
+		machine.frames.pop();
+	} else if (ts.isOmittedExpression(element)) {
+		frame.iterator.next();
+		frame.phase += 2;
+	} else if (frame.phase % 2 === 1) {
+		frame.phase += 1;
+		machine.declare(element.name, machine.values.pop(), frame.scope);
+	} else {
+		const value = taken(frame, element);
+
+		if (value === undefined && element.initializer !== undefined) {
+			machine.enter(element.initializer);
+		} else {
+			machine.values.push(value);
+		}
+
+		frame.phase += 1;
+	}
 }
 
 export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
@@ -86,8 +160,8 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 
 			const scope = new Scope(frame.scope);
 
-			bind(initializer.declarations[0].name, next.value, scope);
 			machine.statement(statement, scope);
+			machine.declare(initializer.declarations[0].name, next.value, scope);
 		}
 	],
 	[
@@ -105,7 +179,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			}
 
 			if (frame.phase % 2 === 1) {
-				bind(declaration.name, machine.values.pop(), frame.scope);
+				machine.declare(declaration.name, machine.values.pop(), frame.scope);
 			} else if (declaration.initializer === undefined) {
 				machine.values.push(undefined);
 			} else {
@@ -155,20 +229,28 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			frame.phase += 1;
 		}
 	],
+	// Phase 0 has what the call passed, or the default where that's undefined, and phase 1 declares it.
 	[
 		ts.SyntaxKind.Parameter,
 		function(machine, frame) {
 			const { name, initializer } = frame.node as ts.ParameterDeclaration;
 
-			if (frame.phase === 0) {
+			if (frame.phase === 0 && frame.value === undefined && initializer !== undefined) {
 				machine.enter(initializer);
-				frame.phase = 1;
+			} else if (frame.phase === 0) {
+				machine.values.push(frame.value);
 			} else {
-				frame.scope.bindings.set((name as ts.Identifier).text, machine.values.pop());
 				machine.frames.pop();
+				machine.declare(name, machine.values.pop(), frame.scope);
+
+				return;
 			}
+
+			frame.phase = 1;
 		}
 	],
+	[ts.SyntaxKind.ObjectBindingPattern, pattern],
+	[ts.SyntaxKind.ArrayBindingPattern, pattern],
 	// Phase 1 has the condition's value: the branch it picks replaces the `if`.
 	[
 		ts.SyntaxKind.IfStatement,

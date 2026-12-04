@@ -84,35 +84,6 @@ export function lexical(list: ts.VariableDeclarationList): void {
 	}
 }
 
-// What a declaration names: an identifier, or an array pattern taking what the value iterates, in order.
-export function bind(name: ts.BindingName, value: unknown, scope: Scope): void {
-	if (ts.isIdentifier(name)) {
-		scope.bindings.set(name.text, value);
-
-		return;
-	}
-
-	if (!ts.isArrayBindingPattern(name)) {
-		throw notYet(name);
-	}
-
-	const iterator = (value as Iterable<unknown>)[Symbol.iterator]();
-
-	for (const element of name.elements) {
-		const next = iterator.next();
-
-		if (ts.isBindingElement(element)) {
-			if (element.initializer !== undefined || element.dotDotDotToken !== undefined) {
-				throw notYet(element);
-			}
-
-			bind(element.name, next.done === true
-				? undefined
-				: next.value, scope);
-		}
-	}
-}
-
 // A function declared in a module or a block can be called before its declaration is reached.
 export function hoist(machine: Machine, statements: ts.NodeArray<ts.Statement>, scope: Scope): void {
 	for (const statement of statements) {
