@@ -121,7 +121,9 @@ lib's commits from 2026 on, and the files lib's `VIBES.md` lists. Where it diffe
   costs more than keeping two copies in step.
 - **Code reads the disk itself, through `@brianjenkins94/util/fs`:** the editor backs `node:fs` with ZenFS, so the
   same code runs in the browser. No snapshot of inputs handed in, and no adapters. Nothing can be spawned there
-  (`ENOSYS`), so code that spawns needs a way without, as silo's `git.ts` falls back to isomorphic-git.
+  (`ENOSYS`), so code that spawns needs a way without, as silo's `git.ts` falls back to isomorphic-git. almostnode is
+  the exception: it's a program's own `fs`, so it takes `node:fs` whole, with all of Node's API and a file's raw bytes,
+  which util/fs leaves out (its import says so, past `ts/no-restricted-imports`).
 - **A command line is `@brianjenkins94/util/juvy/cli`:** `subcommands`, a `command` each with a `juvy` config, and
   `run(app)` under `isEntry`, as backlog's `packages/backlog/cli/index.ts` does.
 - **Work runs in a span from `@brianjenkins94/util/logger`, so a trace shows which code ran, inside what, and for how
