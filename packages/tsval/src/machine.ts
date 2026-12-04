@@ -72,9 +72,19 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 	...OPERATORS
 ]);
 
+// What runs on its own stacks until it ends or awaits: the program, or a call of an async function. What it ends with,
+// or throws, settles its promise.
+interface Task { "frames": Frame[]; "values": unknown[]; "resolve": (value: unknown) => void; "reject": (reason: unknown) => void }
+
+// What an await settled to, kept on its frame for when the task resumes.
+export type Settled = { "value": unknown } | { "thrown": unknown };
+
 export class Machine {
-	public readonly frames: Frame[] = [];
-	public readonly values: unknown[] = [];
+	// (the stacks of the task running now)
+	public frames: Frame[] = [];
+	public values: unknown[] = [];
+	// (an await's frame and what it awaits, set by the await and taken by the task, which stops there)
+	public awaiting: { "frame": Frame; "value": unknown } | undefined;
 	public readonly globals: Record<string, unknown>;
 	public readonly modules = new Map<string, Module>();
 	public readonly ran = new Map<string, Set<number>>();
@@ -325,6 +335,68 @@ export class Machine {
 		}
 	}
 
+	// Something that runs as a task of its own: `begin` puts its first frames on the task's stacks.
+	public spawn(begin: (machine: Machine) => void): Promise<unknown> {
+		const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+
+		this.resume({
+			"frames": [],
+			"values": [],
+			"resolve": resolve,
+			"reject": reject
+		}, begin);
+
+		return promise;
+	}
+
+	// An async function's call: it runs until it first awaits, and what it returns settles the promise it gives.
+	public callAsync(callee: Closure, values: unknown[]): Promise<unknown> {
+		return this.spawn(function(machine) {
+			machine.call(callee, values);
+		});
+	}
+
+	// A task runs on its own stacks until it ends or awaits. What it awaits resumes it when that settles, from the host's
+	// queue of promise jobs, as the language's await does.
+	public resume(task: Task, begin?: (machine: Machine) => void): void {
+		const { frames, values } = this;
+
+		this.frames = task.frames;
+		this.values = task.values;
+
+		try {
+			begin?.(this);
+
+			while (this.frames.length > 0 && this.awaiting === undefined) {
+				this.step();
+			}
+		} catch (error) {
+			this.awaiting = undefined;
+			task.reject(error);
+
+			return;
+		} finally {
+			this.frames = frames;
+			this.values = values;
+		}
+
+		const { awaiting } = this;
+
+		if (awaiting === undefined) {
+			task.resolve(task.values.pop());
+
+			return;
+		}
+
+		this.awaiting = undefined;
+		// (arrows, as each resumes this machine)
+		Promise.resolve(awaiting.value).then((value) => {
+			this.settle(task, awaiting.frame, { "value": value });
+		}, (thrown: unknown) => {
+			this.settle(task, awaiting.frame, { "thrown": thrown });
+		});
+	}
+
 	public step(): void {
 		const frame = this.frames.at(-1);
 		const handler = HANDLERS.get(frame.node.kind);
@@ -334,5 +406,10 @@ export class Machine {
 		}
 
 		handler(this, frame);
+	}
+
+	private settle(task: Task, frame: Frame, settled: Settled): void {
+		frame.value = settled;
+		this.resume(task);
 	}
 }

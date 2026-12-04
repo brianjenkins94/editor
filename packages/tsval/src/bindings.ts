@@ -43,10 +43,10 @@ export class Class {
 }
 
 export class Closure {
-	public readonly declaration: ts.FunctionDeclaration | ts.ArrowFunction;
+	public readonly declaration: ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction;
 	public readonly scope: Scope;
 
-	public constructor(declaration: ts.FunctionDeclaration | ts.ArrowFunction, scope: Scope) {
+	public constructor(declaration: ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction, scope: Scope) {
 		this.declaration = declaration;
 		this.scope = scope;
 	}
@@ -57,9 +57,16 @@ export class Closure {
 // runs it to its end (Machine.nested).
 export const CLOSURES = new WeakMap<object, Closure>();
 
+export function isAsync(declaration: ts.SignatureDeclaration): boolean {
+	return ts.getModifiers(declaration as ts.FunctionLikeDeclaration)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) === true;
+}
+
 export function closure(machine: Machine, declaration: ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction, scope: Scope): (...values: unknown[]) => unknown {
+	// (an async one runs as a task of its own, and gives its promise)
 	function fn(...values: unknown[]): unknown {
-		return machine.nested(CLOSURES.get(fn), values);
+		return isAsync(declaration)
+			? machine.callAsync(CLOSURES.get(fn), values)
+			: machine.nested(CLOSURES.get(fn), values);
 	}
 
 	Object.defineProperty(fn, "name", { "value": declaration.name?.text ?? "" });

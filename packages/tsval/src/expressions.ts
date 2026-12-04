@@ -1,6 +1,6 @@
-import type { Frame, Handler, Machine } from "./machine";
+import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { Class, closure, CLOSURES, notYet, property, Scope } from "./bindings";
+import { Class, closure, CLOSURES, isAsync, notYet, property, Scope } from "./bindings";
 
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 function wrapped(machine: Machine, frame: Frame): void {
@@ -126,10 +126,9 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 		ts.SyntaxKind.FunctionExpression,
 		function(machine, frame) {
 			const node = frame.node as ts.FunctionExpression;
-			const async = ts.getModifiers(node)?.find((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
 
-			if (async !== undefined || node.asteriskToken !== undefined) {
-				throw notYet(async ?? node.asteriskToken);
+			if (node.asteriskToken !== undefined) {
+				throw notYet(node.asteriskToken);
 			}
 
 			const scope = node.name === undefined
@@ -176,7 +175,9 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 					throw new TypeError(`${callee.getText()} is not a function`);
 				}
 
-				if (own !== undefined) {
+				if (own !== undefined && isAsync(own.declaration)) {
+					machine.leave(machine.callAsync(own, values));
+				} else if (own !== undefined) {
 					machine.frames.pop();
 					machine.call(own, values);
 				} else {
@@ -219,6 +220,27 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			}
 
 			machine.leave(property(object, node.name.text));
+		}
+	],
+	// Phase 0 evaluates what's awaited, and phase 1 hands it to the task, which stops here until it settles. Phase 2 has
+	// what it settled to: its value, or what it threw, thrown here.
+	[
+		ts.SyntaxKind.AwaitExpression,
+		function(machine, frame) {
+			if (frame.phase === 0) {
+				machine.enter((frame.node as ts.AwaitExpression).expression);
+				frame.phase = 1;
+			} else if (frame.phase === 1) {
+				machine.awaiting = {
+					"frame": frame,
+					"value": machine.values.pop()
+				};
+				frame.phase = 2;
+			} else if ("thrown" in (frame.value as Settled)) {
+				throw (frame.value as { "thrown": unknown }).thrown;
+			} else {
+				machine.leave((frame.value as { "value": unknown }).value);
+			}
 		}
 	],
 	[

@@ -27,7 +27,14 @@ export class Module {
 	private exportMap: Map<string, Imported> | undefined;
 
 	public constructor(file: string) {
-		this.sourceFile = ts.createSourceFile(file, fs.readFileSync(file), ts.ScriptTarget.Latest, true);
+		// (every file is an ES module, as Node runs a `"type": "module"` package's, so `await` at the top is one even in a
+		// file that imports nothing: as TypeScript's `moduleDetection: "force"` has it)
+		this.sourceFile = ts.createSourceFile(file, fs.readFileSync(file), {
+			"languageVersion": ts.ScriptTarget.Latest,
+			"setExternalModuleIndicator": function(sourceFile) {
+				(sourceFile as { "externalModuleIndicator"?: unknown }).externalModuleIndicator = true;
+			}
+		}, true);
 		this.meta = {
 			"url": url.pathToFileURL(file).href,
 			"filename": file,

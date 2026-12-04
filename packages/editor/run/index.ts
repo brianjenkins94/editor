@@ -38,7 +38,7 @@ export function installRunFile(vscode: typeof vscodeApi, parent: Logger): void {
 			"sharesPage": true
 		});
 		const startedAt = new Date().toISOString();
-		const result = run(document.uri.path, {
+		const result = await run(document.uri.path, {
 			"globals": {
 				"console": {
 					"log": function(...values: unknown[]) {

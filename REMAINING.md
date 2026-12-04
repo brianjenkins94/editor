@@ -13,10 +13,10 @@ agent tool (`app/tools/<family>/tools.ts`) that comes back with it.
 The editor runs a program in tsval, a stepped TypeScript-AST interpreter. HEAD's Run File (`packages/editor/run/`)
 runs the open file to its end, in the workbench. The reference ran it in a worker, under a debugger.
 
-- **The interpreter**: `packages/tsval/` is a stack machine over TypeScript's own AST, but its `run` takes a program to
-  its end in one call. What a debugger needs of it is left: pausing, resuming and forking a run, and an event loop.
-  So is much of the language: `await`, `try`, loops but `for…of`, and generators throw that they're not yet
-  implemented. The reference's `vendor/` was its conformance inputs: 687 test262 cases, 587 TypeScript cases and 59
+- **The interpreter**: `packages/tsval/` is a stack machine over TypeScript's own AST, and its `run` steps a program to its
+  end, waiting where it awaits. What a debugger needs of it is left: pausing, resuming and forking a run, and an event
+  loop of its own. So is some of the language: `try`, `switch`, `for…in`, `var` and generators throw that
+  they're not yet implemented. The reference's `vendor/` was its conformance inputs: 687 test262 cases, 587 TypeScript cases and 59
   from ts-evaluator, with `scripts/` to fetch and report on them, and `bench/`.
 - **Stepping debugger with step back**: `extensions/tsval/` (33 files) runs a file in a debug worker. It has
   breakpoints, steps back as well as forward, and a deterministic event loop (Skip Waits). Its debug adapter is
