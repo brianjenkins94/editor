@@ -982,6 +982,20 @@ class Machine {
 	public constructor(globals: Record<string, unknown>, load?: RunOptions["load"]) {
 		this.load = load;
 		this.globals = globals;
+
+		// The run's globals are the program's global object, so the built-ins go on it, out of its keys as the language's
+		// are, and `globalThis` is it.
+		for (const name of [...BUILT_INS, "globalThis"]) {
+			if (!Object.hasOwn(globals, name)) {
+				Object.defineProperty(globals, name, {
+					"configurable": true,
+					"writable": true,
+					"value": name === "globalThis"
+						? globals
+						: (globalThis as Record<string, unknown>)[name]
+				});
+			}
+		}
 	}
 
 	public enter(node: ts.Node, scope = this.frames.at(-1).scope): void {
@@ -1012,7 +1026,7 @@ class Machine {
 			}
 		}
 
-		return name === "globalThis" || Object.hasOwn(this.globals, name) || BUILT_INS.has(name);
+		return Object.hasOwn(this.globals, name);
 	}
 
 	public lookup(name: string, scope: Scope): unknown {
@@ -1030,16 +1044,8 @@ class Machine {
 			}
 		}
 
-		if (name === "globalThis") {
-			return this.globals;
-		}
-
 		if (Object.hasOwn(this.globals, name)) {
 			return this.globals[name];
-		}
-
-		if (BUILT_INS.has(name)) {
-			return (globalThis as Record<string, unknown>)[name];
 		}
 
 		throw new ReferenceError(name + " is not defined");
@@ -1302,7 +1308,7 @@ if (isEntry(import.meta)) {
 			"const tallies = ((globalThis as Record<symbol, unknown>)[Symbol.for(\"editor.fs-boundaries\")] ??= new Map()) as Map<string, number>;",
 			"const again = ((globalThis as Record<symbol, unknown>)[Symbol.for(\"editor.fs-boundaries\")] ??= new Map()) as Map<string, number>;",
 			"",
-			"console.log(tallies === again, tallies.size, 50_000);"
+			"console.log(tallies === again, tallies.size, 50_000, globalThis.Map === Map, Object.keys(globalThis));"
 		]), {
 			"globals": globals
 		}), {
@@ -1311,7 +1317,13 @@ if (isEntry(import.meta)) {
 			}
 		});
 		assert.deepEqual(logged, [
-			[true, 0, 50_000]
+			[
+				true,
+				0,
+				50_000,
+				true,
+				["console"]
+			]
 		]);
 		assert.ok(globals[Symbol.for("editor.fs-boundaries") as unknown as string] instanceof Map);
 
