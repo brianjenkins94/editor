@@ -23,7 +23,8 @@ export class Module {
 	public readonly scope = new Scope();
 	public linked = false;
 	public readonly meta: { "url": string; "filename": string; "dirname": string };
-	private exports: object | undefined;
+	private namespaceObject: object | undefined;
+	private exportMap: Map<string, Imported> | undefined;
 
 	public constructor(file: string) {
 		this.sourceFile = ts.createSourceFile(file, fs.readFileSync(file), ts.ScriptTarget.Latest, true);
@@ -34,54 +35,108 @@ export class Module {
 		};
 	}
 
-	// Its exported names, each read from its scope when it's read, so it's live, as a module namespace is.
+	// Its exported names, each read where it's exported from when it's read, so it's live, as a module namespace is.
 	public namespace(machine: Machine): object {
-		if (this.exports !== undefined) {
-			return this.exports;
+		if (this.namespaceObject !== undefined) {
+			return this.namespaceObject;
 		}
 
 		const namespace = Object.create(null) as object;
+		const exported = this.exports(machine);
 
 		// (a namespace's names are in order, as ES sorts them)
-		for (const name of exportedNames(this.sourceFile).toSorted()) {
+		for (const name of [
+			...exported.keys()
+		].toSorted()) {
 			Object.defineProperty(namespace, name, {
 				"enumerable": true,
-				"get": () => machine.lookup(name, this.scope)
+				"get": () => machine.read(exported.get(name))
 			});
 		}
 
 		Object.defineProperty(namespace, Symbol.toStringTag, { "value": "Module" });
-		this.exports = Object.preventExtensions(namespace);
+		this.namespaceObject = Object.preventExtensions(namespace);
 
-		return this.exports;
+		return this.namespaceObject;
+	}
+
+	// Where each name it exports is read from: a binding of its own (`export default`'s is named `default`, which no
+	// binding of the program's can be), another module's export, or a package's. `export *` adds what the other
+	// module exports, but its default and the names this one exports itself.
+	public exports(machine: Machine): Map<string, Imported> {
+		if (this.exportMap !== undefined) {
+			return this.exportMap;
+		}
+
+		const map = new Map<string, Imported>();
+		const stars: (Module | object)[] = [];
+
+		// (kept before `export *` is followed, so a cycle of them ends here)
+		this.exportMap = map;
+
+		for (const statement of this.sourceFile.statements) {
+			const modifiers = ts.canHaveModifiers(statement)
+				? ts.getModifiers(statement) ?? []
+				: [];
+			const exported = modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+
+			if (ts.isExportAssignment(statement)) {
+				if (statement.isExportEquals === true) {
+					throw notYet(statement);
+				}
+
+				map.set("default", new Imported(this.scope, "default"));
+			} else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
+				const { exportClause, moduleSpecifier } = statement;
+				const from = moduleSpecifier === undefined
+					? this.scope
+					: machine.source((moduleSpecifier as ts.StringLiteral).text, this.sourceFile.fileName);
+
+				if (exportClause === undefined) {
+					stars.push(from);
+				} else if (ts.isNamespaceExport(exportClause)) {
+					throw notYet(exportClause);
+				} else {
+					for (const element of exportClause.elements.filter((each) => !each.isTypeOnly)) {
+						map.set(element.name.text, new Imported(from, (element.propertyName ?? element.name).text));
+					}
+				}
+			} else if (exported && modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)) {
+				map.set("default", new Imported(this.scope, (statement as ts.FunctionDeclaration | ts.ClassDeclaration).name?.text ?? "default"));
+			} else if (exported && ts.isVariableStatement(statement)) {
+				for (const name of statement.declarationList.declarations.flatMap((declaration) => namesOf(declaration.name))) {
+					map.set(name, new Imported(this.scope, name));
+				}
+			} else if (exported && (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name !== undefined) {
+				map.set(statement.name.text, new Imported(this.scope, statement.name.text));
+			}
+		}
+
+		for (const from of stars) {
+			const names = from instanceof Module
+				? [
+						...from.exports(machine).keys()
+					]
+				: Object.keys(from);
+
+			for (const name of names.filter((each) => each !== "default" && !map.has(each))) {
+				map.set(name, new Imported(from, name));
+			}
+		}
+
+		return map;
 	}
 }
 
-// What a module exports, by name: its exported declarations, and the names its re-exports give.
-function exportedNames(sourceFile: ts.SourceFile): string[] {
-	const names: string[] = [];
-
-	for (const statement of sourceFile.statements) {
-		const modifiers = ts.canHaveModifiers(statement)
-			? ts.getModifiers(statement) ?? []
-			: [];
-
-		const exported = modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
-
-		if (modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)) {
-			throw new Error("A module's default export is not yet implemented.");
-		}
-
-		if (ts.isExportDeclaration(statement) && !statement.isTypeOnly && statement.exportClause !== undefined && ts.isNamedExports(statement.exportClause)) {
-			names.push(...statement.exportClause.elements.filter((element) => !element.isTypeOnly).map((element) => element.name.text));
-		} else if (exported && ts.isVariableStatement(statement)) {
-			names.push(...statement.declarationList.declarations.map((declaration) => (declaration.name as ts.Identifier).text));
-		} else if (exported && (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name !== undefined) {
-			names.push(statement.name.text);
-		}
+// The names a declaration binds: an identifier's, or each of a pattern's.
+function namesOf(name: ts.BindingName): string[] {
+	if (ts.isIdentifier(name)) {
+		return [name.text];
 	}
 
-	return names;
+	return (name.elements as ts.NodeArray<ts.ArrayBindingElement>).flatMap((element) => (ts.isOmittedExpression(element)
+		? []
+		: namesOf(element.name)));
 }
 
 export function resolve(specifier: string, from: string): string {
@@ -101,39 +156,29 @@ export function resolve(specifier: string, from: string): string {
 	return file;
 }
 
-// A package's default is its `default` if it was an ES module, and otherwise all it exports, as Node has it; its
-// namespace is what it exports.
+// What an import binds, each read from the module's or package's export when it's used. A package's default is its
+// `default` if it was an ES module, and otherwise all it exports, as Node has it; its namespace is what it exports.
 export function bindImports(declaration: ts.ImportDeclaration, from: Module | object, scope: Scope, machine: Machine): void {
-	const source = from instanceof Module
-		? from.scope
-		: from;
 	const { importClause } = declaration;
 	const named = importClause?.namedBindings;
 
 	if (importClause?.name !== undefined) {
-		if (source instanceof Scope) {
-			throw notYet(importClause.name);
-		}
-
-		scope.bindings.set(importClause.name.text, property(source, "__esModule") === true
-			? new Imported(source, "default")
-			: source);
+		scope.bindings.set(importClause.name.text, from instanceof Module || property(from, "__esModule") === true
+			? new Imported(from, "default")
+			: from);
 	}
 
 	if (named !== undefined && ts.isNamespaceImport(named)) {
 		scope.bindings.set(named.name.text, from instanceof Module
 			? from.namespace(machine)
 			: from);
-	} else {
-		bindNamed((named as ts.NamedImports | undefined)?.elements ?? [], source, scope);
-	}
-}
 
-// An import's or a re-export's names: each the exporting module's binding, under the name it's given here.
-export function bindNamed(elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[], source: Scope | object, scope: Scope): void {
-	for (const element of elements) {
+		return;
+	}
+
+	for (const element of (named as ts.NamedImports | undefined)?.elements ?? []) {
 		if (!element.isTypeOnly) {
-			scope.bindings.set(element.name.text, new Imported(source, (element.propertyName ?? element.name).text));
+			scope.bindings.set(element.name.text, new Imported(from, (element.propertyName ?? element.name).text));
 		}
 	}
 }

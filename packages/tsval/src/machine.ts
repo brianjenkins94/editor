@@ -1,8 +1,8 @@
 import type { Closure } from "./bindings";
 import ts from "typescript";
-import { hoist, Imported, notYet, property, Scope } from "./bindings";
+import { closure, hoist, Imported, notYet, property, Scope } from "./bindings";
 import { EXPRESSIONS } from "./expressions";
-import { bindImports, bindNamed, Module, resolve } from "./module";
+import { bindImports, Module, resolve } from "./module";
 import { STATEMENTS } from "./statements";
 
 // What a package or a built-in exports, by its specifier and the file importing it: the host's, as tsval runs only the
@@ -59,8 +59,9 @@ const BUILT_INS = new Set([
 ]);
 
 // What the editor's coverage counts (almostnode's instrument.ts): a statement that runs, not a declaration made before them.
+// (and `export default` of an expression that isn't only a name)
 function counted(node: ts.Statement) {
-	return node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !(ts.isVariableStatement(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword));
+	return (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !(ts.isVariableStatement(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword))) || (ts.isExportAssignment(node) && !ts.isIdentifier(node.expression));
 }
 
 const HANDLERS = new Map<ts.SyntaxKind, Handler>([
@@ -132,13 +133,9 @@ export class Machine {
 			if (each.bindings.has(name)) {
 				const value = each.bindings.get(name);
 
-				if (!(value instanceof Imported)) {
-					return value;
-				}
-
-				return value.source instanceof Scope
-					? this.lookup(value.name, value.source)
-					: property(value.source, value.name);
+				return value instanceof Imported
+					? this.read(value)
+					: value;
 			}
 		}
 
@@ -147,6 +144,42 @@ export class Machine {
 		}
 
 		throw new ReferenceError(name + " is not defined");
+	}
+
+	public read(imported: Imported): unknown {
+		if (imported.source instanceof Scope) {
+			return this.lookup(imported.name, imported.source);
+		}
+
+		return imported.source instanceof Module
+			? this.exported(imported.source, imported.name)
+			: property(imported.source, imported.name);
+	}
+
+	// What a program module exports under a name, read from where it's exported from.
+	public exported(module: Module, name: string): unknown {
+		const imported = module.exports(this).get(name);
+
+		if (imported === undefined) {
+			throw new SyntaxError(`The requested module '${module.sourceFile.fileName}' does not provide an export named '${name}'`);
+		}
+
+		return this.read(imported);
+	}
+
+	// What a specifier names, from a file: a program file's module, or what the host loads for a package.
+	public source(specifier: string, from: string): Module | object {
+		if (!specifier.startsWith(".")) {
+			if (this.load === undefined) {
+				throw new Error(`Loading the package ${specifier} takes a host's load, and this run has none.`);
+			}
+
+			return this.load(specifier, from) as object;
+		}
+
+		const file = resolve(specifier, from);
+
+		return this.modules.get(file) ?? this.module(file);
 	}
 
 	// (TypeScript names a source file with forward slashes, so every path here is one)
@@ -168,21 +201,10 @@ export class Machine {
 		const starting: Module[] = [];
 		// (a package loads here, from the host, before the program's files this one imports run)
 		const load = (specifier: ts.Expression): Module | object => {
-			const { text } = specifier as ts.StringLiteral;
-
-			if (!text.startsWith(".")) {
-				if (this.load === undefined) {
-					throw new Error(`Loading the package ${text} takes a host's load, and this run has none.`);
-				}
-
-				return this.load(text, sourceFile.fileName) as object;
-			}
-
-			const file = resolve(text, sourceFile.fileName);
-			const imported = this.modules.get(file) ?? this.module(file);
+			const imported = this.source((specifier as ts.StringLiteral).text, sourceFile.fileName);
 
 			// (one queued by another importer but not started yet is started above this one too, so it runs before this one)
-			if (!imported.linked && !starting.includes(imported)) {
+			if (imported instanceof Module && !imported.linked && !starting.includes(imported)) {
 				starting.push(imported);
 			}
 
@@ -191,21 +213,15 @@ export class Machine {
 
 		hoist(this, sourceFile.statements, scope);
 
+		// (what a re-export names is read through the module's exports, so linking only loads where it's from)
 		for (const statement of sourceFile.statements) {
 			if (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
 				bindImports(statement, load(statement.moduleSpecifier), scope, this);
-			} else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
-				const { exportClause, moduleSpecifier } = statement;
-
-				if (moduleSpecifier === undefined || exportClause === undefined || !ts.isNamedExports(exportClause)) {
-					throw notYet(statement);
-				}
-
-				const from = load(moduleSpecifier);
-
-				bindNamed(exportClause.elements, from instanceof Module
-					? from.scope
-					: from, scope);
+			} else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly && statement.moduleSpecifier !== undefined) {
+				load(statement.moduleSpecifier);
+			} else if (ts.isFunctionDeclaration(statement) && statement.name === undefined && statement.body !== undefined) {
+				// (`export default function() {}`, which only the module's exports name)
+				scope.bindings.set("default", closure(this, statement, scope));
 			}
 		}
 

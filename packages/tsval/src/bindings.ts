@@ -17,7 +17,8 @@ export class Scope {
 	}
 }
 
-// What an import binds: the exporting module's own binding, or a package's export, read when it's used, so it's live.
+// What an import binds: a binding in a scope, a program module's export, or a package's, read when it's used, so it's
+// live. (a module is the source as a Module, which Machine.read tells from a package's object)
 export class Imported {
 	public readonly source: Scope | object;
 	public readonly name: string;

@@ -300,6 +300,19 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			machine.values.push(value);
 		}
 	],
+	// `export default` of an expression: its value is the module's binding named `default`.
+	[
+		ts.SyntaxKind.ExportAssignment,
+		function(machine, frame) {
+			if (frame.phase === 0) {
+				machine.enter((frame.node as ts.ExportAssignment).expression);
+				frame.phase = 1;
+			} else {
+				frame.scope.bindings.set("default", machine.values.pop());
+				machine.frames.pop();
+			}
+		}
+	],
 	// Phase 0 evaluates what it extends, if it does; the class is declared when it's reached, not before, as `let` is.
 	[
 		ts.SyntaxKind.ClassDeclaration,

@@ -303,6 +303,36 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As debug-mcp's tools each export a default, and hub's index is `export *` of its files: a default is the module's
+		// as any export is, a re-export is read where it's from, and a module exports a binding under another name.
+		logged.length = 0;
+		await program("tool-logs.ts", ["export default ({ store }: { \"store\": string[] }) => store.length;"]);
+		await program("log.ts", ["const log = (message: string) => message;", "", "export { log, log as write };"]);
+		await program("barrel.ts", ["export * from \"./log\";", "export { default as logs } from \"./tool-logs\";"]);
+		assert.deepEqual(run(await program("tools.ts", [
+			"import logs from \"./tool-logs\";",
+			"import { write, logs as again } from \"./barrel\";",
+			"import * as all from \"./barrel\";",
+			"",
+			"console.log(logs({ \"store\": [\"a\", \"b\"] }), write(\"hi\"), again === logs, Object.keys(all));"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("tool-logs.ts")]: [0],
+				[at("log.ts")]: [0],
+				[at("tools.ts")]: [4]
+			}
+		});
+		assert.deepEqual(logged, [
+			[
+				2,
+				"hi",
+				true,
+				["log", "logs", "write"]
+			]
+		]);
+
 		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
 		logged.length = 0;
 		const asked: string[][] = [];
