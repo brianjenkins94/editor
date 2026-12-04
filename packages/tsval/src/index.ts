@@ -26,6 +26,48 @@ const CANDIDATES = [
 	"/index.js"
 ];
 
+// What the language itself gives every program (ECMAScript's global object): a host's own, like `fetch` or `document`,
+// is only what the run is given.
+const BUILT_INS = new Set([
+	"AggregateError",
+	"Array",
+	"ArrayBuffer",
+	"BigInt",
+	"Boolean",
+	"DataView",
+	"Date",
+	"Error",
+	"Infinity",
+	"JSON",
+	"Map",
+	"Math",
+	"NaN",
+	"Number",
+	"Object",
+	"Promise",
+	"RangeError",
+	"ReferenceError",
+	"Reflect",
+	"RegExp",
+	"Set",
+	"String",
+	"Symbol",
+	"SyntaxError",
+	"TypeError",
+	"Uint8Array",
+	"URIError",
+	"WeakMap",
+	"WeakRef",
+	"WeakSet",
+	"decodeURIComponent",
+	"encodeURIComponent",
+	"isFinite",
+	"isNaN",
+	"parseFloat",
+	"parseInt",
+	"undefined"
+]);
+
 function notYet(node: ts.Node) {
 	return new Error(KIND_NAMES.get(node.kind) + " is not yet implemented.");
 }
@@ -67,14 +109,65 @@ class Closure {
 
 interface Module { "file": string; "scope": Scope }
 
-function property(object: unknown, name: string): unknown {
+function property(object: unknown, name: PropertyKey): unknown {
 	if (object === undefined || object === null) {
 		throw new TypeError(`Cannot read properties of ${object === null
 			? "null"
-			: "undefined"} (reading '${name}')`);
+			: "undefined"} (reading '${String(name)}')`);
 	}
 
-	return (object as Record<string, unknown>)[name];
+	return (object as Record<PropertyKey, unknown>)[name];
+}
+
+function wrapped(machine: Machine, frame: Frame): void {
+	if (frame.phase === 0) {
+		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression).expression);
+		frame.phase = 1;
+	} else {
+		machine.leave(machine.values.pop());
+	}
+}
+
+// An assignment evaluates where it writes (phases 0 and 1: an element's object and key), then what it writes.
+function assign(machine: Machine, frame: Frame): void {
+	const { left, operatorToken, right } = frame.node as ts.BinaryExpression;
+
+	if (!ts.isElementAccessExpression(left)) {
+		throw notYet(left);
+	}
+
+	if (operatorToken.kind !== ts.SyntaxKind.QuestionQuestionEqualsToken) {
+		throw notYet(operatorToken);
+	}
+
+	if (frame.phase === 0) {
+		machine.enter(left.expression);
+	} else if (frame.phase === 1) {
+		machine.enter(left.argumentExpression);
+	} else if (frame.phase === 2) {
+		const [object, key] = machine.values.slice(-2) as [unknown, PropertyKey];
+		const value = property(object, key);
+
+		// (`??=` writes only where what's there is nullish, and is otherwise what's there)
+		if (value !== undefined && value !== null) {
+			machine.values.splice(-2);
+			machine.leave(value);
+
+			return;
+		}
+
+		machine.enter(right);
+	} else {
+		const value = machine.values.pop();
+		const [object, key] = machine.values.splice(-2) as [Record<PropertyKey, unknown>, PropertyKey];
+
+		object[key] = value;
+		machine.leave(value);
+
+		return;
+	}
+
+	frame.phase += 1;
 }
 
 function resolve(specifier: string, from: string): string {
@@ -208,15 +301,32 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			}
 		}
 	],
+	[ts.SyntaxKind.ParenthesizedExpression, wrapped],
+	[ts.SyntaxKind.AsExpression, wrapped],
+	// Phase 0 evaluates the constructor, then one phase per argument.
 	[
-		ts.SyntaxKind.ParenthesizedExpression,
+		ts.SyntaxKind.NewExpression,
 		function(machine, frame) {
+			const { expression, "arguments": args = ts.factory.createNodeArray() } = frame.node as ts.NewExpression;
+
 			if (frame.phase === 0) {
-				machine.enter((frame.node as ts.ParenthesizedExpression).expression);
-				frame.phase = 1;
+				machine.enter(expression);
+			} else if (frame.phase - 1 < args.length) {
+				machine.enter(args[frame.phase - 1]);
 			} else {
-				machine.leave(machine.values.pop());
+				const values = machine.values.splice(machine.values.length - args.length);
+				const constructor = machine.values.pop();
+
+				if (constructor instanceof Closure) {
+					throw new TypeError("Constructing a function of the program's own is not yet implemented.");
+				}
+
+				machine.leave(Reflect.construct(constructor as new (...values: unknown[]) => unknown, values));
+
+				return;
 			}
+
+			frame.phase += 1;
 		}
 	],
 	[
@@ -327,6 +437,12 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 		function(machine, frame) {
 			const { left, operatorToken, right } = frame.node as ts.BinaryExpression;
 			const operator = operatorToken.kind;
+
+			if (operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment) {
+				assign(machine, frame);
+
+				return;
+			}
 
 			if (frame.phase === 0) {
 				machine.enter(left);
@@ -485,7 +601,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 	[
 		ts.SyntaxKind.NumericLiteral,
 		function(machine, frame) {
-			machine.leave(Number((frame.node as ts.NumericLiteral).text));
+			machine.leave(Number((frame.node as ts.NumericLiteral).text.replaceAll("_", "")));
 		}
 	],
 	[
@@ -541,7 +657,7 @@ class Machine {
 			}
 		}
 
-		return name === "globalThis" || Object.hasOwn(this.globals, name);
+		return name === "globalThis" || Object.hasOwn(this.globals, name) || BUILT_INS.has(name);
 	}
 
 	public lookup(name: string, scope: Scope): unknown {
@@ -559,11 +675,15 @@ class Machine {
 			return this.globals;
 		}
 
-		if (!Object.hasOwn(this.globals, name)) {
-			throw new ReferenceError(name + " is not defined");
+		if (Object.hasOwn(this.globals, name)) {
+			return this.globals[name];
 		}
 
-		return this.globals[name];
+		if (BUILT_INS.has(name)) {
+			return (globalThis as Record<string, unknown>)[name];
+		}
+
+		throw new ReferenceError(name + " is not defined");
 	}
 
 	// (TypeScript names a source file with forward slashes, so every path here is one)
@@ -764,6 +884,28 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(logged, [
 			[0]
 		]);
+
+		// As shared/fs-boundaries.ts keeps its tallies once per page, on the program's own global object: the language's
+		// built-ins are there, and what the run is given.
+		logged.length = 0;
+		const globals: Record<string, unknown> = { "console": console };
+
+		assert.deepEqual(run(await program("boundaries.ts", [
+			"const tallies = ((globalThis as Record<symbol, unknown>)[Symbol.for(\"editor.fs-boundaries\")] ??= new Map()) as Map<string, number>;",
+			"const again = ((globalThis as Record<symbol, unknown>)[Symbol.for(\"editor.fs-boundaries\")] ??= new Map()) as Map<string, number>;",
+			"",
+			"console.log(tallies === again, tallies.size, 50_000);"
+		]), {
+			"globals": globals
+		}), {
+			"ran": {
+				[at("boundaries.ts")]: [0, 1, 3]
+			}
+		});
+		assert.deepEqual(logged, [
+			[true, 0, 50_000]
+		]);
+		assert.ok(globals[Symbol.for("editor.fs-boundaries") as unknown as string] instanceof Map);
 
 		// A file and what it imports, as shell/github-auth.ts imports shell/address.ts: the imported file runs first, its
 		// arrow is called at load, and each file's lines are its own.
