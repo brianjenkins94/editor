@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import ts from "typescript";
@@ -124,7 +125,8 @@ class Closure {
 	}
 }
 
-interface Module { "file": string; "scope": Scope }
+// `meta` is the module's import.meta: one object, as each read of it is the same.
+interface Module { "file": string; "scope": Scope; "meta": { "url": string; "filename": string; "dirname": string } }
 
 function property(object: unknown, name: PropertyKey): unknown {
 	if (object === undefined || object === null) {
@@ -517,6 +519,18 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 
 			frame.scope.bindings.set(declaration.name.text, new Class(declaration, frame.scope, machine.values.pop()));
 			machine.frames.pop();
+		}
+	],
+	[
+		ts.SyntaxKind.MetaProperty,
+		function(machine, frame) {
+			const node = frame.node as ts.MetaProperty;
+
+			if (node.keywordToken !== ts.SyntaxKind.ImportKeyword) {
+				throw notYet(node);
+			}
+
+			machine.leave(machine.modules.get(node.getSourceFile().fileName).meta);
 		}
 	],
 	[ts.SyntaxKind.ParenthesizedExpression, wrapped],
@@ -920,7 +934,12 @@ class Machine {
 	public module(file: string): Module {
 		const module: Module = {
 			"file": file,
-			"scope": new Scope()
+			"scope": new Scope(),
+			"meta": {
+				"url": url.pathToFileURL(file).href,
+				"filename": file,
+				"dirname": path.posix.dirname(file)
+			}
 		};
 
 		this.modules.set(file, module);
@@ -1298,6 +1317,26 @@ if (isEntry(import.meta)) {
 			[
 				"tallies",
 				at("packages.ts")
+			]
+		]);
+
+		// As a file in the editor asks isEntry(import.meta) whether it was run: its import.meta says where it is.
+		logged.length = 0;
+		assert.deepEqual(run(await program("meta.ts", [
+			"console.log(import.meta.url, import.meta.filename, import.meta.dirname, import.meta === import.meta);"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("meta.ts")]: [0]
+			}
+		});
+		assert.deepEqual(logged, [
+			[
+				url.pathToFileURL(at("meta.ts")).href,
+				at("meta.ts"),
+				path.posix.dirname(at("meta.ts")),
+				true
 			]
 		]);
 
