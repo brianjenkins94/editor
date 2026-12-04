@@ -30,6 +30,7 @@
     "preact": "latest",
     "react": "latest",
     "react-dom": "latest",
+    "semver": "latest",
     "theme": "file:../theme",
     "zod": "latest"
   },
@@ -37,6 +38,7 @@
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
+    "@types/semver": "latest",
     "@types/vscode": "latest",
     "almostnode": "file:../almostnode",
     "tsx": "latest",

@@ -282,6 +282,9 @@ export interface RuntimeOptions {
   // The editor's: a runtime that shares its page with the editor leaves the page's timers, Error and TextDecoder as
   // they are, so a package that needs Node's has to do without.
 	"sharesPage"?: boolean;
+  // The editor's: a package nothing in node_modules resolves (a bare specifier's, scope included), for a host that can
+  // install it to, synchronously: true when it did, and the specifier is resolved again, once.
+	"install"?: (name: string, fromDir: string) => boolean;
 }
 
 export interface RequireFunction {
@@ -899,7 +902,7 @@ function createRequire(
 		throw new Error(`Cannot find module '${id}' from '${fromDir}'`);
 	};
 
-	const resolveModule = (id: string, fromDir: string): string => {
+	const resolveModule = (id: string, fromDir: string, installed = false): string => {
 		// Handle node: protocol prefix (Node.js 16+)
 		if (id.startsWith("node:")) {
 			id = id.slice(5);
@@ -954,6 +957,18 @@ function createRequire(
 			resolutionCache.set(cacheKey, rootResolved);
 
 			return rootResolved;
+		}
+
+		// (nothing installed it: the host's to install, then resolved again, its package.json read afresh)
+		const parts = id.split("/");
+		const name = parts[0].startsWith("@") && parts.length > 1
+			? parts[0] + "/" + parts[1]
+			: parts[0];
+
+		if (!installed && options.install?.(name, fromDir) === true) {
+			packageJsonCache.clear();
+
+			return resolveModule(id, fromDir, true);
 		}
 
 		resolutionCache.set(cacheKey, null);

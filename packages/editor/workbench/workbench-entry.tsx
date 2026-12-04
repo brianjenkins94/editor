@@ -23,6 +23,7 @@ import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
 import { followProjectSwitches, openProject, serveOrigin } from "./project";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
+import { watchVersions } from "./versions";
 import { installWaysInUsed } from "./ways-in";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
@@ -237,6 +238,7 @@ function maybeBoot(): void {
 				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
 				installRunSpec(api as typeof import("vscode"), workbenchHub, paneLog);
 				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, paneLog);
+				watchVersions(api as typeof import("vscode"));
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, paneLog);
 				installWaysInUsed(api as typeof import("vscode"), paneLog);
 				serveOrigin(workbenchHub, paneLog);

@@ -30,7 +30,8 @@
   "exports": {
     ".": "./index.ts",
     "./runtime": "./runtime.ts",
-    "./instrument": "./frameworks/instrument.ts"
+    "./instrument": "./frameworks/instrument.ts",
+    "./packages": "./packages.ts"
   },
   "sideEffects": false,
   "scripts": {

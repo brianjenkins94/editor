@@ -38,12 +38,13 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ run }, { Runtime }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime")]);
+	const [{ run }, { Runtime }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
 		"cwd": cwd,
-		"argv": ["node", path]
+		"argv": ["node", path],
+		"install": installer("/workspace")
 	});
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
 	// continue it; Stop ends the worker, waiting or not)

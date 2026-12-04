@@ -1,0 +1,15 @@
+{
+  "title": "Packages reach a run two ways",
+  "features": [
+    "F-45",
+    "F-48"
+  ],
+  "answers": [
+    "F-45#node-modules",
+    "F-45#packages"
+  ],
+  "context": "Run File runs a program in tsval, and what it imports from a package in almostnode, which finds the package in node_modules. In the editor the workspace's node_modules held only type declarations, so every module with an inline test failed with Cannot find module, as each imports isEntry from @brianjenkins94/util/env. silo install can't run there: it spawns npm or pnpm, and nothing can be spawned in the editor (ENOSYS). At pre-cut the editor resolved the workspace's versions itself, with a week's cooldown, and got packages two ways by where they came from.",
+  "decision": "Pre-cut's split. The editor resolves the workspace's dependencies with a week's cooldown and keeps them in .silo/versions.json. A package from Pages (util, a tarball by URL) is unpacked into the workspace's node_modules, and a package of this repository, named by file:, is linked there to its folder. A package from npm is fetched when a run first requires it, into that run's memory, at its pinned version. A package of this repository runs in tsval as the program's own code: almostnode resolves each import and hands a file in the workspace to tsval, which steps and counts it, so its lines are credited to its feature.",
+  "consequences": "Only the npm packages a run requires are downloaded, and nothing from npm is written to the workspace. node_modules in the workspace holds what a clone's would for Pages and linked packages, so the editor can read their code and types. almostnode needs an install hook for a package nothing in node_modules resolves, and a resolve that tsval asks before loading an import; tsval needs a way to be handed a program file. The debugger can stop in the repository's own packages.",
+  "alternatives": "Install everything into the workspace, as silo install does outside it: node_modules is a clone's, but the whole tree is downloaded and stored in the browser. Fetch everything on first require: nothing is written, but the editor can't read a Pages package's code or types. Run the repository's packages in almostnode, with the instrumenter counting them: faster, but the debugger can't step into them."
+}
