@@ -12,52 +12,6 @@ function wrapped(machine: Machine, frame: Frame): void {
 	}
 }
 
-// An assignment evaluates where it writes (phases 0 and 1: an element's object and key), then what it writes.
-function assign(machine: Machine, frame: Frame): void {
-	const { left, operatorToken, right } = frame.node as ts.BinaryExpression;
-
-	if (!ts.isElementAccessExpression(left)) {
-		throw notYet(left);
-	}
-
-	const operator = operatorToken.kind;
-
-	if (operator !== ts.SyntaxKind.EqualsToken && operator !== ts.SyntaxKind.QuestionQuestionEqualsToken) {
-		throw notYet(operatorToken);
-	}
-
-	if (frame.phase === 0) {
-		machine.enter(left.expression);
-	} else if (frame.phase === 1) {
-		machine.enter(left.argumentExpression);
-	} else if (frame.phase === 2 && operator === ts.SyntaxKind.EqualsToken) {
-		machine.enter(right);
-	} else if (frame.phase === 2) {
-		const [object, key] = machine.values.slice(-2) as [unknown, PropertyKey];
-		const value = property(object, key);
-
-		// (`??=` writes only where what's there is nullish, and is otherwise what's there)
-		if (value !== undefined && value !== null) {
-			machine.values.splice(-2);
-			machine.leave(value);
-
-			return;
-		}
-
-		machine.enter(right);
-	} else {
-		const value = machine.values.pop();
-		const [object, key] = machine.values.splice(-2) as [Record<PropertyKey, unknown>, PropertyKey];
-
-		object[key] = value;
-		machine.leave(value);
-
-		return;
-	}
-
-	frame.phase += 1;
-}
-
 // A call's arguments, off the values stack: one value each, and a spread's each of what it iterates.
 function argumentsOf(machine: Machine, args: ts.NodeArray<ts.Expression>): unknown[] {
 	const values = machine.values.splice(machine.values.length - args.length);
@@ -262,61 +216,6 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 					? "function"
 					: typeof value);
 			}
-		}
-	],
-	// `&&` evaluates its right side only if its left is truthy: phase 1 has the left's value.
-	[
-		ts.SyntaxKind.BinaryExpression,
-		function(machine, frame) {
-			const { left, operatorToken, right } = frame.node as ts.BinaryExpression;
-			const operator = operatorToken.kind;
-
-			if (operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment) {
-				assign(machine, frame);
-
-				return;
-			}
-
-			const logical = operator === ts.SyntaxKind.AmpersandAmpersandToken || operator === ts.SyntaxKind.BarBarToken;
-
-			if (frame.phase === 0) {
-				machine.enter(left);
-			} else if (frame.phase === 1 && logical) {
-				const value = machine.values.pop();
-
-				// (a falsy left decides `&&`, and a truthy one `||`)
-				if (Boolean(value) === (operator === ts.SyntaxKind.BarBarToken)) {
-					machine.leave(value);
-
-					return;
-				}
-
-				machine.enter(right);
-			} else if (frame.phase === 1) {
-				machine.enter(right);
-			} else if (logical) {
-				machine.leave(machine.values.pop());
-
-				return;
-			} else {
-				const [one, other] = machine.values.splice(-2);
-
-				if (operator === ts.SyntaxKind.EqualsEqualsEqualsToken) {
-					machine.leave(one === other);
-				} else if (operator === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
-					machine.leave(one !== other);
-				} else if (operator === ts.SyntaxKind.PlusToken) {
-					machine.leave((one as string) + (other as string));
-				} else if (operator === ts.SyntaxKind.MinusToken) {
-					machine.leave((one as number) - (other as number));
-				} else {
-					throw notYet(operatorToken);
-				}
-
-				return;
-			}
-
-			frame.phase += 1;
 		}
 	],
 	[

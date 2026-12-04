@@ -333,6 +333,44 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As packages/api/src/queue.ts works out its weeks, and a tally counts what it's seen: the language's operators, and
+		// assignment to a name, a property or an element, compound, logical, and by `++` and `--`.
+		logged.length = 0;
+		assert.deepEqual(run(await program("tally.ts", [
+			"const WEEK = 7 * 86_400_000;",
+			"let seen = 0;",
+			"const counts: Record<string, number> = {};",
+			"for (const name of [\"a\", \"b\", \"a\"]) {",
+			"counts[name] = (counts[name] ?? 0) + 1;",
+			"seen += 1;",
+			"}",
+			"const state = { \"last\": undefined as string | undefined };",
+			"state.last ??= \"b\";",
+			"let flag = seen > 2 && !(\"c\" in counts);",
+			"flag ||= false;",
+			"console.log(WEEK / 86_400_000, counts, seen++, seen, --seen, state.last, flag, 7 % 4, 2 <= 1, void 0);"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("tally.ts")]: [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
+			}
+		});
+		assert.deepEqual(logged, [
+			[
+				7,
+				{ "a": 2, "b": 1 },
+				3,
+				4,
+				3,
+				"b",
+				true,
+				3,
+				false,
+				undefined
+			]
+		]);
+
 		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
 		logged.length = 0;
 		const asked: string[][] = [];

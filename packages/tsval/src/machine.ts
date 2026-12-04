@@ -3,6 +3,7 @@ import ts from "typescript";
 import { closure, hoist, Imported, notYet, property, Scope } from "./bindings";
 import { EXPRESSIONS } from "./expressions";
 import { bindImports, Module, resolve } from "./module";
+import { OPERATORS } from "./operators";
 import { STATEMENTS } from "./statements";
 
 // What a package or a built-in exports, by its specifier and the file importing it: the host's, as tsval runs only the
@@ -66,7 +67,8 @@ function counted(node: ts.Statement) {
 
 const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 	...STATEMENTS,
-	...EXPRESSIONS
+	...EXPRESSIONS,
+	...OPERATORS
 ]);
 
 export class Machine {
@@ -144,6 +146,27 @@ export class Machine {
 		}
 
 		throw new ReferenceError(name + " is not defined");
+	}
+
+	// A name assigned to: the binding the nearest scope has, or the global object's property. An import can't be.
+	public assign(name: string, value: unknown, scope: Scope): void {
+		for (let each = scope; each !== undefined; each = each.parent) {
+			if (each.bindings.has(name)) {
+				if (each.bindings.get(name) instanceof Imported) {
+					throw new TypeError("Assignment to constant variable.");
+				}
+
+				each.bindings.set(name, value);
+
+				return;
+			}
+		}
+
+		if (!Object.hasOwn(this.globals, name)) {
+			throw new ReferenceError(name + " is not defined");
+		}
+
+		this.globals[name] = value;
 	}
 
 	public read(imported: Imported): unknown {
