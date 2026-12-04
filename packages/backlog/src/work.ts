@@ -6,7 +6,8 @@ import { log } from "@brianjenkins94/util/logger";
 
 export interface WorkItem {
 	"part": "decide" | "regressed" | "planned" | "finding";
-	"feature": string;
+	// (a finding about the repository, like a decision's file name, has none)
+	"feature"?: string;
 	"question"?: string;
 	"ready"?: boolean;
 	"problem"?: Problem;
@@ -27,18 +28,17 @@ export function work(report: Report, more: Problem[] = [], parent: Logger = log)
 		...report.problems,
 		...more
 	].filter(isOpenFinding);
-
-	if (findings.some((problem) => problem.features.length === 0)) {
-		throw new Error("Not yet implemented.");
-	}
-
 	const features = Object.entries(report.features);
 
 	return [
 		...features.flatMap(([feature, entry]) => entry.questions.map((question) => ({ "part": "decide" as const, "feature": feature, "question": question }))),
 		...features.filter(([, entry]) => entry.state === "regressed").map(([feature]) => ({ "part": "regressed" as const, "feature": feature })),
 		...features.filter(([, entry]) => isPlanned(entry)).toSorted(([, first], [, second]) => Number(second.ready) - Number(first.ready)).map(([feature, entry]) => ({ "part": "planned" as const, "feature": feature, "ready": entry.ready })),
-		...findings.flatMap((problem) => problem.features.map((feature) => ({ "part": "finding" as const, "feature": feature, "problem": problem })))
+		...findings.flatMap((problem) => (problem.features.length === 0
+			? [
+					{ "part": "finding" as const, "problem": problem }
+				]
+			: problem.features.map((feature) => ({ "part": "finding" as const, "feature": feature, "problem": problem }))))
 	];
 }
 
@@ -70,15 +70,12 @@ export function reportLines(model: Model, report: Report, parent: Logger = log):
 
 	const errors = report.problems.filter((problem) => problem.severity === "error");
 	const findings = report.problems.filter(isOpenFinding);
-
-	if (findings.some((problem) => problem.features.length === 0)) {
-		throw new Error("Not yet implemented.");
-	}
-
 	const byFeature = Object.groupBy(findings.flatMap((problem) => problem.features.map((feature) => ({ "feature": feature, "problem": problem }))), (finding) => finding.feature);
 
 	return [
 		...errors.map(lineOf),
+		// (a finding about the repository, under no feature)
+		...findings.filter((problem) => problem.features.length === 0).map(lineOf),
 		...Object.entries(byFeature).flatMap(([feature, found]) => [
 			feature + " " + model.features[feature].title,
 			...found.map((finding) => "  " + lineOf(finding.problem))
@@ -127,6 +124,22 @@ if (isEntry(import.meta)) {
 			"  finding: " + report.problems[0].message + " (record.filename:F-2)",
 			"Work: 0 to decide, 0 regressed, 1 planned (0 under way), 1 finding; 0 parked"
 		]);
+	});
+
+	// A decision's file named for another title is a finding about the repository, not a feature's.
+	await withRepo({
+		...findAndReplace,
+		".backlog/decisions/D-2 - Keep-it.json": {
+			"title": "Keep the file name",
+			"features": ["F-2"],
+			"decision": "F-2's file keeps its first title."
+		}
+	}, function(repo) {
+		const report = check(load(repo));
+		const misnamed = report.problems.find((problem) => problem.features.length === 0);
+
+		assert.deepEqual(work(report).at(-1), { "part": "finding", "problem": misnamed });
+		assert.deepEqual(reportLines(load(repo), report).at(0), lineOf(misnamed));
 	});
 
 	await withRepo(kept, function(repo) {
