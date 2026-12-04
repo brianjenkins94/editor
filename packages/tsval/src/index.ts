@@ -3,7 +3,9 @@ import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import ts from "typescript";
 
-export interface RunOptions { "globals"?: Record<string, unknown> }
+// `load` is the host's: what a package or a built-in exports, by its specifier and the file importing it. tsval runs
+// only the program's own files.
+export interface RunOptions { "globals"?: Record<string, unknown>; "load"?: (specifier: string, from: string) => unknown }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), and what it threw, if it did.
 export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
@@ -88,13 +90,13 @@ class Scope {
 	}
 }
 
-// What an import binds: the exporting module's own binding, read when it's used, so it's live.
+// What an import binds: the exporting module's own binding, or a package's export, read when it's used, so it's live.
 class Imported {
-	public readonly scope: Scope;
+	public readonly source: Scope | object;
 	public readonly name: string;
 
-	public constructor(scope: Scope, name: string) {
-		this.scope = scope;
+	public constructor(source: Scope | object, name: string) {
+		this.source = source;
 		this.name = name;
 	}
 }
@@ -242,10 +244,6 @@ function assign(machine: Machine, frame: Frame): void {
 }
 
 function resolve(specifier: string, from: string): string {
-	if (!specifier.startsWith(".")) {
-		throw new Error(`Loading the package ${specifier} is not yet implemented.`);
-	}
-
 	const base = path.join(path.dirname(from), specifier).replaceAll("\\", "/");
 	const file = CANDIDATES.map((extension) => base + extension).find(function(candidate) {
 		try {
@@ -262,27 +260,38 @@ function resolve(specifier: string, from: string): string {
 	return file;
 }
 
-function bindImports(declaration: ts.ImportDeclaration, imported: Module, scope: Scope): void {
+// A package's default is its `default` if it was an ES module, and otherwise all it exports, as Node has it; its
+// namespace is what it exports.
+function bindImports(declaration: ts.ImportDeclaration, source: Scope | object, scope: Scope): void {
 	const { importClause } = declaration;
-
-	if (importClause?.name !== undefined) {
-		throw notYet(importClause.name);
-	}
-
 	const named = importClause?.namedBindings;
 
-	if (named !== undefined && !ts.isNamedImports(named)) {
-		throw notYet(named);
+	if (importClause?.name !== undefined) {
+		if (source instanceof Scope) {
+			throw notYet(importClause.name);
+		}
+
+		scope.bindings.set(importClause.name.text, property(source, "__esModule") === true
+			? new Imported(source, "default")
+			: source);
 	}
 
-	bindNamed((named as ts.NamedImports | undefined)?.elements ?? [], imported, scope);
+	if (named !== undefined && ts.isNamespaceImport(named)) {
+		if (source instanceof Scope) {
+			throw notYet(named);
+		}
+
+		scope.bindings.set(named.name.text, source);
+	} else {
+		bindNamed((named as ts.NamedImports | undefined)?.elements ?? [], source, scope);
+	}
 }
 
 // An import's or a re-export's names: each the exporting module's binding, under the name it's given here.
-function bindNamed(elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[], imported: Module, scope: Scope): void {
+function bindNamed(elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[], source: Scope | object, scope: Scope): void {
 	for (const element of elements) {
 		if (!element.isTypeOnly) {
-			scope.bindings.set(element.name.text, new Imported(imported.scope, (element.propertyName ?? element.name).text));
+			scope.bindings.set(element.name.text, new Imported(source, (element.propertyName ?? element.name).text));
 		}
 	}
 }
@@ -839,7 +848,10 @@ class Machine {
 	public readonly modules = new Map<string, Module>();
 	public readonly ran = new Map<string, Set<number>>();
 
-	public constructor(globals: Record<string, unknown>) {
+	public readonly load: RunOptions["load"];
+
+	public constructor(globals: Record<string, unknown>, load?: RunOptions["load"]) {
+		this.load = load;
 		this.globals = globals;
 	}
 
@@ -879,9 +891,13 @@ class Machine {
 			if (each.bindings.has(name)) {
 				const value = each.bindings.get(name);
 
-				return value instanceof Imported
-					? this.lookup(value.name, value.scope)
-					: value;
+				if (!(value instanceof Imported)) {
+					return value;
+				}
+
+				return value.source instanceof Scope
+					? this.lookup(value.name, value.source)
+					: property(value.source, value.name);
 			}
 		}
 
@@ -920,8 +936,19 @@ class Machine {
 	// run are pushed above it, last first, so the first runs first.
 	public link(sourceFile: ts.SourceFile, scope: Scope): void {
 		const starting: Module[] = [];
-		const load = (specifier: ts.Expression): Module => {
-			const file = resolve((specifier as ts.StringLiteral).text, sourceFile.fileName);
+		// (a package loads here, from the host, before the program's files this one imports run)
+		const load = (specifier: ts.Expression): Scope | object => {
+			const { text } = specifier as ts.StringLiteral;
+
+			if (!text.startsWith(".")) {
+				if (this.load === undefined) {
+					throw new Error(`Loading the package ${text} takes a host's load, and this run has none.`);
+				}
+
+				return this.load(text, sourceFile.fileName) as object;
+			}
+
+			const file = resolve(text, sourceFile.fileName);
 			let imported = this.modules.get(file);
 
 			if (imported === undefined) {
@@ -929,7 +956,7 @@ class Machine {
 				starting.push(imported);
 			}
 
-			return imported;
+			return imported.scope;
 		};
 
 		hoist(sourceFile.statements, scope);
@@ -993,7 +1020,7 @@ class Machine {
 }
 
 export function run(file: string, options: RunOptions = {}): Run {
-	const machine = new Machine(options["globals"] ?? {});
+	const machine = new Machine(options["globals"] ?? {}, options["load"]);
 	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
 		each,
 		[...lines].toSorted((one, other) => one - other)
@@ -1230,6 +1257,48 @@ if (isEntry(import.meta)) {
 		});
 		assert.deepEqual(logged, [
 			[3]
+		]);
+
+		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
+		logged.length = 0;
+		const asked: string[][] = [];
+		const nodePath = await import("node:path");
+
+		assert.deepEqual(run(await program("packages.ts", [
+			"import path, { join } from \"node:path\";",
+			"import * as tallies from \"tallies\";",
+			"",
+			"console.log(join(\"a\", \"b\"), path.basename(\"a/b.ts\"), tallies.size);"
+		]), {
+			"globals": { "console": console },
+			"load": function(specifier, from) {
+				asked.push([specifier, from]);
+
+				return specifier === "node:path"
+					? nodePath
+					: { "size": 2 };
+			}
+		}), {
+			"ran": {
+				[at("packages.ts")]: [3]
+			}
+		});
+		assert.deepEqual(logged, [
+			[
+				nodePath.join("a", "b"),
+				"b.ts",
+				2
+			]
+		]);
+		assert.deepEqual(asked, [
+			[
+				"node:path",
+				at("packages.ts")
+			],
+			[
+				"tallies",
+				at("packages.ts")
+			]
 		]);
 
 		// A file and what it imports, as shell/github-auth.ts imports shell/address.ts: the imported file runs first, its
