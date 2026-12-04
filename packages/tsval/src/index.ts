@@ -371,6 +371,46 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As packages/theme's styles key their rules and packages/api/src/account.ts pages through its rows: computed names,
+		// `satisfies` and `<T>`, `for`, `while` and `do`, and `throw`, which ends the run. Each pass of a `for` has its own
+		// `let`, so what a pass's closure reads is that pass's.
+		logged.length = 0;
+		const paged = run(await program("pages.ts", [
+			"const SELECTOR = \"&:hover\";",
+			"const rules = { [SELECTOR]: { \"color\": \"red\" }, [\"gap\"]: 2 } satisfies Record<string, unknown>;",
+			"const later: (() => number)[] = [];",
+			"for (let page = 0; page < 3; page++) {",
+			"later.push(() => page);",
+			"}",
+			"let left = 2;",
+			"while (left > 0) {",
+			"left -= 1;",
+			"}",
+			"do {",
+			"left += 5;",
+			"} while (left < 3);",
+			"console.log(rules, later.map((each) => each()), <number>left);",
+			"throw new Error(\"Out of pages.\");",
+			"console.log(\"unreached\");"
+		]), {
+			"globals": { "console": console }
+		});
+
+		assert.deepEqual(paged.ran, {
+			[at("pages.ts")]: [0, 1, 2, 3, 4, 6, 7, 8, 10, 11, 13, 14]
+		});
+		assert.equal((paged["error"] as Error).message, "Out of pages.");
+		assert.deepEqual(logged, [
+			[
+				{
+					"&:hover": { "color": "red" },
+					"gap": 2
+				},
+				[0, 1, 2],
+				5
+			]
+		]);
+
 		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
 		logged.length = 0;
 		const asked: string[][] = [];

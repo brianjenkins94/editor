@@ -5,7 +5,7 @@ import { Class, closure, CLOSURES, notYet, property } from "./bindings";
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 function wrapped(machine: Machine, frame: Frame): void {
 	if (frame.phase === 0) {
-		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression | ts.SpreadElement).expression);
+		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression | ts.SatisfiesExpression | ts.TypeAssertion | ts.SpreadElement).expression);
 		frame.phase = 1;
 	} else {
 		machine.leave(machine.values.pop());
@@ -86,6 +86,8 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 	],
 	[ts.SyntaxKind.ParenthesizedExpression, wrapped],
 	[ts.SyntaxKind.AsExpression, wrapped],
+	[ts.SyntaxKind.SatisfiesExpression, wrapped],
+	[ts.SyntaxKind.TypeAssertionExpression, wrapped],
 	[ts.SyntaxKind.SpreadElement, wrapped],
 	// Phase 0 evaluates the constructor, then one phase per argument.
 	[
@@ -146,6 +148,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				const [receiver, fn] = machine.values.splice(-2);
 
 				const own = CLOSURES.get(fn as object);
+
+				if (own === undefined && typeof fn !== "function") {
+					throw new TypeError(`${callee.getText()} is not a function`);
+				}
 
 				if (own !== undefined) {
 					machine.frames.pop();
@@ -250,12 +256,15 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else {
 				const done = properties[frame.phase - 1] as ts.PropertyAssignment | ts.ShorthandPropertyAssignment | ts.SpreadAssignment;
 				const value = machine.values.pop();
-				const object = machine.values.at(-1) as Record<string, unknown>;
+				const key = ts.isPropertyAssignment(done) && ts.isComputedPropertyName(done.name)
+					? machine.values.pop() as PropertyKey
+					: undefined;
+				const object = machine.values.at(-1) as Record<PropertyKey, unknown>;
 
 				if (ts.isSpreadAssignment(done)) {
 					spread(object, value);
 				} else {
-					object[(done.name as ts.StringLiteral | ts.Identifier | ts.NumericLiteral).text] = value;
+					object[key ?? (done.name as ts.StringLiteral | ts.Identifier | ts.NumericLiteral).text] = value;
 				}
 			}
 
@@ -275,6 +284,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				throw notYet(next);
 			} else if (ts.isStringLiteral(next.name) || ts.isIdentifier(next.name) || ts.isNumericLiteral(next.name)) {
 				machine.enter(next.initializer);
+			} else if (ts.isComputedPropertyName(next.name)) {
+				// (the frame entered last runs first: `[key]` before its value)
+				machine.enter(next.initializer);
+				machine.enter(next.name.expression);
 			} else {
 				throw notYet(next.name);
 			}

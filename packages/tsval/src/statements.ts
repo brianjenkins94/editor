@@ -84,6 +84,96 @@ function pattern(machine: Machine, frame: Frame): void {
 	}
 }
 
+// A `let` or `const` list, a statement's or a `for`'s: one phase evaluates a declaration's value, and the next declares
+// it.
+function declarations(machine: Machine, frame: Frame): void {
+	const declarationList = ts.isVariableStatement(frame.node)
+		? frame.node.declarationList
+		: frame.node as ts.VariableDeclarationList;
+	const declaration = declarationList.declarations[Math.floor(frame.phase / 2)];
+
+	lexical(declarationList);
+
+	if (declaration === undefined) {
+		machine.frames.pop();
+
+		return;
+	}
+
+	if (frame.phase % 2 === 1) {
+		machine.declare(declaration.name, machine.values.pop(), frame.scope);
+	} else if (declaration.initializer === undefined) {
+		machine.values.push(undefined);
+	} else {
+		machine.enter(declaration.initializer);
+	}
+
+	frame.phase += 1;
+}
+
+// Each pass of a `for` has its own copy of what its `let` declares, as a closure made in one pass keeps that pass's.
+function nextPass(frame: Frame): void {
+	const pass = new Scope(frame.scope.parent);
+
+	for (const [name, value] of frame.scope.bindings) {
+		pass.bindings.set(name, value);
+	}
+
+	frame.scope = pass;
+}
+
+const FOR_TESTING = 2;
+
+// Phase 0 runs the initializer in the loop's own scope. Then each pass: phase 2 evaluates the condition, 3 runs the body
+// where it holds, 4 the incrementor, and 5 drops the incrementor's value.
+function forStatement(machine: Machine, frame: Frame): void {
+	const { initializer, condition, incrementor, statement } = frame.node as ts.ForStatement;
+
+	if (frame.phase === 0) {
+		frame.scope = new Scope(frame.scope);
+		frame.phase = 1;
+
+		if (initializer !== undefined) {
+			machine.enter(initializer);
+		}
+	} else if (frame.phase === 1) {
+		if (initializer !== undefined && !ts.isVariableDeclarationList(initializer)) {
+			machine.values.pop();
+		}
+
+		nextPass(frame);
+		frame.phase = FOR_TESTING;
+	} else if (frame.phase === FOR_TESTING) {
+		frame.phase = 3;
+
+		if (condition === undefined) {
+			machine.values.push(true);
+		} else {
+			machine.enter(condition);
+		}
+	} else if (frame.phase === 3) {
+		if (!machine.values.pop()) {
+			machine.frames.pop();
+
+			return;
+		}
+
+		machine.statement(statement);
+		frame.phase = 4;
+	} else if (frame.phase === 4) {
+		nextPass(frame);
+		frame.phase = FOR_TESTING;
+
+		if (incrementor !== undefined) {
+			machine.enter(incrementor);
+			frame.phase = 5;
+		}
+	} else {
+		machine.values.pop();
+		frame.phase = FOR_TESTING;
+	}
+}
+
 export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 	// Phase 0 links the module: its functions are declared and its imports bound before any statement runs, and the files
 	// it imports run first, each once: a module that had already started when its frame is reached (queued by one
@@ -164,29 +254,43 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			machine.declare(initializer.declarations[0].name, next.value, scope);
 		}
 	],
+	[ts.SyntaxKind.VariableStatement, declarations],
+	[ts.SyntaxKind.VariableDeclarationList, declarations],
+	[ts.SyntaxKind.ForStatement, forStatement],
+	// Phase 0 evaluates the condition, and phase 1 runs the body where it holds.
 	[
-		ts.SyntaxKind.VariableStatement,
+		ts.SyntaxKind.WhileStatement,
 		function(machine, frame) {
-			const { declarationList } = frame.node as ts.VariableStatement;
-			const declaration = declarationList.declarations[Math.floor(frame.phase / 2)];
+			const { expression, statement } = frame.node as ts.WhileStatement;
 
-			lexical(declarationList);
-
-			if (declaration === undefined) {
-				machine.frames.pop();
-
-				return;
-			}
-
-			if (frame.phase % 2 === 1) {
-				machine.declare(declaration.name, machine.values.pop(), frame.scope);
-			} else if (declaration.initializer === undefined) {
-				machine.values.push(undefined);
+			if (frame.phase === 0) {
+				machine.enter(expression);
+				frame.phase = 1;
+			} else if (machine.values.pop()) {
+				machine.statement(statement);
+				frame.phase = 0;
 			} else {
-				machine.enter(declaration.initializer);
+				machine.frames.pop();
 			}
+		}
+	],
+	// Phase 0 runs the body, phase 1 evaluates the condition, and phase 2 runs the body again where it holds.
+	[
+		ts.SyntaxKind.DoStatement,
+		function(machine, frame) {
+			const { expression, statement } = frame.node as ts.DoStatement;
 
-			frame.phase += 1;
+			if (frame.phase === 0) {
+				machine.statement(statement);
+				frame.phase = 1;
+			} else if (frame.phase === 1) {
+				machine.enter(expression);
+				frame.phase = 2;
+			} else if (machine.values.pop()) {
+				frame.phase = 0;
+			} else {
+				machine.frames.pop();
+			}
 		}
 	],
 	[
@@ -298,6 +402,20 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			} while (!isBody(left.node));
 
 			machine.values.push(value);
+		}
+	],
+	// What's thrown ends the run, as nothing catches it yet: `try` isn't built.
+	[
+		ts.SyntaxKind.ThrowStatement,
+		function(machine, frame) {
+			if (frame.phase === 0) {
+				machine.enter((frame.node as ts.ThrowStatement).expression);
+				frame.phase = 1;
+
+				return;
+			}
+
+			throw machine.values.pop();
 		}
 	],
 	// `export default` of an expression: its value is the module's binding named `default`.
