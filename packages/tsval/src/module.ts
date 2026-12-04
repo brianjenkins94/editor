@@ -21,6 +21,7 @@ const CANDIDATES = [
 export class Module {
 	public readonly sourceFile: ts.SourceFile;
 	public readonly scope = new Scope();
+	public linked = false;
 	public readonly meta: { "url": string; "filename": string; "dirname": string };
 	private exports: object | undefined;
 

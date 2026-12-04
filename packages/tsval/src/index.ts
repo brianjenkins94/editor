@@ -256,6 +256,29 @@ if (isEntry(import.meta)) {
 			[3]
 		]);
 
+		// As theme/src/stitches.ts imports sheet.js and web-awesome.ts, and sheet.js imports web-awesome.ts too: what a module
+		// imports runs before it, even where another file imported it first.
+		logged.length = 0;
+		await program("web-awesome.ts", ["export const layers = \"@layer wa-base;\";"]);
+		await program("sheet.ts", ["import { layers } from \"./web-awesome\";", "", "export const sheet = layers + \" @layer app;\";"]);
+		assert.deepEqual(run(await program("stitches.ts", [
+			"import { sheet } from \"./sheet\";",
+			"import { layers } from \"./web-awesome\";",
+			"",
+			"console.log(sheet, layers);"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("web-awesome.ts")]: [0],
+				[at("sheet.ts")]: [2],
+				[at("stitches.ts")]: [3]
+			}
+		});
+		assert.deepEqual(logged, [
+			["@layer wa-base; @layer app;", "@layer wa-base;"]
+		]);
+
 		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
 		logged.length = 0;
 		const asked: string[][] = [];

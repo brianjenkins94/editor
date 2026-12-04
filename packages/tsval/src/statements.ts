@@ -12,13 +12,21 @@ function isBody(node: ts.Node): boolean {
 
 export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 	// Phase 0 links the module: its functions are declared and its imports bound before any statement runs, and the files
-	// it imports run first, each once. Then one phase per statement.
+	// it imports run first, each once: a module that had already started when its frame is reached (queued by one
+	// importer, then started above another that ran first) leaves. Then one phase per statement.
 	[
 		ts.SyntaxKind.SourceFile,
 		function(machine, frame) {
 			const { statements } = frame.node as ts.SourceFile;
 
+			if (frame.phase === 0 && machine.modules.get((frame.node as ts.SourceFile).fileName).linked) {
+				machine.frames.pop();
+
+				return;
+			}
+
 			if (frame.phase === 0) {
+				machine.modules.get((frame.node as ts.SourceFile).fileName).linked = true;
 				machine.link(frame.node as ts.SourceFile, frame.scope);
 				frame.phase = 1;
 

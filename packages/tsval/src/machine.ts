@@ -178,10 +178,10 @@ export class Machine {
 			}
 
 			const file = resolve(text, sourceFile.fileName);
-			let imported = this.modules.get(file);
+			const imported = this.modules.get(file) ?? this.module(file);
 
-			if (imported === undefined) {
-				imported = this.module(file);
+			// (one queued by another importer but not started yet is started above this one too, so it runs before this one)
+			if (!imported.linked && !starting.includes(imported)) {
 				starting.push(imported);
 			}
 
