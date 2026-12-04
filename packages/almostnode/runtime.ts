@@ -906,7 +906,8 @@ function createRequire(
 			return cached;
 		}
 
-		if (id.startsWith("./") || id.startsWith("../") || id.startsWith("/")) {
+		// (`.` and `..` are relative too, as Node has them: a folder's index, as `import { pipe } from "."` imports it)
+		if (id === "." || id === ".." || id.startsWith("./") || id.startsWith("../") || id.startsWith("/")) {
 			return resolvePath(id, fromDir, cacheKey);
 		}
 
