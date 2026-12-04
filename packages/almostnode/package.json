@@ -1,7 +1,7 @@
 {
   "name": "almostnode",
   "version": "0.2.14",
-  "description": "Node.js in your browser. Just like that.",
+  "description": "The editor's fork of almostnode: Node's built-ins and require in the browser, so a program's packages run in the editor.",
   "type": "module",
   "license": "MIT",
   "keywords": [
