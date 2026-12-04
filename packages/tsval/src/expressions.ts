@@ -1,6 +1,8 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
 import { Class, closure, CLOSURES, isAsync, notYet, property, Scope } from "./bindings";
+import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
+import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
 
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 function wrapped(machine: Machine, frame: Frame): void {
@@ -40,6 +42,17 @@ function spread(object: object, value: unknown): void {
 		}
 	}
 }
+
+// What the machine answers itself when the program calls or constructs it (Intrinsic).
+const CALLS = new Map([
+	...PROMISE_CALLS,
+	...CLOCK_CALLS
+]);
+
+const CONSTRUCTS = new Map([
+	...PROMISE_CONSTRUCTS,
+	...CLOCK_CONSTRUCTS
+]);
 
 export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 	[
@@ -107,7 +120,11 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 					throw new TypeError("Constructing a function or class of the program's own is not yet implemented.");
 				}
 
-				machine.leave(Reflect.construct(constructor as new (...values: unknown[]) => unknown, values));
+				const intrinsic = CONSTRUCTS.get(constructor);
+
+				machine.leave(intrinsic === undefined
+					? Reflect.construct(constructor as new (...values: unknown[]) => unknown, values)
+					: intrinsic(machine, undefined, values));
 
 				return;
 			}
@@ -181,7 +198,11 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 					machine.frames.pop();
 					machine.call(own, values);
 				} else {
-					machine.leave(Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values));
+					const intrinsic = CALLS.get(fn);
+
+					machine.leave(intrinsic === undefined
+						? Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values)
+						: intrinsic(machine, receiver, values));
 				}
 
 				return;

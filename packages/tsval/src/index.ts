@@ -1,11 +1,11 @@
-import type { Load } from "./machine";
+import type { Load, Time } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
-export interface RunOptions { "globals"?: Record<string, unknown>; "load"?: Load }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), and what it threw, if it did.
 export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
@@ -13,7 +13,7 @@ export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
 // The program runs as a task, so a top-level await waits as a module's does: what it ran is said once it ends. An async
 // call it doesn't wait for may run on after.
 export async function run(file: string, options: RunOptions = {}): Promise<Run> {
-	const machine = new Machine(options["globals"] ?? {}, options["load"]);
+	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] });
 	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
 		each,
 		[...lines].toSorted((one, other) => one - other)
@@ -469,6 +469,42 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// A program's async work runs in the machine's queue, in ECMAScript's order, all of it before the host's turn ends:
+		// the host's microtask, queued among the program's jobs, comes after them. (`second()` is called in the last line,
+		// once `third` has queued its job) Its time and random numbers are the
+		// machine's, so a run at the same time with the same seed runs the same way (D-4).
+		const turns = await program("turns.ts", [
+			"const order: string[] = [];",
+			"const first = Promise.resolve().then(() => { order.push(\"a1\"); }).then(() => { order.push(\"a2\"); });",
+			"async function second() { order.push(\"b0\"); await null; order.push(\"b1\"); await null; order.push(\"b2\"); }",
+			"const third = new Promise((resolve) => { resolve(1); }).finally(() => { order.push(\"c1\"); });",
+			"queueMicrotask(() => { order.push(\"host\"); });",
+			"await Promise.all([first, second(), third]);",
+			"console.log([...order], Date.now(), new Date().getTime(), [Math.random(), Math.random()]);"
+		]);
+		const time = { "now": Date.UTC(2026, 11, 4), "seed": 7 };
+
+		logged.length = 0;
+
+		for (const _ of [1, 2]) {
+			assert.equal((await run(turns, { "globals": { "console": console, "queueMicrotask": queueMicrotask }, ...time })).error, undefined);
+		}
+
+		assert.deepEqual(logged[0].slice(0, 3), [
+			[
+				"b0",
+				"a1",
+				"c1",
+				"b1",
+				"a2",
+				"b2"
+			],
+			time.now,
+			time.now
+		]);
+		assert.deepEqual(logged[1], logged[0]);
+		assert.notEqual((logged[0][3] as number[])[0], (logged[0][3] as number[])[1]);
+
 		// tsval counts the statements almostnode's instrumenter counts (D-2), so a run's lines and an instrumented module's
 		// merge in reach.json. Run to its end, a program's lines are every statement the instrumenter puts a counter on.
 		const { instrument } = await import("almostnode/instrument");
@@ -565,13 +601,13 @@ if (isEntry(import.meta)) {
 			"const hidden = 1;",
 			"export interface Commit { \"sha\": string }"
 		]);
-		assert.deepEqual(await run(await program("history.ts", [
+		assert.deepEqual((await run(await program("history.ts", [
 			"import * as engine from \"./engine\";",
 			"",
 			"console.log(Object.keys(engine), engine.log(), engine.head(), engine[Symbol.toStringTag]);"
 		]), {
 			"globals": { "console": console }
-		}).error, undefined);
+		})).error, undefined);
 		assert.deepEqual(logged, [
 			[
 				["head", "log"],

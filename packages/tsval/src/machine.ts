@@ -1,9 +1,11 @@
 import type { Closure } from "./bindings";
 import ts from "typescript";
 import { closure, hoist, Imported, notYet, property, Scope } from "./bindings";
+import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
 import { bindImports, Module, resolve } from "./module";
 import { OPERATORS } from "./operators";
+import { capability, perform, promiseResolve } from "./promises";
 import { STATEMENTS } from "./statements";
 
 // What a package or a built-in exports, by its specifier and the file importing it: the host's, as tsval runs only the
@@ -16,6 +18,14 @@ export type Load = (specifier: string, from: string) => unknown;
 export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown }
 
 export type Handler = (machine: Machine, frame: Frame) => void;
+
+// A host function the machine answers itself when the program calls it, as it reads the machine: a promise's methods,
+// the clock's and the random generator's.
+export type Intrinsic = (machine: Machine, receiver: unknown, values: unknown[]) => unknown;
+
+// When the run starts, on its clock (ms since the epoch: the host's now by default), and its random generator's seed
+// (the host's random by default). A host that wants a run again gives both.
+export interface Time { "now"?: number; "seed"?: number }
 
 // What the language itself gives every program (ECMAScript's global object): a host's own, like `fetch` or `document`,
 // is only what the run is given.
@@ -90,10 +100,18 @@ export class Machine {
 	public readonly ran = new Map<string, Set<number>>();
 
 	public readonly load: Load;
+	// (timers, when they come, move it: nothing else does)
+	public readonly clock: number;
+	// (promise jobs, in the order they were queued, and whether a task or a job is running: one queued then waits for it)
+	private readonly jobs: (() => void)[] = [];
+	private working = false;
+	private seed: number;
 
-	public constructor(globals: Record<string, unknown>, load?: Load) {
+	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}) {
 		this.load = load;
 		this.globals = globals;
+		this.clock = time.now ?? Date.now();
+		this.seed = (time.seed ?? Math.floor(Math.random() * 2 ** 32)) >>> 0;
 
 		// The run's globals are the program's global object, so the built-ins go on it, out of its keys as the language's
 		// are, and `globalThis` is it.
@@ -316,35 +334,77 @@ export class Machine {
 	// A program function native code called, as `[1, 2].map(double)` calls `double`: it runs to its end here, its frames
 	// above the native caller's, and what it returns is what the native call gets. What it throws leaves its frames.
 	public nested(callee: Closure, values: unknown[]): unknown {
-		const frames = this.frames.length;
-		const stack = this.values.length;
+		return this.work(() => {
+			const frames = this.frames.length;
+			const stack = this.values.length;
+
+			try {
+				this.call(callee, values);
+
+				while (this.frames.length > frames) {
+					this.step();
+				}
+
+				return this.values.pop();
+			} catch (error) {
+				this.frames.length = frames;
+				this.values.length = stack;
+
+				throw error;
+			}
+		});
+	}
+
+	public random(): number {
+		const [value, seed] = random(this.seed);
+
+		this.seed = seed;
+
+		return value;
+	}
+
+	// A job runs once what's running now has, and the queue's run in order until it's empty: so when the host calls in, as a
+	// package's promise settles, what that queues runs before the host's turn ends.
+	public queue(job: () => void): void {
+		this.jobs.push(job);
+
+		if (!this.working) {
+			this.work(() => undefined);
+		}
+	}
+
+	public work<T>(run: () => T): T {
+		if (this.working) {
+			return run();
+		}
+
+		this.working = true;
 
 		try {
-			this.call(callee, values);
-
-			while (this.frames.length > frames) {
-				this.step();
+			return run();
+		} finally {
+			try {
+				while (this.jobs.length > 0) {
+					this.jobs.shift()();
+				}
+			} finally {
+				this.working = false;
 			}
-
-			return this.values.pop();
-		} catch (error) {
-			this.frames.length = frames;
-			this.values.length = stack;
-
-			throw error;
 		}
 	}
 
 	// Something that runs as a task of its own: `begin` puts its first frames on the task's stacks.
 	public spawn(begin: (machine: Machine) => void): Promise<unknown> {
-		const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+		const { promise, resolve, reject } = capability(this);
 
-		this.resume({
-			"frames": [],
-			"values": [],
-			"resolve": resolve,
-			"reject": reject
-		}, begin);
+		this.work(() => {
+			this.resume({
+				"frames": [],
+				"values": [],
+				"resolve": resolve,
+				"reject": reject
+			}, begin);
+		});
 
 		return promise;
 	}
@@ -356,8 +416,8 @@ export class Machine {
 		});
 	}
 
-	// A task runs on its own stacks until it ends or awaits. What it awaits resumes it when that settles, from the host's
-	// queue of promise jobs, as the language's await does.
+	// A task runs on its own stacks until it ends or awaits. What it awaits resumes it when that settles, as a job in the
+	// machine's queue, as the language's await does.
 	public resume(task: Task, begin?: (machine: Machine) => void): void {
 		const { frames, values } = this;
 
@@ -390,10 +450,13 @@ export class Machine {
 
 		this.awaiting = undefined;
 		// (arrows, as each resumes this machine)
-		Promise.resolve(awaiting.value).then((value) => {
-			this.settle(task, awaiting.frame, { "value": value });
-		}, (thrown: unknown) => {
-			this.settle(task, awaiting.frame, { "thrown": thrown });
+		perform(this, promiseResolve(this, awaiting.value), {
+			"fulfilled": (value) => {
+				this.settle(task, awaiting.frame, { "value": value });
+			},
+			"rejected": (thrown) => {
+				this.settle(task, awaiting.frame, { "thrown": thrown });
+			}
 		});
 	}
 
