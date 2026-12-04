@@ -128,6 +128,8 @@ export async function preBuild(): Promise<void> {
 		"customLogger": logger,
 		"base": "./",
 		"plugins": [...coverage(), bundledExtension("bridge"), editorSettingsDefaultsPlugin(), polyfillNode(["path", "url", "buffer", "assert"])],
+		// WORKAROUND: with `process` polyfilled, TypeScript takes the workbench for Node unless `process.browser` says otherwise.
+		"define": { "process.browser": "true" },
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
 		"resolve": { "dedupe": SHARED_PACKAGES, "alias": { "node:util": "@pkgjs/parseargs", "@playwright/test": resolvePath("./spec/runner.ts"), "node:test": resolvePath("./spec/node-test.js") } },
 		"worker": { "format": "es" },

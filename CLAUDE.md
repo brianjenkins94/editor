@@ -173,6 +173,10 @@ From backlog's spec (its 91 revisions were edited with the user) and the editor'
 its backlog record first, then brings its files over whole from the old tree: the `pre-cut` tag, checked out beside
 this one as `../editor-reference`.
 
+tsval is the exception: it's rebuilt stub first, not brought over. The old one was built whole in a day from a brief,
+against test262 before anything ran a real program in it, and before lint, so it came in full of warnings. Its
+`src/` and the brief (`git show e037ff52:ASSIGNMENT.md`) are a reference for what each kind of syntax must do.
+
 Until a package is back, a section here that names it describes the editor at `pre-cut`: *Styling*
 (`packages/theme`), *The queue* (`packages/api`) and *Agent tools* (`packages/editor`, debug-mcp). Each holds again
 from the step that brings its package back.

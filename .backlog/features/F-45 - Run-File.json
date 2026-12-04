@@ -1,0 +1,18 @@
+{
+  "title": "Run File",
+  "why": "Run File runs the file open in the editor in tsval, and what it logs shows in the Run File output.",
+  "owns": [
+    "packages/editor/run/"
+  ],
+  "needs": [
+    "F-20",
+    "F-44"
+  ],
+  "questions": [
+    {
+      "id": "worker",
+      "text": "Run File runs a program in the workbench, so a program that doesn't end freezes the editor. In a worker it can be stopped, but a worker started after the command has no mark, so its lines aren't counted as Run File's way in. Which?"
+    }
+  ],
+  "untested": "It only hands the open file to tsval and its console to the output, and tsval's tests run programs."
+}

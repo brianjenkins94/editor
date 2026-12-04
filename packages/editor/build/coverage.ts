@@ -17,7 +17,7 @@ function ours(id: string): string | undefined {
 	}
 
 	const relative = file.slice(REPO.length + 1);
-	const linked = /^.*node_modules\/(?:@brianjenkins94\/)?((?:account|editor-api|hub|observability|playwright|theme)\/.*)$/u.exec(relative);
+	const linked = /^.*node_modules\/(?:@brianjenkins94\/)?((?:account|editor-api|hub|observability|playwright|theme|tsval)\/.*)$/u.exec(relative);
 
 	if ((relative.includes("node_modules/") && linked === null) || /\/(?:dist|test|fixtures)\//u.test(relative) || /\.test\.[mc]?[jt]sx?$/u.test(relative) || relative.startsWith("packages/almostnode/") || relative === "packages/editor/shared/socket-gate.ts") {
 		return undefined;

@@ -1,0 +1,23 @@
+{
+  "name": "@brianjenkins94/tsval",
+  "description": "A stepped TypeScript interpreter: it runs a program on TypeScript's own syntax tree, one step at a time.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "typescript": "^6"
+  },
+  "devDependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "tsx": "latest"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

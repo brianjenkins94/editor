@@ -44,6 +44,11 @@
         "category": "Test"
       },
       {
+        "command": "editor.run.file",
+        "title": "Run File",
+        "category": "Editor"
+      },
+      {
         "command": "editor.fs.trace",
         "title": "Trace File Calls…",
         "category": "Editor"

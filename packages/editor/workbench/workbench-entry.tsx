@@ -9,6 +9,7 @@ import { isCancellation, observe } from "@brianjenkins94/observability";
 import bridgeExtension from "bridge:extension";
 import settingsDefaults from "editor:settings-defaults";
 import { render } from "preact";
+import { installRunFile } from "../run";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { installRunSpec } from "../spec";
 import { windowClientTransport } from "../shared/pane-link";
@@ -234,6 +235,7 @@ function maybeBoot(): void {
 
 				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
 				installRunSpec(api as typeof import("vscode"), workbenchHub, paneLog);
+				installRunFile(api as typeof import("vscode"), paneLog);
 				installWaysInUsed(api as typeof import("vscode"), paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
