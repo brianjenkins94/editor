@@ -386,9 +386,11 @@ function withSocketGate(html, prefix) {
 	return head === null ? script + html : html.slice(0, head.index + head[0].length) + script + html.slice(head.index + head[0].length);
 }
 
+// Each server of a tab answers its own port, at its own route: Run Spec's files port 0, a program's server the port it
+// listens on. A port no one answers has no server.
 async function handleVirtualRequest(request, tab, port, path) {
 	const span = swLog.span("editor.coi-serviceworker.virtual", { "tab": tab, "port": port, "method": request.method, "path": path });
-	const route = `virtual.request.${tab}`;
+	const route = `virtual.request.${tab}.${String(port)}`;
 	const stream = Math.random().toString(36).slice(2) + Date.now().toString(36);
 	const call = (step) => rpc.request(route, { "port": port, "stream": stream, ...step }, EXCHANGE_CALL);
 
@@ -428,6 +430,16 @@ async function handleVirtualRequest(request, tab, port, path) {
 
 		return new Response(nullBody ? null : content, { "status": response.status, "statusText": response.statusText, "headers": virtualHeaders(response.headers) });
 	} catch (error) {
+		if (error.code === "no-responder") {
+			span.end({ "status": 503 });
+
+			return new Response(`No server listening on port ${String(port)}`, {
+				"status": 503,
+				"statusText": "Service Unavailable",
+				"headers": virtualHeaders({ "content-type": "text/plain" })
+			});
+		}
+
 		span.error("dev server unreachable", { "error": String(error) });
 		span.end();
 
