@@ -1,5 +1,6 @@
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Paused } from "./run/worker";
 import { exitOf, runInWorker } from "./run";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
@@ -16,7 +17,15 @@ interface Session {
 	// (the file launch was given, run once the configuration's done)
 	"program"?: string;
 	"stop"?: () => void;
+	// (each file's breakpoints, by line from 0, as the program's worker reads them; the word that continues the program;
+	// and where it stopped, while it's stopped)
+	"breakpoints": Record<string, number[]>;
+	"control": Int32Array;
+	"paused"?: Paused;
 }
+
+// The debug protocol counts lines from 1, as the editor shows them; tsval from 0, as TypeScript does.
+const FIRST_LINE = 1;
 
 type Handler = (session: Session, args: Record<string, unknown>) => unknown;
 
@@ -39,8 +48,16 @@ const REQUESTS: Record<string, Handler> = {
 
 		return undefined;
 	},
-	"setBreakpoints": function() {
-		throw new Error("Not yet implemented.");
+	// (a file's breakpoints, all of them each time: set before the program runs, so each is where it's set)
+	"setBreakpoints": function(session, args) {
+		const { source, breakpoints = [] } = args as { "source": { "path": string }; "breakpoints"?: { "line": number }[] };
+
+		// (by its URI's path, as tsval names the file: VS Code gives a path as the platform writes one, backslashes on Windows)
+		session.breakpoints[session.vscode.Uri.file(source.path).path] = breakpoints.map((breakpoint) => breakpoint.line - FIRST_LINE);
+
+		return {
+			"breakpoints": breakpoints.map((breakpoint) => ({ "verified": true, "line": breakpoint.line }))
+		};
 	},
 	// The program runs once the breakpoints are set, and what it logs is the Debug Console's.
 	"configurationDone": function(session) {
@@ -53,7 +70,13 @@ const REQUESTS: Record<string, Handler> = {
 				"log": function(line) {
 					session.event("output", { "category": "stdout", "output": line + "\n" });
 				},
-				"stopped": stopped
+				"stopped": stopped,
+				"breakpoints": session.breakpoints,
+				"control": session.control.buffer as SharedArrayBuffer,
+				"paused": function(at) {
+					session.paused = at;
+					session.event("stopped", { "reason": "breakpoint", "threadId": 1 });
+				}
 			}, span).then(function(result) {
 				if (result !== undefined && "error" in result) {
 					session.event("output", { "category": "stderr", "output": result.error + "\n" });
@@ -82,8 +105,23 @@ const REQUESTS: Record<string, Handler> = {
 			]
 		};
 	},
-	"stackTrace": function() {
-		throw new Error("Not yet implemented.");
+	// (where it stopped: the statement about to run)
+	"stackTrace": function(session) {
+		const { file, line } = session.paused;
+		const name = session.vscode.workspace.asRelativePath(file);
+
+		return {
+			"stackFrames": [
+				{
+					"id": 1,
+					"name": name,
+					"source": { "name": name, "path": file },
+					"line": line + FIRST_LINE,
+					"column": 1
+				}
+			],
+			"totalFrames": 1
+		};
 	},
 	"scopes": function() {
 		throw new Error("Not yet implemented.");
@@ -91,8 +129,12 @@ const REQUESTS: Record<string, Handler> = {
 	"variables": function() {
 		throw new Error("Not yet implemented.");
 	},
-	"continue": function() {
-		throw new Error("Not yet implemented.");
+	"continue": function(session) {
+		session.paused = undefined;
+		Atomics.store(session.control, 0, 1);
+		Atomics.notify(session.control, 0);
+
+		return { "allThreadsContinued": true };
 	},
 	"next": function() {
 		throw new Error("Not yet implemented.");
@@ -152,6 +194,8 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 		"vscode": vscode,
 		"buffer": buffer,
 		"span": span,
+		"breakpoints": {},
+		"control": new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)),
 		"event": function(event, body) {
 			send({ "type": "event", "event": event, "body": body });
 		},

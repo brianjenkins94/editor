@@ -2,9 +2,20 @@ import type { Run } from "@brianjenkins94/tsval";
 import type { RealmAnswer } from "../shared/coverage";
 import { configure, InMemory, SingleBuffer } from "@zenfs/core";
 
-export interface Started { "path": string; "cwd": string; "buffer": SharedArrayBuffer }
+// What the run starts with: the file, the workspace's buffer, and for the debugger, its breakpoints (lines from 0, by
+// file) and the word it continues the program with.
+export interface Started {
+	"path": string;
+	"cwd": string;
+	"buffer": SharedArrayBuffer;
+	"breakpoints"?: Record<string, number[]>;
+	"control"?: SharedArrayBuffer;
+}
 
-export type Said = { "log": string } | Ended;
+// Where the program stopped: the statement about to run.
+export interface Paused { "file": string; "line": number }
+
+export type Said = { "log": string } | { "paused": Paused } | Ended;
 
 // What the program ran, the editor's own code that ran it (this worker's counts, all the run's: it's started for the
 // run), and the message of what the program threw if it threw.
@@ -17,7 +28,7 @@ function say(said: Said): void {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, cwd, buffer } = event.data as Started;
+	const { path, cwd, buffer, breakpoints = {}, control } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -34,7 +45,25 @@ addEventListener("message", async function(event: MessageEvent) {
 		"cwd": cwd,
 		"argv": ["node", path]
 	});
+	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
+	// continue it; Stop ends the worker, waiting or not)
+	const word = control === undefined
+		? undefined
+		: new Int32Array(control);
+	const statement = word === undefined
+		? undefined
+		: function(file: string, line: number) {
+			if (breakpoints[file]?.includes(line) === true) {
+				Atomics.store(word, 0, 0);
+				say({
+					"paused": { "file": file, "line": line }
+				});
+				Atomics.wait(word, 0, 0);
+			}
+		};
+
 	const result = await run(path, {
+		"statement": statement,
 		"globals": {
 			"console": {
 				"log": function(...values: unknown[]) {

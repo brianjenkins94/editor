@@ -19,7 +19,7 @@ runs the open file to its end, in the workbench. The reference ran it in a worke
   they're not yet implemented. The reference's `vendor/` was its conformance inputs: 687 test262 cases, 587 TypeScript cases and 59
   from ts-evaluator, with `scripts/` to fetch and report on them, and `bench/`.
 - **Stepping debugger with step back**: HEAD's F5 runs the open file under the debugger (F-47,
-  `packages/editor/debug.ts`), in Run File's worker, with its log in the Debug Console and Stop; the rest of its requests
+  `packages/editor/debug.ts`), in Run File's worker, with its log in the Debug Console, Stop, and breakpoints that stop it until Continue; the rest of its requests
   are stubs, rebuilt as a run reaches them (D-5). The reference's `extensions/tsval/` (33 files) runs a file in a debug worker. It has
   breakpoints, steps back as well as forward, and a deterministic event loop (Skip Waits). Its debug adapter is
   `debug-adapter.ts` and `debug-protocol.ts`. The editor's side is `extensions/bridge/debug-control.ts`,

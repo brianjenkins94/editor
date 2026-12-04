@@ -1,11 +1,11 @@
-import type { Load, Time } from "./machine";
+import type { Load, Statement, Time } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "statement"?: Statement }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), and what it threw, if it did.
 export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
@@ -13,7 +13,7 @@ export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
 // The program runs as a task, so a top-level await waits as a module's does: what it ran is said once it ends. An async
 // call it doesn't wait for may run on after.
 export async function run(file: string, options: RunOptions = {}): Promise<Run> {
-	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] });
+	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"]);
 	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
 		each,
 		[...lines].toSorted((one, other) => one - other)

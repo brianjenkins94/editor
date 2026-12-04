@@ -1,11 +1,18 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
-import type { Ended, Said, Started } from "./worker";
+import type { Ended, Paused, Said, Started } from "./worker";
 import { linesRan } from "../shared/coverage";
 import { startRun } from "../workbench/runs";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
-export interface Running { "log": (line: string) => void; "stopped": Promise<void> }
+// The debugger's run also has breakpoints, the word that continues it, and what to do when it stops at one.
+export interface Running {
+	"log": (line: string) => void;
+	"stopped": Promise<void>;
+	"breakpoints"?: Started["breakpoints"];
+	"control"?: SharedArrayBuffer;
+	"paused"?: (at: Paused) => void;
+}
 
 // A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw.
 export function exitOf(result: Ended | undefined): number {
@@ -40,6 +47,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 
 			if ("log" in said) {
 				running.log(said.log);
+			} else if ("paused" in said) {
+				running.paused?.(said.paused);
 			} else {
 				resolve(said);
 			}
@@ -50,7 +59,13 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		void running.stopped.then(() => {
 			resolve(undefined);
 		});
-		worker.postMessage({ "path": uri.path, "cwd": cwd, "buffer": buffer } satisfies Started);
+		worker.postMessage({
+			"path": uri.path,
+			"cwd": cwd,
+			"buffer": buffer,
+			"breakpoints": running.breakpoints,
+			"control": running.control
+		} satisfies Started);
 
 		try {
 			result = await ended;

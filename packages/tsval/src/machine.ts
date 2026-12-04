@@ -27,6 +27,10 @@ export type Intrinsic = (machine: Machine, receiver: unknown, values: unknown[])
 // (the host's random by default). A host that wants a run again gives both.
 export interface Time { "now"?: number; "seed"?: number }
 
+// A host's hook, called as each statement starts, before it runs, with its file and its line (from 0): a debugger stops
+// the program there by not returning until it's continued.
+export type Statement = (file: string, line: number) => void;
+
 // What the language itself gives every program (ECMAScript's global object): a host's own, like `fetch` or `document`,
 // is only what the run is given.
 const BUILT_INS = new Set([
@@ -100,6 +104,7 @@ export class Machine {
 	public readonly ran = new Map<string, Set<number>>();
 
 	public readonly load: Load;
+	public readonly starting: Statement | undefined;
 	// (timers, when they come, move it: nothing else does)
 	public readonly clock: number;
 	// (promise jobs, in the order they were queued, and whether a task or a job is running: one queued then waits for it)
@@ -107,8 +112,9 @@ export class Machine {
 	private working = false;
 	private seed: number;
 
-	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}) {
+	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement) {
 		this.load = load;
+		this.starting = starting;
 		this.globals = globals;
 		this.clock = time.now ?? Date.now();
 		this.seed = (time.seed ?? Math.floor(Math.random() * 2 ** 32)) >>> 0;
@@ -140,9 +146,13 @@ export class Machine {
 	public statement(node: ts.Statement, scope = this.frames.at(-1).scope): void {
 		if (counted(node)) {
 			const sourceFile = node.getSourceFile();
+			const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
+
+			this.starting?.(sourceFile.fileName, line);
+
 			const lines = this.ran.get(sourceFile.fileName) ?? new Set();
 
-			lines.add(sourceFile.getLineAndCharacterOfPosition(node.getStart()).line);
+			lines.add(line);
 			this.ran.set(sourceFile.fileName, lines);
 		}
 
