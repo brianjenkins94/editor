@@ -2,13 +2,13 @@ import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
 import { open, seal } from "@brianjenkins94/util/auth/seal";
 import { base64url } from "jose";
 import { DurableObject } from "cloudflare:workers";
-import type { Origin } from "./audit.ts";
-import { audit, NOWHERE } from "./audit.ts";
-import type { Difference, Fingerprint } from "./behavior.ts";
-import { clientKind, differences, gapOf, learn, START } from "./behavior.ts";
-import type { Bindings } from "./env.ts";
-import { github as githubOrigins } from "./github.ts";
-import { userWith } from "./identities.ts";
+import type { Origin } from "./audit";
+import { audit, NOWHERE } from "./audit";
+import type { Difference, Fingerprint } from "./behavior";
+import { clientKind, differences, gapOf, learn, START } from "./behavior";
+import type { Bindings } from "./env";
+import { github as githubOrigins } from "./github";
+import { userWith } from "./identities";
 
 /**
  * One sign-in (README.md, "Tokens and the flow"). A Durable Object, so everything about the sign-in happens one call at a

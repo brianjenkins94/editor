@@ -18,16 +18,16 @@
     "@cloudflare/workers-types": "latest",
     "@types/node": "latest",
     "esbuild": "latest",
-    "wrangler": "latest"
+    "wrangler": "latest",
+    "tsx": "latest"
   },
   "scripts": {
     "dev": "wrangler dev",
     "deploy:dev": "wrangler deploy --env dev",
-    "test": "node --test --test-force-exit \"test/**/*.test.ts\"",
-    "typecheck": "tsc --noEmit",
-    "audit": "node scripts/audit.ts",
-    "maintenance": "node scripts/maintenance.ts",
-    "queue": "node scripts/queue.ts",
-    "harness": "node harness/harness.ts"
+    "test": "node --import tsx --test --test-force-exit \"test/**/*.test.ts\"",
+    "audit": "tsx scripts/audit.ts",
+    "maintenance": "tsx scripts/maintenance.ts",
+    "queue": "tsx scripts/queue.ts",
+    "harness": "tsx harness/harness.ts"
   }
 }

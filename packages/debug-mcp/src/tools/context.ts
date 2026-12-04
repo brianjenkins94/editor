@@ -4,7 +4,7 @@
  * app narrowed to its own records — with the input schemas they share.
  */
 import type { ok } from "@brianjenkins94/util/mcp/tool";
-import type { DebugMcp } from "../server.ts";
+import type { DebugMcp } from "../server";
 import { fail } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
 

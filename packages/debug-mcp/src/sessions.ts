@@ -7,11 +7,11 @@
  * debug-mcp, so a relay can tell one from another program on the port.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { DebugMcp } from "./server.ts";
+import type { DebugMcp } from "./server";
 import { randomUUID } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
-import { createMcpServer } from "./mcp.ts";
+import { createMcpServer } from "./mcp";
 
 export const MCP_PATH = "/mcp";
 /** What `GET /mcp` without a session answers: a debug-mcp is here. */

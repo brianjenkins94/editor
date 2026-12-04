@@ -1,5 +1,5 @@
 /** Payload capture in every connected tab, on or off. */
-import type { ToolsContext } from "./context.ts";
+import type { ToolsContext } from "./context";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
 

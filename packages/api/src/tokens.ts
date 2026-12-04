@@ -1,16 +1,16 @@
 import type { Context } from "hono";
 import type { JWK } from "jose";
-import type { Grant } from "./grant.ts";
+import type { Grant } from "./grant";
 import { nonces, publicKey, signAccessToken, verifyAccessToken, verifyProof } from "@brianjenkins94/util/auth/dpop";
 import { createMiddleware } from "hono/factory";
 import { routePath } from "hono/route";
-import type { Subject } from "./audit.ts";
-import { audit, origin } from "./audit.ts";
-import type { Difference } from "./behavior.ts";
-import { actionOf, described, fingerprint } from "./behavior.ts";
-import type { AppEnv, Bindings } from "./env.ts";
-import { isClient } from "./clients.ts";
-import { watch } from "./tripwire.ts";
+import type { Subject } from "./audit";
+import { audit, origin } from "./audit";
+import type { Difference } from "./behavior";
+import { actionOf, described, fingerprint } from "./behavior";
+import type { AppEnv, Bindings } from "./env";
+import { isClient } from "./clients";
+import { watch } from "./tripwire";
 
 /**
  * Our tokens (README.md, "Tokens and the flow"): /token redeems a code or rotates a refresh token for a DPoP-bound access

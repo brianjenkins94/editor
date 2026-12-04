@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
+import type { AppEnv } from "./env";
 
 /**
  * Traffic (README.md, B4): Cloudflare's own analytics of the zone (unusuallygood.dev: every host, the

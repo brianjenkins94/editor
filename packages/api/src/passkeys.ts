@@ -1,14 +1,14 @@
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
+import type { AppEnv } from "./env";
 import type { AuthenticatorTransport } from "@simplewebauthn/server";
 import { generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse } from "@simplewebauthn/server";
 import { isoBase64URL } from "@simplewebauthn/server/helpers";
-import { audit, origin } from "./audit.ts";
-import { emailOf, githubIdOf } from "./identities.ts";
-import { field, isAppPage, recent } from "./link.ts";
-import { heldAttempt } from "./attempt.ts";
-import { signInAs } from "./signin.ts";
-import { refusal } from "./refusals.ts";
+import { audit, origin } from "./audit";
+import { emailOf, githubIdOf } from "./identities";
+import { field, isAppPage, recent } from "./link";
+import { heldAttempt } from "./attempt";
+import { signInAs } from "./signin";
+import { refusal } from "./refusals";
 
 /**
  * Passkeys (README.md, "Passkeys"): WebAuthn, through @simplewebauthn/server. The relying party is the API's own host
@@ -94,7 +94,7 @@ export async function passkeyRegisterEndpoint(context: Context<AppEnv>): Promise
 	const form = await context.req.parseBody();
 	const ticket = field(form, "ticket");
 	const [grantId = ""] = ticket.split(".");
-	let grant: DurableObjectStub<import("./grant.ts").Grant>;
+	let grant: DurableObjectStub<import("./grant").Grant>;
 
 	try {
 		grant = context.env.GRANTS.get(context.env.GRANTS.idFromString(grantId));

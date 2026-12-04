@@ -1,7 +1,7 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 import { routePath } from "hono/route";
-import { audit, origin } from "./audit.ts";
+import { audit, origin } from "./audit";
 
 /**
  * The tripwire (README.md, O3): no one reads another person's data, and if they find a way, it's an
@@ -219,7 +219,7 @@ const route = (context: Context<AppEnv>): string => `${context.req.method} ${rou
 /** A breach: everything the user's sign-ins could do, stopped; the API down; the owner told. Nothing in the answer. */
 async function breached(context: Context<AppEnv>, finding: Finding): Promise<Response> {
 	// Here, not above: src/rbac.ts (which Node tests import) imports this module, and mail.ts imports its templates.
-	const [{ tellOwner }, { setMaintenance }] = await Promise.all([import("./mail.ts"), import("./maintenance.ts")]);
+	const [{ tellOwner }, { setMaintenance }] = await Promise.all([import("./mail"), import("./maintenance")]);
 	const user = context.get("user");
 	const from = await origin(context);
 	const { results } = await context.env.DB.prepare("SELECT id FROM grants WHERE user_id = ? AND revoked_at IS NULL").bind(user).all<{ "id": string }>();
@@ -250,7 +250,7 @@ async function reported(context: Context<AppEnv>, findings: Finding[]): Promise<
 		return;
 	}
 
-	const { tellOwner } = await import("./mail.ts");
+	const { tellOwner } = await import("./mail");
 
 	await audit(context.env, "tripwire_report", { "userId": context.get("user"), "grantId": context.get("grant") }, await origin(context), { "reason": finding.kind, "detail": `${route(context)} · ${finding.sql.slice(0, 300)} · read ${finding.other}` });
 

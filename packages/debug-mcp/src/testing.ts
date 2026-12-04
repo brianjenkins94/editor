@@ -2,10 +2,10 @@
  * For tests of code that runs against a debug-mcp (this package's, and an app's own — netsim's browser tests): an MCP
  * client wired to a debug-mcp in memory, with `call` returning a tool's result parsed.
  */
-import type { DebugMcp } from "./server.ts";
+import type { DebugMcp } from "./server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createMcpServer } from "./mcp.ts";
+import { createMcpServer } from "./mcp";
 
 export interface TestClient {
 	"client": Client;

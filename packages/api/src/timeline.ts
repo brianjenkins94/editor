@@ -1,6 +1,6 @@
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
-import { grantStub } from "./grant.ts";
+import type { AppEnv } from "./env";
+import { grantStub } from "./grant";
 
 /**
  * A sign-in's timeline (README.md, O5), for drilling into one person's session from the admin

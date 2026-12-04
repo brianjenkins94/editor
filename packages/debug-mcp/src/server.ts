@@ -7,28 +7,28 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { AgentCalls, AgentToolCall } from "./agent.ts";
+import type { AgentCalls, AgentToolCall } from "./agent";
 import type { Hub, RpcClient } from "@brianjenkins94/hub";
 import type { WebSocket } from "ws";
 
-import type { HubLogRecord } from "./store.ts";
+import type { HubLogRecord } from "./store";
 import { createHub, createRpcClient, serve, websocketTransport } from "@brianjenkins94/hub";
 // From source (not a package dependency): the architecture plane's collector side has no runtime deps.
-import type { ArchReport } from "../../observability/src/arch.ts";
-import { tagBySubject } from "../../observability/src/log-subject.ts";
-import { ARCH_SUBJECT, requestArchSync } from "../../observability/src/arch.ts";
-import { ArchitectureStore } from "../../observability/src/arch-store.ts";
-import { METRICS_SUBJECT, MetricsHistory } from "../../observability/src/metrics.ts";
-import type { TabInfo } from "../../observability/src/tabs.ts";
-import { discoverTabs, markOutdated, TAB_HERE, TAB_LEAVING } from "../../observability/src/tabs.ts";
+import type { ArchReport } from "../../observability/src/arch";
+import { tagBySubject } from "../../observability/src/log-subject";
+import { ARCH_SUBJECT, requestArchSync } from "../../observability/src/arch";
+import { ArchitectureStore } from "../../observability/src/arch-store";
+import { METRICS_SUBJECT, MetricsHistory } from "../../observability/src/metrics";
+import type { TabInfo } from "../../observability/src/tabs";
+import { discoverTabs, markOutdated, TAB_HERE, TAB_LEAVING } from "../../observability/src/tabs";
 
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
-import { agentCalls } from "./agent.ts";
-import { withFindings } from "./agent-audit.ts";
-import { cdpMemory } from "./cdp-memory.ts";
-import { mcpSessions } from "./sessions.ts";
-import { RecordStore } from "./store.ts";
+import { agentCalls } from "./agent";
+import { withFindings } from "./agent-audit";
+import { cdpMemory } from "./cdp-memory";
+import { mcpSessions } from "./sessions";
+import { RecordStore } from "./store";
 
 /** Reserved observability namespace — must match `@brianjenkins94/observability`'s `LOG_SUBJECT` (kept as its
  *  own constant so this Node collector doesn't pull the browser-oriented observability package). */

@@ -1,5 +1,5 @@
 /** The hub tree's health: its links, every context's last message, the spans open now. */
-import type { ToolsContext } from "./context.ts";
+import type { ToolsContext } from "./context";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 
 export default ({ debugMcp, store, FROM, named, withTab }: ToolsContext) => [defineTool({

@@ -8,7 +8,7 @@
  */
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage, JSONRPCRequest } from "@modelcontextprotocol/sdk/types.js";
-import type { DebugMcp } from "./server.ts";
+import type { DebugMcp } from "./server";
 import * as fs from "@brianjenkins94/util/fs";
 import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -16,9 +16,9 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import * as path from "node:path";
-import { createMcpServer } from "./mcp.ts";
-import { createDebugMcp } from "./server.ts";
-import { HERE, MCP_PATH } from "./sessions.ts";
+import { createMcpServer } from "./mcp";
+import { createDebugMcp } from "./server";
+import { HERE, MCP_PATH } from "./sessions";
 
 /** Where a session's messages go: the port's debug-mcp over HTTP, this process's own once it holds the port, or, the port
  *  another program's, a server with nothing but instructions saying so. */

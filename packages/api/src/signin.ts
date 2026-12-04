@@ -1,16 +1,16 @@
 import type { Context } from "hono";
-import type { Pushed } from "./attempt.ts";
-import type { AppEnv } from "./env.ts";
+import type { Pushed } from "./attempt";
+import type { AppEnv } from "./env";
 import { verifyProof } from "@brianjenkins94/util/auth/dpop";
-import { attemptOf, forgetAttempt, heldAttempt, holdAttempt, PUSH_TTL } from "./attempt.ts";
-import { audit, origin } from "./audit.ts";
-import { deviceLabel } from "./account.ts";
-import { answerUrl, toGitHub } from "./github.ts";
-import { canSend } from "./mail.ts";
-import { nonce } from "./tokens.ts";
-import { oauthRefusal } from "./refusals.ts";
-import { CLIENTS, isClient, methodsOf, pagesOf } from "./clients.ts";
-import { isPaused, maintenance } from "./maintenance.ts";
+import { attemptOf, forgetAttempt, heldAttempt, holdAttempt, PUSH_TTL } from "./attempt";
+import { audit, origin } from "./audit";
+import { deviceLabel } from "./account";
+import { answerUrl, toGitHub } from "./github";
+import { canSend } from "./mail";
+import { nonce } from "./tokens";
+import { oauthRefusal } from "./refusals";
+import { CLIENTS, isClient, methodsOf, pagesOf } from "./clients";
+import { isPaused, maintenance } from "./maintenance";
 
 /**
  * Signing in through our own page (README.md, "Sign-in methods"):

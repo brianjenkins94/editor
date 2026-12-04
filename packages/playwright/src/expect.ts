@@ -2,7 +2,7 @@
  * Playwright's `expect`: of a locator, assertions that ask again until they hold or their timeout passes (toBeVisible,
  * toHaveText…); of any other value, the plain ones a test file uses beside them (toBe, toEqual…). Each has `.not`.
  */
-import { Locator, TimeoutError } from "./locator.ts";
+import { Locator, TimeoutError } from "./locator";
 
 type Text = string | RegExp;
 

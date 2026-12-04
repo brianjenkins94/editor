@@ -9,8 +9,8 @@
  * Hub traffic riding one of these (debug-mcp's WebSocket link) is skipped: the hub tap already counts it — unless
  * `hubFrames: "record"`, for a realm observed by probes alone (no hub tap: an app the observer knows nothing about).
  */
-import type { ArchSink, TrafficKind } from "./arch.ts";
-import { approxSize, normalizeSubject } from "./arch.ts";
+import type { ArchSink, TrafficKind } from "./arch";
+import { approxSize, normalizeSubject } from "./arch";
 
 export interface ProbeOptions {
 	/** Hub frames: "skip" (default — the hub tap counts them) or "record" like any other message (probes alone). */

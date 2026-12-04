@@ -1,23 +1,23 @@
-import type { AppEnv } from "./env.ts";
+import type { AppEnv } from "./env";
 import { Hono } from "hono";
-import { accountRoutes } from "./account-routes.ts";
-import { ROUTINE } from "./audit-copies.ts";
-import { architectureEndpoint } from "./architecture.ts";
-import { audit, origin } from "./audit.ts";
-import { grantStub } from "./grant.ts";
-import { githubIdColumn } from "./identities.ts";
-import { inboxEndpoint } from "./inbox.ts";
-import { alertsEndpoint, mailEndpoint, testAlertEndpoint } from "./mail-report.ts";
-import { smokeTest } from "./smoke.ts";
-import { repositoryTag } from "./behavior.ts";
-import { permissionsOf, requires, roles } from "./rbac.ts";
-import { adminSession } from "./tokens.ts";
-import { trafficEndpoint } from "./traffic.ts";
-import { down, isSwitch, maintenance, setMaintenance, setSwitch, switches, SWITCHES } from "./maintenance.ts";
-import { spendEndpoint } from "./spend.ts";
-import { errorGroupEndpoint, errorOccurrenceEndpoint, errorsEndpoint, sourceMapEndpoint } from "./errors.ts";
-import { closeItemEndpoint, queueEndpoint } from "./queue.ts";
-import { timelineEndpoint } from "./timeline.ts";
+import { accountRoutes } from "./account-routes";
+import { ROUTINE } from "./audit-copies";
+import { architectureEndpoint } from "./architecture";
+import { audit, origin } from "./audit";
+import { grantStub } from "./grant";
+import { githubIdColumn } from "./identities";
+import { inboxEndpoint } from "./inbox";
+import { alertsEndpoint, mailEndpoint, testAlertEndpoint } from "./mail-report";
+import { smokeTest } from "./smoke";
+import { repositoryTag } from "./behavior";
+import { permissionsOf, requires, roles } from "./rbac";
+import { adminSession } from "./tokens";
+import { trafficEndpoint } from "./traffic";
+import { down, isSwitch, maintenance, setMaintenance, setSwitch, switches, SWITCHES } from "./maintenance";
+import { spendEndpoint } from "./spend";
+import { errorGroupEndpoint, errorOccurrenceEndpoint, errorsEndpoint, sourceMapEndpoint } from "./errors";
+import { closeItemEndpoint, queueEndpoint } from "./queue";
+import { timelineEndpoint } from "./timeline";
 
 /**
  * The admin API (README.md, "The admin API"), mounted at /admin. Only tokens issued to the `admin` client

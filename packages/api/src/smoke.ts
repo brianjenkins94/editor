@@ -1,9 +1,9 @@
 import type { Hono } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 import { base64url, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { audit, NOWHERE } from "./audit.ts";
-import { inboxAddresses } from "./inbox.ts";
-import { pagesOf } from "./clients.ts";
+import { audit, NOWHERE } from "./audit";
+import { inboxAddresses } from "./inbox";
+import { pagesOf } from "./clients";
 import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
 
 /**

@@ -15,15 +15,15 @@
  * it, signing in goes to the real GitHub (the dev GitHub App); without it, to a stand-in on 8786 (github.ts) whose
  * authorize page asks who to be: you, the owner, or someone new. State lives in memory: a restart starts empty.
  */
-import type { Changes, Snapshot } from "./state.ts";
+import type { Changes, Snapshot } from "./state";
 import { createServer } from "node:http";
 import * as path from "node:path";
 import * as fs from "@brianjenkins94/util/fs";
 import { proxy } from "@brianjenkins94/util/proxy";
 import { base64url, exportJWK, generateKeyPair } from "jose";
 import { createTestHarness } from "wrangler";
-import { githubStandIn } from "./github.ts";
-import { diff, snapshot } from "./state.ts";
+import { githubStandIn } from "./github";
+import { diff, snapshot } from "./state";
 
 const PORT = Number(process.env["PORT"] ?? 8787);
 const root = path.join(import.meta.dirname, "..");

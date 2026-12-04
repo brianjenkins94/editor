@@ -1,22 +1,22 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 import { escapeHtml } from "@brianjenkins94/util/text";
 import { codeHash as hash, isCode, newCode, shown, typed } from "@brianjenkins94/util/auth/codes";
-import { CODE_TTL } from "./attempt.ts";
-import { audit, origin } from "./audit.ts";
-import { keyed } from "./behavior.ts";
+import { CODE_TTL } from "./attempt";
+import { audit, origin } from "./audit";
+import { keyed } from "./behavior";
 import ACTION_HTML from "./action-code.html";
 import ACTION_TEXT from "./action-code.txt";
 import CODE_HTML from "./email-code.html";
 import CODE_TEXT from "./email-code.txt";
-import { canSend, send } from "./mail.ts";
-import { signUpPaused, userWith } from "./identities.ts";
-import { isPaused, SWITCHES } from "./maintenance.ts";
-import { hasMfa } from "./mfa-state.ts";
-import { heldAttempt } from "./attempt.ts";
-import { askSecondFactor, signInAs } from "./signin.ts";
-import { refusal } from "./refusals.ts";
-import { methodsOf } from "./clients.ts";
+import { canSend, send } from "./mail";
+import { signUpPaused, userWith } from "./identities";
+import { isPaused, SWITCHES } from "./maintenance";
+import { hasMfa } from "./mfa-state";
+import { heldAttempt } from "./attempt";
+import { askSecondFactor, signInAs } from "./signin";
+import { refusal } from "./refusals";
+import { methodsOf } from "./clients";
 
 /**
  * Signing in by email (README.md, C2), from the sign-in page, for this browser's attempt (its cookie):

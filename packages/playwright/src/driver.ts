@@ -2,9 +2,9 @@
  * A driver for a page whose window is in reach — the same realm, or same-origin, as a preview's frame is to the shell:
  * each op runs on its document at once (engine.ts `run`), and a request is its window's fetch (request.ts).
  */
-import type { Driver } from "./locator.ts";
-import { run } from "./engine.ts";
-import { fetched, requestInit } from "./request.ts";
+import type { Driver } from "./locator";
+import { run } from "./engine";
+import { fetched, requestInit } from "./request";
 
 /** How long a navigation has to load: under what asks for it over the hub (editor-api's `playwright`), so it's this says why. */
 const GOTO_TIMEOUT_MS = 50_000;

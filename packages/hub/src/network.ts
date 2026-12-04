@@ -7,8 +7,8 @@
  * system's (`$rpc.…`, `$sys.…`). Control frames are never faulted: they stay reliable, as on a reliable signaling
  * channel beside an unreliable data channel.
  */
-import type { Hub, LinkOptions, Transport } from "./index.ts";
-import { frameOf, pipe } from "./index.ts";
+import type { Hub, LinkOptions, Transport } from ".";
+import { frameOf, pipe } from ".";
 
 export interface Faults {
 	/** Probability (0–1) that a faultable message is dropped. */

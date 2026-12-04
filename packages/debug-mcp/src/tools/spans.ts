@@ -1,6 +1,6 @@
 /** Timed spans rebuilt from the stream, including the ones still open (the store's querySpans). */
-import type { QuerySpansInput } from "../store.ts";
-import type { ToolsContext } from "./context.ts";
+import type { QuerySpansInput } from "../store";
+import type { ToolsContext } from "./context";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
 

@@ -4,9 +4,9 @@
  * a call to a bare name would run in each of them.
  */
 import type { RpcClient } from "@brianjenkins94/hub";
-import type { DebugMcp } from "./server.ts";
+import type { DebugMcp } from "./server";
 import { rpcCallSubject } from "@brianjenkins94/hub";
-import { sayGone } from "./server.ts";
+import { sayGone } from "./server";
 
 // A tab that isn't connected fails fast instead of waiting out the whole timeout.
 export const RESPONDER_MS = 3000;

@@ -1,17 +1,17 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 import { open, seal } from "@brianjenkins94/util/auth/seal";
-import { checkActionCode, issueActionCode } from "./action-codes.ts";
-import { audit, origin } from "./audit.ts";
+import { checkActionCode, issueActionCode } from "./action-codes";
+import { audit, origin } from "./audit";
 import { newCode, typed } from "@brianjenkins94/util/auth/codes";
 import { base32, isRecoveryCode, newRecoveryCodes, newSecret, otpauthUri, typedRecovery, unbase32, verifyTotp } from "@brianjenkins94/util/auth/totp";
-import { codeHash, sendCode } from "./email.ts";
-import { emailOf } from "./identities.ts";
-import { hasEmailMfa } from "./mfa-state.ts";
-import { hasMfa } from "./mfa-state.ts";
-import { heldAttempt } from "./attempt.ts";
-import { signInAs } from "./signin.ts";
-import { refusal, signedInRecently } from "./refusals.ts";
+import { codeHash, sendCode } from "./email";
+import { emailOf } from "./identities";
+import { hasEmailMfa } from "./mfa-state";
+import { hasMfa } from "./mfa-state";
+import { heldAttempt } from "./attempt";
+import { signInAs } from "./signin";
+import { refusal, signedInRecently } from "./refusals";
 
 /**
  * Authenticator-app MFA (README.md, C5), for your own account, from the admin app's Your account page:

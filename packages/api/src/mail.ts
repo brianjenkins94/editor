@@ -1,6 +1,6 @@
-import type { Bindings } from "./env.ts";
+import type { Bindings } from "./env";
 import { escapeHtml } from "@brianjenkins94/util/text";
-import { deliver, inboxAddresses } from "./inbox.ts";
+import { deliver, inboxAddresses } from "./inbox";
 import ALERT_HTML from "./owner-alert.html";
 import ALERT_TEXT from "./owner-alert.txt";
 
@@ -63,7 +63,7 @@ async function logAlert(env: Bindings, subject: string, text: string, sent: { "o
  * effort: never fails its caller.
  */
 export async function tellOwner(env: Bindings, subject: string, text: string): Promise<void> {
-	const { log } = await import("./log.ts");
+	const { log } = await import("./log");
 
 	// At most ALERTS_PER_WINDOW emails in ALERT_WINDOW: past that, held (logged for the Mail page, not sent), so a flapping
 	// problem can't flood the inbox. The last one sent says so.

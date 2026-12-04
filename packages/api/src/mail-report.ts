@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
+import type { AppEnv } from "./env";
 
 /**
  * What our email did (README.md, the Email runbook), from two records, side by side:
@@ -143,7 +143,7 @@ export async function alertsEndpoint(context: Context<AppEnv>): Promise<Response
 
 /** POST /admin/alerts/test: an alert, now, to check they reach the owner; it shows on the Mail page with its delivery. */
 export async function testAlertEndpoint(context: Context<AppEnv>): Promise<Response> {
-	const { tellOwner } = await import("./mail.ts");
+	const { tellOwner } = await import("./mail");
 
 	await tellOwner(context.env, "Test alert", `Sent from the admin app's Mail page (by user ${context.get("user")}) to check that alerts reach you. Nothing is wrong.`);
 

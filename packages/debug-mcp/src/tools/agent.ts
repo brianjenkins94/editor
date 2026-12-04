@@ -1,7 +1,7 @@
 /** The agent's own tool use, and what it says about the tools: what Features and Tests shows of it, in the editor. */
-import type { ToolsContext } from "./context.ts";
+import type { ToolsContext } from "./context";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
-import { withFindings } from "../agent-audit.ts";
+import { withFindings } from "../agent-audit";
 
 export default ({ debugMcp }: ToolsContext) => [defineTool({
 	"name": "agent_usage",

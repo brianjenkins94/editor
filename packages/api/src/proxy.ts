@@ -1,8 +1,8 @@
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
-import { audit, finish, origin } from "./audit.ts";
-import { described, proxied } from "./behavior.ts";
-import { github } from "./github.ts";
+import type { AppEnv } from "./env";
+import { audit, finish, origin } from "./audit";
+import { described, proxied } from "./behavior";
+import { github } from "./github";
 
 /**
  * GitHub, for a signed-in browser (README.md, "The proxy"). The browser never holds GitHub's token: it calls these routes

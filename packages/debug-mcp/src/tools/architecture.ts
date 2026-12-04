@@ -1,8 +1,8 @@
 /** One tab's live architecture: its contexts, the channels between them, each hub's topology. */
-import type { ToolsContext } from "./context.ts";
+import type { ToolsContext } from "./context";
 import { defineTool, fail, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
-import { resolveTab } from "../forward.ts";
+import { resolveTab } from "../forward";
 
 export default ({ debugMcp }: ToolsContext) => [defineTool({
 	"name": "architecture_state",

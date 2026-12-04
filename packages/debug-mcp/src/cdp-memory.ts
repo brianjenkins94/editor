@@ -9,7 +9,7 @@
  * `--remote-debugging-port`. Only the editor tabs linked here are attached to, never the browser's other pages; nothing is
  * read from them but those two numbers.
  */
-import type { MetricsSample } from "../../observability/src/metrics.ts";
+import type { MetricsSample } from "../../observability/src/metrics";
 
 /** Where to look, when not told: Chromium's usual DevTools port. */
 const DEFAULT_ENDPOINT = "http://127.0.0.1:9222";

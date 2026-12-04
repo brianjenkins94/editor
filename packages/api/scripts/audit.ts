@@ -15,12 +15,12 @@
  * It asks D1 through wrangler (logged in as you), so it reads exactly what's stored and nothing more. --verify reads the
  * copies through Cloudflare's API with wrangler's own login (or CLOUDFLARE_API_TOKEN, if set), never printed.
  */
-import type { Copy, Row } from "../src/audit-copies.ts";
+import type { Copy, Row } from "../src/audit-copies";
 import { execFileSync } from "node:child_process";
 import * as fs from "@brianjenkins94/util/fs";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
-import { compare, parseKey, ROUTINE } from "../src/audit-copies.ts";
+import { compare, parseKey, ROUTINE } from "../src/audit-copies";
 
 const { values } = parseArgs({
 	"options": {

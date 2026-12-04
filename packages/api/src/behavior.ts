@@ -1,5 +1,5 @@
 import { base64url } from "jose";
-import type { Bindings } from "./env.ts";
+import type { Bindings } from "./env";
 
 /**
  * Behavior (README.md, B7): what a request is, and what a sign-in's client looks like. Zero-knowledge: a request is

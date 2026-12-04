@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 
 /**
  * Our own inbox (README.md, the Email runbook): Email Routing sends mail for a few addresses of ours (INBOX,

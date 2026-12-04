@@ -1,9 +1,9 @@
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
-import { origin } from "./audit.ts";
-import { repositoryTag } from "./behavior.ts";
-import { recordError } from "./errors.ts";
-import { signedIn } from "./tokens.ts";
+import type { AppEnv } from "./env";
+import { origin } from "./audit";
+import { repositoryTag } from "./behavior";
+import { recordError } from "./errors";
+import { signedIn } from "./tokens";
 
 /**
  * What the editor reports (README.md, O6).

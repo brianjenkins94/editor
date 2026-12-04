@@ -5,7 +5,7 @@
  * answer was more than it could read (oversize). From the counts alone (agent.ts `usage`): each a finding to act on,
  * by giving a tool, fixing one, or using the one there is.
  */
-import type { ToolUse, ToolUses } from "./agent.ts";
+import type { ToolUse, ToolUses } from "./agent";
 
 export interface Finding {
 	"kind": "bypass" | "candidate" | "workaround" | "friction" | "oversize";

@@ -22,16 +22,16 @@ import type { Logger, LogRecord, Span } from "@brianjenkins94/util/logger";
 import { portTransport, websocketTransport, windowTransport } from "@brianjenkins94/hub";
 import { logger, renderRecord, sinks } from "@brianjenkins94/util/logger";
 
-import type { ArchReporter } from "./arch.ts";
-import type { NetworkProbeOptions } from "./arch-probes.ts";
-import type { PageTool, PageToolSet } from "./page-tools.ts";
-import type { TabInfo } from "./tabs.ts";
-import { collectArchReports, createArchReporter } from "./arch.ts";
-import { installNetworkProbes, installWindowMessageProbe, installWorkerProbe } from "./arch-probes.ts";
-import { ArchitectureStore } from "./arch-store.ts";
-import { tagBySubject } from "./log-subject.ts";
-import { PAGE_TOOLS_CHANGED, servePageToolSet } from "./page-tools.ts";
-import { OBSERVABILITY_PROTOCOL, TAB_DISCOVER, TAB_HERE, TAB_LEAVING } from "./tabs.ts";
+import type { ArchReporter } from "./arch";
+import type { NetworkProbeOptions } from "./arch-probes";
+import type { PageTool, PageToolSet } from "./page-tools";
+import type { TabInfo } from "./tabs";
+import { collectArchReports, createArchReporter } from "./arch";
+import { installNetworkProbes, installWindowMessageProbe, installWorkerProbe } from "./arch-probes";
+import { ArchitectureStore } from "./arch-store";
+import { tagBySubject } from "./log-subject";
+import { PAGE_TOOLS_CHANGED, servePageToolSet } from "./page-tools";
+import { OBSERVABILITY_PROTOCOL, TAB_DISCOVER, TAB_HERE, TAB_LEAVING } from "./tabs";
 
 /** Reserved observability namespace — records are published on `$sys.log.<source>`; app code must not use it.
  *  A separate-process sink (a Node collector) must use this same value; see @brianjenkins94/debug-mcp. */
@@ -912,12 +912,12 @@ export function observeApp(hub: Hub, { tools = [], keep = 1000, network, message
 	return { ...context, "dispose": dispose, "records": records, "store": store, "tab": served?.tab, "addTools": (more) => { served?.set.add(more); } };
 }
 
-export * from "./log-subject.ts";
-export * from "./metrics.ts";
-export * from "./arch.ts";
-export * from "./arch-probes.ts";
-export * from "./arch-store.ts";
-export * from "./flows.ts";
-export * from "./page-tools.ts";
-export * from "./tabs.ts";
-export * from "./scope.ts";
+export * from "./log-subject";
+export * from "./metrics";
+export * from "./arch";
+export * from "./arch-probes";
+export * from "./arch-store";
+export * from "./flows";
+export * from "./page-tools";
+export * from "./tabs";
+export * from "./scope";

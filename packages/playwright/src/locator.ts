@@ -4,11 +4,11 @@
  * the debugger by a request to the shell. A locator is its steps, nothing found until it's used; an action asks again
  * until its element can take it, or its timeout passes, as Playwright's auto-waiting does.
  */
-import type { Action, Op, Outcome, Step, TextMatch } from "./engine.ts";
-import type { Fetched, FetchInit } from "./request.ts";
-import type { RouteAnswer, Routed, RouteEntry, RouteMatch, UrlMatcher } from "./route.ts";
-import { APIRequestContext } from "./request.ts";
-import { crossing, handle } from "./route.ts";
+import type { Action, Op, Outcome, Step, TextMatch } from "./engine";
+import type { Fetched, FetchInit } from "./request";
+import type { RouteAnswer, Routed, RouteEntry, RouteMatch, UrlMatcher } from "./route";
+import { APIRequestContext } from "./request";
+import { crossing, handle } from "./route";
 
 /** Where a page's ops run, how it's navigated, and where its test's own requests are made (request.ts). */
 export interface Driver {

@@ -1,5 +1,5 @@
 /** The tabs connected now. */
-import type { ToolsContext } from "./context.ts";
+import type { ToolsContext } from "./context";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 
 /** How long a listing waits for every linked tab to answer: a page that's busy (loading, a long task) answers late. */

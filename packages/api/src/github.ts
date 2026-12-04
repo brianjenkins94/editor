@@ -1,16 +1,16 @@
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
-import type { GitHubTokens } from "./grant.ts";
+import type { AppEnv } from "./env";
+import type { GitHubTokens } from "./grant";
 import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
 import { open, seal } from "@brianjenkins94/util/auth/seal";
 import { base64url } from "jose";
-import { deviceLabel } from "./account.ts";
-import { origin } from "./audit.ts";
-import { forgetAttempt, heldAttempt } from "./attempt.ts";
-import { oauthRefusal } from "./refusals.ts";
-import { isClient, pagesOf } from "./clients.ts";
-import { signUpPaused } from "./identities.ts";
-import { SWITCHES } from "./maintenance.ts";
+import { deviceLabel } from "./account";
+import { origin } from "./audit";
+import { forgetAttempt, heldAttempt } from "./attempt";
+import { oauthRefusal } from "./refusals";
+import { isClient, pagesOf } from "./clients";
+import { signUpPaused } from "./identities";
+import { SWITCHES } from "./maintenance";
 
 /**
  * Signing in with GitHub (README.md, "Tokens and the flow", steps 1–2). The app sends the browser to /auth/github/start

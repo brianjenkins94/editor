@@ -1,8 +1,8 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 import { createMiddleware } from "hono/factory";
-import { audit, NOWHERE } from "./audit.ts";
-import { tellOwner } from "./mail.ts";
+import { audit, NOWHERE } from "./audit";
+import { tellOwner } from "./mail";
 
 /**
  * The kill switch (README.md, O1): one D1 row, read at most every 10 seconds per isolate, so turning
@@ -59,7 +59,7 @@ export async function maintenance(env: Bindings): Promise<Maintenance> {
 	// Unreadable (D1 itself down, say): open, logged. A switch that can't be read mustn't turn every request into an error;
 	// what it protects needs D1 too.
 	const row = await env.DB.prepare("SELECT switched_on, reason, by, at, noticed FROM maintenance WHERE id = 1").first<{ "switched_on": number; "reason": string | null; "by": string | null; "at": number | null; "noticed": number }>().catch(async (error: unknown) => {
-		const { log } = await import("./log.ts");
+		const { log } = await import("./log");
 
 		log.error("maintenance switch unreadable", { "error": error instanceof Error ? error.message : String(error) });
 
@@ -134,7 +134,7 @@ export async function switches(env: Bindings): Promise<Partial<Record<Switch, Pa
 	}
 
 	const rows = await env.DB.prepare("SELECT name, paused, reason, by, at, noticed FROM switches").all<{ "name": string; "paused": number; "reason": string | null; "by": string | null; "at": number; "noticed": number }>().then((read) => read.results, async (error: unknown) => {
-		const { log } = await import("./log.ts");
+		const { log } = await import("./log");
 
 		log.error("switches unreadable", { "error": error instanceof Error ? error.message : String(error) });
 

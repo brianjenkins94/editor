@@ -1,4 +1,4 @@
-import type { Bindings } from "./env.ts";
+import type { Bindings } from "./env";
 
 /**
  * Our OAuth clients, in one table: each app that signs people in through this API. A new project is one entry here:

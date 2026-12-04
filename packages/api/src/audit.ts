@@ -1,7 +1,7 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 import { base64url } from "jose";
-import { copyKey, ROUTINE, ROUTINE_DAYS, SUSPICIOUS_DAYS } from "./audit-copies.ts";
+import { copyKey, ROUTINE, ROUTINE_DAYS, SUSPICIOUS_DAYS } from "./audit-copies";
 
 /**
  * The audit log (D1 `audit`; migrations/0001 and 0002): the security record. Never sampled, and kept apart from logs and
@@ -130,7 +130,7 @@ async function copy(env: Bindings, key: string, body: object): Promise<void> {
 		} catch (error) {
 			if (attempt === 2) {
 				// Imported here, not above: log.ts is Worker-only (cloudflare:workers), and Node tests import this module.
-				const { log } = await import("./log.ts");
+				const { log } = await import("./log");
 
 				log.error("audit copy not written", { "error": error instanceof Error ? error.message : String(error) });
 			}

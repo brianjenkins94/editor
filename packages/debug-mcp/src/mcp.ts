@@ -13,12 +13,12 @@
  * read-only but payloads_capture; the page tools (page-tools.ts) act on the live editor, which only links to debug-mcp
  * in dev (localhost, or `?debug`).
  */
-import type { DebugMcp } from "./server.ts";
+import type { DebugMcp } from "./server";
 import { registerTool } from "@brianjenkins94/util/mcp/tool";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { syncPageTools } from "./page-tools.ts";
-import { createToolsContext } from "./tools/context.ts";
-import { FAMILIES } from "./tools/index.ts";
+import { syncPageTools } from "./page-tools";
+import { createToolsContext } from "./tools/context";
+import { FAMILIES } from "./tools";
 
 /** Build the MCP server exposing the debug-mcp's store. Connect it to a transport (stdio) to serve. */
 export function createMcpServer(debugMcp: DebugMcp): McpServer {

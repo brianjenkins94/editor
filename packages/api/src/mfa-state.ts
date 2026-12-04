@@ -1,4 +1,4 @@
-import type { Bindings } from "./env.ts";
+import type { Bindings } from "./env";
 
 /**
  * Whether a user has two-factor on, and how (README.md, "Two-factor"): an authenticator app (C5, `totp`), or a code

@@ -1,7 +1,7 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
-import { audit, NOWHERE, origin } from "./audit.ts";
-import { agentOf } from "./behavior.ts";
+import type { AppEnv, Bindings } from "./env";
+import { audit, NOWHERE, origin } from "./audit";
+import { agentOf } from "./behavior";
 
 /**
  * Your sessions, and your account (README.md, "Identity and the data we keep"), all behind `session`: the signed-in user
@@ -15,7 +15,7 @@ export function deviceLabel(userAgent: string | undefined): string | undefined {
 	return agent === undefined ? undefined : agent.os === null ? agent.browser : `${agent.browser} on ${agent.os}`;
 }
 
-const grant = (context: Context<AppEnv>, id: string): DurableObjectStub<import("./grant.ts").Grant> => context.env.GRANTS.get(context.env.GRANTS.idFromString(id));
+const grant = (context: Context<AppEnv>, id: string): DurableObjectStub<import("./grant").Grant> => context.env.GRANTS.get(context.env.GRANTS.idFromString(id));
 
 /** GET /sessions: the user's live sign-ins, the most recently used first, this one marked. */
 export async function sessionsEndpoint(context: Context<AppEnv>): Promise<Response> {

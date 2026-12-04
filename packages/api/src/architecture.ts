@@ -1,10 +1,10 @@
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
-import { SCHEMA as ATTEMPT } from "./attempt.ts";
-import { PROXIED } from "./behavior.ts";
-import { SCHEMA as GRANT } from "./grant.ts";
-import { github } from "./github.ts";
-import { allowedOrigins } from "./clients.ts";
+import type { AppEnv } from "./env";
+import { SCHEMA as ATTEMPT } from "./attempt";
+import { PROXIED } from "./behavior";
+import { SCHEMA as GRANT } from "./grant";
+import { github } from "./github";
+import { allowedOrigins } from "./clients";
 
 /**
  * The API as it runs, described by itself (README.md, "The architecture page"): its routes (the router's own

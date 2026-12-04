@@ -1,7 +1,7 @@
 import type { Context, MiddlewareHandler } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 import { createMiddleware } from "hono/factory";
-import { audit, origin } from "./audit.ts";
+import { audit, origin } from "./audit";
 
 /**
  * Rate limits (README.md, "Hardening"), with the Workers Rate Limiting binding: checked before the work they guard, per

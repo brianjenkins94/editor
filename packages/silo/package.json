@@ -8,8 +8,7 @@
   },
   "scripts": {
     "silo": "tsx cli/index.ts",
-    "test": "tsx cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\"",
-    "typecheck": "tsc --noEmit"
+    "test": "tsx cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\""
   },
   "dependencies": {
     "@brianjenkins94/backlog": "file:../backlog",

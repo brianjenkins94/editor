@@ -8,7 +8,7 @@
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
-import type { HubLogRecord, RecordStore } from "./store.ts";
+import type { HubLogRecord, RecordStore } from "./store";
 import * as fs from "@brianjenkins94/util/fs";
 import { logger, sinks } from "@brianjenkins94/util/logger";
 import * as path from "node:path";

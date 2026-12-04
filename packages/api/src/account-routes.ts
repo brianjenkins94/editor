@@ -1,10 +1,10 @@
 import type { MiddlewareHandler } from "hono";
-import type { AppEnv } from "./env.ts";
+import type { AppEnv } from "./env";
 import { Hono } from "hono";
-import { emailLinkCodeEndpoint, emailLinkEndpoint, githubFinishEndpoint, githubLinkEndpoint } from "./link.ts";
-import { emailMfaCodeEndpoint, emailMfaEndpoint, mfaConfirmEndpoint, mfaOffEndpoint, mfaRecoveryEndpoint, mfaStartEndpoint } from "./mfa.ts";
-import { passkeyFinishEndpoint, passkeyRemoveEndpoint, passkeyStartEndpoint } from "./passkeys.ts";
-import { accountEndpoint, passwordCodeEndpoint, setPasswordEndpoint } from "./password.ts";
+import { emailLinkCodeEndpoint, emailLinkEndpoint, githubFinishEndpoint, githubLinkEndpoint } from "./link";
+import { emailMfaCodeEndpoint, emailMfaEndpoint, mfaConfirmEndpoint, mfaOffEndpoint, mfaRecoveryEndpoint, mfaStartEndpoint } from "./mfa";
+import { passkeyFinishEndpoint, passkeyRemoveEndpoint, passkeyStartEndpoint } from "./passkeys";
+import { accountEndpoint, passwordCodeEndpoint, setPasswordEndpoint } from "./password";
 
 /**
  * Your account's routes (README.md, "Sign-in methods"): how you sign in, a password, two-factor, linking, passkeys. One table, mounted for

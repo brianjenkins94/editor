@@ -1,13 +1,13 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
-import type { Provider } from "./identities.ts";
-import { checkActionCode, issueActionCode } from "./action-codes.ts";
-import { audit, origin } from "./audit.ts";
-import { ADDRESS } from "./email.ts";
-import { authorizeUrl } from "./github.ts";
-import { githubIdOf, identityOf, link, ownerOf } from "./identities.ts";
-import { refusal, signedInRecently } from "./refusals.ts";
-import { pagesOf } from "./clients.ts";
+import type { AppEnv, Bindings } from "./env";
+import type { Provider } from "./identities";
+import { checkActionCode, issueActionCode } from "./action-codes";
+import { audit, origin } from "./audit";
+import { ADDRESS } from "./email";
+import { authorizeUrl } from "./github";
+import { githubIdOf, identityOf, link, ownerOf } from "./identities";
+import { refusal, signedInRecently } from "./refusals";
+import { pagesOf } from "./clients";
 
 /**
  * Linking (README.md, "Linking accounts, and roles"): another way to sign in, added to the signed-in account. GitHub connected to

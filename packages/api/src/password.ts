@@ -1,19 +1,19 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
-import { CODE_TTL } from "./attempt.ts";
-import { audit, origin } from "./audit.ts";
-import { ADDRESS } from "./email.ts";
-import { hashPassword, passwordProblem, verifyPassword } from "./password-hash.ts";
+import type { AppEnv, Bindings } from "./env";
+import { CODE_TTL } from "./attempt";
+import { audit, origin } from "./audit";
+import { ADDRESS } from "./email";
+import { hashPassword, passwordProblem, verifyPassword } from "./password-hash";
 import { breaches } from "@brianjenkins94/util/auth/pwned";
-import { emailOf, githubIdOf, identityOf } from "./identities.ts";
-import { passkeysOf } from "./passkeys.ts";
-import { emailMfaState, hasEmailMfa, hasMfa, mfaState } from "./mfa-state.ts";
-import { emailSecondFactor, secondFactor } from "./mfa.ts";
-import { checkActionCode, issueActionCode } from "./action-codes.ts";
-import { forgetAttempt, heldAttempt } from "./attempt.ts";
-import { askSecondFactor, signInAs } from "./signin.ts";
-import { refusal } from "./refusals.ts";
-import { methodsOf } from "./clients.ts";
+import { emailOf, githubIdOf, identityOf } from "./identities";
+import { passkeysOf } from "./passkeys";
+import { emailMfaState, hasEmailMfa, hasMfa, mfaState } from "./mfa-state";
+import { emailSecondFactor, secondFactor } from "./mfa";
+import { checkActionCode, issueActionCode } from "./action-codes";
+import { forgetAttempt, heldAttempt } from "./attempt";
+import { askSecondFactor, signInAs } from "./signin";
+import { refusal } from "./refusals";
+import { methodsOf } from "./clients";
 
 /**
  * Passwords (README.md, C3):

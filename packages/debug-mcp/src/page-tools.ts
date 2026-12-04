@@ -12,13 +12,13 @@
  */
 import type { ToolResult } from "@brianjenkins94/util/mcp/tool";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { PageToolSpec } from "../../observability/src/page-tools.ts";
-import type { DebugMcp } from "./server.ts";
+import type { PageToolSpec } from "../../observability/src/page-tools";
+import type { DebugMcp } from "./server";
 import { defineTool, fail, ok, removeTool, toolNames, updateTool } from "@brianjenkins94/util/mcp/tool";
 import { judicial, redline } from "@brianjenkins94/util/silo/enforce/decide";
 import { z } from "zod";
-import { askOf, PAGE_TOOL, PAGE_TOOL_NAME, PAGE_TOOLS, PAGE_TOOLS_CHANGED } from "../../observability/src/page-tools.ts";
-import { callTab } from "./forward.ts";
+import { askOf, PAGE_TOOL, PAGE_TOOL_NAME, PAGE_TOOLS, PAGE_TOOLS_CHANGED } from "../../observability/src/page-tools";
+import { callTab } from "./forward";
 
 const REFRESH_MS = 200;
 /** A read that missed a tab is tried again after this long, up to RETRIES times in a row. */

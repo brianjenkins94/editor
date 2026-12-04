@@ -1,9 +1,9 @@
 /** One tab's metrics plane: its gauges and the rates and percentiles derived from its spans. */
-import type { ToolsContext } from "./context.ts";
+import type { ToolsContext } from "./context";
 import { defineTool, fail, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
-import type { MetricsHistory } from "../../../observability/src/metrics.ts";
-import { resolveTab } from "../forward.ts";
+import type { MetricsHistory } from "../../../observability/src/metrics";
+import { resolveTab } from "../forward";
 
 /** How long a tab reports before its memory's absence says something (the page's gauge takes ~20 s to first answer). */
 const MEMORY_FIRST_MS = 30_000;

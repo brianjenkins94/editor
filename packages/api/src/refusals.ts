@@ -1,6 +1,6 @@
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
-import { audit, origin } from "./audit.ts";
+import type { AppEnv } from "./env";
+import { audit, origin } from "./audit";
 
 /**
  * Refusals, one way everywhere: logged on the request's span, recorded in the audit log (`sign_in_refused` before anyone

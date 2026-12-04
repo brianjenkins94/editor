@@ -1,8 +1,8 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
-import { audit, NOWHERE } from "./audit.ts";
-import { tellOwner } from "./mail.ts";
-import { maintenance, setMaintenance } from "./maintenance.ts";
+import type { AppEnv, Bindings } from "./env";
+import { audit, NOWHERE } from "./audit";
+import { tellOwner } from "./mail";
+import { maintenance, setMaintenance } from "./maintenance";
 
 /**
  * The cost guard (README.md, O2): every hour, the account's usage over the last 24 hours, meter by

@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 import { newCode, shown } from "@brianjenkins94/util/auth/codes";
 import { shortHash } from "@brianjenkins94/util/hash";
 import { redactString } from "@brianjenkins94/util/redact";
@@ -86,11 +86,11 @@ export async function recordError(env: Bindings, occurrence: Occurrence): Promis
 		env.DB.prepare("INSERT INTO error_occurrences (id, fingerprint, at, route, release, trace_id, grant_id, user_id, message, stack, ip_hash, breadcrumbs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(id, fingerprint, now, occurrence.route.slice(0, 200), occurrence.release, occurrence.traceId ?? null, occurrence.grantId ?? null, occurrence.userId ?? null, message, occurrence.stack === undefined ? null : scrubStack(occurrence.stack, 4000), occurrence.ipHash ?? null, occurrence.breadcrumbs === undefined || occurrence.breadcrumbs.length === 0 ? null : occurrence.breadcrumbs.join(",").slice(0, 500))
 	]);
 	const first = (group?.results[0] as { "first_seen": number } | undefined)?.first_seen === now;
-	const { tellOwner } = await import("./mail.ts");
+	const { tellOwner } = await import("./mail");
 	const where = `${occurrence.source === "api" ? "The API" : "The editor"} · ${occurrence.route} · release ${occurrence.release}`;
 
 	if (first) {
-		const { addItem } = await import("./queue.ts");
+		const { addItem } = await import("./queue");
 
 		await addItem(env.DB, { "kind": "error", "ref": fingerprint, "title": `New error: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\nFirst occurrence: ${id}. Its group: the admin app's #/errors/${fingerprint}.` }, now);
 
@@ -100,7 +100,7 @@ export async function recordError(env: Bindings, occurrence: Occurrence): Promis
 			await tellOwner(env, `New error: ${occurrence.name}`, `${where}\n${message}\n\nFirst occurrence: ${id}. The admin app's Errors page has its stack and, if signed in, its sign-in. (At most one new-error email an hour: look there for others.)`);
 		}
 	} else {
-		const { errorAgain } = await import("./queue.ts");
+		const { errorAgain } = await import("./queue");
 
 		await errorAgain(env.DB, { "ref": fingerprint, "title": `Error again: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\nThis occurrence: ${id}, after its last item was closed (the closed queue says what was done). Its group: the admin app's #/errors/${fingerprint}.` }, now);
 

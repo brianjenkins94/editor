@@ -11,8 +11,8 @@
  * physically (client → channel → referee), read as what it is. `channels` is that picture; the channels as reported
  * stay underneath it.
  */
-import type { ArchNodeSpec, ArchReport, NodeState, TrafficCount, TrafficKind } from "./arch.ts";
-import { SILENCE_MS } from "./arch.ts";
+import type { ArchNodeSpec, ArchReport, NodeState, TrafficCount, TrafficKind } from "./arch";
+import { SILENCE_MS } from "./arch";
 
 export interface RuntimeNode {
 	"id": string;

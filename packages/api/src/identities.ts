@@ -1,5 +1,5 @@
-import type { Bindings } from "./env.ts";
-import { crossUser } from "./tripwire.ts";
+import type { Bindings } from "./env";
+import { crossUser } from "./tripwire";
 
 /**
  * Linked identities (migrations/0012; README.md, "Linking accounts, and roles"): each way of proving who you are, one row each,
@@ -39,7 +39,7 @@ export async function ownerOf(env: Bindings, provider: Provider, subject: string
  *  src/maintenance.ts): paused, and the identity is nobody's yet. */
 export async function signUpPaused(env: Bindings, provider: Provider, subject: string): Promise<boolean> {
 	// Here, not above: Node tests import this module, and maintenance.ts imports mail.ts's templates.
-	const { isPaused } = await import("./maintenance.ts");
+	const { isPaused } = await import("./maintenance");
 
 	return await isPaused(env, "sign-ups") && await ownerOf(env, provider, subject) === undefined;
 }

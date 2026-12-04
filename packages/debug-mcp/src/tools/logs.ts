@@ -1,10 +1,10 @@
 /** The collected log and span records: queried (the store's queryLogs), or waited on — block until a matching record
  *  arrives, so an agent waits on a real event instead of polling. */
-import type { QueryLogsInput, WaitInput } from "../store.ts";
-import type { ToolsContext } from "./context.ts";
+import type { QueryLogsInput, WaitInput } from "../store";
+import type { ToolsContext } from "./context";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
-import { KIND, LEVEL } from "./context.ts";
+import { KIND, LEVEL } from "./context";
 
 export default ({ store, FROM, named, scoped, withTab }: ToolsContext) => [defineTool({
 	"name": "logs_query",

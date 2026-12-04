@@ -1,9 +1,9 @@
 import type { Context } from "hono";
-import type { AppEnv, Bindings } from "./env.ts";
+import type { AppEnv, Bindings } from "./env";
 import { createMiddleware } from "hono/factory";
-import { audit, origin } from "./audit.ts";
-import { githubIdColumn } from "./identities.ts";
-import { unwatched } from "./tripwire.ts";
+import { audit, origin } from "./audit";
+import { githubIdColumn } from "./identities";
+import { unwatched } from "./tripwire";
 
 /**
  * Roles and permissions (README.md, "Roles and permissions"). Permissions are fixed strings; roles map to

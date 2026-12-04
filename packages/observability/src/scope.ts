@@ -11,11 +11,11 @@
  * as their uplink's peer) stay as they are. Nothing the app sends can pass as anything outside its scope.
  */
 import type { Control, Envelope, Transport } from "@brianjenkins94/hub";
-import type { ArchReport, NodeOp } from "./arch.ts";
+import type { ArchReport, NodeOp } from "./arch";
 import { mapFrame } from "@brianjenkins94/hub";
-import { ARCH_SUBJECT } from "./arch.ts";
-import { LOG_BACKLOG, LOG_SUBJECT } from "./index.ts";
-import { METRICS_SUBJECT } from "./metrics.ts";
+import { ARCH_SUBJECT } from "./arch";
+import { LOG_BACKLOG, LOG_SUBJECT } from ".";
+import { METRICS_SUBJECT } from "./metrics";
 
 interface Frame { "subject"?: unknown; "data"?: unknown }
 interface Record { "context"?: { "source"?: unknown } }

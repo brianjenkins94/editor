@@ -1,5 +1,5 @@
 import type { Span } from "@brianjenkins94/util/logger";
-import type { Grant } from "./grant.ts";
+import type { Grant } from "./grant";
 
 /** The Worker's bindings: vars and bindings from wrangler.jsonc, secrets from `wrangler secret put`. */
 export interface Bindings {
@@ -70,11 +70,11 @@ export interface Bindings {
 	"SOURCE_MAPS": R2Bucket;
 	"GRANTS": DurableObjectNamespace<Grant>;
 	/** Sign-ins in progress (src/attempt.ts), one per pushed authorization request. */
-	"ATTEMPTS": DurableObjectNamespace<import("./attempt.ts").Attempt>;
+	"ATTEMPTS": DurableObjectNamespace<import("./attempt").Attempt>;
 }
 
 /** Hono's environment: the bindings, and what middleware leaves for the routes after it. */
 export interface AppEnv {
 	"Bindings": Bindings;
-	"Variables": { "span": Span; "user": string; "grant": string; "client": string; "roles"?: import("./rbac.ts").Role[] };
+	"Variables": { "span": Span; "user": string; "grant": string; "client": string; "roles"?: import("./rbac").Role[] };
 }

@@ -6,11 +6,11 @@
  * stray stdout write would corrupt the JSON-RPC stream. Port: --port <n> or DEV_HUB_PORT, default 7378. A second agent
  * session's finds the port taken and goes through the one that has it (relay.ts).
  */
-import type { Relay } from "./relay.ts";
+import type { Relay } from "./relay";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
-import { createMcpServer } from "./mcp.ts";
-import { portOf, relay } from "./relay.ts";
+import { createMcpServer } from "./mcp";
+import { portOf, relay } from "./relay";
 
 function resolvePort(): number {
 	const flagIndex = process.argv.indexOf("--port");

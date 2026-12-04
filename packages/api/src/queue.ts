@@ -7,7 +7,7 @@
  * scripts/queue.ts.
  */
 import type { Context } from "hono";
-import type { AppEnv } from "./env.ts";
+import type { AppEnv } from "./env";
 
 export type QueueKind = "error" | "agent-use";
 
