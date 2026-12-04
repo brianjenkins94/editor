@@ -99,6 +99,19 @@ class Imported {
 	}
 }
 
+// A class of the program's own, with the class it extends, evaluated where it's declared.
+class Class {
+	public readonly declaration: ts.ClassDeclaration;
+	public readonly scope: Scope;
+	public readonly base: unknown;
+
+	public constructor(declaration: ts.ClassDeclaration, scope: Scope, base: unknown) {
+		this.declaration = declaration;
+		this.scope = scope;
+		this.base = base;
+	}
+}
+
 class Closure {
 	public readonly declaration: ts.FunctionDeclaration | ts.ArrowFunction;
 	public readonly scope: Scope;
@@ -483,6 +496,29 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			machine.values.push(value);
 		}
 	],
+	// Phase 0 evaluates what it extends, if it does; the class is declared when it's reached, not before, as `let` is.
+	[
+		ts.SyntaxKind.ClassDeclaration,
+		function(machine, frame) {
+			const declaration = frame.node as ts.ClassDeclaration;
+			const base = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0].expression;
+
+			if (frame.phase === 0) {
+				if (base === undefined) {
+					machine.values.push(undefined);
+				} else {
+					machine.enter(base);
+				}
+
+				frame.phase = 1;
+
+				return;
+			}
+
+			frame.scope.bindings.set(declaration.name.text, new Class(declaration, frame.scope, machine.values.pop()));
+			machine.frames.pop();
+		}
+	],
 	[ts.SyntaxKind.ParenthesizedExpression, wrapped],
 	[ts.SyntaxKind.AsExpression, wrapped],
 	// Phase 0 evaluates the constructor, then one phase per argument.
@@ -499,8 +535,8 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 				const values = machine.values.splice(machine.values.length - args.length);
 				const constructor = machine.values.pop();
 
-				if (constructor instanceof Closure) {
-					throw new TypeError("Constructing a function of the program's own is not yet implemented.");
+				if (constructor instanceof Closure || constructor instanceof Class) {
+					throw new TypeError("Constructing a function or class of the program's own is not yet implemented.");
 				}
 
 				machine.leave(Reflect.construct(constructor as new (...values: unknown[]) => unknown, values));
@@ -607,7 +643,7 @@ const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 			} else {
 				const value = machine.values.pop();
 
-				machine.leave(value instanceof Closure
+				machine.leave(value instanceof Closure || value instanceof Class
 					? "function"
 					: typeof value);
 			}
@@ -1150,6 +1186,25 @@ if (isEntry(import.meta)) {
 					"unlinkSync": "deleted"
 				}
 			]
+		]);
+
+		// As app/tools/host.ts declares the error a tool throws to ask: a class, extending one of the language's.
+		logged.length = 0;
+		assert.deepEqual(run(await program("host.ts", [
+			"export class Ask extends Error {",
+			"\tpublic readonly ask: string;",
+			"}",
+			"",
+			"console.log(typeof Ask);"
+		]), {
+			"globals": { "console": console }
+		}), {
+			"ran": {
+				[at("host.ts")]: [4]
+			}
+		});
+		assert.deepEqual(logged, [
+			["function"]
 		]);
 
 		// A file and what it imports, as shell/github-auth.ts imports shell/address.ts: the imported file runs first, its
