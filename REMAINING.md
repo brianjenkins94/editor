@@ -1,19 +1,23 @@
 # Remaining
 
-What the editor at `pre-cut` (`a983b615`, checked out as `../editor-reference`) does that HEAD (`c3fe1e6f`) doesn't,
-read from the code. 2,151 of the reference's 2,490 files aren't in HEAD. 456 of them are code outside tests and
-vendored inputs. The rest are tsval's vendored test inputs (1,333), the test suites (356) and records.
+What the editor at `pre-cut` (`a983b615`, checked out as `../editor-reference`) does that HEAD (`d8475d90`) doesn't,
+read from the code. 2,106 of the reference's 2,490 files aren't in HEAD. 409 of them are code outside tests, vendored
+inputs and records, six of those the packages' `tsconfig.json`s that HEAD leaves to the root's. The rest are tsval's
+vendored test inputs (1,333), the test suites (357) and records (7).
 
 Each feature below says what it does and where its code is. A path ending in `/` is a whole folder. *Tool* names an
 agent tool (`app/tools/<family>/tools.ts`) that comes back with it.
 
 ## The stepping debugger
 
-tsval is a stepped TypeScript-AST interpreter, and the editor runs programs in it, in a worker.
+The editor runs a program in tsval, a stepped TypeScript-AST interpreter. HEAD's Run File (`packages/editor/run/`)
+runs the open file to its end, in the workbench. The reference ran it in a worker, under a debugger.
 
-- **The interpreter**: `packages/tsval/` walks TypeScript's own AST on a continuation-stack VM, so it can single-step,
-  pause, resume and fork. `src/` is 30 files. `vendor/` is its conformance inputs: 687 test262 cases, 587 TypeScript
-  cases and 59 from ts-evaluator, with `scripts/` to fetch and report on them, and `bench/`.
+- **The interpreter**: `packages/tsval/` is a stack machine over TypeScript's own AST, but its `run` takes a program to
+  its end in one call. What a debugger needs of it is left: pausing, resuming and forking a run, and an event loop.
+  So is much of the language: `await`, `try`, loops but `for…of`, and generators throw that they're not yet
+  implemented. The reference's `vendor/` was its conformance inputs: 687 test262 cases, 587 TypeScript cases and 59
+  from ts-evaluator, with `scripts/` to fetch and report on them, and `bench/`.
 - **Stepping debugger with step back**: `extensions/tsval/` (33 files) runs a file in a debug worker. It has
   breakpoints, steps back as well as forward, and a deterministic event loop (Skip Waits). Its debug adapter is
   `debug-adapter.ts` and `debug-protocol.ts`. The editor's side is `extensions/bridge/debug-control.ts`,
@@ -33,8 +37,9 @@ tsval is a stepped TypeScript-AST interpreter, and the editor runs programs in i
   `extensions/bridge/debug-events.ts` and `workbench/node-runner.ts`.
 - **Live runs after an edit**: `extensions/tsval/live-run.ts` and `extensions/margin/pin.ts`.
 - **Tests run in the debugger**: `extensions/tsval/node-test.js`, `playwright-test.js`, `playwright.js` and `vite.js`
-  are `node:test`, `@playwright/test`, `playwright` and `vite` as a program run in the editor has them. Step 5
-  brought `node-test.js` and `playwright-test.js` over for the spec runner, which runs a spec without the debugger.
+  are `node:test`, `@playwright/test`, `playwright` and `vite` as a program run in the editor has them.
+  `node-test.js` and `playwright-test.js` are in HEAD's `spec/`, for the spec runner, which runs a spec without the
+  debugger.
 - **A run's DevTools endpoint**: `extensions/tsval/worker/devtools.ts`.
 
 ## The Margin
@@ -60,7 +65,8 @@ Calls that reach the network, files, commands, the environment or `eval`, found 
   `packages-worker.ts`.
 - **Policy, rules and the gate**: editor-api's `policy.ts`, `rules.ts`, `gate.ts` and `gated-eval.ts`. There's a rule
   editor (`extensions/capabilities/rule-picker.ts`), and rules can be placed in the code
-  (`extensions/bridge/placed-rules.ts`).
+  (`extensions/bridge/placed-rules.ts`). almostnode's `shims/fs-capabilities.ts` is the table of which `fs` methods
+  read and which write, shared by the gate and the findings.
 - **Real effects, decided per call**: `extensions/bridge/capability-stops.ts`, `capabilities/decide.ts` and
   `capabilities/coalesce.ts`. A call stops the run and asks. *Tool*: `debug_decide`.
 - **Capabilities confirmed by runs**: `workbench/capability-confirm.ts`.
@@ -84,10 +90,10 @@ What a program did when it ran, kept in git and shown where the code is.
   (`extensions/insights/changes.ts`).
 - **Evidence from runs and previews**: editor-api's `evidence.ts`, `cpuprofile.ts`, `lifecycle.ts` and `documents.ts`;
   `workbench/evidence.ts` and `profile-times.ts`; `previews/` (`page-evidence.ts`, `editor-evidence.ts`,
-  `page-script.ts`); `shell/own-evidence.ts`; and `build/coverage.ts`, which instruments code for it.
-- **What each test ran**: an experiment. With `COVERAGE=1`, the editor's own modules are instrumented in every realm.
-  A UI spec run in the debugger keeps what the editor in its window ran, frames and workers included, and the browser
-  suites record which statements of which files each test ran (`build/coverage.ts`, `build/reach-record.ts`).
+  `page-script.ts`); and `shell/own-evidence.ts`. HEAD's `build/coverage.ts` counts which statements ran, but not its
+  `full` level, which kept values too, through `previews/editor-evidence.ts`.
+- **What each browser suite's test ran**: the browser suites recorded which statements of which files each test ran
+  (`build/reach-record.ts`). HEAD keeps it for a spec run in the editor, in `.silo/last-run/reach.json`.
 - **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`.
 
 ## History, tests and the feature ledger
@@ -113,7 +119,7 @@ What a program did when it ran, kept in git and shown where the code is.
 - **Your edits since the last commit**: `workbench/edit-history.ts` (`history.chunks`), the edits under each file in
   the changes panel.
 - **Unpushed work kept across loads**: `workbench/unpushed-work.ts` and `unpushed.ts` (`git.unpushed`). Loading a repo
-  keeps what wasn't pushed and restores it. Step 7 trimmed this out of `workbench/project.ts`.
+  keeps what wasn't pushed and restores it. Its wiring is cut from HEAD's `workbench/project.ts`.
 - **Formatting-only changes marked**: `extensions/cosmetic/`. A changed file whose change is whitespace or comments only
   gets a ≈ badge, by BABLR's verdict.
 - **Source Control for git**: `extensions/source-control/` is VS Code's Source Control view over the editor's git.
@@ -158,11 +164,15 @@ What a program did when it ran, kept in git and shown where the code is.
 
 ## The in-browser Node runtime and packages
 
-- **almostnode**: `packages/almostnode/` (66 files) is a vendored, trimmed fork of macaly/almostnode. It's a Node
-  runtime in the browser, with shims for 28 Node modules and a Vite dev server. ESLint, cspell, the terminal's
-  `node` and previews run on it.
-- **In-browser dev server**: `workers/node-worker.ts` (`preview.start`, `virtual.request`) and the terminal's `vite`.
-  `shared/workspace-runtime.ts` and `zenfs-vfs.ts` give it the workspace's files.
+- **almostnode**: `packages/almostnode/` is back, with its runtime, virtual filesystem, server bridge, Vite dev server
+  and instrumenter, and Run File loads a program's packages in it. Its built-ins are upstream's shims. The
+  reference's were unenv's, with Node's own code from npm where there is some (`builtins.ts`, `unenv-resolve.ts`,
+  `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts` and `utils/buffer.ts`). A run there had a global object of
+  its own (`run-global.ts`). ESLint, cspell, the terminal's `node` and previews ran on it.
+- **In-browser dev server**: almostnode has one, but nothing in the editor starts it. The reference did in
+  `workers/node-worker.ts` (`preview.start`, `virtual.request`) and the terminal's `vite`, with
+  `shared/workspace-runtime.ts` and `zenfs-vfs.ts` giving it the workspace's files. almostnode's
+  `frameworks/packages.ts` resolved a page's bare imports to esm.sh, or to a tarball it served itself.
 - **Packages and types from the CDN**: `workbench/install.ts`, `ata.ts` (automatic type acquisition),
   `node-modules-provider.ts`, `node-modules-prefetch.ts`, `tarballs.ts` and `versions.ts` (a week's cooldown), and
   `extensions/tsval/worker/install.ts`. `packages/site/src/tarballs.ts` serves tarballs.
@@ -173,14 +183,14 @@ What a program did when it ran, kept in git and shown where the code is.
 - **Preview CPU profiles**: `shell/preview-profile.ts`. *Tool*: `previews_profile`.
 - **Preview's dev server as a debug session**: a running preview's dev server shows in Run and Debug, with Restart and
   Stop on the debug toolbar, and its output goes to the Debug Console (`workbench/preview-session.ts`).
-- **The preview window's controls**: step 5 trimmed `shell/preview-windows.tsx` by 241 lines. Its debug, pause, run,
-  profile and DevTools buttons went, along with what they open.
+- **The preview window's controls**: the reference's `shell/preview-windows.tsx` had debug, pause, run, profile and
+  DevTools buttons, and what they open. HEAD's has none of them.
 
 ## The workbench and shell
 
 - **Pane beside every editor**: `workbench/pane-views.ts`, `pane-native.ts` and editor-api's `pane.ts`.
-- **Agent view of the editor**: `workbench/editor-state.ts` (`editor.state`, `problems.list`, `notifications.list`, Trace
-  a VS Code Component). *Tool*: `editor_state`, `editor_problems`, `editor_notifications`, `editor_trace`.
+- **Agent view of the editor**: `workbench/editor-state.ts` (`editor.state`, `problems.list`, `notifications.list`,
+  Trace a VS Code Component). *Tool*: `editor_state`, `editor_problems`, `editor_notifications`, `editor_trace`.
 - **Links to files and lines**: `workbench/file-links.ts` and `shared/file-link.ts` (Copy Link to Selection).
 - **Playground links**: `shared/playground-link.ts` and `shell/playground.tsx` share a workspace as a link.
 - **Reset**: `shell/reset-popover.tsx`.
@@ -201,7 +211,7 @@ What a program did when it ran, kept in git and shown where the code is.
 - **Architecture suites and performance budgets**: `architecture.yml` runs browser suites that tour the real editor
   (runs, previews, capabilities, sessions) and record what each test reached, for CI's evidence. They hold boot time,
   hover latency, a large repo's load and memory to budgets (`packages/editor/test/performance.mjs` and
-  `performance-budgets.json`). HEAD keeps only `ci.yml`, changed from the reference's.
+  `performance-budgets.json`). Of the workflows, HEAD keeps `ci.yml`, changed from the reference's, and `silo.yml`.
 
 ## editor-contrib
 
@@ -211,33 +221,37 @@ Code web extension. Its workflow publishes it to the editor-contrib repository.
 ## The theme
 
 Six Web Awesome components only missing code uses (button-group, card, option, progress-bar, select, tag),
-`src/index.js`, and `scripts/web-awesome.mjs`, which the budget test (`test/budget.mjs`) reads.
+`src/index.js`, and `scripts/web-awesome.mjs`, which derives `src/web-awesome.ts` and each component's
+`custom-elements.json` from Web Awesome. Its test, `test/web-awesome.mjs`, fails when they're out of date.
 
 ## Tests and benches
 
-Waiting on the new test strategy: `packages/editor/test/` (176 files, the editor's harnesses and specs), and the
-packages' suites: tsval (44), api (34), bablr-language-ts (31), observability (17), editor-api (16), almostnode (13),
-debug-mcp (10), playwright (5), hub (4), site (2), theme (2) and eslint-plugin-webawesome (1). The benches are
-`packages/editor/bench/running.ts` and tsval's `bench/compile-ceiling.ts`.
+Waiting on the new test strategy: `packages/editor/test/` (173 files, the editor's harnesses and specs), the
+terminal's command tests (7), and the packages' suites: tsval (44), api (34), bablr-language-ts (31), observability
+(17), editor-api (16), almostnode (13), debug-mcp (10), playwright (5), hub (4), site (2) and theme (1). Of the
+editor's specs, `in-editor/log`, `messages` and `reload` are back, and `in-editor/workbench.spec.mjs`'s colour
+theme and CDN tests are back as specs of their own. The benches are `packages/editor/bench/running.ts` and tsval's
+`bench/compile-ceiling.ts`.
 
 ## Repository
 
 - `.mcp.json` started debug-mcp for an agent session in this repository. It isn't on CLAUDE.md's list of what the top
   level holds.
 - `.backlog/features/` F-2 to F-8 recorded backlog's and silo's parts (Load, Check, Command-line, silo install, check
-  and test). HEAD records backlog and silo as one feature each.
+  and test). HEAD records backlog and silo as one feature each, F-1 and F-2, and its F-3 to F-8 are other features.
 - `packages/editor/build/stale-entries.ts`, `wa-jsx.d.ts` and `silo-enforce.d.ts`.
 
 ## Gaps in what's back
 
 - **Preview windows**: a running dev server opened movable windows onto the app, hot-reloading on every change.
-  HEAD has no dev server (no almostnode, no `workers/node-worker.ts`), so its windows open only for specs.
+  Nothing in HEAD starts a dev server (almostnode has one, but there's no `workers/node-worker.ts`), so its windows
+  open only for specs.
 - **The bridge**: it exported the workspace runtime to other extensions. That export, editor-api's `runtime.ts` through
-  `extensions/bridge/hub.ts`, was cut in step 4.
+  `extensions/bridge/hub.ts`, isn't in HEAD.
 - **The changes panel**: it lists changed files with a diff, discard and a commit box, but without each file's problem
   counts or the edits under it. Both are above, under *Git and changes*.
-- **Trimmed files**: 26 files are in both trees but cut in HEAD. The ones that lost the most are
-  `shell/preview-windows.tsx` (241 lines), `workbench/workbench-entry.tsx` (207), `build.ts` (197),
-  `shell/git-panel.tsx` (129), `eslint.config.js` (127), `extensions/bridge/package.json` (116),
-  `extensions/bridge/extension.ts` (82) and `workbench/project.ts` (60). What they lost is the wiring for the
-  features above, and it returns with them.
+- **Trimmed files**: outside almostnode and tsval, which aren't the reference's code, 23 files are in both trees but
+  shorter in HEAD. The ones that lost the most are `shell/preview-windows.tsx` (242 lines),
+  `workbench/workbench-entry.tsx` (206), `build.ts` (195), `shell/git-panel.tsx` (129), `eslint.config.js` (127),
+  `extensions/bridge/package.json` (108), `extensions/bridge/extension.ts` (82), `build/coverage.ts` (74) and
+  `workbench/project.ts` (60). What they lost is the wiring for the features above, and it returns with them.
