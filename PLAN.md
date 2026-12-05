@@ -138,21 +138,17 @@ Variables show a value as JavaScript sees it, not by the type the program declar
   plugs into Run. The bridge exported this workspace runtime to other extensions, through `extensions/bridge/hub.ts`.
 - **A run's DevTools endpoint**: `extensions/tsval/worker/devtools.ts`.
 
-### 5. BABLR
+### 5. BABLR: done
 
 Evidence, notes and annotations are kept on spans, not lines, so an edit keeps what the code around it saw. BABLR makes
 those spans' ids: a hash of a node's type and its text, whitespace and comments left out. `bablr-language-ts` is back
 (F-49), imported directly by the BABLR worker, `packages/editor/bablr/worker.ts`, as the editor imports tsval; the
-`@brianjenkins94/bablr` bundle isn't. BABLR: Check Which Files Parse and the agent tool `code_parses` use it. Five
-features wait on it: evidence (F-46), notes and annotations (step 11), the ≈ badge on a formatting-only change and
-`git_open`'s stripped form (step 11).
+`@brianjenkins94/bablr` bundle isn't. BABLR: Check Which Files Parse and the agent tool `code_parses` use it, and the
+worker keeps each parse in IndexedDB, so a text is parsed once. Five features wait on it: evidence (F-46), notes and
+annotations (step 11), the ≈ badge on a formatting-only change and `git_open`'s stripped form (step 11).
 
 BABLR's worker parses with bablr-language-ts's copy of `@bablr/record`, its validation left out (D-9): 20 ms a line
 in Node, to 26 with the package as published.
-
-- **BABLR**: `packages/bablr-language-ts/` parses TypeScript into a lossless CST. `workbench/bablr.ts` (Check Which
-  Files Parse) and `workers/bablr-worker.ts`, `bablr-parses.ts` and `bablr-fast-freeze.ts` use it. *Tool*:
-  `code_parses`.
 
 ### 6. Evidence
 
@@ -370,6 +366,7 @@ Each lives where the project keeps it; this only says when it's due.
 | Decision | Where | Due at |
 | --- | --- | --- |
 | Which of tsval and the instrumenter counts evidence | F-46 `source` | step 6 |
+| Which tests reached a span: in evidence, or reach kept apart | F-46 `reach-by` | step 6, now |
 | Declarations and assignments as value sites | F-46 `value-sites` | step 6 |
 | Instrument preview pages, and at which level | F-41 `preview` | step 7 |
 | Tell realms apart by the editor they're in | F-43 `other-editors` | step 7 |
