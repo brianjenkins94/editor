@@ -36,6 +36,8 @@ addEventListener("message", async function(event: MessageEvent) {
 			"/workspace": { "backend": SingleBuffer, "buffer": buffer }
 		}
 	});
+	// (os.tmpdir(), which a machine has, as a test making its files in a temporary folder expects)
+	fs.mkdirSync("/tmp");
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
 	const [{ run }, { Runtime }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
@@ -65,6 +67,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	const result = await run(path, {
 		"statement": statement,
+		// (the program's process is its packages': one cwd, one env, as Node has one)
 		"globals": {
 			"console": {
 				"log": function(...values: unknown[]) {
@@ -72,7 +75,8 @@ addEventListener("message", async function(event: MessageEvent) {
 						"log": values.map(String).join(" ")
 					});
 				}
-			}
+			},
+			"process": packages.getProcess()
 		},
 		"load": (specifier, from) => packages.requireFrom(from)(specifier),
 		// (almostnode finds what an import names; one that's a file of the workspace's own, as a package of this repository
