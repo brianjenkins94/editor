@@ -3,6 +3,7 @@ import ts from "typescript";
 import { closure, hoist, Imported, NotYet, notYet, property, Scope } from "./bindings";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
+import { Fork } from "./fork";
 import { bindImports, Module, resolve } from "./module";
 import { OPERATORS } from "./operators";
 import { capability, perform, promiseResolve } from "./promises";
@@ -34,11 +35,13 @@ export interface Time { "now"?: number; "seed"?: number }
 
 // A host's hook, called as each statement starts, before it runs, with its file, its line (from 0) and where the program
 // is: a debugger stops the program there by not returning until it's continued, shows what it sees and the calls that
-// led there, and steps by them.
-export type Statement = (file: string, line: number, here: Here) => void;
+// led there, and steps by them. It steps back by returning a fork it took at an earlier stop: the program is put back
+// as it was there, and the hook is called again, as that statement starts.
+export type Statement = (file: string, line: number, here: Here) => Fork | undefined;
 
-// The calls the program is in, and what it can see in each: where it is, by default, or a caller, by its index in them.
-export interface Here { "visible": (call?: number) => Visible; "calls": () => Call[] }
+// The calls the program is in, what it can see in each (where it is, by default, or a caller, by its index in them), and
+// a fork of it as it is, to come back to (D-8).
+export interface Here { "visible": (call?: number) => Visible; "calls": () => Call[]; "fork": () => Fork }
 
 // Where each of the program's calls is, innermost first, the last a module's top level: the function's name ("" for one
 // that has none, none at all at a top level), and the file and line (from 0) of the statement it's running.
@@ -110,6 +113,16 @@ interface Task { "frames": Frame[]; "values": unknown[]; "resolve": (value: unkn
 // What an await settled to, kept on its frame for when the task resumes.
 export type Settled = { "value": unknown } | { "thrown": unknown };
 
+// (thrown from a statement's start to where the task's steps are taken, where the fork is put back)
+class Rewind extends Error {
+	public readonly fork: Fork;
+
+	public constructor(fork: Fork) {
+		super("Stepping back.");
+		this.fork = fork;
+	}
+}
+
 export class Machine {
 	// (the stacks of the task running now)
 	public frames: Frame[] = [];
@@ -132,6 +145,12 @@ export class Machine {
 	// (the frames a throw can unwind to start here: above a native call's, as one of the program's functions it calls
 	// runs on the same stack, and what it throws goes back through the native code)
 	private floor = 0;
+	// (what the host gave the run, which a fork doesn't keep; the tasks running, one inside another as an async call runs
+	// until it awaits; the program functions native code is running; and the tasks waiting on an await)
+	private readonly host = new WeakSet<object>();
+	private depth = 0;
+	private nesting = 0;
+	private waiting = 0;
 
 	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement, resolve?: Resolve) {
 		this.load = load;
@@ -143,7 +162,13 @@ export class Machine {
 
 		// The run's globals are the program's global object, so the built-ins go on it, out of its keys as the language's
 		// are, and `globalThis` is it.
+		for (const value of Object.values(globals)) {
+			this.hold(value);
+		}
+
 		for (const name of [...BUILT_INS, "globalThis"]) {
+			this.hold((globalThis as Record<string, unknown>)[name]);
+
 			if (!Object.hasOwn(globals, name)) {
 				Object.defineProperty(globals, name, {
 					"configurable": true,
@@ -173,10 +198,7 @@ export class Machine {
 			const sourceFile = node.getSourceFile();
 			const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
 
-			this.starting?.(sourceFile.fileName, line, {
-				"visible": (call = 0) => this.visible(this.running()[call].frame.scope),
-				"calls": () => this.calls()
-			});
+			this.started(node);
 
 			const lines = this.ran.get(sourceFile.fileName) ?? new Set();
 
@@ -315,7 +337,11 @@ export class Machine {
 				throw new Error(`Loading the package ${specifier} takes a host's load, and this run has none.`);
 			}
 
-			return this.load(specifier, from) as object;
+			const loaded = this.load(specifier, from) as object;
+
+			this.hold(loaded);
+
+			return loaded;
 		}
 
 		const file = resolve(specifier, from);
@@ -423,6 +449,7 @@ export class Machine {
 			const { floor } = this;
 
 			this.floor = frames;
+			this.nesting += 1;
 
 			try {
 				this.call(callee, values);
@@ -439,6 +466,7 @@ export class Machine {
 				throw error;
 			} finally {
 				this.floor = floor;
+				this.nesting -= 1;
 			}
 		});
 	}
@@ -512,13 +540,11 @@ export class Machine {
 		this.frames = task.frames;
 		this.values = task.values;
 		this.floor = 0;
+		this.depth += 1;
 
 		try {
 			begin?.(this);
-
-			while (this.frames.length > 0 && this.awaiting === undefined) {
-				this.step();
-			}
+			this.steps();
 		} catch (error) {
 			this.awaiting = undefined;
 			task.reject(error);
@@ -528,6 +554,7 @@ export class Machine {
 			this.frames = frames;
 			this.values = values;
 			this.floor = floor;
+			this.depth -= 1;
 		}
 
 		const { awaiting } = this;
@@ -539,6 +566,7 @@ export class Machine {
 		}
 
 		this.awaiting = undefined;
+		this.waiting += 1;
 		// (arrows, as each resumes this machine)
 		perform(this, promiseResolve(this, awaiting.value), {
 			"fulfilled": (value) => {
@@ -561,15 +589,109 @@ export class Machine {
 		try {
 			handler(this, frame);
 		} catch (error) {
-			if (error instanceof NotYet || !caught(this, error, this.floor)) {
+			if (error instanceof NotYet || error instanceof Rewind || !caught(this, error, this.floor)) {
 				throw error;
 			}
 		}
 	}
 
+	// The program as it is now, to step back to (D-8).
+	public fork(): Fork {
+		const unforkable = this.unforkable();
+
+		if (unforkable !== undefined) {
+			throw new NotYet(unforkable);
+		}
+
+		return new Fork(this.frames, this.seed, [
+			this.frames,
+			this.values,
+			this.globals,
+			this.modules
+		], this.host);
+	}
+
 	private settle(task: Task, frame: Frame, settled: Settled): void {
+		this.waiting -= 1;
 		frame.value = settled;
 		this.resume(task);
+	}
+
+	// (what a fork doesn't keep: a host's object, and what's reached only through it)
+	private hold(value: unknown): void {
+		if ((typeof value === "object" && value !== null) || typeof value === "function") {
+			this.host.add(value);
+		}
+	}
+
+	// The host's hook, as a statement starts. A fork it returns is put back where the task's steps are taken, if the
+	// program could be forked here and the fork is this task's.
+	private started(node: ts.Statement): void {
+		const sourceFile = node.getSourceFile();
+		const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
+		const back = this.starting?.(sourceFile.fileName, line, {
+			"visible": (call = 0) => this.visible(this.running()[call].frame.scope),
+			"calls": () => this.calls(),
+			"fork": () => this.fork()
+		});
+
+		if (back === undefined) {
+			return;
+		}
+
+		const unforkable = this.unforkable() ?? (back.frames === this.frames
+			? undefined
+			: "Stepping back to another task is not yet implemented.");
+
+		if (unforkable !== undefined) {
+			throw new NotYet(unforkable);
+		}
+
+		throw new Rewind(back);
+	}
+
+	// The task's steps, until it ends or awaits. A step back puts its fork back and starts its statement again.
+	private steps(): void {
+		let back: Fork | undefined;
+
+		for (;;) {
+			try {
+				if (back !== undefined) {
+					back.restore();
+					this.seed = back.seed;
+					back = undefined;
+					this.started(this.frames.at(-1).node as ts.Statement);
+				}
+
+				while (this.frames.length > 0 && this.awaiting === undefined) {
+					this.step();
+				}
+
+				return;
+			} catch (error) {
+				if (!(error instanceof Rewind)) {
+					throw error;
+				}
+
+				({ "fork": back } = error);
+			}
+		}
+	}
+
+	// Why the program can't be forked where it is, if it can't yet: only a program running on its own is, with nothing
+	// but its stacks to put back.
+	private unforkable(): string | undefined {
+		if (this.depth > 1 || this.nesting > 0) {
+			return "Stepping back is not yet implemented in an async call or a function native code called.";
+		}
+
+		if (this.waiting > 0 || this.jobs.length > 0) {
+			return "Stepping back is not yet implemented while a task awaits or a promise job is queued.";
+		}
+
+		return this.frames.some((frame) => frame.iterator !== undefined)
+			? "Stepping back is not yet implemented in a for…of."
+			: undefined;
 	}
 
 	// Each call's function's name, and the frame of the statement it's running, which holds its scope there.

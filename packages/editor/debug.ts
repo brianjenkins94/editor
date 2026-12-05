@@ -3,7 +3,7 @@ import type * as vscodeApi from "vscode";
 import type { Answer } from "./run/paused";
 import type { Paused } from "./run/worker";
 import { exitOf, runInWorker } from "./run";
-import { CONTINUE, PAUSE, SCOPES, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
+import { CONTINUE, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
 interface Request { "seq": number; "type": "request"; "command": string; "arguments"?: Record<string, unknown> }
@@ -72,7 +72,7 @@ const REQUESTS: Record<string, Handler> = {
 			session.event("initialized");
 		});
 
-		return { "supportsConfigurationDoneRequest": true };
+		return { "supportsConfigurationDoneRequest": true, "supportsStepBack": true };
 	},
 	"launch": function(session, args) {
 		if (session.buffer === undefined) {
@@ -197,8 +197,17 @@ const REQUESTS: Record<string, Handler> = {
 
 		return undefined;
 	},
-	"stepBack": function() {
-		throw new Error("Not yet implemented.");
+	// (to the stop before, as the program was there: its worker kept it, D-8)
+	"stepBack": function(session) {
+		const back = session.paused?.back ?? "The program isn't stopped.";
+
+		if (back !== true) {
+			throw new Error(back);
+		}
+
+		resume(session, STEP_BACK);
+
+		return undefined;
 	},
 	// (asked while it runs: it stops as its next statement starts)
 	"pause": function(session) {

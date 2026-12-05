@@ -115,13 +115,14 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. Stopped at a breakpoint,
 Module, and an object expands: the worker waits in `Atomics.wait` and answers what the adapter,
 `packages/editor/debug.ts`, asks of it (`run/paused.ts`), from what tsval says the statement can see (`Visible`).
 Step Over, Into and Out stop where they land, by the calls tsval says a statement is in (`Call`), and the Call Stack
-shows those calls; choosing a caller shows what it sees. Pause stops a running program at its next statement. The
-adapter still answers step back with *Not yet implemented*: it's next, as runs hit it.
+shows those calls; choosing a caller shows what it sees. Pause stops a running program at its next statement. Step Back
+returns it to the stop before, as it was there: tsval forks the program at each stop (D-8). It can't yet in an async
+call, a function native code called, a `for…of`, or while a task awaits, and says so.
 
 Variables show a value as JavaScript sees it, not by the type the program declared: tagging a value's type is step 6's.
 
 - **The interpreter**: `packages/tsval/` runs a program to its end, its promise jobs, clock and random numbers its own
-  (D-4). A debugger needs more of it: pausing, resuming and forking a run, and timers. So is some of the language:
+  (D-4). A debugger needs more of it: forking a run where it can't yet, and timers. So is some of the language:
   `switch`, `for…in`, `var` and generators throw that they're not yet implemented. `pre-cut`'s `vendor/` was its
   conformance inputs (687 test262 cases, 587 TypeScript cases and 59 from ts-evaluator), with `scripts/` to fetch and
   report on them, and `bench/`.
@@ -373,7 +374,6 @@ Each lives where the project keeps it; this only says when it's due.
 | Declarations and assignments as value sites | F-46 `value-sites` | step 6 |
 | Instrument preview pages, and at which level | F-41 `preview` | step 7 |
 | Tell realms apart by the editor they're in | F-43 `other-editors` | step 7 |
-| How Step Back goes back: replay or fork | F-47 `step-back` | step 4, now |
 | Where a waiting commit is pushed | F-35 `push-later` | when a run hits it |
 | Let `untested` count as built, or keep this order | backlog | before the order here stops helping |
 | The test strategy | not tracked yet: a record of its own | step 10 |

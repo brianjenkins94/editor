@@ -94,6 +94,34 @@ test("Stopped, Step Into goes into a call, Step Over to the next line and Step O
 	await expect(stack.getByRole("row", { "name": "line 11," })).toBeVisible({ "timeout": 30_000 });
 });
 
+test("Stopped, Step Back returns the program to where it last stopped, as it was there", async ({ page }) => {
+	const workbench = await openEditor(page, { "tally.ts": "function tally(count: number) {\n\tlet doubled = count;\n\n\tdoubled *= 2;\n\n\treturn doubled;\n}\n\nconsole.log(tally(3));\n" });
+	const code = codeOf(workbench);
+	const stack = workbench.locator(".debug-call-stack");
+	const variables = workbench.locator(".debug-variables");
+
+	await openFile(workbench, "tally.ts");
+
+	for (let line = 0; line < 3; line += 1) {
+		await code.press("ArrowDown");
+	}
+
+	await code.press("F9");
+	await code.press("F5");
+	await openLocal(workbench);
+	await expect(variables.getByRole("treeitem", { "name": "doubled, value 3" })).toBeVisible();
+
+	await workbench.locator(".debug-toolbar .codicon-debug-step-over").click();
+	await expect(stack.getByRole("row", { "name": "line 6," })).toBeVisible({ "timeout": 30_000 });
+	await openLocal(workbench);
+	await expect(variables.getByRole("treeitem", { "name": "doubled, value 6" })).toBeVisible();
+
+	await workbench.locator(".debug-toolbar .codicon-debug-step-back").click();
+	await expect(stack.getByRole("row", { "name": "line 4," })).toBeVisible({ "timeout": 30_000 });
+	await openLocal(workbench);
+	await expect(variables.getByRole("treeitem", { "name": "doubled, value 3" })).toBeVisible();
+});
+
 test("Stopped in a call, choosing its caller in the Call Stack shows what the caller sees", async ({ page }) => {
 	const workbench = await openEditor(page, { "scale.ts": "function double(value: number) {\n\treturn value * 2;\n}\n\nfunction scale(factor: number) {\n\tconst scaled = double(factor);\n\n\treturn scaled;\n}\n\nconsole.log(scale(3));\n" });
 	const code = codeOf(workbench);

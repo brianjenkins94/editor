@@ -1,8 +1,8 @@
-import type { Call, Here, Run } from "@brianjenkins94/tsval";
+import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
 import type { RealmAnswer } from "../shared/coverage";
 import type { Answer } from "./paused";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { CONTINUE, pause, PAUSE, STEP_INTO, STEP_OVER, WAITING } from "./paused";
+import { CONTINUE, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 
 // What the run starts with: the file, the workspace's buffer, and for the debugger, its breakpoints (lines from 0, by
 // file) and the word it continues the program with.
@@ -15,8 +15,9 @@ export interface Started {
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
-// breakpoint there, a step that ended there, or Pause.
-export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" }
+// breakpoint there, a step that ended there, or Pause. `back` is true when Step Back can go to the stop before, or
+// says why it can't.
+export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause"; "back": true | string }
 
 export type Said = { "log": string } | { "paused": Paused } | { "answer": Answer } | Ended;
 
@@ -59,6 +60,17 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (a step, once resumed by one: Step Over ends at a statement no deeper in calls than where it started, Step Into at
 	// the next statement, and Step Out at one shallower)
 	let stepping: { "how": number; "from": number } | undefined;
+	// (the program as it was at each stop, to step back to, or why it couldn't be kept there: D-8)
+	const forks: (Fork | string)[] = [];
+
+	function back(): true | string {
+		if (forks.length < 2) {
+			return "There's no stop before this one to go back to.";
+		}
+
+		// (why this stop, or the one before, couldn't be kept)
+		return forks.slice(-2).toReversed().find((fork) => typeof fork === "string") ?? true;
+	}
 
 	function stepped(calls: Call[]): boolean {
 		if (stepping === undefined || stepping.how === STEP_INTO) {
@@ -96,19 +108,39 @@ addEventListener("message", async function(event: MessageEvent) {
 			if (reason !== undefined) {
 				const from = calls ?? here.calls();
 
+				try {
+					forks.push(here.fork());
+				} catch (error) {
+					forks.push((error as Error).message);
+				}
+
 				Atomics.store(word, 0, WAITING);
 				say({
-					"paused": { "calls": from, "reason": reason }
+					"paused": {
+						"calls": from,
+						"reason": reason,
+						"back": back()
+					}
 				});
 
 				const how = pause(word, here.visible, function(answer) {
 					say({ "answer": answer });
 				});
 
+				// (back to the stop before, where it stops again, as a step lands there)
+				if (how === STEP_BACK) {
+					forks.pop();
+					stepping = { "how": STEP_INTO, "from": 0 };
+
+					return forks.pop() as Fork;
+				}
+
 				stepping = how === CONTINUE
 					? undefined
 					: { "how": how, "from": from.length };
 			}
+
+			return undefined;
 		};
 
 	const result = await run(path, {

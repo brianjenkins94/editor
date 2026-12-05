@@ -5,6 +5,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
+export type { Fork } from "./fork";
 export type { Call, Here, Statement, Visible } from "./machine";
 
 export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement }
@@ -802,6 +803,8 @@ if (isEntry(import.meta)) {
 							: value
 					]))));
 				}
+
+				return undefined;
 			}
 		})).error, undefined);
 		assert.deepEqual(seen, [
