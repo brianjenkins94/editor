@@ -7,6 +7,19 @@ import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
 import { called, calling } from "./purity";
 
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
+// `a?.b.c` is undefined at a nullish `a`, and so is the rest of the chain: the link that meets it leaves this, each later
+// link passes it on, and the chain's last leaves undefined.
+const SHORT = Symbol("short-circuited");
+
+// (whether the chain goes on past this link: `.c` after `a?.b`, but not after `(a?.b)`)
+function shortened(node: ts.Expression): unknown {
+	const { parent } = node;
+
+	return ts.isOptionalChain(parent) && (parent as ts.PropertyAccessExpression).expression === node
+		? SHORT
+		: undefined;
+}
+
 function wrapped(machine: Machine, frame: Frame): void {
 	if (frame.phase === 0) {
 		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression | ts.SatisfiesExpression | ts.TypeAssertion | ts.SpreadElement).expression);
@@ -108,13 +121,20 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else if (frame.phase === 1) {
 				const object = machine.values.at(-1);
 
+				if (object === SHORT) {
+					machine.values.pop();
+					machine.leave(shortened(node));
+
+					return;
+				}
+
 				if (node.questionDotToken !== undefined) {
 					machine.observe(node, object);
 				}
 
 				if ((object === undefined || object === null) && node.questionDotToken !== undefined) {
 					machine.values.pop();
-					machine.leave(undefined);
+					machine.leave(shortened(node));
 
 					return;
 				}
@@ -215,6 +235,23 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else if (frame.phase === 1) {
 				const value = machine.values.pop();
 
+				if (value === SHORT) {
+					machine.leave(shortened(frame.node as ts.CallExpression));
+
+					return;
+				}
+
+				// (`a?.b()` is undefined at a nullish `a`, without calling anything)
+				if (method?.questionDotToken !== undefined) {
+					machine.observe(method, value);
+
+					if (value === undefined || value === null) {
+						machine.leave(shortened(frame.node as ts.CallExpression));
+
+						return;
+					}
+				}
+
 				machine.values.push(...method === undefined
 					? [undefined, value]
 					: [
@@ -271,17 +308,18 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 
 			const object = machine.values.pop();
 
+			if (object === SHORT) {
+				machine.leave(shortened(node));
+
+				return;
+			}
+
 			if (node.questionDotToken !== undefined) {
 				machine.observe(node, object);
 			}
 
 			if ((object === undefined || object === null) && node.questionDotToken !== undefined) {
-				// (`a?.b.c` stops the whole chain at a nullish `a`)
-				if (ts.isOptionalChain(node.parent) && (node.parent as ts.PropertyAccessExpression).expression === node) {
-					throw new NotYet("An optional chain of more than one link is not yet implemented.");
-				}
-
-				machine.leave(undefined);
+				machine.leave(shortened(node));
 
 				return;
 			}

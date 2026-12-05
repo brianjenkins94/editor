@@ -196,8 +196,9 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
   commands `pre-cut` had except `vite`, which comes with the dev server (step 8). `node <file>` runs the file in Run
   File's worker (D-13, F-52), with its arguments, what it and its packages write, Ctrl-C to stop it, and its exit code
   as Node's. `ps` and `kill` list and stop what's running. In `packages/backlog`, `node cli/index.ts check` runs
-  there and prints its findings, in 25 minutes: tsval steps backlog's code, where Node takes a second. *Tool*:
-  `terminal_output` isn't back.
+  there and prints its findings in 3 seconds. The prompt returns once the run is kept: 50 seconds the first time,
+  when BABLR parses the 2,374 lines it reached (about 20 ms a line, in the browser as in Node), and 0.2 seconds after,
+  when each file's parse is kept by its blob. *Tool*: `terminal_output` isn't back.
 - **What a terminal program does that isn't back**: reading its input, `node -e`, `node --test` and `--import` reach
   the node runner's stubs (`workbench/node-runner.ts`). `pre-cut` ran them in `extensions/tsval/worker/process.ts`,
   with `extensions/bridge/debug-events.ts`.

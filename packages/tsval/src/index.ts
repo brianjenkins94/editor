@@ -1092,6 +1092,20 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(logged, [
 			["https://github.com/apps/unusually-good-editor-dev/installations/new"]
 		]);
+
+		// As backlog's load.ts reads the latest reach: a nullish link ends the whole chain, its method calls too.
+		logged.length = 0;
+		await run(await program("latest.ts", [
+			"const latest = new Map([[\"F-12\", { \"reacher\": { \"at\": \"2026-12-05\" } }]]);",
+			"const line = { \"by\": undefined as string[] | undefined };",
+			"",
+			"console.log(latest.get(\"F-12\")?.reacher.at ?? \"\", latest.get(\"F-13\")?.reacher.at ?? \"\", line.by?.includes(\"F-12\") === true, latest.get(\"F-13\")?.reacher.at.slice(0, 4));"
+		]), {
+			"globals": { "console": console }
+		});
+		assert.deepEqual(logged, [
+			["2026-12-05", "", false, undefined]
+		]);
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });
 	}
