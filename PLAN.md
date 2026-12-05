@@ -87,20 +87,27 @@ tsval as the program's own code. silo's `local/` is in the workspace's store aga
 - **Types from the CDN**: `workbench/ata.ts` (automatic type acquisition) and `node-modules-provider.ts`, for a cloned
   repository's packages; `build/package-types.ts` seeds only the demo's. `packages/site/src/tarballs.ts` served
   tarballs from `/env/`, which goes (*Not in a step*): Pages and npm send CORS headers themselves.
-- **almostnode's built-ins**: HEAD's are upstream's shims. `pre-cut`'s were unenv's, with Node's own code from npm where
-  there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts` and
-  `utils/buffer.ts`). A run there had a global object of its own (`run-global.ts`). ESLint, cspell, the terminal's
-  `node` and previews ran on it.
+- **almostnode's built-ins**: HEAD's are upstream's shims, filled in where a run hits a gap. `Buffer` is unenv's again,
+  as `pre-cut`'s was; `fs` takes what its shim lacks from the disk's own Node API; `assert`'s strict mode compares
+  strictly; `os` has `availableParallelism`. `pre-cut`'s were unenv's throughout, with Node's own code from npm where
+  there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts`). A run
+  there had a global object of its own (`run-global.ts`). ESLint, cspell, the terminal's `node` and previews ran on it.
 - **The program's classes as functions.** Its functions are real functions (`closure`, `packages/tsval/src/bindings.ts`),
   but a `Class` is a plain object, and constructing one, or `instanceof` it, is *Not yet implemented*.
 - **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`. Nothing counts them yet: the worker's
   ZenFS isn't observed, only the workbench's (`observeStores`). Due with the architecture view, step 11.
 
-### 3. backlog and silo in the editor
+### 3. backlog and silo in the editor: done
 
-Both spawn `git`, which the editor can't (`ENOSYS`): backlog's `git.ts` and `repo.ts`, silo's `repo.ts`. silo's
-`git.ts` had an isomorphic-git fallback before the rebuild, and backlog's `git.ts` has a `TODO:` to take it. With it,
-`backlog check` and `silo test` run in the editor, and the terminal stops being where the records are checked.
+Run File runs every module of backlog's and silo's with inline tests, and each passes there except silo's `test.ts`.
+Where `git` can't be spawned, backlog's `git.ts` reads the index and makes a test's repository through
+isomorphic-git, as silo's `repo.ts` does, so backlog's `load` is async. tsval came as far as their code needed:
+dynamic `import()`, `try`, `using` and `for await`, with a stub's throw no `catch` can take. A run's program has its
+packages' `process`.
+
+The commands themselves, `backlog check` and `silo test`, wait for a terminal that runs a program with its arguments
+(step 8). So does silo's `test.ts`: past its repository, `rootOf` runs `git rev-parse`, and then it spawns `node` to
+run the tests it found.
 
 ### 4. The debugger
 
@@ -200,7 +207,8 @@ it, a preview's page is a run, and its evidence comes in like a program's.
 
 ### 8. The terminal, tasks and programs
 
-After this, `node <file>` in the editor's terminal is a run like Run File's.
+After this, `node <file>` in the editor's terminal is a run like Run File's, and `backlog check` and `silo test` run
+there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git rev-parse`.
 
 - **The workspace terminal**: `workbench/terminal/` (55 files) is a bash-like shell over the workspace's files, with
   shell integration. Its commands are bun, code, deno, docker, git, history, kill, less, make, more, nano, node, npm,
