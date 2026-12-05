@@ -203,8 +203,8 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
   when each file's parse is kept by its blob. *Tool*: `terminal_output` isn't back.
 - **`node --test`**: `node:test` isn't there for a program (`Cannot find module 'test'`). It's
   `extensions/tsval/node-test.js`, below.
-- **Package scripts as tasks**: `workbench/tasks.ts` (`tasks.list`, `tasks.run`, `tasks.runFile`) and the run picker,
-  `shell/run-menu.tsx`.
+- **Package scripts as tasks: back.** Terminal: Run Task and the shell's Run menu list each package.json's scripts, and
+  one picked runs `npm run <name>` in a terminal of its own (F-53).
 - **What's running, in the status bar**: a program started from the terminal, a task or Run is listed in
   `workbench/running.ts` (`pre-cut`'s `workbench/runs.ts`, a name HEAD's kept runs have). A status bar entry lists
   what's running, stops each, and says how each ended. A server a program starts opens a preview (step 8). *Tool*:

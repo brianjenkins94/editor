@@ -17,6 +17,7 @@ import { Icon } from "./icon";
 import { previewWindows } from "./preview-windows";
 import { push } from "./push";
 import { repoLoad } from "./repo-load";
+import { runMenu } from "./run-menu";
 import { signIn } from "./sign-in";
 import "theme/components/page";
 import "theme/components/popover";
@@ -32,6 +33,7 @@ const FEATURES: ShellFeature[] = [
 	push,
 	signIn,
 	repoLoad,
+	runMenu,
 	commit,
 	github,
 	previewWindows

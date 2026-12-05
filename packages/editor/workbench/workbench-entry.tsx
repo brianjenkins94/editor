@@ -23,6 +23,7 @@ import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
 import { createNodeRunner } from "./node-runner";
 import { followProjectSwitches, openProject, serveOrigin } from "./project";
+import { installTasks } from "./tasks";
 import { createBashProcess, serveTerminalState } from "./terminal";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { watchVersions } from "./versions";
@@ -252,6 +253,7 @@ function maybeBoot(): void {
 
 				setTerminalProcessFactory((fire, cwd) => createBashProcess(api as typeof import("vscode"), nodeRunner, workbenchHub, fire, cwd));
 				serveTerminalState(nodeRunner, workbenchHub);
+				installTasks(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
