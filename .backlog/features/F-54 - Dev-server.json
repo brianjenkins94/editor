@@ -1,0 +1,16 @@
+{
+  "title": "Dev server",
+  "why": "The terminal's `vite`, and a package's script that runs it, serves its folder from almostnode's Vite dev server, in the editor, on the next free port from 5173. Its preview window opens on it (F-23), at the tab's own address for that port, which the service worker routes to it. A change to a file it serves updates the page: a script or a stylesheet in place, anything else by reloading it. It's a service among what's running (F-52), so Ctrl-C, `kill` or Stop ends it, and its window closes.",
+  "owns": [
+    "packages/editor/workbench/dev-server.ts",
+    "packages/editor/workbench/terminal/commands/vite/"
+  ],
+  "needs": [
+    "F-7",
+    "F-23",
+    "F-41",
+    "F-51",
+    "F-52"
+  ],
+  "untested": "It wires almostnode's dev server to the service worker's route and to the preview window. In the editor, `vite` in a folder with an index.html opens its page, and saving a file under it updates the page."
+}

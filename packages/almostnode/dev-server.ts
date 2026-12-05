@@ -4,6 +4,8 @@
  */
 
 import type { VirtualFS } from "./virtual-fs";
+// eslint-disable-next-line ts/no-restricted-imports -- the disk as the runtime reads it: a page's files, raw bytes and all
+import * as disk from "node:fs";
 import { EventEmitter } from "./shims/events";
 import { Buffer } from "./shims/stream";
 
@@ -74,7 +76,8 @@ export abstract class DevServer extends EventEmitter {
 	protected root: string;
 	protected running = false;
 
-	public constructor(vfs: VirtualFS, options: DevServerOptions) {
+	// The editor's: with no VirtualFS, it serves from the disk, as the runtime reads it.
+	public constructor(vfs: VirtualFS = disk as unknown as VirtualFS, options: DevServerOptions) {
 		super();
 		this.vfs = vfs;
 		this.port = options.port;

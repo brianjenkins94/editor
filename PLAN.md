@@ -217,14 +217,16 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
 
 ### 8. Previews and the dev server
 
-Nothing in HEAD starts almostnode's dev server (there's no `workers/node-worker.ts`), so preview windows open only for
-specs (F-23). It follows the terminal because that's where a dev server starts: the terminal's `vite`, a package's dev
-task, or a program that listens on a port (step 7). F-41's `preview` question is due here: instrument a page's modules
-again, at `coverage` or `full`. With it, a preview's page is a run, and its evidence comes in like a program's.
+It follows the terminal because that's where a dev server starts: the terminal's `vite`, a package's dev task, or a
+program that listens on a port (step 7). F-41's `preview` question is due here: instrument a page's modules again, at
+`coverage` or `full`. With it, a preview's page is a run, and its evidence comes in like a program's.
 
-- **In-browser dev server**: `pre-cut` started it in `workers/node-worker.ts` (`preview.start`, `virtual.request`) and
-  the terminal's `vite`, with `shared/workspace-runtime.ts` and `zenfs-vfs.ts` giving it the workspace's files.
-  almostnode's `frameworks/packages.ts` resolved a page's bare imports to esm.sh, or to a tarball it served itself.
+- **In-browser dev server: back.** The terminal's `vite` serves its folder from almostnode's Vite dev server, in the
+  workbench, reading the disk as Run File's packages do, and its preview window opens on it. A save updates the page
+  (HMR), and Ctrl-C closes it (F-54, `workbench/dev-server.ts`). `pre-cut` ran it in `workers/node-worker.ts`, with
+  `shared/workspace-runtime.ts` and `zenfs-vfs.ts` giving it the workspace's files, which HEAD's disk does.
+- **A page's bare imports**: `pre-cut`'s almostnode `frameworks/packages.ts` resolved them to esm.sh, or to a tarball it
+  served itself.
 - **Evidence from previews**: `previews/` (`page-evidence.ts`, `editor-evidence.ts`, `page-script.ts`).
 - **The preview window's controls**: `pre-cut`'s `shell/preview-windows.tsx` had debug, pause, run, profile and
   DevTools buttons, and what they open. HEAD's has none of them.

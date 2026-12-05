@@ -4,6 +4,7 @@ import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RunRegistry } from "./running";
 import { exitOf, runInWorker } from "../run";
+import { createDevServers } from "./dev-server";
 import { createRunRegistry } from "./running";
 
 export type NodeOutput = (stream: "out" | "err", data: string) => void;
@@ -104,17 +105,6 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 		"isRunning": function() {
 			return typing !== undefined;
 		},
-		"startDevServer": function(port, root) {
-			throw new Error("Not yet implemented.");
-		},
-		"stopDevServer": function(port) {
-			throw new Error("Not yet implemented.");
-		},
-		"onDevServerUpdate": function(port, handler) {
-			throw new Error("Not yet implemented.");
-		},
-		"onDevServerClosed": function(port, handler) {
-			throw new Error("Not yet implemented.");
-		}
+		...createDevServers(hub, parent)
 	};
 }

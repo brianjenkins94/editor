@@ -342,7 +342,7 @@ export class ViteDevServer extends DevServer {
 	private hmrTargetWindow: Window | null = null;
 	private readonly transformCache = new Map<string, { "code": string; "hash": string }>();
 
-	public constructor(vfs: VirtualFS, options: ViteDevServerOptions) {
+	public constructor(vfs: VirtualFS | undefined, options: ViteDevServerOptions) {
 		super(vfs, options);
 	}
 
@@ -456,7 +456,7 @@ export class ViteDevServer extends DevServer {
 						? filename
 						: `${srcPath}/${filename}`;
 
-					this.handleFileChange(fullPath);
+					this.notifyChange(fullPath);
 				}
 			});
 
@@ -471,7 +471,7 @@ export class ViteDevServer extends DevServer {
 		try {
 			const rootWatcher = this.vfs.watch(this.root, { "recursive": false }, (eventType, filename) => {
 				if (eventType === "change" && filename?.endsWith(".css")) {
-					this.handleFileChange(`${this.root}/${filename}`);
+					this.notifyChange(`${this.root}/${filename}`);
 				}
 			});
 
@@ -503,7 +503,7 @@ export class ViteDevServer extends DevServer {
   /**
    * Handle file change event
    */
-	private handleFileChange(path: string): void {
+	public notifyChange(path: string): void {
     // Determine update type:
     // - CSS and JS/JSX/TSX files: 'update' (handled by HMR client)
     // - Other files: 'full-reload'

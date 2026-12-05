@@ -31,7 +31,8 @@
     ".": "./index.ts",
     "./runtime": "./runtime.ts",
     "./instrument": "./frameworks/instrument.ts",
-    "./packages": "./packages.ts"
+    "./packages": "./packages.ts",
+    "./vite": "./frameworks/vite-dev-server.ts"
   },
   "sideEffects": false,
   "scripts": {
