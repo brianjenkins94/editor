@@ -4,10 +4,11 @@ import type { Answer } from "./paused";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
 import { CONTINUE, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 
-// What the run starts with: the file, the workspace's buffer, and for the debugger, its breakpoints (lines from 0, by
-// file) and the word it continues the program with.
+// What the run starts with: the file and its arguments, the workspace's buffer, and for the debugger, its breakpoints
+// (lines from 0, by file) and the word it continues the program with.
 export interface Started {
 	"path": string;
+	"args"?: string[];
 	"cwd": string;
 	"buffer": SharedArrayBuffer;
 	"breakpoints"?: Record<string, number[]>;
@@ -19,11 +20,12 @@ export interface Started {
 // says why it can't.
 export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause"; "back": true | string }
 
-export type Said = { "log": string } | { "paused": Paused } | { "answer": Answer } | Ended;
+// (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
+export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | Ended;
 
 // What the program ran and what went through its sites, the editor's own code that ran it (this worker's counts, all the
-// run's: it's started for the run), and the message of what the program threw if it threw.
-export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string }
+// run's: it's started for the run), and the message of what the program threw if it threw, or the code it exited with.
+export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string; "exit"?: number }
 
 function say(said: Said): void {
 	postMessage(said);
@@ -32,7 +34,7 @@ function say(said: Said): void {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, cwd, buffer, breakpoints = {}, control } = event.data as Started;
+	const { path, args = [], cwd, buffer, breakpoints = {}, control } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -49,7 +51,21 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
 		"cwd": cwd,
-		"argv": ["node", path],
+		"argv": ["node", path, ...args],
+		"onConsole": function(method, values) {
+			say({
+				"write": values.map(String).join(" ") + "\n",
+				"stream": method === "error" || method === "warn"
+					? "err"
+					: "out"
+			});
+		},
+		"onStdout": function(data) {
+			say({ "write": data, "stream": "out" });
+		},
+		"onStderr": function(data) {
+			say({ "write": data, "stream": "err" });
+		},
 		"install": installer("/workspace")
 	});
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
@@ -149,6 +165,12 @@ addEventListener("message", async function(event: MessageEvent) {
 		});
 	}
 
+	let exited: number | undefined;
+
+	packages.getProcess().once("exit", function(code) {
+		exited = Number(code);
+	});
+
 	const result = await run(path, {
 		"statement": statement,
 		// (the program's process is its packages': one cwd, one env, as Node has one)
@@ -179,6 +201,19 @@ addEventListener("message", async function(event: MessageEvent) {
 	const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"]; "versions": (ran: RealmAnswer["ran"]) => RealmAnswer["versions"] } }).__evidence;
 	const counted = evidence?.ran() ?? {};
 	const versions = evidence?.versions(counted) ?? {};
+
+	// (a program that called process.exit ends with its code, as Node's does, not with the error almostnode throws to stop it)
+	if (exited !== undefined) {
+		say({
+			"ran": result.ran,
+			"observed": result.observed,
+			"counted": counted,
+			"versions": versions,
+			"exit": exited
+		});
+
+		return;
+	}
 
 	say("error" in result
 		? {

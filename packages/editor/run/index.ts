@@ -11,7 +11,9 @@ import { readText, startRun } from "../workbench/runs";
 // The debugger's run also has breakpoints, the word that continues it or asks what it sees, what to do when it stops at
 // one, and what to do with an answer.
 export interface Running {
+	"args"?: string[];
 	"log": (line: string) => void;
+	"write"?: (stream: "out" | "err", data: string) => void;
 	"stopped": Promise<void>;
 	"breakpoints"?: Started["breakpoints"];
 	"control"?: SharedArrayBuffer;
@@ -19,10 +21,15 @@ export interface Running {
 	"answered"?: (answer: Answer) => void;
 }
 
-// A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw.
+// A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw, and a program's own for one that
+// called process.exit.
 export function exitOf(result: Ended | undefined): number {
 	if (result === undefined) {
 		return 130;
+	}
+
+	if (result.exit !== undefined) {
+		return result.exit;
 	}
 
 	return "error" in result
@@ -53,6 +60,12 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 
 			if ("log" in said) {
 				running.log(said.log);
+			} else if ("write" in said) {
+				if (running.write === undefined) {
+					running.log(said.write.replace(/\n$/u, ""));
+				} else {
+					running.write(said.stream, said.write);
+				}
 			} else if ("paused" in said) {
 				running.paused?.(said.paused);
 			} else if ("answer" in said) {
@@ -69,6 +82,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		});
 		worker.postMessage({
 			"path": uri.path,
+			"args": running.args,
 			"cwd": cwd,
 			"buffer": buffer,
 			"breakpoints": running.breakpoints,
@@ -191,6 +205,9 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 			return runInWorker(vscode, document.uri, buffer, "Run File", {
 				"log": function(line) {
 					output.appendLine(line);
+				},
+				"write": function(_stream, data) {
+					output.append(data);
 				},
 				"stopped": stopped
 			}, bablr, span);

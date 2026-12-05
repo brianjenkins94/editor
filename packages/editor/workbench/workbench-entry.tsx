@@ -2,7 +2,7 @@
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { createHub, createRpcClient } from "@brianjenkins94/hub";
-import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension } from "@brianjenkins94/monaco-vscode-api/main";
+import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension, setTerminalProcessFactory } from "@brianjenkins94/monaco-vscode-api/main";
 import { isCancellation, observe } from "@brianjenkins94/observability";
 import bridgeExtension from "bridge:extension";
 import settingsDefaults from "editor:settings-defaults";
@@ -21,7 +21,9 @@ import { installGitHistory } from "./git-history";
 import { installGitPush } from "./git-push";
 import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
+import { createNodeRunner } from "./node-runner";
 import { followProjectSwitches, openProject, serveOrigin } from "./project";
+import { createBashProcess, serveTerminalState } from "./terminal";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { watchVersions } from "./versions";
 import { installWaysInUsed } from "./ways-in";
@@ -246,6 +248,10 @@ function maybeBoot(): void {
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, bablr, paneLog);
 				installWaysInUsed(api as typeof import("vscode"), bablr, paneLog);
+				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, paneLog);
+
+				setTerminalProcessFactory((fire, cwd) => createBashProcess(api as typeof import("vscode"), nodeRunner, workbenchHub, fire, cwd));
+				serveTerminalState(nodeRunner, workbenchHub);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);

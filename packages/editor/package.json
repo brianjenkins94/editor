@@ -8,7 +8,8 @@
   },
   "scripts": {
     "build": "tsx build.ts",
-    "dev": "tsx dev.ts"
+    "dev": "tsx dev.ts",
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"extensions/*/*.ts\" --run \"node --import tsx\""
   },
   "dependencies": {
     "@awesome.me/webawesome": "latest",
@@ -27,6 +28,7 @@
     "codehike": "latest",
     "diff": "latest",
     "isomorphic-git": "latest",
+    "just-bash": "latest",
     "lucide": "latest",
     "preact": "latest",
     "react": "latest",

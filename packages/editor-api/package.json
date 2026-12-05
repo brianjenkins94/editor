@@ -1,13 +1,14 @@
 {
   "name": "@brianjenkins94/editor-api",
   "version": "0.0.0",
-  "description": "What an extension of brianjenkins94/editor imports of the editor: span annotations, placing something on code so it stays on that code (./annotations); the runtime evidence kept for a file, placed in a document (./evidence); how a failure is said, an error's text and a worker's failures by its name (./failures); what the editor's git answers and where it keeps a project's files (./git); and the editor's network probes, which say whose a request or a worker is (./probes).",
+  "description": "What an extension of brianjenkins94/editor imports of the editor: span annotations, placing something on code so it stays on that code (./annotations); the runtime evidence kept for a file, placed in a document (./evidence); how a failure is said, an error's text and a worker's failures by its name (./failures); what the editor's git answers and where it keeps a project's files (./git); whether a program is a task that ends or a service that keeps running, guessed from its source or its script (./lifecycle); and the editor's network probes, which say whose a request or a worker is (./probes).",
   "type": "module",
   "exports": {
     "./annotations": "./src/annotations.ts",
     "./evidence": "./src/evidence.ts",
     "./failures": "./src/failures.ts",
     "./git": "./src/git.ts",
+    "./lifecycle": "./src/lifecycle.ts",
     "./probes": "./src/probes.ts"
   },
   "license": "MIT",

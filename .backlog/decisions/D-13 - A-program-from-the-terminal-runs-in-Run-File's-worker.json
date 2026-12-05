@@ -1,0 +1,11 @@
+{
+  "title": "A program from the terminal runs in Run File's worker",
+  "features": [
+    "F-51",
+    "F-52"
+  ],
+  "context": "At pre-cut, `node <file>` in the terminal, a package's script run as a task and Run's programs all went through workbench/node-runner.ts (184 lines) to old tsval's debug worker, extensions/tsval/worker/. HEAD doesn't have that worker: the debugger is rebuilt in Run File's worker (D-5), which is where Run File runs a file (D-3).",
+  "decision": "The node runner is rebuilt stub first over Run File's runInWorker (packages/editor/run/index.ts), not brought over. Its interface is pre-cut's, what the terminal's commands call; each of its methods starts as a stub and is built when a command reaches it. A program started from the terminal is a run as Run File's is: kept the same way (F-40), its output in the terminal instead of an output channel, and Ctrl-C stops it as Cancel does. Pre-cut's node-runner.ts and extensions/tsval/worker/process.ts are a reference for what each method must do.",
+  "consequences": "The terminal's files come over whole: only what they call of the runner is new. What a program could do at pre-cut beyond running and printing, like reading its input, taking arguments or listening on a port, comes back as a command reaches it. A server a program starts opens a preview only once step 8 brings the dev server.",
+  "alternatives": "node-runner.ts and the old debug worker brought over whole: the editor would have two ways to run a program, one of them on a VM tsval no longer has."
+}

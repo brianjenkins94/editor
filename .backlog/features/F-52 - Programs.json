@@ -1,0 +1,15 @@
+{
+  "title": "Programs",
+  "why": "A program started from the terminal runs in Run File's worker (D-13), through the node runner. It's kept as a run as Run File's are (F-40), and it's listed with what else is running, so `ps` shows it, `kill` stops it, and a status bar entry lists each run, stops it, and says how it ended. A program is a task that ends or a service that keeps running, guessed from its source (editor-api's lifecycle.ts, F-9).",
+  "owns": [
+    "packages/editor/shared/runs.ts",
+    "packages/editor/workbench/node-runner.ts",
+    "packages/editor/workbench/running.ts"
+  ],
+  "needs": [
+    "F-7",
+    "F-9",
+    "F-45"
+  ],
+  "untested": "The node runner hands a file to Run File's runInWorker, whose program tsval's tests run, and the list of what's running only holds what it's given. The terminal's node and ps reach both."
+}

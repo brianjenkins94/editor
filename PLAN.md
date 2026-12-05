@@ -192,18 +192,21 @@ What comes back with it:
 After this, `node <file>` in the editor's terminal is a run like Run File's, and `backlog check` and `silo test` run
 there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git rev-parse`.
 
-- **The workspace terminal**: `workbench/terminal/` (55 files) is a bash-like shell over the workspace's files, with
-  shell integration. Its commands are bun, code, deno, docker, git, history, kill, less, make, more, nano, node, npm,
-  npx, open, pip, pnpm, ps, python, python3, ssh, sudo, tar, vi, vim, vite and yarn. *Tool*: `terminal_output`.
-- **Terminal node runs in the debugger**: typing `node <file>` starts a debug session that prints and reads input in
-  that terminal, and Ctrl-C stops it. The code is `extensions/tsval/worker/process.ts`,
-  `extensions/bridge/debug-events.ts` and `workbench/node-runner.ts`.
+- **The terminal: back.** The terminal panel opens just-bash over the workspace (F-51), with shell integration and the
+  commands `pre-cut` had except `vite`, which comes with the dev server (step 8). `node <file>` runs the file in Run
+  File's worker (D-13, F-52), with its arguments, what it and its packages write, Ctrl-C to stop it, and its exit code
+  as Node's. `ps` and `kill` list and stop what's running. In `packages/backlog`, `node cli/index.ts check` runs
+  there and prints its findings, in 25 minutes: tsval steps backlog's code, where Node takes a second. *Tool*:
+  `terminal_output` isn't back.
+- **What a terminal program does that isn't back**: reading its input, `node -e`, `node --test` and `--import` reach
+  the node runner's stubs (`workbench/node-runner.ts`). `pre-cut` ran them in `extensions/tsval/worker/process.ts`,
+  with `extensions/bridge/debug-events.ts`.
 - **Package scripts as tasks**: `workbench/tasks.ts` (`tasks.list`, `tasks.run`, `tasks.runFile`) and the run picker,
   `shell/run-menu.tsx`.
-- **Programs, services and what's running**: a program started from the terminal, a task or Run runs in the debugger,
-  with its output streamed back, and a server it starts opens a preview. A status bar entry lists what's running,
-  stops each, and says how each ended. `workbench/node-runner.ts` runs Node programs, and `workbench/runs.ts` and
-  `shared/runs.ts` keep what's running. *Tool*: `runs_list`, `runs_stop`.
+- **What's running, in the status bar**: a program started from the terminal, a task or Run is listed in
+  `workbench/running.ts` (`pre-cut`'s `workbench/runs.ts`, a name HEAD's kept runs have). A status bar entry lists
+  what's running, stops each, and says how each ended. A server a program starts opens a preview (step 8). *Tool*:
+  `runs_list`, `runs_stop`.
 - **Tests run in the debugger**: `extensions/tsval/node-test.js`, `playwright-test.js`, `playwright.js` and `vite.js`
   are `node:test`, `@playwright/test`, `playwright` and `vite` as a program run in the editor has them. `node-test.js`
   and `playwright-test.js` are in HEAD's `spec/`, for the spec runner, which runs a spec without the debugger.
