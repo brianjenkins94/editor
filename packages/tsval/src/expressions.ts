@@ -5,6 +5,7 @@ import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
 import { Module } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
 import { called, calling } from "./purity";
+import { TIMER_CALLS } from "./timers";
 
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 // `a?.b.c` is undefined at a nullish `a`, and so is the rest of the chain: the link that meets it leaves this, each later
@@ -89,7 +90,8 @@ function dynamicImport(machine: Machine, frame: Frame): void {
 // What the machine answers itself when the program calls or constructs it (Intrinsic).
 const CALLS = new Map([
 	...PROMISE_CALLS,
-	...CLOCK_CALLS
+	...CLOCK_CALLS,
+	...TIMER_CALLS
 ]);
 
 const CONSTRUCTS = new Map([

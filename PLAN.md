@@ -201,8 +201,10 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
   prints its findings in 3 seconds. The prompt returns once the run is kept: 50 seconds the first time,
   when BABLR parses the 2,374 lines it reached (about 20 ms a line, in the browser as in Node), and 0.2 seconds after,
   when each file's parse is kept by its blob. *Tool*: `terminal_output` isn't back.
-- **`node --test`**: `node:test` isn't there for a program (`Cannot find module 'test'`). It's
-  `extensions/tsval/node-test.js`, below.
+- **`node --test`: back.** Each test file runs with `node:test` as the spec runner has it (`spec/node-test.js`, loaded in
+  almostnode), each test's outcome is kept with the run under `<file>#<titles>`, and it exits 1 if one failed (F-52). A
+  program's timers are tsval's (F-44). What each test reached on its own isn't kept yet: the file's run is one way in,
+  `run|<file>`.
 - **Package scripts as tasks: back.** Terminal: Run Task and the shell's Run menu list each package.json's scripts, and
   one picked runs `npm run <name>` in a terminal of its own (F-53).
 - **What's running, in the status bar: back.** A program started from the terminal, a task or Run File's run is listed
@@ -210,9 +212,9 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
   entry says how many are running or how the last ended, and opens the list, where each running one stops and each
   ended one says how (F-52). A server a program starts opens a preview (step 8). *Tool*: `runs_list`, `runs_stop`;
   the family's `runs_affected`, `runs_history`, `runs_tests` and `runs_notice` come back with tests.
-- **Tests run in the debugger**: `extensions/tsval/node-test.js`, `playwright-test.js`, `playwright.js` and `vite.js`
-  are `node:test`, `@playwright/test`, `playwright` and `vite` as a program run in the editor has them. `node-test.js`
-  and `playwright-test.js` are in HEAD's `spec/`, for the spec runner, which runs a spec without the debugger.
+- **Tests run in the debugger**: `extensions/tsval/playwright-test.js`, `playwright.js` and `vite.js` are
+  `@playwright/test`, `playwright` and `vite` as a program run in the editor has them. `playwright-test.js` is in HEAD's
+  `spec/`, for the spec runner, which runs a spec without the debugger.
 
 ### 8. Previews and the dev server
 

@@ -1,7 +1,10 @@
+/// <reference types="vite/client" />
 import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
+import type { RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { RealmAnswer } from "../shared/coverage";
 import type { Answer } from "./paused";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
+import nodeTest from "../spec/node-test.js?raw";
 import { CONTINUE, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 
 // What the run starts with: the file, its arguments and what's imported before it (Node's --import), the workspace's
@@ -26,10 +29,42 @@ export type Said = { "log": string } | { "write": string; "stream": "out" | "err
 
 // What the program ran and what went through its sites, the editor's own code that ran it (this worker's counts, all the
 // run's: it's started for the run), and the message of what the program threw if it threw, or the code it exited with.
-export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string; "exit"?: number }
+// A test file's tests are each said with how they came out.
+export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string; "exit"?: number; "tests"?: Tested[] }
+
+// A node:test test, by its titles, outermost first, and how it came out.
+export interface Tested { "titles": string[]; "outcome": RanTest["outcome"]; "ms": number }
 
 // What's typed to the program, its stdin: a line, or null for its end (Ctrl-D).
 export interface Typed { "typed": string | null }
+
+// How the run ended: with the code the program exited with, as Node's does, not the error almostnode throws to stop
+// it; with what it threw; or, a test file's, 1 if a test failed, as `node --test` does.
+function endOf(ended: Ended, result: Pick<Run, "error">, exited: number | undefined): Ended {
+	if (exited !== undefined) {
+		return { ...ended, "exit": exited };
+	}
+
+	if ("error" in result) {
+		return {
+			...ended,
+			"error": result.error instanceof Error
+				? result.error.message
+				: JSON.stringify(result.error)
+		};
+	}
+
+	if (ended.tests === undefined) {
+		return ended;
+	}
+
+	return {
+		...ended,
+		"exit": ended.tests.some((test) => test.outcome === "fail")
+			? 1
+			: 0
+	};
+}
 
 function say(said: Said): void {
 	postMessage(said);
@@ -48,6 +83,9 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 	// (os.tmpdir(), which a machine has, as a test making its files in a temporary folder expects)
 	fs.mkdirSync("/tmp");
+	// (node:test, as the spec runner has it, F-25: a package's, so its output is the program's)
+	fs.mkdirSync("/editor");
+	fs.writeFileSync("/editor/node-test.js", nodeTest);
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
 	const [{ run }, { Runtime }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
@@ -221,6 +259,29 @@ addEventListener("message", async function(event: MessageEvent) {
 		}
 	}
 
+	// A test file's tests run once it has loaded, and node:test says how each came out (`__editorTest`, as the spec runner
+	// hears it): the run lasts until they're done, and exits 1 if one failed, as `node --test` does.
+	const tests: Tested[] = [];
+	const { "promise": tested, "resolve": testsDone } = Promise.withResolvers<number>();
+	let testing = false;
+	let began = performance.now();
+
+	Object.assign(globalThis, {
+		"__editorTest": function(kind: string, titles?: string, outcome?: Tested["outcome"]) {
+			if (kind === "start") {
+				began = performance.now();
+			} else if (kind === "end") {
+				tests.push({
+					"titles": JSON.parse(titles) as string[],
+					"outcome": outcome,
+					"ms": performance.now() - began
+				});
+			} else if (kind === "done") {
+				testsDone(Number(titles));
+			}
+		}
+	});
+
 	// What --import names is found from the working directory: a file of the workspace's runs in tsval before the
 	// program, and a package loads in almostnode, as the program's packages do. (packages load first, then files) tsx is
 	// how Node runs TypeScript, which tsval runs itself, so importing it has nothing to do here.
@@ -246,20 +307,37 @@ addEventListener("message", async function(event: MessageEvent) {
 		? { "ran": {}, "observed": {}, "error": failed }
 		: await run(path, {
 				"imports": preloads,
-				"lasts": () => (reading() && exited === undefined
-					? closed
-					: undefined),
+				"lasts": function() {
+					if (testing) {
+						return tested;
+					}
+
+					return reading() && exited === undefined
+						? closed
+						: undefined;
+				},
 				"statement": statement,
-				// (the program's process is its packages': one cwd, one env, as Node has one)
+				// (the program's process is its packages': one cwd, one env, as Node has one; its timers are tsval's, which fire
+				// on these)
 				"globals": {
 					"console": { "log": log },
-					"process": packages.getProcess()
+					"process": packages.getProcess(),
+					"setTimeout": setTimeout,
+					"clearTimeout": clearTimeout
 				},
 				// (what the program says is something it did, D-12)
 				"effects": new Map([
 					[log, "console.log"]
 				]),
-				"load": (specifier, from) => packages.requireFrom(from)(specifier),
+				"load": function(specifier, from) {
+					if (specifier === "node:test") {
+						testing = true;
+
+						return packages.requireFrom(from)("/editor/node-test.js");
+					}
+
+					return packages.requireFrom(from)(specifier);
+				},
 				"resolve": own
 			});
 
@@ -267,33 +345,15 @@ addEventListener("message", async function(event: MessageEvent) {
 	const counted = evidence?.ran() ?? {};
 	const versions = evidence?.versions(counted) ?? {};
 
-	// (a program that called process.exit ends with its code, as Node's does, not with the error almostnode throws to stop it)
-	if (exited !== undefined) {
-		say({
-			"ran": result.ran,
-			"observed": result.observed,
-			"counted": counted,
-			"versions": versions,
-			"exit": exited
-		});
+	const ended: Ended = {
+		"ran": result.ran,
+		"observed": result.observed,
+		"counted": counted,
+		"versions": versions,
+		...testing
+			? { "tests": tests }
+			: {}
+	};
 
-		return;
-	}
-
-	say("error" in result
-		? {
-				"ran": result.ran,
-				"observed": result.observed,
-				"counted": counted,
-				"versions": versions,
-				"error": result.error instanceof Error
-					? result.error.message
-					: JSON.stringify(result.error)
-			}
-		: {
-				"ran": result.ran,
-				"observed": result.observed,
-				"counted": counted,
-				"versions": versions
-			});
+	say(endOf(ended, result, exited));
 }, { "once": true });

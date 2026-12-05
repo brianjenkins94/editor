@@ -39,6 +39,7 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 		}
 
 		await options["lasts"]?.();
+		await machine.quiet();
 	} catch (error) {
 		return {
 			"ran": ran(),
@@ -1152,6 +1153,34 @@ if (isEntry(import.meta)) {
 		});
 		assert.deepEqual(logged, [
 			["got", "one"]
+		]);
+
+		// As a test waits on a timer: the run lasts until it fires, the clock reads when it was due, and one cleared never
+		// fires.
+		logged.length = 0;
+		const timed = await program("timed.ts", [
+			"const start = Date.now();",
+			"const never = setTimeout(function() {",
+			"\tconsole.log(\"never\");",
+			"}, 10);",
+			"",
+			"clearTimeout(never);",
+			"setTimeout(function(word: string) {",
+			"\tconsole.log(word, Date.now() - start);",
+			"}, 20, \"fired\");"
+		]);
+
+		assert.deepEqual((await run(timed, {
+			"globals": {
+				"console": console,
+				"setTimeout": setTimeout,
+				"clearTimeout": clearTimeout
+			}
+		})).ran, {
+			[timed]: [0, 1, 5, 6, 7]
+		});
+		assert.deepEqual(logged, [
+			["fired", 20]
 		]);
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });

@@ -188,8 +188,13 @@ export class Machine {
 	public readonly load: Load;
 	public readonly resolve: Resolve | undefined;
 	public readonly starting: Statement | undefined;
-	// (timers, when they come, move it: nothing else does)
-	public readonly clock: number;
+	// (a timer moves it as it fires, to when it was due: nothing else does)
+	public clock: number;
+	// (the timers set and not yet fired, by the id the program was given, and what waits for the last of them)
+	private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
+	private timed = 0;
+	private quieted: PromiseWithResolvers<void> | undefined;
+	private untimely: { "error": unknown } | undefined;
 	// (promise jobs, in the order they were queued, and whether a task or a job is running: one queued then waits for it)
 	private readonly jobs: (() => void)[] = [];
 	private working = false;
@@ -694,6 +699,52 @@ export class Machine {
 			} finally {
 				this.working = false;
 			}
+		}
+	}
+
+	// A timer: its callback is called once the host's timer fires, the clock moved to when it was due. (a program's
+	// function runs to its end, Machine.nested, or gives its promise) One that throws ends the run with what it threw, as an
+	// uncaught exception ends Node's.
+	public timer(callback: (...values: unknown[]) => unknown, delay: number, values: unknown[]): number {
+		this.timed += 1;
+		const id = this.timed;
+		const due = this.clock + Math.max(0, delay);
+
+		this.timers.set(id, setTimeout(() => {
+			this.timers.delete(id);
+			this.clock = Math.max(this.clock, due);
+			Promise.resolve().then(() => Reflect.apply(callback, undefined, values)).then(() => {
+				if (this.timers.size === 0) {
+					this.quieted?.resolve();
+				}
+			}, (error: unknown) => {
+				this.untimely ??= { "error": error };
+				this.quieted?.reject(error);
+			});
+		}, delay));
+
+		return id;
+	}
+
+	public untimer(id: number): void {
+		clearTimeout(this.timers.get(id));
+		this.timers.delete(id);
+
+		if (this.timers.size === 0) {
+			this.quieted?.resolve();
+		}
+	}
+
+	// Once no timer is set (at once if none is), or one has thrown.
+	public async quiet(): Promise<void> {
+		if (this.untimely !== undefined) {
+			throw this.untimely.error;
+		}
+
+		if (this.timers.size > 0) {
+			this.quieted = Promise.withResolvers<void>();
+			await this.quieted.promise;
+			await this.quiet();
 		}
 	}
 

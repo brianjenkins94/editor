@@ -144,22 +144,29 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	// keeps it, so a pass in the editor vouches for the files it ran, by their blob oids (D-6).
 	const inline = readText(uri.path).includes("isEntry(import.meta)");
 
+	// A test file's tests are each kept under <file>#<titles>, as silo test keeps them.
+	const tests = result.tests?.map((test) => ({
+		"id": testId(entry, test.titles),
+		"outcome": test.outcome,
+		"ms": test.ms
+	})) ?? (inline
+		? [
+				{
+					"id": testId(entry, []),
+					"outcome": exitOf(result) === 0
+						? "pass" as const
+						: "fail" as const,
+					"ms": performance.now() - started
+				}
+			]
+		: undefined);
+
 	await run.keep({
 		"versions": result.versions,
 		"exit": exitOf(result),
-		...inline
-			? {
-					"tests": [
-						{
-							"id": testId(entry, []),
-							"outcome": exitOf(result) === 0
-								? "pass"
-								: "fail",
-							"ms": performance.now() - started
-						}
-					]
-				}
-			: {},
+		...tests === undefined
+			? {}
+			: { "tests": tests },
 		"reach": {
 			"tests": [
 				{ "file": entry, "name": "run|" + entry, "ran": ran }
