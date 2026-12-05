@@ -1,12 +1,12 @@
 import type { Closure } from "./bindings";
 import ts from "typescript";
-import { closure, hoist, Imported, notYet, property, Scope } from "./bindings";
+import { closure, hoist, Imported, NotYet, notYet, property, Scope } from "./bindings";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
 import { bindImports, Module, resolve } from "./module";
 import { OPERATORS } from "./operators";
 import { capability, perform, promiseResolve } from "./promises";
-import { STATEMENTS } from "./statements";
+import { caught, STATEMENTS } from "./statements";
 
 // What a package or a built-in exports, by its specifier and the file importing it: the host's, as tsval runs only the
 // program's own files.
@@ -19,7 +19,8 @@ export type Resolve = (specifier: string, from: string) => string | undefined;
 // A statement keeps what it holds while its body runs, like a loop's iterator, on its frame, so a return that leaves it
 // drops it with the frame.
 // A pattern or parameter frame holds what it binds, as `value`.
-export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown }
+// A block, or a module, keeps what `using` declared in it until it's left.
+export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[] }
 
 export type Handler = (machine: Machine, frame: Frame) => void;
 
@@ -116,6 +117,9 @@ export class Machine {
 	private readonly jobs: (() => void)[] = [];
 	private working = false;
 	private seed: number;
+	// (the frames a throw can unwind to start here: above a native call's, as one of the program's functions it calls
+	// runs on the same stack, and what it throws goes back through the native code)
+	private floor = 0;
 
 	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement, resolve?: Resolve) {
 		this.load = load;
@@ -361,6 +365,9 @@ export class Machine {
 		return this.work(() => {
 			const frames = this.frames.length;
 			const stack = this.values.length;
+			const { floor } = this;
+
+			this.floor = frames;
 
 			try {
 				this.call(callee, values);
@@ -375,6 +382,8 @@ export class Machine {
 				this.values.length = stack;
 
 				throw error;
+			} finally {
+				this.floor = floor;
 			}
 		});
 	}
@@ -443,10 +452,11 @@ export class Machine {
 	// A task runs on its own stacks until it ends or awaits. What it awaits resumes it when that settles, as a job in the
 	// machine's queue, as the language's await does.
 	public resume(task: Task, begin?: (machine: Machine) => void): void {
-		const { frames, values } = this;
+		const { frames, values, floor } = this;
 
 		this.frames = task.frames;
 		this.values = task.values;
+		this.floor = 0;
 
 		try {
 			begin?.(this);
@@ -462,6 +472,7 @@ export class Machine {
 		} finally {
 			this.frames = frames;
 			this.values = values;
+			this.floor = floor;
 		}
 
 		const { awaiting } = this;
@@ -492,7 +503,13 @@ export class Machine {
 			throw notYet(frame.node);
 		}
 
-		handler(this, frame);
+		try {
+			handler(this, frame);
+		} catch (error) {
+			if (error instanceof NotYet || !caught(this, error, this.floor)) {
+				throw error;
+			}
+		}
 	}
 
 	private settle(task: Task, frame: Frame, settled: Settled): void {

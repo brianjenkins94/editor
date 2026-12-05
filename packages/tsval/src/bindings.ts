@@ -4,8 +4,11 @@ import ts from "typescript";
 // WARN: SyntaxKind gives some numbers two names, a kind's own and a range marker's (`FirstStatement`): the marker's isn't the kind.
 const KIND_NAMES = new Map(Object.entries(ts.SyntaxKind).filter(([name, kind]) => typeof kind === "number" && !/^(?:First|Last)/u.test(name)).map(([name, kind]) => [kind as ts.SyntaxKind, name]));
 
-export function notYet(node: ts.Node): Error {
-	return new Error(KIND_NAMES.get(node.kind) + " is not yet implemented.");
+// What a stub throws. A program's catch doesn't take it, so a hit reaches the run's end, where it's seen and built.
+export class NotYet extends Error {}
+
+export function notYet(node: ts.Node): NotYet {
+	return new NotYet(KIND_NAMES.get(node.kind) + " is not yet implemented.");
 }
 
 export class Scope {
@@ -86,9 +89,19 @@ export function property(object: unknown, name: PropertyKey): unknown {
 	return (object as Record<PropertyKey, unknown>)[name];
 }
 
+// How a declaration list binds: `let`, `const`, `using` or `await using`, or none of them for `var`.
+export function scoping(list: ts.VariableDeclarationList): ts.NodeFlags {
+	return list.flags & ts.NodeFlags.BlockScoped;
+}
+
+// A declaration list tsval binds: `let`, `const` and `using`.
 export function lexical(list: ts.VariableDeclarationList): void {
-	if ((list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0) {
-		throw new Error("var is not yet implemented.");
+	if (scoping(list) === ts.NodeFlags.None) {
+		throw new NotYet("var is not yet implemented.");
+	}
+
+	if (scoping(list) === ts.NodeFlags.AwaitUsing) {
+		throw new NotYet("await using is not yet implemented.");
 	}
 }
 

@@ -616,6 +616,163 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As an inline test imports what only it uses, as backlog's load.ts imports node:assert and ./repo: a package is
+		// what the host loads, and a module of the program's runs when it's imported, its namespace what the promise has.
+		logged.length = 0;
+		await program("repo.ts", ["export const files = 3;"]);
+		assert.deepEqual(await run(await program("inline.ts", [
+			"const { strict } = await import(\"node:assert\");",
+			"const { files } = await import(\"./repo\");",
+			"",
+			"console.log(strict === assert, files);"
+		]), {
+			"globals": { "console": console, "assert": assert },
+			"load": (specifier) => (specifier === "node:assert"
+				? { "strict": assert }
+				: undefined)
+		}), {
+			"ran": {
+				[at("inline.ts")]: [0, 1, 3],
+				[at("repo.ts")]: [0]
+			}
+		});
+		assert.deepEqual(logged, [
+			[true, 3]
+		]);
+
+		// As backlog's repo.ts makes a repository, runs a test in it and removes it however the test ends: a finally runs as
+		// its block is left, by a return or a throw, and a catch takes what's thrown, from a call or the host.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("try.ts", [
+			"const removed: string[] = [];",
+			"",
+			"function parsed(text: string) {",
+			"\ttry {",
+			"\t\treturn JSON.parse(text);",
+			"\t} catch (error) {",
+			"\t\treturn (error as Error).name;",
+			"\t} finally {",
+			"\t\tremoved.push(text);",
+			"\t}",
+			"}",
+			"",
+			"async function withRepo(test: () => Promise<void>) {",
+			"\ttry {",
+			"\t\tawait test();",
+			"\t} finally {",
+			"\t\tremoved.push(\"repo\");",
+			"\t}",
+			"}",
+			"",
+			"console.log(parsed(\"[1]\"), parsed(\"{\"), [...removed]);",
+			"",
+			"try {",
+			"\tawait withRepo(async () => {",
+			"\t\tthrow new Error(\"Unable to find table.\");",
+			"\t});",
+			"} catch ({ message }) {",
+			"\tconsole.log(message, [...removed]);",
+			"}"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				[1],
+				"SyntaxError",
+				["[1]", "{"]
+			],
+			[
+				"Unable to find table.",
+				["[1]", "{", "repo"]
+			]
+		]);
+
+		// As backlog's load opens a span with `using`: what's declared is disposed of as its block is left, by running out,
+		// a return or a throw, the last declared first.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("using.ts", [
+			"function span(name: string) {",
+			"\treturn { [Symbol.dispose]: () => console.log(\"ended\", name) };",
+			"}",
+			"",
+			"function load(fails: boolean) {",
+			"\tusing loading = span(\"backlog.load.load\");",
+			"\tusing files = span(\"backlog.git.files\");",
+			"",
+			"\tif (fails) {",
+			"\t\tthrow new Error(\"Unable to read the records.\");",
+			"\t}",
+			"",
+			"\treturn \"model\";",
+			"}",
+			"",
+			"console.log(load(false));",
+			"",
+			"try {",
+			"\tload(true);",
+			"} catch ({ message }) {",
+			"\tconsole.log(message);",
+			"}",
+			"",
+			"{",
+			"\tusing block = span(\"block\");",
+			"}"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["ended", "backlog.git.files"],
+			["ended", "backlog.load.load"],
+			["model"],
+			["ended", "backlog.git.files"],
+			["ended", "backlog.load.load"],
+			["Unable to read the records."],
+			["ended", "block"]
+		]);
+
+		// As silo's matched walks fs.glob: `for await` takes each value an async iterable gives, and each of a sync one's,
+		// awaited.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("glob.ts", [
+			"const files: string[] = [];",
+			"",
+			"for await (const file of glob(\"src/*.ts\")) {",
+			"\tfiles.push(file);",
+			"}",
+			"",
+			"for await (const file of [Promise.resolve(\"cli/index.ts\")]) {",
+			"\tfiles.push(file);",
+			"}",
+			"",
+			"console.log(files);"
+		]), {
+			"globals": {
+				"console": console,
+				"glob": async function *(pattern: string) {
+					for (const name of ["check", "test"]) {
+						yield await Promise.resolve(pattern.replace("*", name));
+					}
+				}
+			}
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				["src/check.ts", "src/test.ts", "cli/index.ts"]
+			]
+		]);
+
+		// A stub's throw isn't the program's to catch: it ends the run, where it's seen.
+		assert.equal(((await run(await program("stub.ts", [
+			"try {",
+			"\twith (Math) { PI; }",
+			"} catch {",
+			"\tconsole.log(\"caught\");",
+			"}"
+		]), {
+			"globals": { "console": console }
+		})).error as Error).message, "WithStatement is not yet implemented.");
+
 		// As workbench/git-history.ts imports git-engine.ts whole: the namespace holds what it exports, and nothing else.
 		logged.length = 0;
 		await program("engine.ts", [

@@ -1,6 +1,6 @@
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
-import { Class, notYet, property } from "./bindings";
+import { Class, NotYet, notYet, property } from "./bindings";
 
 type Binary = (one: unknown, other: unknown) => unknown;
 
@@ -12,7 +12,7 @@ const WRITING = 3;
 
 function instanceOf(one: unknown, other: unknown): boolean {
 	if (other instanceof Class) {
-		throw new TypeError("instanceof a class of the program's own is not yet implemented.");
+		throw new NotYet("instanceof a class of the program's own is not yet implemented.");
 	}
 
 	return one instanceof (other as abstract new (...values: never[]) => unknown);

@@ -1,7 +1,8 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { Class, closure, CLOSURES, isAsync, notYet, property, Scope } from "./bindings";
+import { Class, closure, CLOSURES, isAsync, NotYet, notYet, property, Scope } from "./bindings";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
+import { Module } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
 
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
@@ -41,6 +42,34 @@ function spread(object: object, value: unknown): void {
 			});
 		}
 	}
+}
+
+// `import(specifier)`: a promise of what a static import of it would bind whole. A module of the program's runs as a task
+// of its own, as an async call does, and the promise has its namespace once it's run; a package's is what the host loads.
+// One that can't be found rejects the promise.
+function dynamicImport(machine: Machine, frame: Frame): void {
+	if (frame.phase === 0) {
+		machine.enter((frame.node as ts.CallExpression).arguments[0]);
+		frame.phase = 1;
+
+		return;
+	}
+
+	const specifier = machine.values.pop() as string;
+	const from = frame.node.getSourceFile().fileName;
+
+	machine.leave(machine.spawn(function(each) {
+		const imported = each.source(specifier, from);
+
+		// (the module's frame leaves no value, so the task ends with the namespace under it)
+		each.values.push(imported instanceof Module
+			? imported.namespace(each)
+			: imported);
+
+		if (imported instanceof Module) {
+			each.start(imported);
+		}
+	}));
 }
 
 // What the machine answers itself when the program calls or constructs it (Intrinsic).
@@ -117,7 +146,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				const constructor = machine.values.pop();
 
 				if (CLOSURES.has(constructor as object) || constructor instanceof Class) {
-					throw new TypeError("Constructing a function or class of the program's own is not yet implemented.");
+					throw new NotYet("Constructing a function or class of the program's own is not yet implemented.");
 				}
 
 				const intrinsic = CONSTRUCTS.get(constructor);
@@ -168,6 +197,12 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const method = ts.isPropertyAccessExpression(callee)
 				? callee
 				: undefined;
+
+			if (callee.kind === ts.SyntaxKind.ImportKeyword) {
+				dynamicImport(machine, frame);
+
+				return;
+			}
 
 			if (frame.phase === 0) {
 				machine.enter(method?.expression ?? callee);
@@ -232,7 +267,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			if ((object === undefined || object === null) && node.questionDotToken !== undefined) {
 				// (`a?.b.c` stops the whole chain at a nullish `a`)
 				if (ts.isOptionalChain(node.parent) && (node.parent as ts.PropertyAccessExpression).expression === node) {
-					throw new Error("An optional chain of more than one link is not yet implemented.");
+					throw new NotYet("An optional chain of more than one link is not yet implemented.");
 				}
 
 				machine.leave(undefined);
