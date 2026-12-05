@@ -61,3 +61,30 @@ test("Stopped, the Variables view shows what the program can see there", async (
 	await expect(variables.getByRole("treeitem", { "name": "doubled, value 6" })).toBeVisible();
 	await expect(variables.getByRole("treeitem", { "name": "count, value 3" })).toBeVisible();
 });
+
+test("Stopped, Step Into goes into a call, Step Over to the next line and Step Out back to the caller", async ({ page }) => {
+	const workbench = await openEditor(page, { "tally.ts": "const limit = 2;\n\nfunction tally(count: number) {\n\tconst doubled = count * limit;\n\n\treturn doubled;\n}\n\nconst total = tally(3);\n\nconsole.log(total);\n" });
+	const code = codeOf(workbench);
+	const stack = workbench.locator(".debug-call-stack");
+	// (the debug toolbar's buttons: a browser keeps F11 for itself, so Step Into's key isn't F11 on every platform)
+	const step = (how) => workbench.locator(`.debug-toolbar .codicon-debug-step-${how}`).click();
+
+	await openFile(workbench, "tally.ts");
+
+	for (let line = 0; line < 8; line += 1) {
+		await code.press("ArrowDown");
+	}
+
+	await code.press("F9");
+	await code.press("F5");
+	await expect(stack.getByRole("row", { "name": "line 9," })).toBeVisible({ "timeout": 30_000 });
+
+	await step("into");
+	await expect(stack.getByRole("row", { "name": "line 4," })).toBeVisible({ "timeout": 30_000 });
+
+	await step("over");
+	await expect(stack.getByRole("row", { "name": "line 6," })).toBeVisible({ "timeout": 30_000 });
+
+	await step("out");
+	await expect(stack.getByRole("row", { "name": "line 11," })).toBeVisible({ "timeout": 30_000 });
+});

@@ -113,9 +113,10 @@ run the tests it found.
 
 F-47 is rebuilt stub first (D-5), in Run File's worker. Stopped at a breakpoint, the Variables view shows Local and
 Module, and an object expands: the worker waits in `Atomics.wait` and answers what the adapter,
-`packages/editor/debug.ts`, asks of it (`run/paused.ts`), from what tsval says the statement can see (`Visible`). The
-adapter still answers stepping, step back and Pause with *Not yet implemented*, and its stack trace is only the stopped
-line's frame, not the calls that led there. They're next, as runs hit them.
+`packages/editor/debug.ts`, asks of it (`run/paused.ts`), from what tsval says the statement can see (`Visible`).
+Step Over, Into and Out stop where they land, by the calls tsval says a statement is in (`Call`), and the Call Stack
+shows those calls. The adapter still answers a caller's scopes, step back and Pause with *Not yet implemented*.
+They're next, as runs hit them.
 
 Variables show a value as JavaScript sees it, not by the type the program declared: tagging a value's type is step 6's.
 

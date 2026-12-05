@@ -1,8 +1,8 @@
-import type { Run, Visible } from "@brianjenkins94/tsval";
+import type { Call, Here, Run } from "@brianjenkins94/tsval";
 import type { RealmAnswer } from "../shared/coverage";
 import type { Answer } from "./paused";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { pause, WAITING } from "./paused";
+import { CONTINUE, pause, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 
 // What the run starts with: the file, the workspace's buffer, and for the debugger, its breakpoints (lines from 0, by
 // file) and the word it continues the program with.
@@ -14,8 +14,9 @@ export interface Started {
 	"control"?: SharedArrayBuffer;
 }
 
-// Where the program stopped: the statement about to run.
-export interface Paused { "file": string; "line": number }
+// Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
+// breakpoint there, or a step that ended there.
+export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" }
 
 export type Said = { "log": string } | { "paused": Paused } | { "answer": Answer } | Ended;
 
@@ -55,17 +56,48 @@ addEventListener("message", async function(event: MessageEvent) {
 	const word = control === undefined
 		? undefined
 		: new Int32Array(control);
+	// (a step, once resumed by one: Step Over ends at a statement no deeper in calls than where it started, Step Into at
+	// the next statement, and Step Out at one shallower)
+	let stepping: { "how": number; "from": number } | undefined;
+
+	function stepped(calls: Call[]): boolean {
+		if (stepping === undefined || stepping.how === STEP_INTO) {
+			return stepping !== undefined;
+		}
+
+		return stepping.how === STEP_OVER
+			? calls.length <= stepping.from
+			: calls.length < stepping.from;
+	}
+
 	const statement = word === undefined
 		? undefined
-		: function(file: string, line: number, visible: () => Visible) {
-			if (breakpoints[file]?.includes(line) === true) {
+		: function(file: string, line: number, here: Here) {
+			const calls = stepping === undefined
+				? undefined
+				: here.calls();
+			const breakpoint = breakpoints[file]?.includes(line) === true;
+
+			if (breakpoint || stepped(calls)) {
+				const from = calls ?? here.calls();
+
 				Atomics.store(word, 0, WAITING);
 				say({
-					"paused": { "file": file, "line": line }
+					"paused": {
+						"calls": from,
+						"reason": breakpoint
+							? "breakpoint"
+							: "step"
+					}
 				});
-				pause(word, visible, function(answer) {
+
+				const how = pause(word, here.visible, function(answer) {
 					say({ "answer": answer });
 				});
+
+				stepping = how === CONTINUE
+					? undefined
+					: { "how": how, "from": from.length };
 			}
 		};
 

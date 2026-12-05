@@ -5,7 +5,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
-export type { Statement, Visible } from "./machine";
+export type { Call, Here, Statement, Visible } from "./machine";
 
 export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement }
 
@@ -770,11 +770,13 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
-		// As the debugger shows a stopped program's variables: as a statement starts, the host sees each name the program can
-		// see there, by scope, innermost first, the module's last, an import's as what it's bound to.
+		// As the debugger shows a stopped program's variables and steps it: as a statement starts, the host sees each name the
+		// program can see there, by scope, innermost first, the module's last, an import's as what it's bound to, and the
+		// calls that led there.
 		await program("limits.ts", ["export const limit = 2;"]);
 
 		const seen: unknown[] = [];
+		const calls: unknown[] = [];
 
 		assert.deepEqual((await run(await program("tally.ts", [
 			"import { limit } from \"./limits\";",
@@ -787,9 +789,10 @@ if (isEntry(import.meta)) {
 			"",
 			"tally(3);"
 		]), {
-			"statement": function(file, line, visible) {
+			"statement": function(file, line, here) {
 				if (file === at("tally.ts") && line === 5) {
-					seen.push(visible().map((scope) => scope.map(([name, value]) => [
+					calls.push(here.calls());
+					seen.push(here.visible().map((scope) => scope.map(([name, value]) => [
 						name,
 						typeof value === "function"
 							? "function"
@@ -808,6 +811,19 @@ if (isEntry(import.meta)) {
 					["tally", "function"],
 					["limit", 2]
 				]
+			]
+		]);
+		assert.deepEqual(calls, [
+			[
+				{
+					"name": "tally",
+					"file": at("tally.ts"),
+					"line": 5
+				},
+				{
+					"file": at("tally.ts"),
+					"line": 8
+				}
 			]
 		]);
 

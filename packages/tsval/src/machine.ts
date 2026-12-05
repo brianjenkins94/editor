@@ -32,9 +32,17 @@ export type Intrinsic = (machine: Machine, receiver: unknown, values: unknown[])
 // (the host's random by default). A host that wants a run again gives both.
 export interface Time { "now"?: number; "seed"?: number }
 
-// A host's hook, called as each statement starts, before it runs, with its file, its line (from 0) and what the program
-// can see there: a debugger stops the program there by not returning until it's continued, and shows what it sees.
-export type Statement = (file: string, line: number, visible: () => Visible) => void;
+// A host's hook, called as each statement starts, before it runs, with its file, its line (from 0) and where the program
+// is: a debugger stops the program there by not returning until it's continued, shows what it sees and the calls that
+// led there, and steps by them.
+export type Statement = (file: string, line: number, here: Here) => void;
+
+// What the program can see where it is, and the calls it's in.
+export interface Here { "visible": () => Visible; "calls": () => Call[] }
+
+// Where each of the program's calls is, innermost first, the last a module's top level: the function's name ("" for one
+// that has none, none at all at a top level), and the file and line (from 0) of the statement it's running.
+export interface Call { "name"?: string; "file": string; "line": number }
 
 // The names the program can see where it is, with their values, by scope: innermost first, the last its module's. One
 // that can't be read yet (an import in a cycle that hasn't run) isn't there.
@@ -157,20 +165,24 @@ export class Machine {
 		this.values.push(value);
 	}
 
+	// (on the stack before the host's hook is called, so the calls it's in end with it)
 	public statement(node: ts.Statement, scope = this.frames.at(-1).scope): void {
+		this.enter(node, scope);
+
 		if (counted(node)) {
 			const sourceFile = node.getSourceFile();
 			const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
 
-			this.starting?.(sourceFile.fileName, line, () => this.visible(scope));
+			this.starting?.(sourceFile.fileName, line, {
+				"visible": () => this.visible(scope),
+				"calls": () => this.calls()
+			});
 
 			const lines = this.ran.get(sourceFile.fileName) ?? new Set();
 
 			lines.add(line);
 			this.ran.set(sourceFile.fileName, lines);
 		}
-
-		this.enter(node, scope);
 	}
 
 	public visible(scope: Scope): Visible {
@@ -194,6 +206,46 @@ export class Machine {
 		}
 
 		return scopes;
+	}
+
+	// (each call's body is a frame, and so is a module's, under what it's running: a call that hasn't started a statement
+	// yet, as a module whose imports run first hasn't, isn't one yet)
+	public calls(): Call[] {
+		const calls: Call[] = [];
+		let name: string | undefined;
+		let running: ts.Node | undefined;
+
+		function called(): void {
+			if (running !== undefined) {
+				const sourceFile = running.getSourceFile();
+
+				calls.push({
+					...name === undefined
+						? {}
+						: { "name": name },
+					"file": sourceFile.fileName,
+					"line": sourceFile.getLineAndCharacterOfPosition(running.getStart()).line
+				});
+			}
+		}
+
+		for (const { node } of this.frames) {
+			const body = ts.isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
+
+			if (body || ts.isSourceFile(node)) {
+				called();
+				name = body
+					? (node.parent as ts.FunctionLikeDeclaration).name?.getText() ?? ""
+					: undefined;
+				running = undefined;
+			} else if (counted(node as ts.Statement)) {
+				running = node;
+			}
+		}
+
+		called();
+
+		return calls.toReversed();
 	}
 
 	public declares(name: string, scope: Scope): boolean {

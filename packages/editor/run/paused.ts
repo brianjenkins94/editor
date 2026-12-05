@@ -1,10 +1,21 @@
 import type { Visible } from "@brianjenkins94/tsval";
 
-// The word the debugger and the worker of the program it stopped share: [0] is what's asked, [1] its argument.
+// The word the debugger and the worker of the program it stopped share: [0] is what's asked, [1] its argument. What
+// resumes the program: Continue, or a step.
 export const WAITING = 0;
 export const CONTINUE = 1;
 export const SCOPES = 2;
 export const VARIABLES = 3;
+export const STEP_OVER = 4;
+export const STEP_INTO = 5;
+export const STEP_OUT = 6;
+
+const RESUMING = new Set([
+	CONTINUE,
+	STEP_OVER,
+	STEP_INTO,
+	STEP_OUT
+]);
 
 // A scope and a variable, as the debug protocol has them for the Variables view. A reference lists what's under it.
 export interface Scope { "name": string; "variablesReference": number; "expensive": boolean }
@@ -57,10 +68,10 @@ function nearest(scopes: Visible): [string, unknown][] {
 	});
 }
 
-// The program, stopped where it can see `visible`, waits until it's continued, and meanwhile answers what the debugger
-// asks: its scopes, Local (every scope inside its module, the nearest binding of each name) and Module, then what's under
+// The program, stopped where it can see `visible`, waits until it's resumed, says how, and meanwhile answers what the
+// debugger asks: its scopes, Local (every scope inside its module, the nearest binding of each name) and Module, then what's under
 // a reference, each object a reference of its own. A reference lasts as long as the stop.
-export function pause(word: Int32Array, visible: () => Visible, answer: (answered: Answer) => void): void {
+export function pause(word: Int32Array, visible: () => Visible, answer: (answered: Answer) => void): number {
 	const listed: (() => [string, unknown][])[] = [];
 	const variablesOf = (entries: [string, unknown][]): Variable[] => entries.map(([name, value]) => ({
 		"name": name,
@@ -75,8 +86,8 @@ export function pause(word: Int32Array, visible: () => Visible, answer: (answere
 
 		const asked = Atomics.load(word, 0);
 
-		if (asked === CONTINUE) {
-			return;
+		if (RESUMING.has(asked)) {
+			return asked;
 		}
 
 		try {
@@ -107,7 +118,7 @@ export function pause(word: Int32Array, visible: () => Visible, answer: (answere
 			answer({ "failed": (error as Error).message });
 		}
 
-		// (unless it was continued while answering)
+		// (unless it was resumed while answering)
 		Atomics.compareExchange(word, 0, asked, WAITING);
 	}
 }

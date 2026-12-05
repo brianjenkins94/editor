@@ -3,7 +3,7 @@ import type * as vscodeApi from "vscode";
 import type { Answer } from "./run/paused";
 import type { Paused } from "./run/worker";
 import { exitOf, runInWorker } from "./run";
-import { CONTINUE, SCOPES, VARIABLES } from "./run/paused";
+import { CONTINUE, SCOPES, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
 interface Request { "seq": number; "type": "request"; "command": string; "arguments"?: Record<string, unknown> }
@@ -50,6 +50,13 @@ function ask(session: Session, question: number, argument = 0): Promise<Answer> 
 
 		return answer;
 	});
+}
+
+// The stopped program goes on, as Continue or a step says: its worker reads the word as it wakes.
+function resume(session: Session, how: number): void {
+	session.paused = undefined;
+	Atomics.store(session.control, 0, how);
+	Atomics.notify(session.control, 0);
 }
 
 // The debug protocol counts lines from 1, as the editor shows them; tsval from 0, as TypeScript does.
@@ -103,7 +110,7 @@ const REQUESTS: Record<string, Handler> = {
 				"control": session.control.buffer as SharedArrayBuffer,
 				"paused": function(at) {
 					session.paused = at;
-					session.event("stopped", { "reason": "breakpoint", "threadId": 1 });
+					session.event("stopped", { "reason": at.reason, "threadId": 1 });
 				},
 				"answered": function(answer) {
 					session.answered?.(answer);
@@ -136,26 +143,35 @@ const REQUESTS: Record<string, Handler> = {
 			]
 		};
 	},
-	// (where it stopped: the statement about to run)
+	// (where it stopped, the statement about to run, then each call that led there: a function by its name, a module's top
+	// level by its file)
 	"stackTrace": function(session) {
-		const { file, line } = session.paused;
-		const name = session.vscode.workspace.asRelativePath(file);
+		const { calls } = session.paused;
 
 		return {
-			"stackFrames": [
-				{
-					"id": 1,
-					"name": name,
-					"source": { "name": name, "path": file },
+			"stackFrames": calls.map(function({ name, file, line }, index) {
+				const path = session.vscode.workspace.asRelativePath(file);
+
+				return {
+					"id": index + 1,
+					"name": name === ""
+						? "(anonymous)"
+						: name ?? path,
+					"source": { "name": path, "path": file },
 					"line": line + FIRST_LINE,
 					"column": 1
-				}
-			],
-			"totalFrames": 1
+				};
+			}),
+			"totalFrames": calls.length
 		};
 	},
-	// (what the program sees where it stopped, asked of its worker, which answers while it waits)
-	"scopes": async function(session) {
+	// (what the program sees where it stopped, asked of its worker, which answers while it waits: of the stopped
+	// statement's frame, the first)
+	"scopes": async function(session, args) {
+		if (args["frameId"] !== 1) {
+			throw new Error("Not yet implemented.");
+		}
+
 		return {
 			"scopes": await ask(session, SCOPES)
 		};
@@ -166,20 +182,24 @@ const REQUESTS: Record<string, Handler> = {
 		};
 	},
 	"continue": function(session) {
-		session.paused = undefined;
-		Atomics.store(session.control, 0, CONTINUE);
-		Atomics.notify(session.control, 0);
+		resume(session, CONTINUE);
 
 		return { "allThreadsContinued": true };
 	},
-	"next": function() {
-		throw new Error("Not yet implemented.");
+	"next": function(session) {
+		resume(session, STEP_OVER);
+
+		return undefined;
 	},
-	"stepIn": function() {
-		throw new Error("Not yet implemented.");
+	"stepIn": function(session) {
+		resume(session, STEP_INTO);
+
+		return undefined;
 	},
-	"stepOut": function() {
-		throw new Error("Not yet implemented.");
+	"stepOut": function(session) {
+		resume(session, STEP_OUT);
+
+		return undefined;
 	},
 	"stepBack": function() {
 		throw new Error("Not yet implemented.");
