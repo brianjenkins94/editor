@@ -161,6 +161,14 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			]
 		: undefined);
 
+	// What each of a test file's tests ran is its own way in, under its titles, as the spec runner keeps a spec's tests'; the
+	// file's run is what ran outside them too. It takes the place of what the file's tests reached before.
+	const reached = (result.tests ?? []).filter((test) => test.ran !== undefined).map((test) => ({
+		"file": entry,
+		"name": test.titles.join(" › "),
+		"ran": own(test.ran)
+	}));
+
 	await run.keep({
 		"versions": result.versions,
 		"exit": exitOf(result),
@@ -169,9 +177,12 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			: { "tests": tests },
 		"reach": {
 			"tests": [
-				{ "file": entry, "name": "run|" + entry, "ran": ran }
+				{ "file": entry, "name": "run|" + entry, "ran": ran },
+				...reached
 			],
-			"replaced": (test) => test.name === "run|" + entry
+			"replaced": (test) => (reached.length > 0
+				? test.file === entry
+				: test.name === "run|" + entry)
 		},
 		"observed": own(result.observed)
 	});

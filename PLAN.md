@@ -200,11 +200,10 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
   their code. `ps` and `kill` list and stop what's running. At the root, `node packages/backlog/cli/index.ts check`
   prints its findings in 3 seconds. The prompt returns once the run is kept: 50 seconds the first time,
   when BABLR parses the 2,374 lines it reached (about 20 ms a line, in the browser as in Node), and 0.2 seconds after,
-  when each file's parse is kept by its blob. *Tool*: `terminal_output` isn't back.
+  when each file's parse is kept by its blob. *Tool*: `terminal_output`.
 - **`node --test`: back.** Each test file runs with `node:test` as the spec runner has it (`spec/node-test.js`, loaded in
-  almostnode), each test's outcome is kept with the run under `<file>#<titles>`, and it exits 1 if one failed (F-52). A
-  program's timers are tsval's (F-44). What each test reached on its own isn't kept yet: the file's run is one way in,
-  `run|<file>`.
+  almostnode), each test's outcome is kept with the run under `<file>#<titles>`, what each test ran is its own way in,
+  under its titles, as a spec's tests' are, and it exits 1 if one failed (F-52). A program's timers are tsval's (F-44).
 - **Package scripts as tasks: back.** Terminal: Run Task and the shell's Run menu list each package.json's scripts, and
   one picked runs `npm run <name>` in a terminal of its own (F-53).
 - **What's running, in the status bar: back.** A program started from the terminal, a task or Run File's run is listed

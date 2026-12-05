@@ -4,6 +4,7 @@ import type { RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { RealmAnswer } from "../shared/coverage";
 import type { Answer } from "./paused";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
+import { isTestFile } from "../shared/test-selection";
 import nodeTest from "../spec/node-test.js?raw";
 import { CONTINUE, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 
@@ -32,8 +33,9 @@ export type Said = { "log": string } | { "write": string; "stream": "out" | "err
 // A test file's tests are each said with how they came out.
 export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string; "exit"?: number; "tests"?: Tested[] }
 
-// A node:test test, by its titles, outermost first, and how it came out.
-export interface Tested { "titles": string[]; "outcome": RanTest["outcome"]; "ms": number }
+// A node:test test, by its titles, outermost first, how it came out, and the program's lines it ran (by file, from 0),
+// its hooks' and subtests' included.
+export interface Tested { "titles": string[]; "outcome": RanTest["outcome"]; "ms": number; "ran"?: Run["ran"] }
 
 // What's typed to the program, its stdin: a line, or null for its end (Ctrl-D).
 export interface Typed { "typed": string | null }
@@ -264,23 +266,54 @@ addEventListener("message", async function(event: MessageEvent) {
 	const tests: Tested[] = [];
 	const { "promise": tested, "resolve": testsDone } = Promise.withResolvers<number>();
 	let testing = false;
-	let began = performance.now();
+	// (the tests running, by their titles: when each began, and the lines started since, by file)
+	const running = new Map<string, { "began": number; "ran": Map<string, Set<number>> }>();
 
 	Object.assign(globalThis, {
 		"__editorTest": function(kind: string, titles?: string, outcome?: Tested["outcome"]) {
 			if (kind === "start") {
-				began = performance.now();
+				running.set(titles, {
+					"began": performance.now(),
+					"ran": new Map()
+				});
 			} else if (kind === "end") {
+				const { began, ran } = running.get(titles) ?? {
+					"began": performance.now(),
+					"ran": new Map<string, Set<number>>()
+				};
+
+				running.delete(titles);
 				tests.push({
 					"titles": JSON.parse(titles) as string[],
 					"outcome": outcome,
-					"ms": performance.now() - began
+					"ms": performance.now() - began,
+					...isTestFile(path)
+						? {
+								"ran": Object.fromEntries([...ran].map(([file, lines]) => [
+									file,
+									[...lines].toSorted((one, other) => one - other)
+								]))
+							}
+						: {}
 				});
 			} else if (kind === "done") {
 				testsDone(Number(titles));
 			}
 		}
 	});
+
+	// (a test file's statements, each counted for the tests running as it starts: a hook on every statement, so a test
+	// file's alone)
+	function reaching(file: string, line: number, here: Here) {
+		for (const each of running.values()) {
+			const lines = each.ran.get(file) ?? new Set<number>();
+
+			lines.add(line);
+			each.ran.set(file, lines);
+		}
+
+		return statement?.(file, line, here);
+	}
 
 	// What --import names is found from the working directory: a file of the workspace's runs in tsval before the
 	// program, and a package loads in almostnode, as the program's packages do. (packages load first, then files) tsx is
@@ -316,7 +349,9 @@ addEventListener("message", async function(event: MessageEvent) {
 						? closed
 						: undefined;
 				},
-				"statement": statement,
+				"statement": isTestFile(path)
+					? reaching
+					: statement,
 				// (the program's process is its packages': one cwd, one env, as Node has one; its timers are tsval's, which fire
 				// on these)
 				"globals": {
