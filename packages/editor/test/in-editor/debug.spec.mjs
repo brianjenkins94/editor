@@ -4,6 +4,17 @@ import { expect, test } from "@playwright/test";
 
 import { codeOf, openEditor, openFile } from "./editor.mjs";
 
+// The Variables view's Local scope, open: VS Code may expand the first scope itself, and a person clicks it if it hasn't.
+async function openLocal(workbench) {
+	const local = workbench.locator(".debug-variables").getByRole("treeitem", { "name": "Scope Local" });
+
+	await expect(local).toBeVisible({ "timeout": 30_000 });
+
+	if (await local.getAttribute("aria-expanded") === "false") {
+		await local.click();
+	}
+}
+
 test("F5 runs the open file, and what it logs is the Debug Console's", async ({ page }) => {
 	const workbench = await openEditor(page, { "two.ts": "console.log(\"one\");\nconsole.log(\"two\");\n" });
 
@@ -49,14 +60,8 @@ test("Stopped, the Variables view shows what the program can see there", async (
 	await code.press("F5");
 
 	const variables = workbench.locator(".debug-variables");
-	const local = variables.getByRole("treeitem", { "name": "Scope Local" });
 
-	// (VS Code may expand the first scope itself; a person clicks it if it hasn't)
-	await expect(local).toBeVisible({ "timeout": 30_000 });
-
-	if (await local.getAttribute("aria-expanded") === "false") {
-		await local.click();
-	}
+	await openLocal(workbench);
 
 	await expect(variables.getByRole("treeitem", { "name": "doubled, value 6" })).toBeVisible();
 	await expect(variables.getByRole("treeitem", { "name": "count, value 3" })).toBeVisible();
@@ -87,4 +92,23 @@ test("Stopped, Step Into goes into a call, Step Over to the next line and Step O
 
 	await step("out");
 	await expect(stack.getByRole("row", { "name": "line 11," })).toBeVisible({ "timeout": 30_000 });
+});
+
+test("Stopped in a call, choosing its caller in the Call Stack shows what the caller sees", async ({ page }) => {
+	const workbench = await openEditor(page, { "scale.ts": "function double(value: number) {\n\treturn value * 2;\n}\n\nfunction scale(factor: number) {\n\tconst scaled = double(factor);\n\n\treturn scaled;\n}\n\nconsole.log(scale(3));\n" });
+	const code = codeOf(workbench);
+	const variables = workbench.locator(".debug-variables");
+
+	await openFile(workbench, "scale.ts");
+	await code.press("ArrowDown");
+	await code.press("F9");
+	await code.press("F5");
+	await openLocal(workbench);
+	await expect(variables.getByRole("treeitem", { "name": "value, value 3" })).toBeVisible();
+
+	await workbench.locator(".debug-call-stack").getByRole("row", { "name": "Stack Frame scale," }).click();
+
+	await openLocal(workbench);
+
+	await expect(variables.getByRole("treeitem", { "name": "factor, value 3" })).toBeVisible();
 });

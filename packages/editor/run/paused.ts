@@ -68,10 +68,11 @@ function nearest(scopes: Visible): [string, unknown][] {
 	});
 }
 
-// The program, stopped where it can see `visible`, waits until it's resumed, says how, and meanwhile answers what the
-// debugger asks: its scopes, Local (every scope inside its module, the nearest binding of each name) and Module, then what's under
-// a reference, each object a reference of its own. A reference lasts as long as the stop.
-export function pause(word: Int32Array, visible: () => Visible, answer: (answered: Answer) => void): number {
+// The program, stopped, waits until it's resumed, says how, and meanwhile answers what the debugger asks: what it or a
+// caller sees (`visible`, by the call's index), as scopes, Local (every scope inside its module, the nearest binding of
+// each name) and Module, then what's under a reference, each object a reference of its own. A reference lasts as long
+// as the stop.
+export function pause(word: Int32Array, visible: (call: number) => Visible, answer: (answered: Answer) => void): number {
 	const listed: (() => [string, unknown][])[] = [];
 	const variablesOf = (entries: [string, unknown][]): Variable[] => entries.map(([name, value]) => ({
 		"name": name,
@@ -92,7 +93,7 @@ export function pause(word: Int32Array, visible: () => Visible, answer: (answere
 
 		try {
 			if (asked === SCOPES) {
-				const scopes = visible();
+				const scopes = visible(Atomics.load(word, 1));
 				const local = nearest(scopes.slice(0, -1));
 
 				answer([

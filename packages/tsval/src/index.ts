@@ -771,8 +771,8 @@ if (isEntry(import.meta)) {
 		]);
 
 		// As the debugger shows a stopped program's variables and steps it: as a statement starts, the host sees each name the
-		// program can see there, by scope, innermost first, the module's last, an import's as what it's bound to, and the
-		// calls that led there.
+		// program can see there, by scope, innermost first, the module's last, an import's as what it's bound to, the calls
+		// that led there, and what each caller sees.
 		await program("limits.ts", ["export const limit = 2;"]);
 
 		const seen: unknown[] = [];
@@ -792,12 +792,15 @@ if (isEntry(import.meta)) {
 			"statement": function(file, line, here) {
 				if (file === at("tally.ts") && line === 5) {
 					calls.push(here.calls());
-					seen.push(here.visible().map((scope) => scope.map(([name, value]) => [
+					seen.push(...[
+						here.visible(),
+						here.visible(1)
+					].map((visible) => visible.map((scope) => scope.map(([name, value]) => [
 						name,
 						typeof value === "function"
 							? "function"
 							: value
-					])));
+					]))));
 				}
 			}
 		})).error, undefined);
@@ -807,6 +810,12 @@ if (isEntry(import.meta)) {
 					["count", 3],
 					["doubled", 6]
 				],
+				[
+					["tally", "function"],
+					["limit", 2]
+				]
+			],
+			[
 				[
 					["tally", "function"],
 					["limit", 2]

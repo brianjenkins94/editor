@@ -37,8 +37,8 @@ export interface Time { "now"?: number; "seed"?: number }
 // led there, and steps by them.
 export type Statement = (file: string, line: number, here: Here) => void;
 
-// What the program can see where it is, and the calls it's in.
-export interface Here { "visible": () => Visible; "calls": () => Call[] }
+// The calls the program is in, and what it can see in each: where it is, by default, or a caller, by its index in them.
+export interface Here { "visible": (call?: number) => Visible; "calls": () => Call[] }
 
 // Where each of the program's calls is, innermost first, the last a module's top level: the function's name ("" for one
 // that has none, none at all at a top level), and the file and line (from 0) of the statement it's running.
@@ -174,7 +174,7 @@ export class Machine {
 			const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
 
 			this.starting?.(sourceFile.fileName, line, {
-				"visible": () => this.visible(scope),
+				"visible": (call = 0) => this.visible(this.running()[call].frame.scope),
 				"calls": () => this.calls()
 			});
 
@@ -211,41 +211,17 @@ export class Machine {
 	// (each call's body is a frame, and so is a module's, under what it's running: a call that hasn't started a statement
 	// yet, as a module whose imports run first hasn't, isn't one yet)
 	public calls(): Call[] {
-		const calls: Call[] = [];
-		let name: string | undefined;
-		let running: ts.Node | undefined;
+		return this.running().map(function({ name, frame }) {
+			const sourceFile = frame.node.getSourceFile();
 
-		function called(): void {
-			if (running !== undefined) {
-				const sourceFile = running.getSourceFile();
-
-				calls.push({
-					...name === undefined
-						? {}
-						: { "name": name },
-					"file": sourceFile.fileName,
-					"line": sourceFile.getLineAndCharacterOfPosition(running.getStart()).line
-				});
-			}
-		}
-
-		for (const { node } of this.frames) {
-			const body = ts.isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
-
-			if (body || ts.isSourceFile(node)) {
-				called();
-				name = body
-					? (node.parent as ts.FunctionLikeDeclaration).name?.getText() ?? ""
-					: undefined;
-				running = undefined;
-			} else if (counted(node as ts.Statement)) {
-				running = node;
-			}
-		}
-
-		called();
-
-		return calls.toReversed();
+			return {
+				...name === undefined
+					? {}
+					: { "name": name },
+				"file": sourceFile.fileName,
+				"line": sourceFile.getLineAndCharacterOfPosition(frame.node.getStart()).line
+			};
+		});
 	}
 
 	public declares(name: string, scope: Scope): boolean {
@@ -594,5 +570,36 @@ export class Machine {
 	private settle(task: Task, frame: Frame, settled: Settled): void {
 		frame.value = settled;
 		this.resume(task);
+	}
+
+	// Each call's function's name, and the frame of the statement it's running, which holds its scope there.
+	private running(): { "name"?: string; "frame": Frame }[] {
+		const running: { "name"?: string; "frame": Frame }[] = [];
+		let name: string | undefined;
+		let statement: Frame | undefined;
+
+		for (const frame of this.frames) {
+			const { node } = frame;
+			const body = ts.isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
+
+			if (body || ts.isSourceFile(node)) {
+				if (statement !== undefined) {
+					running.push({ "name": name, "frame": statement });
+				}
+
+				name = body
+					? (node.parent as ts.FunctionLikeDeclaration).name?.getText() ?? ""
+					: undefined;
+				statement = undefined;
+			} else if (counted(node as ts.Statement)) {
+				statement = frame;
+			}
+		}
+
+		if (statement !== undefined) {
+			running.push({ "name": name, "frame": statement });
+		}
+
+		return running.toReversed();
 	}
 }

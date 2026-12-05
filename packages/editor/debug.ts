@@ -165,15 +165,11 @@ const REQUESTS: Record<string, Handler> = {
 			"totalFrames": calls.length
 		};
 	},
-	// (what the program sees where it stopped, asked of its worker, which answers while it waits: of the stopped
-	// statement's frame, the first)
+	// (what the program sees where it stopped, or a caller where it called, asked of its worker, which answers while it
+	// waits: a frame's id is its call's place in the stack, from 1)
 	"scopes": async function(session, args) {
-		if (args["frameId"] !== 1) {
-			throw new Error("Not yet implemented.");
-		}
-
 		return {
-			"scopes": await ask(session, SCOPES)
+			"scopes": await ask(session, SCOPES, args["frameId"] as number - 1)
 		};
 	},
 	"variables": async function(session, args) {
