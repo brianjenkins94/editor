@@ -234,6 +234,7 @@ function write(machine: Machine, frame: Frame, value: unknown): void {
 			: "undefined"} (setting '${String(key)}')`);
 	}
 
+	machine.wrote(machine.bornOf(object), String(key));
 	(object as Record<PropertyKey, unknown>)[key] = value;
 }
 

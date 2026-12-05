@@ -143,19 +143,23 @@ addEventListener("message", async function(event: MessageEvent) {
 			return undefined;
 		};
 
+	function log(...values: unknown[]) {
+		say({
+			"log": values.map(String).join(" ")
+		});
+	}
+
 	const result = await run(path, {
 		"statement": statement,
 		// (the program's process is its packages': one cwd, one env, as Node has one)
 		"globals": {
-			"console": {
-				"log": function(...values: unknown[]) {
-					say({
-						"log": values.map(String).join(" ")
-					});
-				}
-			},
+			"console": { "log": log },
 			"process": packages.getProcess()
 		},
+		// (what the program says is something it did, D-12)
+		"effects": new Map([
+			[log, "console.log"]
+		]),
 		"load": (specifier, from) => packages.requireFrom(from)(specifier),
 		// (almostnode finds what an import names; one that's a file of the workspace's own, as a package of this repository
 		// is, linked into node_modules, runs in tsval as the program does, D-7)

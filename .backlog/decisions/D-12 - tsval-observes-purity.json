@@ -1,0 +1,26 @@
+{
+  "title": "tsval observes purity",
+  "features": [
+    "F-44",
+    "F-46"
+  ],
+  "answers": [],
+  "context": "Evidence keeps how a function's calls went: how many, and how many were impure each way (util's silo/evidence, purity). A call is impure if it writes to what was there before it began, does something to the world, reads the clock or random numbers, or calls code no one can see into. Only what runs every step can tell: an instrumenter would have to wrap every write. At pre-cut the old VM's `escapes` told each one, and a preview page's CPU profile gave each function's time.",
+  "decision": [
+    "tsval observes the purity of each function it runs, and says it with what it ran: by file, each function's offsets, its calls, and how many of them were impure each way, with the first impurity seen and the first code it couldn't see into.",
+    "A call begins in order, and what the program makes is born in order: a scope, an object or array literal, a function, what `new` makes, and what a built-in returns fresh (`slice`, `map`, `JSON.parse`, pre-cut's list). A write to a binding or a property of something born before the call began escapes it, and each call on the stack it's older than; so does a built-in writing its receiver or first argument (`push`, `sort`, `Map.prototype.set`, `Object.assign`, pre-cut's list). What the host gave the run was born before every call.",
+    "Reading the clock or random numbers (`Date.now()`, `new Date()`, `Math.random()`) is nondeterministic, and the host's effects (the editor's console) are effects, for every call on the stack. A host function that isn't one of the language's built-ins is unwatched: a package's, or almostnode's `process`.",
+    "The editor maps each function to the span pickAnchor picks for its offsets and folds it in as a purity observation, as it does values (D-11).",
+    "tsval doesn't time what it runs: a step of tsval's isn't a step of the program's, so its times would be tsval's. Time comes back with preview pages' CPU profiles (PLAN.md, step 7)."
+  ],
+  "consequences": [
+    "Only programs Run File runs, and the debugger, have purity.",
+    "What a module does as it loads isn't a call, so it isn't counted.",
+    "An async call's callers aren't on its stack once it awaits, so what it does after isn't theirs.",
+    "A host object a built-in on pre-cut's fresh list returns that was there before counts as made then."
+  ],
+  "alternatives": [
+    "The instrumenter: it sees calls but not each write without wrapping every assignment, and Run File's programs run in tsval.",
+    "Time from tsval's own steps: no profiler needed, but what it measures is tsval."
+  ]
+}

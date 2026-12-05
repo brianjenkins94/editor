@@ -2,7 +2,7 @@ import type { Observed } from "@brianjenkins94/tsval";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Environment, Observation, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Bablr } from "../bablr";
-import { envelopeLine, evidencePath, evidenceText, foldBranches, foldReached, foldSamples, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseSamples, parseStable, reachedBy, reachersPath, reachersText, reachKey, samplesText, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
+import { envelopeLine, evidencePath, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseSamples, parseStable, reachedBy, reachersPath, reachersText, reachKey, samplesText, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
 import { runsPath, samplesPath } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
 import { blobOid } from "./git-engine";
@@ -21,7 +21,7 @@ export interface Ended {
 	"stopped"?: true;
 	"tests"?: RunEnvelope["tests"];
 	"reach"?: { "tests": Reached[]; "replaced": (test: { "file": string; "name": string }) => boolean };
-	// (by file, what went through its value sites and branches, where tsval ran it: D-11)
+	// (by file, what went through its value sites and branches, and how its functions' calls went, where tsval ran it: D-11, D-12)
 	"observed"?: Record<string, Observed>;
 	// (the editor's own files that ran, each by its version: its blob oid as the build compiled it)
 	"versions"?: Record<string, string>;
@@ -201,8 +201,8 @@ async function keepSamples(root: string, file: string, folded: Observation[], re
 }
 
 // What a run's tests and ways in reached, kept in its user's evidence for its environment (D-10): each comes off what it
-// reached before, and goes on the statements it reached now. A run tsval observed folds in its values and branches too
-// (D-11), and a site of a file it reached that it didn't observe fades. What's in a file BABLR can't parse isn't kept:
+// reached before, and goes on the statements it reached now. A run tsval observed folds in its values, branches and
+// functions' purity too (D-11, D-12), and a site of a file it reached that it didn't observe fades. What's in a file BABLR can't parse isn't kept:
 // the files, each with why.
 function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], observed: Ended["observed"], parent: Logger): Promise<Record<string, string>> {
 	const kept = keeping.catch(() => undefined).then(async function() {
@@ -231,10 +231,11 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 			const lines = [
 				...new Set(tests.flatMap((test) => test.ran[file] ?? []))
 			];
-			const { values = [], branches = [] } = observed?.[file] ?? {};
+			const { values = [], branches = [], purity = [] } = observed?.[file] ?? {};
 			const found = await spansOf(bablr, file, readText(`${root}/${file}`), lines, [
 				...values,
-				...branches
+				...branches,
+				...purity
 			]);
 			const spans = "lines" in found
 				? found.lines
@@ -266,6 +267,11 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 				: [
 						{ "span": sites[values.length + index], "arms": branch.arms }
 					]));
+			const calls = purity.flatMap(({ start, end, ...each }, index) => (sites[values.length + branches.length + index] === undefined
+				? []
+				: [
+						{ ...each, "span": sites[values.length + branches.length + index] }
+					]));
 			const folded = await keepFile(root, envelope, file, function(known) {
 				const reachedNow = reachedBy(counts.length > 0
 					? foldReached(known, counts, run)
@@ -273,7 +279,7 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 
 				return observed === undefined
 					? reachedNow
-					: foldBranches(foldValues(reachedNow, seen, run), taken, run);
+					: foldPurity(foldBranches(foldValues(reachedNow, seen, run), taken, run), calls, run);
 			});
 
 			if (observed !== undefined) {

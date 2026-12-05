@@ -11,9 +11,19 @@ export function notYet(node: ts.Node): NotYet {
 	return new NotYet(KIND_NAMES.get(node.kind) + " is not yet implemented.");
 }
 
+// What the program makes, and each call, is born in order (D-12): a write to what was born before a call began escapes it.
+let births = 0;
+
+export function birth(): number {
+	births += 1;
+
+	return births;
+}
+
 export class Scope {
 	public readonly bindings = new Map<string, unknown>();
 	public readonly parent: Scope | undefined;
+	public readonly born = birth();
 
 	public constructor(parent?: Scope) {
 		this.parent = parent;
@@ -76,7 +86,7 @@ export function closure(machine: Machine, declaration: ts.FunctionDeclaration | 
 	Object.defineProperty(fn, "length", { "value": declaration.parameters.filter((parameter) => parameter.initializer === undefined && parameter.dotDotDotToken === undefined).length });
 	CLOSURES.set(fn, new Closure(declaration, scope));
 
-	return fn;
+	return machine.made(fn);
 }
 
 export function property(object: unknown, name: PropertyKey): unknown {

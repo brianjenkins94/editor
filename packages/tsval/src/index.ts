@@ -1,4 +1,4 @@
-import type { Load, Observed, Resolve, Statement, Time } from "./machine";
+import type { Load, Observed, Purity, Resolve, Statement, Time } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -6,18 +6,19 @@ import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
 export type { Fork } from "./fork";
-export type { Branch, Call, Here, Observed, Statement, Value, Visible } from "./machine";
+export type { Branch, Call, Here, Impure, Observed, Purity, Statement, Value, Visible } from "./machine";
 
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement }
+// `effects` are the host's functions that do something to the world, as its console's, each by what to call it (D-12).
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "effects"?: Map<unknown, string> }
 
-// By file, the lines its statements started on (from 0, as TypeScript counts them) and what went through its sites (D-11),
-// and what it threw, if it did.
+// By file, the lines its statements started on (from 0, as TypeScript counts them), what went through its sites (D-11)
+// and how its functions' calls went (D-12), and what it threw, if it did.
 export interface Run { "ran": Record<string, number[]>; "observed": Record<string, Observed>; "error"?: unknown }
 
 // The program runs as a task, so a top-level await waits as a module's does: what it ran is said once it ends. An async
 // call it doesn't wait for may run on after.
 export async function run(file: string, options: RunOptions = {}): Promise<Run> {
-	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"]);
+	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"], options["effects"]);
 	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
 		each,
 		[...lines].toSorted((one, other) => one - other)
@@ -206,6 +207,88 @@ if (isEntry(import.meta)) {
 				"arms": [1, 2]
 			}
 		]);
+
+		// How each function's calls went (D-12): a write to what was there before a call began makes it impure, and each
+		// caller it's older than, but not one to what the call made; and reading the clock or random numbers, the host's
+		// console, and a function that isn't a built-in.
+		const pure = [
+			"let total = 0;",
+			"const seen: number[] = [];",
+			"function add(a: number, b: number) { const out = { \"sum\": a + b }; out.sum += 0; return out.sum; }",
+			"function count() { total += 1; }",
+			"function tally() { count(); }",
+			"function remember(x: number) { seen.push(x); }",
+			"function sortIt(xs: number[]) { xs.sort(); }",
+			"function sorted(xs: number[]) { const copy = xs.slice(); copy.sort(); return copy; }",
+			"function counter() { let n = 0; return () => { n += 1; return n; }; }",
+			"function fill(target: Record<string, boolean>) { target.done = true; }",
+			"function build() { const made = {}; fill(made); return made; }",
+			"function stamp() { return Date.now() + Math.random(); }",
+			"function say(text: string) { console.log(text); }",
+			"function where(file: string) { return path.join(file, \"b\"); }",
+			"add(1, 2); count(); tally(); remember(1); sortIt([3, 1]); sorted([2, 1]); build(); stamp(); say(\"x\"); where(\"a\");",
+			"const tick = counter();",
+			"tick();"
+		];
+		const { purity } = (await run(await program("pure.ts", pure), {
+			"globals": {
+				"console": console,
+				"path": {
+					"join": (one: string, other: string) => one + "/" + other
+				}
+			},
+			"effects": new Map([
+				[console.log, "console.log"]
+			])
+		})).observed[at("pure.ts")];
+		const impurity = (count: number, impure: Partial<Purity> = {}) => ({
+			"calls": count,
+			"write": 0,
+			"effect": 0,
+			"nondeterministic": 0,
+			"unwatched": 0,
+			...impure
+		});
+
+		assert.deepEqual(Object.fromEntries(purity.map(({ start, end, ...each }) => [pure.join("\n").slice(start, end).split(" {")[0], each])), {
+			"function add(a: number, b: number)": impurity(1),
+			"function count()": impurity(2, {
+				"write": 2,
+				"first": { "kind": "write", "what": "total" }
+			}),
+			"function tally()": impurity(1, {
+				"write": 1,
+				"first": { "kind": "write", "what": "total" }
+			}),
+			"function remember(x: number)": impurity(1, {
+				"write": 1,
+				"first": { "kind": "write", "what": "push" }
+			}),
+			"function sortIt(xs: number[])": impurity(1, {
+				"write": 1,
+				"first": { "kind": "write", "what": "sort" }
+			}),
+			"function sorted(xs: number[])": impurity(1),
+			"function counter()": impurity(1),
+			"() =>": impurity(1, {
+				"write": 1,
+				"first": { "kind": "write", "what": "n" }
+			}),
+			"function fill(target: Record<string, boolean>)": impurity(1, {
+				"write": 1,
+				"first": { "kind": "write", "what": "done" }
+			}),
+			"function build()": impurity(1),
+			"function stamp()": impurity(1, {
+				"nondeterministic": 1,
+				"first": { "kind": "nondeterministic", "what": "Date.now" }
+			}),
+			"function say(text: string)": impurity(1, {
+				"effect": 1,
+				"first": { "kind": "effect", "what": "console.log" }
+			}),
+			"function where(file: string)": impurity(1, { "unwatched": 1, "unseen": "join" })
+		});
 
 		// A call is a frame on tsval's own stack, not a recursion in JavaScript's, so a program can call itself deeper than
 		// JavaScript could.

@@ -166,6 +166,10 @@ past 30 runs and 100 tries.
 - **Which sites: declarations and assignments too.** Over the repository's 302 code files they're 6,739 sites on top
   of `pre-cut`'s 11,146 (D-11). A site is its whole construct, not its name, so its span's id isn't one a repeated name
   shares.
+- **Purity, from tsval: done.** Each function's calls, and how many were impure: a write to what was there before the
+  call began, the console, the clock or random numbers, or a call into a package's code (D-12).
+- **Time comes with step 7's preview CPU profiles.** tsval doesn't time what it runs: its steps would time tsval
+  (D-12).
 
 What comes back with it:
 
@@ -199,7 +203,8 @@ it, a preview's page is a run, and its evidence comes in like a program's.
 - **The preview window's controls**: `pre-cut`'s `shell/preview-windows.tsx` had debug, pause, run, profile and
   DevTools buttons, and what they open. HEAD's has none of them.
 - **Preview DevTools**: `shell/preview-devtools.ts`. *Tool*: `previews_cdp`.
-- **Preview CPU profiles**: `shell/preview-profile.ts`. *Tool*: `previews_profile`.
+- **Preview CPU profiles**: `shell/preview-profile.ts`. *Tool*: `previews_profile`. A profile is where evidence's time
+  comes from (D-12).
 - **Preview's dev server as a debug session**: a running preview's dev server shows in Run and Debug, with Restart and
   Stop on the debug toolbar, and its output goes to the Debug Console (`workbench/preview-session.ts`).
 - **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line

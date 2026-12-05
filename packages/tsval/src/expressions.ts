@@ -4,6 +4,7 @@ import { Class, closure, CLOSURES, isAsync, NotYet, notYet, property, Scope } fr
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
 import { Module } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
+import { called, calling } from "./purity";
 
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 function wrapped(machine: Machine, frame: Frame): void {
@@ -155,9 +156,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 
 				const intrinsic = CONSTRUCTS.get(constructor);
 
-				machine.leave(intrinsic === undefined
+				calling(machine, constructor, undefined, values, true);
+				machine.leave(called(machine, constructor, intrinsic === undefined
 					? Reflect.construct(constructor as new (...values: unknown[]) => unknown, values)
-					: intrinsic(machine, undefined, values));
+					: intrinsic(machine, undefined, values), true));
 
 				return;
 			}
@@ -239,9 +241,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				} else {
 					const intrinsic = CALLS.get(fn);
 
-					machine.leave(intrinsic === undefined
+					calling(machine, fn, receiver, values, false);
+					machine.leave(called(machine, fn, intrinsic === undefined
 						? Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values)
-						: intrinsic(machine, receiver, values));
+						: intrinsic(machine, receiver, values), false));
 				}
 
 				return;
@@ -366,7 +369,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const { properties } = frame.node as ts.ObjectLiteralExpression;
 
 			if (frame.phase === 0) {
-				machine.values.push({});
+				machine.values.push(machine.made({}));
 			} else {
 				const done = properties[frame.phase - 1] as ts.PropertyAssignment | ts.ShorthandPropertyAssignment | ts.SpreadAssignment;
 				const value = machine.values.pop();
@@ -422,7 +425,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				machine.enter(elements[frame.phase]);
 				frame.phase += 1;
 			} else {
-				machine.leave(argumentsOf(machine, elements));
+				machine.leave(machine.made(argumentsOf(machine, elements)));
 			}
 		}
 	],

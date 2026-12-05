@@ -1,6 +1,6 @@
 import type { Closure } from "./bindings";
 import ts from "typescript";
-import { closure, hoist, Imported, NotYet, notYet, property, Scope } from "./bindings";
+import { birth, closure, hoist, Imported, NotYet, notYet, property, Scope } from "./bindings";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
 import { Fork } from "./fork";
@@ -21,7 +21,10 @@ export type Resolve = (specifier: string, from: string) => string | undefined;
 // drops it with the frame.
 // A pattern or parameter frame holds what it binds, as `value`.
 // A block, or a module, keeps what `using` declared in it until it's left.
-export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[] }
+// A call's body frame says which function's call it is, when it began, and how it's been impure so far (D-12).
+export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling }
+
+export interface Calling { "function": ts.Node; "born": number; "impure": Set<Impure> }
 
 export type Handler = (machine: Machine, frame: Frame) => void;
 
@@ -59,7 +62,15 @@ export interface Value { "start": number; "end": number; "seen": number; "nullis
 // operator's left decided and where its right ran.
 export interface Branch { "start": number; "end": number; "arms": [number, number] }
 
-export interface Observed { "values": Value[]; "branches": Branch[] }
+// What made a call impure (D-12): a write to what was there before it began, something done to the world, a read of the
+// clock or random numbers, or a call into code tsval can't see into.
+export type Impure = "write" | "effect" | "nondeterministic" | "unwatched";
+
+// How a function's calls went in a run (D-12), by its offsets: how many, how many were impure each way, the first
+// impurity seen, and the first code it called that tsval couldn't see into.
+export interface Purity { "start": number; "end": number; "calls": number; "write": number; "effect": number; "nondeterministic": number; "unwatched": number; "first"?: { "kind": Exclude<Impure, "unwatched">; "what": string }; "unseen"?: string }
+
+export interface Observed { "values": Value[]; "branches": Branch[]; "purity": Purity[] }
 
 // What the language itself gives every program (ECMAScript's global object): a host's own, like `fetch` or `document`,
 // is only what the run is given.
@@ -170,6 +181,9 @@ export class Machine {
 	// (each site by its node, which says its file and offsets once the run is said)
 	public readonly sites = new Map<ts.Node, Omit<Value, "start" | "end">>();
 	public readonly arms = new Map<ts.Node, [number, number]>();
+	public readonly purity = new Map<ts.Node, Omit<Purity, "start" | "end">>();
+	// (the host's functions that are effects, by what to call them, as its console's)
+	public readonly effects: Map<unknown, string>;
 
 	public readonly load: Load;
 	public readonly resolve: Resolve | undefined;
@@ -183,6 +197,7 @@ export class Machine {
 	// (the frames a throw can unwind to start here: above a native call's, as one of the program's functions it calls
 	// runs on the same stack, and what it throws goes back through the native code)
 	private floor = 0;
+	private readonly births = new WeakMap<object, number>();
 	// (what the host gave the run, which a fork doesn't keep; the tasks running, one inside another as an async call runs
 	// until it awaits; the program functions native code is running; and the tasks waiting on an await)
 	private readonly host = new WeakSet<object>();
@@ -190,8 +205,9 @@ export class Machine {
 	private nesting = 0;
 	private waiting = 0;
 
-	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement, resolve?: Resolve) {
+	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement, resolve?: Resolve, effects = new Map<unknown, string>()) {
 		this.load = load;
+		this.effects = effects;
 		this.resolve = resolve;
 		this.starting = starting;
 		this.globals = globals;
@@ -284,13 +300,46 @@ export class Machine {
 		this.arms.set(node, arms);
 	}
 
-	// By file, what went through its sites.
+	// What the program made, born now (D-12).
+	public made<Value>(value: Value): Value {
+		if ((typeof value === "object" && value !== null) || typeof value === "function") {
+			this.births.set(value, birth());
+		}
+
+		return value;
+	}
+
+	// When a value was born: what the program didn't make, before every call.
+	public bornOf(value: unknown): number {
+		return (typeof value === "object" && value !== null) || typeof value === "function"
+			? this.births.get(value) ?? 0
+			: 0;
+	}
+
+	// Something that makes each call on the stack impure, told to each (D-12): a write only to the calls that began after
+	// what it wrote was born, as one that began later made it.
+	public wrote(born: number, what: string, kind: Impure = "write"): void {
+		for (let index = this.frames.length - 1; index >= 0; index -= 1) {
+			const { call } = this.frames[index];
+
+			// (calls began in order, so what one made, those under it didn't)
+			if (call !== undefined && kind === "write" && born >= call.born) {
+				return;
+			}
+
+			if (call !== undefined && !call.impure.has(kind)) {
+				this.impure(call, kind, what);
+			}
+		}
+	}
+
+	// By file, what went through its sites, and how its functions' calls went.
 	public observed(): Record<string, Observed> {
 		const observed: Record<string, Observed> = {};
 		const of = (node: ts.Node) => {
 			const file = node.getSourceFile().fileName;
 
-			observed[file] ??= { "values": [], "branches": [] };
+			observed[file] ??= { "values": [], "branches": [], "purity": [] };
 
 			return observed[file];
 		};
@@ -308,6 +357,14 @@ export class Machine {
 				"start": node.getStart(),
 				"end": node.getEnd(),
 				"arms": arms
+			});
+		}
+
+		for (const [node, purity] of this.purity) {
+			of(node).purity.push({
+				"start": node.getStart(),
+				"end": node.getEnd(),
+				...purity
 			});
 		}
 
@@ -389,6 +446,7 @@ export class Machine {
 					throw new TypeError("Assignment to constant variable.");
 				}
 
+				this.wrote(each.born, name);
 				each.bindings.set(name, value);
 
 				return;
@@ -398,6 +456,8 @@ export class Machine {
 		if (!Object.hasOwn(this.globals, name)) {
 			throw new ReferenceError(name + " is not defined");
 		}
+
+		this.wrote(0, name);
 
 		this.globals[name] = value;
 	}
@@ -523,7 +583,19 @@ export class Machine {
 	// undefined and has a default, is bound first, in order, from a frame of its own above the body's.
 	public call(callee: Closure, values: unknown[]): void {
 		const { declaration } = callee;
+		// (born before the scope it binds its parameters in, which is its own)
+		const born = birth();
 		const scope = new Scope(callee.scope);
+		const purity = this.purity.get(declaration) ?? {
+			"calls": 0,
+			"write": 0,
+			"effect": 0,
+			"nondeterministic": 0,
+			"unwatched": 0
+		};
+
+		purity.calls += 1;
+		this.purity.set(declaration, purity);
 		const pending: Frame[] = [];
 
 		for (const [index, parameter] of declaration.parameters.entries()) {
@@ -548,6 +620,11 @@ export class Machine {
 		}
 
 		this.enter(declaration.body, scope);
+		this.frames.at(-1).call = {
+			"function": declaration,
+			"born": born,
+			"impure": new Set()
+		};
 		this.frames.push(...pending.toReversed());
 	}
 
@@ -720,6 +797,19 @@ export class Machine {
 			this.globals,
 			this.modules
 		], this.host);
+	}
+
+	private impure(call: Calling, kind: Impure, what: string): void {
+		const purity = this.purity.get(call.function);
+
+		call.impure.add(kind);
+		purity[kind] += 1;
+
+		if (kind === "unwatched") {
+			purity.unseen ??= what;
+		} else {
+			purity.first ??= { "kind": kind, "what": what };
+		}
 	}
 
 	private settle(task: Task, frame: Frame, settled: Settled): void {

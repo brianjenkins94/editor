@@ -1,4 +1,5 @@
 import type { Intrinsic, Machine } from "./machine";
+import { OWN } from "./purity";
 
 // A promise the program makes is the host's, so a package's promises and the program's pass the same `instanceof`, and
 // native code awaiting one works. Its state is kept here too, and what reacts to it (`then`, `await`, a thenable it
@@ -45,9 +46,14 @@ export function capability(machine: Machine): Capability {
 	]);
 	KEPT.set(promise, kept);
 
+	const functions = resolving(kept, promise);
+
+	OWN.add(functions.resolve);
+	OWN.add(functions.reject);
+
 	return {
 		"promise": promise,
-		...resolving(kept, promise)
+		...functions
 	};
 }
 
