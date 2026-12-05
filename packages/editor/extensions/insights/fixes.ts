@@ -1,0 +1,166 @@
+import type { EvidenceStore } from "@brianjenkins94/editor-api/evidence";
+import type { Suggestion } from "./suggestions";
+import * as vscode from "vscode";
+import { suggestions } from "./suggestions";
+
+const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/u;
+
+const CODE_SELECTOR = [
+	"typescript",
+	"typescriptreact",
+	"javascript",
+	"javascriptreact"
+].map((language) => ({ "language": language }));
+
+const PURPLE = { "dark": "#b180d7", "light": "#8250df" };
+const ALPHA = ["99", "cc", "ff"];
+const TINT = ["1f", "33", "4d"];
+
+function decorations(): Record<Suggestion["style"], vscode.TextEditorDecorationType[]> {
+	const make = (style: Suggestion["style"], level: number): vscode.TextEditorDecorationType => {
+		const themed = (color: string): vscode.ThemableDecorationRenderOptions => (style === "underline"
+			? { "textDecoration": `underline wavy ${color}${ALPHA[level]}` }
+			: { "backgroundColor": color + TINT[level] });
+
+		return vscode.window.createTextEditorDecorationType({
+			"dark": themed(PURPLE.dark),
+			"light": themed(PURPLE.light),
+			"overviewRulerColor": PURPLE.dark + ALPHA[level],
+			"overviewRulerLane": vscode.OverviewRulerLane.Center
+		});
+	};
+
+	return {
+		"underline": [0, 1, 2].map((level) => make("underline", level)),
+		"tint": [0, 1, 2].map((level) => make("tint", level))
+	};
+}
+
+export function registerFixes(context: vscode.ExtensionContext, store: EvidenceStore): void {
+	const diagnostics = vscode.languages.createDiagnosticCollection("evidence");
+	const styles = decorations();
+	const fixes = new WeakMap<vscode.Diagnostic, { "title": string; "range": vscode.Range; "text": string }>();
+	const byDocument = new Map<string, { "text": string; "suggestions": Suggestion[] }>();
+	const thresholds = (): [number, number] => {
+		const settings = vscode.workspace.getConfiguration("silo.evidence");
+
+		return [settings.get<number>("minRuns") ?? 3, settings.get<number>("minSeen") ?? 10];
+	};
+
+	const draw = (editor: vscode.TextEditor): void => {
+		const here = byDocument.get(editor.document.uri.toString());
+		const current = here?.text === editor.document.getText()
+			? here.suggestions
+			: [];
+		const range = (suggestion: Suggestion): vscode.Range => new vscode.Range(editor.document.positionAt(suggestion.start), editor.document.positionAt(suggestion.end));
+
+		for (const style of ["underline", "tint"] as const) {
+			for (const [level, decoration] of styles[style].entries()) {
+				editor.setDecorations(decoration, current.filter((suggestion) => suggestion.style === style && suggestion.strength === level).map(range));
+			}
+		}
+	};
+
+	const check = async (document: vscode.TextDocument): Promise<void> => {
+		if (!CODE.test(document.uri.path)) {
+			return;
+		}
+
+		const placed = await store.placed(document);
+
+		if (placed === undefined) {
+			return;
+		}
+
+		const text = document.getText();
+		const here = suggestions(text, placed, ...thresholds());
+		const range = (start: number, end: number): vscode.Range => new vscode.Range(document.positionAt(start), document.positionAt(end));
+
+		byDocument.set(document.uri.toString(), { "text": text, "suggestions": here });
+		diagnostics.set(document.uri, here.map((suggestion) => {
+			const diagnostic = new vscode.Diagnostic(range(suggestion.start, suggestion.end), suggestion.message, vscode.DiagnosticSeverity.Hint);
+
+			diagnostic.source = "evidence";
+			diagnostic.code = suggestion.code;
+
+			if (suggestion.fix !== undefined) {
+				fixes.set(diagnostic, {
+					"title": suggestion.fix.title,
+					"range": range(suggestion.fix.start, suggestion.fix.end),
+					"text": suggestion.fix.text
+				});
+			}
+
+			return diagnostic;
+		}));
+
+		for (const editor of vscode.window.visibleTextEditors.filter((candidate) => candidate.document === document)) {
+			draw(editor);
+		}
+	};
+
+	const checkOpen = (): void => {
+		for (const editor of vscode.window.visibleTextEditors) {
+			void check(editor.document);
+		}
+	};
+
+	let typing: ReturnType<typeof setTimeout> | undefined;
+
+	context.subscriptions.push(
+		diagnostics,
+		...Object.values(styles).flat(),
+		vscode.languages.registerCodeActionsProvider(CODE_SELECTOR, {
+			"provideCodeActions": (document, _range, { "diagnostics": here }) => here.flatMap((diagnostic) => {
+				const fix = fixes.get(diagnostic);
+
+				if (fix === undefined) {
+					return [];
+				}
+
+				const action = new vscode.CodeAction(fix.title, vscode.CodeActionKind.QuickFix);
+
+				action.edit = new vscode.WorkspaceEdit();
+				action.edit.replace(document.uri, fix.range, fix.text);
+				action.diagnostics = [diagnostic];
+
+				return [action];
+			})
+		}, {
+			"providedCodeActionKinds": [vscode.CodeActionKind.QuickFix]
+		}),
+		store.onDidChange((file) => {
+			for (const editor of vscode.window.visibleTextEditors.filter((candidate) => vscode.workspace.asRelativePath(candidate.document.uri, false) === file)) {
+				void check(editor.document);
+			}
+		}),
+		vscode.window.onDidChangeVisibleTextEditors((editors) => {
+			for (const editor of editors) {
+				draw(editor);
+				void check(editor.document);
+			}
+		}),
+		vscode.workspace.onDidChangeConfiguration((event) => {
+			if (event.affectsConfiguration("silo.evidence")) {
+				checkOpen();
+			}
+		}),
+		vscode.workspace.onDidChangeTextDocument((event) => {
+			if (event.contentChanges.length > 0) {
+				for (const editor of vscode.window.visibleTextEditors.filter((candidate) => candidate.document === event.document)) {
+					draw(editor);
+				}
+
+				clearTimeout(typing);
+				typing = setTimeout(() => {
+					void check(event.document);
+				}, 400);
+			}
+		}),
+		vscode.workspace.onDidCloseTextDocument((document) => {
+			diagnostics.delete(document.uri);
+			byDocument.delete(document.uri.toString());
+		})
+	);
+	checkOpen();
+}

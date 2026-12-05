@@ -200,7 +200,7 @@ if (isEntry(import.meta)) {
 		}), [
 			{
 				"text": "name ?? \"untitled\"",
-				"arms": [2, 1]
+				"arms": [1, 2]
 			},
 			{
 				"text": "if (shown.length > 10) {",

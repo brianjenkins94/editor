@@ -11,6 +11,7 @@ import { build, createLogger } from "vite";
 import { bablr } from "./build/bablr";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage } from "./build/coverage";
+import { inlineTests } from "./build/inline-tests";
 import { editorTypesPlugin, editorVersionsPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
@@ -58,6 +59,7 @@ async function bundleCode(folder: string, file: string, id: string, format: "cjs
 		"resolve": { "dedupe": SHARED_PACKAGES },
 		"plugins": [
 			...coverage(),
+			inlineTests(),
 			...plugins
 		],
 		"build": {
@@ -110,8 +112,10 @@ function bundledExtension(name: string): Plugin {
 				commandTap(name)
 			], MODULE_PROCESS_SHIM);
 			const entry = `extension-${createHash("sha256").update(code).digest("hex").slice(0, 8)}.js`;
+			// (its "type" is for tsx, which runs its inline tests as ES modules: the bundle is CommonJS, so it goes)
 			const manifest = {
 				...JSON.parse(fs.readFileSync(resolvePath(`./${folder}/package.json`), "utf8")) as Record<string, unknown>,
+				"type": undefined,
 				"browser": entry
 			};
 
@@ -181,6 +185,7 @@ export async function preBuild(): Promise<void> {
 		"plugins": [
 			...coverage(),
 			bundledExtension("bridge"),
+			bundledExtension("insights"),
 			editorSettingsDefaultsPlugin(),
 			polyfillNode(NODE_POLYFILLS)
 		],

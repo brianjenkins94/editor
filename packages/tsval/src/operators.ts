@@ -328,13 +328,13 @@ export const OPERATORS: [ts.SyntaxKind, Handler][] = [
 				}
 
 				if (decides(value)) {
-					machine.arm(frame.node, 0);
+					machine.arm(frame.node, 1);
 					machine.leave(value);
 
 					return;
 				}
 
-				machine.arm(frame.node, 1);
+				machine.arm(frame.node, 0);
 				machine.enter(right);
 				frame.phase = 2;
 			} else if (frame.phase === 1) {

@@ -6,6 +6,7 @@ import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension } from 
 import { isCancellation, observe } from "@brianjenkins94/observability";
 import bridgeExtension from "bridge:extension";
 import settingsDefaults from "editor:settings-defaults";
+import insightsExtension from "insights:extension";
 import { render } from "preact";
 import { installBablr } from "../bablr";
 import { installDebugger } from "../debug";
@@ -260,8 +261,10 @@ function maybeBoot(): void {
 				});
 			});
 
+			// (what runs observed, beside the code: in a web worker's host, as it asks core only by commands)
+			builtIn(insightsExtension, ExtensionHostKind.LocalWebWorker);
 			bootSpan.info("extensions registered", {
-				"extensions": ["bridge"]
+				"extensions": ["bridge", "insights"]
 			});
 			workbenchHub.publish("workbench.online");
 			bootSpan.end();

@@ -170,22 +170,19 @@ past 30 runs and 100 tries.
   call began, the console, the clock or random numbers, or a call into a package's code (D-12).
 - **Time comes with step 7's preview CPU profiles.** tsval doesn't time what it runs: its steps would time tsval
   (D-12).
+- **Seen beside the code: done.** Insights is back (F-50), a built-in extension that reads this machine's evidence and
+  everyone's committed lines through editor-api's evidence store, and finds each span in the document as it is now
+  through BABLR. On hover, what went through a value site (how many values, how often nullish, their kinds, a few of
+  them) and a branch's arms. In purple, with a quick fix, a `?.` never nullish, a `??`, `&&` or `||` whose right
+  side never ran, a branch never taken or code never run, once `silo.evidence.minRuns` runs and `silo.evidence.minSeen`
+  tries say so; someone else's committed lines only when claimed. In Problems, what runs did that they hadn't by the
+  last commit. Its time lens waits for step 7's profiles.
 
 What comes back with it:
 
-- **Evidence from runs**: editor-api's `evidence.ts`, `cpuprofile.ts`, `lifecycle.ts` and `documents.ts`;
-  `workbench/evidence.ts` and `profile-times.ts`; and `shell/own-evidence.ts`. HEAD's `build/coverage.ts` counts which
-  statements ran, but not its `full` level, which kept values too, through `previews/editor-evidence.ts`.
-- **What went through this code, on hover**: `extensions/insights/` (8 files) shows values seen across runs, how often
-  nullish, their kinds, and times.
-- **What could go, in purple**: a `?.` that never met an empty value, a `??`, `&&` or `||` whose right side never ran, a
-  branch never taken, or code never run, marked where it is. The more tries say so, the stronger the mark, with how
-  rare it could still be and a quick fix to remove it. Someone else's committed evidence only counts past 30 runs and
-  100 tries (`silo.evidence.minRuns`, `silo.evidence.minSeen`). The code is `extensions/insights/fixes.ts` and
-  `suggestions.ts`.
-- **What runs did since the last commit**: Problems says what runs did that they hadn't by the last commit, on the code
-  they did it in: a statement that runs now, a value nullish now or of a new type, an arm taken now, a function impure
-  in a new way. It compares HEAD's committed evidence with the working tree's (`extensions/insights/changes.ts`).
+- **Evidence from runs**: editor-api's `cpuprofile.ts`, `lifecycle.ts` and `documents.ts`; `workbench/evidence.ts` and
+  `profile-times.ts`; and `shell/own-evidence.ts`. HEAD's `build/coverage.ts` counts which statements ran, but not its
+  `full` level, which kept values too, through `previews/editor-evidence.ts`.
 - **What each browser suite's test ran**: the browser suites recorded which statements of which files each test ran
   (`build/reach-record.ts`). HEAD keeps it for a spec run in the editor, in its person's evidence (D-10).
 - **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`.

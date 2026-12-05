@@ -1,9 +1,11 @@
 {
   "name": "@brianjenkins94/editor-api",
   "version": "0.0.0",
-  "description": "What an extension of brianjenkins94/editor imports of the editor: how a failure is said, an error's text and a worker's failures by its name (./failures); what the editor's git answers and where it keeps a project's files (./git); and the editor's network probes, which say whose a request or a worker is (./probes).",
+  "description": "What an extension of brianjenkins94/editor imports of the editor: span annotations, placing something on code so it stays on that code (./annotations); the runtime evidence kept for a file, placed in a document (./evidence); how a failure is said, an error's text and a worker's failures by its name (./failures); what the editor's git answers and where it keeps a project's files (./git); and the editor's network probes, which say whose a request or a worker is (./probes).",
   "type": "module",
   "exports": {
+    "./annotations": "./src/annotations.ts",
+    "./evidence": "./src/evidence.ts",
     "./failures": "./src/failures.ts",
     "./git": "./src/git.ts",
     "./probes": "./src/probes.ts"
@@ -11,7 +13,8 @@
   "license": "MIT",
   "devDependencies": {
     "@brianjenkins94/observability": "file:../observability",
-    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz"
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "@types/vscode": "latest"
   },
   "peerDependenciesMeta": {
     "@brianjenkins94/observability": {
