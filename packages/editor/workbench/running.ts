@@ -17,6 +17,7 @@ export interface RunRegistry {
 	"runningService": (matches: (run: RunInfo) => boolean) => RunInfo | undefined;
 	"follow": (id: string, listener: (text: string) => void) => () => void;
 	"onEnd": (listener: (run: RunInfo) => void) => () => void;
+	"onChange": (listener: () => void) => () => void;
 }
 
 const KEEP_ENDED = 10;
@@ -37,6 +38,16 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 	const running = new Map<string, { "info": RunInfo; "stop": () => void; "restart"?: () => void; "said": string; "followers": Set<(text: string) => void> }>();
 	const ended: RunInfo[] = [];
 	const endListeners = new Set<(run: RunInfo) => void>();
+	const changeListeners = new Set<() => void>();
+
+	// (a run started or ended)
+	function changed() {
+		for (const listener of changeListeners) {
+			try {
+				listener();
+			} catch { /* a listener's failure isn't the run's */ }
+		}
+	}
 
 	const list = (): RunInfo[] => [
 		...[
@@ -65,6 +76,7 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 
 			running.set(id, entry);
 			hub.publish("session.event", { "name": "run.started", "detail": info.kind });
+			changed();
 
 			return {
 				"id": id,
@@ -93,6 +105,7 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 					hub.publish("session.event", { "name": "run.ended", "detail": info.state });
 					ended.unshift(info);
 					ended.length = Math.min(ended.length, KEEP_ENDED);
+					changed();
 
 					for (const listener of endListeners) {
 						try {
@@ -142,6 +155,13 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 
 			return () => {
 				endListeners.delete(listener);
+			};
+		},
+		"onChange": (listener) => {
+			changeListeners.add(listener);
+
+			return () => {
+				changeListeners.delete(listener);
 			};
 		}
 	};

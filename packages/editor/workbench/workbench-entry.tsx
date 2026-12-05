@@ -23,6 +23,7 @@ import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
 import { createNodeRunner } from "./node-runner";
 import { followProjectSwitches, openProject, serveOrigin } from "./project";
+import { installRunningStatus } from "./running-status";
 import { installTasks } from "./tasks";
 import { createBashProcess, serveTerminalState } from "./terminal";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
@@ -245,11 +246,13 @@ function maybeBoot(): void {
 				const bablr = installBablr(api as typeof import("vscode"), workbenchHub, paneLog);
 
 				installRunSpec(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
-				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, bablr, paneLog);
+				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, paneLog);
+
+				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, nodeRunner.runs, bablr, paneLog);
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, bablr, paneLog);
 				installWaysInUsed(api as typeof import("vscode"), bablr, paneLog);
-				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, paneLog);
+				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
 
 				setTerminalProcessFactory((fire, cwd) => createBashProcess(api as typeof import("vscode"), nodeRunner, workbenchHub, fire, cwd));
 				serveTerminalState(nodeRunner, workbenchHub);

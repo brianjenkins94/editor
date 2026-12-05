@@ -205,10 +205,11 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
   `extensions/tsval/node-test.js`, below.
 - **Package scripts as tasks: back.** Terminal: Run Task and the shell's Run menu list each package.json's scripts, and
   one picked runs `npm run <name>` in a terminal of its own (F-53).
-- **What's running, in the status bar**: a program started from the terminal, a task or Run is listed in
-  `workbench/running.ts` (`pre-cut`'s `workbench/runs.ts`, a name HEAD's kept runs have). A status bar entry lists
-  what's running, stops each, and says how each ended. A server a program starts opens a preview (step 8). *Tool*:
-  `runs_list`, `runs_stop`.
+- **What's running, in the status bar: back.** A program started from the terminal, a task or Run File's run is listed
+  in `workbench/running.ts` (`pre-cut`'s `workbench/runs.ts`, a name HEAD's kept runs have). The status bar's Running
+  entry says how many are running or how the last ended, and opens the list, where each running one stops and each
+  ended one says how (F-52). A server a program starts opens a preview (step 8). *Tool*: `runs_list`, `runs_stop`;
+  the family's `runs_affected`, `runs_history`, `runs_tests` and `runs_notice` come back with tests.
 - **Tests run in the debugger**: `extensions/tsval/node-test.js`, `playwright-test.js`, `playwright.js` and `vite.js`
   are `node:test`, `@playwright/test`, `playwright` and `vite` as a program run in the editor has them. `node-test.js`
   and `playwright-test.js` are in HEAD's `spec/`, for the spec runner, which runs a spec without the debugger.

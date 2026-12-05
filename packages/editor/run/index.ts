@@ -1,6 +1,7 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
+import type { RunRegistry } from "../workbench/running";
 import type { Answer } from "./paused";
 import type { Ended, Paused, Said, Started, Typed } from "./worker";
 import { testId } from "@brianjenkins94/util/silo/evidence";
@@ -172,7 +173,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	return result;
 }
 
-export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, bablr: Bablr, parent: Logger): void {
+// A run is listed with what else is running while it runs, so the status bar's list shows it, and stops it as Cancel does.
+export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, bablr: Bablr, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
 
 	vscode.commands.registerCommand("editor.run.file", async function() {
@@ -205,14 +207,25 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 		output.clear();
 		output.show(true);
 
-		const result = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": `Run File ${vscode.workspace.asRelativePath(document.uri)}`, "cancellable": true }, async function(_progress, cancelled) {
+		const title = `Run File ${vscode.workspace.asRelativePath(document.uri)}`;
+		const result = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": title, "cancellable": true }, async function(_progress, cancelled) {
 			const { "promise": stopped, resolve } = Promise.withResolvers<void>();
+			const run = runs.start({
+				"title": title,
+				"kind": "task",
+				"cwd": vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path ?? "/",
+				"origin": { "other": "Run File" },
+				"entry": document.uri.path,
+				"runtime": "tsval"
+			}, () => {
+				resolve();
+			});
 
 			cancelled.onCancellationRequested(() => {
 				resolve();
 			});
 
-			return runInWorker(vscode, document.uri, buffer, "Run File", {
+			const ran = runInWorker(vscode, document.uri, buffer, "Run File", {
 				"log": function(line) {
 					output.appendLine(line);
 				},
@@ -221,6 +234,14 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 				},
 				"stopped": stopped
 			}, bablr, span);
+
+			ran.then(function(ended) {
+				run.end(exitOf(ended), ended === undefined);
+			}, function() {
+				run.end(1);
+			});
+
+			return ran;
 		});
 
 		if (result === undefined) {

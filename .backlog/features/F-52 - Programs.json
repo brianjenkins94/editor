@@ -1,9 +1,10 @@
 {
   "title": "Programs",
-  "why": "A program started from the terminal runs in Run File's worker (D-13), through the node runner, in the terminal's directory, with what `--import` names run first. What's typed while it runs is its stdin: one that reads it runs on until Ctrl-D ends it, as Node's does. It's kept as a run as Run File's are (F-40), and it's listed with what else is running, so `ps` shows it, `kill` stops it, and a status bar entry lists each run, stops it, and says how it ended. A program is a task that ends or a service that keeps running, guessed from its source (editor-api's lifecycle.ts, F-9).",
+  "why": "A program started from the terminal runs in Run File's worker (D-13), through the node runner, in the terminal's directory, with what `--import` names run first. What's typed while it runs is its stdin: one that reads it runs on until Ctrl-D ends it, as Node's does. It's kept as a run as Run File's are (F-40), and it's listed with what else is running, Run File's runs too, so `ps` shows it, `kill` stops it, and the status bar's Running entry says how many are running or how the last ended, and opens the list, where each running one stops and each ended one says how. The agent tools runs_list and runs_stop ask the same. A program is a task that ends or a service that keeps running, guessed from its source (editor-api's lifecycle.ts, F-9).",
   "owns": [
     "packages/editor/shared/runs.ts",
     "packages/editor/workbench/node-runner.ts",
+    "packages/editor/workbench/running-status.ts",
     "packages/editor/workbench/running.ts"
   ],
   "needs": [
