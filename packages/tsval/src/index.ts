@@ -1,4 +1,4 @@
-import type { Load, Resolve, Statement, Time } from "./machine";
+import type { Load, Observed, Resolve, Statement, Time } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -6,12 +6,13 @@ import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
 export type { Fork } from "./fork";
-export type { Call, Here, Statement, Visible } from "./machine";
+export type { Branch, Call, Here, Observed, Statement, Value, Visible } from "./machine";
 
 export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement }
 
-// By file, the lines its statements started on (from 0, as TypeScript counts them), and what it threw, if it did.
-export interface Run { "ran": Record<string, number[]>; "error"?: unknown }
+// By file, the lines its statements started on (from 0, as TypeScript counts them) and what went through its sites (D-11),
+// and what it threw, if it did.
+export interface Run { "ran": Record<string, number[]>; "observed": Record<string, Observed>; "error"?: unknown }
 
 // The program runs as a task, so a top-level await waits as a module's does: what it ran is said once it ends. An async
 // call it doesn't wait for may run on after.
@@ -31,12 +32,14 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	} catch (error) {
 		return {
 			"ran": ran(),
+			"observed": machine.observed(),
 			"error": error
 		};
 	}
 
 	return {
-		"ran": ran()
+		"ran": ran(),
+		"observed": machine.observed()
 	};
 }
 
@@ -55,10 +58,17 @@ if (isEntry(import.meta)) {
 		return at(name);
 	}
 
+	// (what ran, and what it threw: the tests of what went through a site are their own)
+	function outcome({ ran, error }: Run) {
+		return error === undefined
+			? { "ran": ran }
+			: { "ran": ran, "error": error };
+	}
+
 	try {
-		assert.deepEqual(await run(await program("hello.ts", ["console.log(\"Hello from the editor.\");", "", "console.log(\"Goodbye.\");"]), {
+		assert.deepEqual(outcome(await run(await program("hello.ts", ["console.log(\"Hello from the editor.\");", "", "console.log(\"Goodbye.\");"]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("hello.ts")]: [0, 2]
 			}
@@ -120,16 +130,93 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// What went through each site, and which way each branch went (D-11): a parameter, a declaration, a `??`'s left and a
+		// return, each with its values' tags and samples, and an `if`'s and a `??`'s arms.
+		const labels = [
+			"function label(name?: string) {",
+			"\tconst shown = name ?? \"untitled\";",
+			"\tif (shown.length > 10) {",
+			"\t\treturn shown.slice(0, 10);",
+			"\t}",
+			"\treturn shown;",
+			"}",
+			"label(\"F-12\");",
+			"label();",
+			"label(\"src/editor/find/\");"
+		];
+		const { observed } = await run(await program("labels.ts", labels), {
+			"globals": { "console": console }
+		});
+		const text = (start: number, end: number) => labels.join("\n").slice(start, end).split("\n")[0];
+
+		assert.deepEqual(observed[at("labels.ts")].values.toSorted((one, other) => one.start - other.start).map(function({ start, end, ...site }) {
+			return {
+				"text": text(start, end),
+				...site
+			};
+		}), [
+			{
+				"text": "name?: string",
+				"seen": 3,
+				"nullish": 1,
+				"tags": { "string": 2, "undefined": 1 },
+				"samples": ["F-12", "src/editor/find/"]
+			},
+			{
+				"text": "shown = name ?? \"untitled\"",
+				"seen": 3,
+				"nullish": 0,
+				"tags": { "string": 3 },
+				"samples": ["F-12", "untitled", "src/editor/find/"]
+			},
+			{
+				"text": "name ?? \"untitled\"",
+				"seen": 3,
+				"nullish": 1,
+				"tags": { "string": 2, "undefined": 1 },
+				"samples": ["F-12", "src/editor/find/"]
+			},
+			{
+				"text": "return shown.slice(0, 10);",
+				"seen": 1,
+				"nullish": 0,
+				"tags": { "string": 1 },
+				"samples": ["src/editor"]
+			},
+			{
+				"text": "return shown;",
+				"seen": 2,
+				"nullish": 0,
+				"tags": { "string": 2 },
+				"samples": ["F-12", "untitled"]
+			}
+		]);
+		assert.deepEqual(observed[at("labels.ts")].branches.toSorted((one, other) => one.start - other.start).map(function({ start, end, arms }) {
+			return {
+				"text": text(start, end),
+				"arms": arms
+			};
+		}), [
+			{
+				"text": "name ?? \"untitled\"",
+				"arms": [2, 1]
+			},
+			{
+				"text": "if (shown.length > 10) {",
+				"arms": [1, 2]
+			}
+		]);
+
 		// A call is a frame on tsval's own stack, not a recursion in JavaScript's, so a program can call itself deeper than
 		// JavaScript could.
 		logged.length = 0;
-		assert.deepEqual(await run(await program("deep.ts", [
+		assert.deepEqual(outcome(await run(await program("deep.ts", [
 			"const down = (n: number): number => (n === 0 ? 0 : down(n - 1));",
 			"",
 			"console.log(down(100000));"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("deep.ts")]: [0, 2]
 			}
@@ -143,14 +230,14 @@ if (isEntry(import.meta)) {
 		logged.length = 0;
 		const globals: Record<string, unknown> = { "console": console };
 
-		assert.deepEqual(await run(await program("boundaries.ts", [
+		assert.deepEqual(outcome(await run(await program("boundaries.ts", [
 			"const tallies = ((globalThis as Record<symbol, unknown>)[Symbol.for(\"editor.fs-boundaries\")] ??= new Map()) as Map<string, number>;",
 			"const again = ((globalThis as Record<symbol, unknown>)[Symbol.for(\"editor.fs-boundaries\")] ??= new Map()) as Map<string, number>;",
 			"",
 			"console.log(tallies === again, tallies.size, 50_000, globalThis.Map === Map, Object.keys(globalThis));"
 		]), {
 			"globals": globals
-		}), {
+		})), {
 			"ran": {
 				[at("boundaries.ts")]: [0, 1, 3]
 			}
@@ -169,7 +256,7 @@ if (isEntry(import.meta)) {
 		// As shared/hidden-timers.ts installs itself only where there's a Worker: a function with a block for its body, a
 		// default for its parameter, and an `if` that returns early.
 		logged.length = 0;
-		assert.deepEqual(await run(await program("timers.ts", [
+		assert.deepEqual(outcome(await run(await program("timers.ts", [
 			"function kind(realm: { \"Worker\"?: unknown } = globalThis): string {",
 			"\tif (typeof window === \"undefined\" || realm.Worker === undefined) {",
 			"\t\treturn \"none\";",
@@ -181,7 +268,7 @@ if (isEntry(import.meta)) {
 			"console.log(kind(), kind({ \"Worker\": 1 }));"
 		]), {
 			"globals": { "console": console, "window": {} }
-		}), {
+		})), {
 			"ran": {
 				[at("timers.ts")]: [1, 2, 5, 8]
 			}
@@ -192,7 +279,7 @@ if (isEntry(import.meta)) {
 
 		// As shared/workspace-changes.ts fills its table of mutations: `for…of` over entries, each taken apart.
 		logged.length = 0;
-		assert.deepEqual(await run(await program("changes.ts", [
+		assert.deepEqual(outcome(await run(await program("changes.ts", [
 			"const MUTATIONS: Record<string, string> = {};",
 			"",
 			"for (const [method, type] of Object.entries({ \"mkdir\": \"added\", \"unlink\": \"deleted\" })) {",
@@ -203,7 +290,7 @@ if (isEntry(import.meta)) {
 			"console.log(MUTATIONS);"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("changes.ts")]: [0, 2, 3, 4, 7]
 			}
@@ -221,7 +308,7 @@ if (isEntry(import.meta)) {
 
 		// As app/tools/host.ts declares the error a tool throws to ask: a class, extending one of the language's.
 		logged.length = 0;
-		assert.deepEqual(await run(await program("host.ts", [
+		assert.deepEqual(outcome(await run(await program("host.ts", [
 			"export class Ask extends Error {",
 			"\tpublic readonly ask: string;",
 			"}",
@@ -229,7 +316,7 @@ if (isEntry(import.meta)) {
 			"console.log(typeof Ask);"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("host.ts")]: [4]
 			}
@@ -245,13 +332,13 @@ if (isEntry(import.meta)) {
 			"export { nextId } from \"./records\";",
 			"export type { Feature } from \"./records\";"
 		]);
-		assert.deepEqual(await run(await program("uses-backlog.ts", [
+		assert.deepEqual(outcome(await run(await program("uses-backlog.ts", [
 			"import { nextId } from \"./backlog\";",
 			"",
 			"console.log(nextId([1, 2]));"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("records.ts")]: [0],
 				[at("uses-backlog.ts")]: [2]
@@ -266,14 +353,14 @@ if (isEntry(import.meta)) {
 		logged.length = 0;
 		await program("web-awesome.ts", ["export const layers = \"@layer wa-base;\";"]);
 		await program("sheet.ts", ["import { layers } from \"./web-awesome\";", "", "export const sheet = layers + \" @layer app;\";"]);
-		assert.deepEqual(await run(await program("stitches.ts", [
+		assert.deepEqual(outcome(await run(await program("stitches.ts", [
 			"import { sheet } from \"./sheet\";",
 			"import { layers } from \"./web-awesome\";",
 			"",
 			"console.log(sheet, layers);"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("web-awesome.ts")]: [0],
 				[at("sheet.ts")]: [2],
@@ -287,7 +374,7 @@ if (isEntry(import.meta)) {
 		// As packages/editor/shell/git-clone.ts takes a request apart, defaults and all, and spreads in what it sends: a
 		// pattern binds what its value holds, by name or in order, and a spread copies or passes on all that's in it.
 		logged.length = 0;
-		assert.deepEqual(await run(await program("request.ts", [
+		assert.deepEqual(outcome(await run(await program("request.ts", [
 			"const request = ({ url, method = \"GET\", headers = {}, body }: Record<string, unknown>) => ({ url, method, headers, ...body === undefined ? {} : { \"body\": body } });",
 			"const { method, ...rest } = request({ \"url\": \"/repos\", \"body\": null });",
 			"const [first, , ...others] = [method, rest.url, ...[rest.body, rest.headers]];",
@@ -295,7 +382,7 @@ if (isEntry(import.meta)) {
 			"console.log(first, others, largest(2, 7, 3));"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("request.ts")]: [0, 1, 2, 3, 4]
 			}
@@ -314,7 +401,7 @@ if (isEntry(import.meta)) {
 		await program("tool-logs.ts", ["export default ({ store }: { \"store\": string[] }) => store.length;"]);
 		await program("log.ts", ["const log = (message: string) => message;", "", "export { log, log as write };"]);
 		await program("barrel.ts", ["export * from \"./log\";", "export { default as logs } from \"./tool-logs\";"]);
-		assert.deepEqual(await run(await program("tools.ts", [
+		assert.deepEqual(outcome(await run(await program("tools.ts", [
 			"import logs from \"./tool-logs\";",
 			"import { write, logs as again } from \"./barrel\";",
 			"import * as all from \"./barrel\";",
@@ -322,7 +409,7 @@ if (isEntry(import.meta)) {
 			"console.log(logs({ \"store\": [\"a\", \"b\"] }), write(\"hi\"), again === logs, Object.keys(all));"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("tool-logs.ts")]: [0],
 				[at("log.ts")]: [0],
@@ -341,7 +428,7 @@ if (isEntry(import.meta)) {
 		// As packages/api/src/queue.ts works out its weeks, and a tally counts what it's seen: the language's operators, and
 		// assignment to a name, a property or an element, compound, logical, and by `++` and `--`.
 		logged.length = 0;
-		assert.deepEqual(await run(await program("tally.ts", [
+		assert.deepEqual(outcome(await run(await program("tally.ts", [
 			"const WEEK = 7 * 86_400_000;",
 			"let seen = 0;",
 			"const counts: Record<string, number> = {};",
@@ -356,7 +443,7 @@ if (isEntry(import.meta)) {
 			"console.log(WEEK / 86_400_000, counts, seen++, seen, --seen, state.last, flag, 7 % 4, 2 <= 1, void 0);"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("tally.ts")]: [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11]
 			}
@@ -545,7 +632,7 @@ if (isEntry(import.meta)) {
 		const asked: string[][] = [];
 		const nodePath = await import("node:path");
 
-		assert.deepEqual(await run(await program("packages.ts", [
+		assert.deepEqual(outcome(await run(await program("packages.ts", [
 			"import path, { join } from \"node:path\";",
 			"import * as tallies from \"tallies\";",
 			"",
@@ -559,7 +646,7 @@ if (isEntry(import.meta)) {
 					? nodePath
 					: { "size": 2 };
 			}
-		}), {
+		})), {
 			"ran": {
 				[at("packages.ts")]: [3]
 			}
@@ -586,7 +673,7 @@ if (isEntry(import.meta)) {
 		// and its lines counted.
 		logged.length = 0;
 		await program("tallies.ts", ["export const size = 2;"]);
-		assert.deepEqual(await run(await program("own.ts", [
+		assert.deepEqual(outcome(await run(await program("own.ts", [
 			"import { size } from \"tallies\";",
 			"",
 			"console.log(size);"
@@ -595,7 +682,7 @@ if (isEntry(import.meta)) {
 			"resolve": (specifier) => (specifier === "tallies"
 				? at("tallies.ts")
 				: undefined)
-		}), {
+		})), {
 			"ran": {
 				[at("tallies.ts")]: [0],
 				[at("own.ts")]: [2]
@@ -607,11 +694,11 @@ if (isEntry(import.meta)) {
 
 		// As a file in the editor asks isEntry(import.meta) whether it was run: its import.meta says where it is.
 		logged.length = 0;
-		assert.deepEqual(await run(await program("meta.ts", [
+		assert.deepEqual(outcome(await run(await program("meta.ts", [
 			"console.log(import.meta.url, import.meta.filename, import.meta.dirname, import.meta === import.meta);"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("meta.ts")]: [0]
 			}
@@ -629,7 +716,7 @@ if (isEntry(import.meta)) {
 		// what the host loads, and a module of the program's runs when it's imported, its namespace what the promise has.
 		logged.length = 0;
 		await program("repo.ts", ["export const files = 3;"]);
-		assert.deepEqual(await run(await program("inline.ts", [
+		assert.deepEqual(outcome(await run(await program("inline.ts", [
 			"const { strict } = await import(\"node:assert\");",
 			"const { files } = await import(\"./repo\");",
 			"",
@@ -639,7 +726,7 @@ if (isEntry(import.meta)) {
 			"load": (specifier) => (specifier === "node:assert"
 				? { "strict": assert }
 				: undefined)
-		}), {
+		})), {
 			"ran": {
 				[at("inline.ts")]: [0, 1, 3],
 				[at("repo.ts")]: [0]
@@ -876,7 +963,7 @@ if (isEntry(import.meta)) {
 
 		// The program's functions are functions: the language's built-ins call them back, and a package could.
 		logged.length = 0;
-		assert.deepEqual(await run(await program("callbacks.ts", [
+		assert.deepEqual(outcome(await run(await program("callbacks.ts", [
 			"function keep(name: string): boolean {",
 			"\treturn name !== \"hidden\";",
 			"}",
@@ -884,7 +971,7 @@ if (isEntry(import.meta)) {
 			"console.log([1, 2].map((n) => n + 1), [\"shown\", \"hidden\"].filter(keep), typeof keep, keep.name, keep.length);"
 		]), {
 			"globals": { "console": console }
-		}), {
+		})), {
 			"ran": {
 				[at("callbacks.ts")]: [1, 4]
 			}

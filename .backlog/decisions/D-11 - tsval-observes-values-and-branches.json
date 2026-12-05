@@ -1,0 +1,29 @@
+{
+  "title": "tsval observes values and branches",
+  "features": [
+    "F-44",
+    "F-45",
+    "F-46"
+  ],
+  "answers": [
+    "F-46#source",
+    "F-46#value-sites"
+  ],
+  "context": "Evidence keeps what went through each value site (how often it was nullish, its types) and which way each branch went (D-6, util's silo/evidence). Something has to see it as the program runs. tsval steps every expression of a program Run File runs, and D-2 has it count what it runs, leaving the instrumenter only what tsval can't own: the editor's own windows and workers, and preview pages. At pre-cut a site was the left of ?. and ??, a parameter or a return, so what types a variable held was seen only where it was passed or returned. What types went into each variable is wanted (the user, 2026-12-04).",
+  "decision": [
+    "tsval observes the values and branches of what it runs, and says them with what it ran: by file, each site's offsets in the text it ran, and what went through it. The instrumenter observes none until a run that tsval can't own needs them: a preview page's (F-41's preview question).",
+    "A value site is a parameter named by an identifier, a variable's declaration, an assignment to a variable, a ?. or ?? (what its left was), and a return. A site is the whole of it, not its name: a name used again in a file has a span id told apart from the others by its order, which an edit above it shifts, and a parameter, declaration or assignment as a whole rarely repeats. Each counts the values seen, those nullish, and each value's tag: its type for a primitive, null for null, function, array, or an object's constructor's name (object for a plain one). Up to 5 values a run that are a boolean, a number, or a string cut to 100 characters, are kept as samples, on the machine only.",
+    "A branch is an if and a conditional (arm 0 the first, 1 the other), and &&, || and ?? (arm 0 where the left decides, 1 where the right runs).",
+    "The editor maps each site to the span pickAnchor picks for its offsets, as it does a line (D-10), and folds it in as a value or branch observation."
+  ],
+  "consequences": [
+    "Only programs Run File runs, and the debugger, have values and branches; a spec's preview pages and the editor's own code have reach only.",
+    "A variable's types are seen where it's declared and wherever it's written, at the cost of an observation for each. Over the repository's 302 code files, declarations and assignments are 6,739 sites on top of the 11,146 pre-cut's kinds make, about 60% more, and a committed value line is about 110 bytes: code that ran all of them would commit about 0.7 MB more.",
+    "A concise arrow's body, a destructured parameter or declaration, and a property's assignment aren't sites yet.",
+    "A step back puts the program back and runs it again from there, so what it runs again is observed again."
+  ],
+  "alternatives": [
+    "The instrumenter for everything: one way for every realm, but it can't see a value without adding code around each site, and Run File's programs run in tsval.",
+    "Pre-cut's sites only: fewer observations, but a variable's types only where it's passed or returned."
+  ]
+}

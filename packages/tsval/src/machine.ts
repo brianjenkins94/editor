@@ -51,6 +51,16 @@ export interface Call { "name"?: string; "file": string; "line": number }
 // that can't be read yet (an import in a cycle that hasn't run) isn't there.
 export type Visible = [string, unknown][][];
 
+// What went through a value site in a run (D-11), by its offsets in the file's text: how many values, how many of them
+// nullish, how many of each tag, and up to 5 that are a boolean, a number or a string.
+export interface Value { "start": number; "end": number; "seen": number; "nullish": number; "tags": Record<string, number>; "samples": (boolean | number | string)[] }
+
+// How many times a branch took each arm in a run (D-11): an if's or a conditional's first and other, or where a logical
+// operator's left decided and where its right ran.
+export interface Branch { "start": number; "end": number; "arms": [number, number] }
+
+export interface Observed { "values": Value[]; "branches": Branch[] }
+
 // What the language itself gives every program (ECMAScript's global object): a host's own, like `fetch` or `document`,
 // is only what the run is given.
 const BUILT_INS = new Set([
@@ -96,6 +106,31 @@ const BUILT_INS = new Set([
 
 // What the editor's coverage counts (almostnode's instrument.ts): a statement that runs, not a declaration made before them.
 // (and `export default` of an expression that isn't only a name)
+// A value's tag: its type for a primitive, null, function, array, or an object's constructor's name (object for a plain
+// one, or one with none).
+function tagOf(value: unknown): string {
+	if (value === null) {
+		return "null";
+	}
+
+	if (typeof value !== "object") {
+		return typeof value;
+	}
+
+	if (Array.isArray(value)) {
+		return "array";
+	}
+
+	const name = (Object.getPrototypeOf(value) as { "constructor"?: { "name"?: unknown } } | null)?.constructor?.name;
+
+	return typeof name === "string" && name !== "" && name !== "Object"
+		? name
+		: "object";
+}
+
+const SAMPLES = 5;
+const SAMPLE_LENGTH = 100;
+
 function counted(node: ts.Statement) {
 	return (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !(ts.isVariableStatement(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword))) || (ts.isExportAssignment(node) && !ts.isIdentifier(node.expression));
 }
@@ -132,6 +167,9 @@ export class Machine {
 	public readonly globals: Record<string, unknown>;
 	public readonly modules = new Map<string, Module>();
 	public readonly ran = new Map<string, Set<number>>();
+	// (each site by its node, which says its file and offsets once the run is said)
+	public readonly sites = new Map<ts.Node, Omit<Value, "start" | "end">>();
+	public readonly arms = new Map<ts.Node, [number, number]>();
 
 	public readonly load: Load;
 	public readonly resolve: Resolve | undefined;
@@ -205,6 +243,75 @@ export class Machine {
 			lines.add(line);
 			this.ran.set(sourceFile.fileName, lines);
 		}
+	}
+
+	// A value going through a value site (D-11).
+	public observe(node: ts.Node, value: unknown): void {
+		const site = this.sites.get(node) ?? {
+			"seen": 0,
+			"nullish": 0,
+			"tags": {},
+			"samples": []
+		};
+		const tag = tagOf(value);
+
+		site.seen += 1;
+
+		if (value === undefined || value === null) {
+			site.nullish += 1;
+		}
+
+		site.tags[tag] = (site.tags[tag] ?? 0) + 1;
+
+		if ((typeof value === "boolean" || typeof value === "number" || typeof value === "string") && site.samples.length < SAMPLES) {
+			const sample = typeof value === "string"
+				? value.slice(0, SAMPLE_LENGTH)
+				: value;
+
+			if (!site.samples.includes(sample)) {
+				site.samples.push(sample);
+			}
+		}
+
+		this.sites.set(node, site);
+	}
+
+	// A branch taking an arm (D-11).
+	public arm(node: ts.Node, index: 0 | 1): void {
+		const arms = this.arms.get(node) ?? [0, 0];
+
+		arms[index] += 1;
+		this.arms.set(node, arms);
+	}
+
+	// By file, what went through its sites.
+	public observed(): Record<string, Observed> {
+		const observed: Record<string, Observed> = {};
+		const of = (node: ts.Node) => {
+			const file = node.getSourceFile().fileName;
+
+			observed[file] ??= { "values": [], "branches": [] };
+
+			return observed[file];
+		};
+
+		for (const [node, site] of this.sites) {
+			of(node).values.push({
+				"start": node.getStart(),
+				"end": node.getEnd(),
+				...site
+			});
+		}
+
+		for (const [node, arms] of this.arms) {
+			of(node).branches.push({
+				"start": node.getStart(),
+				"end": node.getEnd(),
+				"arms": arms
+			});
+		}
+
+		return observed;
 	}
 
 	public visible(scope: Scope): Visible {
@@ -419,10 +526,14 @@ export class Machine {
 		const scope = new Scope(callee.scope);
 		const pending: Frame[] = [];
 
-		declaration.parameters.forEach(function(parameter, index) {
+		for (const [index, parameter] of declaration.parameters.entries()) {
 			const value = parameter.dotDotDotToken === undefined
 				? values[index]
 				: values.slice(index);
+
+			if (ts.isIdentifier(parameter.name)) {
+				this.observe(parameter, value);
+			}
 
 			if (ts.isIdentifier(parameter.name) && (parameter.initializer === undefined || value !== undefined)) {
 				scope.bindings.set(parameter.name.text, value);
@@ -434,7 +545,7 @@ export class Machine {
 					"value": value
 				});
 			}
-		});
+		}
 
 		this.enter(declaration.body, scope);
 		this.frames.push(...pending.toReversed());

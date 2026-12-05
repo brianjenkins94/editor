@@ -119,13 +119,18 @@ function declarations(machine: Machine, frame: Frame): void {
 		return;
 	}
 
-	if (frame.phase % 2 === 1 && scoping(declarationList) === ts.NodeFlags.Using) {
-		const value = machine.values.pop() as Disposable | null | undefined;
+	if (frame.phase % 2 === 1) {
+		const value = machine.values.pop();
+
+		if (ts.isIdentifier(declaration.name)) {
+			machine.observe(declaration, value);
+		}
 
 		machine.declare(declaration.name, value, frame.scope);
-		using(machine, frame, value);
-	} else if (frame.phase % 2 === 1) {
-		machine.declare(declaration.name, machine.values.pop(), frame.scope);
+
+		if (scoping(declarationList) === ts.NodeFlags.Using) {
+			using(machine, frame, value as Disposable | null | undefined);
+		}
 	} else if (declaration.initializer === undefined) {
 		machine.values.push(undefined);
 	} else {
@@ -522,9 +527,14 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			const branch = machine.values.pop()
+			const truthy = Boolean(machine.values.pop());
+			const branch = truthy
 				? thenStatement
 				: elseStatement;
+
+			machine.arm(frame.node, truthy
+				? 0
+				: 1);
 
 			machine.frames.pop();
 
@@ -545,9 +555,16 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			returning(machine, expression === undefined
-				? undefined
-				: machine.values.pop());
+			if (expression === undefined) {
+				returning(machine, undefined);
+
+				return;
+			}
+
+			const value = machine.values.pop();
+
+			machine.observe(frame.node, value);
+			returning(machine, value);
 		}
 	],
 	// Phase 0 runs the block. What it throws is caught (Machine.step) and its catch runs, in a scope of its own holding

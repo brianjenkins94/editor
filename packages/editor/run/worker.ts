@@ -21,9 +21,9 @@ export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pa
 
 export type Said = { "log": string } | { "paused": Paused } | { "answer": Answer } | Ended;
 
-// What the program ran, the editor's own code that ran it (this worker's counts, all the run's: it's started for the
-// run), and the message of what the program threw if it threw.
-export interface Ended { "ran": Run["ran"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string }
+// What the program ran and what went through its sites, the editor's own code that ran it (this worker's counts, all the
+// run's: it's started for the run), and the message of what the program threw if it threw.
+export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string }
 
 function say(said: Said): void {
 	postMessage(said);
@@ -179,11 +179,17 @@ addEventListener("message", async function(event: MessageEvent) {
 	say("error" in result
 		? {
 				"ran": result.ran,
+				"observed": result.observed,
 				"counted": counted,
 				"versions": versions,
 				"error": result.error instanceof Error
 					? result.error.message
 					: JSON.stringify(result.error)
 			}
-		: { "ran": result.ran, "counted": counted, "versions": versions });
+		: {
+				"ran": result.ran,
+				"observed": result.observed,
+				"counted": counted,
+				"versions": versions
+			});
 }, { "once": true });

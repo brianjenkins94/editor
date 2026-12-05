@@ -276,6 +276,10 @@ function assign(machine: Machine, frame: Frame): void {
 		value = BINARY.get(COMPOUND.get(operator))(machine.values.pop(), value);
 	}
 
+	if (ts.isIdentifier(left)) {
+		machine.observe(frame.node, value);
+	}
+
 	write(machine, frame, value);
 	machine.leave(value);
 }
@@ -315,13 +319,24 @@ export const OPERATORS: [ts.SyntaxKind, Handler][] = [
 			} else if (frame.phase === 0) {
 				machine.enter(left);
 				frame.phase = 1;
-			} else if (frame.phase === 1 && decides?.(machine.values.at(-1)) === true) {
-				machine.leave(machine.values.pop());
-			} else if (frame.phase === 1) {
-				if (decides !== undefined) {
-					machine.values.pop();
+			} else if (frame.phase === 1 && decides !== undefined) {
+				const value = machine.values.pop();
+
+				if (operator === ts.SyntaxKind.QuestionQuestionToken) {
+					machine.observe(frame.node, value);
 				}
 
+				if (decides(value)) {
+					machine.arm(frame.node, 0);
+					machine.leave(value);
+
+					return;
+				}
+
+				machine.arm(frame.node, 1);
+				machine.enter(right);
+				frame.phase = 2;
+			} else if (frame.phase === 1) {
 				machine.enter(right);
 				frame.phase = 2;
 			} else if (decides !== undefined) {

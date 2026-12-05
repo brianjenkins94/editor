@@ -107,6 +107,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else if (frame.phase === 1) {
 				const object = machine.values.at(-1);
 
+				if (node.questionDotToken !== undefined) {
+					machine.observe(node, object);
+				}
+
 				if ((object === undefined || object === null) && node.questionDotToken !== undefined) {
 					machine.values.pop();
 					machine.leave(undefined);
@@ -264,6 +268,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 
 			const object = machine.values.pop();
 
+			if (node.questionDotToken !== undefined) {
+				machine.observe(node, object);
+			}
+
 			if ((object === undefined || object === null) && node.questionDotToken !== undefined) {
 				// (`a?.b.c` stops the whole chain at a nullish `a`)
 				if (ts.isOptionalChain(node.parent) && (node.parent as ts.PropertyAccessExpression).expression === node) {
@@ -333,7 +341,12 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			if (frame.phase === 0) {
 				machine.enter(condition);
 			} else if (frame.phase === 1) {
-				machine.enter(machine.values.pop()
+				const truthy = Boolean(machine.values.pop());
+
+				machine.arm(frame.node, truthy
+					? 0
+					: 1);
+				machine.enter(truthy
 					? whenTrue
 					: whenFalse);
 			} else {

@@ -159,12 +159,13 @@ past 30 runs and 100 tries.
 
 - **`reached` first: done.** A run's lines are kept as the statements BABLR's parse gives, each naming the tests and
   ways in whose latest run reached it, and backlog counts those statements (D-10). `.silo/reach/` is gone.
-- **Then values and branches, from tsval.** D-2's rule answers most of F-46's `source`: tsval counts what it runs, and
-  the instrumenter only what tsval can't own. A value's type tags go in git (a primitive's type, `function`, `array`,
-  a class's name; at most 8 a site); the values themselves stay in `.silo/local/samples/`.
-- **Which sites.** `pre-cut` observed the left of `?.` and `??`, parameters and returns, not declarations or
-  assignments. What types went into each variable is wanted (the user, 2026-12-04), so declarations and assignments are
-  sites too, unless their cost says otherwise. Recorded as a question on F-46.
+- **Then values and branches, from tsval: done.** tsval observes the value sites and branches of what Run File runs,
+  and the editor keeps them in the run's evidence, on the spans pickAnchor picks (D-11). A value's type tags go in git
+  (a primitive's type, `function`, `array`, a class's name; at most 8 a site); the values themselves stay in
+  `.silo/local/samples/`. The instrumenter observes none until a preview page needs them (F-41 `preview`).
+- **Which sites: declarations and assignments too.** Over the repository's 302 code files they're 6,739 sites on top
+  of `pre-cut`'s 11,146 (D-11). A site is its whole construct, not its name, so its span's id isn't one a repeated name
+  shares.
 
 What comes back with it:
 
@@ -366,8 +367,6 @@ Each lives where the project keeps it; this only says when it's due.
 
 | Decision | Where | Due at |
 | --- | --- | --- |
-| Which of tsval and the instrumenter counts evidence | F-46 `source` | step 6 |
-| Declarations and assignments as value sites | F-46 `value-sites` | step 6 |
 | Instrument preview pages, and at which level | F-41 `preview` | step 7 |
 | Tell realms apart by the editor they're in | F-43 `other-editors` | step 7 |
 | Where a waiting commit is pushed | F-35 `push-later` | when a run hits it |

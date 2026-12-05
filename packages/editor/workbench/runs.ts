@@ -1,8 +1,9 @@
+import type { Observed } from "@brianjenkins94/tsval";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Environment, Observation, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Bablr } from "../bablr";
-import { envelopeLine, evidencePath, evidenceText, foldReached, fromStable, localEvidencePath, parseEvidence, parseReachers, parseStable, reachedBy, reachersPath, reachersText, reachKey, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
-import { runsPath } from "@brianjenkins94/util/silo/layout";
+import { envelopeLine, evidencePath, evidenceText, foldBranches, foldReached, foldSamples, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseSamples, parseStable, reachedBy, reachersPath, reachersText, reachKey, samplesText, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
+import { runsPath, samplesPath } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
 import { blobOid } from "./git-engine";
 
@@ -20,6 +21,8 @@ export interface Ended {
 	"stopped"?: true;
 	"tests"?: RunEnvelope["tests"];
 	"reach"?: { "tests": Reached[]; "replaced": (test: { "file": string; "name": string }) => boolean };
+	// (by file, what went through its value sites and branches, where tsval ran it: D-11)
+	"observed"?: Record<string, Observed>;
 	// (the editor's own files that ran, each by its version: its blob oid as the build compiled it)
 	"versions"?: Record<string, string>;
 }
@@ -120,8 +123,16 @@ async function write(path: string, text: string) {
 	await fs.promises.writeFile(path, text);
 }
 
-// A file's lines as the statements BABLR's parse of it gives (D-10): for each, the span pickAnchor picks for its code.
-async function statementsOf(bablr: Bablr, file: string, source: string, lines: number[]): Promise<{ "spans": Map<number, string> } | { "unparsable": string }> {
+// A file's lines and sites as the spans BABLR's parse of it gives (D-10, D-11): for each, the span pickAnchor picks for
+// its code. A line's code is the line, trimmed.
+async function spansOf(bablr: Bablr, file: string, source: string, lines: number[], sites: { "start": number; "end": number }[]): Promise<{ "lines": Map<number, string>; "sites": (string | undefined)[] } | { "unparsable": string }> {
+	if (lines.length === 0 && sites.length === 0) {
+		return {
+			"lines": new Map(),
+			"sites": []
+		};
+	}
+
 	const starts = [0];
 
 	for (let index = source.indexOf("\n"); index !== -1; index = source.indexOf("\n", index + 1)) {
@@ -137,23 +148,29 @@ async function statementsOf(bablr: Bablr, file: string, source: string, lines: n
 			"end": start + code.trimEnd().length
 		};
 	});
-	const { refs, unparsable } = await bablr.refer(source, file, ranges);
+	const { refs, unparsable } = await bablr.refer(source, file, [
+		...ranges,
+		...sites.map(({ start, end }) => ({ "start": start, "end": end }))
+	]);
 
 	if (unparsable !== undefined) {
 		return { "unparsable": unparsable };
 	}
 
+	const spans = (refs ?? []).map((ref) => ref?.span);
+
 	return {
-		"spans": new Map(lines.flatMap((line, index) => (refs?.[index] === undefined || refs[index] === null
+		"lines": new Map(lines.flatMap((line, index) => (spans[index] === undefined
 			? []
 			: [
-					[line, refs[index].span] as const
-				])))
+					[line, spans[index]] as const
+				]))),
+		"sites": spans.slice(lines.length)
 	};
 }
 
 // A file's evidence, folded: from this machine's counts, or what's committed where it has none.
-async function keepFile(root: string, envelope: RunEnvelope, file: string, fold: (known: Observation[]) => Observation[]) {
+async function keepFile(root: string, envelope: RunEnvelope, file: string, fold: (known: Observation[]) => Observation[]): Promise<Observation[]> {
 	const local = `${root}/${localEvidencePath(envelope.user, envelope.environment, file)}`;
 	const committed = `${root}/${evidencePath(envelope.user, envelope.environment, file)}`;
 	const counted = readText(local);
@@ -168,12 +185,26 @@ async function keepFile(root: string, envelope: RunEnvelope, file: string, fold:
 	if (stable !== shared) {
 		await write(committed, stable);
 	}
+
+	return folded;
+}
+
+// A file's samples, on this machine only (D-11): each value site's newest distinct values, while its evidence lasts.
+async function keepSamples(root: string, file: string, folded: Observation[], reports: { "span": string; "values": (boolean | number | string)[] }[]) {
+	const path = `${root}/${samplesPath(file)}`;
+	const known = readText(path);
+	const samples = foldSamples(parseSamples(known), reports, new Set(folded.filter((observation) => observation.kind === "value").map((observation) => observation.span)));
+
+	if (samples.length > 0 || known !== "") {
+		await write(path, samplesText(samples));
+	}
 }
 
 // What a run's tests and ways in reached, kept in its user's evidence for its environment (D-10): each comes off what it
-// reached before, and goes on the statements it reached now. What's in a file BABLR can't parse isn't kept: the files,
-// each with why.
-function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], parent: Logger): Promise<Record<string, string>> {
+// reached before, and goes on the statements it reached now. A run tsval observed folds in its values and branches too
+// (D-11), and a site of a file it reached that it didn't observe fades. What's in a file BABLR can't parse isn't kept:
+// the files, each with why.
+function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], observed: Ended["observed"], parent: Logger): Promise<Record<string, string>> {
 	const kept = keeping.catch(() => undefined).then(async function() {
 		using span = parent.span("editor.workbench.runs.evidence", { "tests": tests.length });
 		const listed = `${root}/${reachersPath(envelope.user, envelope.environment)}`;
@@ -200,14 +231,17 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 			const lines = [
 				...new Set(tests.flatMap((test) => test.ran[file] ?? []))
 			];
-			const found = lines.length > 0
-				? await statementsOf(bablr, file, readText(`${root}/${file}`), lines)
-				: {
-						"spans": new Map<number, string>()
-					};
-			const spans = "spans" in found
-				? found.spans
+			const { values = [], branches = [] } = observed?.[file] ?? {};
+			const found = await spansOf(bablr, file, readText(`${root}/${file}`), lines, [
+				...values,
+				...branches
+			]);
+			const spans = "lines" in found
+				? found.lines
 				: new Map<number, string>();
+			const sites = "sites" in found
+				? found.sites
+				: [];
 			const reached: Record<string, string[]> = {};
 
 			if ("unparsable" in found) {
@@ -222,9 +256,29 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 
 			const counts = Object.keys(reached).map((span) => ({ "span": span, "count": 1 }));
 
-			await keepFile(root, envelope, file, (known) => reachedBy(counts.length > 0
-				? foldReached(known, counts, run)
-				: known, going, reached));
+			const seen = values.flatMap((value, index) => (sites[index] === undefined
+				? []
+				: [
+						{ ...value, "span": sites[index] }
+					]));
+			const taken = branches.flatMap((branch, index) => (sites[values.length + index] === undefined
+				? []
+				: [
+						{ "span": sites[values.length + index], "arms": branch.arms }
+					]));
+			const folded = await keepFile(root, envelope, file, function(known) {
+				const reachedNow = reachedBy(counts.length > 0
+					? foldReached(known, counts, run)
+					: known, going, reached);
+
+				return observed === undefined
+					? reachedNow
+					: foldBranches(foldValues(reachedNow, seen, run), taken, run);
+			});
+
+			if (observed !== undefined) {
+				await keepSamples(root, file, folded, seen.map(({ span, samples }) => ({ "span": span, "values": samples })));
+			}
 		}
 
 		await write(listed, reachersText([
@@ -296,7 +350,7 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 			const kept = `${root}/${runsPath(user, scope)}`;
 			const unparsed = ended.reach === undefined
 				? {}
-				: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, span);
+				: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, ended.observed, span);
 
 			if (Object.keys(unparsed).length > 0) {
 				envelope.unparsed = unparsed;
