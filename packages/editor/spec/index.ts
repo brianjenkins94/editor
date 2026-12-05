@@ -1,6 +1,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Bablr } from "../bablr";
 import { createRpcClient, portTransport } from "@brianjenkins94/hub";
 import { virtualUrl } from "../shared/virtual-path";
 import { startRun } from "../workbench/runs";
@@ -19,7 +20,7 @@ export function helpersUrl(): string {
 	return new URL("spec/editor.js", location.href).href;
 }
 
-export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logger): void {
+export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, parent: Logger): void {
 	vscode.commands.registerCommand("editor.spec.run", async () => {
 		using span = parent.span("editor.spec.run");
 		const uri = vscode.window.activeTextEditor?.document.uri;
@@ -34,7 +35,7 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logge
 		let results: SpecResult[];
 
 		try {
-			results = await runAndKeep(vscode, uri, hub, span);
+			results = await runAndKeep(vscode, uri, hub, bablr, span);
 		} catch (error) {
 			span.error("the run failed", {
 				"error": error instanceof Error
@@ -75,7 +76,7 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logge
 				progress.report({ "message": `${String(index + 1)} of ${String(specs.length)}: ${spec}` });
 
 				try {
-					const results = await runAndKeep(vscode, uri, hub, span);
+					const results = await runAndKeep(vscode, uri, hub, bablr, span);
 
 					tests += results.length;
 					failed.push(...results.filter((result) => result.outcome === "fail").map((result) => `${spec} › ${result.titles.join(" › ")}: ${result.error ?? ""}`));
@@ -94,10 +95,10 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, parent: Logge
 	});
 }
 
-async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub, parent: Logger): Promise<SpecResult[]> {
+async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub, bablr: Bablr, parent: Logger): Promise<SpecResult[]> {
 	const root = vscode.workspace.getWorkspaceFolder(uri).uri.path;
 	const entry = uri.path.slice(root.length + 1);
-	const run = startRun(root, { "title": `Run Spec ${entry}`, "entry": entry, "runtime": "preview" }, parent);
+	const run = startRun(root, { "title": `Run Spec ${entry}`, "entry": entry, "runtime": "preview" }, bablr, parent);
 	let results: SpecResult[];
 
 	// (a spec that throws is kept too, as failing)

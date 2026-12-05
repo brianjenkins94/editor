@@ -1,5 +1,6 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Bablr } from "../bablr";
 import type { Run } from "./runs";
 import { onCommandRun } from "@brianjenkins94/monaco-vscode-api/main";
 import { askRealms, linesRan, tellRealms, versionsOf } from "../shared/coverage";
@@ -11,7 +12,7 @@ function registeredIn(root: string, command: string, files: string[]) {
 	return files.find((file) => readText(`${root}/${file}`).includes(`registerCommand("${command}"`));
 }
 
-export function installWaysInUsed(vscode: typeof vscodeApi, parent: Logger): void {
+export function installWaysInUsed(vscode: typeof vscodeApi, bablr: Bablr, parent: Logger): void {
 	const used = new Map<string, Record<string, number[]>>();
 	let versions: Record<string, string> = {};
 	// (the editor as it's used is one run, from when it starts, kept again as it goes; started once there's a workspace)
@@ -20,7 +21,7 @@ export function installWaysInUsed(vscode: typeof vscodeApi, parent: Logger): voi
 		"entry": "packages/editor",
 		"runtime": "preview",
 		"lasts": true
-	}, parent);
+	}, bablr, parent);
 	const opened = vscode.workspace.workspaceFolders?.[0]?.uri.path;
 	let run: Run | undefined = opened === undefined
 		? undefined

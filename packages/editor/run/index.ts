@@ -1,5 +1,6 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Bablr } from "../bablr";
 import type { Answer } from "./paused";
 import type { Ended, Paused, Said, Started } from "./worker";
 import { testId } from "@brianjenkins94/util/silo/evidence";
@@ -31,7 +32,7 @@ export function exitOf(result: Ended | undefined): number {
 
 // The file runs in a worker of its own, which ends when the program does or as it's stopped (D-3). One in the workspace
 // is kept as a run (F-40): what it ran, or that it was stopped. What it comes to, undefined if it was stopped.
-export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, buffer: SharedArrayBuffer, title: string, running: Running, parent: Logger): Promise<Ended | undefined> {
+export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, buffer: SharedArrayBuffer, title: string, running: Running, bablr: Bablr, parent: Logger): Promise<Ended | undefined> {
 	using span = parent.span("editor.run.worker", { "path": uri.path });
 	// A file outside the workspace is run but not kept: a run's entry is a file in the repository.
 	const root = vscode.workspace.getWorkspaceFolder(uri)?.uri.path;
@@ -39,7 +40,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	const entry = uri.path.slice(cwd.length + 1);
 	const run = root === undefined
 		? undefined
-		: startRun(root, { "title": `${title} ${entry}`, "entry": entry, "runtime": "tsval" }, span);
+		: startRun(root, { "title": `${title} ${entry}`, "entry": entry, "runtime": "tsval" }, bablr, span);
 	let result: Ended | undefined;
 	const started = performance.now();
 
@@ -144,7 +145,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	return result;
 }
 
-export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger): void {
+export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, bablr: Bablr, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
 
 	vscode.commands.registerCommand("editor.run.file", async function() {
@@ -189,7 +190,7 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 					output.appendLine(line);
 				},
 				"stopped": stopped
-			}, span);
+			}, bablr, span);
 		});
 
 		if (result === undefined) {

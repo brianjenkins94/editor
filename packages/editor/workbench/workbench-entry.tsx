@@ -238,12 +238,13 @@ function maybeBoot(): void {
 				const remote = installGitPush(workbenchHub, paneLog);
 
 				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
-				installRunSpec(api as typeof import("vscode"), workbenchHub, paneLog);
-				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, paneLog);
+				const bablr = installBablr(api as typeof import("vscode"), workbenchHub, paneLog);
+
+				installRunSpec(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
+				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, bablr, paneLog);
 				watchVersions(api as typeof import("vscode"));
-				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, paneLog);
-				installWaysInUsed(api as typeof import("vscode"), paneLog);
-				installBablr(api as typeof import("vscode"), workbenchHub, paneLog);
+				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, bablr, paneLog);
+				installWaysInUsed(api as typeof import("vscode"), bablr, paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);

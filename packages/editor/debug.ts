@@ -1,5 +1,6 @@
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Bablr } from "./bablr";
 import type { Answer } from "./run/paused";
 import type { Paused } from "./run/worker";
 import { exitOf, runInWorker } from "./run";
@@ -12,6 +13,7 @@ interface Request { "seq": number; "type": "request"; "command": string; "argume
 interface Session {
 	"vscode": typeof vscodeApi;
 	"buffer": SharedArrayBuffer | undefined;
+	"bablr": Bablr;
 	"span": Span;
 	"event": (event: string, body?: unknown) => void;
 	// (what to do once the request being answered has its response: an event that must come after it)
@@ -96,7 +98,7 @@ const REQUESTS: Record<string, Handler> = {
 	},
 	// The program runs once the breakpoints are set, and what it logs is the Debug Console's.
 	"configurationDone": function(session) {
-		const { vscode, buffer, program, span } = session;
+		const { vscode, buffer, bablr, program, span } = session;
 		const { "promise": stopped, resolve } = Promise.withResolvers<void>();
 
 		session.stop = resolve;
@@ -115,7 +117,7 @@ const REQUESTS: Record<string, Handler> = {
 				"answered": function(answer) {
 					session.answered?.(answer);
 				}
-			}, span).then(function(result) {
+			}, bablr, span).then(function(result) {
 				if (result !== undefined && "error" in result) {
 					session.event("output", { "category": "stderr", "output": result.error + "\n" });
 				}
@@ -224,7 +226,7 @@ const REQUESTS: Record<string, Handler> = {
 };
 
 // A session's adapter: VS Code hands it the session's requests, and it answers each and says what happened.
-function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, span: Span): vscodeApi.DebugAdapter {
+function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, bablr: Bablr, span: Span): vscodeApi.DebugAdapter {
 	const sent = new vscode.EventEmitter<vscodeApi.DebugProtocolMessage>();
 	let seq = 0;
 	let next: (() => void)[] = [];
@@ -257,6 +259,7 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 	const session: Session = {
 		"vscode": vscode,
 		"buffer": buffer,
+		"bablr": bablr,
 		"span": span,
 		"breakpoints": {},
 		"control": new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT)),
@@ -306,7 +309,7 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 
 // F5 runs the open file under the debugger, in Run File's worker (D-3): a session of the debug type tsval, whose adapter
 // runs in the workbench.
-export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger): void {
+export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, bablr: Bablr, parent: Logger): void {
 	vscode.debug.registerDebugConfigurationProvider("tsval", {
 		// (F5 with no launch configuration runs the open file)
 		"resolveDebugConfiguration": function(_folder, config) {
@@ -332,7 +335,7 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 	});
 	vscode.debug.registerDebugAdapterDescriptorFactory("tsval", {
 		"createDebugAdapterDescriptor": function(session) {
-			return new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, buffer, parent.span("editor.debug.session", { "name": session.name })));
+			return new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, buffer, bablr, parent.span("editor.debug.session", { "name": session.name })));
 		}
 	});
 }

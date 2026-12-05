@@ -157,7 +157,8 @@ stable lines: what was seen, not how often, so a run that behaves as the last ch
 `silo/evidence` still has the five kinds (`reached`, `value`, `branch`, `purity`, `time`) and the claims a line earns
 past 30 runs and 100 tries.
 
-- **`reached` first.** Reach moves out of `.silo/reach/` into evidence, and `.silo/last-run/` goes.
+- **`reached` first: done.** A run's lines are kept as the statements BABLR's parse gives, each naming the tests and
+  ways in whose latest run reached it, and backlog counts those statements (D-10). `.silo/reach/` is gone.
 - **Then values and branches, from tsval.** D-2's rule answers most of F-46's `source`: tsval counts what it runs, and
   the instrumenter only what tsval can't own. A value's type tags go in git (a primitive's type, `function`, `array`,
   a class's name; at most 8 a site); the values themselves stay in `.silo/local/samples/`.
@@ -181,7 +182,7 @@ What comes back with it:
   they did it in: a statement that runs now, a value nullish now or of a new type, an arm taken now, a function impure
   in a new way. It compares HEAD's committed evidence with the working tree's (`extensions/insights/changes.ts`).
 - **What each browser suite's test ran**: the browser suites recorded which statements of which files each test ran
-  (`build/reach-record.ts`). HEAD keeps it for a spec run in the editor, in its person's `.silo/reach/<user>.json`.
+  (`build/reach-record.ts`). HEAD keeps it for a spec run in the editor, in its person's evidence (D-10).
 - **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`.
 
 ### 7. Previews and the dev server
@@ -366,7 +367,6 @@ Each lives where the project keeps it; this only says when it's due.
 | Decision | Where | Due at |
 | --- | --- | --- |
 | Which of tsval and the instrumenter counts evidence | F-46 `source` | step 6 |
-| Which tests reached a span: in evidence, or reach kept apart | F-46 `reach-by` | step 6, now |
 | Declarations and assignments as value sites | F-46 `value-sites` | step 6 |
 | Instrument preview pages, and at which level | F-41 `preview` | step 7 |
 | Tell realms apart by the editor they're in | F-43 `other-editors` | step 7 |

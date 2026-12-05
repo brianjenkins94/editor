@@ -1,9 +1,8 @@
 import type { Logger } from "@brianjenkins94/util/logger";
-import type { Environment, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
-import type { ReachRecord, TestReach } from "@brianjenkins94/util/silo/reach";
-import { envelopeLine, userSlug } from "@brianjenkins94/util/silo/evidence";
-import { reachPath, runsPath } from "@brianjenkins94/util/silo/layout";
-import { parseReach, reachRecord, testsOf } from "@brianjenkins94/util/silo/reach";
+import type { Environment, Observation, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
+import type { Bablr } from "../bablr";
+import { envelopeLine, evidencePath, evidenceText, foldReached, fromStable, localEvidencePath, parseEvidence, parseReachers, parseStable, reachedBy, reachersPath, reachersText, reachKey, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
+import { runsPath } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
 import { blobOid } from "./git-engine";
 
@@ -11,13 +10,16 @@ import { blobOid } from "./git-engine";
 // One that lasts, like the editor as it's used, is kept again as it goes, so its envelope stays on this machine (D-6).
 export interface Started { "title": string; "entry": string; "runtime": Environment["runtime"]; "lasts"?: true }
 
+// What a test or a way in ran: the lines of each file, counted from 0.
+export interface Reached { "file": string; "name": string; "ran": Record<string, number[]> }
+
 // What a run comes to: its exit, and whether its user stopped it; each test's outcome, if it has tests; and what each
-// test or way in ran, with which of reach.json's it replaces.
+// test or way in ran, with which of those kept before it replaces.
 export interface Ended {
 	"exit": number;
 	"stopped"?: true;
 	"tests"?: RunEnvelope["tests"];
-	"reach"?: { "tests": TestReach[]; "replaced": (test: TestReach) => boolean };
+	"reach"?: { "tests": Reached[]; "replaced": (test: { "file": string; "name": string }) => boolean };
 	// (the editor's own files that ran, each by its version: its blob oid as the build compiled it)
 	"versions"?: Record<string, string>;
 }
@@ -90,7 +92,7 @@ export function readText(path: string) {
 
 // Each file the run ran, by its blob oid: the editor's own by its version, as the build compiled it, and the rest (the
 // entry, a program's files) as they are in the workspace, where tsval read them. An entry that's a folder has none.
-async function filesOf(root: string, entry: string, tests: TestReach[], versions: Record<string, string>): Promise<Record<string, string>> {
+async function filesOf(root: string, entry: string, tests: Reached[], versions: Record<string, string>): Promise<Record<string, string>> {
 	const files = new Set([
 		entry,
 		...tests.flatMap((test) => Object.keys(test.ran))
@@ -110,26 +112,129 @@ async function filesOf(root: string, entry: string, tests: TestReach[], versions
 	return Object.fromEntries(oids.filter((oid) => oid !== undefined).toSorted(([one], [other]) => one.localeCompare(other)));
 }
 
-// The keep before this one, so two of this browser's keeps never read the same reach and lose one's lines.
+// The keep before this one, so two of this browser's keeps never read the same evidence and lose one's tests.
 let keeping: Promise<unknown> = Promise.resolve();
 
-function keepReach(root: string, user: string, replaced: (test: TestReach) => boolean, tests: TestReach[], at: string): Promise<ReachRecord> {
-	const reach = `${root}/${reachPath(user)}`;
+async function write(path: string, text: string) {
+	await fs.promises.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
+	await fs.promises.writeFile(path, text);
+}
+
+// A file's lines as the statements BABLR's parse of it gives (D-10): for each, the span pickAnchor picks for its code.
+async function statementsOf(bablr: Bablr, file: string, source: string, lines: number[]): Promise<{ "spans": Map<number, string> } | { "unparsable": string }> {
+	const starts = [0];
+
+	for (let index = source.indexOf("\n"); index !== -1; index = source.indexOf("\n", index + 1)) {
+		starts.push(index + 1);
+	}
+
+	const ranges = lines.map(function(line) {
+		const start = starts[line] ?? source.length;
+		const code = source.slice(start, (starts[line + 1] ?? source.length + 1) - 1);
+
+		return {
+			"start": start + code.length - code.trimStart().length,
+			"end": start + code.trimEnd().length
+		};
+	});
+	const { refs, unparsable } = await bablr.refer(source, file, ranges);
+
+	if (unparsable !== undefined) {
+		return { "unparsable": unparsable };
+	}
+
+	return {
+		"spans": new Map(lines.flatMap((line, index) => (refs?.[index] === undefined || refs[index] === null
+			? []
+			: [
+					[line, refs[index].span] as const
+				])))
+	};
+}
+
+// A file's evidence, folded: from this machine's counts, or what's committed where it has none.
+async function keepFile(root: string, envelope: RunEnvelope, file: string, fold: (known: Observation[]) => Observation[]) {
+	const local = `${root}/${localEvidencePath(envelope.user, envelope.environment, file)}`;
+	const committed = `${root}/${evidencePath(envelope.user, envelope.environment, file)}`;
+	const counted = readText(local);
+	const shared = readText(committed);
+	const folded = fold(counted === ""
+		? fromStable(parseStable(shared))
+		: parseEvidence(counted));
+	const stable = stableText(stableOf(folded), shared);
+
+	await write(local, evidenceText(folded, counted));
+
+	if (stable !== shared) {
+		await write(committed, stable);
+	}
+}
+
+// What a run's tests and ways in reached, kept in its user's evidence for its environment (D-10): each comes off what it
+// reached before, and goes on the statements it reached now. What's in a file BABLR can't parse isn't kept: the files,
+// each with why.
+function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], parent: Logger): Promise<Record<string, string>> {
 	const kept = keeping.catch(() => undefined).then(async function() {
-		const last = fs.existsSync(reach)
-			? parseReach(readText(reach))
-			: undefined;
-		const record = reachRecord([
-			...last === undefined
-				? []
-				: testsOf(last).filter((test) => !replaced(test)),
-			...tests.map((test) => ({ ...test, "at": test.at ?? at }))
-		], at);
+		using span = parent.span("editor.workbench.runs.evidence", { "tests": tests.length });
+		const listed = `${root}/${reachersPath(envelope.user, envelope.environment)}`;
+		const before = parseReachers(readText(listed));
+		const now = tests.map((test) => ({
+			"key": reachKey(test.file, test.name),
+			"file": test.file,
+			"name": test.name,
+			"at": envelope.endedAt,
+			"files": Object.keys(test.ran)
+		}));
+		const going = new Set([
+			...before.filter((reacher) => replaced(reacher)).map((reacher) => reacher.key),
+			...now.map((reacher) => reacher.key)
+		]);
+		const files = new Set([
+			...before,
+			...now
+		].filter((reacher) => going.has(reacher.key)).flatMap((reacher) => reacher.files));
+		const unparsed: Record<string, string> = {};
+		const run = { "id": envelope.id, "at": envelope.endedAt };
 
-		await fs.promises.mkdir(reach.slice(0, reach.lastIndexOf("/")), { "recursive": true });
-		await fs.promises.writeFile(reach, JSON.stringify(record, undefined, 2) + "\n");
+		for (const file of files) {
+			const lines = [
+				...new Set(tests.flatMap((test) => test.ran[file] ?? []))
+			];
+			const found = lines.length > 0
+				? await statementsOf(bablr, file, readText(`${root}/${file}`), lines)
+				: {
+						"spans": new Map<number, string>()
+					};
+			const spans = "spans" in found
+				? found.spans
+				: new Map<number, string>();
+			const reached: Record<string, string[]> = {};
 
-		return record;
+			if ("unparsable" in found) {
+				unparsed[file] = found.unparsable;
+			}
+
+			for (const test of tests) {
+				for (const span of new Set((test.ran[file] ?? []).map((line) => spans.get(line)).filter((each) => each !== undefined))) {
+					(reached[span] ??= []).push(reachKey(test.file, test.name));
+				}
+			}
+
+			const counts = Object.keys(reached).map((span) => ({ "span": span, "count": 1 }));
+
+			await keepFile(root, envelope, file, (known) => reachedBy(counts.length > 0
+				? foldReached(known, counts, run)
+				: known, going, reached));
+		}
+
+		await write(listed, reachersText([
+			...before.filter((reacher) => !going.has(reacher.key)),
+			...now
+		]));
+
+		span.end({ "files": files.size, "unparsed": Object.keys(unparsed).length });
+
+		return unparsed;
 	});
 
 	keeping = kept;
@@ -153,9 +258,9 @@ function keptHere(root: string, ended: Ended) {
 }
 
 // Every run of the editor's starts here, said once what it is, and is kept as silo keeps a run: its envelope in
-// .silo/runs, and what it ran in its user's .silo/reach/<user>.json. One that ends is kept once, as it ends; one that
-// lasts is kept again as it goes, under the same id, in .silo/local/runs.
-export function startRun(root: string, started: Started, parent: Logger): Run {
+// .silo/runs, and what it ran in its user's evidence (D-10). One that ends is kept once, as it ends; one that lasts is
+// kept again as it goes, under the same id, in .silo/local/runs.
+export function startRun(root: string, started: Started, bablr: Bablr, parent: Logger): Run {
 	const id = crypto.randomUUID();
 	const startedAt = new Date().toISOString();
 
@@ -189,13 +294,16 @@ export function startRun(root: string, started: Started, parent: Logger): Run {
 				? "local"
 				: undefined;
 			const kept = `${root}/${runsPath(user, scope)}`;
+			const unparsed = ended.reach === undefined
+				? {}
+				: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, span);
+
+			if (Object.keys(unparsed).length > 0) {
+				envelope.unparsed = unparsed;
+			}
 
 			await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
 			await fs.promises.appendFile(kept, envelopeLine(envelope));
-
-			if (ended.reach !== undefined) {
-				await keepReach(root, user, ended.reach.replaced, here.tests, endedAt);
-			}
 
 			span.end({ "kept": kept, "files": Object.keys(envelope.files).length });
 

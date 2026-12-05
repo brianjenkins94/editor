@@ -1,0 +1,32 @@
+{
+  "title": "Reach is kept on spans",
+  "features": [
+    "F-40",
+    "F-43",
+    "F-46"
+  ],
+  "answers": [
+    "F-46#reach-by"
+  ],
+  "context": "backlog credits a feature with the code its tests and ways in ran (tree.misplaced), so it needs which test reached which code. .silo/reach/<user>.json kept that by line: each test, with the lines of each file it ran, 78 KB for 17 tests over 66 files. A line moves whenever code above it changes, so the file changed in git with every edit, and an older entry's lines described an older file (D-1). Evidence is kept on BABLR spans, whose ids come from the code itself, and backlog only counts how much of a file a feature's tests ran: it needs no line numbers, so it can count spans without parsing anything. Today's 13 spec tests reach 3,429 statements over 111 files, 35,020 pairs of a test and a statement, and a test's name is about 110 characters: each statement naming its tests in full would be about 3.9 MB.",
+  "decision": [
+    "What a test or a way in reached is kept in evidence, on the reached observation of each span: `by`, the keys of the tests and ways in whose latest run in that environment reached it. A key is the first 8 hex digits of util's `digest` of `<file>#<name>`.",
+    "Beside each environment's folder, .silo/evidence/<user>/<env>.jsonl lists those tests: each one's key, file and name, when its latest run ended, and the files it reached. A run replaces its tests: their keys come off every span of the files they reached before, and go on the spans they reach now.",
+    "The editor maps a run's lines to spans as it keeps the run, in BABLR's worker, which keeps each parse by the file's blob. A line is the span pickAnchor picks for it. A file BABLR can't parse keeps no reach, and the run's envelope says why (`unparsed`).",
+    "A reached observation that names a test isn't forgotten as runs fade it: it lasts until its tests' next run takes them off.",
+    "backlog reads every person's and environment's list, takes each test's latest run, and counts the spans that run reached. .silo/reach/ goes."
+  ],
+  "consequences": [
+    "An edit moves no one's reach but that of the code edited, so a run that reaches what the last did changes nothing in git but its tests' lines in the list. What's committed is bigger than reach.json was: 1 MB for the 13 spec tests, most of it a line for each statement, to 78 KB.",
+    "A first keep in a browser with no parses kept takes about 20 ms a line of what the run reached: about 3 minutes for the first spec run over the editor's code today. A new version of a file is parsed once.",
+    "tree.misplaced counts statements, not lines.",
+    "Two keys could collide: at 1,000 tests, about one chance in 10,000. A collision credits one test's spans to the other too.",
+    "D-1's problem shrinks to code edited since its test last ran: its span's id changed, so it counts for no one until it runs again."
+  ],
+  "alternatives": [
+    "Spans, with backlog parsing each file to map them to lines: no new list, but a first check of this repository parses for about 23 minutes in Node.",
+    "Evidence for what the editor shows, and reach kept apart by line: no parse, but two records of what ran, and the line churn stays.",
+    "Lines on reached observations: no parse, but every edit moves the lines below it, in git too.",
+    "Each test's name in full on each span: no list, but about 3.9 MB for today's tests, growing with every test."
+  ]
+}

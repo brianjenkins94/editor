@@ -4,7 +4,6 @@ import type { Feature } from "./records";
 import type { Logger } from "@brianjenkins94/util/logger";
 import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
-import { testsIn } from "@brianjenkins94/util/silo/reach";
 import { isTestFile, testsOf } from "./evidence";
 import { ownersOf } from "./ownership";
 
@@ -137,11 +136,11 @@ export function misplaced(model: Model, parent: Logger = log): Problem[] {
 	const limit = Math.max(1, Math.ceil(new Set(featuresOf.flat()).size * RARE));
 	const ran: Record<string, Record<string, number>> = {};
 
-	for (const [file, lines] of Object.entries(record.files)) {
+	for (const [file, statements] of Object.entries(record.files)) {
 		const owners = isTestFile(model, file) ? [] : ownersOf(model, file);
 
-		for (const runs of owners.length === 0 ? [] : Object.values(lines)) {
-			const users = new Set(testsIn(runs).flatMap((index) => featuresOf[index] ?? []));
+		for (const tested of owners.length === 0 ? [] : Object.values(statements)) {
+			const users = new Set(tested.flatMap((index) => featuresOf[index] ?? []));
 
 			for (const user of users.size > limit ? [] : users) {
 				for (const owner of owners) {
@@ -153,11 +152,11 @@ export function misplaced(model: Model, parent: Logger = log): Problem[] {
 	}
 
 	return Object.entries(ran).flatMap(function([feature, byOwner]) {
-		const own = Object.entries(byOwner).filter(([owner]) => related(model, feature, owner)).reduce((sum, [, lines]) => sum + lines, 0);
+		const own = Object.entries(byOwner).filter(([owner]) => related(model, feature, owner)).reduce((sum, [, statements]) => sum + statements, 0);
 		const others = Object.entries(byOwner).filter(([owner]) => !related(model, feature, owner)).toSorted(([one, many], [other, more]) => more - many || one.localeCompare(other));
-		const [most, lines] = others[0] ?? [];
+		const [most, statements] = others[0] ?? [];
 
-		if (own + others.reduce((sum, [, count]) => sum + count, 0) < FEW || most === undefined || lines <= own) {
+		if (own + others.reduce((sum, [, count]) => sum + count, 0) < FEW || most === undefined || statements <= own) {
 			return [];
 		}
 
@@ -168,7 +167,7 @@ export function misplaced(model: Model, parent: Logger = log): Problem[] {
 				"severity": "finding",
 				"from": "backlog",
 				"features": [feature, most],
-				"message": feature + "'s tests and ways in ran more of " + most + "'s code than of its own line's: " + String(lines) + " lines few features ran, to " + String(own) + ". Test what " + feature + " does with its own code, or make it part of " + most + "'s line."
+				"message": feature + "'s tests and ways in ran more of " + most + "'s code than of its own line's: " + String(statements) + " statements few features ran, to " + String(own) + ". Test what " + feature + " does with its own code, or make it part of " + most + "'s line."
 			}
 		];
 	});
@@ -179,8 +178,10 @@ if (isEntry(import.meta)) {
 	const { load } = await import("./load");
 	const { findAndReplace, looped, nested, runLines, withRepo } = await import("./repo");
 
-	const lines = (from: number, to: number) => Object.fromEntries(Array.from({ "length": to - from + 1 }, (_, offset) => [String(from + offset), [0]]));
-	const reaching = (files: Record<string, Record<string, number[]>>, ran = { "file": "src/tabs.test.ts", "name": "Tabs › opens a file beside" }) => ({
+	const { reachKey, reachersText, stableText } = await import("@brianjenkins94/util/silo/evidence");
+	const ENV = ".silo/evidence/ada/default.preview.chromium-142.windows";
+	// (a test that reached that many statements of each file)
+	const reaching = (files: Record<string, number>, ran = { "file": "src/tabs.test.ts", "name": "Tabs › opens a file beside" }) => ({
 		...nested,
 		".backlog/features/F-3 - Tabs.json": {
 			"title": "Tabs",
@@ -189,20 +190,24 @@ if (isEntry(import.meta)) {
 		},
 		"src/tabs.test.ts": "",
 		".silo/runs/ada.jsonl": runLines({ "type": "run", "id": "9a1f", "user": "ada", "endedAt": "2026-12-03T10:00:00.000Z", "tests": [{ "id": "src/tabs.test.ts#Tabs › opens a file beside", "outcome": "pass" }] }),
-		".silo/reach/ada.json": JSON.stringify({ "version": 3, "at": "2026-12-03T10:00:00.000Z", "tests": [ran], "files": files }) + "\n"
+		[ENV + ".jsonl"]: reachersText([{ ...ran, "key": reachKey(ran.file, ran.name), "at": "2026-12-03T10:00:00.000Z", "files": Object.keys(files) }]),
+		...Object.fromEntries(Object.entries(files).map(([file, count]) => [
+			`${ENV}/${file}.jsonl`,
+			stableText(Array.from({ "length": count }, (_, index) => ({ "span": file + String(index), "key": "bablr1", "runs": 1, "kind": "reached", "ran": true, "by": [reachKey(ran.file, ran.name)] })))
+		]))
 	});
-	const toFind = "F-3's tests and ways in ran more of F-1's code than of its own line's: 25 lines few features ran, to 5. Test what F-3 does with its own code, or make it part of F-1's line.";
+	const toFind = "F-3's tests and ways in ran more of F-1's code than of its own line's: 25 statements few features ran, to 5. Test what F-3 does with its own code, or make it part of F-1's line.";
 
-	await withRepo(reaching({ "src/find/panel.ts": lines(0, 24), "src/tabs.ts": lines(0, 4) }), async function(repo) {
+	await withRepo(reaching({ "src/find/panel.ts": 25, "src/tabs.ts": 5 }), async function(repo) {
 		assert.deepEqual(misplaced(await load(repo)).map((problem) => problem.message), [toFind]);
 	});
 
 	// A way in the editor kept as it was used counts for the feature that owns the file registering it, as a test does.
-	await withRepo(reaching({ "src/find/panel.ts": lines(0, 24), "src/tabs.ts": lines(0, 4) }, { "file": "src/tabs.ts", "name": "command|tabs.split" }), async function(repo) {
+	await withRepo(reaching({ "src/find/panel.ts": 25, "src/tabs.ts": 5 }, { "file": "src/tabs.ts", "name": "command|tabs.split" }), async function(repo) {
 		assert.deepEqual(misplaced(await load(repo)).map((problem) => problem.message), [toFind]);
 	});
 
-	await withRepo(reaching({ "src/find/panel.ts": lines(0, 9), "src/tabs.ts": lines(0, 14) }), async function(repo) {
+	await withRepo(reaching({ "src/find/panel.ts": 10, "src/tabs.ts": 15 }), async function(repo) {
 		assert.deepEqual(misplaced(await load(repo)), []);
 	});
 
