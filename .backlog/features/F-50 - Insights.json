@@ -1,10 +1,8 @@
 {
   "title": "Insights",
-  "why": "Evidence is kept so it can be seen where the code is. On hover, what went through the code under the cursor across runs: how many values, how often nullish, their kinds, a few of them, and each branch's arms. In purple, with a quick fix, where runs say a `?.` or `??` was never needed, a branch never taken or code never run, once enough runs and values say so (silo.evidence.minRuns, silo.evidence.minSeen). In Problems, what runs did that they hadn't by the last commit: a statement that runs now, a value nullish now or of a new type, an arm taken now. And where a preview's time went, on each function its profiles sampled. It reads this machine's counts and samples and everyone's committed evidence, through editor-api's evidence store, and finds each span in the document as it is now by its id, through BABLR (editor.annotations.resolve). It's a built-in extension in a web worker's extension host.",
+  "why": "Evidence is kept so it can be seen where the code is. On hover, what went through the code under the cursor across runs: how many values, how often nullish, their kinds, a few of them, and each branch's arms. In purple, with a quick fix, where runs say a `?.` or `??` was never needed, a branch never taken or code never run, once enough runs and values say so (silo.evidence.minRuns, silo.evidence.minSeen). In Problems, what runs did that they hadn't by the last commit: a statement that runs now, a value nullish now or of a new type, an arm taken now. And where a preview's time went, on each function its profiles sampled. It reads this machine's counts and samples and everyone's committed evidence, through editor-api's evidence store (F-9), and finds each span in the document as it is now by its id, through BABLR (editor.annotations.resolve). It's a built-in extension in a web worker's extension host.",
   "owns": [
-    "packages/editor/extensions/insights/",
-    "packages/editor-api/src/annotations.ts",
-    "packages/editor-api/src/evidence.ts"
+    "packages/editor/extensions/insights/"
   ],
   "needs": [
     "F-9",

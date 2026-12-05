@@ -1,9 +1,10 @@
 {
   "title": "Building and serving the editor",
-  "why": "npm run dev serves the editor while it's worked on, and npm run build writes the site to docs/, both with the headers that make the page cross-origin isolated.",
+  "why": "npm run dev serves the editor while it's worked on, and npm run build writes the site to docs/, both with the headers that make the page cross-origin isolated. A bundle leaves out a module's inline tests, the block under isEntry(import.meta), as a bundle is never the entry (build/inline-tests.ts).",
   "parent": "F-5",
   "owns": [
     "packages/editor/build.ts",
+    "packages/editor/build/inline-tests.ts",
     "packages/editor/dev.ts"
   ],
   "needs": [
