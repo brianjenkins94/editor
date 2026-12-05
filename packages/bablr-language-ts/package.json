@@ -1,0 +1,27 @@
+{
+  "name": "@brianjenkins94/bablr-language-ts",
+  "description": "Our BABLR grammar for the TypeScript tsval runs: a syntax tree that keeps every character, and an id for each span of it.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./lib/index.ts"
+  },
+  "scripts": {
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"lib/*.ts\" --run \"node --import tsx\""
+  },
+  "dependencies": {
+    "@bablr/agast-helpers": "latest",
+    "@bablr/agast-vm-helpers": "latest",
+    "@bablr/helpers": "latest",
+    "@bablr/language-en-blank-space": "latest",
+    "@bablr/language-en-esnext": "latest",
+    "bablr": "latest"
+  },
+  "devDependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "tsx": "latest"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

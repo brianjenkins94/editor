@@ -141,14 +141,14 @@ Variables show a value as JavaScript sees it, not by the type the program declar
 ### 5. BABLR
 
 Evidence, notes and annotations are kept on spans, not lines, so an edit keeps what the code around it saw. BABLR makes
-those spans' ids: a hash of a node's type and its text, whitespace and comments left out. `bablr-language-ts` comes back
-(the user, 2026-12-04), imported directly by the BABLR worker, as the editor imports tsval. The
-`@brianjenkins94/bablr` bundle doesn't. Five features wait on it: evidence (F-46), notes and annotations (step 11),
-the ≈ badge on a formatting-only change and `git_open`'s stripped form (step 11).
+those spans' ids: a hash of a node's type and its text, whitespace and comments left out. `bablr-language-ts` is back
+(F-49), imported directly by the BABLR worker, `packages/editor/bablr/worker.ts`, as the editor imports tsval; the
+`@brianjenkins94/bablr` bundle isn't. BABLR: Check Which Files Parse and the agent tool `code_parses` use it. Five
+features wait on it: evidence (F-46), notes and annotations (step 11), the ≈ badge on a formatting-only change and
+`git_open`'s stripped form (step 11).
 
-Whether to keep `pre-cut`'s copy of `@bablr/record` with its validation compiled out, about 30% of a parse, is
-decided here, in BABLR's record. Its cost is what to weigh: about 13 ms a line at `pre-cut`, and 20 minutes for a first
-keep of 510 files.
+Whether to keep `pre-cut`'s copy of `@bablr/record` with its validation compiled out is F-49's `record-validation`.
+Until it's decided, the editor parses with the package as published: 26 ms a line in Node, 20 with the copy.
 
 - **BABLR**: `packages/bablr-language-ts/` parses TypeScript into a lossless CST. `workbench/bablr.ts` (Check Which
   Files Parse) and `workers/bablr-worker.ts`, `bablr-parses.ts` and `bablr-fast-freeze.ts` use it. *Tool*:
@@ -369,7 +369,7 @@ Each lives where the project keeps it; this only says when it's due.
 
 | Decision | Where | Due at |
 | --- | --- | --- |
-| Keep `pre-cut`'s `@bablr/record` with validation compiled out | BABLR's record, when it's written | step 5 |
+| Keep `pre-cut`'s `@bablr/record` with validation compiled out | F-49 `record-validation` | step 5, now |
 | Which of tsval and the instrumenter counts evidence | F-46 `source` | step 6 |
 | Declarations and assignments as value sites | F-46 `value-sites` | step 6 |
 | Instrument preview pages, and at which level | F-41 `preview` | step 7 |

@@ -1,7 +1,5 @@
 /** @jsxImportSource preact */
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
-import "../shared/instance";
-import "../shared/hidden-timers";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { createHub, createRpcClient } from "@brianjenkins94/hub";
 import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension } from "@brianjenkins94/monaco-vscode-api/main";
@@ -9,11 +7,12 @@ import { isCancellation, observe } from "@brianjenkins94/observability";
 import bridgeExtension from "bridge:extension";
 import settingsDefaults from "editor:settings-defaults";
 import { render } from "preact";
+import { installBablr } from "../bablr";
 import { installDebugger } from "../debug";
 import { installRunFile } from "../run";
 import { NETWORK_PROBES } from "../shared/architecture";
-import { installRunSpec } from "../spec";
 import { windowClientTransport } from "../shared/pane-link";
+import { installRunSpec } from "../spec";
 import { wireWorkbenchHub } from "./bridge-link";
 import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
 import { installFsTrace } from "./fs-trace";
@@ -29,6 +28,8 @@ import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
 import { holdFiles, installWorkspaceFs } from "./workspace-fs";
 import { installWorkspaceTools } from "./workspace-tools";
+import "../shared/instance";
+import "../shared/hidden-timers";
 import "theme/documents";
 
 performance.mark("editor/entry");
@@ -210,6 +211,7 @@ function maybeBoot(): void {
 		.then(async () => {
 			bootSpan.info("monaco booted");
 			const publishColors = showVsCodeTheme(workbenchHub);
+
 			setTimeout(bootDone, PAINT_FIRST_MS);
 			await mounting;
 
@@ -241,6 +243,7 @@ function maybeBoot(): void {
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, paneLog);
 				installWaysInUsed(api as typeof import("vscode"), paneLog);
+				installBablr(api as typeof import("vscode"), workbenchHub, paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
@@ -256,7 +259,9 @@ function maybeBoot(): void {
 				});
 			});
 
-			bootSpan.info("extensions registered", { "extensions": ["bridge"] });
+			bootSpan.info("extensions registered", {
+				"extensions": ["bridge"]
+			});
 			workbenchHub.publish("workbench.online");
 			bootSpan.end();
 			void onWorkbenchActivity((event) => {

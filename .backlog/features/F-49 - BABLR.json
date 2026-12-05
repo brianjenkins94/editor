@@ -1,0 +1,24 @@
+{
+  "title": "BABLR",
+  "why": "Evidence, notes and annotations are kept on spans of code, not lines, so an edit keeps what the code around it saw. BABLR parses TypeScript into a syntax tree that keeps every character, by bablr-language-ts, our grammar for the TypeScript tsval runs, which also makes each span's id: a hash of its node's type and its text, whitespace and comments left out, so reformatting keeps it. The editor parses in a worker of its own (packages/editor/bablr/worker.ts), which imports bablr-language-ts as the editor imports tsval, and keeps each parse in IndexedDB by the grammar's version and the text's blob id, so a text is parsed once. BABLR: Check Which Files Parse parses a folder's code files and says how much of them the grammar takes, a file it can't parse a warning in Problems until it's saved parsing, and the agent tool code_parses asks the same.",
+  "owns": [
+    "npm:@brianjenkins94/bablr-language-ts",
+    "packages/bablr-language-ts/",
+    "packages/editor/bablr/",
+    "packages/editor/test/in-editor/bablr.spec.mjs"
+  ],
+  "needs": [
+    "F-7",
+    "F-8",
+    "F-9",
+    "F-12",
+    "F-20",
+    "F-28"
+  ],
+  "questions": [
+    {
+      "id": "record-validation",
+      "text": "@bablr/record, which BABLR builds every node of a parse with, checks each record against its shape as it is made: a walk that development wants and a parse pays for. At pre-cut the editor kept a copy of the package with that check compiled out (packages/bablr/shims/record.js, aliased by the bablr bundle's Vite build). The rebuild vendors nothing, so the editor now parses with the package as published. In Node, on 397 lines of this repository, a parse takes 26 ms a line as published and 20 ms a line with the copy, so a first parse of the repository's 68,642 lines of code takes about 30 minutes, or 23 with the copy; a text is parsed once, so after that it's read from what the worker keeps. Keep the copy, back in packages/bablr-language-ts, or parse at the published speed?"
+    }
+  ]
+}

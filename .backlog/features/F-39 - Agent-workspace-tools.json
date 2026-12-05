@@ -1,6 +1,6 @@
 {
   "title": "Agent workspace tools",
-  "why": "An agent reads, writes and searches the workspace and works its git as a person does in the editor: each files_* and git_* tool asks the same hub request the editor answers, and the tab serves them as its page tools through debug-mcp.",
+  "why": "An agent reads, writes and searches the workspace and works its git as a person does in the editor: each files_* and git_* tool asks the same hub request the editor answers, as code_parses asks BABLR: Check Which Files Parse's (F-49), and the tab serves them as its page tools through debug-mcp.",
   "owns": [
     "packages/editor/app/tools/",
     "packages/editor/workbench/fs-trace.ts",

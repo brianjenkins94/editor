@@ -49,6 +49,11 @@
         "category": "Editor"
       },
       {
+        "command": "editor.bablr.check",
+        "title": "Check Which Files Parse…",
+        "category": "BABLR"
+      },
+      {
         "command": "editor.fs.trace",
         "title": "Trace File Calls…",
         "category": "Editor"

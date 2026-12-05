@@ -13,6 +13,7 @@
   "dependencies": {
     "@awesome.me/webawesome": "latest",
     "@brianjenkins94/app-window": "file:../../components/app-window",
+    "@brianjenkins94/bablr-language-ts": "file:../bablr-language-ts",
     "@brianjenkins94/editor-api": "file:../editor-api",
     "@brianjenkins94/hub": "file:../hub",
     "@brianjenkins94/observability": "file:../observability",

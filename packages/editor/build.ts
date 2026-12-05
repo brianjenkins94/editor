@@ -8,6 +8,7 @@ import * as fs from "@brianjenkins94/util/fs";
 import { buildPackage } from "@brianjenkins94/util/vite/build";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { build, createLogger } from "vite";
+import { bablrVersion } from "./build/bablr-version";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage } from "./build/coverage";
 import { editorTypesPlugin, editorVersionsPlugin } from "./build/package-types";
@@ -19,11 +20,20 @@ export const root = url.fileURLToPath(new URL(".", import.meta.url));
 const resolvePath = (relative: string): string => url.fileURLToPath(new URL(relative, import.meta.url));
 
 // (TypeScript too: tsval and almostnode each import it, and one copy is 9 MB)
-const SHARED_PACKAGES = ["@brianjenkins94/util", "@brianjenkins94/hub", "@brianjenkins94/observability", "almostnode", "@awesome.me/webawesome", "typescript"];
+const SHARED_PACKAGES = [
+	"@brianjenkins94/util",
+	"@brianjenkins94/hub",
+	"@brianjenkins94/observability",
+	"almostnode",
+	"@awesome.me/webawesome",
+	"typescript"
+];
 
 const KNOWN_WARNINGS = [/has been externalized for browser compatibility, imported by "[^"]*[\\/]@brianjenkins94[\\/]util[\\/]/u, /\[EVAL\][\s\S]*[\\/](?:almostnode|vm-browserify)[\\/]/u];
 
-const sourcemap: boolean | "hidden" = !isCI || (process.env["SOURCE_MAPS"] === "hidden" ? "hidden" : false);
+const sourcemap: boolean | "hidden" = !isCI || (process.env["SOURCE_MAPS"] === "hidden"
+	? "hidden"
+	: false);
 
 export const logger = createLogger();
 
@@ -46,14 +56,35 @@ async function bundleCode(folder: string, file: string, id: string, format: "cjs
 		"logLevel": "silent",
 		"root": root,
 		"resolve": { "dedupe": SHARED_PACKAGES },
-		"plugins": [...coverage(), ...plugins],
+		"plugins": [
+			...coverage(),
+			...plugins
+		],
 		"build": {
 			"write": false,
 			"minify": isCI,
 			"sourcemap": isCI ? false : "inline",
 			"target": "esnext",
-			"lib": { "entry": dir + file, "formats": [format], "fileName": id, ...format === "iife" ? { "name": id.replaceAll("-", "_") } : {} },
-			"rollupOptions": { "external": externals, "output": { "codeSplitting": false, "keepNames": true, ...banner === undefined ? {} : { "banner": banner } } }
+			"lib": {
+				"entry": dir + file,
+				"formats": [format],
+				"fileName": id,
+				...format === "iife"
+					? {
+							"name": id.replaceAll("-", "_")
+						}
+					: {}
+			},
+			"rollupOptions": {
+				"external": externals,
+				"output": {
+					"codeSplitting": false,
+					"keepNames": true,
+					...banner === undefined
+						? {}
+						: { "banner": banner }
+				}
+			}
 		}
 	}) as RollupOutput[];
 
@@ -67,15 +98,22 @@ function bundledExtension(name: string): Plugin {
 
 	return {
 		"name": `${name}-extension`,
-		"resolveId": (source) => (source === virtual ? resolved : undefined),
+		"resolveId": (source) => (source === virtual
+			? resolved
+			: undefined),
 		"load": async function(moduleId) {
 			if (moduleId !== resolved) {
 				return undefined;
 			}
 
-			const code = await bundleCode(folder, "extension.ts", "extension", "cjs", (source, importer) => source === "vscode" && importer === TAPPED_VSCODE, [commandTap(name)], MODULE_PROCESS_SHIM);
+			const code = await bundleCode(folder, "extension.ts", "extension", "cjs", (source, importer) => source === "vscode" && importer === TAPPED_VSCODE, [
+				commandTap(name)
+			], MODULE_PROCESS_SHIM);
 			const entry = `extension-${createHash("sha256").update(code).digest("hex").slice(0, 8)}.js`;
-			const manifest = { ...JSON.parse(fs.readFileSync(resolvePath(`./${folder}/package.json`), "utf8")) as Record<string, unknown>, "browser": entry };
+			const manifest = {
+				...JSON.parse(fs.readFileSync(resolvePath(`./${folder}/package.json`), "utf8")) as Record<string, unknown>,
+				"browser": entry
+			};
 
 			this.emitFile({ "type": "asset", "fileName": `${folder}/${entry}`, "source": code });
 			this.emitFile({ "type": "asset", "fileName": `${folder}/package.json`, "source": JSON.stringify(manifest, null, "\t") + "\n" });
@@ -96,8 +134,12 @@ function releasePlugin(): Plugin {
 
 	return {
 		"name": "editor-release",
-		"resolveId": (source) => (source === id ? `\0${id}` : undefined),
-		"load": (moduleId) => (moduleId === `\0${id}` ? `export default ${JSON.stringify(release)};` : undefined)
+		"resolveId": (source) => (source === id
+			? `\0${id}`
+			: undefined),
+		"load": (moduleId) => (moduleId === `\0${id}`
+			? `export default ${JSON.stringify(release)};`
+			: undefined)
 	};
 }
 
@@ -136,19 +178,33 @@ export async function preBuild(): Promise<void> {
 	await buildPackage(root, {
 		"customLogger": logger,
 		"base": "./",
-		"plugins": [...coverage(), bundledExtension("bridge"), editorSettingsDefaultsPlugin(), polyfillNode(NODE_POLYFILLS)],
+		"plugins": [
+			...coverage(),
+			bundledExtension("bridge"),
+			editorSettingsDefaultsPlugin(),
+			polyfillNode(NODE_POLYFILLS)
+		],
 		// WORKAROUND: with `process` polyfilled, TypeScript takes the workbench for Node unless `process.browser` says otherwise.
 		"define": { "process.browser": "true" },
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
 		// `node:fs` is the workspace's ZenFS, so code that reads the disk, through util/fs or as almostnode does, reads the
 		// workspace (`node:fs/promises` too). One copy of it, found from here, whoever imports it: it's where the workspace is mounted.
 		// node:util is only parseArgs, for a command line's flags, found from here too.
-		"resolve": { "dedupe": [...SHARED_PACKAGES, "@zenfs/core", "@pkgjs/parseargs"], "alias": { "node:fs": "@zenfs/core", "node:util": "@pkgjs/parseargs", "@playwright/test": resolvePath("./spec/runner.ts"), "node:test": resolvePath("./spec/node-test.js") } },
+		"resolve": {
+			"dedupe": [...SHARED_PACKAGES, "@zenfs/core", "@pkgjs/parseargs"],
+			"alias": {
+				"node:fs": "@zenfs/core",
+				"node:util": "@pkgjs/parseargs",
+				"@playwright/test": resolvePath("./spec/runner.ts"),
+				"node:test": resolvePath("./spec/node-test.js")
+			}
+		},
 		// A worker is built with plugins of its own: the workbench's polyfills and counting.
 		"worker": {
 			"format": "es",
 			"plugins": () => [
 				...coverage(),
+				bablrVersion(),
 				polyfillNode(NODE_POLYFILLS)
 			]
 		},
@@ -161,7 +217,11 @@ export async function preBuild(): Promise<void> {
 				"input": { "workbench": "workbench/workbench-entry.tsx", "spec/runner": "spec/runner.ts", "spec/editor": "spec/editor.mjs" },
 				"preserveEntrySignatures": "strict",
 				"external": ["@brianjenkins94/monaco-vscode-api/main"],
-				"output": { "chunkFileNames": "[name].js", "keepNames": true, "paths": { "@brianjenkins94/monaco-vscode-api/main": "./main.js" } }
+				"output": {
+					"chunkFileNames": "[name].js",
+					"keepNames": true,
+					"paths": { "@brianjenkins94/monaco-vscode-api/main": "./main.js" }
+				}
 			}
 		}
 	});
@@ -174,9 +234,19 @@ async function hostBuild(): Promise<void> {
 		"customLogger": logger,
 		"base": "./",
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
-		"resolve": { "dedupe": ["preact", "preact/hooks", "preact/jsx-runtime", ...SHARED_PACKAGES] },
+		"resolve": {
+			"dedupe": [
+				"preact",
+				"preact/hooks",
+				"preact/jsx-runtime",
+				...SHARED_PACKAGES
+			]
+		},
 		"build": { "outDir": "../../docs", "emptyOutDir": false },
-		"plugins": [...hostPlugins(), staticHostPlugin()]
+		"plugins": [
+			...hostPlugins(),
+			staticHostPlugin()
+		]
 	});
 }
 

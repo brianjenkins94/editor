@@ -81,6 +81,12 @@ export default [
 		"rules": { "webawesome/no-html-in-strings": "off" }
 	},
 	{
+		// A BABLR grammar's productions are its generator methods, each named by the node it makes (`*Program()`), and
+		// BABLR calls them without needing `this`.
+		"files": ["packages/bablr-language-ts/lib/grammar.ts"],
+		"rules": { "ts/naming-convention": "off", "ts/class-methods-use-this": "off" }
+	},
+	{
 		// The plugin's tests hand each rule the markup it catches, as text.
 		"files": ["packages/eslint-plugin-webawesome/test/**"],
 		"rules": { "webawesome/no-html-in-strings": "off" }
