@@ -1594,6 +1594,20 @@ function setupTimerPolyfill(): void {
 	};
 }
 
+// What `from` has that `target` lacks, put on it.
+function fillIn(target: object, from: object): void {
+	for (const [name, value] of Object.entries(from)) {
+		if (!(name in target)) {
+			Object.defineProperty(target, name, {
+				"value": value,
+				"writable": true,
+				"configurable": true,
+				"enumerable": true
+			});
+		}
+	}
+}
+
 /**
  * Runtime class for executing code in virtual environment
  * Note: This class has sync methods for backward compatibility.
@@ -1622,6 +1636,14 @@ export class Runtime {
 		});
 		// Create fs shim with cwd getter for relative path resolution
 		this.fsShim = createFsShim(vfs, () => this.process.cwd());
+
+		// The editor's: given no VirtualFS, what the shim lacks of Node's fs is the disk's own, as fs.promises.mkdtemp.
+		// WARN: a relative path given one of those is the disk's, not the program's cwd: ZenFS's is `/`.
+		if (vfs === disk as unknown) {
+			fillIn(this.fsShim, disk);
+			fillIn(this.fsShim.promises, disk.promises);
+		}
+
 		this.options = options;
 		// The editor's: process.getBuiltinModule (Node 22.3), a built-in by its name as require gives it, and undefined for
 		// anything else. util's isEntry reads node:fs through it.
@@ -1989,6 +2011,28 @@ if (isEntry(import.meta)) {
 			"url": true,
 			"package": undefined
 		});
+
+		// What the shim lacks of Node's fs is the disk's own, as backlog's tests make a repository in a temporary folder.
+		disk.writeFileSync(`${folder}/temporary.js`, "module.exports = require(\"fs\").promises.mkdtemp(__dirname + \"/made-\");");
+
+		const made = await (new Runtime(undefined, {
+			"cwd": folder,
+			"sharesPage": true
+		}).runFile(`${folder}/temporary.js`).exports as Promise<string>);
+
+		assert.equal(disk.statSync(made).isDirectory(), true);
+
+		// assert's strict mode, as an inline test takes it: equal and deepEqual compare strictly.
+		disk.writeFileSync(`${folder}/strict.js`, [
+			"const { strict } = require(\"assert\");",
+			"strict.deepEqual({ \"ran\": [0, 2] }, { \"ran\": [0, 2] });",
+			"try { strict.equal(1, \"1\"); } catch (error) { module.exports = error.name; }"
+		].join("\n"));
+
+		assert.equal(new Runtime(undefined, {
+			"cwd": folder,
+			"sharesPage": true
+		}).runFile(`${folder}/strict.js`).exports, "AssertionError");
 	} finally {
 		await files.rm(folder, { "recursive": true, "force": true });
 	}

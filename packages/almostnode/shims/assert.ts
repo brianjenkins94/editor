@@ -675,8 +675,18 @@ assert.ifError = function ifError(value: unknown): void {
 // Export the AssertionError class on the assert function
 assert.AssertionError = AssertionError;
 
-// Strict mode (same behavior for this implementation)
-assert.strict = assert;
+// Strict mode, as a module's inline tests use it: its equal and deepEqual are strictEqual and deepStrictEqual, as Node's are.
+const strict = Object.assign(function strict(value: unknown, message?: string | Error): asserts value {
+	assert(value, message);
+}, assert, {
+	"equal": assert.strictEqual,
+	"notEqual": assert.notStrictEqual,
+	"deepEqual": assert.deepStrictEqual,
+	"notDeepEqual": assert.notDeepStrictEqual
+});
+
+strict.strict = strict;
+assert.strict = strict;
 
 export default assert;
 export { assert };

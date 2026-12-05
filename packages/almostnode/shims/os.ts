@@ -59,6 +59,11 @@ export function cpus(): {
 	return [cpu, cpu]; // Simulate 2 CPUs
 }
 
+// The page's cores, as a run records its machine's (util's nodeEnvironment).
+export function availableParallelism(): number {
+	return globalThis.navigator?.hardwareConcurrency ?? cpus().length;
+}
+
 export function totalmem(): number {
 	return 4 * 1024 * 1024 * 1024; // 4GB
 }
@@ -187,6 +192,7 @@ export default {
 	"tmpdir": tmpdir,
 	"homedir": homedir,
 	"cpus": cpus,
+	"availableParallelism": availableParallelism,
 	"totalmem": totalmem,
 	"freemem": freemem,
 	"uptime": uptime,

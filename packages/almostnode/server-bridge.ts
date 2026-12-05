@@ -310,7 +310,7 @@ export class ServerBridge extends EventEmitter {
 			);
 
       // Convert to fetch Response
-			return new Response(response.body, {
+			return new Response(new Uint8Array(response.body), {
 				"status": response.statusCode,
 				"statusText": response.statusMessage,
 				"headers": response.headers
