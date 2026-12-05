@@ -4,11 +4,12 @@ import type { Answer } from "./paused";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
 import { CONTINUE, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 
-// What the run starts with: the file and its arguments, the workspace's buffer, and for the debugger, its breakpoints
-// (lines from 0, by file) and the word it continues the program with.
+// What the run starts with: the file, its arguments and what's imported before it (Node's --import), the workspace's
+// buffer, and for the debugger, its breakpoints (lines from 0, by file) and the word it continues the program with.
 export interface Started {
 	"path": string;
 	"args"?: string[];
+	"imports"?: string[];
 	"cwd": string;
 	"buffer": SharedArrayBuffer;
 	"breakpoints"?: Record<string, number[]>;
@@ -27,6 +28,9 @@ export type Said = { "log": string } | { "write": string; "stream": "out" | "err
 // run's: it's started for the run), and the message of what the program threw if it threw, or the code it exited with.
 export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string; "exit"?: number }
 
+// What's typed to the program, its stdin: a line, or null for its end (Ctrl-D).
+export interface Typed { "typed": string | null }
+
 function say(said: Said): void {
 	postMessage(said);
 }
@@ -34,7 +38,7 @@ function say(said: Said): void {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], cwd, buffer, breakpoints = {}, control } = event.data as Started;
+	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -171,32 +175,93 @@ addEventListener("message", async function(event: MessageEvent) {
 		exited = Number(code);
 	});
 
-	const result = await run(path, {
-		"statement": statement,
-		// (the program's process is its packages': one cwd, one env, as Node has one)
-		"globals": {
-			"console": { "log": log },
-			"process": packages.getProcess()
-		},
-		// (what the program says is something it did, D-12)
-		"effects": new Map([
-			[log, "console.log"]
-		]),
-		"load": (specifier, from) => packages.requireFrom(from)(specifier),
-		// (almostnode finds what an import names; one that's a file of the workspace's own, as a package of this repository
-		// is, linked into node_modules, runs in tsval as the program does, D-7)
-		"resolve": function(specifier, from) {
-			try {
-				const file = fs.realpathSync(packages.requireFrom(from).resolve(specifier));
+	// A program that reads its stdin runs on, as Node's does, until it's ended, the program stops reading it, or exits.
+	const { stdin } = packages.getProcess();
+	const reading = () => stdin.listenerCount("data") + stdin.listenerCount("readable") > 0;
+	const { "promise": closed, "resolve": close, "reject": fail } = Promise.withResolvers<void>();
 
-				return file.startsWith("/workspace/") && !file.includes("/node_modules/")
-					? file
-					: undefined;
-			} catch {
-				return undefined;
+	addEventListener("message", function(typing: MessageEvent) {
+		const { typed } = typing.data as Partial<Typed>;
+
+		if (typed === undefined) {
+			return;
+		}
+
+		try {
+			if (typed === null) {
+				stdin.emit("end");
+			} else {
+				stdin.emit("data", typed);
+			}
+		} catch (error) {
+			// (almostnode's process.exit throws to stop the program, which ends it with its code)
+			if (exited === undefined) {
+				fail(error);
+
+				return;
 			}
 		}
+
+		if (typed === null || exited !== undefined || !reading()) {
+			close();
+		}
 	});
+
+	// (almostnode finds what an import names; one that's a file of the workspace's own, as a package of this repository
+	// is, linked into node_modules, runs in tsval as the program does, D-7)
+	function own(specifier: string, from: string): string | undefined {
+		try {
+			const file = fs.realpathSync(packages.requireFrom(from).resolve(specifier));
+
+			return file.startsWith("/workspace/") && !file.includes("/node_modules/")
+				? file
+				: undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	// What --import names is found from the working directory: a file of the workspace's runs in tsval before the
+	// program, and a package loads in almostnode, as the program's packages do. (packages load first, then files) tsx is
+	// how Node runs TypeScript, which tsval runs itself, so importing it has nothing to do here.
+	const preloads: string[] = [];
+	const here = cwd + "/[import]";
+	let failed: unknown;
+
+	for (const specifier of imports.filter((each) => each !== "tsx")) {
+		const file = own(specifier, here);
+
+		if (file !== undefined) {
+			preloads.push(file);
+		} else if (failed === undefined) {
+			try {
+				packages.requireFrom(here)(specifier);
+			} catch (error) {
+				failed = error;
+			}
+		}
+	}
+
+	const result = failed !== undefined
+		? { "ran": {}, "observed": {}, "error": failed }
+		: await run(path, {
+				"imports": preloads,
+				"lasts": () => (reading() && exited === undefined
+					? closed
+					: undefined),
+				"statement": statement,
+				// (the program's process is its packages': one cwd, one env, as Node has one)
+				"globals": {
+					"console": { "log": log },
+					"process": packages.getProcess()
+				},
+				// (what the program says is something it did, D-12)
+				"effects": new Map([
+					[log, "console.log"]
+				]),
+				"load": (specifier, from) => packages.requireFrom(from)(specifier),
+				"resolve": own
+			});
 
 	const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"]; "versions": (ran: RealmAnswer["ran"]) => RealmAnswer["versions"] } }).__evidence;
 	const counted = evidence?.ran() ?? {};

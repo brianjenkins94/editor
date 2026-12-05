@@ -9,14 +9,16 @@ export type { Fork } from "./fork";
 export type { Branch, Call, Here, Impure, Observed, Purity, Statement, Value, Visible } from "./machine";
 
 // `effects` are the host's functions that do something to the world, as its console's, each by what to call it (D-12).
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "effects"?: Map<unknown, string> }
+// `imports` are files run before the program, as Node's --import runs them, in its machine, so they share its modules.
+// `lasts` is what the host still has the program waiting on once its module has run, as Node waits on what reads stdin.
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), what went through its sites (D-11)
 // and how its functions' calls went (D-12), and what it threw, if it did.
 export interface Run { "ran": Record<string, number[]>; "observed": Record<string, Observed>; "error"?: unknown }
 
-// The program runs as a task, so a top-level await waits as a module's does: what it ran is said once it ends. An async
-// call it doesn't wait for may run on after.
+// The program runs as a task, so a top-level await waits as a module's does: what it ran is said once it ends, and what
+// it lasts on has settled. An async call it doesn't wait for may run on after.
 export async function run(file: string, options: RunOptions = {}): Promise<Run> {
 	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"], options["effects"]);
 	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
@@ -25,11 +27,18 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	]));
 
 	try {
-		const module = machine.module(file.replaceAll("\\", "/"));
+		for (const each of [
+			...options["imports"] ?? [],
+			file
+		]) {
+			const module = machine.module(each.replaceAll("\\", "/"));
 
-		await machine.spawn(function(each) {
-			each.start(module);
-		});
+			await machine.spawn(function(started) {
+				started.start(module);
+			});
+		}
+
+		await options["lasts"]?.();
 	} catch (error) {
 		return {
 			"ran": ran(),
@@ -1105,6 +1114,44 @@ if (isEntry(import.meta)) {
 		});
 		assert.deepEqual(logged, [
 			["2026-12-05", "", false, undefined]
+		]);
+
+		// As `node --import ./setup.ts main.ts` runs a setup file first: the two share the modules they import.
+		logged.length = 0;
+		await program("shared.ts", ["export const seen: string[] = [];"]);
+		await run(await program("main.ts", ["import { seen } from \"./shared\";", "", "console.log(seen);"]), {
+			"globals": { "console": console },
+			"imports": [await program("setup.ts", ["import { seen } from \"./shared\";", "", "seen.push(\"setup\");"])]
+		});
+		assert.deepEqual(logged, [
+			[
+				["setup"]
+			]
+		]);
+
+		// As a program reading stdin runs on while it's read: what it does with what's typed is part of the run.
+		logged.length = 0;
+		let typed: (text: string) => void;
+		const echo = await program("echo.ts", ["onTyped(function(text: string) {", "\tconsole.log(\"got\", text);", "});"]);
+
+		assert.deepEqual((await run(echo, {
+			"globals": {
+				"console": console,
+				"onTyped": function(listener: (text: string) => void) {
+					typed = listener;
+				}
+			},
+			"lasts": async function() {
+				await new Promise(function(resolve) {
+					setTimeout(resolve, 0);
+				});
+				typed("one");
+			}
+		})).ran, {
+			[echo]: [0, 1]
+		});
+		assert.deepEqual(logged, [
+			["got", "one"]
 		]);
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });

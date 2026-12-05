@@ -30,12 +30,33 @@ export interface NodeRunner {
 	"onDevServerClosed": (port: number, handler: () => void) => () => void;
 }
 
+// What Node's runtime arguments import before the program: `--import <specifier>` and `--import=<specifier>`.
+function importsOf(runtimeArgs: string[]): string[] {
+	return runtimeArgs.flatMap(function(arg, index) {
+		if (arg.startsWith("--import=")) {
+			return [
+				arg.slice("--import=".length)
+			];
+		}
+
+		return arg === "--import" && index + 1 < runtimeArgs.length
+			? [runtimeArgs[index + 1]]
+			: [];
+	});
+}
+
 export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: SharedArrayBuffer | undefined, bablr: Bablr, parent: Logger): NodeRunner {
+	// (what types to the program running in the terminal, while one is)
+	let typing: ((typed: string | null) => void) | undefined;
+
 	return {
 		"runs": createRunRegistry(hub),
 		// A program from the terminal is a run as Run File's is, its log the terminal's output and Ctrl-C its Cancel.
 		"debug": async function(file, cwd, env, hooks) {
-			if ((hooks.runtimeArgs ?? []).length > 0) {
+			const runtimeArgs = hooks.runtimeArgs ?? [];
+			const imports = importsOf(runtimeArgs);
+
+			if (runtimeArgs.length > imports.length * 2) {
 				throw new Error("Not yet implemented.");
 			}
 
@@ -51,12 +72,19 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 
 			const result = await runInWorker(vscode, vscode.Uri.file(file), buffer, "node", {
 				"args": hooks.args,
+				"cwd": cwd,
+				"imports": imports,
+				"typing": function(type) {
+					typing = type;
+				},
 				"log": function(line) {
 					hooks.onOutput("out", line + "\n");
 				},
 				"write": hooks.onOutput,
 				"stopped": stopped
-			}, bablr, parent);
+			}, bablr, parent).finally(function() {
+				typing = undefined;
+			});
 
 			if (result !== undefined && "error" in result) {
 				hooks.onOutput("err", result.error + "\n");
@@ -68,13 +96,13 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 			};
 		},
 		"sendStdin": function(data) {
-			throw new Error("Not yet implemented.");
+			typing?.(data);
 		},
 		"endStdin": function() {
-			throw new Error("Not yet implemented.");
+			typing?.(null);
 		},
 		"isRunning": function() {
-			throw new Error("Not yet implemented.");
+			return typing !== undefined;
 		},
 		"startDevServer": function(port, root) {
 			throw new Error("Not yet implemented.");

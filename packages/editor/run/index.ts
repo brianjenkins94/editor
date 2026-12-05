@@ -2,16 +2,21 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { Answer } from "./paused";
-import type { Ended, Paused, Said, Started } from "./worker";
+import type { Ended, Paused, Said, Started, Typed } from "./worker";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
-// The debugger's run also has breakpoints, the word that continues it or asks what it sees, what to do when it stops at
-// one, and what to do with an answer.
+// A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
+// is handed what types to its stdin. The debugger's
+// run also has breakpoints, the word that continues it or asks what it sees, what to do when it stops at one, and what to
+// do with an answer.
 export interface Running {
 	"args"?: string[];
+	"cwd"?: string;
+	"imports"?: string[];
+	"typing"?: (type: (typed: Typed["typed"]) => void) => void;
 	"log": (line: string) => void;
 	"write"?: (stream: "out" | "err", data: string) => void;
 	"stopped": Promise<void>;
@@ -53,6 +58,10 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 
 	try {
 		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
+
+		running.typing?.(function(typed) {
+			worker.postMessage({ "typed": typed } satisfies Typed);
+		});
 		const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
 
 		worker.addEventListener("message", function(event: MessageEvent) {
@@ -83,7 +92,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		worker.postMessage({
 			"path": uri.path,
 			"args": running.args,
-			"cwd": cwd,
+			"imports": running.imports,
+			"cwd": running.cwd ?? cwd,
 			"buffer": buffer,
 			"breakpoints": running.breakpoints,
 			"control": running.control

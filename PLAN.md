@@ -195,13 +195,14 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
 - **The terminal: back.** The terminal panel opens just-bash over the workspace (F-51), with shell integration and the
   commands `pre-cut` had except `vite`, which comes with the dev server (step 8). `node <file>` runs the file in Run
   File's worker (D-13, F-52), with its arguments, what it and its packages write, Ctrl-C to stop it, and its exit code
-  as Node's. `ps` and `kill` list and stop what's running. In `packages/backlog`, `node cli/index.ts check` runs
-  there and prints its findings in 3 seconds. The prompt returns once the run is kept: 50 seconds the first time,
+  as Node's. It runs in the terminal's directory, with what `--import` names run first (`tsx` has nothing to do: tsval
+  runs TypeScript itself), and what's typed while it runs is its stdin, which Ctrl-D ends. `node -e` and `node -p` run
+  their code. `ps` and `kill` list and stop what's running. At the root, `node packages/backlog/cli/index.ts check`
+  prints its findings in 3 seconds. The prompt returns once the run is kept: 50 seconds the first time,
   when BABLR parses the 2,374 lines it reached (about 20 ms a line, in the browser as in Node), and 0.2 seconds after,
   when each file's parse is kept by its blob. *Tool*: `terminal_output` isn't back.
-- **What a terminal program does that isn't back**: reading its input, `node -e`, `node --test` and `--import` reach
-  the node runner's stubs (`workbench/node-runner.ts`). `pre-cut` ran them in `extensions/tsval/worker/process.ts`,
-  with `extensions/bridge/debug-events.ts`.
+- **`node --test`**: `node:test` isn't there for a program (`Cannot find module 'test'`). It's
+  `extensions/tsval/node-test.js`, below.
 - **Package scripts as tasks**: `workbench/tasks.ts` (`tasks.list`, `tasks.run`, `tasks.runFile`) and the run picker,
   `shell/run-menu.tsx`.
 - **What's running, in the status bar**: a program started from the terminal, a task or Run is listed in
