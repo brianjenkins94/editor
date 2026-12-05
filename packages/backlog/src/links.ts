@@ -193,22 +193,22 @@ if (isEntry(import.meta)) {
 	});
 	const toFind = "F-3's tests and ways in ran more of F-1's code than of its own line's: 25 lines few features ran, to 5. Test what F-3 does with its own code, or make it part of F-1's line.";
 
-	await withRepo(reaching({ "src/find/panel.ts": lines(0, 24), "src/tabs.ts": lines(0, 4) }), function(repo) {
-		assert.deepEqual(misplaced(load(repo)).map((problem) => problem.message), [toFind]);
+	await withRepo(reaching({ "src/find/panel.ts": lines(0, 24), "src/tabs.ts": lines(0, 4) }), async function(repo) {
+		assert.deepEqual(misplaced(await load(repo)).map((problem) => problem.message), [toFind]);
 	});
 
 	// A way in the editor kept as it was used counts for the feature that owns the file registering it, as a test does.
-	await withRepo(reaching({ "src/find/panel.ts": lines(0, 24), "src/tabs.ts": lines(0, 4) }, { "file": "src/tabs.ts", "name": "command|tabs.split" }), function(repo) {
-		assert.deepEqual(misplaced(load(repo)).map((problem) => problem.message), [toFind]);
+	await withRepo(reaching({ "src/find/panel.ts": lines(0, 24), "src/tabs.ts": lines(0, 4) }, { "file": "src/tabs.ts", "name": "command|tabs.split" }), async function(repo) {
+		assert.deepEqual(misplaced(await load(repo)).map((problem) => problem.message), [toFind]);
 	});
 
-	await withRepo(reaching({ "src/find/panel.ts": lines(0, 9), "src/tabs.ts": lines(0, 14) }), function(repo) {
-		assert.deepEqual(misplaced(load(repo)), []);
+	await withRepo(reaching({ "src/find/panel.ts": lines(0, 9), "src/tabs.ts": lines(0, 14) }), async function(repo) {
+		assert.deepEqual(misplaced(await load(repo)), []);
 	});
 
-	await withRepo(findAndReplace, function(repo) {
-		assert.deepEqual(brokenLinks(load(repo)), []);
-		assert.deepEqual(cycles(load(repo)), []);
+	await withRepo(findAndReplace, async function(repo) {
+		assert.deepEqual(brokenLinks(await load(repo)), []);
+		assert.deepEqual(cycles(await load(repo)), []);
 	});
 
 	const { ".backlog/features/F-1 - Find-and-replace.json": findAndReplaceRecord, ...rest } = findAndReplace;
@@ -221,8 +221,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(orphaned, function(repo) {
-		assert.deepEqual(brokenLinks(load(repo)), [
+	await withRepo(orphaned, async function(repo) {
+		assert.deepEqual(brokenLinks(await load(repo)), [
 			{
 				"rule": "link.broken",
 				"key": "link.broken:F-2:parent:F-1",
@@ -234,8 +234,8 @@ if (isEntry(import.meta)) {
 		]);
 	});
 
-	await withRepo(looped, function(repo) {
-		assert.deepEqual(cycles(load(repo)), [
+	await withRepo(looped, async function(repo) {
+		assert.deepEqual(cycles(await load(repo)), [
 			{
 				"rule": "link.cycle",
 				"key": "link.cycle:parent:F-1,F-2",
@@ -259,8 +259,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(needy, function(repo) {
-		assert.deepEqual(cycles(load(repo)).map((problem) => problem.key), [
+	await withRepo(needy, async function(repo) {
+		assert.deepEqual(cycles(await load(repo)).map((problem) => problem.key), [
 			"link.cycle:needs:F-1,F-2"
 		]);
 	});
@@ -283,8 +283,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(dangling, function(repo) {
-		const problems = brokenLinks(load(repo));
+	await withRepo(dangling, async function(repo) {
+		const problems = brokenLinks(await load(repo));
 
 		assert.deepEqual(problems.map((problem) => problem.key), [
 			"link.broken:F-1:needs:F-8",

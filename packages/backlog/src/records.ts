@@ -195,8 +195,8 @@ if (isEntry(import.meta)) {
 	const { load } = await import("./load");
 	const { findAndReplace, regularExpressions, retitled, withRepo } = await import("./repo");
 
-	await withRepo(findAndReplace, function(repo) {
-		const model = load(repo);
+	await withRepo(findAndReplace, async function(repo) {
+		const model = await load(repo);
 
 		assert.equal(nextId(model, "feature"), "F-3");
 		assert.equal(nextId(model, "decision"), "D-2");
@@ -217,8 +217,8 @@ if (isEntry(import.meta)) {
 			"title": "Hub request/reply",
 			"why": "A view asks the hub and waits for its answer."
 		}
-	}, function(repo) {
-		assert.deepEqual(misnamed(load(repo), "feature"), []);
+	}, async function(repo) {
+		assert.deepEqual(misnamed(await load(repo), "feature"), []);
 	});
 
 	const skipped = {
@@ -226,8 +226,8 @@ if (isEntry(import.meta)) {
 		".backlog/features/F-4 - Replace-with-a-regular-expression.json": regularExpressions
 	};
 
-	await withRepo(skipped, function(repo) {
-		assert.deepEqual(gaps(load(repo), "feature"), [
+	await withRepo(skipped, async function(repo) {
+		assert.deepEqual(gaps(await load(repo), "feature"), [
 			{
 				"rule": "id.gap",
 				"key": "id.gap:F-3",
@@ -247,8 +247,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(collided, function(repo) {
-		assert.deepEqual(collisions(load(repo), "feature"), [
+	await withRepo(collided, async function(repo) {
+		assert.deepEqual(collisions(await load(repo), "feature"), [
 			{
 				"rule": "id.collision",
 				"key": "id.collision:F-2",
@@ -259,7 +259,7 @@ if (isEntry(import.meta)) {
 			}
 		]);
 
-		assert.deepEqual(malformedIds(load(repo), "feature"), [
+		assert.deepEqual(malformedIds(await load(repo), "feature"), [
 			{
 				"rule": "id.format",
 				"key": "id.format:.backlog/features/F-02 - Replace-all.json",
@@ -276,14 +276,14 @@ if (isEntry(import.meta)) {
 		".backlog/features/f-3 - Replace-with-a-regular-expression.json": regularExpressions
 	};
 
-	await withRepo(lowercase, function(repo) {
-		assert.deepEqual(malformedIds(load(repo), "feature").map((problem) => problem.key), [
+	await withRepo(lowercase, async function(repo) {
+		assert.deepEqual(malformedIds(await load(repo), "feature").map((problem) => problem.key), [
 			"id.format:.backlog/features/f-3 - Replace-with-a-regular-expression.json"
 		]);
 	});
 
-	await withRepo(retitled, function(repo) {
-		assert.deepEqual(misnamed(load(repo), "feature"), [
+	await withRepo(retitled, async function(repo) {
+		assert.deepEqual(misnamed(await load(repo), "feature"), [
 			{
 				"rule": "record.filename",
 				"key": "record.filename:F-2",
@@ -300,8 +300,8 @@ if (isEntry(import.meta)) {
 		".backlog/features/F-2 - Replace-in-selection.json": JSON.stringify(findAndReplace[".backlog/features/F-2 - Replace-in-selection.json"], undefined, "\t") + "\n"
 	};
 
-	await withRepo(tabbed, function(repo) {
-		assert.deepEqual(unformatted(load(repo), "feature"), [
+	await withRepo(tabbed, async function(repo) {
+		assert.deepEqual(unformatted(await load(repo), "feature"), [
 			{
 				"rule": "record.format",
 				"key": "record.format:.backlog/features/F-2 - Replace-in-selection.json",

@@ -89,8 +89,8 @@ if (isEntry(import.meta)) {
 		".silo/runs/ada.jsonl": runLines(later)
 	};
 
-	await withRepo(unclaimed, function(repo) {
-		assert.deepEqual(testsOf(load(repo), "F-2"), later.tests.map((test) => test.id));
+	await withRepo(unclaimed, async function(repo) {
+		assert.deepEqual(testsOf(await load(repo), "F-2"), later.tests.map((test) => test.id));
 	});
 
 	const byPath = {
@@ -103,8 +103,8 @@ if (isEntry(import.meta)) {
 		".silo/runs/ada.jsonl": runLines(later)
 	};
 
-	await withRepo(byPath, function(repo) {
-		assert.deepEqual(testsOf(load(repo), "F-2"), later.tests.map((test) => test.id));
+	await withRepo(byPath, async function(repo) {
+		assert.deepEqual(testsOf(await load(repo), "F-2"), later.tests.map((test) => test.id));
 	});
 
 	const byPattern = {
@@ -115,8 +115,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(byPattern, function(repo) {
-		assert.deepEqual(testsOf(load(repo), "F-2"), later.tests.map((test) => test.id));
+	await withRepo(byPattern, async function(repo) {
+		assert.deepEqual(testsOf(await load(repo), "F-2"), later.tests.map((test) => test.id));
 	});
 
 	await withRepo({
@@ -129,8 +129,8 @@ if (isEntry(import.meta)) {
 				{ "id": "src/find/selection.ts#", "outcome": "pass" }
 			]
 		})
-	}, function(repo) {
-		assert.equal(isTestFile(load(repo), "src/find/selection.ts"), false, "a module with inline tests is still code");
-		assert.equal(isTestFile(load(repo), "src/find/selection.test.ts"), true);
+	}, async function(repo) {
+		assert.equal(isTestFile(await load(repo), "src/find/selection.ts"), false, "a module with inline tests is still code");
+		assert.equal(isTestFile(await load(repo), "src/find/selection.test.ts"), true);
 	});
 }

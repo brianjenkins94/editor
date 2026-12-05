@@ -14,8 +14,8 @@ if (isEntry(import.meta)) {
 	const { load } = await import("./load");
 	const { kept, withRepo } = await import("./repo");
 
-	await withRepo(kept, function(repo) {
-		const model = load(repo);
+	await withRepo(kept, async function(repo) {
+		const model = await load(repo);
 
 		assert.equal(acceptedBy(model, "record.filename:F-2"), "D-2");
 		assert.equal(acceptedBy(model, "record.filename:F-1"), undefined);

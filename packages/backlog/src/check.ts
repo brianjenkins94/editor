@@ -270,14 +270,14 @@ if (isEntry(import.meta)) {
 	const { load } = await import("./load");
 	const { findAndReplace, kept, later, looped, nested, regularExpressions, run, runLines, withRepo } = await import("./repo");
 
-	await withRepo(looped, function(repo) {
-		assert.deepEqual(check(load(repo)).problems.map((problem) => problem.key), [
+	await withRepo(looped, async function(repo) {
+		assert.deepEqual(check(await load(repo)).problems.map((problem) => problem.key), [
 			"link.cycle:parent:F-1,F-2"
 		]);
 	});
 
-	await withRepo(findAndReplace, function(repo) {
-		assert.deepEqual(check(load(repo)), {
+	await withRepo(findAndReplace, async function(repo) {
+		assert.deepEqual(check(await load(repo)), {
 			"problems": [],
 			"features": {
 				"F-1": {
@@ -302,8 +302,8 @@ if (isEntry(import.meta)) {
 		"src/find/panel.ts": "export {};\n"
 	};
 
-	await withRepo(panel, function(repo) {
-		const report = check(load(repo));
+	await withRepo(panel, async function(repo) {
+		const report = check(await load(repo));
 
 		assert.equal(report.features["F-1"].state, "untested");
 		assert.deepEqual(report.problems, [
@@ -326,8 +326,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(excused, function(repo) {
-		assert.deepEqual(check(load(repo)).problems, [
+	await withRepo(excused, async function(repo) {
+		assert.deepEqual(check(await load(repo)).problems, [
 			{
 				"rule": "untested.unused",
 				"key": "untested.unused:F-2",
@@ -347,9 +347,9 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(trial, function(repo) {
+	await withRepo(trial, async function(repo) {
 		assert.deepEqual(check({
-			...load(repo),
+			...await load(repo),
 			"today": "2026-12-02"
 		}).problems, [
 			{
@@ -373,8 +373,8 @@ if (isEntry(import.meta)) {
 		".silo/runs/ada.jsonl": runLines(run, later)
 	};
 
-	await withRepo(gone, function(repo) {
-		const report = check(load(repo));
+	await withRepo(gone, async function(repo) {
+		const report = check(await load(repo));
 
 		assert.equal(report.features["F-2"].state, "built");
 		assert.deepEqual(report.problems, [
@@ -397,8 +397,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(dropped, function(repo) {
-		assert.deepEqual(check(load(repo)).problems, [
+	await withRepo(dropped, async function(repo) {
+		assert.deepEqual(check(await load(repo)).problems, [
 			{
 				"rule": "stale.package",
 				"key": "stale.package:F-2:npm:ignore",
@@ -419,8 +419,8 @@ if (isEntry(import.meta)) {
 		".backlog/features/F-3 - Replace-with-a-regular-expression.json": regularExpressions
 	};
 
-	await withRepo(needing, function(repo) {
-		assert.equal(check(load(repo)).features["F-2"].ready, false);
+	await withRepo(needing, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-2"].ready, false);
 	});
 
 	await withRepo({
@@ -430,8 +430,8 @@ if (isEntry(import.meta)) {
 			"owns": ["LICENSE"]
 		},
 		"LICENSE": "MIT License\n"
-	}, function(repo) {
-		assert.equal(check(load(repo)).features["F-2"].ready, true);
+	}, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-2"].ready, true);
 	});
 
 	await withRepo({
@@ -441,15 +441,15 @@ if (isEntry(import.meta)) {
 			"needs": ["F-3"]
 		},
 		".backlog/features/F-3 - Replace-with-a-regular-expression.json": regularExpressions
-	}, function(repo) {
-		assert.equal(check(load(repo)).features["F-2"].ready, false);
+	}, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-2"].ready, false);
 	});
 
 	await withRepo({
 		...findAndReplace,
 		".backlog/decisions/D-2 - Keep-the-file-name.json": kept[".backlog/decisions/D-2 - Keep-the-file-name.json"]
-	}, function(repo) {
-		assert.deepEqual(check(load(repo)).problems, [
+	}, async function(repo) {
+		assert.deepEqual(check(await load(repo)).problems, [
 			{
 				"rule": "accept.unused",
 				"key": "accept.unused:D-2:record.filename:F-2",
@@ -463,8 +463,8 @@ if (isEntry(import.meta)) {
 
 	const { "src/find/panel.ts": panelFile, ...unwritten } = panel;
 
-	await withRepo(unwritten, function(repo) {
-		assert.equal(check(load(repo)).features["F-1"].state, "idea");
+	await withRepo(unwritten, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-1"].state, "idea");
 	});
 
 	const licensed = {
@@ -476,22 +476,22 @@ if (isEntry(import.meta)) {
 		"LICENSE": "MIT License\n"
 	};
 
-	await withRepo(licensed, function(repo) {
-		assert.equal(check(load(repo)).features["F-1"].state, "built");
+	await withRepo(licensed, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-1"].state, "built");
 	});
 
 	await withRepo({
 		...findAndReplace,
 		".silo/runs/ada.jsonl": runLines(run)
-	}, function(repo) {
-		assert.equal(check(load(repo)).features["F-2"].state, "under way");
+	}, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-2"].state, "under way");
 	});
 
 	await withRepo({
 		...findAndReplace,
 		".silo/runs/ada.jsonl": runLines(run, later)
-	}, function(repo) {
-		const report = check(load(repo));
+	}, async function(repo) {
+		const report = check(await load(repo));
 
 		assert.equal(report.features["F-2"].state, "built");
 		assert.deepEqual(report.problems.map((problem) => problem.message), [
@@ -513,16 +513,16 @@ if (isEntry(import.meta)) {
 	await withRepo({
 		...findAndReplace,
 		".silo/runs/ada.jsonl": runLines(run, later, latest)
-	}, function(repo) {
-		assert.equal(check(load(repo)).features["F-2"].state, "regressed");
+	}, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-2"].state, "regressed");
 	});
 
 	await withRepo({
 		...findAndReplace,
 		".silo/runs/ada.jsonl": runLines(run, later),
 		"ci.jsonl": runLines(latest)
-	}, function(repo) {
-		const report = check(load(repo, {
+	}, async function(repo) {
+		const report = check(await load(repo, {
 			"runs": [
 				path.join(repo, "ci.jsonl")
 			]

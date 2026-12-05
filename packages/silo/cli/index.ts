@@ -31,11 +31,11 @@ export const app = subcommands({
 			"name": "check",
 			"description": "Where the code or its runs disagree with what's been decided: a way in no feature declares, one declared that's gone, a dead end, or a package doing more than its baseline allows. Exits 1 on an error.",
 			"config": juvy({}),
-			"handler": function() {
+			"handler": async function() {
 				using span = log.span("silo.cli.check");
 
-				const repo = rootOf(process.cwd());
-				const problems = check(load(repo, {}, span), repo, span);
+				const repo = rootOf(".");
+				const problems = check(await load(repo, {}, span), repo, span);
 
 				for (const problem of problems) {
 					print(lineOf(problem));

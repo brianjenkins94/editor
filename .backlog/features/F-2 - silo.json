@@ -1,6 +1,6 @@
 {
   "title": "silo",
-  "why": "What a program's runs and code say about it, derived, never kept by hand: the tests a change needs, CI failing where the code or its runs disagree with what's been decided, and installs that take nothing published in the last week.",
+  "why": "What a program's runs and code say about it, derived, never kept by hand: the tests a change needs, CI failing where the code or its runs disagree with what's been decided, and installs that take nothing published in the last week. Its modules run in the editor as they do in a terminal: where git can't be spawned, a test's repository is made through isomorphic-git.",
   "owns": [
     "npm:@brianjenkins94/backlog",
     "npm:@typescript/typescript-wasip1-wasm",
@@ -9,6 +9,7 @@
   ],
   "needs": [
     "F-1",
-    "F-3"
+    "F-3",
+    "F-28"
   ]
 }

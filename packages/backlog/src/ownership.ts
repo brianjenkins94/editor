@@ -158,8 +158,8 @@ if (isEntry(import.meta)) {
 	const { load } = await import("./load");
 	const { findAndReplace, later, nested, regularExpressions, runLines, withRepo } = await import("./repo");
 
-	await withRepo(findAndReplace, function(repo) {
-		assert.deepEqual(ownersOf(load(repo), "src/find/selection.ts"), ["F-2"]);
+	await withRepo(findAndReplace, async function(repo) {
+		assert.deepEqual(ownersOf(await load(repo), "src/find/selection.ts"), ["F-2"]);
 	});
 
 	const declared = {
@@ -170,8 +170,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(declared, function(repo) {
-		const model = load(repo);
+	await withRepo(declared, async function(repo) {
+		const model = await load(repo);
 
 		assert.equal(featureOfWay(model, "command|editor.find"), "F-1");
 		assert.equal(featureOfWay(model, "command|editor.replace"), undefined);
@@ -185,12 +185,12 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(redeclared, function(repo) {
-		assert.equal(featureOfWay(load(repo), "command|editor.find"), "F-2");
+	await withRepo(redeclared, async function(repo) {
+		assert.equal(featureOfWay(await load(repo), "command|editor.find"), "F-2");
 	});
 
-	await withRepo(nested, function(repo) {
-		const model = load(repo);
+	await withRepo(nested, async function(repo) {
+		const model = await load(repo);
 
 		assert.deepEqual(ownersOf(model, "src/find/selection.ts"), ["F-2"]);
 		assert.deepEqual(ownersOf(model, "src/find/panel.ts"), ["F-1"]);
@@ -206,8 +206,8 @@ if (isEntry(import.meta)) {
 		"src/find/selection.ts": "export {};\n"
 	};
 
-	await withRepo(overlapping, function(repo) {
-		assert.deepEqual(overlaps(load(repo)), [
+	await withRepo(overlapping, async function(repo) {
+		assert.deepEqual(overlaps(await load(repo)), [
 			{
 				"rule": "own.overlap",
 				"key": "own.overlap:src/find/selection.ts",
@@ -226,8 +226,8 @@ if (isEntry(import.meta)) {
 		".silo/notes/src/tabs.ts.json": "[]\n"
 	};
 
-	await withRepo(stray, function(repo) {
-		assert.deepEqual(unowned(load(repo)), [
+	await withRepo(stray, async function(repo) {
+		assert.deepEqual(unowned(await load(repo)), [
 			{
 				"rule": "own.unowned",
 				"key": "own.unowned:src/tabs.ts",
@@ -252,8 +252,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(packaged, function(repo) {
-		assert.deepEqual(unowned(load(repo)), [
+	await withRepo(packaged, async function(repo) {
+		assert.deepEqual(unowned(await load(repo)), [
 			{
 				"rule": "own.unowned",
 				"key": "own.unowned:npm:isomorphic-git",
@@ -273,8 +273,8 @@ if (isEntry(import.meta)) {
 		}
 	};
 
-	await withRepo(strayed, function(repo) {
-		assert.deepEqual(outside(load(repo)), [
+	await withRepo(strayed, async function(repo) {
+		assert.deepEqual(outside(await load(repo)), [
 			{
 				"rule": "tree.outside",
 				"key": "tree.outside:F-2:src/tabs.ts",
@@ -301,8 +301,8 @@ if (isEntry(import.meta)) {
 		})
 	};
 
-	await withRepo(tested, function(repo) {
-		assert.deepEqual(outside(load(repo)).map((problem) => problem.message), [
+	await withRepo(tested, async function(repo) {
+		assert.deepEqual(outside(await load(repo)).map((problem) => problem.message), [
 			"F-2 owns src/tabs.ts, which is outside src/find/, the home of its parent F-1. Move the file, or give it to a feature whose home it's in."
 		]);
 	});
@@ -315,8 +315,8 @@ if (isEntry(import.meta)) {
 		"src/find/panel.ts": "export {};\n"
 	};
 
-	await withRepo(retired, function(repo) {
-		assert.deepEqual(liveArchives(load(repo)), [
+	await withRepo(retired, async function(repo) {
+		assert.deepEqual(liveArchives(await load(repo)), [
 			{
 				"rule": "archive.live",
 				"key": "archive.live:F-1",
@@ -340,8 +340,8 @@ if (isEntry(import.meta)) {
 		".silo/runs/ada.jsonl": runLines(later)
 	};
 
-	await withRepo(claiming, function(repo) {
-		assert.deepEqual(liveArchives(load(repo)).map((problem) => problem.message), [
+	await withRepo(claiming, async function(repo) {
+		assert.deepEqual(liveArchives(await load(repo)).map((problem) => problem.message), [
 			"F-1 is archived, but it still claims src/find/selection.test.ts#Replace in selection › replaces only the selected text, src/find/selection.test.ts#Replace in selection › keeps the selection after replacing. Give them to a live feature, or delete them."
 		]);
 	});

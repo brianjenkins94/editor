@@ -160,8 +160,8 @@ if (isEntry(import.meta)) {
 		"src/tabs.ts": "export {};\n"
 	};
 
-	await withRepo(findAndReplace, function(repo) {
-		const model = load(repo);
+	await withRepo(findAndReplace, async function(repo) {
+		const model = await load(repo);
 
 		assert.deepEqual(undeclared(model, [
 			{ "key": "command|editor.find", "file": "src/find/extension.ts", "side": "used" },
@@ -208,8 +208,8 @@ if (isEntry(import.meta)) {
 		]))
 	};
 
-	await withRepo(shipped, function(repo) {
-		assert.deepEqual(gone(load(repo), [
+	await withRepo(shipped, async function(repo) {
+		assert.deepEqual(gone(await load(repo), [
 			{ "key": "command|editor.find", "file": "src/find/extension.ts", "side": "used" }
 		], ["command"]), [
 			{
@@ -223,8 +223,8 @@ if (isEntry(import.meta)) {
 		]);
 	});
 
-	await withRepo(findAndReplace, function(repo) {
-		assert.deepEqual(deadEnds(load(repo), [
+	await withRepo(findAndReplace, async function(repo) {
+		assert.deepEqual(deadEnds(await load(repo), [
 			{ "key": "command|editor.find", "file": "src/find/package.json", "side": "declared" },
 			{ "key": "command|editor.find", "file": "src/find/extension.ts", "side": "used" },
 			{ "key": "command|editor.replace", "file": "src/find/package.json", "side": "declared" }
@@ -240,8 +240,8 @@ if (isEntry(import.meta)) {
 		]);
 	});
 
-	await withRepo(findAndReplace, function(repo) {
-		assert.deepEqual(beyondBaseline(load(repo), repo), []);
+	await withRepo(findAndReplace, async function(repo) {
+		assert.deepEqual(beyondBaseline(await load(repo), repo), []);
 	});
 
 	const call = { "how": "made", "calls": 1 } as const;
@@ -304,8 +304,8 @@ if (isEntry(import.meta)) {
 		].map(envelopeLine).join("")
 	};
 
-	await withRepo(packaged, function(repo) {
-		assert.deepEqual(beyondBaseline(load(repo), repo), [
+	await withRepo(packaged, async function(repo) {
+		assert.deepEqual(beyondBaseline(await load(repo), repo), [
 			{
 				"rule": "baseline.beyond",
 				"key": "baseline.beyond:ignore:net",

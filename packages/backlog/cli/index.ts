@@ -15,10 +15,10 @@ export const app = subcommands({
 				"json": { "format": Boolean, "default": false, "doc": "Print the report as JSON." },
 				"runs": { "format": Array, "default": [], "doc": "The run files this CI job wrote. Their outcomes are current, and only they can fail test.regressed." }
 			}),
-			"handler": function(config) {
+			"handler": async function(config) {
 				using span = log.span("backlog.cli.check");
 
-				const model = load(".", {
+				const model = await load(".", {
 					"runs": config.get("runs")
 				}, span);
 				const report = check(model, span);

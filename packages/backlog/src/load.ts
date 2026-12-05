@@ -131,7 +131,7 @@ export interface LoadOptions {
 	"runs"?: string[];
 }
 
-export function load(repo = ".", options: LoadOptions = {}, parent: Logger = log): Model {
+export async function load(repo = ".", options: LoadOptions = {}, parent: Logger = log): Promise<Model> {
 	using span = parent.span("backlog.load.load", { "repo": repo });
 
 	const files = [
@@ -148,7 +148,7 @@ export function load(repo = ".", options: LoadOptions = {}, parent: Logger = log
 		]));
 	}
 
-	const tracked = filesOf(repo, span);
+	const tracked = await filesOf(repo, span);
 
 	return {
 		"config": JSON.parse(fs.readFileSync(path.join(repo, ".backlog", "config.json"))),
@@ -186,8 +186,8 @@ if (isEntry(import.meta)) {
 	await withRepo({
 		...findAndReplace,
 		"ci.jsonl": runLines(later)
-	}, function(repo) {
-		const model = load(repo, {
+	}, async function(repo) {
+		const model = await load(repo, {
 			"runs": [
 				path.join(repo, "ci.jsonl")
 			]
@@ -197,8 +197,8 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(model.runs, []);
 	});
 
-	await withRepo(findAndReplace, function(repo) {
-		const model = load(repo);
+	await withRepo(findAndReplace, async function(repo) {
+		const model = await load(repo);
 
 		assert.equal(model.features["F-1"].title, "Find and replace");
 		assert.deepEqual(model.decisions["D-1"].answers, ["F-1#undo-scope"]);
@@ -234,8 +234,8 @@ if (isEntry(import.meta)) {
 				}
 			}
 		], "2026-12-04T11:00:00.000Z")
-	}, function(repo) {
-		assert.deepEqual(testsOf(load(repo).reach).map((test) => [test.name, test.ran]), [
+	}, async function(repo) {
+		assert.deepEqual(testsOf((await load(repo)).reach).map((test) => [test.name, test.ran]), [
 			[
 				"Find › finds",
 				{
@@ -256,8 +256,8 @@ if (isEntry(import.meta)) {
 		".backlog/features/F-3 - Replace-with-a-regular-expression.json": "{\n  \"title\": \"Replace with a regular expression\",\n"
 	};
 
-	await withRepo(broken, function(repo) {
-		const model = load(repo);
+	await withRepo(broken, async function(repo) {
+		const model = await load(repo);
 
 		assert.equal(model.features["F-3"], undefined);
 		assert.deepEqual(model.problems.map((problem) => [

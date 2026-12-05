@@ -90,8 +90,8 @@ if (isEntry(import.meta)) {
 	const { load } = await import("./load");
 	const { findAndReplace, kept, retitled, withRepo } = await import("./repo");
 
-	await withRepo(findAndReplace, function(repo) {
-		const report = check(load(repo));
+	await withRepo(findAndReplace, async function(repo) {
+		const report = check(await load(repo));
 
 		assert.equal(summaryLine(report), "Work: 0 to decide, 0 regressed, 1 planned (0 under way), 0 findings; 0 parked");
 
@@ -102,15 +102,15 @@ if (isEntry(import.meta)) {
 
 	const unanswered = Object.fromEntries(Object.entries(findAndReplace).filter(([file]) => !file.startsWith(".backlog/decisions/")));
 
-	await withRepo(unanswered, function(repo) {
-		assert.deepEqual(work(check(load(repo))), [
+	await withRepo(unanswered, async function(repo) {
+		assert.deepEqual(work(check(await load(repo))), [
 			{ "part": "decide", "feature": "F-1", "question": "F-1#undo-scope" },
 			{ "part": "planned", "feature": "F-2", "ready": true }
 		]);
 	});
 
-	await withRepo(retitled, function(repo) {
-		const report = check(load(repo));
+	await withRepo(retitled, async function(repo) {
+		const report = check(await load(repo));
 
 		assert.equal(summaryLine(report), "Work: 0 to decide, 0 regressed, 1 planned (0 under way), 1 finding; 0 parked");
 
@@ -119,7 +119,7 @@ if (isEntry(import.meta)) {
 			["finding", "F-2", "record.filename:F-2"]
 		]);
 
-		assert.deepEqual(reportLines(load(repo), report), [
+		assert.deepEqual(reportLines(await load(repo), report), [
 			"F-2 Replace within the selection",
 			"  finding: " + report.problems[0].message + " (record.filename:F-2)",
 			"Work: 0 to decide, 0 regressed, 1 planned (0 under way), 1 finding; 0 parked"
@@ -134,16 +134,16 @@ if (isEntry(import.meta)) {
 			"features": ["F-2"],
 			"decision": "F-2's file keeps its first title."
 		}
-	}, function(repo) {
-		const report = check(load(repo));
+	}, async function(repo) {
+		const report = check(await load(repo));
 		const misnamed = report.problems.find((problem) => problem.features.length === 0);
 
 		assert.deepEqual(work(report).at(-1), { "part": "finding", "problem": misnamed });
-		assert.deepEqual(reportLines(load(repo), report).at(0), lineOf(misnamed));
+		assert.deepEqual(reportLines(await load(repo), report).at(0), lineOf(misnamed));
 	});
 
-	await withRepo(kept, function(repo) {
-		const model = load(repo);
+	await withRepo(kept, async function(repo) {
+		const model = await load(repo);
 		const report = check(model);
 
 		assert.equal(report.problems.find((problem) => problem.key === "record.filename:F-2")["acceptedBy"], "D-2");

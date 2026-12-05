@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import * as path from "node:path";
 import * as fs from "@brianjenkins94/util/fs";
+import { initRepo } from "./git";
 
 export const findAndReplace = {
 	".backlog/config.json": {
@@ -112,13 +112,7 @@ export async function withRepo(files: Record<string, unknown>, run: (repo: strin
 				: JSON.stringify(contents, undefined, 2) + "\n");
 		}
 
-		execFileSync("git", ["init", "--quiet"], { "cwd": repo });
-		execFileSync("git", [
-			"-c",
-			"core.autocrlf=false",
-			"add",
-			"--all"
-		], { "cwd": repo });
+		await initRepo(repo);
 
 		await run(repo);
 	} finally {
