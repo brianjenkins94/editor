@@ -32,9 +32,13 @@ export type Intrinsic = (machine: Machine, receiver: unknown, values: unknown[])
 // (the host's random by default). A host that wants a run again gives both.
 export interface Time { "now"?: number; "seed"?: number }
 
-// A host's hook, called as each statement starts, before it runs, with its file and its line (from 0): a debugger stops
-// the program there by not returning until it's continued.
-export type Statement = (file: string, line: number) => void;
+// A host's hook, called as each statement starts, before it runs, with its file, its line (from 0) and what the program
+// can see there: a debugger stops the program there by not returning until it's continued, and shows what it sees.
+export type Statement = (file: string, line: number, visible: () => Visible) => void;
+
+// The names the program can see where it is, with their values, by scope: innermost first, the last its module's. One
+// that can't be read yet (an import in a cycle that hasn't run) isn't there.
+export type Visible = [string, unknown][][];
 
 // What the language itself gives every program (ECMAScript's global object): a host's own, like `fetch` or `document`,
 // is only what the run is given.
@@ -158,7 +162,7 @@ export class Machine {
 			const sourceFile = node.getSourceFile();
 			const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
 
-			this.starting?.(sourceFile.fileName, line);
+			this.starting?.(sourceFile.fileName, line, () => this.visible(scope));
 
 			const lines = this.ran.get(sourceFile.fileName) ?? new Set();
 
@@ -167,6 +171,29 @@ export class Machine {
 		}
 
 		this.enter(node, scope);
+	}
+
+	public visible(scope: Scope): Visible {
+		const scopes: Visible = [];
+
+		for (let each = scope; each !== undefined; each = each.parent) {
+			scopes.push([...each.bindings].flatMap(([name, value]) => {
+				try {
+					return [
+						[
+							name,
+							value instanceof Imported
+								? this.read(value)
+								: value
+						]
+					];
+				} catch {
+					return [];
+				}
+			}));
+		}
+
+		return scopes;
 	}
 
 	public declares(name: string, scope: Scope): boolean {

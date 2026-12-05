@@ -1,7 +1,9 @@
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Answer } from "./run/paused";
 import type { Paused } from "./run/worker";
 import { exitOf, runInWorker } from "./run";
+import { CONTINUE, SCOPES, VARIABLES } from "./run/paused";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
 interface Request { "seq": number; "type": "request"; "command": string; "arguments"?: Record<string, unknown> }
@@ -17,11 +19,37 @@ interface Session {
 	// (the file launch was given, run once the configuration's done)
 	"program"?: string;
 	"stop"?: () => void;
-	// (each file's breakpoints, by line from 0, as the program's worker reads them; the word that continues the program;
-	// and where it stopped, while it's stopped)
+	// (each file's breakpoints, by line from 0, as the program's worker reads them; the word that continues the program or
+	// asks what it sees, with its argument; where it stopped, while it's stopped; and what's waiting on an answer)
 	"breakpoints": Record<string, number[]>;
 	"control": Int32Array;
 	"paused"?: Paused;
+	"asking": Promise<unknown>;
+	"answered"?: (answer: Answer) => void;
+}
+
+// What the stopped program's worker answers, one question at a time: it reads the word as it wakes.
+function ask(session: Session, question: number, argument = 0): Promise<Answer> {
+	if (session.paused === undefined) {
+		return Promise.reject(new Error("The program isn't stopped, so there's nothing to show of it."));
+	}
+
+	const asked = session.asking.then(() => new Promise<Answer>(function(resolve) {
+		session.answered = resolve;
+		Atomics.store(session.control, 1, argument);
+		Atomics.store(session.control, 0, question);
+		Atomics.notify(session.control, 0);
+	}));
+
+	session.asking = asked;
+
+	return asked.then(function(answer) {
+		if ("failed" in answer) {
+			throw new Error(answer.failed);
+		}
+
+		return answer;
+	});
 }
 
 // The debug protocol counts lines from 1, as the editor shows them; tsval from 0, as TypeScript does.
@@ -76,6 +104,9 @@ const REQUESTS: Record<string, Handler> = {
 				"paused": function(at) {
 					session.paused = at;
 					session.event("stopped", { "reason": "breakpoint", "threadId": 1 });
+				},
+				"answered": function(answer) {
+					session.answered?.(answer);
 				}
 			}, span).then(function(result) {
 				if (result !== undefined && "error" in result) {
@@ -123,15 +154,20 @@ const REQUESTS: Record<string, Handler> = {
 			"totalFrames": 1
 		};
 	},
-	"scopes": function() {
-		throw new Error("Not yet implemented.");
+	// (what the program sees where it stopped, asked of its worker, which answers while it waits)
+	"scopes": async function(session) {
+		return {
+			"scopes": await ask(session, SCOPES)
+		};
 	},
-	"variables": function() {
-		throw new Error("Not yet implemented.");
+	"variables": async function(session, args) {
+		return {
+			"variables": await ask(session, VARIABLES, args["variablesReference"] as number)
+		};
 	},
 	"continue": function(session) {
 		session.paused = undefined;
-		Atomics.store(session.control, 0, 1);
+		Atomics.store(session.control, 0, CONTINUE);
 		Atomics.notify(session.control, 0);
 
 		return { "allThreadsContinued": true };
@@ -195,7 +231,8 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 		"buffer": buffer,
 		"span": span,
 		"breakpoints": {},
-		"control": new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)),
+		"control": new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT)),
+		"asking": Promise.resolve(),
 		"event": function(event, body) {
 			send({ "type": "event", "event": event, "body": body });
 		},

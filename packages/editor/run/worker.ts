@@ -1,6 +1,8 @@
-import type { Run } from "@brianjenkins94/tsval";
+import type { Run, Visible } from "@brianjenkins94/tsval";
 import type { RealmAnswer } from "../shared/coverage";
+import type { Answer } from "./paused";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
+import { pause, WAITING } from "./paused";
 
 // What the run starts with: the file, the workspace's buffer, and for the debugger, its breakpoints (lines from 0, by
 // file) and the word it continues the program with.
@@ -15,7 +17,7 @@ export interface Started {
 // Where the program stopped: the statement about to run.
 export interface Paused { "file": string; "line": number }
 
-export type Said = { "log": string } | { "paused": Paused } | Ended;
+export type Said = { "log": string } | { "paused": Paused } | { "answer": Answer } | Ended;
 
 // What the program ran, the editor's own code that ran it (this worker's counts, all the run's: it's started for the
 // run), and the message of what the program threw if it threw.
@@ -55,13 +57,15 @@ addEventListener("message", async function(event: MessageEvent) {
 		: new Int32Array(control);
 	const statement = word === undefined
 		? undefined
-		: function(file: string, line: number) {
+		: function(file: string, line: number, visible: () => Visible) {
 			if (breakpoints[file]?.includes(line) === true) {
-				Atomics.store(word, 0, 0);
+				Atomics.store(word, 0, WAITING);
 				say({
 					"paused": { "file": file, "line": line }
 				});
-				Atomics.wait(word, 0, 0);
+				pause(word, visible, function(answer) {
+					say({ "answer": answer });
+				});
 			}
 		};
 

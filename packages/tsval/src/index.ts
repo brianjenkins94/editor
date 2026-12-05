@@ -5,6 +5,8 @@ import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
+export type { Statement, Visible } from "./machine";
+
 export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), and what it threw, if it did.
@@ -482,12 +484,18 @@ if (isEntry(import.meta)) {
 			"await Promise.all([first, second(), third]);",
 			"console.log([...order], Date.now(), new Date().getTime(), [Math.random(), Math.random()]);"
 		]);
-		const time = { "now": Date.UTC(2026, 11, 4), "seed": 7 };
+		const time = {
+			"now": Date.UTC(2026, 11, 4),
+			"seed": 7
+		};
 
 		logged.length = 0;
 
 		for (const _ of [1, 2]) {
-			assert.equal((await run(turns, { "globals": { "console": console, "queueMicrotask": queueMicrotask }, ...time })).error, undefined);
+			assert.equal((await run(turns, {
+				"globals": { "console": console, "queueMicrotask": queueMicrotask },
+				...time
+			})).error, undefined);
 		}
 
 		assert.deepEqual(logged[0].slice(0, 3), [
@@ -759,6 +767,47 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(logged, [
 			[
 				["src/check.ts", "src/test.ts", "cli/index.ts"]
+			]
+		]);
+
+		// As the debugger shows a stopped program's variables: as a statement starts, the host sees each name the program can
+		// see there, by scope, innermost first, the module's last, an import's as what it's bound to.
+		await program("limits.ts", ["export const limit = 2;"]);
+
+		const seen: unknown[] = [];
+
+		assert.deepEqual((await run(await program("tally.ts", [
+			"import { limit } from \"./limits\";",
+			"",
+			"function tally(count: number) {",
+			"\tconst doubled = count * limit;",
+			"",
+			"\treturn doubled;",
+			"}",
+			"",
+			"tally(3);"
+		]), {
+			"statement": function(file, line, visible) {
+				if (file === at("tally.ts") && line === 5) {
+					seen.push(visible().map((scope) => scope.map(([name, value]) => [
+						name,
+						typeof value === "function"
+							? "function"
+							: value
+					])));
+				}
+			}
+		})).error, undefined);
+		assert.deepEqual(seen, [
+			[
+				[
+					["count", 3],
+					["doubled", 6]
+				],
+				[
+					["tally", "function"],
+					["limit", 2]
+				]
 			]
 		]);
 

@@ -1,18 +1,21 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Answer } from "./paused";
 import type { Ended, Paused, Said, Started } from "./worker";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
-// The debugger's run also has breakpoints, the word that continues it, and what to do when it stops at one.
+// The debugger's run also has breakpoints, the word that continues it or asks what it sees, what to do when it stops at
+// one, and what to do with an answer.
 export interface Running {
 	"log": (line: string) => void;
 	"stopped": Promise<void>;
 	"breakpoints"?: Started["breakpoints"];
 	"control"?: SharedArrayBuffer;
 	"paused"?: (at: Paused) => void;
+	"answered"?: (answer: Answer) => void;
 }
 
 // A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw.
@@ -51,6 +54,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 				running.log(said.log);
 			} else if ("paused" in said) {
 				running.paused?.(said.paused);
+			} else if ("answer" in said) {
+				running.answered?.(said.answer);
 			} else {
 				resolve(said);
 			}

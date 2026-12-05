@@ -111,14 +111,16 @@ run the tests it found.
 
 ### 4. The debugger
 
-F-47 is rebuilt stub first (D-5), in Run File's worker: its adapter, `packages/editor/debug.ts`, answers scopes,
-variables, stepping, step back and Pause with *Not yet implemented*, and its stack trace is only the stopped line's
-frame, not the calls that led there. They're next, as runs hit them. Scopes and variables
-are the first code at HEAD that reads every variable's value as a program runs, so they're where tsval learns to tag a
-value's type (step 6).
+F-47 is rebuilt stub first (D-5), in Run File's worker. Stopped at a breakpoint, the Variables view shows Local and
+Module, and an object expands: the worker waits in `Atomics.wait` and answers what the adapter,
+`packages/editor/debug.ts`, asks of it (`run/paused.ts`), from what tsval says the statement can see (`Visible`). The
+adapter still answers stepping, step back and Pause with *Not yet implemented*, and its stack trace is only the stopped
+line's frame, not the calls that led there. They're next, as runs hit them.
+
+Variables show a value as JavaScript sees it, not by the type the program declared: tagging a value's type is step 6's.
 
 - **The interpreter**: `packages/tsval/` runs a program to its end, its promise jobs, clock and random numbers its own
-  (D-4). A debugger needs more of it: pausing, resuming and forking a run, and timers. So is some of the language: `try`,
+  (D-4). A debugger needs more of it: pausing, resuming and forking a run, and timers. So is some of the language:
   `switch`, `for…in`, `var` and generators throw that they're not yet implemented. `pre-cut`'s `vendor/` was its
   conformance inputs (687 test262 cases, 587 TypeScript cases and 59 from ts-evaluator), with `scripts/` to fetch and
   report on them, and `bench/`.

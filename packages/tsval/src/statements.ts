@@ -226,7 +226,7 @@ function asyncIterator(iterable: Iterable<unknown> & AsyncIterable<unknown>): It
 	const own = iterable[Symbol.asyncIterator] as (() => AsyncIterator<unknown>) | undefined | null;
 
 	if (own !== undefined && own !== null) {
-		return Reflect.apply(own, iterable, []) as Iterator<unknown>;
+		return Reflect.apply(own, iterable, []) as unknown as Iterator<unknown>;
 	}
 
 	const sync = iterable[Symbol.iterator]();

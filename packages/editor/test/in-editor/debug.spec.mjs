@@ -34,3 +34,30 @@ test("F5 stops at a breakpoint, before its line runs, and goes on when continued
 	await code.press("F5");
 	await expect(console).toContainText("two", { "timeout": 30_000 });
 });
+
+test("Stopped, the Variables view shows what the program can see there", async ({ page }) => {
+	const workbench = await openEditor(page, { "tally.ts": "const limit = 2;\n\nfunction tally(count: number) {\n\tconst doubled = count * limit;\n\n\treturn doubled;\n}\n\nconsole.log(tally(3));\n" });
+	const code = codeOf(workbench);
+
+	await openFile(workbench, "tally.ts");
+
+	for (let line = 0; line < 5; line += 1) {
+		await code.press("ArrowDown");
+	}
+
+	await code.press("F9");
+	await code.press("F5");
+
+	const variables = workbench.locator(".debug-variables");
+	const local = variables.getByRole("treeitem", { "name": "Scope Local" });
+
+	// (VS Code may expand the first scope itself; a person clicks it if it hasn't)
+	await expect(local).toBeVisible({ "timeout": 30_000 });
+
+	if (await local.getAttribute("aria-expanded") === "false") {
+		await local.click();
+	}
+
+	await expect(variables.getByRole("treeitem", { "name": "doubled, value 6" })).toBeVisible();
+	await expect(variables.getByRole("treeitem", { "name": "count, value 3" })).toBeVisible();
+});
