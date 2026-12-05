@@ -13,7 +13,7 @@ declare module "editor:release" {
 	export default release;
 }
 
-// What a BABLR parse depends on, hashed (build/bablr-version.ts), so the parses its worker keeps are told apart by it.
+// What a BABLR parse depends on, hashed (build/bablr.ts), so the parses its worker keeps are told apart by it.
 declare module "editor:bablr-version" {
 	const version: string;
 

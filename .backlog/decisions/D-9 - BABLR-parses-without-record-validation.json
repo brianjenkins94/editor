@@ -1,0 +1,13 @@
+{
+  "title": "BABLR parses without record validation",
+  "features": [
+    "F-49"
+  ],
+  "answers": [
+    "F-49#record-validation"
+  ],
+  "context": "@bablr/record, which BABLR builds every node of a parse with, checks each record against its shape as it's made: a walk development wants and a parse pays for. In Node, on 397 lines of this repository, a parse took 26 ms a line with the package as published and 20 with a copy that leaves the check out, so a first parse of the repository's 68,642 lines of code took about 30 minutes, or 23 with the copy. At pre-cut the editor kept that copy in packages/bablr, aliased by the bablr bundle's Vite build. The rebuild vendors nothing else.",
+  "decision": "Keep the copy, in packages/bablr-language-ts/lib/record.ts: @bablr/record 1.0.0 with the validation left out, and what the package does to a record that passes, null-prototyped and frozen, kept. The editor's build loads it in @bablr/record's place for BABLR's worker (packages/editor/build/bablr.ts), and hashes it into the version the worker keeps its parses under.",
+  "consequences": "The editor parses about a quarter faster. A record BABLR makes wrong isn't caught as it's made, in the editor; in Node, where bablr-language-ts's tests run, BABLR loads the package as published, so they still are. A new release of @bablr/record isn't taken in the editor until the copy is brought up to it.",
+  "alternatives": "Parse with the package as published: nothing vendored, at about a third more time for each parse not yet kept."
+}

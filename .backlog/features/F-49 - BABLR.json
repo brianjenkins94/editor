@@ -2,9 +2,16 @@
   "title": "BABLR",
   "why": "Evidence, notes and annotations are kept on spans of code, not lines, so an edit keeps what the code around it saw. BABLR parses TypeScript into a syntax tree that keeps every character, by bablr-language-ts, our grammar for the TypeScript tsval runs, which also makes each span's id: a hash of its node's type and its text, whitespace and comments left out, so reformatting keeps it. The editor parses in a worker of its own (packages/editor/bablr/worker.ts), which imports bablr-language-ts as the editor imports tsval, and keeps each parse in IndexedDB by the grammar's version and the text's blob id, so a text is parsed once. BABLR: Check Which Files Parse parses a folder's code files and says how much of them the grammar takes, a file it can't parse a warning in Problems until it's saved parsing, and the agent tool code_parses asks the same.",
   "owns": [
+    "npm:@bablr/agast-helpers",
+    "npm:@bablr/agast-vm-helpers",
+    "npm:@bablr/helpers",
+    "npm:@bablr/language-en-blank-space",
+    "npm:@bablr/language-en-esnext",
     "npm:@brianjenkins94/bablr-language-ts",
+    "npm:bablr",
     "packages/bablr-language-ts/",
     "packages/editor/bablr/",
+    "packages/editor/build/bablr.ts",
     "packages/editor/test/in-editor/bablr.spec.mjs"
   ],
   "needs": [

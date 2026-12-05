@@ -6,8 +6,11 @@ import * as fs from "@brianjenkins94/util/fs";
 
 const LANGUAGE = url.fileURLToPath(new URL("../../bablr-language-ts/", import.meta.url));
 
-// What a parse depends on: the grammar, the span walk, and the BABLR packages installed for it, by version, as they
-// float. (each found as Node finds it, up from the grammar's folder)
+// The record a parse is made of: bablr-language-ts's copy of @bablr/record, without its validation (D-9).
+const RECORD = path.join(LANGUAGE, "lib", "record.ts");
+
+// What a parse depends on: the grammar, the span walk, the record, and the BABLR packages installed for it, by version,
+// as they float. (each found as Node finds it, up from the grammar's folder)
 function installed(name: string): string {
 	for (let folder = LANGUAGE; ; folder = path.dirname(folder)) {
 		const manifest = path.join(folder, "node_modules", name, "package.json");
@@ -22,16 +25,22 @@ function installed(name: string): string {
 	}
 }
 
-// The version BABLR's worker keeps its parses under (editor:bablr-version), so a change to what a parse depends on
-// drops the parses it made stale.
-export function bablrVersion(): Plugin {
+// BABLR's worker as it's built: @bablr/record is the copy, and the version its parses are kept under
+// (editor:bablr-version) is a hash of what a parse depends on, so a change to that drops the parses it made stale.
+export function bablr(): Plugin {
 	const id = "editor:bablr-version";
 
 	return {
-		"name": "editor-bablr-version",
-		"resolveId": (source) => (source === id
-			? `\0${id}`
-			: undefined),
+		"name": "editor-bablr",
+		"resolveId": function(source) {
+			if (/^@bablr\/record(?:\/.*)?$/u.test(source)) {
+				return RECORD;
+			}
+
+			return source === id
+				? `\0${id}`
+				: undefined;
+		},
 		"load": function(moduleId) {
 			if (moduleId !== `\0${id}`) {
 				return undefined;
@@ -41,6 +50,7 @@ export function bablrVersion(): Plugin {
 			const inputs = [
 				fs.readFileSync(path.join(LANGUAGE, "lib", "grammar.ts")),
 				fs.readFileSync(path.join(LANGUAGE, "lib", "spans.ts")),
+				fs.readFileSync(RECORD),
 				...Object.keys(dependencies).toSorted().map(installed)
 			];
 

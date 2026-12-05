@@ -8,7 +8,7 @@ import * as fs from "@brianjenkins94/util/fs";
 import { buildPackage } from "@brianjenkins94/util/vite/build";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { build, createLogger } from "vite";
-import { bablrVersion } from "./build/bablr-version";
+import { bablr } from "./build/bablr";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage } from "./build/coverage";
 import { editorTypesPlugin, editorVersionsPlugin } from "./build/package-types";
@@ -204,7 +204,7 @@ export async function preBuild(): Promise<void> {
 			"format": "es",
 			"plugins": () => [
 				...coverage(),
-				bablrVersion(),
+				bablr(),
 				polyfillNode(NODE_POLYFILLS)
 			]
 		},

@@ -147,8 +147,8 @@ those spans' ids: a hash of a node's type and its text, whitespace and comments 
 features wait on it: evidence (F-46), notes and annotations (step 11), the ≈ badge on a formatting-only change and
 `git_open`'s stripped form (step 11).
 
-Whether to keep `pre-cut`'s copy of `@bablr/record` with its validation compiled out is F-49's `record-validation`.
-Until it's decided, the editor parses with the package as published: 26 ms a line in Node, 20 with the copy.
+BABLR's worker parses with bablr-language-ts's copy of `@bablr/record`, its validation left out (D-9): 20 ms a line
+in Node, to 26 with the package as published.
 
 - **BABLR**: `packages/bablr-language-ts/` parses TypeScript into a lossless CST. `workbench/bablr.ts` (Check Which
   Files Parse) and `workers/bablr-worker.ts`, `bablr-parses.ts` and `bablr-fast-freeze.ts` use it. *Tool*:
@@ -369,7 +369,6 @@ Each lives where the project keeps it; this only says when it's due.
 
 | Decision | Where | Due at |
 | --- | --- | --- |
-| Keep `pre-cut`'s `@bablr/record` with validation compiled out | F-49 `record-validation` | step 5, now |
 | Which of tsval and the instrumenter counts evidence | F-46 `source` | step 6 |
 | Declarations and assignments as value sites | F-46 `value-sites` | step 6 |
 | Instrument preview pages, and at which level | F-41 `preview` | step 7 |
