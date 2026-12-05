@@ -3,7 +3,7 @@ import type * as vscodeApi from "vscode";
 import type { Answer } from "./run/paused";
 import type { Paused } from "./run/worker";
 import { exitOf, runInWorker } from "./run";
-import { CONTINUE, SCOPES, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
+import { CONTINUE, PAUSE, SCOPES, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
 interface Request { "seq": number; "type": "request"; "command": string; "arguments"?: Record<string, unknown> }
@@ -200,8 +200,11 @@ const REQUESTS: Record<string, Handler> = {
 	"stepBack": function() {
 		throw new Error("Not yet implemented.");
 	},
-	"pause": function() {
-		throw new Error("Not yet implemented.");
+	// (asked while it runs: it stops as its next statement starts)
+	"pause": function(session) {
+		Atomics.store(session.control, 0, PAUSE);
+
+		return undefined;
 	},
 	// (Stop, or the session's end: a program still running is stopped, and kept as stopped)
 	"disconnect": function(session) {

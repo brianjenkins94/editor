@@ -2,7 +2,7 @@
 // Debug Console. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile } from "./editor.mjs";
+import { codeOf, openEditor, openFile, runCommand } from "./editor.mjs";
 
 // The Variables view's Local scope, open: VS Code may expand the first scope itself, and a person clicks it if it hasn't.
 async function openLocal(workbench) {
@@ -111,4 +111,20 @@ test("Stopped in a call, choosing its caller in the Call Stack shows what the ca
 	await openLocal(workbench);
 
 	await expect(variables.getByRole("treeitem", { "name": "factor, value 3" })).toBeVisible();
+});
+
+test("Pause stops a program that's running where it is", async ({ page }) => {
+	const workbench = await openEditor(page, { "spin.ts": "let turns = 0;\n\nfor (;;) {\n\tturns += 1;\n}\n" });
+
+	const code = codeOf(workbench);
+
+	await openFile(workbench, "spin.ts");
+	await code.press("F5");
+	await workbench.locator(".debug-toolbar .codicon-debug-pause").click({ "timeout": 30_000 });
+	await expect(workbench.locator(".debug-toolbar .codicon-debug-continue")).toBeVisible({ "timeout": 30_000 });
+
+	// (VS Code opens Run and Debug when a program stops on its own, not when it's paused)
+	await runCommand(workbench, "View: Show Run and Debug");
+	await expect(workbench.locator(".debug-call-stack").getByRole("row", { "name": "line 4," })).toBeVisible({ "timeout": 30_000 });
+	await code.press("Shift+F5");
 });

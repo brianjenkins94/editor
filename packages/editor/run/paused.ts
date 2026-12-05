@@ -1,7 +1,7 @@
 import type { Visible } from "@brianjenkins94/tsval";
 
-// The word the debugger and the worker of the program it stopped share: [0] is what's asked, [1] its argument. What
-// resumes the program: Continue, or a step.
+// The word the debugger and the worker of the program it runs share: [0] is what's asked, [1] its argument. What
+// resumes the program: Continue, or a step. Pause is asked while it runs, and read as each statement starts.
 export const WAITING = 0;
 export const CONTINUE = 1;
 export const SCOPES = 2;
@@ -9,6 +9,7 @@ export const VARIABLES = 3;
 export const STEP_OVER = 4;
 export const STEP_INTO = 5;
 export const STEP_OUT = 6;
+export const PAUSE = 7;
 
 const RESUMING = new Set([
 	CONTINUE,

@@ -2,7 +2,7 @@ import type { Call, Here, Run } from "@brianjenkins94/tsval";
 import type { RealmAnswer } from "../shared/coverage";
 import type { Answer } from "./paused";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { CONTINUE, pause, STEP_INTO, STEP_OVER, WAITING } from "./paused";
+import { CONTINUE, pause, PAUSE, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 
 // What the run starts with: the file, the workspace's buffer, and for the debugger, its breakpoints (lines from 0, by
 // file) and the word it continues the program with.
@@ -15,8 +15,8 @@ export interface Started {
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
-// breakpoint there, or a step that ended there.
-export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" }
+// breakpoint there, a step that ended there, or Pause.
+export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" }
 
 export type Said = { "log": string } | { "paused": Paused } | { "answer": Answer } | Ended;
 
@@ -70,25 +70,35 @@ addEventListener("message", async function(event: MessageEvent) {
 			: calls.length < stepping.from;
 	}
 
+	// (why the program stops at a statement, if it does)
+	function stopping(file: string, line: number, calls: Call[] | undefined): Paused["reason"] | undefined {
+		if (breakpoints[file]?.includes(line) === true) {
+			return "breakpoint";
+		}
+
+		if (Atomics.load(word, 0) === PAUSE) {
+			return "pause";
+		}
+
+		return stepped(calls)
+			? "step"
+			: undefined;
+	}
+
 	const statement = word === undefined
 		? undefined
 		: function(file: string, line: number, here: Here) {
 			const calls = stepping === undefined
 				? undefined
 				: here.calls();
-			const breakpoint = breakpoints[file]?.includes(line) === true;
+			const reason = stopping(file, line, calls);
 
-			if (breakpoint || stepped(calls)) {
+			if (reason !== undefined) {
 				const from = calls ?? here.calls();
 
 				Atomics.store(word, 0, WAITING);
 				say({
-					"paused": {
-						"calls": from,
-						"reason": breakpoint
-							? "breakpoint"
-							: "step"
-					}
+					"paused": { "calls": from, "reason": reason }
 				});
 
 				const how = pause(word, here.visible, function(answer) {
