@@ -373,6 +373,7 @@ Each lives where the project keeps it; this only says when it's due.
 | Declarations and assignments as value sites | F-46 `value-sites` | step 6 |
 | Instrument preview pages, and at which level | F-41 `preview` | step 7 |
 | Tell realms apart by the editor they're in | F-43 `other-editors` | step 7 |
+| How Step Back goes back: replay or fork | F-47 `step-back` | step 4, now |
 | Where a waiting commit is pushed | F-35 `push-later` | when a run hits it |
 | Let `untested` count as built, or keep this order | backlog | before the order here stops helping |
 | The test strategy | not tracked yet: a record of its own | step 10 |

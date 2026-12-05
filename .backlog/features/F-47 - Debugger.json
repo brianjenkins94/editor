@@ -9,5 +9,11 @@
     "F-40",
     "F-44",
     "F-45"
+  ],
+  "questions": [
+    {
+      "id": "step-back",
+      "text": "Step Back returns a stopped program to where it last stopped. At pre-cut the old VM forked itself at every stop and Step Back went to the previous fork. The stack machine has no fork, so it goes back one of two ways. Replay: run the program again from its start in a new worker, on the same clock and seed (D-4), quiet until it reaches the stop before; nothing new in tsval, but each step back costs the run so far, and what the program did outside tsval, a file written or a package called, happens again. Fork: tsval copies its frames, scopes and the objects the program made at each stop, so a step back is instant; but a package's state and the disk aren't tsval's to copy, so going back doesn't undo them, and copying a heap that holds the host's objects is most of the work. Which?"
+    }
   ]
 }
