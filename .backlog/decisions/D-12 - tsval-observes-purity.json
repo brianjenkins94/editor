@@ -11,7 +11,7 @@
     "A call begins in order, and what the program makes is born in order: a scope, an object or array literal, a function, what `new` makes, and what a built-in returns fresh (`slice`, `map`, `JSON.parse`, pre-cut's list). A write to a binding or a property of something born before the call began escapes it, and each call on the stack it's older than; so does a built-in writing its receiver or first argument (`push`, `sort`, `Map.prototype.set`, `Object.assign`, pre-cut's list). What the host gave the run was born before every call.",
     "Reading the clock or random numbers (`Date.now()`, `new Date()`, `Math.random()`) is nondeterministic, and the host's effects (the editor's console) are effects, for every call on the stack. A host function that isn't one of the language's built-ins is unwatched: a package's, or almostnode's `process`.",
     "The editor maps each function to the span pickAnchor picks for its offsets and folds it in as a purity observation, as it does values (D-11).",
-    "tsval doesn't time what it runs: a step of tsval's isn't a step of the program's, so its times would be tsval's. Time comes back with preview pages' CPU profiles (PLAN.md, step 7)."
+    "tsval doesn't time what it runs: a step of tsval's isn't a step of the program's, so its times would be tsval's. Time comes back with preview pages' CPU profiles (PLAN.md, step 8)."
   ],
   "consequences": [
     "Only programs Run File runs, and the debugger, have purity.",

@@ -106,7 +106,7 @@ dynamic `import()`, `try`, `using` and `for await`, with a stub's throw no `catc
 packages' `process`.
 
 The commands themselves, `backlog check` and `silo test`, wait for a terminal that runs a program with its arguments
-(step 8). So does silo's `test.ts`: past its repository, `rootOf` runs `git rev-parse`, and then it spawns `node` to
+(step 7). So does silo's `test.ts`: past its repository, `rootOf` runs `git rev-parse`, and then it spawns `node` to
 run the tests it found.
 
 ### 4. The debugger
@@ -168,7 +168,7 @@ past 30 runs and 100 tries.
   shares.
 - **Purity, from tsval: done.** Each function's calls, and how many were impure: a write to what was there before the
   call began, the console, the clock or random numbers, or a call into a package's code (D-12).
-- **Time comes with step 7's preview CPU profiles.** tsval doesn't time what it runs: its steps would time tsval
+- **Time comes with step 8's preview CPU profiles.** tsval doesn't time what it runs: its steps would time tsval
   (D-12).
 - **Seen beside the code: done.** Insights is back (F-50), a built-in extension that reads this machine's evidence and
   everyone's committed lines through editor-api's evidence store, and finds each span in the document as it is now
@@ -176,7 +176,7 @@ past 30 runs and 100 tries.
   them) and a branch's arms. In purple, with a quick fix, a `?.` never nullish, a `??`, `&&` or `||` whose right
   side never ran, a branch never taken or code never run, once `silo.evidence.minRuns` runs and `silo.evidence.minSeen`
   tries say so; someone else's committed lines only when claimed. In Problems, what runs did that they hadn't by the
-  last commit. Its time lens waits for step 7's profiles.
+  last commit. Its time lens waits for step 8's profiles.
 
 What comes back with it:
 
@@ -187,29 +187,7 @@ What comes back with it:
   (`build/reach-record.ts`). HEAD keeps it for a spec run in the editor, in its person's evidence (D-10).
 - **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`.
 
-### 7. Previews and the dev server
-
-Nothing in HEAD starts almostnode's dev server (there's no `workers/node-worker.ts`), so preview windows open only for
-specs (F-23). F-41's `preview` question is due here: instrument a page's modules again, at `coverage` or `full`. With
-it, a preview's page is a run, and its evidence comes in like a program's.
-
-- **In-browser dev server**: `pre-cut` started it in `workers/node-worker.ts` (`preview.start`, `virtual.request`) and
-  the terminal's `vite`, with `shared/workspace-runtime.ts` and `zenfs-vfs.ts` giving it the workspace's files.
-  almostnode's `frameworks/packages.ts` resolved a page's bare imports to esm.sh, or to a tarball it served itself.
-- **Evidence from previews**: `previews/` (`page-evidence.ts`, `editor-evidence.ts`, `page-script.ts`).
-- **The preview window's controls**: `pre-cut`'s `shell/preview-windows.tsx` had debug, pause, run, profile and
-  DevTools buttons, and what they open. HEAD's has none of them.
-- **Preview DevTools**: `shell/preview-devtools.ts`. *Tool*: `previews_cdp`.
-- **Preview CPU profiles**: `shell/preview-profile.ts`. *Tool*: `previews_profile`. A profile is where evidence's time
-  comes from (D-12).
-- **Preview's dev server as a debug session**: a running preview's dev server shows in Run and Debug, with Restart and
-  Stop on the debug toolbar, and its output goes to the Debug Console (`workbench/preview-session.ts`).
-- **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line
-  ran, and the event the page was handling. The Margin shows it, a column per time. The lightbulb on the line, or Step
-  a Recorded Stop, runs a recorded call again in the debugger, stopped there, on what it read in the page. The code is
-  `workbench/recorded-stops.ts`, `extensions/tsval/replay-run.ts` and editor-api's `recorded.ts`.
-
-### 8. The terminal, tasks and programs
+### 7. The terminal, tasks and programs
 
 After this, `node <file>` in the editor's terminal is a run like Run File's, and `backlog check` and `silo test` run
 there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git rev-parse`.
@@ -229,6 +207,29 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
 - **Tests run in the debugger**: `extensions/tsval/node-test.js`, `playwright-test.js`, `playwright.js` and `vite.js`
   are `node:test`, `@playwright/test`, `playwright` and `vite` as a program run in the editor has them. `node-test.js`
   and `playwright-test.js` are in HEAD's `spec/`, for the spec runner, which runs a spec without the debugger.
+
+### 8. Previews and the dev server
+
+Nothing in HEAD starts almostnode's dev server (there's no `workers/node-worker.ts`), so preview windows open only for
+specs (F-23). It follows the terminal because that's where a dev server starts: the terminal's `vite`, a package's dev
+task, or a program that listens on a port (step 7). F-41's `preview` question is due here: instrument a page's modules
+again, at `coverage` or `full`. With it, a preview's page is a run, and its evidence comes in like a program's.
+
+- **In-browser dev server**: `pre-cut` started it in `workers/node-worker.ts` (`preview.start`, `virtual.request`) and
+  the terminal's `vite`, with `shared/workspace-runtime.ts` and `zenfs-vfs.ts` giving it the workspace's files.
+  almostnode's `frameworks/packages.ts` resolved a page's bare imports to esm.sh, or to a tarball it served itself.
+- **Evidence from previews**: `previews/` (`page-evidence.ts`, `editor-evidence.ts`, `page-script.ts`).
+- **The preview window's controls**: `pre-cut`'s `shell/preview-windows.tsx` had debug, pause, run, profile and
+  DevTools buttons, and what they open. HEAD's has none of them.
+- **Preview DevTools**: `shell/preview-devtools.ts`. *Tool*: `previews_cdp`.
+- **Preview CPU profiles**: `shell/preview-profile.ts`. *Tool*: `previews_profile`. A profile is where evidence's time
+  comes from (D-12).
+- **Preview's dev server as a debug session**: a running preview's dev server shows in Run and Debug, with Restart and
+  Stop on the debug toolbar, and its output goes to the Debug Console (`workbench/preview-session.ts`).
+- **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line
+  ran, and the event the page was handling. The Margin shows it, a column per time. The lightbulb on the line, or Step
+  a Recorded Stop, runs a recorded call again in the debugger, stopped there, on what it read in the page. The code is
+  `workbench/recorded-stops.ts`, `extensions/tsval/replay-run.ts` and editor-api's `recorded.ts`.
 
 ### 9. The Margin and capabilities
 
@@ -369,8 +370,8 @@ Each lives where the project keeps it; this only says when it's due.
 
 | Decision | Where | Due at |
 | --- | --- | --- |
-| Instrument preview pages, and at which level | F-41 `preview` | step 7 |
-| Tell realms apart by the editor they're in | F-43 `other-editors` | step 7 |
+| Instrument preview pages, and at which level | F-41 `preview` | step 8 |
+| Tell realms apart by the editor they're in | F-43 `other-editors` | step 8 |
 | Where a waiting commit is pushed | F-35 `push-later` | when a run hits it |
 | Let `untested` count as built, or keep this order | backlog | before the order here stops helping |
 | The test strategy | not tracked yet: a record of its own | step 10 |
