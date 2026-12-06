@@ -29,8 +29,13 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 	const ownedBy = new Map<string, string>();
 	let tab: Promise<string> | undefined;
 
+	// (the service worker asks a tab's routes as `playwright.route.<tab>`, as it asks its gate: served before it's told)
 	const tell = async (): Promise<void> => {
-		tab ??= rpc.request("virtual.tab", undefined, { "timeoutMs": 10_000 }) as Promise<string>;
+		tab ??= (rpc.request("virtual.tab", undefined, { "timeoutMs": 10_000 }) as Promise<string>).then((name) => {
+			serve(hub, `playwright.route.${name}`, hold);
+
+			return name;
+		});
 		hub.publish("playwright.routes", { "tab": await tab, "routing": matchesOf.size > 0 });
 	};
 
@@ -57,7 +62,7 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 		return request.port === 0 ? theOne : theOne ?? here[0];
 	};
 
-	serve(hub, "playwright.route", async (args) => {
+	async function hold(args: unknown): Promise<RouteAnswer> {
 		const request = args as HeldRequest;
 		const page = pageFor(request);
 
@@ -86,7 +91,7 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 
 			return answer;
 		});
-	});
+	}
 
 	return {
 		"routes": (page, matches) => {

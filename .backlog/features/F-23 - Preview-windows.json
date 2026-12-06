@@ -1,10 +1,11 @@
 {
   "title": "Preview windows",
-  "why": "A page the editor drives or serves opens in a window of its own in the shell, and the shell answers a Playwright call on it (playwright.run), its routes included.",
+  "why": "A page the editor drives or serves opens in a window of its own in the shell, and the shell answers a Playwright call on it (playwright.run), its routes included. `vite` in the terminal opens a window onto its server, and a save reaches its page; another window onto the same server opens beside the first, not over it, and past the room for them the cascade starts again rather than going off the page. Closing the last window stops the server, and a server stopped elsewhere closes its windows.",
   "parent": "F-21",
   "owns": [
     "packages/editor/shell/preview-routes.ts",
-    "packages/editor/shell/preview-windows.tsx"
+    "packages/editor/shell/preview-windows.tsx",
+    "packages/editor/test/in-editor/preview-windows.spec.mjs"
   ],
   "needs": [
     "F-5",
@@ -13,6 +14,5 @@
     "F-22",
     "F-24",
     "F-26"
-  ],
-  "untested": "It runs only in the editor's shell, so what holds it is its in-editor specs, pre-cut's preview-windows.spec.mjs and page-route.spec.mjs, run by Run Spec. They come back once a spec can read a terminal again: each starts its server from one, and openTerminal (packages/editor/spec/editor.mjs) waits for the DOM renderer's rows (.xterm-rows), while the terminal draws on a canvas even with READABLE_TERMINAL's gpuAcceleration: off in the workspace's settings."
+  ]
 }

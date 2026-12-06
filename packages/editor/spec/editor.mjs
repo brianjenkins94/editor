@@ -31,12 +31,18 @@ export function ledger(entries) {
 export async function runCommand(workbench, title) {
 	const input = workbench.locator(".quick-input-widget input[type='text'], .quick-input-widget input:not([type])").first();
 	const row = workbench.locator(".quick-input-list .monaco-list-row.focused", { "hasText": title }).first();
+	const listed = workbench.locator(".quick-input-list .monaco-list-row", { "hasText": title }).first();
 
 	for (let tries = 1; tries <= 3; tries += 1) {
 		await workbench.locator(".monaco-workbench").first().press("F1");
 		await input.fill(`>${title}`);
 
-		const ready = await expect(row).toBeVisible({ "timeout": 5000 }).then(async () => expect(input).toBeFocused({ "timeout": 1000 })).then(() => true, (error) => {
+		// (another can come before it, "Test: Run All Specs" before "Test: Run Spec": down to it, as a person goes)
+		const ready = await expect(listed).toBeVisible({ "timeout": 5000 }).then(async () => {
+			for (let down = 0; down < 5 && await row.count() === 0; down += 1) {
+				await input.press("ArrowDown");
+			}
+		}).then(async () => expect(row).toBeVisible({ "timeout": 1000 })).then(async () => expect(input).toBeFocused({ "timeout": 1000 })).then(() => true, (error) => {
 			if (tries === 3) {
 				throw error;
 			}

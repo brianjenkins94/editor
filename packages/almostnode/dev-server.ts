@@ -120,9 +120,8 @@ export abstract class DevServer extends EventEmitter {
    */
 	protected serveFile(filePath: string): ResponseData {
 		try {
-      // Normalize path
-			const normalizedPath = this.resolvePath(filePath);
-			const content = this.vfs.readFileSync(normalizedPath);
+			// (already resolved, by every caller: resolved again, a root other than "/" is in it twice)
+			const content = this.vfs.readFileSync(filePath);
       // Ensure we have a Buffer
 			const buffer = typeof content === "string"
 				? Buffer.from(content)
