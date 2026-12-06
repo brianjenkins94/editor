@@ -1,6 +1,6 @@
 {
   "title": "Push",
-  "why": "The workbench's repository pulls from and pushes to the GitHub repository it was loaded from, its requests carried by the shell through the API (git.pull, git.push, git.branch); the shell also says who a commit is by (git.identity).",
+  "why": "The workbench's repository pulls from and pushes to the GitHub repository it was loaded from, its requests carried by the shell through the API (git.pull, git.push, git.branch), and only there, signed in; the shell also says who a commit is by (git.identity). When both sides moved on, a pull merges them, and lines both changed are marked in the file for a person to settle. A refused push says GitHub's reason.",
   "parent": "F-32",
   "owns": [
     "packages/editor/shared/git-remote.ts",
@@ -19,6 +19,5 @@
       "id": "push-later",
       "text": "A commit made while signed out can't be pushed once signed in: the Changes pane offers Commit and push only with changes to commit, and no command pushes. Run Spec's runs committed in a fresh instance hit this. Where does a person push a commit that's waiting?"
     }
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }
