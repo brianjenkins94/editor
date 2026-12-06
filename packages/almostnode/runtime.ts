@@ -285,6 +285,8 @@ export interface RuntimeOptions {
   // The editor's: a package nothing in node_modules resolves (a bare specifier's, scope included), for a host that can
   // install it to, synchronously: true when it did, and the specifier is resolved again, once.
 	"install"?: (name: string, fromDir: string) => boolean;
+	// The editor's: a module the host has its own of, by what a program names it (node:test), as the file that is it.
+	"modules"?: Record<string, string>;
 }
 
 export interface RequireFunction {
@@ -1127,6 +1129,10 @@ ${code}
 	};
 
 	const require: RequireFunction = (id: string): unknown => {
+		if (options.modules?.[id] !== undefined) {
+			return require(options.modules[id]);
+		}
+
     // Handle node: protocol prefix (Node.js 16+)
 		if (id.startsWith("node:")) {
 			id = id.slice(5);

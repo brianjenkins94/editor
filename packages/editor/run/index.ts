@@ -1,16 +1,18 @@
+import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RunRegistry } from "../workbench/running";
 import type { Answer } from "./paused";
 import type { Ended, Paused, Said, Started, Typed } from "./worker";
+import { portTransport } from "@brianjenkins94/hub";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
 // A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
-// is handed what types to its stdin. The debugger's
+// is handed what types to its stdin, and the hub its @playwright/test pages are driven over. The debugger's
 // run also has breakpoints, the word that continues it or asks what it sees, what to do when it stops at one, and what to
 // do with an answer.
 export interface Running {
@@ -18,6 +20,7 @@ export interface Running {
 	"cwd"?: string;
 	"imports"?: string[];
 	"typing"?: (type: (typed: Typed["typed"]) => void) => void;
+	"hub"?: Hub;
 	"log": (line: string) => void;
 	"write"?: (stream: "out" | "err", data: string) => void;
 	"stopped": Promise<void>;
@@ -43,6 +46,22 @@ export function exitOf(result: Ended | undefined): number {
 		: 0;
 }
 
+// (the hub, as a port a worker links its own to: none without one)
+function portTo(hub: Hub | undefined): { "port"?: MessagePort; "unlink": () => void } {
+	if (hub === undefined) {
+		return {
+			"unlink": () => undefined
+		};
+	}
+
+	const channel = new MessageChannel();
+
+	return {
+		"port": channel.port2,
+		"unlink": hub.link(portTransport(channel.port1))
+	};
+}
+
 // The file runs in a worker of its own, which ends when the program does or as it's stopped (D-3). One in the workspace
 // is kept as a run (F-40): what it ran, or that it was stopped. What it comes to, undefined if it was stopped.
 export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, buffer: SharedArrayBuffer, title: string, running: Running, bablr: Bablr, parent: Logger): Promise<Ended | undefined> {
@@ -59,6 +78,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 
 	try {
 		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
+		const { port, unlink } = portTo(running.hub);
 
 		running.typing?.(function(typed) {
 			worker.postMessage({ "typed": typed } satisfies Typed);
@@ -97,13 +117,17 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"cwd": running.cwd ?? cwd,
 			"buffer": buffer,
 			"breakpoints": running.breakpoints,
-			"control": running.control
-		} satisfies Started);
+			"control": running.control,
+			"hub": port
+		} satisfies Started, port === undefined
+			? []
+			: [port]);
 
 		try {
 			result = await ended;
 		} finally {
 			worker.terminate();
+			unlink();
 		}
 	} catch (error) {
 		await run?.keep({ "exit": 1 });
@@ -192,7 +216,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 }
 
 // A run is listed with what else is running while it runs, so the status bar's list shows it, and stops it as Cancel does.
-export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, bablr: Bablr, parent: Logger): void {
+export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, hub: Hub, bablr: Bablr, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
 
 	vscode.commands.registerCommand("editor.run.file", async function() {
@@ -244,6 +268,7 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 			});
 
 			const ran = runInWorker(vscode, document.uri, buffer, "Run File", {
+				"hub": hub,
 				"log": function(line) {
 					output.appendLine(line);
 				},

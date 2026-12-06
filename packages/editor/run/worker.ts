@@ -3,9 +3,12 @@ import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
 import type { RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { RealmAnswer } from "../shared/coverage";
 import type { Answer } from "./paused";
+import { createHub, portTransport } from "@brianjenkins94/hub";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
 import { isTestFile } from "../shared/test-selection";
 import nodeTest from "../spec/node-test.js?raw";
+import { editorPlaywright } from "../spec/playwright-host";
+import playwrightTest from "../spec/playwright-test.js?raw";
 import { CONTINUE, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 
 // What the run starts with: the file, its arguments and what's imported before it (Node's --import), the workspace's
@@ -18,6 +21,7 @@ export interface Started {
 	"buffer": SharedArrayBuffer;
 	"breakpoints"?: Record<string, number[]>;
 	"control"?: SharedArrayBuffer;
+	"hub"?: MessagePort;
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
@@ -75,7 +79,7 @@ function say(said: Said): void {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control } = event.data as Started;
+	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -88,6 +92,17 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (node:test, as the spec runner has it, F-25: a package's, so its output is the program's)
 	fs.mkdirSync("/editor");
 	fs.writeFileSync("/editor/node-test.js", nodeTest);
+	// (@playwright/test, as the spec runner has it: its pages are preview windows, which the shell drives over the hub)
+	fs.writeFileSync("/editor/playwright-test.js", playwrightTest);
+
+	if (hub !== undefined) {
+		const linked = createHub({ "id": "run" });
+
+		linked.link(portTransport(hub));
+		Object.assign(globalThis, {
+			"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve())
+		});
+	}
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
 	const [{ run }, { Runtime }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
@@ -110,7 +125,10 @@ addEventListener("message", async function(event: MessageEvent) {
 		"onStderr": function(data) {
 			say({ "write": data, "stream": "err" });
 		},
-		"install": installer("/workspace")
+		"install": installer("/workspace"),
+		"modules": {
+			"node:test": "/editor/node-test.js"
+		}
 	});
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
 	// continue it; Stop ends the worker, waiting or not)
@@ -352,11 +370,12 @@ addEventListener("message", async function(event: MessageEvent) {
 				"statement": isTestFile(path)
 					? reaching
 					: statement,
-				// (the program's process is its packages': one cwd, one env, as Node has one; its timers are tsval's, which fire
-				// on these)
+				// (the program's process is its packages': one cwd, one env, as Node has one; its crypto is the host's, as Node's
+				// global is; its timers are tsval's, which fire on these)
 				"globals": {
 					"console": { "log": log },
 					"process": packages.getProcess(),
+					"crypto": crypto,
 					"setTimeout": setTimeout,
 					"clearTimeout": clearTimeout
 				},
@@ -365,10 +384,12 @@ addEventListener("message", async function(event: MessageEvent) {
 					[log, "console.log"]
 				]),
 				"load": function(specifier, from) {
-					if (specifier === "node:test") {
+					if (specifier === "node:test" || specifier === "@playwright/test") {
 						testing = true;
 
-						return packages.requireFrom(from)("/editor/node-test.js");
+						return packages.requireFrom(from)(specifier === "node:test"
+							? "/editor/node-test.js"
+							: "/editor/playwright-test.js");
 					}
 
 					return packages.requireFrom(from)(specifier);

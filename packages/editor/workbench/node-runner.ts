@@ -75,6 +75,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 				"args": hooks.args,
 				"cwd": cwd,
 				"imports": imports,
+				"hub": hub,
 				"typing": function(type) {
 					typing = type;
 				},

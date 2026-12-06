@@ -211,9 +211,11 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
   entry says how many are running or how the last ended, and opens the list, where each running one stops and each
   ended one says how (F-52). A server a program starts opens a preview (step 8). *Tool*: `runs_list`, `runs_stop`;
   the family's `runs_affected`, `runs_history`, `runs_tests` and `runs_notice` come back with tests.
-- **Tests run in the debugger**: `extensions/tsval/playwright-test.js`, `playwright.js` and `vite.js` are
-  `@playwright/test`, `playwright` and `vite` as a program run in the editor has them. `playwright-test.js` is in HEAD's
-  `spec/`, for the spec runner, which runs a spec without the debugger.
+- **Specs as programs: back for `@playwright/test`.** A test file that imports it runs from the terminal, Run File
+  or the debugger with Playwright's test API and a page per test in a preview window, as Run Spec gives a spec (F-52,
+  `spec/playwright-host.ts`). A program has Node's `crypto`. The in-editor specs import `./editor.mjs`, which Run
+  Spec supplies as it serves a spec, so they don't run as programs yet. `pre-cut`'s `extensions/tsval/playwright.js`
+  and `vite.js` were `playwright` and `vite` as a program has them; nothing run in the editor imports either yet.
 
 ### 8. Previews and the dev server
 

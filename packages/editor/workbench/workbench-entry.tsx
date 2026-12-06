@@ -249,9 +249,9 @@ function maybeBoot(): void {
 				installRunSpec(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
 				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, paneLog);
 
-				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, nodeRunner.runs, bablr, paneLog);
+				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, nodeRunner.runs, workbenchHub, bablr, paneLog);
 				watchVersions(api as typeof import("vscode"));
-				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, bablr, paneLog);
+				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, bablr, paneLog);
 				installWaysInUsed(api as typeof import("vscode"), bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
 				installPreviewSessions(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
