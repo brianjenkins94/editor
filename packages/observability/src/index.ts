@@ -19,23 +19,20 @@
  */
 import type { Hub, LinkPermissions, Transport } from "@brianjenkins94/hub";
 import type { Logger, LogRecord, Span } from "@brianjenkins94/util/logger";
-import { portTransport, websocketTransport, windowTransport } from "@brianjenkins94/hub";
-import { logger, renderRecord, sinks } from "@brianjenkins94/util/logger";
-
 import type { ArchReporter } from "./arch";
 import type { NetworkProbeOptions } from "./arch-probes";
+
 import type { PageTool, PageToolSet } from "./page-tools";
 import type { TabInfo } from "./tabs";
+import { portTransport, websocketTransport, windowTransport } from "@brianjenkins94/hub";
+import { isEntry } from "@brianjenkins94/util/env";
+import { logger, renderRecord, sinks } from "@brianjenkins94/util/logger";
 import { collectArchReports, createArchReporter } from "./arch";
 import { installNetworkProbes, installWindowMessageProbe, installWorkerProbe } from "./arch-probes";
 import { ArchitectureStore } from "./arch-store";
-import { tagBySubject } from "./log-subject";
+import { LOG_BACKLOG, LOG_SUBJECT, tagBySubject } from "./log-subject";
 import { PAGE_TOOLS_CHANGED, servePageToolSet } from "./page-tools";
 import { OBSERVABILITY_PROTOCOL, TAB_DISCOVER, TAB_HERE, TAB_LEAVING } from "./tabs";
-
-/** Reserved observability namespace — records are published on `$sys.log.<source>`; app code must not use it.
- *  A separate-process sink (a Node collector) must use this same value; see @brianjenkins94/debug-mcp. */
-export const LOG_SUBJECT = "$sys.log";
 
 /**
  * Set (on `globalThis`) while a record that rides the hub is being echoed to the console by the context's own console
@@ -94,6 +91,7 @@ export function relayLoggerToHub(hub: Hub, source: string, { max = 1000 } = {}):
 			hub.publish(subject, record);
 		} catch { /* a clone failure — the local console sink still has it */ }
 	};
+
 	const flush = (): void => {
 		if (held.length > 0 && hub.interested(subject)) {
 			untap?.();
@@ -150,7 +148,9 @@ interface RpcTracer {
 function rpcTracer(log: Logger): RpcTracer {
 	const ender = (span: Span) => (error?: string): void => {
 		if (error !== undefined) {
-			span.error("request failed", { "message": error.slice(0, 200) });
+			span.error("request failed", {
+				"message": error.slice(0, 200)
+			});
 		}
 
 		span.end();
@@ -160,19 +160,27 @@ function rpcTracer(log: Logger): RpcTracer {
 		"call": (name) => {
 			const span = log.span("observability.call", { "request": name });
 
-			return { "traceContext": { "traceId": span.traceId, "parentSpanId": span.id }, "end": ender(span) };
+			return {
+				"traceContext": { "traceId": span.traceId, "parentSpanId": span.id },
+				"end": ender(span)
+			};
 		},
 		"serve": (name, remote, from) => {
-			const attrs = { "request": name, ...from === undefined ? {} : { "from": from } };
+			const attrs = {
+				"request": name,
+				...from === undefined
+					? {}
+					: { "from": from }
+			};
 
-			return { "end": ender(remote === undefined ? log.span("observability.serve", attrs) : log.continueSpan(remote, "observability.serve", attrs)) };
+			return {
+				"end": ender(remote === undefined
+					? log.span("observability.serve", attrs)
+					: log.continueSpan(remote, "observability.serve", attrs))
+			};
 		}
 	};
 }
-
-/** Where a root sends a linking collector the records it logged before it could receive them (see `logBacklog`) —
- *  one message, an array of LogRecords. Outside `$sys.log.>`, so the root's own collectors never see it. */
-export const LOG_BACKLOG = "$sys.backlog.log";
 
 /**
  * Hold a root's records for a collector that isn't linked yet (debug-mcp, before its socket opens and its interest
@@ -194,6 +202,7 @@ export function logBacklog(hub: Hub, { max = 1000 } = {}): { "flushWhenReady": (
 			hub.publish(LOG_BACKLOG, records);
 		}
 	};
+
 	const unsubscribe = hub.subscribe(LOG_SUBJECT + ".>", (data) => {
 		if (held === undefined) {
 			return;
@@ -241,7 +250,12 @@ export function installHubCollector(hub: Hub, onRecord: (record: LogRecord) => v
  */
 export function observabilityPermissions(): Required<LinkPermissions> {
 	return {
-		"publish": [`${LOG_SUBJECT}.>`, LOG_BACKLOG, "$sys.arch.>", "$sys.metrics.>"],
+		"publish": [
+			`${LOG_SUBJECT}.>`,
+			LOG_BACKLOG,
+			"$sys.arch.>",
+			"$sys.metrics.>"
+		],
 		"subscribe": ["$sys.arch.sync"]
 	};
 }
@@ -274,10 +288,14 @@ let observabilityWriting = false;
 /** A console renderer for collected records — tagged by source, span-aware (`→ name` / `← name (Xms)`) via
  *  `renderRecord`, routed to the matching console method so levels survive in devtools. */
 export function consoleCollector(record: LogRecord): void {
-	const tag = typeof record.context?.["source"] === "string" ? record.context["source"] : "?";
+	const tag = typeof record.context?.["source"] === "string"
+		? record.context["source"]
+		: "?";
 	// Records come from other realms (and their taps): one without attrs is still printed, not thrown on.
 	const line = `[${tag}] ${renderRecord({ ...record, "attrs": record.attrs ?? {} })}`;
-	const attrs = record.attrs !== undefined && Object.keys(record.attrs).length > 0 ? [record.attrs] : [];
+	const attrs = record.attrs !== undefined && Object.keys(record.attrs).length > 0
+		? [record.attrs]
+		: [];
 
 	observabilityWriting = true;
 
@@ -355,18 +373,25 @@ export function tapConsoleAndErrors(hub: Hub, source: string, options: { "captur
 				"src": error.filename,
 				"line": error.lineno,
 				"col": error.colno,
-				"stack": error.error instanceof Error ? error.error.stack : undefined
+				"stack": error.error instanceof Error
+					? error.error.stack
+					: undefined
 			});
 		};
+
 		const onRejection = (event: Event): void => {
-			const reason = (event as PromiseRejectionEvent).reason;
+			const { reason } = event as PromiseRejectionEvent;
 
 			if (isCancellation(reason)) {
 				return;
 			}
 
-			publishRecord(hub, source, "error", "unhandledrejection: " + (reason instanceof Error ? reason.message : String(reason)), {
-				"stack": reason instanceof Error ? reason.stack : undefined
+			publishRecord(hub, source, "error", "unhandledrejection: " + (reason instanceof Error
+				? reason.message
+				: String(reason)), {
+				"stack": reason instanceof Error
+					? reason.stack
+					: undefined
 			});
 		};
 
@@ -382,7 +407,9 @@ export function tapConsoleAndErrors(hub: Hub, source: string, options: { "captur
 		const bay = console as unknown as Record<string, (...args: unknown[]) => void>;
 		// Hoisted out of the level loop so the wrapper closure isn't declared inside a loop (no-loop-func).
 		const patch = (method: string, level: LogRecord["level"]): void => {
-			const original = typeof bay[method] === "function" ? bay[method].bind(console) : (): void => undefined;
+			const original = typeof bay[method] === "function"
+				? bay[method].bind(console)
+				: (): void => undefined;
 
 			bay[method] = (...args: unknown[]): void => {
 				if (!observabilityWriting) {
@@ -391,6 +418,7 @@ export function tapConsoleAndErrors(hub: Hub, source: string, options: { "captur
 
 				original(...args);
 			};
+
 			disposers.push(() => { bay[method] = original; });
 		};
 
@@ -493,7 +521,10 @@ function jsonSafe(value: unknown): unknown {
 /** Answer tab discovery (tabs.ts) on `hub` as tab `tab`. Returns an unsubscribe. */
 export function answerTabDiscovery(hub: Hub, tab: string): () => void {
 	const unsubscribe = hub.subscribe(TAB_DISCOVER, (data) => {
-		hub.publish(TAB_HERE, { "query": (data as { "query"?: string } | undefined)?.query, ...describeTab(tab, hub) });
+		hub.publish(TAB_HERE, {
+			"query": (data as { "query"?: string } | undefined)?.query,
+			...describeTab(tab, hub)
+		});
 	});
 	// And its last word as it goes (TAB_LEAVING): sent as it goes, from this realm (the one linking debug-mcp, with the
 	// page tools), so the link carries it before it closes. A relay that sees a link drop without it calls it a crash.
@@ -508,7 +539,14 @@ export function answerTabDiscovery(hub: Hub, tab: string): () => void {
 }
 
 function describeTab(tab: string, hub: Hub): TabInfo {
-	const info: TabInfo = { "tab": tab, "url": location.href, "title": document.title, "visible": document.visibilityState === "visible", "focused": document.hasFocus(), "protocol": OBSERVABILITY_PROTOCOL };
+	const info: TabInfo = {
+		"tab": tab,
+		"url": location.href,
+		"title": document.title,
+		"visible": document.visibilityState === "visible",
+		"focused": document.hasFocus(),
+		"protocol": OBSERVABILITY_PROTOCOL
+	};
 
 	// An app in an editor preview is its own page, inside the editor's tab: describe it, not the editor around it —
 	// and say which preview window it is (its page tap knows; an older editor's shell assigned the page that id:
@@ -516,12 +554,18 @@ function describeTab(tab: string, hub: Hub): TabInfo {
 	if (previewHost() !== undefined) {
 		const scope = editorTap()?.window ?? hub.knownAs()[0];
 
-		return { ...info, "preview": true, ...scope === undefined ? {} : { "scope": scope } };
+		return {
+			...info,
+			"preview": true,
+			...scope === undefined
+				? {}
+				: { "scope": scope }
+		};
 	}
 
 	try {
 		// A hub in a frame describes the tab it's in: the top window's address, title and focus.
-		const top = window.top;
+		const { top } = window;
 
 		if (top !== null && top !== window) {
 			info.url = top.location.href;
@@ -545,11 +589,15 @@ export function previewHost(): Window | undefined {
 	}
 
 	if (window.parent === window) {
-		return editorTap() === undefined ? undefined : (window.opener as Window | null) ?? undefined;
+		return editorTap() === undefined
+			? undefined
+			: (window.opener as Window | null) ?? undefined;
 	}
 
 	try {
-		return window.parent.location.pathname.includes("/__virtual__/") ? undefined : window.parent;
+		return window.parent.location.pathname.includes("/__virtual__/")
+			? undefined
+			: window.parent;
 	} catch {
 		return undefined; // a cross-origin parent: not the editor
 	}
@@ -631,9 +679,15 @@ function frameWindow(named: unknown): Window {
 
 	const wanted = String(named);
 	// By tag, not `instanceof`: another frame's elements are its own realm's HTMLIFrameElement, not this one's.
-	const frames = (root: Document | ShadowRoot): HTMLIFrameElement[] => [...root.querySelectorAll("*")].flatMap((element) => [
-		...element.tagName === "IFRAME" ? [element as HTMLIFrameElement] : [],
-		...element.shadowRoot === null ? [] : frames(element.shadowRoot)
+	const frames = (root: Document | ShadowRoot): HTMLIFrameElement[] => [
+		...root.querySelectorAll("*")
+	].flatMap((element) => [
+		...element.tagName === "IFRAME"
+			? [element as HTMLIFrameElement]
+			: [],
+		...element.shadowRoot === null
+			? []
+			: frames(element.shadowRoot)
 	]);
 	const find = (win: Window): Window | undefined => {
 		let doc: Document;
@@ -668,6 +722,7 @@ function frameWindow(named: unknown): Window {
 
 		return undefined;
 	};
+
 	const found = find(top);
 
 	if (found === undefined) {
@@ -682,49 +737,57 @@ const WINDOW_ARGUMENT = { "type": "string", "description": "Where to run it: thi
 
 /** The tools every page serves: evaluate an expression in it, and query its DOM. */
 function builtinPageTools(): PageTool[] {
-	return [{
-		"name": "page_eval",
-		"description": "Evaluate a JavaScript expression IN THE LIVE page and return its result (JSON-serialized). A Promise result is awaited. Answers questions the log stream can't — current URL/title, element counts, localStorage, live app state.",
-		"inputSchema": {
-			"type": "object",
-			"properties": {
-				"expression": { "type": "string", "description": "A JS expression, e.g. `document.title` or `document.querySelectorAll('.monaco-editor').length`. May evaluate to a Promise (e.g. an async IIFE), which is awaited." },
-				"timeoutMs": { "type": "number", "description": "How long to wait for the result, including an awaited Promise (default 5000)." },
-				"window": WINDOW_ARGUMENT
+	return [
+		{
+			"name": "page_eval",
+			"description": "Evaluate a JavaScript expression IN THE LIVE page and return its result (JSON-serialized). A Promise result is awaited. Answers questions the log stream can't — current URL/title, element counts, localStorage, live app state.",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"expression": { "type": "string", "description": "A JS expression, e.g. `document.title` or `document.querySelectorAll('.monaco-editor').length`. May evaluate to a Promise (e.g. an async IIFE), which is awaited." },
+					"timeoutMs": { "type": "number", "description": "How long to wait for the result, including an awaited Promise (default 5000)." },
+					"window": WINDOW_ARGUMENT
+				},
+				"required": ["expression"]
 			},
-			"required": ["expression"]
-		},
-		"timeoutMs": 5000,
-		"handler": async (args) => {
+			"timeoutMs": 5000,
+			"handler": async (args) => {
 			// page_eval's whole purpose is to evaluate a caller-supplied expression in the tab: indirect eval runs it in global
 			// scope, not this closure. Through `globalThis` — an `eval` alias gets inlined back into a direct eval by the
 			// consumer's bundler (Rolldown's [EVAL] warning, in every app that bundles this). In another frame: that window's
 			// own eval, so the expression runs in its global scope.
-			const indirectEval = (frameWindow(args["window"]) as unknown as typeof globalThis).eval;
+				const indirectEval = (frameWindow(args["window"]) as unknown as typeof globalThis).eval;
 
 			// Await a thenable result: a Promise JSON-serializes to `{}`, which would hide every async answer.
-			return jsonSafe(await indirectEval(String(args["expression"])));
-		}
-	}, {
-		"name": "page_query",
-		"description": "Run a CSS selector in the LIVE page and return the match count plus a sample of each match's trimmed text.",
-		"inputSchema": {
-			"type": "object",
-			"properties": {
-				"selector": { "type": "string", "description": "A CSS selector, e.g. '.monaco-editor' or '[role=tab]'." },
-				"limit": { "type": "number", "description": "Max sample entries to return (default 10)." },
-				"window": WINDOW_ARGUMENT
-			},
-			"required": ["selector"]
+				return jsonSafe(await indirectEval(String(args["expression"])));
+			}
 		},
-		"timeoutMs": 5000,
-		"handler": (args) => {
-			const nodes = Array.from(frameWindow(args["window"]).document.querySelectorAll(String(args["selector"])));
-			const limit = typeof args["limit"] === "number" ? args["limit"] : 10;
+		{
+			"name": "page_query",
+			"description": "Run a CSS selector in the LIVE page and return the match count plus a sample of each match's trimmed text.",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"selector": { "type": "string", "description": "A CSS selector, e.g. '.monaco-editor' or '[role=tab]'." },
+					"limit": { "type": "number", "description": "Max sample entries to return (default 10)." },
+					"window": WINDOW_ARGUMENT
+				},
+				"required": ["selector"]
+			},
+			"timeoutMs": 5000,
+			"handler": (args) => {
+				const nodes = Array.from(frameWindow(args["window"]).document.querySelectorAll(String(args["selector"])));
+				const limit = typeof args["limit"] === "number"
+					? args["limit"]
+					: 10;
 
-			return { "count": nodes.length, "sample": nodes.slice(0, limit).map((node) => (node.textContent ?? "").trim().slice(0, 120)) };
+				return {
+					"count": nodes.length,
+					"sample": nodes.slice(0, limit).map((node) => (node.textContent ?? "").trim().slice(0, 120))
+				};
+			}
 		}
-	}];
+	];
 }
 
 /**
@@ -746,7 +809,10 @@ function serveTools(hub: Hub, options: PageToolsOptions): { "tab": string; "set"
 	}
 
 	const tab = options.tab ?? crypto.randomUUID().slice(0, 8);
-	const set = servePageToolSet(hub, tab, [...builtinPageTools(), ...options.tools ?? []]);
+	const set = servePageToolSet(hub, tab, [
+		...builtinPageTools(),
+		...options.tools ?? []
+	]);
 
 	answerTabDiscovery(hub, tab);
 
@@ -851,12 +917,16 @@ export function observe(hub: Hub, { network = false, messages = false }: Observe
 	const architecture = createArchReporter(hub);
 
 	if (network !== false) {
-		installNetworkProbes(architecture, network === true ? {} : network);
+		installNetworkProbes(architecture, network === true
+			? {}
+			: network);
 	}
 
 	if (messages !== false) {
 		installWorkerProbe(architecture);
-		installWindowMessageProbe(architecture, messages === true ? undefined : messages.window);
+		installWindowMessageProbe(architecture, messages === true
+			? undefined
+			: messages.window);
 	}
 
 	return {
@@ -901,7 +971,9 @@ export function observeApp(hub: Hub, { tools = [], keep = 1000, network, message
 	// (Every reporter holds its reports until someone listens, so the tree's arrive as this interest reaches them.)
 	collectArchReports(hub, (report) => { store.apply(report); });
 
-	const unlinkDebugMcp = linkPreviewHost(hub) === undefined && debugMcp !== false ? linkDebugMcp(hub, debugMcp.url, { "retryMs": debugMcp.retryMs }) : undefined;
+	const unlinkDebugMcp = linkPreviewHost(hub) === undefined && debugMcp !== false
+		? linkDebugMcp(hub, debugMcp.url, { "retryMs": debugMcp.retryMs })
+		: undefined;
 	const served = serveTools(hub, { "tools": tools });
 
 	const dispose = (): void => {
@@ -909,15 +981,329 @@ export function observeApp(hub: Hub, { tools = [], keep = 1000, network, message
 		context.dispose();
 	};
 
-	return { ...context, "dispose": dispose, "records": records, "store": store, "tab": served?.tab, "addTools": (more) => { served?.set.add(more); } };
+	return {
+		...context,
+		"dispose": dispose,
+		"records": records,
+		"store": store,
+		"tab": served?.tab,
+		"addTools": (more) => { served?.set.add(more); }
+	};
 }
 
-export * from "./log-subject";
-export * from "./metrics";
 export * from "./arch";
 export * from "./arch-probes";
 export * from "./arch-store";
 export * from "./flows";
+export * from "./log-subject";
+export * from "./metrics";
 export * from "./page-tools";
-export * from "./tabs";
 export * from "./scope";
+export * from "./tabs";
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { createHub, pipe } = await import("@brianjenkins94/hub");
+	const { until } = await import("@brianjenkins94/util/until");
+	const { "setTimeout": elapse } = await import("node:timers/promises");
+	const { scopedTransport } = await import("./scope");
+	const disposals: (() => void)[] = [];
+
+	const record = (message: string): LogRecord => ({
+		"kind": "log",
+		"level": "info",
+		"message": message,
+		"context": { "source": "page" },
+		"time": Date.now(),
+		"depth": 0,
+		"attrs": {}
+	});
+
+	async function arrived(seen: string[], count: number): Promise<void> {
+		await until(count + " records at the collector", () => seen.length >= count);
+		await elapse(20);
+	}
+
+	function collector() {
+		const hub = createHub({ "id": "collector" });
+		const seen: string[] = [];
+
+		hub.subscribe(LOG_SUBJECT + ".>", function(data) {
+			seen.push("live " + (data as LogRecord).message);
+		});
+		hub.subscribe(LOG_BACKLOG, (data) => {
+			for (const held of data as LogRecord[]) {
+				seen.push("backlog " + held.message);
+			}
+		});
+
+		return { "hub": hub, "seen": seen };
+	}
+
+	const channels: MessageChannel[] = [];
+
+	disposals.push(function() {
+		for (const { port1, port2 } of channels) {
+			port1.close();
+			port2.close();
+		}
+	});
+
+	function linkPair(root: ReturnType<typeof createHub>, other: ReturnType<typeof createHub>): () => void {
+		const channel = new MessageChannel();
+
+		channels.push(channel);
+		const unlinkRoot = root.link(portTransport(channel.port1));
+		const unlinkOther = other.link(portTransport(channel.port2));
+
+		return () => {
+			unlinkRoot();
+			unlinkOther();
+		};
+	}
+
+	function withGlobalEvents(run: (reject: (reason: unknown) => void) => void): void {
+		const target = new EventTarget();
+		const global = globalThis as Record<string, unknown>;
+
+		global["addEventListener"] = target.addEventListener.bind(target);
+		global["removeEventListener"] = target.removeEventListener.bind(target);
+
+		try {
+			run(function(reason) {
+				target.dispatchEvent(Object.assign(new Event("unhandledrejection"), { "reason": reason }));
+			});
+		} finally {
+			delete global["addEventListener"];
+			delete global["removeEventListener"];
+		}
+	}
+
+	function cancellation(): Error {
+		const error = new Error("Canceled");
+
+		error.name = "Canceled";
+
+		return error;
+	}
+
+	async function flush(): Promise<void> {
+		for (let round = 0; round < 5; round += 1) {
+			await new Promise(function(resolve) {
+				setTimeout(resolve, 0);
+			});
+		}
+	}
+
+	// records logged before anyone listens are held, and sent in order once someone does
+	{
+		const worker = createHub({ "id": "worker" });
+		const log = relayLoggerToHub(worker, "worker");
+
+		log.info("first");
+		log.info("second");
+
+		const root = createHub({ "id": "root" });
+		const records: LogRecord[] = [];
+		const [up, down] = pipe();
+
+		installHubCollector(root, function(record) {
+			records.push(record);
+		});
+		await Promise.all([root.link(up).ready, worker.link(down).ready]);
+		await until("the collector's interest at the worker", () => worker.interested("$sys.log.worker"));
+		log.info("third");
+		await until("the third record", () => records.some((record) => record.message === "third"));
+
+		assert.deepEqual(records.map((record) => record.message).filter((message) => ["first", "second", "third"].includes(message)), ["first", "second", "third"]);
+	}
+
+	// what a root logged before a collector linked reaches it once, as a backlog, and the rest live
+	{
+		const root = createHub({ "id": "root" });
+		const backlog = logBacklog(root);
+
+		disposals.push(function() {
+			backlog.dispose();
+		});
+		root.publish(LOG_SUBJECT + ".page", record("starting"));
+		root.publish(LOG_SUBJECT + ".page", record("started"));
+
+		const { hub, seen } = collector();
+
+		linkPair(root, hub);
+		// Logged after the link, but before the collector's interest has arrived: held too, not lost.
+		root.publish(LOG_SUBJECT + ".page", record("in flight"));
+		await backlog.flushWhenReady(5000);
+		root.publish(LOG_SUBJECT + ".page", record("later"));
+		await arrived(seen, 4);
+
+		assert.deepEqual(seen, [
+			"backlog starting",
+			"backlog started",
+			"backlog in flight",
+			"live later"
+		]);
+	}
+
+	// an unhandled rejection is published, unless it's only a cancellation
+	{
+		const hub = createHub({ "id": "page" });
+		const seen: string[] = [];
+
+		hub.subscribe(LOG_SUBJECT + ".>", function(data) {
+			seen.push((data as LogRecord).message);
+		});
+
+		withGlobalEvents((reject) => {
+			const dispose = tapConsoleAndErrors(hub, "page");
+
+			reject(new Error("boom"));
+			reject(cancellation());
+			reject(new DOMException("The operation was aborted.", "AbortError"));
+			dispose();
+		});
+
+		assert.deepEqual(seen, ["unhandledrejection: boom"]);
+	}
+
+	// observabilityPermissions: logs, backlogs, reports and metrics out, the viewers' sync in — nothing else either way
+	{
+		const [up, down] = pipe();
+		const root = createHub({ "id": "root" });
+		const peer = createHub({ "id": "p" });
+		const heard: string[] = [];
+		const told: string[] = [];
+
+		root.subscribe(">", function(_data, envelope) {
+			heard.push(envelope.subject);
+		});
+		peer.subscribe(">", function(_data, envelope) {
+			told.push(envelope.subject);
+		});
+		const edge = root.link(up, {
+			"peer": "p",
+			"permissions": observabilityPermissions()
+		});
+
+		await Promise.all([edge.ready, peer.link(down).ready]);
+		await until("each side's interest at the other", () => peer.interested("$sys.log.p") && root.interested("$sys.arch.sync"));
+
+		for (const subject of [
+			"$sys.log.p",
+			"$sys.log.p/ui",
+			"$sys.arch.p",
+			"$sys.metrics.p",
+			"$sys.backlog.log",
+			"$sys.other",
+			"game.move"
+		]) {
+			peer.publish(subject, {});
+		}
+
+		for (const subject of ["$sys.arch.sync", "$sys.log.root", "game.state"]) {
+			root.publish(subject, {});
+		}
+
+		await until("what each may send", () => heard.includes("$sys.backlog.log") && told.includes("$sys.arch.sync"));
+		await flush(); // and what each may not, its chance to arrive
+
+		assert.deepEqual(heard.filter((subject) => !["$sys.arch.sync", "$sys.log.root", "game.state"].includes(subject)), [
+			"$sys.log.p",
+			"$sys.log.p/ui",
+			"$sys.arch.p",
+			"$sys.metrics.p",
+			"$sys.backlog.log"
+		]);
+		assert.deepEqual(told.filter((subject) => ![
+			"$sys.log.p",
+			"$sys.log.p/ui",
+			"$sys.arch.p",
+			"$sys.metrics.p",
+			"$sys.backlog.log",
+			"$sys.other",
+			"game.move"
+		].includes(subject)), ["$sys.arch.sync"]);
+	}
+
+	// the edge names: whatever subject or source a peer logs under, it's filed under its scope
+	{
+		const [up, down] = pipe();
+		const root = createHub({ "id": "root" });
+		const client = createHub({ "id": "client" });
+		const records: LogRecord[] = [];
+
+		installHubCollector(root, function(record) {
+			records.push(record);
+		});
+
+		const edge = root.link(scopedTransport(up, "client-0", {
+			"keep": (id) => id === "root"
+		}), {
+			"peer": "client-0",
+			"permissions": observabilityPermissions()
+		});
+
+		await Promise.all([edge.ready, client.link(down).ready]);
+		await until("the collector's interest at the client", () => client.interested("$sys.log.client"));
+
+		const record = (source: string, message: string) => ({
+			"kind": "log",
+			"level": "info",
+			"message": message,
+			"context": { "source": source },
+			"time": 0,
+			"depth": 0
+		});
+
+		// On its own subject, claiming to be the referee: it's the scope itself.
+		client.publish("$sys.log.client", record("referee", "lying"));
+		// On a subject already under its scope (its instance page names itself so): as it is.
+		client.publish("$sys.log.client-0/ui", record("client-0/ui", "its page"));
+		// On another's subject: under its scope all the same, never the referee's.
+		client.publish("$sys.log.referee", record("referee", "spoofed"));
+		await until("all three records", () => records.length >= 3);
+
+		assert.deepEqual(records.map((entry) => [entry.context?.["source"], entry.message]), [
+			["client-0", "lying"],
+			["client-0/ui", "its page"],
+			["client-0/referee", "spoofed"]
+		]);
+	}
+
+	// a context's logs and architecture reach its app's root, under the name the edge gives it
+	{
+		const [up, down] = pipe();
+		const root = createHub({ "id": "page" });
+		const worker = createHub({ "id": "placeholder" });
+		const app = observeApp(root, { "keep": 2 });
+		const child = observe(worker);
+
+		disposals.push(function() {
+			child.dispose();
+			app.dispose();
+		});
+
+		const edge = root.link(scopedTransport(up, "client-0", {
+			"keep": (id) => id === "page"
+		}), { "peer": "client-0" });
+
+		await Promise.all([edge.ready, worker.link(down, { "uplink": true }).ready]);
+		child.log.info("one");
+		child.log.info("two");
+		child.log.info("three");
+		await until("the newest records, and the context's node", () => app.records.some((record) => record.message === "three") && app.store.nodes.get("client-0")?.state === "alive");
+
+		assert.deepEqual(app.records.map((record) => [record.context?.["source"], record.message]), [
+			["client-0", "two"],
+			["client-0", "three"]
+		], "the newest `keep`, tagged by source");
+		assert.equal(app.store.nodes.get("client-0")?.state, "alive", "named by the edge, not by its hub's own id");
+		assert.equal(app.store.nodes.has("placeholder"), false);
+		assert.equal(app.tab, undefined, "debugging is off outside localhost / ?debug");
+	}
+
+	for (const dispose of disposals) {
+		dispose();
+	}
+}

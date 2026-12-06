@@ -12,6 +12,7 @@
  * stay underneath it.
  */
 import type { ArchNodeSpec, ArchReport, NodeState, TrafficCount, TrafficKind } from "./arch";
+import { isEntry } from "@brianjenkins94/util/env";
 import { SILENCE_MS } from "./arch";
 
 export interface RuntimeNode {
@@ -133,11 +134,25 @@ export class ArchitectureStore {
 		let node = this.nodes.get(id);
 
 		if (node === undefined) {
-			node = { "id": id, "spec": { ...spec, "id": id }, "state": "declared", "instances": 0, "spawnCount": 0, "reporters": new Set() };
+			node = {
+				"id": id,
+				"spec": { ...spec, "id": id },
+				"state": "declared",
+				"instances": 0,
+				"spawnCount": 0,
+				"reporters": new Set()
+			};
 			this.nodes.set(id, node);
 			this.changed();
 		} else if (Object.keys(spec).length > 1) {
-			node.spec = { ...node.spec, ...spec, "meta": { ...node.spec.meta, ...spec.meta } };
+			node.spec = {
+				...node.spec,
+				...spec,
+				"meta": {
+					...node.spec.meta,
+					...spec.meta
+				}
+			};
 		}
 
 		return node;
@@ -204,7 +219,9 @@ export class ArchitectureStore {
 
 	/** The channel drawn between two contexts, if any. */
 	public between(a: string, b: string): ChannelStats | undefined {
-		return [...this.channels.values()].find((channel) => (channel.a === a && channel.b === b) || (channel.a === b && channel.b === a));
+		return [
+			...this.channels.values()
+		].find((channel) => (channel.a === a && channel.b === b) || (channel.a === b && channel.b === a));
 	}
 
 	/** The channel as reported between `a` and `b` (created if new); `reversed` when it runs b → a. */
@@ -264,7 +281,13 @@ export class ArchitectureStore {
 		let label = channel.labels.get(entry.label);
 
 		if (label === undefined) {
-			label = { "count": 0, "bytes": 0, "forward": 0, "backward": 0, "hub": 0 };
+			label = {
+				"count": 0,
+				"bytes": 0,
+				"forward": 0,
+				"backward": 0,
+				"hub": 0
+			};
 			channel.labels.set(entry.label, label);
 		}
 
@@ -312,7 +335,7 @@ export class ArchitectureStore {
 
 		// Its page went (arch.ts, on pagehide): ended — fading like any context that ended. Any other report from it is
 		// it back (a reloaded page).
-		const self = this.nodes.get(reporter)!;
+		const self = this.nodes.get(reporter);
 
 		if (report.ended === true) {
 			self.state = "terminated";
@@ -365,7 +388,10 @@ export class ArchitectureStore {
 
 		if (report.full === true) {
 			// Totals replace this reporter's contribution: apply only the difference.
-			const next = new Map((report.traffic ?? []).map((entry) => [trafficKey(entry), entry]));
+			const next = new Map((report.traffic ?? []).map((entry) => [
+				trafficKey(entry),
+				entry
+			]));
 
 			for (const [key, previous] of contribution) {
 				if (!next.has(key)) {
@@ -381,7 +407,10 @@ export class ArchitectureStore {
 				this.addTraffic(entry, entry.count - (previous?.count ?? 0), entry.bytes - (previous?.bytes ?? 0), false);
 			}
 
-			this.contributions.set(reporter, new Map([...next].map(([key, entry]) => [key, { ...entry }])));
+			this.contributions.set(reporter, new Map([...next].map(([key, entry]) => [
+				key,
+				{ ...entry }
+			])));
 		} else {
 			for (const entry of report.traffic ?? []) {
 				const key = trafficKey(entry);
@@ -428,9 +457,15 @@ export class ArchitectureStore {
 				"label": sample.label,
 				"bytes": sample.bytes,
 				"reporter": reporter,
-				...sample.payload === undefined ? {} : { "payload": sample.payload },
-				...sample.id === undefined ? {} : { "id": sample.id },
-				...sample.cause === undefined ? {} : { "cause": sample.cause }
+				...sample.payload === undefined
+					? {}
+					: { "payload": sample.payload },
+				...sample.id === undefined
+					? {}
+					: { "id": sample.id },
+				...sample.cause === undefined
+					? {}
+					: { "cause": sample.cause }
 			};
 
 			channel.recent.push(stored);
@@ -492,14 +527,17 @@ export class ArchitectureStore {
 			return { "sample": sample, "channel": channel };
 		}
 
-		const edge = picture.channels.get(edgeId)!;
+		const edge = picture.channels.get(edgeId);
 		const from = sample.forward ? channel.a : channel.b;
 
 		if (from === edge.medium) {
 			return undefined;
 		}
 
-		return { "sample": { ...sample, "channel": edge.id, "forward": from === edge.a }, "channel": edge };
+		return {
+			"sample": { ...sample, "channel": edge.id, "forward": from === edge.a },
+			"channel": edge
+		};
 	}
 
 	private isMedium(id: string): boolean {
@@ -516,14 +554,21 @@ export class ArchitectureStore {
 		const onMedium = new Map<string, Map<string, ChannelStats>>();
 
 		for (const channel of this.reported.values()) {
-			for (const [end, other] of [[channel.a, channel.b], [channel.b, channel.a]] as const) {
+			for (const [end, other] of [
+				[channel.a, channel.b],
+				[channel.b, channel.a]
+			] as const) {
 				if (this.isMedium(end) && !this.isMedium(other)) {
 					onMedium.set(end, (onMedium.get(end) ?? new Map<string, ChannelStats>()).set(other, channel));
 				}
 			}
 		}
 
-		const picture: Picture = { "channels": new Map(), "media": new Map(), "folded": new Map() };
+		const picture: Picture = {
+			"channels": new Map(),
+			"media": new Map(),
+			"folded": new Map()
+		};
 		const edges: ChannelStats[] = [];
 
 		for (const [medium, ends] of onMedium) {
@@ -558,7 +603,13 @@ export class ArchitectureStore {
 		this.picture = undefined;
 
 		for (const channel of this.reported.values()) {
-			Object.assign(channel, { "count": 0, "bytes": 0, "forward": 0, "backward": 0, "errors": 0 });
+			Object.assign(channel, {
+				"count": 0,
+				"bytes": 0,
+				"forward": 0,
+				"backward": 0,
+				"errors": 0
+			});
 			channel.labels.clear();
 			channel.recent.length = 0;
 			channel.window.length = 0;
@@ -593,14 +644,30 @@ export class ArchitectureStore {
 			"reporters": Object.fromEntries(this.reporters),
 			"topology": Object.fromEntries(this.topology),
 			"realms": Object.fromEntries(this.realms),
-			"nodes": [...this.nodes.values()].filter((node) => !this.media().has(node.id)).map((node) => ({ ...node, "reporters": [...node.reporters] })),
-			"media": [...this.media()].map(([id, between]) => ({ "id": id, "between": between })),
-			"channels": [...this.channels.values()].map(({ labels, "window": _window, ...channel }) => ({ ...channel, "labels": Object.fromEntries(labels) })),
+			"nodes": [
+				...this.nodes.values()
+			].filter((node) => !this.media().has(node.id)).map((node) => ({
+				...node,
+				"reporters": [...node.reporters]
+			})),
+			"media": [
+				...this.media()
+			].map(([id, between]) => ({ "id": id, "between": between })),
+			"channels": [
+				...this.channels.values()
+			].map(({ labels, "window": _window, ...channel }) => ({
+				...channel,
+				"labels": Object.fromEntries(labels)
+			})),
 			// The recent messages, each with its ends (for flows: flows.ts).
 			"log": this.log.map((sample) => {
 				const channel = this.reported.get(sample.channel) ?? this.channels.get(sample.channel);
 
-				return { ...sample, "from": sample.forward ? channel?.a : channel?.b, "to": sample.forward ? channel?.b : channel?.a };
+				return {
+					...sample,
+					"from": sample.forward ? channel?.a : channel?.b,
+					"to": sample.forward ? channel?.b : channel?.a
+				};
 			})
 		};
 	}
@@ -612,21 +679,36 @@ export class ArchitectureStore {
  * a sent into the medium. (Bytes and errors aren't kept by direction: split in proportion, and halved.)
  */
 function mediumEdge(medium: string, a: string, toA: ChannelStats, b: string, toB: ChannelStats): ChannelStats {
-	const sentBy = (end: string, channel: ChannelStats): number => (channel.a === end ? channel.forward : channel.backward);
+	const sentBy = (end: string, channel: ChannelStats): number => (channel.a === end
+		? channel.forward
+		: channel.backward);
 	const forward = sentBy(a, toA);
 	const backward = sentBy(b, toB);
-	const share = (channel: ChannelStats, sent: number): number => (channel.count === 0 ? 0 : sent / channel.count);
+	const share = (channel: ChannelStats, sent: number): number => (channel.count === 0
+		? 0
+		: sent / channel.count);
 	const labels = new Map<string, LabelStats>();
 
-	for (const [end, channel, way] of [[a, toA, "forward"], [b, toB, "backward"]] as const) {
+	for (const [end, channel, way] of [
+		[a, toA, "forward"],
+		[b, toB, "backward"]
+	] as const) {
 		for (const [label, stats] of channel.labels) {
-			const sent = channel.a === end ? stats.forward : stats.backward;
+			const sent = channel.a === end
+				? stats.forward
+				: stats.backward;
 
 			if (sent === 0) {
 				continue;
 			}
 
-			const entry = labels.get(label) ?? { "count": 0, "bytes": 0, "forward": 0, "backward": 0, "hub": 0 };
+			const entry = labels.get(label) ?? {
+				"count": 0,
+				"bytes": 0,
+				"forward": 0,
+				"backward": 0,
+				"hub": 0
+			};
 
 			entry.count += sent;
 			entry[way] += sent;
@@ -637,12 +719,19 @@ function mediumEdge(medium: string, a: string, toA: ChannelStats, b: string, toB
 	}
 
 	// The senders' sightings, each pointed the way it went on the edge.
-	const recent = [...toA.recent, ...toB.recent]
+	const recent = [
+		...toA.recent,
+		...toB.recent
+	]
 		.map((sample) => {
-			const channel = sample.channel === toA.id ? toA : toB;
+			const channel = sample.channel === toA.id
+				? toA
+				: toB;
 			const from = sample.forward ? channel.a : channel.b;
 
-			return from === medium ? undefined : { ...sample, "channel": a + "|" + b + "~" + medium, "forward": from === a };
+			return from === medium
+				? undefined
+				: { ...sample, "channel": a + "|" + b + "~" + medium, "forward": from === a };
 		})
 		.filter((sample) => sample !== undefined)
 		.sort((left, right) => left.seq - right.seq)
@@ -664,10 +753,162 @@ function mediumEdge(medium: string, a: string, toA: ChannelStats, b: string, toB
 		"lastAt": Math.max(toA.lastAt, toB.lastAt),
 		"labels": labels,
 		"recent": recent,
-		"window": [...toA.window, ...toB.window].map(([time, count]): [number, number] => [time, count / 2]).sort(([left], [right]) => left - right)
+		"window": [
+			...toA.window,
+			...toB.window
+		].map(([time, count]): [number, number] => [time, count / 2]).sort(([left], [right]) => left - right)
 	};
 }
 
 function trafficKey(entry: TrafficCount): string {
 	return entry.from + "\0" + entry.to + "\0" + entry.kind + "\0" + entry.label + "\0" + (entry.via ?? "");
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { createHub, createRpcClient, pipe, serve } = await import("@brianjenkins94/hub");
+	const { until } = await import("@brianjenkins94/util/until");
+	const { "setTimeout": elapse } = await import("node:timers/promises");
+	const { collectArchReports, createArchReporter, requestArchSync } = await import("./arch");
+	const disposals: (() => void)[] = [];
+
+	async function setup() {
+		const [endA, endB] = pipe({ "lossy": true });
+		const root = createHub({ "id": "root" });
+		const pod = createHub({ "id": "pod" });
+		const reporters = [
+			createArchReporter(root),
+			createArchReporter(pod)
+		];
+		const reports: ArchReport[] = [];
+
+		disposals.push(() => {
+			reporters.forEach(function(reporter) {
+				reporter.dispose();
+			});
+		});
+		root.link(endA);
+		pod.link(endB);
+		collectArchReports(root, function(report) {
+			reports.push(report);
+		});
+		await until("the collector's interest at pod", () => pod.interested("$sys.arch.pod"));
+
+		return { "root": root, "pod": pod, "reports": reports };
+	}
+
+	function trafficOf(reports: ArchReport[], reporter: string) {
+		return reports.filter((report) => report.reporter === reporter).flatMap((report) => report.traffic ?? []);
+	}
+
+	// each hub reports its topology, peers included
+	{
+		const { reports } = await setup();
+		const podTopology = await until("pod's topology, with its peer", () => reports.find((report) => report.reporter === "pod" && report.topology?.links[0]?.peerId !== undefined)?.topology);
+
+		assert.equal(podTopology.links[0]?.peerId, "root");
+	}
+
+	// traffic is counted once, by the sender, with RPC labelled by method
+	{
+		const { root, pod, reports } = await setup();
+
+		serve(pod, "git.status", () => "clean");
+		assert.equal(await createRpcClient(root).request("git.status", {}, { "waitForResponderMs": 5000 }), "clean");
+		pod.subscribe("node.out.>", () => undefined);
+		assert.ok(await root.whenInterested("node.out.42", 5000));
+		root.publish("node.out.42", "x");
+		root.publish("node.out.43", "y");
+		await until("both ends' counts reported", () => trafficOf(reports, "root").find((count) => count.label === "node.out.*")?.count === 2 && trafficOf(reports, "pod").some((count) => count.kind === "reply"));
+
+		const fromRoot = trafficOf(reports, "root");
+		const fromPod = trafficOf(reports, "pod");
+
+		assert.ok(fromRoot.some((count) => count.to === "pod" && count.kind === "request" && count.label === "git.status()"));
+		assert.ok(fromPod.some((count) => count.to === "root" && count.kind === "reply" && count.label === "↩ git.status()"));
+		// ids in subjects are folded, so each run doesn't make a new label
+		assert.equal(fromRoot.find((count) => count.label === "node.out.*")?.count, 2);
+		// the reports themselves are never counted
+		assert.ok(![
+			...fromRoot,
+			...fromPod
+		].some((count) => count.label.startsWith("$sys.arch")));
+	}
+
+	// a store opened mid-stream converges on the true counts — nothing counted twice
+	{
+		const [endA, endB] = pipe({ "lossy": true });
+		const root = createHub({ "id": "root" });
+		const pod = createHub({ "id": "pod" });
+		const reporter = createArchReporter(pod);
+
+		disposals.push(function() {
+			reporter.dispose();
+		});
+		root.link(endA);
+		pod.link(endB);
+		root.subscribe("git.changed", () => undefined);
+		assert.ok(await pod.whenInterested("git.changed", 5000));
+
+		for (let index = 0; index < 5; index += 1) {
+			pod.publish("git.changed");
+		}
+
+		await elapse(300); // flushed to nobody (no viewer yet)
+
+		pod.publish("git.changed"); // pending when the viewer syncs
+
+		const store = new ArchitectureStore();
+
+		collectArchReports(root, function(report) {
+			store.apply(report);
+		});
+		await until("the viewer's interest at pod", () => pod.interested("$sys.arch.pod") && root.interested("$sys.arch.sync"));
+		requestArchSync(root);
+		await until("the sync's 6", () => store.channel("pod", "root").channel.labels.get("git.changed")?.count === 6);
+
+		pod.publish("git.changed"); // after the sync: a delta
+		await until("the delta", () => store.channel("pod", "root").channel.labels.get("git.changed")?.count === 7);
+		await elapse(300); // and nothing more arrives: no count twice
+
+		const { channel } = store.channel("pod", "root");
+
+		assert.equal(channel.labels.get("git.changed")?.count, 7);
+		assert.equal(channel.linked, true); // the topology says they're linked
+		assert.ok(channel.interest["pod"]?.includes("git.changed")); // and what root asked pod for
+		assert.ok(store.log.some((sample) => sample.label === "git.changed"));
+	}
+
+	// a report nobody could hear yet is held, not lost: the viewer that links later gets the traffic and topology
+	{
+		const frame = createHub({ "id": "frame" });
+		const reporter = createArchReporter(frame);
+
+		disposals.push(function() {
+			reporter.dispose();
+		});
+		// Traffic before any viewer's interest can have reached this hub (a frame that's just started).
+		reporter.record("frame", "worker", "request", "wired.echo()", 10);
+		await elapse(400); // flushes with nobody to hear them
+
+		const [endA, endB] = pipe({ "lossy": true });
+		const viewer = createHub({ "id": "viewer" });
+		const reports: ArchReport[] = [];
+
+		collectArchReports(viewer, function(report) {
+			reports.push(report);
+		});
+		viewer.link(endA);
+		frame.link(endB);
+
+		const mine = () => reports.filter((report) => report.reporter === "frame");
+
+		await until("frame's held traffic and its topology", () => mine().some((report) => (report.traffic ?? []).some((count) => count.label === "wired.echo()")) && mine().some((report) => report.topology?.links.some((link) => link.peerId === "viewer")));
+		assert.ok(mine().some((report) => (report.traffic ?? []).some((count) => count.label === "wired.echo()" && count.count === 1)), "the traffic from before it had a listener: " + JSON.stringify(mine()));
+		assert.ok(mine().some((report) => report.topology?.links.some((link) => link.peerId === "viewer")), "and its topology");
+	}
+
+	for (const dispose of disposals) {
+		dispose();
+	}
 }

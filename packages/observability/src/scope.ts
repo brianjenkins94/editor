@@ -14,7 +14,7 @@ import type { Control, Envelope, Transport } from "@brianjenkins94/hub";
 import type { ArchReport, NodeOp } from "./arch";
 import { mapFrame } from "@brianjenkins94/hub";
 import { ARCH_SUBJECT } from "./arch";
-import { LOG_BACKLOG, LOG_SUBJECT } from ".";
+import { LOG_BACKLOG, LOG_SUBJECT } from "./log-subject";
 import { METRICS_SUBJECT } from "./metrics";
 
 interface Frame { "subject"?: unknown; "data"?: unknown }
@@ -22,38 +22,65 @@ interface Record { "context"?: { "source"?: unknown } }
 
 /** `id`, under `scope` (once — an id already under it, or the scope itself, is left alone). */
 export function scopedId(scope: string, id: string): string {
-	return id === scope || id.startsWith(scope + "/") ? id : scope + "/" + id;
+	return id === scope || id.startsWith(scope + "/")
+		? id
+		: scope + "/" + id;
 }
 
 /** The scope an id sits under, if it's a scoped one (`<scope>/<id>`). */
 export function scopeOf(id: string): string | undefined {
 	const at = id.indexOf("/");
 
-	return at > 0 ? id.slice(0, at) : undefined;
+	return at > 0
+		? id.slice(0, at)
+		: undefined;
 }
 
 function scopeRecord(record: unknown, rename: (id: string) => string): unknown {
 	const source = (record as Record | null)?.context?.source;
 
-	return typeof source === "string" ? { ...(record as object), "context": { ...(record as Record).context, "source": rename(source) } } : record;
+	return typeof source === "string"
+		? {
+				...(record as object),
+				"context": {
+					...(record as Record).context,
+					"source": rename(source)
+				}
+			}
+		: record;
 }
 
 function scopeOp(op: NodeOp, rename: (id: string) => string): NodeOp {
 	if ("spec" in op) {
-		return { ...op, "spec": { ...op.spec, "id": rename(op.spec.id) } };
+		return {
+			...op,
+			"spec": {
+				...op.spec,
+				"id": rename(op.spec.id)
+			}
+		};
 	}
 
-	return { ...op, "id": rename(op.id) };
+	return {
+		...op,
+		"id": rename(op.id)
+	};
 }
 
 /** How the edge names one of an app's ids: its `peer` is the scope itself, anything else is under it. */
 function renamer(scope: string, peer: string | undefined): (id: string) => string {
-	return (id) => (id === peer ? scope : scopedId(scope, id));
+	return (id) => (id === peer
+		? scope
+		: scopedId(scope, id));
 }
 
 /** The ids `report` says its reporter reaches over its uplinks, if it's `peer`'s and carries its topology. */
 function uplinksOf(report: ArchReport, peer: string | undefined): Set<string> {
-	return new Set(report.reporter === peer ? report.topology?.links.flatMap((link) => (link.uplink === true && link.peerId !== undefined ? [link.peerId] : [])) : []);
+	return new Set(report.reporter === peer
+		? report.topology?.links.flatMap((link) => (link.uplink === true && link.peerId !== undefined
+				? [link.peerId]
+				: []))
+		: []);
 }
 
 /** `report`, its app's hub ids renamed under `scope` (`peer` — the hub across the link — to `scope` itself). The
@@ -65,15 +92,50 @@ function uplinksOf(report: ArchReport, peer: string | undefined): Set<string> {
  *  uplinks in this report's topology, if it carries one. */
 export function scopeArchReport(report: ArchReport, scope: string, keep: (id: string) => boolean = () => false, peer?: string, above: ReadonlySet<string> = uplinksOf(report, peer)): ArchReport {
 	const named = renamer(scope, peer);
-	const rename = (id: string): string => (id !== report.reporter && (keep(id) || above.has(id)) ? id : named(id));
+	const rename = (id: string): string => (id !== report.reporter && (keep(id) || above.has(id))
+		? id
+		: named(id));
 
 	return {
 		...report,
 		"reporter": rename(report.reporter),
-		...report.topology === undefined ? {} : { "topology": { ...report.topology, "id": rename(report.topology.id), "links": report.topology.links.map((link) => (link.peerId === undefined ? link : { ...link, "peerId": rename(link.peerId) })) } },
-		...report.nodes === undefined ? {} : { "nodes": report.nodes.map((op) => scopeOp(op, rename)) },
-		...report.traffic === undefined ? {} : { "traffic": report.traffic.map((count) => ({ ...count, "from": rename(count.from), "to": rename(count.to) })) },
-		...report.samples === undefined ? {} : { "samples": report.samples.map((sample) => ({ ...sample, "from": rename(sample.from), "to": rename(sample.to) })) }
+		...report.topology === undefined
+			? {}
+			: {
+					"topology": {
+						...report.topology,
+						"id": rename(report.topology.id),
+						"links": report.topology.links.map((link) => (link.peerId === undefined
+							? link
+							: {
+									...link,
+									"peerId": rename(link.peerId)
+								}))
+					}
+				},
+		...report.nodes === undefined
+			? {}
+			: {
+					"nodes": report.nodes.map((op) => scopeOp(op, rename))
+				},
+		...report.traffic === undefined
+			? {}
+			: {
+					"traffic": report.traffic.map((count) => ({
+						...count,
+						"from": rename(count.from),
+						"to": rename(count.to)
+					}))
+				},
+		...report.samples === undefined
+			? {}
+			: {
+					"samples": report.samples.map((sample) => ({
+						...sample,
+						"from": rename(sample.from),
+						"to": rename(sample.to)
+					}))
+				}
 	};
 }
 
@@ -106,19 +168,28 @@ export function scopeObservability(frame: unknown, scope: string, keep: (id: str
 	}
 
 	if (subject.startsWith(LOG_SUBJECT + ".")) {
-		return { ...(frame as object), "subject": LOG_SUBJECT + "." + always(subject.slice(LOG_SUBJECT.length + 1)), "data": scopeRecord(data, always) };
+		return {
+			...(frame as object),
+			"subject": LOG_SUBJECT + "." + always(subject.slice(LOG_SUBJECT.length + 1)),
+			"data": scopeRecord(data, always)
+		};
 	}
 
 	// A sample names its source twice — its subject, and its own `source` (what a monitor reads) — both under the scope.
 	if (subject.startsWith(METRICS_SUBJECT + ".")) {
 		const source = always(subject.slice(METRICS_SUBJECT.length + 1));
-		const sample = data !== null && typeof data === "object" ? { ...(data as object), "source": source } : data;
+		const sample = data !== null && typeof data === "object"
+			? { ...(data), "source": source }
+			: data;
 
 		return { ...(frame as object), "subject": METRICS_SUBJECT + "." + source, "data": sample };
 	}
 
 	if (subject === LOG_BACKLOG && Array.isArray(data)) {
-		return { ...(frame as object), "data": data.map((record) => scopeRecord(record, always)) };
+		return {
+			...(frame as object),
+			"data": data.map((record) => scopeRecord(record, always))
+		};
 	}
 
 	return frame;

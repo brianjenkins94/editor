@@ -13,6 +13,7 @@
  */
 import type { Hub, Transport } from "@brianjenkins94/hub";
 import { dataChannelTransport } from "@brianjenkins94/hub";
+import { isEntry } from "@brianjenkins94/util/env";
 
 export const METRICS_SUBJECT = "$sys.metrics";
 
@@ -52,7 +53,11 @@ export function reportMetrics(hub: Hub, { source = hub.id, intervalMs = 1000 }: 
 			} catch { /* left out of this reading */ }
 		}
 
-		return { "source": source, "t": Date.now(), "values": values };
+		return {
+			"source": source,
+			"t": Date.now(),
+			"values": values
+		};
 	};
 
 	// A reading with nothing in it (no gauges, or none with a reading — a span metric with no spans this window) isn't sent.
@@ -80,7 +85,7 @@ export function reportMetrics(hub: Hub, { source = hub.id, intervalMs = 1000 }: 
  * the ones a user feels. Chromium only (undefined elsewhere). It's a floor, not the whole main-thread load: shorter
  * frames aren't reported to anyone.
  */
-export function longFrameGauge(win: { "PerformanceObserver"?: typeof PerformanceObserver; "performance": Performance } = globalThis as never): Gauge {
+export function longFrameGauge(win: { "PerformanceObserver"?: typeof PerformanceObserver; "performance": Performance } = globalThis): Gauge {
 	const Observer = win.PerformanceObserver;
 
 	if (Observer?.supportedEntryTypes.includes("long-animation-frame") !== true) {
@@ -98,7 +103,9 @@ export function longFrameGauge(win: { "PerformanceObserver"?: typeof Performance
 
 	return () => {
 		const now = win.performance.now();
-		const share = now > since ? Math.min(100, (busy / (now - since)) * 100) : 0;
+		const share = now > since
+			? Math.min(100, (busy / (now - since)) * 100)
+			: 0;
 
 		busy = 0;
 		since = now;
@@ -133,7 +140,9 @@ export function memoryGauge({ everyMs = 20000, name = (url: string) => url, meas
 
 			for (const entry of result.breakdown) {
 				const where = entry.attribution[0];
-				const key = where === undefined ? "unattributed" : name(where.url ?? "", where.scope ?? "");
+				const key = where === undefined
+					? "unattributed"
+					: name(where.url ?? "", where.scope ?? "");
 
 				byName[key] = (byName[key] ?? 0) + entry.bytes / 1048576;
 			}
@@ -173,9 +182,11 @@ export function frameRateGauge(): Gauge {
  *  (memoryGauge measures every realm, where the page is cross-origin isolated). */
 export function heapGauge(): Gauge {
 	return () => {
-		const memory = (performance as Performance & { "memory"?: { "usedJSHeapSize": number } }).memory;
+		const { memory } = performance as Performance & { "memory"?: { "usedJSHeapSize": number } };
 
-		return memory === undefined ? undefined : memory.usedJSHeapSize / 1048576;
+		return memory === undefined
+			? undefined
+			: memory.usedJSHeapSize / 1048576;
 	};
 }
 
@@ -219,7 +230,9 @@ export function meteredDataChannel(channel: RTCDataChannel): { "transport": Tran
 	let since = performance.now();
 
 	channel.addEventListener("message", (event) => {
-		received += typeof event.data === "string" ? event.data.length : (event.data as { "byteLength"?: number }).byteLength ?? 0;
+		received += typeof event.data === "string"
+			? event.data.length
+			: (event.data as { "byteLength"?: number }).byteLength ?? 0;
 	});
 
 	return {
@@ -227,10 +240,10 @@ export function meteredDataChannel(channel: RTCDataChannel): { "transport": Tran
 			...inner,
 			// What one frame added to the backlog is its weight: queued (or held until the channel opens) synchronously.
 			"send": (message) => {
-				const before = inner.backlog!();
+				const before = inner.backlog();
 
 				inner.send(message);
-				sent += inner.backlog!() - before;
+				sent += inner.backlog() - before;
 			}
 		},
 		"gauge": () => {
@@ -296,7 +309,9 @@ export class MetricsHistory {
 		const out: Record<string, MetricsSample[]> = {};
 
 		for (const [source, kept] of this.#bySource) {
-			out[source] = since === undefined ? kept : kept.filter((sample) => sample.t > since);
+			out[source] = since === undefined
+				? kept
+				: kept.filter((sample) => sample.t > since);
 		}
 
 		return out;
@@ -333,7 +348,7 @@ export class MetricsHistory {
 
 		return [...series].sort(([a], [b]) => a.localeCompare(b)).map(([key, readings]) => {
 			const values = readings.map(([, value]) => value);
-			const [lastT, latest] = readings.at(-1) as [number, number];
+			const [lastT, latest] = readings.at(-1);
 			const summary: SeriesSummary = {
 				"series": key,
 				"latest": round(latest),
@@ -347,7 +362,10 @@ export class MetricsHistory {
 			if (points > 0) {
 				const step = Math.max(1, Math.ceil(readings.length / points));
 
-				summary.points = readings.filter((_, index) => index % step === 0 || index === readings.length - 1).map(([t, value]) => [now - t, round(value)]);
+				summary.points = readings.filter((_, index) => index % step === 0 || index === readings.length - 1).map(([t, value]) => [
+					now - t,
+					round(value)
+				]);
 			}
 
 			return summary;
@@ -384,7 +402,10 @@ export function spanMetrics({ windowMs = 10000, top = 30 }: { "windowMs"?: numbe
 			}
 
 			if (record.kind === "span-open") {
-				open.set(record.spanId, { "key": keyOf(record), "errored": false });
+				open.set(record.spanId, {
+					"key": keyOf(record),
+					"errored": false
+				});
 
 				if (open.size > 2000) {
 					open.delete(open.keys().next().value as string);
@@ -395,7 +416,11 @@ export function spanMetrics({ windowMs = 10000, top = 30 }: { "windowMs"?: numbe
 				const list = ended.get(key) ?? [];
 
 				open.delete(record.spanId);
-				list.push({ "t": Date.now(), "ms": record.durationMs, "errored": begun?.errored === true || record.level === "error" || record.level === "fatal" });
+				list.push({
+					"t": Date.now(),
+					"ms": record.durationMs,
+					"errored": begun?.errored === true || record.level === "error" || record.level === "fatal"
+				});
 				ended.set(key, list);
 			} else if (record.level === "error" || record.level === "fatal") {
 				const begun = open.get(record.spanId);
@@ -415,7 +440,10 @@ export function spanMetrics({ windowMs = 10000, top = 30 }: { "windowMs"?: numbe
 
 			const rows: [string, Record<string, number>, number][] = [];
 
-			for (const key of new Set([...ended.keys(), ...openCount.keys()])) {
+			for (const key of new Set([
+				...ended.keys(),
+				...openCount.keys()
+			])) {
 				const recent = (ended.get(key) ?? []).filter((entry) => entry.t >= since);
 
 				if (recent.length === 0) {
@@ -424,7 +452,9 @@ export function spanMetrics({ windowMs = 10000, top = 30 }: { "windowMs"?: numbe
 					ended.set(key, recent);
 				}
 
-				const durations = recent.flatMap((entry) => entry.ms === undefined ? [] : [entry.ms]).sort((a, b) => a - b);
+				const durations = recent.flatMap((entry) => (entry.ms === undefined
+					? []
+					: [entry.ms])).sort((a, b) => a - b);
 				const at = (q: number): number => round(durations[Math.min(durations.length - 1, Math.floor(q * durations.length))]);
 				const values: Record<string, number> = {};
 
@@ -439,7 +469,7 @@ export function spanMetrics({ windowMs = 10000, top = 30 }: { "windowMs"?: numbe
 				}
 
 				if ((openCount.get(key) ?? 0) > 0) {
-					values["open"] = openCount.get(key) as number;
+					values["open"] = openCount.get(key);
 				}
 
 				if (Object.keys(values).length > 0) {
@@ -462,4 +492,130 @@ export function spanMetrics({ windowMs = 10000, top = 30 }: { "windowMs"?: numbe
 			return out;
 		}
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { createHub } = await import("@brianjenkins94/hub");
+	const { until } = await import("@brianjenkins94/util/until");
+	const disposals: (() => void)[] = [];
+
+	// a reporter publishes each gauge's reading on $sys.metrics under its source, a group's as name.key
+	{
+		const hub = createHub({ "id": "page" });
+		const seen: MetricsSample[] = [];
+
+		hub.subscribe(METRICS_SUBJECT + ".>", function(data) {
+			seen.push(data as MetricsSample);
+		});
+
+		const metrics = reportMetrics(hub, { "intervalMs": 20 });
+		let reads = 0;
+
+		disposals.push(function() {
+			metrics.dispose();
+		});
+		metrics.gauge("count", () => (reads += 1));
+		metrics.gauge("memory", () => ({ "total": 3, "workbench": 2 }));
+		await until("two samples", () => seen.length >= 2);
+
+		assert.ok(seen.length >= 2, "sampled on the interval");
+		assert.equal(seen[0].source, "page");
+		assert.deepEqual(Object.keys(seen[0].values).sort(), ["count", "memory.total", "memory.workbench"]);
+		assert.ok(seen[1].values["count"] > seen[0].values["count"], "each sample reads the gauge again");
+	}
+
+	// history keeps the last samples per source and summarizes each series over a window
+	{
+		const history = new MetricsHistory(3);
+		const now = 100_000;
+
+		for (let index = 0; index < 5; index++) {
+			history.add({
+				"source": "workbench",
+				"t": now - 4000 + index * 1000,
+				"values": { "memory.total": 10 + index, "longFrames": index % 2 }
+			});
+		}
+
+		history.add({
+			"source": "shell",
+			"t": now,
+			"values": { "longFrames": 7 }
+		});
+		history.add({ "not": "a sample" });
+
+		assert.equal(history.read()["workbench"].length, 3, "only the last `keep` per source");
+		assert.deepEqual(history.read(now - 1500)["workbench"].map((sample) => sample.t), [now - 1000, now]);
+
+		const memory = history.summarize({ "match": "MEMORY", "now": now, "points": 2 });
+
+		assert.deepEqual(memory.map((series) => series.series), ["workbench:memory.total"]);
+		assert.deepEqual({ ...memory[0], "points": undefined }, {
+			"series": "workbench:memory.total",
+			"latest": 14,
+			"agoMs": 0,
+			"min": 12,
+			"max": 14,
+			"mean": 13,
+			"samples": 3,
+			"points": undefined
+		});
+		assert.deepEqual(memory[0].points, [
+			[2000, 12],
+			[0, 14]
+		], "thinned, keeping the latest");
+		assert.deepEqual(history.summarize({ "source": "shell", "now": now }).map((series) => series.series), ["shell:longFrames"]);
+		assert.equal(history.summarize({ "sinceMs": 500, "now": now }).length, 3, "only readings inside the window");
+	}
+
+	// span metrics: rate, errors, p50/p95 and open per source/name, from the records alone
+	{
+		const spans = spanMetrics({ "windowMs": 10000 });
+		const record = (kind: string, spanId: string, extra: Record<string, unknown> = {}) => {
+			spans.record({
+				"kind": kind,
+				"level": kind === "span-open"
+					? "trace"
+					: "info",
+				"span": "cdn",
+				"spanId": spanId,
+				"context": { "source": "sw" },
+				...extra
+			});
+		};
+
+		assert.equal(spans.gauge(), undefined, "nothing to report yet");
+
+		for (let index = 0; index < 10; index++) {
+			record("span-open", "s" + index);
+			record("span-close", "s" + index, { "durationMs": (index + 1) * 10 });
+		}
+
+		record("span-open", "bad");
+		record("log", "bad", { "level": "error", "message": "cdn failed" });
+		record("span-close", "bad", { "durationMs": 500 });
+		record("span-open", "hung");
+		spans.record({
+			"kind": "span-open",
+			"level": "trace",
+			"span": "ata",
+			"spanId": "a1",
+			"context": { "source": "workbench" }
+		});
+
+		const values = spans.gauge() as Record<string, number>;
+
+		assert.equal(values["sw/cdn.rate"], 1.1, "11 ended in a 10 s window");
+		assert.equal(values["sw/cdn.errors"], 1, "the one with an error logged inside it");
+		assert.equal(values["sw/cdn.p50"], 60);
+		assert.equal(values["sw/cdn.p95"], 500);
+		assert.equal(values["sw/cdn.open"], 1, "the one still running");
+		assert.equal(values["workbench/ata.open"], 1);
+		assert.equal(values["workbench/ata.rate"], undefined, "none of it has ended");
+	}
+
+	for (const dispose of disposals) {
+		dispose();
+	}
 }

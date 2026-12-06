@@ -1,12 +1,11 @@
 {
   "title": "Observability",
-  "why": "Logs and spans from every context ride the hub to the root, where one collector prints the merged, span-nested stream; the same plane reports the architecture and metrics a debugger reads.",
+  "why": "Logs and spans from every context ride the hub to the root, where one collector prints the merged, span-nested stream; what a context logs before anyone listens, and the errors nothing handled, reach it too, once each and in order. The edge a context links through names it: whatever subject or source a peer logs or reports under is filed under the edge's name, and a link to the plane carries only observability's subjects. The same plane carries the metrics F-38 measures, reports the architecture a debugger reads (each hub's topology, and its traffic, counted once by the sender and held until a viewer hears it), follows what each message caused across hubs, and serves each page's own tools to it.",
   "owns": [
     "npm:@brianjenkins94/observability",
     "packages/observability/"
   ],
   "needs": [
     "F-7"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }

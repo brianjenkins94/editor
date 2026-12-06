@@ -14,6 +14,7 @@
  */
 import type { Hub } from "@brianjenkins94/hub";
 import { serve } from "@brianjenkins94/hub";
+import { isEntry } from "@brianjenkins94/util/env";
 
 export const PAGE_TOOLS = "page_tools";
 export const PAGE_TOOLS_CHANGED = "page_tools.changed";
@@ -45,9 +46,13 @@ export interface PageToolAsk { "ask": { "message": string; "key": string; "scope
 
 /** The question in a page tool's answer, if that's what it is. */
 export function askOf(answer: unknown): PageToolAsk["ask"] | undefined {
-	const ask = typeof answer === "object" && answer !== null && "ask" in answer ? (answer as PageToolAsk).ask : undefined;
+	const ask = typeof answer === "object" && answer !== null && "ask" in answer
+		? (answer as PageToolAsk).ask
+		: undefined;
 
-	return typeof ask?.message === "string" && typeof ask.key === "string" ? ask : undefined;
+	return typeof ask?.message === "string" && typeof ask.key === "string"
+		? ask
+		: undefined;
 }
 
 /** A tab's served page tools: unsubscribe all of it by calling it; `add` serves more (a page that learns what it is
@@ -57,7 +62,9 @@ export type PageToolSet = (() => void) & { readonly "add": (tools: PageTool[]) =
 /** Serve `tools` on `hub` as tab `tab`'s page tools, and announce them (and every change). */
 export function servePageToolSet(hub: Hub, tab: string, tools: PageTool[]): PageToolSet {
 	const specs: PageToolSpec[] = [];
-	const disposers = [serve(hub, PAGE_TOOLS + "." + tab, () => specs)];
+	const disposers = [
+		serve(hub, PAGE_TOOLS + "." + tab, () => specs)
+	];
 	const add = (more: PageTool[]): void => {
 		for (const tool of more) {
 			if (!PAGE_TOOL_NAME.test(tool.name)) {
@@ -66,11 +73,23 @@ export function servePageToolSet(hub: Hub, tab: string, tools: PageTool[]): Page
 		}
 
 		for (const { name, description, inputSchema, timeoutMs, handler } of more) {
-			specs.push({ "name": name, "description": description, "inputSchema": inputSchema, ...timeoutMs === undefined ? {} : { "timeoutMs": timeoutMs } });
+			specs.push({
+				"name": name,
+				"description": description,
+				"inputSchema": inputSchema,
+				...timeoutMs === undefined
+					? {}
+					: { "timeoutMs": timeoutMs }
+			});
 			disposers.push(serve(hub, PAGE_TOOL + "." + name + "." + tab, async (args, { signal }) => {
 				const { "_approved": approved, ...rest } = (args ?? {}) as Record<string, unknown>;
 
-				return handler(rest, { "signal": signal, "approved": Array.isArray(approved) ? approved.filter((key): key is string => typeof key === "string") : [] });
+				return handler(rest, {
+					"signal": signal,
+					"approved": Array.isArray(approved)
+						? approved.filter((key): key is string => typeof key === "string")
+						: []
+				});
 			}));
 		}
 
@@ -86,4 +105,76 @@ export function servePageToolSet(hub: Hub, tab: string, tools: PageTool[]): Page
 
 		hub.publish(PAGE_TOOLS_CHANGED, { "tab": tab });
 	}, { "add": add });
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { createHub, createRpcClient } = await import("@brianjenkins94/hub");
+
+	// a page serves its tools' manifest and each tool under its tab id, and announces them
+	{
+		const hub = createHub({ "id": "page" });
+		const announced: unknown[] = [];
+
+		hub.subscribe(PAGE_TOOLS_CHANGED, function(data) {
+			announced.push(data);
+		});
+
+		const dispose = servePageToolSet(hub, "t1", [
+			{
+				"name": "game_status",
+				"description": "The match's status.",
+				"inputSchema": {
+					"type": "object",
+					"properties": {
+						"client": { "type": "string" }
+					}
+				},
+				"handler": (args) => ({ "asked": args["client"] ?? "all" })
+			}
+		]);
+		const rpc = createRpcClient(hub);
+
+		assert.deepEqual(announced, [
+			{ "tab": "t1" }
+		]);
+		assert.deepEqual(await rpc.request("page_tools.t1", undefined, { "timeoutMs": 1000 }), [
+			{
+				"name": "game_status",
+				"description": "The match's status.",
+				"inputSchema": {
+					"type": "object",
+					"properties": {
+						"client": { "type": "string" }
+					}
+				}
+			}
+		]);
+		assert.deepEqual(await rpc.request("tool.game_status.t1", { "client": "c1" }, { "timeoutMs": 1000 }), { "asked": "c1" });
+		assert.deepEqual(await rpc.request("tool.game_status.t1", undefined, { "timeoutMs": 1000 }), { "asked": "all" }, "no arguments is {}");
+
+		dispose();
+		assert.deepEqual(announced, [
+			{ "tab": "t1" },
+			{ "tab": "t1" }
+		], "withdrawing them is announced too");
+		await assert.rejects(rpc.request("page_tools.t1", undefined, { "timeoutMs": 200, "waitForResponderMs": 100 }), /no responder/u);
+	}
+
+	// a tool's error comes back as the call's error
+	{
+		const hub = createHub();
+
+		servePageToolSet(hub, "t2", [
+			{
+				"name": "broken",
+				"description": "",
+				"inputSchema": { "type": "object" },
+				"handler": function() {
+					throw new Error("nope");
+				}
+			}
+		]);
+		await assert.rejects(createRpcClient(hub).request("tool.broken.t2", {}, { "timeoutMs": 1000 }), /nope/u);
+	}
 }
