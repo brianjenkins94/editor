@@ -1,0 +1,84 @@
+// The workspace's terminal, as a person has it: a new one from the palette, lines typed at its prompt, on the workspace's
+// files, and its own commands. Runs in the editor: Run Spec.
+import { expect, test } from "@playwright/test";
+
+import { openEditor, openTerminal, READABLE_TERMINAL } from "./editor.mjs";
+
+const FILES = {
+	...READABLE_TERMINAL,
+	"hello.txt": "hello from the file\n",
+	"args.js": "console.log(process.argv.slice(2).join(\" \"));\n",
+	"wait.js": "console.log(\"waiting\");\nprocess.stdin.on(\"data\", (line) => console.log(\"read \" + line));\n"
+};
+
+test("a line typed at the prompt runs on the workspace's files, pipes and all, and what it says shows, as less shows a file", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("echo a.b-c_1 && cat hello.txt | tr a-z A-Z && less hello.txt\n");
+	await expect(output).toContainText("HELLO FROM THE FILE", { "timeout": 15_000 });
+	await expect(output).toContainText("a.b-c_1");
+	await expect(output).toContainText("hello from the file");
+});
+
+test("a file the shell makes shows in the Explorer", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("echo made > made.txt\n");
+	await expect(workbench.getByRole("treeitem", { "name": "made.txt", "exact": true })).toBeVisible({ "timeout": 15_000 });
+});
+
+test("code opens a file in the editor, history says what's been run, and what isn't here says what to do instead", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("code hello.txt\n");
+	await expect(workbench.locator(".tab.active")).toContainText("hello.txt", { "timeout": 15_000 });
+
+	await input.pressSequentially("python app.py\n");
+	await expect(output).toContainText("no Python in a browser", { "timeout": 15_000 });
+
+	await input.pressSequentially("history\n");
+	await expect(output).toContainText("2  python app.py", { "timeout": 15_000 });
+});
+
+test("git commits what's added, on the editor's git", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("git add hello.txt && git commit -m \"First words\" && git log --oneline\n");
+	await expect(output).toContainText(/[0-9a-f]{7} First words/u, { "timeout": 30_000 });
+});
+
+test("node runs a file with its arguments until it ends or Ctrl-C stops it, and ps lists it while it runs, for kill", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const first = await openTerminal(workbench);
+
+	// (what's typed while a command runs goes to it: the next line waits for the prompt to come back)
+	const prompted = async (said) => expect(first.output).toContainText(new RegExp(`${said}.*/workspace \\$\\s*$`, "u"), { "timeout": 60_000 });
+
+	await first.input.pressSequentially("node args.js one two\n");
+	await prompted("one two");
+
+	await first.input.pressSequentially("node wait.js\n");
+	await expect(first.output).toContainText("waiting", { "timeout": 60_000 });
+	await first.input.press("Control+c");
+	await prompted("waiting");
+	await first.input.pressSequentially("echo $((6 * 7))\n");
+	await expect(first.output).toContainText("42", { "timeout": 15_000 });
+
+	await first.input.pressSequentially("clear && node wait.js\n");
+	await expect(first.output).toContainText("waiting", { "timeout": 60_000 });
+
+	const second = await openTerminal(workbench);
+
+	await second.input.pressSequentially("ps\n");
+	await expect(second.output).toContainText("wait.js", { "timeout": 15_000 });
+
+	// (its one run running: a row wraps where the terminal is narrow)
+	const [, id] = /([0-9a-f]{8})\s+running\b/u.exec(await second.output.textContent());
+
+	await second.input.pressSequentially(`kill ${id} && ps\n`);
+	await expect(second.output).toContainText("nothing is running", { "timeout": 15_000 });
+});

@@ -536,6 +536,7 @@ if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { fs } = await import("@zenfs/core");
 	const { tarballOf } = await import("../test/tarball-stand-in");
+	const { vscodeStandIn } = await import("../test/vscode-stand-in");
 
 	const DAY = 24 * 60 * 60 * 1000;
 	const PAGES = "https://brianjenkins94.github.io/lib/util@latest.tgz";
@@ -641,26 +642,14 @@ if (isEntry(import.meta)) {
 	// from npm only pinned, all kept in .silo/local/versions.json while the repository commits none of its own.
 	const root = await fs.promises.mkdtemp("/versions-");
 	const files = [`${root}/package.json`, `${root}/packages/hub/package.json`];
-	const vscode = {
-		"Uri": {
-			"file": (path: string) => ({ "path": path })
-		},
+	const vscode = vscodeStandIn({
 		"workspace": {
-			"fs": {
-				"readFile": async ({ path }) => fs.promises.readFile(path),
-				"stat": async ({ path }) => fs.promises.stat(path),
-				"delete": async ({ path }) => fs.promises.rm(path, { "recursive": true, "force": true }),
-				"writeFile": async function({ path }, bytes: Uint8Array) {
-					await fs.promises.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
-					await fs.promises.writeFile(path, bytes);
-				}
-			},
 			"findFiles": async () => Promise.resolve(files.map((path) => ({ "path": path })))
 		},
 		"commands": {
 			"executeCommand": async () => Promise.resolve(undefined)
 		}
-	} as unknown as typeof vscodeApi;
+	});
 
 	try {
 		await fs.promises.mkdir(`${root}/packages/hub`, { "recursive": true });

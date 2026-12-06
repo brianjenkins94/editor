@@ -1,3 +1,5 @@
+import { isEntry } from "@brianjenkins94/util/env";
+
 export interface BashSession {
 	"exec": (commandLine: string, options: { "cwd": string; "env": Record<string, string>; "signal"?: AbortSignal }) => Promise<{ "stdout": string; "stderr": string; "exitCode": number; "env": Record<string, string> }>;
 }
@@ -188,4 +190,57 @@ export function statementsOf(input: string, streaming: ReadonlySet<string>): { "
 	kept[kept.length - 1].then = "";
 
 	return kept;
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { Bash, defineCommand } = await import("just-bash");
+
+	// (a command that runs until Ctrl-C, as vite does, then exits 130)
+	const waiter = defineCommand("waiter", async function(_, context) {
+		await new Promise<void>(function(resolve) {
+			context.signal?.addEventListener("abort", () => {
+				resolve();
+			}, { "once": true });
+		});
+
+		return { "stdout": "", "stderr": "", "exitCode": 130 };
+	});
+
+	async function session() {
+		const bash = new Bash({
+			"customCommands": [waiter]
+		});
+
+		await bash.exec("mkdir -p /workspace/games/netsim", { "cwd": "/" });
+
+		return {
+			"bash": bash,
+			"state": { "cwd": "/workspace", "env": {} }
+		};
+	}
+
+	async function interrupted(bash: BashSession, state: SessionState, line: string) {
+		const controller = new AbortController();
+
+		setTimeout(() => {
+			controller.abort();
+		}, 50);
+
+		return execInSession(bash, state, line, controller.signal);
+	}
+
+	// A line runs as bash runs it, and a cd and an export stick from one line to the next.
+	const { bash, state } = await session();
+	const cd = await execInSession(bash, state, "cd games/netsim && export GAME=netsim");
+
+	assert.deepEqual([cd.stdout, cd.exitCode, state.cwd], ["", 0, "/workspace/games/netsim"]);
+	assert.deepEqual(await execInSession(bash, state, "pwd; echo $GAME | tr a-z A-Z; false"), { "stdout": "/workspace/games/netsim\nNETSIM\n", "stderr": "", "exitCode": 1 });
+
+	// After a Ctrl-C, the next line runs where the session was, and a cd in the line that was stopped never took.
+	const stopped = await session();
+
+	await interrupted(stopped.bash, stopped.state, "cd games/netsim && waiter");
+	assert.equal(stopped.state.cwd, "/workspace");
+	assert.equal((await execInSession(stopped.bash, stopped.state, "echo \"$PWD\"")).stdout, "/workspace\n");
 }

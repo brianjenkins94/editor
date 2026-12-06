@@ -1,4 +1,5 @@
 import type { FileContent, FsStat, IFileSystem, MkdirOptions, RmOptions } from "just-bash/browser";
+import { isEntry } from "@brianjenkins94/util/env";
 
 import { fs as store } from "@zenfs/core";
 import { callerFs } from "../../shared/fs-caller";
@@ -174,7 +175,7 @@ export function createWorkspaceTerminalFs(api: VscodeApi): IFileSystem {
 		},
 
 		"appendFile": async (path: string, content: FileContent, options?: EncodingOptions | string): Promise<void> => {
-			let existing = new Uint8Array(0);
+			let existing: Uint8Array = new Uint8Array(0);
 
 			try {
 				existing = await fs.readFile(uri(path));
@@ -292,4 +293,36 @@ export function createWorkspaceTerminalFs(api: VscodeApi): IFileSystem {
 		"link": (_existingPath: string, newPath: string): Promise<void> => Promise.reject(fsError("ENOSYS", `ENOSYS: hard links are not supported, '${newPath}'`)),
 		"readlink": (path: string): Promise<string> => Promise.reject(fsError("EINVAL", `EINVAL: not a symbolic link, '${path}'`))
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { Bash } = await import("just-bash/browser");
+	const { vscodeStandIn } = await import("../../test/vscode-stand-in");
+
+	// A 1×1 PNG: its first byte, 0x89, is two bytes in UTF-8.
+	const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+	// (a multiple of 4: each half decodes on its own)
+	const half = 48;
+	const root = await zenfs.promises.mkdtemp("/terminal-");
+	const bash = new Bash({
+		"fs": createWorkspaceTerminalFs(vscodeStandIn()),
+		"cwd": root
+	});
+	const base64 = (path: string) => Buffer.from(zenfs.readFileSync(`${root}/${path}`)).toString("base64");
+
+	try {
+		// What a redirect writes is a workspace file, the bytes the command put out, appended to as they are.
+		assert.equal((await bash.exec(`echo ${PNG.slice(0, half)} | base64 -d > x.png && echo ${PNG.slice(half)} | base64 -d >> x.png`)).exitCode, 0);
+		assert.equal(base64("x.png"), PNG);
+		await bash.exec("cat x.png > y.png");
+		assert.equal(base64("y.png"), PNG);
+
+		// Text goes in as UTF-8.
+		await bash.exec("echo héllo > a.txt && echo ✓ >> a.txt");
+		assert.equal(zenfs.readFileSync(`${root}/a.txt`, "utf8"), "héllo\n✓\n");
+		assert.deepEqual((await bash.exec("ls")).stdout.split("\n"), ["a.txt", "x.png", "y.png", ""]);
+	} finally {
+		await zenfs.promises.rm(root, { "recursive": true, "force": true });
+	}
 }
