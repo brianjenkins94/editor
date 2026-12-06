@@ -6,6 +6,10 @@ import type { Intrinsic, Machine } from "./machine";
 
 const { "setTimeout": hostSetTimeout, "clearTimeout": hostClearTimeout } = globalThis;
 
+// The timers to give a program, as its globals: these, as they were when tsval loaded, are the ones it keeps a run going
+// on. (a host may put others in their place since, as almostnode puts Node's Timeout objects)
+export const timers = { "setTimeout": hostSetTimeout, "clearTimeout": hostClearTimeout };
+
 export const TIMER_CALLS = new Map<unknown, Intrinsic>([
 	[
 		hostSetTimeout,

@@ -8,7 +8,8 @@ const FILES = {
 	...READABLE_TERMINAL,
 	"hello.txt": "hello from the file\n",
 	"args.js": "console.log(process.argv.slice(2).join(\" \"));\n",
-	"wait.js": "console.log(\"waiting\");\nprocess.stdin.on(\"data\", (line) => console.log(\"read \" + line));\n"
+	// (a program lasts while a timer it set is to fire, as Node's process does)
+	"wait.js": "console.log(\"waiting\");\nsetTimeout(function poll() {\n\tsetTimeout(poll, 1000);\n}, 1000);\n"
 };
 
 test("a line typed at the prompt runs on the workspace's files, pipes and all, and what it says shows, as less shows a file", async ({ page }) => {

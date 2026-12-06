@@ -7,6 +7,7 @@ import { Machine } from "./machine";
 
 export type { Fork } from "./fork";
 export type { Branch, Call, Here, Impure, Observed, Purity, Statement, Tell, Told, ToldCall, Value, Visible } from "./machine";
+export { timers } from "./timers";
 
 // `effects` are the host's functions that do something to the world, as its console's, each by what to call it (D-12).
 // `imports` are files run before the program, as Node's --import runs them, in its machine, so they share its modules.

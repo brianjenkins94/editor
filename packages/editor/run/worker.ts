@@ -130,7 +130,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	}
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ run }, { Runtime }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ run, timers }, { Runtime }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
@@ -465,13 +465,12 @@ addEventListener("message", async function(event: MessageEvent) {
 					? reaching
 					: statement,
 				// (the program's process is its packages': one cwd, one env, as Node has one; its crypto is the host's, as Node's
-				// global is; its timers are tsval's, which fire on these)
+				// global is; its timers are tsval's, which the run lasts on, not those almostnode's Runtime puts on this worker)
 				"globals": {
 					"console": { "log": log },
 					"process": packages.getProcess(),
 					"crypto": crypto,
-					"setTimeout": setTimeout,
-					"clearTimeout": clearTimeout
+					...timers
 				},
 				// (what the program says is something it did, D-12)
 				"effects": new Map([

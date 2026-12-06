@@ -12,5 +12,11 @@
     "F-45",
     "F-51",
     "F-52"
+  ],
+  "questions": [
+    {
+      "id": "line",
+      "text": "A task is a script run as `npm run` in a terminal of its own, so the Run menu's spec (packages/editor/test/in-editor/run-menu.spec.mjs) runs more of the terminal's code than of Tasks' own line: 52 statements few features ran, to 43 (backlog check's tree.misplaced:F-53). Tasks could be part of the terminal's line (F-51), or stay where it is, beside Run File, with the finding standing. Which?"
+    }
   ]
 }
