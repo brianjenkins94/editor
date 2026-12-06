@@ -1,6 +1,6 @@
 {
   "title": "The API",
-  "why": "A Cloudflare Worker that signs a person in, keeps their session, account and two-factor, proxies their GitHub calls with the token it holds for them, and keeps the audit log, error reports and the queue of what someone should look into.",
+  "why": "A Cloudflare Worker that signs a person in, keeps their session, account and two-factor, proxies their GitHub calls with the token it holds for them, and keeps the audit log, error reports and the queue of what someone should look into. Its tests run it in workerd, as wrangler dev builds it (packages/api/test/worker.ts), against stand-ins for GitHub and email: each way of signing in, tokens bound to the key that asked for them, the proxy reaching only what the editor calls, nothing secret reaching a log, and an audit log whose edits and deletions are found.",
   "owns": [
     "npm:@cloudflare/workers-types",
     "npm:@noble/hashes",
@@ -14,6 +14,5 @@
   "needs": [
     "F-3",
     "F-10"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }
