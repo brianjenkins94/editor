@@ -8,6 +8,7 @@
  * tree doing right now (tree state — sources seen, spans still open), and "tell me when X happens" (logs_wait,
  * so the agent synchronizes on a real event instead of polling or sleeping).
  */
+import { isEntry } from "@brianjenkins94/util/env";
 
 /** The subset of util/logger's `LogRecord` that rides the hub as JSON. Kept STRUCTURAL (not imported from
  *  @brianjenkins94/util) so the Node collector stays decoupled from the util package version — it stores plain
@@ -42,7 +43,14 @@ export interface StoredRecord extends HubLogRecord {
 	"link"?: string;
 }
 
-const LEVELS = { "trace": 10, "debug": 20, "info": 30, "warn": 40, "error": 50, "fatal": 60 } as const;
+const LEVELS = {
+	"trace": 10,
+	"debug": 20,
+	"info": 30,
+	"warn": 40,
+	"error": 50,
+	"fatal": 60
+} as const;
 
 type Level = keyof typeof LEVELS;
 
@@ -153,8 +161,18 @@ export class RecordStore {
 			return;
 		}
 
-		const source = typeof record.context?.["source"] === "string" ? record.context["source"] : "?";
-		const stored: StoredRecord = { ...record, "seq": this.seq, "source": source, "receivedAt": Date.now(), ...link === undefined ? {} : { "link": link } };
+		const source = typeof record.context?.["source"] === "string"
+			? record.context["source"]
+			: "?";
+		const stored: StoredRecord = {
+			...record,
+			"seq": this.seq,
+			"source": source,
+			"receivedAt": Date.now(),
+			...link === undefined
+				? {}
+				: { "link": link }
+		};
 
 		this.seq += 1;
 		this.ring.push(stored);
@@ -180,8 +198,12 @@ export class RecordStore {
 
 	public queryLogs(input: QueryLogsInput = {}): StoredRecord[] {
 		const limit = input.limit ?? 200;
-		const min = input.minLevel === undefined ? 0 : LEVELS[input.minLevel];
-		const since = input.since ?? (input.sinceMs === undefined ? undefined : Date.now() - input.sinceMs);
+		const min = input.minLevel === undefined
+			? 0
+			: LEVELS[input.minLevel];
+		const since = input.since ?? (input.sinceMs === undefined
+			? undefined
+			: Date.now() - input.sinceMs);
 
 		const matched = this.ring.filter((record) => {
 			if (input.source !== undefined && record.source !== input.source) { return false; }
@@ -201,7 +223,9 @@ export class RecordStore {
 
 	public querySpans(input: QuerySpansInput = {}): SpanRow[] {
 		const limit = input.limit ?? 200;
-		const since = input.sinceMs === undefined ? undefined : Date.now() - input.sinceMs;
+		const since = input.sinceMs === undefined
+			? undefined
+			: Date.now() - input.sinceMs;
 		// Pair opens with closes by key, scanning the retained window. A close carries the duration + end time.
 		const byKey = new Map<string, SpanRow>();
 
@@ -215,7 +239,15 @@ export class RecordStore {
 			}
 
 			const key = spanKey(record.link, record.source, record.spanId);
-			const row = byKey.get(key) ?? { "source": record.source, "spanId": record.spanId, "startTime": record.time, "open": true, ...record.link === undefined ? {} : { "link": record.link } };
+			const row = byKey.get(key) ?? {
+				"source": record.source,
+				"spanId": record.spanId,
+				"startTime": record.time,
+				"open": true,
+				...record.link === undefined
+					? {}
+					: { "link": record.link }
+			};
 
 			if (record.kind === "span-open") {
 				row.name = record.span;
@@ -238,7 +270,9 @@ export class RecordStore {
 			byKey.set(key, row);
 		}
 
-		const rows = [...byKey.values()].filter((row) => {
+		const rows = [
+			...byKey.values()
+		].filter((row) => {
 			if (input.source !== undefined && row.source !== input.source) { return false; }
 			if (input.scope !== undefined && !inScope(row.source, input.scope)) { return false; }
 			if (input.name !== undefined && row.name !== input.name) { return false; }
@@ -279,23 +313,34 @@ export class RecordStore {
 
 		const sources = [...this.lastBySource].filter(([, last]) => mine(last)).map(([key, last]) => ({
 			"source": last.source,
-			...last.link === undefined ? {} : { "link": last.link },
+			...last.link === undefined
+				? {}
+				: { "link": last.link },
 			"records": counts.get(key) ?? 0,
 			"lastMessage": last.message,
 			"lastLevel": last.level,
 			"lastAgoMs": now - last.receivedAt
 		}));
 
-		const openSpans = [...this.open.values()].filter(mine).map((record) => ({
+		const openSpans = [
+			...this.open.values()
+		].filter(mine).map((record) => ({
 			"source": record.source,
-			...record.link === undefined ? {} : { "link": record.link },
+			...record.link === undefined
+				? {}
+				: { "link": record.link },
 			"name": record.span,
 			"spanId": record.spanId,
 			"ageMs": now - record.time,
 			"attrs": record.attrs
 		}));
 
-		return { "links": links, "totalRecords": total, "sources": sources, "openSpans": openSpans };
+		return {
+			"links": links,
+			"totalRecords": total,
+			"sources": sources,
+			"openSpans": openSpans
+		};
 	}
 
 	/** Resolve with the FIRST record received AFTER this call that matches, or null on timeout. */
@@ -341,5 +386,139 @@ export class RecordStore {
 		if (input.textIncludes !== undefined && !record.message.includes(input.textIncludes)) { return false; }
 
 		return true;
+	}
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	function rec(partial: Partial<HubLogRecord> & { "source"?: string }): HubLogRecord {
+		const { source, ...rest } = partial;
+
+		return {
+			"kind": "log",
+			"level": "info",
+			"message": "msg",
+			"time": Date.now(),
+			"depth": 0,
+			"context": source === undefined
+				? {}
+				: { "source": source },
+			...rest
+		};
+	}
+
+	// queryLogs filters by source, level, and text
+	{
+		const store = new RecordStore();
+
+		store.add(rec({ "source": "sw", "message": "cdn hit" }));
+		store.add(rec({ "source": "workbench", "message": "monaco booted" }));
+		store.add(rec({ "source": "sw", "level": "error", "message": "cdn miss" }));
+
+		assert.equal(store.queryLogs({ "source": "sw" }).length, 2);
+		assert.equal(store.queryLogs({ "minLevel": "error" }).length, 1);
+		assert.deepEqual(store.queryLogs({ "textIncludes": "monaco" }).map((record) => record.source), ["workbench"]);
+	}
+
+	// queryLogs honors the limit, returning the most recent
+	{
+		const store = new RecordStore();
+
+		for (let index = 0; index < 10; index += 1) {
+			store.add(rec({ "source": "a", "message": "m" + index }));
+		}
+
+		const rows = store.queryLogs({ "limit": 3 });
+
+		assert.deepEqual(rows.map((record) => record.message), ["m7", "m8", "m9"]);
+	}
+
+	// querySpans pairs opens with closes and flags still-open spans
+	{
+		const store = new RecordStore();
+		const now = Date.now();
+
+		// A completed span.
+		store.add(rec({
+			"source": "debug-worker",
+			"kind": "span-open",
+			"span": "step",
+			"spanId": "aa",
+			"time": now
+		}));
+		store.add(rec({
+			"source": "debug-worker",
+			"kind": "span-close",
+			"span": "step",
+			"spanId": "aa",
+			"time": now + 5,
+			"durationMs": 5
+		}));
+		// An open span (paused at a breakpoint).
+		store.add(rec({
+			"source": "debug-worker",
+			"kind": "span-open",
+			"span": "step",
+			"spanId": "bb",
+			"time": now
+		}));
+
+		const all = store.querySpans({ "source": "debug-worker" });
+
+		assert.equal(all.length, 2);
+
+		const closed = all.find((row) => row.spanId === "aa");
+
+		assert.equal(closed?.open, false);
+		assert.equal(closed?.durationMs, 5);
+
+		const open = store.querySpans({ "onlyOpen": true });
+
+		assert.deepEqual(open.map((row) => row.spanId), ["bb"]);
+	}
+
+	// treeState reports sources, last message, and open spans
+	{
+		const store = new RecordStore();
+
+		store.add(rec({ "source": "sw", "message": "one" }));
+		store.add(rec({ "source": "sw", "message": "two" }));
+		store.add(rec({
+			"source": "pod",
+			"kind": "span-open",
+			"span": "boot",
+			"spanId": "x1"
+		}));
+
+		const state = store.treeState(2);
+
+		assert.equal(state.links, 2);
+		assert.equal(state.totalRecords, 3);
+
+		const sw = state.sources.find((entry) => entry.source === "sw");
+
+		assert.equal(sw?.records, 2);
+		assert.equal(sw?.lastMessage, "two");
+
+		assert.deepEqual(state.openSpans.map((span) => span.name), ["boot"]);
+	}
+
+	// waitFor resolves on a matching record and times out otherwise
+	{
+		const store = new RecordStore();
+
+		const pending = store.waitFor({ "source": "debug-worker", "textIncludes": "rendered" });
+
+		store.add(rec({ "source": "sw", "message": "rendered" })); // wrong source — ignored
+		store.add(rec({ "source": "debug-worker", "message": "component rendered" }));
+
+		const hit = await pending;
+
+		assert.equal(hit?.message, "component rendered");
+
+		const missed = await store.waitFor({ "source": "nobody", "timeoutMs": 20 });
+
+		assert.equal(missed, null);
 	}
 }

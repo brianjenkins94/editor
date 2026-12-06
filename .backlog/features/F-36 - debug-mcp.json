@@ -1,6 +1,6 @@
 {
   "title": "debug-mcp",
-  "why": "An agent reads the live editor over MCP instead of from screenshots: debug-mcp is a Node node of the hub tree that every tab on localhost links to over a WebSocket, and it answers logs_query, logs_wait and spans_query from what they send, with each tab's own page tools beside its own. A second agent session's debug-mcp finds the port taken and goes through the one that has it.",
+  "why": "An agent reads the live editor over MCP instead of from screenshots: debug-mcp is a Node node of the hub tree that every tab on localhost links to over a WebSocket, and it answers logs_query, logs_wait and spans_query from what they send, with each tab's own page tools beside its own. A second agent session's debug-mcp finds the port taken and goes through the one that has it. It keeps each tab's records, spans, metrics and architecture apart, even where their hubs share ids; an app in a preview is a tab of its own, riding its editor tab's link; a channel's traffic is captured only once asked for; and each tool's use, through the editor or around it, is counted for the weekly review of agents' tool use.",
   "parent": "F-8",
   "owns": [
     "npm:@modelcontextprotocol/sdk",
@@ -13,6 +13,5 @@
     "F-7",
     "F-37",
     "F-38"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }
