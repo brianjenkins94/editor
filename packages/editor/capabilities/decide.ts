@@ -41,7 +41,7 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 	const runRules = new Map<string, Rule[]>();
 
 	vscode.commands.registerCommand("editor.capability.decide", async function(id: string, choice: CapabilityChoice) {
-		using span = parent.span("editor.run.decide.decide", {
+		using span = parent.span("editor.capabilities.decide.decide", {
 			"choice": choice
 		});
 		const session = sessions.get(id);

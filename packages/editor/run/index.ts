@@ -10,7 +10,7 @@ import { portTransport } from "@brianjenkins94/hub";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
-import { policyOf } from "./policy";
+import { policyOf } from "../capabilities/policy";
 import { runInSession } from "./session";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.

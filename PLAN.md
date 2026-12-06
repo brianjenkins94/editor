@@ -262,12 +262,15 @@ asks in the Margin.
 - **Answer a call where it stops: back for files.** A program's call that writes a file, which nothing has decided yet,
   stops the run inside the call, on its line, and the Margin asks: allow, skip or deny, for this call, this run or
   always, an always kept in `.silo/policy/<user>.json` (D-16, F-58). The worker wraps the `fs` the program imports
-  (`run/gate.ts`), and the Margin's answer is `editor.capability.decide` (`run/decide.ts`, `pre-cut`'s
+  (`capabilities/gate.ts`), and the Margin's answer is `editor.capability.decide` (`capabilities/decide.ts`, `pre-cut`'s
   `extensions/bridge/capability-stops.ts`), which sends the session the run contract's `decide`. A package's calls, the
   network and commands aren't gated yet (F-58's questions). Give… and Rule… at the stop come with the mocks and the rule
   editor below.
-- **Past runs, as balls**: each run of a file is kept on this machine. Picking one at the top of the Margin shows its
-  values and how it ended (`runs.ts`, Margin: Pick Run).
+- **Past runs, as balls: back.** Each run of a file is kept on this machine, the last 8, runs alike folded into one
+  (`.silo/local/traces/`, `extensions/margin/runs.ts`). Picking one at the top of the Margin shows its values and how it
+  ended: crashed on the statement it threw from, or stopped where it was last seen, from the run contract's `ended`
+  event, which the debugger sends (F-57). Stop is the debug protocol's `terminate`, so the session tells it before VS
+  Code disconnects it, and a run's values go soon after they're made, so a stopped run has told them.
 - **Live runs after an edit**: `extensions/tsval/live-run.ts` and `extensions/margin/pin.ts`.
 - **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line
   ran, and the event the page was handling. The Margin shows it, a column per time. The lightbulb on the line, or Step

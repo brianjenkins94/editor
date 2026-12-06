@@ -1,6 +1,6 @@
 import type { Visible } from "@brianjenkins94/tsval";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
-import type { Verdict } from "./gate";
+import type { Verdict } from "../capabilities/gate";
 
 // The word the debugger and the worker of the program it runs share: [0] is what's asked, [1] its argument. What
 // resumes the program: Continue, or a step, back as well as forward, or at a call's stop, the answer (D-16). Pause is

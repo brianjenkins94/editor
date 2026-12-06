@@ -4,7 +4,7 @@ import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
 import type { RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { RealmAnswer } from "../shared/coverage";
-import type { Gate } from "./gate";
+import type { Gate } from "../capabilities/gate";
 import type { Answer } from "./paused";
 import type { Values } from "./values";
 import { createHub, portTransport } from "@brianjenkins94/hub";
@@ -13,7 +13,7 @@ import { isTestFile } from "../shared/test-selection";
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
-import { gatedFs } from "./gate";
+import { gatedFs } from "../capabilities/gate";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
 
@@ -42,9 +42,10 @@ export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pa
 export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | Ended;
 
 // What the program ran and what went through its sites, the editor's own code that ran it (this worker's counts, all the
-// run's: it's started for the run), and the message of what the program threw if it threw, or the code it exited with.
-// A test file's tests are each said with how they came out.
-export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string; "exit"?: number; "tests"?: Tested[] }
+// run's: it's started for the run), and the message of what the program threw if it threw, and the statement it was
+// running then (`at`, its line from 0), or the code it exited with. A test file's tests are each said with how they came
+// out.
+export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[] }
 
 // A node:test test, by its titles, outermost first, how it came out, and the program's lines it ran (by file, from 0),
 // its hooks' and subtests' included.
@@ -55,7 +56,7 @@ export interface Typed { "typed": string | null }
 
 // How the run ended: with the code the program exited with, as Node's does, not the error almostnode throws to stop
 // it; with what it threw; or, a test file's, 1 if a test failed, as `node --test` does.
-function endOf(ended: Ended, result: Pick<Run, "error">, exited: number | undefined): Ended {
+function endOf(ended: Ended, result: Pick<Run, "error">, exited: number | undefined, at: Ended["at"] | undefined): Ended {
 	if (exited !== undefined) {
 		return { ...ended, "exit": exited };
 	}
@@ -63,6 +64,11 @@ function endOf(ended: Ended, result: Pick<Run, "error">, exited: number | undefi
 	if ("error" in result) {
 		return {
 			...ended,
+			...at === undefined
+				? {}
+				: {
+						"at": { "file": at.file, "line": at.line }
+					},
 			"error": result.error instanceof Error
 				? result.error.message
 				: JSON.stringify(result.error)
@@ -498,5 +504,5 @@ addEventListener("message", async function(event: MessageEvent) {
 	};
 
 	values?.flush();
-	say(endOf(ended, result, exited));
+	say(endOf(ended, result, exited, at));
 }, { "once": true });

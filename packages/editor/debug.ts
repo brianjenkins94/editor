@@ -1,12 +1,12 @@
-import type { DecideRequest } from "@brianjenkins94/editor-api";
+import type { DecideRequest, RunEnd } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "./bablr";
 import type { Answer } from "./run/paused";
-import type { Paused } from "./run/worker";
+import type { Ended, Paused } from "./run/worker";
 import { exitOf, runInWorker } from "./run";
-import { installDecide } from "./run/decide";
+import { installDecide } from "./capabilities/decide";
 import { CONTINUE, CONTROL_BYTES, decide, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
 import { launchOf } from "./run/session";
 
@@ -35,6 +35,63 @@ interface Session {
 	"paused"?: Paused;
 	"asking": Promise<unknown>;
 	"answered"?: (answer: Answer) => void;
+	// (the files the run told values of, each with the line of its last, and whether the Margin's been told how it ended)
+	"told": Map<string, number>;
+	"ended"?: true;
+}
+
+// Where a run ended short, in which file.
+type EndIn = RunEnd & { "file": string };
+
+// How the run ended, for the Margin, once (the run contract's `ended`): each file it told values of, and the program, the
+// one it ended short in with where.
+function tellEnded(session: Session, end: EndIn | undefined): void {
+	if (session.ended === true) {
+		return;
+	}
+
+	session.ended = true;
+
+	for (const file of new Set([
+		session.program,
+		...session.told.keys(),
+		end?.file
+	].filter((each) => each !== undefined))) {
+		const { kind, line, message } = end?.file === file
+			? end
+			: {};
+
+		session.event("ended", {
+			"file": file,
+			...kind === undefined
+				? {}
+				: {
+						"end": { "kind": kind, "line": line, "message": message }
+					}
+		});
+	}
+}
+
+// (a run that threw ended on the statement it was running then, and one that's stopped where it was last seen: where it
+// stopped, or the last value it told)
+function endOf(session: Session, result: Ended | undefined): EndIn | undefined {
+	if (result !== undefined) {
+		return result.at === undefined
+			? undefined
+			: {
+					"kind": "crashed",
+					"file": result.at.file,
+					"line": result.at.line,
+					"message": result.error
+				};
+	}
+
+	const [last] = [...session.told].slice(-1);
+	const where = session.paused?.calls[0] ?? (last === undefined
+		? undefined
+		: { "file": last[0], "line": last[1] });
+
+	return { "kind": "stopped", "file": where?.file ?? session.program, "line": where?.line ?? 0 };
 }
 
 // What the stopped program's worker answers, one question at a time: it reads the word as it wakes.
@@ -81,7 +138,7 @@ const REQUESTS: Record<string, Handler> = {
 			session.event("initialized");
 		});
 
-		return { "supportsConfigurationDoneRequest": true, "supportsStepBack": true };
+		return { "supportsConfigurationDoneRequest": true, "supportsStepBack": true, "supportsTerminateRequest": true };
 	},
 	"launch": function(session, args) {
 		if (session.buffer === undefined) {
@@ -118,6 +175,10 @@ const REQUESTS: Record<string, Handler> = {
 				"hub": hub,
 				// (each value as it's made, for the Margin: D-14)
 				"values": function(event) {
+					const line = (event.now ?? event.values.at(-1))?.line;
+
+					session.told.delete(event.file);
+					session.told.set(event.file, line ?? session.told.get(event.file) ?? 0);
 					session.event("values", event);
 				},
 				"log": launched?.running.log ?? function(line) {
@@ -140,6 +201,7 @@ const REQUESTS: Record<string, Handler> = {
 				}
 			}, bablr, span).then(function(result) {
 				launched?.ended.resolve(result);
+				tellEnded(session, endOf(session, result));
 
 				// (what started it says what it threw itself)
 				if (launched === undefined && result !== undefined && "error" in result) {
@@ -262,7 +324,15 @@ const REQUESTS: Record<string, Handler> = {
 
 		return undefined;
 	},
-	// (Stop, or the session's end: a program still running is stopped, and kept as stopped)
+	// (Stop: a program still running is stopped, and kept as stopped, and told as stopped while the session can still tell
+	// it, as VS Code hears nothing of a session it's disconnecting)
+	"terminate": function(session) {
+		tellEnded(session, endOf(session, undefined));
+		session.stop?.();
+
+		return undefined;
+	},
+	// (the session's end: a program still running is stopped too)
 	"disconnect": function(session) {
 		session.stop?.();
 
@@ -310,6 +380,7 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 		"breakpoints": {},
 		"control": new Int32Array(new SharedArrayBuffer(CONTROL_BYTES)),
 		"asking": Promise.resolve(),
+		"told": new Map(),
 		"event": function(event, body) {
 			send({ "type": "event", "event": event, "body": body });
 		},
