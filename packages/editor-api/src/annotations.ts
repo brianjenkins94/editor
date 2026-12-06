@@ -41,6 +41,7 @@
 
 import type { Resolution, SpanRef } from "@brianjenkins94/util/silo/annotations";
 import type { ChangeVerdict } from "./git";
+import { isEntry } from "@brianjenkins94/util/env";
 
 export type { Resolution, SpanRef, Status } from "@brianjenkins94/util/silo/annotations";
 
@@ -93,4 +94,110 @@ export function annotations(commands: Commands) {
 		// What a change from `before` to `after` is: cosmetic or semantic, and where (BABLR's identity analysis).
 		"classify": async (before: string, after: string): Promise<Answer<ChangeVerdict>> => run<ChangeVerdict>("editor.annotations.classify", before, after)
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// Commands that answer each command with its function of the arguments: one not there is thrown at.
+	function commands(answers: Map<string, (...rest: unknown[]) => unknown>): Commands {
+		return {
+			"executeCommand": async function<T>(command: string, ...rest: unknown[]): Promise<T> {
+				if (!answers.has(command)) {
+					throw new Error(`command '${command}' not found`);
+				}
+
+				return Promise.resolve(answers.get(command)(...rest) as T);
+			}
+		};
+	}
+
+	const reference = (span: string, file: string) => ({ "span": span, "file": file }) as SpanRef;
+
+	// the answer, as the bridge gives it
+	{
+		const ref = reference("a1", "a.ts");
+		const editor = annotations(commands(new Map<string, (...rest: unknown[]) => unknown>([
+			[
+				"editor.annotations.spans",
+				() => ({
+					"value": [
+						{ "id": "a1", "start": 0, "end": 1 }
+					]
+				})
+			],
+			[
+				"editor.annotations.refer",
+				(...rest) => ({
+					"value": (rest[2] as unknown[]).map((_, index) => (index === 0
+						? ref
+						: undefined))
+				})
+			],
+			[
+				"editor.annotations.resolve",
+				() => ({
+					"value": [
+						{ "status": "attached", "alternatives": [] }
+					]
+				})
+			]
+		])));
+
+		assert.deepEqual(await editor.spans("a"), {
+			"value": [
+				{ "id": "a1", "start": 0, "end": 1 }
+			]
+		});
+		assert.deepEqual(await editor.refer("a", "a.ts", [
+			{ "start": 0, "end": 1 },
+			{ "start": 1, "end": 1 }
+		]), {
+			"value": [ref, undefined]
+		}, "a range no span stands for is undefined in the answer");
+		assert.deepEqual(await editor.resolve("a", "a.ts", [ref]), {
+			"value": [
+				{ "status": "attached", "alternatives": [] }
+			]
+		});
+	}
+
+	// a text BABLR can't parse: why, not a lost annotation
+	{
+		const editor = annotations(commands(new Map<string, (...rest: unknown[]) => unknown>([
+			[
+				"editor.annotations.refer",
+				() => ({ "unparsable": "rejected root state" })
+			],
+			[
+				"editor.annotations.resolve",
+				() => ({ "unparsable": "rejected root state" })
+			]
+		])));
+
+		assert.deepEqual(await editor.refer("do x++", "a.js", [
+			{ "start": 0, "end": 1 }
+		]), { "unparsable": "rejected root state" });
+		assert.deepEqual(await editor.resolve("do x++", "a.js", [
+			reference("a1", "a.js")
+		]), { "unparsable": "rejected root state" });
+	}
+
+	// no editor BABLR: unavailable, and why
+	{
+		const none = await annotations(commands(new Map())).refer("a", "a.ts", [
+			{ "start": 0, "end": 1 }
+		]);
+		const odd = await annotations(commands(new Map<string, (...rest: unknown[]) => unknown>([
+			[
+				"editor.annotations.spans",
+				() => [1, 2]
+			]
+		]))).spans("a");
+
+		assert.match("unavailable" in none
+			? none.unavailable
+			: "", /not found/u);
+		assert.ok("unavailable" in odd, "an answer of another shape (an older bridge's bare array) isn't taken as one");
+	}
 }

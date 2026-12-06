@@ -12,6 +12,7 @@
  */
 import type { Observation, Reacher, StableChange, StableObservation } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
+import { isEntry } from "@brianjenkins94/util/env";
 import { observedRef } from "@brianjenkins94/util/silo/annotations";
 import { parseEvidence, parseReachers, parseSamples, parseStable, stableChanges } from "@brianjenkins94/util/silo/evidence";
 import { LOCAL_DIR, SILO_DIR } from "@brianjenkins94/util/silo/layout";
@@ -548,4 +549,462 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 		},
 		"onDidChange": changed.event
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const fs = await import("@brianjenkins94/util/fs");
+	const path = await import("node:path");
+	const roots: string[] = [];
+
+	const line = (observation: Record<string, unknown>): string => JSON.stringify(observation) + "\n";
+
+	interface Uri { "path": string; "scheme": string; "toString": () => string }
+
+	class EventEmitter<T> {
+		public readonly listeners: ((value: T) => void)[] = [];
+
+		public readonly event = (listener: (value: T) => void) => {
+			this.listeners.push(listener);
+
+			return {
+				"dispose": () => undefined
+			};
+		};
+
+		public fire(value: T): void {
+			for (const listener of this.listeners) {
+				listener(value);
+			}
+		}
+
+		public dispose(): void {
+			this.listeners.length = 0;
+		}
+	}
+
+	// The extension API as evidenceStore uses it, over a workspace in a folder on disk, where `write` puts a file (its
+	// path under /workspace); `where` answers resolve for each span id, or "unparsable".
+	async function standIn(where: (span: string, file: string) => unknown) {
+		const root = await fs.mkdtemp(path.join(fs.tmpdir(), "evidence-"));
+		const onDisk = (target: { "path": string }): string => path.join(root, target.path.slice("/workspace".length));
+		const uri = (file: string): Uri => ({
+			"path": file,
+			"scheme": "file",
+			"toString": () => `file://${file}`
+		});
+		const watchers: { "glob": string; "fired": Record<"create" | "change" | "delete", EventEmitter<Uri>> }[] = [];
+
+		roots.push(root);
+
+		const vscode = {
+			"Uri": {
+				"file": uri,
+				"joinPath": (base: Uri, ...parts: string[]) => uri([base.path, ...parts].join("/"))
+			},
+			"FileType": { "File": 1, "Directory": 2 },
+			"EventEmitter": EventEmitter,
+			"workspace": {
+				"workspaceFolders": [
+					{
+						"uri": uri("/workspace")
+					}
+				],
+				"asRelativePath": (target: Uri) => target.path.slice("/workspace/".length),
+				"fs": {
+					"readFile": async (target: Uri) => Promise.resolve(new TextEncoder().encode(fs.readFileSync(onDisk(target)))),
+					"readDirectory": async (target: Uri) => Promise.resolve(fs.readdirSync(onDisk(target)).map((name) => [
+						name,
+						fs.statSync(path.join(onDisk(target), name)).isDirectory()
+							? 2
+							: 1
+					]))
+				},
+				"createFileSystemWatcher": function(glob: string) {
+					const fired = {
+						"create": new EventEmitter<Uri>(),
+						"change": new EventEmitter<Uri>(),
+						"delete": new EventEmitter<Uri>()
+					};
+
+					watchers.push({ "glob": glob, "fired": fired });
+
+					return {
+						"onDidCreate": fired.create.event,
+						"onDidChange": fired.change.event,
+						"onDidDelete": fired.delete.event,
+						"dispose": () => undefined
+					};
+				}
+			},
+			"commands": {
+				"executeCommand": async function(command: string, _source: string, file: string, refs: { "span": string }[]) {
+					if (command !== "editor.annotations.resolve") {
+						return Promise.resolve(undefined);
+					}
+
+					const answer = refs.map(({ span }) => where(span, file));
+
+					return Promise.resolve(answer.includes("unparsable")
+						? { "unparsable": "rejected root state" }
+						: { "value": answer });
+				}
+			}
+		} as unknown as typeof vscodeApi;
+
+		function write(file: string, contents: string): void {
+			fs.mkdirSync(path.dirname(onDisk({ "path": file })), { "recursive": true });
+			fs.writeFileSync(onDisk({ "path": file }), contents);
+		}
+
+		function fire(glob: string, event: "create" | "change" | "delete", file: string): void {
+			watchers.find((watcher) => watcher.glob === glob).fired[event].fire(uri(file));
+		}
+
+		return { "vscode": vscode, "write": write, "fire": fire };
+	}
+
+	const at = (start: number, end: number, file = "src/a.ts") => ({
+		"status": "attached",
+		"candidate": {
+			"file": file,
+			"start": start,
+			"end": end,
+			"type": "Expression"
+		}
+	});
+
+	try {
+		// a file's evidence, every user's runs in every environment folded: counts summed, arms by arm, time with who
+		// called it, the latest report's time, and this machine's samples
+		{
+			const spans = {
+				"s1": at(0, 5),
+				"s2": at(6, 9),
+				"s3": at(10, 20),
+				"s4": at(21, 30)
+			};
+			const { vscode, write } = await standIn((span) => spans[span]);
+
+			write("/workspace/.silo/evidence/ann/node-24/src/a.ts.jsonl", line({
+				"kind": "reached",
+				"span": "s1",
+				"ever": 3,
+				"runs": 1.5,
+				"lastAt": "2026-11-01"
+			}) + line({
+				"kind": "value",
+				"span": "s2",
+				"seen": 4,
+				"nullish": 1,
+				"tags": { "number": 3, "undefined": 1 },
+				"ever": 4,
+				"runs": 1,
+				"lastAt": "2026-11-01"
+			}) + line({
+				"kind": "branch",
+				"span": "s3",
+				"arms": [2, 0],
+				"ever": 2,
+				"runs": 1,
+				"lastAt": "2026-11-01"
+			}));
+			write("/workspace/.silo/evidence/bo/browser/src/a.ts.jsonl", line({
+				"kind": "reached",
+				"span": "s1",
+				"ever": 1,
+				"runs": 1,
+				"lastAt": "2026-11-03"
+			}) + line({
+				"kind": "value",
+				"span": "s2",
+				"seen": 2,
+				"nullish": 0,
+				"tags": { "number": 2 },
+				"ever": 2,
+				"runs": 1,
+				"lastAt": "2026-10-30"
+			}) + line({
+				"kind": "branch",
+				"span": "s3",
+				"arms": [1, 1, 1],
+				"ever": 3,
+				"runs": 1,
+				"lastAt": "2026-11-02"
+			}) + line({
+				"kind": "time",
+				"span": "s4",
+				"w": 5,
+				"totalMs": 9,
+				"profiledMs": 100,
+				"callers": { "main": 9 },
+				"callees": { "tax": 4 },
+				"runs": 1,
+				"lastAt": "2026-11-02"
+			}));
+			write("/workspace/.silo/evidence/bo/node-24/src/a.ts.jsonl", line({
+				"kind": "time",
+				"span": "s4",
+				"w": 1,
+				"totalMs": 2,
+				"profiledMs": 50,
+				"callers": { "main": 1, "retry": 1 },
+				"callees": {},
+				"runs": 1,
+				"lastAt": "2026-11-04"
+			}));
+			write("/workspace/.silo/local/samples/src/a.ts.jsonl", line({
+				"span": "s2",
+				"values": [7, 9]
+			}) + line({
+				"span": "gone",
+				"values": [1]
+			}));
+
+			const store = evidenceStore(vscode, []);
+			const placed = Object.fromEntries((await store.placedIn("src/a.ts", "the file as it is now")).map(({ start, evidence }) => [start, evidence]));
+
+			assert.deepEqual(placed[0], {
+				"reached": { "ever": 4, "runs": 2.5, "lastAt": "2026-11-03" }
+			});
+			assert.deepEqual(placed[6], {
+				"value": {
+					"seen": 6,
+					"nullish": 1,
+					"tags": { "number": 5, "undefined": 1 },
+					"ever": 6,
+					"runs": 2,
+					"lastAt": "2026-11-01"
+				},
+				"samples": [7, 9]
+			});
+			assert.deepEqual(placed[10], {
+				"branch": {
+					"arms": [3, 1, 1],
+					"ever": 5,
+					"runs": 2,
+					"lastAt": "2026-11-02"
+				}
+			}, "arms added by arm, the longer's kept");
+			assert.deepEqual(placed[21], {
+				"time": {
+					"selfMs": 6,
+					"totalMs": 11,
+					"profiledMs": 150,
+					"callers": { "main": 10, "retry": 1 },
+					"callees": { "tax": 4 },
+					"runs": 2,
+					"lastAt": "2026-11-04"
+				}
+			});
+			assert.deepEqual(await store.files(), ["src/a.ts"]);
+		}
+
+		// a span found elsewhere, or not at all, isn't placed; a file BABLR can't parse places nothing, one with no
+		// evidence nothing either
+		{
+			const spans = {
+				"s1": at(0, 4),
+				"s2": at(5, 9, "src/b.ts"),
+				"s3": { "status": "lost" }
+			};
+			let parsable = true;
+			const { vscode, write } = await standIn((span) => (parsable ? spans[span] : "unparsable"));
+
+			write("/workspace/.silo/evidence/ann/node-24/src/a.ts.jsonl", ["s1", "s2", "s3"].map((span) => line({
+				"kind": "reached",
+				"span": span,
+				"ever": 1,
+				"runs": 1,
+				"lastAt": "2026-11-01"
+			})).join(""));
+
+			const store = evidenceStore(vscode, []);
+
+			assert.deepEqual((await store.placedIn("src/a.ts", "text")).map(({ start, end, type }) => [start, end, type]), [
+				[0, 4, "Expression"]
+			]);
+			assert.deepEqual(await store.placedIn("src/none.ts", "text"), []);
+
+			parsable = false;
+			assert.deepEqual(await store.placedIn("src/a.ts", "text mid-edit"), []);
+
+			// A document: undefined while it can't be told, so what's drawn stays.
+			const document = {
+				"uri": vscode.Uri.file("/workspace/src/a.ts"),
+				"version": 1,
+				"getText": () => "text mid-edit"
+			} as unknown as vscodeApi.TextDocument;
+
+			assert.equal(await store.placed(document), undefined);
+		}
+
+		// this machine's counts, and someone else's committed lines as what was seen: coarse, never counted twice
+		{
+			const full = (kind: string, span: string, extra: Record<string, unknown>) => line({
+				"kind": kind,
+				"span": span,
+				"key": "bablr1",
+				"w": 4,
+				"ever": 4,
+				"runs": 4,
+				"lastRun": "r4",
+				"lastAt": "2026-11-26",
+				...extra
+			});
+			const { vscode, write } = await standIn(() => at(0, 4));
+
+			// Mine, every count, and my committed lines of the same runs, which say less of them.
+			write("/workspace/.silo/local/evidence/me/laptop/src/a.ts.jsonl", full("branch", "b", {
+				"arms": [0, 4]
+			}) + full("reached", "s", {}));
+			write("/workspace/.silo/evidence/me/laptop/src/a.ts.jsonl", line({
+				"span": "b",
+				"key": "bablr1",
+				"runs": 3,
+				"kind": "branch",
+				"taken": [1]
+			}) + line({
+				"span": "s",
+				"key": "bablr1",
+				"runs": 3,
+				"kind": "reached",
+				"ran": true
+			}));
+			// Someone else's: committed lines only.
+			write("/workspace/.silo/evidence/bo/ci/src/a.ts.jsonl", line({
+				"span": "b",
+				"key": "bablr1",
+				"runs": 10,
+				"kind": "branch",
+				"taken": [0, 1]
+			}) + line({
+				"span": "v",
+				"key": "bablr1",
+				"runs": 3,
+				"kind": "value",
+				"tags": ["string"],
+				"nullish": false
+			}));
+
+			const placed = await evidenceStore(vscode, []).placedIn("src/a.ts", "text");
+			const of = <K extends keyof SpanEvidence>(kind: K): SpanEvidence[K] => placed.find((each) => each.evidence[kind] !== undefined)?.evidence[kind];
+
+			assert.deepEqual(of("reached"), { "ever": 4, "runs": 4, "lastAt": "2026-11-26" }, "mine, counted: my committed line isn't added again");
+			assert.deepEqual(of("branch"), {
+				"arms": [1, 5],
+				"ever": 14,
+				"runs": 14,
+				"lastAt": "2026-11-26",
+				"coarse": true
+			}, "mine and bo's: bo's taken arms, as taken");
+			assert.deepEqual(of("value"), {
+				"seen": 3,
+				"nullish": 0,
+				"tags": { "string": 3 },
+				"ever": 3,
+				"runs": 3,
+				"lastAt": "",
+				"coarse": true
+			});
+		}
+
+		// a committed claim is claimed; another's line against it stays in the counts, for a fix to see
+		{
+			const { vscode, write } = await standIn(() => at(0, 4));
+
+			write("/workspace/.silo/evidence/bo/ci/src/a.ts.jsonl", line({
+				"span": "v",
+				"key": "bablr1",
+				"runs": 30,
+				"claim": "neverNullish",
+				"kind": "value",
+				"tags": ["string"],
+				"nullish": false
+			}) + line({
+				"span": "s",
+				"key": "bablr1",
+				"runs": 30,
+				"claim": "neverRan",
+				"kind": "reached",
+				"ran": false
+			}) + line({
+				"span": "b",
+				"key": "bablr1",
+				"runs": 30,
+				"kind": "branch",
+				"taken": [1]
+			}));
+			write("/workspace/.silo/evidence/cy/laptop/src/a.ts.jsonl", line({
+				"span": "s",
+				"key": "bablr1",
+				"runs": 3,
+				"kind": "reached",
+				"ran": true
+			}));
+
+			const placed = await evidenceStore(vscode, []).placedIn("src/a.ts", "text");
+			const of = <K extends keyof SpanEvidence>(kind: K): SpanEvidence[K] => placed.find((each) => each.evidence[kind] !== undefined)?.evidence[kind];
+
+			assert.deepEqual(of("value"), {
+				"seen": 30,
+				"nullish": 0,
+				"tags": { "string": 30 },
+				"ever": 30,
+				"runs": 30,
+				"lastAt": "",
+				"coarse": true,
+				"claimed": true
+			});
+			assert.deepEqual(of("reached"), {
+				"ever": 3,
+				"runs": 33,
+				"lastAt": "",
+				"coarse": true,
+				"claimed": true
+			}, "bo's claim, and cy's run of it: ran, in the counts");
+			assert.equal(of("branch").claimed, undefined, "a line without a claim claims nothing");
+		}
+
+		// every file with evidence, at any depth and once whoever ran it; a change to one is said, and it's read again
+		{
+			const { vscode, write, fire } = await standIn(() => at(0, 4));
+			const changed = "/workspace/.silo/evidence/ann/node-24/src/a.ts.jsonl";
+
+			write(changed, line({
+				"kind": "reached",
+				"span": "s1",
+				"ever": 1,
+				"runs": 1,
+				"lastAt": "2026-11-01"
+			}));
+			write("/workspace/.silo/evidence/bo/browser/src/a.ts.jsonl", "");
+			write("/workspace/.silo/evidence/bo/browser/src/deep/b.ts.jsonl", "");
+			write("/workspace/.silo/evidence/bo/browser/notes.txt", "");
+
+			const store = evidenceStore(vscode, []);
+			const said: string[] = [];
+
+			store.onDidChange((file) => said.push(file));
+			assert.deepEqual(await store.files(), ["src/a.ts", "src/deep/b.ts"]);
+			assert.equal((await store.placedIn("src/a.ts", "text"))[0].evidence.reached.ever, 1);
+
+			write(changed, line({
+				"kind": "reached",
+				"span": "s1",
+				"ever": 5,
+				"runs": 2,
+				"lastAt": "2026-11-05"
+			}));
+			fire("**/.silo/evidence/**/*.jsonl", "change", changed);
+			fire("**/.silo/local/samples/**/*.jsonl", "create", "/workspace/.silo/local/samples/src/c.ts.jsonl");
+			fire("**/.silo/evidence/**/*.jsonl", "delete", "/workspace/.silo/somewhere-else.jsonl");
+			assert.deepEqual(said, ["src/a.ts", "src/c.ts"]);
+			assert.equal((await store.placedIn("src/a.ts", "text"))[0].evidence.reached.ever, 5);
+		}
+	} finally {
+		for (const root of roots) {
+			await fs.rm(root, { "recursive": true, "force": true });
+		}
+	}
 }

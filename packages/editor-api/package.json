@@ -16,10 +16,14 @@
     "./probes": "./src/probes.ts"
   },
   "license": "MIT",
+  "scripts": {
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\""
+  },
   "devDependencies": {
     "@brianjenkins94/observability": "file:../observability",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
-    "@types/vscode": "latest"
+    "@types/vscode": "latest",
+    "tsx": "latest"
   },
   "peerDependenciesMeta": {
     "@brianjenkins94/observability": {
