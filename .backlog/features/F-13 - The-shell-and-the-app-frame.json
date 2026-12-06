@@ -23,5 +23,5 @@
     "F-35",
     "F-39"
   ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  "untested": "It runs only in a browser, as the page itself, so what holds it is every in-editor spec (packages/editor/test/in-editor/), run by Run Spec and kept with its run: each opens an editor of its own and waits for its workbench in the app frame the shell draws, and instances.spec.mjs (F-14) checks that an editor in a window is its own shell."
 }
