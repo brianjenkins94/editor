@@ -1,4 +1,5 @@
 import type { AskEvent } from "@brianjenkins94/editor-api";
+import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import { isEntry } from "@brianjenkins94/util/env";
 import { effectiveDisposition, isDangerous } from "@brianjenkins94/util/silo/policy";
@@ -65,13 +66,49 @@ export type Verdict = "allow" | "skip" | "deny";
 // What a call the policy asks about is, as the Margin asks it: the answer is how the call goes.
 export type Asked = Pick<AskEvent, "capability" | "callee" | "resource" | "resolved" | "dangerous">;
 
+// How a call goes, and what decided it: the policy, or the person's answer at the call, an exception to it.
+export interface Answered { "verdict": Verdict; "decided": NonNullable<Effect["decided"]> }
+
 // The run's policy, which an answer can change for the rest of the run, and who's asked; `live` for a run after an edit,
-// which nobody's asked about (D-17).
-export interface Gate { "policy": Policy; "ask": (asked: Asked) => Verdict; "live"?: boolean }
+// which nobody's asked about (D-17). What its calls did is counted in `effects`, by capability, what it reached, how it
+// went and what decided it, for the run's record (F-64).
+export interface Gate { "policy": Policy; "ask": (asked: Asked) => Answered; "live"?: boolean; "effects"?: Map<string, Effect> }
+
+const HOW: Record<Verdict, Effect["how"]> = {
+	"allow": "made",
+	"skip": "skipped",
+	"deny": "denied"
+};
+
+// What a run's gated calls did, each kind of call once, with how many times it was made.
+export function effectsOf(gate: Gate): Effect[] {
+	return [
+		...gate.effects?.values() ?? []
+	];
+}
+
+function counted(gate: Gate, capability: string, resource: string, { verdict, decided }: Answered): Verdict {
+	const effects = gate.effects ?? new Map<string, Effect>();
+	const key = JSON.stringify([capability, resource, verdict, decided]);
+	const known = effects.get(key);
+
+	gate.effects = effects;
+	effects.set(key, known === undefined
+		? {
+				"capability": capability,
+				"resource": resource,
+				"how": HOW[verdict],
+				"calls": 1,
+				"decided": decided
+			}
+		: { ...known, "calls": known.calls + 1 });
+
+	return verdict;
+}
 
 // How a call goes: as the policy decides it, or, where it asks, as the person answers (D-16). A live run makes a read the
 // policy allows, and skips the rest (D-17).
-function verdictOf(gate: Gate, capability: string, resource: string, callee: string): Verdict {
+function answerOf(gate: Gate, capability: string, resource: string, callee: string): Answered {
 	const dangerous = isDangerous(capability);
 	const disposition = effectiveDisposition(gate.policy, capability, resource, dangerous, {
 		"trigger": gate.live === true
@@ -80,13 +117,16 @@ function verdictOf(gate: Gate, capability: string, resource: string, callee: str
 	});
 
 	if (gate.live === true) {
-		return disposition === "allow" && capability === "fs:read"
-			? "allow"
-			: "skip";
+		return {
+			"verdict": disposition === "allow" && capability === "fs:read"
+				? "allow"
+				: "skip",
+			"decided": "policy"
+		};
 	}
 
 	if (disposition !== "review") {
-		return disposition;
+		return { "verdict": disposition, "decided": "policy" };
 	}
 
 	return gate.ask({
@@ -96,6 +136,10 @@ function verdictOf(gate: Gate, capability: string, resource: string, callee: str
 		"resolved": true,
 		"dangerous": dangerous
 	});
+}
+
+function verdictOf(gate: Gate, capability: string, resource: string, callee: string): Verdict {
+	return counted(gate, capability, resource, answerOf(gate, capability, resource, callee));
 }
 
 // (a path as the program gave it, a string, a URL or bytes)
@@ -210,7 +254,12 @@ if (isEntry(import.meta)) {
 		"ask": function(ask) {
 			asked.push(ask);
 
-			return answer;
+			return {
+				"verdict": answer,
+				"decided": answer === "allow"
+					? "once"
+					: "refused"
+			};
 		}
 	};
 	const gated = gatedFs(fs, folder, gate) as unknown as typeof import("node:fs");
@@ -247,6 +296,15 @@ if (isEntry(import.meta)) {
 		gated.writeFileSync("out.txt", "y");
 		assert.equal(asked.length, 0);
 		assert.equal(fs.readFileSync(path.join(folder, "out.txt"), "utf8"), "y");
+
+		// The run's record says what its calls did: each kind once, how many times, and what decided it (F-64).
+		const out = resolved(folder, "out.txt");
+		const said = (how: string, decided: string): number | undefined => effectsOf(gate).find((effect) => effect.capability === "fs:write" && effect.resource === out && effect.how === how && effect.decided === decided)?.calls;
+
+		assert.equal(said("skipped", "refused"), 1);
+		assert.equal(said("denied", "refused"), 2);
+		assert.equal(said("made", "once"), 1);
+		assert.equal(said("made", "policy"), 1);
 
 		// A live run asks nothing: a read is made, and a write is skipped, even one the policy allows.
 		gate.live = true;

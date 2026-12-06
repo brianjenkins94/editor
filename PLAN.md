@@ -295,8 +295,8 @@ asks in the Margin.
   tarball in a worker (`extensions/capabilities/packages-worker.ts`) and synced by `baseline.ts`, with the code's use of
   each from TypeScript's server; what grew is warned where it's listed or imported, until the policy decides it
   (`growth.ts`, F-62). Not back: a package's slices, so the code's use joins to the whole package (F-62's question), and
-  `exceptions.ts`, which marks the kept effects a run decided outside the policy, and comes when runs keep them, with
-  real effects below.
+  `exceptions.ts`, which marks the kept effects a run decided outside the policy: runs keep them now (F-64), but nothing
+  shows them yet.
 - **Rules: back, made at a call.** A finding's lightbulb allows, skips or denies what the call reaches, always, or
   makes a rule that covers the folder it's in or every call of its kind, in your own policy file; the finding says which
   rule decides it, and whose, and each rule's sentence shows above it in its file (F-63, `extensions/capabilities/`'s
@@ -313,7 +313,10 @@ asks in the Margin.
   and `capabilities/decide.ts`. Not back: a result given in the call's place (Give a value…), which the run can't do
   yet; `capabilities/coalesce.ts`, which asks once for a preview's requests that wait on the same answer, with preview
   prompts below; and *Tool* `debug_decide`, with the debugger's tools (step 4).
-- **Capabilities confirmed by runs**: `workbench/capability-confirm.ts`.
+- **Capabilities confirmed by runs: back.** Each run keeps what its gated calls did in its record (util's `effects`,
+  counted by `capabilities/gate.ts`), and an allow rule that 5 runs kept since it was added never used says so on the
+  rule, with what could still make the call and a quick fix that takes it out (F-64, `workbench/capability-confirm.ts`).
+  It reads every kept run, not `pre-cut`'s test history, which comes with step 10.
 - **Capability prompts for previews**: `extensions/bridge/preview-gate.ts` and `shell/preview-ask.tsx`.
 - **Scripts over the workspace**: `workbench/script-run.ts` runs a script under the gate. *Tool*: `script_run`.
 

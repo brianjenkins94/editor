@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
-import type { RanTest } from "@brianjenkins94/util/silo/evidence";
+import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { Gate } from "../capabilities/gate";
 import type { RealmAnswer } from "../shared/coverage";
@@ -9,7 +9,7 @@ import type { Answer } from "./paused";
 import type { Values } from "./values";
 import { createHub, portTransport } from "@brianjenkins94/hub";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { gatedFs } from "../capabilities/gate";
+import { effectsOf, gatedFs } from "../capabilities/gate";
 import { isTestFile } from "../shared/test-selection";
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
@@ -46,7 +46,7 @@ export type Said = { "log": string } | { "write": string; "stream": "out" | "err
 // run's: it's started for the run), and the message of what the program threw if it threw, and the statement it was
 // running then (`at`, its line from 0), or the code it exited with. A test file's tests are each said with how they came
 // out.
-export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[] }
+export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[] }
 
 // A node:test test, by its titles, outermost first, how it came out, and the program's lines it ran (by file, from 0),
 // its hooks' and subtests' included.
@@ -259,7 +259,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"live": live,
 		"ask": function(asked) {
 			if (word === undefined || at === undefined) {
-				return "deny";
+				return { "verdict": "deny", "decided": "policy" };
 			}
 
 			const calls = at.here.calls();
@@ -285,14 +285,14 @@ addEventListener("message", async function(event: MessageEvent) {
 				gate.policy = answered.policy ?? gate.policy;
 				stepping = undefined;
 
-				return answered.verdict;
+				return { "verdict": answered.verdict, "decided": answered.decided };
 			}
 
 			stepping = how === CONTINUE || how === STEP_BACK
 				? undefined
 				: { "how": how, "from": calls.length };
 
-			return "deny";
+			return { "verdict": "deny", "decided": "refused" };
 		}
 	};
 	// (fs as the program imports it, each call decided as it's made; a package's own isn't, F-58)
@@ -500,6 +500,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"observed": result.observed,
 		"counted": counted,
 		"versions": versions,
+		"effects": effectsOf(gate),
 		...testing
 			? { "tests": tests }
 			: {}

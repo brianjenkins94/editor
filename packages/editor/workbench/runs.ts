@@ -28,6 +28,8 @@ export interface Ended {
 	"profiled"?: Record<string, ProfiledTime[]>;
 	// (the editor's own files that ran, each by its version: its blob oid as the build compiled it)
 	"versions"?: Record<string, string>;
+	// (what its gated calls did, F-64)
+	"effects"?: RunEnvelope["effects"];
 }
 
 export interface Run { "id": string; "keep": (ended: Ended) => Promise<RunEnvelope> }
@@ -363,7 +365,10 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 				"files": await filesOf(root, started.entry, here.tests, here.versions),
 				...ended.tests === undefined
 					? {}
-					: { "tests": ended.tests }
+					: { "tests": ended.tests },
+				...ended.effects === undefined || ended.effects.length === 0
+					? {}
+					: { "effects": ended.effects }
 			};
 			const scope = started.lasts === true
 				? "local"

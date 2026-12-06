@@ -1,0 +1,13 @@
+{
+  "title": "Confirmed rules",
+  "why": "An allow rule that no run uses is a permission nothing needs, so it's said on the rule in its policy file, with a quick fix that takes it out. Runs say it: each keeps, in its record in .silo/runs, what its gated calls did (util's `effects`): each capability and what it reached, made, skipped or denied, how many times, and what decided it, the policy or the person's answer at the call (packages/editor/capabilities/gate.ts counts them as it decides them). An allow rule is unconfirmed once 5 runs have been kept since it was added and none made a call it covers. What could still make the call is said with it: the workspace's files that can, by what util's detect reads in them, or a dependency the code uses that can, by the baseline (F-62), so a test that reaches one would confirm the rule (packages/editor/workbench/capability-confirm.ts).",
+  "owns": [
+    "packages/editor/workbench/capability-confirm.ts"
+  ],
+  "needs": [
+    "F-45",
+    "F-58",
+    "F-62",
+    "F-63"
+  ]
+}

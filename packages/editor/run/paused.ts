@@ -1,6 +1,6 @@
 import type { Visible } from "@brianjenkins94/tsval";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
-import type { Verdict } from "../capabilities/gate";
+import type { Answered, Verdict } from "../capabilities/gate";
 
 // The word the debugger and the worker of the program it runs share: [0] is what's asked, [1] its argument. What
 // resumes the program: Continue, or a step, back as well as forward, or at a call's stop, the answer (D-16). Pause is
@@ -25,16 +25,22 @@ const RESUMING = new Set([
 	DECIDE
 ]);
 
-// After the word, the length of the policy an answer changed, and its text: the run's from then on.
+// After the word, the length of the policy an answer changed, what decided the call, and the policy's text: the run's from
+// then on.
 const POLICY_LENGTH = 2;
-const POLICY_AT = 3 * Int32Array.BYTES_PER_ELEMENT;
+const DECIDED = 3;
+const POLICY_AT = 4 * Int32Array.BYTES_PER_ELEMENT;
 
 export const CONTROL_BYTES = POLICY_AT + 64 * 1024;
 
 const VERDICTS: Verdict[] = ["allow", "skip", "deny"];
 
+const DECISIONS: Answered["decided"][] = ["once", "always", "refused", "policy"];
+
 // The debugger's side of an answer: how the call goes, and the policy from now on, if the answer changed it.
-export function decide(word: Int32Array, verdict: Verdict, policy?: Policy): void {
+export function decide(word: Int32Array, verdict: Verdict, policy?: Policy, decided: Answered["decided"] = verdict === "allow"
+	? "once"
+	: "refused"): void {
 	const text = new TextEncoder().encode(policy === undefined
 		? ""
 		: JSON.stringify(policy));
@@ -47,12 +53,13 @@ export function decide(word: Int32Array, verdict: Verdict, policy?: Policy): voi
 	bytes.set(text);
 	Atomics.store(word, POLICY_LENGTH, text.length);
 	Atomics.store(word, 1, VERDICTS.indexOf(verdict));
+	Atomics.store(word, DECIDED, DECISIONS.indexOf(decided));
 	Atomics.store(word, 0, DECIDE);
 	Atomics.notify(word, 0);
 }
 
 // The worker's side: what the debugger said.
-export function decided(word: Int32Array): { "verdict": Verdict; "policy"?: Policy } {
+export function decided(word: Int32Array): Answered & { "policy"?: Policy } {
 	const length = Atomics.load(word, POLICY_LENGTH);
 	const policy = length === 0
 		? undefined
@@ -60,6 +67,7 @@ export function decided(word: Int32Array): { "verdict": Verdict; "policy"?: Poli
 
 	return {
 		"verdict": VERDICTS[Atomics.load(word, 1)],
+		"decided": DECISIONS[Atomics.load(word, DECIDED)],
 		...policy === undefined
 			? {}
 			: { "policy": policy }

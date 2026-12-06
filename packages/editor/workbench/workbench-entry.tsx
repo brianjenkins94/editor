@@ -18,6 +18,7 @@ import { NETWORK_PROBES } from "../shared/architecture";
 import { windowClientTransport } from "../shared/pane-link";
 import { installRunSpec } from "../spec";
 import { wireWorkbenchHub } from "./bridge-link";
+import { installCapabilityConfirm } from "./capability-confirm";
 import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
 import { installFsTrace } from "./fs-trace";
 import { installGitHistory } from "./git-history";
@@ -258,6 +259,7 @@ function maybeBoot(): void {
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, bablr, paneLog);
 				installLiveRuns(api as typeof import("vscode"), paneLog);
+				installCapabilityConfirm(api as typeof import("vscode"), paneLog);
 				installWaysInUsed(api as typeof import("vscode"), bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
 				installPreviewSessions(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);

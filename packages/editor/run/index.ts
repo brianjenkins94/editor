@@ -206,6 +206,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	await run.keep({
 		"versions": result.versions,
 		"exit": exitOf(result),
+		"effects": result.effects,
 		...tests === undefined
 			? {}
 			: { "tests": tests },

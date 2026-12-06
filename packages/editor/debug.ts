@@ -307,7 +307,7 @@ const REQUESTS: Record<string, Handler> = {
 	},
 	// (at a call's stop, how the call goes, and the policy from then on if the answer changed it: F-58)
 	"decide": function(session, args) {
-		const { verdict, policy } = args as unknown as DecideRequest;
+		const { verdict, policy, decided } = args as unknown as DecideRequest;
 
 		if (session.paused?.reason !== "capability") {
 			throw new Error("The program isn't stopped at a call, so there's nothing to decide.");
@@ -318,7 +318,7 @@ const REQUESTS: Record<string, Handler> = {
 		}
 
 		session.paused = undefined;
-		decide(session.control, verdict, policy);
+		decide(session.control, verdict, policy, decided);
 		session.then(function() {
 			session.event("continued", { "threadId": 1, "allThreadsContinued": true });
 		});
