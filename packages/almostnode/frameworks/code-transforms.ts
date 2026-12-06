@@ -193,17 +193,10 @@ function transformEsmToCjsRegex(code: string): string {
 export function addReactRefresh(code: string, filename: string): string {
 	const components = detectReactComponents(code);
 
+	// (a module with no components doesn't accept its update: run again in place, it would run beside what it did the
+	// first time, so the page reloads instead, as Vite's does)
 	if (components.length === 0) {
-		return `// HMR Setup
-import.meta.hot = window.__vite_hot_context__("${filename}");
-
-${code}
-
-// HMR Accept
-if (import.meta.hot) {
-  import.meta.hot.accept();
-}
-`;
+		return code;
 	}
 
 	const registrations = components

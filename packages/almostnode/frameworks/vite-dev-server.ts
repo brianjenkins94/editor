@@ -218,6 +218,7 @@ const HMR_CLIENT_SCRIPT = `
 
       // Accept self-updates
       accept(callback) {
+        hot._accepted = true;
         hot._acceptCallback = callback;
       },
 
@@ -299,6 +300,14 @@ const HMR_CLIENT_SCRIPT = `
       // Call dispose callback if registered
       if (hot && hot._disposeCallback) {
         hot._disposeCallback(hot.data);
+      }
+
+      // (a module that doesn't accept its update reloads the page: run again in place, it would run beside what it
+      // did the first time, its listeners and timers still going)
+      if (!hot || !hot._accepted) {
+        console.log("[HMR] " + normalizedPath + " doesn't accept updates, reloading page");
+        location.reload();
+        return;
       }
 
       // Enqueue React Refresh (batches multiple updates)
