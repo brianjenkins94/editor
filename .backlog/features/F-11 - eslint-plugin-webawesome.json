@@ -1,8 +1,7 @@
 {
   "title": "eslint-plugin-webawesome",
-  "why": "Lint holds UI code to the theme: a Web Awesome component where one exists, JSX not HTML in strings, tokens not literal values, and Web Awesome only through the theme.",
+  "why": "Lint holds UI code to the theme: a Web Awesome component where one exists, JSX not HTML in strings, no CSS in strings, imports or inline styles, tokens not literal values (in Stitches and in CSS), components and class names from closed sets, and Web Awesome and Stitches only through the theme. Each rule catches what it is for and leaves what to write instead, as ESLint runs it, and every rule the plugin has is held so.",
   "owns": [
     "packages/eslint-plugin-webawesome/"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }

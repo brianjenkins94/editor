@@ -10,7 +10,7 @@
     "src"
   ],
   "scripts": {
-    "test": "node --test test/rules.test.mjs"
+    "test": "tsx ../silo/cli/index.ts test --files \"test/rules.test.mjs\" --run \"node --test\""
   },
   "keywords": [
     "eslint",
@@ -24,5 +24,8 @@
   },
   "peerDependencies": {
     "eslint": ">=9"
+  },
+  "devDependencies": {
+    "tsx": "latest"
   }
 }
