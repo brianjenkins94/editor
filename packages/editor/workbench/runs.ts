@@ -3,6 +3,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Environment, Observation, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Bablr } from "../bablr";
 import type { ProfiledTime } from "./profile-times";
+import { isEntry } from "@brianjenkins94/util/env";
 import { envelopeLine, evidencePath, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseSamples, parseStable, reachedBy, reachersPath, reachersText, reachKey, samplesText, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
 import { runsPath, samplesPath } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
@@ -390,4 +391,76 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 			return envelope;
 		}
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { log } = await import("@brianjenkins94/util/logger");
+
+	// (BABLR's parse is its own, F-49's: here a statement's span is its code)
+	const bablr = {
+		"refer": async (source: string, file: string, ranges: { "start": number; "end": number }[]) => Promise.resolve({ "refs": ranges.map(({ start, end }) => ({ "span": "code:" + source.slice(start, end), "key": "bablr1", "file": file })) })
+	} as unknown as Bablr;
+	const lines = (text: string) => text.split("\n").filter((line) => line !== "");
+	const root = await fs.promises.mkdtemp("/runs-");
+
+	try {
+		const MATH = "export function add(one, other) {\n\treturn one + other;\n}\n\nexport function times(one, other) {\n\treturn one * other;\n}\n";
+
+		await write(`${root}/.git/config`, "[user]\n\tname = Ann\n\temail = ann@example.com\n");
+		await write(`${root}/math.ts`, MATH);
+		await write(`${root}/math.test.ts`, "test(\"adds\");\ntest(\"times\");\n");
+		await write(`${root}/packages/tsval/src/index.ts`, "export const held = true;\n");
+
+		const user = userSlug(readText(`${root}/.git/config`))!;
+		const reaching = (name: string, ran: Record<string, number[]>) => ({ "file": "math.test.ts", "name": name, "ran": ran });
+
+		// A run that ends is kept as it ends: its envelope in .silo/runs, each file it ran by its blob oid, and what each
+		// test reached in its user's evidence, on the statements of each file.
+		const tested = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log);
+		const adds = tested.keep({
+			"exit": 0,
+			"tests": [{ "id": "math.test.ts > adds", "outcome": "pass" }],
+			"reach": { "tests": [reaching("adds", { "math.ts": [1], "packages/tsval/src/index.ts": [0], "packages/almostnode/runtime.ts": [3] })], "replaced": () => false },
+			// (the editor's own, by their versions as the build compiled them: tsval's the workspace holds, almostnode's it doesn't)
+			"versions": { "packages/tsval/src/index.ts": "tsval-version", "packages/almostnode/runtime.ts": "almostnode-version" }
+		});
+		// Each keep after the one before: two at once both keep what they reached.
+		const times = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({ "exit": 1, "stopped": true, "reach": { "tests": [reaching("times", { "math.ts": [5] })], "replaced": () => false } });
+		const [envelope, stopped] = await Promise.all([adds, times]);
+		const kept = lines(readText(`${root}/${runsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope);
+
+		assert.deepEqual(kept.map((each) => each.id), [envelope.id, stopped.id]);
+		assert.deepEqual([envelope.environment.runtime, envelope.exit, envelope.stopped, envelope.tests], ["tsval", 0, undefined, [{ "id": "math.test.ts > adds", "outcome": "pass" }]]);
+		assert.deepEqual([stopped.exit, stopped.stopped], [1, true]);
+
+		// A program's files by their text in the workspace; the editor's own by its version, and only where the workspace
+		// holds it: almostnode's lines aren't this repository's to keep.
+		assert.deepEqual(envelope.files, {
+			"math.test.ts": await blobOid(readText(`${root}/math.test.ts`)),
+			"math.ts": await blobOid(MATH),
+			"packages/tsval/src/index.ts": "tsval-version"
+		});
+
+		const reached = (file: string) => Object.fromEntries(parseEvidence(readText(`${root}/${localEvidencePath(user, envelope.environment, file)}`)).filter((observation) => observation.kind === "reached").map((observation) => [observation.span, observation.by]));
+
+		assert.deepEqual(reached("math.ts"), { "code:return one + other;": [reachKey("math.test.ts", "adds")], "code:return one * other;": [reachKey("math.test.ts", "times")] });
+		assert.deepEqual(Object.keys(reached("packages/tsval/src/index.ts")), ["code:export const held = true;"]);
+		assert.equal(fs.existsSync(`${root}/${localEvidencePath(user, envelope.environment, "packages/almostnode/runtime.ts")}`), false);
+		assert.deepEqual(parseReachers(readText(`${root}/${reachersPath(user, envelope.environment)}`)).map((reacher) => reacher.name).toSorted(), ["adds", "times"]);
+
+		// A test run again replaces what it reached before.
+		await startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({ "exit": 0, "reach": { "tests": [reaching("adds", { "math.ts": [5] })], "replaced": (test) => test.name === "adds" } });
+		assert.deepEqual(reached("math.ts"), { "code:return one + other;": undefined, "code:return one * other;": [reachKey("math.test.ts", "adds"), reachKey("math.test.ts", "times")].toSorted() });
+
+		// One that lasts, the editor as it's used, is kept again as it goes, under the same id, on this machine.
+		const used = startRun(root, { "title": "the editor", "entry": "math.ts", "runtime": "preview", "lasts": true }, bablr, log);
+
+		await used.keep({ "exit": 0 });
+		await used.keep({ "exit": 0 });
+		assert.deepEqual(lines(readText(`${root}/${runsPath(user, "local")}`)).map((line) => (JSON.parse(line) as RunEnvelope).id), [used.id, used.id]);
+		assert.equal(lines(readText(`${root}/${runsPath(user)}`)).length, 3);
+	} finally {
+		await fs.promises.rm(root, { "recursive": true, "force": true });
+	}
 }

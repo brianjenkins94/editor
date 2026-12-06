@@ -7,6 +7,5 @@
   "needs": [
     "F-17",
     "F-42"
-  ],
-  "untested": "A run is kept after what it runs has finished, so nothing run sees its own. A spec that runs a spec in an editor of its own can, once one passes there."
+  ]
 }
