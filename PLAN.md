@@ -290,18 +290,23 @@ asks in the Margin.
   by the gate's policy, a call the gate doesn't stop at yet saying so (F-61). TypeScript's server finds them through a
   plugin (`extensions/capabilities/ts-plugin.js`) over `engine.ts`, `reach.ts` and `typed.ts`, which silo dropped as
   unused and came back here, with their one user; `build/capabilities.ts` serves it beside the extension. Not back: what
-  a call reaches when the code doesn't say, which a background run in tsval found (the canary, F-61's question), and the
-  lightbulb's decisions, which come with the rule editor below.
+  a call reaches when the code doesn't say, which a background run in tsval found (the canary, F-61's question).
 - **Dependency baseline: back.** What each dependency's own code can do is kept in `.silo/baseline.json`, read from its
   tarball in a worker (`extensions/capabilities/packages-worker.ts`) and synced by `baseline.ts`, with the code's use of
   each from TypeScript's server; what grew is warned where it's listed or imported, until the policy decides it
   (`growth.ts`, F-62). Not back: a package's slices, so the code's use joins to the whole package (F-62's question), and
   `exceptions.ts`, which marks the kept effects a run decided outside the policy, and comes when runs keep them, with
   real effects below.
-- **Policy, rules and the gate**: editor-api's `policy.ts`, `rules.ts`, `gate.ts` and `gated-eval.ts`, with
-  `build/silo-enforce.d.ts`. There's a rule editor (`extensions/capabilities/rule-picker.ts`), and rules can be placed in
-  the code (`extensions/bridge/placed-rules.ts`). almostnode's `shims/fs-capabilities.ts` is the table of which `fs`
-  methods read and which write, shared by the gate and the findings.
+- **Rules: back, made at a call.** A finding's lightbulb allows, skips or denies what the call reaches, always, or
+  makes a rule that covers the folder it's in or every call of its kind, in your own policy file; the finding says which
+  rule decides it, and whose, and each rule's sentence shows above it in its file (F-63, `extensions/capabilities/`'s
+  `decisions.ts`, `rule-picker.ts` and `rules.ts`). The policy and the gate came back with the gate (F-58), in the
+  workbench's `capabilities/`: editor-api's `policy.ts` and `gate.ts` drove old tsval, and `gated-eval.ts` and
+  `build/silo-enforce.d.ts` its eval and silo's enforce, which nothing runs now. Not back: a rule that gives a call's
+  result instead of making it (the picker's Give a value…), which the gate doesn't do yet; a rule placed in the code
+  (`extensions/bridge/placed-rules.ts`), which sets a variable at a stop, for the debugger's stops; and almostnode's
+  `shims/fs-capabilities.ts`, the gate's table for almostnode's `fs`, which comes with a package's calls (F-58's
+  packages).
 - **Real effects, decided per call**: `extensions/bridge/capability-stops.ts`, `capabilities/decide.ts` and
   `capabilities/coalesce.ts`. A call stops the run and asks. *Tool*: `debug_decide`.
 - **Capabilities confirmed by runs**: `workbench/capability-confirm.ts`.

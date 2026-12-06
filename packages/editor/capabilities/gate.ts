@@ -111,8 +111,9 @@ function named(path: unknown): string {
 	return path as string;
 }
 
-// (from the directory the program runs in)
-function resolved(cwd: string, path: unknown): string {
+// A path as a run reaches it, from the directory the program runs in: what the gate decides, and what a rule made at a
+// call in the code is about (F-63).
+export function resolved(cwd: string, path: unknown): string {
 	return decodeURIComponent(new URL(named(path), "file://" + (cwd.startsWith("/")
 		? ""
 		: "/") + cwd + "/").pathname);

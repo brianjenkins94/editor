@@ -1,0 +1,14 @@
+{
+  "title": "Rules",
+  "why": "A call's finding in the code is where you decide it, before anything runs: its lightbulb allows, skips or denies that call on what it reaches always, or makes a rule that covers more, the folder it's in or every call of its kind (rule-picker.ts, its scopes from rules.ts). A file is as a run reaches it, from the workspace's folder, where Run File runs a program (the gate's `resolved`), so a rule made at a call decides its runs. A rule goes in your own policy file, never the shared one, which people write themselves, and the finding says which rule decides it, as a sentence, and whose. Yours can be taken out from the call, and either opened in its file, where each rule shows its sentence above it (decisions.ts). The workbench reads and writes the files (`editor.capability.policyFiles`, `editor.capability.replaceRule`), as the gate decides a run's calls by them (F-58).",
+  "parent": "F-61",
+  "owns": [
+    "packages/editor/extensions/capabilities/decisions.ts",
+    "packages/editor/extensions/capabilities/rule-picker.ts",
+    "packages/editor/extensions/capabilities/rules.ts"
+  ],
+  "needs": [
+    "F-58",
+    "F-61"
+  ]
+}

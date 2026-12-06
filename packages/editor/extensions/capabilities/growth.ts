@@ -7,7 +7,7 @@ import { keptAt, localOf } from "@brianjenkins94/editor-api/git";
 import { baselinePath, checked, VERSIONS, versionsPath } from "@brianjenkins94/util/silo/layout";
 import * as policy from "@brianjenkins94/util/silo/policy";
 import * as vscode from "vscode";
-import { POLICY_FILES } from "./findings";
+import { POLICY_FILES } from "./decisions";
 
 interface BaselineFile { "consumer"?: Record<string, WsConsumer>; "packages"?: BaselinePackages }
 
