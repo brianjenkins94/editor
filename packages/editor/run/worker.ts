@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
+import type { ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
 import type { RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { RealmAnswer } from "../shared/coverage";
 import type { Answer } from "./paused";
+import type { Values } from "./values";
 import { createHub, portTransport } from "@brianjenkins94/hub";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
 import { isTestFile } from "../shared/test-selection";
@@ -10,6 +12,7 @@ import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
 import { CONTINUE, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
+import { batchValues } from "./values";
 
 // What the run starts with: the file, its arguments and what's imported before it (Node's --import), the workspace's
 // buffer, and for the debugger, its breakpoints (lines from 0, by file) and the word it continues the program with.
@@ -22,6 +25,7 @@ export interface Started {
 	"breakpoints"?: Record<string, number[]>;
 	"control"?: SharedArrayBuffer;
 	"hub"?: MessagePort;
+	"told"?: boolean;
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
@@ -30,7 +34,7 @@ export interface Started {
 export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause"; "back": true | string }
 
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
-export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | Ended;
+export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | Ended;
 
 // What the program ran and what went through its sites, the editor's own code that ran it (this worker's counts, all the
 // run's: it's started for the run), and the message of what the program threw if it threw, or the code it exited with.
@@ -76,10 +80,19 @@ function say(said: Said): void {
 	postMessage(said);
 }
 
+// Each value the program makes, for the Margin, when the run is asked for them (D-14).
+function valuesSaid(told: boolean | undefined): Values | undefined {
+	return told === true
+		? batchValues(function(each) {
+				say({ "values": each });
+			}, (file) => fs.readFileSync(file, "utf8"))
+		: undefined;
+}
+
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub } = event.data as Started;
+	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -175,6 +188,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			: undefined;
 	}
 
+	const values = valuesSaid(told);
 	const statement = word === undefined
 		? undefined
 		: function(file: string, line: number, here: Here) {
@@ -193,6 +207,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				}
 
 				Atomics.store(word, 0, WAITING);
+				values?.flush();
 				say({
 					"paused": {
 						"calls": from,
@@ -367,6 +382,7 @@ addEventListener("message", async function(event: MessageEvent) {
 						? closed
 						: undefined;
 				},
+				"told": values?.told,
 				"statement": isTestFile(path)
 					? reaching
 					: statement,
@@ -411,5 +427,6 @@ addEventListener("message", async function(event: MessageEvent) {
 			: {}
 	};
 
+	values?.flush();
 	say(endOf(ended, result, exited));
 }, { "once": true });

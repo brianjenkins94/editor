@@ -1,3 +1,4 @@
+import type { ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
@@ -14,7 +15,7 @@ import { readText, startRun } from "../workbench/runs";
 // A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
 // is handed what types to its stdin, and the hub its @playwright/test pages are driven over. The debugger's
 // run also has breakpoints, the word that continues it or asks what it sees, what to do when it stops at one, and what to
-// do with an answer.
+// do with an answer, and where each value the program makes goes (D-14).
 export interface Running {
 	"args"?: string[];
 	"cwd"?: string;
@@ -28,6 +29,7 @@ export interface Running {
 	"control"?: SharedArrayBuffer;
 	"paused"?: (at: Paused) => void;
 	"answered"?: (answer: Answer) => void;
+	"values"?: (event: ValuesEvent) => void;
 }
 
 // A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw, and a program's own for one that
@@ -100,6 +102,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 				running.paused?.(said.paused);
 			} else if ("answer" in said) {
 				running.answered?.(said.answer);
+			} else if ("values" in said) {
+				running.values?.(said.values);
 			} else {
 				resolve(said);
 			}
@@ -118,7 +122,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"buffer": buffer,
 			"breakpoints": running.breakpoints,
 			"control": running.control,
-			"hub": port
+			"hub": port,
+			"told": running.values !== undefined
 		} satisfies Started, port === undefined
 			? []
 			: [port]);

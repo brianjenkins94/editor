@@ -1,6 +1,6 @@
 {
   "title": "Editor API",
-  "why": "What an extension of the editor imports of it, as editor-api's exports: placing something on code so it stays on that code (./annotations), a browser's CPU profile as a .cpuprofile, and where its time went (./cpuprofile), the runtime evidence kept for a file, placed in a document (./evidence), how a failure is said (./failures), what the editor's git answers (./git), whether a program is a task or a service (./lifecycle), and the network probes the editor reports its architecture with (./probes). A feature that uses one says so in its needs; the package is this one's.",
+  "why": "What an extension of the editor imports of it, as editor-api's exports: what a debugger tells the editor of a run, the run contract's events and requests (.; D-14), code ranges kept on their code through edits (./anchors), what a pane view draws beside a file (./pane), placing something on code so it stays on that code (./annotations), a browser's CPU profile as a .cpuprofile, and where its time went (./cpuprofile), the runtime evidence kept for a file, placed in a document (./evidence), how a failure is said (./failures), what the editor's git answers (./git), whether a program is a task or a service (./lifecycle), and the network probes the editor reports its architecture with (./probes). A feature that uses one says so in its needs; the package is this one's.",
   "owns": [
     "npm:@brianjenkins94/editor-api",
     "packages/editor-api/"

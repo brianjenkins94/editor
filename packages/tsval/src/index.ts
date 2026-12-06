@@ -1,4 +1,4 @@
-import type { Load, Observed, Purity, Resolve, Statement, Time } from "./machine";
+import type { Load, Observed, Purity, Resolve, Statement, Tell, Time } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -6,12 +6,13 @@ import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
 export type { Fork } from "./fork";
-export type { Branch, Call, Here, Impure, Observed, Purity, Statement, Value, Visible } from "./machine";
+export type { Branch, Call, Here, Impure, Observed, Purity, Statement, Tell, Told, ToldCall, Value, Visible } from "./machine";
 
 // `effects` are the host's functions that do something to the world, as its console's, each by what to call it (D-12).
 // `imports` are files run before the program, as Node's --import runs them, in its machine, so they share its modules.
 // `lasts` is what the host still has the program waiting on once its module has run, as Node waits on what reads stdin.
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined }
+// `told` is told each value as it's made (D-14).
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), what went through its sites (D-11)
 // and how its functions' calls went (D-12), and what it threw, if it did.
@@ -21,6 +22,8 @@ export interface Run { "ran": Record<string, number[]>; "observed": Record<strin
 // it lasts on has settled. An async call it doesn't wait for may run on after.
 export async function run(file: string, options: RunOptions = {}): Promise<Run> {
 	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"], options["effects"]);
+
+	machine.told = options["told"];
 	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
 		each,
 		[...lines].toSorted((one, other) => one - other)
@@ -649,6 +652,52 @@ if (isEntry(import.meta)) {
 					"got 3"
 				],
 				"No more rows."
+			]
+		]);
+
+		// Each value is told as it's made, with the call it's in and the turn of the loop around it there, which is what
+		// the Margin draws a column per turn by (D-14).
+		const told: unknown[] = [];
+
+		await run(await program("told.ts", [
+			"function double(n: number) {",
+			"\treturn n * 2;",
+			"}",
+			"for (const n of [1, 2]) {",
+			"\tconst twice = double(n);",
+			"}"
+		]), {
+			"told": function({ name, value, line, call, turns }) {
+				told.push([
+					name,
+					value,
+					line,
+					call?.id,
+					call?.name,
+					turns
+				]);
+			}
+		});
+		assert.deepEqual(told, [
+			["n", 1, 0, 1, "double", []],
+			["return", 2, 1, 1, "double", []],
+			[
+				"twice",
+				2,
+				4,
+				undefined,
+				undefined,
+				[0]
+			],
+			["n", 2, 0, 2, "double", []],
+			["return", 4, 1, 2, "double", []],
+			[
+				"twice",
+				4,
+				4,
+				undefined,
+				undefined,
+				[1]
 			]
 		]);
 

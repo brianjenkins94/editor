@@ -32,8 +32,8 @@ function isObject(value: unknown): value is object {
 	return typeof value === "object" && value !== null;
 }
 
-// A value as the Variables view shows it: a string quoted, a function by its name, an object by its kind.
-function shown(value: unknown): string {
+// A value as the Variables view and the Margin show it: a string quoted, a function by its name, an object by its kind.
+export function shown(value: unknown): string {
 	if (typeof value === "string") {
 		return JSON.stringify(value);
 	}

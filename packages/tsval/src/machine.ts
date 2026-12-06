@@ -21,10 +21,53 @@ export type Resolve = (specifier: string, from: string) => string | undefined;
 // drops it with the frame.
 // A pattern or parameter frame holds what it binds, as `value`.
 // A block, or a module, keeps what `using` declared in it until it's left.
-// A call's body frame says which function's call it is, when it began, and how it's been impure so far (D-12).
-export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling }
+// A call's body frame says which function's call it is, which call of the run (from 1), when it began, and how it's been
+// impure so far (D-12).
+// A loop's frame counts the turns its body has begun, from 0.
+export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling; "turn"?: number }
 
-export interface Calling { "function": ts.Node; "born": number; "impure": Set<Impure> }
+export interface Calling { "function": ts.Node; "id": number; "born": number; "impure": Set<Impure> }
+
+// A value as the program makes it, said as it's made (D-14): its site's offsets and line (from 0) in its file, a name
+// for it (the variable's, `return`, or a branch's `if`, `?` or operator), what it was (a branch's arm: 0 the first),
+// the call it was made in (none at a top level), and the turn of each loop around it in that call, outermost first.
+export interface Told { "file": string; "start": number; "end": number; "line": number; "name": string; "kind": "bind" | "return" | "branch"; "value": unknown; "call"?: ToldCall; "turns": number[] }
+
+// A call of the program's: which of the run (from 1), its function's name ("" for one that has none), and where the
+// function is.
+export interface ToldCall { "id": number; "name": string; "file": string; "line": number; "start": number; "end": number }
+
+export type Tell = (told: Told) => void;
+
+// What a value site is called where it's said: what it binds, or what it reads past.
+function siteName(node: ts.Node): string {
+	if (ts.isParameter(node) || ts.isVariableDeclaration(node)) {
+		return node.name.getText();
+	}
+
+	if (ts.isBinaryExpression(node)) {
+		return node.left.getText();
+	}
+
+	if (ts.isReturnStatement(node)) {
+		return "return";
+	}
+
+	return ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isCallExpression(node)
+		? node.expression.getText()
+		: node.getText();
+}
+
+// What a branch is called where it's said.
+function branchName(node: ts.Node): string {
+	if (ts.isIfStatement(node)) {
+		return "if";
+	}
+
+	return ts.isBinaryExpression(node)
+		? node.operatorToken.getText()
+		: "?";
+}
 
 export type Handler = (machine: Machine, frame: Frame) => void;
 
@@ -180,6 +223,8 @@ export class Machine {
 	public readonly ran = new Map<string, Set<number>>();
 	// (each site by its node, which says its file and offsets once the run is said)
 	public readonly sites = new Map<ts.Node, Omit<Value, "start" | "end">>();
+	// (what the host is told of each value as it's made, D-14)
+	public told?: Tell;
 	public readonly arms = new Map<ts.Node, [number, number]>();
 	public readonly purity = new Map<ts.Node, Omit<Purity, "start" | "end">>();
 	// (the host's functions that are effects, by what to call them, as its console's)
@@ -202,6 +247,8 @@ export class Machine {
 	// (the frames a throw can unwind to start here: above a native call's, as one of the program's functions it calls
 	// runs on the same stack, and what it throws goes back through the native code)
 	private floor = 0;
+	// (how many calls the run has made)
+	private called = 0;
 	private readonly births = new WeakMap<object, number>();
 	// (what the host gave the run, which a fork doesn't keep; the tasks running, one inside another as an async call runs
 	// until it awaits; the program functions native code is running; and the tasks waiting on an await)
@@ -251,6 +298,12 @@ export class Machine {
 
 	// (on the stack before the host's hook is called, so the calls it's in end with it)
 	public statement(node: ts.Statement, scope = this.frames.at(-1).scope): void {
+		const loop = this.frames.at(-1);
+
+		if (loop !== undefined && ts.isIterationStatement(loop.node, false) && loop.node.statement === node) {
+			loop.turn = (loop.turn ?? -1) + 1;
+		}
+
 		this.enter(node, scope);
 
 		if (counted(node)) {
@@ -266,8 +319,13 @@ export class Machine {
 		}
 	}
 
-	// A value going through a value site (D-11).
-	public observe(node: ts.Node, value: unknown): void {
+	// A value going through a value site (D-11), said to the host (D-14). A parameter is bound before its call's frame
+	// is, so it's given its call.
+	public observe(node: ts.Node, value: unknown, calling?: Calling): void {
+		this.tell(node, siteName(node), ts.isReturnStatement(node)
+			? "return"
+			: "bind", value, calling);
+
 		const site = this.sites.get(node) ?? {
 			"seen": 0,
 			"nullish": 0,
@@ -300,6 +358,8 @@ export class Machine {
 	// A branch taking an arm (D-11).
 	public arm(node: ts.Node, index: 0 | 1): void {
 		const arms = this.arms.get(node) ?? [0, 0];
+
+		this.tell(node, branchName(node), "branch", index);
 
 		arms[index] += 1;
 		this.arms.set(node, arms);
@@ -602,6 +662,12 @@ export class Machine {
 		purity.calls += 1;
 		this.purity.set(declaration, purity);
 		const pending: Frame[] = [];
+		const calling: Calling = {
+			"function": declaration,
+			"id": this.called += 1,
+			"born": born,
+			"impure": new Set()
+		};
 
 		for (const [index, parameter] of declaration.parameters.entries()) {
 			const value = parameter.dotDotDotToken === undefined
@@ -609,7 +675,7 @@ export class Machine {
 				: values.slice(index);
 
 			if (ts.isIdentifier(parameter.name)) {
-				this.observe(parameter, value);
+				this.observe(parameter, value, calling);
 			}
 
 			if (ts.isIdentifier(parameter.name) && (parameter.initializer === undefined || value !== undefined)) {
@@ -625,11 +691,7 @@ export class Machine {
 		}
 
 		this.enter(declaration.body, scope);
-		this.frames.at(-1).call = {
-			"function": declaration,
-			"born": born,
-			"impure": new Set()
-		};
+		this.frames.at(-1).call = calling;
 		this.frames.push(...pending.toReversed());
 	}
 
@@ -848,6 +910,62 @@ export class Machine {
 			this.globals,
 			this.modules
 		], this.host);
+	}
+
+	// The call the program is in, its innermost: none at a top level.
+	private calling(): Calling | undefined {
+		return this.frames.findLast((frame) => frame.call !== undefined)?.call;
+	}
+
+	// The turn of each loop around where the program is, in the call it's in, outermost first.
+	private turns(): number[] {
+		const turns: number[] = [];
+
+		for (let index = this.frames.length - 1; index >= 0 && this.frames[index].call === undefined; index -= 1) {
+			const { turn } = this.frames[index];
+
+			if (turn !== undefined) {
+				turns.unshift(turn);
+			}
+		}
+
+		return turns;
+	}
+
+	private tell(node: ts.Node, name: string, kind: Told["kind"], value: unknown, fresh?: Calling): void {
+		if (this.told === undefined) {
+			return;
+		}
+
+		const sourceFile = node.getSourceFile();
+		const start = node.getStart();
+		const call = fresh ?? this.calling();
+		const declaration = call?.function as ts.FunctionLikeDeclaration | undefined;
+
+		this.told({
+			"file": sourceFile.fileName,
+			"start": start,
+			"end": node.getEnd(),
+			"line": sourceFile.getLineAndCharacterOfPosition(start).line,
+			"name": name,
+			"kind": kind,
+			"value": value,
+			...declaration === undefined
+				? {}
+				: {
+						"call": {
+							"id": call.id,
+							"name": declaration.name?.getText() ?? "",
+							"file": declaration.getSourceFile().fileName,
+							"line": declaration.getSourceFile().getLineAndCharacterOfPosition(declaration.getStart()).line,
+							"start": declaration.getStart(),
+							"end": declaration.getEnd()
+						}
+					},
+			"turns": fresh === undefined
+				? this.turns()
+				: []
+		});
 	}
 
 	private impure(call: Calling, kind: Impure, what: string): void {

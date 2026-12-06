@@ -1,0 +1,26 @@
+{
+  "title": "A run tells the editor what it did in the run contract's events",
+  "features": [
+    "F-9",
+    "F-47",
+    "F-57"
+  ],
+  "answers": [
+    "F-57#values"
+  ],
+  "context": "The Margin shows a run's values on the lines that made them, a column per turn of a loop (PLAN step 9). At pre-cut a debugger told the editor what a run did in Debug Adapter Protocol custom events, which editor-api's index.ts defined (the run contract): values, coverage, effects, ended, ask, recorded, tests, listening, idle and busy, with the decide, getCoverage and stdin requests back. Any debugger could send them, so the editor drew and kept the same things whichever ran. HEAD's tsval keeps a summary per value site instead (D-11), and sends no events. Asked where the Margin's values come from, the user chose the events (2026-12-05).",
+  "decision": [
+    "editor-api's index.ts comes back whole: the run contract's events and requests, by name (Events, Requests).",
+    "A debug session's adapter sends them as custom events, as each happens: packages/editor/debug.ts for tsval's runs.",
+    "tsval says each value as it's made, its line, name and the call it was made in, and the run's worker passes them on as values events. This is beside D-11's summary, which evidence keeps; the values stay on this machine.",
+    "The Margin reads the events, from any debug session, as pre-cut's did."
+  ],
+  "consequences": [
+    "Run File and a program from the terminal run in Run File's worker without a debug session (D-3, D-13), so they send no events, and the Margin shows nothing of them yet. At pre-cut each started a debug session (F-57#sessions).",
+    "Each event the Margin doesn't read yet stays a type in index.ts until something sends it."
+  ],
+  "alternatives": [
+    "The Margin shows D-11's summary: no change to tsval, but no column per turn.",
+    "tsval streams values to the Margin through Run File's worker only: no contract another debugger could send."
+  ]
+}

@@ -186,6 +186,7 @@ export async function preBuild(): Promise<void> {
 			...coverage(),
 			bundledExtension("bridge"),
 			bundledExtension("insights"),
+			bundledExtension("margin"),
 			editorSettingsDefaultsPlugin(),
 			polyfillNode(NODE_POLYFILLS)
 		],

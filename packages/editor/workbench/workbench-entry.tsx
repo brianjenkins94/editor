@@ -7,6 +7,7 @@ import { isCancellation, observe } from "@brianjenkins94/observability";
 import bridgeExtension from "bridge:extension";
 import settingsDefaults from "editor:settings-defaults";
 import insightsExtension from "insights:extension";
+import marginExtension from "margin:extension";
 import { render } from "preact";
 import { installBablr } from "../bablr";
 import { installDebugger } from "../debug";
@@ -22,6 +23,7 @@ import { installGitPush } from "./git-push";
 import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
 import { createNodeRunner } from "./node-runner";
+import { installPaneViews } from "./pane-views";
 import { installPreviewSessions } from "./preview-session";
 import { followProjectSwitches, openProject, serveOrigin } from "./project";
 import { installRunningStatus } from "./running-status";
@@ -244,6 +246,7 @@ function maybeBoot(): void {
 				const remote = installGitPush(workbenchHub, paneLog);
 
 				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
+				installPaneViews(api as typeof import("vscode"));
 				const bablr = installBablr(api as typeof import("vscode"), workbenchHub, paneLog);
 
 				installRunSpec(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
@@ -276,8 +279,10 @@ function maybeBoot(): void {
 
 			// (what runs observed, beside the code: in a web worker's host, as it asks core only by commands)
 			builtIn(insightsExtension, ExtensionHostKind.LocalWebWorker);
+			// (a run's values beside its code, from its debug session's events, D-14)
+			builtIn(marginExtension, ExtensionHostKind.LocalWebWorker);
 			bootSpan.info("extensions registered", {
-				"extensions": ["bridge", "insights"]
+				"extensions": ["bridge", "insights", "margin"]
 			});
 			workbenchHub.publish("workbench.online");
 			bootSpan.end();

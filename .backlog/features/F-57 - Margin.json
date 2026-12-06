@@ -1,0 +1,26 @@
+{
+  "title": "Margin",
+  "why": "The Margin is the column beside the code in the editor's pane: a run's values on the lines that made them, a column per turn of a loop, so what a program did is read where it's written, without stepping through it. Its values come from the run contract's values events, which a debug session sends as each value is made (D-14). It's where step 9's other parts show: a capability stop's question, past runs, a mocked value, a rule placed in the code, and coverage in the gutter. The pane it's drawn in is the workbench's (pane-views.ts): an extension contributes a pane view, and the pane asks it for what to draw beside a file.",
+  "owns": [
+    "packages/editor/extensions/margin/",
+    "packages/editor/workbench/pane-native.ts",
+    "packages/editor/workbench/pane-views.ts"
+  ],
+  "needs": [
+    "F-9",
+    "F-40",
+    "F-44",
+    "F-45"
+  ],
+  "questions": [
+    {
+      "id": "values",
+      "text": "Where the Margin's values come from. At pre-cut, a debugger told the editor what a run did as Debug Adapter Protocol custom events, which editor-api's index.ts defined (the run contract, PLAN step 4): values, coverage, effects, ended, ask and a few more. The old tsval sent a values event with each value as it was made, its line, name and the call it was made in, and the Margin drew a column per turn. HEAD's tsval keeps a summary per value site instead (D-11): how often, which types, and up to 5 samples, folded into evidence. So the Margin can show that summary, with no change to tsval but no columns per turn; or tsval can say each value as it's made, which the run's worker streams to the Margin live and keeps with the run on this machine; or the run contract's events come back as the way any debugger tells the editor what a run did, and tsval's run sends them."
+    },
+    {
+      "id": "sessions",
+      "text": "Run File and a program from the terminal run in Run File's worker without a debug session (D-3, D-13), so they send none of the run contract's events, and the Margin shows nothing of them. At pre-cut, each started a debug session, without breakpoints, so every run sent the same events. Make every run a debug session again, or carry the events to the Margin some other way for runs that aren't one?"
+    }
+  ],
+  "untested": "tsval's test of told values holds what the Margin draws by: each value with its call and the turn of its loop. The Margin and the pane draw what they're told. In the editor, a loop run under the debugger shows each value beside its line, a column per turn, and a picker over a function's calls."
+}

@@ -107,6 +107,10 @@ const REQUESTS: Record<string, Handler> = {
 		session.then(function() {
 			void runInWorker(vscode, vscode.Uri.file(program), buffer, "Run", {
 				"hub": hub,
+				// (each value as it's made, for the Margin: D-14)
+				"values": function(event) {
+					session.event("values", event);
+				},
 				"log": function(line) {
 					session.event("output", { "category": "stdout", "output": line + "\n" });
 				},
