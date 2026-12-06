@@ -1,3 +1,5 @@
+import { isEntry } from "@brianjenkins94/util/env";
+
 const LONG_MS = 1000;
 
 const FIRST_ID = 1_000_000_000;
@@ -16,7 +18,7 @@ interface Realm {
 	"__hiddenTabTimers"?: true;
 }
 
-export function installHiddenTabTimers(realm: Realm = globalThis as unknown as Realm): void {
+export function installHiddenTabTimers(realm: Realm = globalThis): void {
 	if (realm.__hiddenTabTimers === true || realm.Worker === undefined) {
 		return;
 	}
@@ -31,7 +33,12 @@ export function installHiddenTabTimers(realm: Realm = globalThis as unknown as R
 
 	realm.__hiddenTabTimers = true;
 
-	const own = { "setTimeout": realm.setTimeout.bind(realm), "setInterval": realm.setInterval.bind(realm), "clearTimeout": realm.clearTimeout.bind(realm), "clearInterval": realm.clearInterval.bind(realm) };
+	const own = {
+		"setTimeout": realm.setTimeout.bind(realm),
+		"setInterval": realm.setInterval.bind(realm),
+		"clearTimeout": realm.clearTimeout.bind(realm),
+		"clearInterval": realm.clearInterval.bind(realm)
+	};
 	const pending = new Map<number, { "callback": Callback; "args": unknown[]; "repeat": boolean }>();
 	let next = FIRST_ID;
 
@@ -64,6 +71,7 @@ export function installHiddenTabTimers(realm: Realm = globalThis as unknown as R
 
 		return id;
 	};
+
 	const clear = (theirs: (id?: number) => void) => (id?: number): void => {
 		if (typeof id === "number" && id >= FIRST_ID) {
 			if (pending.delete(id)) {
@@ -76,8 +84,131 @@ export function installHiddenTabTimers(realm: Realm = globalThis as unknown as R
 
 	realm.setTimeout = set(false) as unknown as typeof globalThis.setTimeout;
 	realm.setInterval = set(true) as unknown as typeof globalThis.setInterval;
-	realm.clearTimeout = clear(own.clearTimeout as (id?: number) => void) as typeof globalThis.clearTimeout;
-	realm.clearInterval = clear(own.clearInterval as (id?: number) => void) as typeof globalThis.clearInterval;
+	realm.clearTimeout = clear(own.clearTimeout) as typeof globalThis.clearTimeout;
+	realm.clearInterval = clear(own.clearInterval) as typeof globalThis.clearInterval;
 }
 
 installHiddenTabTimers();
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { resolveObjectURL } = await import("node:buffer");
+
+	type Listener = (event: { "data": unknown }) => void;
+
+	// A worker running the clock's own script, read from the URL it's given, with Node's timers.
+	class ClockWorker {
+		private readonly listeners: Listener[] = [];
+		private readonly started: Promise<Listener>;
+
+		public constructor(url: string) {
+			const post = (data: unknown) => {
+				setTimeout(() => {
+					for (const listener of this.listeners) {
+						listener({ "data": data });
+					}
+				});
+			};
+
+			// eslint-disable-next-line no-new-func, ts/no-implied-eval -- running the clock's script as its worker would is this stand-in's point
+			this.started = resolveObjectURL(url).text().then((source) => new Function("postMessage", "setTimeout", "setInterval", "clearTimeout", "clearInterval", `let onmessage; ${source} return onmessage;`)(post, setTimeout, setInterval, clearTimeout, clearInterval) as Listener);
+		}
+
+		public addEventListener(_type: string, listener: Listener): void {
+			this.listeners.push(listener);
+		}
+
+		public postMessage(data: unknown): void {
+			void this.started.then(function(onmessage) {
+				onmessage({ "data": data });
+			});
+		}
+	}
+
+	// A realm whose own timers are counted, in a tab that's hidden or not.
+	function realm(hidden: boolean) {
+		const own: [string, number][] = [];
+		const scope = {
+			"document": { "hidden": hidden },
+			"setTimeout": function(callback: Callback, ms: number, ...args: unknown[]) {
+				own.push(["timeout", ms]);
+
+				return setTimeout(callback, ms, ...args);
+			},
+			"setInterval": function(callback: Callback, ms: number, ...args: unknown[]) {
+				own.push(["interval", ms]);
+
+				return setInterval(callback, ms, ...args);
+			},
+			"clearTimeout": clearTimeout,
+			"clearInterval": clearInterval,
+			"Worker": ClockWorker
+		} as unknown as Realm;
+
+		installHiddenTabTimers(scope);
+
+		return { "own": own, "scope": scope };
+	}
+
+	const { "setTimeout": wait } = await import("node:timers/promises");
+
+	// while the tab is hidden, a timer is the worker's: it fires, with its arguments and the realm as `this`
+	{
+		const { own, scope } = realm(true);
+		const fired: unknown[] = [];
+		const id = scope.setTimeout(function(this: unknown, first: string, second: string) {
+			fired.push([first, second, this === scope]);
+		}, 20, "a", "b") as unknown as number;
+
+		assert.ok(id >= FIRST_ID, "an id apart from the realm's own");
+		await wait(80);
+		assert.deepEqual(fired, [
+			["a", "b", true]
+		]);
+		assert.deepEqual(own, [], "none of the realm's own");
+	}
+
+	// an interval repeats until cleared, and either clear clears either, as the browser's do
+	{
+		const { scope } = realm(true);
+		let ticks = 0;
+		const interval = scope.setInterval(function() {
+			ticks += 1;
+		}, 10);
+
+		await wait(75);
+		scope.clearTimeout(interval);
+
+		const seen = ticks;
+
+		await wait(50);
+		assert.ok(seen >= 3, `it repeated (${String(seen)})`);
+		assert.equal(ticks, seen, "and stopped when cleared");
+
+		let fired = false;
+
+		scope.clearInterval(scope.setTimeout(function() {
+			fired = true;
+		}, 10));
+		await wait(50);
+		assert.equal(fired, false);
+	}
+
+	// while the tab is shown, a short timer is the realm's own; one of a second or more is the worker's
+	{
+		const { own, scope } = realm(false);
+		let short = false;
+		const id = scope.setTimeout(function() {
+			short = true;
+		}, 5) as unknown as number;
+		const long = scope.setTimeout(() => undefined, LONG_MS) as unknown as number;
+
+		assert.ok(id < FIRST_ID && long >= FIRST_ID);
+		assert.deepEqual(own, [
+			["timeout", 5]
+		]);
+		scope.clearTimeout(long);
+		await wait(30);
+		assert.equal(short, true);
+	}
+}

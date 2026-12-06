@@ -2,6 +2,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { ArchitectureStore, Gauge, MemoryMeasurement } from "@brianjenkins94/observability";
 import { serve } from "@brianjenkins94/hub";
 import { longFrameGauge, memoryGauge, reportMetrics, spanMetrics } from "@brianjenkins94/observability";
+import { isEntry } from "@brianjenkins94/util/env";
 import { fsGauge } from "./fs-boundaries";
 
 const SUPERBLOCK_MAGIC = 0x62732E7A;
@@ -41,7 +42,9 @@ export function realmName(url: string, scope: string, workers = new Map<string, 
 	try {
 		path = new URL(url).pathname;
 	} catch {
-		return scope === "" ? "shared" : "unnamed workers";
+		return scope === ""
+			? "shared"
+			: "unnamed workers";
 	}
 
 	if (url.startsWith("blob:")) {
@@ -67,7 +70,9 @@ export function realmName(url: string, scope: string, workers = new Map<string, 
 		return "preview:" + preview[1];
 	}
 
-	return scope === "Window" ? "page" : path.split("/").pop() || "unnamed workers";
+	return scope === "Window"
+		? "page"
+		: path.split("/").pop() || "unnamed workers";
 }
 
 export function workspaceFill(buffer: ArrayBufferLike): Record<string, number> | undefined {
@@ -94,7 +99,13 @@ export function workspaceFill(buffer: ArrayBufferLike): Record<string, number> |
 
 	const used = total - free;
 
-	return { "usedMB": used / 1048576, "totalMB": total / 1048576, "percent": total > 0 ? (used / total) * 100 : 0 };
+	return {
+		"usedMB": used / 1048576,
+		"totalMB": total / 1048576,
+		"percent": total > 0
+			? (used / total) * 100
+			: 0
+	};
 }
 
 function refreshed(read: () => Promise<number | undefined>, everyMs: number): Gauge {
@@ -124,14 +135,27 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 
 	let realms: { "at": number; "realms": RealmMemory[] } | undefined;
 
-	metrics.gauge("memory", memoryGauge({ "everyMs": 10000, "name": (url, scope) => realmName(url, scope, store === undefined ? undefined : workerNames(store)), "measured": (measurement) => { realms = { "at": Date.now(), "realms": realmsOf(measurement) }; runs?.memory(measurement.bytes / 1048576); } }));
+	metrics.gauge("memory", memoryGauge({
+		"everyMs": 10000,
+		"name": (url, scope) => realmName(url, scope, store === undefined
+			? undefined
+			: workerNames(store)),
+		"measured": (measurement) => {
+			realms = {
+				"at": Date.now(),
+				"realms": realmsOf(measurement)
+			}; runs?.memory(measurement.bytes / 1048576);
+		}
+	}));
 
 	const unserve = serve(hub, "devtools.realms", () => realms ?? thisWindow() ?? null);
 
 	metrics.gauge("longFrames", longFrameGauge(window));
 	metrics.gauge("hub", () => {
 		const now = performance.now();
-		const perSecond = now > since ? (handled * 1000) / (now - since) : 0;
+		const perSecond = now > since
+			? (handled * 1000) / (now - since)
+			: 0;
 
 		handled = 0;
 		since = now;
@@ -163,9 +187,16 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 export interface RealmMemory { "url": string; "scope": string; "bytes": number }
 
 export function thisWindow(): { "at": number; "realms": RealmMemory[] } | undefined {
-	const memory = (performance as Performance & { "memory"?: { "usedJSHeapSize": number } }).memory;
+	const { memory } = performance as Performance & { "memory"?: { "usedJSHeapSize": number } };
 
-	return memory === undefined ? undefined : { "at": Date.now(), "realms": [{ "url": location.href, "scope": "Window", "bytes": memory.usedJSHeapSize }] };
+	return memory === undefined
+		? undefined
+		: {
+				"at": Date.now(),
+				"realms": [
+					{ "url": location.href, "scope": "Window", "bytes": memory.usedJSHeapSize }
+				]
+			};
 }
 
 export function realmsOf(measurement: MemoryMeasurement): RealmMemory[] {
@@ -185,7 +216,9 @@ export function realmsOf(measurement: MemoryMeasurement): RealmMemory[] {
 		byRealm.set(key, known);
 	}
 
-	return [...byRealm.values()];
+	return [
+		...byRealm.values()
+	];
 }
 
 export function reportSpanMetrics(hub: Hub): { "record": (record: unknown) => void; "dispose": () => void } {
@@ -210,4 +243,96 @@ export function reportShellMetrics(hub: Hub): () => void {
 	return () => {
 		metrics.dispose();
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	const SITE = "http://localhost:5173";
+
+	// a realm's name from its URL: the workbench, the debug worker, the extension host's frame, the page
+	assert.equal(realmName(`${SITE}/__vscode__/host.html?pane=a`, "Window"), "workbench");
+	assert.equal(realmName(`${SITE}/__vscode__/lsp/debug-worker.js`, "DedicatedWorkerGlobalScope"), "debug-worker");
+	assert.equal(realmName(`${SITE}/__vscode__/webWorkerExtensionHostIframe.html`, "Window"), "exthost-iframe");
+	assert.equal(realmName(`${SITE}/env/someone/repo`, "Window"), "page", "the shell and the app frame share the page's");
+	assert.equal(realmName(`${SITE}/__vscode__/assets/something.worker.js`, "DedicatedWorkerGlobalScope"), "something.worker.js");
+
+	// a memory measurement, by realm: each window's and worker's bytes, a realm measured in parts added up, what's shared left out (realmsOf, for the run's DevTools endpoint)
+	{
+		const measurement = {
+			"bytes": 60,
+			"breakdown": [
+				{
+					"bytes": 30,
+					"attribution": [
+						{ "url": "http://localhost:5173/__vscode__/host.html", "scope": "Window" }
+					]
+				},
+				{
+					"bytes": 5,
+					"attribution": [
+						{ "url": "http://localhost:5173/__vscode__/host.html", "scope": "Window" }
+					]
+				},
+				{
+					"bytes": 20,
+					"attribution": [
+						{ "url": "http://localhost:5173/debug-worker.js", "scope": "DedicatedWorkerGlobalScope" }
+					]
+				},
+				{ "bytes": 5, "attribution": [] }
+			]
+		};
+
+		assert.deepEqual(realmsOf(measurement), [
+			{ "url": "http://localhost:5173/__vscode__/host.html", "scope": "Window", "bytes": 35 },
+			{ "url": "http://localhost:5173/debug-worker.js", "scope": "DedicatedWorkerGlobalScope", "bytes": 20 }
+		]);
+	}
+
+	// each worker the architecture store knows, by its URL, named as the store names it: the extension host, a label, an id's own name
+	{
+		const node = (label, url) => ({
+			"spec": {
+				...label === undefined
+					? {}
+					: { "label": label },
+				"meta": url === undefined
+					? {}
+					: { "url": url }
+			}
+		});
+		const store = {
+			"nodes": new Map([
+				[
+					"exthost:LocalWebWorker:1",
+					node("whatever", `${SITE}/ext-host.js#1`)
+				],
+				[
+					"worker:debug-worker.js #2",
+					node(undefined, `${SITE}/__vscode__/lsp/debug-worker.js`)
+				],
+				[
+					"nested:packages-worker.js",
+					node(undefined, `${SITE}/__vscode__/lsp/packages-worker.js`)
+				],
+				[
+					"ext:eslint/eslint-server",
+					node("eslint server #3", `${SITE}/__vscode__/eslint.js`)
+				],
+				[
+					"shell",
+					node("shell", undefined)
+				]
+			])
+		} as unknown as ArchitectureStore;
+
+		assert.deepEqual(Object.fromEntries(workerNames(store)), {
+			[`${SITE}/ext-host.js`]: "extension host",
+			[`${SITE}/__vscode__/lsp/debug-worker.js`]: "debug-worker",
+			[`${SITE}/__vscode__/lsp/packages-worker.js`]: "packages-worker",
+			[`${SITE}/__vscode__/eslint.js`]: "eslint server"
+		});
+		assert.equal(realmName(`${SITE}/__vscode__/lsp/packages-worker.js`, "DedicatedWorkerGlobalScope", workerNames(store)), "packages-worker", "and the memory gauge names a realm by it");
+	}
 }
