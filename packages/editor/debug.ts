@@ -6,6 +6,7 @@ import type { Answer } from "./run/paused";
 import type { Paused } from "./run/worker";
 import { exitOf, runInWorker } from "./run";
 import { CONTINUE, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
+import { launchOf } from "./run/session";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
 interface Request { "seq": number; "type": "request"; "command": string; "arguments"?: Record<string, unknown> }
@@ -22,6 +23,8 @@ interface Session {
 	"then": (next: () => void) => void;
 	// (the file launch was given, run once the configuration's done)
 	"program"?: string;
+	// (what Run File or the terminal handed the run, when one of them started the session: D-15)
+	"launched"?: ReturnType<typeof launchOf>;
 	"stop"?: () => void;
 	// (each file's breakpoints, by line from 0, as the program's worker reads them; the word that continues the program or
 	// asks what it sees, with its argument; where it stopped, while it's stopped; and what's waiting on an answer)
@@ -84,6 +87,7 @@ const REQUESTS: Record<string, Handler> = {
 		}
 
 		session.program = args["program"] as string;
+		session.launched = launchOf(args["__launch"]);
 
 		return undefined;
 	},
@@ -98,20 +102,23 @@ const REQUESTS: Record<string, Handler> = {
 			"breakpoints": breakpoints.map((breakpoint) => ({ "verified": true, "line": breakpoint.line }))
 		};
 	},
-	// The program runs once the breakpoints are set, and what it logs is the Debug Console's.
+	// The program runs once the breakpoints are set, and what it logs is the Debug Console's, or where what started the
+	// session sends it, whose stop stops it too (D-15).
 	"configurationDone": function(session) {
-		const { vscode, buffer, hub, bablr, program, span } = session;
+		const { vscode, buffer, hub, bablr, program, span, launched } = session;
 		const { "promise": stopped, resolve } = Promise.withResolvers<void>();
 
 		session.stop = resolve;
+		void launched?.running.stopped.then(resolve);
 		session.then(function() {
-			void runInWorker(vscode, vscode.Uri.file(program), buffer, "Run", {
+			void runInWorker(vscode, vscode.Uri.file(program), buffer, launched?.title ?? "Run", {
+				...launched?.running,
 				"hub": hub,
 				// (each value as it's made, for the Margin: D-14)
 				"values": function(event) {
 					session.event("values", event);
 				},
-				"log": function(line) {
+				"log": launched?.running.log ?? function(line) {
 					session.event("output", { "category": "stdout", "output": line + "\n" });
 				},
 				"stopped": stopped,
@@ -125,7 +132,10 @@ const REQUESTS: Record<string, Handler> = {
 					session.answered?.(answer);
 				}
 			}, bablr, span).then(function(result) {
-				if (result !== undefined && "error" in result) {
+				launched?.ended.resolve(result);
+
+				// (what started it says what it threw itself)
+				if (launched === undefined && result !== undefined && "error" in result) {
 					session.event("output", { "category": "stderr", "output": result.error + "\n" });
 				}
 
@@ -134,6 +144,7 @@ const REQUESTS: Record<string, Handler> = {
 				});
 				session.event("terminated");
 			}, function(error: unknown) {
+				launched?.ended.reject(error);
 				session.event("output", { "category": "stderr", "output": (error as Error).message + "\n" });
 				session.event("terminated");
 			});

@@ -3,7 +3,8 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RunRegistry } from "./running";
-import { exitOf, runInWorker } from "../run";
+import { exitOf } from "../run";
+import { runInSession } from "../run/session";
 import { createDevServers } from "./dev-server";
 import { createRunRegistry } from "./running";
 
@@ -52,7 +53,8 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 
 	return {
 		"runs": createRunRegistry(hub),
-		// A program from the terminal is a run as Run File's is, its log the terminal's output and Ctrl-C its Cancel.
+		// A program from the terminal is a run as Run File's is, a debug session (D-15), its log the terminal's output and
+		// Ctrl-C its Cancel.
 		"debug": async function(file, cwd, env, hooks) {
 			const runtimeArgs = hooks.runtimeArgs ?? [];
 			const imports = importsOf(runtimeArgs);
@@ -71,20 +73,25 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 				resolve();
 			}, { "once": true });
 
-			const result = await runInWorker(vscode, vscode.Uri.file(file), buffer, "node", {
-				"args": hooks.args,
-				"cwd": cwd,
-				"imports": imports,
-				"hub": hub,
-				"typing": function(type) {
-					typing = type;
-				},
-				"log": function(line) {
-					hooks.onOutput("out", line + "\n");
-				},
-				"write": hooks.onOutput,
-				"stopped": stopped
-			}, bablr, parent).finally(function() {
+			const result = await runInSession(vscode, file, {
+				"title": "node",
+				"running": {
+					"args": hooks.args,
+					"cwd": cwd,
+					"imports": imports,
+					"typing": function(type) {
+						typing = type;
+					},
+					"log": function(line) {
+						hooks.onOutput("out", line + "\n");
+					},
+					"write": hooks.onOutput,
+					"stopped": stopped
+				}
+			}, {
+				"noDebug": hooks.noDebug,
+				"quiet": true
+			}).finally(function() {
 				typing = undefined;
 			});
 

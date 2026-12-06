@@ -255,7 +255,8 @@ asks in the Margin.
 - **The Margin: back for a debug session's values.** `extensions/margin/` shows a run's values on the lines that made
   them, a column per turn of a loop, in the workbench's pane (`workbench/pane-views.ts`). They come as the run
   contract's `values` events, back in editor-api's `index.ts`, which the debugger sends from what tsval tells of each
-  value (D-14, F-57). Run File's and the terminal's runs aren't debug sessions, so they send none yet (F-57#sessions).
+  value (D-14, F-57). Every run is a debug session, Run File's and the terminal's too, each keeping its output where it
+  was (D-15, `run/session.ts`).
   Coverage in the gutter (`coverage.ts`) is back but nothing sends `coverage` yet. A value mocked there (`mock.ts`) and
   a rule placed in the code (`placed.ts`) come with the capabilities below. *Tool*: `margin_state`.
 - **Answer a call where it stops**: when a run reaches a call that touches files, the network or commands, and nothing

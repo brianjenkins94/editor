@@ -10,6 +10,7 @@ import { portTransport } from "@brianjenkins94/hub";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
+import { runInSession } from "./session";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
 // A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
@@ -220,8 +221,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	return result;
 }
 
-// A run is listed with what else is running while it runs, so the status bar's list shows it, and stops it as Cancel does.
-export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, hub: Hub, bablr: Bablr, parent: Logger): void {
+// A run is a debug session (D-15), its output in Run File's channel. It's listed with what else is running while it runs,
+// so the status bar's list shows it, and stops it as Cancel does.
+export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
 
 	vscode.commands.registerCommand("editor.run.file", async function() {
@@ -272,16 +274,18 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 				resolve();
 			});
 
-			const ran = runInWorker(vscode, document.uri, buffer, "Run File", {
-				"hub": hub,
-				"log": function(line) {
-					output.appendLine(line);
-				},
-				"write": function(_stream, data) {
-					output.append(data);
-				},
-				"stopped": stopped
-			}, bablr, span);
+			const ran = runInSession(vscode, document.uri.path, {
+				"title": "Run File",
+				"running": {
+					"log": function(line) {
+						output.appendLine(line);
+					},
+					"write": function(_stream, data) {
+						output.append(data);
+					},
+					"stopped": stopped
+				}
+			});
 
 			ran.then(function(ended) {
 				run.end(exitOf(ended), ended === undefined);

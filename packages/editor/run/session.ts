@@ -1,0 +1,52 @@
+import type * as vscodeApi from "vscode";
+import type { Running } from ".";
+import type { Ended } from "./worker";
+
+// What a run started from somewhere else hands its session (D-15): its title, as its run is kept, and what it hands the
+// run, where its output goes, its stdin, what stops it, its arguments, directory and imports.
+export interface Launched { "title": string; "running": Pick<Running, "args" | "cwd" | "imports" | "typing" | "log" | "write" | "stopped"> }
+
+const launches = new Map<string, Launched & { "ended": PromiseWithResolvers<Ended | undefined> }>();
+
+// The session's side: what its launch was handed, once, and where to say how the run ended.
+export function launchOf(id: unknown): (Launched & { "ended": PromiseWithResolvers<Ended | undefined> }) | undefined {
+	if (typeof id !== "string") {
+		return undefined;
+	}
+
+	const launched = launches.get(id);
+
+	launches.delete(id);
+
+	return launched;
+}
+
+// A run as a debug session of the editor's debugger, as Run File and the terminal start one (D-15): it comes to what the
+// run came to, undefined if it was stopped. Its output stays where the starter sends it, so the session doesn't open the
+// Debug Console, and the terminal's doesn't open the Run and Debug view either.
+export async function runInSession(vscode: typeof vscodeApi, file: string, launched: Launched, options: { "noDebug"?: boolean; "quiet"?: boolean } = {}): Promise<Ended | undefined> {
+	const id = crypto.randomUUID();
+	const ended = Promise.withResolvers<Ended | undefined>();
+
+	launches.set(id, { ...launched, "ended": ended });
+
+	const started = await vscode.debug.startDebugging(undefined, {
+		"type": "tsval",
+		"request": "launch",
+		"name": `${launched.title} ${vscode.workspace.asRelativePath(file, false)}`,
+		"program": file,
+		"internalConsoleOptions": "neverOpen",
+		"__launch": id
+	}, {
+		"noDebug": options["noDebug"] === true,
+		"suppressDebugView": options["quiet"] === true
+	});
+
+	if (!started) {
+		launches.delete(id);
+
+		throw new Error("The run's debug session didn't start.");
+	}
+
+	return ended.promise;
+}

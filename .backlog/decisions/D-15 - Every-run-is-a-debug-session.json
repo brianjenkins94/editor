@@ -1,0 +1,25 @@
+{
+  "title": "Every run is a debug session",
+  "features": [
+    "F-45",
+    "F-47",
+    "F-52",
+    "F-57"
+  ],
+  "answers": [
+    "F-57#sessions"
+  ],
+  "context": "A debug session sends the run contract's events (D-14), which the Margin draws from. Run File and a program from the terminal ran in Run File's worker without one (D-3, D-13), so the Margin showed nothing of them. At pre-cut each started a debug session. The user chose the same (2026-12-05).",
+  "decision": [
+    "Run File and the terminal's node start a debug session of the editor's debugger (packages/editor/debug.ts), which runs the program in Run File's worker as F5 does. What each hands the run, where its output goes, its stdin, its arguments, directory and imports, and what stops it, goes with the session's launch, by an id in its configuration (packages/editor/run/session.ts), and the session says how the run ended.",
+    "Run File's output stays in its output channel and the terminal's in the terminal: a session started from them doesn't open the Debug Console. Its breakpoints stop it, as F5's do, unless it's started without debugging."
+  ],
+  "consequences": [
+    "Every run sends the same events, so the Margin shows Run File's and the terminal's runs as it shows F5's.",
+    "A run stops at a breakpoint wherever it was started, and the debug toolbar's Stop ends it, as Ctrl-C and Cancel do.",
+    "D-3 and D-13 still hold: the program runs in a worker of its own, Run File's; the session is how it's started and heard."
+  ],
+  "alternatives": [
+    "Carry the events to the Margin some other way for a run that isn't a session: two ways in for the same events, and no stop at a breakpoint outside F5."
+  ]
+}

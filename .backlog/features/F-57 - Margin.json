@@ -1,6 +1,6 @@
 {
   "title": "Margin",
-  "why": "The Margin is the column beside the code in the editor's pane: a run's values on the lines that made them, a column per turn of a loop, so what a program did is read where it's written, without stepping through it. Its values come from the run contract's values events, which a debug session sends as each value is made (D-14). It's where step 9's other parts show: a capability stop's question, past runs, a mocked value, a rule placed in the code, and coverage in the gutter. The pane it's drawn in is the workbench's (pane-views.ts): an extension contributes a pane view, and the pane asks it for what to draw beside a file.",
+  "why": "The Margin is the column beside the code in the editor's pane: a run's values on the lines that made them, a column per turn of a loop, so what a program did is read where it's written, without stepping through it. Its values come from the run contract's values events, which a debug session sends as each value is made (D-14), and every run is one: F5's, Run File's and a program's from the terminal (D-15). It's where step 9's other parts show: a capability stop's question, past runs, a mocked value, a rule placed in the code, and coverage in the gutter. The pane it's drawn in is the workbench's (pane-views.ts): an extension contributes a pane view, and the pane asks it for what to draw beside a file.",
   "owns": [
     "packages/editor/extensions/margin/",
     "packages/editor/workbench/pane-native.ts",
