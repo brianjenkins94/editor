@@ -1,4 +1,5 @@
 import type { Disposition, Policy } from "@brianjenkins94/util/silo/policy";
+import type * as vscodeApi from "vscode";
 import { userSlug } from "@brianjenkins94/util/silo/evidence";
 import { policyPath, userPolicyPath } from "@brianjenkins94/util/silo/layout";
 import { EMPTY_POLICY, parsePolicy, withRule } from "@brianjenkins94/util/silo/policy";
@@ -39,4 +40,12 @@ export function keepAlways(root: string, capability: string, resource: string, d
 
 	fs.mkdirSync(file.slice(0, file.lastIndexOf("/")), { "recursive": true });
 	fs.writeFileSync(file, JSON.stringify(withRule(policyIn(file), capability, resource, disposition, new Date().toISOString()), undefined, "\t") + "\n");
+}
+
+// The policy a file's runs are decided by, as `editor.capability.policy` answers it: for the capability findings, which
+// say how a run decides each call (F-61), from an extension that reads the disk only through the workbench.
+export function installPolicy(vscode: typeof vscodeApi): void {
+	vscode.commands.registerCommand("editor.capability.policy", function(file: string) {
+		return policyOf(vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file))?.uri.path ?? "/");
+	});
 }

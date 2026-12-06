@@ -6,6 +6,7 @@ import type { Bablr } from "./bablr";
 import type { Answer } from "./run/paused";
 import type { Ended, Paused } from "./run/worker";
 import { installDecide } from "./capabilities/decide";
+import { installPolicy } from "./capabilities/policy";
 import { exitOf, runInWorker } from "./run";
 import { CONTINUE, CONTROL_BYTES, decide, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
 import { launchOf } from "./run/session";
@@ -434,6 +435,7 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 // runs in the workbench.
 export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, parent: Logger): void {
 	installDecide(vscode, parent);
+	installPolicy(vscode);
 	vscode.debug.registerDebugConfigurationProvider("tsval", {
 		// (F5 with no launch configuration runs the open file)
 		"resolveDebugConfiguration": function(_folder, config) {

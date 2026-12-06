@@ -9,6 +9,7 @@ import { buildPackage } from "@brianjenkins94/util/vite/build";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { build, createLogger } from "vite";
 import { bablr } from "./build/bablr";
+import { capabilitiesFiles } from "./build/capabilities";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage } from "./build/coverage";
 import { inlineTests } from "./build/inline-tests";
@@ -93,7 +94,9 @@ async function bundleCode(folder: string, file: string, id: string, format: "cjs
 	return output[0].output.find((chunk) => chunk.type === "chunk")?.code ?? "";
 }
 
-function bundledExtension(name: string): Plugin {
+// An extension of the editor's, bundled from its folder, with what else it serves beside its bundle (`more`, given what
+// bundles a file of its folder as an ES module).
+function bundledExtension(name: string, more?: (bundle: (file: string, id: string) => Promise<string>) => Promise<Record<string, string>>): Plugin {
 	const virtual = `${name}:extension`;
 	const resolved = "\0" + virtual;
 	const folder = `extensions/${name}`;
@@ -121,6 +124,10 @@ function bundledExtension(name: string): Plugin {
 
 			this.emitFile({ "type": "asset", "fileName": `${folder}/${entry}`, "source": code });
 			this.emitFile({ "type": "asset", "fileName": `${folder}/package.json`, "source": JSON.stringify(manifest, null, "\t") + "\n" });
+
+			for (const [file, source] of Object.entries(await more?.(async (file, id) => bundleCode(folder, file, id, "es", [], [], MODULE_PROCESS_SHIM)) ?? {})) {
+				this.emitFile({ "type": "asset", "fileName": `${folder}/${file}`, "source": source });
+			}
 
 			return `export default ${JSON.stringify({ "base": `./${folder}/`, "manifest": manifest })};`;
 		}
@@ -187,6 +194,7 @@ export async function preBuild(): Promise<void> {
 			bundledExtension("bridge"),
 			bundledExtension("insights"),
 			bundledExtension("margin"),
+			bundledExtension("capabilities", capabilitiesFiles),
 			editorSettingsDefaultsPlugin(),
 			polyfillNode(NODE_POLYFILLS)
 		],

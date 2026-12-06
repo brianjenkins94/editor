@@ -5,14 +5,15 @@ import { createHub, createRpcClient } from "@brianjenkins94/hub";
 import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension, setTerminalProcessFactory } from "@brianjenkins94/monaco-vscode-api/main";
 import { isCancellation, observe } from "@brianjenkins94/observability";
 import bridgeExtension from "bridge:extension";
+import capabilitiesExtension from "capabilities:extension";
 import settingsDefaults from "editor:settings-defaults";
 import insightsExtension from "insights:extension";
 import marginExtension from "margin:extension";
 import { render } from "preact";
 import { installBablr } from "../bablr";
 import { installDebugger } from "../debug";
-import { installLiveRuns } from "../run/live";
 import { installRunFile } from "../run";
+import { installLiveRuns } from "../run/live";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { windowClientTransport } from "../shared/pane-link";
 import { installRunSpec } from "../spec";
@@ -283,8 +284,15 @@ function maybeBoot(): void {
 			builtIn(insightsExtension, ExtensionHostKind.LocalWebWorker);
 			// (a run's values beside its code, from its debug session's events, D-14)
 			builtIn(marginExtension, ExtensionHostKind.LocalWebWorker);
+			// (each call that reaches a capability, where it's written, from TypeScript's server: F-61)
+			builtIn(capabilitiesExtension, ExtensionHostKind.LocalWebWorker);
 			bootSpan.info("extensions registered", {
-				"extensions": ["bridge", "insights", "margin"]
+				"extensions": [
+					"bridge",
+					"insights",
+					"margin",
+					"capabilities"
+				]
 			});
 			workbenchHub.publish("workbench.online");
 			bootSpan.end();
