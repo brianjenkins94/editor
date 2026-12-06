@@ -83,6 +83,11 @@
             }
           }
         }
+      },
+      {
+        "type": "preview",
+        "label": "Preview",
+        "hiddenWhen": "true"
       }
     ],
     "breakpoints": [

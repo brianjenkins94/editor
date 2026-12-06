@@ -22,6 +22,7 @@ import { installGitPush } from "./git-push";
 import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
 import { createNodeRunner } from "./node-runner";
+import { installPreviewSessions } from "./preview-session";
 import { followProjectSwitches, openProject, serveOrigin } from "./project";
 import { installRunningStatus } from "./running-status";
 import { installTasks } from "./tasks";
@@ -253,6 +254,7 @@ function maybeBoot(): void {
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, bablr, paneLog);
 				installWaysInUsed(api as typeof import("vscode"), bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
+				installPreviewSessions(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
 
 				setTerminalProcessFactory((fire, cwd) => createBashProcess(api as typeof import("vscode"), nodeRunner, workbenchHub, fire, cwd));
 				serveTerminalState(nodeRunner, workbenchHub);

@@ -238,8 +238,9 @@ values are what the Margin shows, and come with it (step 9).
 - **Preview CPU profiles: back.** A preview window's Profile button samples its page for 5 seconds, and each function
   of the workspace's it sampled keeps its time with the dev server's run, folded by `foldTimes` (D-12, F-56,
   `shell/preview-profile.ts`, `workbench/profile-times.ts`). *Tool*: `previews_profile`.
-- **Preview's dev server as a debug session**: a running preview's dev server shows in Run and Debug, with Restart and
-  Stop on the debug toolbar, and its output goes to the Debug Console (`workbench/preview-session.ts`).
+- **Preview's dev server as a debug session: back.** A running preview's dev server is a session in Run and Debug,
+  with Restart and Stop on the debug toolbar, and its output in the Debug Console (F-54, `workbench/preview-session.ts`).
+  The window's own debug buttons follow `debug.state`, which step 4's `extensions/bridge/debug-control.ts` publishes.
 - **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line
   ran, and the event the page was handling. The Margin shows it, a column per time. The lightbulb on the line, or Step
   a Recorded Stop, runs a recorded call again in the debugger, stopped there, on what it read in the page. The code is
