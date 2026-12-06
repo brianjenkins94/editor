@@ -1,4 +1,4 @@
-import type { ValuesEvent } from "@brianjenkins94/editor-api";
+import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
@@ -6,7 +6,8 @@ import type { Bablr } from "../bablr";
 import type { RunRegistry } from "../workbench/running";
 import type { Answer } from "./paused";
 import type { Ended, Paused, Said, Started, Typed } from "./worker";
-import { portTransport } from "@brianjenkins94/hub";
+import { failureText } from "@brianjenkins94/editor-api/failures";
+import { portTransport, serve } from "@brianjenkins94/hub";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
@@ -226,50 +227,55 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	return result;
 }
 
+// What a run that's asked for printed, as much as is said back: its last lines, each cut short past a length.
+const SAID_LINES = 500;
+const SAID_LINE_CHARS = 2000;
+const WAIT_MS = 60_000;
+const MOST_WAIT_MS = 300_000;
+
+// (the last lines a run printed, each cut short past a length)
+function lastLines(lines: string[]): { "output": string[]; "outputLeftOut"?: number } {
+	return {
+		"output": lines.slice(-SAID_LINES).map((line) => (line.length > SAID_LINE_CHARS
+			? `${line.slice(0, SAID_LINE_CHARS)}… (${String(line.length)} characters)`
+			: line)),
+		...lines.length > SAID_LINES
+			? { "outputLeftOut": lines.length - SAID_LINES }
+			: {}
+	};
+}
+
 // A run is a debug session (D-15), its output in Run File's channel. It's listed with what else is running while it runs,
-// so the status bar's list shows it, and stops it as Cancel does.
-export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, parent: Logger): void {
+// so the status bar's list shows it, and stops it as Cancel does. Run File runs the file open in the editor, or one by
+// its path; `run.file` asks the same run of a file in the workspace, for an agent's script_run, and says what it printed
+// and how it ended, or that it's stopped at a call, asking in the Margin (F-66).
+export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, hub: Hub, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
 
-	vscode.commands.registerCommand("editor.run.file", async function() {
-		using span = parent.span("editor.run.file");
-		const document = vscode.window.activeTextEditor?.document;
-
-		if (document === undefined) {
-			void vscode.window.showErrorMessage("Run File runs the file open in the editor, and none is.");
-
-			return;
-		}
-
-		if (document.isUntitled) {
-			void vscode.window.showErrorMessage("Run File runs a file from the disk, and this one hasn't been saved.");
-
-			return;
-		}
-
+	async function runFile(uri: vscodeApi.Uri, said?: (line: string) => void): Promise<Ended | undefined> {
 		if (buffer === undefined) {
-			void vscode.window.showErrorMessage("Run File runs a program in a worker, which reads the workspace the editor shares with it, and this page can't share it: it isn't cross-origin isolated.");
-
-			return;
+			throw new Error("Run File runs a program in a worker, which reads the workspace the editor shares with it, and this page can't share it: it isn't cross-origin isolated.");
 		}
 
 		// (tsval reads the file and what it imports from the disk, so what's run is what's saved)
-		if (document.isDirty) {
-			await document.save();
+		const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString());
+
+		if (open?.isDirty === true) {
+			await open.save();
 		}
 
 		output.clear();
 		output.show(true);
 
-		const title = `Run File ${vscode.workspace.asRelativePath(document.uri)}`;
+		const title = `Run File ${vscode.workspace.asRelativePath(uri)}`;
 		const result = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": title, "cancellable": true }, async function(_progress, cancelled) {
 			const { "promise": stopped, resolve } = Promise.withResolvers<void>();
 			const run = runs.start({
 				"title": title,
 				"kind": "task",
-				"cwd": vscode.workspace.getWorkspaceFolder(document.uri)?.uri.path ?? "/",
+				"cwd": vscode.workspace.getWorkspaceFolder(uri)?.uri.path ?? "/",
 				"origin": { "other": "Run File" },
-				"entry": document.uri.path,
+				"entry": uri.path,
 				"runtime": "tsval"
 			}, () => {
 				resolve();
@@ -279,14 +285,16 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 				resolve();
 			});
 
-			const ran = runInSession(vscode, document.uri.path, {
+			const ran = runInSession(vscode, uri.path, {
 				"title": "Run File",
 				"running": {
 					"log": function(line) {
 						output.appendLine(line);
+						said?.(line);
 					},
 					"write": function(_stream, data) {
 						output.append(data);
+						said?.(data.replace(/\n$/u, ""));
 					},
 					"stopped": stopped
 				}
@@ -305,6 +313,122 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 			output.appendLine("Stopped.");
 		} else if ("error" in result) {
 			output.appendLine(result.error);
+			said?.(result.error);
+		}
+
+		return result;
+	}
+
+	vscode.commands.registerCommand("editor.run.file", async function(file?: vscodeApi.Uri | string) {
+		using span = parent.span("editor.run.file");
+		const document = vscode.window.activeTextEditor?.document;
+		const uri = typeof file === "string"
+			? vscode.Uri.file(file)
+			: file ?? document?.uri;
+
+		if (uri === undefined) {
+			void vscode.window.showErrorMessage("Run File runs the file open in the editor, and none is.");
+
+			return;
+		}
+
+		if (file === undefined && document?.isUntitled === true) {
+			void vscode.window.showErrorMessage("Run File runs a file from the disk, and this one hasn't been saved.");
+
+			return;
+		}
+
+		await runFile(uri).catch(function(error: unknown) {
+			span.error("the file couldn't be run", {
+				"error": failureText(error)
+			});
+			void vscode.window.showErrorMessage(failureText(error));
+		});
+	});
+
+	serve(hub, "run.file", async function(args) {
+		const { path, timeoutMs } = (args ?? {}) as { "path"?: unknown; "timeoutMs"?: unknown };
+		const root = vscode.workspace.workspaceFolders?.[0]?.uri.path ?? "/workspace";
+
+		if (typeof path !== "string" || path === "") {
+			throw new TypeError("run.file takes { path, timeoutMs? }: a file in the workspace, relative to it or absolute under it.");
+		}
+
+		const absolute = path.startsWith("/")
+			? path
+			: `${root}/${path}`;
+
+		if (!absolute.startsWith(`${root}/`)) {
+			throw new Error(`${path} is outside the workspace.`);
+		}
+
+		const uri = vscode.Uri.file(absolute);
+
+		await Promise.resolve(vscode.workspace.fs.stat(uri)).catch(function() {
+			throw new Error(`There's no file ${path}.`);
+		});
+
+		const lines: string[] = [];
+		const asked = Promise.withResolvers<{ "asking": AskEvent }>();
+		const listening = vscode.debug.onDidReceiveDebugSessionCustomEvent(function({ session, event, body }) {
+			if (event === "ask" && session.configuration["program"] === uri.path) {
+				asked.resolve({ "asking": body as AskEvent });
+			}
+		});
+		const wait = typeof timeoutMs === "number" && timeoutMs > 0
+			? Math.min(timeoutMs, MOST_WAIT_MS)
+			: WAIT_MS;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+
+		try {
+			const answer = await Promise.race([
+				runFile(uri, function(line) {
+					lines.push(line);
+				}).then((ended) => ({ "ended": ended })),
+				asked.promise,
+				new Promise<{ "running": true }>(function(resolve) {
+					timer = setTimeout(function() {
+						resolve({ "running": true });
+					}, wait);
+				})
+			]);
+
+			if ("asking" in answer) {
+				const { capability, callee, resource, line } = answer.asking;
+
+				return {
+					...lastLines(lines),
+					"asking": {
+						"capability": capability,
+						"callee": callee,
+						"resource": resource,
+						"line": line + 1,
+						"answer": "in the Margin, on its line"
+					}
+				};
+			}
+
+			if ("running" in answer) {
+				return {
+					...lastLines(lines),
+					"running": `still running after ${String(wait)} ms: runs_list lists it, and runs_stop stops it`
+				};
+			}
+
+			return {
+				...lastLines(lines),
+				...answer.ended === undefined
+					? { "stopped": true }
+					: {
+							"exit": exitOf(answer.ended)
+						},
+				...answer.ended !== undefined && "error" in answer.ended
+					? { "error": answer.ended.error }
+					: {}
+			};
+		} finally {
+			clearTimeout(timer);
+			listening.dispose();
 		}
 	});
 }

@@ -323,7 +323,11 @@ asks in the Margin.
   waiting calls itself) and the window shows the question (`shell/preview-ask.tsx`). Not back: a preview's calls kept
   in its run's effects (F-64), and what an allowed call returned, recorded and given back when nobody's watching, which
   comes with a result given in a call's place; nobody watching is a refusal until then.
-- **Scripts over the workspace**: `workbench/script-run.ts` runs a script under the gate. *Tool*: `script_run`.
+- **Scripts over the workspace: back.** An agent's script runs as Run File runs one, in its worker under the gate and
+  the policy, kept as a run (F-66): Run File takes a file by its path, and *Tool* `script_run` asks the same run
+  (`run.file`, `run/index.ts`). It gets back what the program printed and its exit, or, at a call your policy hasn't
+  decided, that it's asking in the Margin, and the run waits there for you. `pre-cut`'s `workbench/script-run.ts`
+  doesn't come back: it was an eval of its own in old tsval, over a read-only workspace.
 
 ### 10. History, the ledger and tests
 

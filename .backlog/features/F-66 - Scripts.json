@@ -1,0 +1,13 @@
+{
+  "title": "Scripts",
+  "why": "An agent runs a script as you run one: it writes the file, and script_run runs it as Run File does, a debug session in Run File's worker under the same gate and the same policy, kept as a run (F-45). What it gets back is what Run File shows: what the program printed, its exit or what it threw, or, at a call your policy hasn't decided, that it's stopped there asking, in the Margin, where you answer it, and the agent says so rather than waiting. It isn't a way in of its own: Run File takes a file by its path (`editor.run.file`), and the tool asks the same run as a hub request (`run.file`, packages/editor/run/index.ts). At pre-cut it was an eval of its own in old tsval, with the workspace read-only and no person's way to run the same.",
+  "parent": "F-39",
+  "owns": [
+    "packages/editor/app/tools/script/"
+  ],
+  "needs": [
+    "F-45",
+    "F-58"
+  ],
+  "untested": "It's a tool's wiring over Run File's run, whose program, gate and kept run are F-45's and F-58's to test. Checked in the editor: a script that reads a file printed it, and one that writes stopped asking."
+}
