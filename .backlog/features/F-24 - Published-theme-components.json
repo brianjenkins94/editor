@@ -9,5 +9,5 @@
   "needs": [
     "F-10"
   ],
-  "untested": "Both are custom elements and styles, so they run only in a browser: <app-window> is held by the window each preview opens in, which Preview windows' (F-23) in-editor specs open, run by Run Spec. That a component's custom-elements.json is current is held by the theme's derive check, test/web-awesome.mjs, which comes back with scripts/web-awesome.mjs (PLAN.md step 11)."
+  "untested": "Both are custom elements and styles, so they run only in a browser: <app-window> is held by the window each preview opens in, which Preview windows' (F-23) in-editor specs open, run by Run Spec. That a component's custom-elements.json is current is held by the theme's derive check, test/web-awesome.mjs, which comes back with scripts/web-awesome.mjs (PLAN.md's Left at pre-cut)."
 }

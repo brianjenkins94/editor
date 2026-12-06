@@ -16,5 +16,5 @@
     "F-12",
     "F-18"
   ],
-  "untested": "It runs only in a browser: VS Code in its frame, over the workspace the browser keeps. What holds it is the workbench booting and working in each in-editor spec (packages/editor/test/in-editor/), run by Run Spec and kept with its run. pre-cut's workbench.spec.mjs tests of the starter and the settings defaults come back with demo/ (PLAN.md step 11), and the starter's Node test with them."
+  "untested": "It runs only in a browser: VS Code in its frame, over the workspace the browser keeps. What holds it is the workbench booting and working in each in-editor spec (packages/editor/test/in-editor/), run by Run Spec and kept with its run. pre-cut's workbench.spec.mjs tests of the starter and the settings defaults come back with demo/ (PLAN.md's Left at pre-cut), and the starter's Node test with them."
 }

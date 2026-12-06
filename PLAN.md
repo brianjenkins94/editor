@@ -22,6 +22,8 @@ doesn't need:
   `dev.ts`, `workbench-entry.tsx`), which take back only the step's part. Its record's `why` gets its tests (D-18), or
   an `untested` reason naming what holds it.
 - **Only what's needed.** A file comes over when the step names it or something already back imports it.
+- **An import brings back a file, never a feature.** A feature comes back only when someone asks for it (*Left at
+  pre-cut*).
 - **Nothing vendored.** Third-party code comes from npm as published. The VS Code build and almostnode's fork (F-41) are
   the two exceptions.
 - **Needs match imports.** The commit lists the other records' files it imports, and `needs` names their records.
@@ -94,7 +96,7 @@ tsval as the program's own code. silo's `local/` is in the workspace's store aga
 - **The program's classes as functions.** Its functions are real functions (`closure`, `packages/tsval/src/bindings.ts`),
   but a `Class` is a plain object, and constructing one, or `instanceof` it, is *Not yet implemented*.
 - **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`. Nothing counts them yet: the worker's
-  ZenFS isn't observed, only the workbench's (`observeStores`). Due with the architecture view, step 11.
+  ZenFS isn't observed, only the workbench's (`observeStores`). Due with architecture conformance, step 11.
 
 ### 3. backlog and silo in the editor: done
 
@@ -144,7 +146,8 @@ those spans' ids: a hash of a node's type and its text, whitespace and comments 
 (F-49), imported directly by the BABLR worker, `packages/editor/bablr/worker.ts`, as the editor imports tsval; the
 `@brianjenkins94/bablr` bundle isn't. BABLR: Check Which Files Parse and the agent tool `code_parses` use it, and the
 worker keeps each parse in IndexedDB, so a text is parsed once. Five features wait on it: evidence (F-46), notes and
-annotations (step 11), the ≈ badge on a formatting-only change and `git_open`'s stripped form (step 11).
+annotations, the ≈ badge on a formatting-only change and `git_open`'s stripped form; all but evidence are *Left at
+pre-cut*, until someone asks for them.
 
 BABLR's worker parses with bablr-language-ts's copy of `@bablr/record`, its validation left out (D-9): 20 ms a line
 in Node, to 26 with the package as published.
@@ -337,53 +340,28 @@ records say why they're untested, each naming what holds it. Two bugs were found
 scripts (F-53), and a run ended with its timer still set (F-45). What the step listed and didn't bring back is *Left at
 pre-cut*.
 
-### 11. The rest of the workbench
+### 11. Refine what's back
 
-- **Git and changes**:
-  - **A change's problems**: `extensions/change-problems/`, `workbench/code-problems.ts` and
-    `shell/change-problems.tsx`. TypeScript and ESLint problems a change made and fixed, against HEAD, counted on each
-    row of the changes panel, which lacks them today. *Tool*: `code_problems`.
-  - **Your edits since the last commit**: `workbench/edit-history.ts` (`history.chunks`), the edits under each file in
-    the changes panel.
-  - **Unpushed work kept across loads**: `workbench/unpushed-work.ts` and `unpushed.ts` (`git.unpushed`). Loading a repo
-    keeps what wasn't pushed and restores it. Its wiring is cut from HEAD's `workbench/project.ts`.
-  - **Formatting-only changes marked**: `extensions/cosmetic/`. A changed file whose change is whitespace or comments
-    only gets a ≈ badge. It needs span ids (step 5).
-  - **Source Control for git**: `extensions/source-control/` is VS Code's Source Control view over the editor's git.
-  - **A commit beside the work**: `workbench/git-refs.ts` opens a branch, tag or commit read-only at `.refs/<name>/`.
-    Its stripped form needs span ids (step 5). *Tool*: `git_open`.
-  - **Checkpoints**: `workbench/checkpoints.ts` (Save Checkpoint, Restore Checkpoint). *Tool*: `workspace_checkpoint`,
-    `workspace_restore`.
-  - **How a commit did in CI**: `workbench/ci-status.ts`, `ci-outcomes.ts` and `shell/ci.ts`. *Tool*: `ci_status`.
-- **Notes and annotations**, after step 5:
-  - **Notes on code**: `extensions/notes/`. A note sits beside its code in the Margin and follows it through edits,
-    moves and reformats. A note whose code went waits in Problems. editor-api's `anchors.ts` keeps them placed.
-    *Tool*: `notes_add`.
-  - **Annotations that stay on their code**: editor-api's `annotations.ts` and `extensions/bridge/annotations.ts`
-    (Switch Between Beside the Code and Annotations).
-- **Language services**:
-  - **ESLint**: `extensions/eslint/` is the web version of the ESLint extension. It runs real ESLint in a worker, with
-    fix-all on save. `build/eslint-toolchain.ts` and `eslint-toolchain-trace.mjs` build it.
-  - **Spell check**: `extensions/cspell/` runs the real cspell engine as a language server under almostnode.
-  - **Type queries**: `extensions/type-queries/`. A `// ^?` comment shows the type above it, as in the TypeScript
-    Playground.
-  - **Refactoring for agents**: `workbench/code-refactor.ts` (`code.references`, `code.rename`, `code.move`). *Tool*:
-    `code_references`, `code_rename`, `code_move`.
-- **The workbench and shell**:
-  - **Pane beside every editor**: `workbench/pane-views.ts`, `pane-native.ts` and editor-api's `pane.ts`.
-  - **Agent view of the editor**: `workbench/editor-state.ts` (`editor.state`, `problems.list`, `notifications.list`,
-    Trace a VS Code Component). *Tool*: `editor_state`, `editor_problems`, `editor_notifications`, `editor_trace`.
-  - **Links to files and lines**: `workbench/file-links.ts` and `shared/file-link.ts` (Copy Link to Selection).
-  - **Playground links**: `shared/playground-link.ts` and `shell/playground.tsx` share a workspace as a link.
-  - **Reset**: `shell/reset-popover.tsx`.
-  - **Error reports**: `shell/error-notice.tsx` and `reporting.ts` send the editor's errors to the API.
-  - **The starter workspace**: `demo/` (10 files), the app a new workspace opens with.
-  - **Architecture store**: `workbench/architecture-store.ts`.
-  - **Build leftovers**: `packages/editor/build/stale-entries.ts` and `wa-jsx.d.ts`.
-- **The theme**: six Web Awesome components only missing code uses (button-group, card, option, progress-bar, select,
-  tag), each back with the first code that uses it; and `src/index.js` and `scripts/web-awesome.mjs`, which derives
-  `src/web-awesome.ts` and each component's `custom-elements.json` from Web Awesome. Its test, `test/web-awesome.mjs`,
-  fails when they're out of date.
+The review of HEAD, 57 design risks and about 14,000 lines that can go, is taken a feature at a time, as each is next
+touched. What comes back is chosen, not listed: *Left at pre-cut* is what `pre-cut` had, and an item there comes back
+when someone asks for it.
+
+- **Architecture conformance: chosen to come back.** Something listening on hub links, channels, message traffic and
+  ZenFS operations, held to the editor's rules. It's this repository's, so it lives in `packages/editor`, not backlog.
+  Back already: observability's reporter and probes (`arch.ts`, `arch-probes.ts`), `shared/architecture-zenfs.ts`,
+  and debug-mcp's architecture tool with its own store. To come:
+  - `workbench/architecture-store.ts`, the store of every context's reports.
+  - The rules and their check: `shared/architecture-model.ts` and `test/architecture-model.test.mjs`, from
+    `87a1e23f^`, since `87a1e23f` took them out before the cut. They're rules only: where each context runs, the hub
+    tree, each subject family's direction, why each direct channel isn't a hub link, and what a preview window's link
+    allows. They were written for `pre-cut`'s realms, so expect them trimmed to what's back.
+  - `main.tsx`'s `architecture.violations` and debug-mcp's `violations`, from `87a1e23f^` too.
+  - Run File's worker's ZenFS observed (step 2's *Run File's reads named*).
+  - The violations where a person sees them without the diagram, in Problems or a command's output (CLAUDE.md's *Agent
+    tools*).
+
+  The diagram stays out until it's asked for: `workbench/architecture-view.ts` and
+  `theme/styles/architecture-view.ts`.
 
 ### 12. Releasing
 
@@ -417,6 +395,52 @@ someone asks for it, with its record and `why` first, the way every step brings 
   that read it. backlog's records and `backlog check` replaced it.
 - **The benches**: `packages/editor/bench/running.ts` and tsval's `bench/compile-ceiling.ts`.
 - **The rest of `pre-cut`'s 357 test files**: what D-18 didn't bring back, because no sentence of a `why` needed it.
+- **Git and changes**:
+  - **A change's problems**: `extensions/change-problems/`, `workbench/code-problems.ts` and
+    `shell/change-problems.tsx`. TypeScript and ESLint problems a change made and fixed, against HEAD, counted on each
+    row of the changes panel, which lacks them today. *Tool*: `code_problems`.
+  - **Your edits since the last commit**: `workbench/edit-history.ts` (`history.chunks`), the edits under each file in
+    the changes panel. Asked for in late November, with unpushed work kept across loads.
+  - **Unpushed work kept across loads**: `workbench/unpushed-work.ts` and `unpushed.ts` (`git.unpushed`). Loading a repo
+    keeps what wasn't pushed and restores it. Its wiring is cut from HEAD's `workbench/project.ts`.
+  - **Formatting-only changes marked**: `extensions/cosmetic/`. A changed file whose change is whitespace or comments
+    only gets a ≈ badge. It needs span ids (step 5).
+  - **Source Control for git**: `extensions/source-control/` is VS Code's Source Control view over the editor's git.
+  - **A commit beside the work**: `workbench/git-refs.ts` opens a branch, tag or commit read-only at `.refs/<name>/`.
+    Its stripped form needs span ids (step 5). *Tool*: `git_open`.
+  - **Checkpoints**: `workbench/checkpoints.ts` (Save Checkpoint, Restore Checkpoint). *Tool*: `workspace_checkpoint`,
+    `workspace_restore`.
+  - **How a commit did in CI**: `workbench/ci-status.ts`, `ci-outcomes.ts` and `shell/ci.ts`. *Tool*: `ci_status`.
+- **Notes and annotations**, after step 5:
+  - **Notes on code**: `extensions/notes/`. A note sits beside its code in the Margin and follows it through edits,
+    moves and reformats. A note whose code went waits in Problems. editor-api's `anchors.ts` keeps them placed.
+    *Tool*: `notes_add`.
+  - **Annotations that stay on their code**: editor-api's `annotations.ts` and `extensions/bridge/annotations.ts`
+    (Switch Between Beside the Code and Annotations).
+- **Language services**:
+  - **ESLint**: `extensions/eslint/` is the web version of the ESLint extension. It runs real ESLint in a worker, with
+    fix-all on save. CLAUDE.md's *Setup* takes fix on save for granted. `build/eslint-toolchain.ts` and
+    `eslint-toolchain-trace.mjs` build it.
+  - **Spell check**: `extensions/cspell/` runs the real cspell engine as a language server under almostnode.
+  - **Type queries**: `extensions/type-queries/`. A `// ^?` comment shows the type above it, as in the TypeScript
+    Playground.
+  - **Refactoring for agents**: `workbench/code-refactor.ts` (`code.references`, `code.rename`, `code.move`). *Tool*:
+    `code_references`, `code_rename`, `code_move`.
+- **The workbench and shell**:
+  - **Pane beside every editor**: `workbench/pane-views.ts`, `pane-native.ts` and editor-api's `pane.ts`.
+  - **Agent view of the editor**: `workbench/editor-state.ts` (`editor.state`, `problems.list`, `notifications.list`,
+    Trace a VS Code Component). *Tool*: `editor_state`, `editor_problems`, `editor_notifications`, `editor_trace`.
+    CLAUDE.md's *Agent tools* leans on the first two.
+  - **Links to files and lines**: `workbench/file-links.ts` and `shared/file-link.ts` (Copy Link to Selection).
+  - **Playground links**: `shared/playground-link.ts` and `shell/playground.tsx` share a workspace as a link.
+  - **Reset**: `shell/reset-popover.tsx`.
+  - **Error reports**: `shell/error-notice.tsx` and `reporting.ts` send the editor's errors to the API.
+  - **The starter workspace**: `demo/` (10 files), the app a new workspace opens with.
+  - **Build leftovers**: `packages/editor/build/stale-entries.ts` and `wa-jsx.d.ts`.
+- **The theme**: six Web Awesome components only missing code uses (button-group, card, option, progress-bar, select,
+  tag), each back with the first code that uses it; and `src/index.js` and `scripts/web-awesome.mjs`, which derives
+  `src/web-awesome.ts` and each component's `custom-elements.json` from Web Awesome. Its test, `test/web-awesome.mjs`,
+  fails when they're out of date.
 
 ## Not in a step
 
@@ -441,8 +465,3 @@ Each lives where the project keeps it; this only says when it's due.
 | Tell realms apart by the editor they're in | F-43 `other-editors` | step 8 |
 | Where a waiting commit is pushed | F-35 `push-later` | when a run hits it |
 | Let `untested` count as built, or keep this order | backlog | before the order here stops helping |
-
-## Not in this plan
-
-The review of HEAD (57 design risks and about 14,000 lines that can go) is the later pass, taken a feature at a time as
-each is next touched.
