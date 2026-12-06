@@ -1,3 +1,4 @@
+import { isEntry } from "@brianjenkins94/util/env";
 import { logger } from "@brianjenkins94/util/logger";
 import { anyInstance, instance, ownKeys } from "../shared/instance";
 
@@ -19,7 +20,9 @@ const KEY_PREFIXES = [
 	"monaco-"
 ];
 const KEYS = new Set(["debug", "DefaultOverridesCacheExists"]);
-const CHANNEL = instance === undefined ? "editor.reset" : `editor.reset.${instance}`;
+const CHANNEL = instance === undefined
+	? "editor.reset"
+	: `editor.reset.${instance}`;
 const UNDERWAY_KEY = "shell:resetting";
 
 function say(text: string): void {
@@ -34,7 +37,12 @@ function withReset(reset?: string): string {
 	const url = new URL(location.href);
 	const kept = url.search.slice(1).split("&").filter((param) => param !== "" && param.split("=")[0] !== "reset");
 
-	url.search = [...kept, ...reset === undefined ? [] : [reset]].join("&");
+	url.search = [
+		...kept,
+		...reset === undefined
+			? []
+			: [reset]
+	].join("&");
 
 	return url.href;
 }
@@ -93,7 +101,9 @@ export async function resetEditor(base: string, signOut: boolean): Promise<void>
 
 	await log.span("editor.shell.reset.reset", { "signOut": signOut }, async (span) => {
 		const scope = new URL(base, location.origin).href;
-		const workers = instance !== undefined ? [] : (await navigator.serviceWorker?.getRegistrations() ?? []).filter((registration) => registration.scope.startsWith(scope));
+		const workers = instance !== undefined
+			? []
+			: (await navigator.serviceWorker?.getRegistrations() ?? []).filter((registration) => registration.scope.startsWith(scope));
 
 		await Promise.all(workers.map(async (registration) => registration.unregister()));
 
@@ -131,4 +141,88 @@ export async function resetEditor(base: string, signOut: boolean): Promise<void>
 
 	channel.postMessage("done");
 	location.replace(withReset());
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// An origin's databases and keys as a browser that's had the editor, and another site on the same origin, would hold:
+	// on GitHub Pages the origin is shared.
+	const databases = [
+		"workspace-fs",
+		"bablr",
+		"editor-session",
+		"vscode-web-db",
+		"vscode-web-state-db-global",
+		"games-saves",
+		"keyval-store"
+	];
+	const keys = [
+		"shell:session",
+		"shell:signIn",
+		"shell:navWidth",
+		"shell:githubRepo",
+		"pane.native",
+		"architecture.collapsed",
+		"monaco-parts-splash",
+		"DefaultOverridesCacheExists",
+		"debug",
+		"war2:settings",
+		"theme"
+	];
+
+	// a reset takes the editor's databases and keys, and keeps the sign-in
+	{
+		const taken = editorStores(databases, keys, false);
+
+		assert.deepEqual(taken.databases, [
+			"workspace-fs",
+			"bablr",
+			"vscode-web-db",
+			"vscode-web-state-db-global"
+		]);
+		assert.deepEqual(taken.keys, [
+			"shell:navWidth",
+			"shell:githubRepo",
+			"pane.native",
+			"architecture.collapsed",
+			"monaco-parts-splash",
+			"DefaultOverridesCacheExists",
+			"debug"
+		]);
+	}
+
+	// signing out too takes the sign-in's database and keys, and still nothing of another site's
+	{
+		const taken = editorStores(databases, keys, true);
+
+		assert.deepEqual(taken.databases, [
+			"workspace-fs",
+			"bablr",
+			"editor-session",
+			"vscode-web-db",
+			"vscode-web-state-db-global"
+		]);
+		assert.deepEqual(taken.keys, [
+			"shell:session",
+			"shell:signIn",
+			"shell:navWidth",
+			"shell:githubRepo",
+			"pane.native",
+			"architecture.collapsed",
+			"monaco-parts-splash",
+			"DefaultOverridesCacheExists",
+			"debug"
+		]);
+	}
+
+	// resetting the real editor takes its instances with it
+	{
+		const taken = editorStores(["instance:one:workspace-fs", "someone-elses"], ["instance:one:shell:navWidth", "someone-elses"], false);
+
+		assert.deepEqual(taken, {
+			"databases": ["instance:one:workspace-fs"],
+			"keys": ["instance:one:shell:navWidth"]
+		});
+	}
 }
