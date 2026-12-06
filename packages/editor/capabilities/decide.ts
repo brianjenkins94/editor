@@ -2,13 +2,49 @@ import type { AskEvent, CapabilityChoice, DecideRequest } from "@brianjenkins94/
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Rule } from "@brianjenkins94/util/silo/policy";
 import type * as vscodeApi from "vscode";
-import { keepAlways, policyOf } from "./policy";
+import { problemOf, ruleMatches } from "@brianjenkins94/util/silo/policy";
+import { keepAlways, policyOf, replaceRule } from "./policy";
+
+type Lasts = "call" | "run" | "always" | "rule";
+
+// (a rule made at the stop, F-63: how it decides the call, which it has to cover)
+function ruled(rule: Rule | undefined, ask: AskEvent): "allow" | "skip" | "deny" {
+	if (rule === undefined) {
+		throw new Error("A rule answer needs its rule.");
+	}
+
+	const problem = problemOf(rule);
+
+	if (problem !== undefined) {
+		throw new Error(problem);
+	}
+
+	if (!ruleMatches(rule, { "capability": ask.capability, "resource": ask.resource, "trigger": "you" })) {
+		throw new Error("That rule doesn't cover this call.");
+	}
+
+	const decision = rule.then.map((action) => action.action_id).find((id) => id === "allow" || id === "skip" || id === "deny");
+
+	if (decision === undefined) {
+		throw new Error("That rule doesn't allow, skip or deny the call.");
+	}
+
+	return decision;
+}
 
 // What an answer at a call's stop says (D-16): how the call goes, and for how long, this call, the rest of the run, or
-// always. A rule made there and a result given in the call's place come with the rule editor and the Margin's mocks.
-function answerOf(choice: CapabilityChoice): { "verdict": "allow" | "skip" | "deny"; "lasts": "call" | "run" | "always" } {
-	if (choice === "rule" || choice === "give-once") {
+// always, or by a rule made there (F-63), kept as always is. A result given in the call's place comes with the Margin's
+// mocks.
+function answerOf(choice: CapabilityChoice, ask: AskEvent, rule?: Rule): { "verdict": "allow" | "skip" | "deny"; "lasts": Lasts } {
+	if (choice === "give-once") {
 		throw new Error("Not yet implemented.");
+	}
+
+	if (choice === "rule") {
+		return {
+			"verdict": ruled(rule, ask),
+			"lasts": "rule"
+		};
 	}
 
 	const [verdict, lasts] = choice.split("-") as ["allow" | "skip" | "deny", string | undefined];
@@ -27,7 +63,7 @@ function decidedOf(verdict: string, lasts: string): DecideRequest["decided"] {
 		return "refused";
 	}
 
-	return lasts === "always"
+	return lasts === "always" || lasts === "rule"
 		? "always"
 		: "once";
 }
@@ -40,7 +76,7 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 	const asks = new Map<string, AskEvent>();
 	const runRules = new Map<string, Rule[]>();
 
-	vscode.commands.registerCommand("editor.capability.decide", async function(id: string, choice: CapabilityChoice) {
+	vscode.commands.registerCommand("editor.capability.decide", async function(id: string, choice: CapabilityChoice, rule?: Rule) {
 		using span = parent.span("editor.capabilities.decide.decide", {
 			"choice": choice
 		});
@@ -51,7 +87,7 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 			throw new Error("That run isn't stopped at a call.");
 		}
 
-		const { verdict, lasts } = answerOf(choice);
+		const { verdict, lasts } = answerOf(choice, ask, rule ?? undefined);
 		const root = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(ask.file))?.uri.path ?? "/";
 
 		if (lasts === "run") {
@@ -71,6 +107,8 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 			]);
 		} else if (lasts === "always") {
 			keepAlways(root, ask.capability, ask.resource, verdict);
+		} else if (lasts === "rule") {
+			replaceRule(root, undefined, rule);
 		}
 
 		const policy = policyOf(root);

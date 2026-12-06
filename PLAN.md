@@ -307,8 +307,12 @@ asks in the Margin.
   (`extensions/bridge/placed-rules.ts`), which sets a variable at a stop, for the debugger's stops; and almostnode's
   `shims/fs-capabilities.ts`, the gate's table for almostnode's `fs`, which comes with a package's calls (F-58's
   packages).
-- **Real effects, decided per call**: `extensions/bridge/capability-stops.ts`, `capabilities/decide.ts` and
-  `capabilities/coalesce.ts`. A call stops the run and asks. *Tool*: `debug_decide`.
+- **Real effects, decided per call: back for a program's files.** A call stops the run and asks, and is answered
+  allow, skip or deny, for this call, the run or always, or by a rule made there with the lightbulb's picker (F-58,
+  F-63): the workbench's `capabilities/decide.ts`, which took over `pre-cut`'s `extensions/bridge/capability-stops.ts`
+  and `capabilities/decide.ts`. Not back: a result given in the call's place (Give a value…), which the run can't do
+  yet; `capabilities/coalesce.ts`, which asks once for a preview's requests that wait on the same answer, with preview
+  prompts below; and *Tool* `debug_decide`, with the debugger's tools (step 4).
 - **Capabilities confirmed by runs**: `workbench/capability-confirm.ts`.
 - **Capability prompts for previews**: `extensions/bridge/preview-gate.ts` and `shell/preview-ask.tsx`.
 - **Scripts over the workspace**: `workbench/script-run.ts` runs a script under the gate. *Tool*: `script_run`.

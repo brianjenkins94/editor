@@ -1,5 +1,6 @@
 import type { AskEvent, CapabilityChoice } from "@brianjenkins94/editor-api";
 import type { PaneAction, PaneContent, PaneItem, PaneMark } from "@brianjenkins94/editor-api/pane";
+import type { Rule } from "@brianjenkins94/util/silo/policy";
 import { refreshPane } from "@brianjenkins94/editor-api/pane";
 import * as vscode from "vscode";
 import { installCoverage } from "./coverage";
@@ -55,7 +56,13 @@ function questionOf({ session, ask }: Asking): { "items": PaneItem[]; "marks": P
 		"actions": [
 			choice("Allow", ["allow-once", "allow-run", "allow-always"], "Let it run, for real"),
 			choice("Skip", ["skip", "skip-run", "skip-always"], "Don't make it: the run goes on as if it did nothing"),
-			choice("Deny", ["deny", "deny-run", "deny-always"], "Fail it, as a denied call does (EACCES)")
+			choice("Deny", ["deny", "deny-run", "deny-always"], "Fail it, as a denied call does (EACCES)"),
+			{
+				"title": "Rule…",
+				"command": "margin.rule",
+				"arguments": [session, ask.capability, ask.resource],
+				"tooltip": "Make a rule that covers this call, its folder's or every one of its kind, in your policy (F-63)"
+			}
 		]
 	};
 
@@ -124,6 +131,14 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.commands.registerCommand("margin.decide", async function(session: string, choice: CapabilityChoice) {
 			await vscode.commands.executeCommand("editor.capability.decide", session, choice);
 			clear(session);
+		}),
+		vscode.commands.registerCommand("margin.rule", async function(session: string, capability: string, resource: string) {
+			const rule = await vscode.commands.executeCommand<Rule | undefined>("capabilities.pickRule", capability, resource);
+
+			if (rule !== undefined) {
+				await vscode.commands.executeCommand("editor.capability.decide", session, "rule", rule);
+				clear(session);
+			}
 		}),
 		vscode.debug.onDidReceiveDebugSessionCustomEvent(function({ session, event, body }) {
 			if (event === "ask") {

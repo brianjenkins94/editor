@@ -147,6 +147,7 @@ export function installDecisions(context: vscode.ExtensionContext, log?: Logger)
 				await span("make", async () => replace(file, undefined, made));
 			}
 		}),
+		vscode.commands.registerCommand("capabilities.pickRule", pickRule),
 		vscode.commands.registerCommand("capabilities.takeOut", async (file: string, taken: Rule) => {
 			await span("takeOut", async () => replace(file, taken, undefined));
 		}),
