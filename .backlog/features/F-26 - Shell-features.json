@@ -9,6 +9,5 @@
   "needs": [
     "F-7",
     "F-12"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }

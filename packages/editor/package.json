@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsx build.ts",
     "dev": "tsx dev.ts",
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"extensions/*/*.ts,capabilities/*.ts,workbench/page-stops.ts,workbench/capability-confirm.ts,workbench/preview-gate.ts,workbench/decisions.ts,workbench/tests-needed.ts,shared/test-selection.ts,shared/editor-metrics.ts,shared/fs-boundaries.ts,shared/hidden-timers.ts\" --run \"node --import tsx\""
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"extensions/*/*.ts,capabilities/*.ts,workbench/page-stops.ts,workbench/capability-confirm.ts,workbench/preview-gate.ts,workbench/decisions.ts,workbench/tests-needed.ts,shared/test-selection.ts,shared/editor-metrics.ts,shared/fs-boundaries.ts,shared/hidden-timers.ts,shell/feature.ts\" --run \"node --import tsx\""
   },
   "dependencies": {
     "@awesome.me/webawesome": "latest",
