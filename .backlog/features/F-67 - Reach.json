@@ -1,6 +1,6 @@
 {
   "title": "Reach",
-  "why": "Before you change, move or take out a way into the program (a command, a hub request, an agent tool, a setting, a view), you see what it reaches: where it's registered, the feature whose record claims it (its `ways`, or else the record that owns where it's registered), what only it reaches (declarations, lines, and files that would go whole) and its code in files it shares, and each place in code, tests and docs that names it. TypeScript's server reads the program as you edit, through a plugin (packages/editor/extensions/history/ts-plugin.js) whose engine is util's ts-analysis, and the extension asks it again after each edit. History: What a Way In Reaches… asks, as does the lightbulb on a way in's registration, and the workbench asks the same for an agent (`code.reach`, `code_reach`). A file another feature's record owns is that feature's, so it's never counted as freed. The plugin also gives Insights' hover the type of what it shows (`_types.at`, F-50).",
+  "why": "Before you change, move or take out a way into the program (a command, a hub request, an agent tool, a setting, a view), you see what it reaches: where it's registered, the feature whose record claims it (its `ways`, or else the record that owns where it's registered), what only it reaches (declarations, lines, and files that would go whole) and its code in files it shares, and each place in code, tests and docs that names it. TypeScript's server reads the program as you edit, through a plugin (packages/editor/extensions/history/ts-plugin.js) whose engine is util's ts-analysis, and the extension asks it again after each edit. History: What a Way In Reaches… asks, as does the lightbulb on a way in's registration, and the workbench asks the same for an agent (`code.reach`, `code_reach`). A file another feature's record owns is that feature's, so it's never counted as freed. History: What Nothing Ran… is the same reading turned around: each declaration no test ran, by everyone's kept evidence (a statement keeps which tests and ways in reached it, F-46), grouped by whether anything calls it and whether a run in use did, with the feature whose record owns its file. The plugin also gives Insights' hover the type of what it shows (`_types.at`, F-50).",
   "owns": [
     "packages/editor/extensions/history/",
     "packages/editor/build/history.ts",
@@ -8,6 +8,8 @@
   ],
   "needs": [
     "F-1",
-    "F-19"
+    "F-9",
+    "F-19",
+    "F-46"
   ]
 }

@@ -6,6 +6,7 @@ import { featuresOf, isSource, waysInManifest } from "@brianjenkins94/util/silo/
 import { analysisOf } from "@brianjenkins94/util/silo/ts-analysis";
 import * as vscode from "vscode";
 import { reachView } from "./reach";
+import { unrunView } from "./unrun";
 import { workspaceView } from "./workspace";
 
 const IDLE_MS = 1500;
@@ -26,7 +27,7 @@ interface ReadAnswer {
 }
 
 // The program as TypeScript's server reads it (ts-plugin.js, `_history.read`), asked again once an edit's settled, and
-// what each way into it reaches (F-67).
+// what each way into it reaches, and what nothing ran (F-67).
 export function activate(context: vscode.ExtensionContext, log?: Logger): void {
 	const folder = vscode.workspace.workspaceFolders?.[0];
 
@@ -45,6 +46,12 @@ export function activate(context: vscode.ExtensionContext, log?: Logger): void {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let rescan = false;
 	let queue = Promise.resolve();
+	// (what nothing ran is of the program as it is: read again first, files made or deleted since included)
+	const unrun = unrunView(context, root, view, async () => {
+		rescan = true;
+		queue = queue.then(async () => step()).catch(() => undefined);
+		await queue;
+	});
 
 	const relative = (uri: vscode.Uri): string | undefined => (uri.scheme === root.scheme && uri.path.startsWith(root.path + "/")
 		? uri.path.slice(root.path.length + 1)
@@ -146,6 +153,7 @@ export function activate(context: vscode.ExtensionContext, log?: Logger): void {
 		}
 
 		reach.read(features, graph);
+		unrun.read(graph, new Map([...readings].map(([path, reading]) => [path, reading.analysis])));
 	}
 
 	const schedule = (delay: number): void => {

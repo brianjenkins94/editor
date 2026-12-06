@@ -1,7 +1,7 @@
 {
   "name": "history",
   "displayName": "History",
-  "description": "The program as it stands, read as you edit by the TypeScript server's own TypeScript, and what each way into it reaches.",
+  "description": "The program as it stands, read as you edit by the TypeScript server's own TypeScript: what each way into it reaches, and what nothing ran.",
   "publisher": "brianjenkins94",
   "version": "0.0.1",
   "type": "module",
@@ -36,6 +36,11 @@
       {
         "command": "history.reach.show",
         "title": "What a Way In Reaches…",
+        "category": "History"
+      },
+      {
+        "command": "history.unrun.show",
+        "title": "What Nothing Ran…",
         "category": "History"
       }
     ]

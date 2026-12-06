@@ -339,9 +339,10 @@ stops being true. The 32 records whose `untested` reason points at the first pla
   reaches, and what names it (F-67). History: What a Way In Reaches… and the lightbulb on a registration ask, and
   *Tool* `code_reach` asks the same (`workbench/code-reach.ts`). The plugin answers Insights' hover with a value's
   declared type too. The feature ledger doesn't come back: backlog's records and `backlog check` replaced it, so
-  `ledger.ts`, `ledger-checks.ts` and `workbench/ledger.ts` stay at `pre-cut`. Not back yet: what nothing ran
-  (`unrun.ts`), which reads what ran from silo's kept evidence now, not `pre-cut`'s test reach; what each edit changed and
-  whether runs used it (the History output's log, `runs-say.ts`); and vouches (`vouches.ts`), with the tests below.
+  `ledger.ts`, `ledger-checks.ts` and `workbench/ledger.ts` stay at `pre-cut`. What Nothing Ran… is back too
+  (`unrun.ts`): what a test ran comes from everyone's kept evidence, where each statement keeps which tests and ways in
+  reached it, not `pre-cut`'s record of the last test run's reach. Not back yet: what each edit changed and whether runs
+  used it (the History output's log, `runs-say.ts`); and vouches (`vouches.ts`), with the tests below.
 - **Features view**: `workbench/features-view.tsx` shows the features and runs their tests, with
   `theme/styles/features-view.ts`.
 - **Work**: `workbench/work-view.tsx` and `work.ts` (Show Work, `silo.work`), with `theme/styles/work-view.ts`.

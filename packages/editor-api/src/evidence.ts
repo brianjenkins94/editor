@@ -20,8 +20,9 @@ import { annotations } from "./annotations";
 /** What every run observed at one span, folded: strict counts summed, faded runs summed, the latest report's time. */
 export interface SpanEvidence {
 	/** `claimed`: a committed line claims it never ran (util's `claimOf`), on counts past the claim bar; a quick fix on
-	 *  coarse evidence needs one, as it does `value`'s and `branch`'s. */
-	"reached"?: { "ever": number; "runs": number; "lastAt": string; "coarse"?: true; "claimed"?: true };
+	 *  coarse evidence needs one, as it does `value`'s and `branch`'s. `by`: the tests and ways in whose latest runs
+	 *  reached it, by their keys (util's `reachKey`, D-10). */
+	"reached"?: { "ever": number; "runs": number; "lastAt": string; "coarse"?: true; "claimed"?: true; "by"?: string[] };
 	/** `coarse`: some of it is a committed line, so `seen`, `nullish` and each tag's count are each run floor's (how
 	 *  many runs at least), not how many values. */
 	"value"?: { "seen": number; "nullish": number; "tags": Record<string, number>; "ever": number; "runs": number; "lastAt": string; "coarse"?: true; "claimed"?: true };
@@ -65,6 +66,20 @@ function latest(known: string | undefined, reported: string): string {
 		: reported;
 }
 
+// What reached a span, as two sources of its evidence say it: both's.
+function byOf(before: string[] | undefined, more: string[] | undefined): { "by"?: string[] } {
+	const by = [
+		...new Set([
+			...before ?? [],
+			...more ?? []
+		])
+	].toSorted();
+
+	return by.length === 0
+		? {}
+		: { "by": by };
+}
+
 function foldReached(known: SpanEvidence, observation: Extract<Observation, { "kind": "reached" }>): SpanEvidence {
 	const before = known.reached;
 
@@ -73,7 +88,8 @@ function foldReached(known: SpanEvidence, observation: Extract<Observation, { "k
 		"reached": {
 			"ever": (before?.ever ?? 0) + observation.ever,
 			"runs": (before?.runs ?? 0) + observation.runs,
-			"lastAt": latest(before?.lastAt, observation.lastAt)
+			"lastAt": latest(before?.lastAt, observation.lastAt),
+			...byOf(before?.by, observation.by)
 		}
 	};
 }
@@ -162,7 +178,8 @@ function stableReached(known: SpanEvidence, stable: Extract<StableObservation, {
 			"runs": (before?.runs ?? 0) + stable.runs,
 			"lastAt": before?.lastAt ?? "",
 			"coarse": true,
-			...claimed(before, stable, "neverRan")
+			...claimed(before, stable, "neverRan"),
+			...byOf(before?.by, stable.by)
 		}
 	};
 }
