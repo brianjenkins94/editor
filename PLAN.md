@@ -242,10 +242,7 @@ values are what the Margin shows, and come with it (step 9).
 - **Preview's dev server as a debug session: back.** A running preview's dev server is a session in Run and Debug,
   with Restart and Stop on the debug toolbar, and its output in the Debug Console (F-54, `workbench/preview-session.ts`).
   The window's own debug buttons follow `debug.state`, which step 4's `extensions/bridge/debug-control.ts` publishes.
-- **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line
-  ran, and the event the page was handling. The Margin shows it, a column per time. The lightbulb on the line, or Step
-  a Recorded Stop, runs a recorded call again in the debugger, stopped there, on what it read in the page. The code is
-  `workbench/recorded-stops.ts`, `extensions/tsval/replay-run.ts` and editor-api's `recorded.ts`.
+  Breakpoints in a page's code are step 9's: what they record is `full`'s values, shown in the Margin.
 
 ### 9. The Margin and capabilities
 
@@ -262,6 +259,12 @@ asks in the Margin.
 - **Past runs, as balls**: each run of a file is kept on this machine. Picking one at the top of the Margin shows its
   values and how it ended (`runs.ts`, Margin: Pick Run).
 - **Live runs after an edit**: `extensions/tsval/live-run.ts` and `extensions/margin/pin.ts`.
+- **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line
+  ran, and the event the page was handling. The Margin shows it, a column per time. The lightbulb on the line, or Step
+  a Recorded Stop, runs a recorded call again in the debugger, stopped there, on what it read in the page. It needs a
+  page's modules counted at `full` (`pre-cut`'s `previews/page-evidence.ts`), not the `coverage` step 8 counts them at,
+  and step 4's replay. The code is `workbench/recorded-stops.ts`, `extensions/tsval/replay-run.ts` and editor-api's
+  `recorded.ts`.
 - **Capability findings in the code**: `extensions/capabilities/` (13 files) is a tsserver plugin (`ts-plugin.js`,
   `engine.ts`). It shows each call in the code and in Problems, with what it reaches. `build/capabilities.ts` builds it.
 - **Dependency baseline and exceptions**: `extensions/capabilities/baseline.ts`, `exceptions.ts`, `growth.ts` and
