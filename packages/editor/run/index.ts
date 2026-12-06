@@ -424,7 +424,17 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 						},
 				...answer.ended !== undefined && "error" in answer.ended
 					? { "error": answer.ended.error }
-					: {}
+					: {},
+				// (a test file's tests, each as its run is kept: `<file>#<titles>`, F-70)
+				...answer.ended?.tests === undefined
+					? {}
+					: {
+							"tests": answer.ended.tests.map((test) => ({
+								"id": testId(absolute.slice(root.length + 1), test.titles),
+								"outcome": test.outcome,
+								"ms": Math.round(test.ms)
+							}))
+						}
 			};
 		} finally {
 			clearTimeout(timer);

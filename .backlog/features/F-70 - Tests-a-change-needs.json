@@ -1,0 +1,14 @@
+{
+  "title": "Tests a change needs",
+  "why": "You see which tests what you've changed since the last commit needs, and run them: a test is picked when its latest run, in anyone's kept evidence, ran a line the change touches, or when its own file changed; and it's stale when the code it ran has changed since that run. Each changed file says why it picked what it did: a test itself, lines run, lines not run, not run (no test ran it, so the tests that import it, name it or share its package are picked) or config (a package.json, a tsconfig or the policy, so every test under it). A test's lines are where the spans its runs reached (F-46) are in the file now, or in its last commit. Backlog: Show Features shows what the change needs above the features, with a Run for the stale ones, and the tests run as Run File runs a file (F-45), each test's outcome said beside how it came out before. An agent's runs_affected asks what's picked and why (`tests.affected`), and runs_tests runs test files, or the stale ones, and gets each test's outcome back (`tests.run`).",
+  "owns": [
+    "packages/editor/shared/test-selection.ts",
+    "packages/editor/workbench/tests-needed.ts"
+  ],
+  "needs": [
+    "F-28",
+    "F-45",
+    "F-46",
+    "F-68"
+  ]
+}

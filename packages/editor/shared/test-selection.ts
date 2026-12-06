@@ -1,6 +1,7 @@
+import { isEntry } from "@brianjenkins94/util/env";
 import { candidates, packageOf } from "@brianjenkins94/util/silo/graph";
 
-const CODE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/u;
+export const CODE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/u;
 
 export const CONFIG = /(?:^|\/)(?:package\.json|package-lock\.json|pnpm-lock\.yaml|\.npmrc|tsconfig[^/]*\.json)$|^\.silo\/policy\.json$/u;
 
@@ -212,4 +213,80 @@ export function selectionOf(changes: Change[], reach: Record<string, Record<stri
 	});
 
 	return { "tests": tests, "why": why };
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// Two tests of src/math.test.ts: one ran src/math.ts's lines 0 to 2, the other its lines 4 to 6.
+	const reach = {
+		"src/math.test.ts › adds": {
+			"src/math.ts": [
+				[0, 2]
+			] as [number, number][]
+		},
+		"src/math.test.ts › takes away": {
+			"src/math.ts": [
+				[4, 6]
+			] as [number, number][]
+		}
+	};
+
+	const { tests, why } = selectionOf([
+		{
+			"path": "src/math.ts",
+			"lines": [
+				[5, 5]
+			]
+		},
+		{ "path": "README.md" }
+	], reach, isTestFile);
+
+	assert.deepEqual([
+		...tests.keys()
+	], ["src/math.test.ts › takes away"]);
+	assert.deepEqual(why, [
+		{ "path": "src/math.ts", "why": "lines run", "tests": 1 },
+		{ "path": "README.md", "why": "not code", "tests": 0 }
+	]);
+
+	assert.deepEqual(selectionOf([
+		{
+			"path": "src/math.ts",
+			"lines": [
+				[3, 3]
+			]
+		}
+	], reach, isTestFile).why, [
+		{ "path": "src/math.ts", "why": "lines not run", "tests": 0 }
+	]);
+	assert.deepEqual([
+		...selectionOf([
+			{ "path": "src/math.test.ts" }
+		], reach, isTestFile).tests.keys()
+	], ["src/math.test.ts › adds", "src/math.test.ts › takes away"]);
+
+	// A file no test ran, imported by one they did: the tests that ran its importer.
+	const statics = staticsOf(new Map([
+		["src/math.ts", "import { round } from \"./round\";\n"],
+		["src/round.ts", "export const round = Math.round;\n"],
+		["src/math.test.ts", "import { add } from \"./math\";\n"]
+	]), new Map(), isTestFile);
+	const imported = selectionOf([
+		{
+			"path": "src/round.ts",
+			"lines": [
+				[0, 0]
+			]
+		}
+	], reach, isTestFile, statics);
+
+	assert.deepEqual(imported.why, [
+		{
+			"path": "src/round.ts",
+			"why": "not run",
+			"tests": 2,
+			"by": "importers"
+		}
+	]);
 }

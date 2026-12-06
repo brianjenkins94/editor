@@ -1,21 +1,20 @@
 /** @jsxImportSource preact */
-import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { JSX } from "preact";
 import type * as vscodeApi from "vscode";
 import type { Backlog, BacklogReader } from "./backlog";
+import type { Needed, Ran, TestsNeeded } from "./tests-needed";
 import { testsOf } from "@brianjenkins94/backlog";
-import { failureText } from "@brianjenkins94/editor-api/failures";
-import { createRpcClient } from "@brianjenkins94/hub";
 import { registerCustomView, ViewContainerLocation } from "@brianjenkins94/monaco-vscode-api/main";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { openRecord, StateBadge, whyOf } from "./backlog";
+import "theme/components/badge";
 import "theme/components/button";
 import "theme/components/input";
 import "theme/components/spinner";
 
-const RUN_MS = 600_000;
+const SETTLE_MS = 1000;
 
 // A test's id is its file, then `#`, then its title (empty for a module's inline tests).
 function fileOfTest(id: string): string {
@@ -60,9 +59,116 @@ function rowsOf(backlog: Backlog): Row[] {
 	});
 }
 
-interface Props { "reader": BacklogReader; "running": ReadonlySet<string>; "onRun": (row: Row) => void; "onOpen": (id: string) => void }
+const OUTCOME_VARIANT: Record<string, "success" | "danger" | "neutral"> = { "pass": "success", "fail": "danger" };
 
-function Features({ reader, running, onRun, onOpen }: Props): JSX.Element {
+function Outcome({ outcome, before }: { "outcome"?: string; "before"?: string }): JSX.Element {
+	return (
+		<wa-badge
+			variant={OUTCOME_VARIANT[outcome ?? ""] ?? "neutral"}
+			appearance="outlined"
+			title={before === undefined
+				? "Its latest run's outcome."
+				: `Its run before: ${before}.`}
+		>
+			{before === undefined || before === outcome
+				? outcome ?? "not run"
+				: `${outcome ?? "not run"}, was ${before}`}
+		</wa-badge>
+	);
+}
+
+function RanSaid({ ran }: { "ran": Ran }): JSX.Element {
+	const tests = ran.files.flatMap((file) => file.tests);
+	const passed = tests.filter((test) => test.outcome === "pass").length;
+	const failed = tests.filter((test) => test.outcome === "fail");
+	const asking = ran.files.find((file) => file.asking !== undefined || file.running !== undefined);
+
+	return (
+		<div class="wa-stack wa-gap-3xs wa-caption-s" data-ran="">
+			<div>{`Ran ${counted(ran.files.length, "file")}: ${String(passed)} passed, ${String(failed.length)} failed.`}</div>
+
+			{failed.map((test) => (
+				<div key={test.id} class="wa-cluster wa-gap-2xs">
+					<Outcome outcome={test.outcome} before={test.before} />
+
+					<span>{test.id}</span>
+				</div>
+			))}
+
+			{ran.files.filter((file) => file.exit !== undefined && file.exit !== 0 && file.tests.every((test) => test.outcome !== "fail")).map((file) => <div key={file.file} title={(file.output ?? []).join("\n")}>{`${file.file} exited ${String(file.exit)} with no test failing.`}</div>)}
+
+			{asking === undefined
+				? null
+				: (
+						<div>
+							{`${asking.file} ${asking.asking === undefined
+								? "is still running"
+								: "stopped asking, in the Margin"}: ${counted(ran.left.length, "file")} not run.`}
+						</div>
+					)}
+		</div>
+	);
+}
+
+interface NeedsProps { "needed": Needed | undefined; "ran": Ran | undefined; "running": boolean; "onRun": () => void }
+
+function Needs({ needed, ran, running, onRun }: NeedsProps): JSX.Element {
+	if (needed === undefined) {
+		return <div class="wa-caption-s">Reading what the change needs…</div>;
+	}
+
+	const stale = needed.tests.filter((test) => test.stale);
+
+	return (
+		<div class="wa-stack wa-gap-2xs" data-needed="">
+			<div class="wa-cluster wa-gap-xs">
+				<span title="The tests whose latest run ran a line changed since the last commit, or whose file changed.">
+					{needed.changed.length === 0
+						? "Nothing's changed since the last commit."
+						: `This change needs ${counted(needed.tests.length, "test")}${stale.length === 0
+							? ""
+							: `, ${String(stale.length)} not run on it yet`}.`}
+				</span>
+
+				{stale.length === 0 || running
+					? null
+					: <wa-button size="small" appearance="plain" aria-label="Run the tests the change needs" onClick={onRun}>Run them</wa-button>}
+
+				{running
+					? <wa-spinner />
+					: null}
+			</div>
+
+			{needed.why.map((each) => (
+				<div key={each.path} class="wa-caption-s" data-changed={each.path}>
+					{`${each.path}: ${each.why}${each.by === undefined
+						? ""
+						: `, by ${each.by}`}, ${counted(each.tests, "test")}`}
+				</div>
+			))}
+
+			{needed.tests.map((test) => (
+				<div key={test.id} class="wa-cluster wa-gap-2xs wa-caption-s" data-test={test.id} title={`Changed code it ran: ${test.reaches.join(", ")}`}>
+					<Outcome outcome={test.outcome} />
+
+					{test.stale
+						? <wa-badge variant="warning" appearance="outlined" title="Code it ran has changed since its latest run.">stale</wa-badge>
+						: null}
+
+					<span>{test.id}</span>
+				</div>
+			))}
+
+			{ran === undefined
+				? null
+				: <RanSaid ran={ran} />}
+		</div>
+	);
+}
+
+interface Props { "reader": BacklogReader; "running": ReadonlySet<string>; "onRun": (row: Row) => void; "onOpen": (id: string) => void; "needs": JSX.Element }
+
+function Features({ reader, running, onRun, onOpen, needs }: Props): JSX.Element {
 	const [backlog, setBacklog] = useState(reader.current());
 	const [filter, setFilter] = useState("");
 
@@ -93,6 +199,8 @@ function Features({ reader, running, onRun, onOpen }: Props): JSX.Element {
 
 	return (
 		<div class="wa-stack wa-gap-xs">
+			{needs}
+
 			<div class="wa-cluster wa-gap-s">
 				<wa-input size="small" placeholder="Filter features" aria-label="Filter features" value={filter} onInput={(event: Event) => { setFilter((event.currentTarget as HTMLInputElement).value); }} />
 
@@ -142,43 +250,65 @@ function Features({ reader, running, onRun, onOpen }: Props): JSX.Element {
 	);
 }
 
-// Backlog: Show Features (F-68): each feature's state, what it's under and needs, and its tests, which its Run runs as
-// Run File does, one file after another.
-export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, reader: BacklogReader, log: Logger): void {
-	const rpc = createRpcClient(hub);
+// Backlog: Show Features (F-68): what the change since the last commit needs (F-70), then each feature's state, what it's
+// under and needs, and its tests. A Run runs its tests as Run File does, one file after another.
+export function installFeaturesView(vscode: typeof vscodeApi, reader: BacklogReader, tests: TestsNeeded, log: Logger): void {
 	const running = new Set<string>();
 	const redraws = new Set<() => void>();
+	let needed: Needed | undefined;
+	let ran: Ran | undefined;
 
-	async function run(row: Row): Promise<void> {
-		using span = log.span("editor.workbench.features-view.run", { "feature": row.id, "count": row.files.length });
-
-		running.add(row.id);
-
+	function redrawAll(): void {
 		for (const redraw of redraws) {
 			redraw();
 		}
+	}
+
+	async function readNeeded(): Promise<void> {
+		try {
+			needed = await tests.affected();
+		} catch (error) {
+			log.warn("what the change needs couldn't be read", {
+				"error": String(error)
+			});
+		}
+
+		redrawAll();
+	}
+
+	// The change's own Run is the feature's under the name "(the change)".
+	async function run(key: string, files?: string[]): Promise<void> {
+		using span = log.span("editor.workbench.features-view.run", { "for": key, "count": files?.length ?? -1 });
+
+		running.add(key);
+		redrawAll();
 
 		try {
-			for (const file of row.files) {
-				await rpc.request("run.file", { "path": file, "timeoutMs": RUN_MS }, { "timeoutMs": RUN_MS + 10_000 }).catch(function(error: unknown) {
-					span.warn("a test file's run failed", {
-						"file": file,
-						"error": failureText(error)
-					});
-				});
-			}
+			ran = await tests.run(files);
+		} catch (error) {
+			span.warn("the tests' run failed", {
+				"error": String(error)
+			});
 		} finally {
-			running.delete(row.id);
+			running.delete(key);
 			await reader.read();
-
-			for (const redraw of redraws) {
-				redraw();
-			}
+			await readNeeded();
 
 			// (Run File shows each file's output in the panel, over this view: it comes back with what the runs made of the states)
 			await vscode.commands.executeCommand("editor.features.focus");
 		}
 	}
+
+	let settling: ReturnType<typeof setTimeout> | undefined;
+
+	vscode.workspace.onDidSaveTextDocument(function() {
+		if (needed !== undefined) {
+			clearTimeout(settling);
+			settling = setTimeout(function() {
+				void readNeeded();
+			}, SETTLE_MS);
+		}
+	});
 
 	function View(): JSX.Element {
 		const [, drawn] = useState(0);
@@ -190,6 +320,10 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, reader: 
 
 			redraws.add(again);
 
+			if (needed === undefined) {
+				void readNeeded();
+			}
+
 			return () => redraws.delete(again);
 		}, []);
 
@@ -197,7 +331,8 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, reader: 
 			<Features
 				reader={reader}
 				running={running}
-				onRun={(row) => { void run(row); }}
+				needs={<Needs needed={needed} ran={ran} running={running.has("(the change)")} onRun={() => { void run("(the change)"); }} />}
+				onRun={(row) => { void run(row.id, row.files); }}
 				onOpen={(id) => {
 					const backlog = reader.current();
 
@@ -224,6 +359,9 @@ export function installFeaturesView(vscode: typeof vscodeApi, hub: Hub, reader: 
 
 	vscode.commands.registerCommand("editor.features.show", async function() {
 		await vscode.commands.executeCommand("editor.features.focus");
-		await reader.read();
+		await Promise.all([
+			reader.read(),
+			readNeeded()
+		]);
 	});
 }

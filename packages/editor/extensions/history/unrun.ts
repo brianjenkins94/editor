@@ -4,12 +4,9 @@ import type { FileAnalysis } from "@brianjenkins94/util/silo/ts-analysis";
 import type { Unrun, UnrunKind } from "./unrun-of";
 import type { WorkspaceView } from "./workspace";
 import { evidenceStore } from "@brianjenkins94/editor-api/evidence";
-import { parseReachers } from "@brianjenkins94/util/silo/evidence";
 import * as vscode from "vscode";
 import { unrunOf } from "./unrun-of";
 import { ownersOf } from "./workspace";
-
-const EVIDENCE = ".silo/evidence";
 
 const GROUPS: [UnrunKind, string][] = [
 	["nothing", "Nothing calls it, nothing ran it"],
@@ -17,9 +14,6 @@ const GROUPS: [UnrunKind, string][] = [
 	["called", "Called, but nothing ran it"],
 	["used", "Ran in use, no test runs it"]
 ];
-
-// (a way in's reach, or a run's, is named for what it is, `command|editor.find` or `run|app.ts`; a test's is its titles)
-const isTest = (name: string): boolean => !/^[a-z][a-z ]*\|/u.test(name);
 
 const lineOf = (text: string, offset: number): number => text.slice(0, offset).split("\n").length - 1;
 
@@ -36,32 +30,9 @@ export function unrunView(context: vscode.ExtensionContext, root: vscode.Uri, vi
 	let program: { "graph": DeclarationGraph; "analyses": ReadonlyMap<string, FileAnalysis> } | undefined;
 	const store = evidenceStore(vscode, context.subscriptions);
 
-	// The keys of the tests whose runs are kept, as each environment's list of what reached code names them.
-	async function testKeys(): Promise<Set<string>> {
-		const folder = vscode.Uri.joinPath(root, EVIDENCE);
-		const keys = new Set<string>();
-		const listed = async (uri: vscode.Uri): Promise<[string, vscode.FileType][]> => Promise.resolve(vscode.workspace.fs.readDirectory(uri)).catch(() => []);
-
-		for (const [user, type] of await listed(folder)) {
-			if (type === vscode.FileType.Directory) {
-				for (const [name, kind] of await listed(vscode.Uri.joinPath(folder, user))) {
-					if (kind === vscode.FileType.File && name.endsWith(".jsonl")) {
-						const text = new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder, user, name)));
-
-						for (const reacher of parseReachers(text).filter((each) => isTest(each.name))) {
-							keys.add(reacher.key);
-						}
-					}
-				}
-			}
-		}
-
-		return keys;
-	}
-
 	// By file, the lines a test ran (from 0), and the spans any run did something at.
 	async function ranIn(files: string[], texts: ReadonlyMap<string, string>): Promise<{ "tested": Record<string, Set<number>>; "used": Record<string, [number, number][]> }> {
-		const tests = await testKeys();
+		const tests = new Set((await store.tests()).map((reacher) => reacher.key));
 		const evidenced = new Set(await store.files());
 		const tested: Record<string, Set<number>> = {};
 		const used: Record<string, [number, number][]> = {};

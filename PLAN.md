@@ -353,9 +353,13 @@ stops being true. The 32 records whose `untested` reason points at the first pla
   features whose records own a file, claim a way in or name it, removed ones from the archive, the decisions about them
   or naming it, and the docs' lines naming it (`workbench/decisions.ts`, F-69). *Tool*: `decisions_for`. A file's notes,
   which `pre-cut` showed too, come back with the notes.
-- **Tests a change needs**: `workbench/test-runs.ts` (797 lines: affected tests, history, standings, reach, coverage,
-  run), `test-notice.ts` (What This File's Tests Notice Broken), `shared/test-selection.ts`, `build/reach-record.ts` and
-  `selection-replay.ts`. *Tool*: `runs_affected`, `runs_history`, `runs_tests`, `runs_notice`.
+- **Tests a change needs: picking and running are back.** Backlog: Show Features shows, above the features, the tests
+  the change since the last commit needs and why each changed file picked them, and runs the stale ones as Run File
+  does (`workbench/tests-needed.ts`, F-70). A test's reach is where the spans its latest run reached are in the file now
+  or in its last commit, read from kept evidence, so `test-runs.ts`'s reach and run records don't come back, and nor does
+  `build/reach-record.ts`, which read the ledger. *Tool*: `runs_affected`, `runs_tests`. Not back: a test's history over
+  the kept runs (streaks, typical time, slower, contention, coverage: `runs_history`), What This File's Tests Notice
+  Broken (`test-notice.ts`, `runs_notice`) and `build/selection-replay.ts`.
 - **The test suites**: `packages/editor/test/` (173 files, the editor's harnesses and specs), the terminal's command
   tests (7), and the packages' suites: tsval (44), api (34), bablr-language-ts (31), observability (17), editor-api
   (16), almostnode (13), debug-mcp (10), playwright (5), hub (4), site (2) and theme (1). Of the editor's specs,

@@ -10,10 +10,10 @@
  * editor's BABLR, by its id alone (the bridge's `editor.annotations.resolve`), and one that isn't there fades rather
  * than being looked for. A file BABLR's grammar doesn't take yet has none.
  */
-import type { Observation, StableChange, StableObservation } from "@brianjenkins94/util/silo/evidence";
+import type { Observation, Reacher, StableChange, StableObservation } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import { observedRef } from "@brianjenkins94/util/silo/annotations";
-import { parseEvidence, parseSamples, parseStable, stableChanges } from "@brianjenkins94/util/silo/evidence";
+import { parseEvidence, parseReachers, parseSamples, parseStable, stableChanges } from "@brianjenkins94/util/silo/evidence";
 import { LOCAL_DIR, SILO_DIR } from "@brianjenkins94/util/silo/layout";
 import { annotations } from "./annotations";
 
@@ -42,6 +42,9 @@ export interface Placed { "start": number; "end": number; "type"?: string; "evid
 /** What runs did at a span that they hadn't by the last commit (util's `stableChanges`), where it is in the document. */
 export interface PlacedChange { "start": number; "end": number; "type"?: string; "change": StableChange }
 
+// A test is named by its titles; what else reaches code, by its facet: Run File's `run|<entry>`, a way in's `command|<id>`.
+export const isTestReacher = (name: string): boolean => !/^[a-z][a-z ]*\|/u.test(name);
+
 export interface EvidenceStore {
 	/** The evidence placed in `document` as it is now; undefined when it was edited while being placed, or BABLR can't
 	 *  parse it as it is (mid-edit, often) — keep what's drawn: a newer look follows. Empty when there's none, or no
@@ -51,6 +54,8 @@ export interface EvidenceStore {
 	"placedIn": (file: string, text: string) => Promise<Placed[]>;
 	/** Every file with evidence, workspace-relative. */
 	"files": () => Promise<string[]>;
+	// Each test's latest reacher: what its latest run reached, in whichever environment's list (`.silo/evidence/<user>/<environment>.jsonl`).
+	"tests": () => Promise<Reacher[]>;
 	/** The evidence diff: what runs did in `document` that they hadn't by the last commit — each partition's committed
 	 *  lines at HEAD against the working tree's — placed in it as it is now. Undefined as `placed` is; empty outside a
 	 *  repository, or with nothing changed. */
@@ -504,6 +509,24 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 			return placing.placed;
 		},
 		"placedIn": async (file, text) => await placeIn(file, text) ?? [],
+		"tests": async function() {
+			const evidence = vscode.Uri.joinPath(root, `${SILO_DIR}/evidence`);
+			const latest = new Map<string, Reacher>();
+
+			for (const user of await folders(evidence)) {
+				const listed = await Promise.resolve(vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(evidence, user))).catch(() => [] as [string, vscodeApi.FileType][]);
+
+				for (const [name] of listed.filter(([each, type]) => type === vscode.FileType.File && each.endsWith(".jsonl"))) {
+					for (const reacher of parseReachers(await text(vscode.Uri.joinPath(evidence, user, name))).filter((each) => isTestReacher(each.name) && (latest.get(each.key)?.at ?? "") < each.at)) {
+						latest.set(reacher.key, reacher);
+					}
+				}
+			}
+
+			return [
+				...latest.values()
+			];
+		},
 		"changes": changesIn,
 		"files": async () => {
 			const found = new Set<string>();

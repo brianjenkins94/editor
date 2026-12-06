@@ -4,6 +4,32 @@ import { z } from "zod";
 
 const runs: ToolFamily = ({ request }) => [
 	{
+		"timeoutMs": 300_000,
+		"tool": defineTool({
+			"name": "runs_affected",
+			"config": {
+				"description": "The tests the change since the last commit needs, as Backlog: Show Features shows them: those whose latest run, in anyone's kept evidence, ran a line the change touches, or whose own file changed. Each has its id (`<file>#<titles>`), its latest outcome, and stale when code it ran changed since that run (it hasn't run on this code: run it). why says, for each changed file, why it picked what it did: test (itself), lines run, lines not run, not run (no test ran it: then by importers, naming or package) or config (a package.json, a tsconfig or the policy: every test under it), or not code. Returns { tests: [{ id, file, outcome?, stale, reaches }], changed, why: [{ path, why, tests, by? }] }.",
+				"inputSchema": {}
+			},
+			"handler": async (_args, { signal }) => ok(request("tests.affected", undefined, signal))
+		})
+	},
+	{
+		"timeoutMs": 1_800_000,
+		"tool": defineTool({
+			"name": "runs_tests",
+			"config": {
+				"description": "Run test files as Run File runs them (node:test in the editor's debugger, one file after another, each run kept) and get each test's outcome back, beside how it came out before (before), so a newly failing test reads apart from one failing all along. Without files, the stale ones runs_affected picks run. A file that stops at a call your policy hasn't decided is asking, in the Margin, and the files after it aren't run (left). A file that failed with no test failing has its output's end. Returns { files: [{ file, exit?, tests: [{ id, outcome, ms?, before? }], output?, asking?, running? }], left }.",
+				"inputSchema": {
+					"files": z.array(z.string()).optional().describe("Test files, from the workspace's root; default, the stale ones the change needs.")
+				}
+			},
+			"handler": async ({ files }, { signal }) => ok(request("tests.run", files === undefined
+				? {}
+				: { "files": files }, signal))
+		})
+	},
+	{
 		"tool": defineTool({
 			"name": "runs_list",
 			"config": {

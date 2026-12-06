@@ -37,6 +37,7 @@ import { installPreviewSessions } from "./preview-session";
 import { followProjectSwitches, openProject, serveOrigin } from "./project";
 import { installRunningStatus } from "./running-status";
 import { installTasks } from "./tasks";
+import { installTestsNeeded } from "./tests-needed";
 import { createBashProcess, serveTerminalState } from "./terminal";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { watchVersions } from "./versions";
@@ -280,7 +281,7 @@ function maybeBoot(): void {
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
 				const backlog = backlogReader(api as typeof import("vscode"), paneLog);
 
-				installFeaturesView(api as typeof import("vscode"), workbenchHub, backlog, paneLog);
+				installFeaturesView(api as typeof import("vscode"), backlog, installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, backlog, paneLog), paneLog);
 				installWorkView(api as typeof import("vscode"), workbenchHub, backlog);
 				installDecisions(api as typeof import("vscode"), workbenchHub, backlog);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
