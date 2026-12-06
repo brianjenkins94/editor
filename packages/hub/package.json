@@ -11,7 +11,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --import tsx --test --test-force-exit \"test/**/*.test.ts\""
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\""
   },
   "devDependencies": {
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",

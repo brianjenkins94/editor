@@ -1,9 +1,8 @@
 {
   "title": "Hub",
-  "why": "Composable message hubs: each context (the shell, the app frame, the workbench, a worker, the service worker) runs its own subject-routed bus, and hubs link across window, iframe, worker and tab boundaries so only what something else subscribes to crosses one.",
+  "why": "Composable message hubs: each context (the shell, the app frame, the workbench, a worker, the service worker) runs its own subject-routed bus, and hubs link across window, iframe, worker and tab boundaries so only what something else subscribes to crosses one. A message reaches each handler it should exactly once, as far as each link's permissions let it and never between two non-transit links; a hub names its peers and only its uplink names it; a fault at one link or handler stays there; a dead link is unlinked; and a request across links gets its reply, or says why it got none. The README's promises are each one of these.",
   "owns": [
     "npm:@brianjenkins94/hub",
     "packages/hub/"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }

@@ -5,8 +5,8 @@ NATS patterns (`*` one token, `>` the rest); a message crosses a link only if so
 
 ## What it promises
 
-Each is checked by a test: `model` is the randomized model test (`test/model.test.ts`, random trees against a
-reference router a few lines long); the rest are named tests in `test/hub.test.ts`.
+Each is checked by a test: `model` is the randomized model check (`src/model.ts`, random trees against a reference
+router a few lines long); the rest are named tests in `src/index.ts`, under `isEntry`. `npm test` runs both.
 
 1. **Delivery.** A message published on hub H on subject S reaches every handler whose pattern matches S on every hub
    the tree connects to H through links that let S through — **exactly once each** — and no other handler. *(model)*

@@ -23,6 +23,8 @@
  * is unlinked.
  */
 
+import { isEntry } from "@brianjenkins94/util/env";
+
 /** A message on the bus. `subject` is the address; `data` is the payload. */
 export interface Envelope {
 	"subject": string;
@@ -128,7 +130,9 @@ function registeringFunction(stack: string | undefined): string | undefined {
 			continue;
 		}
 
-		return last.length > 3 ? last : undefined;
+		return last.length > 3
+			? last
+			: undefined;
 	}
 
 	return undefined;
@@ -190,7 +194,10 @@ function assertValid(valid: boolean, what: string, value: unknown): void {
 }
 
 function assertPermissions(permissions: LinkPermissions | undefined): void {
-	for (const pattern of [...permissions?.publish ?? [], ...permissions?.subscribe ?? []]) {
+	for (const pattern of [
+		...permissions?.publish ?? [],
+		...permissions?.subscribe ?? []
+	]) {
 		assertValid(isPattern(pattern), "permission pattern", pattern);
 	}
 }
@@ -362,15 +369,27 @@ function intersect(left: string, right: string): string | undefined {
 		const y = b[index];
 
 		if (x === ">") {
-			return y === undefined ? undefined : [...tokens, ...b.slice(index)].join(".");
+			return y === undefined
+				? undefined
+				: [
+						...tokens,
+						...b.slice(index)
+					].join(".");
 		}
 
 		if (y === ">") {
-			return x === undefined ? undefined : [...tokens, ...a.slice(index)].join(".");
+			return x === undefined
+				? undefined
+				: [
+						...tokens,
+						...a.slice(index)
+					].join(".");
 		}
 
 		if (x === undefined || y === undefined) {
-			return x === y ? tokens.join(".") : undefined;
+			return x === y
+				? tokens.join(".")
+				: undefined;
 		}
 
 		if (x === "*") {
@@ -390,7 +409,9 @@ function narrow(patterns: string[], allowed: string[] | undefined): string[] {
 		return patterns;
 	}
 
-	return [...new Set(patterns.flatMap((pattern) => allowed.map((allowance) => intersect(pattern, allowance)).filter((narrowed) => narrowed !== undefined)))];
+	return [
+		...new Set(patterns.flatMap((pattern) => allowed.map((allowance) => intersect(pattern, allowance)).filter((narrowed) => narrowed !== undefined)))
+	];
 }
 
 /** May a message (or interest) from link `from` pass on to link `to`? Never between two non-transit links. */
@@ -424,6 +445,7 @@ export class Hub {
 	public get handlingMessage(): string | undefined {
 		return this.handling;
 	}
+
 	/** Message ids: this hub's own prefix (random, so two hubs never share one) and a counter. */
 	private readonly idPrefix = Math.random().toString(36).slice(2, 8);
 	private sequence = 0;
@@ -497,7 +519,16 @@ export class Hub {
 		this.sequence += 1;
 
 		const cause = options.cause ?? this.handling;
-		const envelope: Envelope = { "subject": subject, "data": data, "from": this.id, "traceContext": options.traceContext, "id": `${this.idPrefix}.${this.sequence.toString(36)}`, ...cause === undefined ? {} : { "cause": cause } };
+		const envelope: Envelope = {
+			"subject": subject,
+			"data": data,
+			"from": this.id,
+			"traceContext": options.traceContext,
+			"id": `${this.idPrefix}.${this.sequence.toString(36)}`,
+			...cause === undefined
+				? {}
+				: { "cause": cause }
+		};
 
 		this.emit({ "type": "publish", "envelope": envelope });
 		this.route(envelope, undefined);
@@ -541,6 +572,7 @@ export class Hub {
 				untap();
 				resolve(value);
 			};
+
 			const timer = setTimeout(() => { finish(false); }, timeoutMs);
 			const untap = this.tap((event) => {
 				if (event.type === "topology" && this.interested(subject)) {
@@ -553,26 +585,40 @@ export class Hub {
 	/** The id our uplink (LinkOptions.uplink) assigned us, if it did (LinkOptions.peer, told in its hello) — an untrusted
 	 *  child under an edge is its assigned id there, whatever it calls itself. Usually one, or none. */
 	public knownAs(): string[] {
-		return [...new Set([...this.links].map((link) => link.knownAs).filter((id): id is string => id !== undefined))];
+		return [
+			...new Set([...this.links].map((link) => link.knownAs).filter((id): id is string => id !== undefined))
+		];
 	}
 
 	/** This hub's topology right now: subscriptions, links, their peers and the interest in each direction. */
 	public inspect(): HubSnapshot {
 		return {
 			"id": this.id,
-			"subscriptions": [...this.handlers.keys()],
+			"subscriptions": [
+				...this.handlers.keys()
+			],
 			"sites": Object.fromEntries([...this.handlers].flatMap(([pattern, set]) => {
-				const names = [...new Set([...set].flatMap((handler) => this.sites.get(handler) ?? []))];
+				const names = [
+					...new Set([...set].flatMap((handler) => this.sites.get(handler) ?? []))
+				];
 
-				return names.length === 0 ? [] : [[pattern, names]];
+				return names.length === 0
+					? []
+					: [
+							[pattern, names]
+						];
 			})),
 			"links": [...this.links].map((link) => ({
 				"id": link.id,
 				"peerId": link.peerId,
 				"remoteInterest": [...link.remoteInterest],
 				"advertised": [...link.advertised],
-				...link.permissions === undefined ? {} : { "permissions": link.permissions },
-				...link.uplink ? { "uplink": true as const } : {}
+				...link.permissions === undefined
+					? {}
+					: { "permissions": link.permissions },
+				...link.uplink
+					? { "uplink": true as const }
+					: {}
 			}))
 		};
 	}
@@ -618,7 +664,19 @@ export class Hub {
 	}
 
 	private fault(kind: FaultKind, detail: string, link?: Link, error?: unknown): void {
-		this.emit({ "type": "fault", "kind": kind, "detail": detail, ...link === undefined ? {} : { "link": { "id": link.id, "peerId": link.peerId } }, ...error === undefined ? {} : { "error": error } });
+		this.emit({
+			"type": "fault",
+			"kind": kind,
+			"detail": detail,
+			...link === undefined
+				? {}
+				: {
+						"link": { "id": link.id, "peerId": link.peerId }
+					},
+			...error === undefined
+				? {}
+				: { "error": error }
+		});
 	}
 
 	/** Link another hub over `transport` (both ends call `link`, one per channel end). The two hubs now
@@ -649,7 +707,9 @@ export class Hub {
 			"detach": () => undefined,
 			"settle": settle
 		};
-		const disposers = [transport.listen((raw) => { this.receive(link, raw); })];
+		const disposers = [
+			transport.listen((raw) => { this.receive(link, raw); })
+		];
 
 		if (transport.onClose !== undefined) {
 			disposers.push(transport.onClose(() => {
@@ -680,20 +740,33 @@ export class Hub {
 				dispose();
 			}
 		};
+
 		this.links.add(link);
 		this.emit({ "type": "topology" });
 		this.readvertise(); // tell the new link everything we (and our other links) want
 		// ask it to (re-)send its interest, in case ours/theirs raced a lossy transport — and say who we are
-		this.wire(link, { "hub": "hello", "id": this.id, ...link.assigned ? { "you": link.peerId } : {} });
+		this.wire(link, {
+			"hub": "hello",
+			"id": this.id,
+			...link.assigned
+				? { "you": link.peerId }
+				: {}
+		});
 
 		return Object.defineProperties(Object.assign(() => { this.unlink(link); }, {
 			"id": link.id,
 			"ready": ready,
 			"permit": (permissions: LinkPermissions | undefined) => {
 				assertPermissions(permissions);
-				this.setPermissions(this.links.has(link) ? [link] : [], permissions);
+				this.setPermissions(this.links.has(link)
+					? [link]
+					: [], permissions);
 			}
-		}), { "knownAs": { "get": () => link.knownAs } }) as LinkHandle;
+		}), {
+			"knownAs": {
+				"get": () => link.knownAs
+			}
+		}) as LinkHandle;
 	}
 
 	private unlink(link: Link): void {
@@ -721,7 +794,11 @@ export class Hub {
 		link.lastSeen = Date.now();
 
 		if (this.taps.size > 0) {
-			this.emit({ "type": "receive", "link": { "id": link.id, "peerId": link.peerId }, "frame": message });
+			this.emit({
+				"type": "receive",
+				"link": { "id": link.id, "peerId": link.peerId },
+				"frame": message
+			});
 		}
 
 		if (isControl(message)) {
@@ -743,10 +820,17 @@ export class Hub {
 		}
 
 		// An assigned peer is who it is: stamp that, whatever the frame claims.
-		const envelope = link.assigned && message.from !== link.peerId ? { ...message, "from": link.peerId } : message;
+		const envelope = link.assigned && message.from !== link.peerId
+			? { ...message, "from": link.peerId }
+			: message;
 
 		if (!permits(link.permissions?.publish, envelope.subject)) {
-			this.emit({ "type": "deny", "link": { "id": link.id, "peerId": link.peerId }, "envelope": envelope, "direction": "publish" });
+			this.emit({
+				"type": "deny",
+				"link": { "id": link.id, "peerId": link.peerId },
+				"envelope": envelope,
+				"direction": "publish"
+			});
 
 			return;
 		}
@@ -803,7 +887,14 @@ export class Hub {
 		this.readvertise();
 
 		if (message.reply !== true) {
-			this.wire(link, { "hub": "hello", "id": this.id, "reply": true, ...link.assigned ? { "you": link.peerId } : {} });
+			this.wire(link, {
+				"hub": "hello",
+				"id": this.id,
+				"reply": true,
+				...link.assigned
+					? { "you": link.peerId }
+					: {}
+			});
 		}
 
 		// The peer's interest came ahead of its hello (the same rule, on its side): it's known now.
@@ -811,7 +902,7 @@ export class Hub {
 	}
 
 	private interest(link: Link, message: Control): void {
-		const subject = message.subject;
+		const { subject } = message;
 
 		if (subject === undefined) {
 			return;
@@ -856,10 +947,21 @@ export class Hub {
 		}
 
 		if (toInvoke.length > 0) {
-			this.emit({ "type": "deliver", "envelope": envelope, "handlers": toInvoke.length, "link": from === undefined ? undefined : { "id": from.id, "peerId": from.peerId } });
+			this.emit({
+				"type": "deliver",
+				"envelope": envelope,
+				"handlers": toInvoke.length,
+				"link": from === undefined
+					? undefined
+					: { "id": from.id, "peerId": from.peerId }
+			});
 		}
 
-		const origin: Origin = { "link": from === undefined ? undefined : { "id": from.id, "peerId": from.peerId } };
+		const origin: Origin = {
+			"link": from === undefined
+				? undefined
+				: { "id": from.id, "peerId": from.peerId }
+		};
 
 		// What the handlers publish, they publish on account of this message.
 		const previous = this.handling;
@@ -891,7 +993,12 @@ export class Hub {
 					if (permits(link.permissions?.subscribe, envelope.subject)) {
 						this.wire(link, envelope);
 					} else {
-						this.emit({ "type": "deny", "link": { "id": link.id, "peerId": link.peerId }, "envelope": envelope, "direction": "subscribe" });
+						this.emit({
+							"type": "deny",
+							"link": { "id": link.id, "peerId": link.peerId },
+							"envelope": envelope,
+							"direction": "subscribe"
+						});
 					}
 
 					break;
@@ -909,7 +1016,9 @@ export class Hub {
 	 *  asked for as the allowance. */
 	private readvertise(): void {
 		for (const link of this.links) {
-			const desired = new Set<string>(narrow([...this.handlers.keys()], link.permissions?.publish));
+			const desired = new Set<string>(narrow([
+				...this.handlers.keys()
+			], link.permissions?.publish));
 
 			for (const other of this.links) {
 				if (other === link || !crosses(other, link)) {
@@ -956,10 +1065,16 @@ export class Hub {
 			}
 		}
 
-		const frame = control ? { ...message, "session": this.session } : message;
+		const frame = control
+			? { ...message, "session": this.session }
+			: message;
 
 		if (this.taps.size > 0) {
-			this.emit({ "type": "send", "link": { "id": link.id, "peerId": link.peerId }, "frame": frame });
+			this.emit({
+				"type": "send",
+				"link": { "id": link.id, "peerId": link.peerId },
+				"frame": frame
+			});
 		}
 
 		try {
@@ -967,7 +1082,9 @@ export class Hub {
 		} catch (error) {
 			// A message that can't be sent (an unclonable payload) is dropped; a control frame that can't be, means the
 			// transport is broken — interest would drift — so the link goes (after this frame's caller is done with it).
-			this.fault("send", `the transport threw sending ${control ? "a " + message.hub : "a message on " + message.subject}`, link, error);
+			this.fault("send", `the transport threw sending ${control
+				? "a " + message.hub
+				: "a message on " + message.subject}`, link, error);
 
 			if (control) {
 				queueMicrotask(() => { this.unlink(link); });
@@ -987,7 +1104,9 @@ export function createHub(options?: HubOptions): Hub {
 export function frameOf(message: unknown): Envelope | Control | undefined {
 	const frame = (message as Record<string, unknown> | null | undefined)?.[WIRE];
 
-	return isControl(frame) || isEnvelope(frame) ? frame : undefined;
+	return isControl(frame) || isEnvelope(frame)
+		? frame
+		: undefined;
 }
 
 /** `message` with the hub frame it carries replaced by `map(frame)`; anything that isn't a hub frame passes as it is.
@@ -995,7 +1114,11 @@ export function frameOf(message: unknown): Envelope | Control | undefined {
 export function mapFrame(message: unknown, map: (frame: Envelope | Control) => Envelope | Control): unknown {
 	const frame = frameOf(message);
 
-	return frame === undefined ? message : { [WIRE]: map(frame) };
+	return frame === undefined
+		? message
+		: {
+				[WIRE]: map(frame)
+			};
 }
 
 export interface PipeOptions {
@@ -1016,8 +1139,14 @@ export type PipeEnd = Transport & { "close": () => void };
 export function pipe({ lossy = false, schedule = (deliver) => { setTimeout(deliver, 0); } }: PipeOptions = {}): [PipeEnd, PipeEnd] {
 	interface End { "listener"?: (message: unknown) => void; "held": unknown[]; "onClose": Set<() => void> }
 
-	const left: End = { "held": [], "onClose": new Set() };
-	const right: End = { "held": [], "onClose": new Set() };
+	const left: End = {
+		"held": [],
+		"onClose": new Set()
+	};
+	const right: End = {
+		"held": [],
+		"onClose": new Set()
+	};
 	let closed = false;
 	const close = (): void => {
 		if (closed) {
@@ -1026,10 +1155,14 @@ export function pipe({ lossy = false, schedule = (deliver) => { setTimeout(deliv
 
 		closed = true;
 
-		for (const onClose of [...left.onClose, ...right.onClose]) {
+		for (const onClose of [
+			...left.onClose,
+			...right.onClose
+		]) {
 			queueMicrotask(onClose);
 		}
 	};
+
 	const transport = (self: End, other: End): PipeEnd => ({
 		"send": (message) => {
 			if (closed || (lossy && other.listener === undefined)) {
@@ -1070,7 +1203,10 @@ export function pipe({ lossy = false, schedule = (deliver) => { setTimeout(deliv
 		"close": close
 	});
 
-	return [transport(left, right), transport(right, left)];
+	return [
+		transport(left, right),
+		transport(right, left)
+	];
 }
 
 /**
@@ -1146,7 +1282,9 @@ export function websocketTransport(ws: WebSocketLike): Transport {
 		"listen": (onMessage) => {
 			const handler = (event: { "data": unknown }): void => {
 				const raw = event.data;
-				const text = typeof raw === "string" ? raw : String(raw); // Node `ws` may hand back a Buffer
+				const text = typeof raw === "string"
+					? raw
+					: String(raw); // Node `ws` may hand back a Buffer
 
 				try {
 					onMessage(JSON.parse(text));
@@ -1194,7 +1332,9 @@ function piecesOf(text: string): string[] {
 			end -= 1;
 		}
 
-		pieces.push(end < text.length ? MORE + text.slice(at, end) : text.slice(at, end));
+		pieces.push(end < text.length
+			? MORE + text.slice(at, end)
+			: text.slice(at, end));
 		at = end;
 	}
 
@@ -1291,7 +1431,9 @@ export function channelTransport(name: string): Transport & { "close": () => voi
  * up on each message: an iframe's window, before it's in the document.
  */
 export function windowTransport(target: Window | (() => Window | null | undefined), origin = "*"): Transport {
-	const peer = typeof target === "function" ? target : () => target;
+	const peer = typeof target === "function"
+		? target
+		: () => target;
 
 	return {
 		"send": (message) => { peer()?.postMessage(message, origin); },
@@ -1341,7 +1483,7 @@ function isRpcReply(value: unknown): value is RpcReply {
 function isRpcCall(value: unknown): value is RpcCall {
 	const call = value as RpcCall | null;
 
-	return typeof value === "object" && value !== null && typeof call!.id === "string" && typeof call!.replyTo === "string";
+	return typeof value === "object" && value !== null && typeof call.id === "string" && typeof call.replyTo === "string";
 }
 
 /** Why a call failed, beyond its message: nobody answered (`no-responder`: none was there within waitForResponderMs;
@@ -1471,7 +1613,9 @@ export function createRpcClient(hub: Hub): RpcClient {
 
 				return result;
 			} catch (error) {
-				traced?.end(error instanceof Error ? error.message : String(error));
+				traced?.end(error instanceof Error
+					? error.message
+					: String(error));
 
 				throw error;
 			}
@@ -1500,8 +1644,12 @@ export function createRpcClient(hub: Hub): RpcClient {
 			const onAbort = (): void => {
 				pending.delete(id);
 				entry.cleanup?.();
-				hub.publish(RPC_CALL + "." + name, { "id": id, "replyTo": replyTo(), "cancel": true } satisfies RpcCall);
-				reject(signal!.reason);
+				hub.publish(RPC_CALL + "." + name, {
+					"id": id,
+					"replyTo": replyTo(),
+					"cancel": true
+				} satisfies RpcCall);
+				reject(signal.reason);
 			};
 
 			if (Number.isFinite(timeoutMs)) {
@@ -1516,9 +1664,21 @@ export function createRpcClient(hub: Hub): RpcClient {
 				clearTimeout(entry.timer);
 				signal?.removeEventListener("abort", onAbort);
 			};
+
 			signal?.addEventListener("abort", onAbort, { "once": true });
 			pending.set(id, entry);
-			hub.publish(RPC_CALL + "." + name, { "id": id, "replyTo": replyTo(), "args": args } satisfies RpcCall, { ...cause === undefined ? {} : { "cause": cause }, ...traceContext === undefined ? {} : { "traceContext": traceContext } });
+			hub.publish(RPC_CALL + "." + name, {
+				"id": id,
+				"replyTo": replyTo(),
+				"args": args
+			} satisfies RpcCall, {
+				...cause === undefined
+					? {}
+					: { "cause": cause },
+				...traceContext === undefined
+					? {}
+					: { "traceContext": traceContext }
+			});
 		});
 	}
 }
@@ -1578,10 +1738,17 @@ export function serve(hub: Hub, name: string, handler: (args: unknown, context: 
 					hub.publish(RPC_REPLY + "." + replyTo, { "id": id, "result": result } satisfies RpcReply, { "cause": envelope.id });
 				}
 			} catch (error) {
-				traced?.end(error instanceof Error ? error.message : String(error));
+				traced?.end(error instanceof Error
+					? error.message
+					: String(error));
 
 				if (!controller.signal.aborted) {
-					hub.publish(RPC_REPLY + "." + replyTo, { "id": id, "error": error instanceof Error ? error.message : String(error) } satisfies RpcReply, { "cause": envelope.id });
+					hub.publish(RPC_REPLY + "." + replyTo, {
+						"id": id,
+						"error": error instanceof Error
+							? error.message
+							: String(error)
+					} satisfies RpcReply, { "cause": envelope.id });
 				}
 			} finally {
 				inFlight.delete(key);
@@ -1592,3 +1759,694 @@ export function serve(hub: Hub, name: string, handler: (args: unknown, context: 
 
 export * from "./network";
 export * from "./rtc";
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	async function flush(): Promise<void> {
+		for (let turn = 0; turn < 20; turn++) {
+			await new Promise(function(resolve) {
+				setTimeout(resolve, 0);
+			});
+		}
+	}
+
+	async function edge(options: Parameters<ReturnType<typeof createHub>["link"]>[1]) {
+		const hub = createHub({ "id": "edge" });
+		const peer = createHub({ "id": "claims-to-be-someone" });
+		const [endA, endB] = pipe();
+
+		hub.link(endA, options);
+		// The edge is the peer's uplink: the hub that decides who it is.
+		peer.link(endB, { "uplink": true });
+		await flush();
+
+		return { "hub": hub, "peer": peer };
+	}
+
+	function faults(hub: ReturnType<typeof createHub>): { "kind": string; "detail": string }[] {
+		const seen: { "kind": string; "detail": string }[] = [];
+
+		hub.tap((event) => {
+			if (event.type === "fault") {
+				seen.push({ "kind": event.kind, "detail": event.detail });
+			}
+		});
+
+		return seen;
+	}
+
+	function interestOf(hub: ReturnType<typeof createHub>, index = 0): string[] {
+		return hub.inspect().links[index]?.remoteInterest ?? [];
+	}
+
+	// subject matching
+	assert.ok(matches("a.b", "a.b"));
+	assert.ok(matches("a.*", "a.b"));
+	assert.ok(matches("a.>", "a.b.c"));
+	assert.ok(!matches("a.*", "a.b.c"));
+	assert.ok(!matches("a.b", "a.c"));
+	assert.ok(!matches("a.>", "a")); // `>` needs at least one more token
+
+	// local publish reaches local subscribers
+	{
+		const hub = createHub({ "id": "solo" });
+		const seen: unknown[] = [];
+
+		hub.subscribe("render.mutation", function(data) {
+			seen.push(data);
+		});
+		hub.subscribe("render.>", function(data) {
+			seen.push(["wild", data]);
+		});
+		hub.publish("render.mutation", 1);
+		hub.publish("render.other", 2);
+
+		assert.deepEqual(seen, [
+			1,
+			["wild", 1],
+			["wild", 2]
+		]);
+	}
+
+	// linked hubs federate a subscribed subject in both directions
+	{
+		const [endA, endB] = pipe();
+		const root = createHub({ "id": "root" });
+		const pod = createHub({ "id": "pod" });
+
+		root.link(endA);
+		pod.link(endB);
+
+		const atPod: unknown[] = [];
+		const atRoot: unknown[] = [];
+
+		pod.subscribe("cmd.run", function(data) {
+			atPod.push(data);
+		});
+		root.subscribe("peer.pod", function(data) {
+			atRoot.push(data);
+		});
+
+		await flush(); // interest propagates across the link
+
+		root.publish("cmd.run", "go");
+		pod.publish("peer.pod", "ack");
+
+		await flush();
+
+		assert.deepEqual(atPod, ["go"]);
+		assert.deepEqual(atRoot, ["ack"]);
+	}
+
+	// local traffic stays local — an unsubscribed subject never crosses the link
+	{
+		const [endA, endB] = pipe();
+		const root = createHub({ "id": "root" });
+		const pod = createHub({ "id": "pod" });
+
+		root.link(endA);
+		pod.link(endB);
+
+		// The far side only wants `cmd.run`; it must never receive pod-local chatter.
+		const atRoot: unknown[] = [];
+
+		root.subscribe("cmd.run", function(data) {
+			atRoot.push(data);
+		});
+
+		await flush();
+
+		let crossed = false;
+
+		root.subscribe("pod.internal", function() {
+			crossed = true;
+		}); // subscribed AFTER interest settled; still shouldn't arrive from a pre-existing publish
+		pod.publish("pod.internal", "secret");
+
+		await flush();
+
+		assert.equal(crossed, false);
+		assert.deepEqual(atRoot, []);
+	}
+
+	// request/reply across a link: relay calls a tool the far hub serves
+	{
+		const [endA, endB] = pipe();
+		const relay = createHub({ "id": "relay" });
+		const tab = createHub({ "id": "tab" });
+
+		relay.link(endA);
+		tab.link(endB);
+
+		// The "tab" hosts a tool; the "relay" (what an MCP server would be) calls it and awaits the answer.
+		serve(tab, "add", (args) => {
+			const { x, y } = args as { "x": number; "y": number };
+
+			return x + y;
+		});
+		serve(tab, "boom", function() {
+			throw new Error("nope");
+		});
+
+		const rpc = createRpcClient(relay);
+
+		await flush(); // reply-channel + serve interest propagate across the link before the first call
+
+		assert.equal(await rpc.request("add", { "x": 2, "y": 3 }), 5);
+
+		await assert.rejects(rpc.request("boom"), /nope/u); // served errors surface as a rejection
+	}
+
+	// a failed call says why in its code — no responder, a served error, a disposed client
+	{
+		const [up, down] = pipe();
+		const server = createHub({ "id": "server" });
+		const caller = createHub({ "id": "caller" });
+		const rpc = createRpcClient(caller);
+
+		await assert.rejects(rpc.request("tool", {}, { "waitForResponderMs": 20 }), (error: RpcError) => error.code === "no-responder" && error.name === "RpcError");
+		serve(server, "tool", function() {
+			throw new Error("nope");
+		});
+		await Promise.all([server.link(up).ready, caller.link(down).ready]);
+		await assert.rejects(rpc.request("tool", {}, { "timeoutMs": 1000 }), { "code": "served", "message": "nope" });
+
+		const waiting = createRpcClient(caller);
+		const call = waiting.request("never", {}, { "timeoutMs": 60_000 });
+
+		waiting.dispose();
+		await assert.rejects(call, { "code": "disposed" });
+	}
+
+	// publish permissions drop what a peer may not send, and a tap sees the deny
+	{
+		// The peer is asked only for what it may send (game.cmd, not all of game.>); one that sends more anyway is denied.
+		const hub = createHub({ "id": "edge" });
+		const [endA, endB] = pipe();
+		const received: unknown[] = [];
+		const denied: unknown[] = [];
+		const asked: string[] = [];
+
+		hub.subscribe("game.>", function(data) {
+			received.push(data);
+		});
+		hub.tap((event) => {
+			if (event.type === "deny") {
+				denied.push([event.direction, event.envelope.subject, event.link.peerId]);
+			}
+		});
+		hub.link(endA, {
+			"peer": "seat-1",
+			"permissions": {
+				"publish": ["game.cmd"]
+			}
+		});
+		endB.listen((message) => {
+			const frame = frameOf(message);
+
+			if (frame !== undefined && "hub" in frame && frame.hub === "sub") {
+				asked.push(frame.subject);
+			}
+		});
+		await flush();
+		endB.send({
+			"\0hub": { "subject": "game.cmd", "data": "ok" }
+		});
+		endB.send({
+			"\0hub": { "subject": "game.admin", "data": "nope" }
+		});
+		await flush();
+		assert.deepEqual(asked, ["game.cmd"]);
+		assert.deepEqual(received, ["ok"]);
+		assert.deepEqual(denied, [
+			["publish", "game.admin", "seat-1"]
+		]);
+	}
+
+	// non-transit links: a hub above several trees reaches each, but never joins them
+	{
+		const center = createHub({ "id": "center" });
+		const tabA = createHub({ "id": "tab-a" });
+		const tabB = createHub({ "id": "tab-b" });
+		const [a1, a2] = pipe();
+		const [b1, b2] = pipe();
+
+		center.link(a1, { "transit": false });
+		tabA.link(a2);
+		center.link(b1, { "transit": false });
+		tabB.link(b2);
+
+		const inB: unknown[] = [];
+		const inCenter: unknown[] = [];
+
+		serve(tabB, "tool", () => "from tab B");
+		tabB.subscribe("event", function(data) {
+			inB.push(data);
+		});
+		center.subscribe("event", function(data) {
+			inCenter.push(data);
+		});
+		await flush();
+
+		// Tab A can't reach tab B — not its tool (a request in one tab isn't answered by another), not its events.
+		assert.ok(!tabA.interested("$rpc.call.tool"));
+		await assert.rejects(createRpcClient(tabA).request("tool", {}, { "waitForResponderMs": 50 }), /no responder/u);
+		tabA.publish("event", 1);
+		await flush();
+		assert.deepEqual(inB, []);
+		assert.deepEqual(inCenter, [1]); // …but the center still hears it
+
+		// The center reaches tab B.
+		assert.equal(await createRpcClient(center).request("tool", {}, { "timeoutMs": 1000 }), "from tab B");
+	}
+
+	// a multi-homed leaf: a ring through a hub whose links are all non-transit carries nothing round — the leaf hears each tree once
+	{
+		// A game's host tab: page → referee → client → instance → page. The client is in two trees (the referee's, its tab's).
+		const page = createHub({ "id": "page" });
+		const referee = createHub({ "id": "referee" });
+		const client = createHub({ "id": "client" });
+		const instance = createHub({ "id": "instance" });
+		const wire = (x: ReturnType<typeof createHub>, y: ReturnType<typeof createHub>, yOptions = {}): void => {
+			const [endA, endB] = pipe();
+
+			x.link(endA);
+			y.link(endB, yOptions);
+		};
+
+		wire(page, referee);
+		wire(referee, client, { "transit": false });
+		wire(instance, client, { "transit": false });
+		wire(page, instance);
+
+		const heard = new Map<string, string[]>();
+		const sorted = (id: string): string[] => [
+			...heard.get(id)
+		].sort((x, y) => x.localeCompare(y));
+
+		for (const hub of [page, referee, client, instance]) {
+			heard.set(hub.id, []);
+			hub.subscribe("game.>", function(data) {
+				heard.get(hub.id).push(data as string);
+			});
+		}
+
+		await flush();
+
+		for (const hub of [page, referee, instance]) {
+			hub.publish("game.tick", hub.id);
+		}
+
+		await flush();
+		await flush();
+		for (const id of ["page", "referee", "instance"]) {
+			assert.deepEqual(sorted(id), ["instance", "page", "referee"], `${id}: each once — nothing came back round`);
+		}
+
+		assert.deepEqual(sorted("client"), [
+			"instance",
+			"instance",
+			"page",
+			"page",
+			"referee",
+			"referee"
+		], "once along each tree it's in");
+		client.publish("game.tick", "client");
+		await flush();
+		await flush();
+		assert.deepEqual(heard.get("page").filter((from) => from === "client"), ["client", "client"], "and what it says reaches the ring along each of its links");
+	}
+
+	// a confined link is told only of interest it could serve — so nobody past it takes it for a listener
+	{
+		// page ─ referee ─ client: the client serves a debug call, but its link lets the referee send it only the game.
+		const [pageEnd, refereeUp] = pipe();
+		const [refereeDown, clientEnd] = pipe();
+		const page = createHub({ "id": "page" });
+		const referee = createHub({ "id": "referee" });
+		const client = createHub({ "id": "client-0" });
+
+		serve(client, "debug.client-0.inspect", () => "reached");
+		client.subscribe("game.state", () => undefined);
+		await Promise.all([
+			page.link(pageEnd).ready,
+			referee.link(refereeUp).ready,
+			referee.link(refereeDown, { "peer": "client-0" }).ready,
+			client.link(clientEnd, {
+				"uplink": true,
+				"transit": false,
+				"permissions": {
+					"publish": ["game.*"],
+					"subscribe": []
+				}
+			}).ready
+		]);
+		await flush();
+
+		assert.equal(referee.interested("game.state"), true, "what the client may be sent, it asks for");
+		assert.equal(referee.interested("$rpc.call.debug.client-0.inspect"), false, "what it may not, it never mentions");
+		assert.equal(page.interested("$rpc.call.debug.client-0.inspect"), false, "so the page doesn't wait on an answer that can't come");
+
+		// Permitted later (the client learns it may be debugged), its interest follows.
+		client.permit("referee", {
+			"publish": ["game.*", "$rpc.call.debug.>"],
+			"subscribe": ["$rpc.reply.>"]
+		});
+		// (Two hops to travel — client → referee → page: wait for it rather than a fixed while.)
+		assert.equal(await page.whenInterested("$rpc.call.debug.client-0.inspect", 2000), true);
+		assert.equal(await createRpcClient(page).request("debug.client-0.inspect", undefined, { "timeoutMs": 1000 }), "reached");
+	}
+
+	// an assigned peer id overrides the peer's hello and stamps `from` on everything it sends
+	{
+		const { hub, peer } = await edge({ "peer": "seat-1" });
+		const seen: (string | undefined)[] = [];
+
+		hub.subscribe("game.cmd", function(_data, envelope) {
+			seen.push(envelope.from);
+		});
+		await flush();
+		peer.publish("game.cmd", 1);
+		await flush();
+		assert.deepEqual(seen, ["seat-1"]);
+		assert.equal(hub.inspect().links[0].peerId, "seat-1", "the hello's claim didn't replace it");
+	}
+
+	// only a hub's uplink can name it: not a child, nor any other peer, whatever order they linked in
+	{
+		const [endA, endB] = pipe();
+		const parent = createHub({ "id": "parent" });
+
+		parent.link(endA, { "peer": "child" });
+		// A hostile child, speaking the wire directly: its hello claims the parent is someone else.
+		endB.listen(() => undefined);
+		endB.send({
+			"\u0000hub": { "hub": "hello", "id": "child", "you": "victim" }
+		});
+		await flush();
+		assert.deepEqual(parent.knownAs(), [], "a child it named");
+
+		// A child it didn't name, linked BEFORE its uplink — then the uplink, which does name it.
+		const page = createHub({ "id": "page" });
+		const [endC, endD] = pipe();
+		const [endE, endF] = pipe();
+
+		page.link(endC);
+		endD.listen(() => undefined);
+		endD.send({
+			"\u0000hub": { "hub": "hello", "id": "frame", "you": "whatever-evil" }
+		});
+		page.link(endE, { "uplink": true });
+		endF.listen(() => undefined);
+		endF.send({
+			"\u0000hub": { "hub": "hello", "id": "shell", "you": "preview:5173" }
+		});
+		await flush();
+		assert.deepEqual(page.knownAs(), ["preview:5173"], "only the uplink's word");
+	}
+
+	// a throwing handler doesn't stop the other handlers, or the message going on across links
+	{
+		const errors: unknown[] = [];
+		const [endA, endB] = pipe();
+		const root = createHub({
+			"id": "root",
+			"onError": function(error) {
+				errors.push(error);
+			}
+		});
+		const pod = createHub({ "id": "pod" });
+		const seen: string[] = [];
+		const reported = faults(root);
+
+		root.subscribe("x", function() {
+			throw new Error("handler bug");
+		});
+		root.subscribe("x", function() {
+			seen.push("root");
+		});
+		pod.subscribe("x", function() {
+			seen.push("pod");
+		});
+		await Promise.all([root.link(endA).ready, pod.link(endB).ready]);
+
+		assert.doesNotThrow(function() {
+			root.publish("x");
+		});
+		await flush();
+
+		assert.deepEqual(seen, ["root", "pod"]);
+		assert.equal((errors[0] as Error).message, "handler bug");
+		assert.equal(reported[0]?.kind, "handler");
+	}
+
+	// a frame the transport can't send is dropped — the publisher isn't thrown at, and the link carries on
+	{
+		const [endA, endB] = pipe();
+		const fussy: Transport = {
+			...endA,
+			"send": (message) => {
+				if ((frameOf(message) as { "data"?: unknown } | undefined)?.data === "unclonable") {
+					throw new Error("DataCloneError");
+				}
+
+				endA.send(message);
+			}
+		};
+		const root = createHub({ "id": "root" });
+		const pod = createHub({ "id": "pod" });
+		const seen: unknown[] = [];
+		const reported = faults(root);
+
+		pod.subscribe("x", function(data) {
+			seen.push(data);
+		});
+		await Promise.all([root.link(fussy).ready, pod.link(endB).ready]);
+
+		assert.doesNotThrow(function() {
+			root.publish("x", "unclonable");
+		});
+		root.publish("x", "fine");
+		await flush();
+
+		assert.deepEqual(seen, ["fine"]);
+		assert.equal(reported[0]?.kind, "send");
+		assert.equal(root.inspect().links.length, 1);
+	}
+
+	// subjects, patterns, ids and permissions are validated: thrown at locally, dropped from a peer
+	{
+		const hub = createHub({ "id": "hub" });
+
+		assert.ok(!matches("a.>.c", "a.b.c"), "`>` only ends a pattern");
+		assert.throws(() => hub.subscribe("a..b", () => undefined), TypeError);
+		assert.throws(() => hub.subscribe("a.>.b", () => undefined), TypeError);
+		assert.throws(() => hub.subscribe("", () => undefined), TypeError);
+		assert.throws(function() {
+			hub.publish("a.*");
+		}, TypeError);
+		assert.throws(function() {
+			hub.publish("a.b.");
+		}, TypeError);
+		assert.throws(() => createHub({ "id": "has.a.dot" }), TypeError);
+		assert.throws(() => hub.link(pipe()[0], { "peer": "a.b" }), TypeError);
+		assert.throws(() => hub.link(pipe()[0], {
+			"permissions": {
+				"publish": ["a.>.b"]
+			}
+		}), TypeError);
+		assert.throws(() => hub.permit("anyone", {
+			"subscribe": ["a..b"]
+		}), TypeError);
+
+		// From a peer: raw frames, as a hostile or buggy hub might send them.
+		const [endA, endB] = pipe();
+		const seen: unknown[] = [];
+		const reported = faults(hub);
+
+		hub.subscribe(">", function(data) {
+			seen.push(data);
+		});
+		hub.link(endA);
+		endB.listen(() => undefined);
+		endB.send({
+			"\0hub": { "hub": "hello", "id": "bad.id" }
+		});
+		endB.send({
+			"\0hub": { "hub": "sub", "subject": "a.>.b" }
+		});
+		endB.send({
+			"\0hub": { "subject": "a..b", "data": "bad" }
+		});
+		endB.send({
+			"\0hub": { "subject": "a.*", "data": "wild" }
+		});
+		endB.send({
+			"\0hub": { "subject": "ok", "data": "good" }
+		});
+		await flush();
+
+		assert.deepEqual(seen, ["good"]);
+		assert.equal(hub.inspect().links[0]?.peerId, undefined, "an invalid id is no name");
+		assert.deepEqual(interestOf(hub), []);
+		assert.equal(reported.filter((fault) => fault.kind === "frame").length, 4);
+	}
+
+	// a link whose transport closes is unlinked at both ends
+	{
+		const [endA, endB] = pipe();
+		const root = createHub({ "id": "root" });
+		const pod = createHub({ "id": "pod" });
+		const reported = faults(root);
+
+		pod.subscribe("x", () => undefined);
+		await Promise.all([root.link(endA).ready, pod.link(endB).ready]);
+		assert.equal(root.interested("x"), true);
+
+		endA.close();
+		await flush();
+
+		assert.equal(root.inspect().links.length, 0);
+		assert.equal(pod.inspect().links.length, 0);
+		assert.equal(root.interested("x"), false, "a closed link's interest goes with it");
+		assert.equal(reported[0]?.kind, "closed");
+	}
+
+	// heartbeat: a link that goes silent is unlinked; a live one stays
+	{
+		let cut = false;
+		const [endA, endB] = pipe({
+			"schedule": function(deliver) {
+				setTimeout(function() {
+					if (!cut) {
+						deliver();
+					}
+				}, 0);
+			}
+		});
+		const root = createHub({ "id": "root" });
+		const pod = createHub({ "id": "pod" });
+		const reported = faults(root);
+
+		await Promise.all([root.link(endA, { "heartbeatMs": 20 }).ready, pod.link(endB).ready]);
+		await new Promise(function(resolve) {
+			setTimeout(resolve, 120);
+		});
+		assert.equal(root.inspect().links.length, 1, "pings answered: still linked");
+
+		cut = true; // the peer vanishes without a word (a tab killed, a network gone)
+		await new Promise(function(resolve) {
+			setTimeout(resolve, 150);
+		});
+
+		assert.equal(root.inspect().links.length, 0);
+		assert.equal(reported.at(-1)?.kind, "stale");
+	}
+
+	// a peer that restarts on the same transport leaves no ghost interest behind
+	{
+		const [endA, endB] = pipe();
+		const root = createHub({ "id": "root" });
+		const before = createHub({ "id": "frame" });
+
+		before.subscribe("old", () => undefined);
+		const unlinkBefore = before.link(endB);
+
+		await Promise.all([root.link(endA).ready, unlinkBefore.ready]);
+		assert.equal(root.interested("old"), true);
+
+		// The frame reloads: its hub is gone without a word, and a new one links the same transport.
+		unlinkBefore();
+		const after = createHub({ "id": "frame" });
+
+		after.subscribe("new", () => undefined);
+		await after.link(endB).ready;
+		await flush();
+
+		assert.equal(root.interested("new"), true);
+		assert.equal(root.interested("old"), false, "the old page's interest went with it");
+	}
+
+	// maxPayload: an oversized message is dropped at the link, in either direction
+	{
+		const [endA, endB] = pipe();
+		const root = createHub({ "id": "root" });
+		const pod = createHub({ "id": "pod" });
+		const atRoot: unknown[] = [];
+		const atPod: unknown[] = [];
+		const reported = faults(root);
+
+		root.subscribe("up", function(data) {
+			atRoot.push(data);
+		});
+		pod.subscribe("down", function(data) {
+			atPod.push(data);
+		});
+		await Promise.all([root.link(endA, { "maxPayload": 100 }).ready, pod.link(endB).ready]);
+
+		root.publish("down", "x".repeat(1000));
+		root.publish("down", "small");
+		pod.publish("up", "y".repeat(1000));
+		pod.publish("up", "small");
+		await flush();
+
+		assert.deepEqual(atPod, ["small"]);
+		assert.deepEqual(atRoot, ["small"]);
+		assert.deepEqual(reported.map((fault) => fault.kind), ["payload", "payload"]);
+	}
+
+	// backpressure: while a transport's backlog is past maxBacklog, messages are dropped — control still goes
+	{
+		const [endA, endB] = pipe();
+		let backlog = 0;
+		const slow: Transport = {
+			...endA,
+			"backlog": () => backlog
+		};
+		const root = createHub({ "id": "root" });
+		const pod = createHub({ "id": "pod" });
+		const seen: unknown[] = [];
+		const reported = faults(root);
+
+		pod.subscribe("x", function(data) {
+			seen.push(data);
+		});
+		await Promise.all([root.link(slow, { "maxBacklog": 10 }).ready, pod.link(endB).ready]);
+
+		backlog = 100;
+		root.publish("x", 1);
+		root.subscribe("interest.still.flows", () => undefined);
+		backlog = 0;
+		root.publish("x", 2);
+		await flush();
+
+		assert.deepEqual(seen, [2]);
+		assert.equal(reported[0]?.kind, "backlog");
+		assert.equal(pod.interested("interest.still.flows"), true);
+	}
+
+	// channelTransport: two hubs meet over a BroadcastChannel by name, and close lets it go
+	{
+		const name = "hub-test-" + crypto.randomUUID();
+		const [left, right] = [
+			channelTransport(name),
+			channelTransport(name)
+		];
+		const hubA = createHub({ "id": "a" });
+		const hubB = createHub({ "id": "b" });
+		const seen: unknown[] = [];
+
+		hubB.subscribe("hi", function(data) {
+			seen.push(data);
+		});
+		await Promise.all([hubA.link(left).ready, hubB.link(right).ready]);
+		hubA.publish("hi", 1);
+		await new Promise(function(resolve) {
+			setTimeout(resolve, 50);
+		});
+		assert.deepEqual(seen, [1]);
+		left.close();
+		right.close();
+	}
+}

@@ -365,6 +365,21 @@ stops being true. The 32 records whose `untested` reason points at the first pla
   (16), almostnode (13), debug-mcp (10), playwright (5), hub (4), site (2) and theme (1). Of the editor's specs,
   `in-editor/log`, `messages` and `reload` are back, and `in-editor/workbench.spec.mjs`'s colour theme and CDN tests are
   back as specs of their own.
+
+  They come back by record, not by file. The rules are CLAUDE.md's *How we build*; this is how they're applied:
+  - **One record at a time, in the order of its needs:** a record whose needs have their tests goes next, so a failing
+    test points at its own feature. Hub (F-7) first: nothing it needs.
+  - **A record's `why` is read first, then `pre-cut`'s tests of the code it owns.** A test comes back when it fails as a
+    sentence of the `why` stops being true, rewritten as needed; one that pins down how the code works doesn't. A
+    sentence no test holds gets one written, happy path first.
+  - **Where a test lives follows where its code runs:** code that runs in Node is tested inline, under `isEntry`, and
+    kept by its package's `silo test`, which CI runs. What only the editor shows (a view, a panel, a window) is an
+    in-editor spec, `packages/editor/test/in-editor/<name>.spec.mjs`, run by Run Spec, whose kept runs count wherever
+    they ran.
+  - **What's left untested says why:** code that only wires tested functions together keeps an `untested` reason
+    naming what tests the parts, and what was checked by hand, as F-66's and F-68's do. "No tests until the test
+    strategy is decided" goes from every record.
+  - **One commit per record**, with its tests kept by `silo test` (or Run Spec) in it, so backlog counts them.
 - **The benches**: `packages/editor/bench/running.ts` and tsval's `bench/compile-ceiling.ts`.
 
 ### 11. The rest of the workbench
