@@ -11,6 +11,5 @@
   "needs": [
     "F-17",
     "F-18"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }
