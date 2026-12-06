@@ -1,4 +1,3 @@
-/* eslint-disable webawesome/no-html-in-strings -- each page here is HTML for Playwright to load, not the editor's markup */
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";

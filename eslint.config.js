@@ -87,8 +87,8 @@ export default [
 		"rules": { "ts/naming-convention": "off", "ts/class-methods-use-this": "off" }
 	},
 	{
-		// The plugin's tests hand each rule the markup it catches, as text.
-		"files": ["packages/eslint-plugin-webawesome/test/**"],
+		// The plugin's tests hand each rule the markup it catches, as text; Playwright's give a browser the pages it loads.
+		"files": ["packages/eslint-plugin-webawesome/test/**", "packages/playwright/test/**"],
 		"rules": { "webawesome/no-html-in-strings": "off" }
 	},
 	{
