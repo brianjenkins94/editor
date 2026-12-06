@@ -1,0 +1,11 @@
+{
+  "title": "Decided about",
+  "why": "Before you change a file or a name, you see what's been decided about it: Backlog: What's Been Decided About… opens, beside it, the features whose records own it, claim it as a way in or name it, what's been removed or parked of them (the archive's records, with where each went), the decisions about those features or naming it, and each line of the docs naming it, under its heading. A file is matched by its path, and a name (an identifier, a command, a hub request, a feature) by its text. It's read from backlog's records (F-1) as Features and Work read them (F-68). An agent's decisions_for asks the same (`decisions.for`). At pre-cut it read the feature ledger through History, and a file's notes as the Margin shows them, which come back with the notes.",
+  "owns": [
+    "packages/editor/workbench/decisions.ts"
+  ],
+  "needs": [
+    "F-1",
+    "F-68"
+  ]
+}

@@ -64,6 +64,11 @@
         "category": "Backlog"
       },
       {
+        "command": "editor.decisions.show",
+        "title": "What's Been Decided About…",
+        "category": "Backlog"
+      },
+      {
         "command": "editor.fs.trace",
         "title": "Trace File Calls…",
         "category": "Editor"

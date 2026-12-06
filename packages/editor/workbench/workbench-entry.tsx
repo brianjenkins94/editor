@@ -22,6 +22,7 @@ import { backlogReader } from "./backlog";
 import { wireWorkbenchHub } from "./bridge-link";
 import { installCapabilityConfirm } from "./capability-confirm";
 import { installCodeReach } from "./code-reach";
+import { installDecisions } from "./decisions";
 import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
 import { installFeaturesView } from "./features-view";
 import { installFsTrace } from "./fs-trace";
@@ -281,6 +282,7 @@ function maybeBoot(): void {
 
 				installFeaturesView(api as typeof import("vscode"), workbenchHub, backlog, paneLog);
 				installWorkView(api as typeof import("vscode"), workbenchHub, backlog);
+				installDecisions(api as typeof import("vscode"), workbenchHub, backlog);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {
 					publishColors?.();

@@ -349,7 +349,10 @@ stops being true. The 32 records whose `untested` reason points at the first pla
   `work_list` asks what Work shows. `pre-cut`'s views read the ledger and stay there with their stylesheets: what they
   showed of test runs (history, reach, coverage, CI, effects, agents' tool use) comes back with the tests a change needs,
   below, if it's wanted.
-- **What's been decided about this file**: `workbench/decisions.ts`. *Tool*: `decisions_for`.
+- **What's been decided about it: back, on backlog's records.** Backlog: What's Been Decided About… shows the
+  features whose records own a file, claim a way in or name it, removed ones from the archive, the decisions about them
+  or naming it, and the docs' lines naming it (`workbench/decisions.ts`, F-69). *Tool*: `decisions_for`. A file's notes,
+  which `pre-cut` showed too, come back with the notes.
 - **Tests a change needs**: `workbench/test-runs.ts` (797 lines: affected tests, history, standings, reach, coverage,
   run), `test-notice.ts` (What This File's Tests Notice Broken), `shared/test-selection.ts`, `build/reach-record.ts` and
   `selection-replay.ts`. *Tool*: `runs_affected`, `runs_history`, `runs_tests`, `runs_notice`.
