@@ -7,6 +7,7 @@ import { isCancellation, observe } from "@brianjenkins94/observability";
 import bridgeExtension from "bridge:extension";
 import capabilitiesExtension from "capabilities:extension";
 import settingsDefaults from "editor:settings-defaults";
+import historyExtension from "history:extension";
 import insightsExtension from "insights:extension";
 import marginExtension from "margin:extension";
 import { render } from "preact";
@@ -19,6 +20,7 @@ import { windowClientTransport } from "../shared/pane-link";
 import { installRunSpec } from "../spec";
 import { wireWorkbenchHub } from "./bridge-link";
 import { installCapabilityConfirm } from "./capability-confirm";
+import { installCodeReach } from "./code-reach";
 import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
 import { installFsTrace } from "./fs-trace";
 import { installGitHistory } from "./git-history";
@@ -271,6 +273,7 @@ function maybeBoot(): void {
 				installTasks(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
+				installCodeReach(api as typeof import("vscode"), workbenchHub);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {
 					publishColors?.();
@@ -290,12 +293,15 @@ function maybeBoot(): void {
 			builtIn(marginExtension, ExtensionHostKind.LocalWebWorker);
 			// (each call that reaches a capability, where it's written, from TypeScript's server: F-61)
 			builtIn(capabilitiesExtension, ExtensionHostKind.LocalWebWorker);
+			// (the program as TypeScript's server reads it, and what each way into it reaches: F-67)
+			builtIn(historyExtension, ExtensionHostKind.LocalWebWorker);
 			bootSpan.info("extensions registered", {
 				"extensions": [
 					"bridge",
 					"insights",
 					"margin",
-					"capabilities"
+					"capabilities",
+					"history"
 				]
 			});
 			workbenchHub.publish("workbench.online");

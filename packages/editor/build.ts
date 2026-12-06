@@ -12,6 +12,7 @@ import { bablr } from "./build/bablr";
 import { capabilitiesFiles } from "./build/capabilities";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage } from "./build/coverage";
+import { historyFiles } from "./build/history";
 import { inlineTests } from "./build/inline-tests";
 import { editorTypesPlugin, editorVersionsPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
@@ -195,6 +196,7 @@ export async function preBuild(): Promise<void> {
 			bundledExtension("insights"),
 			bundledExtension("margin"),
 			bundledExtension("capabilities", capabilitiesFiles),
+			bundledExtension("history", historyFiles),
 			editorSettingsDefaultsPlugin(),
 			polyfillNode(NODE_POLYFILLS)
 		],

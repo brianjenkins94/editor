@@ -1,0 +1,43 @@
+{
+  "name": "history",
+  "displayName": "History",
+  "description": "The program as it stands, read as you edit by the TypeScript server's own TypeScript, and what each way into it reaches.",
+  "publisher": "brianjenkins94",
+  "version": "0.0.1",
+  "type": "module",
+  "engines": {
+    "vscode": "*"
+  },
+  "browser": "extension.js",
+  "files": [
+    "node_modules/history-ts-plugin/history-engine.js",
+    "node_modules/history-ts-plugin/index.js",
+    "node_modules/history-ts-plugin/package.json"
+  ],
+  "activationEvents": [
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact"
+  ],
+  "contributes": {
+    "typescriptServerPlugins": [
+      {
+        "name": "history-ts-plugin",
+        "enableForWorkspaceTypeScriptVersions": true
+      }
+    ],
+    "commands": [
+      {
+        "command": "history.show",
+        "title": "Show History",
+        "category": "History"
+      },
+      {
+        "command": "history.reach.show",
+        "title": "What a Way In Reaches…",
+        "category": "History"
+      }
+    ]
+  }
+}

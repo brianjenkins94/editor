@@ -334,10 +334,14 @@ asks in the Margin.
 The test strategy is decided here, and the 357 test files come back only as tests that fail when their feature's `why`
 stops being true. The 32 records whose `untested` reason points at the first plan point here instead.
 
-- **What your edits change, and whether runs used it**: `extensions/history/` (12 files) is a tsserver plugin that reads
-  the program as you type and keeps the feature ledger to it. Its parts are ledger checks in Problems, what a way in
-  reaches (`reach.ts`, `workbench/code-reach.ts`), what nothing ran (`unrun.ts`) and vouches (`vouches.ts`).
-  `build/history.ts` builds it, and `workbench/ledger.ts` reads the ledger. *Tool*: `code_reach`.
+- **What a way in reaches: back.** TypeScript's server reads the program as you edit, through `extensions/history/`'s
+  plugin, and a way in's reach names the feature whose record claims it or owns where it's registered, what only it
+  reaches, and what names it (F-67). History: What a Way In Reaches… and the lightbulb on a registration ask, and
+  *Tool* `code_reach` asks the same (`workbench/code-reach.ts`). The plugin answers Insights' hover with a value's
+  declared type too. The feature ledger doesn't come back: backlog's records and `backlog check` replaced it, so
+  `ledger.ts`, `ledger-checks.ts` and `workbench/ledger.ts` stay at `pre-cut`. Not back yet: what nothing ran
+  (`unrun.ts`), which reads what ran from silo's kept evidence now, not `pre-cut`'s test reach; what each edit changed and
+  whether runs used it (the History output's log, `runs-say.ts`); and vouches (`vouches.ts`), with the tests below.
 - **Features view**: `workbench/features-view.tsx` shows the features and runs their tests, with
   `theme/styles/features-view.ts`.
 - **Work**: `workbench/work-view.tsx` and `work.ts` (Show Work, `silo.work`), with `theme/styles/work-view.ts`.
