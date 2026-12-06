@@ -157,6 +157,9 @@ export interface ViteDevServerOptions extends DevServerOptions {
 
 	// The editor's: compiles a module to what the page loads, in place of esbuild, as instrumented to count what it runs.
 	"compile"?: (code: string, filePath: string) => Promise<string>;
+
+	// The editor's: where a page's bare imports load from, in its import map, past React's defaults.
+	"imports"?: () => Record<string, string>;
 }
 
 /**
@@ -345,10 +348,12 @@ export class ViteDevServer extends DevServer {
 	private hmrTargetWindow: Window | null = null;
 	private readonly transformCache = new Map<string, { "code": string; "hash": string }>();
 	private readonly compile: ViteDevServerOptions["compile"];
+	private readonly imports: ViteDevServerOptions["imports"];
 
 	public constructor(vfs: VirtualFS | undefined, options: ViteDevServerOptions) {
 		super(vfs, options);
 		this.compile = options.compile;
+		this.imports = options.imports;
 	}
 
   /**
@@ -665,15 +670,15 @@ export default css;
       // Inject a React import map if the HTML doesn't already have one.
       // This lets seed HTML omit the esm.sh boilerplate — the platform provides it.
 			if (!content.includes("\"importmap\"")) {
+				const imports = {
+					"react": `${REACT_CDN}?dev`,
+					"react/": `${REACT_CDN}&dev/`,
+					"react-dom": `${REACT_DOM_CDN}?dev`,
+					"react-dom/": `${REACT_DOM_CDN}&dev/`,
+					...this.imports?.()
+				};
 				const importMap = `<script type="importmap">
-{
-  "imports": {
-    "react": "${REACT_CDN}?dev",
-    "react/": "${REACT_CDN}&dev/",
-    "react-dom": "${REACT_DOM_CDN}?dev",
-    "react-dom/": "${REACT_DOM_CDN}&dev/"
-  }
-}
+${JSON.stringify({ "imports": imports }, null, 2)}
 </script>`;
 
 				if (content.includes("</head>")) {

@@ -225,8 +225,9 @@ values are what the Margin shows, and come with it (step 9).
   workbench, reading the disk as Run File's packages do, and its preview window opens on it. A save updates the page
   (HMR), and Ctrl-C closes it (F-54, `workbench/dev-server.ts`). `pre-cut` ran it in `workers/node-worker.ts`, with
   `shared/workspace-runtime.ts` and `zenfs-vfs.ts` giving it the workspace's files, which HEAD's disk does.
-- **A page's bare imports**: `pre-cut`'s almostnode `frameworks/packages.ts` resolved them to esm.sh, or to a tarball it
-  served itself.
+- **A page's bare imports: back, from the registry.** Each dependency the served folder's package.json declares is in
+  its page's import map, from esm.sh at its pinned version (F-54, `workbench/page-imports.ts`, from `pre-cut`'s almostnode
+  `frameworks/packages.ts`). That file also served a tarball dependency's files itself, which isn't back.
 - **Evidence from previews: back, as coverage.** Each TypeScript or JSX module the dev server serves counts its
   statements as the editor's own build's do (`shared/evidence-runtime.ts`), and what the page ran is kept as a run when
   the server stops (F-54). `pre-cut`'s `previews/` (`page-evidence.ts`, `editor-evidence.ts`, `page-script.ts`) had a

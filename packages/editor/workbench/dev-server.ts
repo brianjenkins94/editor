@@ -13,6 +13,7 @@ import { preludeOf } from "../shared/evidence-runtime";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { blobOid } from "./git-engine";
+import { importsOf } from "./page-imports";
 import { profileTimes } from "./profile-times";
 import { startRun } from "./runs";
 import { inlineSourceMap } from "./sourcemap";
@@ -95,6 +96,9 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					}
 
 					return output;
+				},
+				"imports": function() {
+					return importsOf(workspace, folder);
 				}
 			});
 			const tab = await rpc.request("virtual.tab") as string;

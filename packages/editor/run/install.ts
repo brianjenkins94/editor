@@ -6,7 +6,7 @@ import { tarballUrl } from "../workbench/tarballs";
 // Where a run's packages from npm go: its own memory, not the workspace (D-7). almostnode looks here last.
 const MEMORY = "/node_modules";
 
-function pinsOf(root: string): Record<string, Resolved> {
+export function pinsOf(root: string): Record<string, Resolved> {
 	for (const at of [`${root}/.silo/versions.json`, `${root}/.silo/local/versions.json`]) {
 		try {
 			return (JSON.parse(fs.readFileSync(at, "utf8")) as VersionsFile).packages;
