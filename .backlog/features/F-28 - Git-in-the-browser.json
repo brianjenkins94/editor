@@ -1,6 +1,6 @@
 {
   "title": "Git in the browser",
-  "why": "The workbench keeps the workspace a git repository, with isomorphic-git over zen-fs, and answers over the hub what changed, each file's diff and history, and a commit of all or part of it (git.status, git.review, git.diff, git.log, git.commit).",
+  "why": "The workbench keeps the workspace a git repository, with isomorphic-git over zen-fs, and answers over the hub what changed, each file's diff and history, and a commit of all or part of it (git.status, git.review, git.diff, git.log, git.commit). What changed is what a walk of the whole tree would say, though it walks again only where something was written, and a file just committed isn't listed. A change under .silo/ isn't offered for a commit until the repository has a .silo/ committed, unless a person picks it: a repository that doesn't keep runs doesn't start to by accident.",
   "parent": "F-27",
   "owns": [
     "npm:diff",
@@ -17,6 +17,5 @@
     "F-9",
     "F-15",
     "F-17"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }

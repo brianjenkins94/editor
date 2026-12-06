@@ -2,6 +2,7 @@ import type { HttpClient } from "isomorphic-git";
 // eslint-disable-next-line node/prefer-global/buffer -- the browser has NO global Buffer; this import IS the polyfill we assign to globalThis below (isomorphic-git needs it)
 import { Buffer } from "node:buffer";
 import { latestVouches, PENDING_VOUCHES } from "@brianjenkins94/editor-api/git";
+import { isEntry } from "@brianjenkins94/util/env";
 import { userSlug } from "@brianjenkins94/util/silo/evidence";
 import { LOCAL_DIR, SILO_DIR, vouchesPath } from "@brianjenkins94/util/silo/layout";
 import { parseVouches, vouchesText } from "@brianjenkins94/util/silo/select";
@@ -29,9 +30,17 @@ export async function recordIdentity(who: { "name": string; "email": string }): 
 		return;
 	}
 
-	for (const [path, value] of [["user.name", who.name], ["user.email", who.email]] as const) {
+	for (const [path, value] of [
+		["user.name", who.name],
+		["user.email", who.email]
+	] as const) {
 		if (await getConfig({ "fs": fs, "dir": DIR, "path": path }) !== value) {
-			await setConfig({ "fs": fs, "dir": DIR, "path": path, "value": value });
+			await setConfig({
+				"fs": fs,
+				"dir": DIR,
+				"path": path,
+				"value": value
+			});
 		}
 	}
 }
@@ -47,9 +56,17 @@ export async function includeSilo(): Promise<void> {
 	const file = DIR + "/.git/info/exclude";
 
 	if (fs.existsSync(DIR + "/.git")) {
-		const lines = fs.existsSync(file) ? (await fs.promises.readFile(file, "utf8")).split("\n") : [];
+		const lines = fs.existsSync(file)
+			? (await fs.promises.readFile(file, "utf8")).split("\n")
+			: [];
 		const kept = lines.filter((line) => line !== ".silo/");
-		const wanted = kept.includes(LOCAL_EXCLUDE) ? kept : [...kept.filter((line, at) => line !== "" || at < kept.length - 1), LOCAL_EXCLUDE, ""];
+		const wanted = kept.includes(LOCAL_EXCLUDE)
+			? kept
+			: [
+					...kept.filter((line, at) => line !== "" || at < kept.length - 1),
+					LOCAL_EXCLUDE,
+					""
+				];
 
 		if (wanted.join("\n") !== lines.join("\n")) {
 			await fs.promises.mkdir(DIR + "/.git/info", { "recursive": true });
@@ -75,7 +92,9 @@ function letterFor(head: number, workdir: number): "A" | "M" | "D" {
 		return "A";
 	}
 
-	return workdir === 0 ? "D" : "M";
+	return workdir === 0
+		? "D"
+		: "M";
 }
 
 function stagedLetterFor(head: number, stage: number): "A" | "M" | "D" {
@@ -83,7 +102,9 @@ function stagedLetterFor(head: number, stage: number): "A" | "M" | "D" {
 		return "D";
 	}
 
-	return head === 0 ? "A" : "M";
+	return head === 0
+		? "A"
+		: "M";
 }
 
 function readingIgnoresOnce(): typeof fs {
@@ -140,12 +161,19 @@ export async function status(changed?: readonly string[]): Promise<GitStatus> {
 				}
 			}
 
-			for (const row of await statusMatrix({ "fs": readingIgnoresOnce(), "dir": DIR, "filepaths": [...changed] })) {
+			for (const row of await statusMatrix({
+				"fs": readingIgnoresOnce(),
+				"dir": DIR,
+				"filepaths": [...changed]
+			})) {
 				rows.set(row[0], row);
 			}
 		}
 	} else {
-		rows = new Map((await statusMatrix({ "fs": readingIgnoresOnce(), "dir": DIR })).map((row) => [row[0], row]));
+		rows = new Map((await statusMatrix({
+			"fs": readingIgnoresOnce(),
+			"dir": DIR
+		})).map((row) => [row[0], row]));
 	}
 
 	const after = await stampOf();
@@ -160,11 +188,17 @@ export async function status(changed?: readonly string[]): Promise<GitStatus> {
 	for (const [path, head, workdir, stage] of rows.values()) {
 		if (head !== 1 || workdir !== 1 || stage !== 1) {
 			if (workdir !== stage) {
-				unstaged.push({ "path": path, "status": letterFor(head, workdir) });
+				unstaged.push({
+					"path": path,
+					"status": letterFor(head, workdir)
+				});
 			}
 
 			if (stage !== head) {
-				staged.push({ "path": path, "status": stagedLetterFor(head, stage) });
+				staged.push({
+					"path": path,
+					"status": stagedLetterFor(head, stage)
+				});
 			}
 		}
 	}
@@ -264,7 +298,10 @@ async function keepExecutables(): Promise<void> {
 	await walk({
 		"fs": fs,
 		"dir": DIR,
-		"trees": [TREE({ "ref": "HEAD" }), STAGE()],
+		"trees": [
+			TREE({ "ref": "HEAD" }),
+			STAGE()
+		],
 		"map": async (path, [head, staged]) => {
 			if (head !== null && staged !== null && await head.type() === "blob" && await head.mode() === 0o100755 && await staged.mode() !== 0o100755) {
 				lost.push({ "path": path, "oid": await staged.oid() });
@@ -275,7 +312,14 @@ async function keepExecutables(): Promise<void> {
 	});
 
 	for (const { path, oid } of lost) {
-		await updateIndex({ "fs": fs, "dir": DIR, "filepath": path, "oid": oid, "mode": 0o100755, "add": true });
+		await updateIndex({
+			"fs": fs,
+			"dir": DIR,
+			"filepath": path,
+			"oid": oid,
+			"mode": 0o100755,
+			"add": true
+		});
 	}
 }
 
@@ -292,7 +336,17 @@ async function committed(message: string): Promise<Committed> {
 	await keepExecutables();
 
 	const merging = await mergingIn();
-	const oid = await commit({ "fs": fs, "dir": DIR, "message": message, "author": author ?? AUTHOR, ...merging === undefined ? {} : { "parent": [await resolveRef({ "fs": fs, "dir": DIR, "ref": "HEAD" }), merging] } });
+	const oid = await commit({
+		"fs": fs,
+		"dir": DIR,
+		"message": message,
+		"author": author ?? AUTHOR,
+		...merging === undefined
+			? {}
+			: {
+					"parent": [await resolveRef({ "fs": fs, "dir": DIR, "ref": "HEAD" }), merging]
+				}
+	});
 
 	if (merging !== undefined) {
 		await fs.promises.unlink(MERGE_HEAD).catch(() => undefined);
@@ -313,7 +367,16 @@ export interface LogEntry { "oid": string; "message": string; "author": { "name"
 
 export async function history(depth?: number, path?: string): Promise<LogEntry[]> {
 	try {
-		return (await log({ "fs": fs, "dir": DIR, ...depth === undefined ? {} : { "depth": depth }, ...path === undefined ? {} : { "filepath": path, "follow": true } })).map(({ oid, "commit": entry }) => ({ "oid": oid, "message": entry.message, "author": entry.author }));
+		return (await log({
+			"fs": fs,
+			"dir": DIR,
+			...depth === undefined
+				? {}
+				: { "depth": depth },
+			...path === undefined
+				? {}
+				: { "filepath": path, "follow": true }
+		})).map(({ oid, "commit": entry }) => ({ "oid": oid, "message": entry.message, "author": entry.author }));
 	} catch {
 		return [];
 	}
@@ -328,7 +391,12 @@ export async function unpushed(most = 500): Promise<{ "branch": string; "commits
 	const known = new Set<string>();
 
 	for (const name of remotes.filter((each) => each !== "HEAD")) {
-		for (const entry of await log({ "fs": fs, "dir": DIR, "ref": `refs/remotes/origin/${name}`, "depth": most }).catch(() => [])) {
+		for (const entry of await log({
+			"fs": fs,
+			"dir": DIR,
+			"ref": `refs/remotes/origin/${name}`,
+			"depth": most
+		}).catch(() => [])) {
 			known.add(entry.oid);
 		}
 	}
@@ -336,8 +404,20 @@ export async function unpushed(most = 500): Promise<{ "branch": string; "commits
 	const counts = [];
 
 	for (const branch of await listBranches({ "fs": fs, "dir": DIR })) {
-		const commits = (await log({ "fs": fs, "dir": DIR, "ref": branch, "depth": most }).catch(() => [])).findIndex((entry) => known.has(entry.oid));
-		const count = commits === -1 ? (await log({ "fs": fs, "dir": DIR, "ref": branch, "depth": most }).catch(() => [])).length : commits;
+		const commits = (await log({
+			"fs": fs,
+			"dir": DIR,
+			"ref": branch,
+			"depth": most
+		}).catch(() => [])).findIndex((entry) => known.has(entry.oid));
+		const count = commits === -1
+			? (await log({
+					"fs": fs,
+					"dir": DIR,
+					"ref": branch,
+					"depth": most
+				}).catch(() => [])).length
+			: commits;
 
 		if (count > 0) {
 			counts.push({ "branch": branch, "commits": count });
@@ -353,7 +433,12 @@ export async function createBranch(name: string): Promise<void> {
 
 export async function switchBranch(name: string, create = false): Promise<void> {
 	if (create) {
-		await branch({ "fs": fs, "dir": DIR, "ref": name, "checkout": true });
+		await branch({
+			"fs": fs,
+			"dir": DIR,
+			"ref": name,
+			"checkout": true
+		});
 	} else {
 		await checkout({ "fs": fs, "dir": DIR, "ref": name });
 	}
@@ -363,7 +448,9 @@ export async function githubRemote(remote = "origin"): Promise<string | undefine
 	const url = await getConfig({ "fs": fs, "dir": DIR, "path": `remote.${remote}.url` }) as string | undefined;
 	const repository = /(?:github\.com|\/github\/git)\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u.exec(url ?? "")?.[1];
 
-	return repository === undefined ? undefined : `https://github.com/${repository}.git`;
+	return repository === undefined
+		? undefined
+		: `https://github.com/${repository}.git`;
 }
 
 export interface Pushed { "ref": string; "ok": boolean; "error"?: string }
@@ -375,10 +462,25 @@ export async function push(http: HttpClient, url: string, ref?: string, force = 
 		throw new Error("HEAD is on no branch: name one to push");
 	}
 
-	const result = await gitPush({ "fs": fs, "http": http, "dir": DIR, "url": url, "corsProxy": "", "ref": branchName, "remoteRef": branchName, "force": force });
+	const result = await gitPush({
+		"fs": fs,
+		"http": http,
+		"dir": DIR,
+		"url": url,
+		"corsProxy": "",
+		"ref": branchName,
+		"remoteRef": branchName,
+		"force": force
+	});
 	const answer = result.refs[`refs/heads/${branchName}`];
 
-	return { "ref": branchName, "ok": result.ok && answer?.ok !== false, ...answer?.error === undefined || answer.error === "" ? {} : { "error": answer.error } };
+	return {
+		"ref": branchName,
+		"ok": result.ok && answer?.ok !== false,
+		...answer?.error === undefined || answer.error === ""
+			? {}
+			: { "error": answer.error }
+	};
 }
 
 export interface Pulled {
@@ -393,7 +495,7 @@ export interface Pulled {
 async function haveRef(branch: string): Promise<string> {
 	const tracking = `refs/remotes/origin/${branch}`;
 
-	return await resolveRef({ "fs": fs, "dir": DIR, "ref": tracking }).then(() => tracking, () => branch);
+	return resolveRef({ "fs": fs, "dir": DIR, "ref": tracking }).then(() => tracking, () => branch);
 }
 
 export async function pull(http: HttpClient, url: string, ref?: string): Promise<Pulled> {
@@ -403,7 +505,17 @@ export async function pull(http: HttpClient, url: string, ref?: string): Promise
 		throw new Error("HEAD is on no branch: name one to bring up to date");
 	}
 
-	const fetched = await gitFetch({ "fs": fs, "http": http, "dir": DIR, "url": url, "corsProxy": "", "ref": await haveRef(branchName), "remoteRef": branchName, "singleBranch": true, "tags": false });
+	const fetched = await gitFetch({
+		"fs": fs,
+		"http": http,
+		"dir": DIR,
+		"url": url,
+		"corsProxy": "",
+		"ref": await haveRef(branchName),
+		"remoteRef": branchName,
+		"singleBranch": true,
+		"tags": false
+	});
 
 	if (fetched.fetchHead === null) {
 		throw new Error(`the remote has no branch ${branchName}`);
@@ -411,7 +523,9 @@ export async function pull(http: HttpClient, url: string, ref?: string): Promise
 
 	const forward = await fastForward(branchName, fetched.fetchHead);
 
-	return forward.outcome === "diverged" ? mergeWith(branchName, fetched.fetchHead) : forward;
+	return forward.outcome === "diverged"
+		? mergeWith(branchName, fetched.fetchHead)
+		: forward;
 }
 
 export interface Fetched {
@@ -431,10 +545,17 @@ async function behindBy(tip: string): Promise<number> {
 		return 0;
 	}
 
-	const theirs = await log({ "fs": fs, "dir": DIR, "ref": tip, "depth": BEHIND_MOST }).catch(() => []);
+	const theirs = await log({
+		"fs": fs,
+		"dir": DIR,
+		"ref": tip,
+		"depth": BEHIND_MOST
+	}).catch(() => []);
 	const at = theirs.findIndex((entry) => entry.oid === head);
 
-	return at === -1 ? theirs.length : at;
+	return at === -1
+		? theirs.length
+		: at;
 }
 
 const ALL = 2_147_483_647;
@@ -446,13 +567,37 @@ export async function fetchBranch(http: HttpClient, url: string, ref?: string, d
 		throw new Error("HEAD is on no branch: name one to fetch");
 	}
 
-	const fetched = await gitFetch({ "fs": fs, "http": http, "dir": DIR, "url": url, "corsProxy": "", "ref": await haveRef(branchName), "remoteRef": branchName, "singleBranch": true, "tags": false, ...deepen === undefined ? {} : { "depth": deepen === Infinity ? ALL : deepen, "relative": true } });
+	const fetched = await gitFetch({
+		"fs": fs,
+		"http": http,
+		"dir": DIR,
+		"url": url,
+		"corsProxy": "",
+		"ref": await haveRef(branchName),
+		"remoteRef": branchName,
+		"singleBranch": true,
+		"tags": false,
+		...deepen === undefined
+			? {}
+			: {
+					"depth": deepen === Infinity
+						? ALL
+						: deepen,
+					"relative": true
+				}
+	});
 
 	if (fetched.fetchHead === null) {
 		throw new Error(`the remote has no branch ${branchName}`);
 	}
 
-	return { "ref": branchName, "tip": fetched.fetchHead, "commits": (await history()).length, "shallow": (await shallowEnds()).length > 0, "behind": await behindBy(fetched.fetchHead) };
+	return {
+		"ref": branchName,
+		"tip": fetched.fetchHead,
+		"commits": (await history()).length,
+		"shallow": (await shallowEnds()).length > 0,
+		"behind": await behindBy(fetched.fetchHead)
+	};
 }
 
 async function changedBetween(from: string, to: string): Promise<{ "path": string; "oid"?: string; "mode"?: number }[]> {
@@ -461,7 +606,10 @@ async function changedBetween(from: string, to: string): Promise<{ "path": strin
 	await walk({
 		"fs": fs,
 		"dir": DIR,
-		"trees": [TREE({ "ref": from }), TREE({ "ref": to })],
+		"trees": [
+			TREE({ "ref": from }),
+			TREE({ "ref": to })
+		],
 		"map": async (path, [ours, theirs]) => {
 			const [oursOid, theirsOid] = [await ours?.oid(), await theirs?.oid()];
 
@@ -488,7 +636,10 @@ async function changedBetween(from: string, to: string): Promise<{ "path": strin
 
 async function changedHere(changed: { "path": string }[]): Promise<string[]> {
 	const { staged, unstaged } = await status();
-	const here = new Set([...staged, ...unstaged].map((change) => change.path));
+	const here = new Set([
+		...staged,
+		...unstaged
+	].map((change) => change.path));
 
 	return changed.filter(({ path }) => here.has(path)).map(({ path }) => path);
 }
@@ -505,38 +656,81 @@ async function writeChanged(changed: { "path": string; "oid"?: string; "mode"?: 
 
 			await fs.promises.mkdir(full.slice(0, full.lastIndexOf("/")), { "recursive": true });
 			await fs.promises.writeFile(full, blob);
-			await updateIndex({ "fs": fs, "dir": DIR, "filepath": path, "oid": oid, ...mode === undefined ? {} : { "mode": mode }, "add": true });
+			await updateIndex({
+				"fs": fs,
+				"dir": DIR,
+				"filepath": path,
+				"oid": oid,
+				...mode === undefined
+					? {}
+					: { "mode": mode },
+				"add": true
+			});
 		}
 	}
 }
 
 export async function fastForward(branchName: string, to: string): Promise<Pulled> {
 	const from = await resolveRef({ "fs": fs, "dir": DIR, "ref": `refs/heads/${branchName}` });
-	const descends = async (oid: string, ancestor: string): Promise<boolean> => isDescendent({ "fs": fs, "dir": DIR, "oid": oid, "ancestor": ancestor, "depth": -1 }).catch(() => false);
+	const descends = async (oid: string, ancestor: string): Promise<boolean> => isDescendent({
+		"fs": fs,
+		"dir": DIR,
+		"oid": oid,
+		"ancestor": ancestor,
+		"depth": -1
+	}).catch(() => false);
 
 	if (from === to) {
 		return { "ref": branchName, "outcome": "up to date" };
 	}
 
 	if (await descends(from, to)) {
-		return { "ref": branchName, "outcome": "ahead", "from": from, "to": to };
+		return {
+			"ref": branchName,
+			"outcome": "ahead",
+			"from": from,
+			"to": to
+		};
 	}
 
 	if (!await descends(to, from)) {
-		return { "ref": branchName, "outcome": "diverged", "from": from, "to": to };
+		return {
+			"ref": branchName,
+			"outcome": "diverged",
+			"from": from,
+			"to": to
+		};
 	}
 
 	const changed = await changedBetween(from, to);
 	const conflicts = await changedHere(changed);
 
 	if (conflicts.length > 0) {
-		return { "ref": branchName, "outcome": "conflicts", "from": from, "to": to, "conflicts": conflicts };
+		return {
+			"ref": branchName,
+			"outcome": "conflicts",
+			"from": from,
+			"to": to,
+			"conflicts": conflicts
+		};
 	}
 
 	await writeChanged(changed);
-	await writeRef({ "fs": fs, "dir": DIR, "ref": `refs/heads/${branchName}`, "value": to, "force": true });
+	await writeRef({
+		"fs": fs,
+		"dir": DIR,
+		"ref": `refs/heads/${branchName}`,
+		"value": to,
+		"force": true
+	});
 
-	return { "ref": branchName, "outcome": "fast-forwarded", "from": from, "to": to, "files": changed.map(({ path }) => path) };
+	return {
+		"ref": branchName,
+		"outcome": "fast-forwarded",
+		"from": from,
+		"to": to,
+		"files": changed.map(({ path }) => path)
+	};
 }
 
 export async function mergingIn(): Promise<string | undefined> {
@@ -548,26 +742,57 @@ export async function mergeWith(branchName: string, theirs: string): Promise<Pul
 	const { staged, unstaged } = await status();
 
 	if (staged.length > 0 || unstaged.some((change) => change.status !== "A")) {
-		return { "ref": branchName, "outcome": "diverged", "from": from, "to": theirs };
+		return {
+			"ref": branchName,
+			"outcome": "diverged",
+			"from": from,
+			"to": theirs
+		};
 	}
 
 	const conflicts = await changedHere(await changedBetween(from, theirs));
 
 	if (conflicts.length > 0) {
-		return { "ref": branchName, "outcome": "conflicts", "from": from, "to": theirs, "conflicts": conflicts };
+		return {
+			"ref": branchName,
+			"outcome": "conflicts",
+			"from": from,
+			"to": theirs,
+			"conflicts": conflicts
+		};
 	}
 
 	const merging = "refs/merging";
 
-	await writeRef({ "fs": fs, "dir": DIR, "ref": merging, "value": theirs, "force": true });
+	await writeRef({
+		"fs": fs,
+		"dir": DIR,
+		"ref": merging,
+		"value": theirs,
+		"force": true
+	});
 
 	try {
-		const merged = await merge({ "fs": fs, "dir": DIR, "ours": branchName, "theirs": merging, "abortOnConflict": false, "message": `Merge ${theirs.slice(0, 7)} into ${branchName}`, "author": await authorOf().catch(() => undefined) ?? AUTHOR });
+		const merged = await merge({
+			"fs": fs,
+			"dir": DIR,
+			"ours": branchName,
+			"theirs": merging,
+			"abortOnConflict": false,
+			"message": `Merge ${theirs.slice(0, 7)} into ${branchName}`,
+			"author": await authorOf().catch(() => undefined) ?? AUTHOR
+		});
 		const changed = await changedBetween(from, merged.oid);
 
 		await writeChanged(changed);
 
-		return { "ref": branchName, "outcome": "merged", "from": from, "to": merged.oid, "files": changed.map(({ path }) => path) };
+		return {
+			"ref": branchName,
+			"outcome": "merged",
+			"from": from,
+			"to": merged.oid,
+			"files": changed.map(({ path }) => path)
+		};
 	} catch (error) {
 		if (!(error instanceof Errors.MergeConflictError)) {
 			throw error;
@@ -575,7 +800,13 @@ export async function mergeWith(branchName: string, theirs: string): Promise<Pul
 
 		await fs.promises.writeFile(MERGE_HEAD, `${theirs}\n`);
 
-		return { "ref": branchName, "outcome": "merge conflicts", "from": from, "to": theirs, "conflicts": error.data.filepaths };
+		return {
+			"ref": branchName,
+			"outcome": "merge conflicts",
+			"from": from,
+			"to": theirs,
+			"conflicts": error.data.filepaths
+		};
 	} finally {
 		await deleteRef({ "fs": fs, "dir": DIR, "ref": merging }).catch(() => undefined);
 	}
@@ -596,7 +827,12 @@ export async function abortMerge(): Promise<void> {
 		await remove({ "fs": fs, "dir": DIR, "filepath": path });
 	}
 
-	await checkout({ "fs": fs, "dir": DIR, "ref": branchName || "HEAD", "force": true });
+	await checkout({
+		"fs": fs,
+		"dir": DIR,
+		"ref": branchName || "HEAD",
+		"force": true
+	});
 	await fs.promises.unlink(MERGE_HEAD).catch(() => undefined);
 }
 
@@ -619,7 +855,10 @@ export interface CommitFile {
 export async function commitSelection(message: string, files: CommitFile[]): Promise<Committed> {
 	const { staged, unstaged } = await status();
 
-	for (const path of new Set([...staged, ...unstaged].map((change) => change.path))) {
+	for (const path of new Set([
+		...staged,
+		...unstaged
+	].map((change) => change.path))) {
 		try {
 			await resetIndex({ "fs": fs, "dir": DIR, "filepath": path });
 		} catch { /* nothing to reset */ }
@@ -629,9 +868,20 @@ export async function commitSelection(message: string, files: CommitFile[]): Pro
 		if (file.deleted === true) {
 			await remove({ "fs": fs, "dir": DIR, "filepath": file.path });
 		} else if (file.content !== undefined) {
-			const oid = await writeBlob({ "fs": fs, "dir": DIR, "blob": new TextEncoder().encode(file.content) });
+			const oid = await writeBlob({
+				"fs": fs,
+				"dir": DIR,
+				"blob": new TextEncoder().encode(file.content)
+			});
 
-			await updateIndex({ "fs": fs, "dir": DIR, "filepath": file.path, "oid": oid, "add": true, "mode": 0o100644 });
+			await updateIndex({
+				"fs": fs,
+				"dir": DIR,
+				"filepath": file.path,
+				"oid": oid,
+				"add": true,
+				"mode": 0o100644
+			});
 		} else {
 			await add({ "fs": fs, "dir": DIR, "filepath": file.path });
 		}
@@ -652,7 +902,12 @@ async function isTracked(path: string): Promise<boolean> {
 	try {
 		const oid = await resolveRef({ "fs": fs, "dir": DIR, "ref": "HEAD" });
 
-		await readBlob({ "fs": fs, "dir": DIR, "oid": oid, "filepath": path });
+		await readBlob({
+			"fs": fs,
+			"dir": DIR,
+			"oid": oid,
+			"filepath": path
+		});
 
 		return true;
 	} catch {
@@ -679,11 +934,15 @@ export async function setWorking(path: string, content: string): Promise<void> {
 }
 
 export async function blobOid(content: string): Promise<string> {
-	return (await hashBlob({ "object": new TextEncoder().encode(content) })).oid;
+	return (await hashBlob({
+		"object": new TextEncoder().encode(content)
+	})).oid;
 }
 
 export async function workingContent(path: string): Promise<string> {
-	return fs.existsSync(DIR + "/" + path) ? fs.promises.readFile(DIR + "/" + path, "utf8") : "";
+	return fs.existsSync(DIR + "/" + path)
+		? fs.promises.readFile(DIR + "/" + path, "utf8")
+		: "";
 }
 
 export async function blobText(oid: string): Promise<string | undefined> {
@@ -699,12 +958,14 @@ export async function headContent(path: string): Promise<string> {
 }
 
 async function oidOf(ref: string): Promise<string> {
-	return /^[\da-f]{4,40}$/u.test(ref) ? expandOid({ "fs": fs, "dir": DIR, "oid": ref }).catch(async () => resolveRef({ "fs": fs, "dir": DIR, "ref": ref })) : resolveRef({ "fs": fs, "dir": DIR, "ref": ref });
+	return /^[\da-f]{4,40}$/u.test(ref)
+		? expandOid({ "fs": fs, "dir": DIR, "oid": ref }).catch(async () => resolveRef({ "fs": fs, "dir": DIR, "ref": ref }))
+		: resolveRef({ "fs": fs, "dir": DIR, "ref": ref });
 }
 
 export async function commitOf(ref: string): Promise<{ "oid": string; "time": number } | undefined> {
 	try {
-		const { oid, commit: made } = await readCommit({ "fs": fs, "dir": DIR, "oid": await oidOf(ref) });
+		const { oid, "commit": made } = await readCommit({ "fs": fs, "dir": DIR, "oid": await oidOf(ref) });
 
 		return { "oid": oid, "time": made.committer.timestamp * 1000 };
 	} catch {
@@ -714,7 +975,14 @@ export async function commitOf(ref: string): Promise<{ "oid": string; "time": nu
 
 export async function treeAt(commit: string, path: string): Promise<{ "name": string; "type": "blob" | "tree" | "commit"; "oid": string }[] | undefined> {
 	try {
-		const { tree } = await readTree({ "fs": fs, "dir": DIR, "oid": commit, ...path === "" ? {} : { "filepath": path } });
+		const { tree } = await readTree({
+			"fs": fs,
+			"dir": DIR,
+			"oid": commit,
+			...path === ""
+				? {}
+				: { "filepath": path }
+		});
 
 		return tree.map((entry) => ({ "name": entry.path, "type": entry.type, "oid": entry.oid }));
 	} catch {
@@ -728,7 +996,12 @@ export async function blobBytes(oid: string): Promise<Uint8Array> {
 
 export async function bytesAt(path: string, ref: string): Promise<Uint8Array | undefined> {
 	try {
-		return (await readBlob({ "fs": fs, "dir": DIR, "oid": await oidOf(ref), "filepath": path })).blob;
+		return (await readBlob({
+			"fs": fs,
+			"dir": DIR,
+			"oid": await oidOf(ref),
+			"filepath": path
+		})).blob;
 	} catch {
 		return undefined;
 	}
@@ -741,7 +1014,12 @@ export async function githubRepo(): Promise<string | undefined> {
 export async function pushedCommit(): Promise<string | undefined> {
 	const branchName = await currentBranch({ "fs": fs, "dir": DIR }).catch(() => undefined);
 
-	for (const ref of [...branchName === undefined ? [] : [`refs/remotes/origin/${branchName}`], "HEAD"]) {
+	for (const ref of [
+		...branchName === undefined
+			? []
+			: [`refs/remotes/origin/${branchName}`],
+		"HEAD"
+	]) {
 		const oid = await resolveRef({ "fs": fs, "dir": DIR, "ref": ref }).catch(() => undefined);
 
 		if (oid !== undefined) {
@@ -754,16 +1032,29 @@ export async function pushedCommit(): Promise<string | undefined> {
 
 export async function unpushedPaths(pushed: string | undefined): Promise<string[]> {
 	const head = await headCommit();
-	const committed = pushed === undefined || head === undefined || pushed === head ? [] : await changedBetween(pushed, head);
+	const committed = pushed === undefined || head === undefined || pushed === head
+		? []
+		: await changedBetween(pushed, head);
 	const { staged, unstaged } = await status();
 
-	return [...new Set([...committed, ...staged, ...unstaged].map(({ path }) => path))].sort();
+	return [
+		...new Set([
+			...committed,
+			...staged,
+			...unstaged
+		].map(({ path }) => path))
+	].sort();
 }
 
 export async function fileAt(path: string, ref: string): Promise<string | undefined> {
 	try {
 		const oid = await oidOf(ref);
-		const { blob } = await readBlob({ "fs": fs, "dir": DIR, "oid": oid, "filepath": path });
+		const { blob } = await readBlob({
+			"fs": fs,
+			"dir": DIR,
+			"oid": oid,
+			"filepath": path
+		});
 
 		return new TextDecoder().decode(blob);
 	} catch {
@@ -772,7 +1063,17 @@ export async function fileAt(path: string, ref: string): Promise<string | undefi
 }
 
 export async function fetchRef(http: HttpClient, url: string, ref: string): Promise<boolean> {
-	const fetched = await gitFetch({ "fs": fs, "http": http, "dir": DIR, "url": url, "corsProxy": "", "ref": ref, "singleBranch": true, "depth": 1, "tags": true });
+	const fetched = await gitFetch({
+		"fs": fs,
+		"http": http,
+		"dir": DIR,
+		"url": url,
+		"corsProxy": "",
+		"ref": ref,
+		"singleBranch": true,
+		"depth": 1,
+		"tags": true
+	});
 
 	return fetched.fetchHead !== null;
 }
@@ -783,4 +1084,70 @@ export async function shallowEnds(): Promise<string[]> {
 	} catch {
 		return [];
 	}
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	const who = { "name": "test", "email": "test@localhost" };
+	const sorted = (changes: GitChange[]) => changes.filter(({ path }) => path !== ".gitignore").toSorted((one, other) => one.path.localeCompare(other.path));
+	const said = ({ staged, unstaged }: GitStatus) => JSON.stringify({
+		"staged": sorted(staged),
+		"unstaged": sorted(unstaged)
+	});
+	const fresh = async () => {
+		await fs.promises.rm(DIR, { "recursive": true, "force": true });
+		await fs.promises.mkdir(`${DIR}/dir`, { "recursive": true });
+		await ensureRepo();
+	};
+
+	// told what changed, status says what a whole walk would: a new file, an edit, a folder gone
+	await fresh();
+	await fs.promises.writeFile(`${DIR}/a.txt`, "a\n");
+	await fs.promises.writeFile(`${DIR}/dir/x.txt`, "x\n");
+	await add({ "fs": fs, "dir": DIR, "filepath": "." });
+	await commit({
+		"fs": fs,
+		"dir": DIR,
+		"message": "first",
+		"author": who
+	});
+	await status();
+
+	await fs.promises.writeFile(`${DIR}/b.txt`, "b\n");
+	assert.equal(said(await status(["b.txt"])), said(await status()), "a new file");
+
+	await fs.promises.writeFile(`${DIR}/a.txt`, "a, edited\n");
+	assert.equal(said(await status(["a.txt"])), said(await status()), "an edit");
+
+	await fs.promises.rm(`${DIR}/dir`, { "recursive": true });
+
+	const gone = await status(["dir"]);
+
+	assert.equal(said(gone), said(await status()), "a folder gone");
+	assert.ok(gone.unstaged.some(({ path, "status": letter }) => path === "dir/x.txt" && letter === "D"));
+	assert.ok(gone.unstaged.some(({ path, "status": letter }) => path === "a.txt" && letter === "M"));
+
+	// a stage it wasn't told of (the terminal's git, say) still shows
+	await add({ "fs": fs, "dir": DIR, "filepath": "a.txt" });
+	assert.ok((await status([])).staged.some(({ path }) => path === "a.txt"));
+
+	// a commit that lands during a status: the files committed aren't still changed after it
+	await fresh();
+
+	for (let index = 0; index < 50; index += 1) {
+		await fs.promises.writeFile(`${DIR}/file-${String(index)}.txt`, `${String(index)}\n`);
+	}
+
+	const during = status();
+
+	await add({ "fs": fs, "dir": DIR, "filepath": "." });
+	await commit({
+		"fs": fs,
+		"dir": DIR,
+		"message": "all",
+		"author": who
+	});
+	await during;
+	assert.deepEqual(JSON.parse(said(await status([]))), { "staged": [], "unstaged": [] });
 }

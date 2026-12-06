@@ -3,6 +3,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
+import { isEntry } from "@brianjenkins94/util/env";
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
 import * as engine from "./git-engine";
 
@@ -15,10 +16,19 @@ export function unifiedDiff(path: string, before: string, after: string): string
 		return "";
 	}
 
-	const [from, to] = [before === "" ? "/dev/null" : `a/${path}`, after === "" ? "/dev/null" : `b/${path}`];
+	const [from, to] = [
+		before === ""
+			? "/dev/null"
+			: `a/${path}`,
+		after === ""
+			? "/dev/null"
+			: `b/${path}`
+	];
 	const patch = structuredPatch(from, to, before, after, undefined, undefined, { "context": 3, "maxEditLength": MOST_EDITS });
 
-	return patch === undefined ? `--- ${from}\n+++ ${to}\n(more than ${MOST_EDITS} lines differ)\n` : formatPatch(patch, FILE_HEADERS_ONLY);
+	return patch === undefined
+		? `--- ${from}\n+++ ${to}\n(more than ${MOST_EDITS} lines differ)\n`
+		: formatPatch(patch, FILE_HEADERS_ONLY);
 }
 
 export interface CommitPick { "path": string; "hunks"?: string[]; "except"?: number[] }
@@ -40,7 +50,9 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 	let changedSince: Set<string> | undefined;
 
 	const walk = async (whole: boolean): Promise<{ "files": GitFileChange[]; "head"?: string }> => log.span("editor.workbench.git-service.walk", { "whole": whole }, async (span) => {
-		const changed = whole || changedSince === undefined ? undefined : [...changedSince];
+		const changed = whole || changedSince === undefined
+			? undefined
+			: [...changedSince];
 
 		changedSince = new Set();
 		span.info("walking", { "count": changed?.length ?? -1 });
@@ -52,7 +64,12 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 			let entry = byPath.get(change.path);
 
 			if (entry === undefined) {
-				entry = { "path": change.path, "status": change.status, "staged": false, "unstaged": false };
+				entry = {
+					"path": change.path,
+					"status": change.status,
+					"staged": false,
+					"unstaged": false
+				};
 				byPath.set(change.path, entry);
 			}
 
@@ -80,7 +97,14 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 
 		span.end({ "count": byPath.size });
 
-		return { "files": [...byPath.values()].sort((left, right) => left.path.localeCompare(right.path)), ...head === undefined ? {} : { "head": head } };
+		return {
+			"files": [
+				...byPath.values()
+			].sort((left, right) => left.path.localeCompare(right.path)),
+			...head === undefined
+				? {}
+				: { "head": head }
+		};
 	});
 
 	let changes = 0;
@@ -131,7 +155,12 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 			throw new Error(`${pick.path} has no change to commit`);
 		}
 
-		const whole = { "path": pick.path, ...change.status === "D" ? { "deleted": true } : {} };
+		const whole = {
+			"path": pick.path,
+			...change.status === "D"
+				? { "deleted": true }
+				: {}
+		};
 
 		if (pick.hunks === undefined && pick.except === undefined) {
 			return whole;
@@ -149,7 +178,11 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 	const tested = async (): Promise<string | undefined> => {
 		const step = before;
 
-		return step === undefined ? undefined : log.span("editor.workbench.git-service.test", {}, async (span) => step(span)).catch((error: unknown) => `The tests a commit runs first didn't run: ${error instanceof Error ? error.message : String(error)}`);
+		return step === undefined
+			? undefined
+			: log.span("editor.workbench.git-service.test", {}, async (span) => step(span)).catch((error: unknown) => `The tests a commit runs first didn't run: ${error instanceof Error
+					? error.message
+					: String(error)}`);
 	};
 
 	const commit = async (request: { "message"?: string; "files"?: CommitPick[] } | null): Promise<engine.Committed & { "tests"?: string }> => {
@@ -178,13 +211,25 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 
 		changes += 1;
 		hub.publish("git.changed");
-		log.info("git commit (service)", { "oid": made.oid.slice(0, 7), "files": request?.files?.length });
+		log.info("git commit (service)", {
+			"oid": made.oid.slice(0, 7),
+			"files": request?.files?.length
+		});
 
-		return { ...made, ...tests === undefined ? {} : { "tests": tests } };
+		return {
+			...made,
+			...tests === undefined
+				? {}
+				: { "tests": tests }
+		};
 	};
 
 	serve(hub, "git.commit", async (args) => commit(args));
-	vscode.commands.registerCommand("editor.git.commit", async (message: unknown) => commit({ "message": typeof message === "string" ? message : undefined }));
+	vscode.commands.registerCommand("editor.git.commit", async (message: unknown) => commit({
+		"message": typeof message === "string"
+			? message
+			: undefined
+	}));
 
 	const shell = createRpcClient(hub);
 
@@ -194,13 +239,21 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 
 			if (who !== undefined) {
 				await engine.recordIdentity(who).catch((error: unknown) => {
-					log.warn("couldn't write who you are to the workspace's git config", { "error": error instanceof Error ? error.message : String(error) });
+					log.warn("couldn't write who you are to the workspace's git config", {
+						"error": error instanceof Error
+							? error.message
+							: String(error)
+					});
 				});
 			}
 
 			return who;
 		} catch (error) {
-			log.warn("who a commit is by: unknown, so it's the placeholder's", { "error": error instanceof Error ? error.message : String(error) });
+			log.warn("who a commit is by: unknown, so it's the placeholder's", {
+				"error": error instanceof Error
+					? error.message
+					: String(error)
+			});
 
 			return undefined;
 		}
@@ -213,7 +266,11 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 	const schedule = (changed?: { "uri": { "path": string } } | { "path": string }): void => {
 		changes += 1;
 
-		const path = changed === undefined ? undefined : "uri" in changed ? changed.uri.path : changed.path;
+		const path = changed === undefined
+			? undefined
+			: "uri" in changed
+				? changed.uri.path
+				: changed.path;
 
 		if (path?.startsWith(DIR + "/") === true) {
 			changedSince?.add(path.slice(DIR.length + 1));
@@ -245,7 +302,11 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 	}, (error: unknown) => {
 		const thrown = error as Error | string | number | boolean | null | undefined;
 
-		log.error("git repository unavailable", { "error": thrown instanceof Error ? thrown.message : String(thrown) });
+		log.error("git repository unavailable", {
+			"error": thrown instanceof Error
+				? thrown.message
+				: String(thrown)
+		});
 	});
 
 	return {
@@ -255,4 +316,136 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 			before = step;
 		}
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { createHub } = await import("@brianjenkins94/hub");
+	const { log } = await import("@brianjenkins94/util/logger");
+	const { fs } = await import("@zenfs/core");
+
+	// a file's diff is git's: its hunks, with three lines of context
+	const lines = (from: number, to: number) => Array.from({ "length": to - from + 1 }, (_, index) => String(from + index));
+
+	assert.equal(unifiedDiff("x.txt", lines(1, 30).join("\n") + "\n", [
+		...lines(1, 4),
+		"five",
+		...lines(6, 19),
+		...lines(21, 25),
+		"inserted",
+		...lines(26, 30)
+	].join("\n") + "\n"), [
+		"--- a/x.txt",
+		"+++ b/x.txt",
+		"@@ -2,7 +2,7 @@",
+		...[
+			" 2",
+			" 3",
+			" 4",
+			"-5",
+			"+five",
+			" 6",
+			" 7",
+			" 8"
+		],
+		"@@ -17,12 +17,12 @@",
+		...[
+			" 17",
+			" 18",
+			" 19",
+			"-20",
+			" 21",
+			" 22",
+			" 23",
+			" 24",
+			" 25",
+			"+inserted",
+			" 26",
+			" 27",
+			" 28"
+		],
+		""
+	].join("\n"));
+	assert.equal(unifiedDiff("new.txt", "", "a\nb\n"), "--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1,2 @@\n+a\n+b\n");
+	assert.equal(unifiedDiff("old.txt", "a\n", ""), "--- a/old.txt\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-a\n");
+	assert.equal(unifiedDiff("same.txt", "a\n", "a\n"), "");
+
+	// The service over the hub, with VS Code stood in for what it reaches of it.
+	const event = () => () => ({
+		"dispose": () => undefined
+	});
+	const vscode = {
+		"Uri": {
+			"file": (path: string) => ({ "path": path })
+		},
+		"commands": {
+			"registerCommand": () => ({
+				"dispose": () => undefined
+			})
+		},
+		"workspace": {
+			"fs": {
+				"readFile": async ({ path }: { "path": string }) => fs.promises.readFile(path)
+			},
+			"onDidSaveTextDocument": event(),
+			"createFileSystemWatcher": () => ({
+				"onDidChange": event(),
+				"onDidCreate": event(),
+				"onDidDelete": event()
+			})
+		}
+	} as unknown as typeof vscodeApi;
+	const installed = async () => {
+		await fs.promises.rm(DIR, { "recursive": true, "force": true });
+		await fs.promises.mkdir(`${DIR}/.silo/evidence`, { "recursive": true });
+		await engine.ensureRepo();
+
+		const hub = createHub({ "id": "workbench" });
+
+		serve(hub, "git.identity", () => Promise.resolve({ "name": "test", "email": "test@localhost" }));
+
+		const rpc = createRpcClient(hub);
+
+		return {
+			"listed": async () => (await rpc.request("git.status", { "whole": true }) as { "files": GitFileChange[] }).files,
+			"commit": async (message: string, paths?: string[]) => rpc.request("git.commit", {
+				"message": message,
+				...paths === undefined
+					? {}
+					: {
+							"files": paths.map((path) => ({ "path": path }))
+						}
+			}),
+			"service": installGitService(vscode, hub, log)
+		};
+	};
+
+	const paths = (files: GitFileChange[]) => files.map(({ path }) => path).filter((path) => path !== ".gitignore").toSorted();
+
+	// a commit of part leaves the rest changed; a status begun before a commit doesn't answer who asks once it's made
+	const { listed, commit, service } = await installed();
+
+	await fs.promises.writeFile(`${DIR}/a.txt`, "a\n");
+	await fs.promises.writeFile(`${DIR}/b.txt`, "b\n");
+	assert.deepEqual(paths(await listed()), ["a.txt", "b.txt"]);
+	await commit("a", ["a.txt"]);
+	assert.deepEqual(paths(await listed()), ["b.txt"]);
+
+	const before = service.status();
+
+	await commit("everything");
+	assert.deepEqual(paths((await service.status()).files), []);
+	await before;
+
+	// under .silo/, a change isn't offered for a commit until the repository has one committed, unless a person picks it
+	const silo = await installed();
+
+	await fs.promises.writeFile(`${DIR}/a.txt`, "a\n");
+	await fs.promises.writeFile(`${DIR}/.silo/evidence/run.jsonl`, "{}\n");
+	await silo.commit("everything offered");
+	assert.deepEqual(paths(await silo.listed()), [".silo/evidence/run.jsonl"], "a commit of everything leaves it, and only it");
+	await silo.commit("picked", [".silo/evidence/run.jsonl"]);
+	await fs.promises.writeFile(`${DIR}/.silo/evidence/run.jsonl`, "{}\n{}\n");
+	await silo.commit("everything");
+	assert.deepEqual(paths(await silo.listed()), [], "once the repository has .silo/, its changes are a commit's like any other");
 }

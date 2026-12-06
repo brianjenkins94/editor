@@ -1,5 +1,6 @@
 import type { GitFileChange } from "@brianjenkins94/editor-api/git";
 import type { ArrayChange } from "diff";
+import { isEntry } from "@brianjenkins94/util/env";
 import { diffArrays } from "diff";
 
 export interface DiffRowInfo {
@@ -26,7 +27,11 @@ export interface ReviewFile extends GitFileChange {
 
 export interface Review { "files": ReviewFile[]; "head"?: string }
 
-const linesOf = (text: string): string[] => (text === "" ? [] : text.split("\n"));
+function linesOf(text: string): string[] {
+	return text === ""
+		? []
+		: text.split("\n");
+}
 
 const MOST_EDITS = 5000;
 
@@ -34,7 +39,10 @@ function lineDiff(before: string[], after: string[]): ("ctx" | "del" | "add")[] 
 	const changes = diffArrays(before, after, { "maxEditLength": MOST_EDITS }) as ArrayChange<string>[] | undefined;
 
 	if (changes === undefined) {
-		return [...before.map(() => "del" as const), ...after.map(() => "add" as const)];
+		return [
+			...before.map(() => "del" as const),
+			...after.map(() => "add" as const)
+		];
 	}
 
 	return changes.flatMap((change) => {
@@ -99,7 +107,10 @@ function fnv(text: string): string {
 }
 
 export function hunksOf(path: string, head: string, working: string, rows: DiffRowInfo[]): Hunk[] {
-	const [headLines, workingLines] = [linesOf(head), linesOf(working)];
+	const [headLines, workingLines] = [
+		linesOf(head),
+		linesOf(working)
+	];
 	const hunks: Hunk[] = [];
 	const seen = new Map<string, number>();
 	let run: number[] = [];
@@ -110,17 +121,33 @@ export function hunksOf(path: string, head: string, working: string, rows: DiffR
 			return;
 		}
 
-		const removed = run.flatMap((index) => (rows[index].leftNo === undefined ? [] : [headLines[rows[index].leftNo - 1]]));
-		const added = run.flatMap((index) => (rows[index].rightNo === undefined ? [] : [workingLines[rows[index].rightNo - 1]]));
+		const removed = run.flatMap((index) => (rows[index].leftNo === undefined
+			? []
+			: [headLines[rows[index].leftNo - 1]]));
+		const added = run.flatMap((index) => (rows[index].rightNo === undefined
+			? []
+			: [workingLines[rows[index].rightNo - 1]]));
 		const key = fnv(path + "\0" + removed.join("\n") + "\0" + added.join("\n"));
 		const repeat = seen.get(key) ?? 0;
 
 		seen.set(key, repeat + 1);
 		hunks.push({
-			"id": repeat === 0 ? key : key + "-" + repeat,
+			"id": repeat === 0
+				? key
+				: key + "-" + repeat,
 			"rows": run,
-			"head": { "start": removed.length === 0 ? leftAt - 1 : leftAt, "lines": removed.length },
-			"working": { "start": added.length === 0 ? rightAt - 1 : rightAt, "lines": added.length },
+			"head": {
+				"start": removed.length === 0
+					? leftAt - 1
+					: leftAt,
+				"lines": removed.length
+			},
+			"working": {
+				"start": added.length === 0
+					? rightAt - 1
+					: rightAt,
+				"lines": added.length
+			},
 			"removed": removed,
 			"added": added
 		});
@@ -145,7 +172,10 @@ export function hunksOf(path: string, head: string, working: string, rows: DiffR
 }
 
 export function committedContent(head: string, working: string, rows: DiffRowInfo[], left: ReadonlySet<number>): string {
-	const [headLines, workingLines] = [linesOf(head), linesOf(working)];
+	const [headLines, workingLines] = [
+		linesOf(head),
+		linesOf(working)
+	];
 
 	return rows.flatMap((row, index) => {
 		const kept = left.has(index);
@@ -155,14 +185,22 @@ export function committedContent(head: string, working: string, rows: DiffRowInf
 		}
 
 		if (row.type === "add") {
-			return kept ? [] : [workingLines[row.rightNo - 1]];
+			return kept
+				? []
+				: [workingLines[row.rightNo - 1]];
 		}
 
 		if (row.type === "del") {
-			return kept ? [headLines[row.leftNo - 1]] : [];
+			return kept
+				? [headLines[row.leftNo - 1]]
+				: [];
 		}
 
-		return [kept ? headLines[row.leftNo - 1] : workingLines[row.rightNo - 1]];
+		return [
+			kept
+				? headLines[row.leftNo - 1]
+				: workingLines[row.rightNo - 1]
+		];
 	}).join("\n");
 }
 
@@ -184,7 +222,9 @@ export function blameOf(versions: Version[]): { "line": number; "oid": string; "
 		return [];
 	}
 
-	const lines = (text: string): string[] => (text === "" ? [] : text.replace(/\n$/u, "").split("\n"));
+	const lines = (text: string): string[] => (text === ""
+		? []
+		: text.replace(/\n$/u, "").split("\n"));
 	const count = lines(versions[0].text).length;
 	let at: (number | undefined)[] = Array.from({ "length": count }, (_, index) => index);
 	const placed: (string | undefined)[] = Array.from({ "length": count }, () => undefined);
@@ -230,4 +270,110 @@ export function blameOf(versions: Version[]): { "line": number; "oid": string; "
 	const oldest = versions.at(-1)?.oid ?? "";
 
 	return placed.map((oid, line) => ({ "line": line + 1, "oid": oid ?? oldest, "boundary": oid === undefined }));
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	const HEAD = [
+		"one",
+		"two",
+		"three",
+		"four",
+		"five",
+		"six",
+		"seven"
+	].join("\n");
+	const WORKING = [
+		"one",
+		"TWO",
+		"three",
+		"four",
+		"five",
+		"six",
+		"seven",
+		"eight"
+	].join("\n");
+	const review = (head: string, working: string) => {
+		const rows = alignedRows(head, working);
+
+		return {
+			"rows": rows,
+			"hunks": hunksOf("a.ts", head, working, rows)
+		};
+	};
+
+	// a file's changes are its hunks: where each is on both sides, what it removes and adds
+	const { rows, hunks } = review(HEAD, WORKING);
+
+	assert.deepEqual(hunks.map(({ head, working, removed, added }) => ({
+		"head": head,
+		"working": working,
+		"removed": removed,
+		"added": added
+	})), [
+		{
+			"head": { "start": 2, "lines": 1 },
+			"working": { "start": 2, "lines": 1 },
+			"removed": ["two"],
+			"added": ["TWO"]
+		},
+		{
+			"head": { "start": 7, "lines": 0 },
+			"working": { "start": 8, "lines": 1 },
+			"removed": [],
+			"added": ["eight"]
+		}
+	]);
+
+	// committing some hunks leaves the rest in the working tree, under the same ids
+	const picked = rowsOfHunks("a.ts", hunks, [hunks[1].id]);
+	const left = new Set(rows.flatMap((row, index) => (row.type !== "ctx" && !picked.has(index)
+		? [index]
+		: [])));
+	const committed = committedContent(HEAD, WORKING, rows, left);
+
+	assert.equal(committed, [
+		"one",
+		"two",
+		"three",
+		"four",
+		"five",
+		"six",
+		"seven",
+		"eight"
+	].join("\n"));
+	assert.deepEqual(review(committed, WORKING).hunks.map((hunk) => hunk.id), [hunks[0].id]);
+
+	// a deletion is placed after the line it followed; the same change twice is two hunks
+	const deleted = review(["a", "x", "b", "c", "x", "d"].join("\n"), ["a", "b", "c", "d"].join("\n")).hunks;
+
+	assert.deepEqual(deleted.map((hunk) => hunk.working), [
+		{ "start": 1, "lines": 0 },
+		{ "start": 3, "lines": 0 }
+	]);
+	assert.notEqual(deleted[0].id, deleted[1].id);
+
+	// a hunk that isn't there now is refused
+	assert.throws(() => rowsOfHunks("a.ts", hunks, ["deadbeef"]), /a\.ts has no hunk deadbeef now/u);
+
+	// a rewrite past the diff's limit is still a change: one replacement
+	const rewrite = review(Array.from({ "length": 6000 }, (_, index) => `old ${String(index)}`).join("\n"), Array.from({ "length": 6000 }, (_, index) => `new ${String(index)}`).join("\n")).hunks;
+
+	assert.deepEqual(rewrite.map((hunk) => [hunk.head.lines, hunk.working.lines]), [
+		[6000, 6000]
+	]);
+
+	// a file's history, line by line: each from the newest version that has it where the older one doesn't
+	assert.deepEqual(blameOf([
+		{ "oid": "working", "text": "a\nB\nc\nd2\n" },
+		{ "oid": "c3", "text": "a\nb\nc\nd2\n" },
+		{ "oid": "c2", "text": "a\nb\nc\nd\n" },
+		{ "oid": "c1", "text": "a\nc\n" }
+	]).map(({ line, oid, boundary }) => [line, oid, boundary]), [
+		[1, "c1", true],
+		[2, "working", false],
+		[3, "c1", true],
+		[4, "c3", false]
+	]);
 }
