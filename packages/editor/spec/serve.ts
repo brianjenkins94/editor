@@ -2,11 +2,14 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import { serve } from "@brianjenkins94/hub";
 import { fs } from "@zenfs/core";
-import { helpersUrl, runnerUrl, SPEC_PORT } from ".";
+import { builtinUrl, helpersUrl, runnerUrl, SPEC_PORT } from ".";
+import { SPEC_BUILTINS } from "./builtins";
 
 const PLAYWRIGHT_TEST = /(["'])@playwright\/test\1/gu;
 
 const HELPERS = /(["'])\.\/editor\.mjs\1/gu;
+
+const BUILTINS = new RegExp(`(["'])node:(${SPEC_BUILTINS.join("|")})\\1`, "gu");
 
 // The spec's files are a server of the tab's, on its port: the tab's other ports stay a program's.
 export function serveSpecFiles(hub: Hub, tab: string, parent: Logger): () => void {
@@ -27,7 +30,7 @@ export function serveSpecFiles(hub: Hub, tab: string, parent: Logger): () => voi
 			};
 		}
 
-		const source = fs.readFileSync(path, "utf8").replaceAll(PLAYWRIGHT_TEST, JSON.stringify(runnerUrl())).replaceAll(HELPERS, JSON.stringify(helpersUrl()));
+		const source = fs.readFileSync(path, "utf8").replaceAll(PLAYWRIGHT_TEST, JSON.stringify(runnerUrl())).replaceAll(HELPERS, JSON.stringify(helpersUrl())).replaceAll(BUILTINS, (_, quote, name: string) => JSON.stringify(builtinUrl(name)));
 
 		span.end({ "status": 200, "bytes": source.length });
 

@@ -17,6 +17,7 @@ import { inlineTests } from "./build/inline-tests";
 import { editorTypesPlugin, editorVersionsPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
+import { SPEC_BUILTINS } from "./spec/builtins";
 import { vscodePlugin, workbenchPreloadPlugin } from "./build/vite";
 
 export const root = url.fileURLToPath(new URL(".", import.meta.url));
@@ -233,7 +234,7 @@ export async function preBuild(): Promise<void> {
 			"minify": isCI,
 			"sourcemap": sourcemap,
 			"rollupOptions": {
-				"input": { "workbench": "workbench/workbench-entry.tsx", "spec/runner": "spec/runner.ts", "spec/editor": "spec/editor.mjs" },
+				"input": { "workbench": "workbench/workbench-entry.tsx", "spec/runner": "spec/runner.ts", "spec/editor": "spec/editor.mjs", ...Object.fromEntries(SPEC_BUILTINS.map((name) => [`spec/node/${name}`, `../almostnode/shims/${name}.ts`])) },
 				"preserveEntrySignatures": "strict",
 				"external": ["@brianjenkins94/monaco-vscode-api/main"],
 				"output": {

@@ -11,7 +11,8 @@
     "packages/editor/shell/github-auth.ts",
     "packages/editor/shell/github.ts",
     "packages/editor/shell/session.ts",
-    "packages/editor/shell/sign-in.tsx"
+    "packages/editor/shell/sign-in.tsx",
+    "packages/editor/test/in-editor/api-stand-in.mjs"
   ],
   "needs": [
     "F-3",
@@ -19,5 +20,5 @@
     "F-14",
     "F-26"
   ],
-  "untested": "It runs in the shell, against the API, so what holds it is pre-cut's in-editor github.spec.mjs: signed in from the GitHub button against its api-stand-in.mjs, a repository loads and takes a push, run by Run Spec. The stand-in is a GitHub of the test's own, git over HTTP included, so it imports node:crypto (SHA-1, for object ids) and node:zlib, and uses Buffer. A spec's page (packages/editor/spec/serve.ts) serves only @playwright/test and its helpers, not Node's built-ins, and almostnode's createHash is a stand-in mixing function, not SHA-1; it comes back once both are there. A request's DPoP proof is util/auth/dpop's, tested inline in lib, and the API's side of a session is the API's tests (F-31)."
+  "untested": "It runs in the shell, against the API, so what holds its sign-in is GitHub's (F-32) github.spec.mjs, signed in from the GitHub button against api-stand-in.mjs, the API stood in for, and on through a load and a push, run by Run Spec. A request's DPoP proof is util/auth/dpop's, tested inline in lib, and the API's side of a session is the API's tests (F-31)."
 }

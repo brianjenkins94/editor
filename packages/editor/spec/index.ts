@@ -5,6 +5,7 @@ import type { Bablr } from "../bablr";
 import { createRpcClient, portTransport } from "@brianjenkins94/hub";
 import { virtualUrl } from "../shared/virtual-path";
 import { startRun } from "../workbench/runs";
+import { SPEC_BUILTINS } from "./builtins";
 import { keepRun } from "./run";
 import { serveSpecFiles } from "./serve";
 
@@ -18,6 +19,10 @@ export function runnerUrl(): string {
 
 export function helpersUrl(): string {
 	return new URL("spec/editor.js", location.href).href;
+}
+
+export function builtinUrl(name: string): string {
+	return new URL(`spec/node/${name}.js`, location.href).href;
 }
 
 export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, parent: Logger): void {
@@ -144,6 +149,7 @@ export async function runSpec(path: string, hub: Hub, parent: Logger): Promise<S
 			"url": url,
 			"runner": runnerUrl(),
 			"helpers": helpersUrl(),
+			"builtins": SPEC_BUILTINS.map((name) => builtinUrl(name)),
 			"hub": channel.port2
 		}, [channel.port2]);
 

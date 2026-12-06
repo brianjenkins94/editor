@@ -18,17 +18,17 @@ async function ranSince(before: string[]) {
 }
 
 addEventListener("message", (event: MessageEvent) => {
-	const { url, runner, helpers, hub } = event.data as { "url": string; "runner": string; "helpers": string; "hub": MessagePort };
+	const { url, runner, helpers, builtins, hub } = event.data as { "url": string; "runner": string; "helpers": string; "builtins": string[]; "hub": MessagePort };
 
 	specHub.link(portTransport(hub));
-	runSpecFile(url, runner, helpers, specHub).then((results) => {
+	runSpecFile(url, runner, helpers, builtins, specHub).then((results) => {
 		postMessage({ "results": results });
 	}, (error: unknown) => {
 		postMessage({ "error": error instanceof Error ? error.message : String(error) });
 	});
 }, { "once": true });
 
-export async function runSpecFile(url: string, runner: string, helpers: string, hub: Hub): Promise<SpecResult[]> {
+export async function runSpecFile(url: string, runner: string, helpers: string, builtins: string[], hub: Hub): Promise<SpecResult[]> {
 	const results: SpecResult[] = [];
 	const { "promise": done, resolve } = Promise.withResolvers<SpecResult[]>();
 	let before: string[] = [];
@@ -58,8 +58,10 @@ export async function runSpecFile(url: string, runner: string, helpers: string, 
 	await import(/* @vite-ignore */ runner);
 
 	// WARN: Imported before the spec so the module map answers the spec's import at this address. A spec's own request
-	// would carry its `__virtual__` referrer, and the service worker would send it to the spec's server instead.
+	// would carry its `__virtual__` referrer, and the service worker would send it to the spec's server instead. So are
+	// Node's built-ins (builtins.ts), which a module of the spec's imports.
 	await import(/* @vite-ignore */ helpers);
+	await Promise.all(builtins.map(async (builtin) => import(/* @vite-ignore */ builtin)));
 	await import(/* @vite-ignore */ url);
 
 	return done;
