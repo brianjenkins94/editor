@@ -1,14 +1,13 @@
 /**
  * Instances of the editor (shared/instance.ts, `?instance=<name>`), as a person has them: one in a window is the top of
  * itself, with its shell and a workspace of its own; two on one origin keep their files apart, and each what it changed,
- * across going away and back; and an instance's reset takes back only its own changes — the editor this test runs in, whose
- * workspace this program reads, untouched. Runs in the editor: test/in-editor.mjs.
+ * across going away and back; and an instance's reset takes back only its own changes — the editor this test runs in
+ * untouched. Runs in the editor: Run Spec.
  *
  * (What an instance starts with, `&seed=`, is where it starts each time, in place of the starter; what it keeps is what it
  * changed, written over that.)
  */
 import { expect, test } from "@playwright/test";
-import * as fs from "node:fs";
 
 import { codeOf, openFile } from "./editor.mjs";
 
@@ -16,7 +15,7 @@ import { codeOf, openFile } from "./editor.mjs";
 const named = (what) => `${what}-${crypto.randomUUID().slice(0, 8)}`;
 
 /** `files`, as `&seed=` takes them. */
-const seeded = (files) => encodeURIComponent(Buffer.from(JSON.stringify(files)).toString("base64"));
+const seeded = (files) => encodeURIComponent(btoa(JSON.stringify(files)));
 
 /** The page gone to `query`, once its editor's Explorer shows something. */
 async function goTo(page, query) {
@@ -48,12 +47,11 @@ async function change(page, workbench, path, content) {
 test("an editor in a window is the top of itself: its shell, and a workspace of its own", async ({ page }) => {
 	const workbench = await goTo(page, `instance=${named("top")}&seed=${seeded({ "only-here.txt": "here\n" })}`);
 
-	await expect(page.locator("[title='Reset the editor']")).toHaveCount(1, { "timeout": 30_000 });
+	await expect(page.locator("[title='Toggle changes panel']")).toHaveCount(1, { "timeout": 30_000 });
 	await expect(shown(workbench, "only-here.txt")).toBeVisible();
 
-	// Not the editor it's in: this test's own file is in that one's workspace, not this one's.
-	expect(fs.existsSync(process.argv[1])).toBe(true);
-	await expect(workbench.locator(`[role='treeitem'][aria-label='${process.argv[1].split("/").at(-1)}']`)).toHaveCount(0);
+	// Not the editor it's in: this spec is in that one's workspace, not this one's.
+	await expect(workbench.locator("[role='treeitem'][aria-label='instances.spec.mjs']")).toHaveCount(0);
 });
 
 test("two editors on one origin: neither sees the other's files, and each keeps what it changed", async ({ page }) => {
@@ -82,7 +80,4 @@ test("an instance's reset is only its own: what it changed goes, and the editor 
 	workbench = await goTo(page, `${one}&reset`);
 	await openFile(workbench, "only-one.txt");
 	await expect(text(workbench)).toHaveText("one", { "timeout": 30_000 });
-
-	// The editor this test runs in, still there: its workspace (this file in it), and this run going on.
-	expect(fs.existsSync(process.argv[1])).toBe(true);
 });
