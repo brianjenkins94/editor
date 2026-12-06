@@ -14,5 +14,5 @@
     "F-24",
     "F-26"
   ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  "untested": "It runs only in the editor's shell, so what holds it is its in-editor specs, pre-cut's preview-windows.spec.mjs and page-route.spec.mjs, run by Run Spec. They come back once a spec can read a terminal again: each starts its server from one, and openTerminal (packages/editor/spec/editor.mjs) waits for the DOM renderer's rows (.xterm-rows), while the terminal draws on a canvas even with READABLE_TERMINAL's gpuAcceleration: off in the workspace's settings."
 }
