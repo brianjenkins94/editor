@@ -1,3 +1,4 @@
+import type { CpuProfile } from "@brianjenkins94/editor-api/cpuprofile";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
@@ -5,16 +6,28 @@ import type { Bablr } from "../bablr";
 import type { RealmAnswer } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { NodeRunner } from "./node-runner";
+import type { ProfiledTime, ServedModule } from "./profile-times";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { askRealms, linesRan, onPublished, versionsOf } from "../shared/coverage";
 import { preludeOf } from "../shared/evidence-runtime";
-import { virtualUrl } from "../shared/virtual-path";
+import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { blobOid } from "./git-engine";
+import { profileTimes } from "./profile-times";
 import { startRun } from "./runs";
+import { inlineSourceMap } from "./sourcemap";
 
 // (what changes under a served folder that its page doesn't load)
 const UNWATCHED = /\/(?:\.git|node_modules|\.silo)(?:\/|$)/u;
+
+// (an inline source map's generated lines, one further down: the line a prelude takes in front)
+function shifted(code: string): string {
+	return code.replace(/(\/\/# sourceMappingURL=data:application\/json;base64,)([A-Za-z0-9+/=]+)\s*$/u, function(_, start: string, encoded: string) {
+		const map = JSON.parse(atob(encoded)) as { "mappings": string };
+
+		return start + btoa(JSON.stringify({ ...map, "mappings": ";" + map.mappings }));
+	});
+}
 
 interface Asked { "method"?: string; "url"?: string; "headers"?: Record<string, string>; "body"?: Uint8Array }
 
@@ -41,15 +54,15 @@ async function compiled(code: string, name: string, tag: string): Promise<string
 		}
 	}).outputText;
 
-	// (on the module's first line, so its source map's lines still hold)
-	return preludeOf(name, version, sites.sites(), tag) + output;
+	// (its own line in front, so its source map moves down one)
+	return preludeOf(name, version, sites.sites(), tag) + "\n" + shifted(output);
 }
 
 // A folder served on a port: almostnode's Vite dev server, reading the workspace from the disk as a program's packages
 // do, and answering the tab's address for the port, which the service worker routes here. A change to a file under the
 // folder goes to it from the workspace's store, which sees every worker's writes. (So it isn't started: starting it
 // watches the disk, which sees only this thread's.) Its page is a run: what the page ran, in each realm it had, is kept
-// as the server stops.
+// as the server stops, with the time each of its functions took in each of the page's profiles (F-56).
 export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, parent: Logger): Pick<NodeRunner, "startDevServer" | "stopDevServer" | "onDevServerUpdate" | "onDevServerClosed"> {
 	const rpc = createRpcClient(hub);
 	const stops = new Map<number, () => Promise<void>>();
@@ -62,11 +75,26 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const workspace = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(folder + "/index.html"))?.uri.path ?? folder;
 			const entry = (folder + "/index.html").slice(workspace.length + 1);
 			const tag = `preview-${crypto.randomUUID().slice(0, 8)}-`;
+			// (each module the page loaded, by its address under the folder: what its profiles' frames are found by)
+			const served = new Map<string, ServedModule>();
+			// (each profile's times, by file, and how long it sampled)
+			const profiles: Promise<{ "ms": number; "times": Record<string, ProfiledTime[]> }>[] = [];
 			const server = new ViteDevServer(undefined, {
 				"port": port,
 				"root": folder,
 				"compile": async function(code, filePath) {
-					return compiled(code, filePath.slice(workspace.length + 1), tag);
+					const output = await compiled(code, filePath.slice(workspace.length + 1), tag);
+					const map = inlineSourceMap(output);
+
+					if (map !== undefined) {
+						served.set(filePath.slice(folder.length), {
+							"file": filePath.slice(workspace.length + 1),
+							"source": code,
+							"map": map
+						});
+					}
+
+					return output;
 				}
 			});
 			const tab = await rpc.request("virtual.tab") as string;
@@ -74,6 +102,23 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const went: RealmAnswer[] = [];
 			const unheard = onPublished(tag, function(answer) {
 				went.push(answer);
+			});
+			const unprofiled = hub.subscribe("preview.profiled", function(data) {
+				const { "port": at, profile } = data as { "port": number; "profile": CpuProfile };
+
+				if (at !== port) {
+					return;
+				}
+
+				profiles.push(profileTimes(profile, function(url) {
+					const address = URL.canParse(url)
+						? parseVirtual(new URL(url).pathname)
+						: undefined;
+
+					return address?.port === port
+						? served.get(decodeURIComponent(address.rest))
+						: undefined;
+				}).then((times) => ({ "ms": (profile.endTime - profile.startTime) / 1000, "times": times }), () => ({ "ms": 0, "times": {} })));
 			});
 			const run = startRun(workspace, { "title": `vite ${entry}`, "entry": entry, "runtime": "preview" }, bablr, span);
 
@@ -115,6 +160,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				using stopping = parent.span("editor.workbench.dev-server.stop", { "port": port, "path": root });
 
 				unfollow();
+				unprofiled();
 				unserve();
 				server.stop();
 
@@ -126,6 +172,17 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 
 				hub.publish("preview.close", { "port": port });
 				unheard();
+
+				// (each function's time in all the page's profiles, as a share of all they sampled)
+				const sampled = await Promise.all(profiles);
+				const profiledMs = sampled.reduce((sum, each) => sum + each.ms, 0);
+				const profiled: Record<string, ProfiledTime[]> = {};
+
+				for (const { times } of sampled) {
+					for (const [file, functions] of Object.entries(times)) {
+						(profiled[file] ??= []).push(...functions.map((each) => ({ ...each, "profiledMs": profiledMs })));
+					}
+				}
 
 				// (each file's lines as its last version ran them: a page that went before a save ran the one before)
 				const versions = versionsOf([
@@ -153,7 +210,8 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 							}
 						],
 						"replaced": (test) => test.name === "run|" + entry
-					}
+					},
+					"profiled": profiled
 				});
 				stopping.end({ "realms": realms.length + went.length });
 			});

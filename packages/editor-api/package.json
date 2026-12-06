@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./annotations": "./src/annotations.ts",
+    "./cpuprofile": "./src/cpuprofile.ts",
     "./evidence": "./src/evidence.ts",
     "./failures": "./src/failures.ts",
     "./git": "./src/git.ts",

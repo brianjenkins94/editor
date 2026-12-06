@@ -4,13 +4,14 @@ import type { ShellFeature } from "./feature";
 import type { DevtoolsPanel } from "./preview-devtools";
 import { appWindow } from "@brianjenkins94/app-window";
 import { serve } from "@brianjenkins94/hub";
-import { AppWindow, Bug } from "lucide";
+import { AppWindow, Bug, Gauge } from "lucide";
 import { render } from "preact";
 import { useState } from "preact/hooks";
 import { previewBody, previewFrame } from "theme/styles/shell";
 import { site } from "./address";
 import { Icon } from "./icon";
 import { installPreviewCdp, openDevtoolsPanel } from "./preview-devtools";
+import { createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
 import { installPreviewRoutes } from "./preview-routes";
 import "theme/components/button";
 
@@ -37,12 +38,28 @@ interface Server { "url": string; "windows": Set<HTMLElement>; "opened": number;
 
 const NO_SERVER = 0;
 
-function WindowActions({ another, devtools }: { "another": () => void; "devtools": () => boolean }) {
+function WindowActions({ another, profile, devtools }: { "another": () => void; "profile": () => Promise<unknown>; "devtools": () => boolean }) {
 	const [docked, setDocked] = useState(false);
+	const [profiling, setProfiling] = useState(false);
+	const title = `Profile its page for ${String(PROFILE_MS / 1000)} seconds`;
 
 	return (
 		<>
 			<wa-button appearance="plain" size="small" title="Another window onto this server" aria-label="Another window onto this server" onClick={another}><Icon node={AppWindow} /></wa-button>
+
+			<wa-button
+				appearance="plain"
+				size="small"
+				title={profiling ? "Profiling its page…" : title}
+				aria-label={profiling ? "Profiling its page" : "Profile its page"}
+				loading={profiling}
+				onClick={() => {
+					setProfiling(true);
+					void profile().catch(() => undefined).finally(() => { setProfiling(false); });
+				}}
+			>
+				<Icon node={Gauge} />
+			</wa-button>
 
 			<wa-button appearance={docked ? "filled" : "plain"} size="small" title={docked ? "Close DevTools" : "DevTools"} aria-label={docked ? "Close DevTools" : "DevTools"} onClick={() => { setDocked(devtools()); }}><Icon node={Bug} /></wa-button>
 		</>
@@ -60,6 +77,19 @@ function install(hub: Hub): void {
 	const servers = new Map<number, Server>();
 	const used: HTMLElement[] = [];
 	const undock = new WeakMap<HTMLElement, () => void>();
+	const profile = createPreviewProfiler(hub);
+
+	const profiled = (element: HTMLElement): { "key": string; "port": number; "page": Window } | undefined => {
+		const page = element.querySelector("iframe")?.contentWindow;
+
+		return page === null || page === undefined
+			? undefined
+			: {
+					"key": element.dataset["previewWindow"],
+					"port": Number(element.dataset["previewPort"]),
+					"page": page
+				};
+	};
 
 	const windowAt = ({ key, port }: { "key"?: string; "port"?: number }): HTMLElement | undefined => (key === undefined
 		? used.findLast((each) => port === undefined || servers.get(port)?.windows.has(each) === true)
@@ -118,6 +148,13 @@ function install(hub: Hub): void {
 		render(
 			<WindowActions
 				another={() => { open(port); }}
+				profile={async () => {
+					const found = profiled(element);
+
+					return found === undefined
+						? undefined
+						: profile(found);
+				}}
 				devtools={() => {
 					if (devtools === undefined) {
 						devtools = openDevtoolsPanel(hub, element.dataset["previewWindow"], frame);
@@ -209,6 +246,14 @@ function install(hub: Hub): void {
 		return element === undefined || frame === null || frame === undefined
 			? undefined
 			: { "key": element.dataset["previewWindow"], "frame": frame };
+	});
+
+	installPreviewProfiler(hub, profile, (asked) => {
+		const element = windowAt(asked);
+
+		return element === undefined
+			? undefined
+			: profiled(element);
 	});
 
 	const claimed = new Map<string, HTMLElement>();

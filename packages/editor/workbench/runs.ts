@@ -2,7 +2,8 @@ import type { Observed } from "@brianjenkins94/tsval";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Environment, Observation, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Bablr } from "../bablr";
-import { envelopeLine, evidencePath, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseSamples, parseStable, reachedBy, reachersPath, reachersText, reachKey, samplesText, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
+import type { ProfiledTime } from "./profile-times";
+import { envelopeLine, evidencePath, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseSamples, parseStable, reachedBy, reachersPath, reachersText, reachKey, samplesText, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
 import { runsPath, samplesPath } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
 import { blobOid } from "./git-engine";
@@ -23,6 +24,8 @@ export interface Ended {
 	"reach"?: { "tests": Reached[]; "replaced": (test: { "file": string; "name": string }) => boolean };
 	// (by file, what went through its value sites and branches, and how its functions' calls went, where tsval ran it: D-11, D-12)
 	"observed"?: Record<string, Observed>;
+	// (by file, where its functions' time went in a preview's CPU profiles: D-12, F-56)
+	"profiled"?: Record<string, ProfiledTime[]>;
 	// (the editor's own files that ran, each by its version: its blob oid as the build compiled it)
 	"versions"?: Record<string, string>;
 }
@@ -204,7 +207,7 @@ async function keepSamples(root: string, file: string, folded: Observation[], re
 // reached before, and goes on the statements it reached now. A run tsval observed folds in its values, branches and
 // functions' purity too (D-11, D-12), and a site of a file it reached that it didn't observe fades. What's in a file BABLR can't parse isn't kept:
 // the files, each with why.
-function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], observed: Ended["observed"], parent: Logger): Promise<Record<string, string>> {
+function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], observed: Ended["observed"], profiled: Ended["profiled"], parent: Logger): Promise<Record<string, string>> {
 	const kept = keeping.catch(() => undefined).then(async function() {
 		using span = parent.span("editor.workbench.runs.evidence", { "tests": tests.length });
 		const listed = `${root}/${reachersPath(envelope.user, envelope.environment)}`;
@@ -232,10 +235,12 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 				...new Set(tests.flatMap((test) => test.ran[file] ?? []))
 			];
 			const { values = [], branches = [], purity = [] } = observed?.[file] ?? {};
+			const times = profiled?.[file] ?? [];
 			const found = await spansOf(bablr, file, readText(`${root}/${file}`), lines, [
 				...values,
 				...branches,
-				...purity
+				...purity,
+				...times
 			]);
 			const spans = "lines" in found
 				? found.lines
@@ -272,14 +277,24 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 				: [
 						{ ...each, "span": sites[values.length + branches.length + index] }
 					]));
+			const timed = times.flatMap(({ start, end, ...each }, index) => (sites[values.length + branches.length + purity.length + index] === undefined
+				? []
+				: [
+						{ ...each, "span": sites[values.length + branches.length + purity.length + index] }
+					]));
 			const folded = await keepFile(root, envelope, file, function(known) {
 				const reachedNow = reachedBy(counts.length > 0
 					? foldReached(known, counts, run)
 					: known, going, reached);
 
-				return observed === undefined
+				const ran = observed === undefined
 					? reachedNow
 					: foldPurity(foldBranches(foldValues(reachedNow, seen, run), taken, run), calls, run);
+
+				// (only a run that profiled the file says anything of its time)
+				return timed.length > 0
+					? foldTimes(ran, timed, run)
+					: ran;
 			});
 
 			if (observed !== undefined) {
@@ -356,7 +371,7 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 			const kept = `${root}/${runsPath(user, scope)}`;
 			const unparsed = ended.reach === undefined
 				? {}
-				: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, ended.observed, span);
+				: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, ended.observed, ended.profiled, span);
 
 			if (Object.keys(unparsed).length > 0) {
 				envelope.unparsed = unparsed;

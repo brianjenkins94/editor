@@ -120,7 +120,7 @@ export function installPreviewCdp(hub: Hub, frameOf: (window: { "key"?: string; 
 			pending.set(own, (reply) => {
 				resolve(JSON.stringify({
 					...JSON.parse(reply) as Record<string, unknown>,
-					"id": command.id
+					"id": command["id"]
 				}));
 			});
 			chobitsu.sendRawMessage(JSON.stringify({ ...command, "id": own }));

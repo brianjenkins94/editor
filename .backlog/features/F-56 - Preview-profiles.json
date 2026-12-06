@@ -1,0 +1,17 @@
+{
+  "title": "Preview profiles",
+  "why": "A preview window's Profile button samples its page's JavaScript for 5 seconds with the browser's JS Self-Profiling API, which the service worker allows by serving each page with the js-profiling policy, and says where the time went, by function. A profile is where evidence's time comes from (D-12): each function of the workspace's that the page's profile sampled, found through its module's source map, keeps its own time, its time with what it called, and who called it and what it called, with the dev server's run when it stops (F-54), folded as foldTimes folds them. The agent tool previews_profile profiles the same way (preview.profile).",
+  "owns": [
+    "packages/editor-api/src/cpuprofile.ts",
+    "packages/editor/shell/preview-profile.ts",
+    "packages/editor/workbench/profile-times.ts",
+    "packages/editor/workbench/sourcemap.ts"
+  ],
+  "needs": [
+    "F-7",
+    "F-23",
+    "F-46",
+    "F-54"
+  ],
+  "untested": "Brought over whole from pre-cut. In the editor, profiling a page that loops keeps the looping function's time with the dev server's run."
+}

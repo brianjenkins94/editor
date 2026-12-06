@@ -232,11 +232,12 @@ values are what the Margin shows, and come with it (step 9).
   the server stops (F-54). `pre-cut`'s `previews/` (`page-evidence.ts`, `editor-evidence.ts`, `page-script.ts`) had a
   page runtime of its own, for values too. A page's plain `.js` isn't compiled, so isn't counted yet.
 - **The preview window's controls**: `pre-cut`'s `shell/preview-windows.tsx` had debug, pause, run, profile and
-  DevTools buttons, and what they open. HEAD's has none of them.
+  DevTools buttons, and what they open. HEAD's has DevTools and Profile; the debug buttons come with the debug session.
 - **Preview DevTools: back.** A preview window's DevTools button docks Chii's DevTools under its page, answered by
   chobitsu in the page (F-55, `shell/preview-devtools.ts`). *Tool*: `previews_cdp`.
-- **Preview CPU profiles**: `shell/preview-profile.ts`. *Tool*: `previews_profile`. A profile is where evidence's time
-  comes from (D-12).
+- **Preview CPU profiles: back.** A preview window's Profile button samples its page for 5 seconds, and each function
+  of the workspace's it sampled keeps its time with the dev server's run, folded by `foldTimes` (D-12, F-56,
+  `shell/preview-profile.ts`, `workbench/profile-times.ts`). *Tool*: `previews_profile`.
 - **Preview's dev server as a debug session**: a running preview's dev server shows in Run and Debug, with Restart and
   Stop on the debug toolbar, and its output goes to the Debug Console (`workbench/preview-session.ts`).
 - **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line
