@@ -1,14 +1,15 @@
 {
   "title": "Connected tabs and hub tree health",
-  "why": "An agent sees which editor tabs are linked and whether each one's hub tree is whole: tabs_list names every connected tab, and tree_state shows its nodes and their links, so a call goes to the tab it names.",
+  "why": "An agent sees which editor tabs are linked and whether each one's hub tree is whole: tabs_list names every connected tab, and tree_state shows its nodes and their links, so a call goes to the tab it names. A tab linked that doesn't answer in time is listed as silent, not left out; one that went says whether its page said so or its link dropped (a crash); and a page newer than the debug-mcp says to restart it.",
   "parent": "F-36",
   "owns": [
     "packages/debug-mcp/src/tools/tabs.ts",
     "packages/debug-mcp/src/tools/tree.ts",
+    "packages/debug-mcp/test/stand-in-tabs.ts",
+    "packages/debug-mcp/test/tabs-list.test.ts",
     "packages/observability/src/tabs.ts"
   ],
   "needs": [
     "F-7"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }

@@ -19,7 +19,7 @@
   },
   "scripts": {
     "start": "tsx src/bin.ts",
-    "test": "node --import tsx --test --test-force-exit \"test/**/*.test.ts\""
+    "test": "tsx ../silo/cli/index.ts test --files \"test/*.test.ts\" --run \"node --import tsx --test --test-force-exit\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",
