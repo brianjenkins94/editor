@@ -23,7 +23,7 @@ function shortened(node: ts.Expression): unknown {
 
 function wrapped(machine: Machine, frame: Frame): void {
 	if (frame.phase === 0) {
-		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression | ts.SatisfiesExpression | ts.TypeAssertion | ts.SpreadElement).expression);
+		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression | ts.SatisfiesExpression | ts.NonNullExpression | ts.TypeAssertion | ts.SpreadElement).expression);
 		frame.phase = 1;
 	} else {
 		machine.leave(machine.values.pop());
@@ -156,6 +156,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 	[ts.SyntaxKind.ParenthesizedExpression, wrapped],
 	[ts.SyntaxKind.AsExpression, wrapped],
 	[ts.SyntaxKind.SatisfiesExpression, wrapped],
+	[ts.SyntaxKind.NonNullExpression, wrapped],
 	[ts.SyntaxKind.TypeAssertionExpression, wrapped],
 	[ts.SyntaxKind.SpreadElement, wrapped],
 	// Phase 0 evaluates the constructor, then one phase per argument.

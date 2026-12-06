@@ -599,6 +599,18 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As a page's script finds its root (`document.querySelector("#app")!`): a non-null assertion is its expression's value.
+		logged.length = 0;
+		await run(await program("root.ts", [
+			"const found = [1, 2, 3].find((each) => each > 1)!;",
+			"console.log(found);"
+		]), {
+			"globals": { "console": console }
+		});
+		assert.deepEqual(logged, [
+			[2]
+		]);
+
 		// A callback that calls itself is named, as CLAUDE.md asks: its name is its own, not the module's.
 		logged.length = 0;
 		await run(await program("poll.ts", [
