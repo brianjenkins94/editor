@@ -1,7 +1,7 @@
 {
   "name": "capabilities",
   "displayName": "Capabilities",
-  "description": "Calls that reach files, the network, commands or the environment, shown in the code and in Problems, with what they reach and how a run of yours decides them.",
+  "description": "Calls that reach files, the network, commands or the environment, shown in the code and in Problems, with what they reach and how a run of yours decides them; and what each dependency can do, kept as it changes.",
   "publisher": "brianjenkins94",
   "version": "0.0.1",
   "type": "module",
@@ -12,7 +12,8 @@
   "files": [
     "node_modules/capabilities-ts-plugin/capabilities-engine.js",
     "node_modules/capabilities-ts-plugin/index.js",
-    "node_modules/capabilities-ts-plugin/package.json"
+    "node_modules/capabilities-ts-plugin/package.json",
+    "packages.js"
   ],
   "activationEvents": [
     "onStartupFinished",
@@ -22,6 +23,16 @@
     "onLanguage:javascriptreact"
   ],
   "contributes": {
+    "configuration": {
+      "title": "Dependency baseline",
+      "properties": {
+        "silo.baseline": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Keep `.silo/baseline.json`: what each dependency's own code can do, made as the project opens and synced as its dependencies and your code change. A new version that can do more is warned on its dependency's line until your policy decides it. Off, none is kept, and you lose tracking how your dependencies change over time."
+        }
+      }
+    },
     "typescriptServerPlugins": [
       {
         "name": "capabilities-ts-plugin",

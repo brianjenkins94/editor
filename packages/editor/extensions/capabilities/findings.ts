@@ -10,7 +10,7 @@ export const LANGUAGES = new Set([
 	"javascript",
 	"javascriptreact"
 ]);
-const POLICY_FILES = "**/.silo/{policy.json,policy/*.json}";
+export const POLICY_FILES = "**/.silo/{policy.json,policy/*.json}";
 const SETTLE_MS = 300;
 const SHOWN_MS = 1000;
 const AGAIN_MS = 1000;

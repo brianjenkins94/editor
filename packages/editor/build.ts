@@ -96,7 +96,7 @@ async function bundleCode(folder: string, file: string, id: string, format: "cjs
 
 // An extension of the editor's, bundled from its folder, with what else it serves beside its bundle (`more`, given what
 // bundles a file of its folder as an ES module).
-function bundledExtension(name: string, more?: (bundle: (file: string, id: string) => Promise<string>) => Promise<Record<string, string>>): Plugin {
+function bundledExtension(name: string, more?: (bundle: (file: string, id: string, format?: "es" | "iife") => Promise<string>) => Promise<Record<string, string>>): Plugin {
 	const virtual = `${name}:extension`;
 	const resolved = "\0" + virtual;
 	const folder = `extensions/${name}`;
@@ -125,7 +125,7 @@ function bundledExtension(name: string, more?: (bundle: (file: string, id: strin
 			this.emitFile({ "type": "asset", "fileName": `${folder}/${entry}`, "source": code });
 			this.emitFile({ "type": "asset", "fileName": `${folder}/package.json`, "source": JSON.stringify(manifest, null, "\t") + "\n" });
 
-			for (const [file, source] of Object.entries(await more?.(async (file, id) => bundleCode(folder, file, id, "es", [], [], MODULE_PROCESS_SHIM)) ?? {})) {
+			for (const [file, source] of Object.entries(await more?.(async (file, id, format = "es") => bundleCode(folder, file, id, format, [], [], MODULE_PROCESS_SHIM)) ?? {})) {
 				this.emitFile({ "type": "asset", "fileName": `${folder}/${file}`, "source": source });
 			}
 

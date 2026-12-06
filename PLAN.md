@@ -292,8 +292,12 @@ asks in the Margin.
   unused and came back here, with their one user; `build/capabilities.ts` serves it beside the extension. Not back: what
   a call reaches when the code doesn't say, which a background run in tsval found (the canary, F-61's question), and the
   lightbulb's decisions, which come with the rule editor below.
-- **Dependency baseline and exceptions**: `extensions/capabilities/baseline.ts`, `exceptions.ts`, `growth.ts` and
-  `packages-worker.ts`.
+- **Dependency baseline: back.** What each dependency's own code can do is kept in `.silo/baseline.json`, read from its
+  tarball in a worker (`extensions/capabilities/packages-worker.ts`) and synced by `baseline.ts`, with the code's use of
+  each from TypeScript's server; what grew is warned where it's listed or imported, until the policy decides it
+  (`growth.ts`, F-62). Not back: a package's slices, so the code's use joins to the whole package (F-62's question), and
+  `exceptions.ts`, which marks the kept effects a run decided outside the policy, and comes when runs keep them, with
+  real effects below.
 - **Policy, rules and the gate**: editor-api's `policy.ts`, `rules.ts`, `gate.ts` and `gated-eval.ts`, with
   `build/silo-enforce.d.ts`. There's a rule editor (`extensions/capabilities/rule-picker.ts`), and rules can be placed in
   the code (`extensions/bridge/placed-rules.ts`). almostnode's `shims/fs-capabilities.ts` is the table of which `fs`
