@@ -42,10 +42,23 @@ export class AssertionError extends Error {
 /**
  * Deep equality check
  */
-function isDeepStrictEqual(actual: unknown, expected: unknown): boolean {
+// Equal as Node's legacy assert.equal has it: by ==, and NaN equal to NaN.
+function looselyEqual(actual: unknown, expected: unknown): boolean {
+	// eslint-disable-next-line eqeqeq -- Node's legacy equal and deepEqual compare primitives with ==.
+	return actual == expected || (Number.isNaN(actual) && Number.isNaN(expected));
+}
+
+const isPrimitive = (value: unknown): boolean => typeof value !== "object" || value === null;
+
+function isDeepStrictEqual(actual: unknown, expected: unknown, loose = false): boolean {
   // Same reference or primitive equality
 	if (actual === expected) {
 		return true;
+	}
+
+	// (loosely, two primitives are equal as == has them: 1 and "1", null and undefined)
+	if (loose && isPrimitive(actual) && isPrimitive(expected)) {
+		return looselyEqual(actual, expected);
 	}
 
   // Handle null/undefined
@@ -63,10 +76,10 @@ function isDeepStrictEqual(actual: unknown, expected: unknown): boolean {
 		return true;
 	}
 
-	return structuresEqual(actual, expected);
+	return structuresEqual(actual, expected, loose);
 }
 
-function structuresEqual(actual: unknown, expected: unknown): boolean {
+function structuresEqual(actual: unknown, expected: unknown, loose: boolean): boolean {
   // Date comparison
 	if (actual instanceof Date && expected instanceof Date) {
 		return actual.getTime() === expected.getTime();
@@ -79,7 +92,7 @@ function structuresEqual(actual: unknown, expected: unknown): boolean {
 
   // Array comparison
 	if (Array.isArray(actual) && Array.isArray(expected)) {
-		return arraysEqual(actual, expected);
+		return arraysEqual(actual, expected, loose);
 	}
 
   // Buffer/Uint8Array comparison
@@ -89,29 +102,29 @@ function structuresEqual(actual: unknown, expected: unknown): boolean {
 
   // Map comparison
 	if (actual instanceof Map && expected instanceof Map) {
-		return mapsEqual(actual, expected);
+		return mapsEqual(actual, expected, loose);
 	}
 
   // Set comparison
 	if (actual instanceof Set && expected instanceof Set) {
-		return setsEqual(actual, expected);
+		return setsEqual(actual, expected, loose);
 	}
 
   // Object comparison
 	if (typeof actual === "object" && typeof expected === "object") {
-		return objectsEqual(actual, expected);
+		return objectsEqual(actual, expected, loose);
 	}
 
 	return false;
 }
 
-function arraysEqual(actual: unknown[], expected: unknown[]): boolean {
+function arraysEqual(actual: unknown[], expected: unknown[], loose: boolean): boolean {
 	if (actual.length !== expected.length) {
 		return false;
 	}
 
 	for (let index = 0; index < actual.length; index++) {
-		if (!isDeepStrictEqual(actual[index], expected[index])) {
+		if (!isDeepStrictEqual(actual[index], expected[index], loose)) {
 			return false;
 		}
 	}
@@ -133,7 +146,7 @@ function bytesEqual(actual: Uint8Array, expected: Uint8Array): boolean {
 	return true;
 }
 
-function mapsEqual(actual: Map<unknown, unknown>, expected: Map<unknown, unknown>): boolean {
+function mapsEqual(actual: Map<unknown, unknown>, expected: Map<unknown, unknown>, loose: boolean): boolean {
 	if (actual.size !== expected.size) {
 		return false;
 	}
@@ -141,7 +154,7 @@ function mapsEqual(actual: Map<unknown, unknown>, expected: Map<unknown, unknown
 	const actualEntries = Array.from(actual.entries());
 
 	for (const [key, value] of actualEntries) {
-		if (!expected.has(key) || !isDeepStrictEqual(value, expected.get(key))) {
+		if (!expected.has(key) || !isDeepStrictEqual(value, expected.get(key), loose)) {
 			return false;
 		}
 	}
@@ -149,7 +162,7 @@ function mapsEqual(actual: Map<unknown, unknown>, expected: Map<unknown, unknown
 	return true;
 }
 
-function setsEqual(actual: Set<unknown>, expected: Set<unknown>): boolean {
+function setsEqual(actual: Set<unknown>, expected: Set<unknown>, loose: boolean): boolean {
 	if (actual.size !== expected.size) {
 		return false;
 	}
@@ -159,7 +172,7 @@ function setsEqual(actual: Set<unknown>, expected: Set<unknown>): boolean {
 
 	for (const value of actualValues) {
     // For objects, need deep comparison
-		if (!expected.has(value) && !expectedValues.some((expectedValue) => isDeepStrictEqual(value, expectedValue))) {
+		if (!expected.has(value) && !expectedValues.some((expectedValue) => isDeepStrictEqual(value, expectedValue, loose))) {
 			return false;
 		}
 	}
@@ -167,7 +180,7 @@ function setsEqual(actual: Set<unknown>, expected: Set<unknown>): boolean {
 	return true;
 }
 
-function objectsEqual(actual: object, expected: object): boolean {
+function objectsEqual(actual: object, expected: object, loose: boolean): boolean {
 	const actualKeys = Object.keys(actual);
 	const expectedKeys = Object.keys(expected);
 
@@ -182,7 +195,8 @@ function objectsEqual(actual: object, expected: object): boolean {
 
 		if (!isDeepStrictEqual(
 			(actual as Record<string, unknown>)[key],
-			(expected as Record<string, unknown>)[key]
+			(expected as Record<string, unknown>)[key],
+			loose
 		)) {
 			return false;
 		}
@@ -671,6 +685,30 @@ assert.ifError = function ifError(value: unknown): void {
 		});
 	}
 };
+
+// Node's legacy assertions, which compare loosely where strict mode's don't: what each throws when its comparison fails.
+function looseAssertion(operator: "==" | "!=" | "deepEqual" | "notDeepEqual", holds: (actual: unknown, expected: unknown) => boolean) {
+	return function loosely(actual: unknown, expected: unknown, message?: string | Error): void {
+		if (!holds(actual, expected)) {
+			if (message instanceof Error) {
+				throw message;
+			}
+
+			throw new AssertionError({
+				"message": message,
+				"actual": actual,
+				"expected": expected,
+				"operator": operator,
+				"stackStartFn": loosely
+			});
+		}
+	};
+}
+
+assert.equal = looseAssertion("==", looselyEqual);
+assert.notEqual = looseAssertion("!=", (actual, expected) => !looselyEqual(actual, expected));
+assert.deepEqual = looseAssertion("deepEqual", (actual, expected) => isDeepStrictEqual(actual, expected, true));
+assert.notDeepEqual = looseAssertion("notDeepEqual", (actual, expected) => !isDeepStrictEqual(actual, expected, true));
 
 // Export the AssertionError class on the assert function
 assert.AssertionError = AssertionError;

@@ -2039,6 +2039,20 @@ if (isEntry(import.meta)) {
 			"cwd": folder,
 			"sharesPage": true
 		}).runFile(`${folder}/strict.js`).exports, "AssertionError");
+
+		// And assert itself, as a test imports it: its legacy equal and deepEqual compare loosely, as Node's do.
+		disk.writeFileSync(`${folder}/legacy.js`, [
+			"const assert = require(\"assert\");",
+			"assert.equal(1, \"1\");",
+			"assert.deepEqual({ \"ran\": [0, 2] }, { \"ran\": [\"0\", 2] });",
+			"assert.notEqual(1, 2);",
+			"try { assert.deepEqual({ \"ran\": [0] }, { \"ran\": [1] }); } catch (error) { module.exports = error.name; }"
+		].join("\n"));
+
+		assert.equal(new Runtime(undefined, {
+			"cwd": folder,
+			"sharesPage": true
+		}).runFile(`${folder}/legacy.js`).exports, "AssertionError");
 	} finally {
 		await files.rm(folder, { "recursive": true, "force": true });
 	}
