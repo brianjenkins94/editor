@@ -2,6 +2,7 @@ import type { Plugin } from "vite";
 import { createHash } from "node:crypto";
 import * as path from "node:path";
 import * as url from "node:url";
+import { isEntry } from "@brianjenkins94/util/env";
 import { instrument } from "almostnode/instrument";
 import ts from "typescript";
 import { preludeOf } from "../shared/evidence-runtime";
@@ -76,4 +77,58 @@ export function coverage(): Plugin[] {
 			}
 		}
 	];
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { runInNewContext } = await import("node:vm");
+	const { askRealms, linesRan } = await import("../shared/coverage");
+
+	const FILE = "packages/editor/workbench/sample.ts";
+	// (line 2, `return "nobody"`, is never reached; a declaration, line 0, isn't a statement that runs)
+	const SOURCE = "export function greet(name: string | null) {\n\tif (name === null) {\n\t\treturn \"nobody\";\n\t}\n\n\treturn \"hello \" + name;\n}\n\nglobalThis.said = [greet(\"ann\"), greet(\"bo\")];\n";
+	const code = instrumented(SOURCE, `${REPO}/${FILE}`);
+
+	assert.notEqual(code, undefined);
+
+	// A module of the editor's counts what it runs in every realm it runs in: two, here.
+	const realms = [1, 2].map(function() {
+		const context: Record<string, unknown> = { "BroadcastChannel": BroadcastChannel, "setTimeout": setTimeout, "clearTimeout": clearTimeout };
+
+		context["globalThis"] = context;
+		runInNewContext(code!.replace(/^export /mu, ""), context);
+
+		return context as { "said": string[]; "__evidence": { "ran": () => Record<string, [number, number][]>; "versions": (ran: Record<string, [number, number][]>) => Record<string, string> } };
+	});
+
+	assert.deepEqual(realms.map((realm) => [...realm.said]), [["hello ann", "hello bo"], ["hello ann", "hello bo"]]);
+
+	// Each answers on the coverage channel what it ran, at its version: the source's git blob id.
+	const named = await askRealms({ "ask": "realms" });
+
+	assert.equal(named.length, 2);
+
+	const answers = await askRealms({ "ask": "ran", "realms": named.map((answer) => answer.realm) });
+
+	assert.equal(answers.length, 2);
+	assert.deepEqual(linesRan(answers), { [FILE]: [1, 5, 8] });
+	assert.deepEqual(answers.map((answer) => answer.versions), [{ [FILE]: blobOid(SOURCE) }, { [FILE]: blobOid(SOURCE) }]);
+	assert.equal(blobOid("hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a");
+
+	// A worker started for one run asks nothing: it reads what its realm ran from the runtime itself.
+	const [first] = realms;
+	const ran = first.__evidence.ran();
+
+	assert.deepEqual(linesRan([{ "realm": "", "ran": ran }]), { [FILE]: [1, 5, 8] });
+	assert.deepEqual({ ...first.__evidence.versions(ran) }, { [FILE]: blobOid(SOURCE) });
+
+	// A linked package's module counts as its package's; code that isn't the editor's, a test, and the instrumenter don't.
+	assert.ok(instrumented(SOURCE, `${REPO}/packages/editor/node_modules/@brianjenkins94/tsval/src/sample.ts`)?.includes(JSON.stringify("packages/tsval/src/sample.ts")));
+	assert.deepEqual([`/elsewhere/${FILE}`, `${REPO}/packages/editor/test/sample.ts`, `${REPO}/packages/almostnode/frameworks/instrument.ts`, `${REPO}/node_modules/ms/index.js`].map((id) => instrumented(SOURCE, id)), [undefined, undefined, undefined, undefined]);
+
+	// COVERAGE=0 builds without the counters.
+	process.env["COVERAGE"] = "0";
+	assert.deepEqual(coverage(), []);
+	delete process.env["COVERAGE"];
+	assert.equal(coverage().length, 1);
 }

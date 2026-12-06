@@ -9,6 +9,5 @@
   ],
   "needs": [
     "F-41"
-  ],
-  "untested": "What a spec run keeps of what each test ran says whether it counts, once Run Spec keeps it."
+  ]
 }
