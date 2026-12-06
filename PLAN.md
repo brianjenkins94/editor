@@ -277,12 +277,14 @@ asks in the Margin.
   made and every other call skipped (D-17). Not back: running again on an interval while the file differs from its
   last run, the `run.liveRuns` settings, and a pin (`extensions/margin/pin.ts`), which gives a skipped call what it
   returned when it last ran for real.
-- **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line
-  ran, and the event the page was handling. The Margin shows it, a column per time. The lightbulb on the line, or Step
-  a Recorded Stop, runs a recorded call again in the debugger, stopped there, on what it read in the page. It needs a
-  page's modules counted at `full` (`pre-cut`'s `previews/page-evidence.ts`), not the `coverage` step 8 counts them at,
-  and step 4's replay. The code is `workbench/recorded-stops.ts`, `extensions/tsval/replay-run.ts` and editor-api's
-  `recorded.ts`.
+- **Breakpoints in a page's code: back for recording.** A breakpoint in a preview page's code records what was in
+  scope each time its line ran, `this`, and the event the page was handling, the last 20 times. The Margin shows it, a
+  column per time, from the preview's debug session (F-60, `workbench/page-stops.ts`, from `pre-cut`'s
+  `workbench/recorded-stops.ts` and `previews/page-evidence.ts`). The page's runtime keeps the hits
+  (`shared/evidence-runtime.ts`), and a breakpoint set or removed compiles its file again and reloads the page. Not
+  back: the lightbulb on the line, or Step a Recorded Stop, which runs a recorded call again in the debugger, stopped
+  there, on what it read in the page. It needs a page's modules counted at `full`, not `coverage`, and step 4's
+  replay: `extensions/tsval/replay-run.ts` and editor-api's `recorded.ts`.
 - **Capability findings in the code**: `extensions/capabilities/` (13 files) is a tsserver plugin (`ts-plugin.js`,
   `engine.ts`). It shows each call in the code and in Problems, with what it reaches. `build/capabilities.ts` builds it.
 - **Dependency baseline and exceptions**: `extensions/capabilities/baseline.ts`, `exceptions.ts`, `growth.ts` and

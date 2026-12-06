@@ -5,7 +5,9 @@ import type { NodeRunner } from "./node-runner";
 
 interface Request { "seq": number; "command": string }
 
-function adapterOf(vscode: typeof vscodeApi, runner: NodeRunner, service: string): vscodeApi.DebugAdapter {
+// A preview's session: its service's output, Restart and Stop, and what its page's breakpoints kept, for the Margin
+// (F-60).
+function adapterOf(vscode: typeof vscodeApi, runner: NodeRunner, hub: Hub, service: string, port: number): vscodeApi.DebugAdapter {
 	const sent = new vscode.EventEmitter<vscodeApi.DebugProtocolMessage>();
 	const stops: (() => void)[] = [];
 	let seq = 0;
@@ -27,6 +29,8 @@ function adapterOf(vscode: typeof vscodeApi, runner: NodeRunner, service: string
 			if (ended.id === service) {
 				event("terminated");
 			}
+		}), hub.subscribe(`preview.values.${String(port)}`, function(values) {
+			event("values", values);
 		}));
 	};
 
@@ -75,7 +79,7 @@ function adapterOf(vscode: typeof vscodeApi, runner: NodeRunner, service: string
 
 export function installPreviewSessions(vscode: typeof vscodeApi, runner: NodeRunner, hub: Hub, log: Logger): void {
 	vscode.debug.registerDebugAdapterDescriptorFactory("preview", {
-		"createDebugAdapterDescriptor": (session) => new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, runner, session.configuration["service"] as string))
+		"createDebugAdapterDescriptor": (session) => new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, runner, hub, session.configuration["service"] as string, session.configuration["__port"] as number))
 	});
 
 	const sessions = new Set<string>();

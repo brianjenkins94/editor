@@ -4,6 +4,7 @@
   "owns": [
     "packages/editor/workbench/dev-server.ts",
     "packages/editor/workbench/page-imports.ts",
+    "packages/editor/workbench/page-module.ts",
     "packages/editor/workbench/preview-session.ts"
   ],
   "needs": [

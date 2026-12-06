@@ -9,11 +9,11 @@ import type { NodeRunner } from "./node-runner";
 import type { ProfiledTime, ServedModule } from "./profile-times";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { askRealms, linesRan, onPublished, versionsOf } from "../shared/coverage";
-import { preludeOf } from "../shared/evidence-runtime";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
-import { blobOid } from "./git-engine";
 import { importsOf } from "./page-imports";
+import { compiled } from "./page-module";
+import { breakpointsOf, onStops, stopsValues } from "./page-stops";
 import { profileTimes } from "./profile-times";
 import { startRun } from "./runs";
 import { inlineSourceMap } from "./sourcemap";
@@ -21,43 +21,7 @@ import { inlineSourceMap } from "./sourcemap";
 // (what changes under a served folder that its page doesn't load)
 const UNWATCHED = /\/(?:\.git|node_modules|\.silo)(?:\/|$)/u;
 
-// (an inline source map's generated lines, one further down: the line a prelude takes in front)
-function shifted(code: string): string {
-	return code.replace(/(\/\/# sourceMappingURL=data:application\/json;base64,)([A-Za-z0-9+/=]+)\s*$/u, function(_, start: string, encoded: string) {
-		const map = JSON.parse(atob(encoded)) as { "mappings": string };
-
-		return start + btoa(JSON.stringify({ ...map, "mappings": ";" + map.mappings }));
-	});
-}
-
 interface Asked { "method"?: string; "url"?: string; "headers"?: Record<string, string>; "body"?: Uint8Array }
-
-// A module of the workspace's as its page loads it: TypeScript's emit, with a counter on each statement (F-41's
-// `preview`: coverage), named by its path in the workspace, and counted in a realm whose name starts with `tag`.
-async function compiled(code: string, name: string, tag: string): Promise<string> {
-	const [{ "default": ts }, { instrument }] = await Promise.all([import("typescript"), import("almostnode/instrument")]);
-	const version = await blobOid(code);
-	const sites = instrument(name, version, "coverage");
-	const output = ts.transpileModule(code, {
-		"fileName": name,
-		"compilerOptions": {
-			"jsx": ts.JsxEmit.ReactJSX,
-			"jsxImportSource": "react",
-			"module": ts.ModuleKind.ESNext,
-			"target": ts.ScriptTarget.ESNext,
-			"inlineSourceMap": true,
-			"inlineSources": true,
-			"esModuleInterop": true,
-			"useDefineForClassFields": true
-		},
-		"transformers": {
-			"before": [sites.before]
-		}
-	}).outputText;
-
-	// (its own line in front, so its source map moves down one)
-	return preludeOf(name, version, sites.sites(), tag) + "\n" + shifted(output);
-}
 
 // A folder served on a port: almostnode's Vite dev server, reading the workspace from the disk as a program's packages
 // do, and answering the tab's address for the port, which the service worker routes here. A change to a file under the
@@ -80,11 +44,14 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const served = new Map<string, ServedModule>();
 			// (each profile's times, by file, and how long it sampled)
 			const profiles: Promise<{ "ms": number; "times": Record<string, ProfiledTime[]> }>[] = [];
+			// (each file's breakpoints, and the text of the version of it last served, by its path in the workspace: F-60)
+			let breakpoints = breakpointsOf(vscode, folder);
+			const sources = new Map<string, { "version": string; "source": string }>();
 			const server = new ViteDevServer(undefined, {
 				"port": port,
 				"root": folder,
 				"compile": async function(code, filePath) {
-					const output = await compiled(code, filePath.slice(workspace.length + 1), tag);
+					const { "code": output, version } = await compiled(code, filePath.slice(workspace.length + 1), tag, breakpoints.get(filePath));
 					const map = inlineSourceMap(output);
 
 					if (map !== undefined) {
@@ -94,6 +61,8 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 							"map": map
 						});
 					}
+
+					sources.set(filePath.slice(workspace.length + 1), { "version": version, "source": code });
 
 					return output;
 				},
@@ -152,6 +121,31 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					"body": new Uint8Array(response.body)
 				};
 			});
+			// (a file whose breakpoints changed compiles again, and its page reloads)
+			const unplaced = vscode.debug.onDidChangeBreakpoints(function() {
+				const before = breakpoints;
+
+				breakpoints = breakpointsOf(vscode, folder);
+
+				for (const path of new Set([
+					...before.keys(),
+					...breakpoints.keys()
+				])) {
+					if (String(before.get(path)) !== String(breakpoints.get(path))) {
+						server.recompile(path, path.slice(folder.length));
+					}
+				}
+			});
+			const unstopped = onStops(tag, function(stops) {
+				for (const file of new Set(stops.map((stop) => stop.file))) {
+					const served = sources.get(file);
+					const ran = stops.filter((stop) => stop.file === file && stop.version === served?.version);
+
+					if (ran.length > 0) {
+						hub.publish(`preview.values.${String(port)}`, stopsValues(workspace + "/" + file, served.source, ran));
+					}
+				}
+			});
 			const unfollow = hub.subscribe(WORKSPACE_CHANGED, function(data) {
 				for (const change of data as WorkspaceChange[]) {
 					if (change.path.startsWith(folder + "/") && !UNWATCHED.test(change.path.slice(folder.length))) {
@@ -164,6 +158,8 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				using stopping = parent.span("editor.workbench.dev-server.stop", { "port": port, "path": root });
 
 				unfollow();
+				unplaced.dispose();
+				unstopped();
 				unprofiled();
 				unserve();
 				server.stop();

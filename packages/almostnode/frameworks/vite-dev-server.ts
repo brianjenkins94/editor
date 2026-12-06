@@ -364,6 +364,17 @@ export class ViteDevServer extends DevServer {
 		this.hmrTargetWindow = targetWindow;
 	}
 
+	// The editor's: a file whose compile changed while its text didn't (a breakpoint set in it) compiles again, and its
+	// page reloads to run it from the start: a module run again in place runs beside what it did the first time.
+	public recompile(filePath: string, path: string): void {
+		this.transformCache.delete(filePath);
+		this.notify({
+			"type": "full-reload",
+			"path": path,
+			"timestamp": Date.now()
+		});
+	}
+
   /**
    * Handle an incoming HTTP request
    */
@@ -523,12 +534,14 @@ export class ViteDevServer extends DevServer {
 			? "update"
 			: "full-reload";
 
-		const update: HMRUpdate = {
+		this.notify({
 			"type": updateType,
 			"path": path,
 			"timestamp": Date.now()
-		};
+		});
+	}
 
+	private notify(update: HMRUpdate): void {
     // Emit event for ServerBridge
 		this.emitHMRUpdate(update);
 

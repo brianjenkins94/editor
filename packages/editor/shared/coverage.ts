@@ -1,7 +1,7 @@
 // What a realm ran, by file, and the version of each of those files: its blob oid as the build compiled it.
 export interface RealmAnswer { "realm": string; "ran"?: Record<string, [number, number][]>; "versions"?: Record<string, string> }
 
-const CHANNEL = "editor.coverage";
+export const CHANNEL = "editor.coverage";
 
 const LISTEN_MS = 1000;
 

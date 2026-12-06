@@ -9,7 +9,7 @@
   "scripts": {
     "build": "tsx build.ts",
     "dev": "tsx dev.ts",
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"extensions/*/*.ts,capabilities/*.ts\" --run \"node --import tsx\""
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"extensions/*/*.ts,capabilities/*.ts,workbench/page-stops.ts\" --run \"node --import tsx\""
   },
   "dependencies": {
     "@awesome.me/webawesome": "latest",

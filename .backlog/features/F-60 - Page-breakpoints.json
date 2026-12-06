@@ -1,0 +1,14 @@
+{
+  "title": "Page breakpoints",
+  "why": "A breakpoint in the code a preview page runs records instead of stopping: the page runs in its window, which a debugger can't hold, and an event handler stopped there would leave the page hung. Each time the line runs, the page keeps what was in scope there, `this`, and the event the page was handling (`during`), the last 20 times. The Margin shows them on the line, a column per time, as the preview's debug session tells them (F-54). The dev server compiles a file with a breakpoint's line marked (almostnode's instrument, its `stops`), and a breakpoint set, moved or removed compiles the file again and reloads the page, which starts over: a module run again in place would run beside what it did before, its old listeners still recording (packages/editor/workbench/page-stops.ts).",
+  "parent": "F-54",
+  "owns": [
+    "packages/editor/workbench/page-stops.ts"
+  ],
+  "needs": [
+    "F-41",
+    "F-42",
+    "F-54",
+    "F-57"
+  ]
+}
