@@ -31,6 +31,7 @@
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@types/node": "latest",
     "@types/ws": "latest",
+    "playwright": "latest",
     "tsx": "latest"
   }
 }
