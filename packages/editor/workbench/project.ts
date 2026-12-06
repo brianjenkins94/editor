@@ -1,6 +1,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { WorkspaceFs } from "./workspace-fs";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { LOADING } from "@brianjenkins94/editor-api/git";
 import { serve } from "@brianjenkins94/hub";
@@ -49,6 +50,14 @@ async function clearWorkspace(vscode: typeof vscodeApi, root: string): Promise<v
 			await vscode.workspace.fs.delete(vscode.Uri.file(root + "/" + name), { "recursive": true, "useTrash": false }).then(undefined, () => { /* already gone */ });
 		}
 	}
+}
+
+export async function announceWorkspaceSettings(vscode: typeof vscodeApi, root: string, store: WorkspaceFs | undefined): Promise<void> {
+	const dir = root + "/.vscode";
+	const entries: [string, unknown][] = await vscode.workspace.fs.readDirectory(vscode.Uri.file(dir)).then((list) => list, () => []);
+	const uris = entries.map(([name]) => vscode.Uri.file(dir + "/" + name)) as unknown as Parameters<WorkspaceFs["announce"]>[0];
+
+	store?.announce(uris);
 }
 
 export async function openProject(vscode: typeof vscodeApi, root: string, log: Logger, { files = [], openEditors = [], replace = false }: Project): Promise<void> {

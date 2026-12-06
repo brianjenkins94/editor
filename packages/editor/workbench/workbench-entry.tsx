@@ -34,7 +34,7 @@ import { createNodeRunner } from "./node-runner";
 import { installPaneViews } from "./pane-views";
 import { installPreviewGate } from "./preview-gate";
 import { installPreviewSessions } from "./preview-session";
-import { followProjectSwitches, openProject, serveOrigin } from "./project";
+import { announceWorkspaceSettings, followProjectSwitches, openProject, serveOrigin } from "./project";
 import { installRunningStatus } from "./running-status";
 import { installTasks } from "./tasks";
 import { installTestsNeeded } from "./tests-needed";
@@ -264,6 +264,7 @@ function maybeBoot(): void {
 				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, paneLog);
 
 				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
+				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, bablr, paneLog);
 				installLiveRuns(api as typeof import("vscode"), paneLog);
