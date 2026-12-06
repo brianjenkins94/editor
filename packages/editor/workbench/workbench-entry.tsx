@@ -11,6 +11,7 @@ import marginExtension from "margin:extension";
 import { render } from "preact";
 import { installBablr } from "../bablr";
 import { installDebugger } from "../debug";
+import { installLiveRuns } from "../run/live";
 import { installRunFile } from "../run";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { windowClientTransport } from "../shared/pane-link";
@@ -255,6 +256,7 @@ function maybeBoot(): void {
 				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, nodeRunner.runs, paneLog);
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, bablr, paneLog);
+				installLiveRuns(api as typeof import("vscode"), paneLog);
 				installWaysInUsed(api as typeof import("vscode"), bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
 				installPreviewSessions(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);

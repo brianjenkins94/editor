@@ -3,23 +3,23 @@ import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
 import type { RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
-import type { RealmAnswer } from "../shared/coverage";
 import type { Gate } from "../capabilities/gate";
+import type { RealmAnswer } from "../shared/coverage";
 import type { Answer } from "./paused";
 import type { Values } from "./values";
 import { createHub, portTransport } from "@brianjenkins94/hub";
 import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
+import { gatedFs } from "../capabilities/gate";
 import { isTestFile } from "../shared/test-selection";
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
-import { gatedFs } from "../capabilities/gate";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
 
 // What the run starts with: the file, its arguments and what's imported before it (Node's --import), the workspace's
 // buffer, and for the debugger, its breakpoints (lines from 0, by file), the word it continues the program with, and the
-// policy its calls are decided by (F-58).
+// policy its calls are decided by (F-58), as a live run's if it's one (D-17).
 export interface Started {
 	"path": string;
 	"args"?: string[];
@@ -31,6 +31,7 @@ export interface Started {
 	"hub"?: MessagePort;
 	"told"?: boolean;
 	"policy": Policy;
+	"live"?: boolean;
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
@@ -103,7 +104,7 @@ function valuesSaid(told: boolean | undefined): Values | undefined {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told, policy } = event.data as Started;
+	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told, policy, live } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -255,6 +256,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	// without one denies it (D-16).
 	const gate: Gate = {
 		"policy": policy,
+		"live": live,
 		"ask": function(asked) {
 			if (word === undefined || at === undefined) {
 				return "deny";

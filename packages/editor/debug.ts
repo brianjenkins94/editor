@@ -5,8 +5,8 @@ import type * as vscodeApi from "vscode";
 import type { Bablr } from "./bablr";
 import type { Answer } from "./run/paused";
 import type { Ended, Paused } from "./run/worker";
-import { exitOf, runInWorker } from "./run";
 import { installDecide } from "./capabilities/decide";
+import { exitOf, runInWorker } from "./run";
 import { CONTINUE, CONTROL_BYTES, decide, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
 import { launchOf } from "./run/session";
 
@@ -27,6 +27,8 @@ interface Session {
 	"program"?: string;
 	// (what Run File or the terminal handed the run, when one of them started the session: D-15)
 	"launched"?: ReturnType<typeof launchOf>;
+	// (a live run's, started after a save: F-59)
+	"live"?: boolean;
 	"stop"?: () => void;
 	// (each file's breakpoints, by line from 0, as the program's worker reads them; the word that continues the program or
 	// asks what it sees, with its argument; where it stopped, while it's stopped; and what's waiting on an answer)
@@ -147,6 +149,7 @@ const REQUESTS: Record<string, Handler> = {
 
 		session.program = args["program"] as string;
 		session.launched = launchOf(args["__launch"]);
+		session.live = args["__live"] === true;
 
 		return undefined;
 	},
@@ -164,15 +167,18 @@ const REQUESTS: Record<string, Handler> = {
 	// The program runs once the breakpoints are set, and what it logs is the Debug Console's, or where what started the
 	// session sends it, whose stop stops it too (D-15).
 	"configurationDone": function(session) {
-		const { vscode, buffer, hub, bablr, program, span, launched } = session;
+		const { vscode, buffer, hub, bablr, program, span, launched, live } = session;
 		const { "promise": stopped, resolve } = Promise.withResolvers<void>();
 
 		session.stop = resolve;
 		void launched?.running.stopped.then(resolve);
 		session.then(function() {
-			void runInWorker(vscode, vscode.Uri.file(program), buffer, launched?.title ?? "Run", {
+			void runInWorker(vscode, vscode.Uri.file(program), buffer, launched?.title ?? (live === true
+				? "Live"
+				: "Run"), {
 				...launched?.running,
 				"hub": hub,
+				"live": live,
 				// (each value as it's made, for the Margin: D-14)
 				"values": function(event) {
 					const line = (event.now ?? event.values.at(-1))?.line;

@@ -65,13 +65,25 @@ export type Verdict = "allow" | "skip" | "deny";
 // What a call the policy asks about is, as the Margin asks it: the answer is how the call goes.
 export type Asked = Pick<AskEvent, "capability" | "callee" | "resource" | "resolved" | "dangerous">;
 
-// The run's policy, which an answer can change for the rest of the run, and who's asked.
-export interface Gate { "policy": Policy; "ask": (asked: Asked) => Verdict }
+// The run's policy, which an answer can change for the rest of the run, and who's asked; `live` for a run after an edit,
+// which nobody's asked about (D-17).
+export interface Gate { "policy": Policy; "ask": (asked: Asked) => Verdict; "live"?: boolean }
 
-// How a call goes: as the policy decides it, or, where it asks, as the person answers (D-16).
+// How a call goes: as the policy decides it, or, where it asks, as the person answers (D-16). A live run makes a read the
+// policy allows, and skips the rest (D-17).
 function verdictOf(gate: Gate, capability: string, resource: string, callee: string): Verdict {
 	const dangerous = isDangerous(capability);
-	const disposition = effectiveDisposition(gate.policy, capability, resource, dangerous);
+	const disposition = effectiveDisposition(gate.policy, capability, resource, dangerous, {
+		"trigger": gate.live === true
+			? "edit"
+			: "you"
+	});
+
+	if (gate.live === true) {
+		return disposition === "allow" && capability === "fs:read"
+			? "allow"
+			: "skip";
+	}
 
 	if (disposition !== "review") {
 		return disposition;
@@ -234,6 +246,12 @@ if (isEntry(import.meta)) {
 		gated.writeFileSync("out.txt", "y");
 		assert.equal(asked.length, 0);
 		assert.equal(fs.readFileSync(path.join(folder, "out.txt"), "utf8"), "y");
+
+		// A live run asks nothing: a read is made, and a write is skipped, even one the policy allows.
+		gate.live = true;
+		gated.writeFileSync("out.txt", "z");
+		assert.equal(asked.length, 0);
+		assert.equal(gated.readFileSync("out.txt", "utf8"), "y");
 	} finally {
 		process.chdir(was);
 		fs.rmSync(folder, { "recursive": true, "force": true });

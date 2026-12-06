@@ -1,0 +1,19 @@
+{
+  "title": "A live run asks nothing",
+  "features": [
+    "F-58",
+    "F-59"
+  ],
+  "context": "A call the policy asks about stops the run and asks in the Margin (D-16). A live run starts on its own, after a save, with nobody watching it, and a program is saved many times while it's written, each run making what it makes again. pre-cut's live runs (its run.liveRuns setting) made no call but the reads the policy allowed.",
+  "decision": [
+    "A live run's calls are decided by the policy as a run after an edit (its trigger `edit`, which a rule can name), and nothing is asked: a read the policy allows is made, and every other call is skipped, the program going on as if it did nothing, a write the policy allows included (packages/editor/capabilities/gate.ts)."
+  ],
+  "consequences": [
+    "Saving a program that writes files changes nothing on the disk: what it writes, it writes when you run it.",
+    "A value read from a skipped call is undefined in a live run, so a line after it can show a value a run of your own wouldn't. At pre-cut a pin gave such a call what it returned when it last ran for real (PLAN step 9's live runs, margin/pin.ts)."
+  ],
+  "alternatives": [
+    "Make what the policy allows, writes too: a save would write files with nobody looking.",
+    "Stop and ask, as your own run does: a hidden run would wait for an answer nobody sees."
+  ]
+}

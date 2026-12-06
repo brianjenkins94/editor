@@ -271,7 +271,12 @@ asks in the Margin.
   ended: crashed on the statement it threw from, or stopped where it was last seen, from the run contract's `ended`
   event, which the debugger sends (F-57). Stop is the debug protocol's `terminate`, so the session tells it before VS
   Code disconnects it, and a run's values go soon after they're made, so a stopped run has told them.
-- **Live runs after an edit**: `extensions/tsval/live-run.ts` and `extensions/margin/pin.ts`.
+- **Live runs after an edit: back on save.** The program you're editing runs again each time you save it, a debug
+  session started without debugging and without its toolbar, whose values show in the Margin, kept as a run titled Live
+  (F-59, `run/live.ts`, from `pre-cut`'s `extensions/tsval/live-run.ts`). It asks nothing: a read the policy allows is
+  made and every other call skipped (D-17). Not back: running again on an interval while the file differs from its
+  last run, the `run.liveRuns` settings, and a pin (`extensions/margin/pin.ts`), which gives a skipped call what it
+  returned when it last ran for real.
 - **Breakpoints in a page's code**: a breakpoint in a preview page's code records what was in scope each time its line
   ran, and the event the page was handling. The Margin shows it, a column per time. The lightbulb on the line, or Step
   a Recorded Stop, runs a recorded call again in the debugger, stopped there, on what it read in the page. It needs a

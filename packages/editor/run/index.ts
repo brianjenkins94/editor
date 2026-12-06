@@ -8,16 +8,16 @@ import type { Answer } from "./paused";
 import type { Ended, Paused, Said, Started, Typed } from "./worker";
 import { portTransport } from "@brianjenkins94/hub";
 import { testId } from "@brianjenkins94/util/silo/evidence";
+import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
-import { policyOf } from "../capabilities/policy";
 import { runInSession } from "./session";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
 // A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
 // is handed what types to its stdin, and the hub its @playwright/test pages are driven over. The debugger's
 // run also has breakpoints, the word that continues it or asks what it sees, what to do when it stops at one, and what to
-// do with an answer, and where each value the program makes goes (D-14).
+// do with an answer, and where each value the program makes goes (D-14). A live run asks nothing (D-17).
 export interface Running {
 	"args"?: string[];
 	"cwd"?: string;
@@ -32,6 +32,7 @@ export interface Running {
 	"paused"?: (at: Paused) => void;
 	"answered"?: (answer: Answer) => void;
 	"values"?: (event: ValuesEvent) => void;
+	"live"?: boolean;
 }
 
 // A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw, and a program's own for one that
@@ -126,7 +127,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"control": running.control,
 			"hub": port,
 			"told": running.values !== undefined,
-			"policy": policyOf(cwd)
+			"policy": policyOf(cwd),
+			"live": running.live
 		} satisfies Started, port === undefined
 			? []
 			: [port]);
