@@ -1,6 +1,6 @@
 {
   "title": "Repo load",
-  "why": "A GitHub repository, named in the address (env/<owner>/<repo>) or picked from the GitHub control in the shell's header, beside signing in, is cloned through the API into the workspace, which is then bound to it for pushing.",
+  "why": "A GitHub repository, named in the address (env/<owner>/<repo>) or picked from the GitHub control in the shell's header, beside signing in, is cloned through the API into the workspace, which is then bound to it for pushing. A load cut short, as by the browser closing, leaves the workspace no repository's, so it's loaded again rather than opened half there.",
   "parent": "F-32",
   "owns": [
     "packages/editor/shell/git-clone.ts",
@@ -15,6 +15,5 @@
     "F-26",
     "F-28",
     "F-33"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }

@@ -4,6 +4,7 @@ import type * as vscodeApi from "vscode";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { LOADING } from "@brianjenkins94/editor-api/git";
 import { serve } from "@brianjenkins94/hub";
+import { isEntry } from "@brianjenkins94/util/env";
 import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs as store } from "@zenfs/core";
 import { callerFs } from "../shared/fs-caller";
@@ -13,19 +14,30 @@ const workspaceStore = callerFs(store, "project");
 
 export interface Project { "files"?: { "path": string; "contents"?: string; "bytes"?: Uint8Array }[]; "openEditors"?: string[]; "replace"?: boolean }
 
-const SCAFFOLDING = new Set(["editor-ambient.d.ts", ".silo", "node_modules", ".git"]);
+const SCAFFOLDING = new Set([
+	"editor-ambient.d.ts",
+	".silo",
+	"node_modules",
+	".git"
+]);
 
 const FALLTHROUGH_DEFAULTS = new Set(["tsconfig.json", "jsconfig.json"]);
 const ESLINT_CONFIGS = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs"];
 
-export const OVERRIDABLE_DEFAULTS = new Set([...FALLTHROUGH_DEFAULTS, ...ESLINT_CONFIGS, ".gitignore"]);
+export const OVERRIDABLE_DEFAULTS = new Set([
+	...FALLTHROUGH_DEFAULTS,
+	...ESLINT_CONFIGS,
+	".gitignore"
+]);
 
 async function clearWorkspace(vscode: typeof vscodeApi, root: string): Promise<void> {
 	const entries = await vscode.workspace.fs.readDirectory(vscode.Uri.file(root));
 	const kept = (name: string): boolean => SCAFFOLDING.has(name) || OVERRIDABLE_DEFAULTS.has(name);
 
 	const going = vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => {
-		const path: string | undefined = tab.input instanceof vscode.TabInputText ? tab.input.uri.path : undefined;
+		const path: string | undefined = tab.input instanceof vscode.TabInputText
+			? tab.input.uri.path
+			: undefined;
 
 		return path?.startsWith(root + "/") === true && !tab.isDirty && !kept(path.slice(root.length + 1).split("/")[0]);
 	});
@@ -51,7 +63,10 @@ export async function openProject(vscode: typeof vscodeApi, root: string, log: L
 		const local = LOCAL_DIR.slice(LOCAL_DIR.lastIndexOf("/") + 1);
 		const silo = LOCAL_DIR.slice(0, LOCAL_DIR.lastIndexOf("/"));
 
-		for (const [dir, leave] of [[silo, local], [LOCAL_DIR, undefined]]) {
+		for (const [dir, leave] of [
+			[silo, local],
+			[LOCAL_DIR, undefined]
+		]) {
 			for (const [name] of await vscode.workspace.fs.readDirectory(vscode.Uri.file(`${root}/${dir}`)).then((entries) => entries, () => [])) {
 				if (name !== leave) {
 					await vscode.workspace.fs.delete(vscode.Uri.file(`${root}/${dir}/${name}`), { "recursive": true, "useTrash": false }).then(undefined, () => { /* already gone */ });
@@ -117,7 +132,10 @@ export async function openProject(vscode: typeof vscodeApi, root: string, log: L
 
 			await vscode.window.showTextDocument(document, { "preview": false });
 		} catch (error) {
-			log.error("openProject: show failed", { "path": path, "error": failureText(error) });
+			log.error("openProject: show failed", {
+				"path": path,
+				"error": failureText(error)
+			});
 		}
 	}
 
@@ -140,7 +158,9 @@ export function followProjectSwitches(hub: Hub, open: (project: Project) => Prom
 
 			if (project !== undefined) {
 				void open(project).catch((error: unknown) => {
-					log.error("openProject failed", { "error": failureText(error) });
+					log.error("openProject failed", {
+						"error": failureText(error)
+					});
 				});
 			}
 		}, 150);
@@ -157,6 +177,82 @@ export function serveOrigin(hub: Hub, log: Logger, root = "/workspace"): void {
 
 		const [owner, repo] = (await gitEngine.githubRepo())?.split("/") ?? [];
 
-		return owner === undefined || repo === undefined ? null : { "owner": owner, "repo": repo, "branch": (await gitEngine.branches()).current ?? "main" };
+		return owner === undefined || repo === undefined
+			? null
+			: { "owner": owner, "repo": repo, "branch": (await gitEngine.branches()).current ?? "main" };
 	});
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { createHub, createRpcClient } = await import("@brianjenkins94/hub");
+	const { log } = await import("@brianjenkins94/util/logger");
+
+	const ROOT = "/workspace";
+
+	// VS Code, stood in for what a load reaches of it.
+	const vscode = {
+		"Uri": {
+			"file": (path: string) => ({ "path": path })
+		},
+		"TabInputText": class {},
+		"window": {
+			"tabGroups": {
+				"all": [],
+				"close": async () => Promise.resolve(undefined)
+			},
+			"showTextDocument": async () => Promise.resolve(undefined)
+		},
+		"commands": {
+			"executeCommand": async () => Promise.resolve(undefined)
+		},
+		"workspace": {
+			"textDocuments": [],
+			"openTextDocument": async () => Promise.resolve({}),
+			"fs": {
+				"readDirectory": async ({ path }: { "path": string }) => Promise.resolve(store.readdirSync(path).map((name) => [
+					name,
+					store.statSync(`${path}/${name}`).isDirectory()
+						? 2
+						: 1
+				])),
+				"delete": async ({ path }: { "path": string }) => {
+					store.rmSync(path, { "recursive": true });
+
+					return Promise.resolve();
+				},
+				"writeFile": async ({ path }: { "path": string }, bytes: Uint8Array) => {
+					store.writeFileSync(path, bytes);
+
+					return Promise.resolve();
+				}
+			}
+		}
+	} as unknown as typeof vscodeApi;
+	const files = [
+		{ "path": `${ROOT}/.git/HEAD`, "contents": "ref: refs/heads/main\n" },
+		{ "path": `${ROOT}/.git/config`, "contents": "[remote \"origin\"]\n\turl = https://github.com/someone/thing.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n" },
+		{ "path": `${ROOT}/a.txt`, "contents": "a\n" }
+	];
+	const hub = createHub({ "id": "workbench" });
+	const origin = async () => createRpcClient(hub).request("git.origin", undefined, { "timeoutMs": 5000 });
+
+	store.mkdirSync(ROOT, { "recursive": true });
+	serveOrigin(hub, log, ROOT);
+
+	// a repository loaded is the one the workspace is bound to
+	await openProject(vscode, ROOT, log, { "files": files, "replace": true });
+	assert.deepEqual(await origin(), { "owner": "someone", "repo": "thing", "branch": "main" });
+
+	// a load cut short (as a closed browser's is, by never writing the rest) leaves the workspace no repository's, so it's
+	// loaded again, not opened half there; here by a file it can't write, after its .git/config
+	await assert.rejects(openProject(vscode, ROOT, log, {
+		"files": [
+			...files,
+			{ "path": `${ROOT}/a.txt/b.txt`, "contents": "b\n" }
+		],
+		"replace": true
+	}));
+	assert.equal(store.existsSync(`${ROOT}/.git/config`), true);
+	assert.equal(await origin(), null);
 }
