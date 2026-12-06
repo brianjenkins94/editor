@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import type { Hub } from "@brianjenkins94/hub";
 import type { ShellFeature } from "./feature";
+import type { PreviewAsk } from "./preview-ask";
 import type { DevtoolsPanel } from "./preview-devtools";
 import { appWindow } from "@brianjenkins94/app-window";
 import { serve } from "@brianjenkins94/hub";
@@ -10,6 +11,7 @@ import { useState } from "preact/hooks";
 import { previewBody, previewFrame } from "theme/styles/shell";
 import { site } from "./address";
 import { Icon } from "./icon";
+import { askInWindow } from "./preview-ask";
 import { installPreviewCdp, openDevtoolsPanel } from "./preview-devtools";
 import { createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
 import { installPreviewRoutes } from "./preview-routes";
@@ -220,6 +222,18 @@ function install(hub: Hub): void {
 			shown.style.setProperty("--app-window-z", String(front + 1));
 			useWindow(shown);
 		}
+	});
+
+	// (a preview's call outside its server, asked in its window, the one in front: none shown, or the tab hidden, is
+	// nobody watching, F-65)
+	serve(hub, "preview.ask", async (args) => {
+		const ask = args as PreviewAsk;
+		const windows = servers.get(ask.port)?.windows;
+		const shown = used.findLast((element) => windows?.has(element) === true && !element.hasAttribute("collapsed"));
+
+		return shown === undefined || document.visibilityState !== "visible"
+			? "unwatched"
+			: askInWindow(shown, ask);
 	});
 
 	hub.subscribe("preview.close", (data) => {

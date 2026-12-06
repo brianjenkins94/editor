@@ -311,13 +311,18 @@ asks in the Margin.
   allow, skip or deny, for this call, the run or always, or by a rule made there with the lightbulb's picker (F-58,
   F-63): the workbench's `capabilities/decide.ts`, which took over `pre-cut`'s `extensions/bridge/capability-stops.ts`
   and `capabilities/decide.ts`. Not back: a result given in the call's place (Give a value…), which the run can't do
-  yet; `capabilities/coalesce.ts`, which asks once for a preview's requests that wait on the same answer, with preview
-  prompts below; and *Tool* `debug_decide`, with the debugger's tools (step 4).
+  yet; and *Tool* `debug_decide`, with the debugger's tools (step 4).
 - **Capabilities confirmed by runs: back.** Each run keeps what its gated calls did in its record (util's `effects`,
   counted by `capabilities/gate.ts`), and an allow rule that 5 runs kept since it was added never used says so on the
   rule, with what could still make the call and a quick fix that takes it out (F-64, `workbench/capability-confirm.ts`).
   It reads every kept run, not `pre-cut`'s test history, which comes with step 10.
-- **Capability prompts for previews**: `extensions/bridge/preview-gate.ts` and `shell/preview-ask.tsx`.
+- **Capability prompts for previews: back.** A preview's page that reaches another site, a fetch, an XHR or a socket, is
+  decided by your policy, and where it hasn't decided, the preview's window asks: Allow or Deny until its server stops,
+  or always, a rule for that site in your policy (F-65). The workbench answers the service worker
+  (`workbench/preview-gate.ts`, which took over `pre-cut`'s `extensions/bridge/preview-gate.ts` and coalesces a site's
+  waiting calls itself) and the window shows the question (`shell/preview-ask.tsx`). Not back: a preview's calls kept
+  in its run's effects (F-64), and what an allowed call returned, recorded and given back when nobody's watching, which
+  comes with a result given in a call's place; nobody watching is a refusal until then.
 - **Scripts over the workspace**: `workbench/script-run.ts` runs a script under the gate. *Tool*: `script_run`.
 
 ### 10. History, the ledger and tests

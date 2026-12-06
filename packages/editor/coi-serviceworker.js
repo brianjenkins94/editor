@@ -292,11 +292,10 @@ async function sendBody(call, first, reader) {
 
 // Answer `request` from the server on `port` in `tab`, as `path` on it.
 // ── a preview's outside calls ──────────────────────────────────────────────────────────────────
-// The worker holds no policy: it asks this tab's root, which asks the bridge (extensions/bridge/preview-gate.ts), which may ask a
-// person, in the preview's window. It fails closed: a tab or bridge that can't be reached is a refusal.
+// The worker holds no policy: it asks this tab's workbench (workbench/preview-gate.ts, F-65), which may ask a person, in the
+// preview's window. It fails closed: a tab that can't be reached is a refusal.
 const DECIDE = { "timeoutMs": 300000, "waitForResponderMs": 10000 };
 const SOCKET_GATE = "/__capability";
-const RECORD_LIMIT = 64 * 1024;
 
 async function decideCall(tab, port, capability, resource) {
 	try {
@@ -305,39 +304,6 @@ async function decideCall(tab, port, capability, resource) {
 		swLog.error("capability.decide unreachable: refusing", { "capability": capability, "error": String(error) });
 
 		return { "allow": false };
-	}
-}
-
-// A result given in a call's place, as the page reads one: JSON for a value, its text for a string.
-function givenResponse(value, by) {
-	const text = typeof value === "string";
-
-	return new Response(text ? value : JSON.stringify(value), { "status": 200, "headers": { "content-type": text ? "text/plain; charset=utf-8" : "application/json", "x-given-by": by } });
-}
-
-// What an allowed read returned, kept so it can be given when nobody's watching. Not what it's too big or binary to keep.
-async function recordFetch(tab, port, resource, response) {
-	const type = response.headers.get("content-type") ?? "";
-	const size = Number(response.headers.get("content-length") ?? 0);
-
-	if (!response.ok || size > RECORD_LIMIT || !/json|text/u.test(type)) {
-		return;
-	}
-
-	const text = await response.text();
-
-	if (text.length <= RECORD_LIMIT) {
-		let value = text;
-
-		if (type.includes("json")) {
-			try {
-				value = JSON.parse(text);
-			} catch {
-				// (it said it was: kept as what it is)
-			}
-		}
-
-		await rpc.request(`capability.record.${tab}`, { "port": port, "capability": "net", "resource": resource, "value": value }, { "timeoutMs": 30000, "waitForResponderMs": 2000 }).catch(() => undefined);
 	}
 }
 
@@ -360,21 +326,11 @@ async function gatedFetch(event, request) {
 
 	const answer = await decideCall(preview.tab, preview.port, "net", request.url);
 
-	if ("give" in answer) {
-		return givenResponse(answer.give, answer.by);
-	}
-
 	if (answer.allow !== true) {
 		return Response.error();
 	}
 
-	const response = await passThrough(request);
-
-	if (request.method === "GET" && response.type !== "error") {
-		void recordFetch(preview.tab, preview.port, request.url, response.clone());
-	}
-
-	return response;
+	return passThrough(request);
 }
 
 // A preview's page, with the gate on its sockets first, before anything of its own runs.
