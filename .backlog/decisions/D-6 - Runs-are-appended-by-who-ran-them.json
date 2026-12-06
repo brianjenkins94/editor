@@ -11,7 +11,7 @@
   "context": [
     "Every run in the editor rewrites .silo/last-run/reach.json whole: Run File's, Run Spec's and the editor's as it's used (keepReach in packages/editor/workbench/runs.ts). At pre-cut that file was made by hand from one coverage run of the whole suite. It sat beside outcomes.json, and the two were the old suite's last run, kept as what each returning feature was held to (0e3de8c1). util's silo/layout calls it a derived surface: one writer, regenerated.",
     "As a file every run rewrites, two keeps that overlap lose one's lines. An entry doesn't say which run made it, and one person's commit of it changes everyone's backlog check. In a repository loaded into the editor, it also takes the editor's own lines, tsval's and almostnode's.",
-    "The editor as it's used keeps every 10 minutes and whenever the tab is hidden (workbench/ways-in.ts). Each keep appends a whole envelope to the committed .silo/runs/<user>.jsonl, though a reader keeps only each id's last line.",
+    "The editor as it's used keeps every 10 minutes and whenever the tab is hidden (workbench/ways-in/index.ts). Each keep appends a whole envelope to the committed .silo/runs/<user>.jsonl, though a reader keeps only each id's last line.",
     "silo writes its runs with its own code, not util's. It writes os as win32 where util writes windows, and runs git to name the user. So one person's runs are in three files, and their machine counts as two environments."
   ],
   "decision": [

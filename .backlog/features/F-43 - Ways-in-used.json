@@ -3,7 +3,7 @@
   "why": "What the editor's own code runs as it's used is kept by the way in that ran it: each command run in the workbench counts, from its start to its finish, the lines it ran in every realm, and they go in its person's evidence beside the tests (D-10), under the file that registers the command, so a feature's code is found from use as well as from its tests.",
   "parent": "F-42",
   "owns": [
-    "packages/editor/workbench/ways-in.ts"
+    "packages/editor/workbench/ways-in/"
   ],
   "needs": [
     "F-16",
@@ -16,6 +16,5 @@
       "id": "other-editors",
       "text": "Every editor on the origin shares the editor.coverage channel, so a command run in a spec's preview editor counts what this editor's realms ran meanwhile, and the other way round. Keep the overlap, or tell realms apart by the editor they're in?"
     }
-  ],
-  "untested": "A way in's lines are kept from the editor as it's used, and a spec can't use the editor it runs in. One that drives an editor of its own can, once it can read that editor's workspace."
+  ]
 }

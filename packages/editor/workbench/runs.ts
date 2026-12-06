@@ -397,10 +397,7 @@ if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { log } = await import("@brianjenkins94/util/logger");
 
-	// (BABLR's parse is its own, F-49's: here a statement's span is its code)
-	const bablr = {
-		"refer": async (source: string, file: string, ranges: { "start": number; "end": number }[]) => Promise.resolve({ "refs": ranges.map(({ start, end }) => ({ "span": "code:" + source.slice(start, end), "key": "bablr1", "file": file })) })
-	} as unknown as Bablr;
+	const { "codeSpans": bablr } = await import("../test/bablr-stand-in");
 	const lines = (text: string) => text.split("\n").filter((line) => line !== "");
 	const root = await fs.promises.mkdtemp("/runs-");
 
