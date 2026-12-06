@@ -259,9 +259,13 @@ asks in the Margin.
   was (D-15, `run/session.ts`).
   Coverage in the gutter (`coverage.ts`) is back but nothing sends `coverage` yet. A value mocked there (`mock.ts`) and
   a rule placed in the code (`placed.ts`) come with the capabilities below. *Tool*: `margin_state`.
-- **Answer a call where it stops**: when a run reaches a call that touches files, the network or commands, and nothing
-  has decided it yet, the run stops on that line and asks in the Margin: allow, skip or deny, for this call, this run or
-  always.
+- **Answer a call where it stops: back for files.** A program's call that writes a file, which nothing has decided yet,
+  stops the run inside the call, on its line, and the Margin asks: allow, skip or deny, for this call, this run or
+  always, an always kept in `.silo/policy/<user>.json` (D-16, F-58). The worker wraps the `fs` the program imports
+  (`run/gate.ts`), and the Margin's answer is `editor.capability.decide` (`run/decide.ts`, `pre-cut`'s
+  `extensions/bridge/capability-stops.ts`), which sends the session the run contract's `decide`. A package's calls, the
+  network and commands aren't gated yet (F-58's questions). Give… and Rule… at the stop come with the mocks and the rule
+  editor below.
 - **Past runs, as balls**: each run of a file is kept on this machine. Picking one at the top of the Margin shows its
   values and how it ended (`runs.ts`, Margin: Pick Run).
 - **Live runs after an edit**: `extensions/tsval/live-run.ts` and `extensions/margin/pin.ts`.

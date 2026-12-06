@@ -1,8 +1,10 @@
 import type { Visible } from "@brianjenkins94/tsval";
+import type { Policy } from "@brianjenkins94/util/silo/policy";
+import type { Verdict } from "./gate";
 
 // The word the debugger and the worker of the program it runs share: [0] is what's asked, [1] its argument. What
-// resumes the program: Continue, or a step, back as well as forward. Pause is asked while it runs, and read as each
-// statement starts.
+// resumes the program: Continue, or a step, back as well as forward, or at a call's stop, the answer (D-16). Pause is
+// asked while it runs, and read as each statement starts.
 export const WAITING = 0;
 export const CONTINUE = 1;
 export const SCOPES = 2;
@@ -12,14 +14,57 @@ export const STEP_INTO = 5;
 export const STEP_OUT = 6;
 export const PAUSE = 7;
 export const STEP_BACK = 8;
+export const DECIDE = 9;
 
 const RESUMING = new Set([
 	CONTINUE,
 	STEP_OVER,
 	STEP_INTO,
 	STEP_OUT,
-	STEP_BACK
+	STEP_BACK,
+	DECIDE
 ]);
+
+// After the word, the length of the policy an answer changed, and its text: the run's from then on.
+const POLICY_LENGTH = 2;
+const POLICY_AT = 3 * Int32Array.BYTES_PER_ELEMENT;
+
+export const CONTROL_BYTES = POLICY_AT + 64 * 1024;
+
+const VERDICTS: Verdict[] = ["allow", "skip", "deny"];
+
+// The debugger's side of an answer: how the call goes, and the policy from now on, if the answer changed it.
+export function decide(word: Int32Array, verdict: Verdict, policy?: Policy): void {
+	const text = new TextEncoder().encode(policy === undefined
+		? ""
+		: JSON.stringify(policy));
+	const bytes = new Uint8Array(word.buffer, POLICY_AT);
+
+	if (text.length > bytes.length) {
+		throw new Error("The policy is too long to hand the run.");
+	}
+
+	bytes.set(text);
+	Atomics.store(word, POLICY_LENGTH, text.length);
+	Atomics.store(word, 1, VERDICTS.indexOf(verdict));
+	Atomics.store(word, 0, DECIDE);
+	Atomics.notify(word, 0);
+}
+
+// The worker's side: what the debugger said.
+export function decided(word: Int32Array): { "verdict": Verdict; "policy"?: Policy } {
+	const length = Atomics.load(word, POLICY_LENGTH);
+	const policy = length === 0
+		? undefined
+		: JSON.parse(new TextDecoder().decode(new Uint8Array(word.buffer, POLICY_AT, length).slice())) as Policy;
+
+	return {
+		"verdict": VERDICTS[Atomics.load(word, 1)],
+		...policy === undefined
+			? {}
+			: { "policy": policy }
+	};
+}
 
 // A scope and a variable, as the debug protocol has them for the Variables view. A reference lists what's under it.
 export interface Scope { "name": string; "variablesReference": number; "expensive": boolean }

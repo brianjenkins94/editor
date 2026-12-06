@@ -1,0 +1,21 @@
+{
+  "title": "A call is decided as it's made",
+  "features": [
+    "F-47",
+    "F-57",
+    "F-58"
+  ],
+  "context": "A run stops at a call the policy asks about (PLAN step 9). At pre-cut, the old VM stopped before the statement holding the call: the capabilities extension found each call's line in the code, and the worker forked the VM and ran the fork up to the call to learn what it would reach. So a call whose argument the fork couldn't work out was asked about without its resource, and couldn't be allowed always. HEAD's tsval calls a host function as the program does, and the worker can wait inside one, as it waits at a breakpoint.",
+  "decision": [
+    "The worker wraps the functions the program imports that reach the world (fs's, packages/editor/run/gate.ts). A call the policy asks about stops the run inside the call, before it's made, with its arguments in hand: the stop is on the line the program is at, its calls those that led there, and what it reaches is the path it was given, resolved from the program's directory.",
+    "Continue, a step or Stop without an answer denies the call, as the policy does with an ask it can't put to anyone."
+  ],
+  "consequences": [
+    "Every question names what the call reaches, so every answer can be kept always.",
+    "Nothing finds the calls in the code first: a call is asked about when it's reached. Capability findings (PLAN step 9) show them in the code, apart.",
+    "Step Back from a call's stop isn't possible: the worker keeps a fork at a statement's start, and the call is inside one."
+  ],
+  "alternatives": [
+    "Stop before the statement, as pre-cut did: the line's found in the code, and what the call reaches is worked out by running a fork up to it. Twice the machinery, and a resource that's sometimes unknown."
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "title": "Capability gate",
+  "why": "A program's call that writes a file stops the run on its line and asks in the Margin, unless the policy has decided it: allow, skip or deny, for this call, this run or always. That's silo's gate in the editor: what a program does to the world is decided by the person running it, where it does it, before it happens. The policy is silo's (@brianjenkins94/util/silo/policy): the shared `.silo/policy.json` with the person's own `.silo/policy/<user>.json` over it, and with no rule, a dangerous call (a write) is asked about and a safe one (a read) is made. A call is decided as it's made, inside it, where what it reaches is known (D-16). The worker wraps the `fs` the program imports (packages/editor/run/gate.ts): a call the policy asks about stops as a breakpoint does, with the reason `capability`, and the session sends the run contract's `ask` event, which the Margin shows on the line. The Margin's answer is `editor.capability.decide` (packages/editor/run/decide.ts), which keeps a run's answers for the rest of the run and an always in the person's policy file (packages/editor/run/policy.ts), and sends the session the contract's `decide` request. Allow makes the call, skip goes on as if it did nothing, and deny fails it with EACCES, as a refused call does.",
+  "owns": [
+    "packages/editor/run/decide.ts",
+    "packages/editor/run/gate.ts",
+    "packages/editor/run/policy.ts"
+  ],
+  "needs": [
+    "F-44",
+    "F-45",
+    "F-47",
+    "F-57"
+  ],
+  "questions": [
+    {
+      "id": "packages",
+      "text": "Only the program's own calls are gated: a package it imports runs in almostnode, whose fs isn't wrapped, so a package's write isn't asked about. At pre-cut, almostnode's fs called the gate before each method (`beforeFs`), and a package's calls were decided by its baseline, what it's known to do (PLAN step 9's dependency baseline). Gate a package's calls that way again when the baseline comes back, or ask about each as the program's are?"
+    },
+    {
+      "id": "net-exec",
+      "text": "Files are gated; the network and commands aren't yet. A program has no fetch (its globals are console, process, crypto and timers), and child_process runs in almostnode. When a program first reaches one, is it gated at the module the program imports, as fs is, or in almostnode, where a package's calls are seen too?"
+    }
+  ]
+}

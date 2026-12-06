@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
-import type { ValuesEvent } from "@brianjenkins94/editor-api";
+import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
 import type { RanTest } from "@brianjenkins94/util/silo/evidence";
+import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { RealmAnswer } from "../shared/coverage";
+import type { Gate } from "./gate";
 import type { Answer } from "./paused";
 import type { Values } from "./values";
 import { createHub, portTransport } from "@brianjenkins94/hub";
@@ -11,11 +13,13 @@ import { isTestFile } from "../shared/test-selection";
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
-import { CONTINUE, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
+import { gatedFs } from "./gate";
+import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
 
 // What the run starts with: the file, its arguments and what's imported before it (Node's --import), the workspace's
-// buffer, and for the debugger, its breakpoints (lines from 0, by file) and the word it continues the program with.
+// buffer, and for the debugger, its breakpoints (lines from 0, by file), the word it continues the program with, and the
+// policy its calls are decided by (F-58).
 export interface Started {
 	"path": string;
 	"args"?: string[];
@@ -26,12 +30,13 @@ export interface Started {
 	"control"?: SharedArrayBuffer;
 	"hub"?: MessagePort;
 	"told"?: boolean;
+	"policy": Policy;
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
-// breakpoint there, a step that ended there, or Pause. `back` is true when Step Back can go to the stop before, or
-// says why it can't.
-export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause"; "back": true | string }
+// breakpoint there, a step that ended there, Pause, or a call the policy asks about, and what it asks. `back` is true
+// when Step Back can go to the stop before, or says why it can't.
+export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" | "capability"; "back": true | string; "ask"?: AskEvent }
 
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
 export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | Ended;
@@ -92,7 +97,7 @@ function valuesSaid(told: boolean | undefined): Values | undefined {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told } = event.data as Started;
+	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told, policy } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -189,9 +194,13 @@ addEventListener("message", async function(event: MessageEvent) {
 	}
 
 	const values = valuesSaid(told);
+	// (where the program is, as its statement started: where a call it makes stops, D-16)
+	let at: { "file": string; "line": number; "here": Here } | undefined;
 	const statement = word === undefined
 		? undefined
 		: function(file: string, line: number, here: Here) {
+			at = { "file": file, "line": line, "here": here };
+
 			const calls = stepping === undefined
 				? undefined
 				: here.calls();
@@ -235,6 +244,67 @@ addEventListener("message", async function(event: MessageEvent) {
 
 			return undefined;
 		};
+
+	// A call the policy asks about stops the run where it is, and the answer says how it goes: Continue, a step or Stop
+	// without one denies it (D-16).
+	const gate: Gate = {
+		"policy": policy,
+		"ask": function(asked) {
+			if (word === undefined || at === undefined) {
+				return "deny";
+			}
+
+			const calls = at.here.calls();
+
+			Atomics.store(word, 0, WAITING);
+			values?.flush();
+			say({
+				"paused": {
+					"calls": calls,
+					"reason": "capability",
+					"back": "Step Back goes to where a statement starts, and this stop is inside a call.",
+					"ask": { ...asked, "file": at.file, "line": at.line }
+				}
+			});
+
+			const how = pause(word, at.here.visible, function(answer) {
+				say({ "answer": answer });
+			});
+
+			if (how === DECIDE) {
+				const answered = decided(word);
+
+				gate.policy = answered.policy ?? gate.policy;
+				stepping = undefined;
+
+				return answered.verdict;
+			}
+
+			stepping = how === CONTINUE || how === STEP_BACK
+				? undefined
+				: { "how": how, "from": calls.length };
+
+			return "deny";
+		}
+	};
+	// (fs as the program imports it, each call decided as it's made; a package's own isn't, F-58)
+	const gated = new Map<string, unknown>();
+
+	function gatedOf(specifier: string, loaded: unknown): unknown {
+		const name = specifier.replace(/^node:/u, "");
+
+		if (name !== "fs" && name !== "fs/promises") {
+			return loaded;
+		}
+
+		const known = gated.get(name) ?? gatedFs(loaded as Record<string, unknown>, cwd, gate, name === "fs"
+			? "fs"
+			: "fsPromises", name === "fs/promises");
+
+		gated.set(name, known);
+
+		return known;
+	}
 
 	function log(...values: unknown[]) {
 		say({
@@ -408,7 +478,7 @@ addEventListener("message", async function(event: MessageEvent) {
 							: "/editor/playwright-test.js");
 					}
 
-					return packages.requireFrom(from)(specifier);
+					return gatedOf(specifier, packages.requireFrom(from)(specifier));
 				},
 				"resolve": own
 			});

@@ -1,4 +1,5 @@
-import type { PaneContent } from "@brianjenkins94/editor-api/pane";
+import type { AskEvent, CapabilityChoice } from "@brianjenkins94/editor-api";
+import type { PaneAction, PaneContent, PaneItem, PaneMark } from "@brianjenkins94/editor-api/pane";
 import { refreshPane } from "@brianjenkins94/editor-api/pane";
 import * as vscode from "vscode";
 import { installCoverage } from "./coverage";
@@ -6,38 +7,144 @@ import { endMarks, installValues, runsShown, valueItems, valuesState } from "./v
 
 const VIEW = "margin";
 
+// A call a run is stopped at, and the session it's in.
+interface Asking { "session": string; "ask": AskEvent }
+
+function code(text: string): string {
+	return `\`${text.replaceAll("`", "'")}\``;
+}
+
+// A call's stop, on its line (F-58): what it reaches and the answers, each for this call, by default, or for the rest of
+// the run, or always.
+function questionOf({ session, ask }: Asking): { "items": PaneItem[]; "marks": PaneMark[] } {
+	const choice = (label: string, [once, run, always]: CapabilityChoice[], does: string): PaneAction => ({
+		"title": label,
+		"command": "margin.decide",
+		"arguments": [session, once],
+		"tooltip": `${does}: this call, and stop here again next time`,
+		"more": [
+			{
+				"title": "this call",
+				"command": "margin.decide",
+				"arguments": [session, once],
+				"tooltip": `${does}: this call`
+			},
+			{
+				"title": "this run",
+				"command": "margin.decide",
+				"arguments": [session, run],
+				"tooltip": `${does}: every ${ask.capability} call, until this run ends (kept nowhere)`
+			},
+			{
+				"title": "always",
+				"command": "margin.decide",
+				"arguments": [session, always],
+				"tooltip": `${does}: ${ask.capability} on ${ask.resource}, in your policy (.silo/policy/<you>.json)`
+			}
+		]
+	});
+	const item: PaneItem = {
+		"id": "ask",
+		"at": {
+			"lines": [ask.line, ask.line]
+		},
+		"content": { "markdown": `${code(ask.callee)} ${code(`'${ask.resource}'`)} ${ask.capability}` },
+		"tone": ask.dangerous
+			? "warning"
+			: "question",
+		"actions": [
+			choice("Allow", ["allow-once", "allow-run", "allow-always"], "Let it run, for real"),
+			choice("Skip", ["skip", "skip-run", "skip-always"], "Don't make it: the run goes on as if it did nothing"),
+			choice("Deny", ["deny", "deny-run", "deny-always"], "Fail it, as a denied call does (EACCES)")
+		]
+	};
+
+	return {
+		"items": [item],
+		"marks": [
+			{ "at": item.at, "kind": "stopped", "title": `Stopped: ${ask.callee} needs your answer` }
+		]
+	};
+}
+
 export function activate(context: vscode.ExtensionContext): void {
 	installCoverage(context);
 
+	// (each file's question, while a run's stopped at a call in it)
+	const asks = new Map<string, Asking>();
 	const redraw = (uri: string): void => {
 		void refreshPane(vscode.commands, VIEW, uri);
 	};
 
-	installValues(context, undefined, redraw, () => undefined);
+	const clear = (session: string): void => {
+		for (const [uri, asking] of asks) {
+			if (asking.session === session) {
+				asks.delete(uri);
+				redraw(uri);
+			}
+		}
+	};
+
+	installValues(context, undefined, redraw, clear);
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand("margin.paneView", async (uri: unknown): Promise<PaneContent | undefined> => {
+		vscode.commands.registerCommand("margin.paneView", (uri: unknown): PaneContent | undefined => {
 			if (typeof uri !== "string") {
 				return undefined;
 			}
 
+			const asking = asks.get(uri);
+			const question = asking === undefined
+				? undefined
+				: questionOf(asking);
 			const text = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri)?.getText();
-			const items = valueItems(uri, text);
-			const marks = endMarks(uri);
+			const items = [
+				...question?.items ?? [],
+				...valueItems(uri, text)
+			];
+			const marks = [
+				...question?.marks ?? [],
+				...endMarks(uri)
+			];
 			const runs = runsShown(uri);
 
 			return items.length === 0 && marks.length === 0 && runs.runs === undefined
 				? undefined
 				: { "items": items, "marks": marks, ...runs };
 		}),
-		vscode.commands.registerCommand("margin.state", async (file: unknown) => {
-			const uri = vscode.Uri.file(String(file)).toString();
+		vscode.commands.registerCommand("margin.state", async (file: string) => {
+			const uri = vscode.Uri.file(file).toString();
 			const text = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri)?.getText();
 
 			return {
 				"file": vscode.workspace.asRelativePath(vscode.Uri.parse(uri), false),
 				...await valuesState(uri, text)
 			};
+		}),
+		vscode.commands.registerCommand("margin.decide", async function(session: string, choice: CapabilityChoice) {
+			await vscode.commands.executeCommand("editor.capability.decide", session, choice);
+			clear(session);
+		}),
+		vscode.debug.onDidReceiveDebugSessionCustomEvent(function({ session, event, body }) {
+			if (event === "ask") {
+				const ask = body as AskEvent;
+				const uri = vscode.Uri.file(ask.file).toString();
+
+				clear(session.id);
+				asks.set(uri, { "session": session.id, "ask": ask });
+				redraw(uri);
+			}
+		}),
+		// (a run that goes on without an answer, or ends, takes its question with it)
+		vscode.debug.onDidChangeActiveStackItem(function(item) {
+			const { activeDebugSession } = vscode.debug;
+
+			if (item === undefined && activeDebugSession !== undefined) {
+				clear(activeDebugSession.id);
+			}
+		}),
+		vscode.debug.onDidTerminateDebugSession(function(session) {
+			clear(session.id);
 		})
 	);
 }

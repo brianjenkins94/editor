@@ -1,3 +1,4 @@
+import type { DecideRequest } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
@@ -5,7 +6,8 @@ import type { Bablr } from "./bablr";
 import type { Answer } from "./run/paused";
 import type { Paused } from "./run/worker";
 import { exitOf, runInWorker } from "./run";
-import { CONTINUE, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
+import { installDecide } from "./run/decide";
+import { CONTINUE, CONTROL_BYTES, decide, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
 import { launchOf } from "./run/session";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
@@ -124,9 +126,14 @@ const REQUESTS: Record<string, Handler> = {
 				"stopped": stopped,
 				"breakpoints": session.breakpoints,
 				"control": session.control.buffer as SharedArrayBuffer,
+				// (a call's stop asks too, after the values made before it: D-16)
 				"paused": function(at) {
 					session.paused = at;
 					session.event("stopped", { "reason": at.reason, "threadId": 1 });
+
+					if (at.ask !== undefined) {
+						session.event("ask", at.ask);
+					}
 				},
 				"answered": function(answer) {
 					session.answered?.(answer);
@@ -229,6 +236,26 @@ const REQUESTS: Record<string, Handler> = {
 
 		return undefined;
 	},
+	// (at a call's stop, how the call goes, and the policy from then on if the answer changed it: F-58)
+	"decide": function(session, args) {
+		const { verdict, policy } = args as unknown as DecideRequest;
+
+		if (session.paused?.reason !== "capability") {
+			throw new Error("The program isn't stopped at a call, so there's nothing to decide.");
+		}
+
+		if (verdict === "give") {
+			throw new Error("Not yet implemented.");
+		}
+
+		session.paused = undefined;
+		decide(session.control, verdict, policy);
+		session.then(function() {
+			session.event("continued", { "threadId": 1, "allThreadsContinued": true });
+		});
+
+		return undefined;
+	},
 	// (asked while it runs: it stops as its next statement starts)
 	"pause": function(session) {
 		Atomics.store(session.control, 0, PAUSE);
@@ -281,7 +308,7 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 		"bablr": bablr,
 		"span": span,
 		"breakpoints": {},
-		"control": new Int32Array(new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT)),
+		"control": new Int32Array(new SharedArrayBuffer(CONTROL_BYTES)),
 		"asking": Promise.resolve(),
 		"event": function(event, body) {
 			send({ "type": "event", "event": event, "body": body });
@@ -329,6 +356,7 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 // F5 runs the open file under the debugger, in Run File's worker (D-3): a session of the debug type tsval, whose adapter
 // runs in the workbench.
 export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, parent: Logger): void {
+	installDecide(vscode, parent);
 	vscode.debug.registerDebugConfigurationProvider("tsval", {
 		// (F5 with no launch configuration runs the open file)
 		"resolveDebugConfiguration": function(_folder, config) {
