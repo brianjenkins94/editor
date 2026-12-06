@@ -7,5 +7,5 @@
   "needs": [
     "F-3"
   ],
-  "untested": "It runs only in a browser, inside VS Code's services, so nothing in Node can boot it. What holds it is that the workbench boots and works, which each in-editor spec (packages/editor/test/in-editor/) runs inside; those are run by Run Spec, and kept from when the Spec runner (F-25) is back."
+  "untested": "It runs only in a browser, inside VS Code's services, so nothing in Node can boot it. What holds it is that the workbench boots and works, which each in-editor spec (packages/editor/test/in-editor/) runs inside, run by Run Spec and kept with its run."
 }
