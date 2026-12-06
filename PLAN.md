@@ -18,9 +18,9 @@ doesn't need:
 
 - **Record first.** The feature is in backlog, with its `why`, `parent`, `needs` and the paths it will own, before
   any file comes over. backlog check holds it (`own.unowned`, `link.broken`, `link.cycle`).
-- **Whole files, without their tests.** A file comes over as it was, except the composition roots (`build.ts`,
-  `dev.ts`, `workbench-entry.tsx`), which take back only the step's part. Its record gets an `untested` reason until
-  step 10.
+- **Whole files, and the tests D-18 asks for.** A file comes over as it was, except the composition roots (`build.ts`,
+  `dev.ts`, `workbench-entry.tsx`), which take back only the step's part. Its record's `why` gets its tests (D-18), or
+  an `untested` reason naming what holds it.
 - **Only what's needed.** A file comes over when the step names it or something already back imports it.
 - **Nothing vendored.** Third-party code comes from npm as published. The VS Code build and almostnode's fork (F-41) are
   the two exceptions.
@@ -60,10 +60,9 @@ What the first plan left open:
 - **The hosted service can't be released from main.** The API is back (F-31), but `cd.yml` and `production.yml` aren't,
   and `packages/api/package.json` deploys only to dev. Pages' tarballs (hub, editor-api, observability) are as they were
   at the cut. Step 12.
-- **Readiness can't order work.** 37 of the 47 features are `untested`, and backlog's `isReady` calls a feature ready
+- **Readiness can't order work.** 16 of the 70 features are `untested`, each naming what holds it, and backlog's `isReady` calls a feature ready
   only when everything it needs is `built`, which an untested one never is. So nothing that needs one is ever ready.
 - **Needs aren't checked against imports.** Review does it; a script in CI could.
-- **The test strategy** is still to come (step 10).
 
 ## The steps
 
@@ -315,7 +314,7 @@ asks in the Margin.
 - **Capabilities confirmed by runs: back.** Each run keeps what its gated calls did in its record (util's `effects`,
   counted by `capabilities/gate.ts`), and an allow rule that 5 runs kept since it was added never used says so on the
   rule, with what could still make the call and a quick fix that takes it out (F-64, `workbench/capability-confirm.ts`).
-  It reads every kept run, not `pre-cut`'s test history, which comes with step 10.
+  It reads every kept run, not `pre-cut`'s test history, which is *Left at pre-cut*.
 - **Capability prompts for previews: back.** A preview's page that reaches another site, a fetch, an XHR or a socket, is
   decided by your policy, and where it hasn't decided, the preview's window asks: Allow or Deny until its server stops,
   or always, a rule for that site in your policy (F-65). The workbench answers the service worker
@@ -329,58 +328,14 @@ asks in the Margin.
   decided, that it's asking in the Margin, and the run waits there for you. `pre-cut`'s `workbench/script-run.ts`
   doesn't come back: it was an eval of its own in old tsval, over a read-only workspace.
 
-### 10. History, the ledger and tests
+### 10. History, the ledger and tests (D-18): done
 
-The test strategy is decided here, and the 357 test files come back only as tests that fail when their feature's `why`
-stops being true. The 32 records whose `untested` reason points at the first plan point here instead.
-
-- **What a way in reaches: back.** TypeScript's server reads the program as you edit, through `extensions/history/`'s
-  plugin, and a way in's reach names the feature whose record claims it or owns where it's registered, what only it
-  reaches, and what names it (F-67). History: What a Way In Reaches… and the lightbulb on a registration ask, and
-  *Tool* `code_reach` asks the same (`workbench/code-reach.ts`). The plugin answers Insights' hover with a value's
-  declared type too. The feature ledger doesn't come back: backlog's records and `backlog check` replaced it, so
-  `ledger.ts`, `ledger-checks.ts` and `workbench/ledger.ts` stay at `pre-cut`. What Nothing Ran… is back too
-  (`unrun.ts`): what a test ran comes from everyone's kept evidence, where each statement keeps which tests and ways in
-  reached it, not `pre-cut`'s record of the last test run's reach. Not back yet: what each edit changed and whether runs
-  used it (the History output's log, `runs-say.ts`); and vouches (`vouches.ts`), with the tests below.
-- **Features and Work: back, on backlog's records.** Backlog: Show Features lists each feature's state, what it's
-  under and needs, and its tests, and its Run runs them as Run File does; Backlog: Show Work shows what `backlog check`
-  prints as work (F-68). Both are read by backlog itself in the workbench (`workbench/backlog.tsx`), and *Tool*
-  `work_list` asks what Work shows. `pre-cut`'s views read the ledger and stay there with their stylesheets: what they
-  showed of test runs (history, reach, coverage, CI, effects, agents' tool use) comes back with the tests a change needs,
-  below, if it's wanted.
-- **What's been decided about it: back, on backlog's records.** Backlog: What's Been Decided About… shows the
-  features whose records own a file, claim a way in or name it, removed ones from the archive, the decisions about them
-  or naming it, and the docs' lines naming it (`workbench/decisions.ts`, F-69). *Tool*: `decisions_for`. A file's notes,
-  which `pre-cut` showed too, come back with the notes.
-- **Tests a change needs: picking and running are back.** Backlog: Show Features shows, above the features, the tests
-  the change since the last commit needs and why each changed file picked them, and runs the stale ones as Run File
-  does (`workbench/tests-needed.ts`, F-70). A test's reach is where the spans its latest run reached are in the file now
-  or in its last commit, read from kept evidence, so `test-runs.ts`'s reach and run records don't come back, and nor does
-  `build/reach-record.ts`, which read the ledger. *Tool*: `runs_affected`, `runs_tests`. Not back: a test's history over
-  the kept runs (streaks, typical time, slower, contention, coverage: `runs_history`), What This File's Tests Notice
-  Broken (`test-notice.ts`, `runs_notice`) and `build/selection-replay.ts`.
-- **The test suites**: `packages/editor/test/` (173 files, the editor's harnesses and specs), the terminal's command
-  tests (7), and the packages' suites: tsval (44), api (34), bablr-language-ts (31), observability (17), editor-api
-  (16), almostnode (13), debug-mcp (10), playwright (5), hub (4), site (2) and theme (1). Of the editor's specs,
-  `in-editor/log`, `messages` and `reload` are back, and `in-editor/workbench.spec.mjs`'s colour theme and CDN tests are
-  back as specs of their own.
-
-  They come back by record, not by file. The rules are CLAUDE.md's *How we build*; this is how they're applied:
-  - **One record at a time, in the order of its needs:** a record whose needs have their tests goes next, so a failing
-    test points at its own feature. Hub (F-7) first: nothing it needs.
-  - **A record's `why` is read first, then `pre-cut`'s tests of the code it owns.** A test comes back when it fails as a
-    sentence of the `why` stops being true, rewritten as needed; one that pins down how the code works doesn't. A
-    sentence no test holds gets one written, happy path first.
-  - **Where a test lives follows where its code runs:** code that runs in Node is tested inline, under `isEntry`, and
-    kept by its package's `silo test`, which CI runs. What only the editor shows (a view, a panel, a window) is an
-    in-editor spec, `packages/editor/test/in-editor/<name>.spec.mjs`, run by Run Spec, whose kept runs count wherever
-    they ran.
-  - **What's left untested says why:** code that only wires tested functions together keeps an `untested` reason
-    naming what tests the parts, and what was checked by hand, as F-66's and F-68's do. "No tests until the test
-    strategy is decided" goes from every record.
-  - **One commit per record**, with its tests kept by `silo test` (or Run Spec) in it, so backlog counts them.
-- **The benches**: `packages/editor/bench/running.ts` and tsval's `bench/compile-ceiling.ts`.
+What a way in reaches (F-67), Features and Work (F-68), What's Been Decided About… (F-69) and the tests a change needs
+(F-70) are back, on backlog's records, which replaced `pre-cut`'s feature ledger. The tests came back a record at a
+time, as D-18 says: 16 in-editor specs in `packages/editor/test/in-editor/` and 74 modules with inline tests. 16
+records say why they're untested, each naming what holds it. Two bugs were found on the way: Run Task listed no
+scripts (F-53), and a run ended with its timer still set (F-45). What the step listed and didn't bring back is *Left at
+pre-cut*.
 
 ### 11. The rest of the workbench
 
@@ -449,6 +404,20 @@ stops being true. The 32 records whose `untested` reason points at the first pla
 - **`.mcp.json`** started debug-mcp for an agent session in this repository. It isn't on CLAUDE.md's list of what the
   top level holds.
 
+## Left at pre-cut
+
+What `pre-cut` had that HEAD doesn't and no step brings back: a record of it, not a to-do. An item comes back only when
+someone asks for it, with its record and `why` first, the way every step brings code back.
+
+- **What each edit changed, and whether runs used it**: the History output's log (`runs-say.ts`), and vouches
+  (`vouches.ts`).
+- **A test's history over the kept runs**: streaks, typical time, slower, contention and coverage (`runs_history`),
+  What This File's Tests Notice Broken (`test-notice.ts`, `runs_notice`) and `build/selection-replay.ts`.
+- **The feature ledger**: `ledger.ts`, `ledger-checks.ts` and `workbench/ledger.ts`, with the views and stylesheets
+  that read it. backlog's records and `backlog check` replaced it.
+- **The benches**: `packages/editor/bench/running.ts` and tsval's `bench/compile-ceiling.ts`.
+- **The rest of `pre-cut`'s 357 test files**: what D-18 didn't bring back, because no sentence of a `why` needed it.
+
 ## Not in a step
 
 Smaller things that were asked for or found along the way, each done when something reaches it:
@@ -472,7 +441,6 @@ Each lives where the project keeps it; this only says when it's due.
 | Tell realms apart by the editor they're in | F-43 `other-editors` | step 8 |
 | Where a waiting commit is pushed | F-35 `push-later` | when a run hits it |
 | Let `untested` count as built, or keep this order | backlog | before the order here stops helping |
-| The test strategy | not tracked yet: a record of its own | step 10 |
 
 ## Not in this plan
 

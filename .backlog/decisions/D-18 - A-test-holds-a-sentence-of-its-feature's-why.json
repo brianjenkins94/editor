@@ -1,0 +1,12 @@
+{
+  "title": "A test holds a sentence of its feature's why",
+  "features": [
+    "F-1",
+    "F-2",
+    "F-25"
+  ],
+  "context": "pre-cut had 357 test files, most under node:test, many pinning how the code worked: a line, a branch, a helper's output. The rebuild brought each feature back without its tests, with an untested reason that waited on step 10, and step 10 was where the tests were decided.",
+  "decision": "A test comes back, or is written, only when it fails as a sentence of its feature's why stops being true, happy path first. A record's why is read first, then pre-cut's tests of the code it owns, and records go one at a time in the order of their needs, one commit each. Where a test lives follows where its code runs: code that runs in Node is tested inline, under isEntry, on node:assert's strict mode, and kept by its package's silo test, which CI runs; what only the editor shows is an in-editor spec, packages/editor/test/in-editor/<name>.spec.mjs, run by Run Spec, whose kept runs (.silo/runs, .silo/evidence/local) are committed with the record. A record with tests gives no untested reason (backlog check's untested.unused); one without names what holds it instead, as F-13's names every in-editor spec.",
+  "consequences": "A sentence no test holds is visible: it's in the why with nothing failing for it. Tests found what reading didn't: the bridge's manifest had lost the run task type, so Run Task listed no scripts (F-53), and Run File gave a program almostnode's timers, so a run ended with its timer still set (F-45). Kept runs make evidence, so backlog check's tree.misplaced can say a feature's tests ran more of another's code than its own; F-20's, F-23's and F-56's stand. Two node:test files remain, packages/editor/test/node-test.test.mjs and page-tools.test.mjs, which the editor's test script runs under node --test.",
+  "alternatives": "pre-cut's suites brought back whole: 357 files, many failing on a rewrite that changes nothing anyone relies on, and passing while what they rely on breaks. A test runner for every test: CLAUDE.md has none, so a module's tests run as the module does, in Node or in the editor."
+}
