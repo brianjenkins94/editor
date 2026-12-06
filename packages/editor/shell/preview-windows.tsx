@@ -1,13 +1,16 @@
 /** @jsxImportSource preact */
 import type { Hub } from "@brianjenkins94/hub";
 import type { ShellFeature } from "./feature";
+import type { DevtoolsPanel } from "./preview-devtools";
 import { appWindow } from "@brianjenkins94/app-window";
 import { serve } from "@brianjenkins94/hub";
-import { AppWindow } from "lucide";
+import { AppWindow, Bug } from "lucide";
 import { render } from "preact";
+import { useState } from "preact/hooks";
 import { previewBody, previewFrame } from "theme/styles/shell";
 import { site } from "./address";
 import { Icon } from "./icon";
+import { installPreviewCdp, openDevtoolsPanel } from "./preview-devtools";
 import { installPreviewRoutes } from "./preview-routes";
 import "theme/components/button";
 
@@ -21,6 +24,7 @@ const CASCADE = 32;
 const FIRST_AT = 96;
 const WIDTH = 720;
 const HEIGHT = 480;
+const DEVTOOLS_HEIGHT = 340;
 const FEWEST_PLACES = 4;
 
 function cascadeAt(opened: number): number {
@@ -33,19 +37,33 @@ interface Server { "url": string; "windows": Set<HTMLElement>; "opened": number;
 
 const NO_SERVER = 0;
 
-function WindowActions({ another }: { "another": () => void }) {
+function WindowActions({ another, devtools }: { "another": () => void; "devtools": () => boolean }) {
+	const [docked, setDocked] = useState(false);
+
 	return (
-		<wa-button appearance="plain" size="small" title="Another window onto this server" aria-label="Another window onto this server" onClick={another}><Icon node={AppWindow} /></wa-button>
+		<>
+			<wa-button appearance="plain" size="small" title="Another window onto this server" aria-label="Another window onto this server" onClick={another}><Icon node={AppWindow} /></wa-button>
+
+			<wa-button appearance={docked ? "filled" : "plain"} size="small" title={docked ? "Close DevTools" : "DevTools"} aria-label={docked ? "Close DevTools" : "DevTools"} onClick={() => { setDocked(devtools()); }}><Icon node={Bug} /></wa-button>
+		</>
 	);
 }
 
 function framesUnder(root: Window): Window[] {
-	return [root, ...Array.from({ "length": root.frames.length }, (_, index) => framesUnder(root.frames[index]!)).flat()];
+	return [
+		root,
+		...Array.from({ "length": root.frames.length }, (_, index) => framesUnder(root.frames[index])).flat()
+	];
 }
 
 function install(hub: Hub): void {
 	const servers = new Map<number, Server>();
 	const used: HTMLElement[] = [];
+	const undock = new WeakMap<HTMLElement, () => void>();
+
+	const windowAt = ({ key, port }: { "key"?: string; "port"?: number }): HTMLElement | undefined => (key === undefined
+		? used.findLast((each) => port === undefined || servers.get(port)?.windows.has(each) === true)
+		: used.find((each) => each.dataset["previewWindow"] === key));
 
 	const useWindow = (element: HTMLElement): void => {
 		used.splice(used.indexOf(element) >>> 0, 1);
@@ -63,22 +81,28 @@ function install(hub: Hub): void {
 		const body = document.createElement("div");
 		const actions = document.createElement("div");
 		const at = cascadeAt(server.opened);
+		let devtools: DevtoolsPanel | undefined;
 
 		frame.className = previewFrame();
-		frame.title = port === NO_SERVER ? "Preview" : `Preview :${String(port)}`;
+		frame.title = port === NO_SERVER
+			? "Preview"
+			: `Preview :${String(port)}`;
 		frame.allow = "cross-origin-isolated";
 		frame.src = server.url;
 		body.className = `wa-stack wa-gap-0 ${previewBody()}`;
 		body.append(frame);
 
 		const element = appWindow({
-			"label": port === NO_SERVER ? "Preview" : `Preview :${String(port)}`,
+			"label": port === NO_SERVER
+				? "Preview"
+				: `Preview :${String(port)}`,
 			"closable": true,
 			"width": WIDTH,
 			"bodyHeight": HEIGHT,
 			"headerActions": [actions],
 			"children": [body],
 			"onClose": () => {
+				undock.get(element)?.();
 				element.remove();
 				used.splice(used.indexOf(element) >>> 0, 1);
 				server.windows.delete(element);
@@ -91,7 +115,27 @@ function install(hub: Hub): void {
 
 		element.dataset["previewPort"] = String(port);
 		element.dataset["previewWindow"] = `${String(port)}~${String(server.opened + 1)}`;
-		render(<WindowActions another={() => { open(port); }} />, actions);
+		render(
+			<WindowActions
+				another={() => { open(port); }}
+				devtools={() => {
+					if (devtools === undefined) {
+						devtools = openDevtoolsPanel(hub, element.dataset["previewWindow"], frame);
+						undock.set(element, devtools.dispose);
+						body.append(devtools.element);
+						element.setAttribute("body-height", String(Math.max(HEIGHT, Math.min(HEIGHT + DEVTOOLS_HEIGHT, window.innerHeight - element.getBoundingClientRect().top - FIRST_AT))));
+					} else {
+						devtools.dispose();
+						undock.delete(element);
+						devtools = undefined;
+						element.setAttribute("body-height", String(HEIGHT));
+					}
+
+					return devtools !== undefined;
+				}}
+			/>,
+			actions
+		);
 		element.initialLeft = at;
 		element.initialTop = at;
 		server.opened += 1;
@@ -149,12 +193,22 @@ function install(hub: Hub): void {
 			server.offUpdates();
 
 			for (const element of server.windows) {
+				undock.get(element)?.();
 				element.remove();
 				used.splice(used.indexOf(element) >>> 0, 1);
 			}
 
 			servers.delete(port);
 		}
+	});
+
+	installPreviewCdp(hub, (asked) => {
+		const element = windowAt(asked);
+		const frame = element?.querySelector("iframe");
+
+		return element === undefined || frame === null || frame === undefined
+			? undefined
+			: { "key": element.dataset["previewWindow"], "frame": frame };
 	});
 
 	const claimed = new Map<string, HTMLElement>();
@@ -171,7 +225,12 @@ function install(hub: Hub): void {
 		let found: HTMLElement | undefined;
 
 		if (opening) {
-			servers.set(NO_SERVER, servers.get(NO_SERVER) ?? { "url": "about:blank", "windows": new Set(), "opened": 0, "offUpdates": () => undefined });
+			servers.set(NO_SERVER, servers.get(NO_SERVER) ?? {
+				"url": "about:blank",
+				"windows": new Set(),
+				"opened": 0,
+				"offUpdates": () => undefined
+			});
 			found = open(NO_SERVER);
 
 			if (found !== undefined) {
@@ -224,6 +283,7 @@ function install(hub: Hub): void {
 			claimed.delete(asking);
 
 			if (element !== undefined && openedForPage.delete(element) && given[0] !== true) {
+				undock.get(element)?.();
 				element.remove();
 				used.splice(used.indexOf(element) >>> 0, 1);
 				servers.get(NO_SERVER)?.windows.delete(element);
@@ -272,7 +332,9 @@ function install(hub: Hub): void {
 		const { windowDriver } = await import("@brianjenkins94/playwright");
 
 		// (a relative address is from the editor's site, as from Playwright's baseURL: not from where the page or the shell is)
-		const sent = call === "goto" ? [new URL(String(given[0]), site()).href] : given;
+		const sent = call === "goto"
+			? [new URL(String(given[0]), site()).href]
+			: given;
 
 		return (windowDriver(page)[call] as (...rest: unknown[]) => Promise<unknown>)(...sent);
 	});

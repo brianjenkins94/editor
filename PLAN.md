@@ -233,7 +233,8 @@ values are what the Margin shows, and come with it (step 9).
   page runtime of its own, for values too. A page's plain `.js` isn't compiled, so isn't counted yet.
 - **The preview window's controls**: `pre-cut`'s `shell/preview-windows.tsx` had debug, pause, run, profile and
   DevTools buttons, and what they open. HEAD's has none of them.
-- **Preview DevTools**: `shell/preview-devtools.ts`. *Tool*: `previews_cdp`.
+- **Preview DevTools: back.** A preview window's DevTools button docks Chii's DevTools under its page, answered by
+  chobitsu in the page (F-55, `shell/preview-devtools.ts`). *Tool*: `previews_cdp`.
 - **Preview CPU profiles**: `shell/preview-profile.ts`. *Tool*: `previews_profile`. A profile is where evidence's time
   comes from (D-12).
 - **Preview's dev server as a debug session**: a running preview's dev server shows in Run and Debug, with Restart and

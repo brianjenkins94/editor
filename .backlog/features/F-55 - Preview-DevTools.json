@@ -1,0 +1,13 @@
+{
+  "title": "Preview DevTools",
+  "why": "A preview window's DevTools button docks Chrome's DevTools under its page, for the page's own realm: its console, elements, styles, storage and network. The page answers the DevTools Protocol through chobitsu, which the editor adds to the page on first use, and the DevTools front end is Chii's, in a sandboxed frame. The agent tool previews_cdp sends a command the same way (preview.cdp).",
+  "parent": "F-23",
+  "owns": [
+    "packages/editor/shell/preview-devtools.ts"
+  ],
+  "needs": [
+    "F-7",
+    "F-23"
+  ],
+  "untested": "It loads chobitsu and Chii from jsDelivr and passes their messages through. In the editor, the button docks DevTools under a page, and previews_cdp's Runtime.evaluate answers from the page."
+}
