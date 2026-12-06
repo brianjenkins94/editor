@@ -1,9 +1,10 @@
 {
   "title": "Spec runner",
-  "why": "Run Spec runs the spec open in the editor as plain JavaScript in a worker of its own: it imports the spec through the service worker, gives it Playwright's test API with a page in a preview window, and shows what passed. Run All Specs runs every spec in the workspace (*.spec.mjs) the same way, one after another, so each test's run is current. Each spec's run is kept (F-40) with each test's outcome, and what each test ran in place of what the spec's tests ran before (packages/editor/spec/run.ts).",
+  "why": "Run Spec runs the spec open in the editor as plain JavaScript in a worker of its own: it imports the spec through the service worker, gives it Playwright's test API with a page in a preview window, and shows what passed. Run All Specs runs every spec in the workspace (*.spec.mjs) the same way, one after another, so each test's run is current. Each spec's run is kept (F-40) with each test's outcome, and what each test ran in place of what the spec's tests ran before (packages/editor/spec/run.ts). A test file written for node:test runs in the editor on its own node:test (packages/editor/spec/node-test.js), which does as Node's does: a test's timeout fails it, and mock's fn, method and timers hold where Node's hold.",
   "parent": "F-21",
   "owns": [
-    "packages/editor/spec/"
+    "packages/editor/spec/",
+    "packages/editor/test/node-test.test.mjs"
   ],
   "needs": [
     "F-7",
@@ -12,6 +13,5 @@
     "F-20",
     "F-22",
     "F-40"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }
