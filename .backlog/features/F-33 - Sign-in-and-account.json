@@ -19,5 +19,5 @@
     "F-14",
     "F-26"
   ],
-  "untested": "It runs in the shell, against the API, so what holds it is pre-cut's in-editor github.spec.mjs: signed in from the GitHub button against its api-stand-in.mjs, a repository loads and takes a push, run by Run Spec. It comes back once a spec can read a terminal again, as Preview windows' (F-23) do: it pushes from one. A request's DPoP proof is util/auth/dpop's, tested inline in lib, and the API's side of a session is the API's tests (F-31)."
+  "untested": "It runs in the shell, against the API, so what holds it is pre-cut's in-editor github.spec.mjs: signed in from the GitHub button against its api-stand-in.mjs, a repository loads and takes a push, run by Run Spec. The stand-in is a GitHub of the test's own, git over HTTP included, so it imports node:crypto (SHA-1, for object ids) and node:zlib, and uses Buffer. A spec's page (packages/editor/spec/serve.ts) serves only @playwright/test and its helpers, not Node's built-ins, and almostnode's createHash is a stand-in mixing function, not SHA-1; it comes back once both are there. A request's DPoP proof is util/auth/dpop's, tested inline in lib, and the API's side of a session is the API's tests (F-31)."
 }
