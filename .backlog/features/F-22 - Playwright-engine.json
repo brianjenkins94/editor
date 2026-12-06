@@ -1,13 +1,13 @@
 {
   "title": "Playwright engine",
-  "why": "Playwright's Page, Locator and expect run in the browser, against a page whose DOM is in reach, as a preview's frame is to the shell.",
+  "why": "Playwright's Page, Locator and expect run in the browser, against a page whose DOM is in reach, as a preview's frame is to the shell. A test written for Playwright means the same here: a locator finds what Playwright's finds, an action acts and waits as Playwright's does, `expect` holds as Playwright's, and a route's URL and `page.request` answer as Playwright's, each held to Playwright itself in Chromium. A preview driven this way keeps its focus when another frame takes it.",
   "parent": "F-21",
   "owns": [
     "npm:@brianjenkins94/playwright",
+    "npm:playwright",
     "packages/playwright/"
   ],
   "needs": [
     "F-3"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }

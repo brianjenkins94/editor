@@ -39,6 +39,9 @@ Frames: `frameLocator` goes into a same-origin iframe, as deep as they nest. Typ
 
 Routes (`src/route.ts`): `page.route(url, handler, { times })`, `unroute`, `unrouteAll`, with a glob, a RegExp or a predicate, matched as Playwright matches them (`test/route.test.mjs` holds the globs to Playwright's own). The newest route answers first; `fallback` hands a request to the one before; a handler that throws aborts it. A glob or RegExp crosses to the driver, which holds only what it matches; with a predicate, every request is held. Not here: changing a continued request, and `route.fetch`.
 
+`npm test` runs them: `expect`'s matchers on plain values inline in `src/expect.ts`, and the rest against Playwright in a
+headless Chromium (`launchChromium`, from util: Playwright's own build, Chrome, or `CHROME_PATH`).
+
 ```bash
-node --test packages/playwright/test/engine.test.mjs
+npm test --prefix packages/playwright
 ```

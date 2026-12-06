@@ -11,5 +11,13 @@
   "license": "MIT",
   "engines": {
     "node": ">=24"
+  },
+  "scripts": {
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/expect.ts\" --run \"node --import tsx\" && tsx ../silo/cli/index.ts test --files \"test/*.test.mjs\" --run \"node --import tsx --test --test-force-exit\""
+  },
+  "devDependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "playwright": "latest",
+    "tsx": "latest"
   }
 }

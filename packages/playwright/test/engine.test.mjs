@@ -1,0 +1,612 @@
+/* eslint-disable webawesome/no-html-in-strings -- each page here is HTML for Playwright to load, not the editor's markup */
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+import { after, before, test } from "node:test";
+
+import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
+
+const { Page, expect, TimeoutError } = await import("../src");
+
+const FIXTURE = fs.readFileSync(new URL("fixture.html", import.meta.url), "utf8");
+// The engine as a page script: its types stripped, its exports plain functions, then handed to the page.
+const ENGINE = stripTypeScriptTypes(fs.readFileSync(new URL("../src/engine.ts", import.meta.url), "utf8")).replaceAll(/^export /gmu, "") + "\nwindow.__engine = { run, resolve, roleOf, nameOf };";
+
+let browser;
+let page;
+let ours;
+
+// The fixture, fresh, every element numbered (data-i) so both sides can name what they found.
+async function fresh() {
+	await page.setContent(FIXTURE);
+	await page.addScriptTag({ "content": ENGINE });
+	await page.evaluate(() => {
+		for (const [index, element] of [
+			...document.querySelectorAll("*")
+		].entries()) {
+			element.dataset.i = String(index);
+		}
+	});
+}
+
+before(async () => {
+	browser = await launchChromium({});
+	page = await browser.newPage();
+	ours = new Page({
+		"run": async (op) => page.evaluate((each) => globalThis.__engine.run(document, each), op)
+	});
+	await fresh();
+});
+
+after(async () => {
+	await browser?.close();
+});
+
+async function found(locator) {
+	return locator.evaluateAll === undefined
+		? page.evaluate((steps) => globalThis.__engine.resolve(document, steps).map((element) => element.dataset.i), locator.steps)
+		: locator.evaluateAll((elements) => elements.map((element) => element.dataset.i));
+}
+
+// One Playwright call, made on both sides.
+const CASES = {
+	"css": (where) => where.locator("button"),
+	"css, chained": (where) => where.locator("form").locator("input"),
+	"role button": (where) => where.getByRole("button"),
+	"role button, name": (where) => where.getByRole("button", { "name": "Save" }),
+	"role button, exact name": (where) => where.getByRole("button", { "name": "Save", "exact": true }),
+	"role button, name regex": (where) => where.getByRole("button", { "name": /^save/iu }),
+	"role button, aria-label": (where) => where.getByRole("button", { "name": "Close dialog" }),
+	"role button, labelledby": (where) => where.getByRole("button", { "name": "Labelled by two" }),
+	"role button, input value": (where) => where.getByRole("button", { "name": "Send" }),
+	"role button, default submit": (where) => where.getByRole("button", { "name": "Submit" }),
+	"role button, pressed": (where) => where.getByRole("button", { "pressed": true }),
+	"role button, expanded false": (where) => where.getByRole("button", { "expanded": false }),
+	"role button, disabled": (where) => where.getByRole("button", { "disabled": true }),
+	"role button, include hidden": (where) => where.getByRole("button", { "name": /^Hidden/u, "includeHidden": true }),
+	"role link": (where) => where.getByRole("link"),
+	"role link, name": (where) => where.getByRole("link", { "name": "Cart" }),
+	"role heading": (where) => where.getByRole("heading"),
+	"role heading, level 2": (where) => where.getByRole("heading", { "level": 2 }),
+	"role heading, level 4": (where) => where.getByRole("heading", { "level": 4 }),
+	"role textbox": (where) => where.getByRole("textbox"),
+	"role textbox, label": (where) => where.getByRole("textbox", { "name": "Email address" }),
+	"role textbox, placeholder name": (where) => where.getByRole("textbox", { "name": "Only a placeholder" }),
+	"role searchbox": (where) => where.getByRole("searchbox"),
+	"role checkbox": (where) => where.getByRole("checkbox"),
+	"role checkbox, checked": (where) => where.getByRole("checkbox", { "checked": true }),
+	"role checkbox, name": (where) => where.getByRole("checkbox", { "name": "Subscribe" }),
+	"role radio, name": (where) => where.getByRole("radio", { "name": "Pro" }),
+	"role combobox": (where) => where.getByRole("combobox"),
+	"role listbox": (where) => where.getByRole("listbox"),
+	"role option, selected": (where) => where.getByRole("option", { "selected": true }),
+	"role group, legend": (where) => where.getByRole("group", { "name": "Plan" }),
+	"role navigation": (where) => where.getByRole("navigation", { "name": "Main" }),
+	"role region": (where) => where.getByRole("region"),
+	"role form": (where) => where.getByRole("form", { "name": "Sign in" }),
+	"role banner, main, contentinfo": (where) => where.getByRole("main"),
+	"role list, listitem": (where) => where.getByRole("listitem"),
+	"role img": (where) => where.getByRole("img"),
+	"role img, name": (where) => where.getByRole("img", { "name": "A red apple" }),
+	"role table, caption": (where) => where.getByRole("table", { "name": "Prices" }),
+	"role cell": (where) => where.getByRole("cell"),
+	"role columnheader": (where) => where.getByRole("columnheader"),
+	"role rowheader": (where) => where.getByRole("rowheader"),
+	"role dialog": (where) => where.getByRole("dialog", { "name": "Notice" }),
+	"role progressbar": (where) => where.getByRole("progressbar", { "name": "Loading" }),
+	"text": (where) => where.getByText("Hello"),
+	"text, across children": (where) => where.getByText("Hello world"),
+	"text, case-insensitive": (where) => where.getByText("case sensitive"),
+	"text, exact": (where) => where.getByText("Case Sensitive", { "exact": true }),
+	"text, exact miss": (where) => where.getByText("case sensitive", { "exact": true }),
+	"text, whitespace": (where) => where.getByText("Spaced out text"),
+	"text, regex": (where) => where.getByText(/^Footer/u),
+	"text, input value": (where) => where.getByText("Click me"),
+	"label": (where) => where.getByLabel("Email address"),
+	"label, wrapping": (where) => where.getByLabel("Password"),
+	"label, aria-label": (where) => where.getByLabel("Notes"),
+	"label, checkbox": (where) => where.getByLabel("Remember me"),
+	"placeholder": (where) => where.getByPlaceholder("you@example.com"),
+	"alt text": (where) => where.getByAltText("A red apple"),
+	"title": (where) => where.getByTitle("Your cart"),
+	"test id": (where) => where.getByTestId("product-card"),
+	"nth, first, last": (where) => where.getByRole("listitem").nth(1),
+	"first": (where) => where.getByRole("listitem").first(),
+	"last": (where) => where.getByRole("listitem").last(),
+	"filter, hasText": (where) => where.getByTestId("product-card").filter({ "hasText": "Pears" }),
+	"filter, hasNotText": (where) => where.getByTestId("product-card").filter({ "hasNotText": "Pears" }),
+	"filter, has": (where) => where.getByTestId("product-card").filter({
+		"has": where.getByRole("heading", { "name": "Apples" })
+	}),
+	"filter, visible": (where) => where.getByTestId("product-card").filter({ "visible": true }),
+	"chained role in test id": (where) => where.getByTestId("product-card").getByRole("button", { "name": "Add to cart" }),
+	"locator with hasText": (where) => where.locator("div", { "hasText": "Apples" })
+};
+
+// The test of one case: what Playwright finds, we find.
+function agrees(make) {
+	return async () => {
+		const theirs = await found(make(page));
+		const mine = await found(make(ours));
+
+		assert.deepEqual(mine, theirs, `ours ${JSON.stringify(mine)}, Playwright's ${JSON.stringify(theirs)}`);
+	};
+}
+
+for (const [name, make] of Object.entries(CASES)) {
+	test(`finds as Playwright does: ${name}`, agrees(make));
+}
+
+test("states, as Playwright reads them", async () => {
+	for (const [name, make, read] of [
+		[
+			"visible",
+			(where) => where.getByRole("button", { "name": "Save", "exact": true }),
+			(locator) => locator.isVisible()
+		],
+		[
+			"hidden by display",
+			(where) => where.locator("button", { "hasText": "Hidden by display" }),
+			(locator) => locator.isVisible()
+		],
+		[
+			"hidden by visibility",
+			(where) => where.locator("button", { "hasText": "Hidden by visibility" }),
+			(locator) => locator.isVisible()
+		],
+		[
+			"disabled",
+			(where) => where.getByRole("button", { "name": "Disabled save" }),
+			(locator) => locator.isDisabled()
+		],
+		[
+			"disabled by fieldset",
+			(where) => where.getByLabel("Locked field"),
+			(locator) => locator.isDisabled()
+		],
+		[
+			"checked",
+			(where) => where.getByLabel("Remember me"),
+			(locator) => locator.isChecked()
+		],
+		[
+			"aria-checked",
+			(where) => where.getByRole("checkbox", { "name": "Custom check" }),
+			(locator) => locator.isChecked()
+		],
+		[
+			"editable",
+			(where) => where.getByLabel("Email address"),
+			(locator) => locator.isEditable()
+		],
+		[
+			"read-only",
+			(where) => where.getByLabel("Read only"),
+			(locator) => locator.isEditable()
+		],
+		[
+			"text content",
+			(where) => where.getByRole("button", { "name": "Labelled by two" }),
+			(locator) => locator.textContent()
+		],
+		[
+			"input value",
+			(where) => where.getByLabel("Read only"),
+			(locator) => locator.inputValue()
+		],
+		[
+			"count",
+			(where) => where.getByTestId("product-card"),
+			(locator) => locator.count()
+		]
+	]) {
+		assert.deepEqual(await read(make(ours)), await read(make(page)), name);
+	}
+});
+
+test("actions: fill, check, select, click, press Enter submits", async () => {
+	await fresh();
+	await page.evaluate(() => {
+		globalThis.submitted = 0;
+		document.getElementById("signin").addEventListener("submit", (event) => {
+			event.preventDefault();
+			globalThis.submitted += 1;
+		});
+		globalThis.inputs = 0;
+		document.getElementById("email").addEventListener("input", () => {
+			globalThis.inputs += 1;
+		});
+	});
+
+	await ours.getByLabel("Email address").fill("ada@example.com");
+	assert.equal(await page.getByLabel("Email address").inputValue(), "ada@example.com");
+	assert.ok(await page.evaluate(() => globalThis.inputs) >= 1, "input fired");
+
+	await ours.getByLabel("Subscribe").check();
+	assert.equal(await page.getByLabel("Subscribe").isChecked(), true);
+	await ours.getByLabel("Remember me").uncheck();
+	assert.equal(await page.getByLabel("Remember me").isChecked(), false);
+
+	assert.deepEqual(await ours.getByLabel("Size").selectOption("Large"), ["Large"]);
+	assert.equal(await page.getByLabel("Size").inputValue(), "Large");
+
+	await ours.getByRole("radio", { "name": "Pro" }).check();
+	assert.equal(await page.getByRole("radio", { "name": "Pro" }).isChecked(), true);
+
+	await ours.getByLabel("Email address").press("Enter");
+	assert.equal(await page.evaluate(() => globalThis.submitted), 1, "Enter in a field submits its form");
+
+	await ours.getByPlaceholder("Only a placeholder").pressSequentially("abc");
+	assert.equal(await page.getByPlaceholder("Only a placeholder").inputValue(), "abc");
+	await ours.getByPlaceholder("Only a placeholder").press("Backspace");
+	assert.equal(await page.getByPlaceholder("Only a placeholder").inputValue(), "ab");
+});
+
+test("waiting: an action waits for its element; strictness and covering are said", async () => {
+	await fresh();
+	ours.setDefaultTimeout(2000);
+
+	// Appears later: the click waits for it.
+	await page.evaluate(() => {
+		setTimeout(() => {
+			const button = document.getElementById("late").content.firstElementChild.cloneNode(true);
+
+			button.addEventListener("click", () => {
+				button.textContent = "Clicked";
+			});
+			document.body.append(button);
+		}, 300);
+	});
+	await ours.getByRole("button", { "name": "Late button" }).click();
+	await expect(ours.getByRole("button", { "name": "Clicked" })).toBeVisible();
+
+	await assert.rejects(ours.getByRole("button", { "name": "Add to cart" }).click(), /strict mode violation: it resolved to 2 elements/u);
+	await assert.rejects(ours.getByRole("button", { "name": "Under the cover" }).click({ "timeout": 300 }), (error) => error instanceof TimeoutError && /is on top of/u.test(error.message));
+	await assert.rejects(ours.getByRole("button", { "name": "Nothing like it" }).click({ "timeout": 300 }), /no element matches/u);
+});
+
+test("expect: waits until it holds, and .not", async () => {
+	await fresh();
+	await page.evaluate(() => {
+		setTimeout(() => {
+			document.querySelector("h1").textContent = "Shop (3)";
+		}, 300);
+	});
+
+	await expect(ours.getByRole("heading", { "level": 1 })).toHaveText("Shop (3)");
+	await expect(ours.getByRole("heading", { "level": 1 })).toContainText("(3)");
+	await expect(ours.getByRole("listitem")).toHaveCount(3);
+	await expect(ours.getByRole("listitem")).toHaveText(["One", "Two", "Three"]);
+	await expect(ours.getByLabel("Read only")).toHaveValue("fixed");
+	await expect(ours.getByRole("link", { "name": "Cart" })).toHaveAttribute("href", "/cart");
+	await expect(ours.getByLabel("Remember me")).toBeChecked();
+	await expect(ours.getByRole("button", { "name": "Disabled save" })).toBeDisabled();
+	await expect(ours.locator("button", { "hasText": "Hidden by display" })).toBeHidden();
+	await expect(ours.getByText("Nothing like it")).not.toBeVisible();
+	await assert.rejects(expect(ours.getByRole("heading", { "level": 1 })).toHaveText("Wrong", { "timeout": 300 }), /toHaveText\("Wrong"\)[\s\S]*Shop \(3\)/u);
+	expect(3).toBe(3);
+	expect({
+		"a": [1]
+	}).toEqual({
+		"a": [1]
+	});
+	expect("abc").not.toContain("z");
+});
+
+test("into open shadow roots, as Playwright goes: selectors crossing them, roles, names, text and actions", async () => {
+	await page.setContent(`<!doctype html><section id=top><x-button id=plain title="Reset it">Save</x-button><x-button id=hidden aria-hidden=true>Gone</x-button><x-panel></x-panel><button id=light>Light</button></section>`);
+	await page.evaluate(() => {
+		const define = (name, html) => {
+			customElements.define(name, class extends HTMLElement {
+				constructor() {
+					super();
+					this.attachShadow({ "mode": "open" }).innerHTML = html;
+				}
+			});
+		};
+
+		globalThis.clicked = [];
+		define("x-button", "<button part=base><slot></slot></button>");
+		define("x-panel", "<h2 class=title>A panel</h2><div class=body><x-button id=nested>Inner</x-button><input aria-label=Named placeholder=Hint value=typed></div><label>Plain<input id=labelled></label>");
+		document.addEventListener("click", (event) => {
+			globalThis.clicked.push(event.composedPath()[0].tagName);
+		}, true);
+	});
+	await page.addScriptTag({ "content": ENGINE });
+
+	const same = async (call, expected, read = (locator) => locator.count()) => {
+		const [theirs, mine] = [await read(call(page)), await read(call(ours))];
+
+		assert.deepEqual(theirs, expected, `Playwright's own: ${String(call)}`);
+		assert.deepEqual(mine, theirs, String(call));
+	};
+
+	const texts = (locator) => locator.allTextContents();
+
+	// Selectors: inside one, across one by descendant and by child, from a host, and through two.
+	await same((where) => where.locator("button"), 4);
+	await same((where) => where.locator("h2.title"), 1);
+	await same((where) => where.locator("x-button button"), 3);
+	await same((where) => where.locator("#plain > button"), 1);
+	await same((where) => where.locator("x-panel .body button"), 1);
+	await same((where) => where.locator("section x-panel #nested button"), 1);
+	await same((where) => where.locator("h2 + .body"), 1);
+	await same((where) => where.locator("h2 ~ label"), 1);
+	await same((where) => where.locator("x-panel h2, #light"), 2);
+	await same((where) => where.locator("[title='Reset it']"), 1);
+	await same((where) => where.locator("#plain").locator("button"), 1);
+	await same((where) => where.locator("x-panel").locator("input"), 2);
+
+	// Text, roles and names, as a person's tools would read them.
+	await same((where) => where.getByText("A panel"), ["A panel"], texts);
+	await same((where) => where.getByText("Inner"), 1);
+	await same((where) => where.getByRole("heading"), 1);
+	await same((where) => where.getByRole("button", { "name": "Save" }), 1);
+	await same((where) => where.getByRole("button", { "name": "Inner" }), 1);
+	await same((where) => where.getByRole("button", { "name": "Gone" }), 0);
+	await same((where) => where.getByRole("button", { "name": "Gone", "includeHidden": true }), 1);
+	await same((where) => where.getByRole("button", { "name": "Reset it" }), 0);
+	await same((where) => where.getByTitle("Reset it"), 1);
+	await same((where) => where.getByRole("textbox", { "name": "Named" }), 1);
+	await same((where) => where.getByLabel("Named"), 1);
+	await same((where) => where.getByPlaceholder("Hint"), 1);
+	await same((where) => where.locator("#plain"), ["Save"], texts);
+
+	// An action on what's inside one, not covered by its own host.
+	await ours.getByRole("button", { "name": "Inner" }).click();
+	await ours.locator("#plain").click();
+	assert.deepEqual(await page.evaluate(() => globalThis.clicked.slice(-2)), ["BUTTON", "X-BUTTON"]);
+	await ours.getByRole("textbox", { "name": "Named" }).fill("changed");
+	await expect(ours.getByRole("textbox", { "name": "Named" })).toHaveValue("changed");
+});
+
+test("typing into an EditContext, as real keys do: the same events, the same text", async () => {
+	const set = async () => {
+		await page.setContent("<!doctype html><div id=typed tabindex=0 style='width:200px;height:50px'>x</div>");
+		await page.addScriptTag({ "content": ENGINE });
+		await page.evaluate(() => {
+			const element = document.querySelector("#typed");
+
+			element.editContext = new EditContext();
+			globalThis.updates = [];
+			element.editContext.addEventListener("textupdate", ({ text, updateRangeStart, updateRangeEnd, selectionStart, selectionEnd }) => {
+				globalThis.updates.push({
+					"text": text,
+					"updateRangeStart": updateRangeStart,
+					"updateRangeEnd": updateRangeEnd,
+					"selectionStart": selectionStart,
+					"selectionEnd": selectionEnd
+				});
+			});
+			element.focus();
+		});
+	};
+
+	const seen = () => page.evaluate(() => ({ "updates": globalThis.updates, "text": document.querySelector("#typed").editContext.text }));
+
+	await set();
+	await page.locator("#typed").pressSequentially("abc");
+
+	const theirs = await seen();
+
+	assert.equal(theirs.text, "abc", "real keys, through Playwright");
+
+	await set();
+	await ours.locator("#typed").pressSequentially("abc");
+	assert.deepEqual(await seen(), theirs);
+});
+
+test("a click on a button whose icon is slotted into it, the icon what's under the pointer: not covered, on either side", async () => {
+	const clicks = async (click) => {
+		await page.setContent("<x-iconed><svg width=40 height=40 style='display:block'><rect width=40 height=40 /></svg></x-iconed>");
+		await page.addScriptTag({ "content": ENGINE });
+		await page.evaluate(() => {
+			if (customElements.get("x-iconed") === undefined) {
+				customElements.define("x-iconed", class extends HTMLElement {
+					constructor() {
+						super();
+						this.attachShadow({ "mode": "open" }).innerHTML = "<button style='padding:0;border:0'><slot></slot></button>";
+					}
+				});
+			}
+
+			globalThis.clicked = 0;
+			document.querySelector("x-iconed").shadowRoot.querySelector("button").addEventListener("click", () => {
+				globalThis.clicked += 1;
+			});
+		});
+		await click();
+
+		return page.evaluate(() => globalThis.clicked);
+	};
+
+	assert.equal(await clicks(async () => page.locator("x-iconed button").click({ "timeout": 2000 })), 1);
+	assert.equal(await clicks(async () => ours.locator("x-iconed button").click({ "timeout": 2000 })), 1);
+	await fresh();
+});
+
+test("a click on a checkbox drawn over its input, in a shadow root's label: what's under the pointer clicked, so it's checked, on either side", async () => {
+	const checked = async (click) => {
+		await page.setContent("<x-check></x-check>");
+		await page.addScriptTag({ "content": ENGINE });
+		await page.evaluate(() => {
+			if (customElements.get("x-check") === undefined) {
+				customElements.define("x-check", class extends HTMLElement {
+					constructor() {
+						super();
+						// (the box drawn over the input it toggles: SVG's own layout, the rect painted after the input)
+						this.attachShadow({ "mode": "open" }).innerHTML = "<label><svg width=40 height=40><foreignObject width=40 height=40><input type=checkbox></foreignObject><rect width=40 height=40 /></svg></label>";
+					}
+				});
+			}
+		});
+		await click();
+
+		return page.evaluate(() => document.querySelector("x-check").shadowRoot.querySelector("input").checked);
+	};
+
+	assert.equal(await checked(async () => page.locator("x-check").click({ "timeout": 2000 })), true);
+	assert.equal(await checked(async () => ours.locator("x-check").click({ "timeout": 2000 })), true);
+	await fresh();
+});
+
+test("a frame driven as a page keeps its focus when another takes it, and is told focus moving within it", async () => {
+	await page.setContent("<iframe id=a srcdoc='<input id=one><input id=two>'></iframe><iframe id=b srcdoc='<input id=other>'></iframe>");
+	await page.addScriptTag({ "content": ENGINE });
+
+	const told = await page.evaluate(async () => {
+		const [frameA, frameB] = ["a", "b"].map((id) => document.getElementById(id));
+
+		await new Promise((resolve) => {
+			setTimeout(resolve, 50);
+		});
+
+		const run = (frame, id) => globalThis.__engine.run(frame.contentDocument, {
+			"action": "focus",
+			"args": [],
+			"steps": [
+				{ "kind": "css", "selector": `#${id}` }
+			]
+		});
+		const lost = [];
+
+		frameA.contentDocument.getElementById("one").addEventListener("blur", () => {
+			lost.push("one");
+		});
+		run(frameA, "one");
+		run(frameB, "other");
+
+		await new Promise((resolve) => {
+			setTimeout(resolve, 0);
+		});
+
+		const whileAway = [...lost];
+		const stayed = frameA.contentDocument.activeElement.id;
+
+		run(frameA, "two");
+		await new Promise((resolve) => {
+			setTimeout(resolve, 0);
+		});
+
+		return {
+			"whileAway": whileAway,
+			"stayed": stayed,
+			"after": lost,
+			"hasFocus": frameA.contentDocument.hasFocus()
+		};
+	});
+
+	assert.equal(told.stayed, "one", "what it had focused, it still has");
+
+	assert.deepEqual(told.whileAway, [], "another frame taking focus isn't focus leaving, to this one");
+	assert.deepEqual(told.after, ["one"], "focus moving within it is");
+	assert.equal(told.hasFocus, true);
+	await fresh();
+});
+
+test("keys, as real ones send them: each key's code and legacy keyCode, punctuation's not its character's", async () => {
+	const seenBy = async (press) => {
+		await fresh();
+		await page.evaluate(() => {
+			globalThis.seen = [];
+			document.addEventListener("keydown", ({ key, code, keyCode, which }) => {
+				globalThis.seen.push({
+					"key": key,
+					"code": code,
+					"keyCode": keyCode,
+					"which": which
+				});
+			}, true);
+		});
+		await press();
+
+		return page.evaluate(() => globalThis.seen);
+	};
+
+	const keys = [
+		"a",
+		"A",
+		"1",
+		"!",
+		".",
+		">",
+		"\"",
+		"'",
+		":",
+		"{",
+		"/",
+		" ",
+		"Home",
+		"End",
+		"PageDown",
+		"Enter",
+		"Delete",
+		"F1"
+	];
+	const theirs = await seenBy(async () => {
+		for (const key of keys) {
+			await page.getByLabel("Email address").press(key);
+		}
+	});
+	const mine = await seenBy(async () => {
+		for (const key of keys) {
+			await ours.getByLabel("Email address").press(key);
+		}
+	});
+
+	assert.equal(theirs.length, keys.length);
+	assert.deepEqual(mine, theirs);
+});
+
+test("into frames, as Playwright goes: what's in one, and in one in it, and not what's outside", async () => {
+	const inner = "<!doctype html><button>Deep</button>";
+	const middle = `<!doctype html><h2>In a frame</h2><button>Framed</button><iframe id=deeper srcdoc='${inner}'></iframe>`;
+
+	await page.setContent(`<!doctype html><button>Top</button><iframe id=one srcdoc="${middle}"></iframe><iframe id=two srcdoc="<button>Other</button>"></iframe>`);
+	await page.waitForFunction(() => document.querySelector("#one").contentDocument.querySelector("#deeper")?.contentDocument?.querySelector("button") !== null && document.querySelector("#one").contentDocument.querySelector("#deeper")?.contentDocument?.querySelector("button") !== undefined && document.querySelector("#two").contentDocument.querySelector("button") !== null);
+	await page.addScriptTag({ "content": ENGINE });
+
+	const both = async (call) => [await call(page).allTextContents(), await call(ours).allTextContents()];
+	const same = async (call, expected) => {
+		const [theirs, mine] = await both(call);
+
+		assert.deepEqual(theirs, expected, "Playwright's own");
+		assert.deepEqual(mine, theirs);
+	};
+
+	await same((where) => where.getByRole("button"), ["Top"]);
+	await same((where) => where.frameLocator("#one").getByRole("button"), ["Framed"]);
+	await same((where) => where.frameLocator("#one").getByRole("heading"), ["In a frame"]);
+	await same((where) => where.frameLocator("#two").locator("button"), ["Other"]);
+	await same((where) => where.frameLocator("#one").frameLocator("#deeper").getByText("Deep"), ["Deep"]);
+	await same((where) => where.frameLocator("iframe").first().getByRole("button"), ["Framed"]);
+	await same((where) => where.frameLocator("iframe").last().getByRole("button"), ["Other"]);
+	await same((where) => where.frameLocator("iframe").nth(1).getByRole("button"), ["Other"]);
+	await same((where) => where.frameLocator("#nothing").getByRole("button"), []);
+	await same((where) => where.frameLocator("#one").locator("h2").getByText("In a frame"), ["In a frame"]);
+	await same((where) => where.locator("button").getByText("Top"), ["Top"]);
+
+	// An action inside one, and waiting on it.
+	await ours.frameLocator("#one").getByRole("button").click();
+	await expect(ours.frameLocator("#one").frameLocator("#deeper").getByRole("button")).toHaveText("Deep");
+	await assert.rejects(expect(ours.frameLocator("#nothing").getByRole("button")).toBeVisible({ "timeout": 200 }), /toBeVisible\(\) failed/u);
+});
+
+test("toHaveCSS: a property's computed value, a custom property's too, as the browser computes it", async () => {
+	await page.setContent("<div id=styled></div>");
+	await page.addScriptTag({ "content": ENGINE });
+	await page.evaluate(() => {
+		const styled = document.querySelector("#styled");
+
+		styled.style.setProperty("display", "flex");
+		styled.style.setProperty("--tone", "#1e1e1e");
+	});
+
+	const computed = await page.evaluate(() => getComputedStyle(document.querySelector("#styled")).getPropertyValue("display"));
+
+	assert.equal(computed, "flex");
+	await expect(ours.locator("#styled")).toHaveCSS("display", "flex");
+	await expect(ours.locator("#styled")).toHaveCSS("--tone", /^#1e1e1e$/u);
+	await assert.rejects(expect(ours.locator("#styled")).toHaveCSS("display", "block", { "timeout": 200 }), /toHaveCSS\("display", "block"\)[\s\S]*flex/u);
+	await fresh();
+});
