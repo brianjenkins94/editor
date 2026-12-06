@@ -18,10 +18,12 @@ import { installLiveRuns } from "../run/live";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { windowClientTransport } from "../shared/pane-link";
 import { installRunSpec } from "../spec";
+import { backlogReader } from "./backlog";
 import { wireWorkbenchHub } from "./bridge-link";
 import { installCapabilityConfirm } from "./capability-confirm";
 import { installCodeReach } from "./code-reach";
 import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
+import { installFeaturesView } from "./features-view";
 import { installFsTrace } from "./fs-trace";
 import { installGitHistory } from "./git-history";
 import { installGitPush } from "./git-push";
@@ -38,6 +40,7 @@ import { createBashProcess, serveTerminalState } from "./terminal";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { watchVersions } from "./versions";
 import { installWaysInUsed } from "./ways-in";
+import { installWorkView } from "./work-view";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
 import { holdFiles, installWorkspaceFs } from "./workspace-fs";
@@ -274,6 +277,10 @@ function maybeBoot(): void {
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
+				const backlog = backlogReader(api as typeof import("vscode"), paneLog);
+
+				installFeaturesView(api as typeof import("vscode"), workbenchHub, backlog, paneLog);
+				installWorkView(api as typeof import("vscode"), workbenchHub, backlog);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {
 					publishColors?.();

@@ -1,0 +1,14 @@
+{
+  "title": "Features and Work",
+  "why": "You see in the editor what `backlog check` says of the workspace's records, and run a feature's tests from there. Backlog: Show Features lists each feature, with its state (an idea, untested, not started, under way, built or regressed), what it's under, what it needs, and its tests, and its Run runs each of its test files as Run File does (F-45), so the run is kept and the state follows it. Backlog: Show Work shows the work `backlog check` prints: the record errors, then by feature what's to decide, what regressed, what's planned and whether what it needs is built, and each open finding, under the same summary line, with what's parked after; a feature's name opens its record. Both are read by backlog itself (F-1), in the workbench, from the workspace's records, what git tracks and the kept runs, and read again when a record changes or a run is kept. An agent's work_list asks what Work shows (`backlog.work`). At pre-cut both read the feature ledger, which backlog's records replaced.",
+  "owns": [
+    "packages/editor/workbench/backlog.tsx",
+    "packages/editor/workbench/features-view.tsx",
+    "packages/editor/workbench/work-view.tsx"
+  ],
+  "needs": [
+    "F-1",
+    "F-45"
+  ],
+  "untested": "It's views over backlog's check and work, which backlog's own tests hold, and Run File's run, which F-45's do. Checked in the editor: both views read a seeded workspace's records, and a feature's Run ran its tests."
+}

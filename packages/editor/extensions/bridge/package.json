@@ -54,6 +54,16 @@
         "category": "BABLR"
       },
       {
+        "command": "editor.features.show",
+        "title": "Show Features",
+        "category": "Backlog"
+      },
+      {
+        "command": "editor.work.show",
+        "title": "Show Work",
+        "category": "Backlog"
+      },
+      {
         "command": "editor.fs.trace",
         "title": "Trace File Calls…",
         "category": "Editor"

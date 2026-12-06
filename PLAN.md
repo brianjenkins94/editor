@@ -343,10 +343,12 @@ stops being true. The 32 records whose `untested` reason points at the first pla
   (`unrun.ts`): what a test ran comes from everyone's kept evidence, where each statement keeps which tests and ways in
   reached it, not `pre-cut`'s record of the last test run's reach. Not back yet: what each edit changed and whether runs
   used it (the History output's log, `runs-say.ts`); and vouches (`vouches.ts`), with the tests below.
-- **Features view**: `workbench/features-view.tsx` shows the features and runs their tests, with
-  `theme/styles/features-view.ts`.
-- **Work**: `workbench/work-view.tsx` and `work.ts` (Show Work, `silo.work`), with `theme/styles/work-view.ts`.
-  *Tool*: `work_list`.
+- **Features and Work: back, on backlog's records.** Backlog: Show Features lists each feature's state, what it's
+  under and needs, and its tests, and its Run runs them as Run File does; Backlog: Show Work shows what `backlog check`
+  prints as work (F-68). Both are read by backlog itself in the workbench (`workbench/backlog.tsx`), and *Tool*
+  `work_list` asks what Work shows. `pre-cut`'s views read the ledger and stay there with their stylesheets: what they
+  showed of test runs (history, reach, coverage, CI, effects, agents' tool use) comes back with the tests a change needs,
+  below, if it's wanted.
 - **What's been decided about this file**: `workbench/decisions.ts`. *Tool*: `decisions_for`.
 - **Tests a change needs**: `workbench/test-runs.ts` (797 lines: affected tests, history, standings, reach, coverage,
   run), `test-notice.ts` (What This File's Tests Notice Broken), `shared/test-selection.ts`, `build/reach-record.ts` and

@@ -211,6 +211,9 @@ export async function preBuild(): Promise<void> {
 			"alias": {
 				"node:fs": "@zenfs/core",
 				"node:util": "@pkgjs/parseargs",
+				// Nothing can be spawned here, so starting a process fails with ENOSYS, as in almostnode: code that spawns, like
+				// backlog's git, takes its way without.
+				"node:child_process": resolvePath("../almostnode/shims/child_process.ts"),
 				"@playwright/test": resolvePath("./spec/runner.ts"),
 				"node:test": resolvePath("./spec/node-test.js")
 			}
