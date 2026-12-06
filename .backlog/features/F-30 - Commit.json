@@ -1,12 +1,11 @@
 {
   "title": "Commit",
-  "why": "A commit asked for in the shell is made in the workbench's repository (git.commit), and what came of it is said: the commit's id, and why it wasn't pushed.",
+  "why": "A commit asked for in the shell is made in the workbench's repository (git.commit), of what was picked, and what came of it is said: the commit's id, that there was nothing to commit, or why it wasn't made or wasn't pushed.",
   "parent": "F-27",
   "owns": [
     "packages/editor/shell/commit.tsx"
   ],
   "needs": [
     "F-26"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }

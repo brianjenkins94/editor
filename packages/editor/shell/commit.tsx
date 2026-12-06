@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import type { ComponentChildren } from "preact";
 import type { ShellContext, ShellFeature } from "./feature";
+import { isEntry } from "@brianjenkins94/util/env";
 import { GitCommit } from "lucide";
 import { useState } from "preact/hooks";
 import { ghError, ghOk, popoverBody } from "theme/styles/shell";
@@ -19,23 +20,50 @@ export async function commitOnly(rpc: Pick<ShellContext["rpc"], "request">, mess
 			const committed = await rpc.request("git.commit", { "message": message, "files": files }, { "timeoutMs": 600_000 }) as { "oid": string; "tests"?: string };
 			const made = committed.oid.slice(0, 7);
 
-			return { "said": `Committed ${made}, not pushed: ${why}${committed.tests === undefined ? "" : `. ${committed.tests}`}`, "failed": false, "made": made };
-		} catch (failure) {
-			span.error("commit failed", { "error": errText(failure) });
+			const tests = committed.tests === undefined
+				? ""
+				: `. ${committed.tests}`;
 
-			return { "said": failure instanceof Error ? failure.message : "Commit failed", "failed": true };
+			return {
+				"said": `Committed ${made}, not pushed: ${why}${tests}`,
+				"failed": false,
+				"made": made
+			};
+		} catch (failure) {
+			span.error("commit failed", {
+				"error": errText(failure)
+			});
+
+			return {
+				"said": failure instanceof Error
+					? failure.message
+					: "Commit failed",
+				"failed": true
+			};
 		}
 	});
 }
 
 export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, message: string, repo: string, files?: PickedFile[]): Promise<CommitOutcome> {
-	const span = githubLog.span("editor.shell.commit.githubCommit", { "repo": repo, ...files === undefined ? {} : { "count": files.length } });
+	const span = githubLog.span("editor.shell.commit.githubCommit", {
+		"repo": repo,
+		...files === undefined
+			? {}
+			: { "count": files.length }
+	});
 	let made: string | undefined;
 	let tests = "";
 	const commit = async (): Promise<string> => {
-		const committed = await rpc.request("git.commit", { "message": message, ...files === undefined ? {} : { "files": files } }, { "timeoutMs": 600_000 }) as { "oid": string; "tests"?: string };
+		const committed = await rpc.request("git.commit", {
+			"message": message,
+			...files === undefined
+				? {}
+				: { "files": files }
+		}, { "timeoutMs": 600_000 }) as { "oid": string; "tests"?: string };
 
-		tests = committed.tests === undefined ? "" : `. ${committed.tests}`;
+		tests = committed.tests === undefined
+			? ""
+			: `. ${committed.tests}`;
 
 		return committed.oid.slice(0, 7);
 	};
@@ -54,32 +82,73 @@ export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, m
 		}
 
 		if (pulled.outcome === "merge conflicts") {
-			throw new Error(`GitHub and this workspace changed the same lines of ${(pulled.conflicts ?? []).join(", ")}: both are marked in the file${pulled.conflicts?.length === 1 ? "" : "s"}. Settle them and commit again, and that commit is the merge`);
+			throw new Error(`GitHub and this workspace changed the same lines of ${(pulled.conflicts ?? []).join(", ")}: both are marked in the file${pulled.conflicts?.length === 1
+				? ""
+				: "s"}. Settle them and commit again, and that commit is the merge`);
 		}
 
-		const caught = pulled.outcome === "fast-forwarded" || pulled.outcome === "merged" ? `${pulled.outcome === "merged" ? "Merged" : "Caught up with"} GitHub (${String(pulled.files?.length ?? 0)} files). ` : "";
+		const caught = pulled.outcome === "fast-forwarded" || pulled.outcome === "merged"
+			? `${pulled.outcome === "merged"
+				? "Merged"
+				: "Caught up with"} GitHub (${String(pulled.files?.length ?? 0)} files). `
+			: "";
 		const { "files": status } = await rpc.request("git.status", undefined, { "timeoutMs": 120_000 }) as { "files": { "path": string; "offered"?: false }[] };
 		const changed = status.filter(({ path, offered }) => offered !== false && path !== ".silo/.gitignore" && path !== ".silo/.gitattributes");
 
-		if ((files === undefined ? changed.length > 0 : files.length > 0) && made === undefined) {
+		if ((files === undefined
+			? changed.length > 0
+			: files.length > 0) && made === undefined) {
 			made = await commit();
 		}
 
 		const pushed = await rpc.request("git.push", {}, { "timeoutMs": 300_000 }) as { "ref": string; "ok": boolean; "error"?: string };
 
 		if (!pushed.ok) {
-			throw new Error(`GitHub refused the push to ${pushed.ref}${pushed.error === undefined ? "" : `: ${pushed.error}`}`);
+			throw new Error(`GitHub refused the push to ${pushed.ref}${pushed.error === undefined
+				? ""
+				: `: ${pushed.error}`}`);
 		}
 
-		span.info("committed and pushed", { "files": changed.length, "ref": pushed.ref, "pulled": pulled.outcome, ...made === undefined ? {} : { "sha": made } });
+		span.info("committed and pushed", {
+			"files": changed.length,
+			"ref": pushed.ref,
+			"pulled": pulled.outcome,
+			...made === undefined
+				? {}
+				: { "sha": made }
+		});
 
-		return { "said": caught + (made === undefined ? `Nothing to commit: pushed ${pushed.ref}` : `Committed ${made} and pushed ${pushed.ref}${tests}`), "failed": false, ...made === undefined ? {} : { "made": made } };
+		return {
+			"said": caught + (made === undefined
+				? `Nothing to commit: pushed ${pushed.ref}`
+				: `Committed ${made} and pushed ${pushed.ref}${tests}`),
+			"failed": false,
+			...made === undefined
+				? {}
+				: { "made": made }
+		};
 	} catch (failure) {
-		const text = failure instanceof Error ? failure.message : "Commit failed";
+		const text = failure instanceof Error
+			? failure.message
+			: "Commit failed";
 
-		span.error("commit or push failed", { "error": errText(failure), "status": statusOf(failure), ...made === undefined ? {} : { "sha": made } });
+		span.error("commit or push failed", {
+			"error": errText(failure),
+			"status": statusOf(failure),
+			...made === undefined
+				? {}
+				: { "sha": made }
+		});
 
-		return { "said": made === undefined ? text : `Committed ${made}, but not pushed: ${text}${tests}`, "failed": true, ...made === undefined ? {} : { "made": made } };
+		return {
+			"said": made === undefined
+				? text
+				: `Committed ${made}, but not pushed: ${text}${tests}`,
+			"failed": true,
+			...made === undefined
+				? {}
+				: { "made": made }
+		};
 	} finally {
 		span.end();
 	}
@@ -193,7 +262,9 @@ function CommitControl({ shell }: { "shell": ShellContext }) {
 				id="shell-commit"
 				appearance="plain"
 				size="small"
-				title={boundRepo !== undefined ? "Commit and push to " + boundRepo.owner + "/" + boundRepo.repo : "Commit and push"}
+				title={boundRepo !== undefined
+					? "Commit and push to " + boundRepo.owner + "/" + boundRepo.repo
+					: "Commit and push"}
 				aria-label="Commit"
 			>
 				<Icon node={GitCommit} />
@@ -231,4 +302,144 @@ function CommitControl({ shell }: { "shell": ShellContext }) {
 	);
 }
 
-export const commit: ShellFeature = { "control": { "place": "start", "Control": CommitControl } };
+export const commit: ShellFeature = {
+	"control": { "place": "start", "Control": CommitControl }
+};
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// The workbench's git over the hub, stood in: each request answered as `answers` says, a value or a function of its arguments.
+	const workbench = (answers: Record<string, unknown>) => {
+		const asked: string[] = [];
+		const rpc = {
+			"request": async (subject: string, args: unknown) => {
+				asked.push(subject);
+
+				const answer = answers[subject];
+
+				if (answer === undefined) {
+					return Promise.reject(new Error(`Nothing answers ${subject}.`));
+				}
+
+				return Promise.resolve().then(() => (typeof answer === "function"
+					? (answer as (args: unknown) => unknown)(args)
+					: answer));
+			}
+		} as Pick<ShellContext["rpc"], "request">;
+
+		return { "asked": asked, "rpc": rpc };
+	};
+
+	const upToDate = { "ref": "main", "outcome": "up to date" };
+	const pushed = { "ref": "main", "ok": true };
+
+	// what's picked is what's committed, and the commit's id is said
+	const picked = [
+		{ "path": "a.txt" },
+		{
+			"path": "b.txt",
+			"except": [3]
+		}
+	];
+	let given: unknown;
+	const commitOf = ({ files }: { "files": unknown }) => {
+		given = files;
+
+		return { "oid": "abcdef0123" };
+	};
+
+	const committed = workbench({
+		"git.pull": upToDate,
+		"git.status": {
+			"files": [
+				{ "path": "a.txt" },
+				{ "path": "b.txt" },
+				{ "path": "c.txt" }
+			]
+		},
+		"git.commit": commitOf,
+		"git.push": pushed
+	});
+
+	assert.deepEqual(await commitAndPush(committed.rpc, "m", "someone/repo", picked), { "said": "Committed abcdef0 and pushed main", "failed": false, "made": "abcdef0" });
+	assert.deepEqual(given, picked);
+
+	// nothing changed: nothing committed, and it says so
+	const nothing = workbench({
+		"git.pull": { "ref": "main", "outcome": "ahead" },
+		"git.status": { "files": [] },
+		"git.push": pushed
+	});
+
+	assert.deepEqual(await commitAndPush(nothing.rpc, "m", "someone/repo"), { "said": "Nothing to commit: pushed main", "failed": false });
+	assert.equal(nothing.asked.includes("git.commit"), false);
+
+	// with nothing to push to, committed only, and why it wasn't pushed
+	assert.deepEqual(await commitOnly(workbench({
+		"git.commit": { "oid": "abcdef0123" }
+	}).rpc, "m", [
+		{ "path": "a.txt" }
+	], "sign in with GitHub to push it"), { "said": "Committed abcdef0, not pushed: sign in with GitHub to push it", "failed": false, "made": "abcdef0" });
+
+	// when GitHub changed a file changed here, nothing is committed, and it says which
+	const behind = workbench({
+		"git.pull": {
+			"ref": "main",
+			"outcome": "conflicts",
+			"conflicts": ["a.txt", "b.txt"]
+		}
+	});
+
+	assert.equal((await commitAndPush(behind.rpc, "m", "someone/repo")).said, "GitHub changed files you've changed here, so it can't catch up: a.txt, b.txt");
+	assert.equal(behind.asked.includes("git.commit"), false);
+
+	// a merge with conflicts: committed here, not pushed, and which files to settle
+	const pulls = [
+		{ "ref": "main", "outcome": "diverged" },
+		{
+			"ref": "main",
+			"outcome": "merge conflicts",
+			"conflicts": ["a.txt"]
+		}
+	];
+	const nextPull = () => pulls.shift();
+	const merging = workbench({
+		"git.pull": nextPull,
+		"git.commit": { "oid": "abcdef0123" }
+	});
+	const unmerged = await commitAndPush(merging.rpc, "m", "someone/repo");
+
+	assert.equal(unmerged.failed, true);
+	assert.match(unmerged.said, /^Committed abcdef0, but not pushed: GitHub and this workspace changed the same lines of a\.txt/u);
+	assert.equal(merging.asked.includes("git.push"), false);
+
+	// a push refused after the commit: the commit's kept and said, with why
+	const signedOut = () => {
+		throw new Error("pushing needs you signed in with GitHub");
+	};
+
+	const refused = workbench({
+		"git.pull": upToDate,
+		"git.status": {
+			"files": [
+				{ "path": "a.txt" }
+			]
+		},
+		"git.commit": { "oid": "feedface00" },
+		"git.push": { "ref": "main", "ok": false, "error": "protected branch" }
+	});
+	const failed = workbench({
+		"git.pull": upToDate,
+		"git.status": {
+			"files": [
+				{ "path": "a.txt" }
+			]
+		},
+		"git.commit": { "oid": "feedface00" },
+		"git.push": signedOut
+	});
+
+	assert.deepEqual(await commitAndPush(refused.rpc, "m", "someone/repo"), { "said": "Committed feedfac, but not pushed: GitHub refused the push to main: protected branch", "failed": true, "made": "feedfac" });
+	assert.equal((await commitAndPush(failed.rpc, "m", "someone/repo")).said, "Committed feedfac, but not pushed: pushing needs you signed in with GitHub");
+}
