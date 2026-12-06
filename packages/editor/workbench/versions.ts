@@ -1,12 +1,13 @@
 import type * as vscodeApi from "vscode";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { keptAt, REFS_DIR } from "@brianjenkins94/editor-api/git";
+import { isEntry } from "@brianjenkins94/util/env";
 import { logger } from "@brianjenkins94/util/logger";
 import { SILO_DIR, versionsPath } from "@brianjenkins94/util/silo/layout";
 import semver from "semver";
 import { splitPackage } from "./node-modules-prefetch";
 import { markReady } from "./readiness";
-import { tarballUrl } from "./tarballs";
+import { installsLocally, tarballUrl } from "./tarballs";
 
 export const MIN_AGE_DAYS = 7;
 
@@ -46,8 +47,6 @@ export function aliasOf(range: string): { "name": string; "range": string } | un
 		? undefined
 		: { "name": match[1], "range": match[2] ?? "latest" };
 }
-
-export const installsLocally = (each: Resolved): boolean => each.link !== undefined || (each.tarball !== undefined && !each.tarball.startsWith("https://registry.npmjs.org/"));
 
 export const pinned: Record<string, string> = {};
 
@@ -531,4 +530,169 @@ export function watchVersions(vscode: typeof vscodeApi): vscodeApi.Disposable {
 			listener.dispose();
 		}
 	});
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { fs } = await import("@zenfs/core");
+	const { tarballOf } = await import("../test/tarball-stand-in");
+
+	const DAY = 24 * 60 * 60 * 1000;
+	const PAGES = "https://brianjenkins94.github.io/lib/util@latest.tgz";
+	const at = (version: string, days: number, latest = false) => ({
+		"versionKey": { "version": version },
+		"publishedAt": new Date(Date.now() - days * DAY).toISOString(),
+		...latest
+			? { "isDefault": true }
+			: {}
+	});
+	// What deps.dev says each package published, and when; npm's registry, each version's manifest.
+	const PUBLISHED = {
+		"ms": [
+			at("2.1.2", 400),
+			at("2.1.3", 30),
+			at("2.2.0", 3, true)
+		],
+		"left-pad": [
+			at("1.0.0", 2, true)
+		],
+		"typescript": [
+			at("6.0.3", 60, true),
+			at("7.1.0-dev.20261107.1", 20)
+		],
+		"ignore": [
+			at("5.3.2", 400),
+			at("7.0.5", 300, true)
+		],
+		"isomorphic-git": [
+			at("1.30.0", 300, true)
+		],
+		"semver": [
+			at("7.7.3", 90, true)
+		]
+	};
+	const MANIFESTS = {
+		"isomorphic-git/1.30.0": {
+			"dependencies": { "ignore": "^5.1.4" }
+		}
+	};
+	const fetched: string[] = [];
+
+	globalThis.fetch = async function(url) {
+		const asked = String(url);
+		const name = /systems\/npm\/packages\/(.+)$/u.exec(asked)?.[1];
+
+		fetched.push(asked);
+
+		if (name !== undefined) {
+			return Promise.resolve(Response.json({ "versions": PUBLISHED[decodeURIComponent(name)] ?? [] }));
+		}
+
+		if (asked === PAGES) {
+			return Promise.resolve(new Response(tarballOf({
+				"package.json": JSON.stringify({
+					"name": "@brianjenkins94/util",
+					"version": "1.2.3",
+					"dependencies": { "semver": "^7" }
+				}),
+				"env.js": "export const isCI = false;\n"
+			})));
+		}
+
+		const version = /^https:\/\/registry\.npmjs\.org\/(.+\/[^/]+)$/u.exec(asked)?.[1];
+
+		return Promise.resolve(version === undefined
+			? new Response("", { "status": 404 })
+			: Response.json(MANIFESTS[version] ?? {}));
+	};
+
+	// The newest version that's been out for a week, and the newest of all only when nothing that old satisfies the range.
+	const resolved = await resolveVersions({ "ms": "^2", "left-pad": "^1" });
+
+	assert.deepEqual(resolved["ms"], { "version": "2.1.3", "range": "^2", "dependencies": [] });
+	assert.deepEqual(resolved["left-pad"], {
+		"version": "1.0.0",
+		"range": "^1",
+		"young": true,
+		"dependencies": []
+	});
+
+	// An npm alias resolves as the package it names, kept under its own name with that package's tarball.
+	const aliased = await resolveVersions({ "typescript": "^6", "typescript-7": "npm:typescript@7.1.0-dev.20261107.1" });
+
+	assert.equal(aliased["typescript"].version, "6.0.3");
+	assert.deepEqual(aliased["typescript-7"], {
+		"version": "7.1.0-dev.20261107.1",
+		"range": "npm:typescript@7.1.0-dev.20261107.1",
+		"alias": "typescript",
+		"tarball": "https://registry.npmjs.org/typescript/-/typescript-7.1.0-dev.20261107.1.tgz",
+		"dependencies": []
+	});
+	assert.ok(!fetched.some((url) => url.includes("typescript-7")));
+
+	// A range the version kept by its name doesn't satisfy gets its own, nested under the package that asked.
+	const nested = await resolveVersions({ "ignore": "^7", "isomorphic-git": "^1" });
+
+	assert.equal(nested["ignore"].version, "7.0.5");
+	assert.deepEqual(nested["isomorphic-git"].nested, { "ignore": "5.3.2" });
+	assert.equal(nested["ignore"].nested, undefined);
+
+	// A workspace's packages: one from Pages is unpacked into node_modules, one of the repository's linked there, and one
+	// from npm only pinned, all kept in .silo/local/versions.json while the repository commits none of its own.
+	const root = await fs.promises.mkdtemp("/versions-");
+	const files = [`${root}/package.json`, `${root}/packages/hub/package.json`];
+	const vscode = {
+		"Uri": {
+			"file": (path: string) => ({ "path": path })
+		},
+		"workspace": {
+			"fs": {
+				"readFile": async ({ path }) => fs.promises.readFile(path),
+				"stat": async ({ path }) => fs.promises.stat(path),
+				"delete": async ({ path }) => fs.promises.rm(path, { "recursive": true, "force": true }),
+				"writeFile": async function({ path }, bytes: Uint8Array) {
+					await fs.promises.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
+					await fs.promises.writeFile(path, bytes);
+				}
+			},
+			"findFiles": async () => Promise.resolve(files.map((path) => ({ "path": path })))
+		},
+		"commands": {
+			"executeCommand": async () => Promise.resolve(undefined)
+		}
+	} as unknown as typeof vscodeApi;
+
+	try {
+		await fs.promises.mkdir(`${root}/packages/hub`, { "recursive": true });
+		await fs.promises.writeFile(files[0], JSON.stringify({
+			"dependencies": { "ms": "^2", "@brianjenkins94/util": PAGES, "@brianjenkins94/hub": "file:packages/hub" }
+		}));
+		await fs.promises.writeFile(files[1], JSON.stringify({ "name": "@brianjenkins94/hub", "version": "1.0.0" }));
+
+		const kept = await syncVersions(vscode, root);
+
+		assert.deepEqual(kept.packages, {
+			"@brianjenkins94/hub": {
+				"version": "1.0.0",
+				"range": "file:packages/hub",
+				"link": "packages/hub",
+				"dependencies": []
+			},
+			"@brianjenkins94/util": {
+				"version": "1.2.3",
+				"range": PAGES,
+				"tarball": PAGES,
+				"dependencies": ["semver"]
+			},
+			"ms": { "version": "2.1.3", "range": "^2", "dependencies": [] },
+			"semver": { "version": "7.7.3", "range": "^7", "dependencies": [] }
+		});
+		assert.deepEqual(JSON.parse(await fs.promises.readFile(`${root}/.silo/local/versions.json`, "utf8")), kept);
+		assert.equal(await fs.promises.readFile(`${root}/node_modules/@brianjenkins94/util/env.js`, "utf8"), "export const isCI = false;\n");
+		assert.equal(await fs.promises.readlink(`${root}/node_modules/@brianjenkins94/hub`), `${root}/packages/hub`);
+		assert.equal(fs.existsSync(`${root}/node_modules/ms`), false);
+		assert.equal(pinned["ms"], "2.1.3");
+	} finally {
+		await fs.promises.rm(root, { "recursive": true, "force": true });
+	}
 }

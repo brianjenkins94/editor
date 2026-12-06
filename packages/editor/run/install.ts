@@ -1,4 +1,5 @@
 import type { Resolved, VersionsFile } from "../workbench/versions";
+import { isEntry } from "@brianjenkins94/util/env";
 import { fs } from "@zenfs/core";
 import { unpack } from "almostnode/packages";
 import { tarballUrl } from "../workbench/tarballs";
@@ -62,4 +63,73 @@ export function installer(root: string): (name: string) => boolean {
 
 		return true;
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { tarballOf } = await import("../test/tarball-stand-in");
+
+	const fetched: string[] = [];
+
+	// (the network, asked synchronously: a package's tarball holds its name and version)
+	globalThis.XMLHttpRequest = class {
+		public "status" = 0;
+		public "response": ArrayBuffer;
+		public "responseType" = "";
+		public "url" = "";
+
+		public open(_: string, url: string) {
+			this.url = url;
+		}
+
+		public send() {
+			const [, name, version] = /^https:\/\/registry\.npmjs\.org\/(.+)\/-\/.+-(\d[^/]*)\.tgz$/u.exec(this.url);
+
+			fetched.push(this.url);
+			this.status = 200;
+			this.response = tarballOf({
+				"package.json": JSON.stringify({ "name": name, "version": version })
+			}).buffer;
+		}
+	} as unknown as typeof XMLHttpRequest;
+
+	const root = await fs.promises.mkdtemp("/run-install-");
+	const version = (path: string) => (JSON.parse(fs.readFileSync(`${path}/package.json`, "utf8")) as { "version": string }).version;
+
+	try {
+		await fs.promises.mkdir(`${root}/.silo/local`, { "recursive": true });
+		await fs.promises.writeFile(`${root}/.silo/local/versions.json`, JSON.stringify({
+			"packages": {
+				"ms": { "version": "2.1.3", "range": "^2" },
+				"isomorphic-git": {
+					"version": "1.30.0",
+					"range": "^1",
+					"nested": { "ignore": "5.3.2" }
+				},
+				"@brianjenkins94/hub": { "version": "1.0.0", "range": "file:packages/hub", "link": "packages/hub" }
+			}
+		}));
+
+		const install = installer(root);
+
+		// Nothing is fetched until a run requires it.
+		assert.deepEqual(fetched, []);
+
+		// A package from npm, required, is fetched at its pinned version into the run's memory, not the workspace, with
+		// the versions it pins of its own nested under it.
+		assert.equal(install("ms"), true);
+		assert.equal(version(`${MEMORY}/ms`), "2.1.3");
+		assert.equal(fs.existsSync(`${root}/node_modules/ms`), false);
+		assert.equal(install("isomorphic-git"), true);
+		assert.equal(version(`${MEMORY}/isomorphic-git/node_modules/ignore`), "5.3.2");
+		assert.deepEqual(fetched, ["https://registry.npmjs.org/ms/-/ms-2.1.3.tgz", "https://registry.npmjs.org/isomorphic-git/-/isomorphic-git-1.30.0.tgz", "https://registry.npmjs.org/ignore/-/ignore-5.3.2.tgz"]);
+
+		// One that's linked is the workspace's, and one nothing pins isn't fetched.
+		assert.equal(install("@brianjenkins94/hub"), false);
+		assert.equal(install("left-pad"), false);
+		assert.equal(fetched.length, 3);
+	} finally {
+		await fs.promises.rm(root, { "recursive": true, "force": true });
+		await fs.promises.rm(MEMORY, { "recursive": true, "force": true });
+	}
 }

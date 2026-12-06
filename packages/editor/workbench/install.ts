@@ -2,8 +2,7 @@ import type * as vscodeApi from "vscode";
 import type { Resolved } from "./versions";
 import { fs as store } from "@zenfs/core";
 import { callerFs } from "../shared/fs-caller";
-import { tarball } from "./tarballs";
-import { installsLocally } from "./versions";
+import { installsLocally, tarball } from "./tarballs";
 
 const fs = callerFs(store, "install");
 

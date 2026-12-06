@@ -127,7 +127,8 @@ async function runScript(name: string, getSession: CommandHost["session"], scrip
 }
 
 async function installed(name: string, api: CommandHost["api"]): Promise<CommandResult> {
-	const { installsLocally, syncVersions } = await import("../../../versions");
+	const { syncVersions } = await import("../../../versions");
+	const { installsLocally } = await import("../../../tarballs");
 	const versions = await syncVersions(api);
 
 	if (versions === undefined) {

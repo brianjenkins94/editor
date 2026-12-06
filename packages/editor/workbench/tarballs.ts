@@ -1,3 +1,5 @@
+import type { Resolved } from "./versions";
+import { isEntry } from "@brianjenkins94/util/env";
 import { logger } from "@brianjenkins94/util/logger";
 
 const log = logger({ "source": "workbench" });
@@ -5,6 +7,9 @@ const log = logger({ "source": "workbench" });
 const fetched = new Map<string, Promise<Uint8Array>>();
 
 export const tarballUrl = (name: string, version: string, resolved?: string): string => resolved ?? `https://registry.npmjs.org/${name}/-/${name.slice(name.lastIndexOf("/") + 1)}-${version}.tgz`;
+
+// (one from npm is fetched when a run first requires it: what's linked, or published elsewhere, is put in node_modules)
+export const installsLocally = (each: Resolved): boolean => each.link !== undefined || (each.tarball !== undefined && !each.tarball.startsWith("https://registry.npmjs.org/"));
 
 export function tarball(name: string, version: string, resolved?: string): Promise<Uint8Array> {
 	const url = tarballUrl(name, version, resolved);
@@ -30,4 +35,40 @@ export function tarball(name: string, version: string, resolved?: string): Promi
 	}
 
 	return fetched.get(url);
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	const fetched: string[] = [];
+	let failing = true;
+
+	// (the network: each URL answers its own name, but the Pages tarball fails the first time it's asked)
+	globalThis.fetch = async function(url) {
+		fetched.push(String(url));
+
+		return Promise.resolve(String(url).includes("brianjenkins94.github.io") && failing
+			? new Response("", { "status": 503 })
+			: new Response(String(url)));
+	};
+
+	const text = async (bytes: Promise<Uint8Array>) => new TextDecoder().decode(await bytes);
+
+	// A tarball is fetched once per version, however many ask for it, and at once.
+	assert.deepEqual(await Promise.all([
+		text(tarball("ms", "2.1.3")),
+		text(tarball("ms", "2.1.3"))
+	]), ["https://registry.npmjs.org/ms/-/ms-2.1.3.tgz", "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"]);
+	assert.equal(await text(tarball("ms", "2.1.3")), "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz");
+	assert.equal(await text(tarball("@scope/name", "1.0.0")), "https://registry.npmjs.org/@scope/name/-/name-1.0.0.tgz");
+	assert.equal(await text(tarball("ms", "2.1.2")), "https://registry.npmjs.org/ms/-/ms-2.1.2.tgz");
+	assert.equal(fetched.length, 3);
+
+	// One that failed is fetched again when next asked for, from where it's published.
+	const PAGES = "https://brianjenkins94.github.io/lib/util@latest.tgz";
+
+	await assert.rejects(tarball("@brianjenkins94/util", "0.0.0", PAGES), /503/u);
+	failing = false;
+	assert.equal(await text(tarball("@brianjenkins94/util", "0.0.0", PAGES)), PAGES);
+	assert.deepEqual(fetched.slice(3), [PAGES, PAGES]);
 }

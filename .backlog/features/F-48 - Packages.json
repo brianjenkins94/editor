@@ -1,9 +1,10 @@
 {
   "title": "Packages",
-  "why": "A program's packages reach a run two ways (D-7). The editor resolves the workspace's package.json dependencies, taking the newest version that's been out for a week, as silo install does, and keeps them in .silo/versions.json. A package from Pages is unpacked into the workspace's node_modules, and one of this repository, named by file:, is linked there, so the editor holds them as a clone would. A package from npm is fetched when a run first requires it, into the run's own memory, at its pinned version, so only what runs is downloaded. A tarball is fetched once per version.",
+  "why": "A program's packages reach a run two ways (D-7). The editor resolves the workspace's package.json dependencies, taking the newest version that's been out for a week, as silo install does, and keeps them in .silo/versions.json, or .silo/local/versions.json while the repository commits none. An npm alias resolves as the package it names, and a range the version kept by its name doesn't satisfy gets its own, nested under the package that asked, as npm would. A package from Pages is unpacked into the workspace's node_modules, and one of this repository, named by file:, is linked there, so the editor holds them as a clone would. A package from npm is fetched when a run first requires it, into the run's own memory, at its pinned version, so only what runs is downloaded (run/install.ts). A tarball is fetched once per version.",
   "owns": [
     "npm:@types/semver",
     "npm:semver",
+    "packages/editor/test/tarball-stand-in.ts",
     "packages/editor/workbench/install.ts",
     "packages/editor/workbench/node-modules-prefetch.ts",
     "packages/editor/workbench/tarballs.ts",
@@ -13,6 +14,5 @@
     "F-16",
     "F-17",
     "F-41"
-  ],
-  "untested": "Brought back whole from pre-cut without its tests, until the plan's step 10. Run File runs a program that imports util from Pages and ms from npm."
+  ]
 }
