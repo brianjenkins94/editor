@@ -105,6 +105,6 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 		"isRunning": function() {
 			return typing !== undefined;
 		},
-		...createDevServers(hub, parent)
+		...createDevServers(vscode, hub, bablr, parent)
 	};
 }

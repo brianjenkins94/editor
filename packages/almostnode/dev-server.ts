@@ -77,9 +77,9 @@ export abstract class DevServer extends EventEmitter {
 	protected running = false;
 
 	// The editor's: with no VirtualFS, it serves from the disk, as the runtime reads it.
-	public constructor(vfs: VirtualFS = disk as unknown as VirtualFS, options: DevServerOptions) {
+	public constructor(vfs: VirtualFS | undefined, options: DevServerOptions) {
 		super();
-		this.vfs = vfs;
+		this.vfs = vfs ?? disk as unknown as VirtualFS;
 		this.port = options.port;
 		this.root = options.root || "/";
 	}

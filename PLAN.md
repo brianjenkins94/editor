@@ -218,8 +218,8 @@ there (step 3): silo's runner spawns `node`, and its `rootOf` still spawns `git 
 ### 8. Previews and the dev server
 
 It follows the terminal because that's where a dev server starts: the terminal's `vite`, a package's dev task, or a
-program that listens on a port (step 7). F-41's `preview` question is due here: instrument a page's modules again, at
-`coverage` or `full`. With it, a preview's page is a run, and its evidence comes in like a program's.
+program that listens on a port (step 7). A page's modules are counted at `coverage`, as every run's code is: `full`'s
+values are what the Margin shows, and come with it (step 9).
 
 - **In-browser dev server: back.** The terminal's `vite` serves its folder from almostnode's Vite dev server, in the
   workbench, reading the disk as Run File's packages do, and its preview window opens on it. A save updates the page
@@ -227,7 +227,10 @@ program that listens on a port (step 7). F-41's `preview` question is due here: 
   `shared/workspace-runtime.ts` and `zenfs-vfs.ts` giving it the workspace's files, which HEAD's disk does.
 - **A page's bare imports**: `pre-cut`'s almostnode `frameworks/packages.ts` resolved them to esm.sh, or to a tarball it
   served itself.
-- **Evidence from previews**: `previews/` (`page-evidence.ts`, `editor-evidence.ts`, `page-script.ts`).
+- **Evidence from previews: back, as coverage.** Each TypeScript or JSX module the dev server serves counts its
+  statements as the editor's own build's do (`shared/evidence-runtime.ts`), and what the page ran is kept as a run when
+  the server stops (F-54). `pre-cut`'s `previews/` (`page-evidence.ts`, `editor-evidence.ts`, `page-script.ts`) had a
+  page runtime of its own, for values too. A page's plain `.js` isn't compiled, so isn't counted yet.
 - **The preview window's controls**: `pre-cut`'s `shell/preview-windows.tsx` had debug, pause, run, profile and
   DevTools buttons, and what they open. HEAD's has none of them.
 - **Preview DevTools**: `shell/preview-devtools.ts`. *Tool*: `previews_cdp`.

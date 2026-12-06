@@ -54,3 +54,36 @@ export function linesRan(answers: RealmAnswer[], ran: Record<string, number[]> =
 		[...started].toSorted((one, other) => one - other)
 	]));
 }
+
+interface Published { "answer": "published"; "realm": string; "modules": { "file": string; "version": string; "counts": number[]; "statements": number[][] }[] }
+
+// What a realm ran, as it says when it goes (a page reloading, or closing), when it's one whose name starts with `tag`.
+export function onPublished(tag: string, listener: (answer: RealmAnswer) => void): () => void {
+	const channel = new BroadcastChannel(CHANNEL);
+
+	channel.addEventListener("message", function(event: MessageEvent<Published>) {
+		const { answer, realm, modules } = event.data;
+
+		if (answer !== "published" || !realm.startsWith(tag)) {
+			return;
+		}
+
+		const ran: Record<string, [number, number][]> = {};
+		const versions: Record<string, string> = {};
+
+		for (const { file, version, counts, statements } of modules) {
+			const lines = statements.filter((_, index) => counts[index] > 0).map(([startLine, , endLine]) => [startLine, endLine] as [number, number]);
+
+			if (lines.length > 0) {
+				ran[file] = lines;
+				versions[file] = version;
+			}
+		}
+
+		listener({ "realm": realm, "ran": ran, "versions": versions });
+	});
+
+	return function() {
+		channel.close();
+	};
+}

@@ -154,6 +154,9 @@ export interface ViteDevServerOptions extends DevServerOptions {
    * Auto-inject React import for JSX files (default: true)
    */
 	"jsxAutoImport"?: boolean;
+
+	// The editor's: compiles a module to what the page loads, in place of esbuild, as instrumented to count what it runs.
+	"compile"?: (code: string, filePath: string) => Promise<string>;
 }
 
 /**
@@ -341,9 +344,11 @@ export class ViteDevServer extends DevServer {
 	private watcherCleanup: (() => void) | null = null;
 	private hmrTargetWindow: Window | null = null;
 	private readonly transformCache = new Map<string, { "code": string; "hash": string }>();
+	private readonly compile: ViteDevServerOptions["compile"];
 
 	public constructor(vfs: VirtualFS | undefined, options: ViteDevServerOptions) {
 		super(vfs, options);
+		this.compile = options.compile;
 	}
 
   /**
@@ -560,7 +565,9 @@ export class ViteDevServer extends DevServer {
 				};
 			}
 
-			const transformed = await transformCode(content, urlPath);
+			const transformed = this.compile === undefined
+				? await transformCode(content, urlPath)
+				: await this.compiled(content, filePath, urlPath);
 
       // Cache the transform result
 			this.transformCache.set(filePath, { "code": transformed, "hash": hash });
@@ -595,6 +602,15 @@ export class ViteDevServer extends DevServer {
 				"body": Buffer.from(body)
 			};
 		}
+	}
+
+	// (the editor's compile, and React Refresh's registration for JSX, as esbuild's transform adds it)
+	private async compiled(content: string, filePath: string, urlPath: string): Promise<string> {
+		const code = await this.compile(content, filePath);
+
+		return /.(?:jsx|tsx)$/u.test(urlPath)
+			? addReactRefresh(code, urlPath)
+			: code;
 	}
 
   /**
