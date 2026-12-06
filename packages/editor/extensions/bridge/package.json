@@ -79,6 +79,25 @@
         "category": "Git"
       }
     ],
+    "taskDefinitions": [
+      {
+        "type": "run",
+        "required": [
+          "script",
+          "folder"
+        ],
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The package.json script."
+          },
+          "folder": {
+            "type": "string",
+            "description": "The folder its package.json is in."
+          }
+        }
+      }
+    ],
     "debuggers": [
       {
         "type": "tsval",
