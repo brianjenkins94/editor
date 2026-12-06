@@ -36,7 +36,9 @@ function trackedPaths(index) {
 
 	for (let entry = index.readUInt32BE(8); entry > 0; entry -= 1) {
 		const flags = index.readUInt16BE(offset + 60);
-		const start = offset + 62 + (flags & 0x4000 ? 2 : 0);
+		const start = offset + 62 + (flags & 0x4000
+			? 2
+			: 0);
 		const end = index.indexOf(0, start);
 
 		paths.add(index.toString("utf8", start, end));
@@ -62,12 +64,17 @@ function stitchesDeclarations(file) {
 		// (theme/stitches from outside the theme; ../stitches from a surface's styles, theme/styles/*)
 		if (ts.isImportDeclaration(statement) && (statement.moduleSpecifier.text === "theme/stitches" || (file.startsWith("packages/theme/src/styles/") && statement.moduleSpecifier.text === "../stitches"))) {
 			for (const element of statement.importClause?.namedBindings?.elements ?? []) {
-				if (["css", "globalCss", "unlayeredGlobalCss", "keyframes", "stylesheet"].includes((element.propertyName ?? element.name).text)) {
+				if ([
+					"css",
+					"globalCss",
+					"unlayeredGlobalCss",
+					"keyframes",
+					"stylesheet"
+				].includes((element.propertyName ?? element.name).text)) {
 					names.add(element.name.text);
 				}
 			}
 		}
-
 	}
 
 	const styles = (object) => {
@@ -103,13 +110,23 @@ function stitchesDeclarations(file) {
 }
 
 /** The comments in a file that turn a webawesome/* rule off. */
-const disables = (text) => [...text.matchAll(/(?:\/\/|\/\*)\s*eslint-disable(?:-next-line|-line)?\s[^\n]*?webawesome\//gu)].length;
+function disables(text) {
+	return [
+		...text.matchAll(/(?:\/\/|\/\*)\s*eslint-disable(?:-next-line|-line)?\s[^\n]*?webawesome\//gu)
+	].length;
+}
 
 /** Each file's count, and their sum. */
 function tally(list, count) {
-	const byFile = Object.fromEntries(list.map((file) => [file, count(file)]).filter(([, found]) => found > 0));
+	const byFile = Object.fromEntries(list.map((file) => [
+		file,
+		count(file)
+	]).filter(([, found]) => found > 0));
 
-	return { "total": Object.values(byFile).reduce((sum, found) => sum + found, 0), "byFile": byFile };
+	return {
+		"total": Object.values(byFile).reduce((sum, found) => sum + found, 0),
+		"byFile": byFile
+	};
 }
 
 const counts = {
@@ -118,7 +135,7 @@ const counts = {
 };
 
 for (const [name, { total, byFile }] of Object.entries(counts)) {
-	test(`${name}: ${total}, budget ${budget[name]}`, () => {
+	test(`${name} is held to its budget`, () => {
 		const where = Object.entries(byFile).sort(([, left], [, right]) => right - left).map(([file, found]) => `  ${found}\t${file}`).join("\n");
 
 		if (total > budget[name]) {

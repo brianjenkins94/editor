@@ -1,11 +1,10 @@
 {
   "title": "Theme",
-  "why": "All styling goes through one package: Web Awesome retoned for the brand, its components the only way in to Web Awesome, VS Code's colors mapped onto its tokens, and each surface's own styles, in Stitches.",
+  "why": "All styling goes through one package: Web Awesome retoned for the brand, its components the only way in to Web Awesome, VS Code's colors mapped onto its tokens, and each surface's own styles, in Stitches. Lint holds what may style what, with messages naming what to use instead; what's left outside Web Awesome (each surface's Stitches declarations, and each lint rule turned off) is counted and held to budget.json, which may only go down.",
   "owns": [
     "npm:@awesome.me/webawesome",
     "npm:@stitches/core",
     "npm:theme",
     "packages/theme/"
-  ],
-  "untested": "No tests until the test strategy is decided, in PLAN.md's step 10."
+  ]
 }
