@@ -403,7 +403,7 @@ export class ViteDevServer extends DevServer {
 		}
 
     // Resolve the full path
-		const filePath = this.resolvePath(pathname);
+		let filePath = this.resolvePath(pathname);
 
     // Check if file exists
 		if (!this.exists(filePath)) {
@@ -412,12 +412,18 @@ export class ViteDevServer extends DevServer {
 				return this.serveFile(filePath + ".html");
 			}
 
-      // Try index.html in directory
-			if (this.isDirectory(filePath) && this.exists(filePath + "/index.html")) {
-				return this.serveFile(filePath + "/index.html");
-			}
+			// An extensionless import ("./said" for "./said.ts", or a folder for its index): TypeScript's imports leave out
+			// the source's extension. What's served is decided by `pathname` below, so it takes the suffix too.
+			const suffix = this.resolveExtensionSuffix(filePath);
 
-			return this.notFound(pathname);
+			if (suffix !== undefined) {
+				filePath += suffix;
+				pathname += suffix;
+			} else if (this.isDirectory(filePath) && this.exists(filePath + "/index.html")) {
+				return this.serveFile(filePath + "/index.html");
+			} else {
+				return this.notFound(pathname);
+			}
 		}
 
     // If it's a directory, redirect to index.html
@@ -548,6 +554,20 @@ export class ViteDevServer extends DevServer {
 			"path": path,
 			"timestamp": Date.now()
 		});
+	}
+
+	private resolveExtensionSuffix(filePath: string): string | undefined {
+		const extensions = [
+			".tsx",
+			".ts",
+			".jsx",
+			".js",
+			".mjs",
+			".cjs",
+			".json"
+		];
+
+		return extensions.find((extension) => this.exists(filePath + extension)) ?? extensions.map((extension) => "/index" + extension).find((suffix) => this.exists(filePath + suffix));
 	}
 
 	private notify(update: HMRUpdate): void {
