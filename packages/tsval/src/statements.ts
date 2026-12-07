@@ -33,7 +33,7 @@ function advance(frame: Frame): IteratorResult<unknown> {
 	if (next.done !== true) {
 		frame.disposables = [
 			{
-				[Symbol.dispose]() {
+				[Symbol.dispose]: function() {
 					iterator.return?.();
 				}
 			}

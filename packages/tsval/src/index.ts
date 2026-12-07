@@ -1169,7 +1169,7 @@ if (isEntry(import.meta)) {
 		]), {
 			"globals": {
 				"console": console,
-				"numbers": function*() {
+				"numbers": function *() {
 					try {
 						yield 1;
 						yield 2;
