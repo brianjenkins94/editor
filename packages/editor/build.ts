@@ -160,6 +160,7 @@ export function hostPlugins(): Plugin[] {
 	return [
 		releasePlugin(),
 		...coverage(),
+		inlineTests(),
 		polyfillNode(["fs", "path", "url", "util", "buffer"]),
 		{
 			"name": "coi-headers",

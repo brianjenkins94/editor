@@ -1,5 +1,7 @@
 import type { Logger, Plugin } from "vite";
 import * as url from "node:url";
+import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
+import { inlineTests } from "./inline-tests";
 
 export async function buildServiceWorker(root: string, logger: Logger): Promise<void> {
 	const { buildPackage } = await import("@brianjenkins94/util/vite/build");
@@ -7,6 +9,8 @@ export async function buildServiceWorker(root: string, logger: Logger): Promise<
 	await buildPackage(root, {
 		"customLogger": logger,
 		"base": "./",
+		// As dev serves it (hostPlugins): a module service worker can't hold an inline test's top-level `await`, and has no `process`.
+		"plugins": [inlineTests(), polyfillNode(["fs", "path", "url", "util", "buffer"])],
 		"build": {
 			"outDir": "../../docs",
 			"emptyOutDir": false,
