@@ -8,7 +8,7 @@ export { ViteDevServer } from "./frameworks/vite-dev-server";
 export type { ViteDevServerOptions } from "./frameworks/vite-dev-server";
 export { execute, Runtime } from "./runtime";
 export type { Module, RequireFunction, RuntimeOptions } from "./runtime";
-export type { IExecuteResult, IRuntimeOptions, VFSSnapshot } from "./runtime-interface";
+export type { IRuntimeOptions, VFSSnapshot } from "./runtime-interface";
 export { getServerBridge, resetServerBridge, ServerBridge } from "./server-bridge";
 export type { InitServiceWorkerOptions } from "./server-bridge";
 export * as assert from "./shims/assert";

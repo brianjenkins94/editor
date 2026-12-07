@@ -5,7 +5,6 @@
  * using esbuild-wasm. This runtime just executes the pre-transformed CJS code.
  */
 
-import type { IExecuteResult } from "./runtime-interface";
 import type { FsShim } from "./shims/fs";
 import type { Process } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
@@ -16,7 +15,6 @@ import { isEntry } from "@brianjenkins94/util/env";
 import * as acorn from "acorn";
 import { resolve as resolveExports, imports as resolveImports } from "resolve.exports";
 import ts from "typescript";
-import { transformEsmToCjsSimple } from "./frameworks/code-transforms";
 import assertShim from "./shims/assert";
 import * as asyncHooksShim from "./shims/async_hooks";
 import bufferShim from "./shims/buffer";
@@ -147,111 +145,40 @@ function walkAst(node: unknown, callback: (node: acorn.AnyNode) => void): void {
 	}
 }
 
-/**
- * Transform dynamic imports in code: import('x') -> __dynamicImport('x')
- * Regex-based fallback for when AST parsing fails.
- */
-function transformDynamicImportsRegex(code: string): string {
-	return code.replace(/(?<![.$\w])import\s*\(/gu, "__dynamicImport(");
-}
-
-/**
- * All-in-one ESM to CJS transform using AST.
- * Handles import/export declarations, import.meta, and dynamic imports in a single pass.
- * Falls back to regex-based transforms if acorn can't parse the code.
- */
-function transformEsmToCjs(code: string, filename: string): string {
-  // Quick check: does the code have any ESM-like patterns?
-	const maybeEsm = /\bimport\b|\bexport\b/u.test(code);
-
-	if (!maybeEsm) {
+// What TypeScript's CommonJS emit leaves of a module's ES syntax: import.meta, which becomes the wrapper's import_meta,
+// and import(), its __dynamicImport. (code acorn can't parse is left as it is)
+function afterEmit(code: string): string {
+	if (!code.includes("import")) {
 		return code;
 	}
 
+	let ast: acorn.Program;
+
 	try {
-		return transformEsmToCjsAst(code, filename);
+		ast = acorn.parse(code, { "ecmaVersion": "latest", "sourceType": "module" });
 	} catch {
-    // Acorn can't parse — fall back to regex transforms
-		return transformEsmToCjsRegexFallback(code, filename);
+		return code;
 	}
-}
 
-/**
- * AST-based ESM to CJS transform. Parses once with acorn, then:
- * 1. Replaces import.meta with import_meta (the wrapper-provided variable)
- * 2. Replaces dynamic import() with __dynamicImport()
- * 3. Transforms import/export declarations to require/exports
- *
- * Steps 1 & 2 use a deep AST walk (handles nodes inside functions/classes).
- * Step 3 re-parses the modified code via transformEsmToCjsSimple.
- */
-function transformEsmToCjsAst(code: string, filename: string): string {
-	const ast = acorn.parse(code, { "ecmaVersion": "latest", "sourceType": "module" });
-
-  // Collect deep replacements: import.meta → import_meta, import() → __dynamicImport()
-	const deepReplacements: [number, number, string][] = [];
+	const replacements: [number, number, string][] = [];
 
 	walkAst(ast, (node) => {
-    // import.meta → import_meta (variable provided by module wrapper)
 		if (node.type === "MetaProperty" && node.meta?.name === "import" && node.property?.name === "meta") {
-			deepReplacements.push([node.start, node.end, "import_meta"]);
+			replacements.push([node.start, node.end, "import_meta"]);
 		}
 
-    // import('x') → __dynamicImport('x')
 		if (node.type === "ImportExpression") {
-      // Replace just the 'import' keyword, preserving the (...) part
-			deepReplacements.push([node.start, node.start + 6, "__dynamicImport"]);
+			replacements.push([node.start, node.start + "import".length, "__dynamicImport"]);
 		}
 	});
 
-  // Check for actual import/export declarations
-	const hasImportDecl = ast.body.some((statement) => statement.type === "ImportDeclaration");
-	const hasExportDecl = ast.body.some((statement) => statement.type?.startsWith("Export"));
+	// (from the end, so each replacement leaves the earlier ones' offsets as they were)
+	replacements.sort((one, other) => other[0] - one[0]);
 
-  // Apply deep replacements from end to start (preserves earlier positions)
 	let transformed = code;
 
-	deepReplacements.sort((one, other) => other[0] - one[0]);
-	for (const [start, end, replacement] of deepReplacements) {
+	for (const [start, end, replacement] of replacements) {
 		transformed = transformed.slice(0, start) + replacement + transformed.slice(end);
-	}
-
-  // Transform import/export declarations (re-parses the modified code)
-	if (hasImportDecl || hasExportDecl) {
-		transformed = transformEsmToCjsSimple(transformed);
-
-		if (hasExportDecl) {
-			transformed = "Object.defineProperty(exports, \"__esModule\", { value: true });\n" + transformed;
-		}
-	}
-
-	return transformed;
-}
-
-/**
- * Regex-based fallback for ESM to CJS transform (when acorn can't parse).
- */
-function transformEsmToCjsRegexFallback(code: string, filename: string): string {
-	let transformed = code;
-
-  // Replace import.meta (regex — may match in strings, but this is the fallback)
-	transformed = transformed.replace(/\bimport\.meta\.url\b/gu, `"file://${filename}"`);
-	transformed = transformed.replace(/\bimport\.meta\.dirname\b/gu, `"${pathShim.dirname(filename)}"`);
-	transformed = transformed.replace(/\bimport\.meta\.filename\b/gu, `"${filename}"`);
-	transformed = transformed.replace(/\bimport\.meta\b/gu, `({ url: "file://${filename}", dirname: "${pathShim.dirname(filename)}", filename: "${filename}" })`);
-
-  // Replace dynamic imports
-	transformed = transformDynamicImportsRegex(transformed);
-
-  // Transform import/export (AST with its own regex fallback)
-	const hasImport = /\bimport\s+[\w{*'"]/u.test(code);
-	const hasExport = /\bexport\s+(?:default|const|let|var|function|class|\{|\*)/u.test(code);
-
-	if (hasImport || hasExport) {
-		transformed = transformEsmToCjsSimple(transformed);
-		if (hasExport) {
-			transformed = "Object.defineProperty(exports, \"__esModule\", { value: true });\n" + transformed;
-		}
 	}
 
 	return transformed;
@@ -972,11 +899,8 @@ function createRequire(
 
 			code = forImport(code, resolvedPath);
 
-      // Transform ESM to CJS if needed (for .mjs files or ESM that wasn't pre-transformed)
-      // transformEsmToCjs uses AST to handle import/export, import.meta, and dynamic imports
-      // It also handles already-CJS files safely (AST finds no ESM nodes → no-op)
 			if (!resolvedPath.endsWith(".cjs")) {
-				code = transformEsmToCjs(code, resolvedPath);
+				code = afterEmit(code);
 			}
 
       // Cache the processed code
@@ -1526,7 +1450,7 @@ export class Runtime {
 	private readonly vfs: VirtualFS;
 	private readonly fsShim: FsShim;
 	private readonly process: Process;
-	private moduleCache: Record<string, Module> = {};
+	private readonly moduleCache: Record<string, Module> = {};
 	private readonly options: RuntimeOptions;
 	/** Cache for pre-processed code (after ESM transform) before eval */
 	private readonly processedCodeCache = new Map<string, string>();
@@ -1583,126 +1507,6 @@ export class Runtime {
 		setupTextDecoderPolyfill();
 	}
 
-  /**
-   * Execute code as a module (synchronous - backward compatible)
-   */
-	public execute(
-		code: string,
-		filename = "/index.js"
-	): { "exports": unknown; "module": Module } {
-		const dirname = pathShim.dirname(filename);
-
-    // Write code to virtual file system
-		this.vfs.writeFileSync(filename, code);
-
-    // Create require function
-		const require = createRequire(
-			this.vfs,
-			this.fsShim,
-			this.process,
-			dirname,
-			this.moduleCache,
-			this.options,
-			this.processedCodeCache
-		);
-
-    // Create module object
-		const module: Module = {
-			"id": filename,
-			"filename": filename,
-			"exports": {},
-			"loaded": false,
-			"children": [],
-			"paths": []
-		};
-
-    // Cache the module
-		this.moduleCache[filename] = module;
-
-    // Create console wrapper
-		const consoleWrapper = createConsoleWrapper(this.options.onConsole);
-
-    // Transform code the same way loadModule does
-    // Strip shebang line if present (e.g. #!/usr/bin/env node)
-		if (code.startsWith("#!")) {
-			code = code.slice(code.indexOf("\n") + 1);
-		}
-
-    // Transform ESM to CJS if needed (AST-based, handles import.meta and dynamic imports too)
-		if (!filename.endsWith(".cjs")) {
-			code = transformEsmToCjs(code, filename);
-		}
-
-    // Execute code
-		try {
-			const importMetaUrl = "file://" + filename;
-
-      // Create dynamic import function for this module context
-			const dynamicImport = createDynamicImport(require);
-
-			const fn = moduleFunction(code);
-
-			fn(
-				module.exports,
-				require,
-				module,
-				filename,
-				dirname,
-				this.process,
-				consoleWrapper,
-				{ "url": importMetaUrl, "dirname": dirname, "filename": filename },
-				dynamicImport
-			);
-
-			module.loaded = true;
-		} catch (error) {
-			delete this.moduleCache[filename];
-			throw error;
-		}
-
-		return { "exports": module.exports, "module": module };
-	}
-
-	/**
-	 * Execute code as a module (async version for IRuntime interface)
-	 * Alias: executeSync() is the same as execute() for backward compatibility
-	 */
-	public executeSync = (code: string, filename?: string): { "exports": unknown; "module": Module } => this.execute(code, filename);
-
-  /**
-   * Execute code as a module (async - for IRuntime interface)
-   */
-	public async executeAsync(
-		code: string,
-		filename = "/index.js"
-	): Promise<IExecuteResult> {
-		return Promise.resolve(this.execute(code, filename));
-	}
-
-  /**
-   * Run a file from the virtual file system (synchronous - backward compatible)
-   */
-	public runFile(filename: string): { "exports": unknown; "module": Module } {
-		const code = this.vfs.readFileSync(filename, "utf8");
-
-		return this.execute(code, filename);
-	}
-
-	/**
-	 * Alias for runFile (backward compatibility)
-	 */
-	public runFileSync = (filename: string): { "exports": unknown; "module": Module } => this.runFile(filename);
-
-  /**
-   * Run a file from the virtual file system (async - for IRuntime interface)
-   */
-	public async runFileAsync(filename: string): Promise<IExecuteResult> {
-		return Promise.resolve(this.runFile(filename));
-	}
-
-  /**
-   * Clear the module cache
-   */
   // The editor's: what `require` gives the file at `from`, as tsval asks for a program's package imports.
 	public requireFrom(from: string): RequireFunction {
 		const require = createRequire(
@@ -1720,135 +1524,16 @@ export class Runtime {
 		return require;
 	}
 
-	public clearCache(): void {
-    // Clear contents in-place so closures that captured the reference still see the cleared cache
-		for (const key of Object.keys(this.moduleCache)) {
-			delete this.moduleCache[key];
-		}
-	}
-
-  /**
-   * Get the virtual file system
-   */
-	public getVFS(): VirtualFS {
-		return this.vfs;
-	}
-
   /**
    * Get the process object
    */
 	public getProcess(): Process {
 		return this.process;
 	}
-
-  /**
-   * Create a REPL context that evaluates expressions and persists state.
-   *
-   * Returns an object with an `eval` method that:
-   * - Returns the value of the last expression (unlike `execute` which returns module.exports)
-   * - Persists variables between calls (`var x = 1` then `x` works)
-   * - Has access to `require`, `console`, `process`, `Buffer` (same as execute)
-   *
-   * Security: The eval runs inside a Generator's local scope via direct eval,
-   * NOT in the global scope. Only the runtime's own require/console/process are
-   * exposed — the same sandbox boundary as execute(). Variables created in the
-   * REPL are confined to the generator's closure and cannot leak to the page.
-   *
-   * Note: `const`/`let` are transformed to `var` so they persist across calls
-   * (var hoists to the generator's function scope, const/let are block-scoped
-   * to each eval call and would be lost).
-   */
-	public createREPL(): { "eval": (code: string) => unknown } {
-		const require = createRequire(
-			this.vfs,
-			this.fsShim,
-			this.process,
-			"/",
-			this.moduleCache,
-			this.options,
-			this.processedCodeCache
-		);
-		const consoleWrapper = createConsoleWrapper(this.options.onConsole);
-		const { process } = this;
-		const buffer = bufferShim.Buffer;
-
-    // Use a Generator to maintain a persistent eval scope.
-    // Generator functions preserve their local scope across yields, so
-    // var declarations from eval() persist between calls. Direct eval
-    // runs in the generator's scope (not global), providing isolation.
-		const GeneratorFunction = Object.getPrototypeOf(function *() {
-			// (only its constructor is wanted)
-		}).constructor;
-		const replGen = new GeneratorFunction(
-			"require",
-			"console",
-			"process",
-			"Buffer",
-			`var __code, __result;
-while (true) {
-  __code = yield;
-  try {
-    __result = eval(__code);
-    yield { value: __result, error: null };
-  } catch (e) {
-    yield { value: undefined, error: e };
-  }
-}`
-		)(require, consoleWrapper, process, buffer);
-
-		replGen.next(); // prime the generator
-
-		return {
-			"eval": function(code: string): unknown {
-        // Transform const/let to var for persistence across REPL calls.
-        // var declarations in direct eval are added to the enclosing function
-        // scope (the generator), so they survive across yields.
-				const transformed = code.replace(/^\s*(?:const|let)\s+/gmu, "var ");
-
-        // Try as expression first (wrapping in parens), fall back to statement.
-        // replGen.next(code) sends code to the generator, which evals it and
-        // yields the result — so the result is in the return value of .next().
-				const exprResult = replGen.next("(" + transformed + ")").value as { "value": unknown; "error": unknown };
-
-				if (!exprResult.error) {
-          // Advance past the wait-for-code yield so it's ready for next call
-					replGen.next();
-
-					return exprResult.value;
-				}
-
-        // Expression parse failed — advance past wait-for-code, then try as statement
-				replGen.next();
-				const stmtResult = replGen.next(transformed).value as { "value": unknown; "error": unknown };
-
-				if (stmtResult.error) {
-					replGen.next(); // advance past wait-for-code yield
-					throw stmtResult.error;
-				}
-
-				replGen.next(); // advance past wait-for-code yield
-
-				return stmtResult.value;
-			}
-		};
-	}
-}
-
-/**
- * Create and execute code in a new runtime (synchronous - backward compatible)
- */
-export function execute(
-	code: string,
-	vfs: VirtualFS,
-	options?: RuntimeOptions
-): { "exports": unknown; "module": Module } {
-	const runtime = new Runtime(vfs, options);
-
-	return runtime.execute(code);
 }
 
 // Re-export types
-export type { IExecuteResult, IRuntimeOptions } from "./runtime-interface";
+export type { IRuntimeOptions } from "./runtime-interface";
 
 export default Runtime;
 
@@ -1867,12 +1552,14 @@ if (isEntry(import.meta)) {
 			"module.exports = { \"bytes\": [...bytes], \"gone\": !fs.existsSync(__dirname + \"/pixel.bin\") };"
 		].join("\n"));
 
-		// A package given no VirtualFS reads the disk's bytes as they are, and can delete what it wrote.
-		const { exports } = new Runtime(undefined, {
-			"cwd": folder
-		}).runFile(`${folder}/package.js`);
+		// A file of the folder's, loaded as Run File loads a program's packages.
+		const load = (name: string, argv?: string[]) => new Runtime(undefined, {
+			"cwd": folder,
+			"argv": argv
+		}).requireFrom(`${folder}/${name}`)(`${folder}/${name}`);
 
-		assert.deepEqual(exports, {
+		// A package given no VirtualFS reads the disk's bytes as they are, and can delete what it wrote.
+		assert.deepEqual(load("package.js"), {
 			"bytes": [0x89, 0x50, 0xFF, 0x00],
 			"gone": true
 		});
@@ -1940,10 +1627,7 @@ if (isEntry(import.meta)) {
 		// the file it runs, and a built-in is what require gives.
 		disk.writeFileSync(`${folder}/entry.js`, "module.exports = { \"entry\": process.argv[1], \"fs\": process.getBuiltinModule(\"node:fs\") === require(\"fs\"), \"url\": process.getBuiltinModule(\"url\") === require(\"url\"), \"package\": process.getBuiltinModule(\"ws\") };");
 
-		assert.deepEqual(new Runtime(undefined, {
-			"cwd": folder,
-			"argv": ["node", `${folder}/entry.js`]
-		}).runFile(`${folder}/entry.js`).exports, {
+		assert.deepEqual(load("entry.js", ["node", `${folder}/entry.js`]), {
 			"entry": `${folder}/entry.js`,
 			"fs": true,
 			"url": true,
@@ -1953,9 +1637,7 @@ if (isEntry(import.meta)) {
 		// What the shim lacks of Node's fs is the disk's own, as backlog's tests make a repository in a temporary folder.
 		disk.writeFileSync(`${folder}/temporary.js`, "module.exports = require(\"fs\").promises.mkdtemp(__dirname + \"/made-\");");
 
-		const made = await (new Runtime(undefined, {
-			"cwd": folder
-		}).runFile(`${folder}/temporary.js`).exports as Promise<string>);
+		const made = await (load("temporary.js") as Promise<string>);
 
 		assert.equal(disk.statSync(made).isDirectory(), true);
 
@@ -1966,9 +1648,7 @@ if (isEntry(import.meta)) {
 			"try { strict.equal(1, \"1\"); } catch (error) { module.exports = error.name; }"
 		].join("\n"));
 
-		assert.equal(new Runtime(undefined, {
-			"cwd": folder
-		}).runFile(`${folder}/strict.js`).exports, "AssertionError");
+		assert.equal(load("strict.js"), "AssertionError");
 
 		// And assert itself, as a test imports it: its legacy equal and deepEqual compare loosely, as Node's do.
 		disk.writeFileSync(`${folder}/legacy.js`, [
@@ -1979,9 +1659,7 @@ if (isEntry(import.meta)) {
 			"try { assert.deepEqual({ \"ran\": [0] }, { \"ran\": [1] }); } catch (error) { module.exports = error.name; }"
 		].join("\n"));
 
-		assert.equal(new Runtime(undefined, {
-			"cwd": folder
-		}).runFile(`${folder}/legacy.js`).exports, "AssertionError");
+		assert.equal(load("legacy.js"), "AssertionError");
 	} finally {
 		await files.rm(folder, { "recursive": true, "force": true });
 	}

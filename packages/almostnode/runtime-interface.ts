@@ -8,20 +8,6 @@ export interface IRuntimeOptions {
 	"onConsole"?: (method: string, args: unknown[]) => void;
 }
 
-export interface IModule {
-	"id": string;
-	"filename": string;
-	"exports": unknown;
-	"loaded": boolean;
-	"children": IModule[];
-	"paths": string[];
-}
-
-export interface IExecuteResult {
-	"exports": unknown;
-	"module": IModule;
-}
-
 /**
  * VFS snapshot for transferring to worker
  */
