@@ -18,8 +18,7 @@
  * VS Code's CSS isn't ours to layer, and unlayered CSS outranks every layer, so what overrides it — Workbench.tsx — says
  * so with `unlayeredGlobalCss`, the one way out of the layers.
  *
- * It injects into the head of the document it runs in; in VS Code's document, theme/sheet's mirrorStyles copies it into
- * a docked window's. Where the document's CSP refuses a `<style>` (the admin app's `style-src 'self'`), it inserts into
+ * It injects into the head of the document it runs in. Where the document's CSP refuses a `<style>` (the admin app's `style-src 'self'`), it inserts into
  * a constructed sheet, adopted, instead.
  */
 import { createStitches } from "@stitches/core";

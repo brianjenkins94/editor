@@ -56,8 +56,7 @@ followVsCodeTheme(document.querySelector(".monaco-workbench"));
 ```
 
 This adopts Web Awesome's layers, default theme and utility classes into that document, and sets these tokens and the
-bridge from `--wa-*` to `--vscode-*` (`vscodeTokens` in `src/tokens.ts`). A webview calls it on its `body`, and a
-docked window's document takes `followVsCodeThemeIn(document)`. The bridge, and `theme/vscode-skin` for the parts no
+bridge from `--wa-*` to `--vscode-*` (`vscodeTokens` in `src/tokens.ts`). A webview calls it on its `body`. The bridge, and `theme/vscode-skin` for the parts no
 token reaches, are where the look reads `--vscode-*`; besides them, only `theme/styles/workbench` (VS Code's baseline)
 does. The call also keeps the element's `wa-dark` / `wa-light` class in step with VS Code's theme type, so `<wa-*>`
 components there follow a theme switch live.
@@ -74,13 +73,11 @@ A component that opens a popup (dropdown, popover, select) loads `src/popups.js`
 goes away: open, a popup listens on the windows above it (to keep its place), so a frame removed with one open was kept
 by them, whole.
 
-## The layer order and docked windows: `theme/sheet`
+## The layer order: `theme/sheet`
 
 Class names in code are a closed set (`webawesome/known-classes`): Web Awesome's, or one the theme styles. Every style
 is in a layer, in the order `layerOrder()` puts first in a document once: `vendor` (dockview's sheet), Web Awesome's,
-then `app` (`app.base`, `app.recipes`, `app.styles`, `app.overrides`) ([*The layers*](#the-layers)). VS Code copies
-into a docked window only the stylesheets it made (each marked `data-vscode`), so `mirrorStyles()` copies the app's
-(rules, not text, since Stitches inserts its), and the rules Stitches adds to them later.
+then `app` (`app.base`, `app.recipes`, `app.styles`, `app.overrides`) ([*The layers*](#the-layers)).
 
 ## Composed components: `components/<name>`
 
@@ -103,8 +100,7 @@ the shell's names), the theme's own: nothing outside the theme imports it or `@s
 (`webawesome/through-theme`). Its values are `--wa-*` tokens (`webawesome/css-in-js-tokens`). Its output is layered:
 `css()` in `app.styles`, `globalCss()` in `app.base`. Only `unlayeredGlobalCss` isn't, for what overrides CSS that
 isn't layered (VS Code's, in `theme/styles/workbench`). `stylesheet()` is a surface's styles by selector, in
-`app.styles`. In VS Code's document, `mirrorStyles` from `theme/sheet` copies them into a docked window, which VS Code
-doesn't.
+`app.styles`.
 
 ## Published: `components/<name>`
 
