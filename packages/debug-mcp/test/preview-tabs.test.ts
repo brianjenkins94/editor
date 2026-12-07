@@ -1,6 +1,6 @@
 // An app running in an editor preview is a tab of its own (its own page tools) that rides its editor tab's link: its
-// hubs join the editor's tree (observability's linkPreviewHost), so everything it sends arrives over the editor's
-// socket. Stand-ins for both, over one real WebSocket.
+// hubs join the editor's tree, so everything it sends arrives over the editor's socket. Stand-ins for both, over one
+// real WebSocket.
 import type { Hub } from "@brianjenkins94/hub";
 
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";

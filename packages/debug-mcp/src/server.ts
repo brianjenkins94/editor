@@ -13,9 +13,9 @@ import type { WebSocket } from "ws";
 
 import type { HubLogRecord } from "./store";
 import { createHub, createRpcClient, serve, websocketTransport } from "@brianjenkins94/hub";
-// From source (not a package dependency): the architecture plane's collector side has no runtime deps.
+// From source (not a package dependency): what it needs of observability needs nothing but hub.
 import type { ArchReport } from "../../observability/src/arch";
-import { tagBySubject } from "../../observability/src/log-subject";
+import { LOG_BACKLOG, LOG_SUBJECT, tagBySubject } from "../../observability/src/log-subject";
 import { ARCH_SUBJECT, requestArchSync } from "../../observability/src/arch";
 import { ArchitectureStore } from "../../observability/src/arch-store";
 import { METRICS_SUBJECT, MetricsHistory } from "../../observability/src/metrics";
@@ -29,12 +29,6 @@ import { withFindings } from "./agent-audit";
 import { cdpMemory } from "./cdp-memory";
 import { mcpSessions } from "./sessions";
 import { RecordStore } from "./store";
-
-/** Reserved observability namespace — must match `@brianjenkins94/observability`'s `LOG_SUBJECT` (kept as its
- *  own constant so this Node collector doesn't pull the browser-oriented observability package). */
-const LOG_SUBJECT = "$sys.log";
-/** Must match observability's `LOG_BACKLOG`: a page's records from before this link could carry them, as one array. */
-const LOG_BACKLOG = "$sys.backlog.log";
 
 /** Origins allowed to connect. Loopback (any port) for local dev, plus the deployed Pages origin — so the
  *  PUBLIC site can still reach a debug-mcp on YOUR machine over `ws://localhost` (loopback is exempt from
@@ -261,7 +255,7 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 	});
 
 	// The collector leaf. Its interest in `$sys.log.>` is what pulls each context's records across the links.
-	// Tagged with the source its subject names (the part link permissions enforce), not the one the record claims.
+	// Tagged with the source its subject names, not the one the record claims.
 	hub.subscribe(LOG_SUBJECT + ".>", (data, envelope, origin) => { store.add(tagBySubject(data as HubLogRecord, envelope.subject), origin.link?.id); });
 	// And what each page logged before this link could carry it (observability's logBacklog).
 	hub.subscribe(LOG_BACKLOG, (data, _envelope, origin) => {
