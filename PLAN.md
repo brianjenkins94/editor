@@ -59,9 +59,6 @@ What the first plan left open:
 - **contrib** didn't come back. It was to follow step 8; here it's step 12.
 - **almostnode came back as a fork**, where the plan said "the published npm package or not at all". CLAUDE.md says
   why, in *The rebuild*.
-- **The hosted service can't be released from main.** The API is back (F-31), but `cd.yml` and `production.yml` aren't,
-  and `packages/api/package.json` deploys only to dev. Pages' tarballs (hub, editor-api, observability) are as they were
-  at the cut. Step 12.
 - **Readiness can't order work.** 16 of the 70 features are `untested`, each naming what holds it, and backlog's `isReady` calls a feature ready
   only when everything it needs is `built`, which an untested one never is. So nothing that needs one is ever ready.
 - **Needs aren't checked against imports.** Review does it; a script in CI could.
