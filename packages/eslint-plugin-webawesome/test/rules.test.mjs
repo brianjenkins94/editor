@@ -15,11 +15,11 @@ const css = fromPreset("@eslint/css").default;
 const linter = new Linter();
 
 /** What `rule` says of `code`: its messages' ids. */
-function said(rule, code, options = [], language = "js") {
+function said(rule, code, options = [], language = "js", filename = `sample.${language === "css" ? "css" : "jsx"}`) {
 	const config = language === "css"
 		? { "files": ["**/*.css"], "plugins": { "webawesome": plugin, "css": css }, "language": "css/css", "rules": { [`webawesome/${rule}`]: ["error", ...options] } }
 		: { "files": ["**/*.jsx"], "plugins": { "webawesome": plugin }, "languageOptions": { "parserOptions": { "ecmaFeatures": { "jsx": true } } }, "rules": { [`webawesome/${rule}`]: ["error", ...options] } };
-	const messages = linter.verify(code, [config], { "filename": `sample.${language === "css" ? "css" : "jsx"}` });
+	const messages = linter.verify(code, [config], { "filename": filename });
 
 	assert.deepEqual(messages.filter(({ fatal }) => fatal), [], code);
 
@@ -35,6 +35,13 @@ const RULES = {
 	"no-inline-styles": { "bad": ["const a = <div style=\"color: red\" />;", "element.style.color = \"red\";", "element.setAttribute(\"style\", \"color: red\");"], "good": ["const a = <div class=\"wa-stack\" />;"] },
 	"no-css-imports": { "bad": ["import \"./shell.css\";"], "good": ["import \"theme\";"] },
 	"css-in-js-tokens": { "bad": ["import { css } from \"theme/stitches\"; css({ \"color\": \"#ff0000\" });", "import { css } from \"theme/stitches\"; css({ \"&:hover\": { \"fontSize\": \"13px\" } });"], "good": ["import { css } from \"theme/stitches\"; css({ \"color\": \"var(--wa-color-text-normal)\" });", "css({ \"color\": \"#ff0000\" });"] },
+	// (a surface's styles, where ../stitches is the theme's and ./stitches would be some other module)
+	"css-in-js-tokens:surface": {
+		"rule": "css-in-js-tokens",
+		"filename": "packages/theme/src/styles/sample.jsx",
+		"bad": ["import { css } from \"../stitches\"; css({ \"color\": \"#ff0000\" });"],
+		"good": ["import { css } from \"./stitches\"; css({ \"color\": \"#ff0000\" });"]
+	},
 	"through-theme": { "bad": ["import \"@awesome.me/webawesome/dist/components/button/button.js\";", "import { createStitches } from \"@stitches/core\";"], "good": ["import \"theme/components/button\";"] },
 	"known-components": { "options": [{ "allowed": ["button"], "catalog": ["button", "carousel"] }], "bad": ["const a = <wa-carousel />;"], "good": ["const a = <wa-button />;", "const a = <app-window />;"] },
 	"known-classes": { "options": [{ "known": ["gp-file"], "prefixes": ["wa-"], "allow": [], "wrappers": {} }], "bad": ["const a = <div class=\"mystery\" />;", "element.classList.add(\"mystery\");"], "good": ["const a = <div class=\"gp-file\" />;"] },
@@ -45,17 +52,19 @@ const RULES = {
 };
 
 test("every rule the plugin has is here", () => {
-	assert.deepEqual(Object.keys(RULES).toSorted(), Object.keys(plugin.rules).toSorted());
+	const tested = new Set(Object.entries(RULES).map(([name, { rule }]) => rule ?? name));
+
+	assert.deepEqual([...tested].toSorted(), Object.keys(plugin.rules).toSorted());
 });
 
-for (const [rule, { bad, good, options, language }] of Object.entries(RULES)) {
-	test(`${rule}: caught, and what to write instead left`, () => {
+for (const [name, { rule = name, bad, good, options, language, filename }] of Object.entries(RULES)) {
+	test(`${name}: caught, and what to write instead left`, () => {
 		for (const code of bad) {
-			assert.ok(said(rule, code, options, language).length > 0, `not caught: ${code}`);
+			assert.ok(said(rule, code, options, language, filename).length > 0, `not caught: ${code}`);
 		}
 
 		for (const code of good) {
-			assert.deepEqual(said(rule, code, options, language), [], `caught: ${code}`);
+			assert.deepEqual(said(rule, code, options, language, filename), [], `caught: ${code}`);
 		}
 	});
 }

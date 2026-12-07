@@ -37,6 +37,7 @@
  *     theme's Stitches styles.
  * Layers and `!important` are the CSS language's own rules (css/use-layers, css/no-important).
  */
+import * as path from "node:path";
 
 /** Native tag → the Web Awesome component to use instead. Only CLEAR complements (from the WA 3.13 catalog); layout
  *  elements (div/span/main/aside/section) intentionally stay native — WA has no 1:1 complement for them. The theme reads
@@ -718,9 +719,10 @@ const cssInJsTokens = {
 	},
 	"create": function(context) {
 		// The modules whose `css` / `globalCss` / `keyframes` / `recipe` are Stitches': the theme's one instance by default
-		// (`theme/stitches` from outside, `./stitches` inside the theme); and the modules of recipes, whose calls' `css` is
-		// a use-site override (packages/theme/README.md, *Overriding a recipe*), held to the tokens the same way.
-		const sources = (context.options[0]?.sources ?? ["^theme/stitches$", "^\\./stitches(?:\\.ts)?$"]).map((source) => new RegExp(source, "u"));
+		// (`theme/stitches` from outside, and from inside the theme any path that resolves to its stitches.ts); and the
+		// modules of recipes, whose calls' `css` is a use-site override (packages/theme/README.md, *Overriding a recipe*),
+		// held to the tokens the same way. A relative import is matched by where it resolves, from the working folder.
+		const sources = (context.options[0]?.sources ?? ["^theme/stitches$", "^packages/theme/src/stitches(?:\\.ts)?$"]).map((source) => new RegExp(source, "u"));
 		const recipeSources = (context.options[0]?.recipes ?? []).map((source) => new RegExp(source, "u"));
 		const stitches = new Set();
 		const recipes = new Set();
@@ -764,16 +766,20 @@ const cssInJsTokens = {
 
 		return {
 			"ImportDeclaration": function(node) {
-				if (typeof node.source.value !== "string" || ![...sources, ...recipeSources].some((source) => source.test(node.source.value))) {
+				if (typeof node.source.value !== "string") {
 					return;
 				}
 
+				const from = node.source.value.startsWith(".")
+					? path.relative(context.cwd, path.resolve(context.cwd, path.dirname(context.filename), node.source.value)).split(path.sep).join("/")
+					: node.source.value;
+
 				for (const specifier of node.specifiers) {
-					if (specifier.type === "ImportSpecifier" && sources.some((source) => source.test(node.source.value)) && ["css", "globalCss", "unlayeredGlobalCss", "keyframes", "recipe", "stylesheet"].includes(specifier.imported.name)) {
+					if (specifier.type === "ImportSpecifier" && sources.some((source) => source.test(from)) && ["css", "globalCss", "unlayeredGlobalCss", "keyframes", "recipe", "stylesheet"].includes(specifier.imported.name)) {
 						stitches.add(specifier.local.name);
 					}
 
-					if (specifier.type === "ImportSpecifier" && recipeSources.some((source) => source.test(node.source.value))) {
+					if (specifier.type === "ImportSpecifier" && recipeSources.some((source) => source.test(from))) {
 						recipes.add(specifier.local.name);
 					}
 				}

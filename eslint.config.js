@@ -102,6 +102,12 @@ export default [
 		"rules": { "webawesome/css-in-js-tokens": "off" }
 	},
 	{
+		// VS Code's document (theme/styles/workbench): overrides of VS Code's own CSS, in its own sizes and on --vscode-*
+		// (packages/theme/README.md, *Outside the rules*).
+		"files": ["packages/theme/src/styles/workbench.ts"],
+		"rules": { "webawesome/css-in-js-tokens": "off" }
+	},
+	{
 		// The API's sign-in pages bundle Web Awesome themselves (the api doesn't depend on theme): their one sheet centres the
 		// card (packages/theme/README.md, *Outside the rules*).
 		"files": ["packages/api/public/sign-in.css"],

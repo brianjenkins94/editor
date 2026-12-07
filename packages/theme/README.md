@@ -223,6 +223,9 @@ JavaScript of ours, or isn't ours:
   the shell's, so theirs win.
 - **The game files the event sheet emits** (`extensions/event-sheet/library.ts`): the game's CSS, written out as data,
   not the editor's.
+- **VS Code's own look** (`src/styles/workbench.ts`): its overrides of VS Code's CSS are in VS Code's sizes and on
+  `--vscode-*`, so the token rule (`webawesome/css-in-js-tokens`) is off there. Its declarations still count in the
+  budget.
 - **The API's sign-in pages** (`packages/api/public/sign-in.css`) could be (they load a script) but would paint
   unstyled until it runs, so it's the one stylesheet, exempted by name. They bundle Web Awesome themselves
   (`packages/api/scripts/webawesome.ts`): the api doesn't depend on the theme.
