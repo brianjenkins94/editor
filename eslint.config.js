@@ -21,12 +21,12 @@ const WEB_AWESOME_STYLES = path.join(WEB_AWESOME, "styles");
 const cssFiles = (folder) => readdirSync(folder, { "recursive": true }).filter((file) => String(file).endsWith(".css")).map((file) => readFileSync(path.join(folder, String(file)), "utf8"));
 const classesIn = (text) => [...text.replaceAll(/\/\*[\s\S]*?\*\//gu, "").matchAll(/\.(-?[_a-zA-Z][\w-]*)/gu)].map((match) => match[1]);
 // And the classes Stitches styles: a selector key in a `css({…})` / `globalCss({…})` object (`"&.open"`).
-const sourceFiles = (folder) => readdirSync(folder, { "recursive": true }).filter((file) => /\.tsx?$/u.test(String(file)) && !String(file).includes("node_modules")).map((file) => readFileSync(path.join(folder, String(file)), "utf8"));
+const sourceFiles = (folder) => readdirSync(folder, { "recursive": true }).filter((file) => /\.tsx?$/u.test(String(file))).map((file) => readFileSync(path.join(folder, String(file)), "utf8"));
 const stitchesClasses = (text) => (/\b(?:css|globalCss|unlayeredGlobalCss|stylesheet|recipe)\(\{/u.test(text) ? [...text.matchAll(/"([^"\n]*?[&\s>~+,]?\.[_a-zA-Z][\w-]*[^"\n]*)":\s*\{/gu)].flatMap((match) => classesIn(match[1])) : []);
 const KNOWN_CLASSES = [...new Set([
 	...cssFiles(WEB_AWESOME_STYLES),
 	...cssFiles(url.fileURLToPath(new URL("packages/theme/src", import.meta.url)))
-].flatMap(classesIn).concat(["packages/editor", "packages/theme/src"].flatMap((folder) => sourceFiles(url.fileURLToPath(new URL(folder, import.meta.url)))).flatMap(stitchesClasses)))];
+].flatMap(classesIn).concat(sourceFiles(url.fileURLToPath(new URL("packages/theme/src", import.meta.url))).flatMap(stitchesClasses)))];
 // The classes no stylesheet of ours declares that are still meant: VS Code's own (its codicons, styled by VS Code).
 const KNOWN_ELSEWHERE = ["^codicon(?:-|$)"];
 const WEB_AWESOME_PREFIXES = [...new Set(cssFiles(path.join(WEB_AWESOME_STYLES, "utilities")).flatMap((text) => [...text.matchAll(/\[class\*=['"](wa-[a-z-]+)['"]\]/gu)].map((match) => match[1])))];
