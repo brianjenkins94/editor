@@ -30,6 +30,83 @@ function wrapped(machine: Machine, frame: Frame): void {
 	}
 }
 
+// The method a call calls, if it calls one: a property read, through parentheses and what only types it, as
+// `(host.who)()` and `host[key]!()` keep `host` as their `this`. Parentheses end an optional chain, so `(a?.b)()` calls
+// what `a?.b` is.
+function methodOf(callee: ts.Expression) {
+	let method = callee;
+	let parenthesized = false;
+
+	while (ts.isParenthesizedExpression(method) || ts.isAsExpression(method) || ts.isSatisfiesExpression(method) || ts.isNonNullExpression(method) || ts.isTypeAssertionExpression(method)) {
+		parenthesized ||= ts.isParenthesizedExpression(method);
+		method = method.expression;
+	}
+
+	return {
+		"method": ts.isPropertyAccessExpression(method) || ts.isElementAccessExpression(method)
+			? method
+			: undefined,
+		"parenthesized": parenthesized
+	};
+}
+
+// A call's phase 1, with the method's object, if it has one, on the stack: whether the call goes on to read the method.
+// `a?.b()` is undefined at a nullish `a`, without calling anything, but `(a?.b)()` calls undefined.
+function receive(machine: Machine, frame: Frame, method: ts.PropertyAccessExpression | ts.ElementAccessExpression | undefined, parenthesized: boolean): boolean {
+	const value = machine.values.at(-1);
+
+	if (value !== SHORT && method?.questionDotToken !== undefined) {
+		machine.observe(method, value);
+	}
+
+	if (value === SHORT || ((value === undefined || value === null) && method?.questionDotToken !== undefined)) {
+		machine.values.pop();
+
+		if (parenthesized) {
+			machine.values.push(undefined, undefined);
+			frame.phase = 3;
+		} else {
+			machine.leave(shortened(frame.node as ts.CallExpression));
+		}
+
+		return false;
+	}
+
+	if (method !== undefined && ts.isElementAccessExpression(method)) {
+		machine.enter(method.argumentExpression);
+	}
+
+	return true;
+}
+
+// A call's phase 2: what it calls, and its `this`, onto the stack, and whether the call goes on to its arguments. `f?.()`
+// is undefined at a nullish `f`, without evaluating them.
+function found(machine: Machine, frame: Frame, method: ts.PropertyAccessExpression | ts.ElementAccessExpression | undefined): boolean {
+	let fn: unknown;
+
+	if (method === undefined) {
+		fn = machine.values.pop();
+		machine.values.push(undefined);
+	} else if (ts.isPropertyAccessExpression(method)) {
+		fn = property(machine.values.at(-1), method.name.text);
+	} else {
+		const key = machine.values.pop() as PropertyKey;
+
+		fn = property(machine.values.at(-1), key);
+	}
+
+	if ((fn === undefined || fn === null) && (frame.node as ts.CallExpression).questionDotToken !== undefined) {
+		machine.values.pop();
+		machine.leave(shortened(frame.node as ts.CallExpression));
+
+		return false;
+	}
+
+	machine.values.push(fn);
+
+	return true;
+}
+
 // A call's arguments, off the values stack: one value each, and a spread's each of what it iterates.
 function argumentsOf(machine: Machine, args: ts.NodeArray<ts.Expression>): unknown[] {
 	const values = machine.values.splice(machine.values.length - args.length);
@@ -218,14 +295,13 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			machine.leave(fn);
 		}
 	],
-	// The callee's object is kept as its `this`: phase 0 evaluates it, 1 reads the method, then one phase per argument.
+	// A method's object is kept as its `this` (methodOf): phase 0 evaluates the object, or the callee where it isn't a
+	// method, 1 a key in brackets, 2 reads the method, then one phase per argument.
 	[
 		ts.SyntaxKind.CallExpression,
 		function(machine, frame) {
 			const { "expression": callee, "arguments": args } = frame.node as ts.CallExpression;
-			const method = ts.isPropertyAccessExpression(callee)
-				? callee
-				: undefined;
+			const { method, parenthesized } = methodOf(callee);
 
 			if (callee.kind === ts.SyntaxKind.ImportKeyword) {
 				dynamicImport(machine, frame);
@@ -236,33 +312,15 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			if (frame.phase === 0) {
 				machine.enter(method?.expression ?? callee);
 			} else if (frame.phase === 1) {
-				const value = machine.values.pop();
-
-				if (value === SHORT) {
-					machine.leave(shortened(frame.node as ts.CallExpression));
-
+				if (!receive(machine, frame, method, parenthesized)) {
 					return;
 				}
-
-				// (`a?.b()` is undefined at a nullish `a`, without calling anything)
-				if (method?.questionDotToken !== undefined) {
-					machine.observe(method, value);
-
-					if (value === undefined || value === null) {
-						machine.leave(shortened(frame.node as ts.CallExpression));
-
-						return;
-					}
+			} else if (frame.phase === 2) {
+				if (!found(machine, frame, method)) {
+					return;
 				}
-
-				machine.values.push(...method === undefined
-					? [undefined, value]
-					: [
-							value,
-							property(value, method.name.text)
-						]);
-			} else if (frame.phase - 2 < args.length) {
-				machine.enter(args[frame.phase - 2]);
+			} else if (frame.phase - 3 < args.length) {
+				machine.enter(args[frame.phase - 3]);
 			} else {
 				const values = argumentsOf(machine, args);
 				const [receiver, fn] = machine.values.splice(-2);

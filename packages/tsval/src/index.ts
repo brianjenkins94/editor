@@ -1186,6 +1186,29 @@ if (isEntry(import.meta)) {
 			[1]
 		]);
 
+		// A method called through brackets, parentheses or a cast still has its object as its `this`. `f?.()` is undefined
+		// at a nullish `f`, but parentheses end a chain, so `(none?.who)()` calls undefined.
+		logged.length = 0;
+		const host = {
+			"who": function() {
+				return this === host;
+			}
+		};
+		const receivers = await run(await program("receivers.ts", [
+			"const key = \"who\";",
+			"const none = undefined;",
+			"",
+			"console.log(host[key](), (host.who)(), (host.who as () => boolean)(), host?.[key]?.(), none?.());",
+			"(none?.who)();"
+		]), {
+			"globals": { "console": console, "host": host }
+		});
+
+		assert.deepEqual(logged, [
+			[true, true, true, true, undefined]
+		]);
+		assert.match((receivers.error as TypeError).message, /is not a function$/u);
+
 		// A `declare` names what's there already, as a global, and runs nothing.
 		logged.length = 0;
 		const ambient = await program("ambient.ts", ["declare const FLAG: string;", "console.log(FLAG);"]);
