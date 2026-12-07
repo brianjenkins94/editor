@@ -2,6 +2,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { juvy } from "@brianjenkins94/util/juvy";
 import { command, run, subcommands } from "@brianjenkins94/util/juvy/cli";
 import { log, print } from "@brianjenkins94/util/logger";
+import { findRoot } from "@brianjenkins94/util/silo/paths";
 import { check, load, reportLines } from "../src";
 
 export const app = subcommands({
@@ -18,7 +19,8 @@ export const app = subcommands({
 			"handler": async function(config) {
 				using span = log.span("backlog.cli.check");
 
-				const model = await load(".", {
+				const repo = findRoot(".");
+				const model = await load(repo, {
 					"runs": config.get("runs")
 				}, span);
 				const report = check(model, span);

@@ -1,6 +1,6 @@
 {
   "title": "backlog",
-  "why": "What's been decided about a codebase's features, checked against the repository and silo's runs: it reads the records, holds them to the code and the runs, and prints what's wrong and what's next, failing CI on errors. It runs in the editor as it does in a terminal: where git can't be spawned, it reads the repository's .git through isomorphic-git. Spec: https://claude.ai/artifact/Uo858TfmFq7nFc6Ch8MMS5",
+  "why": "What's been decided about a codebase's features, checked against the repository and silo's runs: it reads the records, holds them to the code and the runs, and prints what's wrong and what's next, failing CI on errors. It runs in the editor as it does in a terminal: where git can't be spawned, it reads the repository's .git through isomorphic-git. Spec: https://claude.ai/artifact/Uo858TfmFq7nFc6Ch8MMS5 It finds the repository's root as silo does (util's findRoot), so its check runs from any folder in it.",
   "owns": [
     "packages/backlog/"
   ],
