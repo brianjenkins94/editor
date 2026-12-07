@@ -36,11 +36,11 @@ const WORKERS = (() => {
 
 		const code = fs.readFileSync(path.join(DIST, file));
 
-		for (const [, worker] of code.matchAll(/new URL\("(assets\/worker-[\w-]+\.js)", import\.meta\.url\)/gu)) {
+		for (const [, worker] of code.matchAll(/new URL\(["`](assets\/worker-[\w-]+\.js)["`],\s*import\.meta\.url\)/gu)) {
 			found.add(worker);
 		}
 
-		for (const [, imported] of code.matchAll(/(?:from |import\()"\.\/([\w./-]+\.js)"/gu)) {
+		for (const [, imported] of code.matchAll(/(?:from\s*|import\()["`]\.\/([\w./-]+\.js)["`]/gu)) {
 			visit(path.posix.join(path.posix.dirname(file), imported));
 		}
 	};
