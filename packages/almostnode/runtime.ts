@@ -1994,8 +1994,7 @@ if (isEntry(import.meta)) {
 
 		// A package given no VirtualFS reads the disk's bytes as they are, and can delete what it wrote.
 		const { exports } = new Runtime(undefined, {
-			"cwd": folder,
-			"sharesPage": true
+			"cwd": folder
 		}).runFile(`${folder}/package.js`);
 
 		assert.deepEqual(exports, {
@@ -2003,13 +2002,34 @@ if (isEntry(import.meta)) {
 			"gone": true
 		});
 
+		// As Run File loads a program's packages: requireFrom gives what the program's require would. An ES module runs as
+		// TypeScript's CommonJS emit, an export's binding kept, and without its isEntry block, since it's imported; and
+		// nothing can be spawned, as in the editor.
+		disk.mkdirSync(`${folder}/node_modules/said`, { "recursive": true });
+		disk.writeFileSync(`${folder}/node_modules/said/package.json`, JSON.stringify({ "name": "said", "main": "index.js" }));
+		disk.writeFileSync(`${folder}/node_modules/said/index.js`, [
+			"export const word = \"said\";",
+			"export const twice = word + \" \" + word;",
+			"function isEntry() { return true; }",
+			"if (isEntry(import.meta)) { throw new Error(\"An imported module ran its inline tests.\"); }"
+		].join("\n"));
+
+		const program = new Runtime(undefined, {
+			"cwd": folder,
+			"argv": ["node", `${folder}/program.js`]
+		}).requireFrom(`${folder}/program.js`);
+
+		const said = program("said") as { "word": string; "twice": string };
+
+		assert.deepEqual([said.word, said.twice], ["said", "said said"]);
+		assert.throws(() => (program("child_process") as typeof import("node:child_process")).execFileSync("git", ["status"]), { "code": "ENOSYS" });
+
 		// A package asks the process what was started, and for a built-in by name, as util's isEntry does: Run File gives
 		// the file it runs, and a built-in is what require gives.
 		disk.writeFileSync(`${folder}/entry.js`, "module.exports = { \"entry\": process.argv[1], \"fs\": process.getBuiltinModule(\"node:fs\") === require(\"fs\"), \"url\": process.getBuiltinModule(\"url\") === require(\"url\"), \"package\": process.getBuiltinModule(\"acorn\") };");
 
 		assert.deepEqual(new Runtime(undefined, {
 			"cwd": folder,
-			"sharesPage": true,
 			"argv": ["node", `${folder}/entry.js`]
 		}).runFile(`${folder}/entry.js`).exports, {
 			"entry": `${folder}/entry.js`,
@@ -2022,8 +2042,7 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/temporary.js`, "module.exports = require(\"fs\").promises.mkdtemp(__dirname + \"/made-\");");
 
 		const made = await (new Runtime(undefined, {
-			"cwd": folder,
-			"sharesPage": true
+			"cwd": folder
 		}).runFile(`${folder}/temporary.js`).exports as Promise<string>);
 
 		assert.equal(disk.statSync(made).isDirectory(), true);
@@ -2036,8 +2055,7 @@ if (isEntry(import.meta)) {
 		].join("\n"));
 
 		assert.equal(new Runtime(undefined, {
-			"cwd": folder,
-			"sharesPage": true
+			"cwd": folder
 		}).runFile(`${folder}/strict.js`).exports, "AssertionError");
 
 		// And assert itself, as a test imports it: its legacy equal and deepEqual compare loosely, as Node's do.
@@ -2050,8 +2068,7 @@ if (isEntry(import.meta)) {
 		].join("\n"));
 
 		assert.equal(new Runtime(undefined, {
-			"cwd": folder,
-			"sharesPage": true
+			"cwd": folder
 		}).runFile(`${folder}/legacy.js`).exports, "AssertionError");
 	} finally {
 		await files.rm(folder, { "recursive": true, "force": true });
