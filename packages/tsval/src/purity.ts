@@ -3,9 +3,9 @@ import type { Machine } from "./machine";
 // What a host call is to purity (D-12), by function: pre-cut's lists, from the host's built-ins, as tsval runs a program
 // on them.
 
-// The language's built-in functions, whose effects tsval knows: what isn't one of them, the run's effects or the clock
-// is code it can't see into.
-const BUILT_IN_GLOBALS = [
+// The language's built-ins, which the program's global object holds (Machine) and whose functions' effects tsval knows:
+// what isn't one of them, the run's effects or the clock is code it can't see into.
+export const BUILT_IN_GLOBALS = [
 	"AggregateError",
 	"Array",
 	"ArrayBuffer",

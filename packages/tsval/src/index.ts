@@ -734,6 +734,17 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As tsval's own purity.ts finds the typed arrays' prototype: every global the language has is the program's.
+		logged.length = 0;
+		await run(await program("typed.ts", [
+			"console.log(Object.getPrototypeOf(Int8Array).name, new Float64Array(2).length);"
+		]), {
+			"globals": { "console": console }
+		});
+		assert.deepEqual(logged, [
+			["TypedArray", 2]
+		]);
+
 		// As a page's script finds its root (`document.querySelector("#app")!`): a non-null assertion is its expression's value.
 		logged.length = 0;
 		await run(await program("root.ts", [

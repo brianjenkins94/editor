@@ -8,6 +8,7 @@ import { Fork } from "./fork";
 import { bindImports, Module, resolve } from "./module";
 import { OPERATORS } from "./operators";
 import { capability, perform, promiseResolve } from "./promises";
+import { BUILT_IN_GLOBALS } from "./purity";
 import { caught, STATEMENTS } from "./statements";
 
 // What a package or a built-in exports, by its specifier and the file importing it: the host's, as tsval runs only the
@@ -118,46 +119,12 @@ export interface Observed { "values": Value[]; "branches": Branch[]; "purity": P
 
 // What the language itself gives every program (ECMAScript's global object): a host's own, like `fetch` or `document`,
 // is only what the run is given.
-const BUILT_INS = new Set([
-	"AggregateError",
-	"Array",
-	"ArrayBuffer",
-	"BigInt",
-	"Boolean",
-	"DataView",
-	"Date",
-	"Error",
+const BUILT_INS = [
+	...BUILT_IN_GLOBALS,
 	"Infinity",
-	"JSON",
-	"Map",
-	"Math",
 	"NaN",
-	"Number",
-	"Object",
-	"Promise",
-	"Proxy",
-	"RangeError",
-	"ReferenceError",
-	"Reflect",
-	"RegExp",
-	"Set",
-	"String",
-	"Symbol",
-	"SyntaxError",
-	"TypeError",
-	"Uint8Array",
-	"URIError",
-	"WeakMap",
-	"WeakRef",
-	"WeakSet",
-	"decodeURIComponent",
-	"encodeURIComponent",
-	"isFinite",
-	"isNaN",
-	"parseFloat",
-	"parseInt",
 	"undefined"
-]);
+];
 
 // What the editor's coverage counts (almostnode's instrument.ts): a statement that runs, not a declaration made before them.
 // (and `export default` of an expression that isn't only a name)
