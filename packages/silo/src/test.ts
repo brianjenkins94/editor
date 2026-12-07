@@ -94,7 +94,7 @@ export function runInline(files: string[], runner: string, cwd: string, parent: 
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
-	const { withRepo } = await import("./repo");
+	const { withRepo } = await import("@brianjenkins94/backlog/repo");
 
 	const files = {
 		"src/passes.ts": "function isEntry(meta: ImportMeta) {\n\treturn meta.url !== \"\";\n}\n\nif (isEntry(import.meta)) {\n\tconsole.log(\"Passed.\");\n}\n",

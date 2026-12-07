@@ -143,7 +143,7 @@ if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { load } = await import("@brianjenkins94/backlog");
 	const { envelopeLine } = await import("@brianjenkins94/util/silo/evidence");
-	const { unworded, withRepo } = await import("./repo");
+	const { unworded, withRepo } = await import("@brianjenkins94/backlog/repo");
 	const { runEntry } = await import("./runs");
 
 	const findAndReplace = {

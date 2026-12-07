@@ -1,12 +1,10 @@
 export { check, stateOf } from "./check";
 export type { FeatureReport, Problem, Report, State } from "./check";
-export { accepted, acceptedBy } from "./decisions";
+export { accepted } from "./decisions";
 export { latestOutcome, testsOf } from "./evidence";
-export { brokenLinks, cycles } from "./links";
 export { load } from "./load";
 export type { Config, Model, RecordFile } from "./load";
-export { featureOfWay, isCode, liveArchives, outside, overlaps, ownersOf, unowned } from "./ownership";
-export { fileTitleOf, format, nextId } from "./records";
+export { featureOfWay, isCode, ownersOf } from "./ownership";
 export type { Decision, Feature, Kind } from "./records";
 export { lineOf, reportLines, summaryLine, work } from "./work";
 export type { WorkItem } from "./work";
