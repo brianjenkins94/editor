@@ -714,10 +714,10 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
-		// A program's async work runs in the machine's queue, in ECMAScript's order, all of it before the host's turn ends:
-		// the host's microtask, queued among the program's jobs, comes after them. (`second()` is called in the last line,
-		// once `third` has queued its job) Its time and random numbers are the
-		// machine's, so a run at the same time with the same seed runs the same way (D-4).
+		// A program's async work runs in the machine's queue, each job in its turn among the host's, as Node runs one queue:
+		// the host's microtask, queued after `c1`, runs before `b1`. (`second()` is called in the last line, once `third`
+		// has queued its job) Its time and random numbers are the machine's, so a run at the same time with the same seed
+		// runs the same way (D-4).
 		const turns = await program("turns.ts", [
 			"const order: string[] = [];",
 			"const first = Promise.resolve().then(() => { order.push(\"a1\"); }).then(() => { order.push(\"a2\"); });",
@@ -746,6 +746,7 @@ if (isEntry(import.meta)) {
 				"b0",
 				"a1",
 				"c1",
+				"host",
 				"b1",
 				"a2",
 				"b2"

@@ -755,14 +755,14 @@ export class Machine {
 		return value;
 	}
 
-	// A job runs once what's running now has, and the queue's run in order until it's empty: so when the host calls in, as a
-	// package's promise settles, what that queues runs before the host's turn ends.
+	// Each job is a microtask of the host's, queued with it, which runs the machine's next: so the program's jobs and the
+	// host's run in the order they were queued, as one queue's would, and what the host calls in to do, as a package's
+	// emitter calling the program's listener, ends before what it queued runs.
 	public queue(job: () => void): void {
 		this.jobs.push(job);
-
-		if (!this.working) {
-			this.work(() => undefined);
-		}
+		queueMicrotask(() => {
+			this.work(this.jobs.shift());
+		});
 	}
 
 	public work<T>(run: () => T): T {
@@ -775,13 +775,7 @@ export class Machine {
 		try {
 			return run();
 		} finally {
-			try {
-				while (this.jobs.length > 0) {
-					this.jobs.shift()();
-				}
-			} finally {
-				this.working = false;
-			}
+			this.working = false;
 		}
 	}
 
