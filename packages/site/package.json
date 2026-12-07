@@ -1,0 +1,28 @@
+{
+  "name": "@brianjenkins94/site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "@types/node": "latest",
+    "tsx": "latest",
+    "wrangler": "latest"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "dev:editor": "wrangler dev --config editor.jsonc",
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\""
+  },
+  "dependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "@coinbase/x402": "latest",
+    "@x402/core": "latest",
+    "@x402/evm": "latest",
+    "@x402/hono": "latest",
+    "hono": "latest"
+  }
+}

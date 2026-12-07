@@ -1,0 +1,11 @@
+{
+  "title": "unusuallygood.dev",
+  "why": "unusuallygood.dev's three hosts, on Cloudflare. The apex sends a browser on to the editor and asks anything else for $0.01 over x402 before it answers (src/gate.ts). editor.unusuallygood.dev serves the editor's built files, and a package address there, `/env/<owner>/<repo>/<workspace>@<version>.tgz`, redirects to that published release's tarball on GitHub, `@latest` to the newest published version's own address; a page's fetch gets the tarball passed through with CORS instead, since GitHub's downloads send none (src/tarballs.ts). admin.unusuallygood.dev serves the admin app's files under a CSP of its own.",
+  "owns": [
+    "npm:@coinbase/x402",
+    "npm:@x402/core",
+    "npm:@x402/evm",
+    "npm:@x402/hono",
+    "packages/site/"
+  ]
+}
