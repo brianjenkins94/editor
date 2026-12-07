@@ -2,7 +2,7 @@ import type { Model, Problem } from "@brianjenkins94/backlog";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { BeyondBaseline } from "@brianjenkins94/util/silo/evidence";
 import * as path from "node:path";
-import { acceptedBy, featureOfWay, isCode, ownersOf, stateOf } from "@brianjenkins94/backlog";
+import { accepted, featureOfWay, isCode, ownersOf, stateOf } from "@brianjenkins94/backlog";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
@@ -131,12 +131,12 @@ export function check(model: Model, repo: string, parent: Logger = log): Problem
 
 	const ways = waysIn(model, repo, span);
 
-	return [
+	return accepted(model, [
 		...undeclared(model, ways, span),
 		...gone(model, ways, recognizers.map((recognizer) => recognizer.kind), span),
 		...deadEnds(model, ways, span),
 		...beyondBaseline(model, repo, span)
-	].filter((problem) => acceptedBy(model, problem.key, span) === undefined);
+	], span);
 }
 
 if (isEntry(import.meta)) {
@@ -323,5 +323,21 @@ if (isEntry(import.meta)) {
 				"message": "left-pad@1.3.0 made a fs:write call (out.txt) in src/find/extension.ts, but it isn't in the baseline. Run silo install to add it, or remove the package."
 			}
 		]);
+	});
+
+	// (a decision accepts findings, as backlog's check has it: an error is still one)
+	await withRepo({
+		...packaged,
+		".backlog/decisions/D-1 - Let-ignore-fetch.json": {
+			"title": "Let ignore fetch",
+			"features": ["F-1"],
+			"accepts": ["baseline.beyond:ignore:net"],
+			"decision": "ignore may reach the registry."
+		}
+	}, async function(repo) {
+		const beyond = check(await load(repo), repo).find((problem) => problem.key === "baseline.beyond:ignore:net");
+
+		assert.equal(beyond.severity, "error");
+		assert.equal(beyond.acceptedBy, undefined);
 	});
 }

@@ -1,6 +1,6 @@
 export { check, stateOf } from "./check";
 export type { FeatureReport, Problem, Report, State } from "./check";
-export { acceptedBy } from "./decisions";
+export { accepted, acceptedBy } from "./decisions";
 export { latestOutcome, testsOf } from "./evidence";
 export { brokenLinks, cycles } from "./links";
 export { load } from "./load";

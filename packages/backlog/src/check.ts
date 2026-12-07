@@ -2,7 +2,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Model } from "./load";
 import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
-import { acceptedBy } from "./decisions";
+import { accepted } from "./decisions";
 import { claimedTests, currentOutcome, hasPassed, latestOutcome, testsOf } from "./evidence";
 import { ancestry, brokenLinks, cycles, misplaced } from "./links";
 import { covers, filesOwnedBy, isCode, liveArchives, outside, overlaps, ownersOf, unowned } from "./ownership";
@@ -124,18 +124,10 @@ export function check(model: Model, parent: Logger = log): Report {
 	];
 
 	return {
-		"problems": [
+		"problems": accepted(model, [
 			...problems,
 			...unusedAccepts(model, problems)
-		].map(function(problem) {
-			const decision = problem.severity === "finding"
-				? acceptedBy(model, problem.key, span)
-				: undefined;
-
-			return decision === undefined
-				? problem
-				: { ...problem, "acceptedBy": decision };
-		}),
+		], span),
 		"features": features
 	};
 }
