@@ -156,7 +156,7 @@ export function featureOfWay(model: Model, way: string, parent: Logger = log): s
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { load } = await import("./load");
-	const { findAndReplace, later, nested, regularExpressions, runLines, withRepo } = await import("./repo");
+	const { findAndReplace, later, nested, regularExpressions, runLines, unworded, withRepo } = await import("./repo");
 
 	await withRepo(findAndReplace, async function(repo) {
 		assert.deepEqual(ownersOf(await load(repo), "src/find/selection.ts"), ["F-2"]);
@@ -207,14 +207,13 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(overlapping, async function(repo) {
-		assert.deepEqual(overlaps(await load(repo)), [
+		assert.deepEqual(unworded(overlaps(await load(repo))), [
 			{
 				"rule": "own.overlap",
 				"key": "own.overlap:src/find/selection.ts",
 				"severity": "finding",
 				"from": "backlog",
-				"features": ["F-2", "F-3"],
-				"message": "src/find/selection.ts is owned by F-2 and F-3, and neither is part of the other. Give it to one of them, or make one the other's parent."
+				"features": ["F-2", "F-3"]
 			}
 		]);
 	});
@@ -227,14 +226,13 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(stray, async function(repo) {
-		assert.deepEqual(unowned(await load(repo)), [
+		assert.deepEqual(unworded(unowned(await load(repo))), [
 			{
 				"rule": "own.unowned",
 				"key": "own.unowned:src/tabs.ts",
 				"severity": "error",
 				"from": "backlog",
-				"features": [],
-				"message": "No live feature owns src/tabs.ts. Add it, or a folder it's in, to a feature's owns."
+				"features": []
 			}
 		]);
 	});
@@ -253,14 +251,13 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(packaged, async function(repo) {
-		assert.deepEqual(unowned(await load(repo)), [
+		assert.deepEqual(unworded(unowned(await load(repo))), [
 			{
 				"rule": "own.unowned",
 				"key": "own.unowned:npm:isomorphic-git",
 				"severity": "error",
 				"from": "backlog",
-				"features": [],
-				"message": "No live feature owns npm:isomorphic-git. Add it to a feature's owns."
+				"features": []
 			}
 		]);
 	});
@@ -274,14 +271,13 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(strayed, async function(repo) {
-		assert.deepEqual(outside(await load(repo)), [
+		assert.deepEqual(unworded(outside(await load(repo))), [
 			{
 				"rule": "tree.outside",
 				"key": "tree.outside:F-2:src/tabs.ts",
 				"severity": "finding",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "F-2 owns src/tabs.ts, which is outside src/find/, the home of its parent F-1. Move the file, or give it to a feature whose home it's in."
+				"features": ["F-2"]
 			}
 		]);
 	});
@@ -316,14 +312,13 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(retired, async function(repo) {
-		assert.deepEqual(liveArchives(await load(repo)), [
+		assert.deepEqual(unworded(liveArchives(await load(repo))), [
 			{
 				"rule": "archive.live",
 				"key": "archive.live:F-1",
 				"severity": "error",
 				"from": "backlog",
-				"features": ["F-1"],
-				"message": "F-1 is archived, but it still owns src/find/panel.ts. Give it to a live feature, or delete it."
+				"features": ["F-1"]
 			}
 		]);
 	});

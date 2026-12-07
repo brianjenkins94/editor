@@ -193,7 +193,7 @@ export function unformatted(model: Model, kind: Kind): Problem[] {
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { load } = await import("./load");
-	const { findAndReplace, regularExpressions, retitled, withRepo } = await import("./repo");
+	const { findAndReplace, regularExpressions, retitled, unworded, withRepo } = await import("./repo");
 
 	await withRepo(findAndReplace, async function(repo) {
 		const model = await load(repo);
@@ -227,14 +227,13 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(skipped, async function(repo) {
-		assert.deepEqual(gaps(await load(repo), "feature"), [
+		assert.deepEqual(unworded(gaps(await load(repo), "feature")), [
 			{
 				"rule": "id.gap",
 				"key": "id.gap:F-3",
 				"severity": "error",
 				"from": "backlog",
-				"features": [],
-				"message": "F-3 belongs to no record. Archive a record instead of deleting it, so its number stays taken."
+				"features": []
 			}
 		]);
 	});
@@ -248,25 +247,23 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(collided, async function(repo) {
-		assert.deepEqual(collisions(await load(repo), "feature"), [
+		assert.deepEqual(unworded(collisions(await load(repo), "feature")), [
 			{
 				"rule": "id.collision",
 				"key": "id.collision:F-2",
 				"severity": "error",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "F-2 is the ID of 2 records, F-02 - Replace-all.json and F-2 - Replace-in-selection.json. Give the later one the next free ID, F-3."
+				"features": ["F-2"]
 			}
 		]);
 
-		assert.deepEqual(malformedIds(await load(repo), "feature"), [
+		assert.deepEqual(unworded(malformedIds(await load(repo), "feature")), [
 			{
 				"rule": "id.format",
 				"key": "id.format:.backlog/features/F-02 - Replace-all.json",
 				"severity": "error",
 				"from": "backlog",
-				"features": [],
-				"message": "F-02 - Replace-all.json doesn't start with an ID like F-2: the prefix F, a hyphen, then a number with no leading zeros."
+				"features": []
 			}
 		]);
 	});
@@ -283,14 +280,13 @@ if (isEntry(import.meta)) {
 	});
 
 	await withRepo(retitled, async function(repo) {
-		assert.deepEqual(misnamed(await load(repo), "feature"), [
+		assert.deepEqual(unworded(misnamed(await load(repo), "feature")), [
 			{
 				"rule": "record.filename",
 				"key": "record.filename:F-2",
 				"severity": "finding",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "F-2's title is Replace within the selection, but its file is named for Replace-in-selection. Rename it to F-2 - Replace-within-the-selection.json."
+				"features": ["F-2"]
 			}
 		]);
 	});
@@ -301,14 +297,13 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(tabbed, async function(repo) {
-		assert.deepEqual(unformatted(await load(repo), "feature"), [
+		assert.deepEqual(unworded(unformatted(await load(repo), "feature")), [
 			{
 				"rule": "record.format",
 				"key": "record.format:.backlog/features/F-2 - Replace-in-selection.json",
 				"severity": "finding",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "F-2 - Replace-in-selection.json isn't in canonical form: 2-space indents, keys in schema order, and a trailing newline."
+				"features": ["F-2"]
 			}
 		]);
 	});

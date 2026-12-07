@@ -176,7 +176,7 @@ export function misplaced(model: Model, parent: Logger = log): Problem[] {
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { load } = await import("./load");
-	const { findAndReplace, looped, nested, runLines, withRepo } = await import("./repo");
+	const { findAndReplace, looped, nested, runLines, unworded, withRepo } = await import("./repo");
 
 	const { reachKey, reachersText, stableText } = await import("@brianjenkins94/util/silo/evidence");
 	const ENV = ".silo/evidence/ada/default.preview.chromium-142.windows";
@@ -227,27 +227,25 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(orphaned, async function(repo) {
-		assert.deepEqual(brokenLinks(await load(repo)), [
+		assert.deepEqual(unworded(brokenLinks(await load(repo))), [
 			{
 				"rule": "link.broken",
 				"key": "link.broken:F-2:parent:F-1",
 				"severity": "error",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "F-2's parent is F-1, which isn't a live feature."
+				"features": ["F-2"]
 			}
 		]);
 	});
 
 	await withRepo(looped, async function(repo) {
-		assert.deepEqual(cycles(await load(repo)), [
+		assert.deepEqual(unworded(cycles(await load(repo))), [
 			{
 				"rule": "link.cycle",
 				"key": "link.cycle:parent:F-1,F-2",
 				"severity": "error",
 				"from": "backlog",
-				"features": ["F-1", "F-2"],
-				"message": "F-1's parent leads back to itself: F-1 → F-2 → F-1."
+				"features": ["F-1", "F-2"]
 			}
 		]);
 	});
@@ -299,13 +297,12 @@ if (isEntry(import.meta)) {
 			"link.broken:D-1:supersedes:D-3"
 		]);
 
-		assert.deepEqual(problems[1], {
+		assert.deepEqual(unworded(problems[1]), {
 			"rule": "link.broken",
 			"key": "link.broken:F-2:parent:F-9",
 			"severity": "error",
 			"from": "backlog",
-			"features": ["F-2"],
-			"message": "F-2's parent is F-9, which isn't a live feature."
+			"features": ["F-2"]
 		});
 	});
 }

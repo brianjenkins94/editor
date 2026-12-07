@@ -97,6 +97,16 @@ export const later = {
 	]
 };
 
+// Problems as a test holds them: all but each one's message, which says it in words that nothing reads, so rewording it
+// breaks no test.
+export function unworded<T extends { "message": string }>(problems: T | T[]) {
+	const without = (problem: T) => Object.fromEntries(Object.entries(problem).filter(([name]) => name !== "message"));
+
+	return Array.isArray(problems)
+		? problems.map(without)
+		: without(problems);
+}
+
 export function runLines(...runs: unknown[]) {
 	return runs.map((each) => JSON.stringify(each) + "\n").join("");
 }

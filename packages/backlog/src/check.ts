@@ -260,7 +260,7 @@ if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const path = await import("node:path");
 	const { load } = await import("./load");
-	const { findAndReplace, kept, later, looped, nested, regularExpressions, run, runLines, withRepo } = await import("./repo");
+	const { findAndReplace, kept, later, looped, nested, regularExpressions, run, runLines, unworded, withRepo } = await import("./repo");
 
 	await withRepo(looped, async function(repo) {
 		assert.deepEqual(check(await load(repo)).problems.map((problem) => problem.key), [
@@ -298,14 +298,13 @@ if (isEntry(import.meta)) {
 		const report = check(await load(repo));
 
 		assert.equal(report.features["F-1"].state, "untested");
-		assert.deepEqual(report.problems, [
+		assert.deepEqual(unworded(report.problems), [
 			{
 				"rule": "test.none",
 				"key": "test.none:F-1",
 				"severity": "error",
 				"from": "backlog",
-				"features": ["F-1"],
-				"message": "F-1 owns code but has no tests. Write a test for it, or give a reason in its untested field."
+				"features": ["F-1"]
 			}
 		]);
 	});
@@ -319,14 +318,13 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(excused, async function(repo) {
-		assert.deepEqual(check(await load(repo)).problems, [
+		assert.deepEqual(unworded(check(await load(repo)).problems), [
 			{
 				"rule": "untested.unused",
 				"key": "untested.unused:F-2",
 				"severity": "finding",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "F-2 gives a reason it's untested, but it has tests. Remove its untested field."
+				"features": ["F-2"]
 			}
 		]);
 	});
@@ -340,17 +338,16 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(trial, async function(repo) {
-		assert.deepEqual(check({
+		assert.deepEqual(unworded(check({
 			...await load(repo),
 			"today": "2026-12-02"
-		}).problems, [
+		}).problems), [
 			{
 				"rule": "exp.expired",
 				"key": "exp.expired:F-1",
 				"severity": "error",
 				"from": "backlog",
-				"features": ["F-1"],
-				"message": "F-1's experiment expired on 2026-12-01, so it may no longer go without tests. Write its tests, give an untested reason, or archive it."
+				"features": ["F-1"]
 			}
 		]);
 	});
@@ -369,14 +366,13 @@ if (isEntry(import.meta)) {
 		const report = check(await load(repo));
 
 		assert.equal(report.features["F-2"].state, "built");
-		assert.deepEqual(report.problems, [
+		assert.deepEqual(unworded(report.problems), [
 			{
 				"rule": "stale.path",
 				"key": "stale.path:F-2:src/find/selection.ts",
 				"severity": "finding",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "F-2 is built, but src/find/selection.ts, which it owns, is gone. Remove it from F-2's owns."
+				"features": ["F-2"]
 			}
 		]);
 	});
@@ -390,14 +386,13 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(dropped, async function(repo) {
-		assert.deepEqual(check(await load(repo)).problems, [
+		assert.deepEqual(unworded(check(await load(repo)).problems), [
 			{
 				"rule": "stale.package",
 				"key": "stale.package:F-2:npm:ignore",
 				"severity": "finding",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "F-2 is built, but npm:ignore, which it owns, is no longer a dependency. Remove it from F-2's owns."
+				"features": ["F-2"]
 			}
 		]);
 	});
@@ -441,14 +436,13 @@ if (isEntry(import.meta)) {
 		...findAndReplace,
 		".backlog/decisions/D-2 - Keep-the-file-name.json": kept[".backlog/decisions/D-2 - Keep-the-file-name.json"]
 	}, async function(repo) {
-		assert.deepEqual(check(await load(repo)).problems, [
+		assert.deepEqual(unworded(check(await load(repo)).problems), [
 			{
 				"rule": "accept.unused",
 				"key": "accept.unused:D-2:record.filename:F-2",
 				"severity": "finding",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "D-2 accepts record.filename:F-2, but no finding has that key. Remove it from D-2's accepts."
+				"features": ["F-2"]
 			}
 		]);
 	});
@@ -521,14 +515,13 @@ if (isEntry(import.meta)) {
 		}));
 
 		assert.equal(report.features["F-2"].state, "regressed");
-		assert.deepEqual(report.problems.filter((problem) => problem.rule === "test.regressed"), [
+		assert.deepEqual(unworded(report.problems.filter((problem) => problem.rule === "test.regressed")), [
 			{
 				"rule": "test.regressed",
 				"key": "test.regressed:src/find/selection.test.ts#Replace in selection › replaces only the selected text",
 				"severity": "error",
 				"from": "backlog",
-				"features": ["F-2"],
-				"message": "src/find/selection.test.ts#Replace in selection › replaces only the selected text has passed before, but fails in this CI job's run."
+				"features": ["F-2"]
 			}
 		]);
 	});
