@@ -242,23 +242,36 @@ const NEXT_PASS = new Map([
 	[ts.SyntaxKind.DoStatement, 1]
 ]);
 
-// A `continue` leaves every frame inside its loop, and the loop goes on to its next pass.
-function continuing(machine: Machine): void {
-	for (let frame = machine.frames.at(-1); ; frame = machine.frames.at(-1)) {
-		const next = NEXT_PASS.get(frame.node.kind);
+// A `break` or `continue` leaves every frame inside its loop. A `continue` goes on to the loop's next pass, and a
+// `break` leaves the loop too, so a `for…of` closes what it iterates.
+function leaving(machine: Machine, frame: Frame): void {
+	const kind = ts.isBreakStatement(frame.node)
+		? "break"
+		: "continue";
 
-		if (next !== undefined) {
-			frame.phase = next;
+	if ((frame.node as ts.BreakOrContinueStatement).label !== undefined) {
+		throw new NotYet(`A labeled ${kind} is not yet implemented.`);
+	}
+
+	for (let inner = machine.frames.at(-1); ; inner = machine.frames.at(-1)) {
+		const next = NEXT_PASS.get(inner.node.kind);
+
+		if (next !== undefined && kind === "continue") {
+			inner.phase = next;
 
 			return;
 		}
 
-		if (ts.isTryStatement(frame.node) && frame.node.finallyBlock !== undefined) {
-			throw new NotYet("A continue out of a try with a finally is not yet implemented.");
+		if (ts.isTryStatement(inner.node) && inner.node.finallyBlock !== undefined) {
+			throw new NotYet(`A ${kind} out of a try with a finally is not yet implemented.`);
 		}
 
-		dispose(frame);
+		dispose(inner);
 		machine.frames.pop();
+
+		if (next !== undefined) {
+			return;
+		}
 	}
 }
 
@@ -622,16 +635,8 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			returning(machine, value);
 		}
 	],
-	[
-		ts.SyntaxKind.ContinueStatement,
-		function(machine, frame) {
-			if ((frame.node as ts.ContinueStatement).label !== undefined) {
-				throw new NotYet("A labeled continue is not yet implemented.");
-			}
-
-			continuing(machine);
-		}
-	],
+	[ts.SyntaxKind.BreakStatement, leaving],
+	[ts.SyntaxKind.ContinueStatement, leaving],
 	// Phase 0 runs the block. What it throws is caught (Machine.step) and its catch runs, in a scope of its own holding
 	// what was thrown. Its finally runs as it's left, however it's left, and then it's left as it was going to be.
 	[

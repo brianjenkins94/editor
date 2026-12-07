@@ -734,6 +734,40 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As hub's routing wires a message to the first link that wants it: `break` leaves the loop, and a `for…of` closes
+		// what it iterates.
+		logged.length = 0;
+		const broken = await run(await program("first.ts", [
+			"const seen: unknown[] = [];",
+			"let at = 0;",
+			"const links = { [Symbol.iterator]: () => ({",
+			"\"next\": () => ({ \"value\": at++, \"done\": false }),",
+			"\"return\": function() { seen.push(\"closed\"); return { \"done\": true }; }",
+			"}) };",
+			"for (const link of links) {",
+			"if (link === 2) {",
+			"break;",
+			"}",
+			"seen.push(link);",
+			"}",
+			"let count = 0;",
+			"while (true) {",
+			"count += 1;",
+			"if (count === 3) { break; }",
+			"}",
+			"console.log(seen, count);"
+		]), {
+			"globals": { "console": console }
+		});
+
+		assert.equal(broken["error"], undefined);
+		assert.deepEqual(logged, [
+			[
+				[0, 1, "closed"],
+				3
+			]
+		]);
+
 		// As tsval's own purity.ts finds the typed arrays' prototype: every global the language has is the program's.
 		logged.length = 0;
 		await run(await program("typed.ts", [
@@ -1545,6 +1579,26 @@ if (isEntry(import.meta)) {
 		});
 		assert.deepEqual(logged, [
 			["fired", 20]
+		]);
+
+		// As hub's model.ts waits for a delivery to settle: setImmediate is a timer due now, after the program's jobs.
+		logged.length = 0;
+		const { timers } = await import("./timers");
+
+		await run(await program("settle.ts", [
+			"const order: string[] = [];",
+			"setImmediate(function(word: string) {",
+			"\torder.push(word);",
+			"\tconsole.log(order);",
+			"}, \"immediate\");",
+			"Promise.resolve().then(() => { order.push(\"job\"); });"
+		]), {
+			"globals": { "console": console, ...timers }
+		});
+		assert.deepEqual(logged, [
+			[
+				["job", "immediate"]
+			]
 		]);
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });

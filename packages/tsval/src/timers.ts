@@ -6,9 +6,14 @@ import type { Intrinsic, Machine } from "./machine";
 
 const { "setTimeout": hostSetTimeout, "clearTimeout": hostClearTimeout } = globalThis;
 
+// Node's setImmediate, which a browser doesn't have: a timer due now, so it runs once the program's jobs have.
+function immediate(callback: (...values: unknown[]) => unknown, ...values: unknown[]) {
+	return hostSetTimeout(callback, 0, ...values);
+}
+
 // The timers to give a program, as its globals: these, as they were when tsval loaded, are the ones it keeps a run going
 // on. (a host may put others in their place since, as almostnode puts Node's Timeout objects)
-export const timers = { "setTimeout": hostSetTimeout, "clearTimeout": hostClearTimeout };
+export const timers = { "setTimeout": hostSetTimeout, "clearTimeout": hostClearTimeout, "setImmediate": immediate };
 
 export const TIMER_CALLS = new Map<unknown, Intrinsic>([
 	[
@@ -20,5 +25,9 @@ export const TIMER_CALLS = new Map<unknown, Intrinsic>([
 		function(machine: Machine, _receiver, [id]) {
 			machine.untimer(id as number);
 		}
+	],
+	[
+		immediate,
+		(machine: Machine, _receiver, [callback, ...values]) => machine.timer(callback as (...values: unknown[]) => unknown, 0, values)
 	]
 ]);
