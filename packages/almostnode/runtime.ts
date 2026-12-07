@@ -1521,8 +1521,6 @@ function fillIn(target: object, from: object): void {
 
 /**
  * Runtime class for executing code in virtual environment
- * Note: This class has sync methods for backward compatibility.
- * Use createRuntime() factory for IRuntime interface compliance.
  */
 export class Runtime {
 	private readonly vfs: VirtualFS;
@@ -1850,7 +1848,7 @@ export function execute(
 }
 
 // Re-export types
-export type { IExecuteResult, IRuntime, IRuntimeOptions } from "./runtime-interface";
+export type { IExecuteResult, IRuntimeOptions } from "./runtime-interface";
 
 export default Runtime;
 

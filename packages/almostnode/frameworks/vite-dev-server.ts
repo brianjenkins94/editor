@@ -5,7 +5,7 @@
 
 import type { DevServerOptions, HMRUpdate, ResponseData } from "../dev-server";
 import type { VirtualFS } from "../virtual-fs";
-import { ESBUILD_WASM_BINARY_CDN, ESBUILD_WASM_ESM_CDN, REACT_CDN, REACT_DOM_CDN, REACT_REFRESH_CDN } from "../config/cdn";
+import { REACT_CDN, REACT_DOM_CDN, REACT_REFRESH_CDN } from "../config/cdn";
 import { DevServer } from "../dev-server";
 import { Buffer } from "../shims/stream";
 import { simpleHash } from "../utils/hash";
@@ -16,116 +16,6 @@ import { addReactRefresh } from "./code-transforms";
 const isBrowser = typeof window !== "undefined"
 	&& typeof window.navigator !== "undefined"
 	&& "serviceWorker" in window.navigator;
-
-// Window.__esbuild type is declared in src/types/external.d.ts
-
-/**
- * Initialize esbuild-wasm for browser transforms
- * Uses window-level singleton to prevent "Cannot call initialize more than once" errors
- */
-async function initEsbuild(): Promise<void> {
-	if (!isBrowser) {
-		return;
-	}
-
-  // Check if already initialized (survives HMR)
-	if (window.__esbuild) {
-		return;
-	}
-
-  // Check if initialization is in progress
-	if (window.__esbuildInitPromise !== undefined) {
-		return window.__esbuildInitPromise;
-	}
-
-	window.__esbuildInitPromise = (async () => {
-		try {
-			const mod = await import(
-        /* @vite-ignore */
-				ESBUILD_WASM_ESM_CDN
-			);
-
-			const esbuildMod = mod.default || mod;
-
-			try {
-				await esbuildMod.initialize({
-					"wasmURL": ESBUILD_WASM_BINARY_CDN
-				});
-				console.log("[ViteDevServer] esbuild-wasm initialized");
-			} catch (initError) {
-        // If esbuild is already initialized (e.g., from a previous HMR cycle),
-        // the WASM is still loaded and the module is usable
-				if (initError instanceof Error && initError.message.includes("Cannot call \"initialize\" more than once")) {
-					console.log("[ViteDevServer] esbuild-wasm already initialized, reusing");
-				} else {
-					throw initError;
-				}
-			}
-
-			window.__esbuild = esbuildMod;
-		} catch (error) {
-			console.error("[ViteDevServer] Failed to initialize esbuild:", error);
-			window.__esbuildInitPromise = undefined;
-			throw error;
-		}
-	})();
-
-	return window.__esbuildInitPromise;
-}
-
-/**
- * Get the esbuild instance (after initialization)
- */
-function getEsbuild(): typeof import("esbuild-wasm") | undefined {
-	return isBrowser ? window.__esbuild : undefined;
-}
-
-/**
- * Transform JSX/TS code to browser-compatible JavaScript
- */
-async function transformCode(code: string, filename: string): Promise<string> {
-	if (!isBrowser) {
-      // In test environment, just return code as-is
-		return code;
-	}
-
-    // Initialize esbuild if needed
-	await initEsbuild();
-
-	const esbuild = getEsbuild();
-
-	if (!esbuild) {
-		throw new Error("esbuild not available");
-	}
-
-    // Determine loader based on extension
-	let loader: "js" | "jsx" | "ts" | "tsx" = "js";
-
-	if (filename.endsWith(".jsx")) {
-		loader = "jsx";
-	} else if (filename.endsWith(".tsx")) {
-		loader = "tsx";
-	} else if (filename.endsWith(".ts")) {
-		loader = "ts";
-	}
-
-	const result = await esbuild.transform(code, {
-		"loader": loader,
-		"format": "esm", // Keep as ES modules for browser
-		"target": "esnext",
-		"jsx": "automatic", // Use React 17+ automatic runtime
-		"jsxImportSource": "react",
-		"sourcemap": "inline",
-		"sourcefile": filename
-	});
-
-    // Add React Refresh registration for JSX/TSX files
-	if (/\.(?:jsx|tsx)$/u.test(filename)) {
-		return addReactRefresh(result.code, filename);
-	}
-
-	return result.code;
-}
 
 /**
  * Check if a file needs transformation
@@ -156,7 +46,7 @@ export interface ViteDevServerOptions extends DevServerOptions {
 	"jsxAutoImport"?: boolean;
 
 	// The editor's: compiles a module to what the page loads, in place of esbuild, as instrumented to count what it runs.
-	"compile"?: (code: string, filePath: string) => Promise<string>;
+	"compile": (code: string, filePath: string) => Promise<string>;
 
 	// The editor's: where a page's bare imports load from, in its import map, past React's defaults.
 	"imports"?: () => Record<string, string>;
@@ -612,9 +502,7 @@ export class ViteDevServer extends DevServer {
 				};
 			}
 
-			const transformed = this.compile === undefined
-				? await transformCode(content, urlPath)
-				: await this.compiled(content, filePath, urlPath);
+			const transformed = await this.compiled(content, filePath, urlPath);
 
       // Cache the transform result
 			this.transformCache.set(filePath, { "code": transformed, "hash": hash });
