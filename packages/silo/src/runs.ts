@@ -59,6 +59,6 @@ export async function keep(runs: RunEnvelope[], out: string, cwd: string, parent
 	}
 
 	if (out !== "") {
-		await fs.writeFile(path.resolve(cwd, out), runs.map(envelopeLine).join(""));
+		await fs.appendFile(path.resolve(cwd, out), runs.map(envelopeLine).join(""));
 	}
 }

@@ -53,7 +53,12 @@ export const app = subcommands({
 				"files": { "format": String, "default": "", "doc": "The test files the runner would run: globs from the working folder, comma-separated." },
 				"run": { "format": String, "default": "", "doc": "The runner's command. The files selected and silo's reporter are added." },
 				"inline": { "format": Boolean, "default": false, "doc": "Each file is a script with its tests under isEntry, run on its own: it passed if it exits 0. A file without isEntry is skipped." },
-				"out": { "format": String, "default": "", "doc": "A file to also write this run to: CI's own run, for backlog check --runs." }
+				"out": {
+					"format": String,
+					"default": "",
+					"env": "SILO_OUT",
+					"doc": "A file to also add this run to: CI's own runs, for backlog check --runs."
+				}
 			}),
 			"handler": async function(config) {
 				using span = log.span("silo.cli.test");

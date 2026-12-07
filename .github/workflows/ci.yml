@@ -7,8 +7,7 @@
     "push": {
       "branches": ["main"]
     },
-    # The full run (packages/silo/README.md, *Tests by feature, in your face*): every test, whatever a change reaches,
-    # so a resting test and a vouched one are run by CI itself at least weekly.
+    # A weekly run, so a test whose code nothing pushed has changed still runs in CI.
     "schedule": [{ "cron": "0 6 * * 1" }],
     "workflow_call": {}
   },
@@ -21,7 +20,7 @@
   "jobs": {
     "lint-test": {
       "runs-on": "ubuntu-latest",
-      "permissions": { "contents": "read", "actions": "read" },
+      "permissions": { "contents": "read" },
       "strategy": {
         "matrix": {
           "script": ["lint", "test"]
@@ -32,28 +31,17 @@
         # lib's published composite action: setup-node + pnpm + store cache + allowBuilds + cooldown install.
         # workspace-packages makes CI an ephemeral pnpm workspace, so silo's `file:` dependency on backlog links.
         { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*" } },
-        # The tests a change needs (`silo test`): from the push's base, reading how each test did in this workflow's
-        # earlier runs from their logs (hence `actions: read`); a pull request, the schedule, or a base it can't read
-        # run everything.
+        # Every package's tests (`silo test`), each adding its runs to SILO_OUT as well as to .silo/runs/.
         {
           "run": "pnpm run --if-present ${{ matrix.script }}",
-          "env": {
-            "SILO_BASE": "${{ github.event_name == 'push' && github.event.before || '' }}",
-            "SILO_FULL": "${{ github.event_name == 'schedule' && 'true' || 'false' }}",
-            "GITHUB_TOKEN": "${{ github.token }}"
-          }
+          "env": { "SILO_OUT": "${{ runner.temp }}/runs.jsonl" }
+        },
+        # The records held to the tree and to this job's runs (packages/backlog/README.md), so a test that has passed
+        # before and fails here is test.regressed. It runs when a test failed too, to say which feature it broke.
+        {
+          "if": "${{ !cancelled() && matrix.script == 'test' }}",
+          "run": "npx tsx packages/backlog/cli check --runs ${{ runner.temp }}/runs.jsonl"
         }
-      ],
-      "timeout-minutes": 15
-    },
-    # The records held to the tree (packages/backlog/README.md): its own job, so lint failing first can't hide it.
-    "backlog": {
-      "runs-on": "ubuntu-latest",
-      "permissions": { "contents": "read" },
-      "steps": [
-        { "uses": "actions/checkout@v4" },
-        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*" } },
-        { "run": "npx tsx packages/backlog/cli check" }
       ],
       "timeout-minutes": 15
     },

@@ -1,6 +1,6 @@
 {
   "title": "CI",
-  "why": "Hold every push to main to lint, backlog's and silo's tests, backlog check and silo check, so what's broken shows on the commit that broke it. A change to the editor, and a weekly run, also starts the editor itself, in architecture.yml.",
+  "why": "Hold every push to main to lint, backlog's and silo's tests, backlog check and silo check, so what's broken shows on the commit that broke it. backlog check runs in the job that ran the tests, on the runs they wrote (silo test's SILO_OUT), so a test that has passed before and fails there fails CI as test.regressed, naming its feature. A change to the editor, and a weekly run, also starts the editor itself, in architecture.yml.",
   "owns": [
     ".github/"
   ],
