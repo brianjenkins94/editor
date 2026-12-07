@@ -16,6 +16,7 @@ import { installDebugger } from "../debug";
 import { installRunFile } from "../run";
 import { installLiveRuns } from "../run/live";
 import { NETWORK_PROBES } from "../shared/architecture";
+import { reportWorkbenchMetrics } from "../shared/editor-metrics";
 import { windowClientTransport } from "../shared/pane-link";
 import { installRunSpec } from "../spec";
 import { installArchitectureCheck } from "./architecture-check";
@@ -290,6 +291,7 @@ function maybeBoot(): void {
 				installDecisions(api as typeof import("vscode"), workbenchHub, backlog);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
 				installArchitectureCheck(api as typeof import("vscode"), workbenchHub, architectureSeen, paneLog);
+				reportWorkbenchMetrics(workbenchHub, (await mounting)?.buffer, architectureSeen);
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {
 					publishColors?.();
 				});
