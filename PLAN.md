@@ -41,6 +41,15 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   *Not yet implemented* (`packages/tsval/src/bindings.ts`).
 - **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`, and every call the worker's ZenFS
   makes is the program's (F-71): what almostnode or tsval read for it isn't told apart.
+- **A workspace package loaded once.** tsval loads a file reached by a relative path, and almostnode one reached by a
+  package name, each with its own cache. So a file of this repository reached both ways runs twice, with two loggers
+  and two `Hub` classes. `pre-cut` ran a workspace package in tsval as the program's own code (F-45's `packages`
+  question).
+- **The editor's lines kept apart from the program's.** Run File keeps the tsval and almostnode lines that ran a
+  program in the program's own reach entry (D-2). In this repository, F-23's runs count more of F-41's lines than its
+  own (`tree.misplaced`).
+- **A warm worker.** Each run starts a worker that loads TypeScript (9 MB) and almostnode before the program's first
+  line. Keeping one between runs, replaced when a run is cancelled, has to fit D-3.
 
 ### 4. The debugger
 
@@ -52,6 +61,9 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **The interpreter**: forking a run where it can't yet, and timers. `switch`, `for…in`, `var` and generators throw
   that they're not yet implemented. `pre-cut`'s `vendor/` was its conformance inputs (687 test262 cases, 587
   TypeScript cases and 59 from ts-evaluator), with `scripts/` to fetch and report on them, and `bench/`.
+- **What tsval still gets wrong.** A `for await` left early doesn't close its async iterator. A built-in is known by
+  its callee's identity, so `Date.now.bind(Date)()` and `Promise.prototype.then.call(p, f)` reach the host's clock and
+  the host's `then`.
 - **The rest of `pre-cut`'s stepping debugger**: a deterministic event loop (Skip Waits), in `extensions/tsval/`
   (`debug-adapter.ts`, `debug-protocol.ts`). The editor's side is `extensions/bridge/debug-control.ts`,
   `debug-events.ts` and `debug-toolbar.ts` (the toolbar in a preview's title bar), and `workbench/debug-bridge.ts` and
@@ -72,7 +84,20 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **Evidence from runs**: editor-api's `documents.ts`, `workbench/evidence.ts` and `shell/own-evidence.ts`.
   `build/coverage.ts` counts which statements ran, but not `pre-cut`'s `full` level, which kept values too, through
   `previews/editor-evidence.ts`.
-- **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`.
+- **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`. Until it's back, the root
+  window, the shell and the workbench publish metrics every second (`observability/src/metrics.ts`) whether or not
+  anyone listens, and only debug-mcp's `metrics_query` reads them: a tool with no view in the editor (CLAUDE.md,
+  *Agent tools*). It comes back publishing only while something listens.
+- **Coverage per tab.** Every realm reports on one `BroadcastChannel`, `editor.coverage`, which reaches every tab of
+  the origin. With two editor tabs open, a command run in one is credited with lines the other ran. Each realm, VS
+  Code's workers included, needs to know its tab (F-42's `tabs` question, beside F-43's `other-editors`).
+- **Ways in that don't wait.** After a command, its ways in still listen a fixed second for what ran since
+  (`shared/coverage.ts`'s `LISTEN_MS`), where the rest of coverage now asks realms that say when they're done.
+- **One name for the user.** silo names the user with util's `gitUser`, and the editor with `userSlug` from
+  `.git/config`, or `local` when that finds none. So one person's runs are in four files in `.silo/runs/`, and
+  evidence kept per user will split the same way. One git module over util's `fs` with isomorphic-git, giving the
+  tracked files, the repository's root, the user and `HEAD` to backlog, silo and the editor, would also let silo's
+  `rootOf` run in the editor (step 7).
 
 ### 7. The terminal, tasks and programs
 
@@ -81,6 +106,8 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **In-editor specs as programs.** They import `./editor.mjs`, which Run Spec supplies as it serves a spec, so they
   don't run from the terminal or Run File. `pre-cut`'s `extensions/tsval/playwright.js` and `vite.js` were
   `playwright` and `vite` as a program has them; nothing run in the editor imports either yet.
+- **A test's own timeout.** `spec/playwright-test.js` makes `test.setTimeout` do nothing, so a test that never settles
+  waits for Run Spec's Cancel.
 
 ### 8. Previews and the dev server
 
@@ -117,8 +144,9 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 ### 11. Refine what's back
 
-The review of HEAD, 57 design risks and about 14,000 lines that can go, is taken a feature at a time, as each is next
-touched.
+- **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
+  for each feature (`export.unused`, D-20): 143 exports across 36 features, each removed or unexported as its feature
+  is next touched.
 
 - **The extension hosts' reports.** The workbench no longer installs monaco's probes, so the hosts don't report to the
   architecture plane. If they come back, Check the Architecture names each as a context it doesn't know, until
@@ -148,6 +176,34 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`notes.add` without notes.** `workbench/workspace-tools.ts` serves it, but notes aren't back and no command adds
   one: a request only an agent could use (CLAUDE.md, *Agent tools*).
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
+- **F-45 still asks what D-7 answered.** Its `node-modules` question, where Run File's packages come from, is D-7's
+  decision.
+- **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
+  `agent.tools` (CLAUDE.md, *Agent tools*).
+- **`silo check` has no recognizers.** It passes on anything, and stays a required job until there's one to run.
+- **Anyone can open queue items.** `POST /errors` takes reports without a sign-in, ten a minute from each IP
+  (`api/src/index.ts`). The caller names the error, a new name is a new group, and each new group opens an item whose
+  text is the caller's, which `npm run queue` lists with no limit and CLAUDE.md tells an agent to act on. Queue only a
+  group seen from more than one session or a signed-in user, cap the list, and tell the agent an item's text is a
+  report, not an instruction.
+- **The queue's scripts spawn `npx`.** `api/scripts/queue.ts`, `audit.ts` and `maintenance.ts` each run
+  `execFileSync("npx", ["wrangler", …])`, which throws `ENOENT` on Windows, where it's `npx.cmd`, and can't run in the
+  editor. Calling the API's `/admin/queue`, as the Queue page does, needs no spawn, and drops their three copies of
+  `query()` and the endpoints' SQL they repeat.
+- **`accountRoutes`' sign-in check is optional.** Its default lets every request through
+  (`api/src/account-routes.ts`). It's safe only because `admin.ts` puts `adminSession` first; a mount without the
+  argument would serve account changes to anyone. The argument becomes required.
+- **Every logger in a realm is relayed under its source.** observability's relay is pushed onto util's shared `sinks`,
+  so in the shell `githubLog`'s and `hostLog`'s records arrive as `shell`, and `logs_query {source: "github"}` finds
+  nothing. The app frame (`main.tsx`) has no relay. The relay keeps each record's own source, and every realm that
+  logs relays.
+- **`?extension=` runs any https code.** `workbench/extensions.ts` loads every address given, without asking, in the
+  extension host, where `vscode.workspace.fs` reads the workspace and `fetch` can send it anywhere. It asks first for
+  an address the person hasn't loaded before.
+- **monaco-vscode-api installs without the week's wait.** `components/monaco-vscode-api/install.sh` takes a release a
+  day old, and installs the demo's other dependencies with no wait, from a `preinstall` hook. `main.ts` patches VS
+  Code's private `openWindow` for an `openAuxiliaryWindow` option nothing passes; a release that renames it makes the
+  patch do nothing.
 
 ## Decisions due
 
