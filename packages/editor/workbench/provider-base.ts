@@ -32,17 +32,3 @@ export function createChangeEvent(): { "listeners": Set<FileChangeListener>; "on
 
 	return { "listeners": listeners, "onDidChangeFile": onDidChangeFile };
 }
-
-export function relUnder(mount: string): (path: string) => string | undefined {
-	return (path) => {
-		if (path === mount) {
-			return "";
-		}
-
-		if (path.startsWith(mount + "/")) {
-			return path.slice(mount.length + 1);
-		}
-
-		return undefined;
-	};
-}

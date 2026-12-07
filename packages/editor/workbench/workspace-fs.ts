@@ -11,6 +11,7 @@ import { countCall, timeCall } from "../shared/fs-boundaries";
 import { fsCaller, vscodeCaller } from "../shared/fs-caller";
 import { WORKSPACE_BYTES } from "../shared/workspace-bytes";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
+import { OVERRIDABLE_DEFAULTS } from "./project";
 import { createChangeEvent, notFound, readOnly } from "./provider-base";
 import { statCache } from "./stat-cache";
 
@@ -116,7 +117,6 @@ export interface WorkspaceFsOptions {
 	"unsaved"?: (message: string) => void;
 }
 
-const OVERRIDABLE_DEFAULTS = new Set(["tsconfig.json", "jsconfig.json", "eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", ".gitignore"]);
 const relative = (path: string): string => path.replace(/^\/workspace\//u, "");
 
 function seedFiles(files: WorkbenchFile[], readonlyPaths: Set<string>): Set<string> {
