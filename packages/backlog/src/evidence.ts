@@ -8,7 +8,7 @@ import { covers, ownersOf } from "./ownership";
 export function testsOf(model: Model, feature: string, parent: Logger = log): string[] {
 	using span = parent.span("backlog.evidence.tests", { "feature": feature });
 
-	const known = knownTests(model);
+	const known = knownTests(model).ids;
 	const entries = model.features[feature]["tests"] ?? [];
 	const claims = Object.values(model.features).flatMap((each) => each["tests"] ?? []);
 
@@ -25,11 +25,11 @@ export function testsOf(model: Model, feature: string, parent: Logger = log): st
 
 // A file is a test file when its tests have titles: a module's inline tests (`<file>#`) test it, and it stays its feature's code.
 export function isTestFile(model: Model, path: string) {
-	return knownTests(model).some((id) => fileOf(id) === path && id !== path + "#");
+	return knownTests(model).testFiles.has(path);
 }
 
 export function claimedTests(model: Model, entries: string[]) {
-	return knownTests(model).filter((id) => entries.some((entry) => claimed(entry, id)));
+	return knownTests(model).ids.filter((id) => entries.some((entry) => claimed(entry, id)));
 }
 
 function isTestId(entry: string) {
@@ -46,10 +46,26 @@ function fileOf(id: string) {
 	return id.slice(0, id.indexOf("#"));
 }
 
+// (a check asks of every file it links, so a model's tests are found once: nothing changes a model once it's loaded)
+const knownByModel = new WeakMap<Model, { "ids": string[]; "testFiles": Set<string> }>();
+
 function knownTests(model: Model) {
-	return [
-		...new Set(model.runs.flatMap((run) => (run["tests"] ?? []).map((test) => test.id)))
-	].filter((id) => model.tracked.includes(fileOf(id)));
+	let known = knownByModel.get(model);
+
+	if (known === undefined) {
+		const tracked = new Set(model.tracked);
+		const ids = [
+			...new Set(model.runs.flatMap((run) => (run["tests"] ?? []).map((test) => test.id)))
+		].filter((id) => tracked.has(fileOf(id)));
+
+		known = {
+			"ids": ids,
+			"testFiles": new Set(ids.filter((id) => id !== fileOf(id) + "#").map(fileOf))
+		};
+		knownByModel.set(model, known);
+	}
+
+	return known;
 }
 
 export function hasPassed(model: Model, test: string): boolean {
