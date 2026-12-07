@@ -59,11 +59,12 @@ export function counted(code: string, id: string): { "code": string; "map": stri
 		}
 	});
 	const map = JSON.parse(sourceMapText) as { "mappings": string };
+	const prelude = preludeOf(name, version, sites.sites());
 
-	// (the prelude takes a line in front, so the map moves down one)
+	// (the prelude's lines are in front, so the map moves down as many)
 	return {
-		"code": `${preludeOf(name, version, sites.sites())}\n${outputText.replace(/\n\/\/# sourceMappingURL=.*$/u, "")}`,
-		"map": JSON.stringify({ ...map, "sources": [id.split("?")[0]], "mappings": ";" + map.mappings })
+		"code": `${prelude}\n${outputText.replace(/\n\/\/# sourceMappingURL=.*$/u, "")}`,
+		"map": JSON.stringify({ ...map, "sources": [id.split("?")[0]], "mappings": ";".repeat(prelude.split("\n").length) + map.mappings })
 	};
 }
 

@@ -1,18 +1,22 @@
 import type { Site } from "almostnode/instrument";
+import * as url from "node:url";
+import * as fs from "@brianjenkins94/util/fs";
 
 // (how many times a page breakpoint keeps, and how long after a hit what it kept is told)
 const MAX_HITS = 20;
 const STOP_REPORT_MS = 150;
 
-// What counts an instrumented module's statements in its realm, and answers on the coverage channel what ran
-// (shared/coverage.ts). A realm's name starts with its tag, so whoever tagged it can tell its realms from the others.
-// A page breakpoint's line keeps what was in scope each time it ran, and the event being handled, and tells them on
-// the same channel (F-60, workbench/page-stops.ts).
-function runtime(tag: string): string {
-	return `globalThis.__evidence ??= (() => { const modules = new Map(); const marks = new Map(); const stops = new Map(); let stopTimer; const shown = (value) => { try { if (typeof value === "string") { return JSON.stringify(value); } if (typeof value === "function") { return "ƒ " + value.name; } if (typeof value === "bigint") { return value + "n"; } if (Array.isArray(value)) { return "Array(" + value.length + ")"; } if (typeof Element !== "undefined" && value instanceof Element) { return "<" + value.tagName.toLowerCase() + (value.id === "" ? "" : "#" + value.id) + [...value.classList].map((name) => "." + name).join("") + ">"; } if (typeof Event !== "undefined" && value instanceof Event) { return value.constructor.name + " " + value.type; } if (typeof value === "object" && value !== null) { return Object.getPrototypeOf(value)?.constructor?.name ?? "Object"; } return String(value); } catch { return "?"; } }; const realm = ${JSON.stringify(tag)} + Math.random().toString(36).slice(2); let channel; try { channel = new BroadcastChannel(${JSON.stringify("editor.coverage")}); channel.unref?.(); channel.onmessage = ({ data }) => { if (data?.ask === "realms") { channel.postMessage({ answer: data.nonce, realm }); } else if (data?.ask === "ran" && data.realms?.includes(realm)) { const ran = api.ran(); channel.postMessage({ answer: data.nonce, realm, ran, versions: api.versions(ran) }); } else if (data?.ask === "evidence") { const known = new Set(data.known ?? []); channel.postMessage({ answer: data.nonce, realm, modules: [...modules.values()].map(({ file, version, statements }) => ({ file, version, counts: statements.map(({ count }) => count), ...known.has(realm + "\\0" + file + "\\0" + version) ? {} : { statements: statements.map(({ start, end }) => [...start, ...end]) } })) }); } else if (data?.ask === "mark") { api.mark(data.id); } else if (data?.ask === "since") { const ran = api.since(data.id); if (ran !== undefined) { channel.postMessage({ answer: data.nonce, realm, ran, versions: api.versions(ran) }); } } }; channel.postMessage({ answer: "hello", realm }); } catch {} const api = { realm, ran() { const ran = {}; for (const { file, statements } of modules.values()) { for (const { start, end, count } of statements) { if (count > 0) { (ran[file] ??= []).push([start[0], end[0]]); } } } return ran; }, versions(ran) { const versions = {}; for (const { file, version } of modules.values()) { if (ran[file] !== undefined) { versions[file] = version; } } return versions; }, module(file, version, table) { const key = file + "\\0" + version; let known = modules.get(key); if (known === undefined) { known = { file, version, statements: table.map(([kind, startLine, startCharacter, endLine, endCharacter]) => ({ kind, start: [startLine, startCharacter], end: [endLine, endCharacter], count: 0 })) }; modules.set(key, known); } return { s(site) { known.statements[site].count += 1; }, p(at, scope, self, where) { const key = file + "\\0" + version + "\\0" + at.join(","); const stop = stops.get(key) ?? { file, version, at, where, hits: [], count: 0 }; const values = []; try { for (const [name, value] of Object.entries(scope())) { values.push([name, shown(value)]); } } catch {} try { const me = self(); if (me !== undefined && me !== globalThis) { values.push(["this", shown(me)]); } } catch {} const event = globalThis.event?.type; stop.count += 1; stop.hits = [...stop.hits, { n: stop.count, ...typeof event === "string" ? { event } : {}, values }].slice(-${MAX_HITS}); stops.set(key, stop); stopTimer ??= setTimeout(() => { stopTimer = undefined; try { channel?.postMessage({ answer: "stops", realm, stops: [...stops.values()].map(({ count, ...each }) => each) }); } catch {} }, ${STOP_REPORT_MS}); } }; }, mark(id) { if (!marks.has(id)) { marks.set(id, new Map([...modules].map(([key, { statements }]) => [key, statements.map(({ count }) => count)]))); } }, since(id) { const before = marks.get(id); if (before === undefined) { return undefined; } marks.delete(id); const ran = {}; for (const [key, { file, statements }] of modules) { const was = before.get(key) ?? []; statements.forEach(({ start, end, count }, index) => { if (count > (was[index] ?? 0)) { (ran[file] ??= []).push([start[0], end[0]]); } }); } return ran; }, publish() { try { channel?.postMessage({ answer: "published", realm, modules: [...modules.values()].map(({ file, version, statements }) => ({ file, version, counts: statements.map(({ count }) => count), statements: statements.map(({ start, end }) => [...start, ...end]) })) }); } catch {} }, quiet() { channel?.close(); channel = undefined; }, evidence: () => [...modules.values()] }; try { globalThis.addEventListener?.("pagehide", () => { api.publish(); }); } catch {} return api; })();`;
-}
+// What counts an instrumented module's statements in its realm (shared/evidence-realm.js), and answers on the coverage
+// channel what ran (shared/coverage.ts). A realm's name starts with its tag, so whoever tagged it can tell its realms
+// from the others. A page breakpoint's line keeps what was in scope each time it ran, and the event being handled, and
+// tells them on the same channel (F-60, workbench/page-stops.ts). Each realm runs the module's text: a bundle has it as
+// a string (Vite's ?raw), and Node, where the same import runs the module itself, reads its file.
+const loaded = (await import("./evidence-realm.js?raw") as { "default"?: unknown }).default;
+const REALM = (typeof loaded === "string"
+	? loaded
+	: fs.readFileSync(url.fileURLToPath(new URL("./evidence-realm.js", import.meta.url)), "utf8")).replaceAll("\r", "").replace(/^export /mu, "").replaceAll(/^\t+/gmu, "").replaceAll(/\n+/gu, "\n").trim();
 
-// The line in front of an instrumented module (almostnode/instrument): it counts what the module runs in its realm.
+// The lines in front of an instrumented module (almostnode/instrument): they count what the module runs in its realm.
 export function preludeOf(name: string, version: string, sites: Site[], tag = ""): string {
 	const table = JSON.stringify(sites.map((site) => [
 		site.kind,
@@ -20,5 +24,5 @@ export function preludeOf(name: string, version: string, sites: Site[], tag = ""
 		...site.end
 	]));
 
-	return `${runtime(tag)}const __ev = globalThis.__evidence.module(${JSON.stringify(name)}, ${JSON.stringify(version)}, ${table});`;
+	return `globalThis.__evidence ??= (${REALM})(${JSON.stringify(tag)}, ${String(MAX_HITS)}, ${String(STOP_REPORT_MS)});\nconst __ev = globalThis.__evidence.module(${JSON.stringify(name)}, ${JSON.stringify(version)}, ${table});`;
 }

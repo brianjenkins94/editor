@@ -1,12 +1,12 @@
 import { preludeOf } from "../shared/evidence-runtime";
 import { blobOid } from "./git-engine";
 
-// (an inline source map's generated lines, one further down: the line a prelude takes in front)
-function shifted(code: string): string {
+// (an inline source map's generated lines, `lines` further down: the lines a prelude takes in front)
+function shifted(code: string, lines: number): string {
 	return code.replace(/(\/\/# sourceMappingURL=data:application\/json;base64,)([A-Za-z0-9+/=]+)\s*$/u, function(_, start: string, encoded: string) {
 		const map = JSON.parse(atob(encoded)) as { "mappings": string };
 
-		return start + btoa(JSON.stringify({ ...map, "mappings": ";" + map.mappings }));
+		return start + btoa(JSON.stringify({ ...map, "mappings": ";".repeat(lines) + map.mappings }));
 	});
 }
 
@@ -34,6 +34,7 @@ export async function compiled(code: string, name: string, tag: string, stops: n
 		}
 	}).outputText;
 
-	// (its own line in front, so its source map moves down one)
-	return { "code": preludeOf(name, version, sites.sites(), tag) + "\n" + shifted(output), "version": version };
+	const prelude = preludeOf(name, version, sites.sites(), tag);
+
+	return { "code": prelude + "\n" + shifted(output, prelude.split("\n").length), "version": version };
 }

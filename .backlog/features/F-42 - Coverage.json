@@ -5,6 +5,7 @@
   "owns": [
     "packages/editor/build/coverage.ts",
     "packages/editor/shared/coverage.ts",
+    "packages/editor/shared/evidence-realm.js",
     "packages/editor/shared/evidence-runtime.ts"
   ],
   "needs": [
