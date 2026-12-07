@@ -427,7 +427,7 @@ if (isEntry(import.meta)) {
 		const [envelope, stopped] = await Promise.all([adds, times]);
 		const kept = lines(readText(`${root}/${runsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope);
 
-		assert.deepEqual(kept.map((each) => each.id), [envelope.id, stopped.id]);
+		assert.deepEqual(kept.map((each) => each.id).toSorted(), [envelope.id, stopped.id].toSorted());
 		assert.deepEqual([envelope.environment.runtime, envelope.exit, envelope.stopped, envelope.tests], ["tsval", 0, undefined, [{ "id": "math.test.ts > adds", "outcome": "pass" }]]);
 		assert.deepEqual([stopped.exit, stopped.stopped], [1, true]);
 
