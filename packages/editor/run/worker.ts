@@ -22,6 +22,11 @@ import playwrightTest from "../spec/playwright-test.js?raw";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
 
+const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"]; "versions": (ran: RealmAnswer["ran"]) => RealmAnswer["versions"]; "quiet": () => void } }).__evidence;
+
+// (all this worker counts is its run's, and goes with it: a spec or a command running meanwhile mustn't take it as theirs)
+evidence?.quiet();
+
 // What the run starts with: the file, its arguments and what's imported before it (Node's --import), the workspace's
 // buffer, and for the debugger, its breakpoints (lines from 0, by file), the word it continues the program with, and the
 // policy its calls are decided by (F-58), as a live run's if it's one (D-17).
@@ -550,7 +555,6 @@ addEventListener("message", async function(event: MessageEvent) {
 				"resolve": own
 			});
 
-	const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"]; "versions": (ran: RealmAnswer["ran"]) => RealmAnswer["versions"] } }).__evidence;
 	const counted = evidence?.ran() ?? {};
 	const versions = evidence?.versions(counted) ?? {};
 

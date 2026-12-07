@@ -115,7 +115,7 @@ if (isEntry(import.meta)) {
 		context["globalThis"] = context;
 		runInNewContext(code!.replace(/^export /mu, ""), context);
 
-		return context as { "said": string[]; "__evidence": { "ran": () => Record<string, [number, number][]>; "versions": (ran: Record<string, [number, number][]>) => Record<string, string> } };
+		return context as { "said": string[]; "__evidence": { "ran": () => Record<string, [number, number][]>; "versions": (ran: Record<string, [number, number][]>) => Record<string, string>; "quiet": () => void } };
 	});
 
 	assert.deepEqual(realms.map((realm) => [...realm.said]), [["hello ann", "hello bo"], ["hello ann", "hello bo"]]);
@@ -138,6 +138,10 @@ if (isEntry(import.meta)) {
 
 	assert.deepEqual(linesRan([{ "realm": "", "ran": ran }]), { [FILE]: [1, 5, 8] });
 	assert.deepEqual({ ...first.__evidence.versions(ran) }, { [FILE]: blobOid(SOURCE) });
+
+	// Nor is it asked: it says nothing on the channel, so another run can't take what it ran as theirs.
+	first.__evidence.quiet();
+	assert.equal((await askRealms({ "ask": "realms" })).length, 1);
 
 	// A linked package's module counts as its package's; code that isn't the editor's, a test, and the instrumenter don't.
 	assert.ok(instrumented(SOURCE, `${REPO}/packages/editor/node_modules/@brianjenkins94/tsval/src/sample.ts`)?.includes(JSON.stringify("packages/tsval/src/sample.ts")));
