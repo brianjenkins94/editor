@@ -1,0 +1,10 @@
+{
+  "title": "Code no run has reached is a finding",
+  "features": [
+    "F-1"
+  ],
+  "context": "Runs in the editor keep what they reached in .silo/evidence (D-10), but nothing reported what no run had reached, so whether code is used could only be answered by reading it. On 2026-12-07 kept runs had reached 188 of 581 tracked code files, all of them from the editor's own page.",
+  "decision": "backlog check reports, for each feature, its code files that no kept run has reached, as one finding (code.unreached). A file counts as reached when any test or way in, in anyone's evidence, reached one of its statements. A repository with no evidence gets no finding, since nothing has been run to tell.",
+  "consequences": "Code nobody runs shows as its feature's finding, and the list shrinks as the editor is used. A file a run reached once is never listed, however little of it ran. A finding doesn't fail CI: a file can be unreached only because nothing has been run yet.",
+  "alternatives": "By statement, not file: closer, but backlog would have to parse every file to know the statements no run reached, as BABLR does for the evidence. A view in the editor only: the check is what the editor's backlog view already shows."
+}

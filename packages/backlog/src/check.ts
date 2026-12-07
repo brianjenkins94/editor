@@ -8,6 +8,7 @@ import { unusedExports } from "./exports";
 import { ancestry, brokenLinks, cycles, misplaced } from "./links";
 import { covers, filesOwnedBy, isCode, liveArchives, outside, overlaps, ownersOf, unowned } from "./ownership";
 import { collisions, gaps, malformedIds, misnamed, unformatted } from "./records";
+import { unreached } from "./unreached";
 
 export interface Problem {
 	"rule": string;
@@ -114,6 +115,7 @@ export function check(model: Model, parent: Logger = log): Report {
 		...overlaps(model, span),
 		...unowned(model, span),
 		...unusedExports(model, span),
+		...unreached(model, span),
 		...outside(model, span),
 		...misplaced(model, span),
 		...liveArchives(model, span),

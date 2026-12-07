@@ -176,12 +176,10 @@ export function misplaced(model: Model, parent: Logger = log): Problem[] {
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { load } = await import("./load");
-	const { findAndReplace, looped, nested, runLines, unworded, withRepo } = await import("./repo");
+	const { findAndReplace, looped, nested, reachedBy, runLines, unworded, withRepo } = await import("./repo");
 
-	const { reachKey, reachersText, stableText } = await import("@brianjenkins94/util/silo/evidence");
-	const ENV = ".silo/evidence/ada/default.preview.chromium-142.windows";
 	// (a test that reached that many statements of each file)
-	const reaching = (files: Record<string, number>, ran = { "file": "src/tabs.test.ts", "name": "Tabs › opens a file beside" }) => ({
+	const reaching = (files: Record<string, number>, ran?: { "file": string; "name": string }) => ({
 		...nested,
 		".backlog/features/F-3 - Tabs.json": {
 			"title": "Tabs",
@@ -190,11 +188,7 @@ if (isEntry(import.meta)) {
 		},
 		"src/tabs.test.ts": "",
 		".silo/runs/ada.jsonl": runLines({ "type": "run", "id": "9a1f", "user": "ada", "endedAt": "2026-12-03T10:00:00.000Z", "tests": [{ "id": "src/tabs.test.ts#Tabs › opens a file beside", "outcome": "pass" }] }),
-		[ENV + ".jsonl"]: reachersText([{ ...ran, "key": reachKey(ran.file, ran.name), "at": "2026-12-03T10:00:00.000Z", "files": Object.keys(files) }]),
-		...Object.fromEntries(Object.entries(files).map(([file, count]) => [
-			`${ENV}/${file}.jsonl`,
-			stableText(Array.from({ "length": count }, (_, index) => ({ "span": file + String(index), "key": "bablr1", "runs": 1, "kind": "reached", "ran": true, "by": [reachKey(ran.file, ran.name)] })))
-		]))
+		...reachedBy(files, ran)
 	});
 	const toFind = "F-3's tests and ways in ran more of F-1's code than of its own line's: 25 statements few features ran, to 5. Test what F-3 does with its own code, or make it part of F-1's line.";
 

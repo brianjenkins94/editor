@@ -11,7 +11,8 @@ doc. Gaps found while building go in its Open questions.
 - Each other file in `src/` is one section of the spec: `load.ts`, `records.ts`, `ownership.ts`, `evidence.ts`,
   `check.ts`, `decisions.ts`, `work.ts`. `links.ts` is links and the tree, whose rules the spec spreads across several
   sections. `git.ts` lists the files git tracks: a copy of silo's `filesOf` that doesn't fall back to isomorphic-git.
-  `exports.ts` finds what a feature's files export that no other file names (D-20).
+  `exports.ts` finds what a feature's files export that no other file names (D-20), and `unreached.ts` its code files no
+  kept run has reached (D-21).
 - `repo.ts` is for the tests: `withRepo(files, run)` writes the records to a temporary repository, runs the test on
   it, and removes it. A file given as a string is written as it is, as silo's run records are one JSON line each.
   `findAndReplace` is the repository most tests share: F-1 with a question, its child F-2, and D-1 answering the
