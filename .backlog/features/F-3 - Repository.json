@@ -1,6 +1,6 @@
 {
   "title": "Repository",
-  "why": "What every package here shares: how it's installed, type-checked and linted, what git ignores, how its author likes to work (CLAUDE.md), and the order the rest of the editor comes back in, with what each step brings (PLAN.md).",
+  "why": "What every package here shares: how it's installed, type-checked and linted, what git ignores, how its author likes to work (CLAUDE.md), and what's still open in bringing the editor back, in the order it's due (PLAN.md).",
   "owns": [
     ".gitignore",
     "CLAUDE.md",
