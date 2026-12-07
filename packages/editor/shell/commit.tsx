@@ -44,6 +44,18 @@ export async function commitOnly(rpc: Pick<ShellContext["rpc"], "request">, mess
 	});
 }
 
+// Why GitHub's changes can't come in: the files left out of the commit, still changed here.
+async function heldBack(rpc: Pick<ShellContext["rpc"], "request">): Promise<string> {
+	const { "files": left } = await rpc.request("git.status", undefined, { "timeoutMs": 120_000 }) as { "files": { "path": string }[] };
+	const one = left.length === 1;
+
+	return `GitHub has commits this workspace doesn't, and it can't take them in while ${left.map(({ path }) => path).join(", ")} ${one
+		? "has"
+		: "have"} changes that aren't committed. Commit or undo ${one
+		? "it"
+		: "them"}, and the next commit takes GitHub's in and pushes`;
+}
+
 export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, message: string, repo: string, files?: PickedFile[]): Promise<CommitOutcome> {
 	const span = githubLog.span("editor.shell.commit.githubCommit", {
 		"repo": repo,
@@ -79,6 +91,11 @@ export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, m
 		if (pulled.outcome === "diverged") {
 			made = await commit();
 			pulled = await pull();
+		}
+
+		// (what's left out of a commit holds GitHub's changes back, and a push before them is refused)
+		if (pulled.outcome === "diverged") {
+			throw new Error(await heldBack(rpc));
 		}
 
 		if (pulled.outcome === "merge conflicts") {
@@ -413,6 +430,24 @@ if (isEntry(import.meta)) {
 	assert.equal(unmerged.failed, true);
 	assert.match(unmerged.said, /^Committed abcdef0, but not pushed: GitHub and this workspace changed the same lines of a\.txt/u);
 	assert.equal(merging.asked.includes("git.push"), false);
+
+	// a file left out of the commit holds GitHub's changes back: committed here, not pushed, and which file
+	const leftOut = workbench({
+		"git.pull": { "ref": "main", "outcome": "diverged" },
+		"git.status": {
+			"files": [
+				{ "path": "c.txt" }
+			]
+		},
+		"git.commit": { "oid": "abcdef0123" }
+	});
+	const held = await commitAndPush(leftOut.rpc, "m", "someone/repo", [
+		{ "path": "a.txt" }
+	]);
+
+	assert.equal(held.failed, true);
+	assert.match(held.said, /^Committed abcdef0, but not pushed: .*c\.txt has changes that aren't committed/u);
+	assert.equal(leftOut.asked.includes("git.push"), false);
 
 	// a push refused after the commit: the commit's kept and said, with why
 	const signedOut = () => {

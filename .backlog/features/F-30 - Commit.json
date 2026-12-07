@@ -1,6 +1,6 @@
 {
   "title": "Commit",
-  "why": "A commit asked for in the shell is made in the workbench's repository (git.commit), of what was picked, and what came of it is said: the commit's id, that there was nothing to commit, or why it wasn't made or wasn't pushed.",
+  "why": "A commit asked for in the shell is made in the workbench's repository (git.commit), of what was picked, and what came of it is said: the commit's id, that there was nothing to commit, or why it wasn't made or wasn't pushed, naming a file left out of the commit when it holds GitHub's changes back.",
   "parent": "F-27",
   "owns": [
     "packages/editor/shell/commit.tsx"
