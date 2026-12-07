@@ -4,6 +4,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
 import { accepted } from "./decisions";
 import { claimedTests, currentOutcome, hasPassed, latestOutcome, testsOf } from "./evidence";
+import { unusedExports } from "./exports";
 import { ancestry, brokenLinks, cycles, misplaced } from "./links";
 import { covers, filesOwnedBy, isCode, liveArchives, outside, overlaps, ownersOf, unowned } from "./ownership";
 import { collisions, gaps, malformedIds, misnamed, unformatted } from "./records";
@@ -112,6 +113,7 @@ export function check(model: Model, parent: Logger = log): Report {
 		...cycles(model),
 		...overlaps(model, span),
 		...unowned(model, span),
+		...unusedExports(model, span),
 		...outside(model, span),
 		...misplaced(model, span),
 		...liveArchives(model, span),

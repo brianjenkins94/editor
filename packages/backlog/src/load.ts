@@ -15,6 +15,7 @@ import { filesOf } from "./git";
 export interface Config {
 	"prefixes": Record<Kind, string>;
 	"code"?: string[];
+	"api"?: string[];
 }
 
 export interface RecordFile {
@@ -31,6 +32,7 @@ export interface RecordFile {
 export interface Reach { "tests": { "file": string; "name": string }[]; "files": Record<string, Record<string, number[]>> }
 
 export interface Model {
+	"repo": string;
 	"config": Config;
 	"features": Record<string, Feature>;
 	"decisions": Record<string, Decision>;
@@ -174,6 +176,7 @@ export async function load(repo = ".", options: LoadOptions = {}, parent: Logger
 	const tracked = await filesOf(repo, span);
 
 	return {
+		"repo": repo,
 		"config": JSON.parse(fs.readFileSync(path.join(repo, ".backlog", "config.json"))),
 		"features": recordsOf<Feature>("feature", false),
 		"decisions": recordsOf<Decision>("decision", false),

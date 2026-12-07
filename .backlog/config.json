@@ -2,5 +2,10 @@
   "prefixes": {
     "decision": "D",
     "feature": "F"
-  }
+  },
+  "api": [
+    "packages/almostnode/shims/",
+    "packages/editor/shared/evidence-realm.js",
+    "packages/editor/test/architecture-harness.mjs"
+  ]
 }
