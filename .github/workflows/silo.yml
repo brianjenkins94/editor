@@ -1,8 +1,8 @@
 {
   "name": "silo",
-  # Reusable: the feature ledger's check, for any repository (packages/silo/README.md, *The feature ledger*). It fails on
-  # drift from the ledger, and once the ledger declares a feature, on any code file no feature owns. A repository whose
-  # ledger declares none passes. Call it from a repo's own ci:
+  # Reusable: `silo check`, for any repository. It fails where a package's runs do more than its baseline allows
+  # (.silo/baseline.json, where there is one), and where the code's ways in disagree with the features' (by silo's
+  # recognizers, of which there are none yet, so that half passes). Call it from a repo's own ci:
   #   "silo": { "uses": "brianjenkins94/editor/.github/workflows/silo.yml@main" }
   # By default it runs silo's published tarball; this repository runs its own source, so a change to silo is checked by
   # itself.
