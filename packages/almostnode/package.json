@@ -50,7 +50,7 @@
     "@types/node": "^25.0.10",
     "@types/pako": "^2.0.4",
     "tsx": "latest",
-    "typescript": "^5.9.3"
+    "typescript": "^6"
   },
   "peerDependencies": {
     "typescript": "*"
