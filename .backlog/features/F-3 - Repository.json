@@ -24,5 +24,5 @@
       "text": "Nothing fails when the code stops type-checking: CI's lint job runs ESLint only, and `npx tsc --noEmit -p .` reports 695 errors today. About 240 are in built output tsconfig.json takes in (docs/__vscode__, components/monaco-vscode-api), 156 are the wa-* elements JSX doesn't know, and about 300 are in packages/editor, api, account and almostnode. Should CI type-check, with the built output excluded, the wa-* elements declared to JSX, and the rest fixed first?"
     }
   ],
-  "untested": "It's configuration, not code. CI's lint job (util-lint: ESLint, with eslint.config.js, over every package) fails when a package stops linting under it, and CI's setup (lib's setup action, installing the workspace with pnpm) when it stops installing. Nothing holds type-checking yet: its question."
+  "untested": "It's configuration, not code. CI's lint job (util-lint: ESLint, with eslint.config.js, over every package) fails when a package stops linting under it, and the config throws when Web Awesome's installed files don't resolve, so the two rules that read them (known-components, known-classes) are never off without a word, and CI's setup (lib's setup action, installing the workspace with pnpm) when it stops installing. Nothing holds type-checking yet: its question."
 }
