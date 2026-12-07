@@ -37,8 +37,12 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   `node:assert/strict`, `setInterval` or `fetch` yet. `pre-cut`'s were unenv's throughout, with Node's own code from
   npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts`),
   and a run had a global object of its own (`run-global.ts`).
-- **The program's classes as functions.** A `Class` is a plain object, and constructing one, or `instanceof` it, is
-  *Not yet implemented* (`packages/tsval/src/bindings.ts`).
+- **An edit reaches the next run.** An edit to `run/worker.ts` or to tsval reaches a run only once the dev server
+  restarts: on 2026-12-07 `queueMicrotask`, handed to the program at 18:11, was still undefined in a run at 18:17, and
+  defined after a restart, though the server was serving the new `worker.ts`.
+- **A package's pin before the first run.** Twice on 2026-12-07, the first run in a freshly seeded workspace said
+  *Cannot find module* (`isomorphic-git`, `typescript`), and a later run found it: Run File's installer reads the pins
+  as its worker starts (`run/install.ts`), and they may not have been resolved yet.
 - **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`, and every call the worker's ZenFS
   makes is the program's (F-71): what almostnode or tsval read for it isn't told apart.
 - **A workspace package loaded once.** tsval loads a file reached by a relative path, and almostnode one reached by a
