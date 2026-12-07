@@ -40,6 +40,16 @@ async function initRepo(repo: string): Promise<void> {
 	await git.add({ "fs": nodeFs, "dir": repo, "filepath": "." });
 }
 
+// Problems as a test holds them: all but each one's message, which says it in words that nothing reads, so rewording it
+// breaks no test.
+export function unworded<T extends { "message": string }>(problems: T | T[]) {
+	const without = (problem: T) => Object.fromEntries(Object.entries(problem).filter(([name]) => name !== "message"));
+
+	return Array.isArray(problems)
+		? problems.map(without)
+		: without(problems);
+}
+
 export async function withRepo(files: Record<string, unknown>, run: (repo: string) => unknown) {
 	const repo = await fs.mkdtemp(path.join(fs.tmpdir(), "silo-"));
 

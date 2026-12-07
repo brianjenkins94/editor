@@ -143,7 +143,7 @@ if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { load } = await import("@brianjenkins94/backlog");
 	const { envelopeLine } = await import("@brianjenkins94/util/silo/evidence");
-	const { withRepo } = await import("./repo");
+	const { unworded, withRepo } = await import("./repo");
 	const { runEntry } = await import("./runs");
 
 	const findAndReplace = {
@@ -163,27 +163,25 @@ if (isEntry(import.meta)) {
 	await withRepo(findAndReplace, async function(repo) {
 		const model = await load(repo);
 
-		assert.deepEqual(undeclared(model, [
+		assert.deepEqual(unworded(undeclared(model, [
 			{ "key": "command|editor.find", "file": "src/find/extension.ts", "side": "used" },
 			{ "key": "command|editor.replace", "file": "src/find/package.json", "side": "declared" },
 			{ "key": "command|editor.replace", "file": "src/find/extension.ts", "side": "used" },
 			{ "key": "command|tabs.close", "file": "src/tabs.ts", "side": "used" }
-		]), [
+		])), [
 			{
 				"rule": "entry.undeclared",
 				"key": "entry.undeclared:command|editor.replace",
 				"severity": "error",
 				"from": "silo",
-				"features": ["F-1"],
-				"message": "silo finds command|editor.replace in src/find/package.json, but no feature declares it. Add it to a feature's ways, or remove it."
+				"features": ["F-1"]
 			},
 			{
 				"rule": "entry.undeclared",
 				"key": "entry.undeclared:command|tabs.close",
 				"severity": "error",
 				"from": "silo",
-				"features": [],
-				"message": "silo finds command|tabs.close in src/tabs.ts, but no feature declares it. Add it to a feature's ways, or remove it."
+				"features": []
 			}
 		]);
 	});
@@ -209,33 +207,31 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(shipped, async function(repo) {
-		assert.deepEqual(gone(await load(repo), [
+		assert.deepEqual(unworded(gone(await load(repo), [
 			{ "key": "command|editor.find", "file": "src/find/extension.ts", "side": "used" }
-		], ["command"]), [
+		], ["command"])), [
 			{
 				"rule": "entry.gone",
 				"key": "entry.gone:command|editor.replace",
 				"severity": "error",
 				"from": "silo",
-				"features": ["F-1"],
-				"message": "F-1 declares command|editor.replace, but silo can't find it in the code. Remove it from F-1's ways, or bring it back."
+				"features": ["F-1"]
 			}
 		]);
 	});
 
 	await withRepo(findAndReplace, async function(repo) {
-		assert.deepEqual(deadEnds(await load(repo), [
+		assert.deepEqual(unworded(deadEnds(await load(repo), [
 			{ "key": "command|editor.find", "file": "src/find/package.json", "side": "declared" },
 			{ "key": "command|editor.find", "file": "src/find/extension.ts", "side": "used" },
 			{ "key": "command|editor.replace", "file": "src/find/package.json", "side": "declared" }
-		]), [
+		])), [
 			{
 				"rule": "dead end",
 				"key": "dead end:command|editor.replace",
 				"severity": "error",
 				"from": "silo",
-				"features": ["F-1"],
-				"message": "src/find/package.json declares command|editor.replace, but nothing in the code registers or reads it. Register it, or remove it from src/find/package.json."
+				"features": ["F-1"]
 			}
 		]);
 	});
@@ -305,22 +301,20 @@ if (isEntry(import.meta)) {
 	};
 
 	await withRepo(packaged, async function(repo) {
-		assert.deepEqual(beyondBaseline(await load(repo), repo), [
+		assert.deepEqual(unworded(beyondBaseline(await load(repo), repo)), [
 			{
 				"rule": "baseline.beyond",
 				"key": "baseline.beyond:ignore:net",
 				"severity": "error",
 				"from": "silo",
-				"features": ["F-1"],
-				"message": "ignore@7.0.0 made a net call (registry.npmjs.org) in src/find/extension.ts, which its baseline doesn't allow. Allow it in the policy, or remove the package."
+				"features": ["F-1"]
 			},
 			{
 				"rule": "baseline.new",
 				"key": "baseline.new:left-pad:fs:write",
 				"severity": "error",
 				"from": "silo",
-				"features": [],
-				"message": "left-pad@1.3.0 made a fs:write call (out.txt) in src/find/extension.ts, but it isn't in the baseline. Run silo install to add it, or remove the package."
+				"features": []
 			}
 		]);
 	});
