@@ -1,15 +1,16 @@
 {
   "title": "Workspace filesystem",
-  "why": "The workspace lives in the browser, in zen-fs over IndexedDB, so an edit survives a reload; VS Code reads and writes it through one file system provider, and every change is announced over the hub.",
+  "why": "The workspace lives in the browser, in zen-fs over IndexedDB, so an edit survives a reload; VS Code reads and writes it through one file system provider, and every change is announced over the hub. A save writes a folder that's there file by file and never clears it first, so a second tab, which saves to the same database from a buffer of its own, keeps the files the first made. A save that fails, as one over the browser's quota does, is kept for the next, and the person is told once that what's changed is gone after a reload, as they are when the browser won't open IndexedDB at all. What Run File's program writes is announced as the workbench's own writes are, so it's saved and shown too: the terminal's spec (packages/editor/test/in-editor/terminal.spec.mjs) finds a file `node` wrote in the Explorer.",
   "parent": "F-15",
   "owns": [
     "packages/editor/shared/architecture-zenfs.ts",
     "packages/editor/shared/fs-caller.ts",
+    "packages/editor/shared/workspace-bytes.ts",
     "packages/editor/shared/workspace-changes.ts",
+    "packages/editor/test/in-editor/reload.spec.mjs",
     "packages/editor/workbench/provider-base.ts",
     "packages/editor/workbench/stat-cache.ts",
-    "packages/editor/workbench/workspace-fs.ts",
-    "packages/editor/test/in-editor/reload.spec.mjs"
+    "packages/editor/workbench/workspace-fs.ts"
   ],
   "needs": [
     "F-8",

@@ -9,6 +9,7 @@ import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/co
 import { observeStores, ZENFS_NODE } from "../shared/architecture-zenfs";
 import { countCall, timeCall } from "../shared/fs-boundaries";
 import { fsCaller, vscodeCaller } from "../shared/fs-caller";
+import { WORKSPACE_BYTES } from "../shared/workspace-bytes";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { createChangeEvent, notFound, readOnly } from "./provider-base";
 import { statCache } from "./stat-cache";
@@ -32,7 +33,6 @@ type FileResource = Parameters<IFileSystemProviderWithFileReadWriteCapability["w
 const PERSIST_DB = "workspace-fs";
 const PERSIST_STORE = "files";
 const FLUSH_MS = 500;
-const BUFFER_BYTES = 128 * 1024 * 1024;
 
 
 const RETIRED = new Set(["/workspace/ata-ambient.d.ts"]);
@@ -112,6 +112,8 @@ function persistLoadAll(db: IDBDatabase): Promise<[string, Uint8Array | null][]>
 export interface WorkspaceFsOptions {
 	"hub"?: Hub;
 	"architecture"?: ArchSink;
+	// (told when what's changed can't be kept in this browser, so the person knows a reload loses it)
+	"unsaved"?: (message: string) => void;
 }
 
 const OVERRIDABLE_DEFAULTS = new Set(["tsconfig.json", "jsconfig.json", "eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", ".gitignore"]);
@@ -236,9 +238,9 @@ export function holdFiles(mounting: Promise<WorkspaceFs | undefined>, root: stri
 }
 
 export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, options: WorkspaceFsOptions = {}): Promise<WorkspaceFs> {
-	const { "architecture": sink, hub } = options;
+	const { "architecture": sink, hub, unsaved } = options;
 	const shared = typeof SharedArrayBuffer !== "undefined" && globalThis.crossOriginIsolated === true;
-	const buffer = shared ? new SharedArrayBuffer(BUFFER_BYTES) : undefined;
+	const buffer = shared ? new SharedArrayBuffer(WORKSPACE_BYTES) : undefined;
 
 	if (buffer !== undefined) {
 		await configure({ "mounts": { "/": InMemory, "/workspace": { "backend": SingleBuffer, "buffer": buffer } } });
@@ -336,6 +338,8 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 	}
 
 	const dirty = new Set<string>();
+	// (told once, not at every save that fails)
+	let toldUnsaved = false;
 	let flushTimer: ReturnType<typeof setTimeout> | undefined;
 	const linked = (path: string): boolean => fs.lstatSync(path).isSymbolicLink();
 	const filesUnder = (path: string): string[] => {
@@ -357,6 +361,11 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 		flushTimer = undefined;
 
 		if (db === undefined || dirty.size === 0) {
+			if (db === undefined && dirty.size > 0 && !toldUnsaved) {
+				toldUnsaved = true;
+				unsaved?.("This browser won't keep the workspace (IndexedDB didn't open, as in some private windows), so what's changed here is gone after a reload.");
+			}
+
 			dirty.clear();
 
 			return;
@@ -374,11 +383,13 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 			return is;
 		};
 
+		// (a path under a changed folder that's there is written with the folder; one that's gone is deleted on its own, since
+		// a folder is never cleared)
 		const batch = [...dirty].filter((path) => {
 			for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
 				const folder = path.slice(0, at);
 
-				if (dirty.has(folder) && walked(folder)) {
+				if (dirty.has(folder) && walked(folder) && fs.existsSync(path)) {
 					return false;
 				}
 			}
@@ -392,6 +403,23 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 
 		dirty.clear();
 		caller = "persist";
+
+		const failed = (error: unknown): void => {
+			for (const path of batch) {
+				dirty.add(path);
+			}
+
+			const said = error instanceof Error
+				? error.message
+				: JSON.stringify(error);
+
+			log.warn("workspace persistence failed", { "error": said });
+
+			if (!toldUnsaved) {
+				toldUnsaved = true;
+				unsaved?.(`The workspace couldn't be saved in this browser (${said}), so what's changed here is gone after a reload. It's saved again at the next change.`);
+			}
+		};
 
 		try {
 			const transaction = db.transaction(PERSIST_STORE, "readwrite");
@@ -410,9 +438,17 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 			};
 
 			for (const path of batch) {
-				objects.delete(IDBKeyRange.bound(path + "/", path + "/\uFFFF"));
+				const there = fs.existsSync(path) && !linked(path);
 
-				if (fs.existsSync(path) && !linked(path)) {
+				// A folder that's there is written file by file, never cleared first: another tab, with a buffer of its own,
+				// saves to the same database, and the files it made under that folder are its own.
+				if (there && fs.statSync(path).isDirectory()) {
+					objects.delete(path);
+				} else {
+					objects.delete(IDBKeyRange.bound(path + "/", path + "/\uFFFF"));
+				}
+
+				if (there) {
 					for (const file of filesUnder(path)) {
 						const contents = fs.readFileSync(file);
 						const encoded = typeof contents === "string" ? new TextEncoder().encode(contents) : contents;
@@ -430,9 +466,14 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 				seededGoneUnder(path);
 			}
 
+			// (a save that fails, as one over the browser's quota does, keeps what it was saving for the next)
+			transaction.onabort = () => {
+				failed(transaction.error ?? new Error("The save was aborted."));
+			};
+
 			transaction.commit();
 		} catch (error) {
-			log.warn("workspace persistence failed", { "error": String(error) });
+			failed(error);
 		} finally {
 			caller = undefined;
 			countCall("indexeddb", "flush", "persist", performance.now() - started, undefined, bytes);
@@ -617,7 +658,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 
 	// eslint-disable-next-line ts/naming-convention -- the global other realms find the workspace fs handle by
 	(globalThis as unknown as { "__workspaceFs": WorkspaceFs }).__workspaceFs = handle;
-	log.info("workspace zen-fs mounted", { "backend": buffer !== undefined ? "SingleBuffer" : "InMemory", "mb": Math.round(BUFFER_BYTES / 1048576), "seeded": files.length, "restored": restored, "tombstoned": tombstoned });
+	log.info("workspace zen-fs mounted", { "backend": buffer !== undefined ? "SingleBuffer" : "InMemory", "mb": Math.round(WORKSPACE_BYTES / 1048576), "seeded": files.length, "restored": restored, "tombstoned": tombstoned });
 
 	return handle;
 }

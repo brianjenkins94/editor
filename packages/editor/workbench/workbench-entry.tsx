@@ -192,7 +192,13 @@ function maybeBoot(): void {
 
 	const bootSpan = paneLog.span("editor.workbench.workbench-entry.boot", { "files": files.length, "openEditors": openEditors.length });
 	const { "promise": bootOver, "resolve": bootDone } = Promise.withResolvers<void>();
-	const mounting = bootOver.then(async () => installWorkspaceFs(files, paneLog, { "hub": workbenchHub, "architecture": architecture })).catch((error: unknown) => {
+	const mounting = bootOver.then(async () => installWorkspaceFs(files, paneLog, {
+		"hub": workbenchHub,
+		"architecture": architecture,
+		"unsaved": function(message) {
+			void vscodeApi.then(async (vscode) => vscode.window.showErrorMessage(message));
+		}
+	})).catch((error: unknown) => {
 		bootSpan.error("workspace zen-fs failed", {
 			"error": errText(error)
 		});
