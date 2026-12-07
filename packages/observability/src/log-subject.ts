@@ -1,7 +1,7 @@
 /**
  * Which context a log record is from: the one its SUBJECT names (`$sys.log.<source>`), not the `context.source` the
- * sender wrote into it. Permissions enforce the subject — a link lets a peer publish only its own `$sys.log.<id>` — so
- * the subject is the part a peer can't lie about; the tag inside the record is data. Collectors tag by subject.
+ * sender wrote into it. The subject is what the hub routes on; the tag inside the record is data. Collectors tag by
+ * subject.
  */
 import { isEntry } from "@brianjenkins94/util/env";
 

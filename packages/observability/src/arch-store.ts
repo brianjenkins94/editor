@@ -659,7 +659,7 @@ export class ArchitectureStore {
 				...channel,
 				"labels": Object.fromEntries(labels)
 			})),
-			// The recent messages, each with its ends (for flows: flows.ts).
+			// The recent messages, each with its ends.
 			"log": this.log.map((sample) => {
 				const channel = this.reported.get(sample.channel) ?? this.channels.get(sample.channel);
 

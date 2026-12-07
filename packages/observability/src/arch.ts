@@ -8,6 +8,8 @@
  * answers `$sys.arch.sync` with its full state, so a viewer opened late still sees what already happened.
  */
 import type { Envelope, Hub, HubSnapshot, TapEvent } from "@brianjenkins94/hub";
+import { rpcCallSubject, rpcReplySubject } from "@brianjenkins94/hub";
+import { LOG_SUBJECT } from "./log-subject";
 
 /** Reserved architecture namespace — reports ride `$sys.arch.<reporter id>`; `$sys.arch.sync` asks for full state. */
 export const ARCH_SUBJECT = "$sys.arch";
@@ -142,7 +144,7 @@ const MAX_SAMPLES_PER_FLUSH = 120;
 /** Calls whose names are kept to label their replies — enough for every call in flight. */
 const RPC_NAMES = 2000;
 /** How each kind of hub control frame reads in the traffic. */
-const LIFECYCLE_LABELS: Record<string, string> = { "hello": "hello", "sub": "interest (sub)", "unsub": "interest (unsub)", "ping": "heartbeat", "pong": "heartbeat" };
+const LIFECYCLE_LABELS: Record<string, string> = { "hello": "hello", "sub": "interest (sub)", "unsub": "interest (unsub)" };
 /** Node ops held while nobody listens (see flush), past which they're collapsed into the nodes' current state. */
 const MAX_HELD_NODE_OPS = 200;
 
@@ -212,10 +214,9 @@ export function normalizeSubject(subject: string): string {
 		.join(".");
 }
 
-// hub's RPC subjects (its rpcCallSubject / rpcReplySubject) — spelled out: this package tests against hub's
-// published release, which a new hub export reaches only after this package's CI passes.
-const RPC_CALL = "$rpc.call.";
-const RPC_REPLY = "$rpc.reply.";
+// The prefixes of hub's RPC subjects.
+const RPC_CALL = rpcCallSubject("");
+const RPC_REPLY = rpcReplySubject("");
 
 /**
  * Create the reporter for the context `hub` lives in: taps the hub (its topology, and every message it SENDS on a
@@ -223,7 +224,7 @@ const RPC_REPLY = "$rpc.reply.";
  * channels the hub doesn't carry. Reports are batched every 250ms, published only when something changed — and at
  * least every few seconds while someone listens (a heartbeat: SILENCE_MS).
  *
- * It reports under its hub's id; the edge it joins another tree through renames it there (scope.ts).
+ * It reports under its hub's id.
  */
 export function createArchReporter(hub: Hub): ArchReporter {
 	const self = hub.id;
@@ -417,7 +418,7 @@ export function createArchReporter(hub: Hub): ArchReporter {
 			return { "kind": reply?.error === undefined ? "reply" : "error", "label": "↩ " + (name ?? "rpc") + "()" };
 		}
 
-		return { "kind": subject.startsWith("$sys.log") ? "event" : "message", "label": normalizeSubject(subject) };
+		return { "kind": subject.startsWith(LOG_SUBJECT) ? "event" : "message", "label": normalizeSubject(subject) };
 	}
 
 	const disposeTap = hub.tap((event: TapEvent) => {

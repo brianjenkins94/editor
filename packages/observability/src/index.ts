@@ -17,19 +17,18 @@
  * `LogRecord` carries `span/spanId/parentSpanId/traceId/depth/durationMs` as W3C-shaped ids, so spans survive the
  * trip intact and stitch across contexts; the collector tags each by `context.source`.
  */
-import type { Hub, LinkPermissions, Transport } from "@brianjenkins94/hub";
+import type { Hub, RpcTracer } from "@brianjenkins94/hub";
 import type { Logger, LogRecord, Span } from "@brianjenkins94/util/logger";
 import type { ArchReporter } from "./arch";
 import type { NetworkProbeOptions } from "./arch-probes";
 
-import type { PageTool, PageToolSet } from "./page-tools";
+import type { PageTool } from "./page-tools";
 import type { TabInfo } from "./tabs";
-import { portTransport, websocketTransport, windowTransport } from "@brianjenkins94/hub";
+import { portTransport, websocketTransport } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import { logger, renderRecord, sinks } from "@brianjenkins94/util/logger";
-import { collectArchReports, createArchReporter } from "./arch";
+import { createArchReporter } from "./arch";
 import { installNetworkProbes, installWindowMessageProbe, installWorkerProbe } from "./arch-probes";
-import { ArchitectureStore } from "./arch-store";
 import { LOG_BACKLOG, LOG_SUBJECT, tagBySubject } from "./log-subject";
 import { PAGE_TOOLS_CHANGED, servePageToolSet } from "./page-tools";
 import { OBSERVABILITY_PROTOCOL, TAB_DISCOVER, TAB_HERE, TAB_LEAVING } from "./tabs";
@@ -131,16 +130,9 @@ export function relayLoggerToHub(hub: Hub, source: string, { max = 1000 } = {}):
 
 	const log = logger({ "source": source });
 
-	// (a hub before its rpcTracer just doesn't call it)
-	(hub as Hub & { "rpcTracer"?: RpcTracer }).rpcTracer = rpcTracer(log);
+	hub.rpcTracer = rpcTracer(log);
 
 	return log;
-}
-
-/** The hub's `RpcTracer`, by its shape: observability builds against the published hub, which may not have it yet. */
-interface RpcTracer {
-	"call": (name: string) => { "traceContext"?: { "traceId": string; "parentSpanId": string }; "end": (error?: string) => void };
-	"serve": (name: string, traceContext: { "traceId": string; "parentSpanId": string } | undefined, from: string | undefined) => { "end": (error?: string) => void };
 }
 
 /** Each request this context makes or serves, a span (`request`: its name): a call's carries its trace context to the
@@ -237,47 +229,9 @@ export function logBacklog(hub: Hub, { max = 1000 } = {}): { "flushWhenReady": (
 }
 
 /** Root side: subscribe to every context's records on `$sys.log.>` and hand each to `onRecord` — tagged with the source
- *  its subject names (the part link permissions enforce), not whatever source the record claims (tagBySubject). */
+ *  its subject names, not whatever source the record claims (tagBySubject). */
 export function installHubCollector(hub: Hub, onRecord: (record: LogRecord) => void): () => void {
 	return hub.subscribe(LOG_SUBJECT + ".>", (data, envelope) => { onRecord(tagBySubject(data as LogRecord, envelope.subject)); });
-}
-
-/**
- * What a link lets a peer do for observability: publish logs (`$sys.log`, its startup backlog), architecture reports
- * (`$sys.arch`) and metrics (`$sys.metrics`), and hear the viewers' `$sys.arch.sync`. For a link the edge names (scopedTransport): whatever id the
- * peer logs or reports under is renamed under its scope, so it can't pass as anyone else. Merge it into the link's own
- * permissions.
- */
-export function observabilityPermissions(): Required<LinkPermissions> {
-	return {
-		"publish": [
-			`${LOG_SUBJECT}.>`,
-			LOG_BACKLOG,
-			"$sys.arch.>",
-			"$sys.metrics.>"
-		],
-		"subscribe": ["$sys.arch.sync"]
-	};
-}
-
-/**
- * Own a worker's errors once. A worker reports its own uncaught errors over its hub (tapConsoleAndErrors), but the
- * browser then re-raises an unhandled one in the page that owns the worker — whose tap would report it again, as the
- * page's. Mark those handled here. A worker that failed to LOAD can't report anything: that arrives as a plain Event,
- * and `onLoadFailure` hears it (log it where the worker would have).
- */
-export function ownWorker(worker: Worker, onLoadFailure: () => void = () => undefined): () => void {
-	const onError = (event: Event): void => {
-		if (typeof ErrorEvent !== "undefined" && event instanceof ErrorEvent) {
-			event.preventDefault();
-		} else {
-			onLoadFailure();
-		}
-	};
-
-	worker.addEventListener("error", onError);
-
-	return () => { worker.removeEventListener("error", onError); };
 }
 
 // Set true only while the collector (or another observability path) writes to console, so a same-realm console
@@ -523,7 +477,7 @@ export function answerTabDiscovery(hub: Hub, tab: string): () => void {
 	const unsubscribe = hub.subscribe(TAB_DISCOVER, (data) => {
 		hub.publish(TAB_HERE, {
 			"query": (data as { "query"?: string } | undefined)?.query,
-			...describeTab(tab, hub)
+			...describeTab(tab)
 		});
 	});
 	// And its last word as it goes (TAB_LEAVING): sent as it goes, from this realm (the one linking debug-mcp, with the
@@ -538,7 +492,7 @@ export function answerTabDiscovery(hub: Hub, tab: string): () => void {
 	};
 }
 
-function describeTab(tab: string, hub: Hub): TabInfo {
+function describeTab(tab: string): TabInfo {
 	const info: TabInfo = {
 		"tab": tab,
 		"url": location.href,
@@ -549,10 +503,10 @@ function describeTab(tab: string, hub: Hub): TabInfo {
 	};
 
 	// An app in an editor preview is its own page, inside the editor's tab: describe it, not the editor around it —
-	// and say which preview window it is (its page tap knows; an older editor's shell assigned the page that id:
-	// Hub.knownAs), the scope the editor files its records under, so a relay can tell its records from the editor's.
+	// and say which preview window it is (its page tap knows), the scope the editor files its records under, so a relay
+	// can tell its records from the editor's.
 	if (previewHost() !== undefined) {
-		const scope = editorTap()?.window ?? hub.knownAs()[0];
+		const scope = editorTap()?.window;
 
 		return {
 			...info,
@@ -603,40 +557,13 @@ export function previewHost(): Window | undefined {
 	}
 }
 
-/** What the editor's page tap offers in a preview window's top frame (its `page-tap.ts`): the window's id, and a
- *  transport onto the window's hub — the one hub of the window the editor's shell links. */
+/** What the editor's page tap offers in a preview window's top frame (its `page-tap.ts`): the window's id. */
 interface EditorTap {
 	"window": string;
-	"connect": () => Transport;
 }
 
 function editorTap(): EditorTap | undefined {
 	return (globalThis as { "__editorTap"?: EditorTap }).__editorTap;
-}
-
-/**
- * Inside an editor preview, link `hub` — the app page's root hub — into the editor's hub tree: through the window's
- * page tap, which holds the window's one hub into the editor (an older editor without one: the shell directly). The
- * app's logs, architecture and page tools then reach the editor's observability plane and its debug-mcp, as part of
- * the editor's tab (the shell confines what crosses). Returns the link, or undefined when this page isn't a preview's
- * top frame (then link debug-mcp directly: `linkPreviewHost(hub) ?? linkDebugMcp(hub)`).
- */
-export function linkPreviewHost(hub: Hub): PreviewLink | undefined {
-	const host = previewHost();
-
-	if (host === undefined) {
-		return undefined;
-	}
-
-	// What the app logs while it boots — before this link is up — would never reach the editor: hold it, send it once
-	// the collector can hear it (as linkDebugMcp does).
-	const backlog = logBacklog(hub);
-	const link = hub.link(editorTap()?.connect() ?? windowTransport(host, location.origin), { "uplink": true }) as PreviewLink;
-
-	void backlog.flushWhenReady();
-	announceWhenReady(hub, link);
-
-	return link;
 }
 
 /** Once `link` is up, tell whoever's across it to (re-)read this page's tools: announcing them when they were first
@@ -649,9 +576,6 @@ function announceWhenReady(hub: Hub, link: () => void): void {
 		}
 	});
 }
-
-/** The link `linkPreviewHost` makes (hub's link handle): call it to unlink; `ready` resolves once the editor answered. */
-export type PreviewLink = (() => void) & { readonly "ready": Promise<boolean> };
 
 export interface PageToolsOptions {
 	/** This tab's id (default: minted here). Every tool is served as `tool.<name>.<tab>`, so a relay linked to several
@@ -799,24 +723,19 @@ function builtinPageTools(): PageTool[] {
  * in-page eval, so keep it behind the opt-in. Returns the tab id, or undefined when disabled.
  */
 export function servePageTools(hub: Hub, options: PageToolsOptions = {}): string | undefined {
-	return serveTools(hub, options)?.tab;
-}
-
-/** servePageTools, with the set it serves (to add to). */
-function serveTools(hub: Hub, options: PageToolsOptions): { "tab": string; "set": PageToolSet } | undefined {
 	if (!debugEnabled()) {
 		return undefined;
 	}
 
 	const tab = options.tab ?? crypto.randomUUID().slice(0, 8);
-	const set = servePageToolSet(hub, tab, [
+
+	servePageToolSet(hub, tab, [
 		...builtinPageTools(),
 		...options.tools ?? []
 	]);
-
 	answerTabDiscovery(hub, tab);
 
-	return { "tab": tab, "set": set };
+	return tab;
 }
 
 /** Where debug-mcp listens unless told otherwise. */
@@ -900,7 +819,7 @@ export interface ObserveOptions {
 }
 
 export interface Observed {
-	/** This context's logger: its records ride the hub on `$sys.log.<hub id>` (renamed by the edge it joins through). */
+	/** This context's logger: its records ride the hub on `$sys.log.<hub id>`. */
 	"log": Logger;
 	/** Its architecture reporter (`$sys.arch.<hub id>`), for probes to record what the hub doesn't carry. */
 	"architecture": ArchReporter;
@@ -939,66 +858,12 @@ export function observe(hub: Hub, { network = false, messages = false }: Observe
 	};
 }
 
-export interface ObserveAppOptions extends Pick<ObserveOptions, "network" | "messages"> {
-	/** Tools this page serves as its own MCP tools (see page-tools.ts). */
-	"tools"?: PageTool[];
-	/** How many of the tree's records to keep (`records`), newest last. Default 1000. */
-	"keep"?: number;
-	/** Standalone, the debug-mcp to link (linkDebugMcp): its `url` (default DEBUG_MCP_URL) and `retryMs`, to keep
-	 *  trying until one is up; `false` links none (a test that runs its own, say). In the editor's preview it's unused:
-	 *  the app's records go to the editor. */
-	"debugMcp"?: false | { "url"?: string; "retryMs"?: number };
-}
-
-/**
- * Observe an app's top page — its root: observe it, collect every context's records and architecture reports, and
- * hand them on: in the editor's preview, to the editor (its debug-mcp sees the app through the editor's tab);
- * standalone, to a running debug-mcp, serving `tools` there. `tab` is undefined when debugging is off (not localhost,
- * no `?debug`).
- */
-export function observeApp(hub: Hub, { tools = [], keep = 1000, network, messages, debugMcp = {} }: ObserveAppOptions = {}): Observed & { "records": LogRecord[]; "store": ArchitectureStore; "tab": string | undefined; "addTools": (tools: PageTool[]) => void } {
-	const context = observe(hub, { "network": network, "messages": messages });
-	const records: LogRecord[] = [];
-	const store = new ArchitectureStore();
-
-	installHubCollector(hub, (record) => {
-		records.push(record);
-
-		if (records.length > keep) {
-			records.shift();
-		}
-	});
-	// (Every reporter holds its reports until someone listens, so the tree's arrive as this interest reaches them.)
-	collectArchReports(hub, (report) => { store.apply(report); });
-
-	const unlinkDebugMcp = linkPreviewHost(hub) === undefined && debugMcp !== false
-		? linkDebugMcp(hub, debugMcp.url, { "retryMs": debugMcp.retryMs })
-		: undefined;
-	const served = serveTools(hub, { "tools": tools });
-
-	const dispose = (): void => {
-		unlinkDebugMcp?.();
-		context.dispose();
-	};
-
-	return {
-		...context,
-		"dispose": dispose,
-		"records": records,
-		"store": store,
-		"tab": served?.tab,
-		"addTools": (more) => { served?.set.add(more); }
-	};
-}
-
 export * from "./arch";
 export * from "./arch-probes";
 export * from "./arch-store";
-export * from "./flows";
 export * from "./log-subject";
 export * from "./metrics";
 export * from "./page-tools";
-export * from "./scope";
 export * from "./tabs";
 
 if (isEntry(import.meta)) {
@@ -1006,7 +871,6 @@ if (isEntry(import.meta)) {
 	const { createHub, pipe } = await import("@brianjenkins94/hub");
 	const { until } = await import("@brianjenkins94/util/until");
 	const { "setTimeout": elapse } = await import("node:timers/promises");
-	const { scopedTransport } = await import("./scope");
 	const disposals: (() => void)[] = [];
 
 	const record = (message: string): LogRecord => ({
@@ -1087,14 +951,6 @@ if (isEntry(import.meta)) {
 		return error;
 	}
 
-	async function flush(): Promise<void> {
-		for (let round = 0; round < 5; round += 1) {
-			await new Promise(function(resolve) {
-				setTimeout(resolve, 0);
-			});
-		}
-	}
-
 	// records logged before anyone listens are held, and sent in order once someone does
 	{
 		const worker = createHub({ "id": "worker" });
@@ -1165,142 +1021,6 @@ if (isEntry(import.meta)) {
 		});
 
 		assert.deepEqual(seen, ["unhandledrejection: boom"]);
-	}
-
-	// observabilityPermissions: logs, backlogs, reports and metrics out, the viewers' sync in — nothing else either way
-	{
-		const [up, down] = pipe();
-		const root = createHub({ "id": "root" });
-		const peer = createHub({ "id": "p" });
-		const heard: string[] = [];
-		const told: string[] = [];
-
-		root.subscribe(">", function(_data, envelope) {
-			heard.push(envelope.subject);
-		});
-		peer.subscribe(">", function(_data, envelope) {
-			told.push(envelope.subject);
-		});
-		const edge = root.link(up, {
-			"peer": "p",
-			"permissions": observabilityPermissions()
-		});
-
-		await Promise.all([edge.ready, peer.link(down).ready]);
-		await until("each side's interest at the other", () => peer.interested("$sys.log.p") && root.interested("$sys.arch.sync"));
-
-		for (const subject of [
-			"$sys.log.p",
-			"$sys.log.p/ui",
-			"$sys.arch.p",
-			"$sys.metrics.p",
-			"$sys.backlog.log",
-			"$sys.other",
-			"game.move"
-		]) {
-			peer.publish(subject, {});
-		}
-
-		for (const subject of ["$sys.arch.sync", "$sys.log.root", "game.state"]) {
-			root.publish(subject, {});
-		}
-
-		await until("what each may send", () => heard.includes("$sys.backlog.log") && told.includes("$sys.arch.sync"));
-		await flush(); // and what each may not, its chance to arrive
-
-		assert.deepEqual(heard.filter((subject) => !["$sys.arch.sync", "$sys.log.root", "game.state"].includes(subject)), [
-			"$sys.log.p",
-			"$sys.log.p/ui",
-			"$sys.arch.p",
-			"$sys.metrics.p",
-			"$sys.backlog.log"
-		]);
-		assert.deepEqual(told.filter((subject) => ![
-			"$sys.log.p",
-			"$sys.log.p/ui",
-			"$sys.arch.p",
-			"$sys.metrics.p",
-			"$sys.backlog.log",
-			"$sys.other",
-			"game.move"
-		].includes(subject)), ["$sys.arch.sync"]);
-	}
-
-	// the edge names: whatever subject or source a peer logs under, it's filed under its scope
-	{
-		const [up, down] = pipe();
-		const root = createHub({ "id": "root" });
-		const client = createHub({ "id": "client" });
-		const records: LogRecord[] = [];
-
-		installHubCollector(root, function(record) {
-			records.push(record);
-		});
-
-		const edge = root.link(scopedTransport(up, "client-0", {
-			"keep": (id) => id === "root"
-		}), {
-			"peer": "client-0",
-			"permissions": observabilityPermissions()
-		});
-
-		await Promise.all([edge.ready, client.link(down).ready]);
-		await until("the collector's interest at the client", () => client.interested("$sys.log.client"));
-
-		const record = (source: string, message: string) => ({
-			"kind": "log",
-			"level": "info",
-			"message": message,
-			"context": { "source": source },
-			"time": 0,
-			"depth": 0
-		});
-
-		// On its own subject, claiming to be the referee: it's the scope itself.
-		client.publish("$sys.log.client", record("referee", "lying"));
-		// On a subject already under its scope (its instance page names itself so): as it is.
-		client.publish("$sys.log.client-0/ui", record("client-0/ui", "its page"));
-		// On another's subject: under its scope all the same, never the referee's.
-		client.publish("$sys.log.referee", record("referee", "spoofed"));
-		await until("all three records", () => records.length >= 3);
-
-		assert.deepEqual(records.map((entry) => [entry.context?.["source"], entry.message]), [
-			["client-0", "lying"],
-			["client-0/ui", "its page"],
-			["client-0/referee", "spoofed"]
-		]);
-	}
-
-	// a context's logs and architecture reach its app's root, under the name the edge gives it
-	{
-		const [up, down] = pipe();
-		const root = createHub({ "id": "page" });
-		const worker = createHub({ "id": "placeholder" });
-		const app = observeApp(root, { "keep": 2 });
-		const child = observe(worker);
-
-		disposals.push(function() {
-			child.dispose();
-			app.dispose();
-		});
-
-		const edge = root.link(scopedTransport(up, "client-0", {
-			"keep": (id) => id === "page"
-		}), { "peer": "client-0" });
-
-		await Promise.all([edge.ready, worker.link(down, { "uplink": true }).ready]);
-		child.log.info("one");
-		child.log.info("two");
-		child.log.info("three");
-		await until("the newest records, and the context's node", () => app.records.some((record) => record.message === "three") && app.store.nodes.get("client-0")?.state === "alive");
-
-		assert.deepEqual(app.records.map((record) => [record.context?.["source"], record.message]), [
-			["client-0", "two"],
-			["client-0", "three"]
-		], "the newest `keep`, tagged by source");
-		assert.equal(app.store.nodes.get("client-0")?.state, "alive", "named by the edge, not by its hub's own id");
-		assert.equal(app.store.nodes.has("placeholder"), false);
-		assert.equal(app.tab, undefined, "debugging is off outside localhost / ?debug");
 	}
 
 	for (const dispose of disposals) {
