@@ -1023,13 +1023,6 @@ function createRequire(
     // Cache before loading to handle circular dependencies
 		moduleCache[resolvedPath] = module;
 
-    // Evict oldest entry if cache exceeds bounds
-		const cacheKeys = Object.keys(moduleCache);
-
-		if (cacheKeys.length > 2000) {
-			delete moduleCache[cacheKeys[0]];
-		}
-
     // Handle JSON files
 		if (resolvedPath.endsWith(".json")) {
 			const content = vfs.readFileSync(resolvedPath, "utf8");
@@ -2019,6 +2012,23 @@ if (isEntry(import.meta)) {
 
 		assert.equal(esm.twice, "said said");
 		assert.ok(esm.runtime.every((type) => type === "undefined"));
+
+		// A module loads once, however many others a program loads after it: its state is the one every require shares.
+		disk.mkdirSync(`${folder}/many`);
+		disk.writeFileSync(`${folder}/many/counter.js`, "globalThis.loads = (globalThis.loads ?? 0) + 1; module.exports = {};");
+
+		for (let index = 0; index < 2001; index += 1) {
+			disk.writeFileSync(`${folder}/many/${String(index)}.json`, "{}");
+		}
+
+		const many = new Runtime(undefined, { "cwd": folder }).requireFrom(`${folder}/program.js`);
+		const counter = many("./many/counter.js");
+
+		for (let index = 0; index < 2001; index += 1) {
+			many(`./many/${String(index)}.json`);
+		}
+
+		assert.equal(many("./many/counter.js"), counter);
 		assert.throws(() => (program("child_process") as typeof import("node:child_process")).execFileSync("git", ["status"]), { "code": "ENOSYS" });
 
 		// A package asks the process what was started, and for a built-in by name, as util's isEntry does: Run File gives
