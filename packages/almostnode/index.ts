@@ -6,7 +6,7 @@ export { DevServer } from "./dev-server";
 export type { DevServerOptions, HMRUpdate, ResponseData } from "./dev-server";
 export { ViteDevServer } from "./frameworks/vite-dev-server";
 export type { ViteDevServerOptions } from "./frameworks/vite-dev-server";
-export { execute, Runtime } from "./runtime";
+export { Runtime } from "./runtime";
 export type { Module, RequireFunction, RuntimeOptions } from "./runtime";
 export type { IRuntimeOptions, VFSSnapshot } from "./runtime-interface";
 export { getServerBridge, resetServerBridge, ServerBridge } from "./server-bridge";
