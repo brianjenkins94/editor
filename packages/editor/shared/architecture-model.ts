@@ -390,7 +390,7 @@ export const subjects: SubjectFamily[] = [
 	// The workspace, and what the root's page tools ask of it
 	{
 		"pattern": "workspace.changed",
-		"from": ["workbench"],
+		"from": ["workbench", "run"],
 		"to": ["workbench"]
 	},
 	{

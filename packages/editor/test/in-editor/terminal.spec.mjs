@@ -8,6 +8,23 @@ const FILES = {
 	...READABLE_TERMINAL,
 	"hello.txt": "hello from the file\n",
 	"args.js": "console.log(process.argv.slice(2).join(\" \"));\n",
+	"fails.mjs": "import { writeFileSync } from \"node:fs\";\n\nwriteFileSync(\"wrote.txt\", \"wrote\\n\");\nconsole.error(\"it failed:\", { \"code\": 2 });\nprocess.exitCode = 2;\n",
+	// (the write fails.mjs makes, allowed, so the run doesn't stop to ask: D-16)
+	".silo/policy.json": JSON.stringify({
+		"version": 1,
+		"rules": [
+			{
+				"when": {
+					"logicalType_id": "all",
+					"predicates": [
+						{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
+						{ "target_id": "resource", "operator_id": "is", "argument": "/workspace/wrote.txt" }
+					]
+				},
+				"then": [{ "action_id": "allow" }]
+			}
+		]
+	}),
 	// (a program lasts while a timer it set is to fire, as Node's process does)
 	"wait.js": "console.log(\"waiting\");\nsetTimeout(function poll() {\n\tsetTimeout(poll, 1000);\n}, 1000);\n"
 };
@@ -28,6 +45,16 @@ test("a file the shell makes shows in the Explorer", async ({ page }) => {
 
 	await input.pressSequentially("echo made > made.txt\n");
 	await expect(workbench.getByRole("treeitem", { "name": "made.txt", "exact": true })).toBeVisible({ "timeout": 15_000 });
+});
+
+test("what node writes is the workspace's, and it ends with the exit code it set, as a command line that failed does", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node fails.mjs; echo \"exited $?\"\n");
+	await expect(output).toContainText("exited 2", { "timeout": 60_000 });
+	await expect(output).toContainText(/it failed: \{ "?code"?: 2 \}/u);
+	await expect(workbench.getByRole("treeitem", { "name": "wrote.txt", "exact": true })).toBeVisible({ "timeout": 15_000 });
 });
 
 test("code opens a file in the editor, history says what's been run, and what isn't here says what to do instead", async ({ page }) => {

@@ -6,6 +6,7 @@ import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { Gate } from "../capabilities/gate";
 import type { RealmAnswer } from "../shared/coverage";
+import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { Answer } from "./paused";
 import type { Values } from "./values";
 import { createHub, portTransport } from "@brianjenkins94/hub";
@@ -14,6 +15,7 @@ import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/co
 import { effectsOf, gatedFs } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { isTestFile } from "../shared/test-selection";
+import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
@@ -59,8 +61,9 @@ export interface Tested { "titles": string[]; "outcome": RanTest["outcome"]; "ms
 export interface Typed { "typed": string | null }
 
 // How the run ended: with the code the program exited with, as Node's does, not the error almostnode throws to stop
-// it; with what it threw; or, a test file's, 1 if a test failed, as `node --test` does.
-function endOf(ended: Ended, result: Pick<Run, "error">, exited: number | undefined, at: Ended["at"] | undefined): Ended {
+// it; with what it threw; or, a test file's, 1 if a test failed, as `node --test` does. One that ends on its own exits
+// with the process.exitCode it set, as a command line that failed does.
+function endOf(ended: Ended, result: Pick<Run, "error">, exited: number | undefined, at: Ended["at"] | undefined, exitCode: number | undefined): Ended {
 	if (exited !== undefined) {
 		return { ...ended, "exit": exited };
 	}
@@ -80,15 +83,24 @@ function endOf(ended: Ended, result: Pick<Run, "error">, exited: number | undefi
 	}
 
 	if (ended.tests === undefined) {
-		return ended;
+		return exitCode === undefined
+			? ended
+			: { ...ended, "exit": exitCode };
 	}
 
 	return {
 		...ended,
 		"exit": ended.tests.some((test) => test.outcome === "fail")
 			? 1
-			: 0
+			: exitCode ?? 0
 	};
+}
+
+// (the code a program set as process.exitCode, if it set one)
+function exitCodeOf(process: { "exitCode"?: number | string | null }): number | undefined {
+	return process.exitCode === undefined || process.exitCode === null
+		? undefined
+		: Number(process.exitCode);
 }
 
 function say(said: Said): void {
@@ -124,6 +136,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	fs.writeFileSync("/editor/playwright-test.js", playwrightTest);
 
 	let reporter: ArchReporter | undefined;
+	let tellWrites: (() => void) | undefined;
 
 	if (hub !== undefined) {
 		const linked = createHub({ "id": "run" });
@@ -133,6 +146,20 @@ addEventListener("message", async function(event: MessageEvent) {
 		// tap the program's console.
 		reporter = createArchReporter(linked);
 		observeStores(reporter, defaultContext.mounts.get("/workspace"), true, () => "program");
+		// What the program writes is the workspace's, as the workbench's own writes are: saved, and shown (F-17). (said as
+		// the program goes, and the rest as it ends, before the workbench ends this worker)
+		let wrote: WorkspaceChange[] = [];
+
+		tellWrites = function() {
+			if (wrote.length > 0) {
+				linked.publish(WORKSPACE_CHANGED, wrote);
+				wrote = [];
+			}
+		};
+
+		watchWorkspaceStore(defaultContext.mounts.get("/workspace"), "/workspace", tellWrites, undefined, function(changes) {
+			wrote.push(...changes);
+		});
 		Object.assign(globalThis, {
 			"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve())
 		});
@@ -147,7 +174,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"argv": ["node", path, ...args],
 		"onConsole": function(method, values) {
 			say({
-				"write": values.map(String).join(" ") + "\n",
+				"write": printed(values) + "\n",
 				"stream": method === "error" || method === "warn"
 					? "err"
 					: "out"
@@ -323,9 +350,26 @@ addEventListener("message", async function(event: MessageEvent) {
 		return known;
 	}
 
+	// (what's printed, as Node's console prints it: a string as it is, anything else inspected)
+	function printed(values: unknown[]): string {
+		const { inspect } = packages.requireFrom(cwd + "/[console]")("util") as typeof import("node:util");
+
+		return values.map((value) => (typeof value === "string"
+			? value
+			: inspect(value))).join(" ");
+	}
+
 	function log(...values: unknown[]) {
 		say({
-			"log": values.map(String).join(" ")
+			"log": printed(values)
+		});
+	}
+
+	// (what the program says to its stderr, as console.error and console.warn do in Node)
+	function error(...values: unknown[]) {
+		say({
+			"write": printed(values) + "\n",
+			"stream": "err"
 		});
 	}
 
@@ -476,14 +520,21 @@ addEventListener("message", async function(event: MessageEvent) {
 				// (the program's process is its packages': one cwd, one env, as Node has one; its crypto is the host's, as Node's
 				// global is; its timers are tsval's, which the run lasts on, not those almostnode's Runtime puts on this worker)
 				"globals": {
-					"console": { "log": log },
+					"console": {
+						"log": log,
+						"info": log,
+						"debug": log,
+						"error": error,
+						"warn": error
+					},
 					"process": packages.getProcess(),
 					"crypto": crypto,
 					...timers
 				},
 				// (what the program says is something it did, D-12)
 				"effects": new Map([
-					[log, "console.log"]
+					[log, "console.log"],
+					[error, "console.error"]
 				]),
 				"load": function(specifier, from) {
 					if (specifier === "node:test" || specifier === "@playwright/test") {
@@ -516,6 +567,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	values?.flush();
 	// (before the run says it ended, when the workbench ends this worker)
+	tellWrites?.();
 	reporter?.flush();
-	say(endOf(ended, result, exited, at));
+	say(endOf(ended, result, exited, at, exitCodeOf(packages.getProcess())));
 }, { "once": true });
