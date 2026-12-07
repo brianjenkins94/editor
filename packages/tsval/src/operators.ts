@@ -1,6 +1,6 @@
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
-import { afterExpression, Class, NotYet, notYet, nullish, property } from "./bindings";
+import { afterExpression, notYet, nullish, property } from "./bindings";
 
 type Binary = (one: unknown, other: unknown) => unknown;
 
@@ -10,15 +10,8 @@ interface Reference { "name"?: string; "object"?: unknown; "key"?: PropertyKey }
 // The phase a frame writing to a reference is at once it has it: phases 0 to 2 evaluate its object and key.
 const WRITING = 3;
 
-function instanceOf(one: unknown, other: unknown): boolean {
-	if (other instanceof Class) {
-		throw new NotYet("instanceof a class of the program's own is not yet implemented.");
-	}
-
-	return one instanceof (other as abstract new (...values: never[]) => unknown);
-}
-
-// What a binary operator gives, from its two sides' values.
+// What a binary operator gives, from its two sides' values. (a class of the program's is a real constructor, so
+// `instanceof` is the language's)
 const BINARY = new Map<ts.SyntaxKind, Binary>([
 	[
 		ts.SyntaxKind.EqualsEqualsEqualsToken,
@@ -92,7 +85,10 @@ const BINARY = new Map<ts.SyntaxKind, Binary>([
 		ts.SyntaxKind.InKeyword,
 		(one, other) => (one as PropertyKey) in (other as object)
 	],
-	[ts.SyntaxKind.InstanceOfKeyword, instanceOf],
+	[
+		ts.SyntaxKind.InstanceOfKeyword,
+		(one, other) => one instanceof (other as abstract new (...values: never[]) => unknown)
+	],
 	[
 		ts.SyntaxKind.CommaToken,
 		(_one, other) => other

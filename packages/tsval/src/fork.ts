@@ -1,4 +1,4 @@
-import { Class, CLOSURES, Imported, Scope } from "./bindings";
+import { CLASSES, CLOSURES, Imported, Scope } from "./bindings";
 import { Module } from "./module";
 
 // An object as a fork keeps it: what it inherits from, its own properties, and a Map's or Set's entries.
@@ -14,8 +14,7 @@ const ORDINARY = new Set<object | null>([
 	Set.prototype,
 	Scope.prototype,
 	Module.prototype,
-	Imported.prototype,
-	Class.prototype
+	Imported.prototype
 ]);
 
 function entriesOf(value: object): [unknown, unknown][] | undefined {
@@ -28,13 +27,13 @@ function entriesOf(value: object): [unknown, unknown][] | undefined {
 		: undefined;
 }
 
-// (a program function is the program's, as are its own properties)
+// (a program function or class is the program's, as are its own properties)
 function owned(value: unknown, host: WeakSet<object>): value is object {
 	if ((typeof value !== "object" && typeof value !== "function") || value === null || host.has(value) || ORDINARY.has(value)) {
 		return false;
 	}
 
-	if (CLOSURES.has(value)) {
+	if (CLOSURES.has(value) || CLASSES.has(value)) {
 		return true;
 	}
 
@@ -65,7 +64,7 @@ export class Fork {
 				const prototype = Object.getPrototypeOf(value) as object | null;
 
 				this.kept.set(value, { "prototype": prototype, "properties": properties, "entries": entries });
-				pending.push(prototype, CLOSURES.get(value)?.scope, ...(entries ?? []).flat());
+				pending.push(prototype, CLOSURES.get(value)?.scope, CLASSES.get(value)?.scope, ...(entries ?? []).flat());
 
 				// (a property's value, or its getter and setter)
 				for (const key of Reflect.ownKeys(properties)) {

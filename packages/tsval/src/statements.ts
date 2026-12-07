@@ -1,6 +1,7 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { afterExpression, bound, Class, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
+import { afterExpression, bound, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
+import { classOf } from "./classes";
 
 function done(machine: Machine): void {
 	machine.frames.pop();
@@ -651,10 +652,8 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			const base = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0].expression;
 
 			if (frame.phase === 0) {
-				const unbuilt = declaration.members.find((member) => ts.isClassStaticBlockDeclaration(member) || (ts.isPropertyDeclaration(member) && member.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) === true));
-
-				if (unbuilt !== undefined) {
-					throw notYet(unbuilt);
+				if (declaration.name === undefined) {
+					throw new NotYet("A class without a name is not yet implemented.");
 				}
 
 				if (base === undefined) {
@@ -668,7 +667,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			frame.scope.bindings.set(declaration.name.text, new Class(declaration, frame.scope, machine.values.pop()));
+			frame.scope.bindings.set(declaration.name.text, classOf(machine, declaration, frame.scope, machine.values.pop()));
 			machine.frames.pop();
 		}
 	]

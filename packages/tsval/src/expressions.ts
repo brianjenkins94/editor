@@ -1,6 +1,8 @@
+import type { Constructor, Receiver } from "./bindings";
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { afterExpression, Class, closure, CLOSURES, isAsync, NotYet, notYet, property, Scope } from "./bindings";
+import { afterExpression, CLASSES, closure, CLOSURES, isAsync, NotYet, notYet, property, Scope } from "./bindings";
+import { construct, constructed, initialized, supering } from "./classes";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
 import { Module } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
@@ -159,6 +161,26 @@ function dynamicImport(machine: Machine, frame: Frame): void {
 	}));
 }
 
+// `super(...)` in a constructor: one phase per argument, then the base constructs `this` (supering), then the class's
+// fields are put on it (initialized), and the phase after has `this`, its value.
+function superCall(machine: Machine, frame: Frame): void {
+	const { "arguments": args } = frame.node as ts.CallExpression;
+
+	if (frame.phase < args.length) {
+		machine.enter(args[frame.phase]);
+	} else if (frame.phase === args.length) {
+		supering(machine, frame, argumentsOf(machine, args));
+	} else if (frame.phase === args.length + 1) {
+		frame.value = initialized(machine, frame);
+	} else {
+		machine.leave(frame.value);
+
+		return;
+	}
+
+	frame.phase += 1;
+}
+
 // What the machine answers itself when the program calls or constructs it (Intrinsic).
 const CALLS = new Map([
 	...PROMISE_CALLS,
@@ -231,7 +253,8 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 	[ts.SyntaxKind.NonNullExpression, wrapped],
 	[ts.SyntaxKind.TypeAssertionExpression, wrapped],
 	[ts.SyntaxKind.SpreadElement, wrapped],
-	// Phase 0 evaluates the constructor, then one phase per argument.
+	// Phase 0 evaluates the constructor, then one phase per argument. A class of the program's constructs on the stack
+	// (construct), and the phase after has what its constructor returned.
 	[
 		ts.SyntaxKind.NewExpression,
 		function(machine, frame) {
@@ -241,12 +264,23 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				machine.enter(expression);
 			} else if (frame.phase - 1 < args.length) {
 				machine.enter(args[frame.phase - 1]);
+			} else if (frame.phase - 1 > args.length) {
+				machine.leave(constructed(frame.value as Receiver, machine.values.pop()));
+
+				return;
 			} else {
 				const values = argumentsOf(machine, args);
 				const constructor = machine.values.pop();
 
-				if (CLOSURES.has(constructor as object) || constructor instanceof Class) {
-					throw new NotYet("Constructing a function or class of the program's own is not yet implemented.");
+				if (CLASSES.has(constructor as object)) {
+					frame.value = construct(machine, constructor as Constructor, values, constructor as Constructor);
+					frame.phase += 1;
+
+					return;
+				}
+
+				if (CLOSURES.has(constructor as object)) {
+					throw new NotYet("Constructing a function of the program's own, rather than a class, is not yet implemented.");
 				}
 
 				const intrinsic = CONSTRUCTS.get(constructor);
@@ -304,6 +338,12 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
+			if (callee.kind === ts.SyntaxKind.SuperKeyword) {
+				superCall(machine, frame);
+
+				return;
+			}
+
 			if (frame.phase === 0) {
 				machine.enter(method?.expression ?? callee);
 			} else if (frame.phase === 1) {
@@ -327,10 +367,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				}
 
 				if (own !== undefined && isAsync(own.declaration)) {
-					machine.leave(machine.callAsync(own, values));
+					machine.leave(machine.callAsync(own, values, { "this": receiver }));
 				} else if (own !== undefined) {
 					machine.frames.pop();
-					machine.call(own, values);
+					machine.call(own, values, { "this": receiver });
 				} else {
 					const intrinsic = CALLS.get(fn);
 
@@ -422,11 +462,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				machine.enter(expression);
 				frame.phase = 1;
 			} else {
-				const value = machine.values.pop();
-
-				machine.leave(value instanceof Class
-					? "function"
-					: typeof value);
+				machine.leave(typeof machine.values.pop());
 			}
 		}
 	],

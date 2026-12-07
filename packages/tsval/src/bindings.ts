@@ -24,16 +24,36 @@ export function birth(): number {
 // then is a ReferenceError, its dead zone, rather than the outer binding it shadows.
 export const UNINITIALIZED = Symbol("uninitialized");
 
+export type Constructor = new (...values: unknown[]) => unknown;
+
+// What `this` is in a call: an arrow's is its scope's. A constructor's also has the class it constructs (`home`) and what
+// `new` was called on, which `super(...)` passes on to the class it extends; a derived class's is UNINITIALIZED until
+// `super(...)` gives it one.
+export interface Receiver { "this": unknown; "home"?: Constructor; "newTarget"?: Constructor }
+
 export class Scope {
 	public readonly bindings = new Map<string, unknown>();
 	// (what can't be assigned to: a `const`'s names, and `using`'s)
 	public readonly constants = new Set<string>();
 	public readonly parent: Scope | undefined;
+	public readonly receiver: Receiver | undefined;
 	public readonly born = birth();
 
-	public constructor(parent?: Scope) {
+	public constructor(parent?: Scope, receiver?: Receiver) {
 		this.parent = parent;
+		this.receiver = receiver;
 	}
+}
+
+// The `this` a scope sees: its own call's, or, in an arrow or a block, the nearest around it. None at a module's top level.
+export function receiverOf(scope: Scope): Receiver | undefined {
+	for (let each = scope; each !== undefined; each = each.parent) {
+		if (each.receiver !== undefined) {
+			return each.receiver;
+		}
+	}
+
+	return undefined;
 }
 
 // What an import binds: a binding in a scope, a program module's export, or a package's, read when it's used, so it's
@@ -48,26 +68,36 @@ export class Imported {
 	}
 }
 
-// A class of the program's own, with the class it extends, evaluated where it's declared.
-export class Class {
-	public readonly declaration: ts.ClassDeclaration;
-	public readonly scope: Scope;
-	public readonly base: unknown;
+// What the program can call: a function, an arrow, and a class's methods, accessors and constructor.
+export type Callable = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction | ts.MethodDeclaration | ts.AccessorDeclaration | ts.ConstructorDeclaration;
 
-	public constructor(declaration: ts.ClassDeclaration, scope: Scope, base: unknown) {
+export class Closure {
+	public readonly declaration: Callable;
+	public readonly scope: Scope;
+
+	public constructor(declaration: Callable, scope: Scope) {
 		this.declaration = declaration;
 		this.scope = scope;
-		this.base = base;
 	}
 }
 
-export class Closure {
-	public readonly declaration: ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction;
+// A class of the program's own, from where it's declared: what it extends (`heritage` says whether it does), its
+// constructor, none for the implicit one, and its fields.
+export class Class {
+	public readonly declaration: ts.ClassDeclaration;
 	public readonly scope: Scope;
+	public readonly heritage: ts.HeritageClause | undefined;
+	public readonly base: unknown;
+	public readonly body: Closure | undefined;
+	public readonly fields: ts.PropertyDeclaration[];
 
-	public constructor(declaration: ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction, scope: Scope) {
+	public constructor(declaration: ts.ClassDeclaration, scope: Scope, base: unknown, body: Closure | undefined, fields: ts.PropertyDeclaration[]) {
 		this.declaration = declaration;
 		this.scope = scope;
+		this.heritage = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
+		this.base = base;
+		this.body = body;
+		this.fields = fields;
 	}
 }
 
@@ -76,20 +106,53 @@ export class Closure {
 // runs it to its end (Machine.nested).
 export const CLOSURES = new WeakMap<object, Closure>();
 
+// The program's classes are real constructors too, so a package can construct one and `instanceof` is the language's.
+export const CLASSES = new WeakMap<object, Class>();
+
 export function isAsync(declaration: ts.SignatureDeclaration): boolean {
 	return ts.getModifiers(declaration as ts.FunctionLikeDeclaration)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) === true;
 }
 
-export function closure(machine: Machine, declaration: ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction, scope: Scope): (...values: unknown[]) => unknown {
-	// (an async one runs as a task of its own, and gives its promise)
-	function fn(...values: unknown[]): unknown {
-		return isAsync(declaration)
-			? machine.callAsync(CLOSURES.get(fn), values)
-			: machine.nested(CLOSURES.get(fn), values);
+// How many arguments a function or class says it takes: its parameters, but for those with a default or a rest.
+export function arity(declaration: ts.SignatureDeclaration | undefined): number {
+	return declaration?.parameters.filter((parameter) => parameter.initializer === undefined && parameter.dotDotDotToken === undefined).length ?? 0;
+}
+
+// A function's name, as the language gives it: an accessor's says which it is.
+function nameOf(declaration: Callable): string {
+	const { name } = declaration;
+	const text = name === undefined || ts.isComputedPropertyName(name)
+		? ""
+		: name.text;
+
+	if (ts.isGetAccessorDeclaration(declaration)) {
+		return "get " + text;
 	}
 
-	Object.defineProperty(fn, "name", { "value": declaration.name?.text ?? "" });
-	Object.defineProperty(fn, "length", { "value": declaration.parameters.filter((parameter) => parameter.initializer === undefined && parameter.dotDotDotToken === undefined).length });
+	return ts.isSetAccessorDeclaration(declaration)
+		? "set " + text
+		: text;
+}
+
+export function closure(machine: Machine, declaration: Callable, scope: Scope): (...values: unknown[]) => unknown {
+	// (an async one runs as a task of its own, and gives its promise; what it's called on is its `this`)
+	function fn(this: unknown, ...values: unknown[]): unknown {
+		const receiver = { "this": this };
+
+		if (isAsync(declaration)) {
+			return machine.callAsync(CLOSURES.get(fn), values, receiver);
+		}
+
+		return machine.nested(function() {
+			machine.call(CLOSURES.get(fn), values, receiver);
+		});
+	}
+
+	const name = nameOf(declaration);
+	const length = arity(declaration);
+
+	Object.defineProperty(fn, "name", { "value": name });
+	Object.defineProperty(fn, "length", { "value": length });
 	CLOSURES.set(fn, new Closure(declaration, scope));
 
 	return machine.made(fn);
@@ -114,11 +177,7 @@ export function nullish(object: null | undefined, name: PropertyKey, setting = f
 
 export function property(object: unknown, name: PropertyKey): unknown {
 	if (object === undefined || object === null) {
-		throw nullish(object, name);
-	}
-
-	if (object instanceof Class) {
-		throw new NotYet("A class's members are not yet implemented.");
+		throw nullish(object as null | undefined, name);
 	}
 
 	return (object as Record<PropertyKey, unknown>)[name];

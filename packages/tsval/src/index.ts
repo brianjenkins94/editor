@@ -422,6 +422,102 @@ if (isEntry(import.meta)) {
 			["function"]
 		]);
 
+		// As hub's index.ts declares Hub and RpcError: a class is a real constructor, so `new` and `instanceof` are the
+		// language's, and a package can construct one. Its fields are put on `this` in order, before its constructor runs,
+		// its methods and getters see `this`, as an arrow in them does, and a class extending another, the program's or one
+		// of the language's, gets its `this` from `super(...)`, its own constructor's or the implicit one's.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("hub.ts", [
+			"class Counter {",
+			"\tpublic readonly id: string;",
+			"\tpublic tracer: string | undefined;",
+			"\tprivate readonly seen = new Set<string>();",
+			"\tprivate count = 0;",
+			"",
+			"\tpublic get counted(): number {",
+			"\t\treturn this.count;",
+			"\t}",
+			"",
+			"\tpublic constructor(options: { \"id\"?: string } = {}) {",
+			"\t\tthis.id = options.id ?? \"counter-\" + this.count;",
+			"\t}",
+			"",
+			"\tpublic add(name: string): () => void {",
+			"\t\tthis.seen.add(name);",
+			"\t\tthis.count += 1;",
+			"",
+			"\t\treturn () => {",
+			"\t\t\tthis.seen.delete(name);",
+			"\t\t};",
+			"\t}",
+			"",
+			"\tpublic names(): string[] {",
+			"\t\treturn [...this.seen];",
+			"\t}",
+			"}",
+			"",
+			"class Named extends Counter {}",
+			"",
+			"export class CountError extends Error {",
+			"\tpublic readonly code: string;",
+			"",
+			"\tpublic constructor(code: string, message: string) {",
+			"\t\tsuper(message);",
+			"\t\tthis.name = \"CountError\";",
+			"\t\tthis.code = code;",
+			"\t}",
+			"}",
+			"",
+			"const counter = new Counter();",
+			"const remove = counter.add(\"a\");",
+			"",
+			"counter.add(\"b\");",
+			"remove();",
+			"console.log(counter.id, counter.counted, counter.names(), counter.tracer, Object.keys(counter), counter instanceof Counter);",
+			"",
+			"const named = new Named({ \"id\": \"named\" });",
+			"",
+			"console.log(named.id, named instanceof Named, named instanceof Counter, Named.name, Named.length);",
+			"",
+			"const error = new CountError(\"full\", \"Too many.\");",
+			"",
+			"console.log(error instanceof CountError, error instanceof Error, error.name, error.message, error.code, String(error), Object.keys(error));",
+			"console.log(make(Counter).id, make(CountError, \"late\", \"Too late.\").code);",
+			"",
+			"try {",
+			"\t(Counter as unknown as () => void)();",
+			"} catch (thrown) {",
+			"\tconsole.log((thrown as TypeError).message);",
+			"}"
+		]), {
+			"globals": {
+				"console": console,
+				"make": (constructor: new (...values: unknown[]) => unknown, ...values: unknown[]) => Reflect.construct(constructor, values)
+			}
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				"counter-0",
+				2,
+				["b"],
+				undefined,
+				["id", "tracer", "seen", "count"],
+				true
+			],
+			["named", true, true, "Named", 0],
+			[
+				true,
+				true,
+				"CountError",
+				"Too many.",
+				"full",
+				"CountError: Too many.",
+				["code", "name"]
+			],
+			["counter-0", "late"],
+			["Class constructor Counter cannot be invoked without 'new'"]
+		]);
+
 		// As packages/backlog/src/index.ts is only what its files export: a re-export is the other file's binding.
 		logged.length = 0;
 		await program("records.ts", ["export const nextId = (ids: number[]): number => ids.length + 1;"]);
@@ -1127,7 +1223,7 @@ if (isEntry(import.meta)) {
 					"\tstatic LIMIT = 5;",
 					"}"
 				],
-				"message": "PropertyDeclaration is not yet implemented."
+				"message": "A class's static members are not yet implemented."
 			},
 			"block.ts": {
 				"lines": [
@@ -1137,14 +1233,27 @@ if (isEntry(import.meta)) {
 					"\t}",
 					"}"
 				],
-				"message": "ClassStaticBlockDeclaration is not yet implemented."
+				"message": "A class's static blocks are not yet implemented."
 			},
-			"member.ts": {
+			"private.ts": {
 				"lines": [
-					"class Limits {}",
-					"console.log(Limits.name);"
+					"class Limits {",
+					"\t#max = 5;",
+					"}"
 				],
-				"message": "A class's members are not yet implemented."
+				"message": "A class's private #names are not yet implemented."
+			},
+			"super.ts": {
+				"lines": [
+					"class Limits {",
+					"\tpublic max(): number { return 5; }",
+					"}",
+					"class Tighter extends Limits {",
+					"\tpublic override max(): number { return super.max() - 1; }",
+					"}",
+					"new Tighter().max();"
+				],
+				"message": "A super property, as super.method(), is not yet implemented."
 			}
 		};
 

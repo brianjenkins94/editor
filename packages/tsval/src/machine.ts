@@ -1,6 +1,7 @@
-import type { Closure } from "./bindings";
+import type { Closure, Receiver } from "./bindings";
 import ts from "typescript";
 import { ambient, birth, closure, hoist, Imported, NotYet, notYet, property, Scope, UNINITIALIZED } from "./bindings";
+import { CLASSES_HANDLERS } from "./classes";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
 import { Fork } from "./fork";
@@ -192,7 +193,8 @@ function counted(node: ts.Statement) {
 const HANDLERS = new Map<ts.SyntaxKind, Handler>([
 	...STATEMENTS,
 	...EXPRESSIONS,
-	...OPERATORS
+	...OPERATORS,
+	...CLASSES_HANDLERS
 ]);
 
 // What runs on its own stacks until it ends or awaits: the program, or a call of an async function. What it ends with,
@@ -660,9 +662,10 @@ export class Machine {
 		}
 	}
 
-	// The body's frame goes on the stack, in a scope holding the parameters. A parameter that's a pattern, or is left
-	// undefined and has a default, is bound first, in order, from a frame of its own above the body's.
-	public call(callee: Closure, values: unknown[]): void {
+	// The body's frame goes on the stack, in a scope holding the parameters and, but for an arrow's, its `this`. A
+	// parameter that's a pattern, or is left undefined and has a default, is bound first, in order, from a frame of its
+	// own above the body's.
+	public call(callee: Closure, values: unknown[], receiver: Receiver = { "this": undefined }): void {
 		const { declaration } = callee;
 
 		if (!ts.isArrowFunction(declaration) && declaration.asteriskToken !== undefined) {
@@ -671,7 +674,9 @@ export class Machine {
 
 		// (born before the scope it binds its parameters in, which is its own)
 		const born = birth();
-		const scope = new Scope(callee.scope);
+		const scope = new Scope(callee.scope, ts.isArrowFunction(declaration)
+			? undefined
+			: receiver);
 		const purity = this.purity.get(declaration) ?? {
 			"calls": 0,
 			"write": 0,
@@ -716,9 +721,10 @@ export class Machine {
 		this.frames.push(...pending.toReversed());
 	}
 
-	// A program function native code called, as `[1, 2].map(double)` calls `double`: it runs to its end here, its frames
-	// above the native caller's, and what it returns is what the native call gets. What it throws leaves its frames.
-	public nested(callee: Closure, values: unknown[]): unknown {
+	// A program function native code called, as `[1, 2].map(double)` calls `double`, or a class it constructed: `begin`
+	// puts its frames on the stack, and it runs to its end here, above the native caller's, and the one value it leaves
+	// is what the native call gets. What it throws leaves its frames.
+	public nested(begin: () => void): unknown {
 		return this.work(() => {
 			const frames = this.frames.length;
 			const stack = this.values.length;
@@ -728,7 +734,7 @@ export class Machine {
 			this.nesting += 1;
 
 			try {
-				this.call(callee, values);
+				begin();
 
 				while (this.frames.length > frames) {
 					this.step();
@@ -842,9 +848,9 @@ export class Machine {
 	}
 
 	// An async function's call: it runs until it first awaits, and what it returns settles the promise it gives.
-	public callAsync(callee: Closure, values: unknown[]): Promise<unknown> {
+	public callAsync(callee: Closure, values: unknown[], receiver?: Receiver): Promise<unknown> {
 		return this.spawn(function(machine) {
-			machine.call(callee, values);
+			machine.call(callee, values, receiver);
 		});
 	}
 
