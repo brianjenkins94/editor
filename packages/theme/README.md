@@ -113,8 +113,10 @@ doesn't.
 
 ## The budget
 
-What's left is budgeted (`budget.json`, checked by `test/budget.mjs`): the surfaces' declarations (`theme/styles/*`,
-and the comments that turn a `webawesome/*` rule off. The components and tokens aren't: they're the vocabulary. Each may only go down; a raise means editing `budget.json`, where
+What's left is budgeted (`budget.json`, checked by `test/budget.mjs`): the declarations in every call on the theme's
+Stitches, however it's imported (the surfaces' `theme/styles/*`, the theme's own sheets, and any outside the theme), and
+the comments that turn a `webawesome/*` rule off, in every file git tracks. The components and tokens aren't: they're
+the vocabulary. Each may only go down; a raise means editing `budget.json`, where
 the diff shows it, and a drop means lowering it, so the room a removal made isn't spent unseen.
 
 ## This starter

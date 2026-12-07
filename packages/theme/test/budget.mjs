@@ -1,10 +1,12 @@
 /**
  * The styling budget (README.md, *The budget*): what's left outside Web Awesome and the theme, counted, and held to budget.json.
  *
- * - stitchesDeclarations: the declarations in every surface's styles (theme/styles/*, the theme's Stitches calls made
- *   for one surface), and anywhere a Stitches call is still made outside the theme, so a style moved out of a sheet
- *   into a `css({…})` still counts. The theme's own components aren't counted: they're the vocabulary.
+ * - stitchesDeclarations: the declarations in every call on the theme's Stitches (packages/theme/src/stitches.ts),
+ *   however it's imported: each surface's styles (theme/styles/*), the theme's own sheets, and anywhere a Stitches call
+ *   is still made outside the theme, so a style moved out of a sheet into a `css({…})` still counts.
  * - webawesomeDisables: the `eslint-disable…` comments that turn a webawesome/* rule off.
+ *
+ * Both count every file git tracks.
  *
  * Each may only go down. Over its budget fails, and a raise means editing budget.json, which shows in the diff; under it
  * fails too, until budget.json is lowered to the new count, so the room a removal made can't be spent unseen. The
@@ -12,7 +14,9 @@
  *
  *     node --test packages/theme/test/budget.mjs
  */
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as path from "node:path";
 import { test } from "node:test";
 import * as url from "node:url";
 import ts from "typescript";
@@ -20,38 +24,30 @@ import ts from "typescript";
 const budget = JSON.parse(fs.readFileSync(new URL("../budget.json", import.meta.url)));
 const root = url.fileURLToPath(new URL("../../../", import.meta.url));
 
-/**
- * The paths git tracks, as `git ls-files` lists them: read from its index (.git/index, versions 2 and 3 — git's default,
- * and isomorphic-git's), not by running git, so this runs where there are no processes to spawn too (the editor's
- * debugger, NEXT.md item 1). An entry is 62 bytes of stat, object id and flags (two more when version 3 marks it
- * extended), then its path, NUL-padded to a multiple of 8; a path in conflict has an entry per stage.
- */
-function trackedPaths(index) {
-	if (index.toString("latin1", 0, 4) !== "DIRC" || ![2, 3].includes(index.readUInt32BE(4))) {
-		throw new Error("budget.mjs reads git index versions 2 and 3: .git/index is " + index.readUInt32BE(4));
+// What git tracks, by its paths from the repository's top: `git ls-files`, or where nothing can be spawned (ENOSYS: the
+// editor), isomorphic-git reading .git itself.
+async function trackedPaths() {
+	try {
+		return execFileSync("git", ["ls-files"], { "cwd": root, "encoding": "utf8", "maxBuffer": 1 << 28 }).split("\n").filter((file) => file !== "");
+	} catch (error) {
+		if (error.code !== "ENOSYS") {
+			throw error;
+		}
 	}
 
-	const paths = new Set();
-	let offset = 12;
+	const git = await import("isomorphic-git");
 
-	for (let entry = index.readUInt32BE(8); entry > 0; entry -= 1) {
-		const flags = index.readUInt16BE(offset + 60);
-		const start = offset + 62 + (flags & 0x4000
-			? 2
-			: 0);
-		const end = index.indexOf(0, start);
-
-		paths.add(index.toString("utf8", start, end));
-		offset += Math.ceil((end - offset + 1) / 8) * 8;
-	}
-
-	return [...paths];
+	return await (git.default ?? git).listFiles({ "fs": fs, "dir": root });
 }
 
-/** The repo's own files (tracked, not the vendored monaco-vscode-api), relative to its root. */
-const files = trackedPaths(fs.readFileSync(root + ".git/index")).filter((file) => !file.startsWith("components/monaco-vscode-api/") && fs.existsSync(root + file));
+const files = (await trackedPaths()).filter((file) => fs.existsSync(root + file));
 const read = (file) => fs.readFileSync(root + file, "utf8");
 const sources = files.filter((file) => /\.[cm]?[jt]sx?$/u.test(file));
+
+// theme/stitches from outside the theme, or a path from inside it that resolves to the theme's stitches.ts.
+function isStitches(file, specifier) {
+	return specifier === "theme/stitches" || (specifier.startsWith(".") && /^packages\/theme\/src\/stitches(?:\.ts)?$/u.test(path.posix.join(path.posix.dirname(file), specifier)));
+}
 
 /** The declarations in a file's calls on theme/stitches' css, globalCss, unlayeredGlobalCss and keyframes: every property whose value isn't an object (an object is a nested selector, an at-rule,
  *  a variant or a keyframe). */
@@ -61,8 +57,7 @@ function stitchesDeclarations(file) {
 	let count = 0;
 
 	for (const statement of source.statements) {
-		// (theme/stitches from outside the theme; ../stitches from a surface's styles, theme/styles/*)
-		if (ts.isImportDeclaration(statement) && (statement.moduleSpecifier.text === "theme/stitches" || (file.startsWith("packages/theme/src/styles/") && statement.moduleSpecifier.text === "../stitches"))) {
+		if (ts.isImportDeclaration(statement) && isStitches(file, statement.moduleSpecifier.text)) {
 			for (const element of statement.importClause?.namedBindings?.elements ?? []) {
 				if ([
 					"css",
@@ -130,7 +125,8 @@ function tally(list, count) {
 }
 
 const counts = {
-	"stitchesDeclarations": tally(sources, stitchesDeclarations),
+	// (but not tokens.ts: it's Web Awesome's own tokens, retoned, which is what the theme is)
+	"stitchesDeclarations": tally(sources.filter((file) => file !== "packages/theme/src/tokens.ts"), stitchesDeclarations),
 	"webawesomeDisables": tally(files.filter((file) => /\.(?:css|[cm]?[jt]sx?)$/u.test(file)), (file) => disables(read(file)))
 };
 
