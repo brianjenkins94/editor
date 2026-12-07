@@ -3,8 +3,9 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { juvy } from "@brianjenkins94/util/juvy";
 import { command, run, subcommands } from "@brianjenkins94/util/juvy/cli";
 import { log, print } from "@brianjenkins94/util/logger";
+import { findRoot } from "@brianjenkins94/util/silo/paths";
 import { check } from "../src/check";
-import { keep, rootOf } from "../src/runs";
+import { keep } from "../src/runs";
 import { matched, runInline, runTests } from "../src/test";
 
 export const app = subcommands({
@@ -34,7 +35,7 @@ export const app = subcommands({
 			"handler": async function() {
 				using span = log.span("silo.cli.check");
 
-				const repo = rootOf(".");
+				const repo = findRoot(".");
 				const problems = check(await load(repo, {}, span), repo, span);
 
 				for (const problem of problems) {

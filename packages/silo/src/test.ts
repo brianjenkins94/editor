@@ -8,7 +8,8 @@ import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
 import { testId } from "@brianjenkins94/util/silo/evidence";
-import { repoPath, rootOf, runEntry } from "./runs";
+import { findRoot } from "@brianjenkins94/util/silo/paths";
+import { repoPath, runEntry } from "./runs";
 
 export async function matched(globs: string, cwd: string, parent: Logger = log): Promise<string[]> {
 	using span = parent.span("silo.test.matched", { "globs": globs });
@@ -44,7 +45,7 @@ export async function runTests(files: string[], runner: string, cwd: string, par
 
 		const reported: Reported[] = fs.readFileSync(destination).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
 
-		const root = rootOf(cwd);
+		const root = findRoot(cwd);
 		const byFile = Object.groupBy(reported, (test) => repoPath(root, test.file));
 
 		return {
@@ -64,7 +65,7 @@ export function runInline(files: string[], runner: string, cwd: string, parent: 
 	using span = parent.span("silo.test.inline", { "runner": runner });
 
 	const [command, ...args] = runner.split(" ");
-	const root = rootOf(cwd);
+	const root = findRoot(cwd);
 
 	const runs = files.filter((file) => fs.readFileSync(path.join(cwd, file)).includes("isEntry(import.meta)")).map(function(file) {
 		const entry = repoPath(root, path.resolve(cwd, file));

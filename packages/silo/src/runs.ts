@@ -1,6 +1,5 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { RanTest, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
 import { isCI } from "@brianjenkins94/util/env";
@@ -8,16 +7,8 @@ import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
 import { envelopeLine } from "@brianjenkins94/util/silo/evidence";
 import { slug } from "@brianjenkins94/util/silo/layout";
-import { siloPaths } from "@brianjenkins94/util/silo/paths";
+import { findRoot, siloPaths } from "@brianjenkins94/util/silo/paths";
 import { appendRun, gitUser, nodeEnvironment } from "@brianjenkins94/util/silo/runs";
-
-function git(cwd: string, ...args: string[]) {
-	return execFileSync("git", args, { "cwd": cwd, "encoding": "utf8" }).trim();
-}
-
-export function rootOf(cwd: string) {
-	return git(cwd, "rev-parse", "--show-toplevel");
-}
 
 export function repoPath(root: string, file: string) {
 	return path.relative(root, file).split(path.sep).join("/");
@@ -52,7 +43,7 @@ export function runEntry(entry: string, title: string, startedAt: string, tests:
 export async function keep(runs: RunEnvelope[], out: string, cwd: string, parent: Logger = log) {
 	using span = parent.span("silo.runs.keep", { "runs": runs.length, "out": out });
 
-	const paths = siloPaths(rootOf(cwd));
+	const paths = siloPaths(findRoot(cwd));
 
 	for (const run of runs) {
 		await appendRun(paths, run);
