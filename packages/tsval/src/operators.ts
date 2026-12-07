@@ -1,6 +1,6 @@
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
-import { Class, NotYet, notYet, property } from "./bindings";
+import { afterExpression, Class, NotYet, notYet, nullish, property } from "./bindings";
 
 type Binary = (one: unknown, other: unknown) => unknown;
 
@@ -229,9 +229,7 @@ function write(machine: Machine, frame: Frame, value: unknown): void {
 	}
 
 	if (isNullish(object)) {
-		throw new TypeError(`Cannot set properties of ${object === null
-			? "null"
-			: "undefined"} (setting '${String(key)}')`);
+		throw nullish(object as null | undefined, key, true);
 	}
 
 	machine.wrote(machine.bornOf(object), String(key));
@@ -371,14 +369,8 @@ export const OPERATORS: [ts.SyntaxKind, Handler][] = [
 	[ts.SyntaxKind.PostfixUnaryExpression, count],
 	[
 		ts.SyntaxKind.VoidExpression,
-		function(machine, frame) {
-			if (frame.phase === 0) {
-				machine.enter((frame.node as ts.VoidExpression).expression);
-				frame.phase = 1;
-			} else {
-				machine.values.pop();
-				machine.leave(undefined);
-			}
-		}
+		afterExpression(function(machine) {
+			machine.leave(undefined);
+		})
 	]
 ];

@@ -1,6 +1,6 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { Class, closure, CLOSURES, isAsync, NotYet, notYet, property, Scope } from "./bindings";
+import { afterExpression, Class, closure, CLOSURES, isAsync, NotYet, notYet, property, Scope } from "./bindings";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
 import { Module } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
@@ -21,14 +21,9 @@ function shortened(node: ts.Expression): unknown {
 		: undefined;
 }
 
-function wrapped(machine: Machine, frame: Frame): void {
-	if (frame.phase === 0) {
-		machine.enter((frame.node as ts.ParenthesizedExpression | ts.AsExpression | ts.SatisfiesExpression | ts.NonNullExpression | ts.TypeAssertion | ts.SpreadElement).expression);
-		frame.phase = 1;
-	} else {
-		machine.leave(machine.values.pop());
-	}
-}
+const wrapped = afterExpression(function(machine, frame, value) {
+	machine.leave(value);
+});
 
 // The method a call calls, if it calls one: a property read, through parentheses and what only types it, as
 // `(host.who)()` and `host[key]!()` keep `host` as their `this`. Parentheses end an optional chain, so `(a?.b)()` calls

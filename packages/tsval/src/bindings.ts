@@ -1,4 +1,4 @@
-import type { Machine } from "./machine";
+import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
 
 // WARN: SyntaxKind gives some numbers two names, a kind's own and a range marker's (`FirstStatement`): the marker's isn't the kind.
@@ -95,11 +95,26 @@ export function closure(machine: Machine, declaration: ts.FunctionDeclaration | 
 	return machine.made(fn);
 }
 
+// A handler for a node that runs its one expression, then hands that value to `then`.
+export function afterExpression(then: (machine: Machine, frame: Frame, value: unknown) => void): Handler {
+	return function(machine, frame) {
+		if (frame.phase === 0) {
+			machine.enter((frame.node as ts.Node & { "expression": ts.Expression }).expression);
+			frame.phase = 1;
+		} else {
+			then(machine, frame, machine.values.pop());
+		}
+	};
+}
+
+// What reading or setting a property of null or undefined throws, in V8's words.
+export function nullish(object: null | undefined, name: PropertyKey, setting = false): TypeError {
+	return new TypeError(`Cannot ${setting ? "set" : "read"} properties of ${String(object)} (${setting ? "setting" : "reading"} '${String(name)}')`);
+}
+
 export function property(object: unknown, name: PropertyKey): unknown {
 	if (object === undefined || object === null) {
-		throw new TypeError(`Cannot read properties of ${object === null
-			? "null"
-			: "undefined"} (reading '${String(name)}')`);
+		throw nullish(object, name);
 	}
 
 	if (object instanceof Class) {

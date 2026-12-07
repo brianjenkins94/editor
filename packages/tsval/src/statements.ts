@@ -1,6 +1,6 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { bound, Class, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
+import { afterExpression, bound, Class, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
 
 function done(machine: Machine): void {
 	machine.frames.pop();
@@ -95,15 +95,17 @@ function pattern(machine: Machine, frame: Frame): void {
 		frame.phase += 1;
 		machine.declare(element.name, machine.values.pop(), frame.scope);
 	} else {
-		const value = taken(frame, element);
-
-		if (value === undefined && element.initializer !== undefined) {
-			machine.enter(element.initializer);
-		} else {
-			machine.values.push(value);
-		}
-
+		valueOrDefault(machine, taken(frame, element), element.initializer);
 		frame.phase += 1;
+	}
+}
+
+// `value`, or where it's undefined, what `initializer` evaluates to, as a default is taken.
+function valueOrDefault(machine: Machine, value: unknown, initializer: ts.Expression | undefined): void {
+	if (value === undefined && initializer !== undefined) {
+		machine.enter(initializer);
+	} else {
+		machine.values.push(value);
 	}
 }
 
@@ -160,10 +162,8 @@ function declarations(machine: Machine, frame: Frame): void {
 		if (scoping(declarationList) === ts.NodeFlags.Using) {
 			using(machine, frame, value as Disposable | null | undefined);
 		}
-	} else if (declaration.initializer === undefined) {
-		machine.values.push(undefined);
 	} else {
-		machine.enter(declaration.initializer);
+		valueOrDefault(machine, undefined, declaration.initializer);
 	}
 
 	frame.phase += 1;
@@ -485,15 +485,9 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 	],
 	[
 		ts.SyntaxKind.ExpressionStatement,
-		function(machine, frame) {
-			if (frame.phase === 0) {
-				machine.enter((frame.node as ts.ExpressionStatement).expression);
-				frame.phase = 1;
-			} else {
-				machine.values.pop();
-				machine.frames.pop();
-			}
-		}
+		afterExpression(function(machine) {
+			machine.frames.pop();
+		})
 	],
 	// Phase 0 declares the block's functions, in a scope of its own unless it's a function's body, which has the call's.
 	// Then one phase per statement. A function's body that runs out is a call that returns undefined.
@@ -531,10 +525,8 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 		function(machine, frame) {
 			const { name, initializer } = frame.node as ts.ParameterDeclaration;
 
-			if (frame.phase === 0 && frame.value === undefined && initializer !== undefined) {
-				machine.enter(initializer);
-			} else if (frame.phase === 0) {
-				machine.values.push(frame.value);
+			if (frame.phase === 0) {
+				valueOrDefault(machine, frame.value, initializer);
 			} else {
 				machine.frames.pop();
 				machine.declare(name, machine.values.pop(), frame.scope);
@@ -639,29 +631,17 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 	// What's thrown unwinds to the `try` that catches it (Machine.step), or ends the task.
 	[
 		ts.SyntaxKind.ThrowStatement,
-		function(machine, frame) {
-			if (frame.phase === 0) {
-				machine.enter((frame.node as ts.ThrowStatement).expression);
-				frame.phase = 1;
-
-				return;
-			}
-
-			throw machine.values.pop();
-		}
+		afterExpression(function(machine, frame, value) {
+			throw value;
+		})
 	],
 	// `export default` of an expression: its value is the module's binding named `default`.
 	[
 		ts.SyntaxKind.ExportAssignment,
-		function(machine, frame) {
-			if (frame.phase === 0) {
-				machine.enter((frame.node as ts.ExportAssignment).expression);
-				frame.phase = 1;
-			} else {
-				frame.scope.bindings.set("default", machine.values.pop());
-				machine.frames.pop();
-			}
-		}
+		afterExpression(function(machine, frame, value) {
+			frame.scope.bindings.set("default", value);
+			machine.frames.pop();
+		})
 	],
 	// Phase 0 evaluates what it extends, if it does; the class is declared when it's reached, not before, as `let` is.
 	[
