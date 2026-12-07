@@ -1,6 +1,6 @@
 import type { GitFileChange } from "@brianjenkins94/editor-api/git";
 import type { Hub } from "@brianjenkins94/hub";
-import type { Logger, Span } from "@brianjenkins94/util/logger";
+import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -40,11 +40,7 @@ export interface GitReader {
 
 export type CommitPart = (pick: CommitPick, whole: engine.CommitFile, file: GitReader["file"]) => Promise<engine.CommitFile | undefined>;
 
-export type BeforeCommit = (span: Span) => Promise<string | undefined>;
-
-export interface GitService extends GitReader { "beforeCommit": (step: BeforeCommit) => void }
-
-export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logger, { part }: { "part"?: CommitPart } = {}): GitService {
+export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logger, { part }: { "part"?: CommitPart } = {}): GitReader {
 	const readWorking = async (path: string): Promise<string> => new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(DIR + "/" + path)));
 
 	let changedSince: Set<string> | undefined;
@@ -173,19 +169,7 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 		return part(pick, whole, file);
 	};
 
-	let before: BeforeCommit | undefined;
-
-	const tested = async (): Promise<string | undefined> => {
-		const step = before;
-
-		return step === undefined
-			? undefined
-			: log.span("editor.workbench.git-service.test", {}, async (span) => step(span)).catch((error: unknown) => `The tests a commit runs first didn't run: ${error instanceof Error
-					? error.message
-					: String(error)}`);
-	};
-
-	const commit = async (request: { "message"?: string; "files"?: CommitPick[] } | null): Promise<engine.Committed & { "tests"?: string }> => {
+	const commit = async (request: { "message"?: string; "files"?: CommitPick[] } | null): Promise<engine.Committed> => {
 		const message = request?.message?.trim();
 
 		if (message === undefined || message === "") {
@@ -195,8 +179,6 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 		let made: engine.Committed;
 
 		changes += 1;
-
-		const tests = await tested();
 
 		if (request?.files === undefined) {
 			const unoffered = new Set((await status({ "whole": true })).files.filter((change) => change.offered === false).map((change) => change.path));
@@ -216,12 +198,7 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 			"files": request?.files?.length
 		});
 
-		return {
-			...made,
-			...tests === undefined
-				? {}
-				: { "tests": tests }
-		};
+		return made;
 	};
 
 	serve(hub, "git.commit", async (args) => commit(args));
@@ -311,10 +288,7 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 
 	return {
 		"status": status,
-		"file": file,
-		"beforeCommit": (step) => {
-			before = step;
-		}
+		"file": file
 	};
 }
 

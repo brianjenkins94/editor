@@ -1,11 +1,8 @@
 import type { HttpClient } from "isomorphic-git";
 // eslint-disable-next-line node/prefer-global/buffer -- the browser has NO global Buffer; this import IS the polyfill we assign to globalThis below (isomorphic-git needs it)
 import { Buffer } from "node:buffer";
-import { latestVouches, PENDING_VOUCHES } from "@brianjenkins94/editor-api/git";
 import { isEntry } from "@brianjenkins94/util/env";
-import { userSlug } from "@brianjenkins94/util/silo/evidence";
-import { LOCAL_DIR, SILO_DIR, vouchesPath } from "@brianjenkins94/util/silo/layout";
-import { parseVouches, vouchesText } from "@brianjenkins94/util/silo/select";
+import { LOCAL_DIR, SILO_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs as zenfs } from "@zenfs/core";
 import { add, branch, checkout, commit, currentBranch, deleteRef, Errors, expandOid, getConfig, fetch as gitFetch, push as gitPush, hashBlob, init, isDescendent, listBranches, log, merge, readBlob, readCommit, readTree, remove, resetIndex, resolveRef, setConfig, STAGE, statusMatrix, TREE, updateIndex, walk, writeBlob, writeRef } from "isomorphic-git";
 import { callerFs } from "../shared/fs-caller";
@@ -267,25 +264,6 @@ async function stageSiloSeeds(): Promise<void> {
 	}
 }
 
-async function stageVouches(): Promise<boolean> {
-	const pending = parseVouches(await readText(PENDING_VOUCHES) ?? "");
-
-	if (pending.length === 0) {
-		return false;
-	}
-
-	const user = userSlug(await readText(".git/config") ?? "") ?? "local";
-	const path = vouchesPath(user);
-
-	await fs.promises.mkdir(`${DIR}/${path.slice(0, path.lastIndexOf("/"))}`, { "recursive": true });
-	const before = await readText(path) ?? "";
-
-	await fs.promises.writeFile(`${DIR}/${path}`, vouchesText(latestVouches(parseVouches(before), pending.map((vouch) => ({ ...vouch, "by": user }))), before));
-	await add({ "fs": fs, "dir": DIR, "filepath": path });
-
-	return true;
-}
-
 export interface Committed { "oid": string }
 
 async function keepExecutables(): Promise<void> {
@@ -330,8 +308,6 @@ async function committed(message: string): Promise<Committed> {
 		await recordIdentity(author).catch(() => { /* the commit's author is what matters here */ });
 	}
 
-	const vouched = await stageVouches();
-
 	await stageSiloSeeds();
 	await keepExecutables();
 
@@ -350,10 +326,6 @@ async function committed(message: string): Promise<Committed> {
 
 	if (merging !== undefined) {
 		await fs.promises.unlink(MERGE_HEAD).catch(() => undefined);
-	}
-
-	if (vouched) {
-		await fs.promises.unlink(`${DIR}/${PENDING_VOUCHES}`).catch(() => undefined);
 	}
 
 	return { "oid": oid };
@@ -384,47 +356,6 @@ export async function history(depth?: number, path?: string): Promise<LogEntry[]
 
 export async function branches(): Promise<{ "current": string | undefined; "all": string[] }> {
 	return { "current": await currentBranch({ "fs": fs, "dir": DIR }) || undefined, "all": await listBranches({ "fs": fs, "dir": DIR }) };
-}
-
-export async function unpushed(most = 500): Promise<{ "branch": string; "commits": number }[]> {
-	const remotes = await listBranches({ "fs": fs, "dir": DIR, "remote": "origin" }).catch(() => [] as string[]);
-	const known = new Set<string>();
-
-	for (const name of remotes.filter((each) => each !== "HEAD")) {
-		for (const entry of await log({
-			"fs": fs,
-			"dir": DIR,
-			"ref": `refs/remotes/origin/${name}`,
-			"depth": most
-		}).catch(() => [])) {
-			known.add(entry.oid);
-		}
-	}
-
-	const counts = [];
-
-	for (const branch of await listBranches({ "fs": fs, "dir": DIR })) {
-		const commits = (await log({
-			"fs": fs,
-			"dir": DIR,
-			"ref": branch,
-			"depth": most
-		}).catch(() => [])).findIndex((entry) => known.has(entry.oid));
-		const count = commits === -1
-			? (await log({
-					"fs": fs,
-					"dir": DIR,
-					"ref": branch,
-					"depth": most
-				}).catch(() => [])).length
-			: commits;
-
-		if (count > 0) {
-			counts.push({ "branch": branch, "commits": count });
-		}
-	}
-
-	return counts;
 }
 
 export async function createBranch(name: string): Promise<void> {
@@ -973,77 +904,8 @@ export async function commitOf(ref: string): Promise<{ "oid": string; "time": nu
 	}
 }
 
-export async function treeAt(commit: string, path: string): Promise<{ "name": string; "type": "blob" | "tree" | "commit"; "oid": string }[] | undefined> {
-	try {
-		const { tree } = await readTree({
-			"fs": fs,
-			"dir": DIR,
-			"oid": commit,
-			...path === ""
-				? {}
-				: { "filepath": path }
-		});
-
-		return tree.map((entry) => ({ "name": entry.path, "type": entry.type, "oid": entry.oid }));
-	} catch {
-		return undefined;
-	}
-}
-
-export async function blobBytes(oid: string): Promise<Uint8Array> {
-	return (await readBlob({ "fs": fs, "dir": DIR, "oid": oid })).blob;
-}
-
-export async function bytesAt(path: string, ref: string): Promise<Uint8Array | undefined> {
-	try {
-		return (await readBlob({
-			"fs": fs,
-			"dir": DIR,
-			"oid": await oidOf(ref),
-			"filepath": path
-		})).blob;
-	} catch {
-		return undefined;
-	}
-}
-
 export async function githubRepo(): Promise<string | undefined> {
 	return /github\.com\/(.+)\.git$/u.exec(await githubRemote() ?? "")?.[1];
-}
-
-export async function pushedCommit(): Promise<string | undefined> {
-	const branchName = await currentBranch({ "fs": fs, "dir": DIR }).catch(() => undefined);
-
-	for (const ref of [
-		...branchName === undefined
-			? []
-			: [`refs/remotes/origin/${branchName}`],
-		"HEAD"
-	]) {
-		const oid = await resolveRef({ "fs": fs, "dir": DIR, "ref": ref }).catch(() => undefined);
-
-		if (oid !== undefined) {
-			return oid;
-		}
-	}
-
-	return undefined;
-}
-
-export async function unpushedPaths(pushed: string | undefined): Promise<string[]> {
-	const head = await headCommit();
-	const committed = pushed === undefined || head === undefined || pushed === head
-		? []
-		: await changedBetween(pushed, head);
-	const { staged, unstaged } = await status();
-
-	return [
-		...new Set([
-			...committed,
-			...staged,
-			...unstaged
-		].map(({ path }) => path))
-	].sort();
 }
 
 export async function fileAt(path: string, ref: string): Promise<string | undefined> {

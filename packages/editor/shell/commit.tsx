@@ -17,15 +17,11 @@ export interface PickedFile { "path": string; "except"?: number[] }
 export async function commitOnly(rpc: Pick<ShellContext["rpc"], "request">, message: string, files: PickedFile[], why: string): Promise<CommitOutcome> {
 	return githubLog.span("editor.shell.commit.commitOnly", { "count": files.length }, async (span) => {
 		try {
-			const committed = await rpc.request("git.commit", { "message": message, "files": files }, { "timeoutMs": 600_000 }) as { "oid": string; "tests"?: string };
+			const committed = await rpc.request("git.commit", { "message": message, "files": files }, { "timeoutMs": 600_000 }) as { "oid": string };
 			const made = committed.oid.slice(0, 7);
 
-			const tests = committed.tests === undefined
-				? ""
-				: `. ${committed.tests}`;
-
 			return {
-				"said": `Committed ${made}, not pushed: ${why}${tests}`,
+				"said": `Committed ${made}, not pushed: ${why}`,
 				"failed": false,
 				"made": made
 			};
@@ -64,18 +60,13 @@ export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, m
 			: { "count": files.length }
 	});
 	let made: string | undefined;
-	let tests = "";
 	const commit = async (): Promise<string> => {
 		const committed = await rpc.request("git.commit", {
 			"message": message,
 			...files === undefined
 				? {}
 				: { "files": files }
-		}, { "timeoutMs": 600_000 }) as { "oid": string; "tests"?: string };
-
-		tests = committed.tests === undefined
-			? ""
-			: `. ${committed.tests}`;
+		}, { "timeoutMs": 600_000 }) as { "oid": string };
 
 		return committed.oid.slice(0, 7);
 	};
@@ -138,7 +129,7 @@ export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, m
 		return {
 			"said": caught + (made === undefined
 				? `Nothing to commit: pushed ${pushed.ref}`
-				: `Committed ${made} and pushed ${pushed.ref}${tests}`),
+				: `Committed ${made} and pushed ${pushed.ref}`),
 			"failed": false,
 			...made === undefined
 				? {}
@@ -160,7 +151,7 @@ export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, m
 		return {
 			"said": made === undefined
 				? text
-				: `Committed ${made}, but not pushed: ${text}${tests}`,
+				: `Committed ${made}, but not pushed: ${text}`,
 			"failed": true,
 			...made === undefined
 				? {}
