@@ -50,6 +50,20 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   own (`tree.misplaced`).
 - **A warm worker.** Each run starts a worker that loads TypeScript (9 MB) and almostnode before the program's first
   line. Keeping one between runs, replaced when a run is cancelled, has to fit D-3.
+- **A CommonJS package's namespace.** tsval's `import()` and `import *` hand back a CommonJS package's raw exports, and
+  only a default import checks `__esModule` (`tsval/src/module.ts`). So `(await import("typescript")).default` is
+  `undefined`, as capabilities' `reach.ts` and `typed.ts` tests use it. almostnode's own dynamic import wraps
+  `{ default, ...exports }`.
+- **`process.exit` ends the program.** almostnode's `process.exit` throws a plain `Error` (`shims/process.ts`), and
+  tsval lets the program catch it: `try { process.exit(3) } catch {}` keeps running, though F-45 says the program
+  ends with that code, as Node's does.
+- **Timers through almostnode.** `setImmediate` and `timers/promises` call almostnode's patched `setTimeout`, which
+  tsval doesn't know as a timer (`tsval/src/timers.ts`). So a run doesn't wait for them.
+- **A package transpiled once.** almostnode sends any CommonJS file that mentions `import` or `export`, comments
+  included, through `ts.transpileModule`, then parses it again with acorn, and its cache belongs to a `Runtime` made
+  for each run. `typescript.js` alone costs about 2.5 s a run.
+- **`node:test` mapped once.** Run File's worker maps it in the `Runtime`'s modules and again in `load`
+  (`run/worker.ts`), which also maps `@playwright/test`, so a package that requires `@playwright/test` gets npm's copy.
 
 ### 4. The debugger
 
@@ -64,6 +78,15 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **What tsval still gets wrong.** A `for await` left early doesn't close its async iterator. A built-in is known by
   its callee's identity, so `Date.now.bind(Date)()` and `Promise.prototype.then.call(p, f)` reach the host's clock and
   the host's `then`.
+- **A Variables view that can't hang.** `run/debug.ts` checks `paused` when a question is asked, but stores it later
+  in a chain that `resume` doesn't reset. A question the program runs past never settles, and every later scopes or
+  variables request waits behind it.
+- **An agent's run and the person's breakpoints.** `run.file` starts with debugging and listens only for an ask
+  (`run/index.ts`). So a breakpoint stops an agent's `script_run` or `runs_tests`, which reports "still running", and
+  a debug toolbar appears for the person.
+- **One caller's options.** `runInWorker` has had one caller since D-15, which always passes the hub and the
+  debugger's fields, so `run/index.ts`'s no-hub and `told` branches and `worker.ts`'s matching checks don't run. The
+  cross-origin isolation check is written three times (`run/index.ts`, `run/debug.ts`, `workbench/node-runner.ts`).
 - **The rest of `pre-cut`'s stepping debugger**: a deterministic event loop (Skip Waits), in `extensions/tsval/`
   (`debug-adapter.ts`, `debug-protocol.ts`). The editor's side is `extensions/bridge/debug-control.ts`,
   `debug-events.ts` and `debug-toolbar.ts` (the toolbar in a preview's title bar), and `workbench/debug-bridge.ts` and
@@ -98,6 +121,18 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   evidence kept per user will split the same way. One git module over util's `fs` with isomorphic-git, giving the
   tracked files, the repository's root, the user and `HEAD` to backlog, silo and the editor, would also let silo's
   `rootOf` run in the editor (step 7).
+- **Everyone not signed in is `local`.** Two people who aren't signed in, on the same browser and OS, share one
+  evidence folder, and each keep drops the other's entries (`workbench/runs.ts`).
+- **One run, one id.** `workbench/running.ts` and `workbench/runs.ts` each make an id. Run File registers in both,
+  F5, live runs and Run Spec only in the first, so `runs_list`'s ids match nothing in `.silo/runs`, and F5 and live
+  runs never show in the status bar. F-40 says there's one place.
+- **A live run's outcomes.** A live run skips every write, so a test it runs can fail (capabilities' `gate.ts` inline
+  test does, on `mkdtemp`). Run File keeps that outcome, and its partial reach in place of Run File's own. F-59 keeps a
+  live run as a run; its outcomes shouldn't count.
+- **Evidence read once.** backlog's `load` parses each evidence file once for each test that reached it: about 4,000
+  parses of 192 files for 32 tests.
+- **One `blobOid`.** Evidence and envelopes join on it, and it's written four times: `bablr/parses.ts`,
+  `extensions/margin/runs.ts`, `workbench/git-engine.ts` and `build/coverage.ts`.
 
 ### 7. The terminal, tasks and programs
 
@@ -119,6 +154,16 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   (step 9).
 - **The preview window's debug, pause and run buttons.** HEAD's has DevTools and Profile. The rest follow
   `debug.state`, which step 4's `extensions/bridge/debug-control.ts` publishes.
+- **A failed preview ask.** `workbench/preview-gate.ts` holds a rejected ask, unanswered or with no responder, as a
+  deny until the dev server stops.
+- **Test routes after a restart.** The shell sends `playwright.routes` only when routes change, and the service
+  worker's relink doesn't ask again, so after it restarts a test's `page.route` is bypassed.
+- **A preview's traffic kept apart.** The service worker's probe names a preview's requests `net:<host>`
+  (`editor-api/src/probes.ts`), which the architecture model doesn't declare, with a label for each method and path,
+  kept forever and sent whole on every sync.
+- **The dev server's unused half.** The editor uses almostnode's dev server's constructor, `setHMRTarget`,
+  `handleRequest`, `recompile`, `notifyChange` and `stop`, and fakes a window for HMR. `start`, `isRunning`, `getPort`,
+  the watcher, the `hmr-update` event, the EventEmitter base and the jsx options aren't reached (about 90 lines).
 
 ### 9. The Margin and capabilities
 
@@ -141,9 +186,66 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **A package's slices**, so the code's use joins to part of a package, not all of it (F-62's question); and
   `exceptions.ts`, which shows the kept effects a run decided outside the policy (F-64).
 - **A preview's calls kept in its run's effects** (F-64).
+- **The Margin's calls capped.** `run/values.ts` sends every call before its cap, the Margin keeps every one, and
+  groups them again on every redraw (`extensions/margin/values.ts`'s `rowsOf`), so a helper called 100,000 times
+  freezes the extension host.
+- **What a trace read.** The Margin fills a trace's inputs from `effects` events the debugger never sends, so every
+  trace's inputs are empty, and two runs that read different files fold into one.
 
 ### 11. Refine what's back
 
+Code that contradicts a decision comes first:
+
+- **Reach on a line, not a token** (D-10). `bablr-language-ts/lib/anchors.ts` lets a token inside a line stand for
+  it, so a `return {` line's reach sits on "the Nth `return` keyword". Duplicates are numbered across the whole
+  document, so a `return` added above moves every later one's reach. 858 of 6,577 span lines in `.silo/evidence` are
+  such ordinals, and more are kept with every run.
+- **The fs gate's two ways around** (D-16). Run File gates only what `load` returns (`run/worker.ts`), and
+  `process.getBuiltinModule("node:fs")` and `module.createRequire(…)("fs")` reach almostnode's `fs` ungated.
+- **Bundles without tests** (CLAUDE.md, *Code*). `build.ts`'s workbench and worker builds leave out `inlineTests()`,
+  so `dist/workbench.js` holds 31 `isEntry` blocks and loads the tarball, BABLR and vscode stand-ins, and coverage
+  counts them. One plugin list serves all four builds.
+- **Frozen records** (D-9). `editor/bablr/fast-freeze.ts` makes `Object.freeze` a no-op in the BABLR worker, so
+  records are frozen in Node's tests but not in the editor, while `deepFreezeRecord` still walks every one. D-9 or the
+  file changes.
+- **Ways in derived only** (CLAUDE.md, *Prose*: store what's decided, derive the rest). No record has a `ways` field,
+  and backlog derives a way in's feature from the registering file's owner. silo's check, `featureOfWay`, History's
+  `claiming` and `workbench/decisions.ts` still read a stored one, and `extensions/history/workspace.ts` restates
+  backlog's `covers`, `ancestry`, `nearest` and `ownersOf`.
+
+Then what's back but wrong:
+
+- **One stdin for each program.** `workbench/node-runner.ts` keeps one `typing` slot for every terminal and task, so
+  what's typed in one terminal goes to a program started in another.
+- **A BABLR worker that throws is replaced.** `editor/bablr/index.ts` starts a new worker without stopping or
+  unlinking the old, so both serve `bablr.*` and write the cache.
+- **Loads in order.** `workbench/project.ts` doesn't chain a load to the one before, so loading one repository and
+  then another lets the first's clearing delete the second's folders.
+- **`.gitignore` and the git panel.** A changed `.gitignore` refreshes only its own row, so files it now ignores stay
+  listed until a commit, though an agent's `git_status`, which asks for the whole, doesn't list them.
+- **capability-confirm reads less.** It parses every run file on each watcher event, with no settle, and keeps every
+  code file's text for the tab's life (`workbench/capability-confirm.ts`).
+- **`DEV_HUB_PORT` on both sides.** debug-mcp reads it, but the page always connects to 7378 (observability's
+  `DEBUG_MCP_URL`, `editor-api/src/probes.ts`), though debug-mcp's relay says to set it for both.
+- **The node runner's hooks.** Nothing reads `runId`, `onListening` or `env`, and `attached` is always true
+  (`workbench/node-runner.ts`). A service started by `node.ts` never gets a port, which `tasks.ts` waits for.
+
+Then what can go, or is written twice:
+
+- **Code nothing reaches.** The page tools' approval protocol, since no tool calls `confirm` (D-16):
+  `app/tools/host.ts`'s `Ask`, its catch in `page-tools.ts`, debug-mcp's side in its `page-tools.ts`, and observability's `PageToolAsk` and
+  `askOf`, about 90 lines. hub's message causality (`cause`), which nothing reads since `flows.ts` went, about 50.
+  observability's WebRTC and data-channel probes, for traffic no editor realm makes, about 180, with `rtc:` in the
+  architecture model's dynamic prefixes. bablr-language-ts's `editGroups` chain, with `Bablr`'s `editGroups`, `spans`
+  and `stripped`, about 290, which `export.unused` misses because each name appears in another file. api's tripwire
+  report-only mode, past its `ENFORCE_FROM` since 2026-10-26, about 45. `notes.on`, which `workspace-tools.ts` asks on
+  every agent edit and nothing registers, about 35. almostnode's `sharesPage` and its empty `initChildProcess`.
+- **Written twice.** The kill switch and the narrower switches, one mechanism (`api/src/maintenance.ts`, admin's
+  `maintenance.tsx`), about 70 lines. editor-api's `LoadedPackage` and `Effect`, field for field util's
+  `silo/evidence`. `shared/architecture-model.ts`'s `subjectMatches`, beside hub's `matches`.
+- **The API's tests.** Ten test files spend 155 to 227 lines on their own sign-in before their first test, which
+  `test/helpers.ts`'s `testBrowser` does for 11 others (all but the secrets, the worker and a refresh). Some pin row
+  counts, an audit sequence or a message's wording rather than a `why`.
 - **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
   for each feature (`export.unused`, D-20): 143 exports across 36 features, each removed or unexported as its feature
   is next touched.
@@ -181,6 +283,21 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (CLAUDE.md, *Agent tools*).
 - **`silo check` has no recognizers.** It passes on anything, and stays a required job until there's one to run.
+- **debug-mcp listens on every interface.** `debug-mcp/src/server.ts` listens with no host and lets in a request with
+  no Origin, so a machine on the same network can subscribe to every page tool call, answer it first, or register
+  tools the agent reads. It listens on 127.0.0.1.
+- **Two tabs refreshing at once sign out.** `api/src/grant.ts` counts a second refresh of the same token as reuse,
+  and revokes before it checks the key. util's auth client serializes a refresh only within a tab, and tabs share the
+  tokens.
+- **Guess limits that hold.** Passwords, second factors and action codes read the tries left, then write `tries - 1`
+  from that read (`api/src/password.ts`, `mfa.ts`, `action-codes.ts`), so parallel guesses all pass and spend one try.
+- **`Grant.flush` keeps what arrives meanwhile.** It reads `pending`, awaits D1, then deletes all of `pending`, so a
+  step added while it waits is lost (`api/src/grant.ts`).
+- **A sign-in's timeline keeps its newest rows.** `api/src/timeline.ts` orders by id ascending under its limit, so the
+  rows that explain how a sign-in ended are the ones cut.
+- **The proxy and the editor's own fallback.** When a clone fails, `shell/github.ts`'s `readRepo` asks for every blob
+  at once. A sign-in may have 8 calls in flight, and the rest get 429, fail after util's two retries, and each writes
+  an alerting row. A call the proxy doesn't allow counts toward the five denials that end a sign-in.
 - **Anyone can open queue items.** `POST /errors` takes reports without a sign-in, ten a minute from each IP
   (`api/src/index.ts`). The caller names the error, a new name is a new group, and each new group opens an item whose
   text is the caller's, which `npm run queue` lists with no limit and CLAUDE.md tells an agent to act on. Queue only a
