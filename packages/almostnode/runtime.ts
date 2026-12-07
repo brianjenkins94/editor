@@ -9,7 +9,6 @@ import type { FsShim } from "./shims/fs";
 import type { Process } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
 import type { VirtualFS } from "./virtual-fs";
-import assertShim from "node:assert";
 import bufferShim from "node:buffer";
 import eventsShim from "node:events";
 // eslint-disable-next-line ts/no-restricted-imports -- a program's fs: it needs all of Node's API and raw bytes, which util/fs leaves out
@@ -18,6 +17,8 @@ import * as path from "node:path";
 import querystringShim from "node:querystring";
 import * as urlShim from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
+// (unenv's assert fails without a message and compares deeply by JSON: npm's is Node's own code)
+import assertShim from "assert/build/assert.js";
 import * as acorn from "acorn";
 import { resolve as resolveExports, imports as resolveImports } from "resolve.exports";
 import ts from "typescript";
@@ -1643,14 +1644,23 @@ if (isEntry(import.meta)) {
 
 		assert.equal(disk.statSync(made).isDirectory(), true);
 
-		// assert's strict mode, as an inline test takes it: equal and deepEqual compare strictly.
+		// assert's strict mode, as an inline test takes it: equal and deepEqual compare strictly, Maps by what they hold, and
+		// a failure says what differs, as Node's does, so a test that fails in the editor says why.
 		disk.writeFileSync(`${folder}/strict.js`, [
 			"const { strict } = require(\"assert\");",
 			"strict.deepEqual({ \"ran\": [0, 2] }, { \"ran\": [0, 2] });",
-			"try { strict.equal(1, \"1\"); } catch (error) { module.exports = error.name; }"
+			"const failed = (check) => { try { check(); } catch (error) { return error; } };",
+			"module.exports = [",
+			"failed(() => strict.equal(1, \"1\")).name,",
+			"failed(() => strict.deepEqual(new Map([[\"a\", 1]]), new Map())).name,",
+			"failed(() => strict.deepEqual({ \"unseen\": \"join\" }, { \"unseen\": \"push\" })).message",
+			"];"
 		].join("\n"));
 
-		assert.equal(load("strict.js"), "AssertionError");
+		const [loose, maps, message] = load("strict.js") as string[];
+
+		assert.deepEqual([loose, maps], ["AssertionError", "AssertionError"]);
+		assert.match(message, /join/u);
 
 		// And assert itself, as a test imports it: its legacy equal and deepEqual compare loosely, as Node's do.
 		disk.writeFileSync(`${folder}/legacy.js`, [

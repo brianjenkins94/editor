@@ -41,6 +41,7 @@
   "dependencies": {
     "@noble/hashes": "latest",
     "acorn": "^8.15.0",
+    "assert": "latest",
     "brotli-wasm": "^3.0.1",
     "pako": "^2.1.0",
     "resolve.exports": "^2.0.3"
