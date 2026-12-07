@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import { isEditorTop, seedFiles } from "./shared/instance";
 import "./shared/hidden-timers";
-import { createHub, serve, windowTransport } from "@brianjenkins94/hub";
+import { createHub, createRpcClient, serve, windowTransport } from "@brianjenkins94/hub";
 import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
 import moduleVersions from "editor:versions";
 import { ensureCrossOriginIsolated, serviceWorkerActive } from "./app/coi";
@@ -54,9 +54,13 @@ if (reset === "wait") {
 
 	tapConsoleAndErrors(rootHub, "host");
 	const tab = crypto.randomUUID().slice(0, 8);
+	const tabRpc = createRpcClient(rootHub);
 
 	linkServiceWorkerHub(rootHub);
 	serve(rootHub, "virtual.tab", () => tab);
+	// What in this tab's architecture doesn't conform, for debug-mcp's architecture_state: addressed like a page tool,
+	// but not announced as one.
+	serve(rootHub, "tool.architecture_violations." + tab, async () => tabRpc.request("architecture.violations", undefined, { "timeoutMs": 10_000, "waitForResponderMs": 5000 }));
 	linkDebugMcp(rootHub);
 	void import("./app/tools").then(({ editorTools }) => {
 		servePageTools(rootHub, { "tab": tab, "tools": editorTools(rootHub) });

@@ -1,0 +1,16 @@
+{
+  "title": "Architecture conformance",
+  "why": "The editor is held to its declared architecture: which contexts there are, the hub tree, which way each subject family goes along it, and why each direct channel isn't a hub link. What every context reports (its hub links, channels, message traffic and ZenFS operations, Run File's worker's included) is collected in the workbench, and Check the Architecture shows what of it the declaration doesn't allow: a channel it doesn't declare, a subject crossing a link the wrong way or where none of its senders and receivers are, a hub linked twice to one peer (the service worker, which every tab shares, links each tab's root), a context it doesn't know; and under that, each channel it checked. An agent's architecture_state gets the same list as `violations`. A subject the source names that the declaration doesn't is found before anything runs.",
+  "parent": "F-8",
+  "owns": [
+    "packages/editor/shared/architecture-model.ts",
+    "packages/editor/test/in-editor/architecture.spec.mjs",
+    "packages/editor/workbench/architecture-check.ts",
+    "packages/editor/workbench/architecture-store.ts"
+  ],
+  "needs": [
+    "F-8",
+    "F-36",
+    "F-45"
+  ]
+}

@@ -69,6 +69,11 @@
         "category": "Backlog"
       },
       {
+        "command": "editor.architecture.check",
+        "title": "Check the Architecture",
+        "category": "Editor"
+      },
+      {
         "command": "editor.fs.trace",
         "title": "Trace File Calls…",
         "category": "Editor"

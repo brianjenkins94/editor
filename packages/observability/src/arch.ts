@@ -124,6 +124,8 @@ export interface ArchSink {
 }
 
 export interface ArchReporter extends ArchSink {
+	// Report what's held now, not at the next tick: a worker about to be ended has no next tick.
+	"flush": () => void;
 	"dispose": () => void;
 }
 
@@ -556,6 +558,13 @@ export function createArchReporter(hub: Hub): ArchReporter {
 			nodeOp({ "op": "state", "id": id, "state": state });
 		},
 		"record": (from, to, kind, label, bytes, count, payload) => { record(from, to, kind, label, bytes, undefined, count, payload); },
+		"flush": () => {
+			if (timer !== undefined) {
+				clearTimeout(timer);
+			}
+
+			flush();
+		},
 		"dispose": () => {
 			disposed = true;
 			clearInterval(heartbeat);

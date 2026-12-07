@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
+import type { ArchReporter } from "@brianjenkins94/observability";
 import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
 import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
@@ -8,8 +9,10 @@ import type { RealmAnswer } from "../shared/coverage";
 import type { Answer } from "./paused";
 import type { Values } from "./values";
 import { createHub, portTransport } from "@brianjenkins94/hub";
-import { configure, fs, InMemory, SingleBuffer } from "@zenfs/core";
+import { createArchReporter } from "@brianjenkins94/observability";
+import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
 import { effectsOf, gatedFs } from "../capabilities/gate";
+import { observeStores } from "../shared/architecture-zenfs";
 import { isTestFile } from "../shared/test-selection";
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
@@ -120,10 +123,16 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (@playwright/test, as the spec runner has it: its pages are preview windows, which the shell drives over the hub)
 	fs.writeFileSync("/editor/playwright-test.js", playwrightTest);
 
+	let reporter: ArchReporter | undefined;
+
 	if (hub !== undefined) {
 		const linked = createHub({ "id": "run" });
 
 		linked.link(portTransport(hub));
+		// What the program reads and writes in the workspace, reported as the workbench's is (F-71). Not observe(): it would
+		// tap the program's console.
+		reporter = createArchReporter(linked);
+		observeStores(reporter, defaultContext.mounts.get("/workspace"), true, () => "program");
 		Object.assign(globalThis, {
 			"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve())
 		});
@@ -506,5 +515,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	};
 
 	values?.flush();
+	// (before the run says it ended, when the workbench ends this worker)
+	reporter?.flush();
 	say(endOf(ended, result, exited, at));
 }, { "once": true });

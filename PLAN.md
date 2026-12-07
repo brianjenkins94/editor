@@ -95,8 +95,8 @@ tsval as the program's own code. silo's `local/` is in the workspace's store aga
   there had a global object of its own (`run-global.ts`). ESLint, cspell, the terminal's `node` and previews ran on it.
 - **The program's classes as functions.** Its functions are real functions (`closure`, `packages/tsval/src/bindings.ts`),
   but a `Class` is a plain object, and constructing one, or `instanceof` it, is *Not yet implemented*.
-- **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`. Nothing counts them yet: the worker's
-  ZenFS isn't observed, only the workbench's (`observeStores`). Due with architecture conformance, step 11.
+- **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`. The worker's ZenFS is observed now
+  (F-71), but every call it makes is the program's: what almostnode or tsval read for it isn't told apart.
 
 ### 3. backlog and silo in the editor: done
 
@@ -346,22 +346,16 @@ The review of HEAD, 57 design risks and about 14,000 lines that can go, is taken
 touched. What comes back is chosen, not listed: *Left at pre-cut* is what `pre-cut` had, and an item there comes back
 when someone asks for it.
 
-- **Architecture conformance: chosen to come back.** Something listening on hub links, channels, message traffic and
-  ZenFS operations, held to the editor's rules. It's this repository's, so it lives in `packages/editor`, not backlog.
-  Back already: observability's reporter and probes (`arch.ts`, `arch-probes.ts`), `shared/architecture-zenfs.ts`,
-  and debug-mcp's architecture tool with its own store. To come:
-  - `workbench/architecture-store.ts`, the store of every context's reports.
-  - The rules and their check: `shared/architecture-model.ts` and `test/architecture-model.test.mjs`, from
-    `87a1e23f^`, since `87a1e23f` took them out before the cut. They're rules only: where each context runs, the hub
-    tree, each subject family's direction, why each direct channel isn't a hub link, and what a preview window's link
-    allows. They were written for `pre-cut`'s realms, so expect them trimmed to what's back.
-  - `main.tsx`'s `architecture.violations` and debug-mcp's `violations`, from `87a1e23f^` too.
-  - Run File's worker's ZenFS observed (step 2's *Run File's reads named*).
-  - The violations where a person sees them without the diagram, in Problems or a command's output (CLAUDE.md's *Agent
-    tools*).
+- **Architecture conformance: back (F-71).** The workbench collects every context's reports
+  (`workbench/architecture-store.ts`), and Check the Architecture holds them to `shared/architecture-model.ts`, in the
+  Output channel "Architecture"; debug-mcp's architecture_state gets the same list as `violations`. The rules came
+  from `87a1e23f^` and were trimmed to HEAD: the node and debug workers went, BABLR's, Run File's and Run Spec's
+  workers came, and the diagram's layout went with the diagram. Their test reads the source for subjects they don't
+  declare, so a new one is found before anything runs. Run File's worker reports its ZenFS calls.
 
-  The diagram stays out until it's asked for: `workbench/architecture-view.ts` and
-  `theme/styles/architecture-view.ts`.
+  Not reported: the extension hosts, since the workbench no longer installs monaco's probes. If they come back, Check
+  the Architecture names each host as a context it doesn't know, until the rules declare it. The diagram stays out
+  until it's asked for: `workbench/architecture-view.ts` and `theme/styles/architecture-view.ts`.
 
 ### 12. Releasing
 

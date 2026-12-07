@@ -18,6 +18,8 @@ import { installLiveRuns } from "../run/live";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { windowClientTransport } from "../shared/pane-link";
 import { installRunSpec } from "../spec";
+import { installArchitectureCheck } from "./architecture-check";
+import { architectureStore } from "./architecture-store";
 import { backlogReader } from "./backlog";
 import { wireWorkbenchHub } from "./bridge-link";
 import { installCapabilityConfirm } from "./capability-confirm";
@@ -75,6 +77,7 @@ const workbenchHub = createHub({ "id": "workbench" });
 workbenchHub.link(windowClientTransport(paneId, host));
 
 const { "log": paneLog, architecture } = observe(workbenchHub, { "network": NETWORK_PROBES });
+const architectureSeen = architectureStore(workbenchHub);
 
 window.addEventListener("error", (event) => {
 	if (!event.message.includes("ResizeObserver loop")) {
@@ -286,6 +289,7 @@ function maybeBoot(): void {
 				installWorkView(api as typeof import("vscode"), workbenchHub, backlog);
 				installDecisions(api as typeof import("vscode"), workbenchHub, backlog);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
+				installArchitectureCheck(api as typeof import("vscode"), workbenchHub, architectureSeen, paneLog);
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {
 					publishColors?.();
 				});
