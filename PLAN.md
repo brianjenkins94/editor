@@ -361,12 +361,13 @@ when someone asks for it.
 
 - **Release workflows**: `.github/workflows/cd.yml` deploys after `ci` passes on main. `production.yml` promotes the
   API, editor, admin app and apex to Cloudflare. HEAD keeps `ci.yml`, changed from `pre-cut`'s, and `silo.yml`.
-- **The admin app**: `packages/admin/` (23 files) at admin.unusuallygood.dev. It has users, sign-ins and their
+- **The admin app: back (F-72).** `packages/admin/` at admin.unusuallygood.dev has users, sign-ins and their
   timelines, the audit log, errors, mail, the kill switch and switches, the queue, traffic and cost, unusual sign-ins
-  and the architecture. Its styles are `theme/styles/admin.ts`. The account page's `table` class waits on them (a
-  `TODO:` in `eslint.config.js`).
-- **unusuallygood.dev's gate**: `packages/site/` is the apex's Worker. It sends a browser on to the editor, and asks
-  anything else for $0.01 over x402.
+  and the architecture. Its styles are `theme/styles/admin.ts`, with the account page's `table`. It brought back the
+  theme's `index.js` and the card, option, progress-bar and select components. Its test holds the deployment its
+  architecture page draws, read from the wrangler configs; the pages wait on an in-editor spec.
+- **unusuallygood.dev's gate: back (F-73).** `packages/site/` is the apex's Worker. It sends a browser on to the
+  editor, and asks anything else for $0.01 over x402.
 - **editor-contrib**: `contrib/` (15 files) is a starting point for plugging an interpreter and a code renderer into the
   editor, as a VS Code web extension. It needs the run contract (step 4). `contrib.yml` carries it to editor-contrib.
 - **Architecture suites and performance budgets**: `architecture.yml` runs browser suites that tour the real editor
@@ -431,8 +432,8 @@ someone asks for it, with its record and `why` first, the way every step brings 
   - **Error reports**: `shell/error-notice.tsx` and `reporting.ts` send the editor's errors to the API.
   - **The starter workspace**: `demo/` (10 files), the app a new workspace opens with.
   - **Build leftovers**: `packages/editor/build/stale-entries.ts` and `wa-jsx.d.ts`.
-- **The theme**: six Web Awesome components only missing code uses (button-group, card, option, progress-bar, select,
-  tag), each back with the first code that uses it; and `src/index.js` and `scripts/web-awesome.mjs`, which derives
+- **The theme**: two Web Awesome components only missing code uses (button-group, tag), each back with the first code
+  that uses it; and `scripts/web-awesome.mjs`, which derives
   `src/web-awesome.ts` and each component's `custom-elements.json` from Web Awesome. Its test, `test/web-awesome.mjs`,
   fails when they're out of date.
 

@@ -35,10 +35,7 @@ const KNOWN_CLASSES = WEB_AWESOME_STYLES === undefined ? [] : [...new Set([
 	...cssFiles(url.fileURLToPath(new URL("packages/theme/src", import.meta.url)))
 ].flatMap(classesIn).concat(["packages/editor", "packages/theme/src"].flatMap((folder) => sourceFiles(url.fileURLToPath(new URL(folder, import.meta.url)))).flatMap(stitchesClasses)))];
 // The classes no stylesheet of ours declares that are still meant: VS Code's own (its codicons, styled by VS Code).
-const KNOWN_ELSEWHERE = [
-	"^codicon(?:-|$)",
-	"^table$" // TODO: The account page's table, styled by the admin app's (theme/styles/admin.ts): drop this when it's back.
-];
+const KNOWN_ELSEWHERE = ["^codicon(?:-|$)"];
 const WEB_AWESOME_PREFIXES = WEB_AWESOME_STYLES === undefined ? [] : [...new Set(cssFiles(path.join(WEB_AWESOME_STYLES, "utilities")).flatMap((text) => [...text.matchAll(/\[class\*=['"](wa-[a-z-]+)['"]\]/gu)].map((match) => match[1])))];
 
 export default [
