@@ -21,6 +21,28 @@ function keyOf(element: ts.BindingElement): string {
 	return key.text;
 }
 
+// An iterator's next value. Until it's done, the frame keeps it to be closed, as `using` keeps what it declares, so one
+// left early, by a return or a throw, has its `return()` called (dispose); one whose `next()` threw isn't closed.
+function advance(frame: Frame): IteratorResult<unknown> {
+	const { iterator } = frame;
+
+	frame.disposables = undefined;
+
+	const next = iterator.next();
+
+	if (next.done !== true) {
+		frame.disposables = [
+			{
+				[Symbol.dispose]() {
+					iterator.return?.();
+				}
+			}
+		];
+	}
+
+	return next;
+}
+
 // What an element takes from what's taken apart: an array pattern's next value, an object pattern's property, or, for
 // `...rest`, what's left.
 function taken(frame: Frame, element: ts.BindingElement): unknown {
@@ -29,7 +51,7 @@ function taken(frame: Frame, element: ts.BindingElement): unknown {
 	if (ts.isArrayBindingPattern(node) && element.dotDotDotToken !== undefined) {
 		const rest: unknown[] = [];
 
-		for (let next = frame.iterator.next(); next.done !== true; next = frame.iterator.next()) {
+		for (let next = advance(frame); next.done !== true; next = advance(frame)) {
 			rest.push(next.value);
 		}
 
@@ -37,7 +59,7 @@ function taken(frame: Frame, element: ts.BindingElement): unknown {
 	}
 
 	if (ts.isArrayBindingPattern(node)) {
-		const next = frame.iterator.next();
+		const next = advance(frame);
 
 		return next.done === true
 			? undefined
@@ -64,9 +86,10 @@ function pattern(machine: Machine, frame: Frame): void {
 	}
 
 	if (element === undefined) {
+		dispose(frame);
 		machine.frames.pop();
 	} else if (ts.isOmittedExpression(element)) {
-		frame.iterator.next();
+		advance(frame);
 		frame.phase += 2;
 	} else if (frame.phase % 2 === 1) {
 		frame.phase += 1;
@@ -393,7 +416,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			let next: IteratorResult<unknown>;
 
 			if (awaitModifier === undefined) {
-				next = frame.iterator.next();
+				next = advance(frame);
 			} else if (frame.phase === 2) {
 				machine.awaiting = {
 					"frame": frame,

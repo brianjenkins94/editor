@@ -1153,6 +1153,39 @@ if (isEntry(import.meta)) {
 			})).error as Error)?.message, message, name);
 		}
 
+		// An iterator left before it's done is closed, as a generator of the host's is by a return from a for…of over it, or
+		// by a pattern that takes only its first value.
+		logged.length = 0;
+		await run(await program("closed.ts", [
+			"function first() {",
+			"\tfor (const each of numbers()) {",
+			"\t\treturn each;",
+			"\t}",
+			"}",
+			"",
+			"console.log(first());",
+			"const [one] = numbers();",
+			"console.log(one);"
+		]), {
+			"globals": {
+				"console": console,
+				"numbers": function*() {
+					try {
+						yield 1;
+						yield 2;
+					} finally {
+						console.log("closed");
+					}
+				}
+			}
+		});
+		assert.deepEqual(logged, [
+			["closed"],
+			[1],
+			["closed"],
+			[1]
+		]);
+
 		// A `declare` names what's there already, as a global, and runs nothing.
 		logged.length = 0;
 		const ambient = await program("ambient.ts", ["declare const FLAG: string;", "console.log(FLAG);"]);
