@@ -1,11 +1,10 @@
-import type { Hub, LinkPermissions } from ".";
+import type { Hub } from ".";
 import { isEntry } from "@brianjenkins94/util/env";
 import { createHub, pipe } from ".";
 
 // What the README promises, as a reference router a few lines long: a message published on hub H on subject S reaches
-// handler (G, pattern) exactly once if the pattern matches S and every hop of the tree path H → G lets S through (the
-// sending end's `subscribe` allows it, the receiving end's `publish` allows it, and no hub on the way joins two
-// non-transit links), and reaches nothing else. `interested` on H says whether a message on S would reach anything.
+// handler (G, pattern) exactly once if the pattern matches S and no hub on the tree path H → G joins two non-transit
+// links, and reaches nothing else. `interested` on H says whether a message on S would reach anything.
 
 // NATS matching, written out: `*` is one token, `>` one or more, and only last.
 function refMatches(pattern: string, subject: string): boolean {
@@ -27,10 +26,8 @@ function refMatches(pattern: string, subject: string): boolean {
 	return from(0, 0);
 }
 
-const allows = (patterns: string[] | undefined, subject: string): boolean => patterns === undefined || patterns.some((pattern) => refMatches(pattern, subject));
-
 // One hub's end of a link: its options for it.
-interface End { "transit": boolean; "permissions"?: LinkPermissions }
+interface End { "transit": boolean }
 
 // `ends[x].get(y)` is x's end of its link to y.
 interface World {
@@ -71,21 +68,19 @@ function path(world: World, from: number, to: number): number[] | undefined {
 	return hops;
 }
 
-function reaches(world: World, from: number, to: number, subject: string): boolean {
+function reaches(world: World, from: number, to: number): boolean {
 	const hops = path(world, from, to);
 
 	return hops?.every(function(at, index) {
 		const next = hops[index + 1];
 		const previous = hops[index - 1];
-		const sends = next === undefined || (allows(world.ends[at].get(next).permissions?.subscribe, subject) && allows(world.ends[next].get(at).permissions?.publish, subject));
-		const transits = previous === undefined || next === undefined || world.ends[at].get(previous).transit || world.ends[at].get(next).transit;
 
-		return sends && transits;
+		return previous === undefined || next === undefined || world.ends[at].get(previous).transit || world.ends[at].get(next).transit;
 	}) ?? false;
 }
 
 function expectedHandlers(world: World, from: number, subject: string): number[] {
-	return world.handlers.filter((handler) => refMatches(handler.pattern, subject) && reaches(world, from, handler.hub, subject)).map((handler) => handler.id).sort((one, other) => one - other);
+	return world.handlers.filter((handler) => refMatches(handler.pattern, subject) && reaches(world, from, handler.hub)).map((handler) => handler.id).sort((one, other) => one - other);
 }
 
 if (isEntry(import.meta)) {
@@ -126,36 +121,9 @@ if (isEntry(import.meta)) {
 			return tokens.join(".");
 		}
 
-		const list = (): string[] | undefined => (random() < 0.5
-			? undefined
-			: Array.from({
-					"length": Math.floor(random() * 3)
-				}, pattern));
-
-		function permissions(): LinkPermissions | undefined {
-			if (random() < 0.6) {
-				return undefined;
-			}
-
-			const [publish, subscribe] = [
-				list(),
-				list()
-			];
-
-			return {
-				...publish === undefined
-					? {}
-					: { "publish": publish },
-				...subscribe === undefined
-					? {}
-					: { "subscribe": subscribe }
-			};
-		}
-
 		return {
 			"pick": pick,
 			"pattern": pattern,
-			"permissions": permissions,
 			"transit": (): boolean => random() >= 0.25
 		};
 	}
@@ -205,8 +173,8 @@ if (isEntry(import.meta)) {
 		}
 	}
 
-	// A random tree of hubs, random subscriptions, permissions at either end of each link, and non-transit links,
-	// checked after it's built and after each random change: unsubscribing, subscribing, permit(), unlinking.
+	// A random tree of hubs, random subscriptions and non-transit links, checked after it's built and after each random
+	// change: unsubscribing, subscribing, unlinking.
 	async function runWorld(seed: number): Promise<void> {
 		const random = rng(seed);
 		const gen = generators(random);
@@ -245,12 +213,10 @@ if (isEntry(import.meta)) {
 				"schedule": (deliver) => { queueMicrotask(deliver); }
 			});
 			const childEnd: End = {
-				"transit": gen.transit(),
-				"permissions": gen.permissions()
+				"transit": gen.transit()
 			};
 			const parentEnd: End = {
-				"transit": gen.transit(),
-				"permissions": gen.permissions()
+				"transit": gen.transit()
 			};
 
 			world.ends[child].set(parent, childEnd);
@@ -286,24 +252,6 @@ if (isEntry(import.meta)) {
 		}
 
 		await check(world, random, "after (un)subscribing", context);
-
-		// A link's permissions change, as when a player is seated.
-		const at = Math.floor(random() * size);
-		const peers = [
-			...world.ends[at].keys()
-		];
-
-		if (peers.length > 0) {
-			const peer = gen.pick(peers);
-			const permissions = gen.permissions();
-
-			world.hubs[at].permit("h" + peer, permissions);
-			world.ends[at].set(peer, {
-				...world.ends[at].get(peer),
-				"permissions": permissions
-			});
-			await check(world, random, `after h${at}.permit("h${peer}")`, context);
-		}
 
 		// A link goes, and the tree splits in two.
 		if (world.unlinks.size > 0) {

@@ -19,8 +19,7 @@
  *
  * Whatever goes wrong at one link or handler stays there, reported as a `fault` (see TapEvent): a throwing handler
  * doesn't stop the others or the forwarding (HubOptions.onError hears it), a frame a transport can't send is dropped,
- * a malformed frame from a peer is ignored, and a link whose transport closes — or, with `heartbeatMs`, goes silent —
- * is unlinked.
+ * a malformed frame from a peer is ignored, and a link whose transport closes is unlinked.
  */
 
 import { isEntry } from "@brianjenkins94/util/env";
@@ -44,24 +43,20 @@ export interface Envelope {
 }
 
 /**
- * A duplex channel to one other hub. Transport-agnostic so window/MessagePort/Worker, WebSocket and WebRTC
- * (dataChannelTransport) all plug in.
+ * A duplex channel to one other hub. Transport-agnostic so window/MessagePort/Worker and WebSocket all plug in.
  * `listen` registers the sink and returns a disposer.
  *
  * The contract: once both ends listen, a transport is RELIABLE and ORDERED — what's sent arrives, once, in the order
- * sent (a MessagePort, a WebSocket, an `ordered` RTCDataChannel with no `maxRetransmits`/`maxPacketLifeTime`). Interest
- * is sent as deltas, so a frame lost or reordered later would leave the two ends disagreeing about who wants what. The
- * one loss tolerated is at the start, before the other end listens (a window's postMessage): the `hello` handshake
- * recovers it.
+ * sent (a MessagePort, a WebSocket). Interest is sent as deltas, so a frame lost or reordered later would leave the two
+ * ends disagreeing about who wants what. The one loss tolerated is at the start, before the other end listens (a
+ * window's postMessage): the `hello` handshake recovers it.
  */
 export interface Transport {
 	"send": (message: unknown) => void;
 	"listen": (onMessage: (message: unknown) => void) => () => void;
 	/** Call `onClose` when the channel is gone for good (a socket closed, a peer connection failed); returns a disposer.
-	 *  The hub unlinks. Without it, only a heartbeat (LinkOptions.heartbeatMs) notices a dead peer. */
+	 *  The hub unlinks. Without it, a dead peer's link stays until its owner unlinks it. */
 	"onClose"?: (onClose: () => void) => () => void;
-	/** Bytes queued and not yet sent (a WebSocket's or RTCDataChannel's `bufferedAmount`) — for LinkOptions.maxBacklog. */
-	"backlog"?: () => number;
 }
 
 /** Where a delivered message came from: the adjacent link it arrived on, or undefined for a publish on this hub. */
@@ -90,8 +85,7 @@ const WIRE = "\0hub"; // a NUL-prefixed key no ordinary postMessage payload uses
  *  Kept off the Envelope shape so data and control never collide. `hello` also carries the sender's hub `id`, so
  *  each end knows WHICH hub sits across a link (optional on the wire: an older peer simply stays anonymous). */
 export interface Control {
-	/** `ping`/`pong`: a heartbeat (LinkOptions.heartbeatMs) and its answer — every hub answers a ping. */
-	"hub": "sub" | "unsub" | "hello" | "ping" | "pong";
+	"hub": "sub" | "unsub" | "hello";
 	"subject"?: string;
 	"id"?: string;
 	/** On every control frame: the sending hub's session — random, per Hub instance. A new one on a link means a new
@@ -100,15 +94,12 @@ export interface Control {
 	/** Set on the `hello` sent back in answer to a peer's `hello` — so an end whose first `hello` was lost still
 	 *  learns our id. Never answered itself, so hellos can't ping-pong. */
 	"reply"?: boolean;
-	/** On a `hello`, from a hub that ASSIGNED the peer its id (LinkOptions.peer): that id — who the peer is to it,
-	 *  and to everything past it (it stamps `from` with it, and permits the peer only `$rpc.reply.<it>`). */
-	"you"?: string;
 }
 
 function isControl(message: unknown): message is Control {
 	const hub = (message as Control | null)?.hub;
 
-	return typeof message === "object" && message !== null && (hub === "sub" || hub === "unsub" || hub === "hello" || hub === "ping" || hub === "pong");
+	return typeof message === "object" && message !== null && (hub === "sub" || hub === "unsub" || hub === "hello");
 }
 
 /** The hub's own functions a subscription passes through on its way in, the engine's, and a library's internals (an
@@ -193,15 +184,6 @@ function assertValid(valid: boolean, what: string, value: unknown): void {
 	}
 }
 
-function assertPermissions(permissions: LinkPermissions | undefined): void {
-	for (const pattern of [
-		...permissions?.publish ?? [],
-		...permissions?.subscribe ?? []
-	]) {
-		assertValid(isPattern(pattern), "permission pattern", pattern);
-	}
-}
-
 /** A connected transport plus the interest tracked in each direction. */
 interface Link {
 	/** Stable id of this link within its hub (`link-1`, `link-2`, …) — links are otherwise anonymous objects. */
@@ -215,17 +197,8 @@ interface Link {
 	"advertised": Set<string>;
 	/** False for a link that must not be joined to other such links (see LinkOptions). */
 	"transit": boolean;
-	/** True when `peerId` was assigned by this hub (LinkOptions.peer) rather than learned from the peer's hello. */
-	"assigned": boolean;
-	/** On an uplink (LinkOptions.uplink): the id the hub at the other end assigned US (its hello's `you`). */
-	"uplink": boolean;
-	"knownAs"?: string;
-	"permissions"?: LinkPermissions;
 	/** The peer hub's session (Control.session), once it has sent one. */
 	"session"?: string;
-	/** When the peer last sent us anything (for the heartbeat). */
-	"lastSeen": number;
-	"limits": Pick<LinkOptions, "maxPayload" | "maxBacklog">;
 	"detach": () => void;
 	/** Settles `link()`'s `ready`: true on the peer's first hello, false if unlinked before. */
 	"settle": (ready: boolean) => void;
@@ -237,10 +210,8 @@ interface Link {
  * - `ready`: resolves true once the peer's hello has arrived, and with it the peer's interest (a hub advertises its
  *   interest before every hello it sends), or false if the link is gone first. A message published before then can go
  *   nowhere: a hub forwards only what it knows the far side wants. So `await ready` before a one-off publish across a
- *   new link (or wait for `whenInterested`);
- * - `knownAs`: on an uplink, the id the hub at the other end assigned this one (Hub.knownAs) — once its hello says so;
- * - `permit`: replace this link's permissions (Hub.permit, without naming the peer — so no id to get wrong). */
-export type LinkHandle = (() => void) & { readonly "id": string; readonly "ready": Promise<boolean>; readonly "knownAs": string | undefined; "permit": (permissions: LinkPermissions | undefined) => void };
+ *   new link (or wait for `whenInterested`). */
+export type LinkHandle = (() => void) & { readonly "id": string; readonly "ready": Promise<boolean> };
 
 /** One link as `inspect()` / taps report it. */
 export interface LinkInfo {
@@ -256,8 +227,7 @@ export interface HubSnapshot {
 	/** Who subscribed to each pattern: the function that registered its handlers, as named in a stack trace taken when
 	 *  it subscribed (the first outside the hub — `startBablr`, `installEvidence`), where a name survived the build. */
 	"sites"?: Record<string, string[]>;
-	/** `uplink`: the link is this hub's uplink (LinkOptions.uplink) — the hub across it is above this one. */
-	"links": (LinkInfo & { "remoteInterest": string[]; "advertised": string[]; "permissions"?: LinkPermissions; "uplink"?: true })[];
+	"links": (LinkInfo & { "remoteInterest": string[]; "advertised": string[] })[];
 }
 
 /**
@@ -265,15 +235,12 @@ export interface HubSnapshot {
  * - `publish`: a message originated on this hub;
  * - `deliver`: a message reached `handlers` local handlers (only when at least one matched);
  * - `send` / `receive`: a frame (envelope or control) went out on / came in from a link;
- * - `topology`: links, peers, subscriptions, interest or permissions changed — `inspect()` for the new state;
- * - `deny`: a link's permissions stopped a message — one its peer may not `publish`, or one it may not receive
- *   (`subscribe`) although it asked for it.
+ * - `topology`: links, peers, subscriptions or interest changed — `inspect()` for the new state.
  */
 export type TapEvent =
 	| { "type": "publish"; "envelope": Envelope }
 	| { "type": "deliver"; "envelope": Envelope; "handlers": number; "link"?: LinkInfo }
 	| { "type": "send" | "receive"; "link": LinkInfo; "frame": Envelope | Control }
-	| { "type": "deny"; "link": LinkInfo; "envelope": Envelope; "direction": "publish" | "subscribe" }
 	| { "type": "fault"; "kind": FaultKind; "detail": string; "link"?: LinkInfo; "error"?: unknown }
 	| { "type": "topology" };
 
@@ -282,25 +249,11 @@ export type TapEvent =
  * - `handler`: a local handler threw (the others still ran; HubOptions.onError has the error);
  * - `send`: a transport threw sending a frame (an unclonable payload) — dropped; a control frame unlinks;
  * - `frame`: a peer sent something malformed — an invalid subject, pattern or id — ignored;
- * - `payload` / `backlog`: past a link's maxPayload or maxBacklog — dropped;
- * - `closed` / `stale`: the link was unlinked — its transport closed, or its heartbeat went unanswered.
+ * - `closed`: the link was unlinked — its transport closed.
  */
-export type FaultKind = "handler" | "send" | "frame" | "payload" | "backlog" | "closed" | "stale";
+export type FaultKind = "handler" | "send" | "frame" | "closed";
 
 export type Tap = (event: TapEvent) => void;
-
-/**
- * What may cross a link, as subject patterns (NATS wildcards). An omitted list allows everything. Enforced by the hub
- * that owns the link, so the peer can't opt out — this is how a hub confines an untrusted peer (a game client) to its
- * own traffic.
- */
-export interface LinkPermissions {
-	/** Subjects the peer may publish across this link. Anything else it sends is dropped. */
-	"publish"?: string[];
-	/** Subjects the peer may receive across this link. Nothing else is forwarded to it, whatever it subscribes to —
-	 *  so a broad wildcard subscription still only receives what's allowed. */
-	"subscribe"?: string[];
-}
 
 export interface LinkOptions {
 	/** Default true. A hub that links SEVERAL separate trees — a debugger connected to every open tab — must not
@@ -308,110 +261,6 @@ export interface LinkOptions {
 	 *  another (each tree still reaches this hub, and this hub reaches each tree), so a request in one tab can't be
 	 *  answered by another tab. */
 	"transit"?: boolean;
-	/** This link goes UP, to the hub that decides who we are: the id it assigned us (its hello's `you`) is taken as ours
-	 *  there (Hub.knownAs). Only an uplink's word counts — a child, or any other peer, can't rename this hub. */
-	"uplink"?: boolean;
-	/** The id this hub knows the peer by. It overrides whatever the peer claims in its hello, and every message
-	 *  arriving over the link is stamped `from` it — so, past this hub, `from` is authenticated (as far as the hubs in
-	 *  between are trusted). Assign it when this hub decides who the peer is (it created the iframe, seated the
-	 *  player); leave it out to take the peer's word. The peer is told (its `hello` says `you`, Hub.knownAs), so its RPC
-	 *  replies come back under this id, the only one the link lets through to it. */
-	"peer"?: string;
-	"permissions"?: LinkPermissions;
-	/** Ping the peer every this many ms, and unlink if nothing at all has come from it for three times that (a `stale`
-	 *  fault) — for a transport that can die without telling us (a killed tab, a dropped network). Each ping also
-	 *  checks the two ends still agree on interest, and repairs it if not. Only one end needs it: every hub answers. */
-	"heartbeatMs"?: number;
-	/** Drop a message whose payload is larger than this (approximate bytes: a string's length, a buffer's byteLength,
-	 *  else its JSON's length), either way across the link — a `payload` fault. For a transport with a message size
-	 *  limit (an RTCDataChannel's), or a peer that mustn't flood us. */
-	"maxPayload"?: number;
-	/** While the transport's backlog (Transport.backlog) is past this many bytes, drop messages to it — a `backlog`
-	 *  fault — rather than queue without bound behind a slow peer. Control frames still go. */
-	"maxBacklog"?: number;
-}
-
-/** A payload's approximate size in bytes, or undefined if it can't be measured. */
-function payloadSize(data: unknown): number | undefined {
-	if (data === undefined) {
-		return 0;
-	}
-
-	if (typeof data === "string") {
-		return data.length;
-	}
-
-	if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
-		return data.byteLength;
-	}
-
-	try {
-		return JSON.stringify(data)?.length ?? 0;
-	} catch {
-		return undefined;
-	}
-}
-
-/** Does `patterns` allow `subject`? An omitted list allows everything. */
-function permits(patterns: string[] | undefined, subject: string): boolean {
-	return patterns === undefined || patterns.some((pattern) => matches(pattern, subject));
-}
-
-/** The pattern matching exactly the subjects both patterns match, or undefined if none do. (`*` is any one token, `>`
- *  one or more — on either side.) `a.>` ∩ `a.*.c` is `a.*.c`; `>` ∩ `game.state.1` is `game.state.1`. */
-function intersect(left: string, right: string): string | undefined {
-	const a = left.split(".");
-	const b = right.split(".");
-	const tokens: string[] = [];
-
-	for (let index = 0; ; index += 1) {
-		const x = a[index];
-		const y = b[index];
-
-		if (x === ">") {
-			return y === undefined
-				? undefined
-				: [
-						...tokens,
-						...b.slice(index)
-					].join(".");
-		}
-
-		if (y === ">") {
-			return x === undefined
-				? undefined
-				: [
-						...tokens,
-						...a.slice(index)
-					].join(".");
-		}
-
-		if (x === undefined || y === undefined) {
-			return x === y
-				? tokens.join(".")
-				: undefined;
-		}
-
-		if (x === "*") {
-			tokens.push(y);
-		} else if (y === "*" || x === y) {
-			tokens.push(x);
-		} else {
-			return undefined;
-		}
-	}
-}
-
-/** What of `patterns` the `allowed` list lets through, as patterns — each narrowed to its intersection with each
- *  allowance. An omitted list lets everything through. */
-function narrow(patterns: string[], allowed: string[] | undefined): string[] {
-	if (allowed === undefined) {
-		return patterns;
-	}
-
-	return [
-		...new Set(patterns.flatMap((pattern) => allowed.map((allowance) => intersect(pattern, allowance)).filter((narrowed) => narrowed !== undefined)))
-	];
 }
 
 /** May a message (or interest) from link `from` pass on to link `to`? Never between two non-transit links. */
@@ -535,7 +384,7 @@ export class Hub {
 	}
 
 	/** Would a message on `subject` published HERE reach anyone right now — a local handler, or a link whose subtree
-	 *  wants it AND whose permissions let it through (an interested link that would refuse it is no listener)? */
+	 *  wants it? */
 	public interested(subject: string): boolean {
 		for (const pattern of this.handlers.keys()) {
 			if (matches(pattern, subject)) {
@@ -544,10 +393,6 @@ export class Hub {
 		}
 
 		for (const link of this.links) {
-			if (!permits(link.permissions?.subscribe, subject)) {
-				continue;
-			}
-
 			for (const pattern of link.remoteInterest) {
 				if (matches(pattern, subject)) {
 					return true;
@@ -582,14 +427,6 @@ export class Hub {
 		});
 	}
 
-	/** The id our uplink (LinkOptions.uplink) assigned us, if it did (LinkOptions.peer, told in its hello) — an untrusted
-	 *  child under an edge is its assigned id there, whatever it calls itself. Usually one, or none. */
-	public knownAs(): string[] {
-		return [
-			...new Set([...this.links].map((link) => link.knownAs).filter((id): id is string => id !== undefined))
-		];
-	}
-
 	/** This hub's topology right now: subscriptions, links, their peers and the interest in each direction. */
 	public inspect(): HubSnapshot {
 		return {
@@ -612,38 +449,9 @@ export class Hub {
 				"id": link.id,
 				"peerId": link.peerId,
 				"remoteInterest": [...link.remoteInterest],
-				"advertised": [...link.advertised],
-				...link.permissions === undefined
-					? {}
-					: { "permissions": link.permissions },
-				...link.uplink
-					? { "uplink": true as const }
-					: {}
+				"advertised": [...link.advertised]
 			}))
 		};
-	}
-
-	/** Replace the permissions of the link(s) to `peer` (see LinkPermissions) — e.g. once a client is seated and its
-	 *  team known. `undefined` lifts them. Returns whether any link matched. */
-	public permit(peer: string, permissions: LinkPermissions | undefined): boolean {
-		assertPermissions(permissions);
-
-		const links = [...this.links].filter((link) => link.peerId === peer);
-
-		this.setPermissions(links, permissions);
-
-		return links.length > 0;
-	}
-
-	private setPermissions(links: Link[], permissions: LinkPermissions | undefined): void {
-		for (const link of links) {
-			link.permissions = permissions;
-		}
-
-		if (links.length > 0) {
-			this.emit({ "type": "topology" });
-			this.readvertise(); // what may cross changed → what it's worth telling each link may have too
-		}
 	}
 
 	/** Observe every frame this hub handles (see `TapEvent`). For diagnostics — a tap must not publish on this hub
@@ -683,27 +491,16 @@ export class Hub {
 	 *  federate: interest and matching messages flow across. Returns an unlink function, with `ready` (see
 	 *  LinkHandle). Wire a TREE. */
 	public link(transport: Transport, options: LinkOptions = {}): LinkHandle {
-		if (options.peer !== undefined) {
-			assertValid(isId(options.peer), "peer id", options.peer);
-		}
-
-		assertPermissions(options.permissions);
 		this.linkIdPool += 1;
 
 		let settle: (ready: boolean) => void = () => undefined;
 		const ready = new Promise<boolean>((resolve) => { settle = resolve; });
 		const link: Link = {
 			"id": "link-" + this.linkIdPool,
-			"peerId": options.peer,
 			"transport": transport,
 			"remoteInterest": new Set(),
 			"advertised": new Set(),
 			"transit": options.transit !== false,
-			"assigned": options.peer !== undefined,
-			"uplink": options.uplink === true,
-			"permissions": options.permissions,
-			"lastSeen": Date.now(),
-			"limits": { "maxPayload": options.maxPayload, "maxBacklog": options.maxBacklog },
 			"detach": () => undefined,
 			"settle": settle
 		};
@@ -720,21 +517,6 @@ export class Hub {
 			}));
 		}
 
-		if (options.heartbeatMs !== undefined) {
-			const interval = options.heartbeatMs;
-			const timer = setInterval(() => {
-				if (Date.now() - link.lastSeen > 3 * interval) {
-					this.fault("stale", `nothing from the peer for ${Date.now() - link.lastSeen}ms`, link);
-					this.unlink(link);
-				} else {
-					this.wire(link, { "hub": "ping" });
-				}
-			}, interval);
-
-			(timer as { "unref"?: () => void }).unref?.(); // a heartbeat never keeps a process alive by itself
-			disposers.push(() => { clearInterval(timer); });
-		}
-
 		link.detach = () => {
 			for (const dispose of disposers) {
 				dispose();
@@ -745,28 +527,12 @@ export class Hub {
 		this.emit({ "type": "topology" });
 		this.readvertise(); // tell the new link everything we (and our other links) want
 		// ask it to (re-)send its interest, in case ours/theirs raced a lossy transport — and say who we are
-		this.wire(link, {
-			"hub": "hello",
-			"id": this.id,
-			...link.assigned
-				? { "you": link.peerId }
-				: {}
-		});
+		this.wire(link, { "hub": "hello", "id": this.id });
 
-		return Object.defineProperties(Object.assign(() => { this.unlink(link); }, {
+		return Object.assign(() => { this.unlink(link); }, {
 			"id": link.id,
-			"ready": ready,
-			"permit": (permissions: LinkPermissions | undefined) => {
-				assertPermissions(permissions);
-				this.setPermissions(this.links.has(link)
-					? [link]
-					: [], permissions);
-			}
-		}), {
-			"knownAs": {
-				"get": () => link.knownAs
-			}
-		}) as LinkHandle;
+			"ready": ready
+		});
 	}
 
 	private unlink(link: Link): void {
@@ -791,8 +557,6 @@ export class Hub {
 			return; // not hub traffic (a shared channel), or not a frame we know
 		}
 
-		link.lastSeen = Date.now();
-
 		if (this.taps.size > 0) {
 			this.emit({
 				"type": "receive",
@@ -813,29 +577,7 @@ export class Hub {
 			return;
 		}
 
-		if (link.limits.maxPayload !== undefined && (payloadSize(message.data) ?? 0) > link.limits.maxPayload) {
-			this.fault("payload", `a message on ${message.subject} over ${link.limits.maxPayload} bytes, from the peer`, link);
-
-			return;
-		}
-
-		// An assigned peer is who it is: stamp that, whatever the frame claims.
-		const envelope = link.assigned && message.from !== link.peerId
-			? { ...message, "from": link.peerId }
-			: message;
-
-		if (!permits(link.permissions?.publish, envelope.subject)) {
-			this.emit({
-				"type": "deny",
-				"link": { "id": link.id, "peerId": link.peerId },
-				"envelope": envelope,
-				"direction": "publish"
-			});
-
-			return;
-		}
-
-		this.route(envelope, link);
+		this.route(message, link);
 	}
 
 	private control(link: Link, message: Control): void {
@@ -852,31 +594,18 @@ export class Hub {
 			link.session = message.session;
 		}
 
-		switch (message.hub) {
-			case "hello":
-				this.hello(link, message);
-				break;
-			case "ping":
-				this.wire(link, { "hub": "pong" });
-				break;
-			case "pong":
-				break; // (it counted as hearing from the peer: lastSeen)
-			default:
-				this.interest(link, message);
+		if (message.hub === "hello") {
+			this.hello(link, message);
+		} else {
+			this.interest(link, message);
 		}
 	}
 
 	private hello(link: Link, message: Control): void {
 		if (message.id !== undefined && !isId(message.id)) {
 			this.fault("frame", `a hello naming the peer ${JSON.stringify(message.id)}`, link);
-		} else if (!link.assigned && message.id !== undefined && message.id !== link.peerId) {
+		} else if (message.id !== undefined && message.id !== link.peerId) {
 			link.peerId = message.id;
-			this.emit({ "type": "topology" });
-		}
-
-		// Who we are to the hub that assigned our id — only from our uplink: no other peer can rename us.
-		if (link.uplink && isId(message.you) && message.you !== link.knownAs) {
-			link.knownAs = message.you;
 			this.emit({ "type": "topology" });
 		}
 
@@ -887,14 +616,7 @@ export class Hub {
 		this.readvertise();
 
 		if (message.reply !== true) {
-			this.wire(link, {
-				"hub": "hello",
-				"id": this.id,
-				"reply": true,
-				...link.assigned
-					? { "you": link.peerId }
-					: {}
-			});
+			this.wire(link, { "hub": "hello", "id": this.id, "reply": true });
 		}
 
 		// The peer's interest came ahead of its hello (the same rule, on its side): it's known now.
@@ -990,16 +712,7 @@ export class Hub {
 
 			for (const pattern of link.remoteInterest) {
 				if (matches(pattern, envelope.subject)) {
-					if (permits(link.permissions?.subscribe, envelope.subject)) {
-						this.wire(link, envelope);
-					} else {
-						this.emit({
-							"type": "deny",
-							"link": { "id": link.id, "peerId": link.peerId },
-							"envelope": envelope,
-							"direction": "subscribe"
-						});
-					}
+					this.wire(link, envelope);
 
 					break;
 				}
@@ -1009,16 +722,10 @@ export class Hub {
 
 	/** Recompute, per link, the interest we should advertise to it — our own handlers plus every OTHER link's
 	 *  interest (never a link's own, so interest never echoes back) — and send only the sub/unsub deltas. This
-	 *  is what keeps traffic local: a link hears about a subject only when something on THIS side wants it. And only
-	 *  what it could deliver, narrowed to it: what the link may send us (its publish permissions), and of another link's
-	 *  interest, what that link may receive (its subscribe permissions) — a confined link isn't told of interest it
-	 *  couldn't serve, so nobody past it takes it for a listener, and a broad subscription behind a narrow allowance is
-	 *  asked for as the allowance. */
+	 *  is what keeps traffic local: a link hears about a subject only when something on THIS side wants it. */
 	private readvertise(): void {
 		for (const link of this.links) {
-			const desired = new Set<string>(narrow([
-				...this.handlers.keys()
-			], link.permissions?.publish));
+			const desired = new Set<string>(this.handlers.keys());
 
 			for (const other of this.links) {
 				if (other === link || !crosses(other, link)) {
@@ -1026,9 +733,7 @@ export class Hub {
 				}
 
 				for (const pattern of other.remoteInterest) {
-					for (const narrowed of narrow(narrow([pattern], other.permissions?.subscribe), link.permissions?.publish)) {
-						desired.add(narrowed);
-					}
+					desired.add(pattern);
 				}
 			}
 
@@ -1050,21 +755,6 @@ export class Hub {
 
 	private wire(link: Link, message: Envelope | Control): void {
 		const control = isControl(message);
-
-		if (!control) {
-			if (link.limits.maxPayload !== undefined && (payloadSize(message.data) ?? 0) > link.limits.maxPayload) {
-				this.fault("payload", `a message on ${message.subject} over ${link.limits.maxPayload} bytes, to the peer`, link);
-
-				return;
-			}
-
-			if (link.limits.maxBacklog !== undefined && (link.transport.backlog?.() ?? 0) > link.limits.maxBacklog) {
-				this.fault("backlog", `a message on ${message.subject} dropped: the transport's backlog is past ${link.limits.maxBacklog} bytes`, link);
-
-				return;
-			}
-		}
-
 		const frame = control
 			? { ...message, "session": this.session }
 			: message;
@@ -1098,37 +788,13 @@ export function createHub(options?: HubOptions): Hub {
 	return new Hub(options);
 }
 
-/** The hub frame a transport message carries — a data Envelope or a Control frame — or undefined for anything else.
- *  For transports that treat traffic differently: fault injection (drop game traffic, keep control), priorities,
- *  metrics by subject. */
-export function frameOf(message: unknown): Envelope | Control | undefined {
-	const frame = (message as Record<string, unknown> | null | undefined)?.[WIRE];
-
-	return isControl(frame) || isEnvelope(frame)
-		? frame
-		: undefined;
-}
-
-/** `message` with the hub frame it carries replaced by `map(frame)`; anything that isn't a hub frame passes as it is.
- *  For a transport that rewrites what crosses it — the hub where another tree joins renaming that tree's ids, say. */
-export function mapFrame(message: unknown, map: (frame: Envelope | Control) => Envelope | Control): unknown {
-	const frame = frameOf(message);
-
-	return frame === undefined
-		? message
-		: {
-				[WIRE]: map(frame)
-			};
-}
-
 export interface PipeOptions {
 	/** Drop a message sent while the other end isn't listening, like a window's postMessage. Default false: hold it
 	 *  until the other end listens, like a MessagePort. */
 	"lossy"?: boolean;
 	/** How each message travels: call `deliver` — now, later, twice, or never — to hand it to the other end. Default:
-	 *  on the next macrotask (like postMessage). With `frameOf(message)` this is all fault injection needs, on a real
-	 *  or a simulated clock. */
-	"schedule"?: (deliver: () => void, message: unknown) => void;
+	 *  on the next macrotask (like postMessage). */
+	"schedule"?: (deliver: () => void) => void;
 }
 
 /** One end of a `pipe`. `close` closes the pipe: both ends' `onClose` fire, and nothing more is delivered. */
@@ -1179,7 +845,7 @@ export function pipe({ lossy = false, schedule = (deliver) => { setTimeout(deliv
 				} else if (!lossy) {
 					other.held.push(message);
 				}
-			}, message);
+			});
 		},
 		"listen": (onMessage) => {
 			self.listener = onMessage;
@@ -1234,8 +900,6 @@ export interface WebSocketLike {
 	"addEventListener": (type: "message", handler: (event: { "data": unknown }) => void) => void;
 	"removeEventListener": (type: "message", handler: (event: { "data": unknown }) => void) => void;
 	"readyState"?: number;
-	/** Bytes queued, not yet sent (Transport.backlog). */
-	"bufferedAmount"?: number;
 }
 
 /**
@@ -1263,7 +927,6 @@ export function websocketTransport(ws: WebSocketLike): Transport {
 
 			return () => { events.removeEventListener("close", handler); };
 		},
-		"backlog": () => ws.bufferedAmount ?? 0,
 		"send": (message) => {
 			if (ws.readyState !== undefined && ws.readyState !== 1) {
 				return; // not OPEN — drop; `hello` re-advertises our interest once the peer connects
@@ -1294,133 +957,6 @@ export function websocketTransport(ws: WebSocketLike): Transport {
 			ws.addEventListener("message", handler);
 
 			return () => { ws.removeEventListener("message", handler); };
-		}
-	};
-}
-
-/**
- * Transport over a WebRTC data channel — the link between browsers (or, handed to a worker as it's created, between
- * two workers in different tabs). Open it reliable and ordered (the default: no `maxRetransmits` /
- * `maxPacketLifeTime`), per the Transport contract. A data channel carries text, not structured clones, so frames are
- * JSON (plain data only, as over a WebSocket; a frame JSON can't encode throws — the hub drops it, a `send` fault).
- * Frames sent while it's still connecting are held until it opens, so it can be linked straight away; its `close`
- * unlinks; its backlog is its `bufferedAmount` (LinkOptions.maxBacklog).
- *
- * A browser won't send a message past its channel's limit (64 KiB in some), so a long frame goes in pieces of at most
- * `DATA_CHANNEL_PIECE` characters, each but the last marked to say more follows; the channel being ordered, the far end
- * joins them back up. (Both ends must be this transport. LinkOptions.maxPayload is still the frame's own limit.)
- */
-/** The longest piece a data channel is sent (characters: at most three UTF-8 bytes each, so under 64 KiB). */
-export const DATA_CHANNEL_PIECE = 16 * 1024;
-/** Marks a piece more follows (JSON text never starts with a control character). */
-const MORE = "\u0001";
-
-/** `text` in pieces of at most DATA_CHANNEL_PIECE characters, each but the last marked MORE — never splitting a
- *  surrogate pair, which would arrive as two replacement characters. */
-function piecesOf(text: string): string[] {
-	if (text.length <= DATA_CHANNEL_PIECE) {
-		return [text];
-	}
-
-	const pieces: string[] = [];
-
-	for (let at = 0; at < text.length;) {
-		let end = Math.min(at + DATA_CHANNEL_PIECE, text.length);
-		const last = text.charCodeAt(end - 1);
-
-		if (end < text.length && last >= 0xD800 && last <= 0xDBFF) {
-			end -= 1;
-		}
-
-		pieces.push(end < text.length
-			? MORE + text.slice(at, end)
-			: text.slice(at, end));
-		at = end;
-	}
-
-	return pieces;
-}
-
-export function dataChannelTransport(channel: RTCDataChannel): Transport {
-	const held: string[] = [];
-	let partial = "";
-
-	channel.addEventListener("open", () => {
-		for (const text of held.splice(0)) {
-			channel.send(text);
-		}
-	});
-
-	return {
-		"send": (message) => {
-			const pieces = piecesOf(JSON.stringify(message));
-
-			if (channel.readyState === "connecting") {
-				held.push(...pieces);
-			} else if (channel.readyState === "open") {
-				for (const piece of pieces) {
-					channel.send(piece);
-				}
-			} // closing or closed: gone (its close unlinks)
-		},
-		"listen": (onMessage) => {
-			const handler = (event: MessageEvent): void => {
-				if (typeof event.data !== "string") {
-					return;
-				}
-
-				if (event.data.startsWith(MORE)) {
-					partial += event.data.slice(MORE.length);
-
-					return;
-				}
-
-				const text = partial + event.data;
-
-				partial = "";
-
-				try {
-					onMessage(JSON.parse(text));
-				} catch { /* not a JSON frame — not ours */ }
-			};
-
-			channel.addEventListener("message", handler);
-
-			return () => { channel.removeEventListener("message", handler); };
-		},
-		"onClose": (onClose) => {
-			const handler = (): void => { onClose(); };
-
-			channel.addEventListener("close", handler);
-
-			return () => { channel.removeEventListener("close", handler); };
-		},
-		"backlog": () => channel.bufferedAmount + held.reduce((total, text) => total + text.length, 0)
-	};
-}
-
-/**
- * Transport over the BroadcastChannel named `name`, from anywhere — a page, a worker, another tab of the origin. Every
- * same-origin context that opens the same name hears it, so it's private only in that its name is unguessable.
- * `close` closes the channel (and unlinks this end — a BroadcastChannel can't tell the other).
- */
-export function channelTransport(name: string): Transport & { "close": () => void } {
-	const channel = new BroadcastChannel(name);
-	const onClose = new Set<() => void>();
-
-	return {
-		...portTransport(channel),
-		"onClose": (callback) => {
-			onClose.add(callback);
-
-			return () => { onClose.delete(callback); };
-		},
-		"close": () => {
-			channel.close();
-
-			for (const callback of onClose) {
-				callback();
-			}
 		}
 	};
 }
@@ -1460,8 +996,7 @@ export function windowTransport(target: Window | (() => Window | null | undefine
 const RPC_CALL = "$rpc.call"; // requests: `$rpc.call.<name>`; a responder subscribes the ones it serves
 const RPC_REPLY = "$rpc.reply"; // replies: `$rpc.reply.<requester id>`, correlated by `id`
 
-/** The subject a call to `name` travels on — what a link's permissions name to let calls to it through (a pattern
- *  works too: `rpcCallSubject("tool.>")`). */
+/** The subject a call to `name` travels on (a pattern works too: `rpcCallSubject("tool.>")`). */
 export function rpcCallSubject(name: string): string {
 	return RPC_CALL + "." + name;
 }
@@ -1541,7 +1076,7 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Pro
 }
 
 // One request from a client made for it, and disposed once it's answered: for a caller that asks now and then, so no
-// client is left subscribed to replies, and tapping every frame the hub handles, after it.
+// client is left subscribed to replies after it.
 export async function requestOnce(hub: Hub, name: string, args?: unknown, options?: RpcRequestOptions): Promise<unknown> {
 	const rpc = createRpcClient(hub);
 
@@ -1557,16 +1092,6 @@ export async function requestOnce(hub: Hub, name: string, args?: unknown, option
  *  interest. One client per hub is plenty; each call is correlated by id. */
 export function createRpcClient(hub: Hub): RpcClient {
 	const pending = new Map<string, Pending>();
-	// Replies come to who we are to the responder (serve replies to the call's `from`): our own id — or, past an edge
-	// that assigned us one (our uplink's hello says so: Hub.knownAs), that one, the only reply subject the edge lets
-	// through to us. Listen on each, as it's learned. (`replyTo` declares our own id, for a responder that reads it.)
-	const listening = new Map<string, () => void>();
-	const replyTo = (): string => hub.id;
-	const listen = (id: string): void => {
-		if (!listening.has(id)) {
-			listening.set(id, hub.subscribe(RPC_REPLY + "." + id, onReply));
-		}
-	};
 
 	function onReply(data: unknown): void {
 		if (!isRpcReply(data)) {
@@ -1589,19 +1114,8 @@ export function createRpcClient(hub: Hub): RpcClient {
 		}
 	}
 
-	listen(hub.id);
-
-	for (const id of hub.knownAs()) {
-		listen(id);
-	}
-
-	const untap = hub.tap((event) => {
-		if (event.type === "topology") {
-			for (const id of hub.knownAs()) {
-				listen(id);
-			}
-		}
-	});
+	// Replies come to our own id (serve replies to the call's `from`).
+	const unsubscribe = hub.subscribe(RPC_REPLY + "." + hub.id, onReply);
 
 	return {
 		"request": async (name, args, options = {}) => {
@@ -1633,13 +1147,7 @@ export function createRpcClient(hub: Hub): RpcClient {
 			}
 		},
 		"dispose": () => {
-			untap();
-
-			for (const unsubscribe of listening.values()) {
-				unsubscribe();
-			}
-
-			listening.clear();
+			unsubscribe();
 
 			for (const [id, entry] of pending) {
 				pending.delete(id);
@@ -1659,7 +1167,7 @@ export function createRpcClient(hub: Hub): RpcClient {
 				entry.cleanup?.();
 				hub.publish(RPC_CALL + "." + name, {
 					"id": id,
-					"replyTo": replyTo(),
+					"replyTo": hub.id,
 					"cancel": true
 				} satisfies RpcCall);
 				reject(reason);
@@ -1684,7 +1192,7 @@ export function createRpcClient(hub: Hub): RpcClient {
 			pending.set(id, entry);
 			hub.publish(RPC_CALL + "." + name, {
 				"id": id,
-				"replyTo": replyTo(),
+				"replyTo": hub.id,
 				"args": args
 			} satisfies RpcCall, {
 				...cause === undefined
@@ -1705,8 +1213,7 @@ export function createRpcClient(hub: Hub): RpcClient {
 export interface ServeContext {
 	/** Aborts when the caller cancels. */
 	"signal": AbortSignal;
-	/** The caller's hub id — authenticated when an edge hub assigned it (LinkOptions.peer), the caller's claim
-	 *  otherwise. */
+	/** The caller's hub id, as it claims it. */
 	"from"?: string;
 	/** The adjacent link the call arrived on (undefined for a call made on this hub). */
 	"link"?: LinkInfo;
@@ -1721,9 +1228,7 @@ export function serve(hub: Hub, name: string, handler: (args: unknown, context: 
 			return;
 		}
 
-		// Reply to who the caller IS — its `from`, stamped by the edge that assigned its id, or its own id where no edge
-		// did — not to the address it declares: an edge lets an assigned peer receive only `$rpc.reply.<assigned>`, and
-		// the caller listens on its own id and on the one its uplink gave it. (`replyTo` for a caller without a `from`.)
+		// Reply to the caller's `from`, where its client listens. (`replyTo` for a caller without a `from`.)
 		const { id, args } = data;
 		const replyTo = envelope.from ?? data.replyTo;
 		const key = replyTo + " " + id;
@@ -1772,9 +1277,6 @@ export function serve(hub: Hub, name: string, handler: (args: unknown, context: 
 	});
 }
 
-export * from "./network";
-export * from "./rtc";
-
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 
@@ -1784,19 +1286,6 @@ if (isEntry(import.meta)) {
 				setTimeout(resolve, 0);
 			});
 		}
-	}
-
-	async function edge(options: Parameters<ReturnType<typeof createHub>["link"]>[1]) {
-		const hub = createHub({ "id": "edge" });
-		const peer = createHub({ "id": "claims-to-be-someone" });
-		const [endA, endB] = pipe();
-
-		hub.link(endA, options);
-		// The edge is the peer's uplink: the hub that decides who it is.
-		peer.link(endB, { "uplink": true });
-		await flush();
-
-		return { "hub": hub, "peer": peer };
 	}
 
 	function faults(hub: ReturnType<typeof createHub>): { "kind": string; "detail": string }[] {
@@ -1967,51 +1456,6 @@ if (isEntry(import.meta)) {
 		await assert.rejects(call, { "code": "disposed" });
 	}
 
-	// publish permissions drop what a peer may not send, and a tap sees the deny
-	{
-		// The peer is asked only for what it may send (game.cmd, not all of game.>); one that sends more anyway is denied.
-		const hub = createHub({ "id": "edge" });
-		const [endA, endB] = pipe();
-		const received: unknown[] = [];
-		const denied: unknown[] = [];
-		const asked: string[] = [];
-
-		hub.subscribe("game.>", function(data) {
-			received.push(data);
-		});
-		hub.tap((event) => {
-			if (event.type === "deny") {
-				denied.push([event.direction, event.envelope.subject, event.link.peerId]);
-			}
-		});
-		hub.link(endA, {
-			"peer": "seat-1",
-			"permissions": {
-				"publish": ["game.cmd"]
-			}
-		});
-		endB.listen((message) => {
-			const frame = frameOf(message);
-
-			if (frame !== undefined && "hub" in frame && frame.hub === "sub") {
-				asked.push(frame.subject);
-			}
-		});
-		await flush();
-		endB.send({
-			"\0hub": { "subject": "game.cmd", "data": "ok" }
-		});
-		endB.send({
-			"\0hub": { "subject": "game.admin", "data": "nope" }
-		});
-		await flush();
-		assert.deepEqual(asked, ["game.cmd"]);
-		assert.deepEqual(received, ["ok"]);
-		assert.deepEqual(denied, [
-			["publish", "game.admin", "seat-1"]
-		]);
-	}
-
 	// non-transit links: a hub above several trees reaches each, but never joins them
 	{
 		const center = createHub({ "id": "center" });
@@ -2106,94 +1550,6 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(heard.get("page").filter((from) => from === "client"), ["client", "client"], "and what it says reaches the ring along each of its links");
 	}
 
-	// a confined link is told only of interest it could serve — so nobody past it takes it for a listener
-	{
-		// page ─ referee ─ client: the client serves a debug call, but its link lets the referee send it only the game.
-		const [pageEnd, refereeUp] = pipe();
-		const [refereeDown, clientEnd] = pipe();
-		const page = createHub({ "id": "page" });
-		const referee = createHub({ "id": "referee" });
-		const client = createHub({ "id": "client-0" });
-
-		serve(client, "debug.client-0.inspect", () => "reached");
-		client.subscribe("game.state", () => undefined);
-		await Promise.all([
-			page.link(pageEnd).ready,
-			referee.link(refereeUp).ready,
-			referee.link(refereeDown, { "peer": "client-0" }).ready,
-			client.link(clientEnd, {
-				"uplink": true,
-				"transit": false,
-				"permissions": {
-					"publish": ["game.*"],
-					"subscribe": []
-				}
-			}).ready
-		]);
-		await flush();
-
-		assert.equal(referee.interested("game.state"), true, "what the client may be sent, it asks for");
-		assert.equal(referee.interested("$rpc.call.debug.client-0.inspect"), false, "what it may not, it never mentions");
-		assert.equal(page.interested("$rpc.call.debug.client-0.inspect"), false, "so the page doesn't wait on an answer that can't come");
-
-		// Permitted later (the client learns it may be debugged), its interest follows.
-		client.permit("referee", {
-			"publish": ["game.*", "$rpc.call.debug.>"],
-			"subscribe": ["$rpc.reply.>"]
-		});
-		// (Two hops to travel — client → referee → page: wait for it rather than a fixed while.)
-		assert.equal(await page.whenInterested("$rpc.call.debug.client-0.inspect", 2000), true);
-		assert.equal(await createRpcClient(page).request("debug.client-0.inspect", undefined, { "timeoutMs": 1000 }), "reached");
-	}
-
-	// an assigned peer id overrides the peer's hello and stamps `from` on everything it sends
-	{
-		const { hub, peer } = await edge({ "peer": "seat-1" });
-		const seen: (string | undefined)[] = [];
-
-		hub.subscribe("game.cmd", function(_data, envelope) {
-			seen.push(envelope.from);
-		});
-		await flush();
-		peer.publish("game.cmd", 1);
-		await flush();
-		assert.deepEqual(seen, ["seat-1"]);
-		assert.equal(hub.inspect().links[0].peerId, "seat-1", "the hello's claim didn't replace it");
-	}
-
-	// only a hub's uplink can name it: not a child, nor any other peer, whatever order they linked in
-	{
-		const [endA, endB] = pipe();
-		const parent = createHub({ "id": "parent" });
-
-		parent.link(endA, { "peer": "child" });
-		// A hostile child, speaking the wire directly: its hello claims the parent is someone else.
-		endB.listen(() => undefined);
-		endB.send({
-			"\u0000hub": { "hub": "hello", "id": "child", "you": "victim" }
-		});
-		await flush();
-		assert.deepEqual(parent.knownAs(), [], "a child it named");
-
-		// A child it didn't name, linked BEFORE its uplink — then the uplink, which does name it.
-		const page = createHub({ "id": "page" });
-		const [endC, endD] = pipe();
-		const [endE, endF] = pipe();
-
-		page.link(endC);
-		endD.listen(() => undefined);
-		endD.send({
-			"\u0000hub": { "hub": "hello", "id": "frame", "you": "whatever-evil" }
-		});
-		page.link(endE, { "uplink": true });
-		endF.listen(() => undefined);
-		endF.send({
-			"\u0000hub": { "hub": "hello", "id": "shell", "you": "preview:5173" }
-		});
-		await flush();
-		assert.deepEqual(page.knownAs(), ["preview:5173"], "only the uplink's word");
-	}
-
 	// a throwing handler doesn't stop the other handlers, or the message going on across links
 	{
 		const errors: unknown[] = [];
@@ -2235,7 +1591,7 @@ if (isEntry(import.meta)) {
 		const fussy: Transport = {
 			...endA,
 			"send": (message) => {
-				if ((frameOf(message) as { "data"?: unknown } | undefined)?.data === "unclonable") {
+				if ((message as Record<string, { "data"?: unknown } | undefined>)["\0hub"]?.data === "unclonable") {
 					throw new Error("DataCloneError");
 				}
 
@@ -2263,7 +1619,7 @@ if (isEntry(import.meta)) {
 		assert.equal(root.inspect().links.length, 1);
 	}
 
-	// subjects, patterns, ids and permissions are validated: thrown at locally, dropped from a peer
+	// subjects, patterns and ids are validated: thrown at locally, dropped from a peer
 	{
 		const hub = createHub({ "id": "hub" });
 
@@ -2278,15 +1634,6 @@ if (isEntry(import.meta)) {
 			hub.publish("a.b.");
 		}, TypeError);
 		assert.throws(() => createHub({ "id": "has.a.dot" }), TypeError);
-		assert.throws(() => hub.link(pipe()[0], { "peer": "a.b" }), TypeError);
-		assert.throws(() => hub.link(pipe()[0], {
-			"permissions": {
-				"publish": ["a.>.b"]
-			}
-		}), TypeError);
-		assert.throws(() => hub.permit("anyone", {
-			"subscribe": ["a..b"]
-		}), TypeError);
 
 		// From a peer: raw frames, as a hostile or buggy hub might send them.
 		const [endA, endB] = pipe();
@@ -2341,37 +1688,6 @@ if (isEntry(import.meta)) {
 		assert.equal(reported[0]?.kind, "closed");
 	}
 
-	// heartbeat: a link that goes silent is unlinked; a live one stays
-	{
-		let cut = false;
-		const [endA, endB] = pipe({
-			"schedule": function(deliver) {
-				setTimeout(function() {
-					if (!cut) {
-						deliver();
-					}
-				}, 0);
-			}
-		});
-		const root = createHub({ "id": "root" });
-		const pod = createHub({ "id": "pod" });
-		const reported = faults(root);
-
-		await Promise.all([root.link(endA, { "heartbeatMs": 20 }).ready, pod.link(endB).ready]);
-		await new Promise(function(resolve) {
-			setTimeout(resolve, 120);
-		});
-		assert.equal(root.inspect().links.length, 1, "pings answered: still linked");
-
-		cut = true; // the peer vanishes without a word (a tab killed, a network gone)
-		await new Promise(function(resolve) {
-			setTimeout(resolve, 150);
-		});
-
-		assert.equal(root.inspect().links.length, 0);
-		assert.equal(reported.at(-1)?.kind, "stale");
-	}
-
 	// a peer that restarts on the same transport leaves no ghost interest behind
 	{
 		const [endA, endB] = pipe();
@@ -2394,87 +1710,5 @@ if (isEntry(import.meta)) {
 
 		assert.equal(root.interested("new"), true);
 		assert.equal(root.interested("old"), false, "the old page's interest went with it");
-	}
-
-	// maxPayload: an oversized message is dropped at the link, in either direction
-	{
-		const [endA, endB] = pipe();
-		const root = createHub({ "id": "root" });
-		const pod = createHub({ "id": "pod" });
-		const atRoot: unknown[] = [];
-		const atPod: unknown[] = [];
-		const reported = faults(root);
-
-		root.subscribe("up", function(data) {
-			atRoot.push(data);
-		});
-		pod.subscribe("down", function(data) {
-			atPod.push(data);
-		});
-		await Promise.all([root.link(endA, { "maxPayload": 100 }).ready, pod.link(endB).ready]);
-
-		root.publish("down", "x".repeat(1000));
-		root.publish("down", "small");
-		pod.publish("up", "y".repeat(1000));
-		pod.publish("up", "small");
-		await flush();
-
-		assert.deepEqual(atPod, ["small"]);
-		assert.deepEqual(atRoot, ["small"]);
-		assert.deepEqual(reported.map((fault) => fault.kind), ["payload", "payload"]);
-	}
-
-	// backpressure: while a transport's backlog is past maxBacklog, messages are dropped — control still goes
-	{
-		const [endA, endB] = pipe();
-		let backlog = 0;
-		const slow: Transport = {
-			...endA,
-			"backlog": () => backlog
-		};
-		const root = createHub({ "id": "root" });
-		const pod = createHub({ "id": "pod" });
-		const seen: unknown[] = [];
-		const reported = faults(root);
-
-		pod.subscribe("x", function(data) {
-			seen.push(data);
-		});
-		await Promise.all([root.link(slow, { "maxBacklog": 10 }).ready, pod.link(endB).ready]);
-
-		backlog = 100;
-		root.publish("x", 1);
-		root.subscribe("interest.still.flows", () => undefined);
-		backlog = 0;
-		root.publish("x", 2);
-		await flush();
-
-		assert.deepEqual(seen, [2]);
-		assert.equal(reported[0]?.kind, "backlog");
-		assert.equal(pod.interested("interest.still.flows"), true);
-	}
-
-	// channelTransport: two hubs meet over a BroadcastChannel by name, and close lets it go
-	{
-		const name = "hub-test-" + crypto.randomUUID();
-		const [left, right] = [
-			channelTransport(name),
-			channelTransport(name)
-		];
-		const hubA = createHub({ "id": "a" });
-		const hubB = createHub({ "id": "b" });
-		const seen: unknown[] = [];
-
-		hubB.subscribe("hi", function(data) {
-			seen.push(data);
-		});
-		await Promise.all([hubA.link(left).ready, hubB.link(right).ready]);
-		hubA.publish("hi", 1);
-		await new Promise(function(resolve) {
-			setTimeout(resolve, 50);
-		});
-		assert.deepEqual(seen, [1]);
-		left.close();
-		right.close();
 	}
 }
