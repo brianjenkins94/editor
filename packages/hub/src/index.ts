@@ -1641,7 +1641,8 @@ export function createRpcClient(hub: Hub): RpcClient {
 		return new Promise((resolve, reject) => {
 			const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
 			const entry: Pending = { "resolve": resolve, "reject": reject };
-			const onAbort = (): void => {
+			// (the caller gives up, by its signal or its timeout, and the responder is told, so its work stops too)
+			const cancel = (reason: unknown): void => {
 				pending.delete(id);
 				entry.cleanup?.();
 				hub.publish(RPC_CALL + "." + name, {
@@ -1649,14 +1650,16 @@ export function createRpcClient(hub: Hub): RpcClient {
 					"replyTo": replyTo(),
 					"cancel": true
 				} satisfies RpcCall);
-				reject(signal.reason);
+				reject(reason);
+			};
+
+			const onAbort = (): void => {
+				cancel(signal.reason);
 			};
 
 			if (Number.isFinite(timeoutMs)) {
 				entry.timer = setTimeout(() => {
-					pending.delete(id);
-					entry.cleanup?.();
-					reject(new RpcError("timeout", `rpc "${name}" timed out after ${timeoutMs}ms (no responder?)`));
+					cancel(new RpcError("timeout", `rpc "${name}" timed out after ${timeoutMs}ms (no responder?)`));
 				}, timeoutMs);
 			}
 
@@ -1931,6 +1934,19 @@ if (isEntry(import.meta)) {
 		});
 		await Promise.all([server.link(up).ready, caller.link(down).ready]);
 		await assert.rejects(rpc.request("tool", {}, { "timeoutMs": 1000 }), { "code": "served", "message": "nope" });
+
+		// (one that times out tells its responder, whose signal aborts)
+		let stopped = false;
+
+		serve(server, "slow", async function(_args, { signal }) {
+			await new Promise(function(resolve) {
+				signal.addEventListener("abort", resolve);
+			});
+			stopped = true;
+		});
+		await assert.rejects(rpc.request("slow", {}, { "timeoutMs": 50, "waitForResponderMs": 1000 }), { "code": "timeout" });
+		await flush();
+		assert.equal(stopped, true);
 
 		const waiting = createRpcClient(caller);
 		const call = waiting.request("never", {}, { "timeoutMs": 60_000 });

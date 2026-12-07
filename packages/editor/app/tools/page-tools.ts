@@ -1,7 +1,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { PageTool } from "@brianjenkins94/observability";
 import type { EditorTool, PageToolContext, ToolHost } from "./host";
-import { createRpcClient } from "@brianjenkins94/hub";
+import { createRpcClient, RpcError } from "@brianjenkins94/hub";
 import { z } from "zod";
 import { Ask } from "./host";
 
@@ -15,9 +15,9 @@ export function createToolHost(hub: Hub): ToolHost {
 	return {
 		"request": async (name, args, signal, timeoutMs, timeoutMessage) => {
 			try {
-				return await rpc.request(name, args, { "timeoutMs": Infinity, "waitForResponderMs": RESPONDER_MS, "signal": timeoutMs === undefined ? signal : AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) });
+				return await rpc.request(name, args, { "timeoutMs": timeoutMs ?? Infinity, "waitForResponderMs": RESPONDER_MS, "signal": signal });
 			} catch (error) {
-				if (error instanceof DOMException && error.name === "TimeoutError" && timeoutMessage !== undefined) {
+				if (error instanceof RpcError && error.code === "timeout" && timeoutMessage !== undefined) {
 					throw new Error(timeoutMessage, { "cause": error });
 				}
 

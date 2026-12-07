@@ -5,7 +5,7 @@
  */
 import type { RpcClient } from "@brianjenkins94/hub";
 import type { DebugMcp } from "./server";
-import { rpcCallSubject } from "@brianjenkins94/hub";
+import { rpcCallSubject, RpcError } from "@brianjenkins94/hub";
 import { sayGone } from "./server";
 
 // A tab that isn't connected fails fast instead of waiting out the whole timeout.
@@ -32,13 +32,13 @@ export async function resolveTab(debugMcp: DebugMcp, tab: string | undefined): P
 		: "several editor tabs are connected — pass tab: " + tabs.map((entry) => `${entry.tab} (${entry.title || entry.url}${entry.preview === true ? ", an app in a preview" : ""}${entry.focused ? ", focused" : entry.visible ? "" : ", hidden"})`).join("; "));
 }
 
-/** Call `name` with no ceiling but `timeoutMs`: past it the call is cancelled (the page stops waiting too) — or
+/** Call `name` for up to `timeoutMs`: past it the call is cancelled (the page stops waiting too) — or
  *  `cancel`, which aborts with its reason. */
 export async function callFor(rpc: RpcClient, name: string, args: unknown, timeoutMs: number, timeoutMessage = `no answer within ${timeoutMs}ms`, cancel?: AbortSignal): Promise<unknown> {
 	try {
-		return await rpc.request(name, args, { "timeoutMs": Infinity, "waitForResponderMs": RESPONDER_MS, "signal": cancel === undefined ? AbortSignal.timeout(timeoutMs) : AbortSignal.any([AbortSignal.timeout(timeoutMs), cancel]) });
+		return await rpc.request(name, args, { "timeoutMs": timeoutMs, "waitForResponderMs": RESPONDER_MS, "signal": cancel });
 	} catch (error) {
-		if (error instanceof DOMException && error.name === "TimeoutError") {
+		if (error instanceof RpcError && error.code === "timeout") {
 			throw new Error(timeoutMessage, { "cause": error });
 		}
 
