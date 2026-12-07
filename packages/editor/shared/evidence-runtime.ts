@@ -19,7 +19,6 @@ export function preludeOf(name: string, version: string, sites: Site[], tag = ""
 		...site.start,
 		...site.end
 	]));
-	const identity = "(_, x) => x";
 
-	return `${runtime(tag)}const __ev = { ...globalThis.__evidence.module(${JSON.stringify(name)}, ${JSON.stringify(version)}, ${table}), v: ${identity}, b: ${identity}, a: ${identity}, o: ${identity}, c(_, __, x) { return x; }, e() {}, k: ${identity}, x() {} };`;
+	return `${runtime(tag)}const __ev = globalThis.__evidence.module(${JSON.stringify(name)}, ${JSON.stringify(version)}, ${table});`;
 }

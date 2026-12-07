@@ -16,7 +16,7 @@ function shifted(code: string): string {
 export async function compiled(code: string, name: string, tag: string, stops: number[] = []): Promise<{ "code": string; "version": string }> {
 	const [{ "default": ts }, { instrument }] = await Promise.all([import("typescript"), import("almostnode/instrument")]);
 	const version = await blobOid(code);
-	const sites = instrument(name, version, "coverage", new Set(stops));
+	const sites = instrument(new Set(stops));
 	const output = ts.transpileModule(code, {
 		"fileName": name,
 		"compilerOptions": {

@@ -41,7 +41,7 @@ export function counted(code: string, id: string): { "code": string; "map": stri
 	}
 
 	const version = blobOid(code);
-	const sites = instrument(name, version, "coverage");
+	const sites = instrument();
 	const { outputText, sourceMapText } = ts.transpileModule(code, {
 		"fileName": name,
 		"compilerOptions": {

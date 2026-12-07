@@ -776,12 +776,12 @@ if (isEntry(import.meta)) {
 			"}",
 			"export default area(shapes[0]);"
 		]);
-		const { before, sites } = instrument(shapes, "1", "coverage");
+		const { before, sites } = instrument();
 
 		ts.transform(ts.createSourceFile(shapes, fs.readFileSync(shapes), ts.ScriptTarget.Latest, true), [before]);
 		assert.deepEqual((await run(shapes, {
 			"globals": { "console": console }
-		})).ran[shapes], sites().filter((site) => site.kind === "statement").map((site) => site.start[0]));
+		})).ran[shapes], sites().map((site) => site.start[0]));
 
 		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
 		logged.length = 0;
