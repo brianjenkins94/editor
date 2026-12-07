@@ -745,6 +745,17 @@ if (isEntry(import.meta)) {
 			["TypedArray", 2]
 		]);
 
+		// As tsval's machine.ts seeds its random numbers below `2 ** 32`.
+		logged.length = 0;
+		await run(await program("seed.ts", [
+			"console.log(2 ** 32);"
+		]), {
+			"globals": { "console": console }
+		});
+		assert.deepEqual(logged, [
+			[4294967296]
+		]);
+
 		// As a page's script finds its root (`document.querySelector("#app")!`): a non-null assertion is its expression's value.
 		logged.length = 0;
 		await run(await program("root.ts", [

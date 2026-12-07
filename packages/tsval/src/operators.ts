@@ -34,6 +34,10 @@ const BINARY = new Map<ts.SyntaxKind, Binary>([
 		(one, other) => (one as number) * (other as number)
 	],
 	[
+		ts.SyntaxKind.AsteriskAsteriskToken,
+		(one, other) => (one as number) ** (other as number)
+	],
+	[
 		ts.SyntaxKind.SlashToken,
 		(one, other) => (one as number) / (other as number)
 	],
