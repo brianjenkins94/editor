@@ -64,11 +64,6 @@ export default [
 		"rules": { "webawesome/no-css-imports": "off" }
 	},
 	{
-		// silo's history tests hand its analysis a shell.tsx as text: the <wa-button> in it is code under test, not markup.
-		"files": ["packages/silo/src/history.ts"],
-		"rules": { "webawesome/no-html-in-strings": "off" }
-	},
-	{
 		// A BABLR grammar's productions are its generator methods, each named by the node it makes (`*Program()`), and
 		// BABLR calls them without needing `this`.
 		"files": ["packages/bablr-language-ts/lib/grammar.ts"],
