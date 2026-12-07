@@ -22,17 +22,14 @@ import * as asyncHooksShim from "./shims/async_hooks";
 import bufferShim from "./shims/buffer";
 import * as childProcessShim from "./shims/child_process";
 import { initChildProcess } from "./shims/child_process";
-import * as chokidarShim from "./shims/chokidar";
 import * as clusterShim from "./shims/cluster";
 import * as cryptoShim from "./shims/crypto";
 import * as dgramShim from "./shims/dgram";
 import * as diagnosticsChannelShim from "./shims/diagnostics_channel";
 import * as dnsShim from "./shims/dns";
 import * as domainShim from "./shims/domain";
-import * as esbuildShim from "./shims/esbuild";
 import eventsShim from "./shims/events";
 import { createFsShim } from "./shims/fs";
-import * as fseventsShim from "./shims/fsevents";
 import * as httpShim from "./shims/http";
 import * as http2Shim from "./shims/http2";
 import * as httpsShim from "./shims/https";
@@ -44,9 +41,7 @@ import * as pathShim from "./shims/path";
 import * as perfHooksShim from "./shims/perf_hooks";
 import { createProcess } from "./shims/process";
 import * as querystringShim from "./shims/querystring";
-import * as readdirpShim from "./shims/readdirp";
 import * as readlineShim from "./shims/readline";
-import * as rollupShim from "./shims/rollup";
 import streamShim from "./shims/stream";
 import * as tlsShim from "./shims/tls";
 import * as ttyShim from "./shims/tty";
@@ -56,7 +51,6 @@ import * as v8Shim from "./shims/v8";
 import * as vmShim from "./shims/vm";
 
 import * as workerThreadsShim from "./shims/worker_threads";
-import * as wsShim from "./shims/ws";
 import * as zlibShim from "./shims/zlib";
 import { uint8ToBase64, uint8ToHex } from "./utils/binary-encoding";
 import { simpleHash } from "./utils/hash";
@@ -363,29 +357,6 @@ function createTimersModule() {
 }
 
 /**
- * Minimal prettier shim - just returns input unchanged
- * This is needed because prettier uses createRequire which conflicts with our runtime
- */
-const prettierShim = {
-	"format": (source: string, _options?: unknown) => Promise.resolve(source),
-	"formatWithCursor": (source: string, _options?: unknown) => Promise.resolve({ "formatted": source, "cursorOffset": 0 }),
-	"check": (_source: string, _options?: unknown) => Promise.resolve(true),
-	"resolveConfig": () => Promise.resolve(null),
-	"resolveConfigFile": () => Promise.resolve(null),
-	"clearConfigCache": () => {
-		// (the shim caches no config)
-	},
-	"getFileInfo": () => Promise.resolve({ "ignored": false, "inferredParser": null }),
-	"getSupportInfo": () => Promise.resolve({ "languages": [], "options": [] }),
-	"version": "3.0.0",
-	"doc": {
-		"builders": {},
-		"printer": {},
-		"utils": {}
-	}
-};
-
-/**
  * Create a mutable copy of a module for packages that need to patch it
  * (e.g., Sentry needs to patch http.request/http.get)
  */
@@ -426,16 +397,9 @@ const builtinModules: Record<string, unknown> = {
 	"_http_common": {},
 	"_http_incoming": {},
 	"_http_outgoing": {},
-  // New shims for Vite support
-	"chokidar": chokidarShim,
-	"ws": wsShim,
-	"fsevents": fseventsShim,
-	"readdirp": readdirpShim,
 	"module": moduleShim,
 	"perf_hooks": perfHooksShim,
 	"worker_threads": workerThreadsShim,
-	"esbuild": esbuildShim,
-	"rollup": rollupShim,
 	"v8": v8Shim,
 	"readline": readlineShim,
 	"tls": tlsShim,
@@ -448,8 +412,6 @@ const builtinModules: Record<string, unknown> = {
 	"async_hooks": asyncHooksShim,
 	"domain": domainShim,
 	"diagnostics_channel": diagnosticsChannelShim,
-  // prettier uses createRequire which doesn't work in our runtime, so we shim it
-	"prettier": prettierShim,
   // Some packages explicitly require 'console' (with Console constructor)
 	"console": {
 		...console,
@@ -603,48 +565,6 @@ const OWN_BUILT_INS = new Set([
 
 function isBuiltin(id: string): boolean {
 	return builtinModules[id] !== undefined || OWN_BUILT_INS.has(id);
-}
-
-// Intercept rollup and esbuild - always use our shims
-// These packages have native binaries that don't work in browser
-// Intercept prettier - uses createRequire which doesn't work in our runtime
-function interceptById(id: string): unknown {
-	if (id === "rollup" || id.startsWith("rollup/") || id.startsWith("@rollup/")) {
-		console.log("[runtime] Intercepted rollup:", id);
-
-		return builtinModules["rollup"];
-	}
-
-	if (id === "esbuild" || id.startsWith("esbuild/") || id.startsWith("@esbuild/")) {
-		console.log("[runtime] Intercepted esbuild:", id);
-
-		return builtinModules["esbuild"];
-	}
-
-	if (id === "prettier" || id.startsWith("prettier/")) {
-		return builtinModules["prettier"];
-	}
-
-	return undefined;
-}
-
-// Also check if resolved path is to rollup, esbuild, or prettier in node_modules
-function interceptByPath(resolved: string): unknown {
-	if (resolved.includes("/node_modules/rollup/")
-		|| resolved.includes("/node_modules/@rollup/")) {
-		return builtinModules["rollup"];
-	}
-
-	if (resolved.includes("/node_modules/esbuild/")
-		|| resolved.includes("/node_modules/@esbuild/")) {
-		return builtinModules["esbuild"];
-	}
-
-	if (resolved.includes("/node_modules/prettier/")) {
-		return builtinModules["prettier"];
-	}
-
-	return undefined;
 }
 
 /**
@@ -1187,23 +1107,11 @@ function createRequire(
 			return builtinModules[id];
 		}
 
-		const interceptedId = interceptById(id);
-
-		if (interceptedId !== undefined) {
-			return interceptedId;
-		}
-
 		const resolved = resolveModule(id, currentDir);
 
 		// If resolved to a built-in name (shouldn't happen but safety check)
 		if (builtinModules[resolved]) {
 			return builtinModules[resolved];
-		}
-
-		const interceptedPath = interceptByPath(resolved);
-
-		if (interceptedPath !== undefined) {
-			return interceptedPath;
 		}
 
 		return loadModule(resolved).exports;
@@ -1661,13 +1569,6 @@ export class Runtime {
 		// Initialize child_process with VFS for bash command support
 		initChildProcess(vfs);
 
-		// Initialize file watcher shims with VFS
-		chokidarShim.setVFS(vfs);
-		readdirpShim.setVFS(vfs);
-
-		// Initialize esbuild shim with VFS for file access
-		esbuildShim.setVFS(vfs);
-
 		if (options.sharesPage === true) {
 			return;
 		}
@@ -2013,6 +1914,12 @@ if (isEntry(import.meta)) {
 		assert.equal(esm.twice, "said said");
 		assert.ok(esm.runtime.every((type) => type === "undefined"));
 
+		// A package the program has is the one it gets, not something standing in for it.
+		disk.mkdirSync(`${folder}/node_modules/prettier`);
+		disk.writeFileSync(`${folder}/node_modules/prettier/package.json`, JSON.stringify({ "name": "prettier", "main": "index.js" }));
+		disk.writeFileSync(`${folder}/node_modules/prettier/index.js`, "module.exports = { \"own\": true };");
+		assert.equal((program("prettier") as { "own"?: boolean }).own, true);
+
 		// A module loads once, however many others a program loads after it: its state is the one every require shares.
 		disk.mkdirSync(`${folder}/many`);
 		disk.writeFileSync(`${folder}/many/counter.js`, "globalThis.loads = (globalThis.loads ?? 0) + 1; module.exports = {};");
@@ -2033,7 +1940,7 @@ if (isEntry(import.meta)) {
 
 		// A package asks the process what was started, and for a built-in by name, as util's isEntry does: Run File gives
 		// the file it runs, and a built-in is what require gives.
-		disk.writeFileSync(`${folder}/entry.js`, "module.exports = { \"entry\": process.argv[1], \"fs\": process.getBuiltinModule(\"node:fs\") === require(\"fs\"), \"url\": process.getBuiltinModule(\"url\") === require(\"url\"), \"package\": process.getBuiltinModule(\"acorn\") };");
+		disk.writeFileSync(`${folder}/entry.js`, "module.exports = { \"entry\": process.argv[1], \"fs\": process.getBuiltinModule(\"node:fs\") === require(\"fs\"), \"url\": process.getBuiltinModule(\"url\") === require(\"url\"), \"package\": process.getBuiltinModule(\"ws\") };");
 
 		assert.deepEqual(new Runtime(undefined, {
 			"cwd": folder,
