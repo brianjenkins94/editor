@@ -1288,8 +1288,9 @@ if (isEntry(import.meta)) {
 			const line = text.slice(text.lastIndexOf("\n", match.index) + 1, match.index).trim();
 			const subject = valueOf(match[1]);
 
-			// Not prose, nor a subject that is all variable (a helper passing its caller's on).
-			if (!line.startsWith("*") && !line.startsWith("//") && !subject.split(".").every((token) => token === "*")) {
+			// Not prose, nor a subject that is all variable (a helper passing its caller's on, as hub's requests carry
+			// any call on `$rpc.call.<name>` and its reply on `$rpc.reply.<id>`).
+			if (!line.startsWith("*") && !line.startsWith("//") && !subject.replace(/^\$rpc\.(?:call|reply)\./u, "").split(".").every((token) => token === "*")) {
 				named += 1;
 
 				if (!subjects.some((family) => subjectMatches(family.pattern, subject))) {
