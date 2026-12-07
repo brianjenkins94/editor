@@ -32,7 +32,8 @@ export function blobOid(code: string): string {
 	return createHash("sha1").update(`blob ${String(Buffer.byteLength(code))}\0`).update(code).digest("hex");
 }
 
-export function instrumented(code: string, id: string): string | undefined {
+// A module of the editor's, counting what it runs, and its source map back to its own lines.
+export function counted(code: string, id: string): { "code": string; "map": string } | undefined {
 	const name = ours(id);
 
 	if (name === undefined) {
@@ -41,7 +42,7 @@ export function instrumented(code: string, id: string): string | undefined {
 
 	const version = blobOid(code);
 	const sites = instrument(name, version, "coverage");
-	const output = ts.transpileModule(code, {
+	const { outputText, sourceMapText } = ts.transpileModule(code, {
 		"fileName": name,
 		"compilerOptions": {
 			"module": ts.ModuleKind.ESNext,
@@ -49,14 +50,25 @@ export function instrumented(code: string, id: string): string | undefined {
 			"jsx": ts.JsxEmit.Preserve,
 			"allowJs": true,
 			"verbatimModuleSyntax": false,
-			"useDefineForClassFields": true
+			"useDefineForClassFields": true,
+			"sourceMap": true,
+			"inlineSources": true
 		},
 		"transformers": {
 			"before": [sites.before]
 		}
-	}).outputText;
+	});
+	const map = JSON.parse(sourceMapText) as { "mappings": string };
 
-	return `${preludeOf(name, version, sites.sites())}\n${output}`;
+	// (the prelude takes a line in front, so the map moves down one)
+	return {
+		"code": `${preludeOf(name, version, sites.sites())}\n${outputText.replace(/\n\/\/# sourceMappingURL=.*$/u, "")}`,
+		"map": JSON.stringify({ ...map, "sources": [id.split("?")[0]], "mappings": ";" + map.mappings })
+	};
+}
+
+export function instrumented(code: string, id: string): string | undefined {
+	return counted(code, id)?.code;
 }
 
 export function coverage(): Plugin[] {
@@ -68,13 +80,7 @@ export function coverage(): Plugin[] {
 		{
 			"name": "coverage",
 			"enforce": "pre",
-			"transform": (code, id) => {
-				const counted = instrumented(code, id);
-
-				return counted === undefined
-					? undefined
-					: { "code": counted, "map": null };
-			}
+			"transform": (code, id) => counted(code, id)
 		}
 	];
 }
@@ -90,6 +96,17 @@ if (isEntry(import.meta)) {
 	const code = instrumented(SOURCE, `${REPO}/${FILE}`);
 
 	assert.notEqual(code, undefined);
+
+	// Its source map points at its own lines, past the prelude in front.
+	{
+		const { SourceMap } = await import("node:module");
+		const mapped = counted(SOURCE, `${REPO}/${FILE}`)!;
+		const lines = mapped.code.split("\n");
+		const line = lines.findIndex((each) => each.includes("\"hello \""));
+		const entry = new SourceMap(JSON.parse(mapped.map)).findEntry(line, lines[line].indexOf("return"));
+
+		assert.equal("originalLine" in entry && entry.originalLine, 5);
+	}
 
 	// A module of the editor's counts what it runs in every realm it runs in: two, here.
 	const realms = [1, 2].map(function() {
