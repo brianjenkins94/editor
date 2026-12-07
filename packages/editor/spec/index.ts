@@ -2,7 +2,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
-import { createRpcClient, portTransport } from "@brianjenkins94/hub";
+import { portTransport, requestOnce } from "@brianjenkins94/hub";
 import { virtualUrl } from "../shared/virtual-path";
 import { startRun } from "../workbench/runs";
 import { SPEC_BUILTINS } from "./builtins";
@@ -37,10 +37,17 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr,
 		}
 
 		const { path } = uri;
-		let results: SpecResult[];
+		// (the spec is served from the disk, so what's run is what's saved)
+		const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString());
+
+		if (open?.isDirty === true) {
+			await open.save();
+		}
+
+		let results: SpecResult[] | undefined;
 
 		try {
-			results = await runAndKeep(vscode, uri, hub, bablr, span);
+			results = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": `Run Spec ${vscode.workspace.asRelativePath(uri)}`, "cancellable": true }, async (_progress, cancelled) => runAndKeep(vscode, uri, hub, bablr, stoppedBy(cancelled), span));
 		} catch (error) {
 			span.error("the run failed", {
 				"error": error instanceof Error
@@ -50,6 +57,12 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr,
 			void vscode.window.showErrorMessage(`Run Spec couldn't run ${path}: ${error instanceof Error
 				? error.message
 				: String(error)}`);
+
+			return;
+		}
+
+		if (results === undefined) {
+			void vscode.window.showInformationMessage(`Run Spec stopped: ${path}`);
 
 			return;
 		}
@@ -74,14 +87,20 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr,
 		let tests = 0;
 		const failed: string[] = [];
 
-		await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": "Run All Specs" }, async function(progress) {
+		await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": "Run All Specs", "cancellable": true }, async function(progress, cancelled) {
+			const stopped = stoppedBy(cancelled);
+
 			for (const [index, uri] of specs.entries()) {
+				if (cancelled.isCancellationRequested) {
+					break;
+				}
+
 				const spec = vscode.workspace.asRelativePath(uri);
 
 				progress.report({ "message": `${String(index + 1)} of ${String(specs.length)}: ${spec}` });
 
 				try {
-					const results = await runAndKeep(vscode, uri, hub, bablr, span);
+					const results = await runAndKeep(vscode, uri, hub, bablr, stopped, span) ?? [];
 
 					tests += results.length;
 					failed.push(...results.filter((result) => result.outcome === "fail").map((result) => `${spec} › ${result.titles.join(" › ")}: ${result.error ?? ""}`));
@@ -100,19 +119,37 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr,
 	});
 }
 
-async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub, bablr: Bablr, parent: Logger): Promise<SpecResult[]> {
+// (a promise that settles when the person cancels)
+function stoppedBy(cancelled: vscodeApi.CancellationToken): Promise<void> {
+	const { promise, resolve } = Promise.withResolvers<void>();
+
+	cancelled.onCancellationRequested(() => {
+		resolve();
+	});
+
+	return promise;
+}
+
+// The spec's results, kept as a run: undefined, and kept as stopped, when it's stopped.
+async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub, bablr: Bablr, stopped: Promise<void>, parent: Logger): Promise<SpecResult[] | undefined> {
 	const root = vscode.workspace.getWorkspaceFolder(uri).uri.path;
 	const entry = uri.path.slice(root.length + 1);
 	const run = startRun(root, { "title": `Run Spec ${entry}`, "entry": entry, "runtime": "preview" }, bablr, parent);
-	let results: SpecResult[];
+	let results: SpecResult[] | undefined;
 
 	// (a spec that throws is kept too, as failing)
 	try {
-		results = await runSpec(uri.path, hub, parent);
+		results = await runSpec(uri.path, hub, parent, stopped);
 	} catch (error) {
 		await run.keep({ "exit": 1 });
 
 		throw error;
+	}
+
+	if (results === undefined) {
+		await run.keep({ "exit": 130, "stopped": true });
+
+		return undefined;
 	}
 
 	await keepRun(run, entry, results);
@@ -120,9 +157,10 @@ async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub
 	return results;
 }
 
-export async function runSpec(path: string, hub: Hub, parent: Logger): Promise<SpecResult[]> {
+// What a spec's tests came to, or undefined when it's stopped first: its worker ends either way.
+export async function runSpec(path: string, hub: Hub, parent: Logger, stopped?: Promise<void>): Promise<SpecResult[] | undefined> {
 	using span = parent.span("editor.spec.start", { "path": path });
-	const tab = await createRpcClient(hub).request("virtual.tab") as string;
+	const tab = await requestOnce(hub, "virtual.tab") as string;
 	const base = location.pathname.slice(0, location.pathname.indexOf("/__vscode__/") + 1);
 	const url = new URL(virtualUrl(base, tab, SPEC_PORT) + path.replace(/^\//u, ""), location.href).href;
 	const unserve = serveSpecFiles(hub, tab, span);
@@ -153,7 +191,18 @@ export async function runSpec(path: string, hub: Hub, parent: Logger): Promise<S
 			"hub": channel.port2
 		}, [channel.port2]);
 
-		const results = await ended;
+		const results = await (stopped === undefined
+			? ended
+			: Promise.race([
+					ended,
+					stopped.then(() => undefined)
+				]));
+
+		if (results === undefined) {
+			span.end({ "stopped": true });
+
+			return undefined;
+		}
 
 		span.end({ "tests": results.length, "failed": results.filter((result) => result.outcome === "fail").length });
 
