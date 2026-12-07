@@ -1,6 +1,6 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { Class, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
+import { bound, Class, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
 
 function done(machine: Machine): void {
 	machine.frames.pop();
@@ -128,6 +128,12 @@ function declarations(machine: Machine, frame: Frame): void {
 
 		machine.declare(declaration.name, value, frame.scope);
 
+		if (scoping(declarationList) !== ts.NodeFlags.Let) {
+			for (const name of bound(declaration.name)) {
+				frame.scope.constants.add(name);
+			}
+		}
+
 		if (scoping(declarationList) === ts.NodeFlags.Using) {
 			using(machine, frame, value as Disposable | null | undefined);
 		}
@@ -146,6 +152,10 @@ function nextPass(frame: Frame): void {
 
 	for (const [name, value] of frame.scope.bindings) {
 		pass.bindings.set(name, value);
+	}
+
+	for (const name of frame.scope.constants) {
+		pass.constants.add(name);
 	}
 
 	frame.scope = pass;
@@ -638,6 +648,12 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			const base = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0].expression;
 
 			if (frame.phase === 0) {
+				const unbuilt = declaration.members.find((member) => ts.isClassStaticBlockDeclaration(member) || (ts.isPropertyDeclaration(member) && member.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) === true));
+
+				if (unbuilt !== undefined) {
+					throw notYet(unbuilt);
+				}
+
 				if (base === undefined) {
 					machine.values.push(undefined);
 				} else {

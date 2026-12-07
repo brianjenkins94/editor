@@ -1,6 +1,6 @@
 import type { Closure } from "./bindings";
 import ts from "typescript";
-import { birth, closure, hoist, Imported, NotYet, notYet, property, Scope } from "./bindings";
+import { ambient, birth, closure, hoist, Imported, NotYet, notYet, property, Scope, UNINITIALIZED } from "./bindings";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
 import { Fork } from "./fork";
@@ -186,7 +186,7 @@ const SAMPLES = 5;
 const SAMPLE_LENGTH = 100;
 
 function counted(node: ts.Statement) {
-	return (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !(ts.isVariableStatement(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword))) || (ts.isExportAssignment(node) && !ts.isIdentifier(node.expression));
+	return (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !ambient(node)) || (ts.isExportAssignment(node) && !ts.isIdentifier(node.expression));
 }
 
 const HANDLERS = new Map<ts.SyntaxKind, Handler>([
@@ -302,6 +302,10 @@ export class Machine {
 
 		if (loop !== undefined && ts.isIterationStatement(loop.node, false) && loop.node.statement === node) {
 			loop.turn = (loop.turn ?? -1) + 1;
+		}
+
+		if (ambient(node)) {
+			return;
 		}
 
 		this.enter(node, scope);
@@ -441,6 +445,10 @@ export class Machine {
 
 		for (let each = scope; each !== undefined; each = each.parent) {
 			scopes.push([...each.bindings].flatMap(([name, value]) => {
+				if (value === UNINITIALIZED) {
+					return [];
+				}
+
 				try {
 					return [
 						[
@@ -490,6 +498,10 @@ export class Machine {
 			if (each.bindings.has(name)) {
 				const value = each.bindings.get(name);
 
+				if (value === UNINITIALIZED) {
+					throw new ReferenceError(`Cannot access '${name}' before initialization`);
+				}
+
 				return value instanceof Imported
 					? this.read(value)
 					: value;
@@ -507,7 +519,11 @@ export class Machine {
 	public assign(name: string, value: unknown, scope: Scope): void {
 		for (let each = scope; each !== undefined; each = each.parent) {
 			if (each.bindings.has(name)) {
-				if (each.bindings.get(name) instanceof Imported) {
+				if (each.bindings.get(name) === UNINITIALIZED) {
+					throw new ReferenceError(`Cannot access '${name}' before initialization`);
+				}
+
+				if (each.bindings.get(name) instanceof Imported || each.constants.has(name)) {
 					throw new TypeError("Assignment to constant variable.");
 				}
 
@@ -648,6 +664,11 @@ export class Machine {
 	// undefined and has a default, is bound first, in order, from a frame of its own above the body's.
 	public call(callee: Closure, values: unknown[]): void {
 		const { declaration } = callee;
+
+		if (!ts.isArrowFunction(declaration) && declaration.asteriskToken !== undefined) {
+			throw notYet(declaration.asteriskToken);
+		}
+
 		// (born before the scope it binds its parameters in, which is its own)
 		const born = birth();
 		const scope = new Scope(callee.scope);

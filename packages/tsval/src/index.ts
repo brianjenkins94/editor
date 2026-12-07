@@ -1092,6 +1092,82 @@ if (isEntry(import.meta)) {
 			"globals": { "console": console }
 		})).error as Error).message, "WithStatement is not yet implemented.");
 
+		// What Node would do differently throws as Node does, or says it's not built: it never runs on with a wrong value.
+		const wrongs = {
+			"constant.ts": {
+				"lines": [
+					"const limit = 1;",
+					"limit = 2;"
+				],
+				"message": "Assignment to constant variable."
+			},
+			"shadowed.ts": {
+				"lines": [
+					"const limit = 1;",
+					"{",
+					"\tconsole.log(limit);",
+					"\tconst limit = 2;",
+					"}"
+				],
+				"message": "Cannot access 'limit' before initialization"
+			},
+			"generator.ts": {
+				"lines": [
+					"function* count() {",
+					"\tyield 1;",
+					"}",
+					"count();"
+				],
+				"message": "AsteriskToken is not yet implemented."
+			},
+			"static.ts": {
+				"lines": [
+					"class Limits {",
+					"\tstatic LIMIT = 5;",
+					"}"
+				],
+				"message": "PropertyDeclaration is not yet implemented."
+			},
+			"block.ts": {
+				"lines": [
+					"class Limits {",
+					"\tstatic {",
+					"\t\tconsole.log(\"static\");",
+					"\t}",
+					"}"
+				],
+				"message": "ClassStaticBlockDeclaration is not yet implemented."
+			},
+			"member.ts": {
+				"lines": [
+					"class Limits {}",
+					"console.log(Limits.name);"
+				],
+				"message": "A class's members are not yet implemented."
+			}
+		};
+
+		for (const [name, { lines, message }] of Object.entries(wrongs)) {
+			assert.equal(((await run(await program(name, lines), {
+				"globals": { "console": console }
+			})).error as Error)?.message, message, name);
+		}
+
+		// A `declare` names what's there already, as a global, and runs nothing.
+		logged.length = 0;
+		const ambient = await program("ambient.ts", ["declare const FLAG: string;", "console.log(FLAG);"]);
+
+		assert.deepEqual(outcome(await run(ambient, {
+			"globals": { "console": console, "FLAG": "on" }
+		})), {
+			"ran": {
+				[ambient]: [1]
+			}
+		});
+		assert.deepEqual(logged, [
+			["on"]
+		]);
+
 		// As workbench/git-history.ts imports git-engine.ts whole: the namespace holds what it exports, and nothing else.
 		logged.length = 0;
 		await program("engine.ts", [

@@ -20,8 +20,14 @@ export function birth(): number {
 	return births;
 }
 
+// What a `let`, `const` or class is bound to from its block's start until it's reached: reading or writing it before
+// then is a ReferenceError, its dead zone, rather than the outer binding it shadows.
+export const UNINITIALIZED = Symbol("uninitialized");
+
 export class Scope {
 	public readonly bindings = new Map<string, unknown>();
+	// (what can't be assigned to: a `const`'s names, and `using`'s)
+	public readonly constants = new Set<string>();
 	public readonly parent: Scope | undefined;
 	public readonly born = birth();
 
@@ -96,6 +102,10 @@ export function property(object: unknown, name: PropertyKey): unknown {
 			: "undefined"} (reading '${String(name)}')`);
 	}
 
+	if (object instanceof Class) {
+		throw new NotYet("A class's members are not yet implemented.");
+	}
+
 	return (object as Record<PropertyKey, unknown>)[name];
 }
 
@@ -116,10 +126,33 @@ export function lexical(list: ts.VariableDeclarationList): void {
 }
 
 // A function declared in a module or a block can be called before its declaration is reached.
+// A `declare` statement says what exists elsewhere, so it runs nothing and binds nothing, as TypeScript's emit drops it.
+export function ambient(node: ts.Node): boolean {
+	return ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword) === true;
+}
+
+// The names a declaration binds, a pattern's included.
+export function bound(name: ts.BindingName): string[] {
+	return ts.isIdentifier(name)
+		? [name.text]
+		: name.elements.flatMap((element) => (ts.isOmittedExpression(element)
+				? []
+				: bound(element.name)));
+}
+
+// A block's functions are bound at its start, and its `let`, `const` and classes too, but in their dead zone.
 export function hoist(machine: Machine, statements: ts.NodeArray<ts.Statement>, scope: Scope): void {
 	for (const statement of statements) {
 		if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
 			scope.bindings.set(statement.name.text, closure(machine, statement, scope));
+		} else if (ts.isVariableStatement(statement) && !ambient(statement) && scoping(statement.declarationList) !== ts.NodeFlags.None) {
+			for (const declaration of statement.declarationList.declarations) {
+				for (const name of bound(declaration.name)) {
+					scope.bindings.set(name, UNINITIALIZED);
+				}
+			}
+		} else if (ts.isClassDeclaration(statement) && !ambient(statement) && statement.name !== undefined) {
+			scope.bindings.set(statement.name.text, UNINITIALIZED);
 		}
 	}
 }
