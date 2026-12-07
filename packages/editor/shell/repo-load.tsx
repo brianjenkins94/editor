@@ -3,6 +3,7 @@ import type { ShellContext, ShellFeature } from "./feature";
 import type { RepoBinding } from "./github-auth";
 import { ghError } from "theme/styles/shell";
 import { instance } from "../shared/instance";
+import { WORKSPACE_BYTES } from "../shared/workspace-bytes";
 import { envRepo, showRepo } from "./address";
 import { createStore, errText, githubLog, shared, statusOf, useStore } from "./feature";
 import { signInSettled } from "./sign-in";
@@ -65,6 +66,16 @@ async function loadRepo(input = state.get().input): Promise<void> {
 			return;
 		}
 
+		// (one that can't fit isn't loaded, so the workspace it would replace is kept)
+		const bytes = files.reduce((total, file) => total + file.bytes.length, 0);
+
+		if (bytes > WORKSPACE_BYTES) {
+			state.set({ "error": `${owner}/${repo} is ${String(Math.ceil(bytes / 1048576))} MB with its history, more than the workspace's ${String(WORKSPACE_BYTES / 1048576)} MB holds.` });
+			span.error("repo too big for the workspace", { "bytes": bytes });
+
+			return;
+		}
+
 		const projectFiles = files.map((file) => ({ "path": "/workspace/" + file.path, "bytes": file.bytes }));
 
 		shell?.hub.publish("project.openFiles", { "files": projectFiles, "openEditors": pickOpenEditors(files.map((file) => file.path).filter((path) => !path.startsWith(".git/"))) });
@@ -75,7 +86,7 @@ async function loadRepo(input = state.get().input): Promise<void> {
 		showRepo(binding);
 		shell?.hub.publish("session.event", { "name": "repo.loaded", "detail": `${owner}/${repo}` });
 		state.set({ "input": "" });
-		span.info("loaded", { "branch": meta.default_branch, "files": files.length, "bytes": files.reduce((total, file) => total + file.bytes.length, 0) });
+		span.info("loaded", { "branch": meta.default_branch, "files": files.length, "bytes": bytes });
 	} catch (error) {
 		state.set({ "error": error instanceof Error ? error.message : "Could not load the repo" });
 		span.error("load failed", { "error": errText(error), "status": statusOf(error) });

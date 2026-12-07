@@ -384,7 +384,14 @@ render(
 );
 
 followProjectSwitches(workbenchHub, async (project) => {
-	await openProject(await vscodeApi, init?.workspaceFolder ?? "/workspace", paneLog, project);
+	const vscode = await vscodeApi;
+
+	// (a load cut short, as one past the buffer is, leaves the workspace no repository's until it's loaded again)
+	await openProject(vscode, init?.workspaceFolder ?? "/workspace", paneLog, project).catch((error: unknown) => {
+		void vscode.window.showErrorMessage(`The repository didn't finish loading (${failureText(error)}). Load it again from GitHub.`);
+
+		throw error;
+	});
 }, paneLog);
 
 paneLog.info("pane ready", { "pane": paneId });
