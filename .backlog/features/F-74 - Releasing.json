@@ -1,0 +1,18 @@
+{
+  "title": "Releasing",
+  "why": "Every commit CI passes on main is released, so what's deployed is never behind what passed. cd builds the editor's site to Pages and publishes the packages' and components' tarballs, then deploys the API's dev Worker. production follows cd: the API's schema and Worker at api.unusuallygood.dev, the editor, the admin app and the apex, the editor's source maps kept per release for the admin app's stacks. It stays off until the repository variable PRODUCTION_DEPLOYS is `on`, and EDITOR_DEPLOYS `off` holds the editor as it is.",
+  "parent": "F-4",
+  "owns": [
+    ".github/workflows/cd.yml",
+    ".github/workflows/production.yml"
+  ],
+  "needs": [
+    "F-4",
+    "F-6",
+    "F-24",
+    "F-31",
+    "F-72",
+    "F-73"
+  ],
+  "untested": "It runs only on GitHub, against Pages and Cloudflare, so nothing here can run it. What holds it is each release's own runs of cd and production on the commit, which fail on that commit when a step does."
+}

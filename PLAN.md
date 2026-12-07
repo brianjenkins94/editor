@@ -359,8 +359,8 @@ when someone asks for it.
 
 ### 12. Releasing
 
-- **Release workflows**: `.github/workflows/cd.yml` deploys after `ci` passes on main. `production.yml` promotes the
-  API, editor, admin app and apex to Cloudflare. HEAD keeps `ci.yml`, changed from `pre-cut`'s, and `silo.yml`.
+- **Release workflows: back (F-74).** `.github/workflows/cd.yml` deploys after `ci` passes on main. `production.yml`
+  promotes the API, editor, admin app and apex to Cloudflare. Neither installs `contrib/` until it's back.
 - **The admin app: back (F-72).** `packages/admin/` at admin.unusuallygood.dev has users, sign-ins and their
   timelines, the audit log, errors, mail, the kill switch and switches, the queue, traffic and cost, unusual sign-ins
   and the architecture. Its styles are `theme/styles/admin.ts`, with the account page's `table`. It brought back the
