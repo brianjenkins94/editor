@@ -696,6 +696,44 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As packages/hub's routing skips the link a message came from: `continue` leaves what's left of the pass, and each
+		// kind of loop goes on to its next.
+		logged.length = 0;
+		const skipped = await run(await program("skip.ts", [
+			"const kept: unknown[] = [];",
+			"for (const link of [\"from\", \"a\", \"b\"]) {",
+			"if (link === \"from\") {",
+			"continue;",
+			"}",
+			"kept.push(link);",
+			"}",
+			"for (let index = 0; index < 3; index++) {",
+			"if (index === 1) { continue; }",
+			"kept.push(index);",
+			"}",
+			"let left = 3;",
+			"while (left > 0) {",
+			"left -= 1;",
+			"if (left === 1) { continue; }",
+			"kept.push(left);",
+			"}",
+			"do {",
+			"left += 1;",
+			"if (left < 3) { continue; }",
+			"kept.push(left);",
+			"} while (left < 3);",
+			"console.log(kept);"
+		]), {
+			"globals": { "console": console }
+		});
+
+		assert.equal(skipped["error"], undefined);
+		assert.deepEqual(logged, [
+			[
+				["a", "b", 0, 2, 2, 0, 3]
+			]
+		]);
+
 		// As a page's script finds its root (`document.querySelector("#app")!`): a non-null assertion is its expression's value.
 		logged.length = 0;
 		await run(await program("root.ts", [

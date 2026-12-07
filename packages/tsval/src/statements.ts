@@ -233,6 +233,35 @@ function returning(machine: Machine, value: unknown): void {
 	machine.values.push(value);
 }
 
+// Where each loop goes on to its next pass: a `for` to its incrementor, a `for…of` to its next value, a `while` to its
+// condition, and a `do` to the condition after its body.
+const NEXT_PASS = new Map([
+	[ts.SyntaxKind.ForStatement, 4],
+	[ts.SyntaxKind.ForOfStatement, 2],
+	[ts.SyntaxKind.WhileStatement, 0],
+	[ts.SyntaxKind.DoStatement, 1]
+]);
+
+// A `continue` leaves every frame inside its loop, and the loop goes on to its next pass.
+function continuing(machine: Machine): void {
+	for (let frame = machine.frames.at(-1); ; frame = machine.frames.at(-1)) {
+		const next = NEXT_PASS.get(frame.node.kind);
+
+		if (next !== undefined) {
+			frame.phase = next;
+
+			return;
+		}
+
+		if (ts.isTryStatement(frame.node) && frame.node.finallyBlock !== undefined) {
+			throw new NotYet("A continue out of a try with a finally is not yet implemented.");
+		}
+
+		dispose(frame);
+		machine.frames.pop();
+	}
+}
+
 // What's thrown unwinds to the nearest `try` above `floor` (the frames a native call of the program's function runs on
 // start there) whose block or catch is running: its catch takes it, or its finally runs first. What the frames above it
 // held is dropped, and what they declared with `using` disposed of, as it is when nothing catches it. Whether one did.
@@ -591,6 +620,16 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 
 			machine.observe(frame.node, value);
 			returning(machine, value);
+		}
+	],
+	[
+		ts.SyntaxKind.ContinueStatement,
+		function(machine, frame) {
+			if ((frame.node as ts.ContinueStatement).label !== undefined) {
+				throw new NotYet("A labeled continue is not yet implemented.");
+			}
+
+			continuing(machine);
 		}
 	],
 	// Phase 0 runs the block. What it throws is caught (Machine.step) and its catch runs, in a scope of its own holding
