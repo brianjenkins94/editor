@@ -523,7 +523,8 @@ addEventListener("message", async function(event: MessageEvent) {
 					? reaching
 					: statement,
 				// (the program's process is its packages': one cwd, one env, as Node has one; its crypto is the host's, as Node's
-				// global is; its timers are tsval's, which the run lasts on, not those almostnode's Runtime puts on this worker)
+				// global is, and so is queueMicrotask; its timers are tsval's, which the run lasts on, not those almostnode's Runtime
+				// puts on this worker)
 				"globals": {
 					"console": {
 						"log": log,
@@ -534,6 +535,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					},
 					"process": packages.getProcess(),
 					"crypto": crypto,
+					"queueMicrotask": queueMicrotask,
 					...timers
 				},
 				// (what the program says is something it did, D-12)
