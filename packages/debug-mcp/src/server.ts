@@ -357,6 +357,7 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 			// Its architecture goes with it (its records stay, still filed under the link, and its tab id); its metrics stay
 			// too, as its records do — the last minutes of a tab that crashed are the interesting ones.
 			archByLink.delete(unlink.id);
+			store.dropOpenSpans(unlink.id);
 		});
 
 		// A ws socket is EventTarget-shaped (addEventListener + readyState), so websocketTransport drives it

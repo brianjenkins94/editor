@@ -196,6 +196,15 @@ export class RecordStore {
 		this.notify(stored);
 	}
 
+	// (a tab that's gone closes none of its spans, so its open ones go with it)
+	public dropOpenSpans(link: string): void {
+		for (const key of this.open.keys()) {
+			if (key.startsWith(link + "\0")) {
+				this.open.delete(key);
+			}
+		}
+	}
+
 	public queryLogs(input: QueryLogsInput = {}): StoredRecord[] {
 		const limit = input.limit ?? 200;
 		const min = input.minLevel === undefined
@@ -502,6 +511,27 @@ if (isEntry(import.meta)) {
 		assert.equal(sw?.lastMessage, "two");
 
 		assert.deepEqual(state.openSpans.map((span) => span.name), ["boot"]);
+	}
+
+	// A tab that's gone leaves no open spans behind, and another tab's stay
+	{
+		const store = new RecordStore();
+
+		store.add(rec({
+			"source": "workbench",
+			"kind": "span-open",
+			"span": "editor.spec.run",
+			"spanId": "a1"
+		}), "tab-1");
+		store.add(rec({
+			"source": "workbench",
+			"kind": "span-open",
+			"span": "editor.spec.run",
+			"spanId": "b1"
+		}), "tab-2");
+		store.dropOpenSpans("tab-1");
+
+		assert.deepEqual(store.treeState(1).openSpans.map((span) => span.link), ["tab-2"]);
 	}
 
 	// waitFor resolves on a matching record and times out otherwise
