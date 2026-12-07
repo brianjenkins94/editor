@@ -22,18 +22,22 @@ export async function addItem(db: D1Database, item: { "kind": QueueKind; "ref"?:
 		.bind(now, item.kind, item.ref ?? null, item.title.slice(0, 200), item.detail?.slice(0, 2000) ?? null, item.kind, item.ref ?? null).run();
 }
 
-/** An error group happening again after its item was closed: queued again, once, until that's closed too. */
-export async function errorAgain(db: D1Database, item: { "ref": string; "title": string; "detail": string }, now = Date.now()): Promise<void> {
-	await db.prepare("INSERT INTO queue (at, kind, ref, title, detail) SELECT ?, 'error', ?, ?, ? WHERE EXISTS (SELECT 1 FROM queue WHERE kind = 'error' AND ref = ? AND closed_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM queue WHERE kind = 'error' AND ref = ? AND closed_at IS NULL)")
-		.bind(now, item.ref, item.title.slice(0, 200), item.detail.slice(0, 2000), item.ref, item.ref).run();
+// An error group's occurrence: queued unless its item is open, as `again` when one was closed before, else as `new`.
+// (asked on every occurrence, so a group whose first item was never added still gets one)
+export async function queueError(db: D1Database, item: { "ref": string; "new": { "title": string; "detail": string }; "again": { "title": string; "detail": string } }, now = Date.now()): Promise<void> {
+	const before = "EXISTS (SELECT 1 FROM queue WHERE kind = 'error' AND ref = ?)";
+
+	await db.prepare(`INSERT INTO queue (at, kind, ref, title, detail) SELECT ?, 'error', ?, CASE WHEN ${before} THEN ? ELSE ? END, CASE WHEN ${before} THEN ? ELSE ? END WHERE NOT EXISTS (SELECT 1 FROM queue WHERE kind = 'error' AND ref = ? AND closed_at IS NULL)`)
+		.bind(now, item.ref, item.ref, item.again.title.slice(0, 200), item.new.title.slice(0, 200), item.ref, item.again.detail.slice(0, 2000), item.new.detail.slice(0, 2000), item.ref).run();
 }
 
 /** The daily cron: the week's review of agents' tool use, when none is open and the last came a week ago or more; and
  *  closed items a year on. */
 export async function dailyQueue(db: D1Database, now = Date.now()): Promise<void> {
+	const open = await db.prepare("SELECT 1 FROM queue WHERE kind = 'agent-use' AND closed_at IS NULL").first();
 	const last = await db.prepare("SELECT MAX(at) AS at FROM queue WHERE kind = 'agent-use'").first<{ "at": number | null }>();
 
-	if (last?.at === null || last?.at === undefined || now - last.at >= WEEK) {
+	if (open === null && (last?.at === null || last?.at === undefined || now - last.at >= WEEK)) {
 		await addItem(db, {
 			"kind": "agent-use",
 			"ref": new Date(now).toISOString().slice(0, 10),

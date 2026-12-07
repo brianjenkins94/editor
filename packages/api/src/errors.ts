@@ -88,22 +88,21 @@ export async function recordError(env: Bindings, occurrence: Occurrence): Promis
 	const first = (group?.results[0] as { "first_seen": number } | undefined)?.first_seen === now;
 	const { tellOwner } = await import("./mail");
 	const where = `${occurrence.source === "api" ? "The API" : "The editor"} · ${occurrence.route} · release ${occurrence.release}`;
+	const { queueError } = await import("./queue");
+
+	await queueError(env.DB, {
+		"ref": fingerprint,
+		"new": { "title": `New error: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\n${first ? "First occurrence" : "This occurrence"}: ${id}. Its group: the admin app's #/errors/${fingerprint}.` },
+		"again": { "title": `Error again: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\nThis occurrence: ${id}, after its last item was closed (the closed queue says what was done). Its group: the admin app's #/errors/${fingerprint}.` }
+	}, now);
 
 	if (first) {
-		const { addItem } = await import("./queue");
-
-		await addItem(env.DB, { "kind": "error", "ref": fingerprint, "title": `New error: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\nFirst occurrence: ${id}. Its group: the admin app's #/errors/${fingerprint}.` }, now);
-
 		const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM errors WHERE first_seen > ?").bind(now - 3_600_000).first<{ "n": number }>();
 
 		if ((recent?.n ?? 0) <= 1) {
 			await tellOwner(env, `New error: ${occurrence.name}`, `${where}\n${message}\n\nFirst occurrence: ${id}. The admin app's Errors page has its stack and, if signed in, its sign-in. (At most one new-error email an hour: look there for others.)`);
 		}
 	} else {
-		const { errorAgain } = await import("./queue");
-
-		await errorAgain(env.DB, { "ref": fingerprint, "title": `Error again: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\nThis occurrence: ${id}, after its last item was closed (the closed queue says what was done). Its group: the admin app's #/errors/${fingerprint}.` }, now);
-
 		const hour = await env.DB.prepare("SELECT COUNT(*) AS n FROM error_occurrences WHERE fingerprint = ? AND at > ?").bind(fingerprint, now - 3_600_000).first<{ "n": number }>();
 
 		if (hour?.n === SURGE) {
@@ -116,9 +115,12 @@ export async function recordError(env: Bindings, occurrence: Occurrence): Promis
 
 /** The daily cron: occurrences after 30 days, groups 90 days after they were last seen. */
 export async function expireErrors(db: D1Database, now = Date.now()): Promise<void> {
+	// (a group whose item is open keeps all of it: its occurrences and stack are what the item is looked into with)
+	const queued = "fingerprint NOT IN (SELECT ref FROM queue WHERE kind = 'error' AND closed_at IS NULL)";
+
 	await db.batch([
-		db.prepare("DELETE FROM error_occurrences WHERE at < ? OR fingerprint IN (SELECT fingerprint FROM errors WHERE last_seen < ?)").bind(now - 30 * 86_400_000, now - 90 * 86_400_000),
-		db.prepare("DELETE FROM errors WHERE last_seen < ?").bind(now - 90 * 86_400_000)
+		db.prepare(`DELETE FROM error_occurrences WHERE (at < ? OR fingerprint IN (SELECT fingerprint FROM errors WHERE last_seen < ?)) AND ${queued}`).bind(now - 30 * 86_400_000, now - 90 * 86_400_000),
+		db.prepare(`DELETE FROM errors WHERE last_seen < ? AND ${queued}`).bind(now - 90 * 86_400_000)
 	]);
 }
 

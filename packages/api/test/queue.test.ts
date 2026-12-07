@@ -117,14 +117,34 @@ test("a new error group is an item, once; the week's review comes from the daily
 		["error", fingerprint, "New error: Error"]
 	], "one item for the group, however often it happened");
 
+	// Its item lost (as if adding it had failed): the group's next occurrence queues it.
+	await env.DB.prepare("DELETE FROM queue WHERE kind = 'error'").run();
+	await env.DB.prepare("ALTER TABLE passkeys RENAME TO passkeys_away").run();
+
+	try {
+		await editor.call("GET", "/account");
+	} finally {
+		await env.DB.prepare("ALTER TABLE passkeys_away RENAME TO passkeys").run();
+	}
+
+	assert.deepEqual((await open()).map(({ kind, ref, title }) => [kind, ref, title]), [
+		["error", fingerprint, "New error: Error"]
+	], "a group is never left without an item");
+
+	// A month on, its occurrences are kept while its item is open: they're what it's looked into with.
+	const occurrences = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM error_occurrences").first<{ "n": number }>())?.n;
+
+	await env.DB.prepare("UPDATE error_occurrences SET at = at - ?").bind(31 * 86_400_000).run();
+
 	// The daily cron: the week's review, once; not again the next day; again a week on.
 	await worker.scheduled({ "cron": "17 3 * * *" });
 	await worker.scheduled({ "cron": "17 3 * * *" });
+	assert.equal(await occurrences(), 3);
 	assert.deepEqual((await open()).map(({ kind }) => kind), ["error", "agent-use"]);
 	assert.match((await open())[1]?.detail ?? "", /agent_usage/u);
-	await env.DB.prepare("UPDATE queue SET at = at - ? WHERE kind = 'agent-use'").bind(8 * 86_400_000).run();
+	await env.DB.prepare("UPDATE queue SET at = at - ?, ref = '2000-01-01' WHERE kind = 'agent-use'").bind(8 * 86_400_000).run();
 	await worker.scheduled({ "cron": "17 3 * * *" });
-	assert.equal((await open()).filter(({ kind }) => kind === "agent-use").length, 1, "not while one is open");
+	assert.equal((await open()).filter(({ kind }) => kind === "agent-use").length, 1, "not while one is open, though it's a week old");
 
 	// A viewer reads; only the owner closes, and says what was done.
 	const item = (await open()).find(({ kind }) => kind === "error");
@@ -162,5 +182,6 @@ test("a new error group is an item, once; the week's review comes from the daily
 	await env.DB.prepare("UPDATE queue SET at = at - ? WHERE kind = 'agent-use'").bind(8 * 86_400_000).run();
 	await worker.scheduled({ "cron": "17 3 * * *" });
 	assert.deepEqual((await open()).map(({ kind }) => kind), ["agent-use"]);
+	assert.equal(await occurrences(), 2, "its items closed, the month-old occurrences go");
 	assert.equal((await editor.call("GET", "/admin/queue")).status, 403, "an editor token can't reach it");
 });
