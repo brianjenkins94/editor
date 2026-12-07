@@ -37,7 +37,7 @@ import { createNodeRunner } from "./node-runner";
 import { installPaneViews } from "./pane-views";
 import { installPreviewGate } from "./preview-gate";
 import { installPreviewSessions } from "./preview-session";
-import { announceWorkspaceSettings, followProjectSwitches, openProject, serveOrigin } from "./project";
+import { announceWorkspaceSettings, followProjectSwitches, openProject, OVERRIDABLE_DEFAULTS, serveOrigin } from "./project";
 import { installRunningStatus } from "./running-status";
 import { installTasks } from "./tasks";
 import { installTestsNeeded } from "./tests-needed";
@@ -211,7 +211,10 @@ function maybeBoot(): void {
 
 	bootWithFallbackViewport(document.documentElement);
 
-	const baseFiles = files.filter((file) => file.readonly === true);
+	// (a default a repository may override, as its tsconfig, is writable: one with none edits the default)
+	const baseFiles = files.filter((file) => file.readonly === true).map((file) => (OVERRIDABLE_DEFAULTS.has(file.path.slice((workspaceFolder ?? "/workspace").length + 1))
+		? { ...file, "readonly": false }
+		: file));
 
 	boot({
 		"layout": "workbench",

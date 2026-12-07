@@ -1,6 +1,6 @@
 {
   "title": "Workbench boot",
-  "why": "The app frame opens the workbench frame and hands it the workspace's files; the workbench links its hub to the app frame's, boots VS Code with the editor's settings and the workspace's own (.vscode/settings.json) over them, and follows VS Code's colors into the shell.",
+  "why": "The app frame opens the workbench frame and hands it the workspace's files; the workbench links its hub to the app frame's, boots VS Code with the editor's settings and the workspace's own (.vscode/settings.json) over them, and follows VS Code's colors into the shell. A default a repository may override (its tsconfig, ESLint config or .gitignore) is writable, so a repository with none edits the default.",
   "parent": "F-15",
   "owns": [
     "packages/editor/app/vscode.tsx",
