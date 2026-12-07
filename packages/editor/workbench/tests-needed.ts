@@ -42,9 +42,9 @@ export interface Needed { "tests": NeededTest[]; "changed": string[]; "why": Sel
 
 export interface TestRan { "id": string; "outcome": string; "ms"?: number; "before"?: string }
 
-export interface FileRan { "file": string; "exit"?: number; "tests": TestRan[]; "output"?: string[]; "asking"?: unknown; "running"?: string }
+export interface FileRan { "file": string; "exit"?: number; "tests": TestRan[]; "output"?: string[]; "asking"?: unknown; "running"?: string; "stopped"?: true }
 
-// What running test files came to: each file's run, then what wasn't run because one stopped asking.
+// What running test files came to: each file's run, then what wasn't run because one was stopped, or stopped asking.
 export interface Ran { "files": FileRan[]; "left": string[] }
 
 export interface TestsNeeded {
@@ -52,7 +52,7 @@ export interface TestsNeeded {
 	"run": (files?: string[]) => Promise<Ran>;
 }
 
-interface FileAnswer { "exit"?: number; "output"?: string[]; "asking"?: unknown; "running"?: string; "tests"?: { "id": string; "outcome": string; "ms"?: number }[] }
+interface FileAnswer { "exit"?: number; "output"?: string[]; "asking"?: unknown; "running"?: string; "stopped"?: true; "tests"?: { "id": string; "outcome": string; "ms"?: number }[] }
 
 export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitReader, reader: BacklogReader, log: Logger): TestsNeeded {
 	const rpc = createRpcClient(hub);
@@ -233,10 +233,14 @@ export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitR
 					: { "asking": answer.asking },
 				...answer.running === undefined
 					? {}
-					: { "running": answer.running }
+					: { "running": answer.running },
+				...answer.stopped === true
+					? { "stopped": true }
+					: {}
 			});
 
-			if (answer.asking !== undefined || answer.running !== undefined) {
+			// (a file stopped from outside stops the whole run, as Ctrl+C stops node --test)
+			if (answer.asking !== undefined || answer.running !== undefined || answer.stopped === true) {
 				span.end({ "files": ran.length, "left": files.length - index - 1 });
 
 				return {
