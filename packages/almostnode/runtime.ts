@@ -78,7 +78,8 @@ function forImport(code: string, filename: string): string {
 	)));
 
 	return ts.transpileModule(code, {
-		"fileName": filename,
+		// (under a .mjs or .mts name, TypeScript keeps the module's ES syntax)
+		"fileName": filename.replace(/\.m([jt]sx?)$/u, ".$1"),
 		"compilerOptions": {
 			"module": ts.ModuleKind.CommonJS,
 			"target": ts.ScriptTarget.ESNext,
@@ -89,6 +90,32 @@ function forImport(code: string, filename: string): string {
 			"before": [dropEntry]
 		}
 	}).outputText;
+}
+
+// A module's code as a function of what a module is given: an outer function sets them up, and an inner one runs the
+// code, so its own let and const can shadow them. It's evaluated indirectly, in the global scope, so a module sees none
+// of the runtime's variables.
+function moduleFunction(code: string): (...given: unknown[]) => void {
+	const wrapped = `(function($exports, $require, $module, $filename, $dirname, $process, $console, $importMeta, $dynamicImport) {
+var exports = $exports;
+var require = $require;
+var module = $module;
+var __filename = $filename;
+var __dirname = $dirname;
+var process = $process;
+var console = $console;
+var import_meta = $importMeta;
+var __dynamicImport = $dynamicImport;
+var global = globalThis;
+globalThis.process = $process;
+global.process = $process;
+return (function() {
+${code}
+}).call(this);
+})`;
+
+	// eslint-disable-next-line no-eval -- running a module's code is the runtime's job
+	return (0, eval)(wrapped) as (...given: unknown[]) => void;
 }
 
 /**
@@ -1060,36 +1087,13 @@ function createRequire(
 		const consoleWrapper = createConsoleWrapper(options.onConsole);
 
     // Execute module code
-    // We use an outer/inner function pattern to avoid conflicts:
-    // - Outer function receives parameters and sets up vars
-    // - Inner function runs the code, allowing let/const to shadow without "already declared" errors
-    // - import.meta is provided for ESM code that uses it
 		try {
 			const importMetaUrl = "file://" + resolvedPath;
-			const wrappedCode = `(function($exports, $require, $module, $filename, $dirname, $process, $console, $importMeta, $dynamicImport) {
-var exports = $exports;
-var require = $require;
-var module = $module;
-var __filename = $filename;
-var __dirname = $dirname;
-var process = $process;
-var console = $console;
-var import_meta = $importMeta;
-var __dynamicImport = $dynamicImport;
-// Set up global.process and globalThis.process for code that accesses them directly
-var global = globalThis;
-globalThis.process = $process;
-global.process = $process;
-return (function() {
-${code}
-}).call(this);
-})`;
 
 			let fn;
 
 			try {
-				// eslint-disable-next-line no-eval -- running a module's code is the runtime's job
-				fn = eval(wrappedCode);
+				fn = moduleFunction(code);
 			} catch (evalError) {
 				const msg = evalError instanceof Error
 					? evalError.message
@@ -1738,34 +1742,13 @@ export class Runtime {
 		}
 
     // Execute code
-    // Use the same wrapper pattern as loadModule for consistency
 		try {
 			const importMetaUrl = "file://" + filename;
-			const wrappedCode = `(function($exports, $require, $module, $filename, $dirname, $process, $console, $importMeta, $dynamicImport) {
-var exports = $exports;
-var require = $require;
-var module = $module;
-var __filename = $filename;
-var __dirname = $dirname;
-var process = $process;
-var console = $console;
-var import_meta = $importMeta;
-var __dynamicImport = $dynamicImport;
-// Set up global.process and globalThis.process for code that accesses them directly
-var global = globalThis;
-globalThis.process = $process;
-global.process = $process;
-
-return (function() {
-${code}
-}).call(this);
-})`;
 
       // Create dynamic import function for this module context
 			const dynamicImport = createDynamicImport(require);
 
-			// eslint-disable-next-line no-eval -- running a module's code is the runtime's job
-			const fn = eval(wrappedCode);
+			const fn = moduleFunction(code);
 
 			fn(
 				module.exports,
@@ -2022,6 +2005,20 @@ if (isEntry(import.meta)) {
 		const said = program("said") as { "word": string; "twice": string };
 
 		assert.deepEqual([said.word, said.twice], ["said", "said said"]);
+
+		// So does one named .mjs. It sees none of the runtime's own variables, only what a module is given, and vm's
+		// runInThisContext runs in the global scope, as Node's does.
+		disk.writeFileSync(`${folder}/node_modules/said/esm.mjs`, [
+			"import { runInThisContext } from \"vm\";",
+			"export const word = \"said\";",
+			"export const twice = word + \" \" + word;",
+			"export const runtime = [typeof moduleCache, typeof vfs, typeof processedCodeCache, runInThisContext(\"typeof code\")];"
+		].join("\n"));
+
+		const esm = program("said/esm.mjs") as { "twice": string; "runtime": string[] };
+
+		assert.equal(esm.twice, "said said");
+		assert.ok(esm.runtime.every((type) => type === "undefined"));
 		assert.throws(() => (program("child_process") as typeof import("node:child_process")).execFileSync("git", ["status"]), { "code": "ENOSYS" });
 
 		// A package asks the process what was started, and for a built-in by name, as util's isEntry does: Run File gives

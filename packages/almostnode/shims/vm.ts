@@ -11,7 +11,7 @@ export class Script {
 
 	public runInThisContext(_options?: object): unknown {
 		// eslint-disable-next-line no-eval -- running code is what vm is for
-		return eval(this.code);
+		return (0, eval)(this.code);
 	}
 
 	public runInNewContext(contextObject?: object, _options?: object): unknown {
@@ -47,7 +47,7 @@ export function isContext(_sandbox: object): boolean {
 
 export function runInThisContext(code: string, _options?: object): unknown {
 	// eslint-disable-next-line no-eval -- running code is what vm is for
-	return eval(code);
+	return (0, eval)(code);
 }
 
 export function runInNewContext(code: string, contextObject?: object, _options?: object): unknown {
