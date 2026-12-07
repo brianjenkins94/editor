@@ -1,0 +1,11 @@
+{
+  "title": "The architecture suites run the editor in CI",
+  "features": [
+    "F-4",
+    "F-75"
+  ],
+  "context": "Under D-18 the editor's specs run only in the editor, by Run Spec, and nothing in CI starts the editor. A change that breaks its wiring passes every check, and so does an upstream monaco-vscode-api release, since the component installs its latest. pre-cut's architecture.yml ran the editor in headless Chromium on every change to it and weekly, and held its boot, hover, load and memory to budgets. Its suites don't each hold a sentence of a feature's why, which D-18 asks of a test, and the plan proposed leaving them at pre-cut for that reason.",
+  "decision": "architecture.yml and its suites come back beside D-18, as F-75, in their own workflow, so a failure doesn't hold back the release. They are pre-cut's, brought over whole: the harness, every module in its realm, every in-editor spec headless (the same specs Run Spec runs), the workbench's and agent tools' suites, and the performance budgets. A suite's test of a feature that isn't back stays at pre-cut and comes back with that feature.",
+  "consequences": "An in-editor spec runs in two places: in the editor by Run Spec, where its run is kept, and in CI, where it isn't. The suites are node:test files under packages/editor/test, outside D-18's rule that a test holds a sentence of its feature's why. CI catches what only a running editor shows before the release ships.",
+  "alternatives": "Leaving the suites at pre-cut, as PLAN.md proposed, since no sentence of a why needs them: CI would then never start the editor. Rewriting each as an in-editor spec: Run Spec runs in the editor, which CI doesn't start."
+}

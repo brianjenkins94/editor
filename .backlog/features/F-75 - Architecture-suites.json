@@ -1,0 +1,19 @@
+{
+  "title": "Architecture suites",
+  "why": "The editor runs in CI as a browser runs it, so a change that breaks its wiring, or an upstream monaco-vscode-api release, fails before it ships. In headless Chromium against the dev server: every module the editor starts loads in a realm of its own, every in-editor spec passes, the workbench answers what agents' tools ask of it, and boot, a typed hover, a 1000-file load and each realm's memory stay within performance-budgets.json, with a warning on a rise since the last green run. CI runs them in architecture.yml, its own workflow, so they don't hold back the release.",
+  "owns": [
+    "packages/editor/test/agent-tools/",
+    "packages/editor/test/architecture-harness.mjs",
+    "packages/editor/test/in-editor.mjs",
+    "packages/editor/test/performance-budgets.json",
+    "packages/editor/test/performance.mjs",
+    "packages/editor/test/worker-realms.mjs",
+    "packages/editor/test/workbench/"
+  ],
+  "needs": [
+    "F-6",
+    "F-15",
+    "F-36"
+  ],
+  "untested": "It is tests: the suites are themselves what runs, so what holds them is architecture.yml's runs in CI, on each change to the editor and weekly, each shard failing when a suite does."
+}

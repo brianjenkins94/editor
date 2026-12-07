@@ -370,10 +370,11 @@ when someone asks for it.
   editor, and asks anything else for $0.01 over x402.
 - **editor-contrib**: `contrib/` (15 files) is a starting point for plugging an interpreter and a code renderer into the
   editor, as a VS Code web extension. It needs the run contract (step 4). `contrib.yml` carries it to editor-contrib.
-- **Architecture suites and performance budgets**: `architecture.yml` runs browser suites that tour the real editor
-  (runs, previews, capabilities, sessions) and record what each test reached, for CI's evidence. They hold boot time,
-  hover latency, a large repo's load and memory to budgets (`packages/editor/test/performance.mjs` and
-  `performance-budgets.json`).
+- **Architecture suites and performance budgets: back (F-75, D-19).** `architecture.yml` runs the editor in headless
+  Chromium: every realm's modules, every in-editor spec, the workbench and agent tools' suites, and boot, hover, load
+  and memory held to `packages/editor/test/performance-budgets.json`. Nine of pre-cut's suite files wait on their
+  features: checkpoints, the debugger's requests, the editor as data, ESLint, notes, refactoring, contrib, gated eval
+  and own evidence.
 - **`.mcp.json`: back (F-36).** An agent session in this repository starts debug-mcp from it. CLAUDE.md's list of what
   the top level holds names it.
 
