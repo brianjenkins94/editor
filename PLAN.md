@@ -68,6 +68,11 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   for each run. `typescript.js` alone costs about 2.5 s a run.
 - **`node:test` mapped once.** Run File's worker maps it in the `Runtime`'s modules and again in `load`
   (`run/worker.ts`), which also maps `@playwright/test`, so a package that requires `@playwright/test` gets npm's copy.
+- **tsval fast enough for hub's model.** Its 1,000 worlds take 296 s under tsval in Node, against 2 s in Node, and
+  Run File's run of it was still going at 300 s. No one function dominates a profile (`EXPRESSIONS` 13%, `made` 7.5%),
+  and a quarter is idle: `setImmediate` waits on the host's `setTimeout`, which a browser clamps to 4 ms once nested.
+- **tsval's tests under tsval.** Run as a program, its purity test names an unseen call `(a host function)` where Node
+  names it `join` (`tsval/src/purity.ts`), and the run ends there.
 
 ### 4. The debugger
 
