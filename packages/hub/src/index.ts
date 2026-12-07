@@ -1540,6 +1540,18 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Pro
 	});
 }
 
+// One request from a client made for it, and disposed once it's answered: for a caller that asks now and then, so no
+// client is left subscribed to replies, and tapping every frame the hub handles, after it.
+export async function requestOnce(hub: Hub, name: string, args?: unknown, options?: RpcRequestOptions): Promise<unknown> {
+	const rpc = createRpcClient(hub);
+
+	try {
+		return await rpc.request(name, args, options);
+	} finally {
+		rpc.dispose();
+	}
+}
+
 /** Make a request client on `hub`. Subscribes the reply channel immediately, so by the time a responder links in
  *  it already knows this hub wants its replies (the `hello` re-advertise carries it) — the call itself never races
  *  interest. One client per hub is plenty; each call is correlated by id. */

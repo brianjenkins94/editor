@@ -1,6 +1,6 @@
 import type { Juvy } from "@brianjenkins94/util/juvy";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
-import { createRpcClient } from "@brianjenkins94/hub";
+import { requestOnce } from "@brianjenkins94/hub";
 import { version } from "isomorphic-git";
 import * as engine from "../../../git-engine";
 import { unifiedDiff } from "../../../git-service";
@@ -178,7 +178,7 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 				return fail(`fatal: invalid reference: ${name} (git switch -c ${name} makes it; git restore <path> undoes a file's changes)`, 128);
 			}
 
-			await createRpcClient(hub).request("git.checkout", { "name": name }, { "timeoutMs": 300_000 });
+			await requestOnce(hub, "git.checkout", { "name": name }, { "timeoutMs": 300_000 });
 
 			return { "stdout": "", "stderr": `branch '${name}' set up to track 'origin/${name}'.\nSwitched to a new branch '${name}'\n`, "exitCode": 0 };
 		}
@@ -314,7 +314,7 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 			}
 
 			const branch = config.get("branch") as string;
-			const fetched = await createRpcClient(hub).request("git.fetch", {
+			const fetched = await requestOnce(hub, "git.fetch", {
 				...branch === ""
 					? {}
 					: { "ref": branch },
@@ -340,7 +340,7 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 			}
 
 			const branch = config.get("branch") as string;
-			const pulled = await createRpcClient(hub).request("git.pull", branch === ""
+			const pulled = await requestOnce(hub, "git.pull", branch === ""
 				? {}
 				: { "ref": branch }, { "timeoutMs": 300_000 }) as engine.Pulled & { "url": string };
 			const from = `From ${pulled.url}\n * branch            ${pulled.ref} -> origin/${pulled.ref}\n`;
@@ -383,7 +383,7 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 			}
 
 			const branch = config.get("branch") as string;
-			const pushed = await createRpcClient(hub).request("git.push", {
+			const pushed = await requestOnce(hub, "git.push", {
 				...branch === ""
 					? {}
 					: { "ref": branch },
