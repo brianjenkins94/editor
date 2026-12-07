@@ -3,7 +3,6 @@ import { isEditorTop, seedFiles } from "./shared/instance";
 import "./shared/hidden-timers";
 import { createHub, createRpcClient, serve, windowTransport } from "@brianjenkins94/hub";
 import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
-import moduleVersions from "editor:versions";
 import { ensureCrossOriginIsolated, serviceWorkerActive } from "./app/coi";
 import { hostLog } from "./app/logging";
 import { createVscodeWindow } from "./app/vscode";
@@ -71,10 +70,7 @@ if (reset === "wait") {
 	const vscodeWindow = createVscodeWindow({
 		"workspaceFolder": "/workspace",
 		"files": files,
-		"moduleVersions": moduleVersions,
 		"rootHub": rootHub,
-		"tab": tab,
-		"openEditors": seeded === undefined ? ["/workspace/src/index.ts"] : [],
 		"onSave": (path: string, contents: string) => {
 			hostLog.info("saved", { "path": path, "bytes": contents.length });
 		}

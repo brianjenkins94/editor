@@ -56,7 +56,7 @@ import "theme/documents";
 
 performance.mark("editor/entry");
 
-interface Init { "files": WorkbenchFile[]; "openEditors": string[]; "workspaceFolder"?: string; "moduleVersions"?: Record<string, string>; "tab"?: string }
+interface Init { "files": WorkbenchFile[]; "workspaceFolder"?: string }
 
 const host = window.opener ?? window.parent;
 const paneId = new URLSearchParams(location.search).get("pane") ?? "editor";
@@ -188,9 +188,9 @@ function maybeBoot(): void {
 
 	booted = true;
 	performance.mark("editor/boot");
-	const { files, openEditors, workspaceFolder } = init;
+	const { files, workspaceFolder } = init;
 
-	const bootSpan = paneLog.span("editor.workbench.workbench-entry.boot", { "files": files.length, "openEditors": openEditors.length });
+	const bootSpan = paneLog.span("editor.workbench.workbench-entry.boot", { "files": files.length });
 	const { "promise": bootOver, "resolve": bootDone } = Promise.withResolvers<void>();
 	const mounting = bootOver.then(async () => installWorkspaceFs(files, paneLog, {
 		"hub": workbenchHub,
@@ -356,10 +356,7 @@ void (async () => {
 
 			init = {
 				"files": data.files ?? [],
-				"openEditors": data.openEditors ?? [],
-				"workspaceFolder": data.workspaceFolder,
-				"moduleVersions": data.moduleVersions,
-				"tab": data.tab
+				"workspaceFolder": data.workspaceFolder
 			};
 			maybeBoot();
 

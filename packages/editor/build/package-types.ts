@@ -7,7 +7,6 @@ import { packageName } from "@brianjenkins94/util/vite/external";
 import { demoDir, FOLDER, nodeModulesRoot, readText, statOf, walk } from "./snapshot";
 
 const TYPES_VIRTUAL = "editor:types";
-const VERSIONS_VIRTUAL = "editor:versions";
 
 const DECL_SUFFIX = [".d.ts", ".d.mts", ".d.cts"];
 const PKG_DECL_CAP = 600 * 1024;
@@ -182,32 +181,6 @@ function typeSurface(): SnapshotFile[] {
 	return files;
 }
 
-function moduleVersions(): Record<string, string> {
-	const root = nodeModulesRoot();
-
-	if (root === undefined) {
-		return {};
-	}
-
-	const nm = path.join(root, "node_modules");
-	const versions: Record<string, string> = {};
-
-	for (const pkg of importedPackages()) {
-		if (!pkg.startsWith("@brianjenkins94/") && !ALWAYS_SHIM.has(pkg)) {
-			try {
-				const meta = JSON.parse(utilFs.readFileSync(path.join(nm, pkg, "package.json"), "utf8")) as { "version"?: string };
-
-				if (typeof meta.version === "string" && /^\d/u.test(meta.version)) {
-					versions[pkg] = meta.version;
-				}
-			} catch {
-			}
-		}
-	}
-
-	return versions;
-}
-
 export function editorTypesPlugin(): Plugin {
 	const resolved = "\0" + TYPES_VIRTUAL;
 	let cache: string | undefined;
@@ -216,63 +189,5 @@ export function editorTypesPlugin(): Plugin {
 		"name": "editor-types",
 		"resolveId": (id) => (id === TYPES_VIRTUAL ? resolved : undefined),
 		"load": (id) => (id === resolved ? (cache ??= `export default ${JSON.stringify(typeSurface())};`) : undefined)
-	};
-}
-
-export function editorVersionsPlugin(): Plugin {
-	const resolved = "\0" + VERSIONS_VIRTUAL;
-
-	return {
-		"name": "editor-versions",
-		"resolveId": (id) => (id === VERSIONS_VIRTUAL ? resolved : undefined),
-		"load": (id) => (id === resolved ? `export default ${JSON.stringify(moduleVersions())};` : undefined)
-	};
-}
-
-const NODE_MODULES = "/workspace/node_modules/";
-
-export function nodeModulesCdnPlugin(): Plugin {
-	return {
-		"name": "node-modules-cdn",
-
-		"configureServer": function(server) {
-			server.middlewares.use((req, res, next) => {
-				const [pathname, rawQuery] = (req.url ?? "").split("?");
-				const index = pathname.indexOf(NODE_MODULES);
-
-				if (index === -1) {
-					next();
-
-					return;
-				}
-
-				const rel = pathname.slice(index + NODE_MODULES.length);
-				const at = rel.startsWith("@") ? rel.indexOf("/", rel.indexOf("/") + 1) : rel.indexOf("/");
-				const sub = at === -1 ? "" : rel.slice(at + 1);
-				const params = new URLSearchParams(rawQuery ?? "");
-				const pkg = params.get("p") ?? (at === -1 ? rel : rel.slice(0, at));
-				const version = params.get("v");
-				const spec = pkg + (version === null ? "" : "@" + version) + (sub === "" ? "" : "/" + sub);
-				const upstream = "https://unpkg.com/" + spec + (params.has("meta") ? "?meta" : "");
-
-				fetch(upstream).then(async (response) => {
-					const body = Buffer.from(await response.arrayBuffer());
-					const contentType = response.headers.get("content-type");
-
-					res.statusCode = response.status;
-
-					if (contentType !== null) {
-						res.setHeader("content-type", contentType);
-					}
-
-					res.setHeader("cache-control", "no-cache");
-					res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
-					res.end(body);
-				}).catch((error: unknown) => {
-					res.statusCode = 502;
-					res.end("cdn error: " + (error instanceof Error ? error.message : "unknown"));
-				});
-			});
-		}
 	};
 }

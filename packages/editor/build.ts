@@ -14,7 +14,7 @@ import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage } from "./build/coverage";
 import { historyFiles } from "./build/history";
 import { inlineTests } from "./build/inline-tests";
-import { editorTypesPlugin, editorVersionsPlugin } from "./build/package-types";
+import { editorTypesPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
 import { SPEC_BUILTINS } from "./spec/builtins";
@@ -174,7 +174,6 @@ export function hostPlugins(): Plugin[] {
 		},
 		editorWorkspacePlugin(),
 		editorTypesPlugin(),
-		editorVersionsPlugin(),
 		vscodePlugin(),
 		workbenchPreloadPlugin()
 	];
