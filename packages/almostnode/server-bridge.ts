@@ -4,7 +4,7 @@
  */
 
 import type { ResponseData, Server } from "./shims/http";
-import { EventEmitter } from "./shims/events";
+import { EventEmitter } from "node:events";
 import {
 	setServerCloseCallback,
 	setServerListenCallback

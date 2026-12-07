@@ -1,7 +1,7 @@
 // The editor's: nothing can be spawned in the editor, so each way to start a process fails as Node's does when the
 // system can't, with ENOSYS. Upstream ran commands in just-bash, which the editor doesn't carry.
 import type { VirtualFS } from "../virtual-fs";
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
 
 function enosys(syscall: string): NodeJS.ErrnoException {
 	const error: NodeJS.ErrnoException = new Error(`${syscall} ENOSYS: a process can't be started in the editor`);

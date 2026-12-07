@@ -4,8 +4,8 @@
  */
 
 import type { AddressInfo } from "./net";
+import { EventEmitter } from "node:events";
 import { createHash } from "./crypto";
-import { EventEmitter } from "./events";
 import { Server as NetServer, Socket } from "./net";
 import { Buffer, Readable, Writable } from "./stream";
 

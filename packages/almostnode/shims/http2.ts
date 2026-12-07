@@ -2,7 +2,7 @@
  * http2 shim - HTTP/2 is not available in browser
  */
 
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
 
 export class Http2Session extends EventEmitter {
 	public readonly destroyed: boolean = false;

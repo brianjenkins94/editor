@@ -2,7 +2,7 @@
  * dgram shim - UDP sockets are not available in browser
  */
 
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
 
 export class Socket extends EventEmitter {
 	public bind(_port?: number, _address?: string, _callback?: () => void): this {

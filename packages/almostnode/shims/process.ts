@@ -4,8 +4,10 @@
  * Process is an EventEmitter in Node.js
  */
 
-import type { EventListener } from "./events";
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
+
+// eslint-disable-next-line ts/no-explicit-any -- a listener takes whatever its event passes, so its parameters can be any type
+export type EventListener = (...args: any[]) => void;
 
 export type ProcessEnv = Record<string, string | undefined>;
 

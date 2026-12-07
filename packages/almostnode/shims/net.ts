@@ -3,8 +3,8 @@
  * Basic Socket and Server classes for virtual networking
  */
 
-import type { EventListener } from "./events";
-import { EventEmitter } from "./events";
+import type { EventListener } from "./process";
+import { EventEmitter } from "node:events";
 import { Buffer, Duplex } from "./stream";
 
 export interface AddressInfo {

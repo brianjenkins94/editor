@@ -3,11 +3,11 @@
  * Provides cryptographic utilities using Web Crypto API
  */
 
+import { EventEmitter } from "node:events";
 import { isEntry } from "@brianjenkins94/util/env";
 import { hmac } from "@noble/hashes/hmac.js";
 import { md5, sha1 } from "@noble/hashes/legacy.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
-import { EventEmitter } from "./events";
 import { Buffer } from "./stream";
 
 // ============================================================================

@@ -9,15 +9,19 @@ import type { FsShim } from "./shims/fs";
 import type { Process } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
 import type { VirtualFS } from "./virtual-fs";
+import assertShim from "node:assert";
+import bufferShim from "node:buffer";
+import eventsShim from "node:events";
 // eslint-disable-next-line ts/no-restricted-imports -- a program's fs: it needs all of Node's API and raw bytes, which util/fs leaves out
 import * as disk from "node:fs";
+import * as path from "node:path";
+import querystringShim from "node:querystring";
+import * as urlShim from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as acorn from "acorn";
 import { resolve as resolveExports, imports as resolveImports } from "resolve.exports";
 import ts from "typescript";
-import assertShim from "./shims/assert";
 import * as asyncHooksShim from "./shims/async_hooks";
-import bufferShim from "./shims/buffer";
 import * as childProcessShim from "./shims/child_process";
 import { initChildProcess } from "./shims/child_process";
 import * as clusterShim from "./shims/cluster";
@@ -26,7 +30,6 @@ import * as dgramShim from "./shims/dgram";
 import * as diagnosticsChannelShim from "./shims/diagnostics_channel";
 import * as dnsShim from "./shims/dns";
 import * as domainShim from "./shims/domain";
-import eventsShim from "./shims/events";
 import { createFsShim } from "./shims/fs";
 import * as httpShim from "./shims/http";
 import * as http2Shim from "./shims/http2";
@@ -35,15 +38,12 @@ import * as inspectorShim from "./shims/inspector";
 import * as moduleShim from "./shims/module";
 import * as netShim from "./shims/net";
 import * as osShim from "./shims/os";
-import * as pathShim from "./shims/path";
 import * as perfHooksShim from "./shims/perf_hooks";
 import { createProcess } from "./shims/process";
-import * as querystringShim from "./shims/querystring";
 import * as readlineShim from "./shims/readline";
 import streamShim from "./shims/stream";
 import * as tlsShim from "./shims/tls";
 import * as ttyShim from "./shims/tty";
-import * as urlShim from "./shims/url";
 import * as utilShim from "./shims/util";
 import * as v8Shim from "./shims/v8";
 import * as vmShim from "./shims/vm";
@@ -296,6 +296,8 @@ function makeMutable(mod: Record<string, unknown>): Record<string, unknown> {
 
 	return mutable;
 }
+
+const pathShim = path.posix;
 
 /**
  * Built-in modules registry

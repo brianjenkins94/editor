@@ -3,7 +3,7 @@
  * Stub implementation for browser environment
  */
 
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
 
 export const isMainThread = true;
 export const parentPort = null;

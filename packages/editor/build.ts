@@ -180,12 +180,15 @@ export function hostPlugins(): Plugin[] {
 	];
 }
 
+// (almostnode takes its pure built-ins from these too, so the bundle has one copy of each)
 const NODE_POLYFILLS = [
 	"path",
 	"url",
 	"buffer",
 	"assert",
-	"os"
+	"os",
+	"events",
+	"querystring"
 ];
 
 export async function preBuild(): Promise<void> {

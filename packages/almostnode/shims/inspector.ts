@@ -2,7 +2,7 @@
  * inspector shim - V8 inspector is not available in browser
  */
 
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
 
 /* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
 export class Session extends EventEmitter {

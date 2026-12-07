@@ -3,7 +3,7 @@
  * Provides stubs for common usage patterns
  */
 
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
 
 export interface ReadLineOptions {
 	"input"?: unknown;

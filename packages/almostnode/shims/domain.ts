@@ -3,7 +3,7 @@
  * The domain module is deprecated but some packages still use it
  */
 
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
 
 export class Domain extends EventEmitter {
 	public members: unknown[] = [];

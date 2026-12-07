@@ -2,7 +2,7 @@
  * cluster shim - Clustering is not available in browser
  */
 
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
 
 export const isMaster = true;
 export const isPrimary = true;

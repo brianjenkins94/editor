@@ -3,7 +3,7 @@
  * Basic Readable and Writable stream implementations
  */
 
-import { EventEmitter } from "./events";
+import { EventEmitter } from "node:events";
 
 // Adds a listener without triggering auto-flow, by calling the base EventEmitter's addListener directly.
 function addListenerInternal(emitter: EventEmitter, event: string | symbol, listener: (...args: unknown[]) => void): void {
