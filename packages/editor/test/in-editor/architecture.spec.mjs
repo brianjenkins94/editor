@@ -15,14 +15,24 @@ test("after a file runs, Check the Architecture finds nothing it doesn't allow, 
 	await input.pressSequentially("node count.ts\n");
 	await expect(output).toContainText(/read \d+/u, { "timeout": 30_000 });
 
-	await runCommand(workbench, "Check the Architecture");
-
 	const checked = workbench.locator(".panel .output-view, .panel [id*='output'] .view-lines").first();
 	// (one line a channel, more than the panel shows: the filter finds each)
 	const filter = workbench.locator(".part.panel .viewpane-filter input").first();
 
+	// (the run's report crosses the hub apart from its end, so it can come after "read": checked again, as a person would)
+	for (let tries = 1; tries <= 5; tries += 1) {
+		await runCommand(workbench, "Check the Architecture");
+		await filter.fill("run ⇄");
+
+		const ran = expect(checked).toContainText("run ⇄ zenfs", { "timeout": 5000 });
+
+		if (tries === 5) {
+			await ran;
+		} else if (await ran.then(() => true, () => false)) {
+			break;
+		}
+	}
+
 	await filter.fill("allow");
 	await expect(checked).toContainText("Nothing the architecture doesn't allow", { "timeout": 15_000 });
-	await filter.fill("run ⇄");
-	await expect(checked).toContainText("run ⇄ zenfs");
 });
