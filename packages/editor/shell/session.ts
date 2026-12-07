@@ -76,10 +76,6 @@ export async function apiDown(): Promise<boolean> {
 	return (await status()).maintenance;
 }
 
-export async function postEvents(events: { "name": string; "detail"?: string; "at": number }[]): Promise<void> {
-	await client.fetch(`${API}/session/events`, { "method": "POST", "headers": { "content-type": "application/json" }, "body": JSON.stringify({ "events": events }) }).catch(() => undefined);
-}
-
 export async function reportError(report: { "name": string; "message": string; "stack"?: string; "source": string; "release": string; "breadcrumbs": string[] }): Promise<string | undefined> {
 	const send = isSignedIn() ? client.fetch : fetch;
 	const answer = await send(`${API}/errors`, { "method": "POST", "headers": { "content-type": "application/json" }, "body": JSON.stringify(report) }).catch(() => undefined);

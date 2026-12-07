@@ -51,10 +51,6 @@ export function base64ToBytes(base64: string): Uint8Array {
 	return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-export function decodeBase64ToText(base64: string): string {
-	return new TextDecoder().decode(base64ToBytes(base64));
-}
-
 export interface RepoFile {
 	"path": string;
 	"bytes": Uint8Array;

@@ -88,10 +88,6 @@ export function waitForReset(): void {
 	}
 }
 
-export function resetAddress(signOut: boolean): string {
-	return withReset(signOut ? "reset=all" : "reset");
-}
-
 export async function resetEditor(base: string, signOut: boolean): Promise<void> {
 	const channel = new BroadcastChannel(CHANNEL);
 
