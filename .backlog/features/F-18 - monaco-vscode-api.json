@@ -1,6 +1,6 @@
 {
   "title": "monaco-vscode-api",
-  "why": "The VS Code build: install.sh assembles upstream monaco-vscode-api's demo app, and main.ts on top of it boots a full workbench in the browser, the one vendored thing in the tree.",
+  "why": "The VS Code build: install.sh assembles upstream monaco-vscode-api's demo app, and main.ts on top of it boots a full workbench in the browser, the one vendored thing in the tree. Quick Open lists the files that match what's typed, up to its limit, however many files the walk passes first.",
   "owns": [
     "components/monaco-vscode-api/"
   ],

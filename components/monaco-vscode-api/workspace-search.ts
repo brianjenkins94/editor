@@ -34,10 +34,10 @@ interface Shared { "settled": boolean; "listing": Listing; "waiting": ((listing:
 /** How much a search walked, as the search service's stats count it. */
 interface Walked { "directoriesWalked": number; "filesWalked": number }
 
-/** Every file under `folderQuery`'s folder that `query` includes, in walk order, each with its path relative to the
- *  folder (each folder listed by `list`) — stopping once `limit` are found or `token` is cancelled. Excluded folders
- *  aren't walked into. Adds what it walked to `walked`. */
-async function filesOf(list: (folder: URI) => Promise<Listing>, query: IFileQuery | ITextQuery, folderQuery: IFolderQuery, limit: number, token: CancellationToken | undefined, walked: Walked = { "directoriesWalked": 0, "filesWalked": 0 }): Promise<{ "uri": URI; "path": string }[]> {
+/** Every file under `folderQuery`'s folder that `query` includes and `wanted` keeps, in walk order, each with its path
+ *  relative to the folder (each folder listed by `list`) — stopping once `limit` are found or `token` is cancelled.
+ *  Excluded folders aren't walked into. Adds what it walked to `walked`. */
+async function filesOf(list: (folder: URI) => Promise<Listing>, query: IFileQuery | ITextQuery, folderQuery: IFolderQuery, limit: number, token: CancellationToken | undefined, walked: Walked = { "directoriesWalked": 0, "filesWalked": 0 }, wanted: (path: string) => boolean = () => true): Promise<{ "uri": URI; "path": string }[]> {
 	const tester = new QueryGlobTester(query, folderQuery);
 	const found: { "uri": URI; "path": string }[] = [];
 	const walk = async (folder: URI, prefix: string): Promise<void> => {
@@ -60,7 +60,7 @@ async function filesOf(list: (folder: URI) => Promise<Listing>, query: IFileQuer
 				if (!tester.matchesExcludesSync(path, child.name)) {
 					await walk(child.resource, path + "/");
 				}
-			} else if (child.isFile && tester.includedInQuerySync(path, child.name)) {
+			} else if (child.isFile && tester.includedInQuerySync(path, child.name) && wanted(path)) {
 				found.push({ "uri": child.resource, "path": path });
 			}
 		}
@@ -183,13 +183,12 @@ class WorkspaceSearch implements ISearchResultProvider {
 		const results: IFileMatch[] = [];
 		const started = Date.now();
 		const walked: Walked = { "directoriesWalked": 0, "filesWalked": 0 };
+		// (Quick Open's typed text, fuzzily, against the path in the folder: the limit is of those, not of files walked)
+		const typed = (path: string) => query.filePattern === undefined || query.filePattern === "" || fuzzyContains(path, query.filePattern);
 
 		for (const folderQuery of query.folderQueries) {
-			for (const { uri, path } of await filesOf(this.list, query, folderQuery, limit + 1 - results.length, token, walked)) {
-				// Quick Open's typed text, fuzzily, against the path in the folder.
-				if (query.filePattern === undefined || query.filePattern === "" || fuzzyContains(path, query.filePattern)) {
-					results.push({ "resource": uri });
-				}
+			for (const { uri } of await filesOf(this.list, query, folderQuery, limit + 1 - results.length, token, walked, typed)) {
+				results.push({ "resource": uri });
 			}
 		}
 
