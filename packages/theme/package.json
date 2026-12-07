@@ -45,7 +45,6 @@
     "@awesome.me/webawesome": ">=3"
   },
   "devDependencies": {
-    "isomorphic-git": "latest",
     "typescript": "^6",
     "tsx": "latest"
   }

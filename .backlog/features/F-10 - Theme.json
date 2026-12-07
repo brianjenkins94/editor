@@ -6,8 +6,5 @@
     "npm:@stitches/core",
     "npm:theme",
     "packages/theme/"
-  ],
-  "needs": [
-    "F-28"
   ]
 }

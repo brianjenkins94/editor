@@ -25,8 +25,10 @@ const budget = JSON.parse(fs.readFileSync(new URL("../budget.json", import.meta.
 const root = url.fileURLToPath(new URL("../../../", import.meta.url));
 
 // What git tracks, by its paths from the repository's top: `git ls-files`, or where nothing can be spawned (ENOSYS: the
-// editor), isomorphic-git reading .git itself.
-async function trackedPaths() {
+// editor), its index read here. (Not isomorphic-git's: the theme would need git in the browser, F-28, which needs the
+// theme.) An index entry, versions 2 and 3, is 62 bytes of stat, object id and flags (two more when version 3 marks it
+// extended), then its path, NUL-padded to a multiple of 8; a path in conflict has an entry per stage.
+function trackedPaths() {
 	try {
 		return execFileSync("git", ["ls-files"], { "cwd": root, "encoding": "utf8", "maxBuffer": 1 << 28 }).split("\n").filter((file) => file !== "");
 	} catch (error) {
@@ -35,12 +37,30 @@ async function trackedPaths() {
 		}
 	}
 
-	const git = await import("isomorphic-git");
+	const index = fs.readFileSync(root + ".git/index");
 
-	return await (git.default ?? git).listFiles({ "fs": fs, "dir": root });
+	if (index.toString("latin1", 0, 4) !== "DIRC" || ![2, 3].includes(index.readUInt32BE(4))) {
+		throw new Error("budget.mjs reads git index versions 2 and 3: .git/index is " + index.readUInt32BE(4));
+	}
+
+	const paths = new Set();
+	let offset = 12;
+
+	for (let entry = index.readUInt32BE(8); entry > 0; entry -= 1) {
+		const flags = index.readUInt16BE(offset + 60);
+		const start = offset + 62 + (flags & 0x4000
+			? 2
+			: 0);
+		const end = index.indexOf(0, start);
+
+		paths.add(index.toString("utf8", start, end));
+		offset += Math.ceil((end - offset + 1) / 8) * 8;
+	}
+
+	return [...paths];
 }
 
-const files = (await trackedPaths()).filter((file) => fs.existsSync(root + file));
+const files = trackedPaths().filter((file) => fs.existsSync(root + file));
 const read = (file) => fs.readFileSync(root + file, "utf8");
 const sources = files.filter((file) => /\.[cm]?[jt]sx?$/u.test(file));
 
