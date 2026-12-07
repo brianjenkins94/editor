@@ -38,8 +38,9 @@ Import it as `./feature`: no extension, no `/index`. That way an importer doesn'
 folder. In lib, `util/esbuild/index.ts` is imported as `./util/esbuild`.
 
 The top level stays minimal: `.github/`, `.vscode/`, `.gitignore`, `CLAUDE.md`, `eslint.config.js`, `LICENSE`,
-`package.json`, `README.md`, `tsconfig.json`, plus `.backlog/` and `.silo/` where a repository has them. Everything
-else goes in a folder.
+`package.json`, `README.md`, `tsconfig.json`, plus `.backlog/` and `.silo/` where a repository has them, and
+`.mcp.json` where an agent session starts an MCP server there (the editor's starts debug-mcp). Everything else goes
+in a folder.
 
 The app's entrypoint may sit at the top level, but it's better as a folder with an `index.ts`, so
 `npx tsx <folder>` runs it.

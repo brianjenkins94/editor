@@ -374,8 +374,8 @@ when someone asks for it.
   (runs, previews, capabilities, sessions) and record what each test reached, for CI's evidence. They hold boot time,
   hover latency, a large repo's load and memory to budgets (`packages/editor/test/performance.mjs` and
   `performance-budgets.json`).
-- **`.mcp.json`** started debug-mcp for an agent session in this repository. It isn't on CLAUDE.md's list of what the
-  top level holds.
+- **`.mcp.json`: back (F-36).** An agent session in this repository starts debug-mcp from it. CLAUDE.md's list of what
+  the top level holds names it.
 
 ## Left at pre-cut
 

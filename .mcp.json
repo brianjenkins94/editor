@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "debug-mcp": {
+      "command": "packages/debug-mcp/node_modules/.bin/tsx",
+      "args": ["packages/debug-mcp/src/bin.ts"]
+    }
+  }
+}
