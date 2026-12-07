@@ -1,18 +1,16 @@
 import type { SpecResult } from ".";
 import type { Hub } from "@brianjenkins94/hub";
 import { createHub, portTransport } from "@brianjenkins94/hub";
-import { askRealms, linesRan, versionsOf } from "../shared/coverage";
+import { askRealms, linesRan, versionsOf, watchRealms } from "../shared/coverage";
 import { editorPlaywright } from "./playwright-host";
 
 const specHub = createHub({ "id": "spec" });
+// (the realms started while the spec runs: a test's preview pages)
+const started = watchRealms();
 
-async function realms() {
-	return (await askRealms({ "ask": "realms" })).map((answer) => answer.realm);
-}
-
-// What the realms started since `before` ran (a test's preview pages), as their answers.
+// What the realms started since `before` ran, as their answers.
 async function ranSince(before: string[]) {
-	const fresh = (await realms()).filter((realm) => !before.includes(realm));
+	const fresh = started.realms().filter((realm) => !before.includes(realm));
 
 	return fresh.length > 0 ? await askRealms({ "ask": "ran", "realms": fresh }) : [];
 }
@@ -42,10 +40,10 @@ export async function runSpecFile(url: string, runner: string, helpers: string, 
 			ran = linesRan(answers, ran);
 			versions = versionsOf(answers, versions);
 		}),
-		"__editorTest": async (kind: string, titles?: string, outcome?: SpecResult["outcome"], error?: string) => {
+		"__editorTest": (kind: string, titles?: string, outcome?: SpecResult["outcome"], error?: string) => {
 			if (kind === "start") {
 				ran = undefined;
-				before = await realms();
+				before = started.realms();
 			} else if (kind === "end") {
 				results.push({ "titles": JSON.parse(titles!) as string[], "outcome": outcome!, ...error === undefined ? {} : { "error": error }, ...ran === undefined ? {} : { "ran": ran, "versions": versions } });
 				ran = undefined;

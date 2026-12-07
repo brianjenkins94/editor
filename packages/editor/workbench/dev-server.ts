@@ -8,7 +8,7 @@ import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { NodeRunner } from "./node-runner";
 import type { ProfiledTime, ServedModule } from "./profile-times";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
-import { askRealms, linesRan, onPublished, versionsOf } from "../shared/coverage";
+import { askRealms, linesRan, onPublished, versionsOf, watchRealms } from "../shared/coverage";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { importsOf } from "./page-imports";
@@ -73,6 +73,8 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const tab = await rpc.request("virtual.tab") as string;
 			// (what the page's realms said as they went, a reload's among them)
 			const went: RealmAnswer[] = [];
+			// (and the realms it has, as each starts)
+			const watching = watchRealms(tag);
 			const unheard = onPublished(tag, function(answer) {
 				went.push(answer);
 			});
@@ -165,13 +167,14 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				server.stop();
 
 				// (asked before its window closes, which ends its realms)
-				const realms = (await askRealms({ "ask": "realms" })).map((answer) => answer.realm).filter((realm) => realm.startsWith(tag));
+				const realms = watching.realms();
 				const asked = realms.length > 0
 					? await askRealms({ "ask": "ran", "realms": realms })
 					: [];
 
 				hub.publish("preview.close", { "port": port });
 				unheard();
+				watching.stop();
 
 				// (each function's time in all the page's profiles, as a share of all they sampled)
 				const sampled = await Promise.all(profiles);

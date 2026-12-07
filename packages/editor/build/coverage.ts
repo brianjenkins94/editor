@@ -88,7 +88,7 @@ export function coverage(): Plugin[] {
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { runInNewContext } = await import("node:vm");
-	const { askRealms, linesRan } = await import("../shared/coverage");
+	const { askRealms, linesRan, watchRealms } = await import("../shared/coverage");
 
 	const FILE = "packages/editor/workbench/sample.ts";
 	// (line 2, `return "nobody"`, is never reached; a declaration, line 0, isn't a statement that runs)
@@ -108,7 +108,8 @@ if (isEntry(import.meta)) {
 		assert.equal("originalLine" in entry && entry.originalLine, 5);
 	}
 
-	// A module of the editor's counts what it runs in every realm it runs in: two, here.
+	// A module of the editor's counts what it runs in every realm it runs in: two, here. Each says hello as it starts.
+	const started = watchRealms();
 	const realms = [1, 2].map(function() {
 		const context: Record<string, unknown> = { "BroadcastChannel": BroadcastChannel, "setTimeout": setTimeout, "clearTimeout": clearTimeout };
 
@@ -124,9 +125,14 @@ if (isEntry(import.meta)) {
 	const named = await askRealms({ "ask": "realms" });
 
 	assert.equal(named.length, 2);
+	assert.deepEqual(started.realms().toSorted(), named.map((answer) => answer.realm).toSorted());
+	started.stop();
 
+	// A question to realms by name ends as soon as they've all answered.
+	const asked = performance.now();
 	const answers = await askRealms({ "ask": "ran", "realms": named.map((answer) => answer.realm) });
 
+	assert.ok(performance.now() - asked < 1000);
 	assert.equal(answers.length, 2);
 	assert.deepEqual(linesRan(answers), { [FILE]: [1, 5, 8] });
 	assert.deepEqual(answers.map((answer) => answer.versions), [{ [FILE]: blobOid(SOURCE) }, { [FILE]: blobOid(SOURCE) }]);

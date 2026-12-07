@@ -3,7 +3,9 @@ export interface RealmAnswer { "realm": string; "ran"?: Record<string, [number, 
 
 export const CHANNEL = "editor.coverage";
 
+// (how long a question to whoever's there is heard, and how long named realms have to answer: they end it sooner)
 const LISTEN_MS = 1000;
+const NAMED_MS = 5000;
 
 export function tellRealms(message: Record<string, unknown>): void {
 	const channel = new BroadcastChannel(CHANNEL);
@@ -12,23 +14,67 @@ export function tellRealms(message: Record<string, unknown>): void {
 	channel.close();
 }
 
-export async function askRealms(question: Record<string, unknown>): Promise<RealmAnswer[]> {
+// What the realms answer: a question to `realms` by name ends when each has.
+export async function askRealms(question: Record<string, unknown> & { "realms"?: string[] }): Promise<RealmAnswer[]> {
 	const channel = new BroadcastChannel(CHANNEL);
 	const nonce = crypto.randomUUID();
 	const heard: RealmAnswer[] = [];
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const waiting = new Set(question.realms);
 
 	channel.addEventListener("message", (event: MessageEvent<RealmAnswer & { "answer"?: string }>) => {
 		if (event.data.answer === nonce) {
 			heard.push(event.data);
+			waiting.delete(event.data.realm);
+
+			if (question.realms !== undefined && waiting.size === 0) {
+				resolve();
+			}
 		}
 	});
 	channel.postMessage({ ...question, "nonce": nonce });
-	await new Promise((resolve) => {
-		setTimeout(resolve, LISTEN_MS);
-	});
+
+	if (question.realms !== undefined && waiting.size === 0) {
+		resolve();
+	}
+
+	const timer = setTimeout(resolve, question.realms === undefined
+		? LISTEN_MS
+		: NAMED_MS);
+
+	await promise;
+	clearTimeout(timer);
 	channel.close();
 
 	return heard;
+}
+
+// The realms started since, whose names start with `tag`, as each says hello: those gone since (a page closed) drop out.
+export function watchRealms(tag = ""): { "realms": () => string[]; "stop": () => void } {
+	const channel = new BroadcastChannel(CHANNEL);
+	const realms = new Set<string>();
+	const own = (Reflect.get(globalThis, "__evidence") as { "realm": string } | undefined)?.realm;
+
+	channel.addEventListener("message", function(event: MessageEvent<{ "answer"?: string; "realm"?: string }>) {
+		const { answer, realm } = event.data;
+
+		if (typeof realm !== "string" || !realm.startsWith(tag) || realm === own) {
+			return;
+		}
+
+		if (answer === "hello") {
+			realms.add(realm);
+		} else if (answer === "published") {
+			realms.delete(realm);
+		}
+	});
+
+	return {
+		"realms": () => [...realms],
+		"stop": function() {
+			channel.close();
+		}
+	};
 }
 
 export function versionsOf(answers: RealmAnswer[], versions: Record<string, string> = {}): Record<string, string> {
