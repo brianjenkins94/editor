@@ -78,8 +78,11 @@ export function *arrayKeys(array: unknown[]): Generator<number> {
 	}
 }
 
+// (by index: a record's array has no prototype, so nothing to iterate it with)
 export function *arrayValues<T>(array: T[]): Generator<T> {
-	yield* array;
+	for (let index = 0; index < array.length; index += 1) {
+		yield array[index];
+	}
 }
 
 export function *arrayEntries<T>(array: T[]): Generator<[number, T]> {

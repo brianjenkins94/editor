@@ -32,6 +32,8 @@ export function bablr(): Plugin {
 
 	return {
 		"name": "editor-bablr",
+		// (before Vite's own resolve, which finds @bablr/record in node_modules first)
+		"enforce": "pre",
 		"resolveId": function(source) {
 			if (/^@bablr\/record(?:\/.*)?$/u.test(source)) {
 				return RECORD;
