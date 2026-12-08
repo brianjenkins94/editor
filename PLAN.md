@@ -34,12 +34,10 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
 - **Types from the CDN**: `workbench/ata.ts` (automatic type acquisition) and `node-modules-provider.ts`, for a cloned
   repository's packages; `build/package-types.ts` seeds only the demo's.
 - **almostnode's built-ins**: HEAD's are upstream's shims, filled in where a run hits a gap. A program's `fetch` is
-  the worker's, so a request to a server that doesn't allow other origins fails, where Node's wouldn't. `pre-cut`'s
-  were unenv's throughout, with Node's own code from npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts`),
-  and a run had a global object of its own (`run-global.ts`).
-- **crypto's `generateKeyPairSync`.** site's `gate.ts` test makes an Ed25519 key with it, which almostnode's crypto
-  doesn't have, nor did `pre-cut`'s. WebCrypto's is async, so it takes a curve library, as `@noble/curves`, beside
-  the `@noble/hashes` crypto already uses.
+  the worker's, so a request to a server that doesn't allow other origins fails, where Node's wouldn't, and its
+  Response drops a Set-Cookie header, which Node's keeps. `pre-cut`'s were unenv's throughout, with Node's own code
+  from npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`,
+  `shims/util-types.ts`).
 - **A first run that doesn't wait on every pin.** A run waits for the workspace's pins before its worker starts
   (`run/index.ts`), so the first run in a workspace seeded with this repository's 23 package.json files took 90 s,
   where the next took 1 s, whether or not the program imports a package.

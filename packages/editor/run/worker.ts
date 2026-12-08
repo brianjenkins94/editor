@@ -112,6 +112,45 @@ function say(said: Said): void {
 	postMessage(said);
 }
 
+// The program's global object is the one its packages see, as a Node process has one: what it sets or deletes on
+// globalThis, or Node's global, is set on this worker's too, where a package reads it, as a test's stand-in for fetch
+// is. Its free names still read its own record, as quickly as before.
+function sharedGlobal(own: Record<string, unknown>): Record<string, unknown> {
+	const global = new Proxy(own, {
+		"set": function(target, key, value) {
+			Reflect.set(globalThis, key, value);
+
+			return Reflect.set(target, key, value);
+		},
+		"deleteProperty": function(target, key) {
+			Reflect.deleteProperty(globalThis, key);
+
+			return Reflect.deleteProperty(target, key);
+		}
+	});
+
+	own["globalThis"] = global;
+	own["global"] = global;
+
+	return own;
+}
+
+// Node's Request keeps every header it's given, where a browser's drops those a page may not set, as User-Agent and the
+// Sec- ones: a server's test asks with them (site's gate.ts). A Headers of its own keeps them.
+class NodeRequest extends Request {
+	public constructor(input: RequestInfo | URL, init?: RequestInit) {
+		super(input, init);
+		Object.defineProperty(this, "headers", {
+			"value": new Headers(init?.headers ?? (input instanceof Request
+				? input.headers
+				: undefined))
+		});
+	}
+}
+
+// (this worker is the run's, so its Request is the program's and its packages', as Node's is)
+globalThis.Request = NodeRequest;
+
 // Node's globals beyond JavaScript's own, process, Buffer and its timers: each the program gets as this worker has it.
 const HOST_GLOBALS = [
 	"queueMicrotask",
@@ -595,7 +634,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				// (the program's process and Buffer are its packages': one cwd, one env, one Buffer, as Node has one; the rest of
 				// Node's globals that a worker has too are the host's, crypto and fetch among them; its timers are tsval's, which the
 				// run lasts on, not those almostnode's Runtime puts on this worker)
-				"globals": {
+				"globals": sharedGlobal({
 					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
 					"console": {
 						"log": log,
@@ -607,7 +646,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					"process": packages.getProcess(),
 					"Buffer": (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer,
 					...timers
-				},
+				}),
 				// (what the program says is something it did, D-12)
 				"effects": new Map([
 					[log, "console.log"],
