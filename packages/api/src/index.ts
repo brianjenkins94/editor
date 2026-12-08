@@ -245,7 +245,9 @@ app.notFound(async (context) => {
 // Every uncaught error recorded (src/errors.ts, README.md O4), redacted, under the id the person is shown, so "it
 // broke" goes from their words to the stack in one search. The span has the name only: a message can quote whatever
 // input caused it. A tripwire breach answers for itself (src/tripwire.ts).
-app.onError(async (error, context) => {
+// WORKAROUND: typed, as tripwire.ts's route is, or CI's lint (ts/no-unsafe-class-instance-assignment) takes the
+// context hono's ErrorHandler hands in for no instance of its Context class.
+app.onError(async (error, context: Context<AppEnv>) => {
 	context.get("span")?.error("request failed", { "error": error.name });
 
 	if (error instanceof Breach) {
