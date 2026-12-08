@@ -4,5 +4,11 @@
   "owns": [
     "npm:@brianjenkins94/tsval",
     "packages/tsval/"
+  ],
+  "questions": [
+    {
+      "id": "compile",
+      "text": "hub's model, 1,000 worlds, takes 30 s under tsval in Node and 2 s in Node itself. A world is 127,520 steps at about 235 ns each, and 95% of them are in synchronous functions (refMatches, matches, path). The stack machine is already tuned: simple operands fuse into their parent's step, and a block makes a scope only when it declares something. What's left is running a synchronous function as JavaScript closures built once from its tree, calling the same hooks for coverage, values, branches, purity and the debugger's stops; pre-cut measured 3.7–12.7× for it. It is a second way to run a function beside the stack machine (README tenet 5, one way over several), and a call of one holds no frames, so Step Back can't go back into it (D-8), as it can't today into a function native code called. Does tsval compile synchronous functions, or stay one interpreter?"
+    }
   ]
 }

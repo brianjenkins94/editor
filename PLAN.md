@@ -50,10 +50,9 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   0.1–0.35 s and both loaded 0.2–0.35 s after, so a worker started ahead saves about 0.5 s of it. One started ahead
   runs the worker's code as it was when it started, so an edit to the worker or to tsval reaches the run after next,
   and it has to fit D-3.
-- **tsval faster still.** hub's model, 1,000 worlds, takes 29 s under tsval in Node and 84 s under Run File (41 s
-  run again in the same session), against 2 s in Node. What's left is spread thin (GC 5%, `evaluate` 4%, `invoke`
-  3.5%). `pre-cut`'s next step was never built: `bench/compile-ceiling.ts` turned a program's functions into
-  JavaScript functions, with names resolved to slots, and measured 3.7–12.7× over its interpreter.
+- **tsval faster still.** hub's model, 1,000 worlds, takes 30 s under tsval in Node and 84 s under Run File (41 s
+  run again in the same session), against 2 s in Node. It waits on F-44's `compile` question: whether a synchronous
+  function runs as JavaScript closures, beside the stack machine.
 
 ### 4. The debugger
 
