@@ -1,7 +1,9 @@
 # CLAUDE.md
 
-What a repository is, and how to run it, is in its `README.md`. This file is how its author likes to work and how
-they like things written, in every repository. From *The rebuild* on, it's the editor's own.
+This file is how its author likes to work and how they like things written, in every repository. What's particular
+to one repository is in its `README.md`:
+
+@README.md
 
 When the user corrects how something is written or how we work, the correction becomes a rule here, with its reason.
 Fixing the one instance isn't enough.
@@ -21,11 +23,12 @@ Stub first, then build what gets hit. Don't race ahead.
   `untested` reason in its feature's record instead.
 - **A test fails when its feature's `why` stops being true:** one that pins down a line, a branch or how the code
   happens to work breaks on a rewrite that changes nothing anyone relies on, and passes while what they rely on breaks.
-  A test from before the rebuild comes back only if it meets this, rewritten as needed; fewer tests, each with a reason.
 - **Don't ask about what nothing hits yet:** take the default, the spec's or the obvious one, and leave the question
   where it's tracked. A decision is due when a hit needs it.
 - **A question brings its context:** what the thing is, where it sits in what a person does with the tool, and why it
   has to be decided now. A name from the code, like `Snapshot`, is explained the first time it comes up.
+- **Only what's current is kept:** git holds the history, so code, records and these files hold what's true now.
+  What stops being true is deleted, not marked as old.
 - **Decisions and open questions live where the project keeps them:** the spec's Open questions, or a record. Not in
   chat, where they're lost, and not here, which is only for how we work.
 
@@ -41,6 +44,10 @@ The top level stays minimal: `.github/`, `.vscode/`, `.gitignore`, `CLAUDE.md`, 
 `package.json`, `README.md`, `tsconfig.json`, plus `.backlog/` and `.silo/` where a repository has them, and
 `.mcp.json` where an agent session starts an MCP server there (the editor's starts debug-mcp). Everything else goes
 in a folder.
+
+No markdown files but `README.md` and this one. What a project knows goes in its records, which `backlog check` holds
+to the code; a markdown file nothing checks drifts from it. `PLAN.md` and the packages' READMEs are moved into records
+as they're touched.
 
 The app's entrypoint may sit at the top level, but it's better as a folder with an `index.ts`, so
 `npx tsx <folder>` runs it.
@@ -71,7 +78,7 @@ The app's entrypoint may sit at the top level, but it's better as a folder with 
   folder, and a consumer of its tarball brings its own. No `*` peer for them either: it only declares a need every
   consumer already meets. A package from the same repository is the exception, taken from its folder
   (`"@brianjenkins94/hub": "file:../hub"`): from Pages, the linked package installs a second copy beside the
-  consumer's, and TypeScript sees two `Hub` classes. Lint failed CI that way at `a214439`.
+  consumer's, and TypeScript sees two `Hub` classes.
 - **`.gitignore` is lib's, copied whole:** GitHub's macOS, Node and Visual Studio templates, then an Addenda that
   ignores every lockfile.
 - **Config files hold only this project's settings:** one copied from another project loses that project's ignores,
@@ -79,20 +86,15 @@ The app's entrypoint may sit at the top level, but it's better as a folder with 
 - **A package has a `tsconfig.json` only to override the root's:** the root's is every package's, and `tsc` and
   typescript-eslint find it from any folder. A package's extends it and holds only the values its code needs changed,
   each because of where that code runs: api's Workers types, monaco-vscode-api's `experimentalDecorators`. One that
-  restates the root's drifts from it: api's, debug-mcp's, hub's and observability's had their own strictness, and hid
-  errors the root's checks catch.
+  restates the root's drifts from it, and hides errors the root's checks catch.
 
 ## Code
 
 lib's `util/eslint.ts` (`@brianjenkins94/util/eslint`) is the style: what it can check, it checks, and its comments
 say why. This section holds only what a linter can't check.
 
-The evidence is lib at 629bb38 (2025-07-23), its last commit before AI wrote in it. Code marked `FROM:` or `SOURCE:`
-there is borrowed and keeps its own style, so it says nothing about this one. What Claude wrote isn't evidence:
-lib's commits from 2026 on, and the files lib's `VIBES.md` lists. Where it differs from 2025, ask.
-
 - **Callbacks are `function` expressions:** `.map(function(line) { … })`. An arrow is for a callback that is one
-  expression: `.filter((path) => path !== "")`. Lint allows both, so this is the writer's call (2025: 167 to 65).
+  expression: `.filter((path) => path !== "")`. Lint allows both, so this is the writer's call.
 - **A callback that calls itself is named:** `new Promise(function recurse(resolve, reject) { … })`,
   `setTimeout(function poll() { … }, 500)`.
 - **Brackets mean "may be absent", dots mean "is there":** `options["timeout"]`, `result.errors`. A linter can't read
@@ -122,9 +124,7 @@ lib's commits from 2026 on, and the files lib's `VIBES.md` lists. Where it diffe
   costs more than keeping two copies in step.
 - **Code reads the disk itself, through `@brianjenkins94/util/fs`:** the editor backs `node:fs` with ZenFS, so the
   same code runs in the browser. No snapshot of inputs handed in, and no adapters. Nothing can be spawned there
-  (`ENOSYS`), so code that spawns needs a way without, as silo's `git.ts` falls back to isomorphic-git. almostnode is
-  the exception: it's a program's own `fs`, so it takes `node:fs` whole, with all of Node's API and a file's raw bytes,
-  which util/fs leaves out (its import says so, past `ts/no-restricted-imports`).
+  (`ENOSYS`), so code that spawns needs a way without, as silo's `git.ts` falls back to isomorphic-git.
 - **A command line is `@brianjenkins94/util/juvy/cli`:** `subcommands`, a `command` each with a `juvy` config, and
   `run(app)` under `isEntry`, as backlog's `packages/backlog/cli/index.ts` does.
 - **Work runs in a span from `@brianjenkins94/util/logger`, so a trace shows which code ran, inside what, and for how
@@ -146,10 +146,9 @@ commit that first needs it. A repository keeps only its own command line and its
 
 A tool's code lives with the tool, not in lib, unless more than one consumer uses it. lib keeps what lib itself runs
 (its setup action, its install hooks and its own tools) and what two or more consumers import, with what those import.
-A module with one consumer lives in that consumer, where a change to it can't break another. So silo's install,
-layout, evidence, paths, runs, select, policy, annotations and `enforce/` decide and broker stay in lib, and its
-single-consumer modules are in the editor's `packages/silo`. Move code out of lib in two steps: the consumer switches to its own copy first, then lib
-drops the module, because nothing pins util's version.
+A module with one consumer lives in that consumer, where a change to it can't break another. Move code out of lib in
+two steps: the consumer switches to its own copy first, then lib drops the module, because nothing pins util's
+version.
 
 lib's main is the release. A push that passes lib's `ci` is published by `cd` to Pages, and consumers install
 `util@latest.tgz` with no lockfile, so it reaches them on their next install. A change to util must not break a
@@ -164,8 +163,6 @@ Commits go on `main`, not a branch, unless a branch is asked for. Every reposito
 
 ## Prose
 
-From backlog's spec (its 91 revisions were edited with the user) and the editor's sections below:
-
 - **The rule first, then why, then what follows from it.** "If evidence could fully decide a field, don't store it…
   This is why there is no `planned` status."
 - **Name what enforces a claim:** a rule's key, a test, a file.
@@ -173,77 +170,4 @@ From backlog's spec (its 91 revisions were edited with the user) and the editor'
 - **Plain words and short sentences.** A number beats an adjective: "780 KB over 640 runs".
 - **Examples are real:** `F-12`, `src/editor/find/`, never `foo`.
 - **Say whether a thing is stored or derived.** Store what a person decided; derive the rest.
-
-## The rebuild
-
-`packages/` holds backlog and silo, and the rest of the editor comes back one feature at a time, in the order
-[PLAN.md](PLAN.md) gives. Each step writes
-its backlog record first, then brings its files over whole from the old tree: the `pre-cut` tag, checked out beside
-this one as `../editor-reference`.
-
-tsval is an exception: it's rebuilt stub first, not brought over. The old one was built whole in a day from a brief,
-against test262 before anything ran a real program in it, and before lint, so it came in full of warnings. Its
-`src/` and the brief (`git show e037ff52:ASSIGNMENT.md`) are a reference for what each kind of syntax must do.
-
-The debugger is rebuilt stub first too (D-5), in Run File's worker: the old one drove old tsval's VM, which the stack
-machine doesn't have. `pre-cut`'s `packages/editor/extensions/tsval/` and editor-api's `runtime.ts` are a reference for
-what each request of the debug protocol must do.
-
-almostnode is the third exception: it's upstream's code, forked at 6ab61f3 (`.backlog/features/F-41 - almostnode.json`), not
-`pre-cut`'s copy. It keeps only what the editor uses: the runtime, the virtual filesystem, the server bridge, the Vite
-dev server and the instrumenter. Past that it's changed only where the editor needs it. `pre-cut`'s README is a
-reference for what that was: unenv's built-ins, TypeScript's CommonJS emit, and the hook that hands a program's own
-files to tsval.
-
-Both are ours now, so both are linted as the rest of the editor is, with nothing ignored. What almostnode kept of
-upstream takes this code's style, not upstream's: an ignore is how the old tsval came in full of warnings.
-
-Until a package is back, a section here that names it describes the editor at `pre-cut`: *Styling*
-(`packages/theme`), *The queue* (`packages/api`) and *Agent tools* (`packages/editor`, debug-mcp). Each holds again
-from the step that brings its package back.
-
-## In the editor
-
-Everything is meant to run in the editor: it's the author's development environment. A test, a script, the editor in
-use: each runs there, and each run is kept (`.silo/runs/`) with what of the code it ran. That's how a feature's code is
-found: from what ran, not only from tests. A way of running code the editor doesn't have yet is a gap in the editor, so
-the terminal is a stopgap until the editor closes it, not where the work belongs.
-
-## Styling
-
-All styling goes through `packages/theme` (its README is the vocabulary, and the why after it). ESLint enforces it, and its
-messages name what to use instead.
-
-- **Components:** Web Awesome's, imported from `theme/components/<name>` (the allowed set is that folder;
-  [Web Awesome's docs](https://webawesome.com/docs/components/) describe each), and the theme's own composed ones
-  (`@brianjenkins94/app-window`), which publish as packages from `components/<name>` (the README's *Published components*). Never `@awesome.me/webawesome` directly, and never a native element Web Awesome has a
-  complement for.
-- **Layout and type:** Web Awesome's utility classes (`wa-stack`, `wa-cluster`, `wa-gap-*`, `wa-heading-*`, …). Class
-  names are a closed set.
-- **Values:** `--wa-*` tokens, never literal colors, sizes or radii; in VS Code's document and the shell `theme/vscode`
-  maps them onto `--vscode-*`.
-- **Anything else** is a surface's styles: Stitches, in `packages/theme/src/styles/<surface>.ts`, imported from
-  `theme/styles/<surface>`. Nothing outside the theme calls Stitches (`theme/stitches` is the theme's own) or has a
-  stylesheet. It's budgeted: `packages/theme/budget.json` may only go down
-  (`node --test packages/theme/test/budget.mjs`). If you remove styling, lower the budget; if you must add, raise it
-  there, where the diff shows it.
-
-## The queue
-
-What was found that someone should look into (new error groups, the weekly review of agents' tool use) is queued in the
-API, shown on the admin app's Queue page (packages/api/README.md, *The queue*). Asked to address the queue:
-`npm run queue` in packages/api lists what's open; for each, find out what happened and do what it needs (an error
-group: its occurrences and stack, `#/errors/<ref>`; the weekly review: debug-mcp's `agent_usage` and its findings), then
-`npm run queue -- --close <id> --outcome "<what was done, with the commit if any>"`. It needs wrangler logged in (or a
-`CLOUDFLARE_API_TOKEN`); without, the Queue page (admin.unusuallygood.dev, `#/queue`) in the user's signed-in browser
-does the same. Something found that needs
-deciding, not doing, goes in the `open` of the feature it's about (its file in `.silo/features/`), and the item closes
-saying so.
-
-## Agent tools
-
-An agent's tool (`packages/editor/app/tools/<family>`, debug-mcp's) lets an agent do what a person already can in the
-editor; it isn't a way in of its own. What it does has a command, view or panel first, and the tool asks the same hub
-request or runs the same command. A tool only an agent could use is a gap in the editor: build its UI, then the tool.
-Reading what's on screen (`editor_state`, `editor_problems`) counts, and so do tools about the agent's own connection
-(`tabs_list`, `tree_state`). The tools from before this rule all have theirs since 2026-11-19.
+- **Say less.** Length buries the part that matters.

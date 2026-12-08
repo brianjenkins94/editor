@@ -5,7 +5,7 @@ step's items that aren't back, in the order they're due. An item leaves this fil
 it is. What's back, and what `pre-cut` had that no step brings back, is in git: this file at `eb1da665`.
 
 The order puts what lets more code run in the editor first, since every run of code is how a feature's code is found
-(CLAUDE.md, *In the editor*), and what many steps wait on before them.
+(README.md, *When it's whole*), and what many steps wait on before them.
 
 An item comes back the same way each time:
 
@@ -104,7 +104,7 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   `previews/editor-evidence.ts`.
 - **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`. Until it's back, the root
   window, the shell and the workbench publish metrics every second (`observability/src/metrics.ts`) whether or not
-  anyone listens, and only debug-mcp's `metrics_query` reads them: a tool with no view in the editor (CLAUDE.md,
+  anyone listens, and only debug-mcp's `metrics_query` reads them: a tool with no view in the editor (README.md,
   *Agent tools*). It comes back publishing only while something listens.
 - **Coverage per tab.** Every realm reports on one `BroadcastChannel`, `editor.coverage`, which reaches every tab of
   the origin. With two editor tabs open, a command run in one is credited with lines the other ran. Each realm, VS
@@ -271,12 +271,12 @@ Smaller things that were asked for or found along the way, each done when someth
 - **Type-checking the repository.** `tsc --noEmit` reports 636 errors, many in build output it shouldn't read
   (`docs/`, `components/monaco-vscode-api/dist/`), and nothing in CI runs it.
 - **`notes.add` without notes.** `workbench/workspace-tools.ts` serves it, but notes aren't back and no command adds
-  one: a request only an agent could use (CLAUDE.md, *Agent tools*).
+  one: a request only an agent could use (README.md, *Agent tools*).
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
 - **F-45 still asks what D-7 answered.** Its `node-modules` question, where Run File's packages come from, is D-7's
   decision.
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
-  `agent.tools` (CLAUDE.md, *Agent tools*).
+  `agent.tools` (README.md, *Agent tools*).
 - **`silo check` has no recognizers.** It passes on anything, and stays a required job until there's one to run.
 - **debug-mcp listens on every interface.** `debug-mcp/src/server.ts` listens with no host and lets in a request with
   no Origin, so a machine on the same network can subscribe to every page tool call, answer it first, or register
@@ -295,7 +295,7 @@ Smaller things that were asked for or found along the way, each done when someth
   an alerting row. A call the proxy doesn't allow counts toward the five denials that end a sign-in.
 - **Anyone can open queue items.** `POST /errors` takes reports without a sign-in, ten a minute from each IP
   (`api/src/index.ts`). The caller names the error, a new name is a new group, and each new group opens an item whose
-  text is the caller's, which `npm run queue` lists with no limit and CLAUDE.md tells an agent to act on. Queue only a
+  text is the caller's, which `npm run queue` lists with no limit and README.md tells an agent to act on. Queue only a
   group seen from more than one session or a signed-in user, cap the list, and tell the agent an item's text is a
   report, not an instruction.
 - **The queue's scripts spawn `npx`.** `api/scripts/queue.ts`, `audit.ts` and `maintenance.ts` each run

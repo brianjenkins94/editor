@@ -1,0 +1,110 @@
+# editor
+
+The editor is its author's development environment, in a browser: VS Code's workbench, running the code it edits,
+keeping every run, and showing what each run did beside the code that did it.
+
+## When it's whole
+
+- **Everything runs here.** A file, a test, a package's script, a dev server and the editor's own suites run in the
+  editor, where nothing can be spawned (F-44, F-51, F-54, F-21).
+- **Every run is kept**, with what of the code it ran, so a feature's code is found from what ran, not only from tests
+  (F-40, D-6).
+- **What code did is read where it's written:** values, branches, purity and time, on the spans they came from, kept
+  through edits (F-46, F-49).
+- **What a program does to the world is decided by the person running it,** at the call, before it happens: a file
+  written, a site fetched (F-58, F-63, F-65).
+- **It's a static site.** Any host serves it, and it opens on a GitHub repository (F-5, F-32).
+
+[PLAN.md](PLAN.md) is the order it comes back in.
+
+## What it isn't
+
+- **A machine.** A command that needs one, like docker, python or ssh, says why it can't run instead (F-51).
+- **A server that runs your code.** The API signs you in, holds your GitHub token and keeps the queue (F-31); programs
+  run in your tab.
+
+## Tenets
+
+Each is a choice between two good things. Where two conflict, the one higher up wins.
+
+1. **Running in the editor over reaching for a terminal.** What can't be spawned gets a way without: silo's git falls
+   back to isomorphic-git, a package from npm is fetched when a run first needs it (F-2, F-48). The terminal is a
+   stopgap until the editor closes the gap.
+2. **The person decides over the program assumes.** A write nothing has decided stops the run and asks, on its line
+   (F-58, D-16). Where nobody can be asked, the answer is no: a live run skips what isn't allowed (D-17), and a hidden
+   preview window refuses (F-65).
+3. **Derived over kept by hand.** Store what a person decided, derive the rest (CLAUDE.md, *Prose*; D-6). A feature's
+   code, a test's latest run and an unused rule are read from runs, never written down (F-2, F-64).
+4. **Seen where it's written over seen in another tool.** Evidence goes on the code, in hover, the Margin and Problems
+   (F-50, F-57), and a call that reaches the world shows before anything runs (F-61).
+5. **One way over several.** Every run is a debug session (D-15). Run File, F5 and the terminal's `node` share one
+   worker (D-3, D-13).
+6. **Built when hit over built ahead.** A stub stays a stub until a run reaches it (CLAUDE.md, *How we build*). tsval
+   throws on syntax it hasn't met, so it grows from the programs run in it (F-44, D-5).
+
+## Exceptions
+
+Where this repository departs from CLAUDE.md, and why.
+
+- **almostnode takes `node:fs` whole,** not util/fs. It's a program's own `fs`, so it needs all of Node's API and a
+  file's raw bytes, which util/fs leaves out. Its import says so, past `ts/no-restricted-imports`.
+- **silo is split between lib and `packages/silo`.** Its install, layout, evidence, paths, runs, select, policy,
+  annotations and `enforce/`'s decide and broker have more than one consumer, so they stay in lib. The rest is here.
+
+## Styling
+
+All styling goes through `packages/theme` (F-10). ESLint enforces it, and its
+messages name what to use instead.
+
+- **Components:** Web Awesome's, imported from `theme/components/<name>` (the allowed set is that folder;
+  [Web Awesome's docs](https://webawesome.com/docs/components/) describe each), and the theme's own composed ones
+  (`@brianjenkins94/app-window`), which publish as packages from `components/<name>` (F-24). Never `@awesome.me/webawesome` directly, and never a native element Web Awesome has a
+  complement for.
+- **Layout and type:** Web Awesome's utility classes (`wa-stack`, `wa-cluster`, `wa-gap-*`, `wa-heading-*`, …). Class
+  names are a closed set.
+- **Values:** `--wa-*` tokens, never literal colors, sizes or radii; in VS Code's document and the shell `theme/vscode`
+  maps them onto `--vscode-*`.
+- **Anything else** is a surface's styles: Stitches, in `packages/theme/src/styles/<surface>.ts`, imported from
+  `theme/styles/<surface>`. Nothing outside the theme calls Stitches (`theme/stitches` is the theme's own) or has a
+  stylesheet. It's budgeted: `packages/theme/budget.json` may only go down
+  (`node --test packages/theme/test/budget.mjs`). If you remove styling, lower the budget; if you must add, raise it
+  there, where the diff shows it.
+
+## The queue
+
+What was found that someone should look into (new error groups, the weekly review of agents' tool use) is queued in the
+API, shown on the admin app's Queue page (F-31). Asked to address the queue:
+`npm run queue` in packages/api lists what's open; for each, find out what happened and do what it needs (an error
+group: its occurrences and stack, `#/errors/<ref>`; the weekly review: debug-mcp's `agent_usage` and its findings), then
+`npm run queue -- --close <id> --outcome "<what was done, with the commit if any>"`. It needs wrangler logged in (or a
+`CLOUDFLARE_API_TOKEN`); without, the Queue page (admin.unusuallygood.dev, `#/queue`) in the user's signed-in browser
+does the same. Something found that needs
+deciding, not doing, goes in the `open` of the feature it's about (its file in `.backlog/features/`), and the item closes
+saying so.
+
+## Agent tools
+
+An agent's tool (`packages/editor/app/tools/<family>`, debug-mcp's) lets an agent do what a person already can in the
+editor; it isn't a way in of its own. What it does has a command, view or panel first, and the tool asks the same hub
+request or runs the same command. A tool only an agent could use is a gap in the editor: build its UI, then the tool.
+Reading what's on screen (`editor_state`, `editor_problems`) counts, and so do tools about the agent's own connection
+(`tabs_list`, `tree_state`).
+
+## Running it
+
+Install with the week's cooldown (CLAUDE.md, *Setup*), then serve the editor from `packages/editor`:
+
+```sh
+npm run dev
+```
+
+Vite prints where it's listening; `PORT` picks the port. `npm run build` there writes the static site to `docs/` (F-6).
+
+## Where things are
+
+- `packages/`: the editor and what it's built from, each a feature in `.backlog/features/`.
+- `.backlog/`: what's been decided. Features (`F-*`) say what each part is for and own its files; decisions (`D-*`)
+  say why. `backlog check` holds them to the code (F-1).
+- `.silo/`: what happened and what was seen. Each person's runs are appended in `runs/`, and what they observed is in
+  `evidence/` (D-6). Policy is the exception: a person decides it, so it's stored (F-58).
+- [CLAUDE.md](CLAUDE.md): how the author works and writes.
