@@ -1387,9 +1387,32 @@ function setupImmediatePolyfill(): void {
 	}
 }
 
-// Patch setTimeout/setInterval to return Node.js-compatible Timeout objects
-// Node.js timers return objects with .ref()/.unref()/.refresh()/.hasRef() methods
-// Browser timers return plain numbers. Many npm packages (vitest, etc.) call .unref()
+// The timers set and still to fire that haven't been unref'd, which Node's process lasts on, and what waits for the last.
+const refed = new Set<object>();
+let drained: PromiseWithResolvers<void> | undefined;
+
+function unrefed(timer: object): void {
+	refed.delete(timer);
+
+	if (refed.size === 0) {
+		drained?.resolve();
+		drained = undefined;
+	}
+}
+
+// What settles once no timer keeps the process going, or undefined if none does now.
+export function timersSet(): Promise<void> | undefined {
+	if (refed.size === 0) {
+		return undefined;
+	}
+
+	drained ??= Promise.withResolvers<void>();
+
+	return drained.promise;
+}
+
+// setTimeout and setInterval give Node's Timeout objects, with ref, unref, refresh and hasRef, where a browser gives a
+// number: many packages call unref. One set and not unref'd keeps the process going until it fires or is cleared.
 function setupTimerPolyfill(): void {
 	if ((globalThis.setTimeout as unknown as Record<string, unknown>)["__patched"]) {
 		return;
@@ -1399,39 +1422,72 @@ function setupTimerPolyfill(): void {
 	const origSetInterval = globalThis.setInterval.bind(globalThis);
 	const origClearTimeout = globalThis.clearTimeout.bind(globalThis);
 	const origClearInterval = globalThis.clearInterval.bind(globalThis);
-	const wrapTimer = (id: ReturnType<typeof origSetTimeout>) => {
+	// (by number, a timer still to fire, so clearing one by its number ends it too: a browser's id is one, and Node's
+	// Timeout gives one)
+	const live = new Map<unknown, object>();
+	const numberOf = (id: unknown) => (typeof id === "object" && id !== null
+		? Number(id)
+		: id);
+	const timerOf = (set: (callback: (...values: unknown[]) => void, delay?: number, ...values: unknown[]) => unknown, repeats: boolean) => Object.assign(function(callback: (...values: unknown[]) => void, delay?: number, ...values: unknown[]) {
 		const timer = {
-			"_id": id,
+			"_id": undefined as unknown,
 			"ref": function() {
+				if (live.has(numberOf(timer._id))) {
+					refed.add(timer);
+				}
+
 				return timer;
 			},
 			"unref": function() {
+				unrefed(timer);
+
 				return timer;
 			},
-			"hasRef": function() {
-				return true;
-			},
+			"hasRef": () => refed.has(timer),
 			"refresh": function() {
 				return timer;
 			},
 			[Symbol.toPrimitive]: function() {
-				return id;
+				return numberOf(timer._id);
 			}
 		};
 
+		timer._id = set(function(...args: unknown[]) {
+			if (!repeats) {
+				live.delete(numberOf(timer._id));
+				unrefed(timer);
+			}
+
+			Reflect.apply(callback, undefined, args);
+		}, delay, ...values);
+		live.set(numberOf(timer._id), timer);
+		refed.add(timer);
+
 		return timer;
-	};
+	}, { "__patched": true });
 
 	const timerId = (timer: unknown) => (timer as Record<string, unknown> | null | undefined)?.["_id"] ?? timer;
+	const cleared = (timer: unknown) => {
+		const id = numberOf(timerId(timer));
+		const each = live.get(id);
 
-	pageGlobals["setTimeout"] = Object.assign((...args: Parameters<typeof origSetTimeout>) => wrapTimer(origSetTimeout(...args)), { "__patched": true });
-	pageGlobals["setInterval"] = Object.assign((...args: Parameters<typeof origSetInterval>) => wrapTimer(origSetInterval(...args)), { "__patched": true });
+		live.delete(id);
+
+		if (each !== undefined) {
+			unrefed(each);
+		}
+
+		return id;
+	};
+
+	pageGlobals["setTimeout"] = timerOf(origSetTimeout, false);
+	pageGlobals["setInterval"] = timerOf(origSetInterval, true);
 	pageGlobals["clearTimeout"] = (timer: unknown) => {
-		origClearTimeout(timerId(timer) as Parameters<typeof origClearTimeout>[0]);
+		origClearTimeout(cleared(timer) as Parameters<typeof origClearTimeout>[0]);
 	};
 
 	pageGlobals["clearInterval"] = (timer: unknown) => {
-		origClearInterval(timerId(timer) as Parameters<typeof origClearInterval>[0]);
+		origClearInterval(cleared(timer) as Parameters<typeof origClearInterval>[0]);
 	};
 }
 
@@ -1676,6 +1732,22 @@ if (isEntry(import.meta)) {
 		].join("\n"));
 
 		assert.equal(load("legacy.js"), "AssertionError");
+
+		// A package's timer keeps the process going until it fires, as Node's does, and so does a timers/promises wait;
+		// one unref'd or cleared by its number doesn't.
+		disk.writeFileSync(`${folder}/timers.js`, [
+			"const { setTimeout: sleep } = require(\"timers/promises\");",
+			"setTimeout(() => {}, 60000).unref();",
+			"clearTimeout(Number(setTimeout(() => {}, 60000)));",
+			"module.exports = sleep(10).then(() => \"slept\");"
+		].join("\n"));
+
+		const slept = load("timers.js") as Promise<string>;
+
+		assert.notEqual(timersSet(), undefined);
+		await timersSet();
+		assert.equal(timersSet(), undefined);
+		assert.equal(await slept, "slept");
 	} finally {
 		await files.rm(folder, { "recursive": true, "force": true });
 	}
