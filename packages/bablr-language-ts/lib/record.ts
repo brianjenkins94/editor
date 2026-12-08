@@ -78,11 +78,9 @@ export function *arrayKeys(array: unknown[]): Generator<number> {
 	}
 }
 
-// (by index: a record's array has no prototype, so nothing to iterate it with)
+// (with Array's own iterator: a record's array has no prototype to find it on)
 export function *arrayValues<T>(array: T[]): Generator<T> {
-	for (let index = 0; index < array.length; index += 1) {
-		yield array[index];
-	}
+	yield* Array.prototype.values.call(array) as ArrayIterator<T>;
 }
 
 export function *arrayEntries<T>(array: T[]): Generator<[number, T]> {
