@@ -1,3 +1,4 @@
+import type { Task } from "./machine";
 import { CLASSES, CLOSURES, Imported, Scope } from "./bindings";
 import { Module } from "./module";
 
@@ -42,16 +43,18 @@ function owned(value: unknown, host: WeakSet<object>): value is object {
 	return typeof value === "object" && (ORDINARY.has(prototype) || owned(prototype, host));
 }
 
+// What a fork keeps of the machine that isn't an object: the task it was taken in, the random generator's seed, the
+// clock, and how many timers had been set.
+export interface ForkState { "task": Task; "seed": number; "clock": number; "timed": number }
+
 // The program as it was at a stop, so a step back can put it back (D-8): each object it reaches from its roots, as it
 // was. What the host gave the run isn't the program's, so it isn't kept, nor what's reached only through it.
 export class Fork {
-	public readonly frames: unknown[];
-	public readonly seed: number;
+	public readonly state: ForkState;
 	private readonly kept = new Map<object, Kept>();
 
-	public constructor(frames: unknown[], seed: number, roots: unknown[], host: WeakSet<object>) {
-		this.frames = frames;
-		this.seed = seed;
+	public constructor(state: ForkState, roots: unknown[], host: WeakSet<object>) {
+		this.state = state;
 
 		const pending = [...roots];
 

@@ -1,3 +1,4 @@
+import type { Fork } from "./fork";
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
 import { generator, generatorFunction } from "./generators";
@@ -15,6 +16,17 @@ export class NotYet extends Error {}
 // What a host throws to end the program where it is, as Node's process.exit ends it: no catch or finally of the
 // program's takes it, and nothing of the program's runs after it (Machine.halt).
 export class Halt extends Error {}
+
+// What steps back: thrown as a statement starts, out to where the machine's work began, where its fork is put back
+// (D-8). Nothing of the program's takes it.
+export class Rewind extends Error {
+	public readonly fork: Fork;
+
+	public constructor(fork: Fork) {
+		super("Stepping back.");
+		this.fork = fork;
+	}
+}
 
 export function notYet(node: ts.Node): NotYet {
 	return new NotYet(KIND_NAMES.get(node.kind) + " is not yet implemented.");
@@ -270,8 +282,8 @@ function nameOf(declaration: Callable): string {
 }
 
 export function closure(machine: Machine, declaration: Callable, scope: Scope): (...values: unknown[]) => unknown {
-	// (a generator gives its generator, and an async one runs as a task of its own, and gives its promise; what it's called
-	// on is its `this`, and what `new` constructed, its `new.target`)
+	// (a generator gives its generator, and an async one its promise; what it's called on is its `this`, and what `new`
+	// constructed, its `new.target`)
 	function fn(this: unknown, ...values: unknown[]): unknown {
 		const receiver: Receiver = { "this": this, "newTarget": new.target as unknown as Constructor | undefined };
 
@@ -279,12 +291,12 @@ export function closure(machine: Machine, declaration: Callable, scope: Scope): 
 			return generator(machine, fn, CLOSURES.get(fn), values, receiver, isAsync(declaration));
 		}
 
-		if (isAsync(declaration)) {
-			return machine.callAsync(CLOSURES.get(fn), values, receiver);
-		}
-
 		return machine.nested(function() {
-			machine.call(CLOSURES.get(fn), values, receiver);
+			if (isAsync(declaration)) {
+				machine.callAsync(CLOSURES.get(fn), values, receiver);
+			} else {
+				machine.call(CLOSURES.get(fn), values, receiver);
+			}
 		});
 	}
 

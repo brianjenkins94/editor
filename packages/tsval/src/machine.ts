@@ -1,7 +1,8 @@
 import type { Closure, Receiver } from "./bindings";
+import type { Capability } from "./promises";
 import type { Wait } from "./timers";
 import ts from "typescript";
-import { ambient, birth, closure, Halt, hoist, Imported, marks, NotYet, notYet, property, Scope, thisParameter, UNINITIALIZED } from "./bindings";
+import { ambient, birth, closure, Halt, hoist, Imported, marks, NotYet, notYet, property, Rewind, Scope, thisParameter, UNINITIALIZED } from "./bindings";
 import { CLASSES_HANDLERS } from "./classes";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
@@ -10,7 +11,7 @@ import { bindImports, Module, resolve } from "./module";
 import { operand, OPERATORS, simple } from "./operators";
 import { capability, perform, promiseResolve } from "./promises";
 import { BUILT_IN_GLOBALS } from "./purity";
-import { caught, STATEMENTS, walking } from "./statements";
+import { caught, isBody, STATEMENTS, walking } from "./statements";
 import { later } from "./timers";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
@@ -32,7 +33,8 @@ export type Resolve = (specifier: string, from: string) => string | undefined;
 // A call's body frame says which function's call it is, which call of the run (from 1), when it began, and how it's been
 // impure so far (D-12).
 // A loop's frame counts the turns its body has begun, from 0.
-export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling; "turn"?: number }
+// (an async call's frame, under its function's until that first awaits: its promise, and how deep the values were)
+export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling; "turn"?: number; "async"?: { "capability": Capability; "depth": number } }
 
 export interface Calling { "function": ts.Node; "id": number; "born": number; "impure": Set<Impure> }
 
@@ -235,7 +237,8 @@ function frameOf(node: ts.Node, scope: Scope, value?: unknown): Frame {
 		"value": value,
 		"disposables": undefined,
 		"call": undefined,
-		"turn": undefined
+		"turn": undefined,
+		"async": undefined
 	};
 }
 
@@ -245,16 +248,6 @@ export interface Task { "frames": Frame[]; "values": unknown[]; "resolve": (valu
 
 // What an await settled to, kept on its frame for when the task resumes.
 export type Settled = { "value": unknown } | { "thrown": unknown };
-
-// (thrown from a statement's start to where the task's steps are taken, where the fork is put back)
-class Rewind extends Error {
-	public readonly fork: Fork;
-
-	public constructor(fork: Fork) {
-		super("Stepping back.");
-		this.fork = fork;
-	}
-}
 
 export class Machine {
 	// (the stacks of the task running now)
@@ -277,6 +270,9 @@ export class Machine {
 	public readonly purity = new Map<ts.Node, Omit<Purity, "start" | "end">>();
 	// (the host's functions that are effects, by what to call them, as its console's)
 	public readonly effects: Map<unknown, string>;
+	// (each promise of the program's not yet settled, and each generator not done, which a fork keeps)
+	public readonly unsettled = new Set<object>();
+	public readonly generators = new Set<{ "task": Task }>();
 
 	public readonly load: Load;
 	public readonly resolve: Resolve | undefined;
@@ -290,7 +286,7 @@ export class Machine {
 	private untimely: { "error": unknown } | undefined;
 	private halted: Halt | undefined;
 	// (promise jobs, in the order they were queued, and whether a task or a job is running: one queued then waits for it)
-	private readonly jobs: (() => void)[] = [];
+	private readonly jobs: { "run": (...values: unknown[]) => void; "values": unknown[] }[] = [];
 	private working = false;
 	private seed: number;
 	// (the frames a throw can unwind to start here: above a native call's, as one of the program's functions it calls
@@ -299,12 +295,16 @@ export class Machine {
 	// (how many calls the run has made)
 	private called = 0;
 	private readonly births = marks<number>();
-	// (what the host gave the run, which a fork doesn't keep; the tasks running, one inside another as an async call runs
-	// until it awaits; the program functions native code is running; and the tasks waiting on an await)
+	// (what the host gave the run, which a fork doesn't keep; the task running, and how many, one inside another as a
+	// generator runs in its caller's; the program functions native code is running; the tasks waiting on an await; and the
+	// reactions to a promise the program didn't make, which a step back past where they began drops)
 	private readonly host = new WeakSet<object>();
+	private task: Task | undefined;
 	private depth = 0;
 	private nesting = 0;
-	private waiting = 0;
+	private readonly waiting = new Set<Task>();
+	private hosted = 0;
+	private epoch = 0;
 	// (a statement just started, for the host's hook)
 	private starts: Frame | undefined;
 
@@ -316,6 +316,7 @@ export class Machine {
 		this.globals = globals;
 		this.clock = time.now ?? Date.now();
 		this.seed = (time.seed ?? Math.floor(Math.random() * 2 ** 32)) >>> 0;
+		this.hold(this);
 
 		// The run's globals are the program's global object, so the built-ins go on it, out of its keys as the language's
 		// are, and `globalThis` is it.
@@ -847,18 +848,15 @@ export class Machine {
 
 	// Each job is a microtask of the host's, queued with it, which runs the machine's next: so the program's jobs and the
 	// host's run in the order they were queued, as one queue's would, and what the host calls in to do, as a package's
-	// emitter calling the program's listener, ends before what it queued runs.
-	public queue(job: () => void): void {
-		this.jobs.push(job);
-		queueMicrotask(() => {
-			const job = this.jobs.shift();
-
-			if (this.halted === undefined) {
-				this.work(job);
-			}
-		});
+	// emitter calling the program's listener, ends before what it queued runs. A job is its function and what it's called
+	// with, so a fork keeps what it will run with.
+	public queue<T extends unknown[]>(run: (...values: T) => void, ...values: T): void {
+		this.jobs.push({ "run": run as (...values: unknown[]) => void, "values": values });
+		this.pump();
 	}
 
+	// What the program does runs from here, outermost: a step back is put back here, and the task it was taken in runs
+	// again from where it was taken.
 	public work<T>(run: () => T): T {
 		if (this.working) {
 			return run();
@@ -866,11 +864,47 @@ export class Machine {
 
 		this.working = true;
 
+		let back: Fork | undefined;
+
 		try {
-			return run();
+			for (;;) {
+				try {
+					if (back === undefined) {
+						return run();
+					}
+
+					this.rewind(back);
+
+					return undefined;
+				} catch (error) {
+					if (!(error instanceof Rewind)) {
+						throw error;
+					}
+
+					({ "fork": back } = error);
+				}
+			}
 		} finally {
 			this.working = false;
 		}
+	}
+
+	// (a reaction to a promise the program didn't make begins, in the program's epoch, and ends: one from before a step
+	// back past where it began is dropped)
+	public awaitsHost(): number {
+		this.hosted += 1;
+
+		return this.epoch;
+	}
+
+	public hostSettled(epoch: number): boolean {
+		if (epoch !== this.epoch) {
+			return false;
+		}
+
+		this.hosted -= 1;
+
+		return true;
 	}
 
 	// A timer: its callback is called once the host's timer fires, the clock moved to when it was due. (a program's
@@ -943,29 +977,42 @@ export class Machine {
 		return promise;
 	}
 
-	// An async function's call: it runs until it first awaits, and what it returns settles the promise it gives.
-	public callAsync(callee: Closure, values: unknown[], receiver?: Receiver): Promise<unknown> {
-		return this.spawn(function(machine) {
-			machine.call(callee, values, receiver);
-		});
+	// An async function's call: it runs on its caller's stacks, above a frame of its own, until it first awaits, when its
+	// frames go on as a task of their own and that frame leaves the promise it gives (Machine.split). What it returns or
+	// throws settles the promise.
+	public callAsync(callee: Closure, values: unknown[], receiver?: Receiver): void {
+		this.enter(callee.declaration, callee.scope);
+		this.frames.at(-1).async = {
+			"capability": capability(this),
+			"depth": this.values.length
+		};
+		this.call(callee, values, receiver);
 	}
 
 	// A task runs on its own stacks until it ends, awaits or yields. What it awaits resumes it when that settles, as a job in the
 	// machine's queue, as the language's await does.
 	public resume(task: Task, begin?: (machine: Machine) => void): void {
-		const { frames, values, floor } = this;
+		const { frames, values, floor, "task": running } = this;
 
 		this.frames = task.frames;
 		this.values = task.values;
 		this.floor = 0;
+		this.task = task;
 		this.depth += 1;
 
 		try {
 			begin?.(this);
-			this.steps();
+
+			while (this.frames.length > 0 && this.awaiting === undefined && this.yielding === undefined) {
+				this.step();
+			}
 		} catch (error) {
 			this.awaiting = undefined;
 			this.yielding = undefined;
+
+			if (error instanceof Rewind) {
+				throw error;
+			}
 
 			if (!(error instanceof Halt)) {
 				task.reject(error);
@@ -985,6 +1032,7 @@ export class Machine {
 			this.frames = frames;
 			this.values = values;
 			this.floor = floor;
+			this.task = running;
 			this.depth -= 1;
 		}
 
@@ -1004,16 +1052,7 @@ export class Machine {
 		}
 
 		this.awaiting = undefined;
-		this.waiting += 1;
-		// (arrows, as each resumes this machine)
-		perform(this, promiseResolve(this, awaiting.value), {
-			"fulfilled": (value) => {
-				this.settle(task, awaiting.frame, { "value": value });
-			},
-			"rejected": (thrown) => {
-				this.settle(task, awaiting.frame, { "thrown": thrown });
-			}
-		});
+		this.wait(task, awaiting);
 	}
 
 	public step(): void {
@@ -1022,6 +1061,12 @@ export class Machine {
 		if (this.starts === frame) {
 			this.starts = undefined;
 			this.started(frame.node as ts.Statement);
+		}
+
+		if (frame.async !== undefined) {
+			this.returned(frame);
+
+			return;
 		}
 
 		const handler = HANDLERS[frame.node.kind];
@@ -1037,6 +1082,10 @@ export class Machine {
 				throw error;
 			}
 		}
+
+		if (this.awaiting !== undefined) {
+			this.split();
+		}
 	}
 
 	// The program as it is now, to step back to (D-8).
@@ -1047,9 +1096,17 @@ export class Machine {
 			throw new NotYet(unforkable);
 		}
 
-		return new Fork(this.frames, this.seed, [
-			this.frames,
-			this.values,
+		return new Fork({
+			"task": this.task,
+			"seed": this.seed,
+			"clock": this.clock,
+			"timed": this.timed
+		}, [
+			this.task,
+			this.waiting,
+			this.unsettled,
+			this.generators,
+			this.jobs,
 			this.globals,
 			this.modules
 		], this.host);
@@ -1146,8 +1203,71 @@ export class Machine {
 		}
 	}
 
+	// A task waits on what it awaits, and is resumed as a job when that settles, as the language's await is. (arrows, as
+	// each resumes this machine)
+	private wait(task: Task, awaiting: { "frame": Frame; "value": unknown }): void {
+		this.waiting.add(task);
+		perform(this, promiseResolve(this, awaiting.value), {
+			"fulfilled": (value) => {
+				this.settle(task, awaiting.frame, { "value": value });
+			},
+			"rejected": (thrown) => {
+				this.settle(task, awaiting.frame, { "thrown": thrown });
+			}
+		});
+	}
+
+	// An await in an async call that's still on its caller's stacks: its frames go on as a task of their own, waiting, and
+	// the call's frame leaves its promise, so the caller runs on.
+	private split(): void {
+		let body = this.frames.length - 1;
+
+		while (body > 0 && !isBody(this.frames[body].node)) {
+			body -= 1;
+		}
+
+		const call = this.frames[body - 1];
+
+		if (call?.async === undefined) {
+			return;
+		}
+
+		const { "capability": { promise, resolve, reject }, depth } = call.async;
+		const task: Task = {
+			"frames": this.frames.splice(body),
+			"values": this.values.splice(depth),
+			"resolve": resolve,
+			"reject": reject
+		};
+
+		this.wait(task, this.awaiting);
+		this.awaiting = undefined;
+		this.leave(promise);
+	}
+
+	// An async call's frame, once its function has returned what's on the stack.
+	private returned(frame: Frame): void {
+		const { "capability": { promise, resolve } } = frame.async;
+
+		resolve(this.values.pop());
+		this.leave(promise);
+	}
+
+	// Each job is a microtask of the host's, which runs the machine's next, if there is one: a step back can take one away.
+	private pump(): void {
+		queueMicrotask(() => {
+			const job = this.jobs.shift();
+
+			if (job !== undefined && this.halted === undefined) {
+				this.work(function() {
+					job.run(...job.values);
+				});
+			}
+		});
+	}
+
 	private settle(task: Task, frame: Frame, settled: Settled): void {
-		this.waiting -= 1;
+		this.waiting.delete(task);
 
 		if (this.halted !== undefined) {
 			return;
@@ -1193,9 +1313,7 @@ export class Machine {
 			return;
 		}
 
-		const unforkable = this.unforkable() ?? (back.frames === this.frames
-			? undefined
-			: "Stepping back to another task is not yet implemented.");
+		const unforkable = this.unforkable();
 
 		if (unforkable !== undefined) {
 			throw new NotYet(unforkable);
@@ -1204,47 +1322,56 @@ export class Machine {
 		throw new Rewind(back);
 	}
 
-	// The task's steps, until it ends or awaits. A step back puts its fork back and starts its statement again.
-	private steps(): void {
-		let back: Fork | undefined;
+	// A step back: the program is put back as it was at the fork, and the task it was taken in starts its statement
+	// again. A timer set since is cleared, as none was set there, and a job queued since is dropped.
+	private rewind(fork: Fork): void {
+		const pumped = this.jobs.length;
 
-		for (;;) {
-			try {
-				if (back !== undefined) {
-					back.restore();
-					this.seed = back.seed;
-					this.starts = undefined;
-					back = undefined;
-					this.started(this.frames.at(-1).node as ts.Statement);
-				}
-
-				while (this.frames.length > 0 && this.awaiting === undefined && this.yielding === undefined) {
-					this.step();
-				}
-
-				return;
-			} catch (error) {
-				if (!(error instanceof Rewind)) {
-					throw error;
-				}
-
-				({ "fork": back } = error);
-			}
+		for (const id of [
+			...this.timers.keys()
+		]) {
+			this.untimer(id);
 		}
+
+		fork.restore();
+		({ "seed": this.seed, "clock": this.clock, "timed": this.timed } = fork.state);
+		this.epoch += 1;
+		this.hosted = 0;
+		this.starts = undefined;
+
+		for (let pending = pumped; pending < this.jobs.length; pending += 1) {
+			this.pump();
+		}
+
+		const { task } = fork.state;
+
+		this.resume(task, (machine) => {
+			machine.started(task.frames.at(-1).node as ts.Statement);
+		});
 	}
 
 	// Why the program can't be forked where it is, if it can't yet: only a program running on its own is, with nothing
 	// but its stacks to put back.
 	private unforkable(): string | undefined {
 		if (this.depth > 1 || this.nesting > 0) {
-			return "Stepping back is not yet implemented in an async call or a function native code called.";
+			return "Stepping back is not yet implemented in a generator, an import() or a function native code called.";
 		}
 
-		if (this.waiting > 0 || this.jobs.length > 0) {
-			return "Stepping back is not yet implemented while a task awaits or a promise job is queued.";
+		if (this.timers.size > 0) {
+			return "Stepping back is not yet implemented while a timer is set.";
 		}
 
-		return this.frames.some((frame) => frame.iterator !== undefined && !walking(frame.iterator))
+		if (this.hosted > 0) {
+			return "Stepping back is not yet implemented while the program awaits a promise it didn't make.";
+		}
+
+		const tasks = [
+			this.task,
+			...this.waiting,
+			...[...this.generators].map((generator) => generator.task)
+		];
+
+		return tasks.some((task) => task.frames.some((frame) => frame.iterator !== undefined && !walking(frame.iterator)))
 			? "Stepping back is not yet implemented in a for…of over anything but an array."
 			: undefined;
 	}
@@ -1268,7 +1395,7 @@ export class Machine {
 					? (node.parent as ts.FunctionLikeDeclaration).name?.getText() ?? ""
 					: undefined;
 				statement = undefined;
-			} else if (counted(node as ts.Statement)) {
+			} else if (frame.async === undefined && counted(node as ts.Statement)) {
 				statement = frame;
 			}
 		}

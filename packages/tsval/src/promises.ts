@@ -1,4 +1,5 @@
 import type { Intrinsic, Machine } from "./machine";
+import { Rewind } from "./bindings";
 import { OWN } from "./purity";
 
 // A promise the program makes is the host's, so a package's promises and the program's pass the same `instanceof`, and
@@ -25,6 +26,8 @@ interface Kept {
 	"reactions": Reaction[];
 	// (the host promise's own, so what reads it natively sees it settle)
 	"host": Omit<Capability, "promise">;
+	// (whether each pair of its resolving functions has been called, kept here so a fork keeps it)
+	"resolutions": { "resolved": boolean }[];
 }
 
 const KEPT = new WeakMap<Promise<unknown>, Kept>();
@@ -36,7 +39,8 @@ export function capability(machine: Machine): Capability {
 		"state": "pending",
 		"value": undefined,
 		"reactions": [],
-		"host": { "resolve": resolve, "reject": reject }
+		"host": { "resolve": resolve, "reject": reject },
+		"resolutions": []
 	};
 
 	// (the program's handlers are the machine's, so the host sees none: one of its own keeps a rejection the program
@@ -45,6 +49,7 @@ export function capability(machine: Machine): Capability {
 		() => undefined
 	]);
 	KEPT.set(promise, kept);
+	machine.unsettled.add(kept);
 
 	const functions = resolving(kept, promise);
 
@@ -60,15 +65,17 @@ export function capability(machine: Machine): Capability {
 // A promise's resolving functions (CreateResolvingFunctions): the first call of either settles it, or has it follow a
 // thenable, from a job of its own.
 function resolving(kept: Kept, promise: Promise<unknown>): Omit<Capability, "promise"> {
-	let resolved = false;
+	const resolution = { "resolved": false };
+
+	kept.resolutions.push(resolution);
 
 	return {
 		"resolve": function(value) {
-			if (resolved) {
+			if (resolution.resolved) {
 				return;
 			}
 
-			resolved = true;
+			resolution.resolved = true;
 
 			if (value === promise) {
 				settle(kept, "rejected", new TypeError("Chaining cycle detected for promise #<Promise>"));
@@ -98,30 +105,38 @@ function resolving(kept: Kept, promise: Promise<unknown>): Omit<Capability, "pro
 				return;
 			}
 
-			kept.machine.queue(function() {
-				const follow = resolving(kept, promise);
-
-				try {
-					if (then === hostThen && value instanceof HostPromise) {
-						perform(kept.machine, value, { "fulfilled": follow.resolve, "rejected": follow.reject });
-					} else {
-						Reflect.apply(then, value, [follow.resolve, follow.reject]);
-					}
-				} catch (error) {
-					follow.reject(error);
-				}
-			});
+			kept.machine.queue(following, kept, promise, then as Handler, value);
 		},
 		"reject": function(reason) {
-			if (!resolved) {
-				resolved = true;
+			if (!resolution.resolved) {
+				resolution.resolved = true;
 				settle(kept, "rejected", reason);
 			}
 		}
 	};
 }
 
+// A promise resolved with a thenable follows it (NewPromiseResolveThenableJob).
+function following(kept: Kept, promise: Promise<unknown>, then: Handler, value: unknown): void {
+	const follow = resolving(kept, promise);
+
+	try {
+		if (then === hostThen && value instanceof HostPromise) {
+			perform(kept.machine, value, { "fulfilled": follow.resolve, "rejected": follow.reject });
+		} else {
+			Reflect.apply(then, value, [follow.resolve, follow.reject]);
+		}
+	} catch (error) {
+		if (error instanceof Rewind) {
+			throw error;
+		}
+
+		follow.reject(error);
+	}
+}
+
 function settle(kept: Kept, state: "fulfilled" | "rejected", value: unknown): void {
+	kept.machine.unsettled.delete(kept);
 	kept.state = state;
 	kept.value = value;
 
@@ -139,31 +154,38 @@ function settle(kept: Kept, state: "fulfilled" | "rejected", value: unknown): vo
 }
 
 function react(machine: Machine, reaction: Reaction, state: "fulfilled" | "rejected", value: unknown): void {
-	machine.queue(function() {
-		const handler = reaction[state];
+	machine.queue(reacting, reaction, state, value);
+}
 
-		if (handler === undefined) {
-			if (state === "fulfilled") {
-				reaction.derived?.resolve(value);
-			} else {
-				reaction.derived?.reject(value);
-			}
+// (NewPromiseReactionJob)
+function reacting(reaction: Reaction, state: "fulfilled" | "rejected", value: unknown): void {
+	const handler = reaction[state];
 
-			return;
+	if (handler === undefined) {
+		if (state === "fulfilled") {
+			reaction.derived?.resolve(value);
+		} else {
+			reaction.derived?.reject(value);
 		}
 
-		let result: unknown;
+		return;
+	}
 
-		try {
-			result = handler(value);
-		} catch (error) {
-			reaction.derived?.reject(error);
+	let result: unknown;
 
-			return;
+	try {
+		result = handler(value);
+	} catch (error) {
+		if (error instanceof Rewind) {
+			throw error;
 		}
 
-		reaction.derived?.resolve(result);
-	});
+		reaction.derived?.reject(error);
+
+		return;
+	}
+
+	reaction.derived?.resolve(result);
 }
 
 // What reacts to a promise (PerformPromiseThen): a job once it settles. A package's promise settles on the host's
@@ -172,12 +194,18 @@ export function perform(machine: Machine, promise: Promise<unknown>, reaction: R
 	const kept = KEPT.get(promise);
 
 	if (kept === undefined) {
+		const epoch = machine.awaitsHost();
+
 		void Reflect.apply(hostThen, promise, [
 			function(value: unknown) {
-				react(machine, reaction, "fulfilled", value);
+				if (machine.hostSettled(epoch)) {
+					react(machine, reaction, "fulfilled", value);
+				}
 			},
 			function(reason: unknown) {
-				react(machine, reaction, "rejected", reason);
+				if (machine.hostSettled(epoch)) {
+					react(machine, reaction, "rejected", reason);
+				}
 			}
 		]);
 	} else if (kept.state === "pending") {

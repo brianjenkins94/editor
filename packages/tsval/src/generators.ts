@@ -87,11 +87,11 @@ export function generator(machine: Machine, fn: object, callee: Closure, values:
 			"frames": [],
 			"values": [],
 			"resolve": function(value) {
-				state.state = "done";
+				ended(state);
 				reached(state, result(value, true));
 			},
 			"reject": function(thrown) {
-				state.state = "done";
+				ended(state);
 				reached(state, { "thrown": thrown });
 			},
 			"yielded": function(value, frame) {
@@ -119,8 +119,15 @@ export function generator(machine: Machine, fn: object, callee: Closure, values:
 	}
 
 	GENERATORS.set(object, state);
+	machine.generators.add(state);
 
 	return object;
+}
+
+// (one that's done has nothing more for a fork to keep)
+function ended(state: Generator): void {
+	state.state = "done";
+	state.machine.generators.delete(state);
 }
 
 // Where a run of its body stops, at a yield or its end: a `next` gives what it reached, or an async one's first request
@@ -200,7 +207,7 @@ function run(object: object, resumption: Resumption): unknown {
 	if (runs(state, resumption)) {
 		resume(state, resumption);
 	} else {
-		state.state = "done";
+		ended(state);
 		state.outcome = finished(resumption);
 	}
 
@@ -232,7 +239,7 @@ function drain(state: Generator): void {
 		if (runs(state, resumption)) {
 			resume(state, resumption);
 		} else {
-			state.state = "done";
+			ended(state);
 			settle(state.queue.shift().capability, finished(resumption));
 		}
 	}

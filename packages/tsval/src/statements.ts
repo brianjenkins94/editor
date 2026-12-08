@@ -50,7 +50,7 @@ function done(machine: Machine): void {
 	machine.frames.pop();
 }
 
-function isBody(node: ts.Node): boolean {
+export function isBody(node: ts.Node): boolean {
 	return isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
 }
 
@@ -349,6 +349,16 @@ function leaving(machine: Machine, frame: Frame): void {
 export function caught(machine: Machine, error: unknown, floor: number): boolean {
 	for (let index = machine.frames.length - 1; index >= floor; index -= 1) {
 		const frame = machine.frames[index];
+
+		// (an async call's frame: what its function throws rejects its promise, and the call gives that)
+		if (frame.async !== undefined) {
+			machine.frames.length = index + 1;
+			machine.values.length = frame.async.depth;
+			frame.async.capability.reject(error);
+			machine.leave(frame.async.capability.promise);
+
+			return true;
+		}
 
 		if (isTryStatement(frame.node) && (frame.phase === TRYING || (frame.phase === IN_CATCH && frame.node.finallyBlock !== undefined))) {
 			machine.frames.length = index + 1;

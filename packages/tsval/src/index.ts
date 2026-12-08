@@ -1768,6 +1768,81 @@ if (isEntry(import.meta)) {
 			[1, 2, 3]
 		]);
 
+		// Across awaits too: a fork holds each task waiting, each promise unsettled and each generator, so a step back to a
+		// stop in another task, or in an async call that hasn't awaited yet, puts them all back.
+		async function steppedBack(forkAt: number, backAt: number) {
+			const seen: number[][] = [];
+			const stopped: number[] = [];
+			let fork;
+
+			const { error } = await run(await program("waits.ts", [
+				"function* count() {",
+				"\tlet id = 0;",
+				"\twhile (true) {",
+				"\t\tid += 1;",
+				"\t\tyield id;",
+				"\t}",
+				"}",
+				"async function tick(n: number) {",
+				"\tawait null;",
+				"\treturn n * 2;",
+				"}",
+				"const ids = count();",
+				"async function main() {",
+				"\tconst seen: number[] = [];",
+				"\tfor (const each of [1, 2, 3]) {",
+				"\t\tseen.push(await tick(each) + ids.next().value);",
+				"\t}",
+				"\treport(seen);",
+				"}",
+				"await main();"
+			]), {
+				"globals": {
+					"report": function(values: number[]) {
+						seen.push([...values]);
+					}
+				},
+				"statement": function(file, line, here) {
+					if (file !== at("waits.ts") || (line !== 9 && line !== 15)) {
+						return undefined;
+					}
+
+					stopped.push(line);
+
+					if (stopped.length - 1 === forkAt) {
+						fork = here.fork();
+					}
+
+					return stopped.length - 1 === backAt
+						? fork
+						: undefined;
+				}
+			});
+
+			return {
+				"error": error,
+				"seen": seen,
+				"stopped": stopped.join(" ")
+			};
+		}
+
+		// (back from main's last turn to tick's first, after its await, and from tick's last to main's first, before it
+		// awaited anything)
+		assert.deepEqual(await steppedBack(1, 4), {
+			"error": undefined,
+			"seen": [
+				[3, 6, 9]
+			],
+			"stopped": "15 9 15 9 15 9 15 9 15 9"
+		});
+		assert.deepEqual(await steppedBack(0, 5), {
+			"error": undefined,
+			"seen": [
+				[3, 6, 9]
+			],
+			"stopped": "15 9 15 9 15 9 15 9 15 9 15 9"
+		});
+
 		// A stub's throw isn't the program's to catch: it ends the run, where it's seen.
 		assert.equal(((await run(await program("stub.ts", [
 			"try {",

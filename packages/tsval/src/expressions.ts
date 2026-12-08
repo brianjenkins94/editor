@@ -306,7 +306,8 @@ function invoke(machine: Machine, callee: ts.Expression, given: unknown[]): void
 	if (own !== undefined && isGenerator(own.declaration)) {
 		machine.leave(generator(machine, fn as object, own, values, { "this": receiver }, isAsync(own.declaration)));
 	} else if (own !== undefined && isAsync(own.declaration)) {
-		machine.leave(machine.callAsync(own, values, { "this": receiver }));
+		machine.frames.pop();
+		machine.callAsync(own, values, { "this": receiver });
 	} else if (own !== undefined) {
 		machine.frames.pop();
 		machine.call(own, values, { "this": receiver });
