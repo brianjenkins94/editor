@@ -1,5 +1,6 @@
 import type { LiveCall, LiveValue, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Told } from "@brianjenkins94/tsval";
+import { isEntry } from "@brianjenkins94/util/env";
 import { shown } from "./paused";
 
 // (how many values a file's batch holds before it's sent, and how many a run tells of a file at most: past that, each
@@ -12,7 +13,7 @@ const SOON = 100;
 
 export interface Values { "told": (told: Told) => void; "flush": () => void }
 
-interface Telling { "values": LiveValue[]; "calls": LiveCall[]; "told": number; "dropped": number; "sent": boolean }
+interface Telling { "values": LiveValue[]; "calls": LiveCall[]; "told": number; "dropped": number; "reported": number; "sent": boolean }
 
 // What tsval tells of each value, as the run contract's values events (D-14): by file, each value with the call it was
 // made in, a call told once, in its function's file, and the file's text with its first batch. A batch goes as it fills,
@@ -29,6 +30,7 @@ export function batchValues(send: (event: ValuesEvent) => void, read: (file: str
 			"calls": [],
 			"told": 0,
 			"dropped": 0,
+			"reported": 0,
 			"sent": false
 		};
 
@@ -41,7 +43,7 @@ export function batchValues(send: (event: ValuesEvent) => void, read: (file: str
 		clearTimeout(soon);
 		soon = undefined;
 
-		for (const [file, telling] of [...files].filter(([, each]) => each.values.length > 0 || each.calls.length > 0)) {
+		for (const [file, telling] of [...files].filter(([, each]) => each.values.length > 0 || each.calls.length > 0 || each.dropped > each.reported)) {
 			send({
 				"file": file,
 				"values": telling.values,
@@ -55,12 +57,25 @@ export function batchValues(send: (event: ValuesEvent) => void, read: (file: str
 			});
 			telling.values = [];
 			telling.calls = [];
+			telling.reported = telling.dropped;
 			telling.sent = true;
 		}
 	}
 
 	return {
 		"told": function({ file, start, end, line, name, kind, value, call, turns }: Told) {
+			const telling = of(file);
+
+			telling.told += 1;
+
+			// (a call is told for a value that's kept: one past the cap would be kept for nothing, and a long run makes
+			// millions)
+			if (telling.told > KEPT) {
+				telling.dropped += 1;
+
+				return;
+			}
+
 			if (call !== undefined && !known.has(call.id)) {
 				known.add(call.id);
 				of(call.file).calls.push({
@@ -69,16 +84,6 @@ export function batchValues(send: (event: ValuesEvent) => void, read: (file: str
 					"line": call.line,
 					"at": [call.start, call.end]
 				});
-			}
-
-			const telling = of(file);
-
-			telling.told += 1;
-
-			if (telling.told > KEPT) {
-				telling.dropped += 1;
-
-				return;
 			}
 
 			telling.values.push({
@@ -101,4 +106,43 @@ export function batchValues(send: (event: ValuesEvent) => void, read: (file: str
 		},
 		"flush": flush
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	const sent: ValuesEvent[] = [];
+	const values = batchValues(function(event) {
+		sent.push(event);
+	}, () => "let total = 0;");
+
+	// A run tells a file's values up to the cap, each with the call it was made in, and past it counts each as dropped,
+	// with nothing kept of its call: a long run's values hold no more of its memory than the Margin shows.
+	for (let id = 1; id <= KEPT + 5; id += 1) {
+		values.told({
+			"file": "/src/total.ts",
+			"start": 4,
+			"end": 9,
+			"line": 1,
+			"name": "total",
+			"kind": "bind",
+			"value": id,
+			"call": {
+				"id": id,
+				"name": "add",
+				"file": "/src/total.ts",
+				"line": 1,
+				"start": 0,
+				"end": 20
+			},
+			"turns": []
+		});
+	}
+
+	values.flush();
+
+	assert.equal(sent.flatMap((event) => event.values).length, KEPT);
+	assert.equal(sent.flatMap((event) => event.calls).length, KEPT);
+	assert.equal(sent.at(-1).dropped, 5);
+	assert.equal(sent[0]["source"], "let total = 0;");
 }
