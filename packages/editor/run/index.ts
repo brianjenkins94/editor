@@ -174,10 +174,17 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		file.slice(root.length + 1),
 		of
 	]));
-	// (the program's lines, and the editor's own that ran it: tsval's and almostnode's)
-	const ran = linesRan([
+	// (the program's lines; and the editor's own that ran it, tsval's and almostnode's, each file a way in of its own under
+	// the run's name, so its lines are its owner's, not the program's feature's)
+	const ran = linesRan([], own(result.ran));
+	const counted = linesRan([
 		{ "realm": "run", "ran": result.counted }
-	], own(result.ran));
+	]);
+	const ranIt = Object.entries(counted).map(([file, lines]) => ({
+		"file": file,
+		"name": "run|" + entry,
+		"ran": { [file]: lines }
+	}));
 
 	// A module's inline tests, under isEntry, ran as it did: their outcome is kept under <file>#, as silo test --inline
 	// keeps it, so a pass in the editor vouches for the files it ran, by their blob oids (D-6).
@@ -218,11 +225,10 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		"reach": {
 			"tests": [
 				{ "file": entry, "name": "run|" + entry, "ran": ran },
+				...ranIt,
 				...reached
 			],
-			"replaced": (test) => (reached.length > 0
-				? test.file === entry
-				: test.name === "run|" + entry)
+			"replaced": (test) => test.name === "run|" + entry || (reached.length > 0 && test.file === entry)
 		},
 		"observed": own(result.observed)
 	});

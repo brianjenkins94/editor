@@ -47,9 +47,6 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   package name, each with its own cache. So a file of this repository reached both ways runs twice, with two loggers
   and two `Hub` classes. `pre-cut` ran a workspace package in tsval as the program's own code (F-45's `packages`
   question).
-- **The editor's lines kept apart from the program's.** Run File keeps the tsval and almostnode lines that ran a
-  program in the program's own reach entry (D-2). In this repository, F-23's runs count more of F-41's lines than its
-  own (`tree.misplaced`).
 - **A warm worker.** Each run starts a worker that loads TypeScript (9 MB) and almostnode before the program's first
   line. Keeping one between runs, replaced when a run is cancelled, has to fit D-3.
 - **A package compiled once.** A CommonJS file that mentions `import` is still parsed with acorn for its `import()`
