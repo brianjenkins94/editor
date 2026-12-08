@@ -217,7 +217,7 @@ function finish(machine: Machine, frame: Frame, completion: Completion): void {
 
 // A return leaves every frame of its function, down to its body's, and its value is the call's. A `try` it leaves runs
 // its finally first, and the return goes on from there.
-function returning(machine: Machine, value: unknown): void {
+export function returning(machine: Machine, value: unknown): void {
 	for (let frame = machine.frames.at(-1); ; frame = machine.frames.at(-1)) {
 		if (isTryStatement(frame.node) && frame.node.finallyBlock !== undefined && (frame.phase === TRYING || frame.phase === IN_CATCH)) {
 			finish(machine, frame, { "returned": value });

@@ -1,12 +1,15 @@
 import type { Constructor, Receiver } from "./bindings";
+import type { Resumption } from "./generators";
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { afterExpression, CLASSES, closure, CLOSURES, isAsync, NotYet, notYet, property, receiverOf, Scope } from "./bindings";
+import { afterExpression, CLASSES, closure, CLOSURES, isAsync, isGenerator, NotYet, notYet, property, receiverOf, Scope } from "./bindings";
 import { construct, constructed, initialized, privateName, readPrivate, readSuper, Super, supering } from "./classes";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
+import { generator } from "./generators";
 import { Module, packageNamespace } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
 import { called, calling } from "./purity";
+import { returning } from "./statements";
 import { TIMER_CALLS } from "./timers";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
@@ -163,10 +166,6 @@ function argumentsOf(machine: Machine, args: ts.NodeArray<ts.Expression>): unkno
 
 // A method in an object literal, as `{ fetch() { … } }`: a function, the property's value.
 function literalMethod(machine: Machine, method: ts.MethodDeclaration, scope: Scope): unknown {
-	if (method.asteriskToken !== undefined) {
-		throw notYet(method.asteriskToken);
-	}
-
 	if (isComputedPropertyName(method.name)) {
 		throw notYet(method);
 	}
@@ -265,7 +264,9 @@ function invoke(machine: Machine, callee: ts.Expression, values: unknown[]): voi
 		throw new TypeError(`${callee.getText()} is not a function`);
 	}
 
-	if (own !== undefined && isAsync(own.declaration)) {
+	if (own !== undefined && isGenerator(own.declaration)) {
+		machine.leave(generator(machine, fn as object, own, values, { "this": receiver }, isAsync(own.declaration)));
+	} else if (own !== undefined && isAsync(own.declaration)) {
 		machine.leave(machine.callAsync(own, values, { "this": receiver }));
 	} else if (own !== undefined) {
 		machine.frames.pop();
@@ -426,10 +427,6 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 		function(machine, frame) {
 			const node = frame.node as ts.FunctionExpression;
 
-			if (node.asteriskToken !== undefined) {
-				throw notYet(node.asteriskToken);
-			}
-
 			const scope = node.name === undefined
 				? frame.scope
 				: new Scope(frame.scope);
@@ -565,6 +562,60 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				throw (frame.value as { "thrown": unknown }).thrown;
 			} else {
 				machine.leave((frame.value as { "value": unknown }).value);
+			}
+		}
+	],
+	// Phase 0 evaluates what's yielded, which an async generator awaits in phase 1. Phase 2 hands it to the generator's
+	// task, which stops here until it's resumed, and phase 3 has what it was resumed with: a value, what's thrown here, or
+	// a return from here.
+	[
+		ts.SyntaxKind.YieldExpression,
+		function(machine, frame) {
+			const node = frame.node as ts.YieldExpression;
+
+			if (node.asteriskToken !== undefined) {
+				throw notYet(node.asteriskToken);
+			}
+
+			if (frame.phase === 0) {
+				if (node.expression === undefined) {
+					machine.values.push(undefined);
+				} else {
+					machine.evaluate(node.expression);
+				}
+
+				frame.phase = 1;
+			} else if (frame.phase === 1) {
+				const value = machine.values.pop();
+
+				frame.phase = 2;
+
+				if (isAsync(ts.findAncestor(node.parent, ts.isFunctionLike))) {
+					machine.awaiting = { "frame": frame, "value": value };
+				} else {
+					frame.value = { "value": value };
+				}
+			} else if (frame.phase === 2) {
+				const settled = frame.value as Settled;
+
+				if ("thrown" in settled) {
+					throw settled.thrown;
+				}
+
+				machine.yielding = { "frame": frame, "value": settled.value };
+				frame.phase = 3;
+			} else {
+				const resumption = frame.value as Resumption;
+
+				if ("thrown" in resumption) {
+					throw resumption.thrown;
+				}
+
+				if ("returned" in resumption) {
+					returning(machine, resumption.returned);
+				} else {
+					machine.leave(resumption.value);
+				}
 			}
 		}
 	],

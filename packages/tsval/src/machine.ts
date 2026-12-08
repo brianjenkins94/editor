@@ -239,9 +239,9 @@ function frameOf(node: ts.Node, scope: Scope, value?: unknown): Frame {
 	};
 }
 
-// What runs on its own stacks until it ends or awaits: the program, or a call of an async function. What it ends with,
-// or throws, settles its promise.
-interface Task { "frames": Frame[]; "values": unknown[]; "resolve": (value: unknown) => void; "reject": (reason: unknown) => void }
+// What runs on its own stacks until it ends or awaits: the program, a call of an async function, or a generator, which
+// stops at a yield too. What it ends with, or throws, settles its promise, or is what its generator gives.
+export interface Task { "frames": Frame[]; "values": unknown[]; "resolve": (value: unknown) => void; "reject": (reason: unknown) => void; "yielded"?: (value: unknown, frame: Frame) => void }
 
 // What an await settled to, kept on its frame for when the task resumes.
 export type Settled = { "value": unknown } | { "thrown": unknown };
@@ -262,6 +262,8 @@ export class Machine {
 	public values: unknown[] = [];
 	// (an await's frame and what it awaits, set by the await and taken by the task, which stops there)
 	public awaiting: { "frame": Frame; "value": unknown } | undefined;
+	// (a yield's frame and what it yields, taken the same way)
+	public yielding: { "frame": Frame; "value": unknown } | undefined;
 	public readonly globals: Record<string, unknown>;
 	public readonly modules = new Map<string, Module>();
 	public readonly ran = new Map<string, Set<number>>();
@@ -724,10 +726,6 @@ export class Machine {
 	public call(callee: Closure, values: unknown[], receiver: Receiver = { "this": undefined }): void {
 		const { declaration } = callee;
 
-		if (!isArrowFunction(declaration) && declaration.asteriskToken !== undefined) {
-			throw notYet(declaration.asteriskToken);
-		}
-
 		// (born before the scope it binds its parameters in, which is its own)
 		const born = birth();
 		const scope = new Scope(callee.scope, isArrowFunction(declaration)
@@ -918,7 +916,7 @@ export class Machine {
 		});
 	}
 
-	// A task runs on its own stacks until it ends or awaits. What it awaits resumes it when that settles, as a job in the
+	// A task runs on its own stacks until it ends, awaits or yields. What it awaits resumes it when that settles, as a job in the
 	// machine's queue, as the language's await does.
 	public resume(task: Task, begin?: (machine: Machine) => void): void {
 		const { frames, values, floor } = this;
@@ -933,6 +931,7 @@ export class Machine {
 			this.steps();
 		} catch (error) {
 			this.awaiting = undefined;
+			this.yielding = undefined;
 			task.reject(error);
 
 			return;
@@ -943,7 +942,14 @@ export class Machine {
 			this.depth -= 1;
 		}
 
-		const { awaiting } = this;
+		const { awaiting, yielding } = this;
+
+		if (yielding !== undefined) {
+			this.yielding = undefined;
+			task.yielded(yielding.value, yielding.frame);
+
+			return;
+		}
 
 		if (awaiting === undefined) {
 			task.resolve(task.values.pop());
@@ -1142,7 +1148,7 @@ export class Machine {
 					this.started(this.frames.at(-1).node as ts.Statement);
 				}
 
-				while (this.frames.length > 0 && this.awaiting === undefined) {
+				while (this.frames.length > 0 && this.awaiting === undefined && this.yielding === undefined) {
 					this.step();
 				}
 

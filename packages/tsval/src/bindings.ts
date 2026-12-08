@@ -1,5 +1,6 @@
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
+import { generator, generatorFunction } from "./generators";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
 const { isClassDeclaration, isComputedPropertyName, isFunctionDeclaration, isGetAccessorDeclaration, isIdentifier, isOmittedExpression, isSetAccessorDeclaration, isVariableStatement } = ts;
@@ -168,6 +169,10 @@ export const CLOSURES = marks<Closure>();
 // The program's classes are real constructors too, so a package can construct one and `instanceof` is the language's.
 export const CLASSES = new WeakMap<object, Class>();
 
+export function isGenerator(declaration: ts.SignatureDeclaration): boolean {
+	return (declaration as ts.FunctionLikeDeclarationBase).asteriskToken !== undefined;
+}
+
 export function isAsync(declaration: ts.SignatureDeclaration): boolean {
 	return ts.getModifiers(declaration as ts.FunctionLikeDeclaration)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) === true;
 }
@@ -261,10 +266,14 @@ function nameOf(declaration: Callable): string {
 }
 
 export function closure(machine: Machine, declaration: Callable, scope: Scope): (...values: unknown[]) => unknown {
-	// (an async one runs as a task of its own, and gives its promise; what it's called on is its `this`, and what `new`
-	// constructed, its `new.target`)
+	// (a generator gives its generator, and an async one runs as a task of its own, and gives its promise; what it's called
+	// on is its `this`, and what `new` constructed, its `new.target`)
 	function fn(this: unknown, ...values: unknown[]): unknown {
 		const receiver: Receiver = { "this": this, "newTarget": new.target as unknown as Constructor | undefined };
+
+		if (isGenerator(declaration)) {
+			return generator(machine, fn, CLOSURES.get(fn), values, receiver, isAsync(declaration));
+		}
 
 		if (isAsync(declaration)) {
 			return machine.callAsync(CLOSURES.get(fn), values, receiver);
@@ -281,6 +290,10 @@ export function closure(machine: Machine, declaration: Callable, scope: Scope): 
 	Object.defineProperty(fn, "name", { "value": name });
 	Object.defineProperty(fn, "length", { "value": length });
 	CLOSURES.set(fn, new Closure(declaration, scope));
+
+	if (isGenerator(declaration)) {
+		generatorFunction(fn, isAsync(declaration));
+	}
 
 	return machine.made(fn);
 }

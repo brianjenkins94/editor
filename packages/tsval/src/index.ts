@@ -1724,12 +1724,12 @@ if (isEntry(import.meta)) {
 				],
 				"message": "Cannot access 'limit' before initialization"
 			},
-			"generator.ts": {
+			"delegated.ts": {
 				"lines": [
 					"function* count() {",
-					"\tyield 1;",
+					"\tyield* [1];",
 					"}",
-					"count();"
+					"count().next();"
 				],
 				"message": "AsteriskToken is not yet implemented."
 			},
@@ -1778,6 +1778,73 @@ if (isEntry(import.meta)) {
 				"globals": { "console": console }
 			})).error as Error)?.message, message, name);
 		}
+
+		// A generator of the program's runs from its first `next` to a yield, and on from there at the next, with what that
+		// sends; a return from it runs its finally first, as a spread doesn't need and a `break` does. An async one awaits
+		// what it yields, and a `for await` takes each.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("generated.ts", [
+			"function* count(limit: number) {",
+			"\ttry {",
+			"\t\tfor (let each = 1; each <= limit; each += 1) {",
+			"\t\t\tconst sent = yield each;",
+			"",
+			"\t\t\tif (sent !== undefined) {",
+			"\t\t\t\tconsole.log(\"sent\", sent);",
+			"\t\t\t}",
+			"\t\t}",
+			"\t} finally {",
+			"\t\tconsole.log(\"closed\");",
+			"\t}",
+			"",
+			"\treturn \"done\";",
+			"}",
+			"",
+			"console.log([...count(2)]);",
+			"const counting = count(3);",
+			"console.log(counting.next(), counting.next(\"hi\"), counting.return(9), counting.next());",
+			"",
+			"for (const each of count(5)) {",
+			"\tif (each === 2) {",
+			"\t\tbreak;",
+			"\t}",
+			"}",
+			"",
+			"async function* later() {",
+			"\tyield Promise.resolve(1);",
+			"\tyield 2;",
+			"}",
+			"",
+			"const got: number[] = [];",
+			"",
+			"for await (const each of later()) {",
+			"\tgot.push(each);",
+			"}",
+			"",
+			"console.log(got);",
+			"console.log(Object.getPrototypeOf(later).constructor.name, count(1) instanceof count);"
+		]), {
+			"globals": { "console": console, "Promise": Promise, "Object": Object }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["closed"],
+			[
+				[1, 2]
+			],
+			["sent", "hi"],
+			["closed"],
+			[
+				{ "value": 1, "done": false },
+				{ "value": 2, "done": false },
+				{ "value": 9, "done": true },
+				{ "value": undefined, "done": true }
+			],
+			["closed"],
+			[
+				[1, 2]
+			],
+			["AsyncGeneratorFunction", true]
+		]);
 
 		// An iterator left before it's done is closed, as a generator of the host's is by a return from a for…of over it, or
 		// by a pattern that takes only its first value.

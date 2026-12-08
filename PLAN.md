@@ -71,8 +71,6 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   run again in the same session), against 2 s in Node. What's left is spread thin (GC 5%, `evaluate` 4%, `invoke`
   3.5%). `pre-cut`'s next step was never built: `bench/compile-ceiling.ts` turned a program's functions into
   JavaScript functions, with names resolved to slots, and measured 3.7–12.7× over its interpreter.
-- **tsval's tests under tsval.** Run as a program, tsval's own tests reach a generator (`AsteriskToken`), which tsval
-  doesn't run yet (F-44), and the run ends there. bablr's `grammar.ts` reaches one too.
 - **The rest of Node's globals.** A program has the AbortController, TextEncoder and TextDecoder runs reached for
   (`run/worker.ts`), and none of Node's others: URL, structuredClone, EventTarget, MessageChannel, Blob, fetch and the
   rest. A module whose code swallows the ReferenceError, as hub's request handler and evidence's reads did, runs on
@@ -85,12 +83,13 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **Step Back everywhere.** It can't in an async call, a function native code called, a `for…of`, or while a task
   awaits, and says so (D-8).
 - **Variables by declared type.** They show a value as JavaScript sees it, not by the type the program declared.
-- **The interpreter**: forking a run where it can't yet, and timers. `switch`, `for…in`, `var` and generators throw
+- **The interpreter**: forking a run where it can't yet, and timers. `switch`, `for…in`, `var` and `yield*` throw
   that they're not yet implemented. `pre-cut`'s `vendor/` was its conformance inputs (687 test262 cases, 587
   TypeScript cases and 59 from ts-evaluator), with `scripts/` to fetch and report on them, and `bench/`.
 - **What tsval still gets wrong.** A `for await` left early doesn't close its async iterator. A built-in is known by
   its callee's identity, so `Date.now.bind(Date)()` and `Promise.prototype.then.call(p, f)` reach the host's clock and
-  the host's `then`.
+  the host's `then`. An async generator doesn't await what it returns, and a generator's parameters' defaults are
+  evaluated at its first `next`, not at its call.
 - **A Variables view that can't hang.** `run/debug.ts` checks `paused` when a question is asked, but stores it later
   in a chain that `resume` doesn't reset. A question the program runs past never settles, and every later scopes or
   variables request waits behind it.
