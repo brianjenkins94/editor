@@ -1843,6 +1843,54 @@ if (isEntry(import.meta)) {
 			"stopped": "15 9 15 9 15 9 15 9 15 9 15 9"
 		});
 
+		// And with a timer set: a fork keeps it, and a step back sets it again, due when it was, on the clock as it was.
+		// (what the host's report was told before the step back stays told)
+		const slept: unknown[][] = [];
+		let reports = 0;
+		let timedFork;
+
+		assert.equal((await run(await program("sleeps.ts", [
+			"function sleep(ms: number) {",
+			"\treturn new Promise((resolve) => setTimeout(resolve, ms));",
+			"}",
+			"setTimeout(() => report(\"late\", Date.now()), 200);",
+			"for (const each of [1, 2, 3]) {",
+			"\tawait sleep(1);",
+			"\treport(each, Date.now());",
+			"}"
+		]), {
+			"now": 0,
+			"globals": {
+				"setTimeout": setTimeout,
+				"report": function(...values: unknown[]) {
+					slept.push(values);
+				}
+			},
+			"statement": function(file, line, here) {
+				if (file !== at("sleeps.ts") || line !== 6) {
+					return undefined;
+				}
+
+				reports += 1;
+
+				if (reports === 1) {
+					timedFork = here.fork();
+				}
+
+				return reports === 3
+					? timedFork
+					: undefined;
+			}
+		})).error, undefined);
+		assert.deepEqual(slept, [
+			[1, 1],
+			[2, 2],
+			[1, 1],
+			[2, 2],
+			[3, 3],
+			["late", 200]
+		]);
+
 		// A stub's throw isn't the program's to catch: it ends the run, where it's seen.
 		assert.equal(((await run(await program("stub.ts", [
 			"try {",

@@ -246,6 +246,10 @@ function frameOf(node: ts.Node, scope: Scope, value?: unknown): Frame {
 // stops at a yield too. What it ends with, or throws, settles its promise, or is what its generator gives.
 export interface Task { "frames": Frame[]; "values": unknown[]; "resolve": (value: unknown) => void; "reject": (reason: unknown) => void; "yielded"?: (value: unknown, frame: Frame) => void }
 
+// A timer the program set: what it calls and with what, when it's next due on the run's clock, how long it waits, whether
+// it fires again, how the host waits for it, and what cancels that wait. Kept as data, so a fork keeps it.
+interface Timer { "callback": (...values: unknown[]) => unknown; "values": unknown[]; "due": number; "delay": number; "every": boolean; "wait": Wait; "cancel": () => void }
+
 // What an await settled to, kept on its frame for when the task resumes.
 export type Settled = { "value": unknown } | { "thrown": unknown };
 
@@ -280,7 +284,7 @@ export class Machine {
 	// (a timer moves it as it fires, to when it was due: nothing else does)
 	public clock: number;
 	// (the timers set and not yet fired, by the id the program was given, and what waits for the last of them)
-	private readonly timers = new Map<number, () => void>();
+	private readonly timers = new Map<number, Timer>();
 	private timed = 0;
 	private quieted: PromiseWithResolvers<void> | undefined;
 	private untimely: { "error": unknown } | undefined;
@@ -913,34 +917,25 @@ export class Machine {
 	// cleared. An immediate waits on the host's next turn instead.
 	public timer(callback: (...values: unknown[]) => unknown, delay: number, values: unknown[], every = false, wait: Wait = later): number {
 		this.timed += 1;
-		const id = this.timed;
-		const arm = (due: number) => {
-			this.timers.set(id, wait(() => {
-				if (!every) {
-					this.timers.delete(id);
-				}
 
-				this.clock = Math.max(this.clock, due);
-				Promise.resolve().then(() => Reflect.apply(callback, undefined, values)).then(() => {
-					if (every && this.timers.has(id)) {
-						arm(due + Math.max(0, delay));
-					} else if (this.timers.size === 0) {
-						this.quieted?.resolve();
-					}
-				}, (error: unknown) => {
-					this.untimely ??= { "error": error };
-					this.quieted?.reject(error);
-				});
-			}, delay));
+		const timer: Timer = {
+			"callback": callback,
+			"values": values,
+			"due": this.clock + Math.max(0, delay),
+			"delay": Math.max(0, delay),
+			"every": every,
+			"wait": wait,
+			"cancel": undefined
 		};
 
-		arm(this.clock + Math.max(0, delay));
+		this.timers.set(this.timed, timer);
+		this.schedule(this.timed, timer);
 
-		return id;
+		return this.timed;
 	}
 
 	public untimer(id: number): void {
-		this.timers.get(id)?.();
+		this.timers.get(id)?.cancel();
 		this.timers.delete(id);
 
 		if (this.timers.size === 0) {
@@ -1104,6 +1099,7 @@ export class Machine {
 		}, [
 			this.task,
 			this.waiting,
+			this.timers,
 			this.unsettled,
 			this.generators,
 			this.jobs,
@@ -1253,6 +1249,35 @@ export class Machine {
 		this.leave(promise);
 	}
 
+	// The host waits for a timer until it's due. (what the program does once one has fired, if it steps back past where
+	// it fired, it doesn't do again)
+	private schedule(id: number, timer: Timer): void {
+		timer.cancel = timer.wait(() => {
+			const { epoch } = this;
+
+			if (!timer.every) {
+				this.timers.delete(id);
+			}
+
+			this.clock = Math.max(this.clock, timer.due);
+			Promise.resolve().then(() => Reflect.apply(timer.callback, undefined, timer.values)).then(() => {
+				if (this.epoch !== epoch) {
+					return;
+				}
+
+				if (timer.every && this.timers.get(id) === timer) {
+					timer.due += timer.delay;
+					this.schedule(id, timer);
+				} else if (this.timers.size === 0) {
+					this.quieted?.resolve();
+				}
+			}, (error: unknown) => {
+				this.untimely ??= { "error": error };
+				this.quieted?.reject(error);
+			});
+		}, Math.max(0, timer.due - this.clock));
+	}
+
 	// Each job is a microtask of the host's, which runs the machine's next, if there is one: a step back can take one away.
 	private pump(): void {
 		queueMicrotask(() => {
@@ -1323,14 +1348,12 @@ export class Machine {
 	}
 
 	// A step back: the program is put back as it was at the fork, and the task it was taken in starts its statement
-	// again. A timer set since is cleared, as none was set there, and a job queued since is dropped.
+	// again. Its timers are set again, due when they were, and a job queued since is dropped.
 	private rewind(fork: Fork): void {
 		const pumped = this.jobs.length;
 
-		for (const id of [
-			...this.timers.keys()
-		]) {
-			this.untimer(id);
+		for (const timer of this.timers.values()) {
+			timer.cancel();
 		}
 
 		fork.restore();
@@ -1341,6 +1364,14 @@ export class Machine {
 
 		for (let pending = pumped; pending < this.jobs.length; pending += 1) {
 			this.pump();
+		}
+
+		for (const [id, timer] of this.timers) {
+			this.schedule(id, timer);
+		}
+
+		if (this.timers.size === 0) {
+			this.quieted?.resolve();
 		}
 
 		const { task } = fork.state;
@@ -1355,10 +1386,6 @@ export class Machine {
 	private unforkable(): string | undefined {
 		if (this.depth > 1 || this.nesting > 0) {
 			return "Stepping back is not yet implemented in a generator, an import() or a function native code called.";
-		}
-
-		if (this.timers.size > 0) {
-			return "Stepping back is not yet implemented while a timer is set.";
 		}
 
 		if (this.hosted > 0) {
