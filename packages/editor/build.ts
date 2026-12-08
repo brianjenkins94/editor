@@ -1,6 +1,7 @@
-import type { Plugin, RollupOutput } from "vite";
+import type { Plugin, Rolldown, RollupOutput } from "vite";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import * as path from "node:path";
 import * as url from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { isCI, isEntry } from "@brianjenkins94/util/env";
@@ -190,8 +191,10 @@ const NODE_POLYFILLS = [
 	"querystring"
 ];
 
-export async function preBuild(): Promise<void> {
-	await buildPackage(root, {
+// Watched, the workbench is built again as a file it reaches changes, and a worker keeps one name, so an edit to Run
+// File's worker or to tsval reaches the next run in a page already open.
+export async function preBuild(watch = false): Promise<void> {
+	const built = await buildPackage(root, {
 		"customLogger": logger,
 		"base": "./",
 		"plugins": [
@@ -229,9 +232,19 @@ export async function preBuild(): Promise<void> {
 				...coverage(),
 				bablr(),
 				polyfillNode(NODE_POLYFILLS)
-			]
+			],
+			"rolldownOptions": watch
+				? {
+						"output": {
+							"entryFileNames": (chunk) => "assets/" + path.relative(root, chunk.facadeModuleId.split("?")[0]).replace(/\.\w+$/u, "").replaceAll(/\W+/gu, "-") + ".js"
+						}
+					}
+				: {}
 		},
 		"build": {
+			"watch": watch
+				? {}
+				: null,
 			"outDir": "dist",
 			"emptyOutDir": false,
 			"minify": isCI,
@@ -248,6 +261,18 @@ export async function preBuild(): Promise<void> {
 			}
 		}
 	});
+
+	if (watch) {
+		await new Promise<void>(function(resolve, reject) {
+			(built as Rolldown.RolldownWatcher).on("event", function(event) {
+				if (event.code === "END") {
+					resolve();
+				} else if (event.code === "ERROR") {
+					reject(event.error);
+				}
+			});
+		});
+	}
 
 	await buildServiceWorker(root, logger);
 }

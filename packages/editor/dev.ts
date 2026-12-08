@@ -2,7 +2,7 @@ import { polyfillNodeRolldown } from "@brianjenkins94/util/vite/plugins/polyfill
 import { createServer } from "vite";
 import { hostPlugins, logger, preBuild, root } from "./build";
 
-await preBuild();
+await preBuild(true);
 
 const server = await createServer({
 	"customLogger": logger,
