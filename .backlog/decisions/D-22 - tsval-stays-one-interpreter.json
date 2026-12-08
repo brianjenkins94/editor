@@ -1,0 +1,13 @@
+{
+  "title": "tsval stays one interpreter",
+  "features": [
+    "F-44"
+  ],
+  "answers": [
+    "F-44#compile"
+  ],
+  "context": "hub's model, 1,000 worlds, takes 30 s under tsval in Node and 2 s in Node itself. A world is 127,520 steps at about 235 ns each, 95% of them in synchronous functions, and the stack machine is already tuned: simple operands fuse into their parent's step, and a block makes a scope only when it declares something. Running a synchronous function as JavaScript closures built once from its tree measured 3.7–12.7× at pre-cut.",
+  "decision": "tsval runs every function on its stack machine. It doesn't compile any.",
+  "consequences": "One way runs a program (README tenet 5), so what tsval counts and observes, and where the debugger stops, come from one set of handlers. Step Back can go back into any synchronous call (D-8). A long program runs about 15 times slower under tsval than in Node, and speed comes from the stack machine's own steps.",
+  "alternatives": "Compile synchronous functions to closures that call the same hooks: 3.7–12.7× faster on them, but a second way to run a function, and a call of one holds no frames, so Step Back can't go back into it."
+}
