@@ -192,7 +192,7 @@ function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 
 // A class of the program's, as the real constructor it's bound to: `new` on it from native code constructs it to its
 // end (Machine.nested), and its prototype inherits from its base's, as its statics would from its base.
-export function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: Scope, base: unknown): Constructor {
+function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: Scope, base: unknown): Constructor {
 	const { name } = declaration;
 	const heritage = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
 
