@@ -99,6 +99,7 @@ const FORMAT = 3;
 export interface Published { "version": string; "at": string; "latest"?: boolean }
 
 const PARALLEL = 8;
+const RESOLVING = 32;
 
 export function choose(versions: readonly Published[], range: string, cutoff: number): { "version": string; "young": boolean } | undefined {
 	const tagged = versions.find((each) => each.latest === true)?.version;
@@ -206,42 +207,68 @@ export async function resolveVersions(roots: Record<string, string>, { minAgeDay
 		}));
 	}
 
-	while (queue.length > 0) {
-		const batch = queue.splice(0, PARALLEL).filter(([name, range], index, all) => !(name in resolved) && (resolvable(range) || aliasOf(range) !== undefined) && all.findIndex(([other]) => other === name) === index);
+	// (each package is asked for as soon as one before it is answered, not in batches that wait on their slowest: a
+	// repository's first resolution asks about a thousand)
+	const started = new Set<string>();
+	const { promise, resolve } = Promise.withResolvers<void>();
+	let running = 0;
 
-		await Promise.all(batch.map(async ([name, range]) => {
-			try {
-				const alias = aliasOf(range);
-				const source = alias?.name ?? name;
-				const chosen = choose(await published(source), alias?.range ?? range, cutoff);
-
-				if (chosen !== undefined && !(name in resolved)) {
-					const manifest = await manifestOf(source, chosen.version);
-
-					resolved[name] ??= {
-						"version": chosen.version,
-						"range": range,
-						...chosen.young
-							? { "young": true as const }
-							: {},
-						...alias === undefined
-							? {}
-							: {
-									"alias": source,
-									"tarball": tarballUrl(source, chosen.version)
-								},
-						"dependencies": Object.keys(manifest.dependencies).toSorted(),
-						...manifest.platform
-							? { "platform": true as const }
-							: {}
-					};
-					ranges.set(name, manifest.dependencies);
-					queue.push(...Object.entries<string>(manifest.dependencies));
-				}
-			} catch {
-			}
-		}));
+	function answered(): void {
+		running -= 1;
+		next();
 	}
+
+	function next(): void {
+		while (running < RESOLVING && queue.length > 0) {
+			const [name, range] = queue.shift();
+
+			if (!started.has(name) && !(name in resolved) && (resolvable(range) || aliasOf(range) !== undefined)) {
+				started.add(name);
+				running += 1;
+				void resolveOne(name, range).finally(answered);
+			}
+		}
+
+		if (running === 0 && queue.length === 0) {
+			resolve();
+		}
+	}
+
+	async function resolveOne(name: string, range: string): Promise<void> {
+		try {
+			const alias = aliasOf(range);
+			const source = alias?.name ?? name;
+			const chosen = choose(await published(source), alias?.range ?? range, cutoff);
+
+			if (chosen !== undefined && !(name in resolved)) {
+				const manifest = await manifestOf(source, chosen.version);
+
+				resolved[name] ??= {
+					"version": chosen.version,
+					"range": range,
+					...chosen.young
+						? { "young": true as const }
+						: {},
+					...alias === undefined
+						? {}
+						: {
+								"alias": source,
+								"tarball": tarballUrl(source, chosen.version)
+							},
+					"dependencies": Object.keys(manifest.dependencies).toSorted(),
+					...manifest.platform
+						? { "platform": true as const }
+						: {}
+				};
+				ranges.set(name, manifest.dependencies);
+				queue.push(...Object.entries<string>(manifest.dependencies));
+			}
+		} catch {
+		}
+	}
+
+	next();
+	await promise;
 
 	await nestUnsatisfied(resolved, ranges, cutoff);
 

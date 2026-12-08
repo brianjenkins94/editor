@@ -39,8 +39,8 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   from npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`,
   `shims/util-types.ts`).
 - **A first run that doesn't wait on every pin.** A run waits for the workspace's pins before its worker starts
-  (`run/index.ts`), so the first run in a workspace seeded with this repository's 23 package.json files took 90 s,
-  where the next took 1 s, whether or not the program imports a package.
+  (`run/index.ts`), so the first run in a workspace seeded with this repository's 23 package.json files takes 17 s,
+  where the next takes 1 s, whether or not the program imports a package.
 - **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`, and every call the worker's ZenFS
   makes is the program's (F-71): what almostnode or tsval read for it isn't told apart.
 - **A workspace package loaded once.** tsval loads a file reached by a relative path, and almostnode one reached by a
