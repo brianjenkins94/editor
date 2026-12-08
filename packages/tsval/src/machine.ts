@@ -819,6 +819,24 @@ export class Machine {
 		});
 	}
 
+	// A generator's call, on its own stacks: its parameters are bound now, their defaults and patterns run, as the
+	// language binds them at the call, and its body is left for its first `next`. What they throw, the call throws.
+	public bindParameters(callee: Closure, values: unknown[], receiver: Receiver): void {
+		const { floor } = this;
+
+		this.floor = 0;
+
+		try {
+			this.call(callee, values, receiver);
+
+			while (this.frames.length > 1) {
+				this.step();
+			}
+		} finally {
+			this.floor = floor;
+		}
+	}
+
 	public random(): number {
 		const [value, seed] = random(this.seed);
 

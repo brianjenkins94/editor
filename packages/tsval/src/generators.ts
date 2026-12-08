@@ -74,7 +74,7 @@ function method(fn: (this: object, value: unknown) => unknown): PropertyDescript
 }
 
 // A generator function's call: its parameters are bound now, on the generator's own stacks, and its body runs from the
-// first `next`.
+// first `next`. (what binding them throws, the call throws, and no generator is made)
 export function generator(machine: Machine, fn: object, callee: Closure, values: unknown[], receiver: Receiver, async: boolean): object {
 	const { prototype } = fn as { "prototype": unknown };
 	const intrinsic = async ? ASYNC : SYNC;
@@ -112,7 +112,7 @@ export function generator(machine: Machine, fn: object, callee: Closure, values:
 	machine.values = state.task.values;
 
 	try {
-		machine.call(callee, values, receiver);
+		machine.bindParameters(callee, values, receiver);
 	} finally {
 		machine.frames = frames;
 		machine.values = stack;

@@ -61,10 +61,9 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **The interpreter**: forking a run where it can't yet, and timers. `switch`, `for…in`, `var` and `yield*` throw
   that they're not yet implemented. `pre-cut`'s `vendor/` was its conformance inputs (687 test262 cases, 587
   TypeScript cases and 59 from ts-evaluator), with `scripts/` to fetch and report on them, and `bench/`.
-- **What tsval still gets wrong.** A `for await` left early doesn't close its async iterator. A built-in is known by
-  its callee's identity, so `Date.now.bind(Date)()` and `Promise.prototype.then.call(p, f)` reach the host's clock and
-  the host's `then`. An async generator doesn't await what it returns, and a generator's parameters' defaults are
-  evaluated at its first `next`, not at its call.
+- **What tsval still gets wrong.** A `return` or a throw out of a `for await` closes its iterator without waiting for
+  what its `return()` gives, so what the program does next can run before the iterator's `finally` ends. A `break`
+  waits.
 - **One caller's options.** `runInWorker` has had one caller since D-15, which always passes the hub and the
   debugger's fields, so `run/index.ts`'s no-hub and `told` branches and `worker.ts`'s matching checks don't run. The
   cross-origin isolation check is written three times (`run/index.ts`, `run/debug.ts`, `workbench/node-runner.ts`).

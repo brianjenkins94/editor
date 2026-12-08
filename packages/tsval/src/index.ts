@@ -1368,6 +1368,30 @@ if (isEntry(import.meta)) {
 			time.now
 		]);
 		assert.deepEqual(logged[1], logged[0]);
+
+		// A built-in reached through call, apply or bind is the machine's too: the run's clock, and a promise's `then`,
+		// whose job runs in the machine's queue, in its turn.
+		logged.length = 0;
+		assert.equal((await run(await program("reached.ts", [
+			"const order: string[] = [];",
+			"",
+			"Promise.prototype.then.call(Promise.resolve(), () => { order.push(\"then\"); });",
+			"queueMicrotask(() => { order.push(\"host\"); });",
+			"await null;",
+			"await null;",
+			"console.log(Date.now.bind(Date)(), Date.now.call(Date), Date.now.apply(Date, []), order);"
+		]), {
+			"globals": { "console": console, "queueMicrotask": queueMicrotask },
+			...time
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				time.now,
+				time.now,
+				time.now,
+				["then", "host"]
+			]
+		]);
 		assert.notEqual((logged[0][3] as number[])[0], (logged[0][3] as number[])[1]);
 
 		// tsval counts the statements almostnode's instrumenter counts (D-2), so a run's lines and an instrumented module's
@@ -1894,6 +1918,56 @@ if (isEntry(import.meta)) {
 				[1, 2]
 			],
 			["AsyncGeneratorFunction", true]
+		]);
+
+		// As Node's: a generator's parameters are bound at its call, defaults and all, before its body's first `next`; an
+		// async one awaits what it returns; and a `for await` left early closes what it iterates.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("generators-as-node.ts", [
+			"const order: string[] = [];",
+			"",
+			"function* numbered(start = (order.push(\"default\"), 1)) {",
+			"\torder.push(\"body\");",
+			"\tyield start;",
+			"}",
+			"",
+			"const numbering = numbered();",
+			"",
+			"order.push(\"called\");",
+			"numbering.next();",
+			"console.log(order);",
+			"",
+			"async function* settles() {",
+			"\treturn Promise.resolve(\"returned\");",
+			"}",
+			"",
+			"console.log(await settles().next());",
+			"",
+			"async function* endless() {",
+			"\ttry {",
+			"\t\tyield 1;",
+			"\t\tyield 2;",
+			"\t} finally {",
+			"\t\tconsole.log(\"closed\");",
+			"\t}",
+			"}",
+			"",
+			"for await (const each of endless()) {",
+			"\tif (each === 1) {",
+			"\t\tbreak;",
+			"\t}",
+			"}"
+		]), {
+			"globals": { "console": console, "Promise": Promise }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				["default", "called", "body"]
+			],
+			[
+				{ "value": "returned", "done": true }
+			],
+			["closed"]
 		]);
 
 		// An iterator left before it's done is closed, as a generator of the host's is by a return from a for…of over it, or

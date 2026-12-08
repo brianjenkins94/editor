@@ -1,9 +1,9 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { afterExpression, binds, bound, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
+import { afterExpression, binds, bound, hoist, isAsync, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
-const { isArrayBindingPattern, isBreakStatement, isCaseClause, isDefaultClause, isFunctionLike, isIdentifier, isNumericLiteral, isOmittedExpression, isStringLiteral, isSwitchStatement, isTryStatement, isVariableDeclarationList, isVariableStatement } = ts;
+const { isArrayBindingPattern, isBreakStatement, isCaseClause, isDefaultClause, isForOfStatement, isFunctionLike, isIdentifier, isNumericLiteral, isOmittedExpression, isStringLiteral, isSwitchStatement, isTryStatement, isVariableDeclarationList, isVariableStatement } = ts;
 const { "Let": LET, "Using": USING } = ts.NodeFlags;
 
 const ARRAY_VALUES = Array.prototype[Symbol.iterator];
@@ -38,6 +38,12 @@ function iteratorOf(iterable: Iterable<unknown>): Iterator<unknown> {
 
 export function walking(iterator: Iterator<unknown>): boolean {
 	return iterator.next === walkNext;
+}
+
+function inAsyncGenerator(node: ts.Node): boolean {
+	const declaration = ts.findAncestor(node.parent, isFunctionLike) as ts.FunctionLikeDeclaration | undefined;
+
+	return declaration?.asteriskToken !== undefined && isAsync(declaration);
 }
 
 function done(machine: Machine): void {
@@ -279,6 +285,26 @@ const NEXT_PASS = new Map([
 	[ts.SyntaxKind.DoStatement, 1]
 ]);
 
+// (a `for await`'s, as it's broken out of)
+const CLOSING = 4;
+
+// A `for await` broken out of before its iterator's done awaits what the iterator's `return()` gives before it's left,
+// as Node's does. (a return or a throw out of one closes it as it leaves, without waiting)
+function closing(machine: Machine, frame: Frame): boolean {
+	if (!isForOfStatement(frame.node) || frame.node.awaitModifier === undefined || frame.disposables === undefined) {
+		return false;
+	}
+
+	frame.disposables = undefined;
+	frame.phase = CLOSING;
+	machine.awaiting = {
+		"frame": frame,
+		"value": frame.iterator.return?.()
+	};
+
+	return true;
+}
+
 // A `break` or `continue` leaves every frame inside its loop, a `switch` it's in included. A `continue` goes on to the
 // loop's next pass, and a `break` leaves the loop too, so a `for…of` closes what it iterates, or leaves only the `switch`
 // it's in, if that's nearer.
@@ -302,6 +328,10 @@ function leaving(machine: Machine, frame: Frame): void {
 
 		if (isTryStatement(inner.node) && inner.node.finallyBlock !== undefined) {
 			throw new NotYet(`A ${kind} out of a try with a finally is not yet implemented.`);
+		}
+
+		if (next !== undefined && closing(machine, inner)) {
+			return;
 		}
 
 		dispose(inner);
@@ -543,6 +573,16 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
+			if (frame.phase === CLOSING) {
+				if ("thrown" in (frame.value as Settled)) {
+					throw (frame.value as { "thrown": unknown }).thrown;
+				}
+
+				machine.frames.pop();
+
+				return;
+			}
+
 			if (frame.phase === 1) {
 				const iterable = machine.values.pop() as Iterable<unknown> & AsyncIterable<unknown>;
 
@@ -567,8 +607,20 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			} else if ("thrown" in (frame.value as Settled)) {
 				throw (frame.value as { "thrown": unknown }).thrown;
 			} else {
+				const { iterator } = frame;
+
 				next = (frame.value as { "value": IteratorResult<unknown> }).value;
 				frame.phase = 2;
+				// (closed if it's left early: one whose next() threw isn't)
+				frame.disposables = next.done === true
+					? undefined
+					: [
+							{
+								[Symbol.dispose]: function() {
+									void Promise.resolve(iterator.return?.()).catch(() => undefined);
+								}
+							}
+						];
 			}
 
 			if (next.done === true) {
@@ -725,7 +777,24 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			const value = machine.values.pop();
+			// (an async generator's awaits what it returns, there: what that throws, its catch can take)
+			if (frame.phase === 1 && inAsyncGenerator(frame.node)) {
+				machine.awaiting = {
+					"frame": frame,
+					"value": machine.values.pop()
+				};
+				frame.phase = 2;
+
+				return;
+			}
+
+			if (frame.phase === 2 && "thrown" in (frame.value as Settled)) {
+				throw (frame.value as { "thrown": unknown }).thrown;
+			}
+
+			const value = frame.phase === 2
+				? (frame.value as { "value": unknown }).value
+				: machine.values.pop();
 
 			machine.observe(frame.node, value);
 			returning(machine, value);

@@ -253,11 +253,50 @@ const CONSTRUCTS = new Map([
 	...CLOCK_CONSTRUCTS
 ]);
 
+const { "apply": APPLY, "bind": BIND, "call": CALL } = Function.prototype as unknown as Record<string, unknown>;
+
+// What a function `bind` made stands for: what it calls, with what `this` and what first.
+const BOUND = new WeakMap<object, { "fn": unknown; "receiver": unknown; "values": unknown[] }>();
+
+// A call through `call`, `apply` or a bound function is the call it stands for, so what tsval answers itself, as the
+// run's clock, it answers however it's reached: `Date.now.bind(Date)()` reads the run's.
+function through(fn: unknown, receiver: unknown, values: unknown[]): [unknown, unknown, unknown[]] {
+	for (;;) {
+		const bound = BOUND.get(fn as object);
+
+		if (fn === CALL && typeof receiver === "function") {
+			[fn, receiver, values] = [
+				receiver,
+				values[0],
+				values.slice(1)
+			];
+		} else if (fn === APPLY && typeof receiver === "function") {
+			[fn, receiver, values] = [
+				receiver,
+				values[0],
+				values[1] === undefined || values[1] === null
+					? []
+					: Array.from(values[1] as ArrayLike<unknown>)
+			];
+		} else if (bound === undefined) {
+			return [fn, receiver, values];
+		} else {
+			[fn, receiver, values] = [
+				bound.fn,
+				bound.receiver,
+				[
+					...bound.values,
+					...values
+				]
+			];
+		}
+	}
+}
+
 // A call's last phase, with what it calls and its `this` on the stack: a function of the program's has its frames pushed
 // in place of the call's, and the host's is called at once.
-function invoke(machine: Machine, callee: ts.Expression, values: unknown[]): void {
-	const fn = machine.values.pop();
-	const receiver = machine.values.pop();
+function invoke(machine: Machine, callee: ts.Expression, given: unknown[]): void {
+	const [fn, receiver, values] = through(machine.values.pop(), machine.values.pop(), given);
 	const own = CLOSURES.get(fn as object);
 
 	if (own === undefined && typeof fn !== "function") {
@@ -275,9 +314,20 @@ function invoke(machine: Machine, callee: ts.Expression, values: unknown[]): voi
 		const intrinsic = CALLS.get(fn);
 
 		calling(machine, fn, receiver, values, false);
-		machine.leave(called(machine, fn, intrinsic === undefined
+
+		const value = intrinsic === undefined
 			? Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values)
-			: intrinsic(machine, receiver, values), false));
+			: intrinsic(machine, receiver, values);
+
+		if (fn === BIND && typeof receiver === "function") {
+			BOUND.set(value as object, {
+				"fn": receiver,
+				"receiver": values[0],
+				"values": values.slice(1)
+			});
+		}
+
+		machine.leave(called(machine, fn, value, false));
 	}
 }
 
