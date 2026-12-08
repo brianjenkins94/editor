@@ -269,8 +269,6 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`notes.add` without notes.** `workbench/workspace-tools.ts` serves it, but notes aren't back and no command adds
   one: a request only an agent could use (README.md, *Agent tools*).
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
-- **F-45 still asks what D-7 answered.** Its `node-modules` question, where Run File's packages come from, is D-7's
-  decision.
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (README.md, *Agent tools*).
 - **`silo check` has no recognizers.** It passes on anything, and stays a required job until there's one to run.
