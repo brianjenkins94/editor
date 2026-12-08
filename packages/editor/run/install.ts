@@ -44,15 +44,27 @@ function unpackAt(dir: string, name: string, version: string, tarball?: string):
 }
 
 // A package a run requires that nothing in node_modules has, fetched at the version .silo/versions.json pins, with the
-// versions of its own that it pins nested under it.
-export function installer(root: string): (name: string) => boolean {
-	const packages = pinsOf(root);
+// versions of its own that it pins nested under it. The pins are read at the first such require, once `synced` says the
+// workspace's package.json files are resolved, so a program that requires nothing from npm doesn't wait for them.
+export function installer(root: string, synced?: Int32Array): (name: string) => boolean {
+	let packages: Record<string, Resolved> | undefined;
 
 	return function(name) {
+		const first = packages === undefined;
+
+		if (first) {
+			if (synced !== undefined) {
+				Atomics.wait(synced, 0, 0);
+			}
+
+			packages = pinsOf(root);
+		}
+
 		const pinned = packages[name];
 
+		// (what the sync linked or installed into node_modules is found as the require looks again)
 		if (pinned === undefined || pinned.link !== undefined) {
-			return false;
+			return first;
 		}
 
 		unpackAt(`${MEMORY}/${name}`, pinned.alias ?? name, pinned.version, pinned.tarball);
@@ -128,6 +140,20 @@ if (isEntry(import.meta)) {
 		assert.equal(install("@brianjenkins94/hub"), false);
 		assert.equal(install("left-pad"), false);
 		assert.equal(fetched.length, 3);
+
+		// The pins are read as a run first requires a package, once the workspace's package.json files are resolved, so
+		// one written after the run started counts.
+		const synced = new Int32Array(new SharedArrayBuffer(4));
+		const later = installer(root, synced);
+
+		await fs.promises.writeFile(`${root}/.silo/local/versions.json`, JSON.stringify({
+			"packages": {
+				"left-pad": { "version": "1.3.0", "range": "^1" }
+			}
+		}));
+		Atomics.store(synced, 0, 1);
+		assert.equal(later("left-pad"), true);
+		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
 	} finally {
 		await fs.promises.rm(root, { "recursive": true, "force": true });
 		await fs.promises.rm(MEMORY, { "recursive": true, "force": true });

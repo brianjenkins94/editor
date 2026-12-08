@@ -84,8 +84,14 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	const started = performance.now();
 
 	try {
-		// (the worker reads the pins as it starts, so a package.json just written is resolved first)
-		await syncVersions(vscode);
+		// (the worker reads the pins as the program first requires a package that isn't there, and waits there until
+		// they're resolved, so a package.json just written is pinned first)
+		const synced = new SharedArrayBuffer(4);
+
+		void syncVersions(vscode).finally(function() {
+			Atomics.store(new Int32Array(synced), 0, 1);
+			Atomics.notify(new Int32Array(synced), 0);
+		});
 
 		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
 		const { port, unlink } = portTo(running.hub);
@@ -133,7 +139,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"hub": port,
 			"told": running.values !== undefined,
 			"policy": policyOf(cwd),
-			"live": running.live
+			"live": running.live,
+			"synced": synced
 		} satisfies Started, port === undefined
 			? []
 			: [port]);

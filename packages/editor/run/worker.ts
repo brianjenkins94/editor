@@ -42,6 +42,8 @@ export interface Started {
 	"told"?: boolean;
 	"policy": Policy;
 	"live"?: boolean;
+	// (0 until the workspace's package.json files are resolved, then 1)
+	"synced": SharedArrayBuffer;
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
@@ -226,7 +228,7 @@ function valuesSaid(told: boolean | undefined): Values | undefined {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told, policy, live } = event.data as Started;
+	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told, policy, live, synced } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -297,7 +299,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"onExit": function(code) {
 			throw new Halt(`Process exited with code ${code}`);
 		},
-		"install": installer("/workspace"),
+		"install": installer("/workspace", new Int32Array(synced)),
 		// (the program's and its packages' alike, so a package that requires @playwright/test gets the editor's, not npm's)
 		"modules": {
 			"node:test": "/editor/node-test.js",
