@@ -112,6 +112,69 @@ function say(said: Said): void {
 	postMessage(said);
 }
 
+// Node's globals beyond JavaScript's own, process, Buffer and its timers: each the program gets as this worker has it.
+const HOST_GLOBALS = [
+	"queueMicrotask",
+	"structuredClone",
+	"atob",
+	"btoa",
+	"crypto",
+	"Crypto",
+	"CryptoKey",
+	"SubtleCrypto",
+	"performance",
+	"Performance",
+	"PerformanceEntry",
+	"PerformanceMark",
+	"PerformanceMeasure",
+	"PerformanceObserver",
+	"PerformanceObserverEntryList",
+	"PerformanceResourceTiming",
+	"navigator",
+	"Navigator",
+	"URL",
+	"URLSearchParams",
+	"URLPattern",
+	"DOMException",
+	"AbortController",
+	"AbortSignal",
+	"Event",
+	"EventTarget",
+	"CustomEvent",
+	"MessageEvent",
+	"CloseEvent",
+	"TextEncoder",
+	"TextDecoder",
+	"TextEncoderStream",
+	"TextDecoderStream",
+	"CompressionStream",
+	"DecompressionStream",
+	"ReadableStream",
+	"ReadableStreamDefaultReader",
+	"ReadableStreamBYOBReader",
+	"ReadableStreamBYOBRequest",
+	"ReadableByteStreamController",
+	"ReadableStreamDefaultController",
+	"WritableStream",
+	"WritableStreamDefaultController",
+	"WritableStreamDefaultWriter",
+	"TransformStream",
+	"TransformStreamDefaultController",
+	"ByteLengthQueuingStrategy",
+	"CountQueuingStrategy",
+	"BroadcastChannel",
+	"MessageChannel",
+	"MessagePort",
+	"Blob",
+	"File",
+	"FormData",
+	"Headers",
+	"Request",
+	"Response",
+	"fetch",
+	"WebSocket"
+];
+
 // Each value the program makes, for the Margin, when the run is asked for them (D-14).
 function valuesSaid(told: boolean | undefined): Values | undefined {
 	return told === true
@@ -529,10 +592,11 @@ addEventListener("message", async function(event: MessageEvent) {
 				"statement": isTestFile(path)
 					? reaching
 					: statement,
-				// (the program's process and Buffer are its packages': one cwd, one env, one Buffer, as Node has one; its crypto is the
-				// host's, as Node's global is, and so are queueMicrotask, performance, AbortController, TextEncoder and TextDecoder;
-				// its timers are tsval's, which the run lasts on, not those almostnode's Runtime puts on this worker)
+				// (the program's process and Buffer are its packages': one cwd, one env, one Buffer, as Node has one; the rest of
+				// Node's globals that a worker has too are the host's, crypto and fetch among them; its timers are tsval's, which the
+				// run lasts on, not those almostnode's Runtime puts on this worker)
 				"globals": {
+					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
 					"console": {
 						"log": log,
 						"info": log,
@@ -542,12 +606,6 @@ addEventListener("message", async function(event: MessageEvent) {
 					},
 					"process": packages.getProcess(),
 					"Buffer": (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer,
-					"crypto": crypto,
-					"queueMicrotask": queueMicrotask,
-					"performance": performance,
-					"AbortController": AbortController,
-					"TextEncoder": TextEncoder,
-					"TextDecoder": TextDecoder,
 					...timers
 				},
 				// (what the program says is something it did, D-12)

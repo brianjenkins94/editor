@@ -33,9 +33,9 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
 
 - **Types from the CDN**: `workbench/ata.ts` (automatic type acquisition) and `node-modules-provider.ts`, for a cloned
   repository's packages; `build/package-types.ts` seeds only the demo's.
-- **almostnode's built-ins**: HEAD's are upstream's shims, filled in where a run hits a gap; a program has no
-  `node:assert/strict` or `fetch` yet. `pre-cut`'s were unenv's throughout, with Node's own code from
-  npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts`),
+- **almostnode's built-ins**: HEAD's are upstream's shims, filled in where a run hits a gap. A program's `fetch` is
+  the worker's, so a request to a server that doesn't allow other origins fails, where Node's wouldn't. `pre-cut`'s
+  were unenv's throughout, with Node's own code from npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts`),
   and a run had a global object of its own (`run-global.ts`).
 - **crypto's `generateKeyPairSync`.** site's `gate.ts` test makes an Ed25519 key with it, which almostnode's crypto
   doesn't have, nor did `pre-cut`'s. WebCrypto's is async, so it takes a curve library, as `@noble/curves`, beside
@@ -63,10 +63,6 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   run again in the same session), against 2 s in Node. What's left is spread thin (GC 5%, `evaluate` 4%, `invoke`
   3.5%). `pre-cut`'s next step was never built: `bench/compile-ceiling.ts` turned a program's functions into
   JavaScript functions, with names resolved to slots, and measured 3.7–12.7× over its interpreter.
-- **The rest of Node's globals.** A program has the AbortController, TextEncoder and TextDecoder runs reached for
-  (`run/worker.ts`), and none of Node's others: URL, structuredClone, EventTarget, MessageChannel, Blob, fetch and the
-  rest. A module whose code swallows the ReferenceError, as hub's request handler and evidence's reads did, runs on
-  without saying so.
 
 ### 4. The debugger
 
