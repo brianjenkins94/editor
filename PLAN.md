@@ -47,11 +47,11 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   package name, each with its own cache. So a file of this repository reached both ways runs twice, with two loggers
   and two `Hub` classes. `pre-cut` ran a workspace package in tsval as the program's own code (F-45's `packages`
   question).
-- **A run in this repository that answers.** In an editor holding this repository's 1,004 files, Run File of a
-  three-line program in `packages/backlog/src/` hadn't answered after 300 s, twice in a row in one session; the debugger's
-  spec, in an empty workspace, runs its programs in seconds. Keeping the run places the lines of each of the 70 or so
-  tsval and almostnode files that ran it with BABLR (`workbench/runs.ts`, `keepEvidence`). Where the time goes isn't
-  measured yet.
+- **A run's lines placed in seconds.** Keeping a run places each file's lines with a BABLR parse
+  (`workbench/runs.ts`, `keepEvidence`), at about 25 ms a line: 42 s for `packages/hub/src/index.ts`'s 1,714. A
+  three-line program in this repository runs 72 files, the editor's own among them, so its evidence lands minutes after
+  it ends, until each file is parsed once (the parses are kept in IndexedDB by blob). Run File answers first, so only
+  the evidence waits.
 - **A warm worker.** Each run starts a worker that loads TypeScript (9 MB) and almostnode before the program's first
   line. Keeping one between runs, replaced when a run is cancelled, has to fit D-3.
 - **A package compiled once.** A CommonJS file that mentions `import` is still parsed with acorn for its `import()`

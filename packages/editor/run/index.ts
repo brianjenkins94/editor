@@ -215,7 +215,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		"ran": own(test.ran)
 	}));
 
-	await run.keep({
+	// The run answers as its program ends, and what it ran is kept after: placing a file's lines parses it with BABLR, which
+	// takes minutes for the 70 or so files of the editor's that run a program, until each is parsed once.
+	void run.keep({
 		"versions": result.versions,
 		"exit": exitOf(result),
 		"effects": result.effects,
@@ -231,6 +233,11 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"replaced": (test) => test.name === "run|" + entry || (reached.length > 0 && test.file === entry)
 		},
 		"observed": own(result.observed)
+	}).catch(function(error: unknown) {
+		parent.error("the run couldn't be kept", {
+			"entry": entry,
+			"error": failureText(error)
+		});
 	});
 	span.end({ "entry": entry, "files": Object.keys(ran).length });
 
