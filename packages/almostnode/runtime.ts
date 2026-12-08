@@ -465,6 +465,7 @@ const builtinModules: Record<string, unknown> = {
 	},
   // util/types is accessed as a subpath
 	"util/types": utilShim.types,
+	"assert/strict": (assertShim as typeof import("node:assert")).strict,
   // path subpaths (our path shim is already POSIX-based)
 	"path/posix": pathShim,
 	"path/win32": pathShim.win32,
@@ -1732,6 +1733,10 @@ if (isEntry(import.meta)) {
 		].join("\n"));
 
 		assert.equal(load("legacy.js"), "AssertionError");
+
+		// assert/strict is assert's strict mode, as a test that imports node:assert/strict takes it.
+		disk.writeFileSync(`${folder}/subpath.js`, "module.exports = require(\"node:assert/strict\") === require(\"assert\").strict;");
+		assert.equal(load("subpath.js"), true);
 
 		// A package's timer keeps the process going until it fires, as Node's does, and so does a timers/promises wait;
 		// one unref'd or cleared by its number doesn't.
