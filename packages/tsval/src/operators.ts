@@ -1,11 +1,13 @@
+import type { PrivateName } from "./classes";
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
 import { afterExpression, notYet, nullish, property } from "./bindings";
+import { privateName, readPrivate, writePrivate } from "./classes";
 
 type Binary = (one: unknown, other: unknown) => unknown;
 
-// Where an assignment, `++` or `--` writes: a name, or an object's property, kept on its frame as `value`.
-interface Reference { "name"?: string; "object"?: unknown; "key"?: PropertyKey }
+// Where an assignment, `++` or `--` writes: a name, or an object's property or #name, kept on its frame as `value`.
+interface Reference { "name"?: string; "object"?: unknown; "key"?: PropertyKey; "private"?: PrivateName }
 
 // The phase a frame writing to a reference is at once it has it: phases 0 to 2 evaluate its object and key.
 const WRITING = 3;
@@ -174,7 +176,7 @@ function reference(machine: Machine, frame: Frame, target: ts.Expression): boole
 		return true;
 	}
 
-	if (!ts.isElementAccessExpression(target) && !(ts.isPropertyAccessExpression(target) && ts.isIdentifier(target.name))) {
+	if (!ts.isElementAccessExpression(target) && !ts.isPropertyAccessExpression(target)) {
 		throw notYet(target);
 	}
 
@@ -193,10 +195,17 @@ function reference(machine: Machine, frame: Frame, target: ts.Expression): boole
 	}
 
 	if (ts.isPropertyAccessExpression(target)) {
-		frame.value = {
-			"object": machine.values.pop(),
-			"key": target.name.text
-		};
+		const object = machine.values.pop();
+
+		frame.value = ts.isPrivateIdentifier(target.name)
+			? {
+					"object": object,
+					"private": privateName(frame.scope, target.name)
+				}
+			: {
+					"object": object,
+					"key": target.name.text
+				};
 		frame.phase = WRITING;
 
 		return true;
@@ -212,7 +221,11 @@ function reference(machine: Machine, frame: Frame, target: ts.Expression): boole
 }
 
 function read(machine: Machine, frame: Frame): unknown {
-	const { name, object, key } = frame.value as Reference;
+	const { name, object, key, "private": hidden } = frame.value as Reference;
+
+	if (hidden !== undefined) {
+		return readPrivate(hidden, object);
+	}
 
 	return name === undefined
 		? property(object, key)
@@ -220,10 +233,16 @@ function read(machine: Machine, frame: Frame): unknown {
 }
 
 function write(machine: Machine, frame: Frame, value: unknown): void {
-	const { name, object, key } = frame.value as Reference;
+	const { name, object, key, "private": hidden } = frame.value as Reference;
 
 	if (name !== undefined) {
 		machine.assign(name, value, frame.scope);
+
+		return;
+	}
+
+	if (hidden !== undefined) {
+		writePrivate(machine, hidden, object, value);
 
 		return;
 	}

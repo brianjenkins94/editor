@@ -1,7 +1,7 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
 import { afterExpression, bound, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
-import { classOf } from "./classes";
+import { classOf, statics } from "./classes";
 
 function done(machine: Machine): void {
 	machine.frames.pop();
@@ -688,7 +688,8 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			machine.frames.pop();
 		})
 	],
-	// Phase 0 evaluates what it extends, if it does; the class is declared when it's reached, not before, as `let` is.
+	// Phase 0 evaluates what it extends, if it does; the class is declared when it's reached, not before, as `let` is, and
+	// its static fields are put on it then.
 	[
 		ts.SyntaxKind.ClassDeclaration,
 		function(machine, frame) {
@@ -711,8 +712,11 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			frame.scope.bindings.set(declaration.name.text, classOf(machine, declaration, frame.scope, machine.values.pop()));
+			const made = classOf(machine, declaration, frame.scope, machine.values.pop());
+
+			frame.scope.bindings.set(declaration.name.text, made);
 			machine.frames.pop();
+			statics(machine, made);
 		}
 	]
 ];

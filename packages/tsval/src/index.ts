@@ -518,6 +518,159 @@ if (isEntry(import.meta)) {
 			["Class constructor Counter cannot be invoked without 'new'"]
 		]);
 
+		// As almostnode's runtime.ts and shims/crypto.ts load shims declaring AsyncResource.bind, Readable.from and
+		// PerformanceObserver.supportedEntryTypes: a static method is the class's own, and a static field is put on the class
+		// once it's declared, in order, with the class as `this`.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("perf-hooks.ts", [
+			"class PerformanceObserver {",
+			"\tpublic static supportedEntryTypes = [\"mark\", \"measure\"];",
+			"\tpublic static first = this.supportedEntryTypes[0];",
+			"",
+			"\tpublic static bind<T>(fn: T): T {",
+			"\t\treturn fn;",
+			"\t}",
+			"",
+			"\tpublic static from(): PerformanceObserver {",
+			"\t\treturn new this();",
+			"\t}",
+			"}",
+			"",
+			"console.log(PerformanceObserver.supportedEntryTypes, PerformanceObserver.first, PerformanceObserver.bind(() => \"bound\")(), PerformanceObserver.from() instanceof PerformanceObserver, Object.keys(PerformanceObserver), \"bind\" in PerformanceObserver.prototype);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				["mark", "measure"],
+				"mark",
+				"bound",
+				true,
+				["supportedEntryTypes", "first"],
+				false
+			]
+		]);
+
+		// As observability's metrics.ts keeps samples by source in #bySource: a #name is the class's alone, set and read on
+		// what it constructs, and not a property, and an object it didn't construct doesn't have it.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("metrics.ts", [
+			"class Metrics {",
+			"\treadonly #bySource = new Map<string, number[]>();",
+			"\treadonly #keep: number;",
+			"",
+			"\tpublic constructor(keep: number) {",
+			"\t\tthis.#keep = keep;",
+			"\t}",
+			"",
+			"\tpublic add(source: string, value: number): void {",
+			"\t\tconst kept = this.#bySource.get(source) ?? [];",
+			"",
+			"\t\tkept.push(value);",
+			"",
+			"\t\tif (kept.length > this.#keep) {",
+			"\t\t\tkept.shift();",
+			"\t\t}",
+			"",
+			"\t\tthis.#bySource.set(source, kept);",
+			"\t}",
+			"",
+			"\tpublic sources(): string[] {",
+			"\t\treturn [...this.#bySource.keys()];",
+			"\t}",
+			"",
+			"\tpublic kept(source: string): number[] {",
+			"\t\treturn this.#bySource.get(source);",
+			"\t}",
+			"}",
+			"",
+			"const metrics = new Metrics(2);",
+			"",
+			"for (const value of [1, 2, 3]) {",
+			"\tmetrics.add(\"cpu\", value);",
+			"}",
+			"",
+			"console.log(metrics.sources(), metrics.kept(\"cpu\"), Object.keys(metrics));",
+			"",
+			"try {",
+			"\tMetrics.prototype.add.call({}, \"cpu\", 4);",
+			"} catch (thrown) {",
+			"\tconsole.log((thrown as TypeError).message);",
+			"}"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				["cpu"],
+				[2, 3],
+				[]
+			],
+			["Cannot read private member #bySource from an object whose class did not declare it"]
+		]);
+
+		// As site's tarballs.ts exports its Worker as `{ async fetch(request, env, context) { … } }`: an object's method is a
+		// property like any other, named for it, and what it's called on is its `this`.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("worker.ts", [
+			"const worker = {",
+			"\t\"name\": \"tarballs\",",
+			"\tasync fetch(path: string): Promise<string> {",
+			"\t\treturn this.name + path;",
+			"\t},",
+			"\tsized(path: string): number {",
+			"\t\treturn path.length;",
+			"\t}",
+			"};",
+			"",
+			"console.log(await worker.fetch(\"/util\"), worker.fetch.name, Object.keys(worker), worker.sized(\"abc\"));"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				"tarballs/util",
+				"fetch",
+				["name", "fetch", "sized"],
+				3
+			]
+		]);
+
+		// As bablr-language-ts's grammar writes its productions in m`…`: a tag is called with the site's strings, cooked and
+		// raw, then what's substituted, and its strings are one frozen array however often the site runs, as a tag that
+		// caches by them relies on. A tag that's a method has its object as `this`.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("tagged.ts", [
+			"const seen: TemplateStringsArray[] = [];",
+			"",
+			"function m(strings: TemplateStringsArray, ...values: unknown[]): string {",
+			"\tseen.push(strings);",
+			"",
+			"\treturn strings.join(\"|\") + \" \" + values.join(\",\");",
+			"}",
+			"",
+			"const grammar = {",
+			"\t\"prefix\": \"TS\",",
+			"\tt(strings: TemplateStringsArray): string {",
+			"\t\treturn this.prefix + strings[0];",
+			"\t}",
+			"};",
+			"",
+			`console.log([1, 2].map((each) => m\`<Node \${each} '\\x3c' \${"/"}>\`), seen[0] === seen[1], Object.isFrozen(seen[0]), [...seen[0].raw], grammar.t\`Program\`, m\`plain\`);`
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				["<Node | '<' |> 1,/", "<Node | '<' |> 2,/"],
+				true,
+				true,
+				["<Node ", " '\\x3c' ", ">"],
+				"TSProgram",
+				"plain "
+			]
+		]);
+
 		// As packages/backlog/src/index.ts is only what its files export: a re-export is the other file's binding.
 		logged.length = 0;
 		await program("records.ts", ["export const nextId = (ids: number[]): number => ids.length + 1;"]);
@@ -1314,10 +1467,10 @@ if (isEntry(import.meta)) {
 			"static.ts": {
 				"lines": [
 					"class Limits {",
-					"\tstatic LIMIT = 5;",
+					"\tstatic get LIMIT(): number { return 5; }",
 					"}"
 				],
-				"message": "A class's static members are not yet implemented."
+				"message": "A class's static getters and setters are not yet implemented."
 			},
 			"block.ts": {
 				"lines": [
@@ -1332,10 +1485,10 @@ if (isEntry(import.meta)) {
 			"private.ts": {
 				"lines": [
 					"class Limits {",
-					"\t#max = 5;",
+					"\t#max(): number { return 5; }",
 					"}"
 				],
-				"message": "A class's private #names are not yet implemented."
+				"message": "A class's private methods and accessors are not yet implemented."
 			},
 			"super.ts": {
 				"lines": [

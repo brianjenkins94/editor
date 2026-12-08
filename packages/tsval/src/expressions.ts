@@ -2,7 +2,7 @@ import type { Constructor, Receiver } from "./bindings";
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
 import { afterExpression, CLASSES, closure, CLOSURES, isAsync, NotYet, notYet, property, Scope } from "./bindings";
-import { construct, constructed, initialized, supering } from "./classes";
+import { construct, constructed, initialized, privateName, readPrivate, supering } from "./classes";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
 import { Module } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
@@ -47,6 +47,13 @@ function methodOf(callee: ts.Expression) {
 	};
 }
 
+// What `object.name` reads: a property, or what a #name has for it.
+function member(frame: Frame, object: unknown, name: ts.MemberName): unknown {
+	return ts.isPrivateIdentifier(name)
+		? readPrivate(privateName(frame.scope, name), object)
+		: property(object, name.text);
+}
+
 // A call's phase 1, with the method's object, if it has one, on the stack: whether the call goes on to read the method.
 // `a?.b()` is undefined at a nullish `a`, without calling anything, but `(a?.b)()` calls undefined.
 function receive(machine: Machine, frame: Frame, method: ts.PropertyAccessExpression | ts.ElementAccessExpression | undefined, parenthesized: boolean): boolean {
@@ -85,7 +92,7 @@ function found(machine: Machine, frame: Frame, method: ts.PropertyAccessExpressi
 		fn = machine.values.pop();
 		machine.values.push(undefined);
 	} else if (ts.isPropertyAccessExpression(method)) {
-		fn = property(machine.values.at(-1), method.name.text);
+		fn = member(frame, machine.values.at(-1), method.name);
 	} else {
 		const key = machine.values.pop() as PropertyKey;
 
@@ -111,6 +118,19 @@ function argumentsOf(machine: Machine, args: ts.NodeArray<ts.Expression>): unkno
 	return args.flatMap((arg, index) => (ts.isSpreadElement(arg)
 		? [...values[index] as Iterable<unknown>]
 		: [values[index]]));
+}
+
+// A method in an object literal, as `{ fetch() { … } }`: a function, the property's value.
+function literalMethod(machine: Machine, method: ts.MethodDeclaration, scope: Scope): unknown {
+	if (method.asteriskToken !== undefined) {
+		throw notYet(method.asteriskToken);
+	}
+
+	if (ts.isComputedPropertyName(method.name)) {
+		throw notYet(method);
+	}
+
+	return closure(machine, method, scope);
 }
 
 // What `{ ...value }` copies: its own enumerable properties, each as its own property here.
@@ -192,6 +212,58 @@ const CONSTRUCTS = new Map([
 	...PROMISE_CONSTRUCTS,
 	...CLOCK_CONSTRUCTS
 ]);
+
+// A call's last phase, with what it calls and its `this` on the stack: a function of the program's has its frames pushed
+// in place of the call's, and the host's is called at once.
+function invoke(machine: Machine, callee: ts.Expression, values: unknown[]): void {
+	const [receiver, fn] = machine.values.splice(-2);
+	const own = CLOSURES.get(fn as object);
+
+	if (own === undefined && typeof fn !== "function") {
+		throw new TypeError(`${callee.getText()} is not a function`);
+	}
+
+	if (own !== undefined && isAsync(own.declaration)) {
+		machine.leave(machine.callAsync(own, values, { "this": receiver }));
+	} else if (own !== undefined) {
+		machine.frames.pop();
+		machine.call(own, values, { "this": receiver });
+	} else {
+		const intrinsic = CALLS.get(fn);
+
+		calling(machine, fn, receiver, values, false);
+		machine.leave(called(machine, fn, intrinsic === undefined
+			? Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values)
+			: intrinsic(machine, receiver, values), false));
+	}
+}
+
+// What a tagged template gives its tag first: its strings, cooked and `raw`, frozen, and the same array each time the
+// site runs, as a tag that caches by them relies on.
+const STRINGS = new WeakMap<ts.TaggedTemplateExpression, TemplateStringsArray>();
+
+function stringsOf(node: ts.TaggedTemplateExpression): TemplateStringsArray {
+	const { template } = node;
+
+	if (!STRINGS.has(node)) {
+		const parts: ts.TemplateLiteralLikeNode[] = ts.isTemplateExpression(template)
+			? template.templateSpans.map((span) => span.literal)
+			: [];
+
+		parts.unshift(ts.isTemplateExpression(template)
+			? template.head
+			: template);
+
+		const strings = parts.map((part) => part.text);
+		// (raw as the language has it, with a line's end as \n, where TypeScript keeps the file's)
+		const raw = Object.freeze(parts.map((part) => part.rawText.replaceAll(/\r\n?/gu, "\n")));
+
+		Object.defineProperty(strings, "raw", { "value": raw });
+		STRINGS.set(node, Object.freeze(strings) as unknown as TemplateStringsArray);
+	}
+
+	return STRINGS.get(node);
+}
 
 export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 	[
@@ -357,28 +429,38 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else if (frame.phase - 3 < args.length) {
 				machine.enter(args[frame.phase - 3]);
 			} else {
-				const values = argumentsOf(machine, args);
-				const [receiver, fn] = machine.values.splice(-2);
+				invoke(machine, callee, argumentsOf(machine, args));
 
-				const own = CLOSURES.get(fn as object);
+				return;
+			}
 
-				if (own === undefined && typeof fn !== "function") {
-					throw new TypeError(`${callee.getText()} is not a function`);
-				}
+			frame.phase += 1;
+		}
+	],
+	// As a call, with the tag what it calls: then one phase per substitution, and the tag is given the site's strings
+	// before them.
+	[
+		ts.SyntaxKind.TaggedTemplateExpression,
+		function(machine, frame) {
+			const { tag, template } = frame.node as ts.TaggedTemplateExpression;
+			const { method, parenthesized } = methodOf(tag);
+			const spans = ts.isTemplateExpression(template)
+				? template.templateSpans
+				: [];
 
-				if (own !== undefined && isAsync(own.declaration)) {
-					machine.leave(machine.callAsync(own, values, { "this": receiver }));
-				} else if (own !== undefined) {
-					machine.frames.pop();
-					machine.call(own, values, { "this": receiver });
-				} else {
-					const intrinsic = CALLS.get(fn);
+			if (frame.phase === 0) {
+				machine.enter(method?.expression ?? tag);
+			} else if (frame.phase === 1) {
+				receive(machine, frame, method, parenthesized);
+			} else if (frame.phase === 2) {
+				found(machine, frame, method);
+			} else if (frame.phase - 3 < spans.length) {
+				machine.enter(spans[frame.phase - 3].expression);
+			} else {
+				const values = machine.values.splice(machine.values.length - spans.length);
 
-					calling(machine, fn, receiver, values, false);
-					machine.leave(called(machine, fn, intrinsic === undefined
-						? Reflect.apply(fn as (...values: unknown[]) => unknown, receiver, values)
-						: intrinsic(machine, receiver, values), false));
-				}
+				values.unshift(stringsOf(frame.node as ts.TaggedTemplateExpression));
+				invoke(machine, tag, values);
 
 				return;
 			}
@@ -396,10 +478,6 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				frame.phase = 1;
 
 				return;
-			}
-
-			if (!ts.isIdentifier(node.name)) {
-				throw notYet(node.name);
 			}
 
 			const object = machine.values.pop();
@@ -420,7 +498,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			machine.leave(property(object, node.name.text));
+			machine.leave(member(frame, object, node.name));
 		}
 	],
 	// Phase 0 evaluates what's awaited, and phase 1 hands it to the task, which stops here until it settles. Phase 2 has
@@ -491,8 +569,8 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			frame.phase += 1;
 		}
 	],
-	// One phase per property: each evaluates its value (`{ name }` its name's), and the next puts it on the object, or,
-	// for `...value`, each of its own properties.
+	// One phase per property: each evaluates its value (`{ name }` its name's, and a method's is its function), and the
+	// next puts it on the object, or, for `...value`, each of its own properties.
 	[
 		ts.SyntaxKind.ObjectLiteralExpression,
 		function(machine, frame) {
@@ -501,7 +579,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			if (frame.phase === 0) {
 				machine.values.push(machine.made({}));
 			} else {
-				const done = properties[frame.phase - 1] as ts.PropertyAssignment | ts.ShorthandPropertyAssignment | ts.SpreadAssignment;
+				const done = properties[frame.phase - 1] as ts.PropertyAssignment | ts.ShorthandPropertyAssignment | ts.SpreadAssignment | ts.MethodDeclaration;
 				const value = machine.values.pop();
 				const key = ts.isPropertyAssignment(done) && ts.isComputedPropertyName(done.name)
 					? machine.values.pop() as PropertyKey
@@ -527,6 +605,8 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				machine.enter(next.expression);
 			} else if (ts.isShorthandPropertyAssignment(next) && next.objectAssignmentInitializer === undefined) {
 				machine.enter(next.name);
+			} else if (ts.isMethodDeclaration(next)) {
+				machine.values.push(literalMethod(machine, next, frame.scope));
 			} else if (!ts.isPropertyAssignment(next)) {
 				throw notYet(next);
 			} else if (ts.isStringLiteral(next.name) || ts.isIdentifier(next.name) || ts.isNumericLiteral(next.name)) {
