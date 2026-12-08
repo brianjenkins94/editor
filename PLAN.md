@@ -37,6 +37,9 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   `node:assert/strict` or `fetch` yet. `pre-cut`'s were unenv's throughout, with Node's own code from
   npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts`),
   and a run had a global object of its own (`run-global.ts`).
+- **crypto's `generateKeyPairSync`.** site's `gate.ts` test makes an Ed25519 key with it, which almostnode's crypto
+  doesn't have, nor did `pre-cut`'s. WebCrypto's is async, so it takes a curve library, as `@noble/curves`, beside
+  the `@noble/hashes` crypto already uses.
 - **An edit reaches the next run.** An edit to `run/worker.ts` or to tsval reaches a run only once the dev server
   restarts: on 2026-12-07 `queueMicrotask`, handed to the program at 18:11, was still undefined in a run at 18:17, and
   defined after a restart, though the server was serving the new `worker.ts`.
