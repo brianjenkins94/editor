@@ -44,6 +44,8 @@ export interface Started {
 	"live"?: boolean;
 	// (0 until the workspace's package.json files are resolved, then 1)
 	"synced": SharedArrayBuffer;
+	// (what the session's runs share: its packages from npm and the code almostnode made ready to run, D-7)
+	"store": SharedArrayBuffer;
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
@@ -228,12 +230,13 @@ function valuesSaid(told: boolean | undefined): Values | undefined {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told, policy, live, synced } = event.data as Started;
+	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told, policy, live, synced, store } = event.data as Started;
 
 	await configure({
 		"mounts": {
 			"/": InMemory,
-			"/workspace": { "backend": SingleBuffer, "buffer": buffer }
+			"/workspace": { "backend": SingleBuffer, "buffer": buffer },
+			"/store": { "backend": SingleBuffer, "buffer": store }
 		}
 	});
 	// (os.tmpdir(), which a machine has, as a test making its files in a temporary folder expects)
@@ -275,7 +278,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	}
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { Runtime, timersSet }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { Runtime, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
@@ -299,7 +302,8 @@ addEventListener("message", async function(event: MessageEvent) {
 		"onExit": function(code) {
 			throw new Halt(`Process exited with code ${code}`);
 		},
-		"install": installer("/workspace", new Int32Array(synced)),
+		"install": installer("/workspace", "/store", new Int32Array(synced)),
+		"compiled": compiledIn("/store"),
 		// (the program's and its packages' alike, so a package that requires @playwright/test gets the editor's, not npm's)
 		"modules": {
 			"node:test": "/editor/node-test.js",

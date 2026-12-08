@@ -69,6 +69,11 @@ function portTo(hub: Hub | undefined): { "port"?: MessagePort; "unlink": () => v
 	};
 }
 
+// What the session's runs share (D-7), made as the first starts.
+const STORE_BYTES = 256 * 1024 * 1024;
+
+let store: SharedArrayBuffer | undefined;
+
 // The file runs in a worker of its own, which ends when the program does or as it's stopped (D-3). One in the workspace
 // is kept as a run (F-40): what it ran, or that it was stopped. What it comes to, undefined if it was stopped.
 export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, buffer: SharedArrayBuffer, title: string, running: Running, bablr: Bablr, parent: Logger): Promise<Ended | undefined> {
@@ -87,6 +92,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		// (the worker reads the pins as the program first requires a package that isn't there, and waits there until
 		// they're resolved, so a package.json just written is pinned first)
 		const synced = new SharedArrayBuffer(4);
+
+		store ??= new SharedArrayBuffer(STORE_BYTES);
 
 		void syncVersions(vscode).finally(function() {
 			Atomics.store(new Int32Array(synced), 0, 1);
@@ -140,7 +147,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"told": running.values !== undefined,
 			"policy": policyOf(cwd),
 			"live": running.live,
-			"synced": synced
+			"synced": synced,
+			"store": store
 		} satisfies Started, port === undefined
 			? []
 			: [port]);

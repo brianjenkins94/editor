@@ -1,10 +1,12 @@
+import type { Compiled } from "almostnode/runtime";
 import type { Resolved, VersionsFile } from "../workbench/versions";
 import { isEntry } from "@brianjenkins94/util/env";
 import { fs } from "@zenfs/core";
 import { unpack } from "almostnode/packages";
 import { tarballUrl } from "../workbench/tarballs";
 
-// Where a run's packages from npm go: its own memory, not the workspace (D-7). almostnode looks here last.
+// Where a run finds its packages from npm, linked to the store: its own memory, not the workspace (D-7). almostnode looks
+// here last.
 const MEMORY = "/node_modules";
 
 export function pinsOf(root: string): Record<string, Resolved> {
@@ -34,19 +36,70 @@ function fetchSync(url: string): Uint8Array {
 	return new Uint8Array(request.response as ArrayBuffer);
 }
 
-function unpackAt(dir: string, name: string, version: string, tarball?: string): void {
-	for (const [path, bytes] of unpack(fetchSync(tarballUrl(name, version, tarball)))) {
-		const file = `${dir}/${path}`;
+// A package's version, unpacked into the store the first time a run requires it. (one stopped as it unpacks leaves no
+// `.unpacked`, so the next unpacks it again)
+function stored(store: string, name: string, version: string, tarball?: string): string {
+	const dir = `${store}/${name}@${version}`;
 
-		fs.mkdirSync(file.slice(0, file.lastIndexOf("/")), { "recursive": true });
-		fs.writeFileSync(file, bytes);
+	if (!fs.existsSync(`${dir}/.unpacked`)) {
+		for (const [path, bytes] of unpack(fetchSync(tarballUrl(name, version, tarball)))) {
+			const file = `${dir}/${path}`;
+
+			fs.mkdirSync(file.slice(0, file.lastIndexOf("/")), { "recursive": true });
+			fs.writeFileSync(file, bytes);
+		}
+
+		fs.writeFileSync(`${dir}/.unpacked`, "");
 	}
+
+	return dir;
 }
 
-// A package a run requires that nothing in node_modules has, fetched at the version .silo/versions.json pins, with the
-// versions of its own that it pins nested under it. The pins are read at the first such require, once `synced` says the
-// workspace's package.json files are resolved, so a program that requires nothing from npm doesn't wait for them.
-export function installer(root: string, synced?: Int32Array): (name: string) => boolean {
+function linkTo(at: string, target: string): void {
+	try {
+		if (fs.readlinkSync(at) === target) {
+			return;
+		}
+
+		fs.unlinkSync(at);
+	} catch {
+		// (not linked yet)
+	}
+
+	fs.mkdirSync(at.slice(0, at.lastIndexOf("/")), { "recursive": true });
+	fs.symlinkSync(target, at);
+}
+
+// A module's code as almostnode makes it ready to run, kept in the store, so a run after this one doesn't make it again.
+export function compiledIn(store: string): Compiled {
+	const at = (key: string): string => `${store}/compiled/${encodeURIComponent(key)}`;
+
+	return {
+		"get": function(key) {
+			try {
+				return fs.readFileSync(at(key), "utf8");
+			} catch {
+				return undefined;
+			}
+		},
+		// (whole or not at all, as a run can be stopped as it writes; a full store keeps what it has)
+		"set": function(key, code) {
+			try {
+				fs.mkdirSync(`${store}/compiled`, { "recursive": true });
+				fs.writeFileSync(`${at(key)}.part`, code);
+				fs.renameSync(`${at(key)}.part`, at(key));
+			} catch {
+				// (kept in this run's memory only)
+			}
+		}
+	};
+}
+
+// A package a run requires that nothing in node_modules has, at the version .silo/versions.json pins, with the versions
+// of its own that it pins nested under it: from the store the session's runs share (D-7), fetched into it the first
+// time. The pins are read at the first such require, once `synced` says the workspace's package.json files are
+// resolved, so a program that requires nothing from npm doesn't wait for them.
+export function installer(root: string, store: string, synced?: Int32Array): (name: string) => boolean {
 	let packages: Record<string, Resolved> | undefined;
 
 	return function(name) {
@@ -67,11 +120,13 @@ export function installer(root: string, synced?: Int32Array): (name: string) => 
 			return first;
 		}
 
-		unpackAt(`${MEMORY}/${name}`, pinned.alias ?? name, pinned.version, pinned.tarball);
+		const dir = stored(store, pinned.alias ?? name, pinned.version, pinned.tarball);
 
 		for (const [inner, version] of Object.entries(pinned.nested ?? {})) {
-			unpackAt(`${MEMORY}/${name}/node_modules/${inner}`, inner, version);
+			linkTo(`${dir}/node_modules/${inner}`, stored(store, inner, version));
 		}
+
+		linkTo(`${MEMORY}/${name}`, dir);
 
 		return true;
 	};
@@ -106,6 +161,7 @@ if (isEntry(import.meta)) {
 	} as unknown as typeof XMLHttpRequest;
 
 	const root = await fs.promises.mkdtemp("/run-install-");
+	const store = await fs.promises.mkdtemp("/run-store-");
 	const version = (path: string) => (JSON.parse(fs.readFileSync(`${path}/package.json`, "utf8")) as { "version": string }).version;
 
 	try {
@@ -122,13 +178,13 @@ if (isEntry(import.meta)) {
 			}
 		}));
 
-		const install = installer(root);
+		const install = installer(root, store);
 
 		// Nothing is fetched until a run requires it.
 		assert.deepEqual(fetched, []);
 
-		// A package from npm, required, is fetched at its pinned version into the run's memory, not the workspace, with
-		// the versions it pins of its own nested under it.
+		// A package from npm, required, is fetched at its pinned version, not into the workspace, with the versions it
+		// pins of its own nested under it.
 		assert.equal(install("ms"), true);
 		assert.equal(version(`${MEMORY}/ms`), "2.1.3");
 		assert.equal(fs.existsSync(`${root}/node_modules/ms`), false);
@@ -144,7 +200,7 @@ if (isEntry(import.meta)) {
 		// The pins are read as a run first requires a package, once the workspace's package.json files are resolved, so
 		// one written after the run started counts.
 		const synced = new Int32Array(new SharedArrayBuffer(4));
-		const later = installer(root, synced);
+		const later = installer(root, store, synced);
 
 		await fs.promises.writeFile(`${root}/.silo/local/versions.json`, JSON.stringify({
 			"packages": {
@@ -154,8 +210,19 @@ if (isEntry(import.meta)) {
 		Atomics.store(synced, 0, 1);
 		assert.equal(later("left-pad"), true);
 		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
+
+		// A run after those, with a memory of its own, finds what they fetched in the session's store, and the code they
+		// made ready to run.
+		await fs.promises.rm(MEMORY, { "recursive": true, "force": true });
+		fetched.length = 0;
+		assert.equal(installer(root, store)("left-pad"), true);
+		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
+		assert.deepEqual(fetched, []);
+		compiledIn(store).set("/node_modules/left-pad/index.js|1x2y", "module.exports = 1;");
+		assert.equal(compiledIn(store).get("/node_modules/left-pad/index.js|1x2y"), "module.exports = 1;");
 	} finally {
 		await fs.promises.rm(root, { "recursive": true, "force": true });
 		await fs.promises.rm(MEMORY, { "recursive": true, "force": true });
+		await fs.promises.rm(store, { "recursive": true, "force": true });
 	}
 }

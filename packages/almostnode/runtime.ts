@@ -250,7 +250,12 @@ export interface RuntimeOptions {
 	"install"?: (name: string, fromDir: string) => boolean;
 	// The editor's: a module the host has its own of, by what a program names it (node:test), as the file that is it.
 	"modules"?: Record<string, string>;
+	// The editor's: where a module's code is kept once it's made ready to run, by its path and a hash of its text, so the
+	// runtime of a run after this one doesn't make it again. This runtime's own Map, without.
+	"compiled"?: Compiled;
 }
+
+export interface Compiled { "get": (key: string) => string | undefined; "set": (key: string, code: string) => void }
 
 export interface RequireFunction {
 	(id: string): unknown;
@@ -559,7 +564,7 @@ function createRequire(
 	currentDir: string,
 	moduleCache: Record<string, Module>,
 	options: RuntimeOptions,
-	processedCodeCache?: Map<string, string>
+	processedCodeCache?: Compiled
 ): RequireFunction {
   // Module resolution cache for faster repeated imports
 	const resolutionCache = new Map<string, string | null>();
@@ -1564,12 +1569,13 @@ export class Runtime {
 	private readonly moduleCache: Record<string, Module> = {};
 	private readonly options: RuntimeOptions;
 	/** Cache for pre-processed code (after ESM transform) before eval */
-	private readonly processedCodeCache = new Map<string, string>();
+	private readonly processedCodeCache: Compiled;
 
 	// The editor's: with no VirtualFS, the runtime reads the disk through node:fs, with all of Node's API and raw bytes,
 	// as a program's own fs does. In the editor, node:fs is the workspace's ZenFS.
 	public constructor(vfs: VirtualFS = disk as unknown as VirtualFS, options: RuntimeOptions = {}) {
 		this.vfs = vfs;
+		this.processedCodeCache = options.compiled ?? new Map<string, string>();
 		// Create process first so we can get cwd for fs shim
 		this.process = createProcess({
 			"cwd": options.cwd || "/",
