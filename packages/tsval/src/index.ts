@@ -671,6 +671,163 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As almostnode's runtime.ts hands a program `{ ...console, "Console": class Console { … } }`: a class expression is a
+		// class like a declared one, and its name is bound only inside it.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("shims.ts", [
+			"const shims = {",
+			"\t\"console\": {",
+			"\t\t\"Console\": class Console {",
+			"\t\t\tprivate readonly prefix: string;",
+			"",
+			"\t\t\tpublic constructor(prefix: string) {",
+			"\t\t\t\tthis.prefix = prefix;",
+			"\t\t\t}",
+			"",
+			"\t\t\tpublic static create(prefix: string): Console {",
+			"\t\t\t\treturn new Console(prefix);",
+			"\t\t\t}",
+			"",
+			"\t\t\tpublic log(text: string): string {",
+			"\t\t\t\treturn this.prefix + text;",
+			"\t\t\t}",
+			"\t\t}",
+			"\t}",
+			"};",
+			"const { Console } = shims.console;",
+			"",
+			"console.log(new Console(\"> \").log(\"ready\"), Console.name, Console.create(\"# \").log(\"made\"), typeof Console);",
+			"",
+			"const Shim = class Inner {",
+			"\tpublic static readonly made = Inner.name;",
+			"};",
+			"",
+			"console.log(Shim.name, Shim.made, typeof Inner);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				"> ready",
+				"Console",
+				"# made",
+				"function"
+			],
+			["Inner", "Inner", "undefined"]
+		]);
+
+		// As almostnode's shims/crypto.ts maps a hash's name with a switch: the first case strictly equal to what's switched
+		// on runs, or else the default, wherever it is, and falls through each clause after it until a `break`, which leaves
+		// only the switch, though it's in a loop. A `continue` in it goes on to the loop's next pass.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("hashes.ts", [
+			"function normalize(alg: string): string {",
+			"\tswitch (alg.toUpperCase()) {",
+			"\t\tcase \"SHA1\": return \"SHA-1\";",
+			"\t\tcase \"SHA256\": return \"SHA-256\";",
+			"\t\tdefault: return alg;",
+			"\t}",
+			"}",
+			"",
+			"const seen: string[] = [];",
+			"",
+			"for (const value of [1, 2, 3, 4, 5]) {",
+			"\tswitch (value) {",
+			"\t\tcase 1:",
+			"\t\t\tseen.push(\"one\");",
+			"\t\tcase 2: {",
+			"\t\t\tseen.push(\"two\");",
+			"\t\t\tbreak;",
+			"\t\t}",
+			"\t\tcase 3:",
+			"\t\t\tcontinue;",
+			"\t\tdefault:",
+			"\t\t\tseen.push(\"other\");",
+			"\t\tcase 5:",
+			"\t\t\tconst tens = value * 10;",
+			"",
+			"\t\t\tseen.push(String(tens));",
+			"\t}",
+			"",
+			"\tseen.push(\"after \" + value);",
+			"}",
+			"",
+			"console.log(normalize(\"sha1\"), normalize(\"sha256\"), normalize(\"md5\"), seen);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				"SHA-1",
+				"SHA-256",
+				"md5",
+				[
+					"one",
+					"two",
+					"after 1",
+					"two",
+					"after 2",
+					"other",
+					"40",
+					"after 4",
+					"50",
+					"after 5"
+				]
+			]
+		]);
+
+		// As bablr-language-ts's grammar extends ESNext's, with `...super.context` in a static field and
+		// `super.Statement(args)` in a method: `super.name` is what the class it extends has, for a static member the base
+		// class's own, and a method of it is called with this `this`, through an arrow too.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("grammar.ts", [
+			"class Atrivial {",
+			"\tpublic static context = { \"assignables\": [\"Identifier\"] };",
+			"\tpublic readonly name: string = \"es\";",
+			"",
+			"\tpublic statement(kind: string): string {",
+			"\t\treturn this.name + \":\" + kind;",
+			"\t}",
+			"}",
+			"",
+			"class TypeScriptAtrivial extends Atrivial {",
+			"\tpublic static override context = {",
+			"\t\t...super.context,",
+			"\t\t\"assignables\": [...super.context.assignables, \"Array\"]",
+			"\t};",
+			"",
+			"\tpublic override readonly name: string = \"ts\";",
+			"",
+			"\tpublic override statement(kind: string): string {",
+			"\t\tif (kind === \"type\") {",
+			"\t\t\treturn \"type alias\";",
+			"\t\t}",
+			"",
+			"\t\tconst inner = () => super.statement(kind);",
+			"",
+			"\t\treturn inner();",
+			"\t}",
+			"}",
+			"",
+			"const grammar = new TypeScriptAtrivial();",
+			"",
+			"console.log(TypeScriptAtrivial.context, Atrivial.context, grammar.statement(\"type\"), grammar.statement(\"if\"));"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				{
+					"assignables": ["Identifier", "Array"]
+				},
+				{
+					"assignables": ["Identifier"]
+				},
+				"type alias",
+				"ts:if"
+			]
+		]);
+
 		// As packages/backlog/src/index.ts is only what its files export: a re-export is the other file's binding.
 		logged.length = 0;
 		await program("records.ts", ["export const nextId = (ids: number[]): number => ids.length + 1;"]);
@@ -1496,11 +1653,11 @@ if (isEntry(import.meta)) {
 					"\tpublic max(): number { return 5; }",
 					"}",
 					"class Tighter extends Limits {",
-					"\tpublic override max(): number { return super.max() - 1; }",
+					"\tpublic tighten(): void { super.max = (): number => 4; }",
 					"}",
-					"new Tighter().max();"
+					"new Tighter().tighten();"
 				],
-				"message": "A super property, as super.method(), is not yet implemented."
+				"message": "Writing a super property, as super.name = value, is not yet implemented."
 			}
 		};
 

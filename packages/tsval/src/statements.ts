@@ -1,7 +1,6 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
 import { afterExpression, bound, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
-import { classOf, statics } from "./classes";
 
 function done(machine: Machine): void {
 	machine.frames.pop();
@@ -242,8 +241,9 @@ const NEXT_PASS = new Map([
 	[ts.SyntaxKind.DoStatement, 1]
 ]);
 
-// A `break` or `continue` leaves every frame inside its loop. A `continue` goes on to the loop's next pass, and a
-// `break` leaves the loop too, so a `for…of` closes what it iterates.
+// A `break` or `continue` leaves every frame inside its loop, a `switch` it's in included. A `continue` goes on to the
+// loop's next pass, and a `break` leaves the loop too, so a `for…of` closes what it iterates, or leaves only the `switch`
+// it's in, if that's nearer.
 function leaving(machine: Machine, frame: Frame): void {
 	const kind = ts.isBreakStatement(frame.node)
 		? "break"
@@ -269,7 +269,7 @@ function leaving(machine: Machine, frame: Frame): void {
 		dispose(inner);
 		machine.frames.pop();
 
-		if (next !== undefined) {
+		if (next !== undefined || (kind === "break" && ts.isSwitchStatement(inner.node))) {
 			return;
 		}
 	}
@@ -381,6 +381,64 @@ function forStatement(machine: Machine, frame: Frame): void {
 	} else {
 		machine.values.pop();
 		frame.phase = FOR_TESTING;
+	}
+}
+
+// Where a `switch` is: the clause it's at, and once one has matched, the statement in it that runs next.
+interface Switching { "discriminant": unknown; "clause": number; "statement": number }
+
+const SWITCH_TESTING = 2;
+const SWITCH_RUNNING = 4;
+
+// Phase 0 binds what its clauses declare, in the one scope they share, and evaluates what it switches on. Phase 2
+// evaluates the next case's value and 3 compares it, strictly, until one matches, or else goes to its default, if it has
+// one. Phase 4 runs each statement from there on, falling through each clause after, until the switch ends or a `break`
+// leaves it.
+function switchStatement(machine: Machine, frame: Frame): void {
+	const { expression, "caseBlock": { clauses } } = frame.node as ts.SwitchStatement;
+	const switching = frame.value as Switching;
+
+	if (frame.phase === 0) {
+		frame.scope = new Scope(frame.scope);
+		hoist(machine, clauses.flatMap((clause) => clause.statements), frame.scope);
+		machine.enter(expression);
+		frame.phase = 1;
+	} else if (frame.phase === 1) {
+		frame.value = {
+			"discriminant": machine.values.pop(),
+			"clause": 0,
+			"statement": 0
+		} satisfies Switching;
+		frame.phase = SWITCH_TESTING;
+	} else if (frame.phase === SWITCH_TESTING) {
+		const next = clauses.findIndex((clause, index) => index >= switching.clause && ts.isCaseClause(clause));
+
+		switching.clause = next === -1
+			? clauses.findIndex(ts.isDefaultClause)
+			: next;
+		frame.phase = next === -1
+			? SWITCH_RUNNING
+			: 3;
+
+		if (next !== -1) {
+			machine.enter((clauses[next] as ts.CaseClause).expression);
+		}
+	} else if (frame.phase === 3) {
+		if (machine.values.pop() === switching.discriminant) {
+			frame.phase = SWITCH_RUNNING;
+		} else {
+			switching.clause += 1;
+			frame.phase = SWITCH_TESTING;
+		}
+	} else if (clauses[switching.clause] === undefined) {
+		dispose(frame);
+		machine.frames.pop();
+	} else if (switching.statement < clauses[switching.clause].statements.length) {
+		machine.statement(clauses[switching.clause].statements[switching.statement]);
+		switching.statement += 1;
+	} else {
+		switching.clause += 1;
+		switching.statement = 0;
 	}
 }
 
@@ -688,35 +746,5 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			machine.frames.pop();
 		})
 	],
-	// Phase 0 evaluates what it extends, if it does; the class is declared when it's reached, not before, as `let` is, and
-	// its static fields are put on it then.
-	[
-		ts.SyntaxKind.ClassDeclaration,
-		function(machine, frame) {
-			const declaration = frame.node as ts.ClassDeclaration;
-			const base = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0].expression;
-
-			if (frame.phase === 0) {
-				if (declaration.name === undefined) {
-					throw new NotYet("A class without a name is not yet implemented.");
-				}
-
-				if (base === undefined) {
-					machine.values.push(undefined);
-				} else {
-					machine.enter(base);
-				}
-
-				frame.phase = 1;
-
-				return;
-			}
-
-			const made = classOf(machine, declaration, frame.scope, machine.values.pop());
-
-			frame.scope.bindings.set(declaration.name.text, made);
-			machine.frames.pop();
-			statics(machine, made);
-		}
-	]
+	[ts.SyntaxKind.SwitchStatement, switchStatement]
 ];

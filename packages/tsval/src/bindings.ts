@@ -84,14 +84,14 @@ export class Closure {
 // A class of the program's own, from where it's declared: what it extends (`heritage` says whether it does), its
 // constructor, none for the implicit one, and its fields.
 export class Class {
-	public readonly declaration: ts.ClassDeclaration;
+	public readonly declaration: ts.ClassLikeDeclaration;
 	public readonly scope: Scope;
 	public readonly heritage: ts.HeritageClause | undefined;
 	public readonly base: unknown;
 	public readonly body: Closure | undefined;
 	public readonly fields: ts.PropertyDeclaration[];
 
-	public constructor(declaration: ts.ClassDeclaration, scope: Scope, base: unknown, body: Closure | undefined, fields: ts.PropertyDeclaration[]) {
+	public constructor(declaration: ts.ClassLikeDeclaration, scope: Scope, base: unknown, body: Closure | undefined, fields: ts.PropertyDeclaration[]) {
 		this.declaration = declaration;
 		this.scope = scope;
 		this.heritage = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
@@ -215,7 +215,7 @@ export function bound(name: ts.BindingName): string[] {
 }
 
 // A block's functions are bound at its start, and its `let`, `const` and classes too, but in their dead zone.
-export function hoist(machine: Machine, statements: ts.NodeArray<ts.Statement>, scope: Scope): void {
+export function hoist(machine: Machine, statements: readonly ts.Statement[], scope: Scope): void {
 	for (const statement of statements) {
 		if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
 			scope.bindings.set(statement.name.text, closure(machine, statement, scope));

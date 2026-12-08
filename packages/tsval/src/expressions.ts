@@ -2,7 +2,7 @@ import type { Constructor, Receiver } from "./bindings";
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
 import { afterExpression, CLASSES, closure, CLOSURES, isAsync, NotYet, notYet, property, Scope } from "./bindings";
-import { construct, constructed, initialized, privateName, readPrivate, supering } from "./classes";
+import { construct, constructed, initialized, privateName, readPrivate, readSuper, Super, supering } from "./classes";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
 import { Module } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
@@ -47,11 +47,18 @@ function methodOf(callee: ts.Expression) {
 	};
 }
 
+// What `object[key]` reads: a property, which for `super[key]` is its base's, read with its `this`.
+function read(object: unknown, key: PropertyKey): unknown {
+	return object instanceof Super
+		? readSuper(object, key)
+		: property(object, key);
+}
+
 // What `object.name` reads: a property, or what a #name has for it.
 function member(frame: Frame, object: unknown, name: ts.MemberName): unknown {
 	return ts.isPrivateIdentifier(name)
 		? readPrivate(privateName(frame.scope, name), object)
-		: property(object, name.text);
+		: read(object, name.text);
 }
 
 // A call's phase 1, with the method's object, if it has one, on the stack: whether the call goes on to read the method.
@@ -96,7 +103,12 @@ function found(machine: Machine, frame: Frame, method: ts.PropertyAccessExpressi
 	} else {
 		const key = machine.values.pop() as PropertyKey;
 
-		fn = property(machine.values.at(-1), key);
+		fn = read(machine.values.at(-1), key);
+	}
+
+	// (`super.method()` is called with the caller's `this`)
+	if (machine.values.at(-1) instanceof Super) {
+		machine.values.push((machine.values.pop() as Super).receiver);
 	}
 
 	if ((fn === undefined || fn === null) && (frame.node as ts.CallExpression).questionDotToken !== undefined) {
@@ -311,7 +323,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else {
 				const [object, key] = machine.values.splice(-2) as [unknown, PropertyKey];
 
-				machine.leave(property(object, key));
+				machine.leave(read(object, key));
 
 				return;
 			}

@@ -1,7 +1,7 @@
 import type { PrivateName } from "./classes";
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
-import { afterExpression, notYet, nullish, property } from "./bindings";
+import { afterExpression, NotYet, notYet, nullish, property } from "./bindings";
 import { privateName, readPrivate, writePrivate } from "./classes";
 
 type Binary = (one: unknown, other: unknown) => unknown;
@@ -178,6 +178,10 @@ function reference(machine: Machine, frame: Frame, target: ts.Expression): boole
 
 	if (!ts.isElementAccessExpression(target) && !ts.isPropertyAccessExpression(target)) {
 		throw notYet(target);
+	}
+
+	if (target.expression.kind === ts.SyntaxKind.SuperKeyword) {
+		throw new NotYet("Writing a super property, as super.name = value, is not yet implemented.");
 	}
 
 	if (frame.phase === 0) {

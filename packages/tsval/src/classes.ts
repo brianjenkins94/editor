@@ -12,6 +12,11 @@ function has(node: ts.Node, kind: ts.SyntaxKind): boolean {
 	return ts.canHaveModifiers(node) && ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) === true;
 }
 
+// What reading a derived class's `this` before `super(...)` has given it throws, in V8's words.
+function beforeSuper(): ReferenceError {
+	return new ReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
+}
+
 // A class's private #name, from one evaluation of its declaration: what each object it's on has under it.
 export class PrivateName {
 	public readonly name: string;
@@ -22,25 +27,38 @@ export class PrivateName {
 	}
 }
 
-// The #names a class declares, by the scope its members are in, one of the class's own.
-const PRIVATES = new WeakMap<Scope, Map<string, PrivateName>>();
+// A class's own scope, from one evaluation of its declaration: the class, which `super.name` in it needs, and the #names
+// it declares.
+interface Own { "declaration": ts.ClassLikeDeclaration; "made": object; "privates": Map<string, PrivateName> }
 
-// The scope a class's members are in: where it's declared, or, where it declares #names, a scope of its own that has them.
-function classScope(declaration: ts.ClassDeclaration, scope: Scope): Scope {
+const OWN = new WeakMap<Scope, Own>();
+
+// Whether `super` is read in it, as `super.name`, rather than called.
+function readsSuper(node: ts.Node): boolean {
+	return ts.forEachChild(node, (child) => (child.kind === ts.SyntaxKind.SuperKeyword && !ts.isCallExpression(node)) || readsSuper(child)) === true;
+}
+
+// The scope a class's members are in: where it's declared, or, where it declares #names or reads `super`, a scope of its
+// own that has what they need.
+function classScope(declaration: ts.ClassLikeDeclaration, scope: Scope, made: object): Scope {
 	const names = declaration.members.flatMap((member) => (member.name !== undefined && ts.isPrivateIdentifier(member.name)
 		? [member.name.text]
 		: []));
 
-	if (names.length === 0) {
+	if (names.length === 0 && !declaration.members.some(readsSuper)) {
 		return scope;
 	}
 
 	const inner = new Scope(scope);
 
-	PRIVATES.set(inner, new Map(names.map((name) => [
-		name,
-		new PrivateName(name)
-	])));
+	OWN.set(inner, {
+		"declaration": declaration,
+		"made": made,
+		"privates": new Map(names.map((name) => [
+			name,
+			new PrivateName(name)
+		]))
+	});
 
 	return inner;
 }
@@ -48,7 +66,7 @@ function classScope(declaration: ts.ClassDeclaration, scope: Scope): Scope {
 // What a #name means where it's used: the one the nearest class around it declares.
 export function privateName(scope: Scope, identifier: ts.PrivateIdentifier): PrivateName {
 	for (let each = scope; each !== undefined; each = each.parent) {
-		const name = PRIVATES.get(each)?.get(identifier.text);
+		const name = OWN.get(each)?.privates.get(identifier.text);
 
 		if (name !== undefined) {
 			return name;
@@ -131,7 +149,7 @@ function inert(member: ts.ClassElement): boolean {
 
 // What a class's members put on its prototype, or on the class itself where they're static: its methods and accessors,
 // which aren't enumerable, as the language's aren't. Its constructor and fields are kept for `new`.
-function members(machine: Machine, declaration: ts.ClassDeclaration, scope: Scope, prototype: object, made: object) {
+function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: Scope, prototype: object, made: object) {
 	let body: Closure | undefined;
 	const fields: ts.PropertyDeclaration[] = [];
 
@@ -174,7 +192,7 @@ function members(machine: Machine, declaration: ts.ClassDeclaration, scope: Scop
 
 // A class of the program's, as the real constructor it's bound to: `new` on it from native code constructs it to its
 // end (Machine.nested), and its prototype inherits from its base's, as its statics would from its base.
-export function classOf(machine: Machine, declaration: ts.ClassDeclaration, scope: Scope, base: unknown): Constructor {
+export function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: Scope, base: unknown): Constructor {
 	const { name } = declaration;
 	const heritage = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
 
@@ -211,7 +229,7 @@ export function classOf(machine: Machine, declaration: ts.ClassDeclaration, scop
 		return constructed(receiver, returned);
 	}
 
-	const inner = classScope(declaration, scope);
+	const inner = classScope(declaration, scope, made);
 	const { body, fields } = members(machine, declaration, inner, prototype, made);
 	const length = arity(body?.declaration);
 
@@ -246,7 +264,7 @@ function initialize(machine: Machine, klass: Class, receiver: Receiver): void {
 
 // A class's static fields, put on it in order once it's declared, as its instance fields are on `this`, which in theirs
 // is the class.
-export function statics(machine: Machine, made: Constructor): void {
+function statics(machine: Machine, made: Constructor): void {
 	const klass = CLASSES.get(made);
 	const scope = new Scope(klass.scope, { "this": made });
 	const fields = klass.declaration.members.filter((member) => ts.isPropertyDeclaration(member) && has(member, ts.SyntaxKind.StaticKeyword) && !inert(member));
@@ -293,7 +311,7 @@ export function constructed(receiver: Receiver, returned: unknown): unknown {
 	}
 
 	if (receiver.this === UNINITIALIZED) {
-		throw new ReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
+		throw beforeSuper();
 	}
 
 	return receiver.this;
@@ -342,23 +360,117 @@ export function initialized(machine: Machine, frame: Frame): unknown {
 	return instance;
 }
 
+// What `super` is in `super.name`: where the name is looked up, what the member it's in is on (its home) inherits from,
+// and the `this` a read or a call of it has.
+export class Super {
+	public readonly base: object | null;
+	public readonly receiver: unknown;
+
+	public constructor(base: object | null, receiver: unknown) {
+		this.base = base;
+		this.receiver = receiver;
+	}
+}
+
+export function readSuper(object: Super, key: PropertyKey): unknown {
+	return Reflect.get(object.base, key, object.receiver);
+}
+
+// The member of a class `super` is read in, through the arrows around it, which have their member's.
+function memberOf(node: ts.Node): ts.ClassElement {
+	for (let each = node.parent; each !== undefined; each = each.parent) {
+		if (ts.isMethodDeclaration(each) && ts.isObjectLiteralExpression(each.parent)) {
+			throw new NotYet("A super property in an object's method is not yet implemented.");
+		}
+
+		if (ts.isClassElement(each) && ts.isClassLike(each.parent)) {
+			return each;
+		}
+	}
+
+	throw new SyntaxError("'super' keyword unexpected here");
+}
+
+function superOf(node: ts.Node, scope: Scope): Super {
+	const member = memberOf(node);
+	const receiver = receiverOf(scope);
+	let own: Own | undefined;
+
+	for (let each = scope; own?.declaration !== member.parent; each = each.parent) {
+		own = OWN.get(each);
+	}
+
+	if (receiver?.this === UNINITIALIZED) {
+		throw beforeSuper();
+	}
+
+	const home = has(member, ts.SyntaxKind.StaticKeyword)
+		? own.made
+		: (own.made as { "prototype": object }).prototype;
+
+	return new Super(Object.getPrototypeOf(home) as object | null, receiver?.this);
+}
+
+// A class, declared or as an expression: phase 0 evaluates what it extends, if it does, and phase 1 makes it, then puts
+// its static fields on it. A declaration is bound when it's reached, not before, as `let` is; an expression's name is
+// bound only inside it, and its value is the class.
+function defining(machine: Machine, frame: Frame): void {
+	const node = frame.node as ts.ClassLikeDeclaration;
+	const base = node.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0].expression;
+
+	if (frame.phase === 0) {
+		if (node.name === undefined) {
+			throw new NotYet("A class without a name is not yet implemented.");
+		}
+
+		if (base === undefined) {
+			machine.values.push(undefined);
+		} else {
+			machine.enter(base);
+		}
+
+		frame.phase = 1;
+
+		return;
+	}
+
+	const scope = ts.isClassDeclaration(node)
+		? frame.scope
+		: new Scope(frame.scope);
+	const made = classOf(machine, node, scope, machine.values.pop());
+
+	scope.bindings.set(node.name.text, made);
+
+	if (ts.isClassDeclaration(node)) {
+		machine.frames.pop();
+	} else {
+		scope.constants.add(node.name.text);
+		machine.leave(made);
+	}
+
+	statics(machine, made);
+}
+
 export const CLASSES_HANDLERS: [ts.SyntaxKind, Handler][] = [
+	[ts.SyntaxKind.ClassDeclaration, defining],
+	[ts.SyntaxKind.ClassExpression, defining],
 	[
 		ts.SyntaxKind.ThisKeyword,
 		function(machine, frame) {
 			const receiver = receiverOf(frame.scope);
 
 			if (receiver?.this === UNINITIALIZED) {
-				throw new ReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
+				throw beforeSuper();
 			}
 
 			machine.leave(receiver?.this);
 		}
 	],
+	// (only `super.name` and `super[key]` reach it: `super(...)` is a call's own)
 	[
 		ts.SyntaxKind.SuperKeyword,
-		function() {
-			throw new NotYet("A super property, as super.method(), is not yet implemented.");
+		function(machine, frame) {
+			machine.leave(superOf(frame.node, frame.scope));
 		}
 	],
 	// A field: phase 0 evaluates its initializer, in a scope whose `this` is what it's put on, and phase 1 puts it there,
