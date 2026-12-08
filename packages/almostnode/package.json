@@ -39,6 +39,7 @@
     "test": "tsx ../silo/cli/index.ts test --inline --files \"runtime.ts,shims/crypto.ts\" --run \"node --import tsx\""
   },
   "dependencies": {
+    "@noble/curves": "latest",
     "@noble/hashes": "latest",
     "acorn": "^8.15.0",
     "assert": "latest",
@@ -51,7 +52,8 @@
     "@types/node": "^25.0.10",
     "@types/pako": "^2.0.4",
     "tsx": "latest",
-    "typescript": "^6"
+    "typescript": "^6",
+    "unenv": "2.0.0-rc.25"
   },
   "peerDependencies": {
     "typescript": "*"

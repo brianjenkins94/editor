@@ -5,6 +5,7 @@
 
 import { EventEmitter } from "node:events";
 import { isEntry } from "@brianjenkins94/util/env";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { md5, sha1 } from "@noble/hashes/legacy.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
@@ -492,11 +493,13 @@ export class KeyObject {
 	private readonly _keyData: CryptoKey | Uint8Array;
 	private readonly _type: "public" | "private" | "secret";
 	private readonly _algorithm?: string;
+	private readonly _jwk?: JsonWebKey;
 
-	public constructor(type: "public" | "private" | "secret", keyData: CryptoKey | Uint8Array, algorithm?: string) {
+	public constructor(type: "public" | "private" | "secret", keyData: CryptoKey | Uint8Array, algorithm?: string, jwk?: JsonWebKey) {
 		this._type = type;
 		this._keyData = keyData;
 		this._algorithm = algorithm;
+		this._jwk = jwk;
 	}
 
 	public get type(): string {
@@ -536,14 +539,45 @@ export class KeyObject {
 		return undefined;
 	}
 
-	public export(options?: { "type"?: string; "format"?: string }): Buffer | string {
-    // Simplified export - returns the key data
+	public export(options?: { "type"?: string; "format"?: string }): Buffer | string | JsonWebKey {
+		if (options?.format === "jwk" && this._jwk !== undefined) {
+			return { ...this._jwk };
+		}
+
 		if (this._keyData instanceof Uint8Array) {
 			return Buffer.from(this._keyData);
 		}
 
 		throw new Error("Cannot export CryptoKey synchronously");
 	}
+}
+
+// Node's Web Crypto, which is the host's, as a package that reaches for it through node:crypto finds it.
+export const webcrypto = globalThis.crypto;
+export const { subtle } = globalThis.crypto;
+
+// A key pair now, as Node's: Web Crypto's generateKey is a promise. Only Ed25519's so far, which a test signs a token
+// with. (@noble/curves, audited, plain JavaScript, beside @noble/hashes)
+export function generateKeyPairSync(type: string): { "publicKey": KeyObject; "privateKey": KeyObject } {
+	if (type !== "ed25519") {
+		throw new Error(`generateKeyPairSync("${type}") is not yet implemented.`);
+	}
+
+	const seed = ed25519.utils.randomSecretKey();
+	const x = ed25519.getPublicKey(seed);
+	const jwk = {
+		"kty": "OKP",
+		"crv": "Ed25519",
+		"x": Buffer.from(x).toString("base64url")
+	};
+
+	return {
+		"publicKey": new KeyObject("public", x, "Ed25519", jwk),
+		"privateKey": new KeyObject("private", seed, "Ed25519", {
+			...jwk,
+			"d": Buffer.from(seed).toString("base64url")
+		})
+	};
 }
 
 export function createSecretKey(key: Buffer | string, encoding?: string): KeyObject {
@@ -950,6 +984,9 @@ export default {
 	"getHashes": getHashes,
 	"constants": constants,
 	"KeyObject": KeyObject,
+	"generateKeyPairSync": generateKeyPairSync,
+	"webcrypto": webcrypto,
+	"subtle": subtle,
 	"createSecretKey": createSecretKey,
 	"createPublicKey": createPublicKey,
 	"createPrivateKey": createPrivateKey
@@ -969,4 +1006,14 @@ if (isEntry(import.meta)) {
 
 	assert.equal(pbkdf2Sync("password", "salt", 2, 32, "sha256").toString("hex"), node.pbkdf2Sync("password", "salt", 2, 32, "sha256").toString("hex"));
 	assert.throws(() => createHash("whirlpool").update("a").digest(), /not supported/u);
+
+	// An Ed25519 pair is one Node's own crypto takes as a JWK: what its private half signs, its public half verifies.
+	const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+	const keyOf = (key: KeyObject) => ({
+		"key": key.export({ "format": "jwk" }) as JsonWebKey,
+		"format": "jwk" as const
+	});
+	const signed = node.sign(undefined, Buffer.from("signed"), node.createPrivateKey(keyOf(privateKey)));
+
+	assert.equal(node.verify(undefined, Buffer.from("signed"), node.createPublicKey(keyOf(publicKey)), signed), true);
 }

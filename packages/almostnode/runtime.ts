@@ -303,6 +303,43 @@ function makeMutable(mod: Record<string, unknown>): Record<string, unknown> {
 
 const pathShim = path.posix;
 
+// Node's base64url, on a Buffer without it, as unenv's, the editor's, is. Its base64 reads base64url already, since its
+// decoder takes - and _, so written it's base64 with + and / as - and _, and no padding.
+function withBase64url(BufferClass: typeof Buffer): void {
+	if (BufferClass.isEncoding("base64url")) {
+		return;
+	}
+
+	type Call = (...values: unknown[]) => unknown;
+
+	const named = (encoding: unknown) => typeof encoding === "string" && encoding.toLowerCase() === "base64url";
+	const wrap = (calls: object, name: string, around: (original: Call, self: unknown, values: unknown[]) => unknown) => {
+		const original = Reflect.get(calls, name) as Call;
+
+		Reflect.set(calls, name, function(this: unknown, ...values: unknown[]) {
+			return around(original, this, values);
+		});
+	};
+
+	const asBase64 = (original: Call, self: unknown, values: unknown[]) => Reflect.apply(original, self, values.map((each) => (named(each)
+		? "base64"
+		: each)));
+
+	wrap(BufferClass, "from", asBase64);
+	wrap(BufferClass, "byteLength", asBase64);
+	wrap(BufferClass.prototype, "write", asBase64);
+	wrap(BufferClass, "isEncoding", (original, self, [encoding]) => named(encoding) || Reflect.apply(original, self, [encoding]));
+	wrap(BufferClass.prototype, "toString", function(original, self, [encoding, ...range]) {
+		if (!named(encoding)) {
+			return Reflect.apply(original, self, [encoding, ...range]);
+		}
+
+		return (Reflect.apply(original as (...values: unknown[]) => string, self, ["base64", ...range])).replaceAll("+", "-").replaceAll("/", "_").replace(/[=]+$/u, "");
+	});
+}
+
+withBase64url(Buffer);
+
 /**
  * Built-in modules registry
  */
@@ -1737,6 +1774,17 @@ if (isEntry(import.meta)) {
 		// assert/strict is assert's strict mode, as a test that imports node:assert/strict takes it.
 		disk.writeFileSync(`${folder}/subpath.js`, "module.exports = require(\"node:assert/strict\") === require(\"assert\").strict;");
 		assert.equal(load("subpath.js"), true);
+
+		// unenv's Buffer, the editor's, reads and writes base64url as Node's does, as a JWK's key is written.
+		const { "Buffer": UnenvBuffer } = await import("unenv/node/internal/buffer/buffer");
+		const bytes = [0xFB, 0xFF, 0x3E, 0x00];
+
+		withBase64url(UnenvBuffer as typeof Buffer);
+		assert.equal(UnenvBuffer.from(bytes).toString("base64url"), Buffer.from(bytes).toString("base64url"));
+		const written = Buffer.from(bytes).toString("base64url");
+
+		assert.deepEqual(Array.from(UnenvBuffer.from(written, "base64url")), bytes);
+		assert.equal(UnenvBuffer.isEncoding("base64url"), true);
 
 		// A package's timer keeps the process going until it fires, as Node's does, and so does a timers/promises wait;
 		// one unref'd or cleared by its number doesn't.
