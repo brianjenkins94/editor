@@ -1753,6 +1753,26 @@ if (isEntry(import.meta)) {
 				["job", "immediate"]
 			]
 		]);
+
+		// As observability's metrics.ts samples on an interval until it's disposed: it fires a delay apart on the clock, and
+		// the run lasts until it's cleared.
+		logged.length = 0;
+		await run(await program("every.ts", [
+			"const start = Date.now();",
+			"let fired = 0;",
+			"const every = setInterval(function() {",
+			"\tfired += 1;",
+			"\tconsole.log(fired, Date.now() - start);",
+			"\tif (fired === 3) { clearInterval(every); }",
+			"}, 10);"
+		]), {
+			"globals": { "console": console, ...timers }
+		});
+		assert.deepEqual(logged, [
+			[1, 10],
+			[2, 20],
+			[3, 30]
+		]);
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });
 	}

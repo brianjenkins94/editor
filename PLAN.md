@@ -34,7 +34,7 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
 - **Types from the CDN**: `workbench/ata.ts` (automatic type acquisition) and `node-modules-provider.ts`, for a cloned
   repository's packages; `build/package-types.ts` seeds only the demo's.
 - **almostnode's built-ins**: HEAD's are upstream's shims, filled in where a run hits a gap; a program has no
-  `node:assert/strict`, `setInterval` or `fetch` yet. `pre-cut`'s were unenv's throughout, with Node's own code from
+  `node:assert/strict` or `fetch` yet. `pre-cut`'s were unenv's throughout, with Node's own code from
   npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`, `shims/util-types.ts`),
   and a run had a global object of its own (`run-global.ts`).
 - **An edit reaches the next run.** An edit to `run/worker.ts` or to tsval reaches a run only once the dev server

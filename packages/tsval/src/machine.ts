@@ -754,24 +754,32 @@ export class Machine {
 
 	// A timer: its callback is called once the host's timer fires, the clock moved to when it was due. (a program's
 	// function runs to its end, Machine.nested, or gives its promise) One that throws ends the run with what it threw, as an
-	// uncaught exception ends Node's.
-	public timer(callback: (...values: unknown[]) => unknown, delay: number, values: unknown[]): number {
+	// uncaught exception ends Node's. One set to fire `every` delay fires again, each time due a delay later, until it's
+	// cleared.
+	public timer(callback: (...values: unknown[]) => unknown, delay: number, values: unknown[], every = false): number {
 		this.timed += 1;
 		const id = this.timed;
-		const due = this.clock + Math.max(0, delay);
-
-		this.timers.set(id, setTimeout(() => {
-			this.timers.delete(id);
-			this.clock = Math.max(this.clock, due);
-			Promise.resolve().then(() => Reflect.apply(callback, undefined, values)).then(() => {
-				if (this.timers.size === 0) {
-					this.quieted?.resolve();
+		const arm = (due: number) => {
+			this.timers.set(id, setTimeout(() => {
+				if (!every) {
+					this.timers.delete(id);
 				}
-			}, (error: unknown) => {
-				this.untimely ??= { "error": error };
-				this.quieted?.reject(error);
-			});
-		}, delay));
+
+				this.clock = Math.max(this.clock, due);
+				Promise.resolve().then(() => Reflect.apply(callback, undefined, values)).then(() => {
+					if (every && this.timers.has(id)) {
+						arm(due + Math.max(0, delay));
+					} else if (this.timers.size === 0) {
+						this.quieted?.resolve();
+					}
+				}, (error: unknown) => {
+					this.untimely ??= { "error": error };
+					this.quieted?.reject(error);
+				});
+			}, delay));
+		};
+
+		arm(this.clock + Math.max(0, delay));
 
 		return id;
 	}
