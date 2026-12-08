@@ -9,7 +9,7 @@ import { EXPRESSIONS } from "./expressions";
 import { Fork } from "./fork";
 import { bindImports, Module, resolve } from "./module";
 import { operand, OPERATORS, simple } from "./operators";
-import { capability, perform, promiseResolve } from "./promises";
+import { capability, perform, promiseResolve, resettle } from "./promises";
 import { BUILT_IN_GLOBALS } from "./purity";
 import { caught, isBody, STATEMENTS, walking } from "./statements";
 import { later } from "./timers";
@@ -274,8 +274,10 @@ export class Machine {
 	public readonly purity = new Map<ts.Node, Omit<Purity, "start" | "end">>();
 	// (the host's functions that are effects, by what to call them, as its console's)
 	public readonly effects: Map<unknown, string>;
-	// (each promise of the program's not yet settled, and each generator not done, which a fork keeps)
+	// (each promise of the program's not yet settled, each of the host's it reacts to, and each generator not done, which
+	// a fork keeps)
 	public readonly unsettled = new Set<object>();
+	public readonly adopted = new Map<Promise<unknown>, object>();
 	public readonly generators = new Set<{ "task": Task }>();
 
 	public readonly load: Load;
@@ -300,14 +302,13 @@ export class Machine {
 	private called = 0;
 	private readonly births = marks<number>();
 	// (what the host gave the run, which a fork doesn't keep; the task running, and how many, one inside another as a
-	// generator runs in its caller's; the program functions native code is running; the tasks waiting on an await; and the
-	// reactions to a promise the program didn't make, which a step back past where they began drops)
+	// generator runs in its caller's; the program functions native code is running; the tasks waiting on an await; and how
+	// many times it has stepped back, so what the host calls back from before it doesn't run on)
 	private readonly host = new WeakSet<object>();
 	private task: Task | undefined;
 	private depth = 0;
 	private nesting = 0;
 	private readonly waiting = new Set<Task>();
-	private hosted = 0;
 	private epoch = 0;
 	// (a statement just started, for the host's hook)
 	private starts: Frame | undefined;
@@ -893,24 +894,6 @@ export class Machine {
 		}
 	}
 
-	// (a reaction to a promise the program didn't make begins, in the program's epoch, and ends: one from before a step
-	// back past where it began is dropped)
-	public awaitsHost(): number {
-		this.hosted += 1;
-
-		return this.epoch;
-	}
-
-	public hostSettled(epoch: number): boolean {
-		if (epoch !== this.epoch) {
-			return false;
-		}
-
-		this.hosted -= 1;
-
-		return true;
-	}
-
 	// A timer: its callback is called once the host's timer fires, the clock moved to when it was due. (a program's
 	// function runs to its end, Machine.nested, or gives its promise) One that throws ends the run with what it threw, as an
 	// uncaught exception ends Node's. One set to fire `every` delay fires again, each time due a delay later, until it's
@@ -1101,6 +1084,7 @@ export class Machine {
 			this.waiting,
 			this.timers,
 			this.unsettled,
+			this.adopted,
 			this.generators,
 			this.jobs,
 			this.globals,
@@ -1348,7 +1332,8 @@ export class Machine {
 	}
 
 	// A step back: the program is put back as it was at the fork, and the task it was taken in starts its statement
-	// again. Its timers are set again, due when they were, and a job queued since is dropped.
+	// again. Its timers are set again, due when they were, a job queued since is dropped, and what the host settled since
+	// is settled again.
 	private rewind(fork: Fork): void {
 		const pumped = this.jobs.length;
 
@@ -1359,12 +1344,13 @@ export class Machine {
 		fork.restore();
 		({ "seed": this.seed, "clock": this.clock, "timed": this.timed } = fork.state);
 		this.epoch += 1;
-		this.hosted = 0;
 		this.starts = undefined;
 
 		for (let pending = pumped; pending < this.jobs.length; pending += 1) {
 			this.pump();
 		}
+
+		resettle(this);
 
 		for (const [id, timer] of this.timers) {
 			this.schedule(id, timer);
@@ -1386,10 +1372,6 @@ export class Machine {
 	private unforkable(): string | undefined {
 		if (this.depth > 1 || this.nesting > 0) {
 			return "Stepping back is not yet implemented in a generator, an import() or a function native code called.";
-		}
-
-		if (this.hosted > 0) {
-			return "Stepping back is not yet implemented while the program awaits a promise it didn't make.";
 		}
 
 		const tasks = [

@@ -6,7 +6,8 @@ import { OWN } from "./purity";
 // native code awaiting one works. Its state is kept here too, and what reacts to it (`then`, `await`, a thenable it
 // adopts) is a job in the machine's queue, in the order ECMAScript gives them (PerformPromiseThen,
 // NewPromiseReactionJob, NewPromiseResolveThenableJob). So the order of a program's async work is the machine's.
-// A promise the machine didn't make, a package's, is the host's to settle: what reacts to it is a job once it has.
+// A promise the machine didn't make, a package's, is the host's to settle: it's kept too, as the program reacts to it,
+// and what reacts to it is a job once the host has settled it.
 
 const HostPromise = Promise;
 const { "then": hostThen, "catch": hostCatch, "finally": hostFinally } = HostPromise.prototype;
@@ -31,6 +32,10 @@ interface Kept {
 }
 
 const KEPT = new WeakMap<Promise<unknown>, Kept>();
+
+// What the host settled each of its promises to, once it has. A step back doesn't undo it, as the host won't settle it
+// twice.
+const HOST_SETTLED = new WeakMap<Promise<unknown>, { "state": "fulfilled" | "rejected"; "value": unknown }>();
 
 export function capability(machine: Machine): Capability {
 	const { promise, resolve, reject } = HostPromise.withResolvers<unknown>();
@@ -188,27 +193,73 @@ function reacting(reaction: Reaction, state: "fulfilled" | "rejected", value: un
 	reaction.derived?.resolve(result);
 }
 
+// A promise of the host's, kept by the machine once the program reacts to it, until the host settles it. (one the
+// machine kept from before a step back past where it began isn't the machine's)
+function adopted(machine: Machine, promise: Promise<unknown>): Kept {
+	const known = machine.adopted.get(promise) as Kept | undefined;
+
+	if (known !== undefined) {
+		return known;
+	}
+
+	const kept: Kept = {
+		"machine": machine,
+		"state": "pending",
+		"value": undefined,
+		"reactions": [],
+		"host": {
+			"resolve": () => undefined,
+			"reject": () => undefined
+		},
+		"resolutions": []
+	};
+	const settled = HOST_SETTLED.get(promise);
+
+	if (settled !== undefined) {
+		settle(kept, settled.state, settled.value);
+
+		return kept;
+	}
+
+	machine.adopted.set(promise, kept);
+
+	function settles(state: "fulfilled" | "rejected") {
+		return function(value: unknown) {
+			HOST_SETTLED.set(promise, { "state": state, "value": value });
+
+			if (machine.adopted.get(promise) === kept) {
+				machine.adopted.delete(promise);
+				settle(kept, state, value);
+			}
+		};
+	}
+
+	void Reflect.apply(hostThen, promise, [
+		settles("fulfilled"),
+		settles("rejected")
+	]);
+
+	return kept;
+}
+
+// After a step back, each promise of the host's the program reacts to that the host has settled since is settled again.
+export function resettle(machine: Machine): void {
+	for (const [promise, kept] of machine.adopted as Map<Promise<unknown>, Kept>) {
+		const settled = HOST_SETTLED.get(promise);
+
+		if (settled !== undefined) {
+			machine.adopted.delete(promise);
+			settle(kept, settled.state, settled.value);
+		}
+	}
+}
+
 // What reacts to a promise (PerformPromiseThen): a job once it settles. A package's promise settles on the host's
 // time, and its job is queued then.
 export function perform(machine: Machine, promise: Promise<unknown>, reaction: Reaction): void {
-	const kept = KEPT.get(promise);
+	const kept = KEPT.get(promise) ?? adopted(machine, promise);
 
-	if (kept === undefined) {
-		const epoch = machine.awaitsHost();
-
-		void Reflect.apply(hostThen, promise, [
-			function(value: unknown) {
-				if (machine.hostSettled(epoch)) {
-					react(machine, reaction, "fulfilled", value);
-				}
-			},
-			function(reason: unknown) {
-				if (machine.hostSettled(epoch)) {
-					react(machine, reaction, "rejected", reason);
-				}
-			}
-		]);
-	} else if (kept.state === "pending") {
+	if (kept.state === "pending") {
 		kept.reactions.push(reaction);
 	} else {
 		react(machine, reaction, kept.state, kept.value);

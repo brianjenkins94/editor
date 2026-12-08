@@ -1891,6 +1891,56 @@ if (isEntry(import.meta)) {
 			["late", 200]
 		]);
 
+		// And while it awaits a promise the host made, as a package's: what the host settled it to since the fork, it's
+		// settled to again after the step back, as the host won't settle it twice.
+		const gate = Promise.withResolvers<string>();
+		const opened: unknown[][] = [];
+		let gateStops = 0;
+		let gateFork;
+
+		assert.equal((await run(await program("gate.ts", [
+			"gate.then((value) => report(\"gate\", value));",
+			"async function main() {",
+			"\tfor (const each of [1, 2, 3]) {",
+			"\t\tawait null;",
+			"\t\treport(each);",
+			"\t}",
+			"}",
+			"await main();"
+		]), {
+			"globals": {
+				"gate": gate.promise,
+				"report": function(...values: unknown[]) {
+					opened.push(values);
+				}
+			},
+			"statement": function(file, line, here) {
+				if (file !== at("gate.ts") || line !== 4) {
+					return undefined;
+				}
+
+				gateStops += 1;
+
+				if (gateStops === 1) {
+					gateFork = here.fork();
+				} else if (gateStops === 2) {
+					gate.resolve("open");
+				}
+
+				return gateStops === 3
+					? gateFork
+					: undefined;
+			}
+		})).error, undefined);
+		assert.deepEqual(opened, [
+			[1],
+			[2],
+			[1],
+			["gate", "open"],
+			[2],
+			[3]
+		]);
+
 		// A stub's throw isn't the program's to catch: it ends the run, where it's seen.
 		assert.equal(((await run(await program("stub.ts", [
 			"try {",
