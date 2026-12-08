@@ -641,6 +641,30 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As tsval's own machine.ts takes `({ "fork": back } = error)` and promises.ts `({ then } = value)`: an object
+		// pattern assigns each name what it takes, by its own name or the property it's under, and the rest to a spread,
+		// and the assignment is what it took apart.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("assigned.ts", [
+			"let then: unknown;",
+			"let back: unknown;",
+			"let rest: unknown;",
+			"const value = { \"then\": 1, \"fork\": 2, \"other\": 3 };",
+			"const result = ({ then, \"fork\": back, ...rest } = value);",
+			"",
+			"console.log(then, back, rest, result === value);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				1,
+				2,
+				{ "other": 3 },
+				true
+			]
+		]);
+
 		// As tsval's own bindings.ts declares `function fn(this: unknown, ...values: unknown[])`: a `this` parameter is
 		// TypeScript's, so it takes no argument and isn't counted in the function's length.
 		logged.length = 0;
@@ -1447,26 +1471,37 @@ if (isEntry(import.meta)) {
 
 		// As an inline test imports what only it uses, as backlog's load.ts imports node:assert and ./repo: a package is
 		// what the host loads, and a module of the program's runs when it's imported, its namespace what the promise has.
+		// A CommonJS package's namespace has its names and, as `default`, all it exports, as capabilities' typed.ts takes
+		// `(await import("typescript")).default`.
 		logged.length = 0;
 		await program("repo.ts", ["export const files = 3;"]);
+
+		const typescript = { "version": "6.0.3" };
+
 		assert.deepEqual(outcome(await run(await program("inline.ts", [
 			"const { strict } = await import(\"node:assert\");",
 			"const { files } = await import(\"./repo\");",
+			"const loaded = await import(\"typescript\");",
 			"",
-			"console.log(strict === assert, files);"
+			"console.log(strict === assert, files, loaded.default === typescript, loaded.version);"
 		]), {
-			"globals": { "console": console, "assert": assert },
+			"globals": { "console": console, "assert": assert, "typescript": typescript },
 			"load": (specifier) => (specifier === "node:assert"
 				? { "strict": assert }
-				: undefined)
+				: typescript)
 		})), {
 			"ran": {
-				[at("inline.ts")]: [0, 1, 3],
+				[at("inline.ts")]: [0, 1, 2, 4],
 				[at("repo.ts")]: [0]
 			}
 		});
 		assert.deepEqual(logged, [
-			[true, 3]
+			[
+				true,
+				3,
+				true,
+				"6.0.3"
+			]
 		]);
 
 		// As backlog's repo.ts makes a repository, runs a test in it and removes it however the test ends: a finally runs as

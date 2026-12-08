@@ -265,11 +265,85 @@ function write(machine: Machine, frame: Frame, value: unknown): void {
 	(object as Record<PropertyKey, unknown>)[key] = value;
 }
 
+// What an object pattern's property takes from `value`, by name: `{ then }`'s `then`, `{ "fork": back }`'s `fork` into
+// `back`, and `{ ...rest }` the rest. Only names are targets yet, with no defaults.
+function targets(pattern: ts.ObjectLiteralExpression, value: unknown): [string, unknown][] {
+	const named = new Set<string>();
+
+	return pattern.properties.map(function(each): [string, unknown] {
+		if (ts.isShorthandPropertyAssignment(each) && each.objectAssignmentInitializer === undefined) {
+			named.add(each.name.text);
+
+			return [
+				each.name.text,
+				property(value, each.name.text)
+			];
+		}
+
+		if (ts.isPropertyAssignment(each) && isIdentifier(each.initializer) && (isIdentifier(each.name) || ts.isStringLiteral(each.name) || ts.isNumericLiteral(each.name))) {
+			named.add(each.name.text);
+
+			return [
+				each.initializer.text,
+				property(value, each.name.text)
+			];
+		}
+
+		if (ts.isSpreadAssignment(each) && isIdentifier(each.expression)) {
+			return [
+				each.expression.text,
+				Object.fromEntries(Object.entries(value as object).filter(([key]) => !named.has(key)))
+			];
+		}
+
+		throw notYet(each);
+	});
+}
+
+// A destructuring assignment, `({ then } = value)`: the right side, then each name assigned what it takes, and the
+// expression is what it took apart.
+function destructure(machine: Machine, frame: Frame): void {
+	const { left, operatorToken, right } = frame.node as ts.BinaryExpression;
+
+	if (operatorToken.kind !== EQUALS || !ts.isObjectLiteralExpression(left)) {
+		throw notYet(left);
+	}
+
+	if (frame.phase === 0) {
+		machine.evaluate(right);
+		frame.phase = 1;
+
+		return;
+	}
+
+	const value = machine.values.pop();
+
+	if (isNullish(value)) {
+		const shown = value === null
+			? "null"
+			: "undefined";
+
+		throw new TypeError(`Cannot destructure '${shown}' as it is ${shown}.`);
+	}
+
+	for (const [name, taken] of targets(left, value)) {
+		machine.assign(name, taken, frame.scope);
+	}
+
+	machine.leave(value);
+}
+
 // An assignment: where it writes, then what: the right side, the right side with what's there for a compound one, or,
 // for a logical one, the right side only where what's there doesn't decide it.
 function assign(machine: Machine, frame: Frame): void {
 	const { left, operatorToken, right } = frame.node as ts.BinaryExpression;
 	const operator = operatorToken.kind;
+
+	if (ts.isObjectLiteralExpression(left) || ts.isArrayLiteralExpression(left)) {
+		destructure(machine, frame);
+
+		return;
+	}
 
 	if (!reference(machine, frame, left)) {
 		return;

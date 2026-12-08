@@ -177,8 +177,38 @@ export function resolve(specifier: string, from: string): string {
 	return file;
 }
 
+const NAMESPACES = new WeakMap<object, object>();
+
+// What `import * as` and `import()` give of a package: an ES module's namespace, or one compiled from it (`__esModule`),
+// as it is, and a CommonJS package's names with `default` all it exports, as Node has it, so
+// `(await import("typescript")).default` is TypeScript. Each name is read from the package when it's read.
+export function packageNamespace(from: object): object {
+	if (Object.prototype.toString.call(from) === "[object Module]" || property(from, "__esModule") === true) {
+		return from;
+	}
+
+	let namespace = NAMESPACES.get(from);
+
+	if (namespace === undefined) {
+		namespace = Object.create(null) as object;
+
+		for (const name of Object.keys(from)) {
+			Object.defineProperty(namespace, name, {
+				"get": () => (from as Record<string, unknown>)[name],
+				"enumerable": true
+			});
+		}
+
+		Object.defineProperty(namespace, "default", { "value": from, "enumerable": true });
+		Object.defineProperty(namespace, Symbol.toStringTag, { "value": "Module" });
+		NAMESPACES.set(from, Object.preventExtensions(namespace));
+	}
+
+	return namespace;
+}
+
 // What an import binds, each read from the module's or package's export when it's used. A package's default is its
-// `default` if it was an ES module, and otherwise all it exports, as Node has it; its namespace is what it exports.
+// `default` if it was an ES module, and otherwise all it exports, as Node has it; its namespace is packageNamespace's.
 export function bindImports(declaration: ts.ImportDeclaration, from: Module | object, scope: Scope, machine: Machine): void {
 	const { importClause } = declaration;
 	const named = importClause?.namedBindings;
@@ -192,7 +222,7 @@ export function bindImports(declaration: ts.ImportDeclaration, from: Module | ob
 	if (named !== undefined && ts.isNamespaceImport(named)) {
 		scope.bindings.set(named.name.text, from instanceof Module
 			? from.namespace(machine)
-			: from);
+			: packageNamespace(from));
 
 		return;
 	}

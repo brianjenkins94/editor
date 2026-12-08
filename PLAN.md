@@ -57,10 +57,6 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   own (`tree.misplaced`).
 - **A warm worker.** Each run starts a worker that loads TypeScript (9 MB) and almostnode before the program's first
   line. Keeping one between runs, replaced when a run is cancelled, has to fit D-3.
-- **A CommonJS package's namespace.** tsval's `import()` and `import *` hand back a CommonJS package's raw exports, and
-  only a default import checks `__esModule` (`tsval/src/module.ts`). So `(await import("typescript")).default` is
-  `undefined`, as capabilities' `reach.ts` and `typed.ts` tests use it. almostnode's own dynamic import wraps
-  `{ default, ...exports }`.
 - **`process.exit` ends the program.** almostnode's `process.exit` throws a plain `Error` (`shims/process.ts`), and
   tsval lets the program catch it: `try { process.exit(3) } catch {}` keeps running, though F-45 says the program
   ends with that code, as Node's does.
@@ -72,11 +68,11 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
 - **`node:test` mapped once.** Run File's worker maps it in the `Runtime`'s modules and again in `load`
   (`run/worker.ts`), which also maps `@playwright/test`, so a package that requires `@playwright/test` gets npm's copy.
 - **tsval faster still.** hub's model, 1,000 worlds, takes 29 s under tsval in Node and 84 s under Run File (41 s
-  run again in the same session), against 2 s in Node. What's left is spread thin (GC 5%, `evaluate` 4%, `invoke` 3.5%). `pre-cut`'s next step was never
-  built: `bench/compile-ceiling.ts` turned a program's functions into JavaScript functions, with names resolved to
-  slots, and measured 3.7–12.7× over its interpreter.
-- **tsval's tests under tsval.** Run as a program, its purity test names an unseen call `(a host function)` where Node
-  names it `join` (`tsval/src/purity.ts`), and the run ends there.
+  run again in the same session), against 2 s in Node. What's left is spread thin (GC 5%, `evaluate` 4%, `invoke`
+  3.5%). `pre-cut`'s next step was never built: `bench/compile-ceiling.ts` turned a program's functions into
+  JavaScript functions, with names resolved to slots, and measured 3.7–12.7× over its interpreter.
+- **tsval's tests under tsval.** Run as a program, tsval's own tests reach a generator (`AsteriskToken`), which tsval
+  doesn't run yet (F-44), and the run ends there. bablr's `grammar.ts` reaches one too.
 - **The rest of Node's globals.** A program has the AbortController, TextEncoder and TextDecoder runs reached for
   (`run/worker.ts`), and none of Node's others: URL, structuredClone, EventTarget, MessageChannel, Blob, fetch and the
   rest. A module whose code swallows the ReferenceError, as hub's request handler and evidence's reads did, runs on

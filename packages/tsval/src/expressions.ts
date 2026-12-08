@@ -4,7 +4,7 @@ import ts from "typescript";
 import { afterExpression, CLASSES, closure, CLOSURES, isAsync, NotYet, notYet, property, receiverOf, Scope } from "./bindings";
 import { construct, constructed, initialized, privateName, readPrivate, readSuper, Super, supering } from "./classes";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
-import { Module } from "./module";
+import { Module, packageNamespace } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
 import { called, calling } from "./purity";
 import { TIMER_CALLS } from "./timers";
@@ -214,7 +214,7 @@ function dynamicImport(machine: Machine, frame: Frame): void {
 		// (the module's frame leaves no value, so the task ends with the namespace under it)
 		each.values.push(imported instanceof Module
 			? imported.namespace(each)
-			: imported);
+			: packageNamespace(imported));
 
 		if (imported instanceof Module) {
 			each.start(imported);
