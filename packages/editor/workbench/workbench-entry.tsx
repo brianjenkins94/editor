@@ -298,7 +298,7 @@ function maybeBoot(): void {
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
 				const backlog = backlogReader(api as typeof import("vscode"), paneLog);
 
-				installFeaturesView(api as typeof import("vscode"), backlog, installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, backlog, paneLog), paneLog);
+				installFeaturesView(api as typeof import("vscode"), backlog, installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog), paneLog);
 				installWorkView(api as typeof import("vscode"), workbenchHub, backlog);
 				installDecisions(api as typeof import("vscode"), workbenchHub, backlog);
 				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);

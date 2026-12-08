@@ -3,13 +3,14 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Reacher, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import type { Change, Selection, Statics } from "../shared/test-selection";
-import type { BacklogReader } from "./backlog";
 import type { GitReader } from "./git-service";
 import { latestOutcome } from "@brianjenkins94/backlog";
 import { evidenceStore } from "@brianjenkins94/editor-api/evidence";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
+import { siloPaths } from "@brianjenkins94/util/silo/paths";
+import { loadRuns } from "@brianjenkins94/util/silo/runs";
 import { alignedRows, hunksOf } from "../shared/git-hunks";
 import { CODE, CONFIG, isTestFile, selectionOf, staticsOf } from "../shared/test-selection";
 
@@ -54,7 +55,7 @@ export interface TestsNeeded {
 
 interface FileAnswer { "exit"?: number; "output"?: string[]; "asking"?: unknown; "running"?: string; "stopped"?: true; "tests"?: { "id": string; "outcome": string; "ms"?: number }[] }
 
-export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitReader, reader: BacklogReader, log: Logger): TestsNeeded {
+export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitReader, log: Logger): TestsNeeded {
 	const rpc = createRpcClient(hub);
 	const store = evidenceStore(vscode, []);
 	const root = vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file("/workspace");
@@ -94,8 +95,9 @@ export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitR
 		event(forget);
 	}
 
-	async function runs(): Promise<RunEnvelope[]> {
-		return (await reader.read()).model?.runs ?? [];
+	// (the runs kept, envelopes alone: the whole backlog read for them took 6 s in this repository)
+	function runs(): RunEnvelope[] {
+		return loadRuns(siloPaths(root.path));
 	}
 
 	async function affected(): Promise<Needed> {
@@ -153,7 +155,7 @@ export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitR
 			selectedId(reacher),
 			reacher
 		]));
-		const kept = await runs();
+		const kept = runs();
 		const tests = await Promise.all([...selected.tests].map(async function([id, reaches]): Promise<NeededTest> {
 			const reacher = bySelected.get(id);
 			const at = Date.parse(reacher?.at ?? "");
@@ -190,7 +192,7 @@ export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitR
 		const files = given ?? [
 			...new Set((await affected()).tests.filter((test) => test.stale).map((test) => test.file))
 		];
-		const before = await runs();
+		const before = runs();
 		const ran: FileRan[] = [];
 
 		for (const [index, file] of files.entries()) {
