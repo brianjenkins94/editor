@@ -522,9 +522,9 @@ addEventListener("message", async function(event: MessageEvent) {
 				"statement": isTestFile(path)
 					? reaching
 					: statement,
-				// (the program's process is its packages': one cwd, one env, as Node has one; its crypto is the host's, as Node's
-				// global is, and so is queueMicrotask; its timers are tsval's, which the run lasts on, not those almostnode's Runtime
-				// puts on this worker)
+				// (the program's process and Buffer are its packages': one cwd, one env, one Buffer, as Node has one; its crypto is the
+				// host's, as Node's global is, and so are queueMicrotask and performance; its timers are tsval's, which the run lasts
+				// on, not those almostnode's Runtime puts on this worker)
 				"globals": {
 					"console": {
 						"log": log,
@@ -534,8 +534,10 @@ addEventListener("message", async function(event: MessageEvent) {
 						"warn": error
 					},
 					"process": packages.getProcess(),
+					"Buffer": (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer,
 					"crypto": crypto,
 					"queueMicrotask": queueMicrotask,
+					"performance": performance,
 					...timers
 				},
 				// (what the program says is something it did, D-12)
