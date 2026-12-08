@@ -3,8 +3,9 @@ import type { Running } from ".";
 import type { Ended } from "./worker";
 
 // What a run started from somewhere else hands its session (D-15): its title, as its run is kept, and what it hands the
-// run, where its output goes, its stdin, what stops it, its arguments, directory and imports.
-export interface Launched { "title": string; "running": Pick<Running, "args" | "cwd" | "imports" | "typing" | "log" | "write" | "stopped"> }
+// run, where its output goes, its stdin, what stops it, its arguments, directory and imports. An agent's run isn't the
+// person's to step: their breakpoints don't stop it, and it shows no debug toolbar.
+export interface Launched { "title": string; "running": Pick<Running, "args" | "cwd" | "imports" | "typing" | "log" | "write" | "stopped">; "agent"?: true }
 
 const launches = new Map<string, Launched & { "ended": PromiseWithResolvers<Ended | undefined> }>();
 
@@ -39,7 +40,8 @@ export async function runInSession(vscode: typeof vscodeApi, file: string, launc
 		"__launch": id
 	}, {
 		"noDebug": options["noDebug"] === true,
-		"suppressDebugView": options["quiet"] === true
+		"suppressDebugView": options["quiet"] === true || launched.agent === true,
+		"suppressDebugToolbar": launched.agent === true
 	});
 
 	if (!started) {

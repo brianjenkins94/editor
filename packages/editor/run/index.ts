@@ -284,6 +284,7 @@ function lastLines(lines: string[]): { "output": string[]; "outputLeftOut"?: num
 export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, hub: Hub, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Run File");
 
+	// (an agent's, when what it says is to be said back)
 	async function runFile(uri: vscodeApi.Uri, said?: (line: string) => void): Promise<Ended | undefined> {
 		if (buffer === undefined) {
 			throw new Error("Run File runs a program in a worker, which reads the workspace the editor shares with it, and this page can't share it: it isn't cross-origin isolated.");
@@ -329,7 +330,10 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 						said?.(data.replace(/\n$/u, ""));
 					},
 					"stopped": stopped
-				}
+				},
+				...said === undefined
+					? {}
+					: { "agent": true }
 			});
 
 			ran.then(function(ended) {

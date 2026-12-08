@@ -212,7 +212,9 @@ const REQUESTS: Record<string, Handler> = {
 					session.event("output", { "category": "stdout", "output": line + "\n" });
 				},
 				"stopped": stopped,
-				"breakpoints": session.breakpoints,
+				"breakpoints": launched?.agent === true
+					? {}
+					: session.breakpoints,
 				"control": session.control.buffer as SharedArrayBuffer,
 				// (a call's stop asks too, after the values made before it: D-16)
 				"paused": function(at) {
