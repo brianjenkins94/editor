@@ -77,9 +77,10 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   slots, and measured 3.7–12.7× over its interpreter.
 - **tsval's tests under tsval.** Run as a program, its purity test names an unseen call `(a host function)` where Node
   names it `join` (`tsval/src/purity.ts`), and the run ends there.
-- **Two modules tsval runs otherwise than Node.** Under tsval, hub's `index.ts` test of a request across a link times
-  out (`rpc "add" timed out after 15000ms`), and editor-api's `evidence.ts` `placedIn` places nothing at the first
-  line, where Node places what two users reached. Both pass in Node.
+- **The rest of Node's globals.** A program has the AbortController, TextEncoder and TextDecoder runs reached for
+  (`run/worker.ts`), and none of Node's others: URL, structuredClone, EventTarget, MessageChannel, Blob, fetch and the
+  rest. A module whose code swallows the ReferenceError, as hub's request handler and evidence's reads did, runs on
+  without saying so.
 
 ### 4. The debugger
 
