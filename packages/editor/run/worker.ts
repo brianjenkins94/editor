@@ -171,7 +171,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	}
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { Runtime }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { Runtime, timersSet }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
@@ -513,14 +513,17 @@ addEventListener("message", async function(event: MessageEvent) {
 		? { "ran": {}, "observed": {}, "error": failed }
 		: await run(path, {
 				"imports": preloads,
-				"lasts": function() {
+				// (and while a timer its packages set is still to fire, as Node's process lasts on one, a timers/promises wait too)
+				"lasts": async function() {
 					if (testing) {
-						return tested;
+						await tested;
+					} else if (reading() && exited === undefined) {
+						await closed;
 					}
 
-					return reading() && exited === undefined
-						? closed
-						: undefined;
+					for (let set = timersSet(); set !== undefined; set = timersSet()) {
+						await set;
+					}
 				},
 				"told": values?.told,
 				"statement": isTestFile(path)

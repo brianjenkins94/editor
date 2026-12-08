@@ -54,8 +54,6 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   own (`tree.misplaced`).
 - **A warm worker.** Each run starts a worker that loads TypeScript (9 MB) and almostnode before the program's first
   line. Keeping one between runs, replaced when a run is cancelled, has to fit D-3.
-- **Timers through almostnode.** `setImmediate` and `timers/promises` call almostnode's patched `setTimeout`, which
-  tsval doesn't know as a timer (`tsval/src/timers.ts`). So a run doesn't wait for them.
 - **A package transpiled once.** almostnode sends any CommonJS file that mentions `import` or `export`, comments
   included, through `ts.transpileModule`, then parses it again with acorn, and its cache belongs to a `Runtime` made
   for each run. `typescript.js` alone costs about 2.5 s a run.
