@@ -258,7 +258,7 @@ function initialize(machine: Machine, klass: Class, receiver: Receiver): void {
 	const scope = new Scope(klass.scope, receiver);
 
 	for (const field of klass.fields.toReversed()) {
-		machine.frames.push({ "node": field, "phase": 0, "scope": scope });
+		machine.enter(field, scope);
 	}
 }
 
@@ -270,7 +270,7 @@ function statics(machine: Machine, made: Constructor): void {
 	const fields = klass.declaration.members.filter((member) => ts.isPropertyDeclaration(member) && has(member, ts.SyntaxKind.StaticKeyword) && !inert(member));
 
 	for (const field of fields.toReversed()) {
-		machine.frames.push({ "node": field, "phase": 0, "scope": scope });
+		machine.enter(field, scope);
 	}
 }
 
@@ -287,12 +287,7 @@ export function construct(machine: Machine, home: Constructor, values: unknown[]
 	} else if (klass.heritage === undefined) {
 		machine.values.push(undefined);
 	} else {
-		machine.frames.push({
-			"node": klass.heritage,
-			"phase": 0,
-			"scope": new Scope(klass.scope, receiver),
-			"value": values
-		});
+		machine.enter(klass.heritage, new Scope(klass.scope, receiver), values);
 	}
 
 	// (made after its constructor's call began, so what the constructor writes to it doesn't make the call impure)
@@ -426,7 +421,7 @@ function defining(machine: Machine, frame: Frame): void {
 		if (base === undefined) {
 			machine.values.push(undefined);
 		} else {
-			machine.enter(base);
+			machine.evaluate(base);
 		}
 
 		frame.phase = 1;
@@ -486,7 +481,7 @@ export const CLASSES_HANDLERS: [ts.SyntaxKind, Handler][] = [
 				if (field.initializer === undefined) {
 					machine.values.push(undefined);
 				} else {
-					machine.enter(field.initializer);
+					machine.evaluate(field.initializer);
 				}
 
 				return;

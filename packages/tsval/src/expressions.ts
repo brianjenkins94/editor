@@ -9,6 +9,11 @@ import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
 import { called, calling } from "./purity";
 import { TIMER_CALLS } from "./timers";
 
+// (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
+const { isAsExpression, isComputedPropertyName, isElementAccessExpression, isIdentifier, isMethodDeclaration, isNonNullExpression, isNumericLiteral, isOmittedExpression, isOptionalChain, isParenthesizedExpression, isPrivateIdentifier, isPropertyAccessExpression, isPropertyAssignment, isSatisfiesExpression, isShorthandPropertyAssignment, isSpreadAssignment, isSpreadElement, isStringLiteral, isTemplateExpression, isTypeAssertionExpression } = ts;
+
+const { "SpreadElement": SPREAD_ELEMENT, "ImportKeyword": IMPORT_KEYWORD, "SuperKeyword": SUPER_KEYWORD } = ts.SyntaxKind;
+
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 // `a?.b.c` is undefined at a nullish `a`, and so is the rest of the chain: the link that meets it leaves this, each later
 // link passes it on, and the chain's last leaves undefined.
@@ -18,9 +23,13 @@ const SHORT = Symbol("short-circuited");
 function shortened(node: ts.Expression): unknown {
 	const { parent } = node;
 
-	return ts.isOptionalChain(parent) && (parent as ts.PropertyAccessExpression).expression === node
+	return isOptionalChain(parent) && (parent as ts.PropertyAccessExpression).expression === node
 		? SHORT
 		: undefined;
+}
+
+export function numeric(node: ts.NumericLiteral): number {
+	return Number(node.text.replaceAll("_", ""));
 }
 
 const wrapped = afterExpression(function(machine, frame, value) {
@@ -30,17 +39,33 @@ const wrapped = afterExpression(function(machine, frame, value) {
 // The method a call calls, if it calls one: a property read, through parentheses and what only types it, as
 // `(host.who)()` and `host[key]!()` keep `host` as their `this`. Parentheses end an optional chain, so `(a?.b)()` calls
 // what `a?.b` is.
-function methodOf(callee: ts.Expression) {
+interface Method { "method": ts.PropertyAccessExpression | ts.ElementAccessExpression | undefined; "parenthesized": boolean }
+
+// (each callee's, worked out once: a call asks at each of its phases)
+const METHODS = new WeakMap<ts.Expression, Method>();
+
+function methodOf(callee: ts.Expression): Method {
+	let found = METHODS.get(callee);
+
+	if (found === undefined) {
+		found = findMethod(callee);
+		METHODS.set(callee, found);
+	}
+
+	return found;
+}
+
+function findMethod(callee: ts.Expression): Method {
 	let method = callee;
 	let parenthesized = false;
 
-	while (ts.isParenthesizedExpression(method) || ts.isAsExpression(method) || ts.isSatisfiesExpression(method) || ts.isNonNullExpression(method) || ts.isTypeAssertionExpression(method)) {
-		parenthesized ||= ts.isParenthesizedExpression(method);
+	while (isParenthesizedExpression(method) || isAsExpression(method) || isSatisfiesExpression(method) || isNonNullExpression(method) || isTypeAssertionExpression(method)) {
+		parenthesized ||= isParenthesizedExpression(method);
 		method = method.expression;
 	}
 
 	return {
-		"method": ts.isPropertyAccessExpression(method) || ts.isElementAccessExpression(method)
+		"method": isPropertyAccessExpression(method) || isElementAccessExpression(method)
 			? method
 			: undefined,
 		"parenthesized": parenthesized
@@ -56,7 +81,7 @@ function read(object: unknown, key: PropertyKey): unknown {
 
 // What `object.name` reads: a property, or what a #name has for it.
 function member(frame: Frame, object: unknown, name: ts.MemberName): unknown {
-	return ts.isPrivateIdentifier(name)
+	return isPrivateIdentifier(name)
 		? readPrivate(privateName(frame.scope, name), object)
 		: read(object, name.text);
 }
@@ -83,8 +108,8 @@ function receive(machine: Machine, frame: Frame, method: ts.PropertyAccessExpres
 		return false;
 	}
 
-	if (method !== undefined && ts.isElementAccessExpression(method)) {
-		machine.enter(method.argumentExpression);
+	if (method !== undefined && isElementAccessExpression(method)) {
+		machine.evaluate(method.argumentExpression);
 	}
 
 	return true;
@@ -98,7 +123,7 @@ function found(machine: Machine, frame: Frame, method: ts.PropertyAccessExpressi
 	if (method === undefined) {
 		fn = machine.values.pop();
 		machine.values.push(undefined);
-	} else if (ts.isPropertyAccessExpression(method)) {
+	} else if (isPropertyAccessExpression(method)) {
 		fn = member(frame, machine.values.at(-1), method.name);
 	} else {
 		const key = machine.values.pop() as PropertyKey;
@@ -127,7 +152,11 @@ function found(machine: Machine, frame: Frame, method: ts.PropertyAccessExpressi
 function argumentsOf(machine: Machine, args: ts.NodeArray<ts.Expression>): unknown[] {
 	const values = machine.values.splice(machine.values.length - args.length);
 
-	return args.flatMap((arg, index) => (ts.isSpreadElement(arg)
+	if (!args.some((arg) => arg.kind === SPREAD_ELEMENT)) {
+		return values;
+	}
+
+	return args.flatMap((arg, index) => (isSpreadElement(arg)
 		? [...values[index] as Iterable<unknown>]
 		: [values[index]]));
 }
@@ -138,7 +167,7 @@ function literalMethod(machine: Machine, method: ts.MethodDeclaration, scope: Sc
 		throw notYet(method.asteriskToken);
 	}
 
-	if (ts.isComputedPropertyName(method.name)) {
+	if (isComputedPropertyName(method.name)) {
 		throw notYet(method);
 	}
 
@@ -170,7 +199,7 @@ function spread(object: object, value: unknown): void {
 // One that can't be found rejects the promise.
 function dynamicImport(machine: Machine, frame: Frame): void {
 	if (frame.phase === 0) {
-		machine.enter((frame.node as ts.CallExpression).arguments[0]);
+		machine.evaluate((frame.node as ts.CallExpression).arguments[0]);
 		frame.phase = 1;
 
 		return;
@@ -199,7 +228,7 @@ function superCall(machine: Machine, frame: Frame): void {
 	const { "arguments": args } = frame.node as ts.CallExpression;
 
 	if (frame.phase < args.length) {
-		machine.enter(args[frame.phase]);
+		machine.evaluate(args[frame.phase]);
 	} else if (frame.phase === args.length) {
 		supering(machine, frame, argumentsOf(machine, args));
 	} else if (frame.phase === args.length + 1) {
@@ -228,7 +257,8 @@ const CONSTRUCTS = new Map([
 // A call's last phase, with what it calls and its `this` on the stack: a function of the program's has its frames pushed
 // in place of the call's, and the host's is called at once.
 function invoke(machine: Machine, callee: ts.Expression, values: unknown[]): void {
-	const [receiver, fn] = machine.values.splice(-2);
+	const fn = machine.values.pop();
+	const receiver = machine.values.pop();
 	const own = CLOSURES.get(fn as object);
 
 	if (own === undefined && typeof fn !== "function") {
@@ -258,11 +288,11 @@ function stringsOf(node: ts.TaggedTemplateExpression): TemplateStringsArray {
 	const { template } = node;
 
 	if (!STRINGS.has(node)) {
-		const parts: ts.TemplateLiteralLikeNode[] = ts.isTemplateExpression(template)
+		const parts: ts.TemplateLiteralLikeNode[] = isTemplateExpression(template)
 			? template.templateSpans.map((span) => span.literal)
 			: [];
 
-		parts.unshift(ts.isTemplateExpression(template)
+		parts.unshift(isTemplateExpression(template)
 			? template.head
 			: template);
 
@@ -297,7 +327,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const node = frame.node as ts.ElementAccessExpression;
 
 			if (frame.phase === 0) {
-				machine.enter(node.expression);
+				machine.evaluate(node.expression);
 			} else if (frame.phase === 1) {
 				const object = machine.values.at(-1);
 
@@ -319,9 +349,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 					return;
 				}
 
-				machine.enter(node.argumentExpression);
+				machine.evaluate(node.argumentExpression);
 			} else {
-				const [object, key] = machine.values.splice(-2) as [unknown, PropertyKey];
+				const key = machine.values.pop() as PropertyKey;
+				const object = machine.values.pop();
 
 				machine.leave(read(object, key));
 
@@ -345,9 +376,9 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const { expression, "arguments": args = ts.factory.createNodeArray() } = frame.node as ts.NewExpression;
 
 			if (frame.phase === 0) {
-				machine.enter(expression);
+				machine.evaluate(expression);
 			} else if (frame.phase - 1 < args.length) {
-				machine.enter(args[frame.phase - 1]);
+				machine.evaluate(args[frame.phase - 1]);
 			} else if (frame.phase - 1 > args.length) {
 				machine.leave(constructed(frame.value as Receiver, machine.values.pop()));
 
@@ -416,20 +447,20 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const { "expression": callee, "arguments": args } = frame.node as ts.CallExpression;
 			const { method, parenthesized } = methodOf(callee);
 
-			if (callee.kind === ts.SyntaxKind.ImportKeyword) {
+			if (callee.kind === IMPORT_KEYWORD) {
 				dynamicImport(machine, frame);
 
 				return;
 			}
 
-			if (callee.kind === ts.SyntaxKind.SuperKeyword) {
+			if (callee.kind === SUPER_KEYWORD) {
 				superCall(machine, frame);
 
 				return;
 			}
 
 			if (frame.phase === 0) {
-				machine.enter(method?.expression ?? callee);
+				machine.evaluate(method?.expression ?? callee);
 			} else if (frame.phase === 1) {
 				if (!receive(machine, frame, method, parenthesized)) {
 					return;
@@ -439,7 +470,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 					return;
 				}
 			} else if (frame.phase - 3 < args.length) {
-				machine.enter(args[frame.phase - 3]);
+				machine.evaluate(args[frame.phase - 3]);
 			} else {
 				invoke(machine, callee, argumentsOf(machine, args));
 
@@ -456,18 +487,18 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 		function(machine, frame) {
 			const { tag, template } = frame.node as ts.TaggedTemplateExpression;
 			const { method, parenthesized } = methodOf(tag);
-			const spans = ts.isTemplateExpression(template)
+			const spans = isTemplateExpression(template)
 				? template.templateSpans
 				: [];
 
 			if (frame.phase === 0) {
-				machine.enter(method?.expression ?? tag);
+				machine.evaluate(method?.expression ?? tag);
 			} else if (frame.phase === 1) {
 				receive(machine, frame, method, parenthesized);
 			} else if (frame.phase === 2) {
 				found(machine, frame, method);
 			} else if (frame.phase - 3 < spans.length) {
-				machine.enter(spans[frame.phase - 3].expression);
+				machine.evaluate(spans[frame.phase - 3].expression);
 			} else {
 				const values = machine.values.splice(machine.values.length - spans.length);
 
@@ -486,7 +517,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const node = frame.node as ts.PropertyAccessExpression;
 
 			if (frame.phase === 0) {
-				machine.enter(node.expression);
+				machine.evaluate(node.expression);
 				frame.phase = 1;
 
 				return;
@@ -519,7 +550,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 		ts.SyntaxKind.AwaitExpression,
 		function(machine, frame) {
 			if (frame.phase === 0) {
-				machine.enter((frame.node as ts.AwaitExpression).expression);
+				machine.evaluate((frame.node as ts.AwaitExpression).expression);
 				frame.phase = 1;
 			} else if (frame.phase === 1) {
 				machine.awaiting = {
@@ -546,10 +577,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const { expression } = frame.node as ts.TypeOfExpression;
 
 			// (a name nothing declares is "undefined" to `typeof`, where reading it throws)
-			if (frame.phase === 0 && ts.isIdentifier(expression) && !machine.declares(expression.text, frame.scope)) {
+			if (frame.phase === 0 && isIdentifier(expression) && !machine.declares(expression.text, frame.scope)) {
 				machine.leave("undefined");
 			} else if (frame.phase === 0) {
-				machine.enter(expression);
+				machine.evaluate(expression);
 				frame.phase = 1;
 			} else {
 				machine.leave(typeof machine.values.pop());
@@ -562,14 +593,14 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const { condition, whenTrue, whenFalse } = frame.node as ts.ConditionalExpression;
 
 			if (frame.phase === 0) {
-				machine.enter(condition);
+				machine.evaluate(condition);
 			} else if (frame.phase === 1) {
 				const truthy = Boolean(machine.values.pop());
 
 				machine.arm(frame.node, truthy
 					? 0
 					: 1);
-				machine.enter(truthy
+				machine.evaluate(truthy
 					? whenTrue
 					: whenFalse);
 			} else {
@@ -593,12 +624,12 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else {
 				const done = properties[frame.phase - 1] as ts.PropertyAssignment | ts.ShorthandPropertyAssignment | ts.SpreadAssignment | ts.MethodDeclaration;
 				const value = machine.values.pop();
-				const key = ts.isPropertyAssignment(done) && ts.isComputedPropertyName(done.name)
+				const key = isPropertyAssignment(done) && isComputedPropertyName(done.name)
 					? machine.values.pop() as PropertyKey
 					: undefined;
 				const object = machine.values.at(-1) as Record<PropertyKey, unknown>;
 
-				if (ts.isSpreadAssignment(done)) {
+				if (isSpreadAssignment(done)) {
 					spread(object, value);
 				} else {
 					object[key ?? (done.name as ts.StringLiteral | ts.Identifier | ts.NumericLiteral).text] = value;
@@ -613,17 +644,17 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			if (ts.isSpreadAssignment(next)) {
-				machine.enter(next.expression);
-			} else if (ts.isShorthandPropertyAssignment(next) && next.objectAssignmentInitializer === undefined) {
-				machine.enter(next.name);
-			} else if (ts.isMethodDeclaration(next)) {
+			if (isSpreadAssignment(next)) {
+				machine.evaluate(next.expression);
+			} else if (isShorthandPropertyAssignment(next) && next.objectAssignmentInitializer === undefined) {
+				machine.evaluate(next.name);
+			} else if (isMethodDeclaration(next)) {
 				machine.values.push(literalMethod(machine, next, frame.scope));
-			} else if (!ts.isPropertyAssignment(next)) {
+			} else if (!isPropertyAssignment(next)) {
 				throw notYet(next);
-			} else if (ts.isStringLiteral(next.name) || ts.isIdentifier(next.name) || ts.isNumericLiteral(next.name)) {
-				machine.enter(next.initializer);
-			} else if (ts.isComputedPropertyName(next.name)) {
+			} else if (isStringLiteral(next.name) || isIdentifier(next.name) || isNumericLiteral(next.name)) {
+				machine.evaluate(next.initializer);
+			} else if (isComputedPropertyName(next.name)) {
 				// (the frame entered last runs first: `[key]` before its value)
 				machine.enter(next.initializer);
 				machine.enter(next.name.expression);
@@ -640,11 +671,11 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const { elements } = frame.node as ts.ArrayLiteralExpression;
 
 			if (frame.phase < elements.length) {
-				if (ts.isOmittedExpression(elements[frame.phase])) {
+				if (isOmittedExpression(elements[frame.phase])) {
 					throw notYet(elements[frame.phase]);
 				}
 
-				machine.enter(elements[frame.phase]);
+				machine.evaluate(elements[frame.phase]);
 				frame.phase += 1;
 			} else {
 				machine.leave(machine.made(argumentsOf(machine, elements)));
@@ -667,7 +698,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			}
 
 			if (frame.phase < templateSpans.length) {
-				machine.enter(templateSpans[frame.phase].expression);
+				machine.evaluate(templateSpans[frame.phase].expression);
 				frame.phase += 1;
 			} else {
 				machine.leave(machine.values.pop());
@@ -698,7 +729,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 	[
 		ts.SyntaxKind.NumericLiteral,
 		function(machine, frame) {
-			machine.leave(Number((frame.node as ts.NumericLiteral).text.replaceAll("_", "")));
+			machine.leave(numeric(frame.node as ts.NumericLiteral));
 		}
 	],
 	[

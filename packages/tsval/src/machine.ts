@@ -1,15 +1,21 @@
 import type { Closure, Receiver } from "./bindings";
+import type { Wait } from "./timers";
 import ts from "typescript";
-import { ambient, birth, closure, hoist, Imported, NotYet, notYet, property, Scope, UNINITIALIZED } from "./bindings";
+import { ambient, birth, closure, hoist, Imported, marks, NotYet, notYet, property, Scope, UNINITIALIZED } from "./bindings";
 import { CLASSES_HANDLERS } from "./classes";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
 import { Fork } from "./fork";
 import { bindImports, Module, resolve } from "./module";
-import { OPERATORS } from "./operators";
+import { operand, OPERATORS, simple } from "./operators";
 import { capability, perform, promiseResolve } from "./promises";
 import { BUILT_IN_GLOBALS } from "./purity";
 import { caught, STATEMENTS } from "./statements";
+import { later } from "./timers";
+
+// (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
+const { isArrowFunction, isBinaryExpression, isCallExpression, isElementAccessExpression, isExportAssignment, isExportDeclaration, isFunctionDeclaration, isFunctionLike, isIdentifier, isIfStatement, isImportDeclaration, isIterationStatement, isParameter, isPropertyAccessExpression, isReturnStatement, isSourceFile, isVariableDeclaration } = ts;
+const { "ReturnStatement": RETURN_STATEMENT } = ts.SyntaxKind;
 
 // What a package or a built-in exports, by its specifier and the file importing it: the host's, as tsval runs only the
 // program's own files.
@@ -43,30 +49,30 @@ export type Tell = (told: Told) => void;
 
 // What a value site is called where it's said: what it binds, or what it reads past.
 function siteName(node: ts.Node): string {
-	if (ts.isParameter(node) || ts.isVariableDeclaration(node)) {
+	if (isParameter(node) || isVariableDeclaration(node)) {
 		return node.name.getText();
 	}
 
-	if (ts.isBinaryExpression(node)) {
+	if (isBinaryExpression(node)) {
 		return node.left.getText();
 	}
 
-	if (ts.isReturnStatement(node)) {
+	if (isReturnStatement(node)) {
 		return "return";
 	}
 
-	return ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node) || ts.isCallExpression(node)
+	return isPropertyAccessExpression(node) || isElementAccessExpression(node) || isCallExpression(node)
 		? node.expression.getText()
 		: node.getText();
 }
 
 // What a branch is called where it's said.
 function branchName(node: ts.Node): string {
-	if (ts.isIfStatement(node)) {
+	if (isIfStatement(node)) {
 		return "if";
 	}
 
-	return ts.isBinaryExpression(node)
+	return isBinaryExpression(node)
 		? node.operatorToken.getText()
 		: "?";
 }
@@ -154,15 +160,84 @@ const SAMPLES = 5;
 const SAMPLE_LENGTH = 100;
 
 function counted(node: ts.Statement) {
-	return (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !ambient(node)) || (ts.isExportAssignment(node) && !ts.isIdentifier(node.expression));
+	return (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !ambient(node)) || (isExportAssignment(node) && !isIdentifier(node.expression));
 }
 
-const HANDLERS = new Map<ts.SyntaxKind, Handler>([
+// (by kind, in an array: a step reads it each time)
+const HANDLERS: Handler[] = [];
+
+for (const [kind, handler] of [
 	...STATEMENTS,
 	...EXPRESSIONS,
 	...OPERATORS,
 	...CLASSES_HANDLERS
-]);
+]) {
+	HANDLERS[kind] = handler;
+}
+
+// Where a node is, worked out once, as it's asked for each time a statement starts or a value goes through its site:
+// its file, offsets and line, what it's called where it's said, and for a statement whether it's ambient and whether
+// coverage counts it.
+interface Place { "file": string; "start": number; "end": number; "line": number; "site"?: string; "branch"?: string; "function"?: string; "ambient"?: boolean; "counted"?: boolean }
+
+const PLACES = new WeakMap<ts.Node, Place>();
+
+function placeOf(node: ts.Node): Place {
+	let place = PLACES.get(node);
+
+	if (place === undefined) {
+		const sourceFile = node.getSourceFile();
+		const start = node.getStart(sourceFile);
+
+		place = {
+			"file": sourceFile.fileName,
+			"start": start,
+			"end": node.getEnd(),
+			"line": sourceFile.getLineAndCharacterOfPosition(start).line
+		};
+		PLACES.set(node, place);
+	}
+
+	return place;
+}
+
+function statementOf(node: ts.Statement): Place {
+	const place = placeOf(node);
+
+	if (place.counted === undefined) {
+		place.ambient = ambient(node);
+		place.counted = counted(node);
+	}
+
+	return place;
+}
+
+// (what a node is called as a value site, as a branch (`??` is both), or as the function a call is of)
+function named(node: ts.Node, place: Place, as: "site" | "branch" | "function"): string {
+	if (place[as] === undefined && as === "function") {
+		place[as] = (node as ts.FunctionLikeDeclaration).name?.getText() ?? "";
+	} else if (place[as] === undefined) {
+		place[as] = as === "site"
+			? siteName(node)
+			: branchName(node);
+	}
+
+	return place[as];
+}
+
+// (each with every field a frame has, so every frame has one shape: a step reads them of each)
+function frameOf(node: ts.Node, scope: Scope, value?: unknown): Frame {
+	return {
+		"node": node,
+		"phase": 0,
+		"scope": scope,
+		"iterator": undefined,
+		"value": value,
+		"disposables": undefined,
+		"call": undefined,
+		"turn": undefined
+	};
+}
 
 // What runs on its own stacks until it ends or awaits: the program, or a call of an async function. What it ends with,
 // or throws, settles its promise.
@@ -205,7 +280,7 @@ export class Machine {
 	// (a timer moves it as it fires, to when it was due: nothing else does)
 	public clock: number;
 	// (the timers set and not yet fired, by the id the program was given, and what waits for the last of them)
-	private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
+	private readonly timers = new Map<number, () => void>();
 	private timed = 0;
 	private quieted: PromiseWithResolvers<void> | undefined;
 	private untimely: { "error": unknown } | undefined;
@@ -218,7 +293,7 @@ export class Machine {
 	private floor = 0;
 	// (how many calls the run has made)
 	private called = 0;
-	private readonly births = new WeakMap<object, number>();
+	private readonly births = marks<number>();
 	// (what the host gave the run, which a fork doesn't keep; the tasks running, one inside another as an async call runs
 	// until it awaits; the program functions native code is running; and the tasks waiting on an await)
 	private readonly host = new WeakSet<object>();
@@ -256,8 +331,18 @@ export class Machine {
 		}
 	}
 
-	public enter(node: ts.Node, scope = this.frames.at(-1).scope): void {
-		this.frames.push({ "node": node, "phase": 0, "scope": scope });
+	public enter(node: ts.Node, scope = this.frames.at(-1).scope, value?: unknown): void {
+		this.frames.push(frameOf(node, scope, value));
+	}
+
+	// An expression's value onto the stack: a simple one's at once (operand), with no frame of its own, and any other's
+	// from its frame, as it's left.
+	public evaluate(node: ts.Expression, scope = this.frames.at(-1).scope): void {
+		if (simple(node)) {
+			this.values.push(operand(this, node, scope));
+		} else {
+			this.frames.push(frameOf(node, scope));
+		}
 	}
 
 	public leave(value: unknown): void {
@@ -269,42 +354,51 @@ export class Machine {
 	public statement(node: ts.Statement, scope = this.frames.at(-1).scope): void {
 		const loop = this.frames.at(-1);
 
-		if (loop !== undefined && ts.isIterationStatement(loop.node, false) && loop.node.statement === node) {
+		if (loop !== undefined && (loop.node as ts.IterationStatement).statement === node && isIterationStatement(loop.node, false)) {
 			loop.turn = (loop.turn ?? -1) + 1;
 		}
 
-		if (ambient(node)) {
+		const place = statementOf(node);
+
+		if (place.ambient) {
 			return;
 		}
 
-		this.enter(node, scope);
+		this.frames.push(frameOf(node, scope));
 
-		if (counted(node)) {
-			const sourceFile = node.getSourceFile();
-			const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
+		if (place.counted) {
+			this.started(node, place);
 
-			this.started(node);
+			let lines = this.ran.get(place.file);
 
-			const lines = this.ran.get(sourceFile.fileName) ?? new Set();
+			if (lines === undefined) {
+				lines = new Set();
+				this.ran.set(place.file, lines);
+			}
 
-			lines.add(line);
-			this.ran.set(sourceFile.fileName, lines);
+			lines.add(place.line);
 		}
 	}
 
 	// A value going through a value site (D-11), said to the host (D-14). A parameter is bound before its call's frame
 	// is, so it's given its call.
 	public observe(node: ts.Node, value: unknown, calling?: Calling): void {
-		this.tell(node, siteName(node), ts.isReturnStatement(node)
+		this.tell(node, "site", node.kind === RETURN_STATEMENT
 			? "return"
 			: "bind", value, calling);
 
-		const site = this.sites.get(node) ?? {
-			"seen": 0,
-			"nullish": 0,
-			"tags": {},
-			"samples": []
-		};
+		let site = this.sites.get(node);
+
+		if (site === undefined) {
+			site = {
+				"seen": 0,
+				"nullish": 0,
+				"tags": {},
+				"samples": []
+			};
+			this.sites.set(node, site);
+		}
+
 		const tag = tagOf(value);
 
 		site.seen += 1;
@@ -324,18 +418,20 @@ export class Machine {
 				site.samples.push(sample);
 			}
 		}
-
-		this.sites.set(node, site);
 	}
 
 	// A branch taking an arm (D-11).
 	public arm(node: ts.Node, index: 0 | 1): void {
-		const arms = this.arms.get(node) ?? [0, 0];
+		let arms = this.arms.get(node);
 
-		this.tell(node, branchName(node), "branch", index);
+		if (arms === undefined) {
+			arms = [0, 0];
+			this.arms.set(node, arms);
+		}
+
+		this.tell(node, "branch", "branch", index);
 
 		arms[index] += 1;
-		this.arms.set(node, arms);
 	}
 
 	// What the program made, born now (D-12).
@@ -349,9 +445,7 @@ export class Machine {
 
 	// When a value was born: what the program didn't make, before every call.
 	public bornOf(value: unknown): number {
-		return (typeof value === "object" && value !== null) || typeof value === "function"
-			? this.births.get(value) ?? 0
-			: 0;
+		return this.births.get(value) ?? 0;
 	}
 
 	// Something that makes each call on the stack impure, told to each (D-12): a write only to the calls that began after
@@ -599,11 +693,11 @@ export class Machine {
 
 		// (what a re-export names is read through the module's exports, so linking only loads where it's from)
 		for (const statement of sourceFile.statements) {
-			if (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
+			if (isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
 				bindImports(statement, load(statement.moduleSpecifier), scope, this);
-			} else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly && statement.moduleSpecifier !== undefined) {
+			} else if (isExportDeclaration(statement) && !statement.isTypeOnly && statement.moduleSpecifier !== undefined) {
 				load(statement.moduleSpecifier);
-			} else if (ts.isFunctionDeclaration(statement) && statement.name === undefined && statement.body !== undefined) {
+			} else if (isFunctionDeclaration(statement) && statement.name === undefined && statement.body !== undefined) {
 				// (`export default function() {}`, which only the module's exports name)
 				scope.bindings.set("default", closure(this, statement, scope));
 			}
@@ -617,15 +711,10 @@ export class Machine {
 	// What a declaration names: an identifier takes the value, and a pattern takes it apart on a frame of its own, above
 	// the caller's, so a default in it is evaluated as any expression is.
 	public declare(name: ts.BindingName, value: unknown, scope: Scope): void {
-		if (ts.isIdentifier(name)) {
+		if (isIdentifier(name)) {
 			scope.bindings.set(name.text, value);
 		} else {
-			this.frames.push({
-				"node": name,
-				"phase": 0,
-				"scope": scope,
-				"value": value
-			});
+			this.enter(name, scope, value);
 		}
 	}
 
@@ -635,13 +724,13 @@ export class Machine {
 	public call(callee: Closure, values: unknown[], receiver: Receiver = { "this": undefined }): void {
 		const { declaration } = callee;
 
-		if (!ts.isArrowFunction(declaration) && declaration.asteriskToken !== undefined) {
+		if (!isArrowFunction(declaration) && declaration.asteriskToken !== undefined) {
 			throw notYet(declaration.asteriskToken);
 		}
 
 		// (born before the scope it binds its parameters in, which is its own)
 		const born = birth();
-		const scope = new Scope(callee.scope, ts.isArrowFunction(declaration)
+		const scope = new Scope(callee.scope, isArrowFunction(declaration)
 			? undefined
 			: receiver);
 		const purity = this.purity.get(declaration) ?? {
@@ -667,19 +756,14 @@ export class Machine {
 				? values[index]
 				: values.slice(index);
 
-			if (ts.isIdentifier(parameter.name)) {
+			if (isIdentifier(parameter.name)) {
 				this.observe(parameter, value, calling);
 			}
 
-			if (ts.isIdentifier(parameter.name) && (parameter.initializer === undefined || value !== undefined)) {
+			if (isIdentifier(parameter.name) && (parameter.initializer === undefined || value !== undefined)) {
 				scope.bindings.set(parameter.name.text, value);
 			} else {
-				pending.push({
-					"node": parameter,
-					"phase": 0,
-					"scope": scope,
-					"value": value
-				});
+				pending.push(frameOf(parameter, scope, value));
 			}
 		}
 
@@ -755,12 +839,12 @@ export class Machine {
 	// A timer: its callback is called once the host's timer fires, the clock moved to when it was due. (a program's
 	// function runs to its end, Machine.nested, or gives its promise) One that throws ends the run with what it threw, as an
 	// uncaught exception ends Node's. One set to fire `every` delay fires again, each time due a delay later, until it's
-	// cleared.
-	public timer(callback: (...values: unknown[]) => unknown, delay: number, values: unknown[], every = false): number {
+	// cleared. An immediate waits on the host's next turn instead.
+	public timer(callback: (...values: unknown[]) => unknown, delay: number, values: unknown[], every = false, wait: Wait = later): number {
 		this.timed += 1;
 		const id = this.timed;
 		const arm = (due: number) => {
-			this.timers.set(id, setTimeout(() => {
+			this.timers.set(id, wait(() => {
 				if (!every) {
 					this.timers.delete(id);
 				}
@@ -785,7 +869,7 @@ export class Machine {
 	}
 
 	public untimer(id: number): void {
-		clearTimeout(this.timers.get(id));
+		this.timers.get(id)?.();
 		this.timers.delete(id);
 
 		if (this.timers.size === 0) {
@@ -877,7 +961,7 @@ export class Machine {
 
 	public step(): void {
 		const frame = this.frames.at(-1);
-		const handler = HANDLERS.get(frame.node.kind);
+		const handler = HANDLERS[frame.node.kind];
 
 		if (handler === undefined) {
 			throw notYet(frame.node);
@@ -908,59 +992,81 @@ export class Machine {
 		], this.host);
 	}
 
-	// The call the program is in, its innermost: none at a top level.
-	private calling(): Calling | undefined {
-		return this.frames.findLast((frame) => frame.call !== undefined)?.call;
-	}
-
-	// The turn of each loop around where the program is, in the call it's in, outermost first.
-	private turns(): number[] {
+	// The call the program is in, its innermost (none at a top level), and the turn of each loop around where it is in
+	// that call, outermost first.
+	private where(): { "call"?: Calling; "turns": number[] } {
 		const turns: number[] = [];
 
-		for (let index = this.frames.length - 1; index >= 0 && this.frames[index].call === undefined; index -= 1) {
-			const { turn } = this.frames[index];
+		for (let index = this.frames.length - 1; index >= 0; index -= 1) {
+			const { call, turn } = this.frames[index];
+
+			if (call !== undefined) {
+				return {
+					"call": call,
+					"turns": turns.reverse()
+				};
+			}
 
 			if (turn !== undefined) {
-				turns.unshift(turn);
+				turns.push(turn);
 			}
 		}
 
-		return turns;
+		return {
+			"turns": turns.reverse()
+		};
 	}
 
-	private tell(node: ts.Node, name: string, kind: Told["kind"], value: unknown, fresh?: Calling): void {
+	private tell(node: ts.Node, as: "site" | "branch", kind: Told["kind"], value: unknown, fresh?: Calling): void {
 		if (this.told === undefined) {
 			return;
 		}
 
-		const sourceFile = node.getSourceFile();
-		const start = node.getStart();
-		const call = fresh ?? this.calling();
-		const declaration = call?.function as ts.FunctionLikeDeclaration | undefined;
+		const place = placeOf(node);
+		const { file, start, end, line } = place;
+		const name = named(node, place, as);
+		const { call, turns } = fresh === undefined
+			? this.where()
+			: {
+					"call": fresh,
+					"turns": []
+				};
+
+		// (two literals, not a spread of the call where there is one: one is made for each value)
+		if (call === undefined) {
+			this.told({
+				"file": file,
+				"start": start,
+				"end": end,
+				"line": line,
+				"name": name,
+				"kind": kind,
+				"value": value,
+				"turns": turns
+			});
+
+			return;
+		}
+
+		const declaration = placeOf(call.function);
 
 		this.told({
-			"file": sourceFile.fileName,
+			"file": file,
 			"start": start,
-			"end": node.getEnd(),
-			"line": sourceFile.getLineAndCharacterOfPosition(start).line,
+			"end": end,
+			"line": line,
 			"name": name,
 			"kind": kind,
 			"value": value,
-			...declaration === undefined
-				? {}
-				: {
-						"call": {
-							"id": call.id,
-							"name": declaration.name?.getText() ?? "",
-							"file": declaration.getSourceFile().fileName,
-							"line": declaration.getSourceFile().getLineAndCharacterOfPosition(declaration.getStart()).line,
-							"start": declaration.getStart(),
-							"end": declaration.getEnd()
-						}
-					},
-			"turns": fresh === undefined
-				? this.turns()
-				: []
+			"call": {
+				"id": call.id,
+				"name": named(call.function, declaration, "function"),
+				"file": declaration.file,
+				"line": declaration.line,
+				"start": declaration.start,
+				"end": declaration.end
+			},
+			"turns": turns
 		});
 	}
 
@@ -992,10 +1098,12 @@ export class Machine {
 
 	// The host's hook, as a statement starts. A fork it returns is put back where the task's steps are taken, if the
 	// program could be forked here and the fork is this task's.
-	private started(node: ts.Statement): void {
-		const sourceFile = node.getSourceFile();
-		const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart());
-		const back = this.starting?.(sourceFile.fileName, line, {
+	private started(node: ts.Statement, { file, line } = statementOf(node)): void {
+		if (this.starting === undefined) {
+			return;
+		}
+
+		const back = this.starting(file, line, {
 			"visible": (call = 0) => this.visible(this.running()[call].frame.scope),
 			"calls": () => this.calls(),
 			"fork": () => this.fork()
@@ -1068,9 +1176,9 @@ export class Machine {
 
 		for (const frame of this.frames) {
 			const { node } = frame;
-			const body = ts.isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
+			const body = isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
 
-			if (body || ts.isSourceFile(node)) {
+			if (body || isSourceFile(node)) {
 				if (statement !== undefined) {
 					running.push({ "name": name, "frame": statement });
 				}

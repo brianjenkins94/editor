@@ -1,6 +1,10 @@
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
 
+// (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
+const { isClassDeclaration, isComputedPropertyName, isFunctionDeclaration, isGetAccessorDeclaration, isIdentifier, isOmittedExpression, isSetAccessorDeclaration, isVariableStatement } = ts;
+const { "BlockScoped": BLOCK_SCOPED, "None": NONE, "AwaitUsing": AWAIT_USING } = ts.NodeFlags;
+
 // WARN: SyntaxKind gives some numbers two names, a kind's own and a range marker's (`FirstStatement`): the marker's isn't the kind.
 const KIND_NAMES = new Map(Object.entries(ts.SyntaxKind).filter(([name, kind]) => typeof kind === "number" && !/^(?:First|Last)/u.test(name)).map(([name, kind]) => [kind as ts.SyntaxKind, name]));
 
@@ -25,6 +29,61 @@ export function birth(): number {
 export const UNINITIALIZED = Symbol("uninitialized");
 
 export type Constructor = new (...values: unknown[]) => unknown;
+
+// WORKAROUND: what tsval keeps of each function and object the program makes is a private field on it, not a WeakMap's
+// entry: a WeakMap's set costs ten times what the field does, and one is made for each function, object and array.
+// Stamp's constructor returns what it's given, so a class extending it puts its fields on that, where the program sees
+// them no more than it sees a WeakMap. (one that can't take a field, as a frozen object won't if the language comes to
+// forbid it, is kept in a WeakMap after all)
+class Stamp {
+	public constructor(object: object) {
+		// eslint-disable-next-line no-constructor-return -- returning what it's given is how its fields go on that
+		return object;
+	}
+}
+
+interface Marks<Value> { "get": (value: unknown) => Value | undefined; "has": (value: unknown) => boolean; "set": (object: object, value: Value) => void }
+
+export function marks<Value>(): Marks<Value> {
+	const unmarked = new WeakMap<object, Value>();
+
+	return class Marked extends Stamp {
+		#value: Value;
+
+		public constructor(object: object, value: Value) {
+			super(object);
+			this.#value = value;
+		}
+
+		public static get(value: unknown): Value | undefined {
+			if ((typeof value !== "object" || value === null) && typeof value !== "function") {
+				return undefined;
+			}
+
+			return #value in value
+				? value.#value
+				: unmarked.get(value);
+		}
+
+		public static has(value: unknown): boolean {
+			return Marked.get(value) !== undefined;
+		}
+
+		public static set(object: object, value: Value): void {
+			if (#value in object) {
+				object.#value = value;
+
+				return;
+			}
+
+			try {
+				Reflect.construct(Marked, [object, value]);
+			} catch {
+				unmarked.set(object, value);
+			}
+		}
+	};
+}
 
 // What `this` is in a call: an arrow's is its scope's. A constructor's also has the class it constructs (`home`) and what
 // `new` was called on, which `super(...)` passes on to the class it extends; a derived class's is UNINITIALIZED until
@@ -104,7 +163,7 @@ export class Class {
 // The program's functions are real functions, so the language's built-ins and packages can call them: each is tied to
 // its declaration and scope here. tsval calls one by pushing its frames; native code calls the function itself, which
 // runs it to its end (Machine.nested).
-export const CLOSURES = new WeakMap<object, Closure>();
+export const CLOSURES = marks<Closure>();
 
 // The program's classes are real constructors too, so a package can construct one and `instanceof` is the language's.
 export const CLASSES = new WeakMap<object, Class>();
@@ -121,15 +180,15 @@ export function arity(declaration: ts.SignatureDeclaration | undefined): number 
 // A function's name, as the language gives it: an accessor's says which it is.
 function nameOf(declaration: Callable): string {
 	const { name } = declaration;
-	const text = name === undefined || ts.isComputedPropertyName(name)
+	const text = name === undefined || isComputedPropertyName(name)
 		? ""
 		: name.text;
 
-	if (ts.isGetAccessorDeclaration(declaration)) {
+	if (isGetAccessorDeclaration(declaration)) {
 		return "get " + text;
 	}
 
-	return ts.isSetAccessorDeclaration(declaration)
+	return isSetAccessorDeclaration(declaration)
 		? "set " + text
 		: text;
 }
@@ -162,7 +221,7 @@ export function closure(machine: Machine, declaration: Callable, scope: Scope): 
 export function afterExpression(then: (machine: Machine, frame: Frame, value: unknown) => void): Handler {
 	return function(machine, frame) {
 		if (frame.phase === 0) {
-			machine.enter((frame.node as ts.Node & { "expression": ts.Expression }).expression);
+			machine.evaluate((frame.node as ts.Node & { "expression": ts.Expression }).expression);
 			frame.phase = 1;
 		} else {
 			then(machine, frame, machine.values.pop());
@@ -185,16 +244,16 @@ export function property(object: unknown, name: PropertyKey): unknown {
 
 // How a declaration list binds: `let`, `const`, `using` or `await using`, or none of them for `var`.
 export function scoping(list: ts.VariableDeclarationList): ts.NodeFlags {
-	return list.flags & ts.NodeFlags.BlockScoped;
+	return list.flags & BLOCK_SCOPED;
 }
 
 // A declaration list tsval binds: `let`, `const` and `using`.
 export function lexical(list: ts.VariableDeclarationList): void {
-	if (scoping(list) === ts.NodeFlags.None) {
+	if (scoping(list) === NONE) {
 		throw new NotYet("var is not yet implemented.");
 	}
 
-	if (scoping(list) === ts.NodeFlags.AwaitUsing) {
+	if (scoping(list) === AWAIT_USING) {
 		throw new NotYet("await using is not yet implemented.");
 	}
 }
@@ -207,26 +266,55 @@ export function ambient(node: ts.Node): boolean {
 
 // The names a declaration binds, a pattern's included.
 export function bound(name: ts.BindingName): string[] {
-	return ts.isIdentifier(name)
+	return isIdentifier(name)
 		? [name.text]
-		: name.elements.flatMap((element) => (ts.isOmittedExpression(element)
+		: name.elements.flatMap((element) => (isOmittedExpression(element)
 				? []
 				: bound(element.name)));
 }
 
+// What a list of statements binds at its start, in order: a function declared in it, or a name in its dead zone. Worked
+// out once per list, as a block's is asked each time it runs.
+const HOISTED = new WeakMap<readonly ts.Statement[], (ts.FunctionDeclaration | string)[]>();
+
+function hoisted(statements: readonly ts.Statement[]): (ts.FunctionDeclaration | string)[] {
+	let plan = HOISTED.get(statements);
+
+	if (plan !== undefined) {
+		return plan;
+	}
+
+	plan = [];
+
+	for (const statement of statements) {
+		if (isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
+			plan.push(statement);
+		} else if (isVariableStatement(statement) && !ambient(statement) && scoping(statement.declarationList) !== NONE) {
+			for (const declaration of statement.declarationList.declarations) {
+				plan.push(...bound(declaration.name));
+			}
+		} else if (isClassDeclaration(statement) && !ambient(statement) && statement.name !== undefined) {
+			plan.push(statement.name.text);
+		}
+	}
+
+	HOISTED.set(statements, plan);
+
+	return plan;
+}
+
+// Whether a block binds anything: one that doesn't needs no scope of its own.
+export function binds(statements: readonly ts.Statement[]): boolean {
+	return hoisted(statements).length > 0;
+}
+
 // A block's functions are bound at its start, and its `let`, `const` and classes too, but in their dead zone.
 export function hoist(machine: Machine, statements: readonly ts.Statement[], scope: Scope): void {
-	for (const statement of statements) {
-		if (ts.isFunctionDeclaration(statement) && statement.name !== undefined && statement.body !== undefined) {
-			scope.bindings.set(statement.name.text, closure(machine, statement, scope));
-		} else if (ts.isVariableStatement(statement) && !ambient(statement) && scoping(statement.declarationList) !== ts.NodeFlags.None) {
-			for (const declaration of statement.declarationList.declarations) {
-				for (const name of bound(declaration.name)) {
-					scope.bindings.set(name, UNINITIALIZED);
-				}
-			}
-		} else if (ts.isClassDeclaration(statement) && !ambient(statement) && statement.name !== undefined) {
-			scope.bindings.set(statement.name.text, UNINITIALIZED);
+	for (const each of hoisted(statements)) {
+		if (typeof each === "string") {
+			scope.bindings.set(each, UNINITIALIZED);
+		} else {
+			scope.bindings.set(each.name.text, closure(machine, each, scope));
 		}
 	}
 }

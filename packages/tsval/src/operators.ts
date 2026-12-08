@@ -1,8 +1,14 @@
+import type { Scope } from "./bindings";
 import type { PrivateName } from "./classes";
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
 import { afterExpression, NotYet, notYet, nullish, property } from "./bindings";
 import { privateName, readPrivate, writePrivate } from "./classes";
+import { numeric } from "./expressions";
+
+// (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
+const { isElementAccessExpression, isIdentifier, isParenthesizedExpression, isPostfixUnaryExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression } = ts;
+const { "Identifier": IDENTIFIER, "NumericLiteral": NUMERIC_LITERAL, "StringLiteral": STRING_LITERAL, "NoSubstitutionTemplateLiteral": TEMPLATE_LITERAL, "TrueKeyword": TRUE, "FalseKeyword": FALSE, "NullKeyword": NULL, "ParenthesizedExpression": PARENTHESIZED, "PrefixUnaryExpression": PREFIX, "PostfixUnaryExpression": POSTFIX, "BinaryExpression": BINARY_EXPRESSION, "EqualsToken": EQUALS, "PlusPlusToken": PLUS_PLUS, "MinusMinusToken": MINUS_MINUS, "FirstAssignment": FIRST_ASSIGNMENT, "LastAssignment": LAST_ASSIGNMENT, "QuestionQuestionToken": QUESTION_QUESTION, "SuperKeyword": SUPER_KEYWORD } = ts.SyntaxKind;
 
 type Binary = (one: unknown, other: unknown) => unknown;
 
@@ -169,23 +175,23 @@ function reference(machine: Machine, frame: Frame, target: ts.Expression): boole
 		return true;
 	}
 
-	if (ts.isIdentifier(target)) {
+	if (isIdentifier(target)) {
 		frame.value = { "name": target.text };
 		frame.phase = WRITING;
 
 		return true;
 	}
 
-	if (!ts.isElementAccessExpression(target) && !ts.isPropertyAccessExpression(target)) {
+	if (!isElementAccessExpression(target) && !isPropertyAccessExpression(target)) {
 		throw notYet(target);
 	}
 
-	if (target.expression.kind === ts.SyntaxKind.SuperKeyword) {
+	if (target.expression.kind === SUPER_KEYWORD) {
 		throw new NotYet("Writing a super property, as super.name = value, is not yet implemented.");
 	}
 
 	if (frame.phase === 0) {
-		machine.enter(target.expression);
+		machine.evaluate(target.expression);
 		frame.phase = 1;
 
 		return false;
@@ -198,10 +204,10 @@ function reference(machine: Machine, frame: Frame, target: ts.Expression): boole
 		return true;
 	}
 
-	if (ts.isPropertyAccessExpression(target)) {
+	if (isPropertyAccessExpression(target)) {
 		const object = machine.values.pop();
 
-		frame.value = ts.isPrivateIdentifier(target.name)
+		frame.value = isPrivateIdentifier(target.name)
 			? {
 					"object": object,
 					"private": privateName(frame.scope, target.name)
@@ -218,7 +224,7 @@ function reference(machine: Machine, frame: Frame, target: ts.Expression): boole
 	frame.value = {
 		"object": machine.values.pop()
 	};
-	machine.enter(target.argumentExpression);
+	machine.evaluate(target.argumentExpression);
 	frame.phase = 2;
 
 	return false;
@@ -282,11 +288,11 @@ function assign(machine: Machine, frame: Frame): void {
 			}
 		} else if (COMPOUND.has(operator)) {
 			machine.values.push(read(machine, frame));
-		} else if (operator !== ts.SyntaxKind.EqualsToken) {
+		} else if (operator !== EQUALS) {
 			throw notYet(operatorToken);
 		}
 
-		machine.enter(right);
+		machine.evaluate(right);
 		frame.phase = WRITING + 1;
 
 		return;
@@ -298,7 +304,7 @@ function assign(machine: Machine, frame: Frame): void {
 		value = BINARY.get(COMPOUND.get(operator))(machine.values.pop(), value);
 	}
 
-	if (ts.isIdentifier(left)) {
+	if (isIdentifier(left)) {
 		machine.observe(frame.node, value);
 	}
 
@@ -316,14 +322,158 @@ function count(machine: Machine, frame: Frame): void {
 	}
 
 	const old = Number(read(machine, frame));
-	const next = operator === ts.SyntaxKind.PlusPlusToken
+	const next = operator === PLUS_PLUS
 		? old + 1
 		: old - 1;
 
 	write(machine, frame, next);
-	machine.leave(ts.isPrefixUnaryExpression(frame.node)
+	machine.leave(isPrefixUnaryExpression(frame.node)
 		? next
 		: old);
+}
+
+// What's evaluated in its parent's step, with no frame of its own (Machine.evaluate): a name, a literal, and a tree of
+// them under an operator that only computes, or that assigns to a name. A member, a call or a logical operator, which
+// takes an arm (D-11), has frames, as does all else. By kind, 1 is always simple, and 2 is where what's under it says.
+const SIMPLE_KINDS = new Uint8Array(ts.SyntaxKind.Count);
+
+for (const kind of [
+	IDENTIFIER,
+	NUMERIC_LITERAL,
+	STRING_LITERAL,
+	TEMPLATE_LITERAL,
+	TRUE,
+	FALSE,
+	NULL
+]) {
+	SIMPLE_KINDS[kind] = 1;
+}
+
+for (const kind of [
+	PARENTHESIZED,
+	PREFIX,
+	POSTFIX,
+	BINARY_EXPRESSION
+]) {
+	SIMPLE_KINDS[kind] = 2;
+}
+
+const SIMPLE = new WeakMap<ts.Node, boolean>();
+
+function simpleTree(node: ts.Expression): boolean {
+	if (isParenthesizedExpression(node)) {
+		return simple(node.expression);
+	}
+
+	if (isPostfixUnaryExpression(node) || (isPrefixUnaryExpression(node) && (node.operator === PLUS_PLUS || node.operator === MINUS_MINUS))) {
+		return isIdentifier(node.operand);
+	}
+
+	if (isPrefixUnaryExpression(node)) {
+		return UNARY.has(node.operator) && simple(node.operand);
+	}
+
+	const { left, operatorToken, right } = node as ts.BinaryExpression;
+
+	if (operatorToken.kind === EQUALS || COMPOUND.has(operatorToken.kind)) {
+		return isIdentifier(left) && simple(right);
+	}
+
+	return BINARY.has(operatorToken.kind) && simple(left) && simple(right);
+}
+
+export function simple(node: ts.Expression): boolean {
+	const kind = SIMPLE_KINDS[node.kind];
+
+	if (kind !== 2) {
+		return kind === 1;
+	}
+
+	let verdict = SIMPLE.get(node);
+
+	if (verdict === undefined) {
+		verdict = simpleTree(node);
+		SIMPLE.set(node, verdict);
+	}
+
+	return verdict;
+}
+
+// A simple expression's value, worked out as its frames would have, in the same order, observed and written the same.
+export function operand(machine: Machine, node: ts.Expression, scope: Scope): unknown {
+	const { kind } = node;
+
+	if (kind === IDENTIFIER) {
+		return machine.lookup((node as ts.Identifier).text, scope);
+	}
+
+	if (kind === NUMERIC_LITERAL) {
+		return numeric(node as ts.NumericLiteral);
+	}
+
+	if (kind === STRING_LITERAL || kind === TEMPLATE_LITERAL) {
+		return (node as ts.StringLiteral).text;
+	}
+
+	if (kind === TRUE || kind === FALSE || kind === NULL) {
+		return kind === NULL
+			? null
+			: kind === TRUE;
+	}
+
+	if (kind === PARENTHESIZED) {
+		return operand(machine, (node as ts.ParenthesizedExpression).expression, scope);
+	}
+
+	return kind === BINARY_EXPRESSION
+		? binary(machine, node as ts.BinaryExpression, scope)
+		: unary(machine, node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression, scope);
+}
+
+function binary(machine: Machine, node: ts.BinaryExpression, scope: Scope): unknown {
+	const { left, operatorToken, right } = node;
+	const operator = operatorToken.kind;
+
+	if (operator !== EQUALS && !COMPOUND.has(operator)) {
+		const one = operand(machine, left, scope);
+
+		return BINARY.get(operator)(one, operand(machine, right, scope));
+	}
+
+	const { text } = left as ts.Identifier;
+	const current = operator === EQUALS
+		? undefined
+		: machine.lookup(text, scope);
+	let value = operand(machine, right, scope);
+
+	if (operator !== EQUALS) {
+		value = BINARY.get(COMPOUND.get(operator))(current, value);
+	}
+
+	machine.observe(node, value);
+	machine.assign(text, value, scope);
+
+	return value;
+}
+
+function unary(machine: Machine, node: ts.PrefixUnaryExpression | ts.PostfixUnaryExpression, scope: Scope): unknown {
+	const { operator, "operand": of } = node;
+
+	if (operator !== PLUS_PLUS && operator !== MINUS_MINUS) {
+		return UNARY.get(operator)(operand(machine, of, scope));
+	}
+
+	const { text } = of as ts.Identifier;
+	const old = Number(machine.lookup(text, scope));
+	const next = operator === PLUS_PLUS
+		? old + 1
+		: old - 1;
+
+	machine.assign(text, next, scope);
+
+	return node.kind === PREFIX
+		? next
+		: old;
 }
 
 export const OPERATORS: [ts.SyntaxKind, Handler][] = [
@@ -336,15 +486,15 @@ export const OPERATORS: [ts.SyntaxKind, Handler][] = [
 			const operator = operatorToken.kind;
 			const decides = LOGICAL.get(operator);
 
-			if (operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment) {
+			if (operator >= FIRST_ASSIGNMENT && operator <= LAST_ASSIGNMENT) {
 				assign(machine, frame);
 			} else if (frame.phase === 0) {
-				machine.enter(left);
+				machine.evaluate(left);
 				frame.phase = 1;
 			} else if (frame.phase === 1 && decides !== undefined) {
 				const value = machine.values.pop();
 
-				if (operator === ts.SyntaxKind.QuestionQuestionToken) {
+				if (operator === QUESTION_QUESTION) {
 					machine.observe(frame.node, value);
 				}
 
@@ -356,17 +506,17 @@ export const OPERATORS: [ts.SyntaxKind, Handler][] = [
 				}
 
 				machine.arm(frame.node, 0);
-				machine.enter(right);
+				machine.evaluate(right);
 				frame.phase = 2;
 			} else if (frame.phase === 1) {
-				machine.enter(right);
+				machine.evaluate(right);
 				frame.phase = 2;
 			} else if (decides !== undefined) {
 				machine.leave(machine.values.pop());
 			} else if (BINARY.has(operator)) {
-				const [one, other] = machine.values.splice(-2);
+				const other = machine.values.pop();
 
-				machine.leave(BINARY.get(operator)(one, other));
+				machine.leave(BINARY.get(operator)(machine.values.pop(), other));
 			} else {
 				throw notYet(operatorToken);
 			}
@@ -377,10 +527,10 @@ export const OPERATORS: [ts.SyntaxKind, Handler][] = [
 		function(machine, frame) {
 			const { operator, operand } = frame.node as ts.PrefixUnaryExpression;
 
-			if (operator === ts.SyntaxKind.PlusPlusToken || operator === ts.SyntaxKind.MinusMinusToken) {
+			if (operator === PLUS_PLUS || operator === MINUS_MINUS) {
 				count(machine, frame);
 			} else if (frame.phase === 0) {
-				machine.enter(operand);
+				machine.evaluate(operand);
 				frame.phase = 1;
 			} else if (UNARY.has(operator)) {
 				machine.leave(UNARY.get(operator)(machine.values.pop()));

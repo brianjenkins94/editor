@@ -1,20 +1,24 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { afterExpression, bound, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
+import { afterExpression, binds, bound, hoist, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
+
+// (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
+const { isArrayBindingPattern, isBreakStatement, isCaseClause, isDefaultClause, isFunctionLike, isIdentifier, isNumericLiteral, isOmittedExpression, isStringLiteral, isSwitchStatement, isTryStatement, isVariableDeclarationList, isVariableStatement } = ts;
+const { "Let": LET, "Using": USING } = ts.NodeFlags;
 
 function done(machine: Machine): void {
 	machine.frames.pop();
 }
 
 function isBody(node: ts.Node): boolean {
-	return ts.isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
+	return isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
 }
 
 // The key an object pattern's element reads: its property's name, or its own.
 function keyOf(element: ts.BindingElement): string {
 	const key = element.propertyName ?? element.name;
 
-	if (!ts.isIdentifier(key) && !ts.isStringLiteral(key) && !ts.isNumericLiteral(key)) {
+	if (!isIdentifier(key) && !isStringLiteral(key) && !isNumericLiteral(key)) {
 		throw notYet(key);
 	}
 
@@ -48,7 +52,7 @@ function advance(frame: Frame): IteratorResult<unknown> {
 function taken(frame: Frame, element: ts.BindingElement): unknown {
 	const node = frame.node as ts.BindingPattern;
 
-	if (ts.isArrayBindingPattern(node) && element.dotDotDotToken !== undefined) {
+	if (isArrayBindingPattern(node) && element.dotDotDotToken !== undefined) {
 		const rest: unknown[] = [];
 
 		for (let next = advance(frame); next.done !== true; next = advance(frame)) {
@@ -58,7 +62,7 @@ function taken(frame: Frame, element: ts.BindingElement): unknown {
 		return rest;
 	}
 
-	if (ts.isArrayBindingPattern(node)) {
+	if (isArrayBindingPattern(node)) {
 		const next = advance(frame);
 
 		return next.done === true
@@ -81,14 +85,14 @@ function pattern(machine: Machine, frame: Frame): void {
 	const node = frame.node as ts.BindingPattern;
 	const element = node.elements[Math.floor(frame.phase / 2)];
 
-	if (ts.isArrayBindingPattern(node) && frame.phase === 0) {
+	if (isArrayBindingPattern(node) && frame.phase === 0) {
 		frame.iterator = (frame.value as Iterable<unknown>)[Symbol.iterator]();
 	}
 
 	if (element === undefined) {
 		dispose(frame);
 		machine.frames.pop();
-	} else if (ts.isOmittedExpression(element)) {
+	} else if (isOmittedExpression(element)) {
 		advance(frame);
 		frame.phase += 2;
 	} else if (frame.phase % 2 === 1) {
@@ -103,7 +107,7 @@ function pattern(machine: Machine, frame: Frame): void {
 // `value`, or where it's undefined, what `initializer` evaluates to, as a default is taken.
 function valueOrDefault(machine: Machine, value: unknown, initializer: ts.Expression | undefined): void {
 	if (value === undefined && initializer !== undefined) {
-		machine.enter(initializer);
+		machine.evaluate(initializer);
 	} else {
 		machine.values.push(value);
 	}
@@ -131,7 +135,7 @@ function using(machine: Machine, frame: Frame, value: Disposable | null | undefi
 // A `let`, `const` or `using` list, a statement's or a `for`'s: one phase evaluates a declaration's value, and the next
 // declares it.
 function declarations(machine: Machine, frame: Frame): void {
-	const declarationList = ts.isVariableStatement(frame.node)
+	const declarationList = isVariableStatement(frame.node)
 		? frame.node.declarationList
 		: frame.node as ts.VariableDeclarationList;
 	const declaration = declarationList.declarations[Math.floor(frame.phase / 2)];
@@ -147,19 +151,19 @@ function declarations(machine: Machine, frame: Frame): void {
 	if (frame.phase % 2 === 1) {
 		const value = machine.values.pop();
 
-		if (ts.isIdentifier(declaration.name)) {
+		if (isIdentifier(declaration.name)) {
 			machine.observe(declaration, value);
 		}
 
 		machine.declare(declaration.name, value, frame.scope);
 
-		if (scoping(declarationList) !== ts.NodeFlags.Let) {
+		if (scoping(declarationList) !== LET) {
 			for (const name of bound(declaration.name)) {
 				frame.scope.constants.add(name);
 			}
 		}
 
-		if (scoping(declarationList) === ts.NodeFlags.Using) {
+		if (scoping(declarationList) === USING) {
 			using(machine, frame, value as Disposable | null | undefined);
 		}
 	} else {
@@ -215,7 +219,7 @@ function finish(machine: Machine, frame: Frame, completion: Completion): void {
 // its finally first, and the return goes on from there.
 function returning(machine: Machine, value: unknown): void {
 	for (let frame = machine.frames.at(-1); ; frame = machine.frames.at(-1)) {
-		if (ts.isTryStatement(frame.node) && frame.node.finallyBlock !== undefined && (frame.phase === TRYING || frame.phase === IN_CATCH)) {
+		if (isTryStatement(frame.node) && frame.node.finallyBlock !== undefined && (frame.phase === TRYING || frame.phase === IN_CATCH)) {
 			finish(machine, frame, { "returned": value });
 
 			return;
@@ -245,7 +249,7 @@ const NEXT_PASS = new Map([
 // loop's next pass, and a `break` leaves the loop too, so a `for…of` closes what it iterates, or leaves only the `switch`
 // it's in, if that's nearer.
 function leaving(machine: Machine, frame: Frame): void {
-	const kind = ts.isBreakStatement(frame.node)
+	const kind = isBreakStatement(frame.node)
 		? "break"
 		: "continue";
 
@@ -262,14 +266,14 @@ function leaving(machine: Machine, frame: Frame): void {
 			return;
 		}
 
-		if (ts.isTryStatement(inner.node) && inner.node.finallyBlock !== undefined) {
+		if (isTryStatement(inner.node) && inner.node.finallyBlock !== undefined) {
 			throw new NotYet(`A ${kind} out of a try with a finally is not yet implemented.`);
 		}
 
 		dispose(inner);
 		machine.frames.pop();
 
-		if (next !== undefined || (kind === "break" && ts.isSwitchStatement(inner.node))) {
+		if (next !== undefined || (kind === "break" && isSwitchStatement(inner.node))) {
 			return;
 		}
 	}
@@ -282,7 +286,7 @@ export function caught(machine: Machine, error: unknown, floor: number): boolean
 	for (let index = machine.frames.length - 1; index >= floor; index -= 1) {
 		const frame = machine.frames[index];
 
-		if (ts.isTryStatement(frame.node) && (frame.phase === TRYING || (frame.phase === IN_CATCH && frame.node.finallyBlock !== undefined))) {
+		if (isTryStatement(frame.node) && (frame.phase === TRYING || (frame.phase === IN_CATCH && frame.node.finallyBlock !== undefined))) {
 			machine.frames.length = index + 1;
 			machine.values.length = (frame.value as Trying).depth;
 
@@ -347,7 +351,7 @@ function forStatement(machine: Machine, frame: Frame): void {
 			machine.enter(initializer);
 		}
 	} else if (frame.phase === 1) {
-		if (initializer !== undefined && !ts.isVariableDeclarationList(initializer)) {
+		if (initializer !== undefined && !isVariableDeclarationList(initializer)) {
 			machine.values.pop();
 		}
 
@@ -359,7 +363,7 @@ function forStatement(machine: Machine, frame: Frame): void {
 		if (condition === undefined) {
 			machine.values.push(true);
 		} else {
-			machine.enter(condition);
+			machine.evaluate(condition);
 		}
 	} else if (frame.phase === 3) {
 		if (!machine.values.pop()) {
@@ -375,7 +379,7 @@ function forStatement(machine: Machine, frame: Frame): void {
 		frame.phase = FOR_TESTING;
 
 		if (incrementor !== undefined) {
-			machine.enter(incrementor);
+			machine.evaluate(incrementor);
 			frame.phase = 5;
 		}
 	} else {
@@ -401,7 +405,7 @@ function switchStatement(machine: Machine, frame: Frame): void {
 	if (frame.phase === 0) {
 		frame.scope = new Scope(frame.scope);
 		hoist(machine, clauses.flatMap((clause) => clause.statements), frame.scope);
-		machine.enter(expression);
+		machine.evaluate(expression);
 		frame.phase = 1;
 	} else if (frame.phase === 1) {
 		frame.value = {
@@ -411,17 +415,17 @@ function switchStatement(machine: Machine, frame: Frame): void {
 		} satisfies Switching;
 		frame.phase = SWITCH_TESTING;
 	} else if (frame.phase === SWITCH_TESTING) {
-		const next = clauses.findIndex((clause, index) => index >= switching.clause && ts.isCaseClause(clause));
+		const next = clauses.findIndex((clause, index) => index >= switching.clause && isCaseClause(clause));
 
 		switching.clause = next === -1
-			? clauses.findIndex(ts.isDefaultClause)
+			? clauses.findIndex(isDefaultClause)
 			: next;
 		frame.phase = next === -1
 			? SWITCH_RUNNING
 			: 3;
 
 		if (next !== -1) {
-			machine.enter((clauses[next] as ts.CaseClause).expression);
+			machine.evaluate((clauses[next] as ts.CaseClause).expression);
 		}
 	} else if (frame.phase === 3) {
 		if (machine.values.pop() === switching.discriminant) {
@@ -488,18 +492,18 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 		function(machine, frame) {
 			const { awaitModifier, initializer, expression, statement } = frame.node as ts.ForOfStatement;
 
-			if (!ts.isVariableDeclarationList(initializer)) {
+			if (!isVariableDeclarationList(initializer)) {
 				throw notYet(initializer);
 			}
 
 			lexical(initializer);
 
-			if (scoping(initializer) === ts.NodeFlags.Using) {
+			if (scoping(initializer) === USING) {
 				throw new NotYet("using in a for…of is not yet implemented.");
 			}
 
 			if (frame.phase === 0) {
-				machine.enter(expression);
+				machine.evaluate(expression);
 				frame.phase = 1;
 
 				return;
@@ -555,7 +559,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			const { expression, statement } = frame.node as ts.WhileStatement;
 
 			if (frame.phase === 0) {
-				machine.enter(expression);
+				machine.evaluate(expression);
 				frame.phase = 1;
 			} else if (machine.values.pop()) {
 				machine.statement(statement);
@@ -575,7 +579,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				machine.statement(statement);
 				frame.phase = 1;
 			} else if (frame.phase === 1) {
-				machine.enter(expression);
+				machine.evaluate(expression);
 				frame.phase = 2;
 			} else if (machine.values.pop()) {
 				frame.phase = 0;
@@ -590,15 +594,15 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			machine.frames.pop();
 		})
 	],
-	// Phase 0 declares the block's functions, in a scope of its own unless it's a function's body, which has the call's.
-	// Then one phase per statement. A function's body that runs out is a call that returns undefined.
+	// Phase 0 declares the block's functions, in a scope of its own unless it's a function's body, which has the call's, or it
+	// binds nothing. Then one phase per statement. A function's body that runs out is a call that returns undefined.
 	[
 		ts.SyntaxKind.Block,
 		function(machine, frame) {
 			const block = frame.node as ts.Block;
 
 			if (frame.phase === 0) {
-				if (!isBody(block)) {
+				if (!isBody(block) && binds(block.statements)) {
 					frame.scope = new Scope(frame.scope);
 				}
 
@@ -647,7 +651,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			const { expression, thenStatement, elseStatement } = frame.node as ts.IfStatement;
 
 			if (frame.phase === 0) {
-				machine.enter(expression);
+				machine.evaluate(expression);
 				frame.phase = 1;
 
 				return;
@@ -675,7 +679,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			const { expression } = frame.node as ts.ReturnStatement;
 
 			if (frame.phase === 0 && expression !== undefined) {
-				machine.enter(expression);
+				machine.evaluate(expression);
 				frame.phase = 1;
 
 				return;

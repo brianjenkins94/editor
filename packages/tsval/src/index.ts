@@ -1891,7 +1891,7 @@ if (isEntry(import.meta)) {
 			["fired", 20]
 		]);
 
-		// As hub's model.ts waits for a delivery to settle: setImmediate is a timer due now, after the program's jobs.
+		// As hub's model.ts waits for a delivery to settle: setImmediate waits for the host's next turn, after the program's jobs.
 		logged.length = 0;
 		const { timers } = await import("./timers");
 
