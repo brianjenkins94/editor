@@ -142,17 +142,19 @@ test("Stopped in a call, choosing its caller in the Call Stack shows what the ca
 });
 
 test("Pause stops a program that's running where it is", async ({ page }) => {
-	const workbench = await openEditor(page, { "spin.ts": "let turns = 0;\n\nfor (;;) {\n\tturns += 1;\n}\n" });
+	const workbench = await openEditor(page, { "spin.ts": "let turns = 0;\n\nconsole.log(\"spinning\");\n\nfor (;;) {\n\tturns += 1;\n}\n" });
 
 	const code = codeOf(workbench);
 
 	await openFile(workbench, "spin.ts");
 	await code.press("F5");
+	// (once it says it's running, as a person would know: Pause before its first line runs stops there)
+	await expect(workbench.locator(".repl")).toContainText("spinning", { "timeout": 30_000 });
 	await workbench.locator(".debug-toolbar .codicon-debug-pause").click({ "timeout": 30_000 });
 	await expect(workbench.locator(".debug-toolbar .codicon-debug-continue")).toBeVisible({ "timeout": 30_000 });
 
 	// (VS Code opens Run and Debug when a program stops on its own, not when it's paused)
 	await runCommand(workbench, "View: Show Run and Debug");
-	await expect(workbench.locator(".debug-call-stack").getByRole("row", { "name": "line 4," })).toBeVisible({ "timeout": 30_000 });
+	await expect(workbench.locator(".debug-call-stack").getByRole("row", { "name": "line 6," })).toBeVisible({ "timeout": 30_000 });
 	await code.press("Shift+F5");
 });
