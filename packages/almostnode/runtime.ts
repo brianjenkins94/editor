@@ -54,12 +54,23 @@ import * as zlibShim from "./shims/zlib";
 import { uint8ToBase64, uint8ToHex } from "./utils/binary-encoding";
 import { simpleHash } from "./utils/hash";
 
+// JavaScript that parses as a function's body is CommonJS, as Node takes a file with no import or export statement:
+// TypeScript's own, 9 MB, says import throughout, and parsing it takes 90 ms where transpiling it took 2 s.
+function isScript(code: string): boolean {
+	try {
+		// eslint-disable-next-line no-new-func, ts/no-implied-eval -- parsed, not run
+		return typeof new Function(code) === "function";
+	} catch {
+		return false;
+	}
+}
+
 // The editor's: an ES module, TypeScript's or JavaScript's, becomes CommonJS as TypeScript writes it, which keeps an
 // export's local binding (the transform below loses `X` in `export const X = 1; X + 1`), and TypeScript loses its
 // types. Its `if (isEntry(import.meta))` block drops out, inline tests and top-level await with it: a module that's
 // imported is never the entry, as a bundle's isn't. What's left of import.meta is the transform's.
 function forImport(code: string, filename: string): string {
-	if (filename.endsWith(".cjs") || (!/\.[cm]?tsx?$/u.test(filename) && !/\b(?:import|export)\b/u.test(code))) {
+	if (filename.endsWith(".cjs") || (!/\.[cm]?tsx?$/u.test(filename) && (!/\b(?:import|export)\b/u.test(code) || isScript(code)))) {
 		return code;
 	}
 
@@ -1770,6 +1781,10 @@ if (isEntry(import.meta)) {
 		].join("\n"));
 
 		assert.equal(load("legacy.js"), "AssertionError");
+
+		// A CommonJS file that says import runs as it is, sloppy, as Node runs it, not as TypeScript's strict emit.
+		disk.writeFileSync(`${folder}/sloppy.js`, "const word = \"import\";\nmodule.exports = (function() { return this; })() === globalThis;");
+		assert.equal(load("sloppy.js"), true);
 
 		// assert/strict is assert's strict mode, as a test that imports node:assert/strict takes it.
 		disk.writeFileSync(`${folder}/subpath.js`, "module.exports = require(\"node:assert/strict\") === require(\"assert\").strict;");
