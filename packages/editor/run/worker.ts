@@ -1,6 +1,5 @@
 /// <reference types="vite/client" />
 import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
-import type { ArchReporter } from "@brianjenkins94/observability";
 import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
 import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
@@ -28,18 +27,17 @@ const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran
 evidence?.quiet();
 
 // What the run starts with: the file, its arguments and what's imported before it (Node's --import), the workspace's
-// buffer, and for the debugger, its breakpoints (lines from 0, by file), the word it continues the program with, and the
-// policy its calls are decided by (F-58), as a live run's if it's one (D-17).
+// buffer, the hub's port, and for the debugger, its breakpoints (lines from 0, by file), the word it continues the
+// program with, and the policy its calls are decided by (F-58), as a live run's if it's one (D-17).
 export interface Started {
 	"path": string;
 	"args"?: string[];
 	"imports"?: string[];
 	"cwd": string;
 	"buffer": SharedArrayBuffer;
-	"breakpoints"?: Record<string, number[]>;
-	"control"?: SharedArrayBuffer;
-	"hub"?: MessagePort;
-	"told"?: boolean;
+	"breakpoints": Record<string, number[]>;
+	"control": SharedArrayBuffer;
+	"hub": MessagePort;
 	"policy": Policy;
 	"live"?: boolean;
 	// (0 until the workspace's package.json files are resolved, then 1)
@@ -218,19 +216,17 @@ const HOST_GLOBALS = [
 	"WebSocket"
 ];
 
-// Each value the program makes, for the Margin, when the run is asked for them (D-14).
-function valuesSaid(told: boolean | undefined): Values | undefined {
-	return told === true
-		? batchValues(function(each) {
-				say({ "values": each });
-			}, (file) => fs.readFileSync(file, "utf8"))
-		: undefined;
+// Each value the program makes, for the Margin (D-14).
+function valuesSaid(): Values {
+	return batchValues(function(each) {
+		say({ "values": each });
+	}, (file) => fs.readFileSync(file, "utf8"));
 }
 
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], cwd, buffer, breakpoints = {}, control, hub, told, policy, live, synced, store } = event.data as Started;
+	const { path, args = [], imports = [], cwd, buffer, breakpoints, control, hub, policy, live, synced, store } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -247,35 +243,31 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (@playwright/test, as the spec runner has it: its pages are preview windows, which the shell drives over the hub)
 	fs.writeFileSync("/editor/playwright-test.js", playwrightTest);
 
-	let reporter: ArchReporter | undefined;
-	let tellWrites: (() => void) | undefined;
+	const linked = createHub({ "id": "run" });
 
-	if (hub !== undefined) {
-		const linked = createHub({ "id": "run" });
+	linked.link(portTransport(hub));
+	// What the program reads and writes in the workspace, reported as the workbench's is (F-71). Not observe(): it would
+	// tap the program's console.
+	const reporter = createArchReporter(linked);
 
-		linked.link(portTransport(hub));
-		// What the program reads and writes in the workspace, reported as the workbench's is (F-71). Not observe(): it would
-		// tap the program's console.
-		reporter = createArchReporter(linked);
-		observeStores(reporter, defaultContext.mounts.get("/workspace"), true, () => "program");
-		// What the program writes is the workspace's, as the workbench's own writes are: saved, and shown (F-17). (said as
-		// the program goes, and the rest as it ends, before the workbench ends this worker)
-		let wrote: WorkspaceChange[] = [];
+	observeStores(reporter, defaultContext.mounts.get("/workspace"), true, () => "program");
+	// What the program writes is the workspace's, as the workbench's own writes are: saved, and shown (F-17). (said as
+	// the program goes, and the rest as it ends, before the workbench ends this worker)
+	let wrote: WorkspaceChange[] = [];
 
-		tellWrites = function() {
-			if (wrote.length > 0) {
-				linked.publish(WORKSPACE_CHANGED, wrote);
-				wrote = [];
-			}
-		};
-
-		watchWorkspaceStore(defaultContext.mounts.get("/workspace"), "/workspace", tellWrites, undefined, function(changes) {
-			wrote.push(...changes);
-		});
-		Object.assign(globalThis, {
-			"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve())
-		});
+	function tellWrites() {
+		if (wrote.length > 0) {
+			linked.publish(WORKSPACE_CHANGED, wrote);
+			wrote = [];
+		}
 	}
+
+	watchWorkspaceStore(defaultContext.mounts.get("/workspace"), "/workspace", tellWrites, undefined, function(changes) {
+		wrote.push(...changes);
+	});
+	Object.assign(globalThis, {
+		"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve())
+	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
 	const [{ Halt, run, timers }, { Runtime, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
@@ -312,9 +304,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
 	// continue it; Stop ends the worker, waiting or not)
-	const word = control === undefined
-		? undefined
-		: new Int32Array(control);
+	const word = new Int32Array(control);
 	// (a step, once resumed by one: Step Over ends at a statement no deeper in calls than where it started, Step Into at
 	// the next statement, and Step Out at one shallower)
 	let stepping: { "how": number; "from": number } | undefined;
@@ -355,57 +345,56 @@ addEventListener("message", async function(event: MessageEvent) {
 			: undefined;
 	}
 
-	const values = valuesSaid(told);
+	const values = valuesSaid();
 	// (where the program is, as its statement started: where a call it makes stops, D-16)
 	let at: { "file": string; "line": number; "here": Here } | undefined;
-	const statement = word === undefined
-		? undefined
-		: function(file: string, line: number, here: Here) {
-			at = { "file": file, "line": line, "here": here };
 
-			const calls = stepping === undefined
-				? undefined
-				: here.calls();
-			const reason = stopping(file, line, calls);
+	function statement(file: string, line: number, here: Here) {
+		at = { "file": file, "line": line, "here": here };
 
-			if (reason !== undefined) {
-				const from = calls ?? here.calls();
+		const calls = stepping === undefined
+			? undefined
+			: here.calls();
+		const reason = stopping(file, line, calls);
 
-				try {
-					forks.push(here.fork());
-				} catch (error) {
-					forks.push((error as Error).message);
-				}
+		if (reason !== undefined) {
+			const from = calls ?? here.calls();
 
-				Atomics.store(word, 0, WAITING);
-				values?.flush();
-				say({
-					"paused": {
-						"calls": from,
-						"reason": reason,
-						"back": back()
-					}
-				});
-
-				const how = pause(word, here.visible, function(answer) {
-					say({ "answer": answer });
-				});
-
-				// (back to the stop before, where it stops again, as a step lands there)
-				if (how === STEP_BACK) {
-					forks.pop();
-					stepping = { "how": STEP_INTO, "from": 0 };
-
-					return forks.pop() as Fork;
-				}
-
-				stepping = how === CONTINUE
-					? undefined
-					: { "how": how, "from": from.length };
+			try {
+				forks.push(here.fork());
+			} catch (error) {
+				forks.push((error as Error).message);
 			}
 
-			return undefined;
-		};
+			Atomics.store(word, 0, WAITING);
+			values.flush();
+			say({
+				"paused": {
+					"calls": from,
+					"reason": reason,
+					"back": back()
+				}
+			});
+
+			const how = pause(word, here.visible, function(answer) {
+				say({ "answer": answer });
+			});
+
+			// (back to the stop before, where it stops again, as a step lands there)
+			if (how === STEP_BACK) {
+				forks.pop();
+				stepping = { "how": STEP_INTO, "from": 0 };
+
+				return forks.pop() as Fork;
+			}
+
+			stepping = how === CONTINUE
+				? undefined
+				: { "how": how, "from": from.length };
+		}
+
+		return undefined;
+	}
 
 	// A call the policy asks about stops the run where it is, and the answer says how it goes: Continue, a step or Stop
 	// without one denies it (D-16).
@@ -413,14 +402,14 @@ addEventListener("message", async function(event: MessageEvent) {
 		"policy": policy,
 		"live": live,
 		"ask": function(asked) {
-			if (word === undefined || at === undefined) {
+			if (at === undefined) {
 				return { "verdict": "deny", "decided": "policy" };
 			}
 
 			const calls = at.here.calls();
 
 			Atomics.store(word, 0, WAITING);
-			values?.flush();
+			values.flush();
 			say({
 				"paused": {
 					"calls": calls,
@@ -635,7 +624,7 @@ addEventListener("message", async function(event: MessageEvent) {
 						await set;
 					}
 				},
-				"told": values?.told,
+				"told": values.told,
 				"statement": isTestFile(path)
 					? reaching
 					: statement,
@@ -686,9 +675,9 @@ addEventListener("message", async function(event: MessageEvent) {
 			: {}
 	};
 
-	values?.flush();
+	values.flush();
 	// (before the run says it ended, when the workbench ends this worker)
-	tellWrites?.();
-	reporter?.flush();
+	tellWrites();
+	reporter.flush();
 	say(endOf(ended, result, exited, at, exitCodeOf(packages.getProcess())));
 }, { "once": true });

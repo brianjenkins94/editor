@@ -13,7 +13,7 @@ import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
 import { syncVersions } from "../workbench/versions";
-import { runInSession } from "./session";
+import { runInSession, sharedBuffer } from "./session";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
 // A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
@@ -25,15 +25,15 @@ export interface Running {
 	"cwd"?: string;
 	"imports"?: string[];
 	"typing"?: (type: (typed: Typed["typed"]) => void) => void;
-	"hub"?: Hub;
+	"hub": Hub;
 	"log": (line: string) => void;
 	"write"?: (stream: "out" | "err", data: string) => void;
 	"stopped": Promise<void>;
-	"breakpoints"?: Started["breakpoints"];
-	"control"?: SharedArrayBuffer;
-	"paused"?: (at: Paused) => void;
-	"answered"?: (answer: Answer) => void;
-	"values"?: (event: ValuesEvent) => void;
+	"breakpoints": Started["breakpoints"];
+	"control": SharedArrayBuffer;
+	"paused": (at: Paused) => void;
+	"answered": (answer: Answer) => void;
+	"values": (event: ValuesEvent) => void;
 	"live"?: boolean;
 }
 
@@ -53,14 +53,8 @@ export function exitOf(result: Ended | undefined): number {
 		: 0;
 }
 
-// (the hub, as a port a worker links its own to: none without one)
-function portTo(hub: Hub | undefined): { "port"?: MessagePort; "unlink": () => void } {
-	if (hub === undefined) {
-		return {
-			"unlink": () => undefined
-		};
-	}
-
+// (the hub, as a port a worker links its own to)
+function portTo(hub: Hub): { "port": MessagePort; "unlink": () => void } {
 	const channel = new MessageChannel();
 
 	return {
@@ -144,14 +138,11 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"breakpoints": running.breakpoints,
 			"control": running.control,
 			"hub": port,
-			"told": running.values !== undefined,
 			"policy": policyOf(cwd),
 			"live": running.live,
 			"synced": synced,
 			"store": store
-		} satisfies Started, port === undefined
-			? []
-			: [port]);
+		} satisfies Started, [port]);
 
 		try {
 			result = await ended;
@@ -286,10 +277,7 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 
 	// (an agent's, when what it says is to be said back)
 	async function runFile(uri: vscodeApi.Uri, said?: (line: string) => void): Promise<Ended | undefined> {
-		if (buffer === undefined) {
-			throw new Error("Run File runs a program in a worker, which reads the workspace the editor shares with it, and this page can't share it: it isn't cross-origin isolated.");
-		}
-
+		sharedBuffer(buffer);
 		// (tsval reads the file and what it imports from the disk, so what's run is what's saved)
 		const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString());
 

@@ -4,7 +4,7 @@ import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RunRegistry } from "./running";
 import { exitOf } from "../run";
-import { runInSession } from "../run/session";
+import { runInSession, sharedBuffer } from "../run/session";
 import { createDevServers } from "./dev-server";
 import { createRunRegistry } from "./running";
 
@@ -63,10 +63,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 				throw new Error("Not yet implemented.");
 			}
 
-			if (buffer === undefined) {
-				throw new Error("A program runs in a worker, which reads the workspace the editor shares with it, and this page can't share it: it isn't cross-origin isolated.");
-			}
-
+			sharedBuffer(buffer);
 			const { "promise": stopped, resolve } = Promise.withResolvers<void>();
 
 			hooks.signal?.addEventListener("abort", () => {

@@ -22,6 +22,16 @@ export function launchOf(id: unknown): (Launched & { "ended": PromiseWithResolve
 	return launched;
 }
 
+// The workspace's buffer, which a run's worker reads the workspace through: a page that isn't cross-origin isolated
+// can't share one, and runs nothing.
+export function sharedBuffer(buffer: SharedArrayBuffer | undefined): SharedArrayBuffer {
+	if (buffer === undefined) {
+		throw new Error("A program runs in a worker, which reads the workspace the editor shares with it, and this page can't share it: it isn't cross-origin isolated.");
+	}
+
+	return buffer;
+}
+
 // A run as a debug session of the editor's debugger, as Run File and the terminal start one (D-15): it comes to what the
 // run came to, undefined if it was stopped. Its output stays where the starter sends it, so the session doesn't open the
 // Debug Console, and the terminal's doesn't open the Run and Debug view either.

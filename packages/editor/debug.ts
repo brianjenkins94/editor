@@ -10,7 +10,7 @@ import { installDecide } from "./capabilities/decide";
 import { installPolicy } from "./capabilities/policy";
 import { exitOf, runInWorker } from "./run";
 import { CONTINUE, CONTROL_BYTES, decide, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
-import { launchOf } from "./run/session";
+import { launchOf, sharedBuffer } from "./run/session";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
 interface Request { "seq": number; "type": "request"; "command": string; "arguments"?: Record<string, unknown> }
@@ -164,10 +164,7 @@ const REQUESTS: Record<string, Handler> = {
 		return { "supportsConfigurationDoneRequest": true, "supportsStepBack": true, "supportsTerminateRequest": true };
 	},
 	"launch": function(session, args) {
-		if (session.buffer === undefined) {
-			throw new Error("Run runs a program in a worker, which reads the workspace the editor shares with it, and this page can't share it: it isn't cross-origin isolated.");
-		}
-
+		sharedBuffer(session.buffer);
 		session.program = args["program"] as string;
 		session.launched = launchOf(args["__launch"]);
 		session.live = args["__live"] === true;
