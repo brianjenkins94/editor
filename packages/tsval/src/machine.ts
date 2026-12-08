@@ -1,7 +1,7 @@
 import type { Closure, Receiver } from "./bindings";
 import type { Wait } from "./timers";
 import ts from "typescript";
-import { ambient, birth, closure, hoist, Imported, marks, NotYet, notYet, property, Scope, thisParameter, UNINITIALIZED } from "./bindings";
+import { ambient, birth, closure, Halt, hoist, Imported, marks, NotYet, notYet, property, Scope, thisParameter, UNINITIALIZED } from "./bindings";
 import { CLASSES_HANDLERS } from "./classes";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
@@ -264,6 +264,8 @@ export class Machine {
 	public awaiting: { "frame": Frame; "value": unknown } | undefined;
 	// (a yield's frame and what it yields, taken the same way)
 	public yielding: { "frame": Frame; "value": unknown } | undefined;
+	// (rejected with the Halt that ends the program, if one does)
+	public readonly halting = Promise.withResolvers<never>();
 	public readonly globals: Record<string, unknown>;
 	public readonly modules = new Map<string, Module>();
 	public readonly ran = new Map<string, Set<number>>();
@@ -286,6 +288,7 @@ export class Machine {
 	private timed = 0;
 	private quieted: PromiseWithResolvers<void> | undefined;
 	private untimely: { "error": unknown } | undefined;
+	private halted: Halt | undefined;
 	// (promise jobs, in the order they were queued, and whether a task or a job is running: one queued then waits for it)
 	private readonly jobs: (() => void)[] = [];
 	private working = false;
@@ -799,6 +802,10 @@ export class Machine {
 				this.frames.length = frames;
 				this.values.length = stack;
 
+				if (error instanceof Halt) {
+					this.halt(error);
+				}
+
 				throw error;
 			} finally {
 				this.floor = floor;
@@ -821,7 +828,11 @@ export class Machine {
 	public queue(job: () => void): void {
 		this.jobs.push(job);
 		queueMicrotask(() => {
-			this.work(this.jobs.shift());
+			const job = this.jobs.shift();
+
+			if (this.halted === undefined) {
+				this.work(job);
+			}
 		});
 	}
 
@@ -932,7 +943,19 @@ export class Machine {
 		} catch (error) {
 			this.awaiting = undefined;
 			this.yielding = undefined;
-			task.reject(error);
+
+			if (!(error instanceof Halt)) {
+				task.reject(error);
+
+				return;
+			}
+
+			// (out through the task it was called from, if it was, as a throw no catch takes)
+			this.halt(error);
+
+			if (this.depth > 1) {
+				throw error;
+			}
 
 			return;
 		} finally {
@@ -981,7 +1004,7 @@ export class Machine {
 		try {
 			handler(this, frame);
 		} catch (error) {
-			if (error instanceof NotYet || error instanceof Rewind || !caught(this, error, this.floor)) {
+			if (error instanceof NotYet || error instanceof Rewind || error instanceof Halt || !caught(this, error, this.floor)) {
 				throw error;
 			}
 		}
@@ -1096,8 +1119,25 @@ export class Machine {
 
 	private settle(task: Task, frame: Frame, settled: Settled): void {
 		this.waiting -= 1;
+
+		if (this.halted !== undefined) {
+			return;
+		}
+
 		frame.value = settled;
 		this.resume(task);
+	}
+
+	// The program ends: no job or await of its own runs after, and no timer of its own fires.
+	private halt(error: Halt): void {
+		this.halted ??= error;
+		this.halting.reject(error);
+
+		for (const id of [
+			...this.timers.keys()
+		]) {
+			this.untimer(id);
+		}
 	}
 
 	// (what a fork doesn't keep: a host's object, and what's reached only through it)

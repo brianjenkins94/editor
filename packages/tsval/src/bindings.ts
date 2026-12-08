@@ -12,6 +12,10 @@ const KIND_NAMES = new Map(Object.entries(ts.SyntaxKind).filter(([name, kind]) =
 // What a stub throws. A program's catch doesn't take it, so a hit reaches the run's end, where it's seen and built.
 export class NotYet extends Error {}
 
+// What a host throws to end the program where it is, as Node's process.exit ends it: no catch or finally of the
+// program's takes it, and nothing of the program's runs after it (Machine.halt).
+export class Halt extends Error {}
+
 export function notYet(node: ts.Node): NotYet {
 	return new NotYet(KIND_NAMES.get(node.kind) + " is not yet implemented.");
 }

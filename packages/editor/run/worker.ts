@@ -171,7 +171,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	}
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ run, timers }, { Runtime }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { Runtime }, { installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
@@ -190,6 +190,10 @@ addEventListener("message", async function(event: MessageEvent) {
 		},
 		"onStderr": function(data) {
 			say({ "write": data, "stream": "err" });
+		},
+		// (process.exit ends the program where it is, as Node's does: no catch of the program's takes it)
+		"onExit": function(code) {
+			throw new Halt(`Process exited with code ${code}`);
 		},
 		"install": installer("/workspace"),
 		"modules": {

@@ -228,6 +228,9 @@ export interface RuntimeOptions {
 	"onConsole"?: (method: string, args: unknown[]) => void;
 	"onStdout"?: (data: string) => void;
 	"onStderr"?: (data: string) => void;
+	// The editor's: called as the program calls process.exit, before almostnode throws to stop it. What it throws stops it
+	// instead, as tsval's Halt does, which no catch of the program's takes.
+	"onExit"?: (code: number) => void;
   // The editor's: a runtime that shares its page with the editor leaves the page's timers, Error and TextDecoder as
   // they are, so a package that needs Node's has to do without.
 	"sharesPage"?: boolean;
@@ -1468,7 +1471,8 @@ export class Runtime {
 			"env": options.env,
 			"argv": options.argv,
 			"onStdout": options.onStdout,
-			"onStderr": options.onStderr
+			"onStderr": options.onStderr,
+			"onExit": options.onExit
 		});
 		// Create fs shim with cwd getter for relative path resolution
 		this.fsShim = createFsShim(vfs, () => this.process.cwd());

@@ -5,6 +5,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
+export { Halt } from "./bindings";
 export type { Fork } from "./fork";
 export type { Branch, Call, Here, Impure, Observed, Purity, Statement, Tell, Told, ToldCall, Value, Visible } from "./machine";
 export { timers } from "./timers";
@@ -25,6 +26,8 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"], options["effects"]);
 
 	machine.told = options["told"];
+	// (what a Halt rejects, so the run ends with it, whatever it was waiting on: first, so one that's settled already wins)
+	const halting = machine.halting.promise;
 	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
 		each,
 		[...lines].toSorted((one, other) => one - other)
@@ -37,13 +40,22 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 		]) {
 			const module = machine.module(each.replaceAll("\\", "/"));
 
-			await machine.spawn(function(started) {
-				started.start(module);
-			});
+			await Promise.race([
+				halting,
+				machine.spawn(function(started) {
+					started.start(module);
+				})
+			]);
 		}
 
-		await options["lasts"]?.();
-		await machine.quiet();
+		await Promise.race([
+			halting,
+			options["lasts"]?.()
+		]);
+		await Promise.race([
+			halting,
+			machine.quiet()
+		]);
 	} catch (error) {
 		return {
 			"ran": ran(),
@@ -2108,6 +2120,45 @@ if (isEntry(import.meta)) {
 			[1, 10],
 			[2, 20],
 			[3, 30]
+		]);
+
+		// As Run File's process.exit ends a program: the host's Halt is taken by no catch or finally, in an async call or by
+		// a promise's catch, and no timer or job of the program's runs after it: `main` resumes before the job queued after
+		// it, as in Node.
+		const { Halt } = await import("./bindings");
+
+		logged.length = 0;
+		const halted = await run(await program("halted.ts", [
+			"setTimeout(() => console.log(\"timer\"), 0);",
+			"",
+			"async function main() {",
+			"\tawait null;",
+			"",
+			"\ttry {",
+			"\t\texit(3);",
+			"\t} catch {",
+			"\t\tconsole.log(\"caught\");",
+			"\t} finally {",
+			"\t\tconsole.log(\"finally\");",
+			"\t}",
+			"}",
+			"",
+			"main().catch(() => console.log(\"rejected\"));",
+			"Promise.resolve().then(() => console.log(\"job\"));",
+			"console.log(\"started\");"
+		]), {
+			"globals": {
+				"console": console,
+				...timers,
+				"exit": function(code: number) {
+					throw new Halt(`Process exited with code ${code}`);
+				}
+			}
+		});
+
+		assert.equal((halted.error as Error).message, "Process exited with code 3");
+		assert.deepEqual(logged, [
+			["started"]
 		]);
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });
