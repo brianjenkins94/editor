@@ -298,8 +298,10 @@ addEventListener("message", async function(event: MessageEvent) {
 			throw new Halt(`Process exited with code ${code}`);
 		},
 		"install": installer("/workspace"),
+		// (the program's and its packages' alike, so a package that requires @playwright/test gets the editor's, not npm's)
 		"modules": {
-			"node:test": "/editor/node-test.js"
+			"node:test": "/editor/node-test.js",
+			"@playwright/test": "/editor/playwright-test.js"
 		}
 	});
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
@@ -656,9 +658,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					if (specifier === "node:test" || specifier === "@playwright/test") {
 						testing = true;
 
-						return packages.requireFrom(from)(specifier === "node:test"
-							? "/editor/node-test.js"
-							: "/editor/playwright-test.js");
+						return packages.requireFrom(from)(specifier);
 					}
 
 					return gatedOf(specifier, packages.requireFrom(from)(specifier));

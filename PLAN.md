@@ -55,8 +55,6 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
 - **A package transpiled once.** almostnode sends any CommonJS file that mentions `import` or `export`, comments
   included, through `ts.transpileModule`, then parses it again with acorn, and its cache belongs to a `Runtime` made
   for each run. `typescript.js` alone costs about 2.5 s a run.
-- **`node:test` mapped once.** Run File's worker maps it in the `Runtime`'s modules and again in `load`
-  (`run/worker.ts`), which also maps `@playwright/test`, so a package that requires `@playwright/test` gets npm's copy.
 - **tsval faster still.** hub's model, 1,000 worlds, takes 29 s under tsval in Node and 84 s under Run File (41 s
   run again in the same session), against 2 s in Node. What's left is spread thin (GC 5%, `evaluate` 4%, `invoke`
   3.5%). `pre-cut`'s next step was never built: `bench/compile-ceiling.ts` turned a program's functions into
