@@ -71,9 +71,14 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   for each run. `typescript.js` alone costs about 2.5 s a run.
 - **`node:test` mapped once.** Run File's worker maps it in the `Runtime`'s modules and again in `load`
   (`run/worker.ts`), which also maps `@playwright/test`, so a package that requires `@playwright/test` gets npm's copy.
-- **tsval fast enough for hub's model.** Its 1,000 worlds take 296 s under tsval in Node, against 2 s in Node, and
-  Run File's run of it was still going at 300 s. No one function dominates a profile (`EXPRESSIONS` 13%, `made` 7.5%),
-  and a quarter is idle: `setImmediate` waits on the host's `setTimeout`, which a browser clamps to 4 ms once nested.
+- **A second run of hub's model.** In one editor session, hub's `model.ts` passes under Run File in 79 s, another
+  file runs after it, and hub's model again never answers: no result, no *still running* at 300 s, the page and its
+  worker idle, and the harness's own 330 s timeout doesn't fire either (2026-12-07, twice). tsval runs it three times
+  in one process in Node, through Node's `setImmediate` and through a `MessageChannel`.
+- **tsval faster still.** hub's model, 1,000 worlds, takes 29 s under tsval in Node and 79 s under Run File, against
+  2 s in Node. What's left is spread thin (GC 5%, `evaluate` 4%, `invoke` 3.5%). `pre-cut`'s next step was never
+  built: `bench/compile-ceiling.ts` turned a program's functions into JavaScript functions, with names resolved to
+  slots, and measured 3.7–12.7× over its interpreter.
 - **tsval's tests under tsval.** Run as a program, its purity test names an unseen call `(a host function)` where Node
   names it `join` (`tsval/src/purity.ts`), and the run ends there.
 - **Two modules tsval runs otherwise than Node.** Under tsval, hub's `index.ts` test of a request across a link times
