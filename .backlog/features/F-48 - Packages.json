@@ -1,12 +1,14 @@
 {
   "title": "Packages",
-  "why": "A program's packages reach a run two ways (D-7). The editor resolves the workspace's package.json dependencies, taking the newest version that's been out for a week, as silo install does, and keeps them in .silo/versions.json, or .silo/local/versions.json while the repository commits none. An npm alias resolves as the package it names, and a range the version kept by its name doesn't satisfy gets its own, nested under the package that asked, as npm would. Each package is asked for as soon as a place among 32 frees, so this repository's first resolution, about 950 packages, takes 17 s in the editor. A package from Pages is unpacked into the workspace's node_modules, and one of this repository, named by file:, is linked there, so the editor holds them as a clone would. A package from npm is fetched when a run first requires it, into the run's own memory, at its pinned version, so only what runs is downloaded (run/install.ts). A tarball is fetched once per version.",
+  "why": "A program's packages reach a run two ways (D-7). The editor resolves the workspace's package.json dependencies, taking the newest version that's been out for a week, as silo install does, and keeps them in .silo/versions.json, or .silo/local/versions.json while the repository commits none. An npm alias resolves as the package it names, and a range the version kept by its name doesn't satisfy gets its own, nested under the package that asked, as npm would. Each package is asked for as soon as a place among 32 frees, so this repository's first resolution, about 950 packages, takes 17 s in the editor. A package from Pages is unpacked into the workspace's node_modules, and one of this repository, named by file:, is linked there, so the editor holds them as a clone would. A package from npm is fetched when a run first requires it, into the run's own memory, at its pinned version, so only what runs is downloaded (run/install.ts). A tarball is fetched once per version. The editor shows a package from npm in the workspace's node_modules, as a clone holds it, read from its pinned version's tarball and never written to the workspace, so its declarations check what a module imports from it, as tsc does in a clone (workbench/node-modules-provider.ts).",
   "owns": [
     "npm:@types/semver",
     "npm:semver",
+    "packages/editor/test/in-editor/packages.spec.mjs",
     "packages/editor/test/tarball-stand-in.ts",
     "packages/editor/workbench/install.ts",
     "packages/editor/workbench/node-modules-prefetch.ts",
+    "packages/editor/workbench/node-modules-provider.ts",
     "packages/editor/workbench/tarballs.ts",
     "packages/editor/workbench/versions.ts"
   ],

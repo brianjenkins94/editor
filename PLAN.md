@@ -31,8 +31,6 @@ An item comes back the same way each time:
 
 A module that imports a package runs under Run File (D-7, F-48). What no run has reached yet:
 
-- **Types from the CDN**: `workbench/ata.ts` (automatic type acquisition) and `node-modules-provider.ts`, for a cloned
-  repository's packages; `build/package-types.ts` seeds only the demo's.
 - **almostnode's built-ins**: HEAD's are upstream's shims, filled in where a run hits a gap. A program's `fetch` is
   the worker's, so a request to a server that doesn't allow other origins fails, where Node's wouldn't, and its
   Response drops a Set-Cookie header, which Node's keeps. `pre-cut`'s were unenv's throughout, with Node's own code

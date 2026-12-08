@@ -2,7 +2,7 @@
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { createHub, createRpcClient } from "@brianjenkins94/hub";
-import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension, setTerminalProcessFactory } from "@brianjenkins94/monaco-vscode-api/main";
+import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension, registerFileSystemOverlay, setTerminalProcessFactory } from "@brianjenkins94/monaco-vscode-api/main";
 import { isCancellation, observe } from "@brianjenkins94/observability";
 import bridgeExtension from "bridge:extension";
 import capabilitiesExtension from "capabilities:extension";
@@ -33,6 +33,7 @@ import { installGitHistory } from "./git-history";
 import { installGitPush } from "./git-push";
 import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
+import { nodeModulesProvider } from "./node-modules-provider";
 import { createNodeRunner } from "./node-runner";
 import { installPaneViews } from "./pane-views";
 import { installPreviewGate } from "./preview-gate";
@@ -207,6 +208,8 @@ function maybeBoot(): void {
 	});
 
 	holdFiles(mounting, workspaceFolder ?? "/workspace");
+	// (beneath the workspace's own files: what it has in node_modules, a Pages or linked package, is its own)
+	registerFileSystemOverlay(0, nodeModulesProvider(workspaceFolder ?? "/workspace"));
 	setTimeout(bootDone, BOOT_WAITS_AT_MOST_MS);
 
 	bootWithFallbackViewport(document.documentElement);
