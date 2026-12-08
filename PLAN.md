@@ -73,6 +73,9 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   and a quarter is idle: `setImmediate` waits on the host's `setTimeout`, which a browser clamps to 4 ms once nested.
 - **tsval's tests under tsval.** Run as a program, its purity test names an unseen call `(a host function)` where Node
   names it `join` (`tsval/src/purity.ts`), and the run ends there.
+- **Two modules tsval runs otherwise than Node.** Under tsval, hub's `index.ts` test of a request across a link times
+  out (`rpc "add" timed out after 15000ms`), and editor-api's `evidence.ts` `placedIn` places nothing at the first
+  line, where Node places what two users reached. Both pass in Node.
 
 ### 4. The debugger
 
