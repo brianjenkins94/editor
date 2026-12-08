@@ -1,7 +1,7 @@
 import type { Constructor, Receiver } from "./bindings";
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { afterExpression, CLASSES, closure, CLOSURES, isAsync, NotYet, notYet, property, Scope } from "./bindings";
+import { afterExpression, CLASSES, closure, CLOSURES, isAsync, NotYet, notYet, property, receiverOf, Scope } from "./bindings";
 import { construct, constructed, initialized, privateName, readPrivate, readSuper, Super, supering } from "./classes";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
 import { Module } from "./module";
@@ -313,8 +313,11 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 		function(machine, frame) {
 			const node = frame.node as ts.MetaProperty;
 
-			if (node.keywordToken !== ts.SyntaxKind.ImportKeyword) {
-				throw notYet(node);
+			// (`new.target`: what its call's `new` constructed, undefined for a plain call; an arrow's is its function's)
+			if (node.keywordToken === ts.SyntaxKind.NewKeyword) {
+				machine.leave(receiverOf(frame.scope)?.newTarget);
+
+				return;
 			}
 
 			machine.leave(machine.modules.get(node.getSourceFile().fileName).meta);

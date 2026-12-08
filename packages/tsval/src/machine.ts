@@ -1,7 +1,7 @@
 import type { Closure, Receiver } from "./bindings";
 import type { Wait } from "./timers";
 import ts from "typescript";
-import { ambient, birth, closure, hoist, Imported, marks, NotYet, notYet, property, Scope, UNINITIALIZED } from "./bindings";
+import { ambient, birth, closure, hoist, Imported, marks, NotYet, notYet, property, Scope, thisParameter, UNINITIALIZED } from "./bindings";
 import { CLASSES_HANDLERS } from "./classes";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
@@ -751,7 +751,12 @@ export class Machine {
 			"impure": new Set()
 		};
 
-		for (const [index, parameter] of declaration.parameters.entries()) {
+		const { parameters } = declaration;
+		const skipped = thisParameter(declaration);
+
+		for (let at = skipped; at < parameters.length; at += 1) {
+			const parameter = parameters[at];
+			const index = at - skipped;
 			const value = parameter.dotDotDotToken === undefined
 				? values[index]
 				: values.slice(index);

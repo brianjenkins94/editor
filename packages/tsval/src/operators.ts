@@ -488,6 +488,20 @@ export const OPERATORS: [ts.SyntaxKind, Handler][] = [
 
 			if (operator >= FIRST_ASSIGNMENT && operator <= LAST_ASSIGNMENT) {
 				assign(machine, frame);
+			} else if (ts.isPrivateIdentifier(left)) {
+				// (`#name in object`: whether the object has the class's #name, which has no value of its own to evaluate)
+				if (frame.phase === 0) {
+					machine.evaluate(right);
+					frame.phase = 1;
+				} else {
+					const object = machine.values.pop();
+
+					if (object === null || (typeof object !== "object" && typeof object !== "function")) {
+						throw new TypeError(`Cannot use 'in' operator to search for '${left.text}' in ${object as number}`);
+					}
+
+					machine.leave(privateName(frame.scope, left).values.has(object));
+				}
 			} else if (frame.phase === 0) {
 				machine.evaluate(left);
 				frame.phase = 1;

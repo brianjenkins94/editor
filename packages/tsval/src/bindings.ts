@@ -172,14 +172,81 @@ export function isAsync(declaration: ts.SignatureDeclaration): boolean {
 	return ts.getModifiers(declaration as ts.FunctionLikeDeclaration)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword) === true;
 }
 
-// How many arguments a function or class says it takes: its parameters, but for those with a default or a rest.
-export function arity(declaration: ts.SignatureDeclaration | undefined): number {
-	return declaration?.parameters.filter((parameter) => parameter.initializer === undefined && parameter.dotDotDotToken === undefined).length ?? 0;
+// How many of a function's parameters come before its arguments: a first one named `this` is TypeScript's, saying what
+// `this` is, and takes no argument, as `function fn(this: unknown, ...values: unknown[])` takes all of them in `values`.
+export function thisParameter(declaration: ts.SignatureDeclaration): number {
+	const [first] = declaration.parameters;
+
+	return first !== undefined && isIdentifier(first.name) && first.name.text === "this"
+		? 1
+		: 0;
 }
 
-// A function's name, as the language gives it: an accessor's says which it is.
+// How many arguments a function or class says it takes: its parameters, but for those with a default or a rest.
+export function arity(declaration: ts.SignatureDeclaration | undefined): number {
+	return declaration === undefined
+		? 0
+		: declaration.parameters.slice(thisParameter(declaration)).filter((parameter) => parameter.initializer === undefined && parameter.dotDotDotToken === undefined).length;
+}
+
+// (the assignments that name an anonymous function on its right, as `=`'s does)
+const NAMING = new Set([
+	ts.SyntaxKind.EqualsToken,
+	ts.SyntaxKind.BarBarEqualsToken,
+	ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+	ts.SyntaxKind.QuestionQuestionEqualsToken
+]);
+
+// An expression as what's around it sees it: through parentheses and type assertions, which change nothing it's named.
+function outermost(node: ts.Expression): ts.Expression {
+	const { parent } = node;
+
+	return ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isSatisfiesExpression(parent) || ts.isTypeAssertionExpression(parent) || ts.isNonNullExpression(parent)
+		? outermost(parent)
+		: node;
+}
+
+// What an anonymous function is named for where it's put: the variable, property, field, parameter or name it's assigned
+// to, as `const join = () => …` and `{ "join": () => … }` are `join`. A computed key is the language's to name at
+// runtime, and named nothing here.
+function namedFor(declaration: ts.Expression): string {
+	const node = outermost(declaration);
+	const { parent } = node;
+
+	if ((ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isBindingElement(parent) || ts.isPropertyDeclaration(parent) || ts.isPropertyAssignment(parent)) && parent.initializer === node) {
+		const { name } = parent;
+
+		return isIdentifier(name) || ts.isPrivateIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)
+			? name.text
+			: "";
+	}
+
+	if (ts.isBinaryExpression(parent) && parent.right === node && NAMING.has(parent.operatorToken.kind) && isIdentifier(parent.left)) {
+		return parent.left.text;
+	}
+
+	return ts.isExportAssignment(parent)
+		? "default"
+		: "";
+}
+
+const NAMED = new WeakMap<Callable, string>();
+
+// A function's name, as the language gives it: an accessor's says which it is, and an anonymous one's is where it's put.
 function nameOf(declaration: Callable): string {
 	const { name } = declaration;
+
+	if (name === undefined && (ts.isArrowFunction(declaration) || ts.isFunctionExpression(declaration))) {
+		let named = NAMED.get(declaration);
+
+		if (named === undefined) {
+			named = namedFor(declaration);
+			NAMED.set(declaration, named);
+		}
+
+		return named;
+	}
+
 	const text = name === undefined || isComputedPropertyName(name)
 		? ""
 		: name.text;
@@ -194,9 +261,10 @@ function nameOf(declaration: Callable): string {
 }
 
 export function closure(machine: Machine, declaration: Callable, scope: Scope): (...values: unknown[]) => unknown {
-	// (an async one runs as a task of its own, and gives its promise; what it's called on is its `this`)
+	// (an async one runs as a task of its own, and gives its promise; what it's called on is its `this`, and what `new`
+	// constructed, its `new.target`)
 	function fn(this: unknown, ...values: unknown[]): unknown {
-		const receiver = { "this": this };
+		const receiver: Receiver = { "this": this, "newTarget": new.target as unknown as Constructor | undefined };
 
 		if (isAsync(declaration)) {
 			return machine.callAsync(CLOSURES.get(fn), values, receiver);

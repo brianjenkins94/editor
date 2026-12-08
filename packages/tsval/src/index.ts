@@ -552,7 +552,8 @@ if (isEntry(import.meta)) {
 		]);
 
 		// As observability's metrics.ts keeps samples by source in #bySource: a #name is the class's alone, set and read on
-		// what it constructs, and not a property, and an object it didn't construct doesn't have it.
+		// what it constructs, and not a property, and an object it didn't construct doesn't have it, as `#name in` says
+		// (tsval's own bindings.ts asks it of a value).
 		logged.length = 0;
 		assert.deepEqual((await run(await program("metrics.ts", [
 			"class Metrics {",
@@ -582,6 +583,10 @@ if (isEntry(import.meta)) {
 			"\tpublic kept(source: string): number[] {",
 			"\t\treturn this.#bySource.get(source);",
 			"\t}",
+			"",
+			"\tpublic static is(value: object): boolean {",
+			"\t\treturn #bySource in value;",
+			"\t}",
 			"}",
 			"",
 			"const metrics = new Metrics(2);",
@@ -590,7 +595,7 @@ if (isEntry(import.meta)) {
 			"\tmetrics.add(\"cpu\", value);",
 			"}",
 			"",
-			"console.log(metrics.sources(), metrics.kept(\"cpu\"), Object.keys(metrics));",
+			"console.log(metrics.sources(), metrics.kept(\"cpu\"), Object.keys(metrics), Metrics.is(metrics), Metrics.is({}));",
 			"",
 			"try {",
 			"\tMetrics.prototype.add.call({}, \"cpu\", 4);",
@@ -604,9 +609,81 @@ if (isEntry(import.meta)) {
 			[
 				["cpu"],
 				[2, 3],
-				[]
+				[],
+				true,
+				false
 			],
 			["Cannot read private member #bySource from an object whose class did not declare it"]
+		]);
+
+		// As tsval's own purity test hands a program `{ "join": (one, other) => … }`, and names the call by it: an anonymous
+		// function is named for where it's put, a variable, an assignment, a property or a field, as in Node.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("names.ts", [
+			"const path = { \"join\": (one: string) => one, \"split\": function() { return []; } };",
+			"const arrow = (() => 3) as () => number;",
+			"let later;",
+			"later = () => 5;",
+			"class Box { static made = () => 6; }",
+			"console.log([path.join, path.split, arrow, later, Box.made].map((each) => each.name));"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				[
+					"join",
+					"split",
+					"arrow",
+					"later",
+					"made"
+				]
+			]
+		]);
+
+		// As tsval's own bindings.ts declares `function fn(this: unknown, ...values: unknown[])`: a `this` parameter is
+		// TypeScript's, so it takes no argument and isn't counted in the function's length.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("this.ts", [
+			"function shout(this: { \"text\": string }, end: string) {",
+			"\treturn this.text + end;",
+			"}",
+			"",
+			"console.log(shout.call({ \"text\": \"hi\" }, \"!\"), [\"a\"].map(shout, { \"text\": \"b\" }), shout.length);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				"hi!",
+				["ba"],
+				1
+			]
+		]);
+
+		// As tsval's own classes.ts makes a class a function that asks `new.target` whether `new` called it: a function the
+		// host constructs sees what it constructed, an arrow in it sees the same, and a plain call sees undefined.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("target.ts", [
+			"function Made(this: { \"by\"?: unknown }) {",
+			"\tthis.by = (() => new.target)();",
+			"}",
+			"",
+			"function plain() {",
+			"\treturn new.target;",
+			"}",
+			"",
+			"const made = make(Made) as { \"by\": unknown };",
+			"",
+			"console.log(made.by === Made, made instanceof Made, plain());"
+		]), {
+			"globals": {
+				"console": console,
+				"make": (constructor: new () => unknown) => Reflect.construct(constructor, [])
+			}
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[true, true, undefined]
 		]);
 
 		// As site's tarballs.ts exports its Worker as `{ async fetch(request, env, context) { … } }`: an object's method is a
