@@ -65,12 +65,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   its callee's identity, so `Date.now.bind(Date)()` and `Promise.prototype.then.call(p, f)` reach the host's clock and
   the host's `then`. An async generator doesn't await what it returns, and a generator's parameters' defaults are
   evaluated at its first `next`, not at its call.
-- **A Variables view that can't hang.** `run/debug.ts` checks `paused` when a question is asked, but stores it later
-  in a chain that `resume` doesn't reset. A question the program runs past never settles, and every later scopes or
-  variables request waits behind it.
-- **An agent's run and the person's breakpoints.** `run.file` starts with debugging and listens only for an ask
-  (`run/index.ts`). So a breakpoint stops an agent's `script_run` or `runs_tests`, which reports "still running", and
-  a debug toolbar appears for the person.
 - **One caller's options.** `runInWorker` has had one caller since D-15, which always passes the hub and the
   debugger's fields, so `run/index.ts`'s no-hub and `told` branches and `worker.ts`'s matching checks don't run. The
   cross-origin isolation check is written three times (`run/index.ts`, `run/debug.ts`, `workbench/node-runner.ts`).

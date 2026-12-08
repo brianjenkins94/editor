@@ -5,6 +5,7 @@ import type * as vscodeApi from "vscode";
 import type { Bablr } from "./bablr";
 import type { Answer } from "./run/paused";
 import type { Ended, Paused } from "./run/worker";
+import { isEntry } from "@brianjenkins94/util/env";
 import { installDecide } from "./capabilities/decide";
 import { installPolicy } from "./capabilities/policy";
 import { exitOf, runInWorker } from "./run";
@@ -97,13 +98,25 @@ function endOf(session: Session, result: Ended | undefined): EndIn | undefined {
 	return { "kind": "stopped", "file": where?.file ?? session.program, "line": where?.line ?? 0 };
 }
 
-// What the stopped program's worker answers, one question at a time: it reads the word as it wakes.
+const WENT_ON = "The program went on before it answered.";
+
+// What the stopped program's worker answers, one question at a time: it reads the word as it wakes. A question asked at
+// a stop the program has gone on from, before it was answered, is answered as failed, so the ones after it aren't kept
+// waiting.
 function ask(session: Session, question: number, argument = 0): Promise<Answer> {
-	if (session.paused === undefined) {
+	const at = session.paused;
+
+	if (at === undefined) {
 		return Promise.reject(new Error("The program isn't stopped, so there's nothing to show of it."));
 	}
 
 	const asked = session.asking.then(() => new Promise<Answer>(function(resolve) {
+		if (session.paused !== at) {
+			resolve({ "failed": WENT_ON });
+
+			return;
+		}
+
 		session.answered = resolve;
 		Atomics.store(session.control, 1, argument);
 		Atomics.store(session.control, 0, question);
@@ -121,9 +134,16 @@ function ask(session: Session, question: number, argument = 0): Promise<Answer> 
 	});
 }
 
+// The stopped program goes on, and what it hadn't answered won't be. (an answer already on its way finds nothing waiting)
+function goOn(session: Session): void {
+	session.paused = undefined;
+	session.answered?.({ "failed": WENT_ON });
+	session.answered = undefined;
+}
+
 // The stopped program goes on, as Continue or a step says: its worker reads the word as it wakes.
 function resume(session: Session, how: number): void {
-	session.paused = undefined;
+	goOn(session);
 	Atomics.store(session.control, 0, how);
 	Atomics.notify(session.control, 0);
 }
@@ -204,7 +224,10 @@ const REQUESTS: Record<string, Handler> = {
 					}
 				},
 				"answered": function(answer) {
-					session.answered?.(answer);
+					const { answered } = session;
+
+					session.answered = undefined;
+					answered?.(answer);
 				}
 			}, bablr, span).then(function(result) {
 				launched?.ended.resolve(result);
@@ -317,7 +340,7 @@ const REQUESTS: Record<string, Handler> = {
 			throw new Error("Not yet implemented.");
 		}
 
-		session.paused = undefined;
+		goOn(session);
 		decide(session.control, verdict, policy, decided);
 		session.then(function() {
 			session.event("continued", { "threadId": 1, "allThreadsContinued": true });
@@ -464,4 +487,39 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 			return new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, buffer, hub, bablr, parent.span("editor.debug.session", { "name": session.name })));
 		}
 	});
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	const stop: Paused = { "calls": [], "reason": "breakpoint", "back": true };
+	const session = {
+		"control": new Int32Array(new SharedArrayBuffer(CONTROL_BYTES)),
+		"asking": Promise.resolve(),
+		"paused": stop
+	} as Session;
+	const word = () => Atomics.load(session.control, 0);
+
+	// The Variables view asks a stopped program what it sees, and it's continued before it answers: that question, and the
+	// one waiting behind it, fail, and the second is never put to the running program.
+	const first = ask(session, SCOPES);
+	const second = ask(session, VARIABLES, 1);
+
+	await Promise.resolve();
+	assert.equal(word(), SCOPES);
+	resume(session, CONTINUE);
+	await assert.rejects(first, { "message": WENT_ON });
+	await assert.rejects(second, { "message": WENT_ON });
+	assert.equal(word(), CONTINUE);
+
+	// At its next stop, what the view asks is answered.
+	session.paused = { ...stop };
+
+	const third = ask(session, SCOPES);
+
+	await Promise.resolve();
+	await Promise.resolve();
+	assert.equal(word(), SCOPES);
+	session.answered([]);
+	assert.deepEqual(await third, []);
 }
