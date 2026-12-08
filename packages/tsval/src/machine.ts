@@ -10,7 +10,7 @@ import { bindImports, Module, resolve } from "./module";
 import { operand, OPERATORS, simple } from "./operators";
 import { capability, perform, promiseResolve } from "./promises";
 import { BUILT_IN_GLOBALS } from "./purity";
-import { caught, STATEMENTS } from "./statements";
+import { caught, STATEMENTS, walking } from "./statements";
 import { later } from "./timers";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
@@ -305,6 +305,8 @@ export class Machine {
 	private depth = 0;
 	private nesting = 0;
 	private waiting = 0;
+	// (a statement just started, for the host's hook)
+	private starts: Frame | undefined;
 
 	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement, resolve?: Resolve, effects = new Map<unknown, string>()) {
 		this.load = load;
@@ -355,7 +357,8 @@ export class Machine {
 		this.values.push(value);
 	}
 
-	// (on the stack before the host's hook is called, so the calls it's in end with it)
+	// (the host's hook is called as the statement's frame is first stepped, so the calls it's in end with it, and what
+	// started it has moved on, as a fork taken there has to have)
 	public statement(node: ts.Statement, scope = this.frames.at(-1).scope): void {
 		const loop = this.frames.at(-1);
 
@@ -369,10 +372,12 @@ export class Machine {
 			return;
 		}
 
-		this.frames.push(frameOf(node, scope));
+		const frame = frameOf(node, scope);
+
+		this.frames.push(frame);
 
 		if (place.counted) {
-			this.started(node, place);
+			this.starts = frame;
 
 			let lines = this.ran.get(place.file);
 
@@ -995,6 +1000,12 @@ export class Machine {
 
 	public step(): void {
 		const frame = this.frames.at(-1);
+
+		if (this.starts === frame) {
+			this.starts = undefined;
+			this.started(frame.node as ts.Statement);
+		}
+
 		const handler = HANDLERS[frame.node.kind];
 
 		if (handler === undefined) {
@@ -1184,6 +1195,7 @@ export class Machine {
 				if (back !== undefined) {
 					back.restore();
 					this.seed = back.seed;
+					this.starts = undefined;
 					back = undefined;
 					this.started(this.frames.at(-1).node as ts.Statement);
 				}
@@ -1214,8 +1226,8 @@ export class Machine {
 			return "Stepping back is not yet implemented while a task awaits or a promise job is queued.";
 		}
 
-		return this.frames.some((frame) => frame.iterator !== undefined)
-			? "Stepping back is not yet implemented in a for…of."
+		return this.frames.some((frame) => frame.iterator !== undefined && !walking(frame.iterator))
+			? "Stepping back is not yet implemented in a for…of over anything but an array."
 			: undefined;
 	}
 

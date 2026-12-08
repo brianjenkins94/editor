@@ -6,6 +6,40 @@ import { afterExpression, binds, bound, hoist, lexical, NotYet, notYet, property
 const { isArrayBindingPattern, isBreakStatement, isCaseClause, isDefaultClause, isFunctionLike, isIdentifier, isNumericLiteral, isOmittedExpression, isStringLiteral, isSwitchStatement, isTryStatement, isVariableDeclarationList, isVariableStatement } = ts;
 const { "Let": LET, "Using": USING } = ts.NodeFlags;
 
+const ARRAY_VALUES = Array.prototype[Symbol.iterator];
+
+// How a for…of or an array pattern walks an array: as the language's array iterator does, by a place that's the walk's
+// own property, so a fork keeps where it is (D-8).
+interface Walk { "array": unknown[] | undefined; "index": number; "next": () => IteratorResult<unknown> }
+
+function walkNext(this: Walk): IteratorResult<unknown> {
+	if (this.array !== undefined && this.index < this.array.length) {
+		const value = this.array[this.index];
+
+		this.index += 1;
+
+		return { "value": value, "done": false };
+	}
+
+	this.array = undefined;
+
+	return { "value": undefined, "done": true };
+}
+
+function iteratorOf(iterable: Iterable<unknown>): Iterator<unknown> {
+	if (Array.isArray(iterable) && iterable[Symbol.iterator] === ARRAY_VALUES) {
+		const walk: Walk = { "array": iterable, "index": 0, "next": walkNext };
+
+		return walk;
+	}
+
+	return iterable[Symbol.iterator]();
+}
+
+export function walking(iterator: Iterator<unknown>): boolean {
+	return iterator.next === walkNext;
+}
+
 function done(machine: Machine): void {
 	machine.frames.pop();
 }
@@ -86,7 +120,7 @@ function pattern(machine: Machine, frame: Frame): void {
 	const element = node.elements[Math.floor(frame.phase / 2)];
 
 	if (isArrayBindingPattern(node) && frame.phase === 0) {
-		frame.iterator = (frame.value as Iterable<unknown>)[Symbol.iterator]();
+		frame.iterator = iteratorOf(frame.value as Iterable<unknown>);
 	}
 
 	if (element === undefined) {
@@ -513,7 +547,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				const iterable = machine.values.pop() as Iterable<unknown> & AsyncIterable<unknown>;
 
 				frame.iterator = awaitModifier === undefined
-					? iterable[Symbol.iterator]()
+					? iteratorOf(iterable)
 					: asyncIterator(iterable);
 				frame.phase = 2;
 			}

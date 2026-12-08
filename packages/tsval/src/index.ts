@@ -1706,6 +1706,44 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As the debugger steps back (D-8): a fork taken as a statement starts puts the program back as it was there, and the
+		// statement runs once from there. Inside a for…of over an array too, which takes the same values again.
+		const reported: number[][] = [];
+		let stops = 0;
+		let forked;
+
+		assert.equal((await run(await program("again.ts", [
+			"const seen: number[] = [];",
+			"for (const each of [1, 2, 3]) {",
+			"\tseen.push(each);",
+			"}",
+			"report(seen);"
+		]), {
+			"globals": {
+				"report": function(seen: number[]) {
+					reported.push([...seen]);
+				}
+			},
+			"statement": function(file, line, here) {
+				if (file !== at("again.ts") || line !== 2) {
+					return undefined;
+				}
+
+				stops += 1;
+
+				if (stops === 2) {
+					forked = here.fork();
+				}
+
+				return stops === 3
+					? forked
+					: undefined;
+			}
+		})).error, undefined);
+		assert.deepEqual(reported, [
+			[1, 2, 3]
+		]);
+
 		// A stub's throw isn't the program's to catch: it ends the run, where it's seen.
 		assert.equal(((await run(await program("stub.ts", [
 			"try {",
