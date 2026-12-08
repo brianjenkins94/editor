@@ -40,9 +40,9 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
 - **crypto's `generateKeyPairSync`.** site's `gate.ts` test makes an Ed25519 key with it, which almostnode's crypto
   doesn't have, nor did `pre-cut`'s. WebCrypto's is async, so it takes a curve library, as `@noble/curves`, beside
   the `@noble/hashes` crypto already uses.
-- **A package's pin before the first run.** Twice on 2026-12-07, the first run in a freshly seeded workspace said
-  *Cannot find module* (`isomorphic-git`, `typescript`), and a later run found it: Run File's installer reads the pins
-  as its worker starts (`run/install.ts`), and they may not have been resolved yet.
+- **A first run that doesn't wait on every pin.** A run waits for the workspace's pins before its worker starts
+  (`run/index.ts`), so the first run in a workspace seeded with this repository's 23 package.json files took 90 s,
+  where the next took 1 s, whether or not the program imports a package.
 - **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`, and every call the worker's ZenFS
   makes is the program's (F-71): what almostnode or tsval read for it isn't told apart.
 - **A workspace package loaded once.** tsval loads a file reached by a relative path, and almostnode one reached by a

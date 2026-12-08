@@ -12,6 +12,7 @@ import { testId } from "@brianjenkins94/util/silo/evidence";
 import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
+import { syncVersions } from "../workbench/versions";
 import { runInSession } from "./session";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
@@ -83,6 +84,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	const started = performance.now();
 
 	try {
+		// (the worker reads the pins as it starts, so a package.json just written is resolved first)
+		await syncVersions(vscode);
+
 		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
 		const { port, unlink } = portTo(running.hub);
 
