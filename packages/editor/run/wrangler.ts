@@ -225,6 +225,8 @@ function d1(database: Database) {
 	};
 }
 
+const SECRET = randomBytes(32).toString("hex");
+
 // A Durable Object's id: 64 hex digits, as workerd's are.
 class DurableObjectId {
 	public readonly name: string | undefined;
@@ -252,6 +254,12 @@ interface Instance { "database": Database; "alarm": number | null; "gate": Promi
 // A namespace of Durable Objects, as the Worker reaches one: each id's object, called over RPC as a stub, which a method
 // is called on as a promise.
 function durableObjects(Database: new () => Database, made: Map<string, Instance>, named: string, construct: (named: string) => { "class": new (state: object, env: object) => object; "env": object }) {
+	// An id is its namespace's: 32 hex digits of its own, then a MAC of them keyed by the namespace, as workerd's are, so
+	// one made up, or another namespace's, isn't taken.
+	function minted(own: string): string {
+		return own + createHash("sha256").update(SECRET + named + own).digest("hex").slice(0, 32);
+	}
+
 	function instance(id: DurableObjectId): Instance {
 		if (!made.has(id.toString())) {
 			made.set(id.toString(), {
@@ -326,17 +334,15 @@ function durableObjects(Database: new () => Database, made: Map<string, Instance
 	}
 
 	return {
-		"idFromName": function(name: string) {
-			return new DurableObjectId(createHash("sha256").update(name).digest("hex"), name);
-		},
+		"idFromName": (name: string) => new DurableObjectId(minted(createHash("sha256").update(name).digest("hex").slice(0, 32)), name),
 		"idFromString": function(id: string) {
-			if (!/^[\da-f]{64}$/u.test(id)) {
-				throw new TypeError("Invalid Durable Object ID: must be 64 hex digits");
+			if (!/^[\da-f]{64}$/u.test(id) || minted(id.slice(0, 32)) !== id) {
+				throw new TypeError("Invalid Durable Object ID: not one of this namespace's.");
 			}
 
 			return new DurableObjectId(id);
 		},
-		"newUniqueId": () => new DurableObjectId(randomBytes(32).toString("hex")),
+		"newUniqueId": () => new DurableObjectId(minted(randomBytes(16).toString("hex"))),
 		"get": function(id: DurableObjectId) {
 			return new Proxy({}, {
 				"get": function(_, method) {
@@ -526,6 +532,30 @@ function emailMessage(from: string, to: string, raw: string) {
 	};
 
 	return message;
+}
+
+// The headers Node's fetch adds to a request that doesn't set them.
+const NODE_FETCH = {
+	"accept": "*/*",
+	"accept-language": "*",
+	"accept-encoding": "gzip, deflate",
+	"sec-fetch-mode": "cors",
+	"user-agent": "node"
+};
+
+// A Worker's response once workerd has sent it whole: its body read to the end whether or not the test reads it, so what
+// the Worker does as the body ends (a TransformStream's flush) has run, as it has by the time Node's fetch sends the next
+// request on that connection.
+async function sent(response: Response): Promise<Response> {
+	if (response.body === null) {
+		return response;
+	}
+
+	return new Response(await response.arrayBuffer(), {
+		"status": response.status,
+		"statusText": response.statusText,
+		"headers": response.headers
+	});
 }
 
 // A rate limit, as wrangler's simple one counts: so many calls a key in each period.
@@ -719,6 +749,15 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 				: new Request(new URL(input, base), init);
 			const url = new URL(request.url);
 
+			// (what Node's fetch sends of its own, as the request reaches workerd through it)
+			for (const [name, value] of Object.entries(NODE_FETCH)) {
+				if (!request.headers.has(name)) {
+					request.headers.set(name, value);
+				}
+			}
+
+			request.headers.set("host", url.host);
+
 			if (url.pathname === "/cdn-cgi/handler/scheduled") {
 				await scheduled(url.searchParams.get("cron") ?? "");
 
@@ -739,10 +778,10 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 				? asset?.(url)
 				: undefined;
 
-			return served ?? worker.default.fetch(request, env, {
+			return served ?? sent(await worker.default.fetch(request, env, {
 				"waitUntil": () => undefined,
 				"passThroughOnException": () => undefined
-			});
+			}));
 		},
 		"getLogs": () => [...logs],
 		"clearLogs": function() {
@@ -843,6 +882,8 @@ if (isEntry(import.meta)) {
 			"\tasync email(message) { if (message.to !== \"inbox@example.com\" || message.headers.get(\"subject\") !== \"hello\") message.setReject(\"no such address\"); },",
 			"\tasync fetch(request: Request, env: { \"ENVIRONMENT\": string; \"SECRET\": string; \"DB\": D1Database; \"COUNTER\": DurableObjectNamespace }) {",
 			"\t\tif (new URL(request.url).pathname === \"/hit\") return Response.json(await env.COUNTER.get(env.COUNTER.idFromName(\"one\")).hit());",
+			"\t\tif (new URL(request.url).pathname === \"/headers\") return Response.json(Object.fromEntries(request.headers));",
+			"\t\tif (new URL(request.url).pathname === \"/streamed\") return new Response(new Response(\"streamed\").body.pipeThrough(new TransformStream({ async flush() { await env.DB.prepare(\"CREATE TABLE IF NOT EXISTS flushed (at INTEGER)\").run(); await env.DB.prepare(\"INSERT INTO flushed (at) VALUES (1)\").run(); } })));",
 			"\t\tawait env.DB.prepare(\"CREATE TABLE said (word TEXT)\").run();",
 			"\t\tawait env.DB.prepare(\"INSERT INTO said (word) VALUES (?)\").bind(new URL(request.url).pathname).run();",
 			"\t\tconsole.log({ \"path\": new URL(request.url).pathname });",
@@ -936,6 +977,11 @@ if (isEntry(import.meta)) {
 
 		// Calls that block it together run one at a time, each seeing what the last left.
 		const namespace = env["COUNTER"] as unknown as ReturnType<typeof durableObjects>;
+
+		// An id is taken only from its namespace.
+		assert.equal(namespace.idFromString(id).toString(), id);
+		assert.throws(() => namespace.idFromString("3f2a".repeat(16)), TypeError);
+
 		const counter = namespace.get(namespace.idFromString(id)) as { "counted": () => Promise<number> };
 		const counted = await Promise.all([
 			counter.counted(),
@@ -944,6 +990,21 @@ if (isEntry(import.meta)) {
 		]);
 
 		assert.deepEqual(counted, [2, 3, 4]);
+
+		// A request reaches the Worker with what Node's fetch adds, as wrangler's harness sends it through Node's.
+		const seen = await (await server.fetch("/headers", {
+			"headers": { "user-agent": "my-mcp-server/1.0" }
+		})).json() as Record<string, string>;
+
+		assert.equal(seen["sec-fetch-mode"], "cors");
+		assert.equal(seen["user-agent"], "my-mcp-server/1.0");
+		assert.match(seen["host"], /^127\.0\.0\.1:\d+$/u);
+
+		// A response's body is sent to its end, though the test never reads it.
+		await server.fetch("/streamed");
+		assert.deepEqual((await env["DB"].prepare("SELECT at FROM flushed").all()).results, [
+			{ "at": 1 }
+		]);
 		await server.close();
 	} finally {
 		await files.rm(folder, { "force": true, "recursive": true });
