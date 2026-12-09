@@ -1,6 +1,7 @@
 // (a run loads this file as a module of its own, with Node's built-ins and nothing else: not util's)
+import { createHash, randomBytes } from "node:crypto";
 // eslint-disable-next-line ts/no-restricted-imports -- a run gives this file Node's fs, and no packages
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import Module from "node:module";
 import * as path from "node:path";
 import * as url from "node:url";
@@ -11,9 +12,14 @@ import { format } from "node:util";
 
 interface Log { "timestamp": number; "level": string; "message": string }
 
-interface Statement { "bind": (...values: unknown[]) => Statement; "first": (column?: string) => Promise<unknown>; "all": () => Promise<unknown>; "run": () => Promise<unknown> }
+interface Statement { "bind": (...values: unknown[]) => Statement; "first": (column?: string) => Promise<unknown>; "all": () => Promise<Result>; "run": () => Promise<Result> }
 
-interface Database { "exec": (sql: string) => unknown; "prepare": (sql: string) => { "bind": (values: unknown[]) => void; "step": () => boolean; "getAsObject": () => Record<string, unknown>; "free": () => void }; "getRowsModified": () => number }
+// eslint-disable-next-line ts/naming-convention -- D1's
+interface Result { "results": Record<string, unknown>[]; "success": true; "meta": { "changes": number; "last_row_id": number; "rows_read": number; "rows_written": number; "duration": number } }
+
+interface Prepared { "bind": (values: unknown[]) => void; "step": () => boolean; "getAsObject": () => Record<string, unknown>; "free": () => void }
+
+interface Database { "exec": (sql: string) => { "values": unknown[][] }[]; "iterateStatements": (sql: string) => Iterable<Prepared> }
 
 // What a run's host hands over (run/worker.ts): sql.js, ready to load its wasm in a browser, a Worker's main required
 // into modules of its own, as workerd loads it, and each console call its packages make. Node's sql.js is imported, and
@@ -84,32 +90,66 @@ function unbuilt(): object {
 	});
 }
 
-// D1, as the Worker reaches it, over an in-memory SQLite.
-function d1(database: Database) {
-	function rows(sql: string, values: unknown[]): Record<string, unknown>[] {
-		const statement = database.prepare(sql);
-		const read: Record<string, unknown>[] = [];
+// What SQLite says of one query, each of its statements in turn, as D1 and a Durable Object's storage run it: the rows
+// of the last, and what all of them changed.
+function executed(database: Database, sql: string, values: unknown[]) {
+	const [[[before]]] = database.exec("SELECT total_changes()").map((each) => each.values);
+	let rows: Record<string, unknown>[] = [];
 
-		try {
-			statement.bind(values.map((value) => (value === undefined
-				? null
-				: value)));
+	for (const statement of database.iterateStatements(sql)) {
+		rows = [];
 
-			while (statement.step()) {
-				read.push(statement.getAsObject());
-			}
-		} finally {
-			statement.free();
+		if (values.length > 0) {
+			statement.bind(values.map(function(value) {
+				if (value === undefined) {
+					return null;
+				}
+
+				if (typeof value === "boolean") {
+					return Number(value);
+				}
+
+				return value;
+			}));
 		}
 
-		return read;
+		while (statement.step()) {
+			rows.push(statement.getAsObject());
+		}
+	}
+
+	const [[[after, last]]] = database.exec("SELECT total_changes(), last_insert_rowid()").map((each) => each.values);
+
+	return {
+		"rows": rows,
+		"changes": Number(after) - Number(before),
+		"last": Number(last)
+	};
+}
+
+// D1, as the Worker reaches it, over an in-memory SQLite.
+function d1(database: Database) {
+	function result(sql: string, values: unknown[]): Result {
+		const { rows, changes, last } = executed(database, sql, values);
+
+		return {
+			"results": rows,
+			"success": true,
+			"meta": {
+				"changes": changes,
+				"last_row_id": last,
+				"rows_read": rows.length,
+				"rows_written": changes,
+				"duration": 0
+			}
+		};
 	}
 
 	function prepared(sql: string, values: unknown[]): Statement {
 		return {
 			"bind": (...bound: unknown[]) => prepared(sql, bound),
 			"first": function(column?: string) {
-				const [row] = rows(sql, values);
+				const [row] = result(sql, values).results;
 
 				if (row === undefined) {
 					return Promise.resolve(null);
@@ -119,33 +159,182 @@ function d1(database: Database) {
 					? row
 					: row[column]);
 			},
-			"all": function() {
-				const results = rows(sql, values);
-
-				return Promise.resolve({
-					"results": results,
-					"success": true,
-					"meta": {
-						"changes": database.getRowsModified()
-					}
-				});
-			},
-			"run": function() {
-				rows(sql, values);
-
-				return Promise.resolve({
-					"results": [],
-					"success": true,
-					"meta": {
-						"changes": database.getRowsModified()
-					}
-				});
-			}
+			"all": () => Promise.resolve(result(sql, values)),
+			"run": () => Promise.resolve(result(sql, values))
 		};
 	}
 
 	return {
-		"prepare": (sql: string) => prepared(sql, [])
+		"prepare": (sql: string) => prepared(sql, []),
+		// (in order, all or none, as D1 runs a batch)
+		"batch": async function(statements: Statement[]) {
+			executed(database, "SAVEPOINT batch", []);
+
+			try {
+				const results: Result[] = [];
+
+				for (const statement of statements) {
+					results.push(await statement.all());
+				}
+
+				executed(database, "RELEASE batch", []);
+
+				return results;
+			} catch (error) {
+				executed(database, "ROLLBACK TO batch", []);
+				executed(database, "RELEASE batch", []);
+
+				throw error;
+			}
+		}
+	};
+}
+
+// A Durable Object's id: 64 hex digits, as workerd's are.
+class DurableObjectId {
+	public readonly name: string | undefined;
+
+	private readonly id: string;
+
+	public constructor(id: string, name?: string) {
+		this.id = id;
+		this.name = name;
+	}
+
+	public toString(): string {
+		return this.id;
+	}
+
+	public equals(other: DurableObjectId): boolean {
+		return other.toString() === this.id;
+	}
+}
+
+// One Durable Object: its SQLite storage, its alarm, which a run keeps but never fires (a test calls what it would), and
+// the instance the Worker's class makes, made when it's first called.
+interface Instance { "database": Database; "alarm": number | null; "object"?: object }
+
+// A namespace of Durable Objects, as the Worker reaches one: each id's object, called over RPC as a stub, which a method
+// is called on as a promise.
+function durableObjects(Database: new () => Database, made: Map<string, Instance>, named: string, construct: (named: string) => { "class": new (state: object, env: object) => object; "env": object }) {
+	function instance(id: DurableObjectId): Instance {
+		if (!made.has(id.toString())) {
+			made.set(id.toString(), {
+				"database": new Database(),
+				"alarm": null
+			});
+		}
+
+		return made.get(id.toString());
+	}
+
+	function object(id: DurableObjectId): object {
+		const each = instance(id);
+
+		if (each.object === undefined) {
+			const storage = {
+				"sql": {
+					"exec": function(sql: string, ...values: unknown[]) {
+						const { rows, changes } = executed(each.database, sql, values);
+
+						return {
+							"toArray": () => rows,
+							"one": function() {
+								if (rows.length !== 1) {
+									throw new Error("Expected exactly one result from SQL query, but got " + rows.length + ".");
+								}
+
+								return rows[0];
+							},
+							"rowsRead": rows.length,
+							"rowsWritten": changes,
+							[Symbol.iterator]: () => rows[Symbol.iterator]()
+						};
+					}
+				},
+				"getAlarm": () => Promise.resolve(each.alarm),
+				"setAlarm": function(time: number | Date) {
+					each.alarm = Number(time);
+
+					return Promise.resolve();
+				},
+				"deleteAlarm": function() {
+					each.alarm = null;
+
+					return Promise.resolve();
+				},
+				"deleteAll": function() {
+					each.database = new Database();
+
+					return Promise.resolve();
+				}
+			};
+			const { "class": Class, env } = construct(named);
+
+			each.object = new Class({
+				"id": id,
+				"storage": storage,
+				"blockConcurrencyWhile": async (callback: () => Promise<unknown>) => callback(),
+				"waitUntil": () => undefined
+			}, env);
+		}
+
+		return each.object;
+	}
+
+	return {
+		"idFromName": function(name: string) {
+			return new DurableObjectId(createHash("sha256").update(name).digest("hex"), name);
+		},
+		"idFromString": function(id: string) {
+			if (!/^[\da-f]{64}$/u.test(id)) {
+				throw new TypeError("Invalid Durable Object ID: must be 64 hex digits");
+			}
+
+			return new DurableObjectId(id);
+		},
+		"newUniqueId": () => new DurableObjectId(randomBytes(32).toString("hex")),
+		"get": function(id: DurableObjectId) {
+			return new Proxy({}, {
+				"get": function(_, method) {
+					if (method === "then") {
+						return undefined;
+					}
+
+					if (method === "id") {
+						return id;
+					}
+
+					return function(...values: unknown[]) {
+						const called = object(id);
+
+						return Promise.resolve(Reflect.apply(called[method] as (...values: unknown[]) => unknown, called, values));
+					};
+				}
+			});
+		}
+	};
+}
+
+// A rate limit, as wrangler's simple one counts: so many calls a key in each period.
+function rateLimit({ limit, period }: { "limit": number; "period": number }) {
+	const counted = new Map<string, { "since": number; "count": number }>();
+
+	return {
+		"limit": function({ key }: { "key": string }) {
+			const now = Date.now();
+			const window = counted.get(key);
+
+			if (window === undefined || now - window.since >= period * 1000) {
+				counted.set(key, { "since": now, "count": 1 });
+
+				return Promise.resolve({ "success": true });
+			}
+
+			window.count += 1;
+
+			return Promise.resolve({ "success": window.count <= limit });
+		}
 	};
 }
 
@@ -200,10 +389,12 @@ let ports = 8787;
 export function createTestHarness({ root, workers }: { "root": string; "workers": { "configPath": string; "secrets"?: Record<string, string>; "vars"?: Record<string, string> }[] }) {
 	const [{ configPath, secrets = {}, vars = {} }] = workers;
 	// eslint-disable-next-line ts/naming-convention -- wrangler.jsonc's
-	const config = jsonc(readFileSync(path.join(root, configPath), "utf8")) as { [binding: string]: unknown; "main": string; "vars"?: Record<string, unknown>; "d1_databases"?: { "binding": string }[] };
+	const config = jsonc(readFileSync(path.join(root, configPath), "utf8")) as { [binding: string]: unknown; "main": string; "vars"?: Record<string, unknown>; "d1_databases"?: { "binding": string; "migrations_dir"?: string }[]; "durable_objects"?: { "bindings": { "name": string; "class_name": string }[] }; "ratelimits"?: { "name": string; "simple": { "limit": number; "period": number } }[] };
 	const logs: Log[] = [];
+	const databases = new Map<string, Database>();
+	const objects = new Map<string, Map<string, Instance>>();
 	let base: URL | undefined;
-	let handlers: { "fetch": (request: Request, env: object, context: object) => Promise<Response> } | undefined;
+	let worker: Record<string, unknown> & { "default": { "fetch": (request: Request, env: object, context: object) => Promise<Response>; "scheduled": (controller: object, env: object, context: object) => Promise<void> } } | undefined;
 	let env: Record<string, unknown> | undefined;
 
 	async function load() {
@@ -213,13 +404,27 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 		const bindings: Record<string, unknown> = {};
 
 		for (const { binding } of config.d1_databases ?? []) {
-			bindings[binding] = d1(new Database());
+			databases.set(binding, new Database());
+			bindings[binding] = d1(databases.get(binding));
+		}
+
+		// (each object is made once the Worker's loaded, from its class and env)
+		const loaded = (named: string) => ({
+			"class": worker[named] as new (state: object, env: object) => object,
+			"env": env
+		});
+
+		for (const { name, "class_name": named } of config.durable_objects?.bindings ?? []) {
+			objects.set(name, new Map());
+			bindings[name] = durableObjects(Database, objects.get(name), named, loaded);
+		}
+
+		for (const { name, simple } of config.ratelimits ?? []) {
+			bindings[name] = rateLimit(simple);
 		}
 
 		for (const key of [
-			"durable_objects",
 			"r2_buckets",
-			"ratelimits",
 			"kv_namespaces",
 			"send_email"
 		]) {
@@ -242,12 +447,12 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 
 		const main = path.resolve(root, config.main);
 
-		handlers = (host?.worker === undefined
+		worker = host?.worker === undefined
 			// (Node's import takes a file: URL for a drive's path)
 			? await import(/^[A-Za-z]:/u.test(main)
 				? url.pathToFileURL(main).href
-				: main) as { "default": typeof handlers }
-			: asCloudflare(() => host.worker(main) as { "default": typeof handlers })).default;
+				: main) as typeof worker
+			: asCloudflare(() => host.worker(main) as typeof worker);
 	}
 
 	return {
@@ -271,7 +476,7 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 				? input
 				: new Request(new URL(input, base), init);
 
-			return handlers.fetch(request, env, {
+			return worker.default.fetch(request, env, {
 				"waitUntil": () => undefined,
 				"passThroughOnException": () => undefined
 			});
@@ -280,15 +485,60 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 		"clearLogs": function() {
 			logs.length = 0;
 		},
-		"getWorker": function() {
-			throw new Error("Not yet implemented.");
-		}
+		"getWorker": () => ({
+			// (each of the database's migrations, in order, as wrangler applies them)
+			"applyD1Migrations": function(binding: string) {
+				const { "migrations_dir": migrations = "migrations" } = config.d1_databases.find((each) => each.binding === binding);
+				const folder = path.join(root, migrations);
+
+				for (const name of readdirSync(folder).filter((each) => each.endsWith(".sql")).sort()) {
+					databases.get(binding).exec(readFileSync(path.join(folder, name), "utf8"));
+				}
+
+				return Promise.resolve();
+			},
+			"getEnv": () => Promise.resolve(env),
+			// (the cron's run, done once what it waits on is)
+			"scheduled": async function({ cron }: { "cron": string }) {
+				const waits: Promise<unknown>[] = [];
+
+				await worker.default.scheduled({
+					"cron": cron,
+					"scheduledTime": Date.now(),
+					"noRetry": () => undefined
+				}, env, {
+					"waitUntil": (promise: Promise<unknown>) => waits.push(promise),
+					"passThroughOnException": () => undefined
+				});
+				await Promise.all(waits);
+			},
+			"getDurableObjectStorage": function(binding: string, { id }: { "id": string }) {
+				const namespace = env[binding] as ReturnType<typeof durableObjects>;
+				const made = objects.get(binding);
+
+				namespace.idFromString(id);
+
+				if (!made.has(id)) {
+					throw new Error("Unable to find the Durable Object " + id + ".");
+				}
+
+				return Promise.resolve({
+					"exec": (sql: string, ...values: unknown[]) => Promise.resolve(executed(made.get(id).database, sql, values).rows)
+				});
+			},
+			"listDurableObjectIds": (binding: string) => Promise.resolve(Array.from(objects.get(binding).keys()))
+		})
 	};
 }
 
 export class DurableObject {
-	public constructor() {
-		throw new Error("Not yet implemented.");
+	protected readonly ctx: object;
+
+	protected readonly env: object;
+
+	public constructor(ctx: object, env: object) {
+		this.ctx = ctx;
+		this.env = env;
 	}
 }
 
@@ -318,13 +568,22 @@ if (isEntry(import.meta)) {
 			"\t// the Worker, as wrangler.jsonc names it",
 			"\t\"main\": \"src/index.ts\",",
 			"\t\"vars\": { \"ENVIRONMENT\": \"local\", },",
-			"\t\"d1_databases\": [{ \"binding\": \"DB\", \"database_name\": \"local\" }]",
+			"\t\"d1_databases\": [{ \"binding\": \"DB\", \"database_name\": \"local\", \"migrations_dir\": \"migrations\" }],",
+			"\t\"durable_objects\": { \"bindings\": [{ \"name\": \"COUNTER\", \"class_name\": \"Counter\" }] }",
 			"}"
 		].join("\n"));
 		await files.mkdir(path.join(folder, "src"));
+		await files.mkdir(path.join(folder, "migrations"));
+		await files.writeFile(path.join(folder, "migrations", "0002_seen.sql"), "INSERT INTO seen (word) VALUES ('second');");
+		await files.writeFile(path.join(folder, "migrations", "0001_seen.sql"), "CREATE TABLE seen (word TEXT);\nINSERT INTO seen (word) VALUES ('first');");
 		await files.writeFile(path.join(folder, "src", "index.ts"), [
+			"export class Counter {",
+			"\tconstructor(ctx, env) { this.sql = ctx.storage.sql; this.sql.exec(\"CREATE TABLE IF NOT EXISTS hits (at INTEGER)\"); }",
+			"\thit() { this.sql.exec(\"INSERT INTO hits (at) VALUES (?)\", Date.now()); return this.sql.exec(\"SELECT count(*) AS hits FROM hits\").one().hits; }",
+			"}",
 			"export default {",
-			"\tasync fetch(request: Request, env: { \"ENVIRONMENT\": string; \"SECRET\": string; \"DB\": D1Database }) {",
+			"\tasync fetch(request: Request, env: { \"ENVIRONMENT\": string; \"SECRET\": string; \"DB\": D1Database; \"COUNTER\": DurableObjectNamespace }) {",
+			"\t\tif (new URL(request.url).pathname === \"/hit\") return Response.json(await env.COUNTER.get(env.COUNTER.idFromName(\"one\")).hit());",
 			"\t\tawait env.DB.prepare(\"CREATE TABLE said (word TEXT)\").run();",
 			"\t\tawait env.DB.prepare(\"INSERT INTO said (word) VALUES (?)\").bind(new URL(request.url).pathname).run();",
 			"\t\tconsole.log({ \"path\": new URL(request.url).pathname });",
@@ -353,6 +612,29 @@ if (isEntry(import.meta)) {
 		assert.match(JSON.stringify(server.getLogs()), /path: '\/health'/u);
 		server.clearLogs();
 		assert.deepEqual(server.getLogs(), []);
+
+		// Its migrations apply in order, and the env it's given is the one getEnv gives.
+		const worker = server.getWorker();
+
+		await worker.applyD1Migrations("DB");
+
+		const env = await worker.getEnv() as Record<string, ReturnType<typeof d1>>;
+
+		assert.deepEqual((await env["DB"].prepare("SELECT word FROM seen").all()).results, [
+			{ "word": "first" },
+			{ "word": "second" }
+		]);
+
+		// A Durable Object is called over RPC, the same one for the same name, and its storage is read as the test's.
+		assert.equal(await (await server.fetch("/hit")).json(), 1);
+		assert.equal(await (await server.fetch("/hit")).json(), 2);
+
+		const [id] = await worker.listDurableObjectIds("COUNTER");
+		const storage = await worker.getDurableObjectStorage("COUNTER", { "id": id });
+
+		assert.deepEqual(await storage.exec("SELECT count(*) AS hits FROM hits"), [
+			{ "hits": 2 }
+		]);
 		await server.close();
 	} finally {
 		await files.rm(folder, { "force": true, "recursive": true });
