@@ -370,6 +370,74 @@ function stringsOf(node: ts.TaggedTemplateExpression): TemplateStringsArray {
 	return STRINGS.get(node);
 }
 
+// What a `yield*` delegates to, while it does.
+const DELEGATED = new WeakMap<Frame, Iterator<unknown>>();
+
+// `yield* iterable`, as BABLR's grammars delegate to one another: phase 0 evaluates what it delegates to, and phase 1 takes
+// its iterator and asks it for its first value. Each value it gives is yielded as the generator's own, and what the
+// generator is resumed with goes on to it, phase 2: a value to its next, a throw to its throw, a return to its return.
+// Once it's done, its last value is the expression's.
+function delegate(machine: Machine, frame: Frame, node: ts.YieldExpression): void {
+	if (isAsync(ts.findAncestor(node.parent, ts.isFunctionLike))) {
+		throw new NotYet("yield* in an async generator is not yet implemented.");
+	}
+
+	if (frame.phase === 0) {
+		machine.evaluate(node.expression);
+		frame.phase = 1;
+
+		return;
+	}
+
+	let result: IteratorResult<unknown>;
+
+	if (frame.phase === 1) {
+		const iterator = (machine.values.pop() as Iterable<unknown>)[Symbol.iterator]();
+
+		DELEGATED.set(frame, iterator);
+		result = iterator.next();
+	} else {
+		const iterator = DELEGATED.get(frame);
+		const resumption = frame.value as Resumption;
+
+		if ("thrown" in resumption && iterator.throw === undefined) {
+			iterator.return?.();
+
+			throw new TypeError("The iterator does not provide a 'throw' method");
+		}
+
+		if ("returned" in resumption && iterator.return === undefined) {
+			returning(machine, resumption.returned);
+
+			return;
+		}
+
+		if ("thrown" in resumption) {
+			result = iterator.throw(resumption.thrown);
+		} else if ("returned" in resumption) {
+			result = iterator.return(resumption.returned);
+
+			if (result.done === true) {
+				returning(machine, result.value);
+
+				return;
+			}
+		} else {
+			result = iterator.next(resumption.value);
+		}
+	}
+
+	if (result.done === true) {
+		DELEGATED.delete(frame);
+		machine.leave(result.value);
+
+		return;
+	}
+
+	machine.yielding = { "frame": frame, "value": result.value };
+	frame.phase = 2;
+}
+
 export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 	[
 		ts.SyntaxKind.MetaProperty,
@@ -640,7 +708,9 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			const node = frame.node as ts.YieldExpression;
 
 			if (node.asteriskToken !== undefined) {
-				throw notYet(node.asteriskToken);
+				delegate(machine, frame, node);
+
+				return;
 			}
 
 			if (frame.phase === 0) {

@@ -2383,15 +2383,6 @@ if (isEntry(import.meta)) {
 				],
 				"message": "Cannot access 'limit' before initialization"
 			},
-			"delegated.ts": {
-				"lines": [
-					"function* count() {",
-					"\tyield* [1];",
-					"}",
-					"count().next();"
-				],
-				"message": "AsteriskToken is not yet implemented."
-			},
 			"static.ts": {
 				"lines": [
 					"class Limits {",
@@ -2553,6 +2544,46 @@ if (isEntry(import.meta)) {
 				{ "value": "returned", "done": true }
 			],
 			["closed"]
+		]);
+
+		// As bablr-language-ts's grammar delegates with `yield* before[refName]()`: a generator gives each value of what it
+		// delegates to as its own, passes what it's resumed with on to it, a throw that it catches too, and has its return
+		// value as the expression's.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("delegated.ts", [
+			"function* inner() {",
+			"\tconst told = yield \"asked\";",
+			"",
+			"\ttry {",
+			"\t\tyield told;",
+			"\t} catch (error) {",
+			"\t\tyield \"caught \" + error;",
+			"\t}",
+			"",
+			"\treturn \"inner's\";",
+			"}",
+			"",
+			"function* outer() {",
+			"\tyield* [1, 2];",
+			"\tyield \"ended \" + (yield* inner());",
+			"}",
+			"",
+			"const delegating = outer();",
+			"",
+			"console.log(delegating.next().value, delegating.next().value, delegating.next().value, delegating.next(\"told\").value, delegating.throw(\"thrown\").value, delegating.next().value, delegating.next().done);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				1,
+				2,
+				"asked",
+				"told",
+				"caught thrown",
+				"ended inner's",
+				true
+			]
 		]);
 
 		// A return or a throw out of a `for await` waits for what its iterator's `return()` gives too, before it goes on.
