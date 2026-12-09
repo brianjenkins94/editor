@@ -9,7 +9,12 @@
  */
 import type { Envelope, Hub, HubSnapshot, TapEvent } from "@brianjenkins94/hub";
 import { rpcCallSubject, rpcReplySubject } from "@brianjenkins94/hub";
+import { isEntry } from "@brianjenkins94/util/env";
 import { LOG_SUBJECT } from "./log-subject";
+
+// The realm's timers as it had them when this loaded: a program Run File runs shares its worker's global, and may put its
+// own in their place, as tsval's index.ts test does, where the reporter of the worker's hub would call it.
+const { "setTimeout": hostSetTimeout, "clearTimeout": hostClearTimeout, "setInterval": hostSetInterval, "clearInterval": hostClearInterval } = globalThis;
 
 /** Reserved architecture namespace — reports ride `$sys.arch.<reporter id>`; `$sys.arch.sync` asks for full state. */
 export const ARCH_SUBJECT = "$sys.arch";
@@ -279,7 +284,7 @@ export function createArchReporter(hub: Hub): ArchReporter {
 
 	let lastPublished = 0;
 	// Nothing new for a while, and someone listening: say so (see SILENCE_MS).
-	const heartbeat = setInterval(() => {
+	const heartbeat = hostSetInterval(() => {
 		if (!disposed && timer === undefined && Date.now() - lastPublished >= HEARTBEAT_MS && hub.interested(ARCH_SUBJECT + "." + self)) {
 			publish({ "reporter": self, "time": Date.now() });
 		}
@@ -289,7 +294,7 @@ export function createArchReporter(hub: Hub): ArchReporter {
 
 	function schedule(): void {
 		if (timer === undefined && !disposed) {
-			timer = setTimeout(flush, FLUSH_MS);
+			timer = hostSetTimeout(flush, FLUSH_MS);
 		}
 	}
 
@@ -482,11 +487,11 @@ export function createArchReporter(hub: Hub): ArchReporter {
 			capturing = capture;
 		}
 
-		setTimeout(() => {
+		hostSetTimeout(() => {
 			// Deltas still pending are part of the totals below: send them FIRST so they reach a viewer before the
 			// full state (which then replaces this reporter's counts) — never after it, where they'd count twice.
 			if (timer !== undefined) {
-				clearTimeout(timer);
+				hostClearTimeout(timer);
 			}
 
 			flush();
@@ -561,20 +566,20 @@ export function createArchReporter(hub: Hub): ArchReporter {
 		"record": (from, to, kind, label, bytes, count, payload) => { record(from, to, kind, label, bytes, undefined, count, payload); },
 		"flush": () => {
 			if (timer !== undefined) {
-				clearTimeout(timer);
+				hostClearTimeout(timer);
 			}
 
 			flush();
 		},
 		"dispose": () => {
 			disposed = true;
-			clearInterval(heartbeat);
+			hostClearInterval(heartbeat);
 			disposeTap();
 			disposeSync();
 			disposePagehide();
 
 			if (timer !== undefined) {
-				clearTimeout(timer);
+				hostClearTimeout(timer);
 			}
 		}
 	};
@@ -622,4 +627,29 @@ export function collectArchReports(hub: Hub, onReport: (report: ArchReport) => v
 			onReport(data as ArchReport);
 		}
 	});
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { createHub } = await import("@brianjenkins94/hub");
+
+	// A reporter keeps counting while a program has put its own setTimeout on the global it shares, and doesn't call it.
+	const reporter = createArchReporter(createHub({ "id": "arch-test" }));
+	const { setTimeout } = globalThis;
+
+	// (nothing held, so what it counts next sets a timer)
+	reporter.flush();
+
+	globalThis.setTimeout = function() {
+		throw new Error("The program's setTimeout was called.");
+	} as unknown as typeof setTimeout;
+
+	try {
+		assert.doesNotThrow(function() {
+			reporter.record("arch-test", "elsewhere", "message", "counted");
+		});
+	} finally {
+		globalThis.setTimeout = setTimeout;
+		reporter.dispose();
+	}
 }
