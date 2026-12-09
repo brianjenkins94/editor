@@ -1222,6 +1222,12 @@ export function loopback(elsewhere: typeof fetch): typeof fetch {
 export function loopbackWebSocket(Elsewhere: typeof WebSocket): typeof WebSocket {
 	const [CONNECTING, OPEN, CLOSING, CLOSED] = [0, 1, 2, 3];
 
+	// Each of a connection's events a task of its own, as a socket's I/O is in Node, so a port's messages and timers get
+	// their turn between: debug-mcp's tests link hubs over a MessageChannel while they connect.
+	function later(event: () => void): void {
+		setTimeout(event, 0);
+	}
+
 	class LoopbackWebSocket extends EventTarget {
 		public static readonly CONNECTING = CONNECTING;
 		public static readonly OPEN = OPEN;
@@ -1289,7 +1295,7 @@ export function loopbackWebSocket(Elsewhere: typeof WebSocket): typeof WebSocket
 
 			const request = IncomingMessage.fromRequest("GET", target.pathname + target.search, headers);
 
-			queueMicrotask(() => {
+			later(() => {
 				if (server.listenerCount("upgrade") === 0) {
 					this.#fail();
 
@@ -1344,7 +1350,11 @@ export function loopbackWebSocket(Elsewhere: typeof WebSocket): typeof WebSocket
 
 		// A frame to the server, masked as a client's are.
 		#frame(opcode: number, payload: Uint8Array): void {
-			this.#socket._receiveData(Buffer.from(_createWsFrame(opcode, payload, true)));
+			const frame = Buffer.from(_createWsFrame(opcode, payload, true));
+
+			later(() => {
+				this.#socket._receiveData(frame);
+			});
 		}
 
 		// What the server wrote: its answer to the upgrade, then its frames.
@@ -1433,7 +1443,7 @@ export function loopbackWebSocket(Elsewhere: typeof WebSocket): typeof WebSocket
 		}
 
 		#fire(event: Event): void {
-			queueMicrotask(() => {
+			later(() => {
 				const handler = Reflect.get(this, "on" + event.type) as ((event: Event) => void) | null;
 
 				handler?.call(this, event);

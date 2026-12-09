@@ -1867,7 +1867,8 @@ if (isEntry(import.meta)) {
 		}
 
 		// A WebSocket to localhost on a port a package's server listens on reaches that server's upgrade, as debug-mcp's
-		// tests link stand-in tabs to the ws server they start, and closes cleanly.
+		// tests link stand-in tabs to the ws server they start, and closes cleanly. Its events are tasks, as a socket's I/O is,
+		// so a port's message sent first is heard first, as those tests link hubs over a MessageChannel while they connect.
 		disk.cpSync(path.dirname((await import("node:module")).createRequire(import.meta.url).resolve("ws/package.json")), `${folder}/node_modules/ws`, { "recursive": true });
 		disk.writeFileSync(`${folder}/echo.js`, [
 			"const { WebSocketServer } = require(\"ws\");",
@@ -1877,11 +1878,21 @@ if (isEntry(import.meta)) {
 		].join("\n"));
 
 		const echoing = await (load("echo.js") as Promise<{ "close": () => void }>);
+		const ports = new MessageChannel();
 
 		try {
+			const heard: string[] = [];
+
+			ports.port2.addEventListener("message", function() {
+				heard.push("port");
+			});
+			ports.port2.start();
+			ports.port1.postMessage("linked");
+
 			const socket = new (httpShim.loopbackWebSocket(WebSocket))("ws://localhost:39619/");
 			const said = await new Promise(function(resolve, reject) {
 				socket.addEventListener("open", function() {
+					heard.push("open");
 					socket.send("hello");
 				});
 				socket.addEventListener("message", function(event) {
@@ -1896,11 +1907,13 @@ if (isEntry(import.meta)) {
 			});
 
 			socket.close(1000);
-			assert.deepEqual([said, await closed], [
+			assert.deepEqual([said, await closed, heard], [
 				"echo hello",
-				[1000, true]
+				[1000, true],
+				["port", "open"]
 			]);
 		} finally {
+			ports.port1.close();
 			echoing.close();
 		}
 
