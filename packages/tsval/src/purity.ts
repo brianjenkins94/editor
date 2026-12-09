@@ -20,6 +20,7 @@ export const BUILT_IN_GLOBALS = [
 	"FinalizationRegistry",
 	"Float32Array",
 	"Float64Array",
+	"Function",
 	"Int16Array",
 	"Int32Array",
 	"Int8Array",

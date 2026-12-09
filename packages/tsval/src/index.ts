@@ -438,6 +438,18 @@ if (isEntry(import.meta)) {
 			["function"]
 		]);
 
+		// As the editor's hidden-timers.ts test runs its clock's script: Function is the language's, so a function made with
+		// `new Function` runs, as native code tsval doesn't step, and a function of the program's is one.
+		logged.length = 0;
+		assert.equal((await run(await program("constructed.ts", [
+			"console.log(new Function(\"a\", \"return a + 1\")(1), (() => 1) instanceof Function);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[2, true]
+		]);
+
 		// As observability's index.ts takes a worker's listeners back off its global: `delete` removes a property, by name
 		// or by key, and is true, as it is for what isn't a property, or at a nullish `?.`. One that can't be removed
 		// throws, as a module's strict code does.
