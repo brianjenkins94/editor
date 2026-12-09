@@ -1500,6 +1500,11 @@ function setupTimerPolyfill(): void {
 	const numberOf = (id: unknown) => (typeof id === "object" && id !== null
 		? Number(id)
 		: id);
+	// (the timer this one is set on, where it's a Timeout too, as Node's and tsval's are, so one unref'd doesn't keep the
+	// host going either)
+	const underneath = (id: unknown) => (typeof id === "object" && id !== null
+		? id as { "ref"?: () => unknown; "unref"?: () => unknown }
+		: undefined);
 	const timerOf = (set: (callback: (...values: unknown[]) => void, delay?: number, ...values: unknown[]) => unknown, repeats: boolean) => Object.assign(function(callback: (...values: unknown[]) => void, delay?: number, ...values: unknown[]) {
 		const timer = {
 			"_id": undefined as unknown,
@@ -1508,10 +1513,13 @@ function setupTimerPolyfill(): void {
 					refed.add(timer);
 				}
 
+				underneath(timer._id)?.ref?.();
+
 				return timer;
 			},
 			"unref": function() {
 				unrefed(timer);
+				underneath(timer._id)?.unref?.();
 
 				return timer;
 			},
