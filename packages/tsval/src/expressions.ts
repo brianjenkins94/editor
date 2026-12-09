@@ -456,7 +456,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 					return;
 				}
 
-				if (CLOSURES.has(constructor as object)) {
+				if (CLOSURES.has(constructor)) {
 					throw new NotYet("Constructing a function of the program's own, rather than a class, is not yet implemented.");
 				}
 
