@@ -1,0 +1,20 @@
+{
+  "title": "A program's commands are gated first",
+  "features": [
+    "F-45",
+    "F-58"
+  ],
+  "answers": [
+    "F-45#spawn-commands"
+  ],
+  "context": "A program's node is a run of its own, gated as any run is. Every other command it spawns fails with ENOSYS, though the terminal has its own of several: git, on isomorphic-git, and npm. Running the terminal's would act outside the program's run, past the gate that decides its calls (F-58): a test that spawns git push would push with the person's GitHub token.",
+  "decision": [
+    "A command other than node that the program spawns is decided first, as a call of the program's: the capability exec, with the command line as what it reaches. One skipped does nothing and exits 0; one denied fails as a refused call does, EACCES. One allowed runs the terminal's command of that name where the terminal has one, and fails with ENOSYS where it doesn't (packages/editor/capabilities/gate.ts)."
+  ],
+  "consequences": [
+    "A program's git, once allowed, is the workspace's: status, commit, push and the rest the terminal has, not init or -c. The editor's git-push.ts test spawns git init --bare and git http-backend, a stand-in for GitHub, so it doesn't pass in the editor this way."
+  ],
+  "alternatives": [
+    "Run the terminal's command as asked: a program would push, publish or install with nobody deciding."
+  ]
+}
