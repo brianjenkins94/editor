@@ -30,7 +30,7 @@
         { "uses": "actions/checkout@v4" },
         # lib's published composite action: setup-node + pnpm + store cache + allowBuilds + cooldown install.
         # workspace-packages makes CI an ephemeral pnpm workspace, so silo's `file:` dependency on backlog links.
-        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*" } },
+        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*,examples/*" } },
         # Every package's tests (`silo test`), each adding its runs to SILO_OUT as well as to .silo/runs/.
         {
           "run": "pnpm run --if-present ${{ matrix.script }}",
@@ -50,7 +50,7 @@
       "uses": "./.github/workflows/silo.yml",
       "with": {
         "command": "pnpm --filter ./packages/silo run silo check",
-        "workspace-packages": "packages/*,components/*"
+        "workspace-packages": "packages/*,components/*,examples/*"
       }
     }
   }

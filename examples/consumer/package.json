@@ -1,0 +1,24 @@
+{
+  "name": "example-consumer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A page that uses the published components as anyone outside this repository would, with Web Awesome and without.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "test": "tsx ../../packages/silo/cli/index.ts test --inline --files \"outside.ts\" --run \"node --import tsx\""
+  },
+  "dependencies": {
+    "@awesome.me/webawesome": "latest",
+    "@brianjenkins94/app-window": "file:../../components/app-window",
+    "@brianjenkins94/vscode-theme": "file:../../components/vscode-theme"
+  },
+  "devDependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "playwright": "latest",
+    "pnpm": "^10",
+    "tsx": "latest",
+    "typescript": "^6",
+    "vite": "latest"
+  }
+}

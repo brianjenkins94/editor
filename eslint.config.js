@@ -59,6 +59,11 @@ export default [
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
 	},
 	{
+		// The example consumer is a page outside this repository, which has Web Awesome itself, or native elements, and no theme package.
+		"files": ["examples/consumer/**"],
+		"rules": { "webawesome/through-theme": "off", "webawesome/prefer-components": "off" }
+	},
+	{
 		// The theme package is where the stylesheets live: it adopts its own and Web Awesome's.
 		"files": ["packages/theme/**"],
 		"rules": { "webawesome/no-css-imports": "off" }

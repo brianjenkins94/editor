@@ -229,8 +229,8 @@ Then what can go, or is written twice:
 ### 12. Releasing
 
 - **editor-contrib**: `contrib/` (15 files) is a starting point for plugging an interpreter and a code renderer into the
-  editor, as a VS Code web extension. It needs the run contract (step 4). `contrib.yml` carries it to editor-contrib,
-  and `cd.yml`, `production.yml` and `architecture.yml` install it again.
+  editor, as a VS Code web extension. It comes back in `examples/`, and needs the run contract (step 4).
+  `contrib.yml` carries it to editor-contrib, and `cd.yml`, `production.yml` and `architecture.yml` install it again.
 
 ## Not in a step
 

@@ -34,34 +34,12 @@
       "uses": "brianjenkins94/lib/.github/workflows/deploy.yml@main",
       "with": {
         "run": "npx util-publish",
-        "workspace-packages": "packages/*,components/*",
+        "workspace-packages": "packages/*,components/*,examples/*",
         "release": "packages/*,components/*"
       },
       "secrets": {
         "NPM_TOKEN": "${{ secrets.NPM_TOKEN }}"
       }
-    },
-    "example-consumer": {
-      # After cd has published the components (util-publish, above), tell brianjenkins94/example-consumer: it installs
-      # them from their tarballs as anyone would, checks them, and publishes its pages (its ci, on a `published`
-      # repository_dispatch carrying the commit). GITHUB_TOKEN reaches only this repo, so it takes a PAT that may
-      # dispatch there: contrib's, EDITOR_CONTRIB_TOKEN, which has to reach example-consumer too (Contents read and
-      # write). Without it, a notice.
-      "needs": "cd",
-      "runs-on": "ubuntu-latest",
-      "permissions": {},
-      "env": {
-        "TOKENED": "${{ secrets.EDITOR_CONTRIB_TOKEN != '' }}"
-      },
-      "steps": [
-        { "if": "${{ env.TOKENED != 'true' }}", "run": "echo \"::notice::No EDITOR_CONTRIB_TOKEN secret: example-consumer not told\"" },
-        {
-          "if": "${{ env.TOKENED == 'true' }}",
-          "env": { "GH_TOKEN": "${{ secrets.EDITOR_CONTRIB_TOKEN }}", "SHA": "${{ github.event.workflow_run.head_sha || github.sha }}" },
-          "run": "gh api repos/brianjenkins94/example-consumer/dispatches -f event_type=published -f \"client_payload[sha]=$SHA\""
-        }
-      ],
-      "timeout-minutes": 2
     },
     "dev": {
       # The API Worker's dev deployment (packages/api/README.md), after the same gate as the site. It stays off until

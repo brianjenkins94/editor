@@ -1,13 +1,21 @@
 {
   "title": "Published theme components",
-  "why": "The theme's composed components publish as packages of their own: <app-window>, the movable window every preview opens in, and vscode-theme, Web Awesome with VS Code's look.",
+  "why": "The theme's composed components publish as packages of their own: <app-window>, the movable window every preview opens in, and vscode-theme, Web Awesome with VS Code's look. Each works installed from its tarball outside this repository, with Web Awesome and without it, and its types refuse what it doesn't take. The example consumer is that page, checked on the tarballs CI packs, so cd never publishes a component that fails there.",
   "owns": [
     "components/app-window/",
     "components/vscode-theme/",
-    "npm:@brianjenkins94/app-window"
+    "examples/consumer/",
+    "npm:@brianjenkins94/app-window",
+    "npm:@brianjenkins94/vscode-theme",
+    "npm:pnpm"
   ],
   "needs": [
     "F-10"
   ],
-  "untested": "Both are custom elements and styles, so they run only in a browser: <app-window> is held by the window each preview opens in, which Preview windows' (F-23) in-editor specs open, run by Run Spec. That a component's custom-elements.json is current is held by the theme's derive check, test/web-awesome.mjs, which comes back with scripts/web-awesome.mjs, which isn't back."
+  "questions": [
+    {
+      "id": "elements-manifest-current",
+      "text": "What holds a component's custom-elements.json to its definition? The theme's derive check, test/web-awesome.mjs, did, and it needs scripts/web-awesome.mjs, which isn't back."
+    }
+  ]
 }
