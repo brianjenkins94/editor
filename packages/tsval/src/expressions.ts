@@ -295,12 +295,20 @@ function through(fn: unknown, receiver: unknown, values: unknown[]): [unknown, u
 
 // A call's last phase, with what it calls and its `this` on the stack: a function of the program's has its frames pushed
 // in place of the call's, and the host's is called at once.
+// (the language's eval, which a program is given as it is: compared, never called here)
+const EVAL = Reflect.get(globalThis, "eval") as unknown;
+
 function invoke(machine: Machine, callee: ts.Expression, given: unknown[]): void {
 	const [fn, receiver, values] = through(machine.values.pop(), machine.values.pop(), given);
 	const own = CLOSURES.get(fn as object);
 
 	if (own === undefined && typeof fn !== "function") {
 		throw new TypeError(`${callee.getText()} is not a function`);
+	}
+
+	// (a direct eval sees the caller's scope, which native eval can't: an indirect one, as `(0, eval)(code)`, runs globally)
+	if (fn === EVAL && isIdentifier(callee) && callee.text === "eval") {
+		throw new NotYet("A direct eval is not yet implemented.");
 	}
 
 	if (own !== undefined && isGenerator(own.declaration)) {

@@ -55,6 +55,7 @@ export const BUILT_IN_GLOBALS = [
 	"decodeURIComponent",
 	"encodeURI",
 	"encodeURIComponent",
+	"eval",
 	"isFinite",
 	"isNaN",
 	"parseFloat",

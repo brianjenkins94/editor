@@ -525,6 +525,25 @@ if (isEntry(import.meta)) {
 			[2, true]
 		]);
 
+		// As almostnode's runtime.ts runs a package's code: eval is the language's, so an indirect one runs in the global
+		// scope, as native code. A direct one would see the caller's scope, which native code can't, so it isn't yet.
+		logged.length = 0;
+		assert.equal((await run(await program("evaluated.ts", [
+			"const local = \"local\";",
+			"console.log((0, eval)(\"typeof local\"), globalThis.eval(\"1 + 1\"));"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["undefined", 2]
+		]);
+		assert.equal(((await run(await program("direct.ts", [
+			"const local = \"local\";",
+			"console.log(eval(\"local\"));"
+		]), {
+			"globals": { "console": console }
+		})).error as Error).message, "A direct eval is not yet implemented.");
+
 		// As observability's index.ts takes a worker's listeners back off its global: `delete` removes a property, by name
 		// or by key, and is true, as it is for what isn't a property, or at a nullish `?.`. One that can't be removed
 		// throws, as a module's strict code does.
