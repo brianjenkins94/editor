@@ -2,8 +2,8 @@
 import type { Node } from "./markdown";
 import { isEntry } from "@brianjenkins94/util/env";
 import { stopwords } from "@orama/stopwords/english";
+import nlp from "compromise/two";
 import { stem } from "porter2";
-import { split } from "sentence-splitter";
 import { CHECKING_VERBS, NEGATION, PROBLEM_NOUNS, PROBLEM_VERBS } from "./lexicon";
 import { markdownOf, parse, sliceOf, textOf } from "./markdown";
 
@@ -86,6 +86,8 @@ const NEGATED = new RegExp("\\b(?:(?:" + NEGATION.join("|") + "|without)\\b(?! o
 const CONDITION = /^(?:if|when|unless|any|each|whether)\b/iu;
 // What's for the person is an instruction, or says that only they can do it.
 const YOU = /^(?:(?:please|then),? )?(?:(?:restart|reload|paste|put|close|choose|sign in)\b(?!:)|run (?:it|this|that|these)\b)|\b(?:tell me (?:if|when|which|once)|(?:logged|signed) in, tell me|you(?:'ll)? (?:need|have) to|you (?:should|must|may want to)|yourself|(?:until|unless) you (?:say|tell|approve|confirm|decide))\b/iu;
+// Or it's an instruction after what it depends on: "Once it's restarted, reload the page."
+const OPENING = /^(?:(?:if|once|when|to|before|after|until|unless|for|separately|otherwise)\b[^,:;]*,(?: then)?(?: please)?|please)\s+/iu;
 const FILLER = /^(?:(?:great|good) question|sure|certainly|absolutely|of course|in summary|to summari[sz]e|to recap|overall|in short|in conclusion|let me know|hope this helps|feel free|happy to)\b/iu;
 const RESULT = /\b(?:i'?ve (?:built|added|made|written|fixed|created|committed|updated|moved)|nothing is pushed|pass(?:es|ed)?|landed|committed|merged|deployed|report nothing|no behaviou?r change)\b/iu;
 
@@ -106,17 +108,17 @@ function stemsOf(text: string) {
 	return stems;
 }
 
-// Where a text's sentences are. The splitter reads a copy as long as the text, where code is blanked, as its full stops
-// end nothing, and a full stop inside closing marks is moved past them, as the splitter would miss it.
+// Where a text's sentences are. They're looked for in a copy as long as the text. In it, code is blanked, as its full
+// stops end nothing, and so is a number's unit, as "7 s." would be read as an abbreviation. A full stop inside closing
+// marks is moved past them, as it would be missed.
 function rangesOf(nodes: Node[]) {
-	const copy = textOf(nodes, (code) => "\uE000".repeat(code.length))
+	const blank = (held: string) => "\uE000".repeat(held.length);
+	const copy = textOf(nodes, blank)
 		.replaceAll("\n", " ")
+		.replaceAll(/(?<=\d\s?)[a-z]+(?=\.\s)/giu, blank)
 		.replaceAll(/([.!?…])(["'”’)\]]+(?=\s+\P{Ll}))/gu, "$2$1");
 
-	return split(copy).filter((node) => node.type === "Sentence" && node.raw.trim() !== "").map(({ raw, range }) => [
-		range[0] + raw.length - raw.trimStart().length,
-		range[0] + raw.trimEnd().length
-	]);
+	return nlp.tokenize(copy).json({ "offset": true }).map(({ "offset": { start, length } }) => [start, start + length]);
 }
 
 function kindOf(node: Node, [parent, grandparent]: Node[]): Kind {
@@ -151,6 +153,18 @@ function riskOf(prose: string) {
 	return undefined;
 }
 
+// The word after the opening is looked up alone, as a name after it ("restart debug-mcp") has it read as a noun.
+function instructionOf(prose: string) {
+	const opening = OPENING.exec(prose);
+	const [first] = opening === null
+		? []
+		: wordsOf(prose.slice(opening[0].length));
+
+	return first !== undefined && nlp(first).has("#Infinitive")
+		? first
+		: "";
+}
+
 function roleOf(prose: string, kind: Kind): { "role": Role; "reason": string } {
 	if (kind === "code") {
 		return { "role": "code", "reason": "" };
@@ -171,10 +185,10 @@ function roleOf(prose: string, kind: Kind): { "role": Role; "reason": string } {
 		return { "role": "heading", "reason": "" };
 	}
 
-	const you = YOU.exec(prose);
+	const you = YOU.exec(prose)?.[0] ?? instructionOf(prose);
 
-	if (you !== null) {
-		return { "role": "you", "reason": "for you · " + you[0].toLowerCase() };
+	if (you !== "") {
+		return { "role": "you", "reason": "for you · " + you.toLowerCase() };
 	}
 
 	if (FILLER.test(prose)) {
@@ -396,11 +410,15 @@ if (isEntry(import.meta)) {
 		"Restart debug-mcp from the app's settings.",
 		"Tell me when you're signed in and I'll push the editor.",
 		"I'll leave lib alone unless you say to push that too.",
+		"To see it, restart debug-mcp from the app.",
+		"Once it's restarted, the page reloads.",
 		"Next is *Commits*."
 	].join("\n\n")).sentences.map((sentence) => sentence.role), [
 		"you",
 		"you",
 		"you",
+		"you",
+		"detail",
 		"detail"
 	]);
 

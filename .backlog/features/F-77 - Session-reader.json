@@ -6,11 +6,11 @@
     ".env.example",
     "npm:@anthropic-ai/claude-code",
     "npm:@orama/stopwords",
+    "npm:compromise",
     "npm:mdast-util-from-markdown",
     "npm:mdast-util-gfm-table",
     "npm:micromark-extension-gfm-table",
     "npm:porter2",
-    "npm:sentence-splitter",
     "packages/debug-mcp/src/reader/",
     "packages/debug-mcp/test/reader.test.ts"
   ],
