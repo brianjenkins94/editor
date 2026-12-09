@@ -53,6 +53,26 @@ export function exitOf(result: Ended | undefined): number {
 		: 0;
 }
 
+// A file an agent names, relative to the workspace or absolute under it, that's there.
+export async function workspaceFile(vscode: typeof vscodeApi, path: string): Promise<vscodeApi.Uri> {
+	const root = vscode.workspace.workspaceFolders?.[0]?.uri.path ?? "/workspace";
+	const absolute = path.startsWith("/")
+		? path
+		: `${root}/${path}`;
+
+	if (!absolute.startsWith(`${root}/`)) {
+		throw new Error(`${path} is outside the workspace.`);
+	}
+
+	const uri = vscode.Uri.file(absolute);
+
+	await Promise.resolve(vscode.workspace.fs.stat(uri)).catch(function() {
+		throw new Error(`There's no file ${path}.`);
+	});
+
+	return uri;
+}
+
 // (the hub, as a port a worker links its own to)
 function portTo(hub: Hub): { "port": MessagePort; "unlink": () => void } {
 	const channel = new MessageChannel();
@@ -372,25 +392,12 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 
 	serve(hub, "run.file", async function(args) {
 		const { path, timeoutMs } = (args ?? {}) as { "path"?: unknown; "timeoutMs"?: unknown };
-		const root = vscode.workspace.workspaceFolders?.[0]?.uri.path ?? "/workspace";
 
 		if (typeof path !== "string" || path === "") {
 			throw new TypeError("run.file takes { path, timeoutMs? }: a file in the workspace, relative to it or absolute under it.");
 		}
 
-		const absolute = path.startsWith("/")
-			? path
-			: `${root}/${path}`;
-
-		if (!absolute.startsWith(`${root}/`)) {
-			throw new Error(`${path} is outside the workspace.`);
-		}
-
-		const uri = vscode.Uri.file(absolute);
-
-		await Promise.resolve(vscode.workspace.fs.stat(uri)).catch(function() {
-			throw new Error(`There's no file ${path}.`);
-		});
+		const uri = await workspaceFile(vscode, path);
 
 		const lines: string[] = [];
 		const asked = Promise.withResolvers<{ "asking": AskEvent }>();
@@ -454,7 +461,7 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 					? {}
 					: {
 							"tests": answer.ended.tests.map((test) => ({
-								"id": testId(absolute.slice(root.length + 1), test.titles),
+								"id": testId(vscode.workspace.asRelativePath(uri, false), test.titles),
 								"outcome": test.outcome,
 								"ms": Math.round(test.ms)
 							}))

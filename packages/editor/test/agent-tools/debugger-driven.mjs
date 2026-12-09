@@ -1,0 +1,75 @@
+/**
+ * The debugger as an agent drives it (`debug.*`): F5's session, its breakpoints the gutter's, stepped as the toolbar
+ * steps it, and read as the Call Stack and Variables views read it.
+ *
+ *   node --test --test-global-setup=test/architecture-harness.mjs test/agent-tools/debugger-driven.mjs
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { sharedSession } from "../architecture-harness.mjs";
+
+const session = sharedSession("debugger-driven");
+
+function ask(name, args) {
+	return session.request(name, args, 60_000);
+}
+
+// (where a session is, but for what it sees)
+function where({ state, reason, line, code }) {
+	return {
+		"state": state,
+		"reason": reason,
+		"line": line,
+		"code": code
+	};
+}
+
+test("the debugger, as an agent drives it: to a breakpoint, a step, on to the end, then stopped", async () => {
+	await ask("files.write", {
+		"path": "driven.ts",
+		"content": "const rate = 2;\nconst total = rate * 10;\nconsole.log(\"total \" + total);\n"
+	});
+
+	const stopped = await ask("debug.start", {
+		"program": "driven.ts",
+		"breakpoints": [2]
+	});
+
+	assert.deepEqual(where(stopped), {
+		"state": "stopped",
+		"reason": "breakpoint",
+		"line": 2,
+		"code": "const total = rate * 10;"
+	});
+	assert.deepEqual((await ask("debug.sessions")).map((each) => each.session), [stopped.session]);
+
+	const stepped = await ask("debug.step", {
+		"session": stopped.session,
+		"action": "next"
+	});
+
+	assert.equal(stepped.line, 3);
+	assert.ok(stepped.locals.some(({ name, value }) => name === "total" && value === "20"), JSON.stringify(stepped.locals));
+
+	const ended = await ask("debug.step", { "action": "continue" });
+
+	assert.equal(ended.state, "terminated");
+	assert.deepEqual(ended.output, ["total 20"]);
+
+	// Another, its breakpoint moved from here, stopped from here.
+	await ask("debug.breakpoints", {
+		"program": "driven.ts",
+		"lines": [1]
+	});
+
+	const again = await ask("debug.start", { "program": "driven.ts" });
+
+	assert.equal(again.line, 1);
+	assert.equal((await ask("debug.stop", { "session": again.session })).state, "terminated");
+	assert.deepEqual(await ask("debug.sessions"), []);
+	await ask("debug.breakpoints", {
+		"program": "driven.ts",
+		"lines": []
+	});
+});

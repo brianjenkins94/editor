@@ -1,0 +1,90 @@
+import type { ToolFamily } from "../host";
+import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
+import { z } from "zod";
+
+const SESSION = z.string().optional().describe("The session's id, from debug_start or debug_list. Leave it out when only one is going.");
+const PROGRAM = z.string().describe("The file: relative to the workspace (src/index.ts) or absolute under it.");
+const OUTCOME = "{ session, program, state (running, stopped or terminated), reason, line, code, locals: [{ name, value }], output }";
+
+const debug: ToolFamily = ({ request }) => [
+	{
+		"timeoutMs": 60_000,
+		"tool": defineTool({
+			"name": "debug_start",
+			"config": {
+				"description": `Run a file under the editor's debugger, as F5 does (a debug session in its UI, stopping at its breakpoints), and get where it first stops or that it ended: ${OUTCOME}. Lines count from 1.`,
+				"inputSchema": {
+					"program": PROGRAM,
+					"breakpoints": z.array(z.number().int().positive()).optional().describe("Lines to stop at in that file, in place of its breakpoints, as debug_breakpoints sets them.")
+				}
+			},
+			"handler": async ({ program, breakpoints }, { signal }) => ok(request("debug.start", { "program": program, "breakpoints": breakpoints }, signal, 60_000))
+		})
+	},
+	{
+		"tool": defineTool({
+			"name": "debug_list",
+			"config": {
+				"description": `The debug sessions going, as the Call Stack view lists them: [${OUTCOME}].`,
+				"inputSchema": {}
+			},
+			"handler": async (_args, { signal }) => ok(request("debug.sessions", undefined, signal))
+		})
+	},
+	{
+		"tool": defineTool({
+			"name": "debug_state",
+			"config": {
+				"description": `Where a session is, without moving it, as the Call Stack and Variables views show it: ${OUTCOME}.`,
+				"inputSchema": { "session": SESSION }
+			},
+			"handler": async ({ session }, { signal }) => ok(request("debug.state", { "session": session }, signal))
+		})
+	},
+	{
+		"timeoutMs": 60_000,
+		"tool": defineTool({
+			"name": "debug_step",
+			"config": {
+				"description": `Go on from a stop, as the debug toolbar does, and get where it stops next or that it ended: ${OUTCOME}. next steps over, stepIn into a call, stepOut out to its caller, continue to the next breakpoint, and stepBack back to the stop before, as the program was there.`,
+				"inputSchema": {
+					"action": z.enum([
+						"continue",
+						"next",
+						"stepIn",
+						"stepOut",
+						"stepBack"
+					]),
+					"session": SESSION
+				}
+			},
+			"handler": async ({ action, session }, { signal }) => ok(request("debug.step", { "action": action, "session": session }, signal, 60_000))
+		})
+	},
+	{
+		"tool": defineTool({
+			"name": "debug_breakpoints",
+			"config": {
+				"description": "Set a file's breakpoints, in place of those it has, as the gutter does: VS Code's own, so they show in the editor and stop sessions going and to come. An empty list clears them.",
+				"inputSchema": {
+					"program": PROGRAM,
+					"lines": z.array(z.number().int().positive()).describe("Lines, counting from 1.")
+				}
+			},
+			"handler": async ({ program, lines }, { signal }) => ok(request("debug.breakpoints", { "program": program, "lines": lines }, signal))
+		})
+	},
+	{
+		"timeoutMs": 30_000,
+		"tool": defineTool({
+			"name": "debug_stop",
+			"config": {
+				"description": `End a debug session, as the toolbar's Stop does: ${OUTCOME}.`,
+				"inputSchema": { "session": SESSION }
+			},
+			"handler": async ({ session }, { signal }) => ok(request("debug.stop", { "session": session }, signal, 30_000))
+		})
+	}
+];
+
+export default debug;

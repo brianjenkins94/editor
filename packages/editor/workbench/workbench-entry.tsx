@@ -12,7 +12,7 @@ import insightsExtension from "insights:extension";
 import marginExtension from "margin:extension";
 import { render } from "preact";
 import { installBablr } from "../bablr";
-import { installDebugger } from "../debug";
+import { installDebugger } from "../debugger";
 import { installRunFile } from "../run";
 import { installLiveRuns } from "../run/live";
 import { NETWORK_PROBES } from "../shared/architecture";

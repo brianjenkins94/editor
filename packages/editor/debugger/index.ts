@@ -2,15 +2,16 @@ import type { DecideRequest, RunEnd } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
-import type { Bablr } from "./bablr";
-import type { Answer } from "./run/paused";
-import type { Ended, Paused } from "./run/worker";
+import type { Bablr } from "../bablr";
+import type { Answer } from "../run/paused";
+import type { Ended, Paused } from "../run/worker";
 import { isEntry } from "@brianjenkins94/util/env";
-import { installDecide } from "./capabilities/decide";
-import { installPolicy } from "./capabilities/policy";
-import { exitOf, runInWorker } from "./run";
-import { CONTINUE, CONTROL_BYTES, decide, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "./run/paused";
-import { launchOf, sharedBuffer } from "./run/session";
+import { installDecide } from "../capabilities/decide";
+import { installPolicy } from "../capabilities/policy";
+import { exitOf, runInWorker } from "../run";
+import { CONTINUE, CONTROL_BYTES, decide, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "../run/paused";
+import { launchOf, sharedBuffer } from "../run/session";
+import { serveDriven } from "./driven";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
 interface Request { "seq": number; "type": "request"; "command": string; "arguments"?: Record<string, unknown> }
@@ -458,6 +459,7 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, parent: Logger): void {
 	installDecide(vscode, parent);
 	installPolicy(vscode);
+	serveDriven(vscode, hub);
 	vscode.debug.registerDebugConfigurationProvider("tsval", {
 		// (F5 with no launch configuration runs the open file)
 		"resolveDebugConfiguration": function(_folder, config) {
@@ -483,7 +485,7 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 	});
 	vscode.debug.registerDebugAdapterDescriptorFactory("tsval", {
 		"createDebugAdapterDescriptor": function(session) {
-			return new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, buffer, hub, bablr, parent.span("editor.debug.session", { "name": session.name })));
+			return new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, buffer, hub, bablr, parent.span("editor.debugger.session", { "name": session.name })));
 		}
 	});
 }

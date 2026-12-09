@@ -64,8 +64,7 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **The rest of `pre-cut`'s stepping debugger**: a deterministic event loop (Skip Waits), in `extensions/tsval/`
   (`debug-adapter.ts`, `debug-protocol.ts`). The editor's side is `extensions/bridge/debug-control.ts`,
   `debug-events.ts` and `debug-toolbar.ts` (the toolbar in a preview's title bar), and `workbench/debug-bridge.ts` and
-  `readiness.ts`. *Tool*: `debug_start`, `debug_step`, `debug_state`, `debug_breakpoints`, `debug_list`, `debug_stop`,
-  `debug_decide`.
+  `readiness.ts`. *Tool*: `debug_decide` (F-76 has the rest).
 - **Explore orderings**: `extensions/tsval/explore.ts` and `worker/explore.ts` run every event-loop schedule of a
   program. *Tool*: `debug_explore`.
 - **Run contract for debuggers**: editor-api's `runtime.ts` (939 lines), `runtime-vfs.ts`, `values.ts`, `debugger.ts`,

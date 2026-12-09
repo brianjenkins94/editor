@@ -1,0 +1,215 @@
+import type { Hub } from "@brianjenkins94/hub";
+import type * as vscodeApi from "vscode";
+import { serve } from "@brianjenkins94/hub";
+import { workspaceFile } from "../run";
+
+// A debug session as an agent's tools see it (F-47): where it is, as the Call Stack shows it, and what it sees there, as
+// Variables shows its Local scope, with what it has logged. Lines count from 1, as the editor shows them.
+export interface Outcome {
+	"session": string;
+	"program": string;
+	"state": "running" | "stopped" | "terminated";
+	"reason"?: string;
+	"line"?: number;
+	"code"?: string;
+	"locals"?: { "name": string; "value": string }[];
+	"output": string[];
+}
+
+// The toolbar's buttons, as the debug protocol names them.
+const ACTIONS = new Set([
+	"continue",
+	"next",
+	"stepIn",
+	"stepOut",
+	"stepBack"
+]);
+
+// (a program is one thread)
+const THREAD = 1;
+
+// What a session has said: its state, why it last stopped, what it logged, and who waits for it to stop or end.
+interface Heard { "session": vscodeApi.DebugSession; "state": Outcome["state"]; "reason"?: string; "output": string[]; "settled": PromiseWithResolvers<void> }
+
+function heard(each: Heard, message: { "type"?: string; "event"?: string; "body"?: Record<string, unknown> }): void {
+	if (message.type !== "event") {
+		return;
+	}
+
+	if (message.event === "output") {
+		each.output.push(...(message.body["output"] as string).replace(/\n$/u, "").split("\n"));
+	} else if (message.event === "stopped" || message.event === "terminated") {
+		each.state = message.event === "stopped"
+			? "stopped"
+			: "terminated";
+		each.reason = message.body?.["reason"] as string | undefined;
+		each.settled.resolve();
+	} else if (message.event === "continued") {
+		each.state = "running";
+	}
+}
+
+// Where it is now: a stopped one's statement, the code on its line and what it sees there.
+async function outcomeOf(vscode: typeof vscodeApi, each: Heard): Promise<Outcome> {
+	const { session, state, reason, output } = each;
+	const outcome: Outcome = {
+		"session": session.id,
+		"program": vscode.workspace.asRelativePath(session.configuration["program"] as string),
+		"state": state,
+		"output": output
+	};
+
+	if (state !== "stopped") {
+		return outcome;
+	}
+
+	const { "stackFrames": [frame] } = await session.customRequest("stackTrace", { "threadId": THREAD }) as { "stackFrames": { "id": number; "line": number; "source": { "path": string } }[] };
+	const { "scopes": [local] } = await session.customRequest("scopes", { "frameId": frame.id }) as { "scopes": { "variablesReference": number }[] };
+	const { variables } = await session.customRequest("variables", { "variablesReference": local.variablesReference }) as { "variables": { "name": string; "value": string }[] };
+	const document = await vscode.workspace.openTextDocument(vscode.Uri.file(frame.source.path));
+
+	return {
+		...outcome,
+		"reason": reason,
+		"line": frame.line,
+		"code": document.lineAt(frame.line - 1).text,
+		"locals": variables.map(({ name, value }) => ({ "name": name, "value": value }))
+	};
+}
+
+// An agent drives the debugger as a person does (README, Agent tools): F5's session, the gutter's breakpoints and the
+// toolbar's steps, each a hub request its tools ask.
+export function serveDriven(vscode: typeof vscodeApi, hub: Hub): void {
+	const going = new Map<string, Heard>();
+
+	function sessionOf(args: unknown): Heard {
+		const { session } = (args ?? {}) as { "session"?: string };
+
+		if (session !== undefined) {
+			const each = going.get(session);
+
+			if (each === undefined) {
+				throw new Error(`There's no debug session ${session}.`);
+			}
+
+			return each;
+		}
+
+		if (going.size !== 1) {
+			throw new Error(going.size === 0
+				? "There's no debug session: start one with debug_start."
+				: "There are several debug sessions, so say which.");
+		}
+
+		return going.values().next().value;
+	}
+
+	// (until it stops or ends, from what's asked of it now)
+	async function settles(each: Heard, ask: () => Thenable<unknown>): Promise<Outcome> {
+		each.settled = Promise.withResolvers();
+		await ask();
+		await each.settled.promise;
+
+		if (each.state === "terminated") {
+			going.delete(each.session.id);
+		}
+
+		return outcomeOf(vscode, each);
+	}
+
+	async function setBreakpoints(program: string, lines: number[]): Promise<void> {
+		const uri = await workspaceFile(vscode, program);
+
+		vscode.debug.removeBreakpoints(vscode.debug.breakpoints.filter((each) => each instanceof vscode.SourceBreakpoint && each.location.uri.toString() === uri.toString()));
+		vscode.debug.addBreakpoints(lines.map((line) => new vscode.SourceBreakpoint(new vscode.Location(uri, new vscode.Position(line - 1, 0)))));
+	}
+
+	const starting = new Map<string, (each: Heard) => void>();
+
+	vscode.debug.registerDebugAdapterTrackerFactory("tsval", {
+		"createDebugAdapterTracker": function(session) {
+			const each: Heard = {
+				"session": session,
+				"state": "running",
+				"output": [],
+				"settled": Promise.withResolvers()
+			};
+
+			going.set(session.id, each);
+			starting.get(session.configuration["__driven"] as string)?.(each);
+
+			return {
+				"onDidSendMessage": function(message: Parameters<typeof heard>[1]) {
+					heard(each, message);
+				}
+			};
+		}
+	});
+	vscode.debug.onDidTerminateDebugSession(function(session) {
+		going.delete(session.id);
+	});
+
+	serve(hub, "debug.breakpoints", async function(args) {
+		const { program, lines } = args as { "program": string; "lines": number[] };
+
+		await setBreakpoints(program, lines);
+	});
+
+	serve(hub, "debug.start", async function(args) {
+		const { program, breakpoints } = args as { "program": string; "breakpoints"?: number[] };
+		const uri = await workspaceFile(vscode, program);
+
+		if (breakpoints !== undefined) {
+			await setBreakpoints(program, breakpoints);
+		}
+
+		const driven = crypto.randomUUID();
+		const started = Promise.withResolvers<Heard>();
+
+		starting.set(driven, started.resolve);
+
+		try {
+			if (!await vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], {
+				"type": "tsval",
+				"request": "launch",
+				"name": `Run ${vscode.workspace.asRelativePath(uri)}`,
+				"program": uri.path,
+				"__driven": driven
+			})) {
+				throw new Error(`The debugger couldn't start ${program}.`);
+			}
+
+			const each = await started.promise;
+
+			await each.settled.promise;
+
+			return await outcomeOf(vscode, each);
+		} finally {
+			starting.delete(driven);
+		}
+	});
+
+	serve(hub, "debug.sessions", function() {
+		return Promise.all(Array.from(going.values(), (each) => outcomeOf(vscode, each)));
+	});
+
+	serve(hub, "debug.state", (args) => outcomeOf(vscode, sessionOf(args)));
+
+	serve(hub, "debug.step", function(args) {
+		const { action } = args as { "action": string };
+
+		if (!ACTIONS.has(action)) {
+			throw new Error(`The debugger has no ${action}: it's one of ${[...ACTIONS].join(", ")}.`);
+		}
+
+		const each = sessionOf(args);
+
+		return settles(each, () => each.session.customRequest(action, { "threadId": THREAD }));
+	});
+
+	serve(hub, "debug.stop", function(args) {
+		const each = sessionOf(args);
+
+		return settles(each, () => vscode.debug.stopDebugging(each.session));
+	});
+}
