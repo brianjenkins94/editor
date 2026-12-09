@@ -227,3 +227,14 @@ test("A program imports a data: URL as a module of its own text, as Node does", 
 
 	await expect(workbench.locator(".repl")).toContainText("from data 4", { "timeout": 30_000 });
 });
+
+test("A program's console has each of Node's methods, as a package binds them all as it loads", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"console.ts": "console.log(Object.keys(console).filter((name) => typeof console[name] === \"function\").sort().join(\" \"));\n"
+	});
+
+	await openFile(workbench, "console.ts");
+	await codeOf(workbench).press("F5");
+
+	await expect(workbench.locator(".repl")).toContainText("Console assert clear context count countReset createTask debug dir dirxml error group groupCollapsed groupEnd info log profile profileEnd table time timeEnd timeLog timeStamp trace warn", { "timeout": 30_000 });
+});

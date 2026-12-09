@@ -218,6 +218,36 @@ const HOST_GLOBALS = [
 	"WebSocket"
 ];
 
+// The rest of Node's console, each a stub until a run calls it: a package can bind them all as it loads, as almostnode's
+// runtime.ts does.
+const UNBUILT_CONSOLE = Object.fromEntries([
+	"Console",
+	"assert",
+	"clear",
+	"context",
+	"count",
+	"countReset",
+	"createTask",
+	"dir",
+	"dirxml",
+	"group",
+	"groupCollapsed",
+	"groupEnd",
+	"profile",
+	"profileEnd",
+	"table",
+	"time",
+	"timeEnd",
+	"timeLog",
+	"timeStamp",
+	"trace"
+].map((name) => [
+	name,
+	function() {
+		throw new Error(`console.${name} is not yet implemented.`);
+	}
+]));
+
 // Node's BroadcastChannel reaches the threads of its process, and a run is a process of its own: the program's channels
 // are named for its worker, so it doesn't hear the editor's, as coverage's, nor they it.
 const PROCESS = crypto.randomUUID();
@@ -678,7 +708,8 @@ addEventListener("message", async function(event: MessageEvent) {
 						"info": log,
 						"debug": log,
 						"error": error,
-						"warn": error
+						"warn": error,
+						...UNBUILT_CONSOLE
 					},
 					"process": packages.getProcess(),
 					"Buffer": (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer,
