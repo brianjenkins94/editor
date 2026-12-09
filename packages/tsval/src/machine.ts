@@ -252,7 +252,7 @@ export interface Task { "frames": Frame[]; "values": unknown[]; "resolve": (valu
 
 // A timer the program set: what it calls and with what, when it's next due on the run's clock, how long it waits, whether
 // it fires again, how the host waits for it, and what cancels that wait. Kept as data, so a fork keeps it.
-interface Timer { "callback": (...values: unknown[]) => unknown; "values": unknown[]; "due": number; "delay": number; "every": boolean; "wait": Wait; "cancel": () => void }
+interface Timer { "callback": (...values: unknown[]) => unknown; "values": unknown[]; "due": number; "delay": number; "every": boolean; "wait": Wait; "cancel": () => void; "holds": boolean }
 
 // What an await settled to, kept on its frame for when the task resumes.
 export type Settled = { "value": unknown } | { "thrown": unknown };
@@ -921,7 +921,8 @@ export class Machine {
 			"delay": Math.max(0, delay),
 			"every": every,
 			"wait": wait,
-			"cancel": undefined
+			"cancel": undefined,
+			"holds": true
 		};
 
 		this.timers.set(this.timed, timer);
@@ -947,21 +948,47 @@ export class Machine {
 		this.timers.get(id)?.cancel();
 		this.timers.delete(id);
 
-		if (this.timers.size === 0) {
+		if (!this.holding()) {
 			this.quieted?.resolve();
 		}
 	}
 
-	// Once no timer is set (at once if none is), or one has thrown.
+	// Whether a timer keeps the run going, as Node's Timeout ref and unref say: one that doesn't still fires while another
+	// does.
+	public holds(id: number, holds: boolean): void {
+		const timer = this.timers.get(id);
+
+		if (timer !== undefined) {
+			timer.holds = holds;
+		}
+
+		if (!this.holding()) {
+			this.quieted?.resolve();
+		}
+	}
+
+	public held(id: number): boolean {
+		return this.timers.get(id)?.holds ?? false;
+	}
+
+	// Once no timer that holds the run is set (at once if none is), or one has thrown. Those left never fire.
 	public async quiet(): Promise<void> {
 		if (this.untimely !== undefined) {
 			throw this.untimely.error;
 		}
 
-		if (this.timers.size > 0) {
+		if (this.holding()) {
 			this.quieted = Promise.withResolvers<void>();
 			await this.quieted.promise;
 			await this.quiet();
+
+			return;
+		}
+
+		for (const id of [
+			...this.timers.keys()
+		]) {
+			this.untimer(id);
 		}
 	}
 
@@ -1299,6 +1326,11 @@ export class Machine {
 		this.leave(promise);
 	}
 
+	// (whether a timer set keeps the run going)
+	private holding(): boolean {
+		return Array.from(this.timers.values()).some((timer) => timer.holds);
+	}
+
 	// The host waits for a timer until it's due, or, while waits are skipped, until the next turn nothing else is left to do
 	// on.
 	private schedule(id: number, timer: Timer): void {
@@ -1322,7 +1354,7 @@ export class Machine {
 
 			const [next] = [...this.timers].toSorted(([one, first], [other, second]) => first.due - second.due || one - other);
 
-			if (next !== undefined) {
+			if (next !== undefined && this.holding()) {
 				this.fire(...next);
 			}
 		}, 0);
@@ -1346,7 +1378,7 @@ export class Machine {
 			if (timer.every && this.timers.get(id) === timer) {
 				timer.due += timer.delay;
 				this.schedule(id, timer);
-			} else if (this.timers.size === 0) {
+			} else if (!this.holding()) {
 				this.quieted?.resolve();
 			} else if (this.skipping) {
 				this.tick();
@@ -1459,7 +1491,7 @@ export class Machine {
 			this.schedule(id, timer);
 		}
 
-		if (this.timers.size === 0) {
+		if (!this.holding()) {
 			this.quieted?.resolve();
 		}
 

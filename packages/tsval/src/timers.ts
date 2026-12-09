@@ -72,25 +72,58 @@ export const timers = {
 	"setImmediate": immediate
 };
 
+// Node's Timeout, which setTimeout and setInterval give: one unref'd doesn't keep the run going, as it doesn't keep Node's
+// process, and it's its number where one is wanted, as clearTimeout takes it.
+class Timeout {
+	readonly #machine: Machine;
+
+	readonly #id: number;
+
+	public constructor(machine: Machine, id: number) {
+		this.#machine = machine;
+		this.#id = id;
+	}
+
+	public ref(): this {
+		this.#machine.holds(this.#id, true);
+
+		return this;
+	}
+
+	public unref(): this {
+		this.#machine.holds(this.#id, false);
+
+		return this;
+	}
+
+	public hasRef(): boolean {
+		return this.#machine.held(this.#id);
+	}
+
+	public [Symbol.toPrimitive](): number {
+		return this.#id;
+	}
+}
+
 export const TIMER_CALLS = new Map<unknown, Intrinsic>([
 	[
 		hostSetTimeout,
-		(machine: Machine, _receiver, [callback, delay, ...values]) => machine.timer(callback as (...values: unknown[]) => unknown, Number(delay ?? 0), values)
+		(machine: Machine, _receiver, [callback, delay, ...values]) => new Timeout(machine, machine.timer(callback as (...values: unknown[]) => unknown, Number(delay ?? 0), values))
 	],
 	[
 		hostClearTimeout,
 		function(machine: Machine, _receiver, [id]) {
-			machine.untimer(id as number);
+			machine.untimer(Number(id));
 		}
 	],
 	[
 		hostSetInterval,
-		(machine: Machine, _receiver, [callback, delay, ...values]) => machine.timer(callback as (...values: unknown[]) => unknown, Number(delay ?? 0), values, true)
+		(machine: Machine, _receiver, [callback, delay, ...values]) => new Timeout(machine, machine.timer(callback as (...values: unknown[]) => unknown, Number(delay ?? 0), values, true))
 	],
 	[
 		hostClearInterval,
 		function(machine: Machine, _receiver, [id]) {
-			machine.untimer(id as number);
+			machine.untimer(Number(id));
 		}
 	],
 	[

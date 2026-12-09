@@ -2667,6 +2667,31 @@ if (isEntry(import.meta)) {
 			["fired", 20]
 		]);
 
+		// As almostnode's runtime.ts sets a minute's timer and unrefs it: setTimeout gives Node's Timeout, and the run
+		// doesn't last on one unref'd, which never fires, as Node's process doesn't. One ref'd again does.
+		logged.length = 0;
+		const unrefed = Date.now();
+
+		await run(await program("unrefed.ts", [
+			"setTimeout(() => console.log(\"minute\"), 60_000).unref();",
+			"const held = setTimeout(() => console.log(\"held\"), 20);",
+			"held.unref();",
+			"held.ref();",
+			"console.log(\"holds\", held.hasRef());",
+			"clearTimeout(setTimeout(() => console.log(\"cleared\"), 10));"
+		]), {
+			"globals": {
+				"console": console,
+				"setTimeout": setTimeout,
+				"clearTimeout": clearTimeout
+			}
+		});
+		assert.deepEqual(logged, [
+			["holds", true],
+			["held"]
+		]);
+		assert.ok(Date.now() - unrefed < 10_000);
+
 		// As hub's model.ts waits for a delivery to settle: setImmediate waits for the host's next turn, after the program's jobs.
 		logged.length = 0;
 		const { timers } = await import("./timers");
