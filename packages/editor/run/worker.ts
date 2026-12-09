@@ -19,6 +19,7 @@ import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-chan
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
+import { Request, Response } from "./fetch";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
 import wrangler from "./wrangler.ts?raw";
@@ -391,9 +392,12 @@ addEventListener("message", async function(event: MessageEvent) {
 		"console": new Set<(method: string, values: unknown[]) => void>()
 	};
 
+	// (the run's Request and Response keep every header, as Node's do: a program and the packages it loads see them)
 	Object.assign(globalThis, {
 		"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve()),
-		"__editorWrangler": wranglerHost
+		"__editorWrangler": wranglerHost,
+		"Request": Request,
+		"Response": Response
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)

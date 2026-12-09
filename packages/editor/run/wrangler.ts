@@ -68,6 +68,41 @@ function jsonc(text: string): unknown {
 	return JSON.parse(bare.replaceAll(/"(\d+)"/gu, (_, index: string) => strings[Number(index)]));
 }
 
+// What workerd adds to crypto.subtle: timingSafeEqual, which compares two buffers of one length in time that doesn't
+// depend on where they differ, and throws for two lengths. Added once a harness loads a Worker.
+function timingSafeEqual(): void {
+	const subtle = Object.getPrototypeOf(crypto.subtle) as Record<string, unknown>;
+
+	if (subtle["timingSafeEqual"] !== undefined) {
+		return;
+	}
+
+	const bytes = (buffer: ArrayBuffer | ArrayBufferView) => (ArrayBuffer.isView(buffer)
+		? new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+		: new Uint8Array(buffer));
+
+	Object.defineProperty(subtle, "timingSafeEqual", {
+		"configurable": true,
+		"writable": true,
+		"value": function(given: ArrayBuffer | ArrayBufferView, expected: ArrayBuffer | ArrayBufferView) {
+			const left = bytes(given);
+			const right = bytes(expected);
+
+			if (left.byteLength !== right.byteLength) {
+				throw new TypeError("Input buffers must have the same byte length.");
+			}
+
+			let difference = 0;
+
+			for (let index = 0; index < left.byteLength; index += 1) {
+				difference |= left[index] ^ right[index];
+			}
+
+			return difference === 0;
+		}
+	});
+}
+
 // A Worker's .txt and .html are their text, as wrangler's default rules import them: required as such once a harness
 // loads a Worker.
 function textModules(): void {
@@ -316,6 +351,76 @@ function durableObjects(Database: new () => Database, made: Map<string, Instance
 	};
 }
 
+// An R2 bucket, in memory: each key's bytes and metadata. A put made only if none is there yet (If-None-Match: *)
+// leaves one that is, as R2's does.
+function bucket() {
+	const stored = new Map<string, { "bytes": Uint8Array<ArrayBuffer>; "uploaded": Date; "httpMetadata": object; "customMetadata": Record<string, string> }>();
+
+	function described(key: string) {
+		const { bytes, uploaded, httpMetadata, customMetadata } = stored.get(key);
+
+		return {
+			"key": key,
+			"size": bytes.byteLength,
+			"etag": createHash("md5").update(bytes).digest("hex"),
+			"uploaded": uploaded,
+			"httpMetadata": httpMetadata,
+			"customMetadata": customMetadata
+		};
+	}
+
+	return {
+		"put": async function(key: string, value: BodyInit | null, options: { "onlyIf"?: Headers | Record<string, string>; "httpMetadata"?: object; "customMetadata"?: Record<string, string> } = {}) {
+			if (new Headers(options.onlyIf).get("if-none-match") === "*" && stored.has(key)) {
+				return null;
+			}
+
+			stored.set(key, {
+				"bytes": new Uint8Array(await new Response(value).arrayBuffer()),
+				"uploaded": new Date(),
+				"httpMetadata": options.httpMetadata ?? {},
+				"customMetadata": options.customMetadata ?? {}
+			});
+
+			return described(key);
+		},
+		"get": function(key: string) {
+			if (!stored.has(key)) {
+				return Promise.resolve(null);
+			}
+
+			const body = new Response(stored.get(key).bytes);
+
+			return Promise.resolve({
+				...described(key),
+				"body": body.body,
+				"text": async () => body.text(),
+				"json": async () => body.json() as Promise<unknown>,
+				"arrayBuffer": async () => body.arrayBuffer()
+			});
+		},
+		"head": (key: string) => Promise.resolve(stored.has(key)
+			? described(key)
+			: null),
+		"delete": function(keys: string | string[]) {
+			for (const key of [keys].flat()) {
+				stored.delete(key);
+			}
+
+			return Promise.resolve();
+		},
+		"list": function({ prefix = "", limit = 1000 }: { "prefix"?: string; "limit"?: number } = {}) {
+			const keys = Array.from(stored.keys()).filter((key) => key.startsWith(prefix)).sort();
+
+			return Promise.resolve({
+				"objects": keys.slice(0, limit).map(described),
+				"truncated": keys.length > limit,
+				"delimitedPrefixes": []
+			});
+		}
+	};
+}
+
 // A rate limit, as wrangler's simple one counts: so many calls a key in each period.
 function rateLimit({ limit, period }: { "limit": number; "period": number }) {
 	const counted = new Map<string, { "since": number; "count": number }>();
@@ -389,7 +494,7 @@ let ports = 8787;
 export function createTestHarness({ root, workers }: { "root": string; "workers": { "configPath": string; "secrets"?: Record<string, string>; "vars"?: Record<string, string> }[] }) {
 	const [{ configPath, secrets = {}, vars = {} }] = workers;
 	// eslint-disable-next-line ts/naming-convention -- wrangler.jsonc's
-	const config = jsonc(readFileSync(path.join(root, configPath), "utf8")) as { [binding: string]: unknown; "main": string; "vars"?: Record<string, unknown>; "d1_databases"?: { "binding": string; "migrations_dir"?: string }[]; "durable_objects"?: { "bindings": { "name": string; "class_name": string }[] }; "ratelimits"?: { "name": string; "simple": { "limit": number; "period": number } }[] };
+	const config = jsonc(readFileSync(path.join(root, configPath), "utf8")) as { [binding: string]: unknown; "main": string; "vars"?: Record<string, unknown>; "d1_databases"?: { "binding": string; "migrations_dir"?: string }[]; "durable_objects"?: { "bindings": { "name": string; "class_name": string }[] }; "ratelimits"?: { "name": string; "simple": { "limit": number; "period": number } }[]; "r2_buckets"?: { "binding": string }[] };
 	const logs: Log[] = [];
 	const databases = new Map<string, Database>();
 	const objects = new Map<string, Map<string, Instance>>();
@@ -399,6 +504,7 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 
 	async function load() {
 		textModules();
+		timingSafeEqual();
 
 		const Database = await sqlite();
 		const bindings: Record<string, unknown> = {};
@@ -423,8 +529,11 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 			bindings[name] = rateLimit(simple);
 		}
 
+		for (const { binding } of config.r2_buckets ?? []) {
+			bindings[binding] = bucket();
+		}
+
 		for (const key of [
-			"r2_buckets",
 			"kv_namespaces",
 			"send_email"
 		]) {
@@ -569,7 +678,8 @@ if (isEntry(import.meta)) {
 			"\t\"main\": \"src/index.ts\",",
 			"\t\"vars\": { \"ENVIRONMENT\": \"local\", },",
 			"\t\"d1_databases\": [{ \"binding\": \"DB\", \"database_name\": \"local\", \"migrations_dir\": \"migrations\" }],",
-			"\t\"durable_objects\": { \"bindings\": [{ \"name\": \"COUNTER\", \"class_name\": \"Counter\" }] }",
+			"\t\"durable_objects\": { \"bindings\": [{ \"name\": \"COUNTER\", \"class_name\": \"Counter\" }] },",
+			"\t\"r2_buckets\": [{ \"binding\": \"COPIES\", \"bucket_name\": \"local\" }]",
 			"}"
 		].join("\n"));
 		await files.mkdir(path.join(folder, "src"));
@@ -606,6 +716,13 @@ if (isEntry(import.meta)) {
 
 		await server.listen();
 
+		// The Worker's crypto.subtle has workerd's timingSafeEqual.
+		const subtle = crypto.subtle as SubtleCrypto & { "timingSafeEqual": (a: ArrayBufferView, b: ArrayBufferView) => boolean };
+
+		assert.equal(subtle.timingSafeEqual(new TextEncoder().encode("ABCD-2345"), new TextEncoder().encode("ABCD-2345")), true);
+		assert.equal(subtle.timingSafeEqual(new TextEncoder().encode("ABCD-2345"), new TextEncoder().encode("ABCD-2346")), false);
+		assert.throws(() => subtle.timingSafeEqual(new Uint8Array(2), new Uint8Array(3)), TypeError);
+
 		const response = await server.fetch("/health");
 
 		assert.deepEqual(await response.json(), { "environment": "local", "secret": "kept", "said": "/health" });
@@ -631,6 +748,17 @@ if (isEntry(import.meta)) {
 
 		const [id] = await worker.listDurableObjectIds("COUNTER");
 		const storage = await worker.getDurableObjectStorage("COUNTER", { "id": id });
+
+		// An R2 bucket keeps what's put, and a put only if there's none yet leaves the first.
+		const { "COPIES": copies } = await worker.getEnv() as Record<string, ReturnType<typeof bucket>>;
+		const once = {
+			"onlyIf": { "if-none-match": "*" }
+		};
+
+		assert.equal((await copies.put("routine/000000000001.json", "{\"event\":\"sign_in\"}", once)).size, 19);
+		assert.equal(await copies.put("routine/000000000001.json", "{}", once), null);
+		assert.deepEqual(await (await copies.get("routine/000000000001.json")).json(), { "event": "sign_in" });
+		assert.deepEqual((await copies.list({ "prefix": "routine/" })).objects.map(({ key }) => key), ["routine/000000000001.json"]);
 
 		assert.deepEqual(await storage.exec("SELECT count(*) AS hits FROM hits"), [
 			{ "hits": 2 }
