@@ -486,6 +486,33 @@ if (isEntry(import.meta)) {
 			["", "Named", true]
 		]);
 
+		// A timer fires on the host's timer as it was when tsval loaded, whatever's been put in its place since: in the
+		// editor, a program's global is the worker's, and the program's own almostnode, as runtime.ts's test makes one,
+		// puts a setTimeout there that calls the program's.
+		const { "setTimeout": hostSetTimeout } = globalThis;
+		const { "timers": loaded } = await import("./timers");
+
+		logged.length = 0;
+		globalThis.setTimeout = function() {
+			throw new Error("The host's replaced setTimeout was called.");
+		} as unknown as typeof setTimeout;
+
+		try {
+			assert.equal((await run(await program("replaced.ts", [
+				"setTimeout(function() {",
+				"\tconsole.log(\"fired\");",
+				"}, 1);"
+			]), {
+				"globals": { "console": console, ...loaded }
+			})).error, undefined);
+		} finally {
+			globalThis.setTimeout = hostSetTimeout;
+		}
+
+		assert.deepEqual(logged, [
+			["fired"]
+		]);
+
 		// As the editor's hidden-timers.ts test runs its clock's script: Function is the language's, so a function made with
 		// `new Function` runs, as native code tsval doesn't step, and a function of the program's is one.
 		logged.length = 0;

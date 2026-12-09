@@ -10,10 +10,10 @@ const { "setTimeout": hostSetTimeout, "clearTimeout": hostClearTimeout, "setInte
 export type Wait = (fire: () => void, delay: number) => () => void;
 
 export function later(fire: () => void, delay: number): () => void {
-	const handle = setTimeout(fire, delay);
+	const handle = hostSetTimeout(fire, delay);
 
 	return function() {
-		clearTimeout(handle);
+		hostClearTimeout(handle);
 	};
 }
 
