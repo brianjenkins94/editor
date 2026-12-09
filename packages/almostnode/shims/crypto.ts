@@ -353,6 +353,11 @@ export function sign(
 		return;
 	}
 
+	// (an Ed25519 key signs as Node's does: the key decides the algorithm)
+	if (alg === "Ed25519") {
+		return Buffer.from(ed25519.sign(data, keyInfo.keyData as Uint8Array));
+	}
+
   // Synchronous operation - we need to use a workaround
   // Store the promise result for later retrieval
 	const result = signSync(alg, data, keyInfo);
@@ -391,6 +396,14 @@ export function verify(
 			.catch((err: unknown) => { callback(err as Error, false); });
 
 		return;
+	}
+
+	if (alg === "Ed25519") {
+		const x = keyInfo.type === "private"
+			? ed25519.getPublicKey(keyInfo.keyData as Uint8Array)
+			: keyInfo.keyData as Uint8Array;
+
+		return ed25519.verify(signature, data, x);
 	}
 
 	return verifySync(alg, data, keyInfo, signature);
@@ -588,16 +601,42 @@ export function createSecretKey(key: Buffer | string, encoding?: string): KeyObj
 	return new KeyObject("secret", keyBuffer);
 }
 
+// (an Ed25519 key's public half, from its seed where it's the private one, and its JWK, as Node exports one)
+function ed25519Key(type: "public" | "private", keyInfo: KeyInfo): KeyObject {
+	const seed = keyInfo.type === "private"
+		? keyInfo.keyData as Uint8Array
+		: undefined;
+	const x = seed === undefined
+		? keyInfo.keyData as Uint8Array
+		: ed25519.getPublicKey(seed);
+	const jwk = {
+		"kty": "OKP",
+		"crv": "Ed25519",
+		"x": Buffer.from(x).toString("base64url")
+	};
+
+	return type === "public"
+		? new KeyObject("public", x, "Ed25519", jwk)
+		: new KeyObject("private", seed, "Ed25519", {
+				...jwk,
+				"d": Buffer.from(seed).toString("base64url")
+			});
+}
+
 export function createPublicKey(key: KeyLike): KeyObject {
 	const keyInfo = extractKeyInfo(key);
 
-	return new KeyObject("public", keyInfo.keyData, keyInfo.algorithm);
+	return keyInfo.algorithm === "Ed25519"
+		? ed25519Key("public", keyInfo)
+		: new KeyObject("public", keyInfo.keyData, keyInfo.algorithm);
 }
 
 export function createPrivateKey(key: KeyLike): KeyObject {
 	const keyInfo = extractKeyInfo(key);
 
-	return new KeyObject("private", keyInfo.keyData, keyInfo.algorithm);
+	return keyInfo.algorithm === "Ed25519"
+		? ed25519Key("private", keyInfo)
+		: new KeyObject("private", keyInfo.keyData, keyInfo.algorithm);
 }
 
 // ============================================================================
@@ -642,7 +681,7 @@ export const constants = {
 // Internal helpers
 // ============================================================================
 
-type KeyLike = string | Buffer | KeyObject | { "key": string | Buffer; "passphrase"?: string };
+type KeyLike = string | Buffer | KeyObject | { "key": string | Buffer; "passphrase"?: string } | { "key": JsonWebKey; "format": "jwk" };
 
 interface KeyInfo {
 	"keyData": Uint8Array | CryptoKey;
@@ -711,6 +750,24 @@ function getWebCryptoAlgorithm(nodeAlgorithm: string): { "name": string; "hash"?
 }
 
 function extractKeyInfo(key: KeyLike): KeyInfo {
+	// (an Ed25519 JWK, as Node's createPrivateKey takes one: its seed, or its public half)
+	if (typeof key === "object" && "format" in key && key.format === "jwk") {
+		const jwk = key.key;
+
+		if (jwk.kty !== "OKP" || jwk.crv !== "Ed25519") {
+			throw new Error(`A ${jwk.kty} JWK is not yet implemented.`);
+		}
+
+		return {
+			"keyData": Buffer.from(jwk.d ?? jwk.x, "base64url"),
+			"algorithm": "Ed25519",
+			"type": jwk.d === undefined
+				? "public"
+				: "private",
+			"format": "jwk"
+		};
+	}
+
 	if (key instanceof KeyObject) {
 		return {
 			"keyData": key["_keyData"],
@@ -721,7 +778,7 @@ function extractKeyInfo(key: KeyLike): KeyInfo {
 	}
 
 	if (typeof key === "object" && "key" in key) {
-		return extractKeyInfo(key.key);
+		return extractKeyInfo(key.key as string | Buffer);
 	}
 
 	const keyStr = typeof key === "string"
@@ -1016,4 +1073,15 @@ if (isEntry(import.meta)) {
 	const signed = node.sign(undefined, Buffer.from("signed"), node.createPrivateKey(keyOf(privateKey)));
 
 	assert.equal(node.verify(undefined, Buffer.from("signed"), node.createPublicKey(keyOf(publicKey)), signed), true);
+
+	// And this crypto takes it as a JWK too, as the test above runs in the editor, where Node's crypto is this one: what it
+	// signs is what Node's signs, and it verifies Node's signature, with the public half or the private one.
+	const ours = sign(undefined, Buffer.from("signed"), createPrivateKey(keyOf(privateKey))) as Buffer;
+
+	assert.equal(ours.toString("hex"), signed.toString("hex"));
+	assert.deepEqual([
+		verify(undefined, Buffer.from("signed"), createPublicKey(keyOf(publicKey)), signed),
+		verify(undefined, Buffer.from("signed"), createPublicKey(keyOf(privateKey)), signed),
+		verify(undefined, Buffer.from("unsigned"), createPublicKey(keyOf(publicKey)), signed)
+	], [true, true, false]);
 }
