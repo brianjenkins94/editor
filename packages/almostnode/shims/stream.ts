@@ -218,12 +218,25 @@ export class Readable extends EventEmitter {
 	}
 }
 
+type WriteCallback = (error?: Error | null) => void;
+
 export class Writable extends EventEmitter {
 	public writable = true;
 	public writableEnded = false;
 	public writableFinished = false;
+	// (Node's own, which ws reads)
+	public _writableState = {
+		"finished": false,
+		"errorEmitted": false,
+		"needDrain": false,
+		"length": 0
+	};
+
 	private _chunks: Uint8Array[] = [];
 	private _ended = false;
+	private _finishing = false;
+	private _writing = false;
+	private readonly _pending: [Uint8Array, WriteCallback | undefined][] = [];
 
 	public constructor() {
 		super();
@@ -249,12 +262,19 @@ export class Writable extends EventEmitter {
 		const buffer = typeof chunk === "string"
 			? Buffer.from(chunk)
 			: chunk;
-
-		this._chunks.push(buffer);
-
 		const cb = typeof encodingOrCallback === "function"
 			? encodingOrCallback
 			: callback;
+
+		// (a subclass's _write takes each chunk in turn, as ws's Receiver parses frames)
+		if (Reflect.get(this, "_write") !== undefined) {
+			this._pending.push([buffer, cb]);
+			this.writeNext();
+
+			return true;
+		}
+
+		this._chunks.push(buffer);
 
 		if (cb) {
 			queueMicrotask(() => {
@@ -284,13 +304,11 @@ export class Writable extends EventEmitter {
 		this.writable = false;
 		this.writableEnded = true;
 
-		queueMicrotask(() => {
-			this.writableFinished = true;
-			this.emit("finish");
-			if (callback) {
-				callback();
-			}
-		});
+		if (callback) {
+			this.once("finish", callback);
+		}
+
+		this.writeNext();
 
 		return this;
 	}
@@ -308,6 +326,7 @@ export class Writable extends EventEmitter {
 		this._ended = true;
 		this.writable = false;
 		if (error) {
+			this._writableState.errorEmitted = true;
 			this.emit("error", error);
 		}
 
@@ -328,6 +347,44 @@ export class Writable extends EventEmitter {
 
 	public setDefaultEncoding(encoding: string): this {
 		return this;
+	}
+
+	// Hands the next chunk to _write once the last is done, and finishes once ended and nothing's left.
+	private writeNext(): void {
+		if (this._writing) {
+			return;
+		}
+
+		const next = this._pending.shift();
+
+		if (next === undefined) {
+			if (this._ended && !this._finishing) {
+				this._finishing = true;
+				queueMicrotask(() => {
+					this.writableFinished = true;
+					this._writableState.finished = true;
+					this.emit("finish");
+				});
+			}
+
+			return;
+		}
+
+		const [chunk, done] = next;
+		const write = Reflect.get(this, "_write") as (chunk: Uint8Array, encoding: string, callback: WriteCallback) => void;
+
+		this._writing = true;
+		write.call(this, chunk, "buffer", (error?: Error | null) => {
+			this._writing = false;
+
+			if (error !== undefined && error !== null) {
+				this._writableState.errorEmitted = true;
+				this.emit("error", error);
+			}
+
+			done?.(error);
+			this.writeNext();
+		});
 	}
 }
 

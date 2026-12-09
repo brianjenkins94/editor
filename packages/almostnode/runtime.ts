@@ -379,6 +379,17 @@ function resolveObjectURL(url: string): Blob | undefined {
 	return objectURLs.get(url);
 }
 
+// (unenv's buffer.isUtf8 throws, and ws validates every text frame with it)
+function isUtf8(input: ArrayBuffer | NodeJS.TypedArray): boolean {
+	try {
+		new TextDecoder("utf-8", { "fatal": true }).decode(input);
+
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 // Node's stream/web: the browser's own web streams, which are Node's.
 const WEB_STREAMS = [
 	"ReadableStream",
@@ -420,7 +431,7 @@ const builtinModules: Record<string, unknown> = {
 	"net": netShim,
 	"events": eventsShim,
 	"stream": streamShim,
-	"buffer": { ...bufferShim, "resolveObjectURL": resolveObjectURL },
+	"buffer": { ...bufferShim, "resolveObjectURL": resolveObjectURL, "isUtf8": isUtf8 },
 	"url": urlShim,
 	"querystring": querystringShim,
 	"util": utilShim,
@@ -1724,7 +1735,7 @@ export class Runtime {
 // Re-export types
 export type { IRuntimeOptions } from "./runtime-interface";
 
-export { loopback } from "./shims/http";
+export { loopback, loopbackWebSocket } from "./shims/http";
 
 export default Runtime;
 
@@ -1806,16 +1817,25 @@ if (isEntry(import.meta)) {
 
 		// Node's legacy and subpath built-ins, as graceful-fs in playwright-core requires constants and stream/promises, and
 		// net its defaults, and miniflare dns/promises and stream/web, and a server closes its connections, as debug-mcp's
-		// tests close theirs.
+		// tests close theirs, and buffer tells UTF-8 from what isn't, as ws checks a long text frame.
 		disk.writeFileSync(`${folder}/built-ins.js`, [
 			"const { SIGTERM, F_OK } = require(\"constants\");",
 			"const server = require(\"http\").createServer();",
 			"server.closeAllConnections();",
 			"server.closeIdleConnections();",
 			"const net = require(\"net\");",
-			"module.exports = [SIGTERM, F_OK, typeof require(\"node:dns/promises\").lookup, require(\"stream/web\").ReadableStream === ReadableStream, net.getDefaultAutoSelectFamily(), net.getDefaultAutoSelectFamilyAttemptTimeout()];"
+			"module.exports = [SIGTERM, F_OK, typeof require(\"node:dns/promises\").lookup, require(\"stream/web\").ReadableStream === ReadableStream, net.getDefaultAutoSelectFamily(), net.getDefaultAutoSelectFamilyAttemptTimeout(), require(\"buffer\").isUtf8(Buffer.from(\"héllo\")), require(\"buffer\").isUtf8(Buffer.from([0xC3, 0x28]))];"
 		].join("\n"));
-		assert.deepEqual(load("built-ins.js"), [15, 0, "function", true, true, 250]);
+		assert.deepEqual(load("built-ins.js"), [
+			15,
+			0,
+			"function",
+			true,
+			true,
+			250,
+			true,
+			false
+		]);
 
 		// A fetch to localhost on a port a package's server listens on is answered by that server, as Node's loopback
 		// reaches it, as debug-mcp's tests fetch the MCP server they start; another goes on to the fetch it's given.
@@ -1844,6 +1864,44 @@ if (isEntry(import.meta)) {
 			assert.equal(await (await httpShim.loopback(async () => Promise.resolve(new Response("elsewhere")))("http://localhost:39618/")).text(), "elsewhere");
 		} finally {
 			served.close();
+		}
+
+		// A WebSocket to localhost on a port a package's server listens on reaches that server's upgrade, as debug-mcp's
+		// tests link stand-in tabs to the ws server they start, and closes cleanly.
+		disk.cpSync(path.dirname((await import("node:module")).createRequire(import.meta.url).resolve("ws/package.json")), `${folder}/node_modules/ws`, { "recursive": true });
+		disk.writeFileSync(`${folder}/echo.js`, [
+			"const { WebSocketServer } = require(\"ws\");",
+			"const server = require(\"http\").createServer();",
+			"new WebSocketServer({ \"server\": server }).on(\"connection\", (socket) => { socket.on(\"message\", (data) => { socket.send(\"echo \" + data); }); });",
+			"module.exports = new Promise((resolve) => { server.listen(39619, () => resolve(server)); });"
+		].join("\n"));
+
+		const echoing = await (load("echo.js") as Promise<{ "close": () => void }>);
+
+		try {
+			const socket = new (httpShim.loopbackWebSocket(WebSocket))("ws://localhost:39619/");
+			const said = await new Promise(function(resolve, reject) {
+				socket.addEventListener("open", function() {
+					socket.send("hello");
+				});
+				socket.addEventListener("message", function(event) {
+					resolve(event.data);
+				});
+				socket.addEventListener("error", reject);
+			});
+			const closed = new Promise(function(resolve) {
+				socket.addEventListener("close", function(event) {
+					resolve([event.code, event.wasClean]);
+				});
+			});
+
+			socket.close(1000);
+			assert.deepEqual([said, await closed], [
+				"echo hello",
+				[1000, true]
+			]);
+		} finally {
+			echoing.close();
 		}
 
 		// A name with a slash after it is the package's folder, through its main, as npm's assert requires `util/` for the

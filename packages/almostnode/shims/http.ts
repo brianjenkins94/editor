@@ -644,10 +644,48 @@ type UpgradeSocket = Socket & {
 	"cork"?: () => void;
 	"uncork"?: () => void;
 	// eslint-disable-next-line ts/naming-convention -- Node's own name, which ws reads.
-	"_readableState"?: { "endEmitted": boolean };
+	"_readableState"?: { "endEmitted": boolean; "length": number };
 	// eslint-disable-next-line ts/naming-convention -- Node's own name, which ws reads.
 	"_writableState"?: { "finished": boolean; "errorEmitted": boolean };
 };
+
+// A socket ws can hold as a connection's: what ws writes to it goes to `written`, and what's pushed to it ws reads.
+function upgradeSocket(written: (data: Uint8Array) => void): UpgradeSocket {
+	const socket: UpgradeSocket = new Socket();
+
+	// (ws corks and uncorks to batch, and nothing is batched here)
+	socket.cork = function() {
+		// (nothing to hold back)
+	};
+
+	socket.uncork = function() {
+		// (nothing to release)
+	};
+
+	// (ws reads these when the socket closes)
+	socket._readableState = { "endEmitted": false, "length": 0 };
+	socket._writableState = { "finished": false, "errorEmitted": false };
+
+	socket.write = function(chunk: Uint8Array | string, encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void), callback?: (error?: Error | null) => void): boolean {
+		const done = typeof encodingOrCallback === "function"
+			? encodingOrCallback
+			: callback;
+
+		written(typeof chunk === "string"
+			? Buffer.from(chunk)
+			: new Uint8Array(chunk));
+
+		if (done !== undefined) {
+			queueMicrotask(() => {
+				done(null);
+			});
+		}
+
+		return true;
+	};
+
+	return socket;
+}
 
 /**
  * HTTP Client Request - makes real HTTP requests using fetch()
@@ -906,43 +944,11 @@ export class ClientRequest extends Writable {
 			return;
 		}
 
-    // Create mock socket for the ws library's frame-level I/O
-		const socket: UpgradeSocket = new Socket();
-
-    // ws library calls cork/uncork for batching — add as no-ops if missing
-		if (typeof socket.cork !== "function") {
-			socket.cork = function() {
-				// (nothing is batched here, so there's nothing to hold back)
-			};
-		}
-
-		if (typeof socket.uncork !== "function") {
-			socket.uncork = function() {
-				// (nothing is batched here, so there's nothing to release)
-			};
-		}
-
-    // ws library checks _readableState and _writableState on socket close
-		socket._readableState = { "endEmitted": false };
-		socket._writableState = { "finished": false, "errorEmitted": false };
-
-    // Buffer for partial frame writes from ws library
+		// Buffer for partial frame writes from ws library
 		let writeBuffer = new Uint8Array(0);
 
-    // Override socket.write to intercept outgoing frames from ws library
-		socket.write = (
-			chunk: Uint8Array | string,
-			encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
-			callback?: (error?: Error | null) => void
-		): boolean => {
-			const data = typeof chunk === "string"
-				? Buffer.from(chunk)
-				: new Uint8Array(chunk);
-			const cb = typeof encodingOrCallback === "function"
-				? encodingOrCallback
-				: callback;
-
-      // Append to write buffer
+		const socket = upgradeSocket(function(data) {
+			// Append to write buffer
 			const newBuf = new Uint8Array(writeBuffer.length + data.length);
 
 			newBuf.set(writeBuffer, 0);
@@ -965,15 +971,7 @@ export class ClientRequest extends Writable {
 					forwardWsFrame(nativeWs, opcode, payload);
 				}
 			}
-
-			if (cb) {
-				queueMicrotask(() => {
-					cb(null);
-				});
-			}
-
-			return true;
-		};
+		});
 
 		nativeWs.onopen = () => {
       // Create HTTP 101 response
@@ -1183,17 +1181,22 @@ export function getAllServers(): Map<number, Server> {
 // (statuses whose Response can't have a body)
 const NO_BODY = new Set([101, 204, 205, 304]);
 
+// The server listening here at the URL's localhost port, if there is one.
+function localServer(url: URL): Server | undefined {
+	return /^(?:localhost|127\.0\.0\.1|\[::1\])$/u.test(url.hostname)
+		? serverRegistry.get(Number(url.port === ""
+				? "80"
+				: url.port))
+		: undefined;
+}
+
 // A fetch that a server listening here at localhost answers, as Node's loopback reaches it, and that gives the rest to
 // `elsewhere`.
 export function loopback(elsewhere: typeof fetch): typeof fetch {
 	return async function(input, init) {
 		const request = new Request(input, init);
 		const url = new URL(request.url);
-		const server = /^(?:localhost|127\.0\.0\.1|\[::1\])$/u.test(url.hostname)
-			? serverRegistry.get(Number(url.port === ""
-					? "80"
-					: url.port))
-			: undefined;
+		const server = localServer(url);
 
 		if (server === undefined) {
 			return elsewhere(request);
@@ -1212,6 +1215,234 @@ export function loopback(elsewhere: typeof fetch): typeof fetch {
 			"headers": answer.headers
 		});
 	};
+}
+
+// A WebSocket that a server listening here at localhost answers through its `upgrade` event, as Node's loopback reaches
+// it, and that gives the rest to `Elsewhere`.
+export function loopbackWebSocket(Elsewhere: typeof WebSocket): typeof WebSocket {
+	const [CONNECTING, OPEN, CLOSING, CLOSED] = [0, 1, 2, 3];
+
+	class LoopbackWebSocket extends EventTarget {
+		public static readonly CONNECTING = CONNECTING;
+		public static readonly OPEN = OPEN;
+		public static readonly CLOSING = CLOSING;
+		public static readonly CLOSED = CLOSED;
+		public readonly CONNECTING = CONNECTING;
+		public readonly OPEN = OPEN;
+		public readonly CLOSING = CLOSING;
+		public readonly CLOSED = CLOSED;
+		public binaryType: BinaryType = "blob";
+		public bufferedAmount = 0;
+		public extensions = "";
+		public protocol = "";
+		public readyState = CONNECTING;
+		public readonly url: string;
+		public onclose: ((event: Event) => void) | null = null;
+		public onerror: ((event: Event) => void) | null = null;
+		public onmessage: ((event: MessageEvent) => void) | null = null;
+		public onopen: ((event: Event) => void) | null = null;
+		readonly #socket: UpgradeSocket;
+		#received = new Uint8Array(0);
+		#closing = false;
+
+		public constructor(url: string | URL, protocols?: string | string[]) {
+			super();
+
+			const target = new URL(url);
+			const server = localServer(target);
+
+			if (server === undefined) {
+				// eslint-disable-next-line no-constructor-return -- What `new WebSocket` makes for anywhere else is the host's own.
+				return new Elsewhere(url, protocols) as unknown as LoopbackWebSocket;
+			}
+
+			this.url = target.href;
+			this.#socket = upgradeSocket((data) => {
+				this.#receive(data);
+			});
+
+			// (the server ending or dropping the connection closes it, as a socket's FIN does)
+			const destroy = this.#socket.destroy.bind(this.#socket);
+
+			this.#socket.destroy = (error?: Error) => {
+				this.#finish(1006, "", false);
+
+				return destroy(error);
+			};
+
+			this.#socket.end = () => this.#socket.destroy();
+
+			const offered = typeof protocols === "string"
+				? [protocols]
+				: protocols ?? [];
+			const headers: Record<string, string> = {
+				"host": target.host,
+				"connection": "Upgrade",
+				"upgrade": "websocket",
+				"sec-websocket-key": Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64"),
+				"sec-websocket-version": "13"
+			};
+
+			if (offered.length > 0) {
+				headers["sec-websocket-protocol"] = offered.join(", ");
+			}
+
+			const request = IncomingMessage.fromRequest("GET", target.pathname + target.search, headers);
+
+			queueMicrotask(() => {
+				if (server.listenerCount("upgrade") === 0) {
+					this.#fail();
+
+					return;
+				}
+
+				server.emit("upgrade", request, this.#socket, Buffer.alloc(0));
+			});
+		}
+
+		public send(data: string | ArrayBufferLike | ArrayBufferView | Blob): void {
+			if (this.readyState === CONNECTING) {
+				throw new DOMException("Still in CONNECTING state.", "InvalidStateError");
+			}
+
+			if (this.readyState !== OPEN) {
+				return;
+			}
+
+			if (typeof data === "string") {
+				this.#frame(0x01, new TextEncoder().encode(data));
+			} else if (ArrayBuffer.isView(data)) {
+				this.#frame(0x02, new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+			} else if (data instanceof ArrayBuffer || data instanceof SharedArrayBuffer) {
+				this.#frame(0x02, new Uint8Array(data));
+			} else {
+				throw new Error("Sending a Blob over a WebSocket is not yet implemented.");
+			}
+		}
+
+		public close(code?: number, reason?: string): void {
+			if (this.readyState === CLOSING || this.readyState === CLOSED) {
+				return;
+			}
+
+			if (this.readyState === CONNECTING) {
+				this.#fail();
+
+				return;
+			}
+
+			this.readyState = CLOSING;
+			this.#closing = true;
+			this.#frame(0x08, code === undefined
+				? new Uint8Array(0)
+				: new Uint8Array([
+						code >> 8,
+						code & 0xFF,
+						...new TextEncoder().encode(reason ?? "")
+					]));
+		}
+
+		// A frame to the server, masked as a client's are.
+		#frame(opcode: number, payload: Uint8Array): void {
+			this.#socket._receiveData(Buffer.from(_createWsFrame(opcode, payload, true)));
+		}
+
+		// What the server wrote: its answer to the upgrade, then its frames.
+		#receive(data: Uint8Array): void {
+			const received = new Uint8Array(this.#received.length + data.length);
+
+			received.set(this.#received);
+			received.set(data, this.#received.length);
+			this.#received = received;
+
+			if (this.readyState === CONNECTING) {
+				const end = Buffer.from(this.#received).indexOf("\r\n\r\n");
+
+				if (end === -1) {
+					return;
+				}
+
+				const head = Buffer.from(this.#received.subarray(0, end)).toString();
+
+				this.#received = this.#received.subarray(end + 4);
+
+				if (!head.startsWith("HTTP/1.1 101 ")) {
+					this.#fail();
+
+					return;
+				}
+
+				this.protocol = /^sec-websocket-protocol:(.*)$/imu.exec(head)?.[1].trim() ?? "";
+				this.readyState = OPEN;
+				this.#fire(new Event("open"));
+			}
+
+			for (let frame = _parseWsFrame(this.#received); frame !== null; frame = _parseWsFrame(this.#received)) {
+				if ((this.#received[0] & 0x80) === 0) {
+					throw new Error("A fragmented WebSocket message is not yet implemented.");
+				}
+
+				this.#received = this.#received.subarray(frame.totalLength);
+				this.#answer(frame.opcode, frame.payload);
+			}
+		}
+
+		#answer(opcode: number, payload: Uint8Array): void {
+			if (opcode === 0x01 || opcode === 0x02) {
+				const copy = payload.slice();
+				let data: string | ArrayBuffer | Blob = new Blob([copy]);
+
+				if (opcode === 0x01) {
+					data = new TextDecoder().decode(payload);
+				} else if (this.binaryType === "arraybuffer") {
+					data = copy.buffer;
+				}
+
+				this.#fire(new MessageEvent("message", {
+					"data": data,
+					"origin": new URL(this.url).origin
+				}));
+			} else if (opcode === 0x08) {
+				const code = payload.length >= 2
+					? (payload[0] << 8) | payload[1]
+					: 1005;
+
+				if (!this.#closing) {
+					this.#closing = true;
+					this.#frame(0x08, payload.subarray(0, 2));
+				}
+
+				this.#finish(code, new TextDecoder().decode(payload.subarray(2)), true);
+			} else if (opcode === 0x09) {
+				this.#frame(0x0A, payload);
+			}
+		}
+
+		#fail(): void {
+			this.#fire(new Event("error"));
+			this.#socket.destroy();
+		}
+
+		#finish(code: number, reason: string, wasClean: boolean): void {
+			if (this.readyState === CLOSED) {
+				return;
+			}
+
+			this.readyState = CLOSED;
+			this.#fire(Object.assign(new Event("close"), { "code": code, "reason": reason, "wasClean": wasClean }));
+		}
+
+		#fire(event: Event): void {
+			queueMicrotask(() => {
+				const handler = Reflect.get(this, "on" + event.type) as ((event: Event) => void) | null;
+
+				handler?.call(this, event);
+				this.dispatchEvent(event);
+			});
+		}
+	}
+
+	return LoopbackWebSocket as unknown as typeof WebSocket;
 }
 
 export function setServerListenCallback(callback: ServerRegistryCallback | null): void {
