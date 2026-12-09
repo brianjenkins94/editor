@@ -25,6 +25,7 @@ export interface Running {
 	"args"?: string[];
 	"cwd"?: string;
 	"imports"?: string[];
+	"execArgv"?: string[];
 	"typing"?: (type: (typed: Typed["typed"]) => void) => void;
 	"skipping"?: (skip: (skips: boolean) => void) => void;
 	"hub": Hub;
@@ -101,42 +102,93 @@ function unspawned(error: string): Spawned {
 	};
 }
 
-// node, as a program runs it on a file: a run of its own, in a debug session as the terminal's node is (D-13), stopped
-// with the program that ran it, and what it came to, its output kept to answer with.
-async function spawned({ "spawn": { args, cwd } }: Spawning, vscode: typeof vscodeApi, stopped: Promise<void>): Promise<Spawned> {
-	const [file, ...rest] = args;
+// Node's flags before the file that take a value, as `--import x` or `--import=x`.
+const VALUED = new Set(["--import", "--test-reporter", "--test-reporter-destination"]);
 
-	if (file === undefined || file.startsWith("-")) {
+// What node's flags before its file say: what it imports (--import), whether it runs test files (--test), and what the
+// run's node:test reads (--test-reporter and its destination); then the rest. Another flag isn't yet.
+function flagsOf(args: string[]): { "imports": string[]; "execArgv": string[]; "test": boolean; "rest": string[] } | undefined {
+	const flags = { "imports": [] as string[], "execArgv": [] as string[], "test": false };
+	let at = 0;
+
+	for (; at < args.length && args[at].startsWith("-"); at += 1) {
+		const equals = args[at].indexOf("=");
+		const flag = equals === -1
+			? args[at]
+			: args[at].slice(0, equals);
+
+		if (flag === "--test" && equals === -1) {
+			flags.test = true;
+		} else if (VALUED.has(flag) && (equals !== -1 || at + 1 < args.length)) {
+			const value = equals === -1
+				? args[at += 1]
+				: args[at].slice(equals + 1);
+
+			if (flag === "--import") {
+				flags.imports.push(value);
+			} else {
+				flags.execArgv.push(`${flag}=${value}`);
+			}
+		} else {
+			return undefined;
+		}
+	}
+
+	return {
+		...flags,
+		"rest": args.slice(at)
+	};
+}
+
+// node, as a program runs it: a run of its own, in a debug session as the terminal's node is (D-13), stopped with the
+// program that ran it, and what it came to, its output kept to answer with. With --test, each file named is a run, one
+// after another, as the terminal's `node --test` runs them, and it exits 1 if one did; finding them, from a glob or
+// none named, isn't yet.
+async function spawned({ "spawn": { args, cwd } }: Spawning, vscode: typeof vscodeApi, stopped: Promise<void>): Promise<Spawned> {
+	const flags = flagsOf(args);
+
+	if (flags === undefined || flags.rest.length === 0 || (flags.test && flags.rest.some((file) => /[*?]/u.test(file)))) {
 		return unspawned("Not yet implemented.");
 	}
 
 	const printed = { "out": "", "err": "" };
+	let status = 0;
 
 	try {
-		const result = await runInSession(vscode, new URL(file, `file://${cwd}/`).pathname, {
-			"title": "node",
-			"running": {
-				"args": rest,
-				"cwd": cwd,
-				"log": function(line) {
-					printed.out += line + "\n";
-				},
-				"write": function(stream, data) {
-					printed[stream] += data;
-				},
-				"stopped": stopped
-			}
-		}, {
-			"noDebug": true,
-			"quiet": true
-		});
+		for (const file of flags.test
+			? flags.rest
+			: flags.rest.slice(0, 1)) {
+			const result = await runInSession(vscode, new URL(file, `file://${cwd}/`).pathname, {
+				"title": "node",
+				"running": {
+					"args": flags.test
+						? []
+						: flags.rest.slice(1),
+					"imports": flags.imports,
+					"execArgv": flags.execArgv,
+					"cwd": cwd,
+					"log": function(line) {
+						printed.out += line + "\n";
+					},
+					"write": function(stream, data) {
+						printed[stream] += data;
+					},
+					"stopped": stopped
+				}
+			}, {
+				"noDebug": true,
+				"quiet": true
+			});
 
-		if (result !== undefined && "error" in result) {
-			printed.err += result.error + "\n";
+			if (result !== undefined && "error" in result) {
+				printed.err += result.error + "\n";
+			}
+
+			status ||= exitOf(result);
 		}
 
 		return {
-			"status": exitOf(result),
+			"status": status,
 			"stdout": printed.out,
 			"stderr": printed.err
 		};
@@ -241,6 +293,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"path": uri.path,
 			"args": running.args,
 			"imports": running.imports,
+			"execArgv": running.execArgv,
 			"cwd": running.cwd ?? cwd,
 			"buffer": buffer,
 			"breakpoints": running.breakpoints,

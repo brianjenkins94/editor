@@ -27,13 +27,15 @@ const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran
 // (all this worker counts is its run's, and goes with it: a spec or a command running meanwhile mustn't take it as theirs)
 evidence?.quiet();
 
-// What the run starts with: the file, its arguments and what's imported before it (Node's --import), the workspace's
-// buffer, the hub's port, and for the debugger, its breakpoints (lines from 0, by file), the word it continues the
-// program with, and the policy its calls are decided by (F-58), as a live run's if it's one (D-17).
+// What the run starts with: the file, its arguments, what's imported before it (Node's --import) and Node's other
+// arguments it was given (as `--test-reporter`, which node:test reads), the workspace's buffer, the hub's port, and for
+// the debugger, its breakpoints (lines from 0, by file), the word it continues the program with, and the policy its
+// calls are decided by (F-58), as a live run's if it's one (D-17).
 export interface Started {
 	"path": string;
 	"args"?: string[];
 	"imports"?: string[];
+	"execArgv"?: string[];
 	"cwd": string;
 	"buffer": SharedArrayBuffer;
 	"breakpoints": Record<string, number[]>;
@@ -332,7 +334,7 @@ addEventListener("message", function(event: MessageEvent) {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], cwd, buffer, breakpoints, control, hub, policy, live, synced, store, tmp } = event.data as Started;
+	const { path, args = [], imports = [], execArgv = [], cwd, buffer, breakpoints, control, hub, policy, live, synced, store, tmp } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -407,6 +409,8 @@ addEventListener("message", async function(event: MessageEvent) {
 			"@playwright/test": "/editor/playwright-test.js"
 		}
 	});
+
+	packages.getProcess().execArgv = execArgv;
 
 	// node, as the program runs it on a file, is a run of its own, which the workbench starts while this one waits, as
 	// node-test.test.mjs runs node on the tests it wrote. Anything else can't be started.
