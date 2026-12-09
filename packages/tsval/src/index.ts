@@ -1570,6 +1570,21 @@ if (isEntry(import.meta)) {
 			["own", 1]
 		]);
 
+		// A data: URL is a module of its own text, as the editor's page-stops.ts test imports one, percent-encoded or
+		// base64, and its import.meta.url is the URL.
+		logged.length = 0;
+		assert.equal((await run(await program("data.ts", [
+			"const encoded = \"data:text/javascript,\" + encodeURIComponent(\"export const said = \\\"encoded\\\"; export const at = import.meta.url.slice(0, 5);\");",
+			"const { said, at } = await import(encoded);",
+			"const { \"default\": based } = await import(\"data:text/javascript;base64,\" + btoa(\"export default 'based';\"));",
+			"console.log(said, at, based);"
+		]), {
+			"globals": { "console": console, "btoa": btoa }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["encoded", "data:", "based"]
+		]);
+
 		// A file imported with a query, as the editor's evidence-runtime.ts imports its realm's `?raw` for Vite, is the file,
 		// as Node finds it.
 		logged.length = 0;

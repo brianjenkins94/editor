@@ -3,7 +3,7 @@ import * as path from "node:path";
 import * as url from "node:url";
 import * as fs from "@brianjenkins94/util/fs";
 import ts from "typescript";
-import { Imported, notYet, property, Scope } from "./bindings";
+import { Imported, NotYet, notYet, property, Scope } from "./bindings";
 
 // As TypeScript's bundler resolution finds a relative import: `./feature` is feature.ts, or feature/index.ts once it's a folder.
 const CANDIDATES = [
@@ -16,30 +16,53 @@ const CANDIDATES = [
 	"/index.js"
 ];
 
+// A data: URL's module text, as Node imports `data:text/javascript,…`: percent-encoded, or base64.
+function dataText(specifier: string): string {
+	const comma = specifier.indexOf(",");
+	const [type, ...parameters] = specifier.slice("data:".length, comma).split(";");
+
+	if (comma === -1 || type !== "text/javascript") {
+		throw new NotYet(`A data: URL of ${type} is not yet implemented.`);
+	}
+
+	const body = specifier.slice(comma + 1);
+
+	return parameters.includes("base64")
+		? new TextDecoder().decode(Uint8Array.from(atob(body), (character) => character.charCodeAt(0)))
+		: decodeURIComponent(body);
+}
+
 // A program file, parsed when it's first imported. `meta` is its import.meta, and `namespace` what `import * as` gives:
 // each one object, as each read of it is the same.
 export class Module {
 	public readonly sourceFile: ts.SourceFile;
 	public readonly scope = new Scope();
 	public linked = false;
-	public readonly meta: { "url": string; "filename": string; "dirname": string };
+	public readonly meta: { "url": string; "filename"?: string; "dirname"?: string };
 	private namespaceObject: object | undefined;
 	private exportMap: Map<string, Imported> | undefined;
 
+	// (a data: URL's module has its text from the URL, and its import.meta only the URL, as Node's has)
 	public constructor(file: string) {
+		const data = file.startsWith("data:");
+
 		// (every file is an ES module, as Node runs a `"type": "module"` package's, so `await` at the top is one even in a
 		// file that imports nothing: as TypeScript's `moduleDetection: "force"` has it)
-		this.sourceFile = ts.createSourceFile(file, fs.readFileSync(file), {
+		this.sourceFile = ts.createSourceFile(file, data
+			? dataText(file)
+			: fs.readFileSync(file), {
 			"languageVersion": ts.ScriptTarget.Latest,
 			"setExternalModuleIndicator": function(sourceFile) {
 				(sourceFile as { "externalModuleIndicator"?: unknown }).externalModuleIndicator = true;
 			}
 		}, true);
-		this.meta = {
-			"url": url.pathToFileURL(file).href,
-			"filename": file,
-			"dirname": path.posix.dirname(file)
-		};
+		this.meta = data
+			? { "url": file }
+			: {
+					"url": url.pathToFileURL(file).href,
+					"filename": file,
+					"dirname": path.posix.dirname(file)
+				};
 	}
 
 	// Its exported names, each read where it's exported from when it's read, so it's live, as a module namespace is.

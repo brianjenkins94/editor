@@ -659,6 +659,11 @@ export class Machine {
 
 	// What a specifier names, from a file: a program file's module, or what the host loads for a package.
 	public source(specifier: string, from: string): Module | object {
+		// (a data: URL is a module of the program's own, as Node imports one)
+		if (specifier.startsWith("data:")) {
+			return this.modules.get(specifier) ?? this.module(specifier);
+		}
+
 		const own = specifier.startsWith(".")
 			? undefined
 			: this.resolve?.(specifier, from)?.replaceAll("\\", "/");
