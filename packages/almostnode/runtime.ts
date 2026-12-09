@@ -765,8 +765,8 @@ function createRequire(
 				}
 			}
 
-			// If this is the package root (no sub-path), use browser/main/module entry
-			if (pkgName === moduleId) {
+			// (the package's root, its name alone or with a slash after it, is its browser, main or module entry)
+			if (pkgName === moduleId || pkgName + "/" === moduleId) {
 				const resolvedMain = tryResolveMain(pkg, pkgRoot);
 
 				if (resolvedMain) {
@@ -1745,6 +1745,13 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/node_modules/prettier/package.json`, JSON.stringify({ "name": "prettier", "main": "index.js" }));
 		disk.writeFileSync(`${folder}/node_modules/prettier/index.js`, "module.exports = { \"own\": true };");
 		assert.equal((program("prettier") as { "own"?: boolean }).own, true);
+
+		// A name with a slash after it is the package's folder, through its main, as npm's assert requires `util/` for the
+		// package rather than the built-in.
+		disk.mkdirSync(`${folder}/node_modules/util`);
+		disk.writeFileSync(`${folder}/node_modules/util/package.json`, JSON.stringify({ "name": "util", "main": "util.js" }));
+		disk.writeFileSync(`${folder}/node_modules/util/util.js`, "module.exports = { \"own\": true };");
+		assert.deepEqual([(program("util/") as { "own"?: boolean }).own, (program("util") as { "own"?: boolean }).own], [true, undefined]);
 
 		// A module loads once, however many others a program loads after it: its state is the one every require shares.
 		disk.mkdirSync(`${folder}/many`);
