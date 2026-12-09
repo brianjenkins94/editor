@@ -12,7 +12,7 @@ import { operand, OPERATORS, simple } from "./operators";
 import { capability, perform, promiseResolve, resettle } from "./promises";
 import { BUILT_IN_GLOBALS } from "./purity";
 import { caught, isBody, STATEMENTS, walking } from "./statements";
-import { later } from "./timers";
+import { later, soon } from "./timers";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
 const { isArrowFunction, isBinaryExpression, isCallExpression, isElementAccessExpression, isExportAssignment, isExportDeclaration, isFunctionDeclaration, isFunctionLike, isIdentifier, isIfStatement, isImportDeclaration, isIterationStatement, isParameter, isPropertyAccessExpression, isReturnStatement, isSourceFile, isVariableDeclaration } = ts;
@@ -288,6 +288,9 @@ export class Machine {
 	// (the timers set and not yet fired, by the id the program was given, and what waits for the last of them)
 	private readonly timers = new Map<number, Timer>();
 	private timed = 0;
+	// (whether the run's waits are skipped, and what cancels the host's turn the next due timer fires on then)
+	private skipping = false;
+	private ticking: (() => void) | undefined;
 	private quieted: PromiseWithResolvers<void> | undefined;
 	private untimely: { "error": unknown } | undefined;
 	private halted: Halt | undefined;
@@ -917,6 +920,19 @@ export class Machine {
 		return this.timed;
 	}
 
+	// Skip Waits (F-47): each timer fires as soon as nothing else is left to do, the next due first, the clock moved to when
+	// it was due. Or, not skipped, the host waits each out again.
+	public skipWaits(skips: boolean): void {
+		this.skipping = skips;
+		this.ticking?.();
+		this.ticking = undefined;
+
+		for (const [id, timer] of this.timers) {
+			timer.cancel();
+			this.schedule(id, timer);
+		}
+	}
+
 	public untimer(id: number): void {
 		this.timers.get(id)?.cancel();
 		this.timers.delete(id);
@@ -1233,33 +1249,62 @@ export class Machine {
 		this.leave(promise);
 	}
 
-	// The host waits for a timer until it's due. (what the program does once one has fired, if it steps back past where
-	// it fired, it doesn't do again)
+	// The host waits for a timer until it's due, or, while waits are skipped, until the next turn nothing else is left to do
+	// on.
 	private schedule(id: number, timer: Timer): void {
-		timer.cancel = timer.wait(() => {
-			const { epoch } = this;
+		if (this.skipping) {
+			timer.cancel = () => undefined;
+			this.tick();
 
-			if (!timer.every) {
-				this.timers.delete(id);
+			return;
+		}
+
+		timer.cancel = timer.wait(() => {
+			this.fire(id, timer);
+		}, Math.max(0, timer.due - this.clock));
+	}
+
+	// (the timer due next fires on the host's next turn, once the program's jobs have run)
+	private tick(): void {
+		this.ticking?.();
+		this.ticking = soon(() => {
+			this.ticking = undefined;
+
+			const [next] = [...this.timers].toSorted(([one, first], [other, second]) => first.due - second.due || one - other);
+
+			if (next !== undefined) {
+				this.fire(...next);
+			}
+		}, 0);
+	}
+
+	// A timer fires: the clock moves to when it was due, and its callback is called. (what the program does once one has
+	// fired, if it steps back past where it fired, it doesn't do again)
+	private fire(id: number, timer: Timer): void {
+		const { epoch } = this;
+
+		if (!timer.every) {
+			this.timers.delete(id);
+		}
+
+		this.clock = Math.max(this.clock, timer.due);
+		Promise.resolve().then(() => Reflect.apply(timer.callback, undefined, timer.values)).then(() => {
+			if (this.epoch !== epoch) {
+				return;
 			}
 
-			this.clock = Math.max(this.clock, timer.due);
-			Promise.resolve().then(() => Reflect.apply(timer.callback, undefined, timer.values)).then(() => {
-				if (this.epoch !== epoch) {
-					return;
-				}
-
-				if (timer.every && this.timers.get(id) === timer) {
-					timer.due += timer.delay;
-					this.schedule(id, timer);
-				} else if (this.timers.size === 0) {
-					this.quieted?.resolve();
-				}
-			}, (error: unknown) => {
-				this.untimely ??= { "error": error };
-				this.quieted?.reject(error);
-			});
-		}, Math.max(0, timer.due - this.clock));
+			if (timer.every && this.timers.get(id) === timer) {
+				timer.due += timer.delay;
+				this.schedule(id, timer);
+			} else if (this.timers.size === 0) {
+				this.quieted?.resolve();
+			} else if (this.skipping) {
+				this.tick();
+			}
+		}, (error: unknown) => {
+			this.untimely ??= { "error": error };
+			this.quieted?.reject(error);
+		});
 	}
 
 	// Each job is a microtask of the host's, which runs the machine's next, if there is one: a step back can take one away.

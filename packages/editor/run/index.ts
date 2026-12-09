@@ -5,7 +5,7 @@ import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RunRegistry } from "../workbench/running";
 import type { Answer } from "./paused";
-import type { Ended, Paused, Said, Started, Typed } from "./worker";
+import type { Ended, Paused, Said, Skipping, Started, Typed } from "./worker";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { portTransport, serve } from "@brianjenkins94/hub";
 import { testId } from "@brianjenkins94/util/silo/evidence";
@@ -18,13 +18,14 @@ import { runInSession, sharedBuffer } from "./session";
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
 // A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
 // is handed what types to its stdin, and the hub its @playwright/test pages are driven over. The debugger's
-// run also has breakpoints, the word that continues it or asks what it sees, what to do when it stops at one, and what to
+// run is handed what switches Skip Waits, and also has breakpoints, the word that continues it or asks what it sees, what to do when it stops at one, and what to
 // do with an answer, and where each value the program makes goes (D-14). A live run asks nothing (D-17).
 export interface Running {
 	"args"?: string[];
 	"cwd"?: string;
 	"imports"?: string[];
 	"typing"?: (type: (typed: Typed["typed"]) => void) => void;
+	"skipping"?: (skip: (skips: boolean) => void) => void;
 	"hub": Hub;
 	"log": (line: string) => void;
 	"write"?: (stream: "out" | "err", data: string) => void;
@@ -119,6 +120,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 
 		running.typing?.(function(typed) {
 			worker.postMessage({ "typed": typed } satisfies Typed);
+		});
+		running.skipping?.(function(skips) {
+			worker.postMessage({ "skipWaits": skips } satisfies Skipping);
 		});
 		const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
 

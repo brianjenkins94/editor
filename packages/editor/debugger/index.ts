@@ -33,6 +33,8 @@ interface Session {
 	// (a live run's, started after a save: F-59)
 	"live"?: boolean;
 	"stop"?: () => void;
+	// (what switches its run's Skip Waits, once it runs)
+	"skip"?: (skips: boolean) => void;
 	// (each file's breakpoints, by line from 0, as the program's worker reads them; the word that continues the program or
 	// asks what it sees, with its argument; where it stopped, while it's stopped; and what's waiting on an answer)
 	"breakpoints": Record<string, number[]>;
@@ -210,6 +212,9 @@ const REQUESTS: Record<string, Handler> = {
 					session.event("output", { "category": "stdout", "output": line + "\n" });
 				},
 				"stopped": stopped,
+				"skipping": function(skip) {
+					session.skip = skip;
+				},
 				"breakpoints": launched?.agent === true
 					? {}
 					: session.breakpoints,
@@ -348,6 +353,16 @@ const REQUESTS: Record<string, Handler> = {
 
 		return undefined;
 	},
+	// (Skip Waits, or waiting in real time again: F-47)
+	"skipWaits": function(session, args) {
+		if (session.skip === undefined) {
+			throw new Error("The program isn't running.");
+		}
+
+		session.skip(args["skips"] === true);
+
+		return undefined;
+	},
 	// (asked while it runs: it stops as its next statement starts)
 	"pause": function(session) {
 		Atomics.store(session.control, 0, PAUSE);
@@ -460,6 +475,29 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 	installDecide(vscode, parent);
 	installPolicy(vscode);
 	serveDriven(vscode, hub);
+
+	// Skip Waits, on the debug toolbar while the run waits in real time, and Wait in Real Time while it skips them.
+	for (const skips of [
+		true,
+		false
+	]) {
+		vscode.commands.registerCommand(skips
+			? "editor.debug.skipWaits"
+			: "editor.debug.waitRealTime", async function() {
+			const session = vscode.debug.activeDebugSession;
+
+			if (session?.type !== "tsval") {
+				return;
+			}
+
+			await session.customRequest("skipWaits", { "skips": skips });
+			await vscode.commands.executeCommand("setContext", "editor.skipWaits", skips);
+		});
+	}
+
+	vscode.debug.onDidStartDebugSession(function() {
+		void vscode.commands.executeCommand("setContext", "editor.skipWaits", false);
+	});
 	vscode.debug.registerDebugConfigurationProvider("tsval", {
 		// (F5 with no launch configuration runs the open file)
 		"resolveDebugConfiguration": function(_folder, config) {

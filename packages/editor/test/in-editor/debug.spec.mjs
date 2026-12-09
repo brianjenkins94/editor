@@ -1,4 +1,4 @@
-// The debugger (packages/editor/debug.ts): F5 runs the open file in Run File's worker, and what it logs shows in the
+// The debugger (packages/editor/debugger/): F5 runs the open file in Run File's worker, and what it logs shows in the
 // Debug Console. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
@@ -157,4 +157,15 @@ test("Pause stops a program that's running where it is", async ({ page }) => {
 	await runCommand(workbench, "View: Show Run and Debug");
 	await expect(workbench.locator(".debug-call-stack").getByRole("row", { "name": "line 6," })).toBeVisible({ "timeout": 30_000 });
 	await code.press("Shift+F5");
+});
+
+test("Skip Waits, on the debug toolbar, fires the run's timers as soon as nothing else is left to do", async ({ page }) => {
+	const workbench = await openEditor(page, { "waits.ts": "console.log(\"waiting\");\nsetTimeout(() => console.log(\"waited an hour\"), 3_600_000);\n" });
+	const console = workbench.locator(".repl");
+
+	await openFile(workbench, "waits.ts");
+	await codeOf(workbench).press("F5");
+	await expect(console).toContainText("waiting", { "timeout": 30_000 });
+	await workbench.locator(".debug-toolbar .codicon-rocket").click({ "timeout": 30_000 });
+	await expect(console).toContainText("waited an hour", { "timeout": 30_000 });
 });

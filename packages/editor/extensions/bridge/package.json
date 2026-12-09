@@ -82,6 +82,20 @@
         "command": "editor.git.blame",
         "title": "Show Blame for This File",
         "category": "Git"
+      },
+      {
+        "command": "editor.debug.skipWaits",
+        "title": "Skip Waits",
+        "category": "Debug",
+        "icon": "$(rocket)",
+        "enablement": "debugType == tsval"
+      },
+      {
+        "command": "editor.debug.waitRealTime",
+        "title": "Wait in Real Time",
+        "category": "Debug",
+        "icon": "$(watch)",
+        "enablement": "debugType == tsval"
       }
     ],
     "taskDefinitions": [
@@ -136,6 +150,20 @@
       {
         "language": "javascript"
       }
-    ]
+    ],
+    "menus": {
+      "debug/toolBar": [
+        {
+          "command": "editor.debug.skipWaits",
+          "when": "debugType == tsval && !editor.skipWaits",
+          "group": "navigation@10"
+        },
+        {
+          "command": "editor.debug.waitRealTime",
+          "when": "debugType == tsval && editor.skipWaits",
+          "group": "navigation@10"
+        }
+      ]
+    }
   }
 }

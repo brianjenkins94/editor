@@ -14,7 +14,7 @@ export { timers } from "./timers";
 // `imports` are files run before the program, as Node's --import runs them, in its machine, so they share its modules.
 // `lasts` is what the host still has the program waiting on once its module has run, as Node waits on what reads stdin.
 // `told` is told each value as it's made (D-14).
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "skipping"?: (skip: (skips: boolean) => void) => void }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), what went through its sites (D-11)
 // and how its functions' calls went (D-12), and what it threw, if it did.
@@ -26,6 +26,10 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"], options["effects"]);
 
 	machine.told = options["told"];
+	// (Skip Waits, switched by the host as the run goes)
+	options["skipping"]?.(function(skips) {
+		machine.skipWaits(skips);
+	});
 	// (what a Halt rejects, so the run ends with it, whatever it was waiting on: first, so one that's settled already wins)
 	const halting = machine.halting.promise;
 	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
@@ -2428,6 +2432,39 @@ if (isEntry(import.meta)) {
 				["job", "immediate"]
 			]
 		]);
+
+		// Skip Waits (F-47): a run whose waits are skipped fires each timer as soon as nothing else is left to do, in the
+		// order they're due on its clock, without waiting the time out. An interval does too, until it's cleared.
+		logged.length = 0;
+		const skipStart = performance.now();
+
+		assert.equal((await run(await program("skips.ts", [
+			"setTimeout(() => console.log(\"minute\", Date.now()), 60_000);",
+			"setTimeout(() => console.log(\"second\", Date.now()), 1_000);",
+			"setTimeout(() => console.log(\"hour\", Date.now()), 3_600_000);",
+			"let ticks = 0;",
+			"const ticking = setInterval(function() {",
+			"\tticks += 1;",
+			"\tconsole.log(\"tick\", Date.now());",
+			"\tif (ticks === 2) { clearInterval(ticking); }",
+			"}, 40_000);",
+			"Promise.resolve().then(() => console.log(\"job\", Date.now()));"
+		]), {
+			"now": 0,
+			"globals": { "console": console, ...timers },
+			"skipping": function(skip) {
+				skip(true);
+			}
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["job", 0],
+			["second", 1000],
+			["tick", 40_000],
+			["minute", 60_000],
+			["tick", 80_000],
+			["hour", 3_600_000]
+		]);
+		assert.ok(performance.now() - skipStart < 5000);
 
 		// As observability's metrics.ts samples on an interval until it's disposed: it fires a delay apart on the clock, and
 		// the run lasts until it's cleared.

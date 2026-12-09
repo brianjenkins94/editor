@@ -58,11 +58,11 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **Step Back everywhere.** It can't in a generator, an `import()`, a function native code called or a `for…of` over
   anything but an array, and says so (D-8).
 - **Variables by declared type.** They show a value as JavaScript sees it, not by the type the program declared.
-- **The interpreter**: forking a run where it can't yet, and timers. `for…in`, `var` and `yield*` throw that
-  they're not yet implemented. `pre-cut`'s `vendor/` was its conformance inputs (687 test262 cases, 587
-  TypeScript cases and 59 from ts-evaluator), with `scripts/` to fetch and report on them, and `bench/`.
-- **The rest of `pre-cut`'s stepping debugger**: a deterministic event loop (Skip Waits), in `extensions/tsval/`
-  (`debug-adapter.ts`, `debug-protocol.ts`). The editor's side is `extensions/bridge/debug-control.ts`,
+- **The interpreter**: `for…in`, `var` and `yield*` throw that they're not yet implemented. `pre-cut`'s `vendor/`
+  was its conformance inputs (687 test262 cases, 587 TypeScript cases and 59 from ts-evaluator), with `scripts/` to
+  fetch and report on them, and `bench/`.
+- **The rest of `pre-cut`'s stepping debugger**: the run's timers in the Variables view (its Event loop scope), in
+  `extensions/tsval/` (`debug-adapter.ts`, `debug-protocol.ts`). The editor's side is `extensions/bridge/debug-control.ts`,
   `debug-events.ts` and `debug-toolbar.ts` (the toolbar in a preview's title bar), and `workbench/debug-bridge.ts` and
   `readiness.ts`.
 - **Explore orderings**: `extensions/tsval/explore.ts` and `worker/explore.ts` run every event-loop schedule of a

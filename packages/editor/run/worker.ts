@@ -67,6 +67,9 @@ export interface Tested { "titles": string[]; "outcome": RanTest["outcome"]; "ms
 // What's typed to the program, its stdin: a line, or null for its end (Ctrl-D).
 export interface Typed { "typed": string | null }
 
+// Skip Waits switched on or off (F-47).
+export interface Skipping { "skipWaits": boolean }
+
 // How the run ended: with the code the program exited with, as Node's does, not the error almostnode throws to stop
 // it; with what it threw; or, a test file's, 1 if a test failed, as `node --test` does. One that ends on its own exits
 // with the process.exitCode it set, as a command line that failed does.
@@ -222,6 +225,20 @@ function valuesSaid(): Values {
 		say({ "values": each });
 	}, (file) => fs.readFileSync(file, "utf8"));
 }
+
+// Whether the run's waits are skipped, as the debugger switches it while the program runs, before its run starts too,
+// and what switches the run's.
+let skipWaits = false;
+let skip: ((skips: boolean) => void) | undefined;
+
+addEventListener("message", function(event: MessageEvent) {
+	const { "skipWaits": skips } = event.data as Partial<Skipping>;
+
+	if (skips !== undefined) {
+		skipWaits = skips;
+		skip?.(skips);
+	}
+});
 
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
@@ -612,6 +629,10 @@ addEventListener("message", async function(event: MessageEvent) {
 		? { "ran": {}, "observed": {}, "error": failed }
 		: await run(path, {
 				"imports": preloads,
+				"skipping": function(switches) {
+					skip = switches;
+					switches(skipWaits);
+				},
 				// (and while a timer its packages set is still to fire, as Node's process lasts on one, a timers/promises wait too)
 				"lasts": async function() {
 					if (testing) {
