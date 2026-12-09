@@ -255,13 +255,23 @@ function finish(machine: Machine, frame: Frame, completion: Completion): void {
 	machine.enter(finallyBlock);
 }
 
+// (a `for await`'s, as a break, a return or a throw leaves it)
+const CLOSING = 4;
+const RETURNING = 5;
+const THROWING = 6;
+
 // A return leaves every frame of its function, down to its body's, and its value is the call's. A `try` it leaves runs
-// its finally first, and the return goes on from there.
+// its finally first, and a `for await` it leaves awaits what its iterator's `return()` gives, and the return goes on
+// from there.
 export function returning(machine: Machine, value: unknown): void {
 	for (let frame = machine.frames.at(-1); ; frame = machine.frames.at(-1)) {
 		if (isTryStatement(frame.node) && frame.node.finallyBlock !== undefined && (frame.phase === TRYING || frame.phase === IN_CATCH)) {
 			finish(machine, frame, { "returned": value });
 
+			return;
+		}
+
+		if (closing(machine, frame, RETURNING, value)) {
 			return;
 		}
 
@@ -285,21 +295,37 @@ const NEXT_PASS = new Map([
 	[ts.SyntaxKind.DoStatement, 1]
 ]);
 
-// (a `for await`'s, as it's broken out of)
-const CLOSING = 4;
-
-// A `for await` broken out of before its iterator's done awaits what the iterator's `return()` gives before it's left,
-// as Node's does. (a return or a throw out of one closes it as it leaves, without waiting)
-function closing(machine: Machine, frame: Frame): boolean {
+// A `for await` left before its iterator's done awaits what the iterator's `return()` gives before it's left, as
+// Node's does (AsyncIteratorClose). A return or a throw leaving it is kept on the stack while it waits, and goes on after.
+// What `return()` throws is thrown in place of a break or a return, but a throw goes on as it was.
+function closing(machine: Machine, frame: Frame, phase: number, completion?: unknown): boolean {
 	if (!isForOfStatement(frame.node) || frame.node.awaitModifier === undefined || frame.disposables === undefined) {
 		return false;
 	}
 
+	const { iterator } = frame;
+
 	frame.disposables = undefined;
-	frame.phase = CLOSING;
+
+	let value: unknown;
+
+	try {
+		value = iterator.return?.();
+	} catch (error) {
+		if (phase !== THROWING) {
+			throw error;
+		}
+	}
+
+	frame.phase = phase;
+
+	if (phase !== CLOSING) {
+		machine.values.push(completion);
+	}
+
 	machine.awaiting = {
 		"frame": frame,
-		"value": frame.iterator.return?.()
+		"value": value
 	};
 
 	return true;
@@ -330,7 +356,7 @@ function leaving(machine: Machine, frame: Frame): void {
 			throw new NotYet(`A ${kind} out of a try with a finally is not yet implemented.`);
 		}
 
-		if (next !== undefined && closing(machine, inner)) {
+		if (next !== undefined && closing(machine, inner, CLOSING)) {
 			return;
 		}
 
@@ -356,6 +382,12 @@ export function caught(machine: Machine, error: unknown, floor: number): boolean
 			machine.values.length = frame.async.depth;
 			frame.async.capability.reject(error);
 			machine.leave(frame.async.capability.promise);
+
+			return true;
+		}
+
+		if (closing(machine, frame, THROWING, error)) {
+			machine.frames.length = index + 1;
 
 			return true;
 		}
@@ -583,12 +615,25 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			if (frame.phase === CLOSING) {
-				if ("thrown" in (frame.value as Settled)) {
-					throw (frame.value as { "thrown": unknown }).thrown;
+			if (frame.phase === CLOSING || frame.phase === RETURNING || frame.phase === THROWING) {
+				const settled = frame.value as Settled;
+				const completion = frame.phase === CLOSING
+					? undefined
+					: machine.values.pop();
+
+				if (frame.phase === THROWING) {
+					throw completion;
 				}
 
-				machine.frames.pop();
+				if ("thrown" in settled) {
+					throw settled.thrown;
+				}
+
+				if (frame.phase === RETURNING) {
+					returning(machine, completion);
+				} else {
+					machine.frames.pop();
+				}
 
 				return;
 			}

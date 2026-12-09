@@ -61,9 +61,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **The interpreter**: forking a run where it can't yet, and timers. `for…in`, `var` and `yield*` throw that
   they're not yet implemented. `pre-cut`'s `vendor/` was its conformance inputs (687 test262 cases, 587
   TypeScript cases and 59 from ts-evaluator), with `scripts/` to fetch and report on them, and `bench/`.
-- **What tsval still gets wrong.** A `return` or a throw out of a `for await` closes its iterator without waiting for
-  what its `return()` gives, so what the program does next can run before the iterator's `finally` ends. A `break`
-  waits.
 - **The rest of `pre-cut`'s stepping debugger**: a deterministic event loop (Skip Waits), in `extensions/tsval/`
   (`debug-adapter.ts`, `debug-protocol.ts`). The editor's side is `extensions/bridge/debug-control.ts`,
   `debug-events.ts` and `debug-toolbar.ts` (the toolbar in a preview's title bar), and `workbench/debug-bridge.ts` and

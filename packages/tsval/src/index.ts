@@ -2143,6 +2143,48 @@ if (isEntry(import.meta)) {
 			["closed"]
 		]);
 
+		// A return or a throw out of a `for await` waits for what its iterator's `return()` gives too, before it goes on.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("closes-as-node.ts", [
+			"async function* closes() {",
+			"\ttry {",
+			"\t\tyield 1;",
+			"\t} finally {",
+			"\t\tawait null;",
+			"\t\tawait null;",
+			"\t\tconsole.log(\"closed\");",
+			"\t}",
+			"}",
+			"",
+			"async function first() {",
+			"\tfor await (const each of closes()) {",
+			"\t\treturn each;",
+			"\t}",
+			"}",
+			"",
+			"console.log(await first());",
+			"",
+			"async function fails() {",
+			"\tfor await (const each of closes()) {",
+			"\t\tthrow new Error(\"failed at \" + each);",
+			"\t}",
+			"}",
+			"",
+			"try {",
+			"\tawait fails();",
+			"} catch (error) {",
+			"\tconsole.log((error as Error).message);",
+			"}"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["closed"],
+			[1],
+			["closed"],
+			["failed at 1"]
+		]);
+
 		// An iterator left before it's done is closed, as a generator of the host's is by a return from a for…of over it, or
 		// by a pattern that takes only its first value.
 		logged.length = 0;
