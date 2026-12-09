@@ -438,6 +438,23 @@ if (isEntry(import.meta)) {
 			["function"]
 		]);
 
+		// As the editor's coverage.ts test constructs node:module's SourceMap where a host has none: `new` on what isn't a
+		// function throws Node's TypeError, which the program can catch.
+		logged.length = 0;
+		assert.equal((await run(await program("unconstructed.ts", [
+			"const Missing: any = undefined;",
+			"try {",
+			"\tnew Missing();",
+			"} catch (error) {",
+			"\tconsole.log(error.constructor.name, error.message);",
+			"}"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["TypeError", "Missing is not a constructor"]
+		]);
+
 		// As the editor's run/install.ts waits on a word another thread sets: SharedArrayBuffer and Atomics are the
 		// language's.
 		logged.length = 0;

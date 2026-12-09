@@ -445,6 +445,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				const values = argumentsOf(machine, args);
 				const constructor = machine.values.pop();
 
+				if (typeof constructor !== "function") {
+					throw new TypeError(`${expression.getText()} is not a constructor`);
+				}
+
 				if (CLASSES.has(constructor as object)) {
 					frame.value = construct(machine, constructor as Constructor, values, constructor as Constructor);
 					frame.phase += 1;
