@@ -34,7 +34,7 @@ export async function runTests(files: string[], runner: string, cwd: string, par
 	try {
 		const destination = path.join(folder, "reported.jsonl");
 
-		const { status } = spawnSync(command, [
+		const { error, status } = spawnSync(command, [
 			...args,
 			"--test-reporter=spec",
 			"--test-reporter-destination=stdout",
@@ -42,6 +42,11 @@ export async function runTests(files: string[], runner: string, cwd: string, par
 			"--test-reporter-destination=" + destination,
 			...files
 		], { "cwd": cwd, "stdio": "inherit" });
+
+		// (a runner that can't be started is an error, not a failing run)
+		if (error !== undefined) {
+			throw error;
+		}
 
 		const reported: Reported[] = fs.readFileSync(destination).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line));
 
@@ -71,7 +76,12 @@ export function runInline(files: string[], runner: string, cwd: string, parent: 
 		const entry = repoPath(root, path.resolve(cwd, file));
 		const startedAt = new Date().toISOString();
 		const started = performance.now();
-		const { status } = spawnSync(command, [...args, file], { "cwd": cwd, "stdio": "inherit" });
+		const { error, status } = spawnSync(command, [...args, file], { "cwd": cwd, "stdio": "inherit" });
+
+		if (error !== undefined) {
+			throw error;
+		}
+
 
 		return runEntry(entry, runner + " " + file, startedAt, [
 			{
@@ -121,6 +131,10 @@ if (isEntry(import.meta)) {
 				["src/passes.ts#", "pass"]
 			]
 		]);
+
+		// A runner that can't be started is an error, not a failing test: in the editor, where nothing can be spawned, a
+		// test that never ran isn't reported as failed.
+		assert.throws(() => runInline(["src/passes.ts"], "silo-no-such-runner", repo), { "code": "ENOENT" });
 
 		const tested = await runTests(["test/sum.test.mjs"], "node --test", repo);
 
