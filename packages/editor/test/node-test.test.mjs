@@ -1,14 +1,15 @@
 // The editor's node:test (spec/node-test.js), run here by Node as the debugger runs it: a test's `timeout`
 // fails it as node's does once it hasn't settled in time, and one that settles within it passes; and its `mock` holds
-// where node's does, the same tests passing under both.
+// where node's does, the same tests passing under both; and its reporters are given the events node's are.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import * as path from "node:path";
 import { test } from "node:test";
 import * as fs from "@brianjenkins94/util/fs";
 
-// What `body` (tests declared with `test` from the editor's node:test, or with `node`, Node's own) prints when Node runs it.
-async function ran(body, { node = false } = {}) {
+// What `body` (tests declared with `test` from the editor's node:test, or with `node`, Node's own) prints when Node runs it,
+// given `flags` and, beside it, `files`.
+async function ran(body, { node = false, flags = [], files = {} } = {}) {
 	const folder = await fs.mkdtemp(path.join(fs.tmpdir(), "node-test-"));
 
 	try {
@@ -16,9 +17,15 @@ async function ran(body, { node = false } = {}) {
 		await fs.copyFile(new URL("../spec/node-test.js", import.meta.url), path.join(folder, "node-test.cjs"));
 		await fs.writeFile(path.join(folder, "tests.cjs"), `const test = require(${JSON.stringify(node ? "node:test" : "./node-test.cjs")});\n${body}\n`);
 
+		for (const [name, text] of Object.entries(files)) {
+			await fs.writeFile(path.join(folder, name), text);
+		}
+
 		return execFileSync(process.execPath, [
+			...flags,
 			path.join(folder, "tests.cjs")
 		], {
+			"cwd": folder,
 			"encoding": "utf8",
 			"env": { ...process.env, "NODE_TEST_CONTEXT": undefined }
 		});
@@ -135,4 +142,47 @@ test("mock: fn, method and timers do as node's do — the same tests pass under 
 
 		assert.match(printed, /ℹ pass 4\nℹ fail 0/u, `${node ? "node's" : "the editor's"}: ${printed}`);
 	}
+});
+
+// A module reporter, as silo's reporter.ts is: what it writes of the events it's given.
+const REPORTER = String.raw`
+export default async function* (source) {
+	for await (const { type, data } of source) {
+		if (type === "test:start" || type === "test:pass" || type === "test:fail") {
+			yield JSON.stringify([type, data.name, data.nesting, data.details?.type ?? null, data.skip ?? data.todo ?? null, typeof data.details?.duration_ms]) + "\n";
+		}
+	}
+}
+`;
+
+test("reporters: a module --test-reporter names is given the events node's gives it, suites, subtests, skips and todos too", async () => {
+	const body = String.raw`
+const assert = require("node:assert");
+
+test.describe("Sum", () => {
+	test("adds", () => { assert.equal(1 + 1, 2); });
+	test("subtracts", () => { assert.equal(1 - 1, 1); });
+	test.describe("inner", () => {
+		test("deep", () => {});
+	});
+});
+test("outer", async (t) => {
+	await t.test("sub", () => {});
+});
+test.skip("later", () => {});
+test.todo("someday", () => {});
+`;
+	const options = {
+		"flags": [
+			"--test-reporter=./reporter.mjs",
+			"--test-reporter-destination=stdout"
+		],
+		"files": { "reporter.mjs": REPORTER }
+	};
+	// (node's exits 1 where a test failed)
+	const nodes = await ran(body, { ...options, "node": true }).catch((error) => error.stdout);
+	const editors = await ran(body, options);
+
+	assert.equal(editors, nodes);
+	assert.match(editors, /\["test:fail","Sum",0,"suite",null,"number"\]/u);
 });

@@ -10,7 +10,9 @@
  * What's here: `test` (`it`), `describe` (`suite`), their `.skip` and `.todo` (and `.only`, run as any other), the
  * `skip`, `todo` and `timeout` options, `before`, `after`, `beforeEach`, `afterEach`, and a test's context: `name`,
  * `diagnostic`, `skip`, `todo`, `test`, `after`, `passed`, `assert` (node:assert) and `mock`. Callback tests (`(t, done)`)
- * too. `mock`: `fn`, `method` (not `getter` or `setter`), `reset`, `restoreAll`, and `timers` (`enable` — setTimeout, setInterval, setImmediate, Date
+ * too. The reporters `--test-reporter` names, each to its `--test-reporter-destination` (stdout, or a file, appended to, as
+ * each test file is a run of its own): `spec`, the lines this prints, which it prints with none named, or a module whose
+ * default export is an async generator of what to write, given the run's events, as silo's reporter.ts is. `mock`: `fn`, `method` (not `getter` or `setter`), `reset`, `restoreAll`, and `timers` (`enable` — setTimeout, setInterval, setImmediate, Date
  * — `tick`, `runAll`, `setTime`, `reset`), as node's are; the runner's own timers are the real ones, so a test's mocked
  * clock doesn't stop it. Not here: snapshots, `only` filtering and concurrency — a test that never settles, with no `timeout`, ends with the
  * run. A `timeout` is the run's clock's, as the program's own time is: in the debugger, where the code runs many times
@@ -217,6 +219,122 @@ let declaring = root;
 let scheduled = false;
 const counts = { "tests": 0, "pass": 0, "fail": 0, "skipped": 0, "todo": 0 };
 
+// What --test-reporter and --test-reporter-destination name in the run's execArgv, in pairs, as node pairs them.
+function namedIn(execArgv, flag) {
+	return execArgv.flatMap((arg, at) => (arg.startsWith(flag + "=") ? [arg.slice(flag.length + 1)] : arg === flag && at + 1 < execArgv.length ? [execArgv[at + 1]] : []));
+}
+
+const reporting = (() => {
+	const execArgv = globalThis.process?.execArgv ?? [];
+	const names = namedIn(execArgv, "--test-reporter");
+	const destinations = namedIn(execArgv, "--test-reporter-destination");
+
+	return names.map((name, at) => ({ "name": name, "destination": destinations[at] ?? "stdout" }));
+})();
+
+// (the lines this prints are the spec reporter's, to stdout, as node's default is)
+const spec = reporting.length === 0 || reporting.some((each) => each.name === "spec" && each.destination === "stdout");
+
+if (reporting.some((each) => each.destination === "stderr" || (each.name === "spec" && each.destination !== "stdout"))) {
+	throw new Error("Not yet implemented.");
+}
+
+// Each module reporter's events, as it asks for the next: what's pushed, in order, until the run's tests end.
+function eventsOf() {
+	const queued = [];
+	let wake;
+	let ended = false;
+
+	const pushed = () => new Promise((resolve) => {
+		wake = resolve;
+	});
+
+	return {
+		"push": (event) => {
+			queued.push(event);
+			wake?.();
+		},
+		"end": () => {
+			ended = true;
+			wake?.();
+		},
+		"source": (async function *() {
+			for (;;) {
+				if (queued.length > 0) {
+					yield queued.shift();
+				} else if (ended) {
+					return;
+				} else {
+					await pushed();
+					wake = undefined;
+				}
+			}
+		})()
+	};
+}
+
+const reporters = reporting.filter((each) => each.name !== "spec").map(({ name, destination }) => {
+	const fs = require("node:fs");
+	const path = require("node:path");
+	const loaded = name.startsWith("file:")
+		? require(require("node:url").fileURLToPath(name))
+		: require(path.resolve(process.cwd(), name));
+	const reporter = loaded.default ?? loaded;
+	const events = eventsOf();
+
+	if (typeof reporter !== "function" || reporter.constructor.name !== "AsyncGeneratorFunction") {
+		throw new Error("Not yet implemented.");
+	}
+
+	return {
+		"push": events.push,
+		"end": events.end,
+		"drained": (async () => {
+			for await (const chunk of reporter(events.source)) {
+				if (destination === "stdout") {
+					process.stdout.write(chunk);
+				} else {
+					fs.appendFileSync(path.resolve(process.cwd(), destination), chunk);
+				}
+			}
+		})()
+	};
+});
+
+// An event, to each module reporter, as node's are: `test:start`, then `test:pass` or `test:fail`, a suite's too.
+function report(type, titles, data = {}) {
+	for (const each of reporters) {
+		each.push({
+			"type": type,
+			"data": {
+				"name": titles.at(-1),
+				"nesting": titles.length - 1,
+				"file": globalThis.process?.argv?.[1],
+				...data
+			}
+		});
+	}
+}
+
+// A test or a suite that came to `outcome`, as node's test:pass or test:fail says it: a skip's or a todo's reason, how
+// long it took, and what it threw.
+function ended(titles, outcome, began, type, { error, ...reasons } = {}) {
+	report(outcome === "fail"
+		? "test:fail"
+		: "test:pass", titles, {
+		...outcome in reasons
+			? { [outcome]: reasons[outcome] }
+			: {},
+		"details": {
+			"duration_ms": performance.now() - began,
+			"type": type,
+			...error === undefined
+				? {}
+				: { "error": error }
+		}
+	});
+}
+
 /** `(name?, options?, fn?)`, as node:test takes them. */
 function parse(name, options, fn) {
 	if (typeof name === "function") {
@@ -311,7 +429,9 @@ function call(fn, context) {
 }
 
 function print(depth, line) {
-	console.log("  ".repeat(depth) + line);
+	if (spec) {
+		console.log("  ".repeat(depth) + line);
+	}
 }
 
 /** What a test threw: its name and message (an assertion's says what differed), and where in the program's own code —
@@ -372,10 +492,14 @@ async function runTest(node, titles, suite, depth) {
 	const skip = node.options.skip;
 	const todo = node.options.todo;
 
+	const began = performance.now();
+
 	counts.tests += 1;
+	report("test:start", titles);
 
 	if (skip !== undefined && skip !== false) {
 		counts.skipped += 1;
+		ended(titles, "skip", began, "test", { "skip": skip });
 		tell("end", JSON.stringify(titles), "skip");
 		print(depth, `﹣ ${node.name} # SKIP${typeof skip === "string" ? " " + skip : ""}`);
 
@@ -443,6 +567,7 @@ async function runTest(node, titles, suite, depth) {
 	const outcome = skipped !== undefined ? "skip" : todoed !== undefined ? "todo" : error === undefined ? "pass" : "fail";
 
 	counts[{ "pass": "pass", "fail": "fail", "skip": "skipped", "todo": "todo" }[outcome]] += 1;
+	ended(titles, outcome, began, "test", { "skip": skipped, "todo": todoed, "error": error });
 	tell("end", JSON.stringify(titles), outcome, error === undefined ? undefined : errorText(error), assertionOf(error));
 
 	if (outcome === "pass") {
@@ -461,11 +586,21 @@ async function runTest(node, titles, suite, depth) {
 async function runSuite(suite, titles, depth) {
 	const skip = suite.options?.skip ?? suite.options?.todo;
 
+	const began = performance.now();
+	const failed = counts.fail;
+
 	if (suite !== root) {
 		print(depth, `▶ ${suite.name}`);
+		report("test:start", titles);
 	}
 
 	if (skip !== undefined && skip !== false) {
+		const outcome = suite.options.skip === undefined
+			? "todo"
+			: "skip";
+
+		ended(titles, outcome, began, "suite", { [outcome]: skip });
+
 		return;
 	}
 
@@ -486,6 +621,14 @@ async function runSuite(suite, titles, depth) {
 	for (const fn of suite.hooks.after) {
 		await call(fn, {});
 	}
+
+	if (suite !== root) {
+		const outcome = counts.fail > failed
+			? "fail"
+			: "pass";
+
+		ended(titles, outcome, began, "suite");
+	}
 }
 
 async function runAll() {
@@ -497,11 +640,17 @@ async function runAll() {
 		console.log(errorText(error));
 	}
 
-	console.log(`ℹ tests ${counts.tests}`);
-	console.log(`ℹ pass ${counts.pass}`);
-	console.log(`ℹ fail ${counts.fail}`);
-	console.log(`ℹ skipped ${counts.skipped}`);
-	console.log(`ℹ todo ${counts.todo}`);
+	print(0, `ℹ tests ${counts.tests}`);
+	print(0, `ℹ pass ${counts.pass}`);
+	print(0, `ℹ fail ${counts.fail}`);
+	print(0, `ℹ skipped ${counts.skipped}`);
+	print(0, `ℹ todo ${counts.todo}`);
+
+	for (const each of reporters) {
+		each.end();
+	}
+
+	await Promise.all(reporters.map((each) => each.drained));
 	tell("done", String(counts.fail));
 }
 
