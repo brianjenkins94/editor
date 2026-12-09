@@ -184,3 +184,31 @@ test("Skip Waits, on the debug toolbar, fires the run's timers as soon as nothin
 	await workbench.locator(".debug-toolbar .codicon-rocket").click({ "timeout": 30_000 });
 	await expect(console).toContainText("waited an hour", { "timeout": 30_000 });
 });
+
+test("A run's BroadcastChannel reaches the run's own channels, not the editor's, as Node's reaches only its process's", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"channel.ts": [
+			"const asking = new BroadcastChannel(\"editor.coverage\");",
+			"const answering = new BroadcastChannel(\"editor.coverage\");",
+			"const heard: string[] = [];",
+			"answering.onmessage = function({ data }) {",
+			"\tanswering.postMessage({ \"answer\": data.nonce, \"realm\": \"own\" });",
+			"};",
+			"asking.onmessage = function({ data }) {",
+			"\theard.push(data.realm);",
+			"};",
+			"asking.postMessage({ \"ask\": \"realms\", \"nonce\": \"asked\" });",
+			"setTimeout(function() {",
+			"\tconsole.log(\"heard \" + heard.join(\",\") + \" from \" + asking.name);",
+			"\tasking.close();",
+			"\tanswering.close();",
+			"}, 1000);",
+			""
+		].join("\n")
+	});
+
+	await openFile(workbench, "channel.ts");
+	await codeOf(workbench).press("F5");
+
+	await expect(workbench.locator(".repl")).toContainText("heard own from editor.coverage", { "timeout": 30_000 });
+});

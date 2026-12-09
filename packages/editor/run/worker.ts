@@ -206,7 +206,6 @@ const HOST_GLOBALS = [
 	"TransformStreamDefaultController",
 	"ByteLengthQueuingStrategy",
 	"CountQueuingStrategy",
-	"BroadcastChannel",
 	"MessageChannel",
 	"MessagePort",
 	"Blob",
@@ -218,6 +217,20 @@ const HOST_GLOBALS = [
 	"fetch",
 	"WebSocket"
 ];
+
+// Node's BroadcastChannel reaches the threads of its process, and a run is a process of its own: the program's channels
+// are named for its worker, so it doesn't hear the editor's, as coverage's, nor they it.
+const PROCESS = crypto.randomUUID();
+
+class ProcessChannel extends BroadcastChannel {
+	public constructor(name: string) {
+		super(PROCESS + "/" + name);
+	}
+
+	public override get name(): string {
+		return super.name.slice(PROCESS.length + 1);
+	}
+}
 
 // Each value the program makes, for the Margin (D-14).
 function valuesSaid(): Values {
@@ -654,6 +667,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				// run lasts on, not those almostnode's Runtime puts on this worker)
 				"globals": sharedGlobal({
 					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
+					"BroadcastChannel": ProcessChannel,
 					"console": {
 						"log": log,
 						"info": log,
