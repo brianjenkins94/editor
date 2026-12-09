@@ -82,7 +82,6 @@ export function runInline(files: string[], runner: string, cwd: string, parent: 
 			throw error;
 		}
 
-
 		return runEntry(entry, runner + " " + file, startedAt, [
 			{
 				"id": testId(entry, []),
