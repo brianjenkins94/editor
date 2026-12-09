@@ -76,6 +76,16 @@ export const _extensions: Record<string, unknown> = {
 /* eslint-enable ts/naming-convention */
 export const _pathCache: Record<string, string> = {};
 
+// (the runtime loads modules itself, not through these: they're here for what wraps them, as just-bash's defense in depth
+// does)
+export function _load(request: string, parent?: unknown, isMain?: boolean): unknown {
+	throw new Error("Not yet implemented.");
+}
+
+export function _resolveFilename(request: string, parent?: unknown, isMain?: boolean): string {
+	throw new Error("Not yet implemented.");
+}
+
 export function syncBuiltinESMExports(): void {
   // No-op in browser
 }
@@ -196,6 +206,8 @@ export const Module = {
 	"_cache": _cache,
 	"_extensions": _extensions,
 	"_pathCache": _pathCache,
+	"_load": _load,
+	"_resolveFilename": _resolveFilename,
 	"syncBuiltinESMExports": syncBuiltinESMExports,
 	"SourceMap": SourceMap
 };
@@ -228,5 +240,11 @@ if (isEntry(import.meta)) {
 
 	for (const [line, column] of positions) {
 		assert.deepEqual(ours.findEntry(line, column), theirs.findEntry(line, column));
+	}
+
+	// Module's loader methods are own and writable, as Node's are, so just-bash's defense in depth, as the editor's
+	// terminal/session.ts test runs it, can wrap them.
+	for (const name of ["_load", "_resolveFilename"]) {
+		assert.equal(typeof Object.getOwnPropertyDescriptor(Module, name)?.value, typeof Object.getOwnPropertyDescriptor(node.Module, name)?.value, name);
 	}
 }
