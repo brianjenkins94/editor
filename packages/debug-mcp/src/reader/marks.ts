@@ -69,18 +69,26 @@ function formsOf(word: string) {
 
 // A problem or a warning is a risk unless it's negated ("no errors"). A check or a step is one when it is ("hasn't run").
 const CUE = new RegExp("\\b(?:" + [
-	"(?<warning>untested|unverified|unimplemented|unconfirmed|irreversible|destructive|data loss|breaking change|every (?:consumer|user|install)|is the release|first real run|(?:roughly |about )?doubles?|at risk|risky|caution|(?:was|were) skipped)",
+	"(?<warning>untested|unverified|unimplemented|unconfirmed|irreversible|destructive|data loss|breaking change|every (?:consumer|user|install)|is the release|first real run|(?:roughly |about )?doubles?|at risk|risky|caution|(?:was|were) skipped|unpushed|unresolved|(?:is|are|still) uncommitted)",
 	"(?<problem>broke|regress\\w*|" + [
 		...PROBLEM_VERBS,
 		...PROBLEM_NOUNS
 	].flatMap(formsOf).join("|") + ")",
-	"(?<step>run|ran|push|pushed|committed|installed|deployed|merged|built|covered|included|undone|" + CHECKING_VERBS.flatMap(formsOf).join("|") + ")"
+	"(?<step>run|ran|push|pushed|committed|installed|deployed|merged|built|covered|included|undone|tried|looked|started|finished|connected|reached|" + CHECKING_VERBS.flatMap(formsOf).join("|") + ")"
 ].join("|") + ")\\b", "giu");
 const NEGATED = new RegExp("\\b(?:(?:" + NEGATION.join("|") + "|without)\\b(?! only\\b)|\\w+n't\\b)(?:\\s+[\\w'-]+){0,3}\\s+$", "iu");
 const CONDITION = /^(?:if|when|unless|any|each|whether)\b/iu;
-const YOU = /\byour?\b[^.]+\b(need|should|must|have to|decide|confirm|approve|review|before|uncommitted|want)\b/iu;
+// What's for the person is an instruction, or says that only they can do it.
+const YOU = /^(?:(?:please|then),? )?(?:(?:restart|reload|paste|put|close|choose|sign in)\b(?!:)|run (?:it|this|that|these)\b)|\b(?:tell me (?:if|when|which|once)|(?:logged|signed) in, tell me|you(?:'ll)? (?:need|have) to|you (?:should|must|may want to)|yourself|(?:until|unless) you (?:say|tell|approve|confirm|decide))\b/iu;
 const FILLER = /^(?:(?:great|good) question|sure|certainly|absolutely|of course|in summary|to summari[sz]e|to recap|overall|in short|in conclusion|let me know|hope this helps|feel free|happy to)\b/iu;
-const NARRATION = /^(?:now|next|then|first|okay|ok|alright|let me|i'?ll|i will|i'?m going to)\b|\bi'?m (?:now )?(?:writing|moving|adding|updating|running|checking|looking|starting|cleaning|working|fixing|building|creating|going|testing|reading)\b|^here(?:'s| is) (?:what|how)\b/iu;
+// "Next", "then" and "first" start more of an answer than of a progress note, so they aren't narration.
+const NARRATION = new RegExp("^(?:now\\b|let me\\b|i(?:'ll| will)\\b|i'm going to\\b|(?:" + [
+	...CHECKING_VERBS,
+	"install",
+	"wire",
+	"write",
+	"read"
+].flatMap(formsOf).filter((form) => form.endsWith("ing")).join("|") + ")\\b(?!:))|\\bso i'(?:ll|m)\\b|\\bi'm (?:now )?(?:writing|moving|adding|updating|running|checking|looking|starting|cleaning|working|fixing|building|creating|going to|testing)\\b", "iu");
 const RESULT = /\b(?:i'?ve (?:built|added|made|written|fixed|created|committed|updated|moved)|nothing is pushed|pass(?:es|ed)?|landed|committed|merged|deployed|report nothing|no behaviou?r change)\b/iu;
 
 function wordsOf(text: string): string[] {
@@ -100,9 +108,10 @@ function stemsOf(text: string) {
 	return stems;
 }
 
-// What's read as prose: no code, no bold, and a link as its text.
+// What's read as prose: no code, no bold, and a link as its text. Code it starts with leaves its space, so the word after
+// it isn't read as the first.
 function proseOf(text: string) {
-	return text.replaceAll(/`[^`]*`/gu, " ").replaceAll("**", "").replaceAll(/\[([^\]]*)\]\([^)]*\)/gu, "$1").trim();
+	return text.replaceAll(/`[^`]*`/gu, " ").replaceAll("**", "").replaceAll("’", "'").replaceAll(/\[([^\]]*)\]\([^)]*\)/gu, "$1").trimEnd();
 }
 
 interface Parsed { "kind": Block["kind"]; "level": number; "marker": string; "text": string }
@@ -181,9 +190,7 @@ function sentencesOf(text: string) {
 	return split(copy).filter((node) => node.type === "Sentence").map((node) => text.slice(...node.range).trim()).filter((sentence) => sentence !== "");
 }
 
-function riskOf(text: string) {
-	const prose = text.replaceAll("’", "'");
-
+function riskOf(prose: string) {
 	for (const { "0": cue, groups, index } of prose.matchAll(CUE)) {
 		const negated = NEGATED.exec(prose.slice(0, index));
 
@@ -223,7 +230,7 @@ function roleOf(text: string, kind: Block["kind"]): { "role": Role; "reason": st
 	const you = YOU.exec(prose);
 
 	if (you !== null) {
-		return { "role": "you", "reason": "for you · " + you[1].toLowerCase() };
+		return { "role": "you", "reason": "for you · " + you[0].toLowerCase() };
 	}
 
 	if (FILLER.test(prose)) {
@@ -379,7 +386,7 @@ if (isEntry(import.meta)) {
 		"Now the CI path hasn't run anywhere.": ["highlighted", "risk · hasn't run"],
 		"Every release of lib has the explorer's page published.": ["dimmed", "repeats S2"],
 		"It took 7 s, e.g. on this Mac.": ["plain", ""],
-		"You should review `server.ts` first.": ["highlighted", "for you · review"],
+		"You should review `server.ts` first.": ["highlighted", "for you · you should"],
 		"git push? # not tested": ["plain", ""],
 		"Should I push the two commits?": ["highlighted", "ask"]
 	});
@@ -397,6 +404,25 @@ if (isEntry(import.meta)) {
 		"",
 		"",
 		""
+	]);
+
+	// An instruction is for you, and a progress note is narration. What's next in an answer is neither.
+	assert.deepEqual(mark([
+		"Restart debug-mcp from the app's settings.",
+		"Tell me when you're signed in and I'll push the editor.",
+		"I'll leave lib alone unless you say to push that too.",
+		"Checking the page's new button in the preview.",
+		"The step looks the same, so I'll check it.",
+		"Next is *Commits*.",
+		"`.env.example` now asks for a token."
+	].join("\n\n")).blocks.map((block) => block.sentences[0].role), [
+		"you",
+		"you",
+		"you",
+		"narration",
+		"narration",
+		"detail",
+		"detail"
 	]);
 
 	// A sentence can start with a package's name, and end inside bold or a quotation.
