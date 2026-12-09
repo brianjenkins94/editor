@@ -1,5 +1,6 @@
 import type { ArchSink } from "@brianjenkins94/observability";
 import type { FileSystem } from "@zenfs/core";
+import { isEntry } from "@brianjenkins94/util/env";
 import { countCall } from "./fs-boundaries";
 
 export const ZENFS_NODE = "zenfs";
@@ -30,6 +31,10 @@ const OPERATIONS: Record<string, string> = {
 };
 
 const OBSERVED = Symbol.for("architecture.zenfs.observed");
+
+// The clock as this realm has it at load: a package the run loads can replace the global's, as just-bash does with a
+// Proxy while a command runs, whose now a browser refuses to call.
+const now = performance.now.bind(performance);
 
 const UNNAMED_SAMPLE = 200;
 
@@ -96,7 +101,7 @@ export function observeZenfs(sink: ArchSink, store: object, options: ZenfsObserv
 	let depth = 0;
 	const wrap = (original: (...parameters: unknown[]) => unknown, operation: string) => function observed(this: unknown, ...args: unknown[]): unknown {
 		const outermost = depth === 0;
-		const started = outermost ? performance.now() : 0;
+		const started = outermost ? now() : 0;
 		const who = outermost && options.caller !== undefined ? options.caller() ?? options.unattributed ?? "direct" : "direct";
 
 		if (outermost) {
@@ -119,7 +124,7 @@ export function observeZenfs(sink: ArchSink, store: object, options: ZenfsObserv
 			depth -= 1;
 
 			if (outermost) {
-				countCall("zenfs", operation, who, performance.now() - started, typeof args[0] === "string" ? args[0] : undefined, bytesOf(operation, args));
+				countCall("zenfs", operation, who, now() - started, typeof args[0] === "string" ? args[0] : undefined, bytesOf(operation, args));
 
 				if (who === "direct" && (unnamed += 1) % UNNAMED_SAMPLE === 0) {
 					countCall("zenfs-unnamed", operation, callerFrame(new Error("sample").stack), 0);
@@ -158,5 +163,36 @@ export function observeStores(sink: ArchSink | undefined, store: FileSystem | un
 		sink.declare({ "id": ZENFS_NODE, "meta": { "backend": shared ? "SingleBuffer (SharedArrayBuffer)" : "InMemory (this realm only)" } });
 		observeZenfs(sink, store, { "caller": caller });
 		reportZenfsUsage(sink, store);
+	}
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const recorded: string[] = [];
+	const sink = {
+		"self": "run",
+		"record": (_from: string, to: string) => recorded.push(to)
+	} as unknown as ArchSink;
+	const store = {
+		"statSync": (path: string) => ({ "path": path })
+	};
+
+	observeZenfs(sink, store);
+
+	// A package that replaces performance, as just-bash does while a command runs, leaves the file system working.
+	const { "performance": kept } = globalThis;
+	const broken = {
+		"now": function() {
+			throw new TypeError("Illegal invocation");
+		}
+	};
+
+	Object.defineProperty(globalThis, "performance", { "configurable": true, "value": broken });
+
+	try {
+		assert.deepEqual(store.statSync("/workspace"), { "path": "/workspace" });
+		assert.deepEqual(recorded, [ZENFS_NODE]);
+	} finally {
+		Object.defineProperty(globalThis, "performance", { "configurable": true, "value": kept });
 	}
 }

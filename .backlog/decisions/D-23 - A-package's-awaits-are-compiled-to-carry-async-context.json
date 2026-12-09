@@ -1,0 +1,13 @@
+{
+  "title": "A package's awaits are compiled to carry async context",
+  "features": [
+    "F-41"
+  ],
+  "answers": [
+    "F-41#async-context"
+  ],
+  "context": "A package runs natively in the run's worker, and a browser has no async context to carry an AsyncLocalStorage store through a native await. just-bash's defense in depth runs each command in a store and refuses one run outside it, so terminal/session.ts's test fails in the editor at its first cd.",
+  "decision": "almostnode compiles a package's async functions to generators stepped through Promise.prototype.then, as TypeScript writes them for a target before ES2017, and its async_hooks AsyncLocalStorage keeps its store in a context that then carries from where a callback is registered to where it runs.",
+  "consequences": "A package that keeps a store across an await runs as in Node: just-bash's defense in depth sees its store at every command, so the editor's terminal runs in it (terminal/session.ts's test). A package with async functions runs slower, its stack traces show the generator steps, and the syntax TypeScript writes down for that target goes down with it (class fields keep define semantics). The program's own code is tsval's, which carries its awaits itself.",
+  "alternatives": "Keep native awaits, with AsyncLocalStorage holding a store only for a synchronous run(): a package runs at its own speed with its own stack traces, but one that needs a store across an await, as just-bash does, can't run in the editor."
+}

@@ -65,12 +65,58 @@ function isScript(code: string): boolean {
 	}
 }
 
+// The expressions a comma chain evaluates, in order.
+function commas(expression: ts.Expression): ts.Expression[] {
+	if (ts.isBinaryExpression(expression) && expression.operatorToken.kind === ts.SyntaxKind.CommaToken) {
+		return [
+			...commas(expression.left),
+			...commas(expression.right)
+		];
+	}
+
+	return [expression];
+}
+
+// A constructor's `super(t), this.stdout = n`, as minified code writes it, as a statement each: TypeScript puts a class's
+// fields after a super() statement, and before everything else where it finds none, which throws before super runs.
+const superAlone: ts.TransformerFactory<ts.SourceFile> = (context) => function(sourceFile) {
+	const visit = (node: ts.Node): ts.Node => {
+		if (ts.isConstructorDeclaration(node) && node.body !== undefined) {
+			const statements = node.body.statements.flatMap(function(statement) {
+				if (!ts.isExpressionStatement(statement)) {
+					return [statement];
+				}
+
+				const [first, ...rest] = commas(statement.expression);
+
+				if (rest.length === 0 || !ts.isCallExpression(first) || first.expression.kind !== ts.SyntaxKind.SuperKeyword) {
+					return [statement];
+				}
+
+				return [first, ...rest].map((expression) => ts.factory.createExpressionStatement(expression));
+			});
+
+			node = ts.factory.updateConstructorDeclaration(node, node.modifiers, node.parameters, ts.factory.updateBlock(node.body, statements));
+		}
+
+		return ts.visitEachChild(node, visit, context);
+	};
+
+	return ts.visitNode(sourceFile, visit) as ts.SourceFile;
+};
+
 // The editor's: an ES module, TypeScript's or JavaScript's, becomes CommonJS as TypeScript writes it, which keeps an
 // export's local binding (the transform below loses `X` in `export const X = 1; X + 1`), and TypeScript loses its
 // types. Its `if (isEntry(import.meta))` block drops out, inline tests and top-level await with it: a module that's
-// imported is never the entry, as a bundle's isn't. What's left of import.meta is the transform's.
+// imported is never the entry, as a bundle's isn't. What's left of import.meta is the transform's. A module with async
+// functions, CommonJS too, has them as TypeScript writes them for ES2016, generators stepped through then, so an
+// AsyncLocalStorage store carries across their awaits (D-23); the syntax after ES2016 goes down with them, its class
+// fields defined as the language defines them.
 function forImport(code: string, filename: string): string {
-	if (filename.endsWith(".cjs") || (!/\.[cm]?tsx?$/u.test(filename) && (!/\b(?:import|export)\b/u.test(code) || isScript(code)))) {
+	const esModule = !filename.endsWith(".cjs") && (/\.[cm]?tsx?$/u.test(filename) || (/\b(?:import|export)\b/u.test(code) && !isScript(code)));
+	const awaits = /\basync\b/u.test(code);
+
+	if (!esModule && !awaits) {
 		return code;
 	}
 
@@ -86,12 +132,15 @@ function forImport(code: string, filename: string): string {
 		"fileName": filename.replace(/\.m([jt]sx?)$/u, ".$1"),
 		"compilerOptions": {
 			"module": ts.ModuleKind.CommonJS,
-			"target": ts.ScriptTarget.ESNext,
+			"target": awaits
+				? ts.ScriptTarget.ES2016
+				: ts.ScriptTarget.ESNext,
+			"useDefineForClassFields": true,
 			"jsx": ts.JsxEmit.ReactJSX,
 			"esModuleInterop": true
 		},
 		"transformers": {
-			"before": [dropEntry]
+			"before": [dropEntry, superAlone]
 		}
 	}).outputText;
 }
@@ -1816,6 +1865,31 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/node_modules/built/main.js`, "module.exports = { \"from\": \"main\" };");
 		disk.writeFileSync(`${folder}/node_modules/built/module.mjs`, "export const from = \"module\";");
 		assert.equal((program("built") as { "from": string }).from, "main");
+
+		// A package's AsyncLocalStorage keeps its store across its awaits, as just-bash keeps each command's (D-23): a
+		// CommonJS one's async functions, its class fields defined as the language defines them, after a super() its
+		// minified constructor calls in a comma chain.
+		disk.mkdirSync(`${folder}/node_modules/stored`);
+		disk.writeFileSync(`${folder}/node_modules/stored/package.json`, JSON.stringify({ "name": "stored", "main": "index.js" }));
+		disk.writeFileSync(`${folder}/node_modules/stored/index.js`, [
+			"const { AsyncLocalStorage } = require(\"node:async_hooks\");",
+			"const storage = new AsyncLocalStorage();",
+			"class Base { constructor(name) { this.named = name; } }",
+			"class Command extends Base { name = \"cd\"; constructor() { super(\"cd\"), this.kind = \"builtin\"; } }",
+			"async function inner() {",
+			"\tawait null;",
+			"\tawait new Promise((resolve) => setTimeout(resolve, 1));",
+			"\treturn storage.getStore();",
+			"}",
+			"module.exports = async () => [await storage.run(\"kept\", async () => [await inner(), { ...new Command() }]), storage.getStore()];"
+		].join("\n"));
+		assert.deepEqual(await (program("stored") as () => Promise<unknown>)(), [
+			[
+				"kept",
+				{ "named": "cd", "name": "cd", "kind": "builtin" }
+			],
+			undefined
+		]);
 
 		// Node's legacy and subpath built-ins, as graceful-fs in playwright-core requires constants and stream/promises, and
 		// net its defaults, and miniflare dns/promises and stream/web, and a server closes its connections, as debug-mcp's
