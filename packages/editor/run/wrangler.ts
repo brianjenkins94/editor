@@ -162,6 +162,13 @@ function executed(database: Database, sql: string, values: unknown[]) {
 	};
 }
 
+// What a call returns, as a promise that rejects with what it throws, as D1's do.
+function settled<T>(call: () => T): Promise<T> {
+	return new Promise(function(resolve) {
+		resolve(call());
+	});
+}
+
 // D1, as the Worker reaches it, over an in-memory SQLite.
 function d1(database: Database) {
 	function result(sql: string, values: unknown[]): Result {
@@ -183,19 +190,19 @@ function d1(database: Database) {
 	function prepared(sql: string, values: unknown[]): Statement {
 		return {
 			"bind": (...bound: unknown[]) => prepared(sql, bound),
-			"first": function(column?: string) {
+			"first": (column?: string) => settled(function() {
 				const [row] = result(sql, values).results;
 
 				if (row === undefined) {
-					return Promise.resolve(null);
+					return null;
 				}
 
-				return Promise.resolve(column === undefined
+				return column === undefined
 					? row
-					: row[column]);
-			},
-			"all": () => Promise.resolve(result(sql, values)),
-			"run": () => Promise.resolve(result(sql, values))
+					: row[column];
+			}),
+			"all": () => settled(() => result(sql, values)),
+			"run": () => settled(() => result(sql, values))
 		};
 	}
 
@@ -927,6 +934,7 @@ if (isEntry(import.meta)) {
 
 		const env = await worker.getEnv() as Record<string, ReturnType<typeof d1>>;
 
+		await assert.rejects(env["DB"].prepare("SELECT word FROM unseen").first(), /no such table/u);
 		assert.deepEqual((await env["DB"].prepare("SELECT word FROM seen").all()).results, [
 			{ "word": "first" },
 			{ "word": "second" }

@@ -1142,7 +1142,8 @@ function createRequire(
       // Create dynamic import function for this module context
 			const dynamicImport = createDynamicImport(moduleRequire);
 
-			fn(
+			// (its this is its exports, as Node's is)
+			Reflect.apply(fn, module.exports, [
 				module.exports,
 				moduleRequire,
 				module,
@@ -1152,7 +1153,7 @@ function createRequire(
 				consoleWrapper,
 				{ "url": importMetaUrl, "dirname": dirname, "filename": resolvedPath },
 				dynamicImport
-			);
+			]);
 
 			module.loaded = true;
 		} catch (error) {
@@ -1904,6 +1905,11 @@ if (isEntry(import.meta)) {
 		};
 
 		assert.equal(program("built/code.txt"), "Your code is ABCD-2345.");
+
+		// A module's this is its exports, as Node's is, not the global object: tslib 1 puts its helpers on the global object,
+		// and a package compiled with TypeScript's own takes this's first.
+		disk.writeFileSync(`${folder}/node_modules/built/self.js`, "module.exports.self = this === module.exports;");
+		assert.equal((program("built/self.js") as { "self": boolean }).self, true);
 
 		// Required into modules of its own, a package is loaded apart from the program's, as the editor's wrangler loads a
 		// Worker.
