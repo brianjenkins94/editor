@@ -1775,6 +1775,31 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As node-test.test.mjs has node run the tests.cjs it wrote: a .cjs file is CommonJS, with its module and exports,
+		// where it is, and a require of what the host loads, as it loads a package.
+		logged.length = 0;
+		assert.deepEqual(outcome(await run(await program("legacy.cjs", [
+			"const { strict } = require(\"node:assert\");",
+			"",
+			"exports.checked = strict === assert;",
+			"console.log(module.exports, exports === module.exports, __filename, __dirname);"
+		]), {
+			"globals": { "console": console, "assert": assert },
+			"load": () => ({ "strict": assert })
+		})), {
+			"ran": {
+				[at("legacy.cjs")]: [0, 2, 3]
+			}
+		});
+		assert.deepEqual(logged, [
+			[
+				{ "checked": true },
+				true,
+				at("legacy.cjs"),
+				path.posix.dirname(at("legacy.cjs"))
+			]
+		]);
+
 		// As backlog's repo.ts makes a repository, runs a test in it and removes it however the test ends: a finally runs as
 		// its block is left, by a return or a throw, and a catch takes what's thrown, from a call or the host.
 		logged.length = 0;
