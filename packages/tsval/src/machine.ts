@@ -97,7 +97,11 @@ export type Statement = (file: string, line: number, here: Here) => Fork | undef
 
 // The calls the program is in, what it can see in each (where it is, by default, or a caller, by its index in them), and
 // a fork of it as it is, to come back to (D-8).
-export interface Here { "visible": (call?: number) => Visible; "calls": () => Call[]; "fork": () => Fork }
+export interface Here { "visible": (call?: number) => Visible; "calls": () => Call[]; "fork": () => Fork; "waits": () => Waiting[] }
+
+// A timer the run set that's still to fire: how it was set, its delay, how long until it's due on the run's clock, and
+// what it calls.
+export interface Waiting { "kind": "setTimeout" | "setInterval"; "delay": number; "in": number; "callback": (...values: unknown[]) => unknown }
 
 // Where each of the program's calls is, innermost first, the last a module's top level: the function's name ("" for one
 // that has none, none at all at a top level), and the file and line (from 0) of the statement it's running.
@@ -1360,7 +1364,15 @@ export class Machine {
 		const back = this.starting(file, line, {
 			"visible": (call = 0) => this.visible(this.running()[call].frame.scope),
 			"calls": () => this.calls(),
-			"fork": () => this.fork()
+			"fork": () => this.fork(),
+			"waits": () => Array.from(this.timers.values(), (timer) => ({
+				"kind": timer.every
+					? "setInterval"
+					: "setTimeout",
+				"delay": timer.delay,
+				"in": Math.max(0, timer.due - this.clock),
+				"callback": timer.callback
+			}))
 		});
 
 		if (back === undefined) {

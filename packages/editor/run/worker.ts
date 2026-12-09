@@ -393,7 +393,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				}
 			});
 
-			const how = pause(word, here.visible, function(answer) {
+			const how = pause(word, here, function(answer) {
 				say({ "answer": answer });
 			});
 
@@ -436,7 +436,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				}
 			});
 
-			const how = pause(word, at.here.visible, function(answer) {
+			const how = pause(word, at.here, function(answer) {
 				say({ "answer": answer });
 			});
 

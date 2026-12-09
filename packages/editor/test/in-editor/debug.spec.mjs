@@ -159,6 +159,21 @@ test("Pause stops a program that's running where it is", async ({ page }) => {
 	await code.press("Shift+F5");
 });
 
+test("Stopped, the Variables view's Event loop lists the timers the run is still to fire", async ({ page }) => {
+	const workbench = await openEditor(page, { "waits.ts": "function later() {}\nsetTimeout(later, 60_000);\nconsole.log(\"set\");\n" });
+	const code = codeOf(workbench);
+	const variables = workbench.locator(".debug-variables");
+
+	await openFile(workbench, "waits.ts");
+	await code.press("ArrowDown");
+	await code.press("ArrowDown");
+	await code.press("F9");
+	await code.press("F5");
+	await variables.getByRole("treeitem", { "name": "Scope Event loop" }).click({ "timeout": 30_000 });
+	await expect(variables.getByRole("treeitem", { "name": "setTimeout 60000ms, value ƒ later" })).toBeVisible({ "timeout": 30_000 });
+	await code.press("Shift+F5");
+});
+
 test("Skip Waits, on the debug toolbar, fires the run's timers as soon as nothing else is left to do", async ({ page }) => {
 	const workbench = await openEditor(page, { "waits.ts": "console.log(\"waiting\");\nsetTimeout(() => console.log(\"waited an hour\"), 3_600_000);\n" });
 	const console = workbench.locator(".repl");

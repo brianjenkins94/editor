@@ -7,7 +7,7 @@ import { Machine } from "./machine";
 
 export { Halt } from "./bindings";
 export type { Fork } from "./fork";
-export type { Branch, Call, Here, Impure, Observed, Purity, Statement, Tell, Told, ToldCall, Value, Visible } from "./machine";
+export type { Branch, Call, Here, Impure, Observed, Purity, Statement, Tell, Told, ToldCall, Value, Visible, Waiting } from "./machine";
 export { timers } from "./timers";
 
 // `effects` are the host's functions that do something to the world, as its console's, each by what to call it (D-12).
@@ -2465,6 +2465,45 @@ if (isEntry(import.meta)) {
 			["hour", 3_600_000]
 		]);
 		assert.ok(performance.now() - skipStart < 5000);
+
+		// Stopped, the host sees the run's timers still to fire, as the debugger's Variables view lists them (F-47): each by
+		// how it was set, its delay, how long until it's due on the run's clock, and its callback.
+		const waits: unknown[] = [];
+
+		assert.equal((await run(await program("waits-listed.ts", [
+			"function later() {}",
+			"const minute = setTimeout(later, 60_000);",
+			"const ticking = setInterval(() => undefined, 1_000);",
+			"clearInterval(ticking);",
+			"const every = setInterval(later, 500);",
+			"const listed = true;",
+			"clearTimeout(minute);",
+			"clearInterval(every);"
+		]), {
+			"now": 0,
+			"globals": timers,
+			"statement": function(file, line, here) {
+				if (file === at("waits-listed.ts") && line === 5) {
+					waits.push(...here.waits().map(({ callback, ...each }) => ({ ...each, "callback": callback.name })));
+				}
+
+				return undefined;
+			}
+		})).error, undefined);
+		assert.deepEqual(waits, [
+			{
+				"kind": "setTimeout",
+				"delay": 60_000,
+				"in": 60_000,
+				"callback": "later"
+			},
+			{
+				"kind": "setInterval",
+				"delay": 500,
+				"in": 500,
+				"callback": "later"
+			}
+		]);
 
 		// As observability's metrics.ts samples on an interval until it's disposed: it fires a delay apart on the clock, and
 		// the run lasts until it's cleared.

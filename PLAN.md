@@ -61,10 +61,9 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **The interpreter**: `for…in`, `var` and `yield*` throw that they're not yet implemented. `pre-cut`'s `vendor/`
   was its conformance inputs (687 test262 cases, 587 TypeScript cases and 59 from ts-evaluator), with `scripts/` to
   fetch and report on them, and `bench/`.
-- **The rest of `pre-cut`'s stepping debugger**: the run's timers in the Variables view (its Event loop scope), in
-  `extensions/tsval/` (`debug-adapter.ts`, `debug-protocol.ts`). The editor's side is `extensions/bridge/debug-control.ts`,
-  `debug-events.ts` and `debug-toolbar.ts` (the toolbar in a preview's title bar), and `workbench/debug-bridge.ts` and
-  `readiness.ts`.
+- **The rest of `pre-cut`'s stepping debugger**, in `extensions/tsval/` (`debug-adapter.ts`, `debug-protocol.ts`).
+  The editor's side is `extensions/bridge/debug-control.ts`, `debug-events.ts` and `debug-toolbar.ts` (the toolbar in
+  a preview's title bar), and `workbench/debug-bridge.ts` and `readiness.ts`.
 - **Explore orderings**: `extensions/tsval/explore.ts` and `worker/explore.ts` run every event-loop schedule of a
   program. *Tool*: `debug_explore`.
 - **Run contract for debuggers**: editor-api's `runtime.ts` (939 lines), `runtime-vfs.ts`, `values.ts`, `debugger.ts`,
