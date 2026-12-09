@@ -240,6 +240,118 @@ export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, ca
 	return gated;
 }
 
+// (and those that start one and go on, whose skipped or denied child isn't yet)
+const SPAWNS = new Set([
+	"execFileSync",
+	"spawnSync",
+	"execSync",
+	"execFile",
+	"spawn",
+	"exec"
+]);
+
+interface SpawnOptions { "encoding"?: string }
+
+// What a spawn names: the command line it runs, as the gate decides it, and its options, after its arguments where it
+// takes them. execSync's and exec's are a shell's line as it is.
+function spawnOf(method: string, [command, second, third]: [string, unknown?, unknown?]): { "line": string; "command": string; "options": SpawnOptions } {
+	if (method === "execSync" || method === "exec") {
+		return {
+			"line": command,
+			"command": command.trim().split(/\s+/u)[0],
+			"options": second ?? {}
+		};
+	}
+
+	const listed = Array.isArray(second)
+		? second.map(String)
+		: [];
+
+	return {
+		"line": [command, ...listed].join(" "),
+		"command": command,
+		"options": (Array.isArray(second)
+			? third
+			: second) ?? {}
+	};
+}
+
+// The error a refused spawn fails with, as Node's does when the command can't be started.
+function unstarted(method: string, command: string): Error {
+	return Object.assign(new Error(`${method} ${command} EACCES`), {
+		"code": "EACCES",
+		"errno": -13,
+		"syscall": `${method} ${command}`,
+		"path": command
+	});
+}
+
+// The child_process a program imports, each command it spawns decided as it's called, as the capability exec reaching
+// its command line (D-24): one allowed is started, one skipped isn't, as if it did nothing and exited 0, and one denied
+// fails as a command that can't be started does. node isn't decided here: it's a run of its own, whose calls are.
+export function gatedChildProcess(children: Record<string, unknown>, gate: Gate): Record<string, unknown> {
+	const gated: Record<string, unknown> = { ...children };
+
+	for (const method of [
+		...SPAWNS
+	].filter((each) => typeof children[each] === "function")) {
+		const real = children[method] as (...args: unknown[]) => unknown;
+
+		gated[method] = function(...args: unknown[]) {
+			const { line, command, options } = spawnOf(method, args as [string, unknown?, unknown?]);
+
+			if (command === "node" || command.endsWith("/node")) {
+				return real.apply(children, args);
+			}
+
+			const verdict = verdictOf(gate, "exec", line, `child_process.${method}`);
+
+			if (verdict === "allow") {
+				return real.apply(children, args);
+			}
+
+			if (!method.endsWith("Sync")) {
+				throw new Error("Not yet implemented.");
+			}
+
+			const error = verdict === "deny"
+				? unstarted(method, command)
+				: undefined;
+			const nothing = options.encoding === undefined || options.encoding === "buffer"
+				? new Uint8Array(0)
+				: "";
+
+			if (method === "spawnSync") {
+				return {
+					"pid": 0,
+					"status": error === undefined
+						? 0
+						: null,
+					"signal": null,
+					"output": [null, nothing, nothing],
+					"stdout": nothing,
+					"stderr": nothing,
+					...error === undefined
+						? {}
+						: { "error": error }
+				};
+			}
+
+			if (error !== undefined) {
+				throw error;
+			}
+
+			return nothing;
+		};
+	}
+
+	if ("default" in children) {
+		gated["default"] = gated;
+	}
+
+	return gated;
+}
+
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const fs = (await import("node:fs")).default as unknown as Record<string, unknown> & typeof import("node:fs");
@@ -311,6 +423,39 @@ if (isEntry(import.meta)) {
 		gated.writeFileSync("out.txt", "z");
 		assert.equal(asked.length, 0);
 		assert.equal(gated.readFileSync("out.txt", "utf8"), "y");
+		gate.live = false;
+
+		// A command the program spawns is asked about, as exec reaching its command line, as git-push.ts's test spawns git
+		// (D-24): skipped, it isn't started, and does nothing; denied, it can't be; allowed, it is. node is a run of its own,
+		// whose calls are decided, so starting it isn't asked about.
+		const started: string[] = [];
+		const children = gatedChildProcess({
+			"execFileSync": (file: string, args: string[]) => {
+				started.push([file, ...args].join(" "));
+
+				return "started\n";
+			},
+			"spawnSync": (command: string, args: string[]) => {
+				started.push([command, ...args].join(" "));
+
+				return { "status": 0, "stdout": "started\n" };
+			}
+		}, gate) as unknown as typeof import("node:child_process");
+
+		asked.length = 0;
+		answer = "skip";
+		assert.equal(children.execFileSync("git", ["init", "--bare", "repo.git"], { "encoding": "utf8" }), "");
+		assert.deepEqual([asked[0].capability, asked[0].callee, asked[0].resource], ["exec", "child_process.execFileSync", "git init --bare repo.git"]);
+		assert.equal(children.spawnSync("git", ["status"]).status, 0);
+		answer = "deny";
+		assert.throws(() => children.execFileSync("git", ["push"]), { "code": "EACCES" });
+		assert.equal(children.spawnSync("git", ["push"]).error?.message, "spawnSync git EACCES");
+		answer = "allow";
+		assert.equal(children.execFileSync("git", ["push"], { "encoding": "utf8" }), "started\n");
+		asked.length = 0;
+		assert.equal(children.execFileSync("node", ["tests.cjs"], { "encoding": "utf8" }), "started\n");
+		assert.equal(asked.length, 0);
+		assert.deepEqual(started, ["git push", "node tests.cjs"]);
 	} finally {
 		process.chdir(was);
 		fs.rmSync(folder, { "recursive": true, "force": true });

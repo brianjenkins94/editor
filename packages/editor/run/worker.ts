@@ -12,7 +12,7 @@ import type { Values } from "./values";
 import { createHub, portTransport } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { effectsOf, gatedFs } from "../capabilities/gate";
+import { effectsOf, gatedChildProcess, gatedFs } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { isTestFile } from "../shared/test-selection";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
@@ -577,11 +577,19 @@ addEventListener("message", async function(event: MessageEvent) {
 			return { "verdict": "deny", "decided": "refused" };
 		}
 	};
-	// (fs as the program imports it, each call decided as it's made; a package's own isn't, F-58)
+	// (fs and child_process as the program imports them, each call decided as it's made; a package's own isn't, F-58)
 	const gated = new Map<string, unknown>();
 
 	function gatedOf(specifier: string, loaded: unknown): unknown {
 		const name = specifier.replace(/^node:/u, "");
+
+		if (name === "child_process") {
+			const known = gated.get(name) ?? gatedChildProcess(loaded as Record<string, unknown>, gate);
+
+			gated.set(name, known);
+
+			return known;
+		}
 
 		if (name !== "fs" && name !== "fs/promises") {
 			return loaded;
