@@ -310,7 +310,25 @@ export interface RequireFunction {
 	(id: string): unknown;
 	"resolve": (id: string) => string;
 	"cache": Record<string, Module>;
+	"extensions": Record<string, unknown>;
 }
+
+// A loader for a file of an extension that isn't a module's own, as a program puts in require.extensions: Node's runs it
+// in place of compiling the file.
+type Loader = (module: Module, filename: string) => void;
+
+const OWN_EXTENSIONS = new Set([
+	".js",
+	".cjs",
+	".mjs",
+	".ts",
+	".cts",
+	".mts",
+	".tsx",
+	".jsx",
+	".json",
+	".node"
+]);
 
 /**
  * Create a basic string_decoder module
@@ -1042,6 +1060,16 @@ function createRequire(
     // Cache before loading to handle circular dependencies
 		moduleCache[resolvedPath] = module;
 
+		// (a file whose extension a loader is set for, other than a module's own, is what that loader makes of it)
+		const extension = pathShim.extname(resolvedPath);
+
+		if (!OWN_EXTENSIONS.has(extension) && typeof moduleShim._extensions[extension] === "function") {
+			(moduleShim._extensions[extension] as Loader)(module, resolvedPath);
+			module.loaded = true;
+
+			return module;
+		}
+
     // Handle JSON files
 		if (resolvedPath.endsWith(".json")) {
 			const content = vfs.readFileSync(resolvedPath, "utf8");
@@ -1233,6 +1261,7 @@ function createRequire(
 	};
 
 	require.cache = moduleCache;
+	require.extensions = moduleShim._extensions;
 
 	return require;
 }
@@ -1756,19 +1785,20 @@ export class Runtime {
 		setupTextDecoderPolyfill();
 	}
 
-  // The editor's: what `require` gives the file at `from`, as tsval asks for a program's package imports.
-	public requireFrom(from: string): RequireFunction {
+  // The editor's: what `require` gives the file at `from`, as tsval asks for a program's package imports. Given
+	// `modules`, it loads each module into those, apart from the program's, as workerd gives a Worker modules of its own.
+	public requireFrom(from: string, modules: Record<string, Module> = this.moduleCache): RequireFunction {
 		const require = createRequire(
 			this.vfs,
 			this.fsShim,
 			this.process,
 			pathShim.dirname(from),
-			this.moduleCache,
+			modules,
 			this.options,
 			this.processedCodeCache
 		);
 
-		require.cache = this.moduleCache;
+		require.cache = modules;
 
 		return require;
 	}
@@ -1865,6 +1895,22 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/node_modules/built/main.js`, "module.exports = { \"from\": \"main\" };");
 		disk.writeFileSync(`${folder}/node_modules/built/module.mjs`, "export const from = \"module\";");
 		assert.equal((program("built") as { "from": string }).from, "main");
+
+		// A file of an extension a loader is set for in require.extensions is what the loader makes of it, as Node's is: the
+		// editor's wrangler requires a Worker's .html and .txt as their text.
+		disk.writeFileSync(`${folder}/node_modules/built/code.txt`, "Your code is ABCD-2345.");
+		program.extensions[".txt"] = function(module: Module, filename: string) {
+			module.exports = disk.readFileSync(filename, "utf8");
+		};
+
+		assert.equal(program("built/code.txt"), "Your code is ABCD-2345.");
+
+		// Required into modules of its own, a package is loaded apart from the program's, as the editor's wrangler loads a
+		// Worker.
+		const apart = new Runtime(undefined, { "cwd": folder }).requireFrom(`${folder}/program.js`, {});
+
+		assert.notEqual(apart("said"), program("said"));
+		assert.equal(program("said"), program("said"));
 
 		// A package's AsyncLocalStorage keeps its store across its awaits, as just-bash keeps each command's (D-23): a
 		// CommonJS one's async functions, its class fields defined as the language defines them, after a super() its

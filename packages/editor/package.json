@@ -35,6 +35,7 @@
     "react": "latest",
     "react-dom": "latest",
     "semver": "latest",
+    "sql.js": "latest",
     "theme": "file:../theme",
     "zod": "latest"
   },

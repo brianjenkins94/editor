@@ -1,0 +1,20 @@
+{
+  "title": "The API's tests run the Worker in the run's worker",
+  "features": [
+    "F-31",
+    "F-45"
+  ],
+  "answers": [
+    "F-31#tests-in-editor"
+  ],
+  "context": "The API's tests make the Worker with wrangler's createTestHarness, which spawns workerd, a native binary, so none of its 30 test files that use it runs in the editor.",
+  "decision": [
+    "In a run, a program's wrangler and cloudflare:workers are the editor's (packages/editor/run/wrangler.ts): createTestHarness loads the Worker wrangler.jsonc names in the run's own worker and calls its handlers itself, with its vars and the test's secrets, and stands in for each binding the Worker reaches, built as a test first reaches it."
+  ],
+  "consequences": [
+    "The API's tests run in the editor against stand-ins, not workerd: where a stand-in differs from Cloudflare's runtime, a test can pass in the editor and fail under Node, whose runs, CI's among them, still use workerd."
+  ],
+  "alternatives": [
+    "Keep them tests only Node runs: the API's code would be the one package whose tests can't run where it's edited."
+  ]
+}

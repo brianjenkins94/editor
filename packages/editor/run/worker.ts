@@ -21,6 +21,7 @@ import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
+import wrangler from "./wrangler.ts?raw";
 
 const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"]; "versions": (ran: RealmAnswer["ran"]) => RealmAnswer["versions"]; "quiet": () => void } }).__evidence;
 
@@ -349,6 +350,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	fs.writeFileSync("/editor/node-test.js", nodeTest);
 	// (@playwright/test, as the spec runner has it: its pages are preview windows, which the shell drives over the hub)
 	fs.writeFileSync("/editor/playwright-test.js", playwrightTest);
+	// (wrangler and cloudflare:workers: the API's Worker, run in this worker, D-25)
+	fs.writeFileSync("/editor/wrangler.ts", wrangler);
 
 	const linked = createHub({ "id": "run" });
 
@@ -372,8 +375,25 @@ addEventListener("message", async function(event: MessageEvent) {
 	watchWorkspaceStore(defaultContext.mounts.get("/workspace"), "/workspace", tellWrites, undefined, function(changes) {
 		wrote.push(...changes);
 	});
+	// What the editor's wrangler is handed (D-25): sql.js for its D1, its wasm where this worker's bundle keeps it; a
+	// Worker's main required into modules of its own, as workerd loads it; and each console call a package makes, as
+	// workerd's logs are its Worker's console. The program sees it too, as wrangler's own test runs as one.
+	const wranglerHost = {
+		"sqlite": async function() {
+			const { "default": initSqlJs } = await import("sql.js");
+			const { "default": wasm } = await import("sql.js/dist/sql-wasm-browser.wasm?url");
+
+			return initSqlJs({
+				"locateFile": () => wasm
+			});
+		},
+		"worker": undefined as ((main: string) => unknown) | undefined,
+		"console": new Set<(method: string, values: unknown[]) => void>()
+	};
+
 	Object.assign(globalThis, {
-		"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve())
+		"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve()),
+		"__editorWrangler": wranglerHost
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
@@ -390,6 +410,10 @@ addEventListener("message", async function(event: MessageEvent) {
 		"cwd": cwd,
 		"argv": ["node", path, ...args],
 		"onConsole": function(method, values) {
+			for (const listener of wranglerHost.console) {
+				listener(method, values);
+			}
+
 			say({
 				"write": printed(values) + "\n",
 				"stream": method === "error" || method === "warn"
@@ -412,11 +436,14 @@ addEventListener("message", async function(event: MessageEvent) {
 		// (the program's and its packages' alike, so a package that requires @playwright/test gets the editor's, not npm's)
 		"modules": {
 			"node:test": "/editor/node-test.js",
-			"@playwright/test": "/editor/playwright-test.js"
+			"@playwright/test": "/editor/playwright-test.js",
+			"wrangler": "/editor/wrangler.ts",
+			"cloudflare:workers": "/editor/wrangler.ts"
 		}
 	});
 
 	packages.getProcess().execArgv = execArgv;
+	wranglerHost.worker = (main: string) => packages.requireFrom(main, {})(main);
 
 	// node, as the program runs it on a file, is a run of its own, which the workbench starts while this one waits, as
 	// node-test.test.mjs runs node on the tests it wrote. Anything else can't be started.
@@ -803,6 +830,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				"globals": sharedGlobal({
 					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
 					"BroadcastChannel": ProcessChannel,
+					"__editorWrangler": wranglerHost,
 					"fetch": fetch,
 					"WebSocket": WebSocket,
 					"console": {

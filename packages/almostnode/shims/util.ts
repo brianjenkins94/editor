@@ -3,15 +3,25 @@
  * Basic utility functions
  */
 import { parseArgs } from "node:util";
+import { isEntry } from "@brianjenkins94/util/env";
 
-export function format(fmt: string, ...args: unknown[]): string {
+// What's given past a format's placeholders, or with no format, follows it as Node's does: a string as it is, anything
+// else inspected.
+function printed(value: unknown): string {
+	if (typeof value === "string") {
+		return value;
+	}
+
+	return inspect(value);
+}
+
+export function format(fmt: unknown, ...args: unknown[]): string {
 	if (typeof fmt !== "string") {
-		return args.map((arg) => inspect(arg)).join(" ");
+		return [fmt, ...args].map((arg) => printed(arg)).join(" ");
 	}
 
 	let argIndex = 0;
-
-	return fmt.replace(/%[sdjifoO%]/gu, (match) => {
+	const formatted = fmt.replace(/%[sdjifoO%]/gu, (match) => {
 		if (match === "%%") {
 			return "%";
 		}
@@ -46,6 +56,11 @@ export function format(fmt: string, ...args: unknown[]): string {
 				return match;
 		}
 	});
+
+	return [
+		formatted,
+		...args.slice(argIndex).map((arg) => printed(arg))
+	].join(" ");
 }
 
 function stringify(value: unknown): string {
@@ -376,3 +391,17 @@ export default {
 	"TextDecoder": TextDecoder,
 	"parseArgs": parseArgs
 };
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const node = await import("node:util");
+
+	// An object with no format, and what follows a format's placeholders, are printed as Node's format prints them, as
+	// workerd's logs print a Worker's console.log of a record.
+	const record = { "path": "/health", "level": 30 };
+	const nested = { "x": 1 };
+
+	assert.equal(format(record), node.format(record));
+	assert.equal(format("a %s", "b", nested), node.format("a %s", "b", nested));
+	assert.equal(format("plain", 2, "three"), node.format("plain", 2, "three"));
+}
