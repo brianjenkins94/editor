@@ -42,7 +42,7 @@ import * as osShim from "./shims/os";
 import * as perfHooksShim from "./shims/perf_hooks";
 import { createProcess } from "./shims/process";
 import * as readlineShim from "./shims/readline";
-import streamShim from "./shims/stream";
+import streamShim, { promises as streamPromises } from "./shims/stream";
 import * as tlsShim from "./shims/tls";
 import * as ttyShim from "./shims/tty";
 import * as utilShim from "./shims/util";
@@ -379,6 +379,36 @@ function resolveObjectURL(url: string): Blob | undefined {
 	return objectURLs.get(url);
 }
 
+// Node's stream/web: the browser's own web streams, which are Node's.
+const WEB_STREAMS = [
+	"ReadableStream",
+	"ReadableStreamDefaultReader",
+	"ReadableStreamBYOBReader",
+	"ReadableStreamBYOBRequest",
+	"ReadableByteStreamController",
+	"ReadableStreamDefaultController",
+	"TransformStream",
+	"TransformStreamDefaultController",
+	"WritableStream",
+	"WritableStreamDefaultWriter",
+	"WritableStreamDefaultController",
+	"ByteLengthQueuingStrategy",
+	"CountQueuingStrategy",
+	"TextEncoderStream",
+	"TextDecoderStream",
+	"CompressionStream",
+	"DecompressionStream"
+];
+
+function webStreams(): Record<string, unknown> {
+	return Object.fromEntries(WEB_STREAMS.filter((name) => name in globalThis).map(function(name) {
+		return [
+			name,
+			Reflect.get(globalThis, name)
+		];
+	}));
+}
+
 /**
  * Built-in modules registry
  */
@@ -399,6 +429,9 @@ const builtinModules: Record<string, unknown> = {
 	"crypto": cryptoShim,
 	"zlib": zlibShim,
 	"dns": dnsShim,
+	"dns/promises": dnsShim.promises,
+	"stream/promises": streamPromises,
+	"stream/web": webStreams(),
 	"child_process": childProcessShim,
 	"assert": assertShim,
 	"string_decoder": createStringDecoderModule(),
@@ -564,6 +597,7 @@ const builtinModules: Record<string, unknown> = {
 
 // What require answers itself, besides builtinModules: each a built-in of Node's.
 const OWN_BUILT_INS = new Set([
+	"constants",
 	"fs",
 	"fs/promises",
 	"module",
@@ -1064,6 +1098,17 @@ function createRequire(
 
 		if (id === "fs/promises") {
 			return fsShim.promises;
+		}
+
+		// (Node's legacy constants: os's, fs's and crypto's together)
+		if (id === "constants") {
+			return {
+				...osShim.constants.errno,
+				...osShim.constants.priority,
+				...osShim.constants.signals,
+				...fsShim.constants,
+				...cryptoShim.constants
+			};
 		}
 
 		if (id === "process") {
@@ -1756,6 +1801,19 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/node_modules/built/main.js`, "module.exports = { \"from\": \"main\" };");
 		disk.writeFileSync(`${folder}/node_modules/built/module.mjs`, "export const from = \"module\";");
 		assert.equal((program("built") as { "from": string }).from, "main");
+
+		// Node's legacy and subpath built-ins, as graceful-fs in playwright-core requires constants and stream/promises, and
+		// net its defaults, and miniflare dns/promises and stream/web, and a server closes its connections, as debug-mcp's
+		// tests close theirs.
+		disk.writeFileSync(`${folder}/built-ins.js`, [
+			"const { SIGTERM, F_OK } = require(\"constants\");",
+			"const server = require(\"http\").createServer();",
+			"server.closeAllConnections();",
+			"server.closeIdleConnections();",
+			"const net = require(\"net\");",
+			"module.exports = [SIGTERM, F_OK, typeof require(\"node:dns/promises\").lookup, require(\"stream/web\").ReadableStream === ReadableStream, net.getDefaultAutoSelectFamily(), net.getDefaultAutoSelectFamilyAttemptTimeout()];"
+		].join("\n"));
+		assert.deepEqual(load("built-ins.js"), [15, 0, "function", true, true, 250]);
 
 		// A name with a slash after it is the package's folder, through its main, as npm's assert requires `util/` for the
 		// package rather than the built-in.

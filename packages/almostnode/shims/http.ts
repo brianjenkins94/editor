@@ -436,6 +436,16 @@ export class Server extends EventEmitter {
 		return this._netServer.address();
 	}
 
+	// eslint-disable-next-line ts/class-methods-use-this -- A request reaches the server through handleRequest, which holds no connection open, so there's none to close.
+	public closeAllConnections(): void {
+		// (none to close)
+	}
+
+	// eslint-disable-next-line ts/class-methods-use-this -- As closeAllConnections.
+	public closeIdleConnections(): void {
+		// (none to close)
+	}
+
 	public setTimeout(msecs?: number, callback?: () => void): this {
 		this.timeout = msecs || 0;
 		if (callback) {

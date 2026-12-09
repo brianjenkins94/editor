@@ -517,15 +517,10 @@ export class Stream extends EventEmitter {
 // eslint-disable-next-line ts/unbound-method -- Readable.from doesn't use `this`
 (Stream as unknown as Record<string, unknown>).from = Readable.from;
 
-// Promises API
+// stream/promises: stubs until a run calls one, as a pipeline that resolved without piping would say it had.
 export const promises = {
-	"pipeline": async (...streams: unknown[]): Promise<void> => {
-    // Simplified pipeline
-		return Promise.resolve();
-	},
-	"finished": async (stream: unknown): Promise<void> => {
-		return Promise.resolve();
-	}
+	"pipeline": async (..._streams: unknown[]): Promise<void> => Promise.reject(new Error("Not yet implemented.")),
+	"finished": async (_stream: unknown): Promise<void> => Promise.reject(new Error("Not yet implemented."))
 };
 
 export function pipeline(...args: unknown[]): unknown {

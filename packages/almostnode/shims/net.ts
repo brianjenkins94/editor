@@ -367,7 +367,18 @@ export function isIPv6(input: string): boolean {
 	return isIP(input) === 6;
 }
 
+// Node's defaults for connecting to a host with both IPv4 and IPv6 addresses, which playwright-core reads as it loads.
+export function getDefaultAutoSelectFamily(): boolean {
+	return true;
+}
+
+export function getDefaultAutoSelectFamilyAttemptTimeout(): number {
+	return 250;
+}
+
 export default {
+	"getDefaultAutoSelectFamily": getDefaultAutoSelectFamily,
+	"getDefaultAutoSelectFamilyAttemptTimeout": getDefaultAutoSelectFamilyAttemptTimeout,
 	"Socket": Socket,
 	"Server": Server,
 	"createServer": createServer,
