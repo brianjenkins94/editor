@@ -2,6 +2,7 @@
 import type { AddressInfo } from "node:net";
 import * as assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { networkInterfaces } from "node:os";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -55,6 +56,25 @@ test("another session's MCP is served over HTTP, from this machine only", async 
 
 		assert.equal(fromPage.status, 403);
 		await client.close();
+	} finally {
+		await debugMcp.close();
+	}
+});
+
+test("another machine can't reach it: a connection to this machine's network address is dropped", async (context) => {
+	const address = Object.values(networkInterfaces()).flat().find((each) => each?.family === "IPv4" && !each.internal);
+
+	if (address === undefined) {
+		context.skip("This machine has no network address.");
+
+		return;
+	}
+
+	const debugMcp = createDebugMcp({ "port": 0 });
+	const port = await debugMcp.whenListening;
+
+	try {
+		await assert.rejects(fetch(`http://${address.address}:${String(port)}/mcp`));
 	} finally {
 		await debugMcp.close();
 	}

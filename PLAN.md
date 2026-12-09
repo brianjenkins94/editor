@@ -253,9 +253,6 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (README.md, *Agent tools*).
 - **`silo check` has no recognizers.** It passes on anything, and stays a required job until there's one to run.
-- **debug-mcp listens on every interface.** `debug-mcp/src/server.ts` listens with no host and lets in a request with
-  no Origin, so a machine on the same network can subscribe to every page tool call, answer it first, or register
-  tools the agent reads. It listens on 127.0.0.1.
 - **Two tabs refreshing at once sign out.** `api/src/grant.ts` counts a second refresh of the same token as reuse,
   and revokes before it checks the key. util's auth client serializes a refresh only within a tab, and tabs share the
   tokens.

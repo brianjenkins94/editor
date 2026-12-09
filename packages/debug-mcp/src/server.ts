@@ -27,7 +27,7 @@ import { WebSocketServer } from "ws";
 import { agentCalls } from "./agent";
 import { withFindings } from "./agent-audit";
 import { cdpMemory } from "./cdp-memory";
-import { mcpSessions } from "./sessions";
+import { LOOPBACK, mcpSessions } from "./sessions";
 import { RecordStore } from "./store";
 
 /** Origins allowed to connect. Loopback (any port) for local dev, plus the deployed Pages origin — so the
@@ -188,6 +188,13 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 			console.error("[debug-mcp] server error:", error.message);
 		} else {
 			failListening(error);
+		}
+	});
+	// (only this machine's connections are kept: on every interface, so another program that holds the port on any is seen,
+	// as Windows lets a socket bind loopback's address where another holds them all)
+	http.on("connection", function(socket) {
+		if (!LOOPBACK.has(socket.remoteAddress ?? "")) {
+			socket.destroy();
 		}
 	});
 	// (the WebSocket server re-emits the HTTP server's `listening` and `error`, which the hook's reports share the port of)

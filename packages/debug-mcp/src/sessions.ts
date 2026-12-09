@@ -17,7 +17,7 @@ export const MCP_PATH = "/mcp";
 /** What `GET /mcp` without a session answers: a debug-mcp is here. */
 export const HERE = { "server": "debug-mcp" };
 
-const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+export const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const OWN_NAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 /** The most a request's body may be. */
 const MAX_BODY = 4 * 1024 * 1024;
