@@ -10,6 +10,9 @@ const KEPT = 20_000;
 // (how long after a value it's sent, if nothing's sent it sooner: a program waiting, on its input or a timer, runs nothing
 // that would)
 const SOON = 100;
+// (the worker's timers as they were when this loaded: a program's global is the worker's, so what it puts there in their
+// place would run as a value is told)
+const { "setTimeout": workerSetTimeout, "clearTimeout": workerClearTimeout } = globalThis;
 
 export interface Values { "told": (told: Told) => void; "flush": () => void }
 
@@ -40,7 +43,7 @@ export function batchValues(send: (event: ValuesEvent) => void, read: (file: str
 	}
 
 	function flush(): void {
-		clearTimeout(soon);
+		workerClearTimeout(soon);
 		soon = undefined;
 
 		for (const [file, telling] of [...files].filter(([, each]) => each.values.length > 0 || each.calls.length > 0 || each.dropped > each.reported)) {
@@ -101,7 +104,7 @@ export function batchValues(send: (event: ValuesEvent) => void, read: (file: str
 			if (telling.values.length >= BATCH) {
 				flush();
 			} else {
-				soon ??= setTimeout(flush, SOON);
+				soon ??= workerSetTimeout(flush, SOON);
 			}
 		},
 		"flush": flush
@@ -145,4 +148,36 @@ if (isEntry(import.meta)) {
 	assert.equal(sent.flatMap((event) => event.calls).length, KEPT);
 	assert.equal(sent.at(-1).dropped, 5);
 	assert.equal(sent[0]["source"], "let total = 0;");
+
+	// A value is sent on the worker's own timer, as it was when this loaded: a program's global is the worker's, and one
+	// that puts its own setTimeout there, as almostnode's runtime.ts test does, would run again as each value is told.
+	const { "setTimeout": hostSetTimeout } = globalThis;
+	const later = batchValues(function(event) {
+		sent.push(event);
+	}, () => "let total = 0;");
+
+	sent.length = 0;
+	globalThis.setTimeout = function() {
+		throw new Error("The program's setTimeout was called.");
+	} as unknown as typeof setTimeout;
+
+	try {
+		later.told({
+			"file": "/src/total.ts",
+			"start": 4,
+			"end": 9,
+			"line": 1,
+			"name": "total",
+			"kind": "bind",
+			"value": 1,
+			"turns": []
+		});
+	} finally {
+		globalThis.setTimeout = hostSetTimeout;
+	}
+
+	await new Promise(function(resolve) {
+		hostSetTimeout(resolve, SOON * 2);
+	});
+	assert.deepEqual(sent.flatMap((event) => event.values.map((value) => value.value)), ["1"]);
 }
