@@ -5,6 +5,7 @@
 
 import type { EventListener } from "./process";
 import { EventEmitter } from "node:events";
+import { isEntry } from "@brianjenkins94/util/env";
 import { Buffer, Duplex } from "./stream";
 
 export interface AddressInfo {
@@ -175,6 +176,10 @@ export class Socket extends Duplex {
 	}
 }
 
+// The ports a server here listens on, so a second server on one fails as Node's does, with EADDRINUSE: debug-mcp's relay
+// takes its port only when no other debug-mcp holds it.
+const listened = new Set<number>();
+
 /**
  * Virtual Server implementation
  */
@@ -246,11 +251,29 @@ export class Server extends EventEmitter {
 				: callback;
 		}
 
-    // Assign random port if 0
+		// (port 0 is one nothing here listens on)
 		if (port === 0) {
-			port = 3000 + Math.floor(Math.random() * 1000);
+			do {
+				port = 3000 + Math.floor(Math.random() * 1000);
+			} while (listened.has(port));
 		}
 
+		if (listened.has(port)) {
+			const taken = Object.assign(new Error(`listen EADDRINUSE: address already in use ${host}:${String(port)}`), {
+				"code": "EADDRINUSE",
+				"syscall": "listen",
+				"address": host,
+				"port": port
+			});
+
+			queueMicrotask(() => {
+				this.emit("error", taken);
+			});
+
+			return this;
+		}
+
+		listened.add(port);
 		this._address = {
 			"address": host,
 			"family": "IPv4",
@@ -275,6 +298,10 @@ export class Server extends EventEmitter {
 	}
 
 	public close(callback?: (err?: Error) => void): this {
+		if (this._listening) {
+			listened.delete(this._address.port);
+		}
+
 		this._listening = false;
 		this.listening = false;
 
@@ -388,3 +415,33 @@ export default {
 	"isIPv4": isIPv4,
 	"isIPv6": isIPv6
 };
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// A port a server here holds can't be listened on again until it's let go, as Node's can't.
+	const first = createServer();
+
+	await new Promise<void>(function(resolve) {
+		first.listen(0, resolve);
+	});
+
+	const { port } = first.address();
+	const second = createServer();
+	const refused = await new Promise<{ "code"?: string }>(function(resolve) {
+		second.once("error", resolve);
+		second.listen(port);
+	});
+
+	assert.equal(refused.code, "EADDRINUSE");
+	await new Promise<void>(function(resolve) {
+		first.close(function() {
+			resolve();
+		});
+	});
+	await new Promise<void>(function(resolve) {
+		second.listen(port, resolve);
+	});
+	assert.equal(second.address().port, port);
+	second.close();
+}

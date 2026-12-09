@@ -4,6 +4,7 @@
  */
 
 import { EventEmitter } from "node:events";
+import { isEntry } from "@brianjenkins94/util/env";
 
 // Adds a listener without triggering auto-flow, by calling the base EventEmitter's addListener directly.
 function addListenerInternal(emitter: EventEmitter, event: string | symbol, listener: (...args: unknown[]) => void): void {
@@ -182,6 +183,58 @@ export class Readable extends EventEmitter {
 		this.removeAllListeners("end");
 
 		return this;
+	}
+
+	// Each chunk as it comes, until the stream ends, as Node's does: debug-mcp's sessions.ts reads a request's body so.
+	public async *[Symbol.asyncIterator](): AsyncGenerator {
+		const chunks: unknown[] = [];
+		const waiting: (() => void)[] = [];
+		let ended = this._endEmitted;
+		let failed: unknown;
+
+		function wake(): void {
+			for (const resolve of waiting.splice(0)) {
+				resolve();
+			}
+		}
+
+		function arrival(): Promise<void> {
+			return new Promise(function(resolve) {
+				waiting.push(resolve);
+			});
+		}
+
+		this.on("data", function(chunk) {
+			chunks.push(chunk);
+			wake();
+		});
+
+		this.once("end", function() {
+			ended = true;
+			wake();
+		});
+
+		this.once("close", function() {
+			ended = true;
+			wake();
+		});
+
+		this.once("error", function(error) {
+			failed = error;
+			wake();
+		});
+
+		for (;;) {
+			if (chunks.length > 0) {
+				yield chunks.shift();
+			} else if (failed !== undefined) {
+				throw failed;
+			} else if (ended) {
+				return;
+			} else {
+				await arrival();
+			}
+		}
 	}
 
 	public setEncoding(encoding: string): this {
@@ -620,3 +673,23 @@ export { nodeBuffer as Buffer };
 // Export Stream as default so `require('stream')` returns Stream class
 // which can be extended and also has all stream types as properties
 export default Stream;
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// A body read with for await is every chunk pushed, in order, however they come.
+	const body = new Readable();
+	const read: string[] = [];
+
+	body.push("{\"jsonrpc\":");
+	setTimeout(function() {
+		body.push("\"2.0\"}");
+		body.push(null);
+	}, 0);
+
+	for await (const chunk of body) {
+		read.push((chunk as Buffer).toString());
+	}
+
+	assert.equal(read.join(""), "{\"jsonrpc\":\"2.0\"}");
+}

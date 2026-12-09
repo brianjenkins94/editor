@@ -4,6 +4,7 @@
  */
 
 import { isEntry } from "@brianjenkins94/util/env";
+import ts from "typescript";
 
 export function createRequire(filename: string): (id: string) => unknown {
   // Return a require function that can be used by modules
@@ -199,6 +200,14 @@ export class SourceMap {
 	}
 }
 
+// TypeScript as JavaScript, as playwright's engine.test.mjs strips engine.ts to run it in a page. It's TypeScript's emit,
+// not Node's, so a type's place isn't kept as whitespace.
+export function stripTypeScriptTypes(code: string): string {
+	return ts.transpileModule(code, {
+		"compilerOptions": { "target": ts.ScriptTarget.ESNext, "module": ts.ModuleKind.ESNext }
+	}).outputText;
+}
+
 export const Module = {
 	"createRequire": createRequire,
 	"builtinModules": builtinModules,
@@ -209,6 +218,7 @@ export const Module = {
 	"_load": _load,
 	"_resolveFilename": _resolveFilename,
 	"syncBuiltinESMExports": syncBuiltinESMExports,
+	"stripTypeScriptTypes": stripTypeScriptTypes,
 	"SourceMap": SourceMap
 };
 
@@ -217,7 +227,6 @@ export default Module;
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const node = await import("node:module");
-	const { "default": ts } = await import("typescript");
 
 	// A map TypeScript writes, as the editor's coverage.ts test reads one: each position finds what Node's finds.
 	const { sourceMapText } = ts.transpileModule("export function greet(name: string | null) {\n\tif (name === null) {\n\t\treturn \"nobody\";\n\t}\n\n\treturn \"hello \" + name;\n}\n", {
@@ -240,6 +249,14 @@ if (isEntry(import.meta)) {
 
 	for (const [line, column] of positions) {
 		assert.deepEqual(ours.findEntry(line, column), theirs.findEntry(line, column));
+	}
+
+	// Stripped, TypeScript runs as the JavaScript Node's strips it to.
+	const greet = "export function greet(name: string | null): string {\n\treturn name ?? (\"nobody\" as string);\n}\n";
+
+	for (const strip of [stripTypeScriptTypes, node.stripTypeScriptTypes]) {
+		// eslint-disable-next-line no-new-func, ts/no-implied-eval -- the stripped code is the test's own.
+		assert.equal(new Function(strip(greet).replace("export ", "") + "\nreturn greet(null);")(), "nobody");
 	}
 
 	// Module's loader methods are own and writable, as Node's are, so just-bash's defense in depth, as the editor's

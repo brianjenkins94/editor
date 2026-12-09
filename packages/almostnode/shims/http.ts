@@ -65,6 +65,10 @@ export class IncomingMessage extends Readable {
 	): IncomingMessage {
 		const msg = new IncomingMessage();
 
+		// (a request a server here is sent comes from this machine, the run or a preview's page, so its socket's other end
+		// is loopback's, as Node's is: debug-mcp's /mcp answers only such a request)
+		msg.socket.remoteAddress = "127.0.0.1";
+		msg.socket.remoteFamily = "IPv4";
 		msg.method = method;
 		msg.url = url;
 		msg.headers = { ...headers };
@@ -1205,7 +1209,11 @@ export function loopback(elsewhere: typeof fetch): typeof fetch {
 		const body = request.body === null
 			? undefined
 			: Buffer.from(await request.arrayBuffer());
-		const answer = await server.handleRequest(request.method, url.pathname + url.search, Object.fromEntries(request.headers), body);
+		// (with the Host Node's fetch always sends, which debug-mcp's /mcp checks names this machine)
+		const answer = await server.handleRequest(request.method, url.pathname + url.search, {
+			"host": url.host,
+			...Object.fromEntries(request.headers)
+		}, body);
 
 		return new Response(NO_BODY.has(answer.statusCode)
 			? null
