@@ -1,5 +1,9 @@
 // SOURCE: https://claude.ai/artifact/FgzPgrAL8H4NwmqmPdHyTc
 import { isEntry } from "@brianjenkins94/util/env";
+import { stopwords } from "@orama/stopwords/english";
+import { stem } from "porter2";
+import { split } from "sentence-splitter";
+import { CHECKING_VERBS, NEGATION, PROBLEM_NOUNS, PROBLEM_VERBS } from "./lexicon";
 
 type Role = "ask" | "code" | "detail" | "filler" | "heading" | "narration" | "repeat" | "result" | "risk" | "you";
 
@@ -34,55 +38,66 @@ export interface MarkOptions {
 	"lines"?: number;
 }
 
-const STOP = new Set("a an and are as at be been being but by can could did do does done for from had has have he her his how i if in into is it its me my no not of on or our out she so than that the their them then there these they this those to too up us was we were what when where which while who why will with would you your i'm i've i'll i'd we're it's that's there's two one three own all any each also just only some such very more most other same both".split(" "));
-const SUFFIXES = [
-	"ation",
-	"ment",
-	"ness",
-	"ing",
-	"ed",
-	"ly",
-	"er"
-];
+const STOP = new Set([
+	...stopwords,
+	"one",
+	"two",
+	"three",
+	"also",
+	"just",
+	"done"
+]);
 
-const RISK = /\b(?:not (?:yet )?(?:checked|tested|verified|covered|run|pushed)|nothing (?:has been|is|was) (?:checked|tested|verified)|untested|unverified|unchecked|hasn'?t (?:run|been (?:run|tested|checked))|haven'?t (?:run|tested|checked)|never (?:run|ran|tested)|won'?t run|doesn'?t run|skips?|skipped|first real run|irreversible|can(?:no|')?t be undone|destructive|data loss|breaking change|every (?:consumer|user|install)|is the release|isn'?t (?:in|included)|not included|(?:roughly |about )?doubles?|at risk|risky|caution|warning)\b/iu;
-const WEAK_RISK = /\b(?:fails?|failed|failing|errors?|broke|breaks|regress\w*|conflicts?)\b/iu;
+function formsOf(word: string) {
+	const root = word.replace(/e$/u, "");
+
+	return /[^aeiou]y$/u.test(word)
+		? [
+				word,
+				word + "ing",
+				word.slice(0, -1) + "ies",
+				word.slice(0, -1) + "ied"
+			]
+		: [
+				word,
+				word + "s",
+				word + "es",
+				root + "ed",
+				root + "ing"
+			];
+}
+
+// A problem or a warning is a risk unless it's negated ("no errors"). A check or a step is one when it is ("hasn't run").
+const CUE = new RegExp("\\b(?:" + [
+	"(?<warning>untested|unverified|unimplemented|unconfirmed|irreversible|destructive|data loss|breaking change|every (?:consumer|user|install)|is the release|first real run|(?:roughly |about )?doubles?|at risk|risky|caution|(?:was|were) skipped)",
+	"(?<problem>broke|regress\\w*|" + [
+		...PROBLEM_VERBS,
+		...PROBLEM_NOUNS
+	].flatMap(formsOf).join("|") + ")",
+	"(?<step>run|ran|push|pushed|committed|installed|deployed|merged|built|covered|included|undone|" + CHECKING_VERBS.flatMap(formsOf).join("|") + ")"
+].join("|") + ")\\b", "giu");
+const NEGATED = new RegExp("\\b(?:(?:" + NEGATION.join("|") + "|without)\\b(?! only\\b)|\\w+n't\\b)(?:\\s+[\\w'-]+){0,3}\\s+$", "iu");
 const CONDITION = /^(?:if|when|unless|any|each|whether)\b/iu;
 const YOU = /\byour?\b[^.]+\b(need|should|must|have to|decide|confirm|approve|review|before|uncommitted|want)\b/iu;
 const FILLER = /^(?:(?:great|good) question|sure|certainly|absolutely|of course|in summary|to summari[sz]e|to recap|overall|in short|in conclusion|let me know|hope this helps|feel free|happy to)\b/iu;
 const NARRATION = /^(?:now|next|then|first|okay|ok|alright|let me|i'?ll|i will|i'?m going to)\b|\bi'?m (?:now )?(?:writing|moving|adding|updating|running|checking|looking|starting|cleaning|working|fixing|building|creating|going|testing|reading)\b|^here(?:'s| is) (?:what|how)\b/iu;
 const RESULT = /\b(?:i'?ve (?:built|added|made|written|fixed|created|committed|updated|moved)|nothing is pushed|pass(?:es|ed)?|landed|committed|merged|deployed|report nothing|no behaviou?r change)\b/iu;
 
-function stemOf(word: string) {
-	let stem = word.replace(/['’]s$/u, "");
-
-	if (stem.length <= 3 || /(?:ss|us|is)$/u.test(stem)) {
-		return stem;
-	}
-
-	if (stem.endsWith("ies")) {
-		return stem.slice(0, -3) + "y";
-	}
-
-	stem = stem.replace(/s$/u, "");
-
-	const suffix = SUFFIXES.find((candidate) => stem.endsWith(candidate) && stem.length - candidate.length >= 3);
-
-	if (suffix !== undefined) {
-		stem = stem.slice(0, -suffix.length);
-	}
-
-	return /(.)\1$/u.test(stem) && !/(?:ll|ss)$/u.test(stem)
-		? stem.slice(0, -1)
-		: stem;
-}
-
 function wordsOf(text: string): string[] {
-	return text.toLowerCase().match(/[a-z0-9](?:[a-z0-9'’_.-]*[a-z0-9])?/gu) ?? [];
+	return text.toLowerCase().replaceAll("’", "'").match(/[a-z0-9](?:[a-z0-9'_.-]*[a-z0-9])?/gu) ?? [];
 }
 
+// Each stem, with the word it was first met as.
 function stemsOf(text: string) {
-	return new Set(wordsOf(text.replaceAll(/[`*]/gu, "")).filter((word) => word.length > 1 && !STOP.has(word) && !/^\d+$/u.test(word)).map(stemOf));
+	const stems = new Map<string, string>();
+
+	for (const word of wordsOf(text.replaceAll(/[`*]/gu, ""))) {
+		if (word.length > 1 && !STOP.has(word) && !/^\d+$/u.test(word) && !stems.has(stem(word))) {
+			stems.set(stem(word), word);
+		}
+	}
+
+	return stems;
 }
 
 // What's read as prose: no code, no bold, and a link as its text.
@@ -155,16 +170,33 @@ function blocksOf(source: string) {
 	return blocks;
 }
 
-// Code and abbreviations hold full stops that end nothing, so they're stood in for while the text is split.
+// The splitter reads a copy as long as the text, so where it splits the copy is where the text splits. In the copy, code,
+// links and a leading number are blanked, as their full stops end nothing, and a full stop inside closing marks is
+// moved past them, as the splitter would miss it.
 function sentencesOf(text: string) {
-	const codes: string[] = [];
-	const held = text.replaceAll(/`[^`]*`/gu, function(code) {
-		codes.push(code);
+	const copy = text
+		.replaceAll(/`[^`]*`|\[[^\]]*\]\([^)]*\)|^[*_]*\d+\./gu, (held) => "".repeat(held.length))
+		.replaceAll(/([.!?…])([*_]+(?=\s)|["'”’)\]*_]+(?=\s+\P{Ll}))/gu, "$2$1");
 
-		return "" + (codes.length - 1) + "";
-	}).replaceAll(/\b(?:e\.g|i\.e|etc|vs|approx|mr|mrs|dr|st)\./giu, (abbreviation) => abbreviation.replaceAll(".", ""));
+	return split(copy).filter((node) => node.type === "Sentence").map((node) => text.slice(...node.range).trim()).filter((sentence) => sentence !== "");
+}
 
-	return held.split(/(?<=[.!?…]["'”’)\]*_]*)\s+(?=[\p{Lu}\d"'“‘([*_])/u).map((sentence) => sentence.replaceAll("", ".").replaceAll(/(\d+)/gu, (_, index) => codes[Number(index)]).trim()).filter((sentence) => sentence !== "");
+function riskOf(text: string) {
+	const prose = text.replaceAll("’", "'");
+
+	for (const { "0": cue, groups, index } of prose.matchAll(CUE)) {
+		const negated = NEGATED.exec(prose.slice(0, index));
+
+		if (groups["step"] !== undefined && negated !== null) {
+			return (negated[0] + cue).toLowerCase();
+		}
+
+		if (groups["step"] === undefined && negated === null && (groups["problem"] === undefined || !CONDITION.test(prose))) {
+			return cue.toLowerCase();
+		}
+	}
+
+	return undefined;
 }
 
 function roleOf(text: string, kind: Block["kind"]): { "role": Role; "reason": string } {
@@ -178,12 +210,10 @@ function roleOf(text: string, kind: Block["kind"]): { "role": Role; "reason": st
 		return { "role": "ask", "reason": "ask" };
 	}
 
-	const risk = RISK.exec(prose) ?? (CONDITION.test(prose)
-		? null
-		: WEAK_RISK.exec(prose));
+	const risk = riskOf(prose);
 
-	if (risk !== null) {
-		return { "role": "risk", "reason": "risk · " + risk[0].toLowerCase() };
+	if (risk !== undefined) {
+		return { "role": "risk", "reason": "risk · " + risk };
 	}
 
 	if (kind === "heading" || kind === "label") {
@@ -224,7 +254,7 @@ function fingerprintOf(sentences: Sentence[]) {
 
 export function mark(source: string, { question = "", overlap = 0.7, lines = 2 }: MarkOptions = {}): Marked {
 	const sentences: Sentence[] = [];
-	const stems = new Map<Sentence, Set<string>>();
+	const stems = new Map<Sentence, Map<string, string>>();
 	const blocks = blocksOf(source).map(function({ text, ...block }): Block {
 		return {
 			...block,
@@ -265,7 +295,9 @@ export function mark(source: string, { question = "", overlap = 0.7, lines = 2 }
 			const theirs = stems.get(earlier);
 
 			if (earlier.role !== "heading" && earlier.role !== "code" && theirs.size >= 3) {
-				const shared = own.intersection(theirs).size / Math.min(own.size, theirs.size);
+				const shared = [
+					...own.keys()
+				].filter((key) => theirs.has(key)).length / Math.min(own.size, theirs.size);
 
 				if (shared > most) {
 					most = shared;
@@ -282,23 +314,25 @@ export function mark(source: string, { question = "", overlap = 0.7, lines = 2 }
 
 	// On-topic: the few sentences that share the most rare words with the question.
 	const asked = question.trim() === ""
-		? sentences.filter((sentence) => sentence.role === "ask").map((sentence) => proseOf(sentence.text)).join(" ")
+		? sentences.filter((sentence) => sentence.role === "ask").map((sentence) => sentence.text).join(" ")
 		: question.trim();
 	const wanted = stemsOf(asked);
-	const rarity = (stem: string) => Math.log((sentences.length + 1) / (sentences.filter((sentence) => stems.get(sentence).has(stem)).length + 0.5));
+	const rarity = (key: string) => Math.log((sentences.length + 1) / (sentences.filter((sentence) => stems.get(sentence).has(key)).length + 0.5));
 	const topical = sentences.filter(unremarkable).map(function(sentence) {
-		const hits = [...wanted].filter((stem) => stems.get(sentence).has(stem));
+		const hits = [
+			...wanted.keys()
+		].filter((key) => stems.get(sentence).has(key));
 
 		return {
 			"sentence": sentence,
 			"hits": hits,
-			"score": hits.reduce((sum, stem) => sum + rarity(stem), 0)
+			"score": hits.reduce((sum, key) => sum + rarity(key), 0)
 		};
 	}).filter(({ score }) => score > 0.5).toSorted((one, other) => other.score - one.score).slice(0, lines);
 
 	for (const { sentence, hits } of topical) {
 		sentence.tier = "highlighted";
-		sentence.reason = "on-topic · " + hits.join(", ");
+		sentence.reason = "on-topic · " + hits.map((key) => wanted.get(key)).join(", ");
 	}
 
 	for (const sentence of sentences) {
@@ -349,6 +383,33 @@ if (isEntry(import.meta)) {
 		"git push? # not tested": ["plain", ""],
 		"Should I push the two commits?": ["highlighted", "ask"]
 	});
+
+	// What went wrong or wasn't done is a risk, and saying that nothing did isn't.
+	assert.deepEqual(mark([
+		"The push failed.",
+		"It isn’t pushed.",
+		"Lint has no errors.",
+		"If it fails, nothing is published.",
+		"It works, not only when a run reaches it."
+	].join("\n\n")).blocks.map((block) => block.sentences[0].reason), [
+		"risk · failed",
+		"risk · isn't pushed",
+		"",
+		"",
+		""
+	]);
+
+	// A sentence can start with a package's name, and end inside bold or a quotation.
+	assert.deepEqual(mark("**There's no README.** lib isn't checked out. It says \"for others, yet.\" Nothing else does. \"Build the hook?\" came out as a go-ahead, as in Kobak et al. (2024) and [cd.yml](a. B.yml).").blocks[0].sentences.map((sentence) => sentence.text), [
+		"**There's no README.**",
+		"lib isn't checked out.",
+		"It says \"for others, yet.\"",
+		"Nothing else does.",
+		"\"Build the hook?\" came out as a go-ahead, as in Kobak et al. (2024) and [cd.yml](a. B.yml)."
+	]);
+
+	// A question about a file is about the lines that name it, though it's named as code.
+	assert.equal(mark("It built in 7 s. `cd.yml` deploys the site. Lint is clean. The page is small.\n\nShould I change `cd.yml`?").blocks[0].sentences[1].reason, "on-topic · cd.yml");
 
 	// The same text always gets the same marks, and the fingerprint moves only when a mark does.
 	assert.equal(mark(reply).fingerprint, marked.fingerprint);

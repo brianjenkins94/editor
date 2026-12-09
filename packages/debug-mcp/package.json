@@ -23,6 +23,9 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",
+    "@orama/stopwords": "latest",
+    "porter2": "latest",
+    "sentence-splitter": "latest",
     "ws": "latest",
     "zod": "latest"
   },
