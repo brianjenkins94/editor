@@ -237,50 +237,39 @@ export function installDecisions(vscode: typeof vscodeApi, hub: Hub, reader: Bac
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
-	const { execFileSync } = await import("node:child_process");
 	const { load } = await import("@brianjenkins94/backlog");
+	const { withRepo } = await import("@brianjenkins94/backlog/repo");
 
-	const json = (value: unknown): string => JSON.stringify(value, undefined, 2) + "\n";
-	const root = await fs.mkdtemp(path.join(fs.tmpdir(), "decisions-"));
-
-	try {
-		for (const [file, text] of Object.entries({
-			".backlog/config.json": json({
-				"prefixes": { "decision": "D", "feature": "F" }
-			}),
-			".backlog/features/F-1 - Find.json": json({
-				"title": "Find",
-				"why": "Finds text in the open file.",
-				"owns": ["src/find/"],
-				"ways": ["command|find.open"]
-			}),
-			".backlog/features/F-2 - Replace.json": json({
-				"title": "Replace",
-				"why": "Replaces what src/find/index.ts finds.",
-				"owns": ["src/replace.ts"]
-			}),
-			".backlog/archive/features/F-3 - Regex.json": json({
-				"title": "Regex",
-				"why": "Found by pattern.",
-				"owns": ["src/find/regex.ts"],
-				"went": "Find takes a pattern itself."
-			}),
-			".backlog/decisions/D-1 - Find-is-per-file.json": json({
-				"title": "Find is per file",
-				"features": ["F-1"],
-				"decision": "Find searches the open file, not the workspace."
-			}),
-			"README.md": "# Find\n\nfind.open opens Find.\n",
-			"src/find/index.ts": "export {};\n",
-			"src/replace.ts": "export {};\n"
-		})) {
-			fs.mkdirSync(path.dirname(path.join(root, file)), { "recursive": true });
-			fs.writeFileSync(path.join(root, file), text);
-		}
-
-		execFileSync("git", ["init", "--quiet"], { "cwd": root });
-		execFileSync("git", ["add", "--all"], { "cwd": root });
-
+	await withRepo({
+		".backlog/config.json": {
+			"prefixes": { "decision": "D", "feature": "F" }
+		},
+		".backlog/features/F-1 - Find.json": {
+			"title": "Find",
+			"why": "Finds text in the open file.",
+			"owns": ["src/find/"],
+			"ways": ["command|find.open"]
+		},
+		".backlog/features/F-2 - Replace.json": {
+			"title": "Replace",
+			"why": "Replaces what src/find/index.ts finds.",
+			"owns": ["src/replace.ts"]
+		},
+		".backlog/archive/features/F-3 - Regex.json": {
+			"title": "Regex",
+			"why": "Found by pattern.",
+			"owns": ["src/find/regex.ts"],
+			"went": "Find takes a pattern itself."
+		},
+		".backlog/decisions/D-1 - Find-is-per-file.json": {
+			"title": "Find is per file",
+			"features": ["F-1"],
+			"decision": "Find searches the open file, not the workspace."
+		},
+		"README.md": "# Find\n\nfind.open opens Find.\n",
+		"src/find/index.ts": "export {};\n",
+		"src/replace.ts": "export {};\n"
+	}, async function(root) {
 		const model = await load(root);
 
 		// A file: the feature owning it, a feature naming it, a removed one that owned where it is, and the decisions
@@ -323,7 +312,5 @@ if (isEntry(import.meta)) {
 			}
 		]);
 		assert.match(markdownOf(way), /- \*\*F-1\*\* Find: claims it as a way in\n/u);
-	} finally {
-		await fs.rm(root, { "recursive": true, "force": true });
-	}
+	});
 }
