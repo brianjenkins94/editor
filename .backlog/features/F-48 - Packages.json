@@ -16,5 +16,11 @@
     "F-16",
     "F-17",
     "F-41"
+  ],
+  "questions": [
+    {
+      "id": "native-bindings",
+      "text": "A package that loads a native binding can't run in the editor: rolldown, which the editor's build.ts and build/inline-tests.ts import, needs @rolldown/binding-<platform>, which the installer skips, so both modules' tests fail at their import under Run File. rolldown also publishes @rolldown/binding-wasm32-wasi, which runs in a browser through a WASI shim, at some cost in speed and a multi-megabyte download. Should the installer take a package's wasm32-wasi binding where it publishes one, or should such a package fail saying it needs a native binary?"
+    }
   ]
 }

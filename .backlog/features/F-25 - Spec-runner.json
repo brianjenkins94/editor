@@ -13,5 +13,11 @@
     "F-20",
     "F-22",
     "F-40"
+  ],
+  "questions": [
+    {
+      "id": "program-browser",
+      "text": "A program that launches a browser has none in the editor: playwright's engine.test.mjs starts Chromium through util's launchChromium in its before hook, so under Run File it fails there (\"no Chromium to launch\"), as would any test that drives a page from Node. Run Spec already gives a spec's @playwright/test a preview window's page. Should a program's launch of Chromium get a preview window's page the same way, or fail saying a browser can't be started in the editor?"
+    }
   ]
 }

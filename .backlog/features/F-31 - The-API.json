@@ -14,5 +14,11 @@
   "needs": [
     "F-3",
     "F-10"
+  ],
+  "questions": [
+    {
+      "id": "tests-in-editor",
+      "text": "The API's 30 test files run the Worker in workerd, a native binary wrangler's createTestHarness spawns, so none of them runs in the editor. Should they run the Worker's fetch handler in the run's own worker instead, with D1, KV and its secrets stood in for, or stay tests only Node runs?"
+    }
   ]
 }
