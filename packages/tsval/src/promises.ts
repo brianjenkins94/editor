@@ -33,9 +33,15 @@ interface Kept {
 
 const KEPT = new WeakMap<Promise<unknown>, Kept>();
 
-// What the host settled each of its promises to, once it has. A step back doesn't undo it, as the host won't settle it
-// twice.
-const HOST_SETTLED = new WeakMap<Promise<unknown>, { "state": "fulfilled" | "rejected"; "value": unknown }>();
+// What the host settled each of its promises to, once it has, and when, on the run's clock. A step back doesn't undo
+// it, as the host won't settle it twice, and the clock reads the same after it again.
+const HOST_SETTLED = new WeakMap<Promise<unknown>, { "state": "fulfilled" | "rejected"; "value": unknown; "at": number }>();
+
+// A promise of the host's settles for the program: the run's clock moves to when it did, if it's behind (D-26).
+function settleHosts(kept: Kept, settled: { "state": "fulfilled" | "rejected"; "value": unknown; "at": number }): void {
+	kept.machine.clock = Math.max(kept.machine.clock, settled.at);
+	settle(kept, settled.state, settled.value);
+}
 
 export function capability(machine: Machine): Capability {
 	const { promise, resolve, reject } = HostPromise.withResolvers<unknown>();
@@ -216,7 +222,7 @@ function adopted(machine: Machine, promise: Promise<unknown>): Kept {
 	const settled = HOST_SETTLED.get(promise);
 
 	if (settled !== undefined) {
-		settle(kept, settled.state, settled.value);
+		settleHosts(kept, settled);
 
 		return kept;
 	}
@@ -225,11 +231,17 @@ function adopted(machine: Machine, promise: Promise<unknown>): Kept {
 
 	function settles(state: "fulfilled" | "rejected") {
 		return function(value: unknown) {
-			HOST_SETTLED.set(promise, { "state": state, "value": value });
+			const now = {
+				"state": state,
+				"value": value,
+				"at": machine.hostTime()
+			};
+
+			HOST_SETTLED.set(promise, now);
 
 			if (machine.adopted.get(promise) === kept) {
 				machine.adopted.delete(promise);
-				settle(kept, state, value);
+				settleHosts(kept, now);
 			}
 		};
 	}
@@ -249,7 +261,7 @@ export function resettle(machine: Machine): void {
 
 		if (settled !== undefined) {
 			machine.adopted.delete(promise);
-			settle(kept, settled.state, settled.value);
+			settleHosts(kept, settled);
 		}
 	}
 }

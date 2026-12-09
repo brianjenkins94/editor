@@ -1,0 +1,20 @@
+{
+  "title": "A run's clock catches up with the host's",
+  "features": [
+    "F-44"
+  ],
+  "answers": [
+    "F-44#clock"
+  ],
+  "context": "A program's own code reads tsval's clock, which moved only as a timer fired (D-4), while a package's code, run natively, reads the host's. In the editor, the API's password.test.ts made authenticator codes from the run's clock that the Worker checked against the host's: a minute into the run they were two 30-second steps apart, and 7 of its 18 tests failed.",
+  "decision": [
+    "When a promise of the host's that the program waits on settles, the run's clock moves to the host's time, counted from where the run began on its own clock (Machine.hostTime), if it's behind. The reading is kept with the promise, so after a step back the program reads the same time again (promises.ts, index.ts's test)."
+  ],
+  "consequences": [
+    "Time a package spends, and I/O the program waits on, passes for the program as it does in Node. A run started at a given time with a given seed still runs the same way while it waits only on its own timers; one that waits on the host reads the host's time, as it did before only through packages."
+  ],
+  "alternatives": [
+    "Packages read the run's clock too: nothing in a run would see real time pass, so time measured around a fetch would read 0.",
+    "Keep two clocks: tests that compare the program's time with a package's would stay out of the editor."
+  ]
+}

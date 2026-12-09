@@ -1660,6 +1660,30 @@ if (isEntry(import.meta)) {
 		]);
 		assert.notEqual((logged[0][3] as number[])[0], (logged[0][3] as number[])[1]);
 
+		// Waiting on a promise of the host's, the run's clock catches up with the host's time from where it began, as the
+		// time a package reads has passed for the program too: the API's two-factor test makes a code the Worker checks
+		// (D-26). (the run's own timer holds it until the host's has fired, and fires after)
+		const { timers } = await import("./timers");
+
+		logged.length = 0;
+		assert.equal((await run(await program("caught-up.ts", [
+			"const before = Date.now();",
+			"",
+			"setTimeout(() => undefined, 1000);",
+			"await later();",
+			"console.log(Date.now() - before);"
+		]), {
+			"globals": {
+				"console": console,
+				...timers,
+				"later": async () => new Promise(function(resolve) {
+					timers.setTimeout(resolve, 60);
+				})
+			},
+			...time
+		})).error, undefined);
+		assert.ok((logged[0][0] as number) >= 50, `the clock moved ${String(logged[0][0])} ms`);
+
 		// tsval counts the statements almostnode's instrumenter counts (D-2), so a run's lines and an instrumented module's
 		// merge in reach.json. Run to its end, a program's lines are every statement the instrumenter puts a counter on.
 		const { instrument } = await import("almostnode/instrument");
@@ -2879,8 +2903,6 @@ if (isEntry(import.meta)) {
 
 		// As hub's model.ts waits for a delivery to settle: setImmediate waits for the host's next turn, after the program's jobs.
 		logged.length = 0;
-		const { timers } = await import("./timers");
-
 		await run(await program("settle.ts", [
 			"const order: string[] = [];",
 			"setImmediate(function(word: string) {",
