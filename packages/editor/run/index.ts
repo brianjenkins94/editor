@@ -1,11 +1,12 @@
 import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
+import type { Spawned } from "almostnode/runtime";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RunRegistry } from "../workbench/running";
 import type { Answer } from "./paused";
-import type { Ended, Paused, Said, Skipping, Started, Typed } from "./worker";
+import type { Ended, Paused, Said, Skipping, Spawning, Started, Typed } from "./worker";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { portTransport, serve } from "@brianjenkins94/hub";
 import { testId } from "@brianjenkins94/util/silo/evidence";
@@ -84,10 +85,108 @@ function portTo(hub: Hub): { "port": MessagePort; "unlink": () => void } {
 	};
 }
 
-// What the session's runs share (D-7), made as the first starts.
+// What the session's runs share (D-7), and their /tmp, made as the first starts.
 const STORE_BYTES = 256 * 1024 * 1024;
+const TMP_BYTES = 64 * 1024 * 1024;
 
-let store: SharedArrayBuffer | undefined;
+let shared: Pick<Started, "store" | "tmp"> | undefined;
+
+// (node that couldn't be run, and why)
+function unspawned(error: string): Spawned {
+	return {
+		"status": null,
+		"stdout": "",
+		"stderr": "",
+		"error": error
+	};
+}
+
+// node, as a program runs it on a file: a run of its own, in a debug session as the terminal's node is (D-13), stopped
+// with the program that ran it, and what it came to, its output kept to answer with.
+async function spawned({ "spawn": { args, cwd } }: Spawning, vscode: typeof vscodeApi, stopped: Promise<void>): Promise<Spawned> {
+	const [file, ...rest] = args;
+
+	if (file === undefined || file.startsWith("-")) {
+		return unspawned("Not yet implemented.");
+	}
+
+	const printed = { "out": "", "err": "" };
+
+	try {
+		const result = await runInSession(vscode, new URL(file, `file://${cwd}/`).pathname, {
+			"title": "node",
+			"running": {
+				"args": rest,
+				"cwd": cwd,
+				"log": function(line) {
+					printed.out += line + "\n";
+				},
+				"write": function(stream, data) {
+					printed[stream] += data;
+				},
+				"stopped": stopped
+			}
+		}, {
+			"noDebug": true,
+			"quiet": true
+		});
+
+		if (result !== undefined && "error" in result) {
+			printed.err += result.error + "\n";
+		}
+
+		return {
+			"status": exitOf(result),
+			"stdout": printed.out,
+			"stderr": printed.err
+		};
+	} catch (error) {
+		return unspawned(failureText(error));
+	}
+}
+
+// (the answer, where the worker that's waiting on it reads it)
+function answer(buffer: SharedArrayBuffer, said: Spawned): void {
+	let bytes = new TextEncoder().encode(JSON.stringify(said));
+
+	if (8 + bytes.length > buffer.maxByteLength) {
+		bytes = new TextEncoder().encode(JSON.stringify(unspawned("What node printed is more than a run can be answered with.")));
+	}
+
+	const words = new Int32Array(buffer, 0, 2);
+
+	buffer.grow(8 + bytes.length);
+	new Uint8Array(buffer, 8).set(bytes);
+	words[1] = bytes.length;
+	Atomics.store(words, 0, 1);
+	Atomics.notify(words, 0);
+}
+
+// What the worker says, to where it goes: the program's output, the debugger's stops and values, node it runs, and how
+// it ended.
+function heard(said: Said, running: Running, vscode: typeof vscodeApi, ended: (ended: Ended) => void): void {
+	if ("log" in said) {
+		running.log(said.log);
+	} else if ("write" in said) {
+		if (running.write === undefined) {
+			running.log(said.write.replace(/\n$/u, ""));
+		} else {
+			running.write(said.stream, said.write);
+		}
+	} else if ("paused" in said) {
+		running.paused?.(said.paused);
+	} else if ("answer" in said) {
+		running.answered?.(said.answer);
+	} else if ("values" in said) {
+		running.values?.(said.values);
+	} else if ("spawn" in said) {
+		void spawned(said, vscode, running.stopped).then(function(came) {
+			answer(said.reply, came);
+		});
+	} else {
+		ended(said);
+	}
+}
 
 // The file runs in a worker of its own, which ends when the program does or as it's stopped (D-3). One in the workspace
 // is kept as a run (F-40): what it ran, or that it was stopped. What it comes to, undefined if it was stopped.
@@ -108,7 +207,10 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		// they're resolved, so a package.json just written is pinned first)
 		const synced = new SharedArrayBuffer(4);
 
-		store ??= new SharedArrayBuffer(STORE_BYTES);
+		shared ??= {
+			"store": new SharedArrayBuffer(STORE_BYTES),
+			"tmp": new SharedArrayBuffer(TMP_BYTES)
+		};
 
 		void syncVersions(vscode).finally(function() {
 			Atomics.store(new Int32Array(synced), 0, 1);
@@ -127,25 +229,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
 
 		worker.addEventListener("message", function(event: MessageEvent) {
-			const said = event.data as Said;
-
-			if ("log" in said) {
-				running.log(said.log);
-			} else if ("write" in said) {
-				if (running.write === undefined) {
-					running.log(said.write.replace(/\n$/u, ""));
-				} else {
-					running.write(said.stream, said.write);
-				}
-			} else if ("paused" in said) {
-				running.paused?.(said.paused);
-			} else if ("answer" in said) {
-				running.answered?.(said.answer);
-			} else if ("values" in said) {
-				running.values?.(said.values);
-			} else {
-				resolve(said);
-			}
+			heard(event.data as Said, running, vscode, resolve);
 		});
 		worker.addEventListener("error", (event) => {
 			reject(new Error(event.message));
@@ -165,7 +249,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"policy": policyOf(cwd),
 			"live": running.live,
 			"synced": synced,
-			"store": store
+			"store": shared.store,
+			"tmp": shared.tmp
 		} satisfies Started, [port]);
 
 		try {

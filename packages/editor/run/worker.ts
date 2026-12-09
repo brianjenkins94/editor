@@ -3,6 +3,7 @@ import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
 import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
+import type { Spawned } from "almostnode/runtime";
 import type { Gate } from "../capabilities/gate";
 import type { RealmAnswer } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
@@ -44,6 +45,9 @@ export interface Started {
 	"synced": SharedArrayBuffer;
 	// (what the session's runs share: its packages from npm and the code almostnode made ready to run, D-7)
 	"store": SharedArrayBuffer;
+	// (os.tmpdir(), which the session's runs share, as a machine's processes do, so node run on a file a test wrote there
+	// finds it)
+	"tmp": SharedArrayBuffer;
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
@@ -52,7 +56,14 @@ export interface Started {
 export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" | "capability"; "back": true | string; "ask"?: AskEvent }
 
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
-export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | Ended;
+export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | Spawning | Ended;
+
+// node, as the program runs it: its arguments and directory, and where the workbench writes what it came to (Spawned,
+// as JSON after its length), then sets the first word, which this worker waits on.
+export interface Spawning { "spawn": { "args": string[]; "cwd": string }; "reply": SharedArrayBuffer }
+
+// (the most a child's answer can hold: what it printed)
+const ANSWER_BYTES = 64 * 1024 * 1024;
 
 // What the program ran and what went through its sites, the editor's own code that ran it (this worker's counts, all the
 // run's: it's started for the run), and the message of what the program threw if it threw, and the statement it was
@@ -117,10 +128,45 @@ function say(said: Said): void {
 	postMessage(said);
 }
 
+// What a package replaces on this worker's global object for the program, as node:test's mock.timers replaces the timers
+// and Date, which the program has of its own.
+const FOLLOWED = [
+	"setTimeout",
+	"clearTimeout",
+	"setInterval",
+	"clearInterval",
+	"setImmediate",
+	"clearImmediate",
+	"Date"
+];
+
 // The program's global object is the one its packages see, as a Node process has one: what it sets or deletes on
 // globalThis, or Node's global, is set on this worker's too, where a package reads it, as a test's stand-in for fetch
-// is. Its free names still read its own record, as quickly as before.
+// is. Its free names still read its own record, as quickly as before, but for one a package has replaced on this
+// worker's since the run began, which the program reads from then on, as it would in Node.
 function sharedGlobal(own: Record<string, unknown>): Record<string, unknown> {
+	for (const name of FOLLOWED.filter((each) => Object.hasOwn(own, each) || each in globalThis)) {
+		const began = Reflect.get(globalThis, name);
+		let value = Object.hasOwn(own, name)
+			? own[name]
+			: began;
+
+		Object.defineProperty(own, name, {
+			"configurable": true,
+			"enumerable": true,
+			"get": function() {
+				const now = Reflect.get(globalThis, name);
+
+				return now === began
+					? value
+					: now;
+			},
+			"set": function(to) {
+				value = to;
+			}
+		});
+	}
+
 	const global = new Proxy(own, {
 		"set": function(target, key, value) {
 			Reflect.set(globalThis, key, value);
@@ -286,17 +332,16 @@ addEventListener("message", function(event: MessageEvent) {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], cwd, buffer, breakpoints, control, hub, policy, live, synced, store } = event.data as Started;
+	const { path, args = [], imports = [], cwd, buffer, breakpoints, control, hub, policy, live, synced, store, tmp } = event.data as Started;
 
 	await configure({
 		"mounts": {
 			"/": InMemory,
 			"/workspace": { "backend": SingleBuffer, "buffer": buffer },
-			"/store": { "backend": SingleBuffer, "buffer": store }
+			"/store": { "backend": SingleBuffer, "buffer": store },
+			"/tmp": { "backend": SingleBuffer, "buffer": tmp }
 		}
 	});
-	// (os.tmpdir(), which a machine has, as a test making its files in a temporary folder expects)
-	fs.mkdirSync("/tmp");
 	// (node:test, as the spec runner has it, F-25: a package's, so its output is the program's)
 	fs.mkdirSync("/editor");
 	fs.writeFileSync("/editor/node-test.js", nodeTest);
@@ -330,7 +375,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setSpawner, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
@@ -362,6 +407,35 @@ addEventListener("message", async function(event: MessageEvent) {
 			"@playwright/test": "/editor/playwright-test.js"
 		}
 	});
+
+	// node, as the program runs it on a file, is a run of its own, which the workbench starts while this one waits, as
+	// node-test.test.mjs runs node on the tests it wrote. Anything else can't be started.
+	setSpawner(function(command, spawned, options) {
+		if (command !== "node" && !command.endsWith("/node")) {
+			return undefined;
+		}
+
+		const { env } = packages.getProcess();
+
+		if (Object.entries(options.env ?? {}).some(([name, value]) => value !== undefined && value !== env[name])) {
+			throw new Error("Not yet implemented.");
+		}
+
+		const reply = new SharedArrayBuffer(8, { "maxByteLength": ANSWER_BYTES });
+		const words = new Int32Array(reply, 0, 2);
+
+		say({
+			"spawn": {
+				"args": spawned,
+				"cwd": options.cwd ?? packages.getProcess().cwd()
+			},
+			"reply": reply
+		});
+		Atomics.wait(words, 0, 0);
+
+		return JSON.parse(new TextDecoder().decode(new Uint8Array(reply, 8, words[1]).slice())) as Spawned;
+	});
+
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
 	// continue it; Stop ends the worker, waiting or not)
 	const word = new Int32Array(control);
@@ -684,9 +758,17 @@ addEventListener("message", async function(event: MessageEvent) {
 						await closed;
 					}
 
-					for (let set = timersSet(); set !== undefined; set = timersSet()) {
-						await set;
-					}
+					// (and until what ran then has run all it queued, as Node runs every microtask before it exits: a task comes
+					// only once they have, as node:test's summary comes awaits after its last test's timer)
+					do {
+						for (let set = timersSet(); set !== undefined; set = timersSet()) {
+							await set;
+						}
+
+						await new Promise(function(resolve) {
+							setTimeout(resolve, 0);
+						});
+					} while (timersSet() !== undefined);
 				},
 				// (a data: URL's module has no document for the Margin to show its values on)
 				"told": function(told) {
