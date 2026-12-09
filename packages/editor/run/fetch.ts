@@ -20,9 +20,13 @@ function keep(object: Request | Response, given: HeadersInit | undefined, added:
 	kept.set(object, headers);
 }
 
+// A request whose body is a stream is sent as it's read (duplex: "half") without being told, as workerd's is: a Worker
+// passing on a request's body never says so, where a browser's throws.
 class Request extends HostRequest {
 	public constructor(input: RequestInfo | URL, init?: RequestInit) {
-		super(input, init);
+		super(input, init?.body instanceof ReadableStream && !("duplex" in init)
+			? { ...init, "duplex": "half" } as RequestInit
+			: init);
 		keep(this, init?.headers ?? (input instanceof HostRequest
 			? input.headers
 			: undefined), super.headers);
@@ -89,6 +93,14 @@ if (isEntry(import.meta)) {
 	assert.equal(request.clone().headers.get("cookie"), "__Host-attempt=3f2a.9c1d");
 	assert.equal(await request.clone().text(), "address=someone%40example.com");
 	assert.equal(new Request(request).headers.get("origin"), "https://editor.unusuallygood.dev");
+
+	// A request made from a stream needs no duplex, as a Worker passing a body on gives none.
+	const streamed = new Request("http://127.0.0.1:8788/github/git/octo/hello.git/git-upload-pack", {
+		"method": "POST",
+		"body": new Response("0032want 3f2a9c1d").body
+	});
+
+	assert.equal(await streamed.text(), "0032want 3f2a9c1d");
 
 	// A response keeps what it sets, a body's own Content-Type included, through json, a redirect and a clone.
 	const cookies = ["__Host-attempt=3f2a.9c1d; Path=/; Secure", "theme=dark"];

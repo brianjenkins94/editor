@@ -147,12 +147,14 @@ export class Readable extends EventEmitter {
 			: null;
 	}
 
+	// (it flows from the next microtask, as Node's from the next tick, so what's attached after resume() hears it)
 	public resume(): this {
 		this._flowing = true;
 		this.readableFlowing = true;
 
-    // Flush buffer and emit 'end' if needed
-		this._flushBuffer();
+		queueMicrotask(() => {
+			this._flushBuffer();
+		});
 
 		return this;
 	}
@@ -692,4 +694,19 @@ if (isEntry(import.meta)) {
 	}
 
 	assert.equal(read.join(""), "{\"jsonrpc\":\"2.0\"}");
+
+	// A stream resumed flows after what's attached in the same turn, as Node's does: a server that drains a request with
+	// request.resume().on("end", …) still hears it end.
+	const drained = new Readable();
+
+	drained.push("code=github-code");
+	drained.push(null);
+
+	const ended = await new Promise<string>(function(resolve) {
+		drained.resume().on("end", () => {
+			resolve("ended");
+		});
+	});
+
+	assert.equal(ended, "ended");
 }

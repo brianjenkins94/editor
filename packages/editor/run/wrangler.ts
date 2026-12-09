@@ -310,9 +310,9 @@ function durableObjects(Database: new () => Database, made: Map<string, Instance
 			each.object = new Class({
 				"id": id,
 				"storage": storage,
-				// (a call that comes in meanwhile waits for it, as workerd's input gate holds it)
+				// (a call that comes in meanwhile waits for it, and so does another that blocks, as workerd's input gate holds them)
 				"blockConcurrencyWhile": function(callback: () => Promise<unknown>) {
-					const blocking = Promise.resolve().then(callback);
+					const blocking = each.gate.then(callback);
 
 					each.gate = blocking.catch(() => undefined);
 
@@ -834,7 +834,8 @@ if (isEntry(import.meta)) {
 		await files.writeFile(path.join(folder, "migrations", "0001_seen.sql"), "CREATE TABLE seen (word TEXT);\nINSERT INTO seen (word) VALUES ('first');");
 		await files.writeFile(path.join(folder, "src", "index.ts"), [
 			"export class Counter {",
-			"\tconstructor(ctx, env) { this.sql = ctx.storage.sql; this.sql.exec(\"CREATE TABLE IF NOT EXISTS hits (at INTEGER)\"); }",
+			"\tconstructor(ctx, env) { this.ctx = ctx; this.sql = ctx.storage.sql; this.sql.exec(\"CREATE TABLE IF NOT EXISTS hits (at INTEGER)\"); }",
+			"\tasync counted() { let seen; await this.ctx.blockConcurrencyWhile(async () => { seen = this.sql.exec(\"SELECT count(*) AS hits FROM hits\").one().hits; await new Promise((resolve) => setTimeout(resolve, 5)); this.sql.exec(\"INSERT INTO hits (at) VALUES (0)\"); }); return seen; }",
 			"\thit() { this.sql.exec(\"INSERT INTO hits (at) VALUES (?)\", Date.now()); return this.sql.exec(\"SELECT count(*) AS hits FROM hits\").one().hits; }",
 			"}",
 			"export default {",
@@ -932,6 +933,17 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(await storage.exec("SELECT count(*) AS hits FROM hits"), [
 			{ "hits": 2 }
 		]);
+
+		// Calls that block it together run one at a time, each seeing what the last left.
+		const namespace = env["COUNTER"] as unknown as ReturnType<typeof durableObjects>;
+		const counter = namespace.get(namespace.idFromString(id)) as { "counted": () => Promise<number> };
+		const counted = await Promise.all([
+			counter.counted(),
+			counter.counted(),
+			counter.counted()
+		]);
+
+		assert.deepEqual(counted, [2, 3, 4]);
 		await server.close();
 	} finally {
 		await files.rm(folder, { "force": true, "recursive": true });
