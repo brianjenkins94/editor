@@ -438,6 +438,23 @@ if (isEntry(import.meta)) {
 			["function"]
 		]);
 
+		// As the editor's run/install.ts puts a stand-in XMLHttpRequest on the global: a class without a name is named for
+		// where it's put, as an anonymous function is, and one put on a property is named nothing.
+		logged.length = 0;
+		assert.equal((await run(await program("anonymous.ts", [
+			"const holder: Record<string, unknown> = {};",
+			"holder.Request = class {",
+			"\tpublic readonly sent = true;",
+			"};",
+			"const Named = class extends (holder.Request as new () => object) {};",
+			"console.log((holder.Request as { \"name\": string }).name, Named.name, (new Named() as { \"sent\": boolean }).sent);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["", "Named", true]
+		]);
+
 		// As the editor's hidden-timers.ts test runs its clock's script: Function is the language's, so a function made with
 		// `new Function` runs, as native code tsval doesn't step, and a function of the program's is one.
 		logged.length = 0;

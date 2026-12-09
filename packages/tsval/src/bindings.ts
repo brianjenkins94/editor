@@ -230,7 +230,7 @@ function outermost(node: ts.Expression): ts.Expression {
 // What an anonymous function is named for where it's put: the variable, property, field, parameter or name it's assigned
 // to, as `const join = () => …` and `{ "join": () => … }` are `join`. A computed key is the language's to name at
 // runtime, and named nothing here.
-function namedFor(declaration: ts.Expression): string {
+export function namedFor(declaration: ts.Expression): string {
 	const node = outermost(declaration);
 	const { parent } = node;
 

@@ -1,7 +1,7 @@
 import type { Constructor, Receiver } from "./bindings";
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
-import { ambient, arity, Class, CLASSES, Closure, closure, NotYet, notYet, nullish, receiverOf, Scope, UNINITIALIZED } from "./bindings";
+import { ambient, arity, Class, CLASSES, Closure, closure, namedFor, NotYet, notYet, nullish, receiverOf, Scope, UNINITIALIZED } from "./bindings";
 import { called, calling } from "./purity";
 
 // A `super(...)` under way, on its frame: the constructor's `this` it gives, and, where the base is a class of the
@@ -193,7 +193,7 @@ function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 // A class of the program's, as the real constructor it's bound to: `new` on it from native code constructs it to its
 // end (Machine.nested), and its prototype inherits from its base's, as its statics would from its base.
 function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: Scope, base: unknown): Constructor {
-	const { name } = declaration;
+	const name = classNameOf(declaration);
 	const heritage = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
 
 	if (heritage !== undefined && base !== null && typeof base === "object") {
@@ -218,7 +218,7 @@ function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 		const target = new.target as unknown as Constructor | undefined;
 
 		if (target === undefined) {
-			throw new TypeError(`Class constructor ${name.text} cannot be invoked without 'new'`);
+			throw new TypeError(`Class constructor ${name} cannot be invoked without 'new'`);
 		}
 
 		let receiver: Receiver;
@@ -240,7 +240,7 @@ function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 		"configurable": true
 	});
 	Object.defineProperty(made, "prototype", { "value": prototype, "writable": false });
-	Object.defineProperty(made, "name", { "value": name.text });
+	Object.defineProperty(made, "name", { "value": name });
 	Object.defineProperty(made, "length", { "value": length });
 
 	if (heritage !== undefined) {
@@ -406,6 +406,18 @@ function superOf(node: ts.Node, scope: Scope): Super {
 	return new Super(Object.getPrototypeOf(home) as object | null, receiver?.this);
 }
 
+// A class's name: its own, or one without is named for where it's put, as an anonymous function is, and `export default
+// class` is default.
+function classNameOf(declaration: ts.ClassLikeDeclaration): string {
+	if (declaration.name !== undefined) {
+		return declaration.name.text;
+	}
+
+	return ts.isClassDeclaration(declaration)
+		? "default"
+		: namedFor(declaration);
+}
+
 // A class, declared or as an expression: phase 0 evaluates what it extends, if it does, and phase 1 makes it, then puts
 // its static fields on it. A declaration is bound when it's reached, not before, as `let` is; an expression's name is
 // bound only inside it, and its value is the class.
@@ -414,10 +426,6 @@ function defining(machine: Machine, frame: Frame): void {
 	const base = node.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0].expression;
 
 	if (frame.phase === 0) {
-		if (node.name === undefined) {
-			throw new NotYet("A class without a name is not yet implemented.");
-		}
-
 		if (base === undefined) {
 			machine.values.push(undefined);
 		} else {
@@ -434,12 +442,16 @@ function defining(machine: Machine, frame: Frame): void {
 		: new Scope(frame.scope);
 	const made = classOf(machine, node, scope, machine.values.pop());
 
-	scope.bindings.set(node.name.text, made);
-
+	// (`export default class`'s binding is the module's default)
 	if (ts.isClassDeclaration(node)) {
+		scope.bindings.set(node.name?.text ?? "default", made);
 		machine.frames.pop();
 	} else {
-		scope.constants.add(node.name.text);
+		if (node.name !== undefined) {
+			scope.bindings.set(node.name.text, made);
+			scope.constants.add(node.name.text);
+		}
+
 		machine.leave(made);
 	}
 
