@@ -5,7 +5,13 @@ import { stem } from "porter2";
 import { split } from "sentence-splitter";
 import { CHECKING_VERBS, NEGATION, PROBLEM_NOUNS, PROBLEM_VERBS } from "./lexicon";
 
-type Role = "ask" | "code" | "detail" | "filler" | "heading" | "narration" | "repeat" | "result" | "risk" | "you";
+type Role = "ask" | "code" | "detail" | "filler" | "heading" | "note" | "repeat" | "result" | "risk" | "you";
+
+// What the agent wrote at once. It's a progress note when a tool call followed, as the transcript says.
+export interface Message {
+	"text": string;
+	"note": boolean;
+}
 
 export interface Sentence {
 	"ref": string;
@@ -81,14 +87,6 @@ const CONDITION = /^(?:if|when|unless|any|each|whether)\b/iu;
 // What's for the person is an instruction, or says that only they can do it.
 const YOU = /^(?:(?:please|then),? )?(?:(?:restart|reload|paste|put|close|choose|sign in)\b(?!:)|run (?:it|this|that|these)\b)|\b(?:tell me (?:if|when|which|once)|(?:logged|signed) in, tell me|you(?:'ll)? (?:need|have) to|you (?:should|must|may want to)|yourself|(?:until|unless) you (?:say|tell|approve|confirm|decide))\b/iu;
 const FILLER = /^(?:(?:great|good) question|sure|certainly|absolutely|of course|in summary|to summari[sz]e|to recap|overall|in short|in conclusion|let me know|hope this helps|feel free|happy to)\b/iu;
-// "Next", "then" and "first" start more of an answer than of a progress note, so they aren't narration.
-const NARRATION = new RegExp("^(?:now\\b|let me\\b|i(?:'ll| will)\\b|i'm going to\\b|(?:" + [
-	...CHECKING_VERBS,
-	"install",
-	"wire",
-	"write",
-	"read"
-].flatMap(formsOf).filter((form) => form.endsWith("ing")).join("|") + ")\\b(?!:))|\\bso i'(?:ll|m)\\b|\\bi'm (?:now )?(?:writing|moving|adding|updating|running|checking|looking|starting|cleaning|working|fixing|building|creating|going to|testing)\\b", "iu");
 const RESULT = /\b(?:i'?ve (?:built|added|made|written|fixed|created|committed|updated|moved)|nothing is pushed|pass(?:es|ed)?|landed|committed|merged|deployed|report nothing|no behaviou?r change)\b/iu;
 
 function wordsOf(text: string): string[] {
@@ -237,10 +235,6 @@ function roleOf(text: string, kind: Block["kind"]): { "role": Role; "reason": st
 		return { "role": "filler", "reason": "filler" };
 	}
 
-	if (NARRATION.test(prose)) {
-		return { "role": "narration", "reason": "narration" };
-	}
-
 	return {
 		"role": RESULT.test(prose)
 			? "result"
@@ -259,10 +253,18 @@ function fingerprintOf(sentences: Sentence[]) {
 	return hash.toString(16).padStart(8, "0");
 }
 
-export function mark(source: string, { question = "", overlap = 0.7, lines = 2 }: MarkOptions = {}): Marked {
+const unremarkable = (sentence: Sentence) => sentence.role === "detail" || sentence.role === "result";
+
+export function mark(source: Message[] | string, { question = "", overlap = 0.7, lines = 2 }: MarkOptions = {}): Marked {
 	const sentences: Sentence[] = [];
 	const stems = new Map<Sentence, Map<string, string>>();
-	const blocks = blocksOf(source).map(function({ text, ...block }): Block {
+	const notes = new Set<Sentence>();
+	const messages = typeof source === "string"
+		? [
+				{ "text": source, "note": false }
+			]
+		: source;
+	const blocks = messages.flatMap((message) => blocksOf(message.text).map((block) => ({ ...block, "note": message.note }))).map(function({ text, note, ...block }): Block {
 		return {
 			...block,
 			"sentences": (block.kind === "item" || block.kind === "paragraph"
@@ -278,6 +280,14 @@ export function mark(source: string, { question = "", overlap = 0.7, lines = 2 }
 					...roleOf(part, block.kind)
 				};
 
+				if (note) {
+					notes.add(sentence);
+
+					if (unremarkable(sentence) || sentence.role === "heading") {
+						sentence.role = "note";
+					}
+				}
+
 				sentences.push(sentence);
 				stems.set(sentence, stemsOf(part));
 
@@ -285,8 +295,6 @@ export function mark(source: string, { question = "", overlap = 0.7, lines = 2 }
 			})
 		};
 	});
-
-	const unremarkable = (sentence: Sentence) => sentence.role === "detail" || sentence.role === "result";
 
 	sentences.forEach(function(sentence, index) {
 		const own = stems.get(sentence);
@@ -301,7 +309,8 @@ export function mark(source: string, { question = "", overlap = 0.7, lines = 2 }
 		for (const earlier of sentences.slice(0, index)) {
 			const theirs = stems.get(earlier);
 
-			if (earlier.role !== "heading" && earlier.role !== "code" && theirs.size >= 3) {
+			// (an answer says again what its progress notes did, and it's the one to read)
+			if (!notes.has(earlier) && earlier.role !== "heading" && earlier.role !== "code" && theirs.size >= 3) {
 				const shared = [
 					...own.keys()
 				].filter((key) => theirs.has(key)).length / Math.min(own.size, theirs.size);
@@ -345,7 +354,7 @@ export function mark(source: string, { question = "", overlap = 0.7, lines = 2 }
 	for (const sentence of sentences) {
 		if (sentence.role === "ask" || sentence.role === "risk" || sentence.role === "you") {
 			sentence.tier = "highlighted";
-		} else if (sentence.role === "filler" || sentence.role === "narration" || sentence.role === "repeat") {
+		} else if (sentence.role === "filler" || sentence.role === "note" || sentence.role === "repeat") {
 			sentence.tier = "dimmed";
 		}
 	}
@@ -360,8 +369,6 @@ export function mark(source: string, { question = "", overlap = 0.7, lines = 2 }
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const reply = [
-		"Now I'm wiring `pages.ts` into the publish script.",
-		"",
 		"The explorer's page is published from lib on every release. Now the CI path hasn't run anywhere.",
 		"",
 		"- Every release of lib has the explorer's page published. It took 7 s, e.g. on this Mac.",
@@ -380,11 +387,9 @@ if (isEntry(import.meta)) {
 	]));
 
 	assert.deepEqual(tiers, {
-		"Now I'm wiring `pages.ts` into the publish script.": ["dimmed", "narration"],
 		"The explorer's page is published from lib on every release.": ["plain", ""],
-		// A risk is never dimmed, though it starts as narration does.
 		"Now the CI path hasn't run anywhere.": ["highlighted", "risk · hasn't run"],
-		"Every release of lib has the explorer's page published.": ["dimmed", "repeats S2"],
+		"Every release of lib has the explorer's page published.": ["dimmed", "repeats S1"],
 		"It took 7 s, e.g. on this Mac.": ["plain", ""],
 		"You should review `server.ts` first.": ["highlighted", "for you · you should"],
 		"git push? # not tested": ["plain", ""],
@@ -406,23 +411,27 @@ if (isEntry(import.meta)) {
 		""
 	]);
 
-	// An instruction is for you, and a progress note is narration. What's next in an answer is neither.
+	// An instruction is for you.
 	assert.deepEqual(mark([
 		"Restart debug-mcp from the app's settings.",
 		"Tell me when you're signed in and I'll push the editor.",
 		"I'll leave lib alone unless you say to push that too.",
-		"Checking the page's new button in the preview.",
-		"The step looks the same, so I'll check it.",
-		"Next is *Commits*.",
-		"`.env.example` now asks for a token."
+		"Next is *Commits*."
 	].join("\n\n")).blocks.map((block) => block.sentences[0].role), [
 		"you",
 		"you",
 		"you",
-		"narration",
-		"narration",
-		"detail",
 		"detail"
+	]);
+
+	// A progress note is dimmed but for what it needs from you, and the answer that says it again isn't.
+	assert.deepEqual(mark([
+		{ "text": "The explorer's page is published from lib on every release. The push failed.", "note": true },
+		{ "text": "The explorer's page is published from lib on every release.", "note": false }
+	]).blocks.flatMap((block) => block.sentences).map((sentence) => [sentence.tier, sentence.reason]), [
+		["dimmed", ""],
+		["highlighted", "risk · failed"],
+		["plain", ""]
 	]);
 
 	// A sentence can start with a package's name, and end inside bold or a quotation.

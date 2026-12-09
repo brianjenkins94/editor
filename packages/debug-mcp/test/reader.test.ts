@@ -75,7 +75,7 @@ test("the reader shows the reply to your last message, in whichever session and 
 					"prompt": "and push"
 				}
 			},
-			replied("2026-12-09T10:03:00.000Z", "Now I'm pushing it.", "tool_use"),
+			replied("2026-12-09T10:03:00.000Z", "The branch is ready.", "tool_use"),
 			{
 				"type": "user",
 				"timestamp": "2026-12-09T10:04:00.000Z",
@@ -102,7 +102,7 @@ test("the reader shows the reply to your last message, in whichever session and 
 		assert.equal(state.turn.said, "and push");
 		assert.equal(state.turn.ended, true);
 		assert.deepEqual(state.marked.blocks.flatMap((block) => block.sentences).map((sentence) => [sentence.text, sentence.tier]), [
-			["Now I'm pushing it.", "dimmed"],
+			["The branch is ready.", "dimmed"],
 			["It's pushed.", "plain"],
 			["Should I delete the branch?", "highlighted"]
 		]);

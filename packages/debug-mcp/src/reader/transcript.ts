@@ -1,3 +1,4 @@
+import type { Message } from "./marks";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as fs from "@brianjenkins94/util/fs";
@@ -5,7 +6,7 @@ import * as fs from "@brianjenkins94/util/fs";
 export interface Turn {
 	"at": string;
 	"said": string;
-	"replied": string;
+	"replied": Message[];
 	"ended": boolean;
 }
 
@@ -62,16 +63,22 @@ function addTo(turns: Turn[], line) {
 		turns.push({
 			"at": line.timestamp,
 			"said": said,
-			"replied": "",
+			"replied": [],
 			"ended": false
 		});
 	} else if (line.type === "assistant" && turn !== undefined) {
-		turn.replied = [
-			turn.replied,
-			textOf(line.message.content)
-		].filter((text) => text !== "").join("\n\n");
+		const text = textOf(line.message.content);
+
+		if (text !== "") {
+			turn.replied.push({ "text": text, "note": line.message.stop_reason === "tool_use" });
+		}
+
 		turn.ended = line.message.stop_reason === "end_turn";
 	}
+}
+
+export function replyOf(turn: Turn) {
+	return turn.replied.map((message) => message.text).join("\n\n");
 }
 
 // The session the person last wrote to, which isn't the one last written: another may be working on its own.

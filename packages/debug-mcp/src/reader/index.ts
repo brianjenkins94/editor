@@ -10,7 +10,7 @@ import { answer, bodyOf, isLocal } from "../sessions";
 import { mark } from "./marks";
 import { answeredBy, recordQuestions, sortQuestions } from "./questions";
 import { timelines } from "./topics";
-import { sessions } from "./transcript";
+import { replyOf, sessions } from "./transcript";
 
 const READER_PATH = "/reader/";
 
@@ -72,8 +72,9 @@ export function sessionReader({ root = process.cwd(), projects }: ReaderOptions 
 
 	// Haiku sorts a reply's asks once, when it has ended: a failure isn't asked again until there's another reply.
 	function questionsOf({ id, turns }: Session) {
-		const { at, ended, replied } = turns.at(-1);
-		const reply = id + at + replied.length;
+		const turn = turns.at(-1);
+		const { at, ended, replied } = turn;
+		const reply = id + at + replyOf(turn).length;
 		const asks = mark(replied).blocks.flatMap((block) => block.sentences).filter((sentence) => sentence.role === "ask");
 
 		if (sorted?.reply !== reply) {
@@ -84,7 +85,7 @@ export function sessionReader({ root = process.cwd(), projects }: ReaderOptions 
 			}
 
 			sorted = sorting;
-			sortQuestions(root, replied, asks.map((ask) => ask.text)).then(function(questions) {
+			sortQuestions(root, replyOf(turn), asks.map((ask) => ask.text)).then(function(questions) {
 				sorting.questions = Object.fromEntries(asks.map((ask, index) => [ask.ref, questions[index]]));
 			}, function(error: unknown) {
 				sorting.trouble = (error as Error).message;

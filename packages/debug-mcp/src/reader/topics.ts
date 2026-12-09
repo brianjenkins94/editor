@@ -1,5 +1,6 @@
 import type { Session, Turn } from "./transcript";
 import { askHaiku } from "./haiku";
+import { replyOf } from "./transcript";
 
 export interface Topic {
 	"at": string;
@@ -55,7 +56,7 @@ function promptOf(open: Topic | undefined, since: Turn[], said: string) {
 			turn.said,
 			"",
 			"The agent replied:",
-			turn.replied,
+			replyOf(turn),
 			""
 		]),
 		"The person now says:",

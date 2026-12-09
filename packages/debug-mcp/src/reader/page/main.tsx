@@ -364,11 +364,11 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 						: turn.said)}
 				</small>
 
-				{turn.replied === ""
+				{turn.replied.length === 0
 					? <span class="wa-color-text-quiet">Claude hasn't replied yet.</span>
 					: marked.blocks.map(blockOf)}
 
-				{turn.ended || turn.replied === ""
+				{turn.ended || turn.replied.length === 0
 					? null
 					: <small class="wa-color-text-quiet">Claude is still working…</small>}
 			</article>
