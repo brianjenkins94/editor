@@ -5,7 +5,7 @@ import ts from "typescript";
 import { afterExpression, CLASSES, closure, CLOSURES, isAsync, isGenerator, NotYet, notYet, property, receiverOf, Scope } from "./bindings";
 import { construct, constructed, initialized, privateName, readPrivate, readSuper, Super, supering } from "./classes";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
-import { generator } from "./generators";
+import { generator, inPlace, resumeInPlace } from "./generators";
 import { Module, packageNamespace } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
 import { called, calling } from "./purity";
@@ -311,6 +311,9 @@ function invoke(machine: Machine, callee: ts.Expression, given: unknown[]): void
 	} else if (own !== undefined) {
 		machine.frames.pop();
 		machine.call(own, values, { "this": receiver });
+	} else if (inPlace(fn, receiver, values) !== undefined) {
+		machine.frames.pop();
+		resumeInPlace(machine, receiver as object, inPlace(fn, receiver, values));
 	} else {
 		const intrinsic = CALLS.get(fn);
 

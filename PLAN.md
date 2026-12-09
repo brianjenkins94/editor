@@ -55,8 +55,8 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
 
 F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
-- **Step Back everywhere.** It can't in a generator, an `import()`, a function native code called or a `for…of` over
-  anything but an array, a string or a generator of the program's, and says so (D-8).
+- **Step Back everywhere.** It can't in an async generator, an `import()`, a function native code called or a `for…of`
+  over anything but an array, a string or a generator of the program's, and says so (D-8).
 - **Variables by declared type.** They show a value as JavaScript sees it, not by the type the program declared.
 - **The interpreter**: `for…in`, `var` and `yield*` throw that they're not yet implemented. `pre-cut`'s `vendor/`
   was its conformance inputs (687 test262 cases, 587 TypeScript cases and 59 from ts-evaluator), with `scripts/` to

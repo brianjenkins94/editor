@@ -1,3 +1,4 @@
+import type ts from "typescript";
 import type { Closure, Receiver } from "./bindings";
 import type { Frame, Machine, Settled, Task } from "./machine";
 import type { Capability } from "./promises";
@@ -11,6 +12,8 @@ export type Resumption = Settled | { "returned": unknown };
 // that yield again at the next. An async one's requests queue, each settled in turn by the yield or the end it reaches.
 interface Generator {
 	"machine": Machine;
+	// (its function's declaration, which the frame it runs above in place is of)
+	"declaration": ts.Node;
 	"task": Task;
 	"async": boolean;
 	"state": "suspended" | "running" | "done";
@@ -33,16 +36,38 @@ const ASYNC_GENERATOR_FUNCTION = Object.getPrototypeOf(async function *() {
 const ITERATOR_PROTOTYPE = Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]())) as object;
 const ASYNC_ITERATOR_PROTOTYPE = Object.getPrototypeOf(ASYNC_GENERATOR_FUNCTION.prototype) as object;
 
+function generatorNext(this: object, value: unknown) {
+	return run(this, { "value": value });
+}
+
+function generatorReturn(this: object, value: unknown) {
+	return run(this, { "returned": value });
+}
+
+function generatorThrow(this: object, thrown: unknown) {
+	return run(this, { "thrown": thrown });
+}
+
+// (what each of a sync generator's methods resumes it with)
+const RESUMPTIONS = new Map<unknown, (value: unknown) => Resumption>([
+	[
+		generatorNext,
+		(value) => ({ "value": value })
+	],
+	[
+		generatorReturn,
+		(value) => ({ "returned": value })
+	],
+	[
+		generatorThrow,
+		(thrown) => ({ "thrown": thrown })
+	]
+]);
+
 const SYNC = Object.create(ITERATOR_PROTOTYPE, {
-	"next": method(function(this: object, value: unknown) {
-		return run(this, { "value": value });
-	}),
-	"return": method(function(this: object, value: unknown) {
-		return run(this, { "returned": value });
-	}),
-	"throw": method(function(this: object, thrown: unknown) {
-		return run(this, { "thrown": thrown });
-	}),
+	"next": method(generatorNext),
+	"return": method(generatorReturn),
+	"throw": method(generatorThrow),
 	[Symbol.toStringTag]: { "value": "Generator", "configurable": true }
 }) as object;
 
@@ -59,8 +84,47 @@ const ASYNC = Object.create(ASYNC_ITERATOR_PROTOTYPE, {
 	[Symbol.toStringTag]: { "value": "AsyncGenerator", "configurable": true }
 }) as object;
 
-export function isGenerator(value: unknown): boolean {
+export function isProgramGenerator(value: unknown): boolean {
 	return typeof value === "object" && value !== null && GENERATORS.has(value);
+}
+
+// What one of a sync generator's methods, called by the program, resumes it with, if it can run in place: on the
+// program's stacks, above a frame of its own, as an async call does, so a fork taken in its body keeps it (D-8). A yield
+// takes its frames back off (Machine.yieldInPlace), and what its body returns or throws ends it there.
+export function inPlace(fn: unknown, object: unknown, values: unknown[]): Resumption | undefined {
+	const state = typeof object === "object" && object !== null
+		? GENERATORS.get(object)
+		: undefined;
+
+	if (state === undefined || state.async || state.state !== "suspended") {
+		return undefined;
+	}
+
+	const resumption = RESUMPTIONS.get(fn)?.(values[0]);
+
+	return resumption !== undefined && runs(state, resumption)
+		? resumption
+		: undefined;
+}
+
+export function resumeInPlace(machine: Machine, object: object, resumption: Resumption): void {
+	const state = GENERATORS.get(object);
+
+	state.state = "running";
+
+	if (state.at !== undefined) {
+		state.at.value = resumption;
+	}
+
+	machine.enter(state.declaration);
+	machine.frames.at(-1).generator = {
+		"task": state.task,
+		"depth": machine.values.length
+	};
+	machine.frames.push(...state.task.frames);
+	machine.values.push(...state.task.values);
+	state.task.frames = [];
+	state.task.values = [];
 }
 
 // A generator function of the program's is one as the language's is: an instance of GeneratorFunction, whose `prototype`
@@ -87,6 +151,7 @@ export function generator(machine: Machine, fn: object, callee: Closure, values:
 		: intrinsic) as object;
 	const state: Generator = {
 		"machine": machine,
+		"declaration": callee.declaration,
 		"task": {
 			"frames": [],
 			"values": [],

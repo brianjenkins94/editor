@@ -1,7 +1,7 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
 import { afterExpression, binds, bound, hoist, isAsync, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
-import { isGenerator } from "./generators";
+import { inPlace, isProgramGenerator, resumeInPlace } from "./generators";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
 const { isArrayBindingPattern, isBreakStatement, isCaseClause, isDefaultClause, isForOfStatement, isFunctionLike, isIdentifier, isNumericLiteral, isOmittedExpression, isStringLiteral, isSwitchStatement, isTryStatement, isVariableDeclarationList, isVariableStatement } = ts;
@@ -54,7 +54,7 @@ function iteratorOf(iterable: Iterable<unknown>): Iterator<unknown> {
 
 // Whether a fork keeps where an iterator is: a walk, or a generator of the program's, which the fork holds (D-8).
 export function walking(iterator: Iterator<unknown>): boolean {
-	return iterator.next === walkNext || isGenerator(iterator);
+	return iterator.next === walkNext || isProgramGenerator(iterator);
 }
 
 function inAsyncGenerator(node: ts.Node): boolean {
@@ -85,11 +85,14 @@ function keyOf(element: ts.BindingElement): string {
 // An iterator's next value. Until it's done, the frame keeps it to be closed, as `using` keeps what it declares, so one
 // left early, by a return or a throw, has its `return()` called (dispose); one whose `next()` threw isn't closed.
 function advance(frame: Frame): IteratorResult<unknown> {
-	const { iterator } = frame;
-
 	frame.disposables = undefined;
 
-	const next = iterator.next();
+	return closes(frame, frame.iterator.next());
+}
+
+// (an iterator that gave a value is closed if what takes it is left early)
+function closes(frame: Frame, next: IteratorResult<unknown>): IteratorResult<unknown> {
+	const { iterator } = frame;
 
 	if (next.done !== true) {
 		frame.disposables = [
@@ -276,6 +279,8 @@ function finish(machine: Machine, frame: Frame, completion: Completion): void {
 const CLOSING = 4;
 const RETURNING = 5;
 const THROWING = 6;
+// (a for…of whose generator ran in place for its next value, which is on the stack)
+const NEXTED = 7;
 
 // A return leaves every frame of its function, down to its body's, and its value is the call's. A `try` it leaves runs
 // its finally first, and a `for await` it leaves awaits what its iterator's `return()` gives, and the return goes on
@@ -393,6 +398,9 @@ export function caught(machine: Machine, error: unknown, floor: number): boolean
 	for (let index = machine.frames.length - 1; index >= floor; index -= 1) {
 		const frame = machine.frames[index];
 
+		// (a generator's that runs in place: what its body throws ends it, and goes on out to what resumed it)
+		frame.generator?.task.reject(error);
+
 		// (an async call's frame: what its function throws rejects its promise, and the call gives that)
 		if (frame.async !== undefined) {
 			machine.frames.length = index + 1;
@@ -427,6 +435,28 @@ export function caught(machine: Machine, error: unknown, floor: number): boolean
 	}
 
 	return false;
+}
+
+// A for…of's next value. A generator of the program's that can run in place for it does, as its own next() does, and
+// none is had yet: once it yields or ends, what it gave is on the stack, for phase NEXTED.
+function syncNext(machine: Machine, frame: Frame): IteratorResult<unknown> | undefined {
+	if (frame.phase === NEXTED) {
+		frame.phase = 2;
+
+		return closes(frame, machine.values.pop() as IteratorResult<unknown>);
+	}
+
+	const resumption = inPlace(Reflect.get(frame.iterator, "next"), frame.iterator, []);
+
+	if (resumption === undefined) {
+		return advance(frame);
+	}
+
+	frame.disposables = undefined;
+	frame.phase = NEXTED;
+	resumeInPlace(machine, frame.iterator, resumption);
+
+	return undefined;
 }
 
 // What `for await` iterates: an async iterable's own iterator, or a sync one's, each of its values awaited.
@@ -664,10 +694,10 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				frame.phase = 2;
 			}
 
-			let next: IteratorResult<unknown>;
+			let next: IteratorResult<unknown> | undefined;
 
 			if (awaitModifier === undefined) {
-				next = advance(frame);
+				next = syncNext(machine, frame);
 			} else if (frame.phase === 2) {
 				machine.awaiting = {
 					"frame": frame,
@@ -693,6 +723,10 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 								}
 							}
 						];
+			}
+
+			if (next === undefined) {
+				return;
 			}
 
 			if (next.done === true) {

@@ -1812,6 +1812,39 @@ if (isEntry(import.meta)) {
 			});
 		}
 
+		// And inside a generator's body, whether a for…of or the program's own next() runs it.
+		assert.deepEqual(await backAgain("yields.ts", [
+			"function* count() {",
+			"\tfor (let id = 1; id <= 3; id += 1) {",
+			"\t\tyield id;",
+			"\t}",
+			"}",
+			"const seen: number[] = [];",
+			"for (const each of count()) {",
+			"\tseen.push(each);",
+			"}",
+			"report(seen);"
+		], 2), {
+			"error": undefined,
+			"reported": [
+				[1, 2, 3]
+			]
+		});
+		assert.deepEqual(await backAgain("nexts.ts", [
+			"function* count() {",
+			"\tfor (let id = 1; id <= 3; id += 1) {",
+			"\t\tyield id;",
+			"\t}",
+			"}",
+			"const ids = count();",
+			"report([ids.next().value, ids.next().value, ids.next().value, ids.next().done]);"
+		], 2), {
+			"error": undefined,
+			"reported": [
+				[1, 2, 3, true]
+			]
+		});
+
 		// Across awaits too: a fork holds each task waiting, each promise unsettled and each generator, so a step back to a
 		// stop in another task, or in an async call that hasn't awaited yet, puts them all back.
 		async function steppedBack(forkAt: number, backAt: number) {

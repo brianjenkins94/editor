@@ -34,7 +34,7 @@ export type Resolve = (specifier: string, from: string) => string | undefined;
 // impure so far (D-12).
 // A loop's frame counts the turns its body has begun, from 0.
 // (an async call's frame, under its function's until that first awaits: its promise, and how deep the values were)
-export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling; "turn"?: number; "async"?: { "capability": Capability; "depth": number } }
+export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling; "turn"?: number; "async"?: { "capability": Capability; "depth": number }; "generator"?: { "task": Task; "depth": number } }
 
 export interface Calling { "function": ts.Node; "id": number; "born": number; "impure": Set<Impure> }
 
@@ -1067,6 +1067,16 @@ export class Machine {
 			return;
 		}
 
+		// (a generator run in place, whose body has returned what's on the stack)
+		if (frame.generator !== undefined) {
+			const value = this.values.pop();
+
+			frame.generator.task.resolve(value);
+			this.leave({ "value": value, "done": true });
+
+			return;
+		}
+
 		const handler = HANDLERS[frame.node.kind];
 
 		if (handler === undefined) {
@@ -1083,6 +1093,10 @@ export class Machine {
 
 		if (this.awaiting !== undefined) {
 			this.split();
+		}
+
+		if (this.yielding !== undefined) {
+			this.yieldInPlace();
 		}
 	}
 
@@ -1220,12 +1234,7 @@ export class Machine {
 	// An await in an async call that's still on its caller's stacks: its frames go on as a task of their own, waiting, and
 	// the call's frame leaves its promise, so the caller runs on.
 	private split(): void {
-		let body = this.frames.length - 1;
-
-		while (body > 0 && !isBody(this.frames[body].node)) {
-			body -= 1;
-		}
-
+		const body = this.innermostBody();
 		const call = this.frames[body - 1];
 
 		if (call?.async === undefined) {
@@ -1243,6 +1252,37 @@ export class Machine {
 		this.wait(task, this.awaiting);
 		this.awaiting = undefined;
 		this.leave(promise);
+	}
+
+	// A yield in a generator that runs in place: its frames go back to its own stacks, and the frame it ran above leaves
+	// what it yielded, for what resumed it. (one run on stacks of its own stops them, in resume)
+	private yieldInPlace(): void {
+		const body = this.innermostBody();
+		const call = this.frames[body - 1];
+
+		if (call?.generator === undefined) {
+			return;
+		}
+
+		const { task, depth } = call.generator;
+		const { frame, value } = this.yielding;
+
+		this.yielding = undefined;
+		task.frames = this.frames.splice(body);
+		task.values = this.values.splice(depth);
+		task.yielded(value, frame);
+		this.leave({ "value": value, "done": false });
+	}
+
+	// (where the innermost function's body is on the stack: the frame below it is its call's)
+	private innermostBody(): number {
+		let body = this.frames.length - 1;
+
+		while (body > 0 && !isBody(this.frames[body].node)) {
+			body -= 1;
+		}
+
+		return body;
 	}
 
 	// An async call's frame, once its function has returned what's on the stack.
@@ -1428,7 +1468,7 @@ export class Machine {
 	// but its stacks to put back.
 	private unforkable(): string | undefined {
 		if (this.depth > 1 || this.nesting > 0) {
-			return "Stepping back is not yet implemented in a generator, an import() or a function native code called.";
+			return "Stepping back is not yet implemented in an async generator, an import() or a function native code called.";
 		}
 
 		const tasks = [
