@@ -180,7 +180,7 @@ export function resolve(specifier: string, from: string): string {
 const NAMESPACES = new WeakMap<object, object>();
 
 // What `import * as` and `import()` give of a package: an ES module's namespace, or one compiled from it (`__esModule`),
-// as it is, and a CommonJS package's names with `default` all it exports, as Node has it, so
+// as it is, and a CommonJS package's names with `default` all it exports, its own `default` too, as Node has it, so
 // `(await import("typescript")).default` is TypeScript. Each name is read from the package when it's read.
 export function packageNamespace(from: object): object {
 	if (Object.prototype.toString.call(from) === "[object Module]" || property(from, "__esModule") === true) {
@@ -192,7 +192,7 @@ export function packageNamespace(from: object): object {
 	if (namespace === undefined) {
 		namespace = Object.create(null) as object;
 
-		for (const name of Object.keys(from)) {
+		for (const name of Object.keys(from).filter((each) => each !== "default")) {
 			Object.defineProperty(namespace, name, {
 				"get": () => (from as Record<string, unknown>)[name],
 				"enumerable": true

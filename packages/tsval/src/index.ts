@@ -1466,6 +1466,23 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// A CommonJS package's namespace has `default` as all it exports, as Node's does, even where it exports a `default`
+		// of its own.
+		logged.length = 0;
+		const legacy = { "default": "own", "named": 1 };
+
+		assert.equal((await run(await program("legacy.ts", [
+			"import * as legacy from \"legacy\";",
+			"",
+			"console.log(legacy.default.default, legacy.named);"
+		]), {
+			"globals": { "console": console },
+			"load": () => legacy
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["own", 1]
+		]);
+
 		// A package the host says is the program's own, as one of its repository is, runs as the program does: stepped,
 		// and its lines counted.
 		logged.length = 0;
