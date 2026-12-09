@@ -1539,6 +1539,22 @@ if (isEntry(import.meta)) {
 			["own", 1]
 		]);
 
+		// A file imported with a query, as the editor's evidence-runtime.ts imports its realm's `?raw` for Vite, is the file,
+		// as Node finds it.
+		logged.length = 0;
+		await program("realm.ts", [
+			"export const realm = \"counted\";"
+		]);
+		assert.equal((await run(await program("queried.ts", [
+			"const { realm } = await import(\"./realm.ts?raw\");",
+			"console.log(realm);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["counted"]
+		]);
+
 		// A package the host says is the program's own, as one of its repository is, runs as the program does: stepped,
 		// and its lines counted.
 		logged.length = 0;

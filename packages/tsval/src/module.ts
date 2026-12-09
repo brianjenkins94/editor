@@ -160,8 +160,10 @@ function namesOf(name: ts.BindingName): string[] {
 		: namesOf(element.name)));
 }
 
+// A file a relative specifier names: its query or hash, as `./realm.js?raw` has, isn't part of the file's name, as Node's
+// file URLs have it.
 export function resolve(specifier: string, from: string): string {
-	const base = path.join(path.dirname(from), specifier).replaceAll("\\", "/");
+	const base = path.join(path.dirname(from), specifier.replace(/[?#].*$/su, "")).replaceAll("\\", "/");
 	const file = CANDIDATES.map((extension) => base + extension).find(function(candidate) {
 		try {
 			return fs.statSync(candidate).isFile();
