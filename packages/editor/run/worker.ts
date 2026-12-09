@@ -658,7 +658,12 @@ addEventListener("message", async function(event: MessageEvent) {
 						await set;
 					}
 				},
-				"told": values.told,
+				// (a data: URL's module has no document for the Margin to show its values on)
+				"told": function(told) {
+					if (!told.file.startsWith("data:")) {
+						values.told(told);
+					}
+				},
 				"statement": isTestFile(path)
 					? reaching
 					: statement,

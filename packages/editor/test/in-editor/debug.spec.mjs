@@ -212,3 +212,18 @@ test("A run's BroadcastChannel reaches the run's own channels, not the editor's,
 
 	await expect(workbench.locator(".repl")).toContainText("heard own from editor.coverage", { "timeout": 30_000 });
 });
+
+test("A program imports a data: URL as a module of its own text, as Node does", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"data.ts": [
+			"const { said } = await import(\"data:text/javascript,\" + encodeURIComponent(\"function twice(count) { const doubled = count * 2; return doubled; } export const said = 'from data ' + twice(2);\"));",
+			"console.log(said);",
+			""
+		].join("\n")
+	});
+
+	await openFile(workbench, "data.ts");
+	await codeOf(workbench).press("F5");
+
+	await expect(workbench.locator(".repl")).toContainText("from data 4", { "timeout": 30_000 });
+});
