@@ -55,7 +55,7 @@ async function keptRuns(session) {
 	const envelopes = [];
 
 	for (const file of (await session.request("files.glob", { "pattern": ".silo/runs/*.jsonl" }, 30_000)).files) {
-		envelopes.push(...(await session.request("files.read", { "path": file }, 30_000)).content.split("\n").map((line) => line.slice(line.indexOf("\t") + 1)).filter((line) => line.startsWith("{")).map((line) => JSON.parse(line)));
+		envelopes.push(...(await session.request("files.read", { "path": file, "whole": true }, 30_000)).content.split("\n").map((line) => line.slice(line.indexOf("\t") + 1)).filter((line) => line.startsWith("{")).map((line) => JSON.parse(line)));
 	}
 
 	return envelopes;

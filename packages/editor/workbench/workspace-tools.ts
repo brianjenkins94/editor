@@ -123,7 +123,8 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 	};
 
 	serve(hub, "files.read", async (args) => {
-		const { path, offset, limit } = (args ?? {}) as { "path"?: unknown; "offset"?: unknown; "limit"?: unknown };
+		// (`whole` leaves a long line uncut, as a kept run's envelope is read to be parsed)
+		const { path, offset, limit, whole } = (args ?? {}) as { "path"?: unknown; "offset"?: unknown; "limit"?: unknown; "whole"?: unknown };
 		const uri = uriOf(path);
 		const { text, dirty } = await textOf(uri);
 		const lines = text.split("\n");
@@ -139,7 +140,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			"from": from,
 			"to": from + shown.length - 1,
 			"dirty": dirty,
-			"content": shown.map((line, index) => `${String(from + index).padStart(width)}\t${line.length > LINE_CHARACTERS ? line.slice(0, LINE_CHARACTERS) + "…" : line}`).join("\n"),
+			"content": shown.map((line, index) => `${String(from + index).padStart(width)}\t${line.length > LINE_CHARACTERS && whole !== true ? line.slice(0, LINE_CHARACTERS) + "…" : line}`).join("\n"),
 			...notes.length === 0 ? {} : { "notes": notes }
 		};
 	});
