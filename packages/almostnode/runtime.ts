@@ -1735,6 +1735,8 @@ export class Runtime {
 // Re-export types
 export type { IRuntimeOptions } from "./runtime-interface";
 
+export type { Spawned } from "./shims/child_process";
+export { setSpawner } from "./shims/child_process";
 export { loopback, loopbackWebSocket } from "./shims/http";
 
 export default Runtime;
@@ -1941,6 +1943,31 @@ if (isEntry(import.meta)) {
 
 		assert.equal(many("./many/counter.js"), counter);
 		assert.throws(() => (program("child_process") as typeof import("node:child_process")).execFileSync("git", ["status"]), { "code": "ENOSYS" });
+
+		// A command the spawner the runtime is given runs, as the editor's run worker runs node for node-test.test.mjs, comes
+		// to what it says: what the child printed, and its exit, which throws from execFileSync where it isn't 0. One it
+		// can't start still fails as the system's does.
+		childProcessShim.setSpawner((command, args) => (command === "node"
+			? {
+					"status": args[0] === "fails.js"
+						? 2
+						: 0,
+					"stdout": "ran " + args.join(" ") + "\n",
+					"stderr": ""
+				}
+			: undefined));
+
+		try {
+			const children = program("child_process") as typeof import("node:child_process");
+			const failed = children.spawnSync("node", ["fails.js"], { "encoding": "utf8" });
+
+			assert.equal(children.execFileSync("node", ["tests.js", "--quick"], { "encoding": "utf8" }), "ran tests.js --quick\n");
+			assert.deepEqual([failed.status, failed.stdout], [2, "ran fails.js\n"]);
+			assert.throws(() => children.execFileSync("node", ["fails.js"]), { "status": 2 });
+			assert.throws(() => children.execFileSync("git", ["status"]), { "code": "ENOSYS" });
+		} finally {
+			childProcessShim.setSpawner(undefined);
+		}
 
 		// A package asks the process what was started, and for a built-in by name, as util's isEntry does: Run File gives
 		// the file it runs, and a built-in is what require gives.

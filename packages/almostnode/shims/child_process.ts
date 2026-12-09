@@ -1,7 +1,50 @@
-// The editor's: nothing can be spawned in the editor, so each way to start a process fails as Node's does when the
-// system can't, with ENOSYS. Upstream ran commands in just-bash, which the editor doesn't carry.
+// The editor's: no process can be started in the editor, so each way to start one fails as Node's does when the system
+// can't, with ENOSYS, but for what the spawner the runtime is given runs, as the editor's run worker runs node. Upstream
+// ran commands in just-bash, which the editor doesn't carry.
 import type { VirtualFS } from "../virtual-fs";
 import { EventEmitter } from "node:events";
+
+// What a child came to, as the spawner says: its exit and what it printed, or why it couldn't be started.
+export interface Spawned { "status": number | null; "stdout": string; "stderr": string; "error"?: string }
+
+export interface SpawnOptions { "cwd"?: string; "env"?: Record<string, string | undefined>; "encoding"?: BufferEncoding | "buffer"; "stdio"?: unknown }
+
+// What runs a command to its end, or undefined for one it can't start.
+export type Spawner = (command: string, args: string[], options: SpawnOptions) => Spawned | undefined;
+
+let spawner: Spawner | undefined;
+
+export function setSpawner(given: Spawner | undefined): void {
+	spawner = given;
+}
+
+// A synchronous spawn's arguments, as Node takes them: its arguments and options each optional.
+function synchronous(command: string, rest: unknown[]): { "spawned": Spawned; "args": string[]; "options": SpawnOptions } {
+	const args = Array.isArray(rest[0])
+		? rest[0] as string[]
+		: [];
+	const options = (Array.isArray(rest[0])
+		? rest[1]
+		: rest[0]) as SpawnOptions | undefined ?? {};
+	const spawned = spawner?.(command, args, options);
+
+	if (spawned === undefined) {
+		throw enosys("spawnSync");
+	}
+
+	if (spawned.error !== undefined) {
+		throw new Error(spawned.error);
+	}
+
+	return { "spawned": spawned, "args": args, "options": options };
+}
+
+// What it printed, as the options ask for it: a string with an encoding, else a Buffer.
+function printed(text: string, options: SpawnOptions): Buffer | string {
+	return options.encoding === undefined || options.encoding === "buffer"
+		? Buffer.from(text)
+		: text;
+}
 
 function enosys(syscall: string): NodeJS.ErrnoException {
 	const error: NodeJS.ErrnoException = new Error(`${syscall} ENOSYS: a process can't be started in the editor`);
@@ -54,18 +97,75 @@ export function execSync(_command: string, ..._args: unknown[]): never {
 	throw enosys("spawnSync");
 }
 
-export function execFileSync(_file: string, ..._args: unknown[]): never {
-	throw enosys("spawnSync");
+// What the child printed to stdout; what it printed to stderr goes to this process's, as Node's does unless stdio says
+// otherwise. One that exits other than 0 throws, with its exit and what it printed.
+export function execFileSync(file: string, ...rest: unknown[]): Buffer | string {
+	const { spawned, args, options } = synchronous(file, rest);
+
+	if (options.stdio !== undefined) {
+		throw new Error("Not yet implemented.");
+	}
+
+	process.stderr.write(spawned.stderr);
+
+	if (spawned.status !== 0) {
+		throw Object.assign(new Error(`Command failed: ${[file, ...args].join(" ")}\n${spawned.stderr}`), {
+			"status": spawned.status,
+			"stdout": printed(spawned.stdout, options),
+			"stderr": printed(spawned.stderr, options)
+		});
+	}
+
+	return printed(spawned.stdout, options);
 }
 
-export function spawnSync(_command: string, ..._args: unknown[]): { "error": Error; "status": null; "pid": 0; "output": null; "stdout": null; "stderr": null; "signal": null } {
+// What the child came to, and what it printed, or, with stdio "inherit", printed to this process's.
+export function spawnSync(command: string, ...rest: unknown[]) {
+	let ran: ReturnType<typeof synchronous>;
+
+	try {
+		ran = synchronous(command, rest);
+	} catch (error) {
+		return {
+			"error": error as Error,
+			"status": null,
+			"pid": 0,
+			"output": null,
+			"stdout": null,
+			"stderr": null,
+			"signal": null
+		};
+	}
+
+	const { spawned, options } = ran;
+
+	if (options.stdio === "inherit") {
+		process.stdout.write(spawned.stdout);
+		process.stderr.write(spawned.stderr);
+
+		return {
+			"status": spawned.status,
+			"pid": 0,
+			"output": [null, null, null],
+			"stdout": null,
+			"stderr": null,
+			"signal": null
+		};
+	}
+
+	if (options.stdio !== undefined) {
+		throw new Error("Not yet implemented.");
+	}
+
+	const stdout = printed(spawned.stdout, options);
+	const stderr = printed(spawned.stderr, options);
+
 	return {
-		"error": enosys("spawnSync"),
-		"status": null,
+		"status": spawned.status,
 		"pid": 0,
-		"output": null,
-		"stdout": null,
-		"stderr": null,
+		"output": [null, stdout, stderr],
+		"stdout": stdout,
+		"stderr": stderr,
 		"signal": null
 	};
 }
@@ -79,5 +179,6 @@ export default {
 	"spawnSync": spawnSync,
 	"fork": fork,
 	"ChildProcess": ChildProcess,
-	"initChildProcess": initChildProcess
+	"initChildProcess": initChildProcess,
+	"setSpawner": setSpawner
 };
