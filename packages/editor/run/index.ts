@@ -9,10 +9,12 @@ import type { Answer } from "./paused";
 import type { Ended, Paused, Said, Skipping, Spawning, Started, Typed } from "./worker";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { portTransport, serve } from "@brianjenkins94/hub";
+import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
+import { EVAL_DIR, evaluated } from "../workbench/terminal/commands/node/node";
 import { syncVersions } from "../workbench/versions";
 import { runInSession, sharedBuffer } from "./session";
 
@@ -105,10 +107,35 @@ function unspawned(error: string): Spawned {
 // Node's flags before the file that take a value, as `--import x` or `--import=x`.
 const VALUED = new Set(["--import", "--test-reporter", "--test-reporter-destination"]);
 
-// What node's flags before its file say: what it imports (--import), whether it runs test files (--test), and what the
-// run's node:test reads (--test-reporter and its destination); then the rest. Another flag isn't yet.
-function flagsOf(args: string[]): { "imports": string[]; "execArgv": string[]; "test": boolean; "rest": string[] } | undefined {
-	const flags = { "imports": [] as string[], "execArgv": [] as string[], "test": false };
+// Node's flags that give code to run in place of a file, or say it's an ES module.
+const EVALUATING = new Set([
+	"-e",
+	"--eval",
+	"-p",
+	"--print",
+	"--input-type"
+]);
+
+interface Flags {
+	"imports": string[];
+	"execArgv": string[];
+	"test": boolean;
+	"code"?: string;
+	"print": boolean;
+	"module": boolean;
+}
+
+// What node's flags before its file say: what it imports (--import), whether it runs test files (--test), what the
+// run's node:test reads (--test-reporter and its destination), and code it runs in place of a file (-e, -p and
+// --input-type); then the rest. Another flag isn't yet.
+function flagsOf(args: string[]): Flags & { "rest": string[] } | undefined {
+	const flags: Flags = {
+		"imports": [],
+		"execArgv": [],
+		"test": false,
+		"print": false,
+		"module": false
+	};
 	let at = 0;
 
 	for (; at < args.length && args[at].startsWith("-"); at += 1) {
@@ -119,6 +146,17 @@ function flagsOf(args: string[]): { "imports": string[]; "execArgv": string[]; "
 
 		if (flag === "--test" && equals === -1) {
 			flags.test = true;
+		} else if (EVALUATING.has(flag) && (equals !== -1 || at + 1 < args.length)) {
+			const value = equals === -1
+				? args[at += 1]
+				: args[at].slice(equals + 1);
+
+			if (flag === "--input-type") {
+				flags.module = value === "module";
+			} else {
+				flags.code = value;
+				flags.print = flag === "-p" || flag === "--print";
+			}
 		} else if (VALUED.has(flag) && (equals !== -1 || at + 1 < args.length)) {
 			const value = equals === -1
 				? args[at += 1]
@@ -143,27 +181,45 @@ function flagsOf(args: string[]): { "imports": string[]; "execArgv": string[]; "
 // node, as a program runs it: a run of its own, in a debug session as the terminal's node is (D-13), stopped with the
 // program that ran it, and what it came to, its output kept to answer with. With --test, each file named is a run, one
 // after another, as the terminal's `node --test` runs them, and it exits 1 if one did; finding them, from a glob or
-// none named, isn't yet.
+// none named, isn't yet. Code given with -e or -p runs as a file, as the terminal's node -e runs it, and what follows is
+// its arguments.
 async function spawned({ "spawn": { args, cwd } }: Spawning, vscode: typeof vscodeApi, stopped: Promise<void>): Promise<Spawned> {
 	const flags = flagsOf(args);
 
-	if (flags === undefined || flags.rest.length === 0 || (flags.test && flags.rest.some((file) => /[*?]/u.test(file)))) {
+	if (flags === undefined || (flags.rest.length === 0 && flags.code === undefined) || (flags.test && flags.rest.some((file) => /[*?]/u.test(file)))) {
 		return unspawned("Not yet implemented.");
+	}
+
+	const scratch = flags.code === undefined
+		? undefined
+		: evaluated(flags.code, flags.print, flags.module);
+	// (each file run, and the program's arguments: none for tests)
+	let files = flags.test
+		? flags.rest
+		: flags.rest.slice(0, 1);
+	let given = flags.test
+		? []
+		: flags.rest.slice(1);
+
+	if (scratch !== undefined) {
+		files = [scratch.path];
+		given = flags.rest;
 	}
 
 	const printed = { "out": "", "err": "" };
 	let status = 0;
 
 	try {
-		for (const file of flags.test
-			? flags.rest
-			: flags.rest.slice(0, 1)) {
+		if (scratch !== undefined) {
+			await fs.mkdir(EVAL_DIR, { "recursive": true });
+			await fs.writeFile(scratch.path, scratch.text);
+		}
+
+		for (const file of files) {
 			const result = await runInSession(vscode, new URL(file, `file://${cwd}/`).pathname, {
 				"title": "node",
 				"running": {
-					"args": flags.test
-						? []
-						: flags.rest.slice(1),
+					"args": given,
 					"imports": flags.imports,
 					"execArgv": flags.execArgv,
 					"cwd": cwd,
@@ -194,6 +250,10 @@ async function spawned({ "spawn": { args, cwd } }: Spawning, vscode: typeof vsco
 		};
 	} catch (error) {
 		return unspawned(failureText(error));
+	} finally {
+		if (scratch !== undefined) {
+			await fs.rm(scratch.path, { "force": true }).catch(() => undefined);
+		}
 	}
 }
 
