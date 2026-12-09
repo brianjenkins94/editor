@@ -115,14 +115,16 @@ export function installer(root: string, store: string, synced?: Int32Array): (na
 
 		const pinned = packages[name];
 
-		// (what the sync linked or installed into node_modules is found as the require looks again)
-		if (pinned === undefined || pinned.link !== undefined) {
+		// (what the sync linked or installed into node_modules is found as the require looks again; one built for an OS or a
+		// CPU, as rolldown's native bindings are, is for a machine the editor isn't, so it's skipped, nested too, as npm
+		// skips one for another platform: vite nests rolldown's 13, about 20 MB apiece, which would fill the store)
+		if (pinned === undefined || pinned.link !== undefined || pinned.platform === true) {
 			return first;
 		}
 
 		const dir = stored(store, pinned.alias ?? name, pinned.version, pinned.tarball);
 
-		for (const [inner, version] of Object.entries(pinned.nested ?? {})) {
+		for (const [inner, version] of Object.entries(pinned.nested ?? {}).filter(([each]) => packages[each]?.platform !== true)) {
 			linkTo(`${dir}/node_modules/${inner}`, stored(store, inner, version));
 		}
 
@@ -174,7 +176,13 @@ if (isEntry(import.meta)) {
 					"range": "^1",
 					"nested": { "ignore": "5.3.2" }
 				},
-				"@brianjenkins94/hub": { "version": "1.0.0", "range": "file:packages/hub", "link": "packages/hub" }
+				"@brianjenkins94/hub": { "version": "1.0.0", "range": "file:packages/hub", "link": "packages/hub" },
+				"@rolldown/binding-linux-x64-gnu": { "version": "1.4.0", "range": "1.4.0", "platform": true },
+				"vite": {
+					"version": "8.4.1",
+					"range": "^8",
+					"nested": { "@rolldown/binding-linux-x64-gnu": "1.3.4" }
+				}
 			}
 		}));
 
@@ -192,10 +200,13 @@ if (isEntry(import.meta)) {
 		assert.equal(version(`${MEMORY}/isomorphic-git/node_modules/ignore`), "5.3.2");
 		assert.deepEqual(fetched, ["https://registry.npmjs.org/ms/-/ms-2.1.3.tgz", "https://registry.npmjs.org/isomorphic-git/-/isomorphic-git-1.30.0.tgz", "https://registry.npmjs.org/ignore/-/ignore-5.3.2.tgz"]);
 
-		// One that's linked is the workspace's, and one nothing pins isn't fetched.
+		// One that's linked is the workspace's, and neither one nothing pins nor one built for a platform is fetched.
 		assert.equal(install("@brianjenkins94/hub"), false);
 		assert.equal(install("left-pad"), false);
+		assert.equal(install("@rolldown/binding-linux-x64-gnu"), false);
 		assert.equal(fetched.length, 3);
+		assert.equal(install("vite"), true);
+		assert.deepEqual(fetched.slice(3), ["https://registry.npmjs.org/vite/-/vite-8.4.1.tgz"]);
 
 		// The pins are read as a run first requires a package, once the workspace's package.json files are resolved, so
 		// one written after the run started counts.
