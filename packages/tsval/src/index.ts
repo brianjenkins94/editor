@@ -700,6 +700,45 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
+		// As almostnode's stream.ts gives a Readable [Symbol.asyncIterator]: a computed name is evaluated once, as the class
+		// is defined, in order, and a symbol is the key itself, so `for await` reads what it yields.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("readable.ts", [
+			"let defined = 0;",
+			"const field = \"made\";",
+			"",
+			"class Readable {",
+			"\tpublic [field + (defined += 1)] = defined;",
+			"",
+			"\tpublic async *[Symbol.asyncIterator]() {",
+			"\t\tyield \"a\";",
+			"\t\tyield \"b\";",
+			"\t}",
+			"",
+			"\tpublic [\"re\" + \"ad\"](): string {",
+			"\t\treturn \"read\";",
+			"\t}",
+			"}",
+			"",
+			"const read = [];",
+			"",
+			"for await (const chunk of new Readable()) {",
+			"\tread.push(chunk);",
+			"}",
+			"",
+			"console.log(read, new Readable().read(), Object.keys(new Readable()), defined);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				["a", "b"],
+				"read",
+				["made1"],
+				1
+			]
+		]);
+
 		// As observability's metrics.ts keeps samples by source in #bySource: a #name is the class's alone, set and read on
 		// what it constructs, and not a property, and an object it didn't construct doesn't have it, as `#name in` says
 		// (tsval's own bindings.ts asks it of a value).

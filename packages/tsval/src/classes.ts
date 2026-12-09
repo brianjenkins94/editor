@@ -29,9 +29,9 @@ export class PrivateName {
 	}
 }
 
-// A class's own scope, from one evaluation of its declaration: the class, which `super.name` in it needs, and the #names
-// it declares.
-interface Own { "declaration": ts.ClassLikeDeclaration; "made": object; "privates": Map<string, PrivateName> }
+// A class's own scope, from one evaluation of its declaration: the class, which `super.name` in it needs, the #names
+// it declares, and the keys its computed names gave.
+interface Own { "declaration": ts.ClassLikeDeclaration; "made": object; "privates": Map<string, PrivateName>; "keys": Map<ts.ClassElement, PropertyKey> }
 
 const OWN = new WeakMap<Scope, Own>();
 
@@ -40,14 +40,19 @@ function readsSuper(node: ts.Node): boolean {
 	return ts.forEachChild(node, (child) => (child.kind === ts.SyntaxKind.SuperKeyword && !ts.isCallExpression(node)) || readsSuper(child)) === true;
 }
 
-// The scope a class's members are in: where it's declared, or, where it declares #names or reads `super`, a scope of its
-// own that has what they need.
-function classScope(declaration: ts.ClassLikeDeclaration, scope: Scope, made: object): Scope {
+// The members whose names are computed, `[Symbol.asyncIterator]() {…}`, which the class's definition evaluates, in order.
+function computed(declaration: ts.ClassLikeDeclaration): ts.ClassElement[] {
+	return declaration.members.filter((member) => !inert(member) && member.name !== undefined && ts.isComputedPropertyName(member.name));
+}
+
+// The scope a class's members are in: where it's declared, or, where it declares #names, reads `super` or computes a
+// name, a scope of its own that has what they need.
+function classScope(declaration: ts.ClassLikeDeclaration, scope: Scope, made: object, keys: Map<ts.ClassElement, PropertyKey>): Scope {
 	const names = declaration.members.flatMap((member) => (member.name !== undefined && ts.isPrivateIdentifier(member.name)
 		? [member.name.text]
 		: []));
 
-	if (names.length === 0 && !declaration.members.some(readsSuper)) {
+	if (names.length === 0 && keys.size === 0 && !declaration.members.some(readsSuper)) {
 		return scope;
 	}
 
@@ -59,7 +64,8 @@ function classScope(declaration: ts.ClassLikeDeclaration, scope: Scope, made: ob
 		"privates": new Map(names.map((name) => [
 			name,
 			new PrivateName(name)
-		]))
+		])),
+		"keys": keys
 	});
 
 	return inner;
@@ -107,8 +113,8 @@ export function writePrivate(machine: Machine, name: PrivateName, object: unknow
 	name.values.set(object as object, value);
 }
 
-// The key a member is put under: a #name's is its text.
-function keyOf(member: ts.ClassElement): string {
+// The key a member is put under: a #name's is its text, and a computed name's what it gave when the class was defined.
+function keyOf(member: ts.ClassElement, scope: Scope): PropertyKey {
 	const { name } = member;
 
 	if (name !== undefined && ts.isPrivateIdentifier(name) && (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member))) {
@@ -119,11 +125,19 @@ function keyOf(member: ts.ClassElement): string {
 		throw new NotYet("A class's static private methods are not yet implemented.");
 	}
 
-	if (name === undefined || ts.isComputedPropertyName(name)) {
-		throw new NotYet("A class's computed member names are not yet implemented.");
+	if (!ts.isComputedPropertyName(name)) {
+		return name.text;
 	}
 
-	return name.text;
+	for (let each = scope; each !== undefined; each = each.parent) {
+		const own = OWN.get(each);
+
+		if (own?.declaration === member.parent) {
+			return own.keys.get(member);
+		}
+	}
+
+	throw new Error("Unable to find the class a computed name is in.");
 }
 
 // What a class can have that tsval doesn't build yet.
@@ -169,7 +183,7 @@ function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 		if (ts.isConstructorDeclaration(member)) {
 			body = new Closure(member, scope);
 		} else if (ts.isPropertyDeclaration(member)) {
-			keyOf(member);
+			keyOf(member, scope);
 
 			if (!has(member, ts.SyntaxKind.StaticKeyword)) {
 				fields.push(member);
@@ -177,12 +191,12 @@ function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 		} else if (!ts.isMethodDeclaration(member) && !ts.isGetAccessorDeclaration(member) && !ts.isSetAccessorDeclaration(member)) {
 			throw notYet(member);
 		} else if (ts.isMethodDeclaration(member) && ts.isPrivateIdentifier(member.name)) {
-			keyOf(member);
+			keyOf(member, scope);
 			privateName(scope, member.name).method = closure(machine, member, scope);
 		} else if (ts.isMethodDeclaration(member)) {
 			Object.defineProperty(has(member, ts.SyntaxKind.StaticKeyword)
 				? made
-				: prototype, keyOf(member), {
+				: prototype, keyOf(member, scope), {
 				"value": closure(machine, member, scope),
 				"writable": true,
 				"enumerable": false,
@@ -190,7 +204,7 @@ function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 			});
 		} else {
 			// (a getter and a setter of one name make one property)
-			Object.defineProperty(prototype, keyOf(member), {
+			Object.defineProperty(prototype, keyOf(member, scope), {
 				[ts.isGetAccessorDeclaration(member)
 					? "get"
 					: "set"]: closure(machine, member, scope),
@@ -205,7 +219,7 @@ function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 
 // A class of the program's, as the real constructor it's bound to: `new` on it from native code constructs it to its
 // end (Machine.nested), and its prototype inherits from its base's, as its statics would from its base.
-function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: Scope, base: unknown): Constructor {
+function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: Scope, base: unknown, keys: Map<ts.ClassElement, PropertyKey>): Constructor {
 	const name = classNameOf(declaration);
 	const heritage = declaration.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
 
@@ -242,7 +256,7 @@ function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 		return constructed(receiver, returned);
 	}
 
-	const inner = classScope(declaration, scope, made);
+	const inner = classScope(declaration, scope, made, keys);
 	const { body, fields } = members(machine, declaration, inner, prototype, made);
 	const length = arity(body?.declaration);
 
@@ -437,29 +451,40 @@ function classNameOf(declaration: ts.ClassLikeDeclaration): string {
 		: namedFor(declaration);
 }
 
-// A class, declared or as an expression: phase 0 evaluates what it extends, if it does, and phase 1 makes it, then puts
-// its static fields on it. A declaration is bound when it's reached, not before, as `let` is; an expression's name is
+// A class, declared or as an expression: phase 0 evaluates what it extends, if it does, each phase after it a computed
+// name, in order, and the last makes it, then puts its static fields on it. A declaration is bound when it's reached, not before, as `let` is; an expression's name is
 // bound only inside it, and its value is the class.
 function defining(machine: Machine, frame: Frame): void {
 	const node = frame.node as ts.ClassLikeDeclaration;
 	const base = node.heritageClauses?.find((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)?.types[0].expression;
 
-	if (frame.phase === 0) {
-		if (base === undefined) {
-			machine.values.push(undefined);
-		} else {
-			machine.evaluate(base);
-		}
+	const names = computed(node);
 
-		frame.phase = 1;
+	if (frame.phase === 0 && base === undefined) {
+		machine.values.push(undefined);
+	} else if (frame.phase === 0) {
+		machine.evaluate(base);
+	} else if (frame.phase <= names.length) {
+		machine.evaluate((names[frame.phase - 1].name as ts.ComputedPropertyName).expression);
+	}
+
+	if (frame.phase <= names.length) {
+		frame.phase += 1;
 
 		return;
 	}
 
+	// (each as the language makes a key of it: a symbol stays one, and anything else is its string)
+	const keys = new Map(machine.values.splice(machine.values.length - names.length).map((key, index) => [
+		names[index],
+		typeof key === "symbol"
+			? key
+			: String(key)
+	]));
 	const scope = ts.isClassDeclaration(node)
 		? frame.scope
 		: new Scope(frame.scope);
-	const made = classOf(machine, node, scope, machine.values.pop());
+	const made = classOf(machine, node, scope, machine.values.pop(), keys);
 
 	// (`export default class`'s binding is the module's default)
 	if (ts.isClassDeclaration(node)) {
@@ -519,15 +544,15 @@ export const CLASSES_HANDLERS: [ts.SyntaxKind, Handler][] = [
 			}
 
 			const instance = receiverOf(frame.scope).this as object;
-			const key = keyOf(field);
+			const key = keyOf(field, frame.scope);
 
-			machine.wrote(machine.bornOf(instance), key);
+			machine.wrote(machine.bornOf(instance), String(key));
 
 			if (ts.isPrivateIdentifier(field.name)) {
 				const { values } = privateName(frame.scope, field.name);
 
 				if (values.has(instance)) {
-					throw new TypeError(`Cannot initialize ${key} twice on the same object`);
+					throw new TypeError(`Cannot initialize ${String(key)} twice on the same object`);
 				}
 
 				values.set(instance, machine.values.pop());
