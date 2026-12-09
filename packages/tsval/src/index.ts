@@ -765,6 +765,56 @@ if (isEntry(import.meta)) {
 			["Cannot read private member #bySource from an object whose class did not declare it"]
 		]);
 
+		// As almostnode's loopback WebSocket frames what it sends in #frame: a private method is called on what the class
+		// constructs, there before its fields are, as a field's initializer can call it, and isn't a property, or written.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("framed.ts", [
+			"class Socket {",
+			"\treadonly #sent: string[] = [];",
+			"\treadonly #first = this.#frame(\"hello\");",
+			"",
+			"\tpublic send(data: string): void {",
+			"\t\tthis.#frame(data);",
+			"\t}",
+			"",
+			"\tpublic sent(): string[] {",
+			"\t\treturn this.#sent;",
+			"\t}",
+			"",
+			"\tpublic rewrite(): void {",
+			"\t\t// @ts-expect-error -- A method can't be written, which is what's checked.",
+			"\t\tthis.#frame = (): string => \"\";",
+			"\t}",
+			"",
+			"\t#frame(data: string): string {",
+			"\t\tthis.#sent.push(\"[\" + data + \"]\");",
+			"",
+			"\t\treturn data;",
+			"\t}",
+			"}",
+			"",
+			"const socket = new Socket();",
+			"",
+			"socket.send(\"ping\");",
+			"console.log(socket.sent(), Object.keys(socket), \"#frame\" in Socket.prototype);",
+			"",
+			"try {",
+			"\tsocket.rewrite();",
+			"} catch (thrown) {",
+			"\tconsole.log((thrown as TypeError).message);",
+			"}"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				["[hello]", "[ping]"],
+				[],
+				false
+			],
+			["Private method '#frame' is not writable"]
+		]);
+
 		// As tsval's own purity test hands a program `{ "join": (one, other) => … }`, and names the call by it: an anonymous
 		// function is named for where it's put, a variable, an assignment, a property or a field, as in Node.
 		logged.length = 0;
@@ -2259,10 +2309,10 @@ if (isEntry(import.meta)) {
 			"private.ts": {
 				"lines": [
 					"class Limits {",
-					"\t#max(): number { return 5; }",
+					"\tget #max(): number { return 5; }",
 					"}"
 				],
-				"message": "A class's private methods and accessors are not yet implemented."
+				"message": "A class's private getters and setters are not yet implemented."
 			},
 			"super.ts": {
 				"lines": [

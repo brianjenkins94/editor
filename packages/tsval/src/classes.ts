@@ -17,10 +17,12 @@ function beforeSuper(): ReferenceError {
 	return new ReferenceError("Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 }
 
-// A class's private #name, from one evaluation of its declaration: what each object it's on has under it.
+// A class's private #name, from one evaluation of its declaration: what each object it's on has under it, and, for a
+// method, the method, which each object the class constructs has from the start.
 export class PrivateName {
 	public readonly name: string;
 	public readonly values = new WeakMap<object, unknown>();
+	public method?: unknown;
 
 	public constructor(name: string) {
 		this.name = name;
@@ -97,16 +99,24 @@ export function writePrivate(machine: Machine, name: PrivateName, object: unknow
 		throw new TypeError(`Cannot write private member ${name.name} to an object whose class did not declare it`);
 	}
 
+	if (name.method !== undefined) {
+		throw new TypeError(`Private method '${name.name}' is not writable`);
+	}
+
 	machine.wrote(machine.bornOf(object), name.name);
 	name.values.set(object as object, value);
 }
 
-// The key a member is put under: a field's #name is its text.
+// The key a member is put under: a #name's is its text.
 function keyOf(member: ts.ClassElement): string {
 	const { name } = member;
 
-	if (name !== undefined && ts.isPrivateIdentifier(name) && !ts.isPropertyDeclaration(member)) {
-		throw new NotYet("A class's private methods and accessors are not yet implemented.");
+	if (name !== undefined && ts.isPrivateIdentifier(name) && (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member))) {
+		throw new NotYet("A class's private getters and setters are not yet implemented.");
+	}
+
+	if (name !== undefined && ts.isPrivateIdentifier(name) && ts.isMethodDeclaration(member) && has(member, ts.SyntaxKind.StaticKeyword)) {
+		throw new NotYet("A class's static private methods are not yet implemented.");
 	}
 
 	if (name === undefined || ts.isComputedPropertyName(name)) {
@@ -166,6 +176,9 @@ function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 			}
 		} else if (!ts.isMethodDeclaration(member) && !ts.isGetAccessorDeclaration(member) && !ts.isSetAccessorDeclaration(member)) {
 			throw notYet(member);
+		} else if (ts.isMethodDeclaration(member) && ts.isPrivateIdentifier(member.name)) {
+			keyOf(member);
+			privateName(scope, member.name).method = closure(machine, member, scope);
 		} else if (ts.isMethodDeclaration(member)) {
 			Object.defineProperty(has(member, ts.SyntaxKind.StaticKeyword)
 				? made
@@ -252,10 +265,16 @@ function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 	return machine.made(made as unknown as Constructor);
 }
 
-// A class's fields, put on `this` in order, each from a frame of its own: they go above what's on the stack, so they're
-// put before what's under them runs.
+// A class's private methods, then its fields, put on `this` in order, the fields each from a frame of its own: they go
+// above what's on the stack, so they're put before what's under them runs.
 function initialize(machine: Machine, klass: Class, receiver: Receiver): void {
 	const scope = new Scope(klass.scope, receiver);
+
+	for (const name of OWN.get(klass.scope)?.privates.values() ?? []) {
+		if (name.method !== undefined) {
+			name.values.set(receiver.this as object, name.method);
+		}
+	}
 
 	for (const field of klass.fields.toReversed()) {
 		machine.enter(field, scope);
