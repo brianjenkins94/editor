@@ -20,7 +20,7 @@ const { "SpreadElement": SPREAD_ELEMENT, "ImportKeyword": IMPORT_KEYWORD, "Super
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 // `a?.b.c` is undefined at a nullish `a`, and so is the rest of the chain: the link that meets it leaves this, each later
 // link passes it on, and the chain's last leaves undefined.
-const SHORT = Symbol("short-circuited");
+export const SHORT = Symbol("short-circuited");
 
 // (whether the chain goes on past this link: `.c` after `a?.b`, but not after `(a?.b)`)
 function shortened(node: ts.Expression): unknown {

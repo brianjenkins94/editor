@@ -438,6 +438,33 @@ if (isEntry(import.meta)) {
 			["function"]
 		]);
 
+		// As observability's index.ts takes a worker's listeners back off its global: `delete` removes a property, by name
+		// or by key, and is true, as it is for what isn't a property, or at a nullish `?.`. One that can't be removed
+		// throws, as a module's strict code does.
+		logged.length = 0;
+		assert.equal((await run(await program("deletes.ts", [
+			"const global: Record<string, unknown> = { \"addEventListener\": 1, \"removeEventListener\": 2, \"kept\": 3 };",
+			"const missing: { \"listener\"?: number } | undefined = undefined;",
+			"console.log(delete global.addEventListener, delete global[\"remove\" + \"EventListener\"], delete missing?.listener, delete (1 + 1), global);",
+			"try {",
+			"\tdelete Object.freeze({ \"frozen\": true }).frozen;",
+			"} catch (error) {",
+			"\tconsole.log(error.constructor.name);",
+			"}"
+		]), {
+			"globals": { "console": console, "Object": Object }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				true,
+				true,
+				true,
+				true,
+				{ "kept": 3 }
+			],
+			["TypeError"]
+		]);
+
 		// As hub's index.ts declares Hub and RpcError: a class is a real constructor, so `new` and `instanceof` are the
 		// language's, and a package can construct one. Its fields are put on `this` in order, before its constructor runs,
 		// its methods and getters see `this`, as an arrow in them does, and a class extending another, the program's or one

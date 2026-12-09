@@ -4,7 +4,7 @@ import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
 import { afterExpression, NotYet, notYet, nullish, property } from "./bindings";
 import { privateName, readPrivate, writePrivate } from "./classes";
-import { numeric } from "./expressions";
+import { numeric, SHORT } from "./expressions";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
 const { isElementAccessExpression, isIdentifier, isParenthesizedExpression, isPostfixUnaryExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression } = ts;
@@ -550,6 +550,11 @@ function unary(machine: Machine, node: ts.PrefixUnaryExpression | ts.PostfixUnar
 		: old;
 }
 
+// (whether a delete's property is of nothing, at a nullish `?.` or past one in its chain)
+function shortens(object: unknown, target: ts.PropertyAccessExpression | ts.ElementAccessExpression): boolean {
+	return object === SHORT || ((object === undefined || object === null) && target.questionDotToken !== undefined);
+}
+
 export const OPERATORS: [ts.SyntaxKind, Handler][] = [
 	// Phase 0 evaluates the left side, and phase 1 has its value: a logical operator's right side is evaluated only where
 	// the left doesn't decide it.
@@ -633,5 +638,70 @@ export const OPERATORS: [ts.SyntaxKind, Handler][] = [
 		afterExpression(function(machine) {
 			machine.leave(undefined);
 		})
+	],
+	// `delete`: phase 0 evaluates the object a property is of, phase 1 an element's key, and the last removes it, which
+	// is true, or throws where it can't be, as a module's strict code does. At a nullish `?.` it's true, and so it is for
+	// what isn't a property, once that's evaluated.
+	[
+		ts.SyntaxKind.DeleteExpression,
+		function(machine, frame) {
+			let target: ts.Expression = (frame.node as ts.DeleteExpression).expression;
+
+			while (isParenthesizedExpression(target) || ts.isNonNullExpression(target)) {
+				target = target.expression;
+			}
+
+			if (!isPropertyAccessExpression(target) && !isElementAccessExpression(target)) {
+				if (frame.phase === 0) {
+					machine.evaluate(target);
+					frame.phase = 1;
+				} else {
+					machine.values.pop();
+					machine.leave(true);
+				}
+
+				return;
+			}
+
+			if (target.expression.kind === SUPER_KEYWORD) {
+				throw notYet(target);
+			}
+
+			if (frame.phase === 0) {
+				machine.evaluate(target.expression);
+				frame.phase = 1;
+
+				return;
+			}
+
+			if (frame.phase === 1 && shortens(machine.values.at(-1), target)) {
+				machine.values.pop();
+				machine.leave(true);
+
+				return;
+			}
+
+			if (frame.phase === 1 && isElementAccessExpression(target)) {
+				machine.evaluate(target.argumentExpression);
+				frame.phase = 2;
+
+				return;
+			}
+
+			const key = isElementAccessExpression(target)
+				? machine.values.pop() as PropertyKey
+				: (target.name as ts.Identifier).text;
+			const object = machine.values.pop();
+
+			if (object === undefined || object === null) {
+				throw new TypeError("Cannot convert undefined or null to object");
+			}
+
+			if (!Reflect.deleteProperty(new Object(object), key)) {
+				throw new TypeError(`Cannot delete property '${String(key)}' of ${Object.prototype.toString.call(object)}`);
+			}
+
+			machine.leave(true);
+		}
 	]
 ];
