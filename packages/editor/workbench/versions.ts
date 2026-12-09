@@ -210,7 +210,7 @@ export async function resolveVersions(roots: Record<string, string>, { minAgeDay
 	// (each package is asked for as soon as one before it is answered, not in batches that wait on their slowest: a
 	// repository's first resolution asks about a thousand)
 	const started = new Set<string>();
-	const { promise, resolve } = Promise.withResolvers<void>();
+	let drained: PromiseWithResolvers<void>;
 	let running = 0;
 
 	function answered(): void {
@@ -230,7 +230,7 @@ export async function resolveVersions(roots: Record<string, string>, { minAgeDay
 		}
 
 		if (running === 0 && queue.length === 0) {
-			resolve();
+			drained.resolve();
 		}
 	}
 
@@ -267,19 +267,40 @@ export async function resolveVersions(roots: Record<string, string>, { minAgeDay
 		}
 	}
 
-	next();
-	await promise;
+	// (until nothing queued is left to ask about)
+	async function drain(): Promise<void> {
+		drained = Promise.withResolvers<void>();
+		next();
 
-	await nestUnsatisfied(resolved, ranges, cutoff);
+		return drained.promise;
+	}
+
+	await drain();
+
+	// (and what each version nested depends on, asked for by the package it's nested under, as npm puts it beside it)
+	for (let wanted = await nestUnsatisfied(resolved, ranges, cutoff); wanted.length > 0; wanted = await nestUnsatisfied(resolved, ranges, cutoff)) {
+		for (const { parent, dependencies } of wanted) {
+			ranges.set(parent, {
+				...dependencies,
+				...ranges.get(parent)
+			});
+			queue.push(...Object.entries(dependencies));
+		}
+
+		await drain();
+	}
 
 	return Object.fromEntries(Object.entries(resolved).toSorted(([one], [other]) => one.localeCompare(other)));
 }
 
-export async function nestUnsatisfied(resolved: Record<string, Resolved>, ranges: Map<string, Record<string, string>>, cutoff: number): Promise<void> {
+// Nests a version under each package whose range the one kept by its name doesn't satisfy, and says what each it nested
+// depends on.
+export async function nestUnsatisfied(resolved: Record<string, Resolved>, ranges: Map<string, Record<string, string>>, cutoff: number): Promise<{ "parent": string; "dependencies": Record<string, string> }[]> {
+	const depending: { "parent": string; "dependencies": Record<string, string> }[] = [];
 	const wanted = [...ranges].flatMap(([parent, dependencies]) => Object.entries(dependencies).filter(([name, range]) => {
 		const kept = resolved[name];
 
-		return kept !== undefined && kept.link === undefined && kept.alias === undefined && resolvable(range) && semver.validRange(range) !== null && !semver.satisfies(kept.version, range, { "includePrerelease": true });
+		return kept !== undefined && resolved[parent]?.nested?.[name] === undefined && kept.link === undefined && kept.alias === undefined && resolvable(range) && semver.validRange(range) !== null && !semver.satisfies(kept.version, range, { "includePrerelease": true });
 	}).map(([name, range]) => ({ "parent": parent, "name": name, "range": range })));
 
 	for (let at = 0; at < wanted.length; at += PARALLEL) {
@@ -291,9 +312,17 @@ export async function nestUnsatisfied(resolved: Record<string, Resolved>, ranges
 					...resolved[parent],
 					"nested": { ...resolved[parent].nested, [name]: chosen.version }
 				};
+
+				const manifest = await manifestOf(name, chosen.version).catch(() => undefined);
+
+				if (manifest !== undefined && Object.keys(manifest.dependencies).length > 0) {
+					depending.push({ "parent": parent, "dependencies": manifest.dependencies });
+				}
 			}
 		}));
 	}
+
+	return depending;
 }
 
 export function lockedVersions(lock: { "packages"?: Record<string, { "version"?: string; "resolved"?: string; "link"?: boolean; "os"?: unknown; "cpu"?: unknown } & Partial<Record<"dependencies" | "peerDependencies" | "optionalDependencies", Record<string, string>>>> }, dir = ""): Record<string, Resolved> {
@@ -602,6 +631,9 @@ if (isEntry(import.meta)) {
 	const MANIFESTS = {
 		"isomorphic-git/1.30.0": {
 			"dependencies": { "ignore": "^5.1.4" }
+		},
+		"ignore/5.3.2": {
+			"dependencies": { "left-pad": "^1", "ms": "2.1.2" }
 		}
 	};
 	const fetched: string[] = [];
@@ -658,12 +690,16 @@ if (isEntry(import.meta)) {
 	});
 	assert.ok(!fetched.some((url) => url.includes("typescript-7")));
 
-	// A range the version kept by its name doesn't satisfy gets its own, nested under the package that asked.
-	const nested = await resolveVersions({ "ignore": "^7", "isomorphic-git": "^1" });
+	// A range the version kept by its name doesn't satisfy gets its own, nested under the package that asked. What that
+	// version depends on is resolved too, as npm installs it: as eslint's ajv 6 needs uri-js, which nothing else asks for,
+	// kept by its name, or nested beside it where the version kept by its name doesn't satisfy it.
+	const nested = await resolveVersions({ "ignore": "^7", "isomorphic-git": "^1", "ms": "^2" });
 
 	assert.equal(nested["ignore"].version, "7.0.5");
-	assert.deepEqual(nested["isomorphic-git"].nested, { "ignore": "5.3.2" });
+	assert.deepEqual(nested["isomorphic-git"].nested, { "ignore": "5.3.2", "ms": "2.1.2" });
 	assert.equal(nested["ignore"].nested, undefined);
+	assert.equal(nested["left-pad"].version, "1.0.0");
+	assert.equal(nested["ms"].version, "2.1.3");
 
 	// A workspace's packages: one from Pages is unpacked into node_modules, one of the repository's linked there, and one
 	// from npm only pinned, all kept in .silo/local/versions.json while the repository commits none of its own.
