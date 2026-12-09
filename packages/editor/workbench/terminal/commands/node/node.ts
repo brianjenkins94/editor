@@ -24,7 +24,20 @@ function resolvePosix(base: string, path: string): string {
 	return `/${stack.join("/")}`;
 }
 
-const EVAL_DIR = "/workspace/.silo/local/node-eval";
+export const EVAL_DIR = "/workspace/.silo/local/node-eval";
+
+// Code given to node -e or -p, as the file it's run as: in .silo/local, which isn't kept, and named .mjs when it's an ES
+// module (--input-type=module), as a program's node -e runs it too.
+export function evaluated(code: string, print: boolean, module = false): { "path": string; "text": string } {
+	return {
+		"path": `${EVAL_DIR}/${crypto.randomUUID().slice(0, 8)}.${module
+			? "mjs"
+			: "js"}`,
+		"text": print
+			? `console.log(${code});\n`
+			: code + "\n"
+	};
+}
 
 export type NodeInvocation = ({ "file": string; "args": string[] } | { "code": string; "print": boolean; "args": string[] } | { "tests": string[] }) & { "imports"?: string[] } | { "unsupported": string; "exitCode": number };
 
@@ -131,11 +144,11 @@ export function create({ runner, writeLive, captured, terminal }: CommandHost): 
 		let scratch: string | undefined;
 
 		if ("code" in invocation) {
-			scratch = `${EVAL_DIR}/${crypto.randomUUID().slice(0, 8)}.js`;
+			const { path, text } = evaluated(invocation.code, invocation.print);
+
+			scratch = path;
 			await ctx.fs.mkdir(EVAL_DIR, { "recursive": true });
-			await ctx.fs.writeFile(scratch, invocation.print
-				? `console.log(${invocation.code});\n`
-				: invocation.code + "\n");
+			await ctx.fs.writeFile(scratch, text);
 		}
 
 		try {

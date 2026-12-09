@@ -287,8 +287,12 @@ export class Machine {
 	public readonly load: Load;
 	public readonly resolve: Resolve | undefined;
 	public readonly starting: Statement | undefined;
-	// (a timer moves it as it fires, to when it was due: nothing else does)
+	// (a timer moves it as it fires, to when it was due, and a promise of the host's the program waits on, as it settles,
+	// to the host's time: D-26)
 	public clock: number;
+	// (when the run began, on its clock and on the host's)
+	private readonly origin: number;
+	private readonly began = Date.now();
 	// (the timers set and not yet fired, by the id the program was given, and what waits for the last of them)
 	private readonly timers = new Map<number, Timer>();
 	private timed = 0;
@@ -326,7 +330,8 @@ export class Machine {
 		this.resolve = resolve;
 		this.starting = starting;
 		this.globals = globals;
-		this.clock = time.now ?? Date.now();
+		this.clock = time.now ?? this.began;
+		this.origin = this.clock;
 		this.seed = (time.seed ?? Math.floor(Math.random() * 2 ** 32)) >>> 0;
 		this.hold(this);
 
@@ -929,6 +934,13 @@ export class Machine {
 		} finally {
 			this.working = false;
 		}
+	}
+
+	// The host's time, on the run's clock: when the run began on it, and how long the host's has run since. A promise of
+	// the host's that the program waits on moves the clock to it as it settles, as the time a package reads has passed for
+	// the program too (D-26).
+	public hostTime(): number {
+		return this.origin + Date.now() - this.began;
 	}
 
 	// A timer: its callback is called once the host's timer fires, the clock moved to when it was due. (a program's

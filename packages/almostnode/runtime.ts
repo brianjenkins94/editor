@@ -330,6 +330,37 @@ const OWN_EXTENSIONS = new Set([
 	".node"
 ]);
 
+// A resolve hook, as node:module's registerHooks takes it: what a specifier names, as a URL, or what the next hook (in
+// the end, the runtime's own resolution) makes of it. A program's hooks are its runtime's, kept with its module cache.
+type ResolveHook = (specifier: string, context: { "parentURL"?: string }, next: (specifier: string, context?: { "parentURL"?: string }) => { "url": string }) => { "url": string; "shortCircuit"?: boolean };
+
+const HOOKS = new WeakMap<Record<string, Module>, ResolveHook[]>();
+
+function hooksOf(moduleCache: Record<string, Module>): ResolveHook[] {
+	if (!HOOKS.has(moduleCache)) {
+		HOOKS.set(moduleCache, []);
+	}
+
+	return HOOKS.get(moduleCache);
+}
+
+// What a specifier names: a file: URL its file's path.
+function pathOf(specifier: string): string {
+	return specifier.startsWith("file://")
+		? decodeURIComponent(new URL(specifier).pathname)
+		: specifier;
+}
+
+// A data: URL's text, as a module's source: percent-encoded, or base64.
+function dataText(url: string): string {
+	const comma = url.indexOf(",");
+	const body = url.slice(comma + 1);
+
+	return url.slice(0, comma).endsWith(";base64")
+		? new TextDecoder().decode(Uint8Array.from(atob(body), (character) => character.charCodeAt(0)))
+		: decodeURIComponent(body);
+}
+
 /**
  * Create a basic string_decoder module
  */
@@ -1060,10 +1091,12 @@ function createRequire(
     // Cache before loading to handle circular dependencies
 		moduleCache[resolvedPath] = module;
 
+		// (a data: URL is a module's source itself, as a resolve hook can answer with one)
+		const data = resolvedPath.startsWith("data:");
 		// (a file whose extension a loader is set for, other than a module's own, is what that loader makes of it)
 		const extension = pathShim.extname(resolvedPath);
 
-		if (!OWN_EXTENSIONS.has(extension) && typeof moduleShim._extensions[extension] === "function") {
+		if (!data && !OWN_EXTENSIONS.has(extension) && typeof moduleShim._extensions[extension] === "function") {
 			(moduleShim._extensions[extension] as Loader)(module, resolvedPath);
 			module.loaded = true;
 
@@ -1081,8 +1114,12 @@ function createRequire(
 		}
 
     // Read and execute JS file
-		const rawCode = vfs.readFileSync(resolvedPath, "utf8");
-		const dirname = pathShim.dirname(resolvedPath);
+		const rawCode = data
+			? dataText(resolvedPath)
+			: vfs.readFileSync(resolvedPath, "utf8");
+		const dirname = data
+			? currentDir
+			: pathShim.dirname(resolvedPath);
 
     // Check processed code cache (useful for HMR when module cache is cleared but code hasn't changed)
     // Use a simple hash of the content for cache key to handle content changes
@@ -1170,9 +1207,9 @@ function createRequire(
 		return module;
 	};
 
-	const require: RequireFunction = (id: string): unknown => {
+	const unhooked = (id: string): unknown => {
 		if (options.modules?.[id] !== undefined) {
-			return require(options.modules[id]);
+			return unhooked(options.modules[id]);
 		}
 
     // Handle node: protocol prefix (Node.js 16+)
@@ -1208,6 +1245,21 @@ function createRequire(
 		if (id === "module") {
 			return {
 				...moduleShim,
+				"registerHooks": function({ resolve, load }: { "resolve"?: ResolveHook; "load"?: unknown }) {
+					if (load !== undefined) {
+						throw new Error("Not yet implemented.");
+					}
+
+					const hooks = hooksOf(moduleCache);
+
+					hooks.push(resolve);
+
+					return {
+						"deregister": function() {
+							hooks.splice(hooks.indexOf(resolve), 1);
+						}
+					};
+				},
 				"createRequire": (filenameOrUrl: string) => {
           // Convert file:// URL to path
 					let fromPath = filenameOrUrl;
@@ -1243,7 +1295,7 @@ function createRequire(
 			return builtinModules[id];
 		}
 
-		const resolved = resolveModule(id, currentDir);
+		const resolved = resolveModule(pathOf(id), currentDir);
 
 		// If resolved to a built-in name (shouldn't happen but safety check)
 		if (builtinModules[resolved]) {
@@ -1253,12 +1305,55 @@ function createRequire(
 		return loadModule(resolved).exports;
 	};
 
+	// What a specifier names, as a URL, by the program's resolve hooks, each handed the one before it, the first the
+	// runtime's own resolution: the last registered runs first, as Node's does.
+	const hooked = (id: string): string => {
+		const context = { "parentURL": `file://${currentDir}/` };
+		const own = (specifier: string): { "url": string } => {
+			const resolved = resolveModule(pathOf(options.modules?.[specifier] ?? specifier), currentDir);
+
+			if (resolved.startsWith("/")) {
+				return { "url": `file://${resolved}` };
+			}
+
+			return { "url": `node:${resolved}` };
+		};
+
+		type Next = (specifier: string, given?: { "parentURL"?: string }) => { "url": string };
+
+		const chained = hooksOf(moduleCache).reduce<Next>((next, hook) => (specifier, given) => hook(specifier, given ?? context, next), own);
+
+		return chained(id, context).url;
+	};
+
+	const require: RequireFunction = (id: string): unknown => {
+		if (hooksOf(moduleCache).length === 0) {
+			return unhooked(id);
+		}
+
+		const url = hooked(id);
+
+		return url.startsWith("data:")
+			? loadModule(url).exports
+			: unhooked(url);
+	};
+
 	require.resolve = (id: string): string => {
+		if (hooksOf(moduleCache).length > 0) {
+			const url = hooked(id);
+
+			if (url.startsWith("data:")) {
+				return url;
+			}
+
+			id = url;
+		}
+
 		if (id === "fs" || id === "process" || builtinModules[id]) {
 			return id;
 		}
 
-		return resolveModule(id, currentDir);
+		return resolveModule(pathOf(id), currentDir);
 	};
 
 	require.cache = moduleCache;
@@ -1910,6 +2005,20 @@ if (isEntry(import.meta)) {
 		// and a package compiled with TypeScript's own takes this's first.
 		disk.writeFileSync(`${folder}/node_modules/built/self.js`, "module.exports.self = this === module.exports;");
 		assert.equal((program("built/self.js") as { "self": boolean }).self, true);
+
+		// A file: URL names its file, and a resolve hook registered with node:module's registerHooks answers first, as Node's
+		// do: the API's log.test.ts stands in for cloudflare:workers with a data: URL so.
+		assert.equal((program(`file://${folder}/node_modules/built/self.js`) as { "self": boolean }).self, true);
+
+		const { deregister } = (program("node:module") as { "registerHooks": (hooks: { "resolve": ResolveHook }) => { "deregister": () => void } }).registerHooks({
+			"resolve": (specifier, context, next) => (specifier === "cloudflare:workers"
+				? { "url": "data:text/javascript,export const tracing = %22stood in%22;", "shortCircuit": true }
+				: next(specifier, context))
+		});
+
+		assert.equal((program("cloudflare:workers") as { "tracing": string }).tracing, "stood in");
+		assert.equal((program("built") as { "from": string }).from, "main");
+		deregister();
 
 		// Required into modules of its own, a package is loaded apart from the program's, as the editor's wrangler loads a
 		// Worker.
