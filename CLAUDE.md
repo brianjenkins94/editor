@@ -42,7 +42,8 @@ folder. In lib, `util/esbuild/index.ts` is imported as `./util/esbuild`.
 
 The top level stays minimal: `.github/`, `.vscode/`, `.gitignore`, `CLAUDE.md`, `eslint.config.js`, `LICENSE`,
 `package.json`, `README.md`, `tsconfig.json`, plus `.backlog/` and `.silo/` where a repository has them, and
-`.mcp.json` where an agent session starts an MCP server there (the editor's starts debug-mcp). Everything else goes
+`.mcp.json` where an agent session starts an MCP server there (the editor's starts debug-mcp), and `.env` with its
+`.env.example` where something reads secrets from it (the editor's debug-mcp reads its Jev key and Claude Code token). Everything else goes
 in a folder.
 
 No markdown files but `README.md` and this one. What a project knows goes in its records, which `backlog check` holds
