@@ -257,6 +257,11 @@ function write(machine: Machine, frame: Frame, value: unknown): void {
 		return;
 	}
 
+	put(machine, object, key, value);
+}
+
+// A member's write: `object[key] = value`, which escapes a call that didn't make the object.
+function put(machine: Machine, object: unknown, key: PropertyKey, value: unknown): void {
 	if (isNullish(object)) {
 		throw nullish(object as null | undefined, key, true);
 	}
@@ -265,12 +270,21 @@ function write(machine: Machine, frame: Frame, value: unknown): void {
 	(object as Record<PropertyKey, unknown>)[key] = value;
 }
 
+// An object pattern's properties written to a member, `{ "seed": this.seed }`: each one's object is evaluated before
+// it's written to.
+function members(pattern: ts.ObjectLiteralExpression): ts.PropertyAccessExpression[] {
+	return pattern.properties.flatMap((each) => (ts.isPropertyAssignment(each) && isPropertyAccessExpression(each.initializer) && isIdentifier(each.initializer.name)
+		? [each.initializer]
+		: []));
+}
+
 // What an object pattern's property takes from `value`, by name: `{ then }`'s `then`, `{ "fork": back }`'s `fork` into
-// `back`, and `{ ...rest }` the rest. Only names are targets yet, with no defaults.
-function targets(pattern: ts.ObjectLiteralExpression, value: unknown): [string, unknown][] {
+// `back` or `{ "seed": this.seed }`'s `seed` into a member, and `{ ...rest }` the rest. Only names and members are
+// targets yet, with no defaults.
+function targets(pattern: ts.ObjectLiteralExpression, value: unknown): [string | ts.PropertyAccessExpression, unknown][] {
 	const named = new Set<string>();
 
-	return pattern.properties.map(function(each): [string, unknown] {
+	return pattern.properties.map(function(each): [string | ts.PropertyAccessExpression, unknown] {
 		if (ts.isShorthandPropertyAssignment(each) && each.objectAssignmentInitializer === undefined) {
 			named.add(each.name.text);
 
@@ -280,11 +294,13 @@ function targets(pattern: ts.ObjectLiteralExpression, value: unknown): [string, 
 			];
 		}
 
-		if (ts.isPropertyAssignment(each) && isIdentifier(each.initializer) && (isIdentifier(each.name) || ts.isStringLiteral(each.name) || ts.isNumericLiteral(each.name))) {
+		if (ts.isPropertyAssignment(each) && (isIdentifier(each.initializer) || members(pattern).includes(each.initializer as ts.PropertyAccessExpression)) && (isIdentifier(each.name) || ts.isStringLiteral(each.name) || ts.isNumericLiteral(each.name))) {
 			named.add(each.name.text);
 
 			return [
-				each.initializer.text,
+				isIdentifier(each.initializer)
+					? each.initializer.text
+					: each.initializer as ts.PropertyAccessExpression,
 				property(value, each.name.text)
 			];
 		}
@@ -300,22 +316,92 @@ function targets(pattern: ts.ObjectLiteralExpression, value: unknown): [string, 
 	});
 }
 
-// A destructuring assignment, `({ then } = value)`: the right side, then each name assigned what it takes, and the
-// expression is what it took apart.
+// What an array pattern's elements take from `value`, in order, from its iterator: `[fn, receiver]`'s each the next
+// value, a hole skipping one, and `[...rest]` the rest. An iterator left before its end is closed, as the language
+// closes it. Only names are targets yet, with no defaults.
+function taken(pattern: ts.ArrayLiteralExpression, value: unknown): [string, unknown][] {
+	const iterator = (value as Iterable<unknown>)[Symbol.iterator]();
+	let done = false;
+
+	function next(): unknown {
+		const step = done
+			? undefined
+			: iterator.next();
+
+		done = step === undefined || step.done === true;
+
+		return done
+			? undefined
+			: step.value;
+	}
+
+	const names = pattern.elements.flatMap(function(each): [string, unknown][] {
+		if (ts.isSpreadElement(each) && isIdentifier(each.expression)) {
+			const rest: unknown[] = [];
+
+			for (let item = next(); !done; item = next()) {
+				rest.push(item);
+			}
+
+			return [
+				[
+					each.expression.text,
+					rest
+				]
+			];
+		}
+
+		const item = next();
+
+		if (ts.isOmittedExpression(each)) {
+			return [];
+		}
+
+		if (isIdentifier(each)) {
+			return [
+				[
+					each.text,
+					item
+				]
+			];
+		}
+
+		throw notYet(each);
+	});
+
+	if (!done) {
+		iterator.return?.();
+	}
+
+	return names;
+}
+
+// A destructuring assignment, `({ then } = value)` or `[fn, receiver] = values`: the right side, then each member's
+// object, one phase each, then each name or member assigned what it takes, and the expression is what it took apart.
 function destructure(machine: Machine, frame: Frame): void {
 	const { left, operatorToken, right } = frame.node as ts.BinaryExpression;
 
-	if (operatorToken.kind !== EQUALS || !ts.isObjectLiteralExpression(left)) {
+	if (operatorToken.kind !== EQUALS || (!ts.isObjectLiteralExpression(left) && !ts.isArrayLiteralExpression(left))) {
 		throw notYet(left);
 	}
 
+	const written = ts.isObjectLiteralExpression(left)
+		? members(left)
+		: [];
+
 	if (frame.phase === 0) {
 		machine.evaluate(right);
-		frame.phase = 1;
+	} else if (frame.phase <= written.length) {
+		machine.evaluate(written[frame.phase - 1].expression);
+	}
+
+	if (frame.phase <= written.length) {
+		frame.phase += 1;
 
 		return;
 	}
 
+	const objects = machine.values.splice(machine.values.length - written.length);
 	const value = machine.values.pop();
 
 	if (isNullish(value)) {
@@ -326,8 +412,14 @@ function destructure(machine: Machine, frame: Frame): void {
 		throw new TypeError(`Cannot destructure '${shown}' as it is ${shown}.`);
 	}
 
-	for (const [name, taken] of targets(left, value)) {
-		machine.assign(name, taken, frame.scope);
+	for (const [target, each] of ts.isObjectLiteralExpression(left)
+		? targets(left, value)
+		: taken(left, value)) {
+		if (typeof target === "string") {
+			machine.assign(target, each, frame.scope);
+		} else {
+			put(machine, objects[written.indexOf(target)], target.name.text, each);
+		}
 	}
 
 	machine.leave(value);

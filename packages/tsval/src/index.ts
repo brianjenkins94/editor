@@ -881,7 +881,8 @@ if (isEntry(import.meta)) {
 
 		// As tsval's own machine.ts takes `({ "fork": back } = error)` and promises.ts `({ then } = value)`: an object
 		// pattern assigns each name what it takes, by its own name or the property it's under, and the rest to a spread,
-		// and the assignment is what it took apart.
+		// and the assignment is what it took apart. A member takes it too, as machine.ts's
+		// `({ "seed": this.seed } = fork.state)` does.
 		logged.length = 0;
 		assert.deepEqual((await run(await program("assigned.ts", [
 			"let then: unknown;",
@@ -889,8 +890,10 @@ if (isEntry(import.meta)) {
 			"let rest: unknown;",
 			"const value = { \"then\": 1, \"fork\": 2, \"other\": 3 };",
 			"const result = ({ then, \"fork\": back, ...rest } = value);",
+			"const fork = { \"seed\": 0, \"clock\": 0 };",
 			"",
-			"console.log(then, back, rest, result === value);"
+			"({ \"seed\": fork.seed, \"other\": fork.clock } = value);",
+			"console.log(then, back, rest, result === value, fork);"
 		]), {
 			"globals": { "console": console }
 		})).error, undefined);
@@ -899,8 +902,45 @@ if (isEntry(import.meta)) {
 				1,
 				2,
 				{ "other": 3 },
-				true
+				true,
+				{ "seed": undefined, "clock": 3 }
 			]
+		]);
+
+		// As tsval's own expressions.ts takes `[fn, receiver, values] = [...]`: an array pattern assigns each name the next
+		// value its iterator gives, a hole skips one and a spread takes the rest, and an iterator it doesn't finish is closed.
+		logged.length = 0;
+		assert.deepEqual((await run(await program("taken.ts", [
+			"let fn: unknown;",
+			"let receiver: unknown;",
+			"let rest: unknown;",
+			"let closed = false;",
+			"const values = [1, 2, 3, 4];",
+			"const result = ([fn, , receiver, ...rest] = values);",
+			"",
+			"function* counting() {",
+			"\ttry {",
+			"\t\tyield 1;",
+			"\t\tyield 2;",
+			"\t} finally {",
+			"\t\tclosed = true;",
+			"\t}",
+			"}",
+			"",
+			"console.log(fn, receiver, rest, result === values);",
+			"[fn] = counting();",
+			"console.log(fn, closed);"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				1,
+				3,
+				[4],
+				true
+			],
+			[1, true]
 		]);
 
 		// As tsval's own bindings.ts declares `function fn(this: unknown, ...values: unknown[])`: a `this` parameter is
