@@ -1,14 +1,15 @@
 // The editor's node:test (spec/node-test.js), run here by Node as the debugger runs it: a test's `timeout`
 // fails it as node's does once it hasn't settled in time, and one that settles within it passes; and its `mock` holds
-// where node's does, the same tests passing under both; and its reporters are given the events node's are.
+// where node's does, the same tests passing under both; its reporters are given the events node's are; and a failed hook
+// fails the process as node's does.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import * as path from "node:path";
 import { test } from "node:test";
 import * as fs from "@brianjenkins94/util/fs";
 
 // What `body` (tests declared with `test` from the editor's node:test, or with `node`, Node's own) prints when Node runs it,
-// given `flags` and, beside it, `files`.
+// given `flags` and, beside it, `files`, and the status it exits with.
 async function ran(body, { node = false, flags = [], files = {} } = {}) {
 	const folder = await fs.mkdtemp(path.join(fs.tmpdir(), "node-test-"));
 
@@ -21,7 +22,7 @@ async function ran(body, { node = false, flags = [], files = {} } = {}) {
 			await fs.writeFile(path.join(folder, name), text);
 		}
 
-		return execFileSync(process.execPath, [
+		const { stdout, status } = spawnSync(process.execPath, [
 			...flags,
 			path.join(folder, "tests.cjs")
 		], {
@@ -29,13 +30,15 @@ async function ran(body, { node = false, flags = [], files = {} } = {}) {
 			"encoding": "utf8",
 			"env": { ...process.env, "NODE_TEST_CONTEXT": undefined }
 		});
+
+		return { "printed": stdout, "status": status };
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });
 	}
 }
 
 test("a test's timeout fails it as node's does when it hasn't settled in time; one that settles in time passes", async () => {
-	const printed = await ran([
+	const { printed } = await ran([
 		"test(\"never settles\", { timeout: 30 }, () => new Promise(() => {}));",
 		"test(\"settles in time\", { timeout: 1000 }, () => new Promise((resolve) => { setTimeout(resolve, 10); }));",
 		"test(\"no timeout\", () => {});"
@@ -45,6 +48,20 @@ test("a test's timeout fails it as node's does when it hasn't settled in time; o
 	assert.match(printed, /✔ settles in time/u, printed);
 	assert.match(printed, /✔ no timeout/u, printed);
 	assert.match(printed, /ℹ pass 2\nℹ fail 1/u, printed);
+});
+
+test("a hook that fails fails the process, as node's does, though no test ran", async () => {
+	const body = [
+		"test.before(() => { throw new Error(\"no Chromium to launch\"); });",
+		"test(\"needs it\", () => {});"
+	].join("\n");
+	const statuses = [];
+
+	for (const node of [true, false]) {
+		statuses.push((await ran(body, { "node": node })).status);
+	}
+
+	assert.deepEqual(statuses, [1, 1]);
 });
 
 // Tests of `mock` that hold under node's own, so under the editor's they say it does as node's does.
@@ -138,7 +155,7 @@ test("method: an object's method mocked, its calls kept, and restored", () => {
 
 test("mock: fn, method and timers do as node's do — the same tests pass under both", async () => {
 	for (const node of [true, false]) {
-		const printed = await ran(MOCKED, { "node": node });
+		const { printed } = await ran(MOCKED, { "node": node });
 
 		assert.match(printed, /ℹ pass 4\nℹ fail 0/u, `${node ? "node's" : "the editor's"}: ${printed}`);
 	}
@@ -179,9 +196,8 @@ test.todo("someday", () => {});
 		],
 		"files": { "reporter.mjs": REPORTER }
 	};
-	// (node's exits 1 where a test failed)
-	const nodes = await ran(body, { ...options, "node": true }).catch((error) => error.stdout);
-	const editors = await ran(body, options);
+	const nodes = (await ran(body, { ...options, "node": true })).printed;
+	const editors = (await ran(body, options)).printed;
 
 	assert.equal(editors, nodes);
 	assert.match(editors, /\["test:fail","Sum",0,"suite",null,"number"\]/u);

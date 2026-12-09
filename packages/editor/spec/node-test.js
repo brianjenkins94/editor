@@ -651,6 +651,12 @@ async function runAll() {
 	}
 
 	await Promise.all(reporters.map((each) => each.drained));
+
+	// (what failed, a hook too, fails the process, as node's does)
+	if (counts.fail > 0) {
+		process.exitCode = 1;
+	}
+
 	tell("done", String(counts.fail));
 }
 
