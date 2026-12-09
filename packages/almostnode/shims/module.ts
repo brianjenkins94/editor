@@ -3,6 +3,8 @@
  * Provides basic module system functionality
  */
 
+import { isEntry } from "@brianjenkins94/util/env";
+
 export function createRequire(filename: string): (id: string) => unknown {
   // Return a require function that can be used by modules
 	return function require(id: string): unknown {
@@ -78,6 +80,115 @@ export function syncBuiltinESMExports(): void {
   // No-op in browser
 }
 
+// What a source map's mappings say: each segment's generated line and column, and where it came from.
+type Entry = [number, number, string, number, number, string | undefined];
+
+interface Payload { "sources": string[]; "sourceRoot"?: string; "names"?: string[]; "mappings": string }
+
+const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+// A segment's fields, each a base64 VLQ: its low bit is the sign, and each digit's sixth bit says another follows.
+function decoded(segment: string): number[] {
+	const fields: number[] = [];
+	let value = 0;
+	let shift = 0;
+
+	for (const character of segment) {
+		const digit = BASE64.indexOf(character);
+
+		value += (digit & 31) * 2 ** shift;
+		shift += 5;
+
+		if ((digit & 32) === 0) {
+			fields.push(value % 2 === 1
+				? -Math.floor(value / 2)
+				: value / 2);
+			value = 0;
+			shift = 0;
+		}
+	}
+
+	return fields;
+}
+
+// Node's module.SourceMap: a source map's entries, sorted as they're generated, and the one a generated position is
+// in (findEntry, from 0), as a stack trace maps a line back. A segment with no source isn't an entry.
+export class SourceMap {
+	readonly #payload: Payload;
+	readonly #entries: Entry[] = [];
+
+	public constructor(payload: Payload) {
+		this.#payload = payload;
+
+		const sources = payload.sources.map((source) => (payload.sourceRoot ?? "") + source);
+		let [source, originalLine, originalColumn, name] = [0, 0, 0, 0];
+
+		payload.mappings.split(";").forEach((line, generatedLine) => {
+			let generatedColumn = 0;
+
+			for (const segment of line.split(",").filter((each) => each !== "")) {
+				const fields = decoded(segment);
+
+				generatedColumn += fields[0];
+
+				if (fields.length >= 4) {
+					source += fields[1];
+					originalLine += fields[2];
+					originalColumn += fields[3];
+					name += fields[4] ?? 0;
+
+					this.#entries.push([
+						generatedLine,
+						generatedColumn,
+						sources[source],
+						originalLine,
+						originalColumn,
+						fields.length > 4
+							? payload.names?.[name]
+							: undefined
+					]);
+				}
+			}
+		});
+	}
+
+	public get payload(): Payload {
+		return this.#payload;
+	}
+
+	public findEntry(lineOffset: number, columnOffset: number): Record<string, unknown> {
+		const before = (entry: Entry) => lineOffset < entry[0] || (lineOffset === entry[0] && columnOffset < entry[1]);
+		let first = 0;
+		let count = this.#entries.length;
+
+		while (count > 1) {
+			const step = Math.floor(count / 2);
+
+			if (before(this.#entries[first + step])) {
+				count = step;
+			} else {
+				first += step;
+				count -= step;
+			}
+		}
+
+		const entry = this.#entries[first];
+
+		if (entry === undefined || (first === 0 && before(entry))) {
+			return {};
+		}
+
+		return {
+			"generatedLine": entry[0],
+			"generatedColumn": entry[1],
+			"originalSource": entry[2],
+			"originalLine": entry[3],
+			"originalColumn": entry[4],
+			"name": entry[5]
+		};
+	}
+}
+
 export const Module = {
 	"createRequire": createRequire,
 	"builtinModules": builtinModules,
@@ -85,7 +196,37 @@ export const Module = {
 	"_cache": _cache,
 	"_extensions": _extensions,
 	"_pathCache": _pathCache,
-	"syncBuiltinESMExports": syncBuiltinESMExports
+	"syncBuiltinESMExports": syncBuiltinESMExports,
+	"SourceMap": SourceMap
 };
 
 export default Module;
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const node = await import("node:module");
+	const { "default": ts } = await import("typescript");
+
+	// A map TypeScript writes, as the editor's coverage.ts test reads one: each position finds what Node's finds.
+	const { sourceMapText } = ts.transpileModule("export function greet(name: string | null) {\n\tif (name === null) {\n\t\treturn \"nobody\";\n\t}\n\n\treturn \"hello \" + name;\n}\n", {
+		"compilerOptions": { "sourceMap": true, "module": ts.ModuleKind.ESNext },
+		"fileName": "greet.ts"
+	});
+	const payload = JSON.parse(sourceMapText) as Payload;
+	const ours = new SourceMap(payload);
+	const theirs = new node.SourceMap(payload as unknown as ConstructorParameters<typeof node.SourceMap>[0]);
+
+	// (before the first entry, inside lines, past a line's end and past the map's)
+	const positions = [
+		[0, 0],
+		[1, 4],
+		[2, 9],
+		[5, 1],
+		[5, 30],
+		[40, 0]
+	];
+
+	for (const [line, column] of positions) {
+		assert.deepEqual(ours.findEntry(line, column), theirs.findEntry(line, column));
+	}
+}
