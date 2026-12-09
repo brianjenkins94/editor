@@ -1,7 +1,6 @@
 // SOURCE: https://claude.ai/artifact/FgzPgrAL8H4NwmqmPdHyTc
 import type { Node } from "./markdown";
 import { isEntry } from "@brianjenkins94/util/env";
-import { stopwords } from "@orama/stopwords/english";
 import nlp from "compromise/two";
 import { stem } from "porter2";
 import { CHECKING_VERBS, NEGATION, PROBLEM_NOUNS, PROBLEM_VERBS } from "./lexicon";
@@ -44,15 +43,20 @@ export interface MarkOptions {
 	"lines"?: number;
 }
 
-const STOP = new Set([
-	...stopwords,
-	"one",
-	"two",
-	"three",
-	"also",
-	"just",
-	"done"
+// The small words that say nothing of what a sentence is about: compromise's, by how it tags them, and a few it tags as
+// something else.
+// SOURCE: https://github.com/spencermountain/compromise/issues/985
+const SMALL_TAGS = /^(?:Adverb|Auxiliary|Conjunction|Copula|Determiner|Modal|Negative|Possessive|Preposition|Pronoun|QuestionWord)$/u;
+const { lexicon } = (nlp.model() as { "one": { "lexicon": Record<string, string[] | string> } }).one;
+const SMALL = new Set([
+	...Object.keys(lexicon).filter((word) => [lexicon[word]].flat().some((tag) => SMALL_TAGS.test(tag))),
+	..."be been being do does did done have has had one two three no own same all other most here there also just".split(" ")
 ]);
+
+// A contraction is small when what it's short for is: "isn't" is "is" and "not".
+function isSmall(word: string) {
+	return SMALL.has(word) || (word.includes("'") && nlp(word).json()[0].terms.every((term) => SMALL.has(term.implicit || term.normal)));
+}
 
 function formsOf(word: string) {
 	const root = word.replace(/e$/u, "");
@@ -100,7 +104,7 @@ function stemsOf(text: string) {
 	const stems = new Map<string, string>();
 
 	for (const word of wordsOf(text)) {
-		if (word.length > 1 && !STOP.has(word) && !/^\d+$/u.test(word) && !stems.has(stem(word))) {
+		if (word.length > 1 && !isSmall(word) && !/^\d+$/u.test(word) && !stems.has(stem(word))) {
 			stems.set(stem(word), word);
 		}
 	}

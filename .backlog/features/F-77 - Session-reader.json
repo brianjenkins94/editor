@@ -5,7 +5,6 @@
   "owns": [
     ".env.example",
     "npm:@anthropic-ai/claude-code",
-    "npm:@orama/stopwords",
     "npm:compromise",
     "npm:mdast-util-from-markdown",
     "npm:mdast-util-gfm-table",

@@ -23,7 +23,6 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",
-    "@orama/stopwords": "latest",
     "compromise": "latest",
     "mdast-util-from-markdown": "latest",
     "mdast-util-gfm-table": "latest",
