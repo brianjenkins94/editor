@@ -1,7 +1,7 @@
 // (a run loads this file as a module of its own, with Node's built-ins and nothing else: not util's)
 import { createHash, randomBytes } from "node:crypto";
 // eslint-disable-next-line ts/no-restricted-imports -- a run gives this file Node's fs, and no packages
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import Module from "node:module";
 import * as path from "node:path";
 import * as url from "node:url";
@@ -247,7 +247,7 @@ class DurableObjectId {
 
 // One Durable Object: its SQLite storage, its alarm, which a run keeps but never fires (a test calls what it would), and
 // the instance the Worker's class makes, made when it's first called.
-interface Instance { "database": Database; "alarm": number | null; "object"?: object }
+interface Instance { "database": Database; "alarm": number | null; "gate": Promise<unknown>; "object"?: object }
 
 // A namespace of Durable Objects, as the Worker reaches one: each id's object, called over RPC as a stub, which a method
 // is called on as a promise.
@@ -256,7 +256,8 @@ function durableObjects(Database: new () => Database, made: Map<string, Instance
 		if (!made.has(id.toString())) {
 			made.set(id.toString(), {
 				"database": new Database(),
-				"alarm": null
+				"alarm": null,
+				"gate": Promise.resolve()
 			});
 		}
 
@@ -309,7 +310,14 @@ function durableObjects(Database: new () => Database, made: Map<string, Instance
 			each.object = new Class({
 				"id": id,
 				"storage": storage,
-				"blockConcurrencyWhile": async (callback: () => Promise<unknown>) => callback(),
+				// (a call that comes in meanwhile waits for it, as workerd's input gate holds it)
+				"blockConcurrencyWhile": function(callback: () => Promise<unknown>) {
+					const blocking = Promise.resolve().then(callback);
+
+					each.gate = blocking.catch(() => undefined);
+
+					return blocking;
+				},
 				"waitUntil": () => undefined
 			}, env);
 		}
@@ -340,10 +348,12 @@ function durableObjects(Database: new () => Database, made: Map<string, Instance
 						return id;
 					}
 
-					return function(...values: unknown[]) {
+					return async function(...values: unknown[]) {
 						const called = object(id);
 
-						return Promise.resolve(Reflect.apply(called[method] as (...values: unknown[]) => unknown, called, values));
+						await instance(id).gate;
+
+						return Reflect.apply(called[method] as (...values: unknown[]) => unknown, called, values);
 					};
 				}
 			});
@@ -421,6 +431,103 @@ function bucket() {
 	};
 }
 
+// Workers Assets, served ahead of the Worker as wrangler serves them: a file under the assets directory by its path, or
+// with .html or /index.html after it, typed by its extension, with the headers its _headers rules give that path.
+const TYPES: Record<string, string> = {
+	".html": "text/html; charset=utf-8",
+	".js": "text/javascript; charset=utf-8",
+	".css": "text/css; charset=utf-8",
+	".json": "application/json",
+	".svg": "image/svg+xml",
+	".png": "image/png",
+	".txt": "text/plain; charset=utf-8"
+};
+
+function assets(directory: string) {
+	const rules: { "pattern": RegExp; "headers": [string, string][] }[] = [];
+	const rulesFile = path.join(directory, "_headers");
+	const lines = existsSync(rulesFile)
+		? readFileSync(rulesFile, "utf8").split(/\r?\n/u)
+		: [];
+
+	// (a path's line, unindented, then its headers, indented; # for a comment)
+	for (const line of lines.filter((each) => each.trim() !== "" && !each.trim().startsWith("#"))) {
+		if (/^\s/u.test(line)) {
+			const colon = line.indexOf(":");
+
+			rules.at(-1)?.headers.push([
+				line.slice(0, colon).trim(),
+				line.slice(colon + 1).trim()
+			]);
+		} else {
+			const pattern = line.trim().replaceAll(/[.+?^${}()|[\]\\]/gu, "\\$&").replaceAll("*", ".*").replaceAll(/:\w+/gu, "[^/]+");
+
+			rules.push({
+				"pattern": new RegExp(`^${pattern}$`, "u"),
+				"headers": []
+			});
+		}
+	}
+
+	return function(url: URL): Response | undefined {
+		const pathname = decodeURIComponent(url.pathname);
+		const found = [
+			pathname,
+			pathname + ".html",
+			path.posix.join(pathname, "index.html")
+		].filter((candidate) => !path.posix.basename(candidate).startsWith("_")).map((candidate) => path.join(directory, candidate)).find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+
+		if (found === undefined) {
+			return undefined;
+		}
+
+		const headers = new Headers({ "content-type": TYPES[path.extname(found)] ?? "application/octet-stream" });
+
+		for (const rule of rules.filter(({ pattern }) => pattern.test(pathname))) {
+			for (const [name, value] of rule.headers) {
+				headers.set(name, value);
+			}
+		}
+
+		return new Response(readFileSync(found), { "headers": headers });
+	};
+}
+
+// An email as the Worker's email handler gets it, from wrangler's /cdn-cgi/handler/email: the sender and recipient it
+// was posted with, the raw message's headers, and what the Worker rejects it with.
+function emailMessage(from: string, to: string, raw: string) {
+	const [head] = raw.split(/\r?\n\r?\n/u);
+	const headers = new Headers();
+
+	for (const line of head.replaceAll(/\r?\n[\t ]+/gu, " ").split(/\r?\n/u)) {
+		const colon = line.indexOf(":");
+
+		if (colon > 0) {
+			headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
+		}
+	}
+
+	const message = {
+		"from": from,
+		"to": to,
+		"headers": headers,
+		"raw": new Response(raw).body,
+		"rawSize": new TextEncoder().encode(raw).byteLength,
+		"rejected": undefined as string | undefined,
+		"setReject": function(reason: string) {
+			message.rejected = reason;
+		},
+		"forward": function() {
+			throw new Error("Not yet implemented.");
+		},
+		"reply": function() {
+			throw new Error("Not yet implemented.");
+		}
+	};
+
+	return message;
+}
+
 // A rate limit, as wrangler's simple one counts: so many calls a key in each period.
 function rateLimit({ limit, period }: { "limit": number; "period": number }) {
 	const counted = new Map<string, { "since": number; "count": number }>();
@@ -494,15 +601,40 @@ let ports = 8787;
 export function createTestHarness({ root, workers }: { "root": string; "workers": { "configPath": string; "secrets"?: Record<string, string>; "vars"?: Record<string, string> }[] }) {
 	const [{ configPath, secrets = {}, vars = {} }] = workers;
 	// eslint-disable-next-line ts/naming-convention -- wrangler.jsonc's
-	const config = jsonc(readFileSync(path.join(root, configPath), "utf8")) as { [binding: string]: unknown; "main": string; "vars"?: Record<string, unknown>; "d1_databases"?: { "binding": string; "migrations_dir"?: string }[]; "durable_objects"?: { "bindings": { "name": string; "class_name": string }[] }; "ratelimits"?: { "name": string; "simple": { "limit": number; "period": number } }[]; "r2_buckets"?: { "binding": string }[] };
+	const config = jsonc(readFileSync(path.join(root, configPath), "utf8")) as { [binding: string]: unknown; "main": string; "vars"?: Record<string, unknown>; "d1_databases"?: { "binding": string; "migrations_dir"?: string }[]; "durable_objects"?: { "bindings": { "name": string; "class_name": string }[] }; "ratelimits"?: { "name": string; "simple": { "limit": number; "period": number } }[]; "r2_buckets"?: { "binding": string }[]; "assets"?: { "directory": string } };
 	const logs: Log[] = [];
 	const databases = new Map<string, Database>();
 	const objects = new Map<string, Map<string, Instance>>();
 	let base: URL | undefined;
-	let worker: Record<string, unknown> & { "default": { "fetch": (request: Request, env: object, context: object) => Promise<Response>; "scheduled": (controller: object, env: object, context: object) => Promise<void> } } | undefined;
+	let worker: Record<string, unknown> & { "default": { "fetch": (request: Request, env: object, context: object) => Promise<Response>; "scheduled": (controller: object, env: object, context: object) => Promise<void>; "email": (message: object, env: object, context: object) => Promise<void> } } | undefined;
 	let env: Record<string, unknown> | undefined;
 
+	let asset: ReturnType<typeof assets> | undefined;
+
+	// A handler's run, done once what it waits on is.
+	async function invoked(handler: (context: object) => Promise<unknown>): Promise<void> {
+		const waits: Promise<unknown>[] = [];
+
+		await handler({
+			"waitUntil": (promise: Promise<unknown>) => waits.push(promise),
+			"passThroughOnException": () => undefined
+		});
+		await Promise.all(waits);
+	}
+
+	async function scheduled(cron: string): Promise<void> {
+		await invoked((context) => worker.default.scheduled({
+			"cron": cron,
+			"scheduledTime": Date.now(),
+			"noRetry": () => undefined
+		}, env, context));
+	}
+
 	async function load() {
+		if (config.assets !== undefined) {
+			asset = assets(path.join(root, config.assets.directory));
+		}
+
 		textModules();
 		timingSafeEqual();
 
@@ -580,12 +712,34 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 			return Promise.resolve();
 		},
 		// (a relative URL is the server's, as wrangler resolves it against listen's)
+		// (wrangler's own routes first: a cron run, an email delivered; then an asset; then the Worker)
 		"fetch": async function(input: string | URL | Request, init?: RequestInit): Promise<Response> {
 			const request = input instanceof Request
 				? input
 				: new Request(new URL(input, base), init);
+			const url = new URL(request.url);
 
-			return worker.default.fetch(request, env, {
+			if (url.pathname === "/cdn-cgi/handler/scheduled") {
+				await scheduled(url.searchParams.get("cron") ?? "");
+
+				return new Response("Ran scheduled event");
+			}
+
+			if (url.pathname === "/cdn-cgi/handler/email") {
+				const message = emailMessage(url.searchParams.get("from") ?? "", url.searchParams.get("to") ?? "", await request.text());
+
+				await invoked((context) => worker.default.email(message, env, context));
+
+				return message.rejected === undefined
+					? new Response("Worker successfully processed email")
+					: new Response(message.rejected, { "status": 400 });
+			}
+
+			const served = request.method === "GET" || request.method === "HEAD"
+				? asset?.(url)
+				: undefined;
+
+			return served ?? worker.default.fetch(request, env, {
 				"waitUntil": () => undefined,
 				"passThroughOnException": () => undefined
 			});
@@ -608,19 +762,7 @@ export function createTestHarness({ root, workers }: { "root": string; "workers"
 			},
 			"getEnv": () => Promise.resolve(env),
 			// (the cron's run, done once what it waits on is)
-			"scheduled": async function({ cron }: { "cron": string }) {
-				const waits: Promise<unknown>[] = [];
-
-				await worker.default.scheduled({
-					"cron": cron,
-					"scheduledTime": Date.now(),
-					"noRetry": () => undefined
-				}, env, {
-					"waitUntil": (promise: Promise<unknown>) => waits.push(promise),
-					"passThroughOnException": () => undefined
-				});
-				await Promise.all(waits);
-			},
+			"scheduled": async ({ cron }: { "cron": string }) => scheduled(cron),
 			"getDurableObjectStorage": function(binding: string, { id }: { "id": string }) {
 				const namespace = env[binding] as ReturnType<typeof durableObjects>;
 				const made = objects.get(binding);
@@ -679,11 +821,15 @@ if (isEntry(import.meta)) {
 			"\t\"vars\": { \"ENVIRONMENT\": \"local\", },",
 			"\t\"d1_databases\": [{ \"binding\": \"DB\", \"database_name\": \"local\", \"migrations_dir\": \"migrations\" }],",
 			"\t\"durable_objects\": { \"bindings\": [{ \"name\": \"COUNTER\", \"class_name\": \"Counter\" }] },",
-			"\t\"r2_buckets\": [{ \"binding\": \"COPIES\", \"bucket_name\": \"local\" }]",
+			"\t\"r2_buckets\": [{ \"binding\": \"COPIES\", \"bucket_name\": \"local\" }],",
+			"\t\"assets\": { \"directory\": \"public\" }",
 			"}"
 		].join("\n"));
 		await files.mkdir(path.join(folder, "src"));
 		await files.mkdir(path.join(folder, "migrations"));
+		await files.mkdir(path.join(folder, "public"));
+		await files.writeFile(path.join(folder, "public", "sign-in.html"), "Your code is ABCD-2345.");
+		await files.writeFile(path.join(folder, "public", "_headers"), "# the sign-in page\n/sign-in*\n  X-Frame-Options: DENY\n");
 		await files.writeFile(path.join(folder, "migrations", "0002_seen.sql"), "INSERT INTO seen (word) VALUES ('second');");
 		await files.writeFile(path.join(folder, "migrations", "0001_seen.sql"), "CREATE TABLE seen (word TEXT);\nINSERT INTO seen (word) VALUES ('first');");
 		await files.writeFile(path.join(folder, "src", "index.ts"), [
@@ -692,6 +838,8 @@ if (isEntry(import.meta)) {
 			"\thit() { this.sql.exec(\"INSERT INTO hits (at) VALUES (?)\", Date.now()); return this.sql.exec(\"SELECT count(*) AS hits FROM hits\").one().hits; }",
 			"}",
 			"export default {",
+			"\tasync scheduled(controller, env) { await env.DB.prepare(\"CREATE TABLE IF NOT EXISTS crons (cron TEXT)\").run(); await env.DB.prepare(\"INSERT INTO crons (cron) VALUES (?)\").bind(controller.cron).run(); },",
+			"\tasync email(message) { if (message.to !== \"inbox@example.com\" || message.headers.get(\"subject\") !== \"hello\") message.setReject(\"no such address\"); },",
 			"\tasync fetch(request: Request, env: { \"ENVIRONMENT\": string; \"SECRET\": string; \"DB\": D1Database; \"COUNTER\": DurableObjectNamespace }) {",
 			"\t\tif (new URL(request.url).pathname === \"/hit\") return Response.json(await env.COUNTER.get(env.COUNTER.idFromName(\"one\")).hit());",
 			"\t\tawait env.DB.prepare(\"CREATE TABLE said (word TEXT)\").run();",
@@ -759,6 +907,27 @@ if (isEntry(import.meta)) {
 		assert.equal(await copies.put("routine/000000000001.json", "{}", once), null);
 		assert.deepEqual(await (await copies.get("routine/000000000001.json")).json(), { "event": "sign_in" });
 		assert.deepEqual((await copies.list({ "prefix": "routine/" })).objects.map(({ key }) => key), ["routine/000000000001.json"]);
+
+		// An asset is served ahead of the Worker, by its path without .html, with its _headers.
+		const page = await server.fetch("/sign-in");
+
+		assert.equal(await page.text(), "Your code is ABCD-2345.");
+		assert.equal(page.headers.get("content-type"), "text/html; charset=utf-8");
+		assert.equal(page.headers.get("x-frame-options"), "DENY");
+
+		// wrangler's routes run a cron, and deliver an email the Worker takes or rejects.
+		assert.equal((await server.fetch("/cdn-cgi/handler/scheduled?cron=17+3+*+*+*")).status, 200);
+		assert.deepEqual((await env["DB"].prepare("SELECT cron FROM crons").all()).results, [
+			{ "cron": "17 3 * * *" }
+		]);
+
+		const deliver = async (to: string) => server.fetch(`/cdn-cgi/handler/email?${new URLSearchParams({ "from": "someone@example.com", "to": to })}`, {
+			"method": "POST",
+			"body": "From: someone@example.com\r\nSubject: hello\r\n\r\nthe body\r\n"
+		});
+
+		assert.equal((await deliver("inbox@example.com")).status, 200);
+		assert.equal((await deliver("anyone@example.com")).status, 400);
 
 		assert.deepEqual(await storage.exec("SELECT count(*) AS hits FROM hits"), [
 			{ "hits": 2 }
