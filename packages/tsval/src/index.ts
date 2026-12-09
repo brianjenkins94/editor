@@ -438,6 +438,20 @@ if (isEntry(import.meta)) {
 			["function"]
 		]);
 
+		// As the editor's run/install.ts waits on a word another thread sets: SharedArrayBuffer and Atomics are the
+		// language's.
+		logged.length = 0;
+		assert.equal((await run(await program("shared.ts", [
+			"const word = new Int32Array(new SharedArrayBuffer(4));",
+			"Atomics.store(word, 0, 7);",
+			"console.log(Atomics.load(word, 0));"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[7]
+		]);
+
 		// As the editor's run/install.ts puts a stand-in XMLHttpRequest on the global: a class without a name is named for
 		// where it's put, as an anonymous function is, and one put on a property is named nothing.
 		logged.length = 0;

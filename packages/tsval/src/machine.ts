@@ -336,7 +336,8 @@ export class Machine {
 			this.hold(value);
 		}
 
-		for (const name of [...BUILT_INS, "globalThis"]) {
+		// (one the host lacks, as a browser does SharedArrayBuffer unless it's cross-origin isolated, the program lacks too)
+		for (const name of [...BUILT_INS, "globalThis"].filter((each) => each in globalThis)) {
 			this.hold((globalThis as Record<string, unknown>)[name]);
 
 			if (!Object.hasOwn(globals, name)) {
