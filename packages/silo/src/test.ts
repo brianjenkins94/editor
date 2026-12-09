@@ -131,9 +131,9 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
-		// A runner that can't be started is an error, not a failing test: in the editor, where nothing can be spawned, a
-		// test that never ran isn't reported as failed.
-		assert.throws(() => runInline(["src/passes.ts"], "silo-no-such-runner", repo), { "code": "ENOENT" });
+		// A runner that can't be started is an error, not a failing test: Node says it isn't there, and the editor, where
+		// nothing but node can be spawned, says it can't start one, and a test that never ran isn't reported as failed.
+		assert.throws(() => runInline(["src/passes.ts"], "silo-no-such-runner", repo), { "code": /^(?:ENOENT|ENOSYS)$/u });
 
 		const tested = await runTests(["test/sum.test.mjs"], "node --test", repo);
 
