@@ -719,14 +719,9 @@ function createRequire(
 			main = pkg.browser;
 		}
 
-		if (!main && pkg.module) {
-			// module field is used by ESM-only packages (e.g., estree-walker)
-			main = pkg.module;
-		}
-
-		if (!main) {
-			main = pkg.main || "index.js";
-		}
+		// (then main, as Node's require takes it, and only without one the module field an ES-module-only package names, as
+		// estree-walker's)
+		main ||= pkg.main || pkg.module || "index.js";
 
 		const mainPath = pathShim.join(pkgRoot, main);
 
@@ -1745,6 +1740,14 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/node_modules/prettier/package.json`, JSON.stringify({ "name": "prettier", "main": "index.js" }));
 		disk.writeFileSync(`${folder}/node_modules/prettier/index.js`, "module.exports = { \"own\": true };");
 		assert.equal((program("prettier") as { "own"?: boolean }).own, true);
+
+		// A package with an ES module build beside its main is required as its main, as Node's require does: lucide's main
+		// is one file, and its module imports a file for each of its 2,100 icons.
+		disk.mkdirSync(`${folder}/node_modules/built`);
+		disk.writeFileSync(`${folder}/node_modules/built/package.json`, JSON.stringify({ "name": "built", "main": "main.js", "module": "module.mjs" }));
+		disk.writeFileSync(`${folder}/node_modules/built/main.js`, "module.exports = { \"from\": \"main\" };");
+		disk.writeFileSync(`${folder}/node_modules/built/module.mjs`, "export const from = \"module\";");
+		assert.equal((program("built") as { "from": string }).from, "main");
 
 		// A name with a slash after it is the package's folder, through its main, as npm's assert requires `util/` for the
 		// package rather than the built-in.
