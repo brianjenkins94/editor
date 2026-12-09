@@ -449,6 +449,12 @@ export const subjects: SubjectFamily[] = [
 		"from": ["root", "workbench"],
 		"to": ["workbench"]
 	},
+	// (an agent driving the debugger: F-76)
+	{
+		"pattern": "debug.*",
+		"from": ["root"],
+		"to": ["workbench"]
+	},
 	{
 		"pattern": "tasks.*",
 		"from": ["shell"],
