@@ -207,6 +207,18 @@ export function serveDriven(vscode: typeof vscodeApi, hub: Hub): void {
 		return settles(each, () => each.session.customRequest(action, { "threadId": THREAD }));
 	});
 
+	// (at a call the policy hasn't decided, as the Margin's buttons answer it: F-58)
+	serve(hub, "debug.decide", function(args) {
+		const { choice } = args as { "choice": string };
+		const each = sessionOf(args);
+
+		if (each.reason !== "capability") {
+			throw new Error("The session isn't stopped at a call, so there's nothing to decide.");
+		}
+
+		return settles(each, () => vscode.commands.executeCommand("editor.capability.decide", each.session.id, choice));
+	});
+
 	serve(hub, "debug.stop", function(args) {
 		const each = sessionOf(args);
 

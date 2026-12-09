@@ -1,6 +1,6 @@
 {
   "title": "Agent debugging",
-  "why": "An agent debugs a program as a person does in the editor: debug_start runs a file as F5 does, a debug session in the editor's UI that stops at its breakpoints (F-47); debug_step goes on as the debug toolbar's buttons do, Step Back included; debug_state and debug_list read where a session is as the Call Stack and Variables views show it, its statement, the code on that line and its Local scope, with what it has logged; debug_breakpoints sets a file's breakpoints as the gutter does, VS Code's own, so the person sees them; and debug_stop is the toolbar's Stop. It isn't a way in of its own (README, Agent tools): each tool asks a hub request (`debug.*`, packages/editor/debugger/driven.ts) that drives VS Code's own debug session, breakpoints and requests, and hears the session's events as VS Code's other views do, through a debug adapter tracker. A call the policy hasn't decided stops a session asking, in the Margin, where the person answers it; an agent's answer to it (debug_decide) isn't built yet.",
+  "why": "An agent debugs a program as a person does in the editor: debug_start runs a file as F5 does, a debug session in the editor's UI that stops at its breakpoints (F-47); debug_step goes on as the debug toolbar's buttons do, Step Back included; debug_state and debug_list read where a session is as the Call Stack and Variables views show it, its statement, the code on that line and its Local scope, with what it has logged; debug_breakpoints sets a file's breakpoints as the gutter does, VS Code's own, so the person sees them; and debug_stop is the toolbar's Stop. It isn't a way in of its own (README, Agent tools): each tool asks a hub request (`debug.*`, packages/editor/debugger/driven.ts) that drives VS Code's own debug session, breakpoints and requests, and hears the session's events as VS Code's other views do, through a debug adapter tracker. A call the policy hasn't decided stops a session asking, in the Margin, and debug_decide answers it as the Margin's buttons do, through the same command (`editor.capability.decide`, F-58).",
   "parent": "F-39",
   "owns": [
     "packages/editor/app/tools/debug/",
@@ -9,5 +9,5 @@
   "needs": [
     "F-47"
   ],
-  "untested": "Its tools ask hub requests that drive VS Code's own debug session, and those are F-75's to test, as its architecture suite drives the editor: test/agent-tools/debugger-driven.mjs starts a file to a breakpoint, steps it, reads its Local scope, continues it to its end and its output, moves its breakpoint as the gutter does, and stops it."
+  "untested": "Its tools ask hub requests that drive VS Code's own debug session, and those are F-75's to test, as its architecture suite drives the editor: test/agent-tools/debugger-driven.mjs starts a file to a breakpoint, steps it, reads its Local scope, continues it to its end and its output, moves its breakpoint as the gutter does, stops it, and skips a write it stopped asking at."
 }

@@ -73,3 +73,25 @@ test("the debugger, as an agent drives it: to a breakpoint, a step, on to the en
 		"lines": []
 	});
 });
+
+test("a call the policy hasn't decided stops the session asking, and the agent answers as the Margin's Skip does", async () => {
+	await ask("files.write", {
+		"path": "decided.ts",
+		"content": "import { writeFileSync } from \"node:fs\";\n\nwriteFileSync(\"decided.txt\", \"written\");\nconsole.log(\"done\");\n"
+	});
+
+	const asked = await ask("debug.start", { "program": "decided.ts" });
+
+	assert.deepEqual(where(asked), {
+		"state": "stopped",
+		"reason": "capability",
+		"line": 3,
+		"code": "writeFileSync(\"decided.txt\", \"written\");"
+	});
+
+	const ended = await ask("debug.decide", { "choice": "skip" });
+
+	assert.equal(ended.state, "terminated");
+	assert.deepEqual(ended.output, ["done"]);
+	await assert.rejects(ask("files.read", { "path": "decided.txt" }));
+});
