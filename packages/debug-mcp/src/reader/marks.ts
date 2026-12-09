@@ -1,9 +1,11 @@
 // SOURCE: https://claude.ai/artifact/FgzPgrAL8H4NwmqmPdHyTc
+import type { Node } from "./markdown";
 import { isEntry } from "@brianjenkins94/util/env";
 import { stopwords } from "@orama/stopwords/english";
 import { stem } from "porter2";
 import { split } from "sentence-splitter";
 import { CHECKING_VERBS, NEGATION, PROBLEM_NOUNS, PROBLEM_VERBS } from "./lexicon";
+import { markdownOf, parse, sliceOf, textOf } from "./markdown";
 
 type Role = "ask" | "code" | "detail" | "filler" | "heading" | "note" | "repeat" | "result" | "risk" | "you";
 
@@ -13,8 +15,11 @@ export interface Message {
 	"note": boolean;
 }
 
+type Kind = "cell" | "code" | "heading" | "label" | "prose";
+
 export interface Sentence {
 	"ref": string;
+	// Its Markdown.
 	"text": string;
 	"role": Role;
 	"tier": "dimmed" | "highlighted" | "plain";
@@ -22,15 +27,10 @@ export interface Sentence {
 	"words": number;
 }
 
-export interface Block {
-	"kind": "code" | "heading" | "item" | "label" | "paragraph";
-	"level": number;
-	"marker": string;
-	"sentences": Sentence[];
-}
-
 export interface Marked {
-	"blocks": Block[];
+	// The reply as it was parsed, where each paragraph, heading, table cell and code block holds its sentences.
+	"tree": Node;
+	"sentences": Sentence[];
 	"question": string;
 	"fingerprint": string;
 }
@@ -97,7 +97,7 @@ function wordsOf(text: string): string[] {
 function stemsOf(text: string) {
 	const stems = new Map<string, string>();
 
-	for (const word of wordsOf(text.replaceAll(/[`*]/gu, ""))) {
+	for (const word of wordsOf(text)) {
 		if (word.length > 1 && !STOP.has(word) && !/^\d+$/u.test(word) && !stems.has(stem(word))) {
 			stems.set(stem(word), word);
 		}
@@ -106,86 +106,33 @@ function stemsOf(text: string) {
 	return stems;
 }
 
-// What's read as prose: no code, no bold, and a link as its text. Code it starts with leaves its space, so the word after
-// it isn't read as the first.
-function proseOf(text: string) {
-	return text.replaceAll(/`[^`]*`/gu, " ").replaceAll("**", "").replaceAll("’", "'").replaceAll(/\[([^\]]*)\]\([^)]*\)/gu, "$1").trimEnd();
+// Where a text's sentences are. The splitter reads a copy as long as the text, where code is blanked, as its full stops
+// end nothing, and a full stop inside closing marks is moved past them, as the splitter would miss it.
+function rangesOf(nodes: Node[]) {
+	const copy = textOf(nodes, (code) => "\uE000".repeat(code.length))
+		.replaceAll("\n", " ")
+		.replaceAll(/([.!?…])(["'”’)\]]+(?=\s+\P{Ll}))/gu, "$2$1");
+
+	return split(copy).filter((node) => node.type === "Sentence" && node.raw.trim() !== "").map(({ raw, range }) => [
+		range[0] + raw.length - raw.trimStart().length,
+		range[0] + raw.trimEnd().length
+	]);
 }
 
-interface Parsed { "kind": Block["kind"]; "level": number; "marker": string; "text": string }
+function kindOf(node: Node, [parent, grandparent]: Node[]): Kind {
+	const text = textOf([node]);
 
-function blocksOf(source: string) {
-	const blocks: Parsed[] = [];
-	let paragraph: Parsed | undefined;
-	let code: string[] | undefined;
-
-	function add(kind: Block["kind"], text: string, level = 0, marker = "") {
-		const block = {
-			"kind": kind,
-			"level": level,
-			"marker": marker,
-			"text": text
-		};
-
-		blocks.push(block);
-		paragraph = undefined;
-
-		return block;
+	if (node.type === "heading" || (node.type === "tableCell" && grandparent.children[0] === parent)) {
+		return "heading";
 	}
 
-	for (const line of source.replaceAll("\r", "").split("\n")) {
-		if (/^\s*```/u.test(line)) {
-			if (code === undefined) {
-				code = [];
-			} else {
-				add("code", code.join("\n"));
-				code = undefined;
-			}
-		} else if (code !== undefined) {
-			code.push(line);
-		} else if (line.trim() === "") {
-			paragraph = undefined;
-		} else {
-			const item = /^(\s*)([*+-]|\d+[.)])\s+(.*)$/u.exec(line);
-			const heading = /^#{1,6}\s+(.*)$/u.exec(line);
-			const last = blocks.at(-1);
-
-			if (item !== null) {
-				add("item", item[3], Math.min(3, Math.floor(item[1].replaceAll("\t", "  ").length / 2)), /\d/u.test(item[2])
-					? item[2]
-					: "•");
-			} else if (heading !== null) {
-				add("heading", heading[1]);
-			} else if (line.startsWith("|")) {
-				add("paragraph", line.trim());
-			} else if (paragraph === undefined && line.trim().endsWith(":") && wordsOf(line).length <= 14) {
-				add("label", line.trim());
-			} else if (paragraph === undefined && /^\s/u.test(line) && last?.kind === "item") {
-				last.text += " " + line.trim();
-			} else if (paragraph === undefined) {
-				paragraph = add("paragraph", line.trim());
-			} else {
-				paragraph.text += " " + line.trim();
-			}
-		}
+	if (node.type === "tableCell") {
+		return "cell";
 	}
 
-	if (code !== undefined) {
-		add("code", code.join("\n"));
-	}
-
-	return blocks;
-}
-
-// The splitter reads a copy as long as the text, so where it splits the copy is where the text splits. In the copy, code,
-// links and a leading number are blanked, as their full stops end nothing, and a full stop inside closing marks is
-// moved past them, as the splitter would miss it.
-function sentencesOf(text: string) {
-	const copy = text
-		.replaceAll(/`[^`]*`|\[[^\]]*\]\([^)]*\)|^[*_]*\d+\./gu, (held) => "".repeat(held.length))
-		.replaceAll(/([.!?…])([*_]+(?=\s)|["'”’)\]*_]+(?=\s+\P{Ll}))/gu, "$2$1");
-
-	return split(copy).filter((node) => node.type === "Sentence").map((node) => text.slice(...node.range).trim()).filter((sentence) => sentence !== "");
+	return parent.type !== "listItem" && text.endsWith(":") && wordsOf(text).length <= 14
+		? "label"
+		: "prose";
 }
 
 function riskOf(prose: string) {
@@ -204,14 +151,13 @@ function riskOf(prose: string) {
 	return undefined;
 }
 
-function roleOf(text: string, kind: Block["kind"]): { "role": Role; "reason": string } {
-	const prose = proseOf(text);
-
+function roleOf(prose: string, kind: Kind): { "role": Role; "reason": string } {
 	if (kind === "code") {
 		return { "role": "code", "reason": "" };
 	}
 
-	if (kind !== "heading" && /\?\s*["'”’)*_]*$/u.test(prose)) {
+	// (a question in a table is one it's about, not one for you)
+	if (kind !== "cell" && kind !== "heading" && /\?\s*["'”’)*_]*$/u.test(prose)) {
 		return { "role": "ask", "reason": "ask" };
 	}
 
@@ -264,37 +210,70 @@ export function mark(source: Message[] | string, { question = "", overlap = 0.7,
 				{ "text": source, "note": false }
 			]
 		: source;
-	const blocks = messages.flatMap((message) => blocksOf(message.text).map((block) => ({ ...block, "note": message.note }))).map(function({ text, note, ...block }): Block {
-		return {
-			...block,
-			"sentences": (block.kind === "item" || block.kind === "paragraph"
-				? sentencesOf(text)
-				: [text]).map(function(part) {
-				const sentence: Sentence = {
-					"ref": "S" + (sentences.length + 1),
-					"text": part,
-					"tier": "plain",
-					"words": wordsOf(block.kind === "code"
-						? part
-						: proseOf(part)).length,
-					...roleOf(part, block.kind)
-				};
 
-				if (note) {
-					notes.add(sentence);
-
-					if (unremarkable(sentence) || sentence.role === "heading") {
-						sentence.role = "note";
-					}
-				}
-
-				sentences.push(sentence);
-				stems.set(sentence, stemsOf(part));
-
-				return sentence;
-			})
+	function sentenceOf(children: Node[], kind: Kind, note: boolean): Node {
+		// (code it starts with leaves a space, so the word after it isn't read as the first)
+		const prose = textOf(children, () => " ").replaceAll("’", "'").trimEnd();
+		const sentence: Sentence = {
+			"ref": "S" + (sentences.length + 1),
+			"text": markdownOf(children),
+			"tier": "plain",
+			"words": wordsOf(prose).length,
+			...roleOf(prose, kind)
 		};
-	});
+
+		if (note) {
+			notes.add(sentence);
+
+			if (unremarkable(sentence) || sentence.role === "heading") {
+				sentence.role = "note";
+			}
+		}
+
+		sentences.push(sentence);
+		stems.set(sentence, stemsOf(textOf(children)));
+
+		return { "type": "sentence", "ref": sentence.ref, "children": children };
+	}
+
+	function withSentences(node: Node, above: Node[], note: boolean): Node {
+		if (node.type === "code") {
+			return {
+				"type": "code",
+				"children": [
+					sentenceOf([
+						{ "type": "text", "value": node.value }
+					], "code", note)
+				]
+			};
+		}
+
+		if (node.type === "heading" || node.type === "paragraph" || node.type === "tableCell") {
+			const kind = kindOf(node, above);
+			const ranges = kind === "cell" || kind === "prose"
+				? rangesOf(node.children)
+				: [
+						[0, textOf(node.children).length]
+					];
+
+			return {
+				...node,
+				"children": ranges.map(([from, to]) => sentenceOf(sliceOf(node.children, from, to), kind, note))
+			};
+		}
+
+		return node.children === undefined
+			? node
+			: {
+					...node,
+					"children": node.children.map((child) => withSentences(child, [node, ...above], note))
+				};
+	}
+
+	const tree = {
+		"type": "root",
+		"children": messages.flatMap((message) => withSentences(parse(message.text), [], message.note).children)
+	};
 
 	sentences.forEach(function(sentence, index) {
 		const own = stems.get(sentence);
@@ -360,7 +339,8 @@ export function mark(source: Message[] | string, { question = "", overlap = 0.7,
 	}
 
 	return {
-		"blocks": blocks,
+		"tree": tree,
+		"sentences": sentences,
 		"question": asked,
 		"fingerprint": fingerprintOf(sentences)
 	};
@@ -381,7 +361,7 @@ if (isEntry(import.meta)) {
 		"Should I push the two commits?"
 	].join("\n");
 	const marked = mark(reply);
-	const tiers = Object.fromEntries(marked.blocks.flatMap((block) => block.sentences).map((sentence) => [
+	const tiers = Object.fromEntries(marked.sentences.map((sentence) => [
 		sentence.text,
 		[sentence.tier, sentence.reason]
 	]));
@@ -403,7 +383,7 @@ if (isEntry(import.meta)) {
 		"Lint has no errors.",
 		"If it fails, nothing is published.",
 		"It works, not only when a run reaches it."
-	].join("\n\n")).blocks.map((block) => block.sentences[0].reason), [
+	].join("\n\n")).sentences.map((sentence) => sentence.reason), [
 		"risk · failed",
 		"risk · isn't pushed",
 		"",
@@ -417,7 +397,7 @@ if (isEntry(import.meta)) {
 		"Tell me when you're signed in and I'll push the editor.",
 		"I'll leave lib alone unless you say to push that too.",
 		"Next is *Commits*."
-	].join("\n\n")).blocks.map((block) => block.sentences[0].role), [
+	].join("\n\n")).sentences.map((sentence) => sentence.role), [
 		"you",
 		"you",
 		"you",
@@ -428,23 +408,38 @@ if (isEntry(import.meta)) {
 	assert.deepEqual(mark([
 		{ "text": "The explorer's page is published from lib on every release. The push failed.", "note": true },
 		{ "text": "The explorer's page is published from lib on every release.", "note": false }
-	]).blocks.flatMap((block) => block.sentences).map((sentence) => [sentence.tier, sentence.reason]), [
+	]).sentences.map((sentence) => [sentence.tier, sentence.reason]), [
 		["dimmed", ""],
 		["highlighted", "risk · failed"],
 		["plain", ""]
 	]);
 
 	// A sentence can start with a package's name, and end inside bold or a quotation.
-	assert.deepEqual(mark("**There's no README.** lib isn't checked out. It says \"for others, yet.\" Nothing else does. \"Build the hook?\" came out as a go-ahead, as in Kobak et al. (2024) and [cd.yml](a. B.yml).").blocks[0].sentences.map((sentence) => sentence.text), [
+	assert.deepEqual(mark("**There's no README.** lib isn't checked out. It says \"for others, yet.\" Nothing else does. \"Build the hook?\" came out as a go-ahead, as in Kobak et al. (2024) and [cd.yml](.github/cd.yml).").sentences.map((sentence) => sentence.text), [
 		"**There's no README.**",
 		"lib isn't checked out.",
 		"It says \"for others, yet.\"",
 		"Nothing else does.",
-		"\"Build the hook?\" came out as a go-ahead, as in Kobak et al. (2024) and [cd.yml](a. B.yml)."
+		"\"Build the hook?\" came out as a go-ahead, as in Kobak et al. (2024) and [cd.yml](.github/cd.yml)."
+	]);
+
+	// Bold that holds more than a sentence is cut where they are, and each keeps its part of it.
+	assert.deepEqual(mark("**It's built. The push failed** on [cd.yml](.github/cd.yml).").sentences.map((sentence) => sentence.text), [
+		"**It's built.**",
+		"**The push failed** on [cd.yml](.github/cd.yml)."
+	]);
+
+	// A table is marked by the cell.
+	assert.deepEqual(mark("| Package | Blocked? |\n|---|---|\n| `hub` | It's published. The site isn't deployed. |").sentences.map((sentence) => [sentence.text, sentence.reason]), [
+		["Package", ""],
+		["Blocked?", ""],
+		["`hub`", ""],
+		["It's published.", ""],
+		["The site isn't deployed.", "risk · isn't deployed"]
 	]);
 
 	// A question about a file is about the lines that name it, though it's named as code.
-	assert.equal(mark("It built in 7 s. `cd.yml` deploys the site. Lint is clean. The page is small.\n\nShould I change `cd.yml`?").blocks[0].sentences[1].reason, "on-topic · cd.yml");
+	assert.equal(mark("It built in 7 s. `cd.yml` deploys the site. Lint is clean. The page is small.\n\nShould I change `cd.yml`?").sentences[1].reason, "on-topic · cd.yml");
 
 	// The same text always gets the same marks, and the fingerprint moves only when a mark does.
 	assert.equal(mark(reply).fingerprint, marked.fingerprint);

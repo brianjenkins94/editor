@@ -21,15 +21,6 @@ export const readerStyles = stylesheet({
 		"color": "var(--wa-color-text-quiet)",
 		"fontFamily": "var(--wa-font-family-code)"
 	},
-	".level-1": {
-		"paddingInlineStart": "var(--wa-space-l)"
-	},
-	".level-2": {
-		"paddingInlineStart": "var(--wa-space-2xl)"
-	},
-	".level-3": {
-		"paddingInlineStart": "var(--wa-space-3xl)"
-	},
 	".meter": {
 		"width": "100%",
 		"height": "var(--wa-space-xs)"

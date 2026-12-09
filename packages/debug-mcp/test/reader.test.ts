@@ -101,7 +101,7 @@ test("the reader shows the reply to your last message, in whichever session and 
 		assert.equal(state.session, "mine");
 		assert.equal(state.turn.said, "and push");
 		assert.equal(state.turn.ended, true);
-		assert.deepEqual(state.marked.blocks.flatMap((block) => block.sentences).map((sentence) => [sentence.text, sentence.tier]), [
+		assert.deepEqual(state.marked.sentences.map((sentence) => [sentence.text, sentence.tier]), [
 			["The branch is ready.", "dimmed"],
 			["It's pushed.", "plain"],
 			["Should I delete the branch?", "highlighted"]

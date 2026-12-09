@@ -75,7 +75,7 @@ export function sessionReader({ root = process.cwd(), projects }: ReaderOptions 
 		const turn = turns.at(-1);
 		const { at, ended, replied } = turn;
 		const reply = id + at + replyOf(turn).length;
-		const asks = mark(replied).blocks.flatMap((block) => block.sentences).filter((sentence) => sentence.role === "ask");
+		const asks = mark(replied).sentences.filter((sentence) => sentence.role === "ask");
 
 		if (sorted?.reply !== reply) {
 			const sorting = { "reply": reply, "questions": {}, "trouble": "" };

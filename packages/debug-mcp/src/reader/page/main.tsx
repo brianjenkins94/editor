@@ -1,17 +1,20 @@
 /** @jsxImportSource preact */
 import type { ComponentChildren } from "preact";
 import type { ReaderState, Requests } from "..";
-import type { Block, MarkOptions, Sentence } from "../marks";
+import type { Node } from "../markdown";
+import type { MarkOptions, Sentence } from "../marks";
 import type { Question } from "../questions";
-import { render } from "preact";
+import { Fragment, render } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { readerStyles } from "theme/styles/reader";
+import { parse, textOf } from "../markdown";
 import "theme";
 import "theme/components/badge";
 import "theme/components/button";
 import "theme/components/button-group";
 import "theme/components/callout";
 import "theme/components/checkbox";
+import "theme/components/divider";
 import "theme/components/input";
 import "theme/components/textarea";
 
@@ -47,25 +50,97 @@ async function ask<Name extends keyof Requests>(name: Name, takes: Requests[Name
 	return given;
 }
 
-// A sentence's Markdown: code, bold and links.
-function inline(text: string): ComponentChildren[] {
-	return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/u).map(function(part) {
-		const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/u.exec(part);
+type Draw = (nodes: Node[]) => ComponentChildren[];
 
-		if (link !== null) {
-			return /^https?:/u.test(link[2])
-				? <a href={link[2]} target="_blank" rel="noreferrer">{inline(link[1])}</a>
-				: <span title={link[2]}>{inline(link[1])}</span>;
-		}
+// What each kind of Markdown is drawn as. What isn't here is drawn as what it holds.
+const DRAWN: Record<string, (node: Node, draw: Draw) => ComponentChildren> = {
+	"blockquote": (node, draw) => <blockquote class="wa-stack wa-gap-xs wa-body-m">{draw(node.children)}</blockquote>,
+	"break": () => <br />,
+	"code": (node) => <pre><code>{textOf([node])}</code></pre>,
+	"emphasis": (node, draw) => <em>{draw(node.children)}</em>,
+	"heading": (node, draw) => <div class="wa-heading-s">{draw(node.children)}</div>,
+	"inlineCode": (node) => <code>{node.value}</code>,
+	"link": (node, draw) => (/^https?:/u.test(node.url)
+		? <a href={node.url} target="_blank" rel="noreferrer">{draw(node.children)}</a>
+		: <span title={node.url}>{draw(node.children)}</span>),
+	"list": (node, draw) => (node.ordered
+		? <ol start={node.start}>{draw(node.children)}</ol>
+		: <ul>{draw(node.children)}</ul>),
+	"listItem": (node, draw) => <li>{draw(node.children)}</li>,
+	"paragraph": (node, draw) => <div>{draw(node.children)}</div>,
+	"strong": (node, draw) => <strong>{draw(node.children)}</strong>,
+	"table": ({ "children": [head, ...rows] }, draw) => (
+		<table>
+			<thead>
+				<tr>{head.children.map((cell, index) => <th key={index}>{draw(cell.children)}</th>)}</tr>
+			</thead>
 
-		if (part.startsWith("**") && part.length > 4) {
-			return <strong>{inline(part.slice(2, -2))}</strong>;
-		}
+			<tbody>{draw(rows)}</tbody>
+		</table>
+	),
+	"tableCell": (node, draw) => <td>{draw(node.children)}</td>,
+	"tableRow": (node, draw) => <tr>{draw(node.children)}</tr>,
+	"thematicBreak": () => <wa-divider />
+};
 
-		return part.startsWith("`") && part.length > 2
-			? <code>{part.slice(1, -1)}</code>
-			: part;
-	});
+function drawn(node: Node, draw: Draw): ComponentChildren {
+	if (DRAWN[node.type] !== undefined) {
+		return DRAWN[node.type](node, draw);
+	}
+
+	return node.children === undefined
+		? textOf([node])
+		: draw(node.children);
+}
+
+const inline: Draw = (nodes) => nodes.map((node, index) => <Fragment key={index}>{drawn(node, inline)}</Fragment>);
+
+// What a reply box goes under.
+const BLOCKS = new Set([
+	"code",
+	"heading",
+	"paragraph",
+	"table"
+]);
+
+function blocksIn(node: Node): Node[] {
+	return BLOCKS.has(node.type)
+		? [node]
+		: (node.children ?? []).flatMap(blocksIn);
+}
+
+function refsIn(node: Node): string[] {
+	return node.type === "sentence"
+		? [node.ref]
+		: (node.children ?? []).flatMap(refsIn);
+}
+
+// A node without the sentences that aren't shown. A table keeps its head and each row whole, as a cell alone says little.
+function only(node: Node, shown: (ref: string) => boolean): Node | undefined {
+	if (!refsIn(node).some(shown)) {
+		return undefined;
+	}
+
+	if (node.type === "sentence") {
+		return node;
+	}
+
+	if (node.type === "table") {
+		const [head, ...rows] = node.children;
+
+		return {
+			...node,
+			"children": [
+				head,
+				...rows.filter((row) => refsIn(row).some(shown))
+			]
+		};
+	}
+
+	return {
+		...node,
+		"children": node.children.map((child) => only(child, shown)).filter((child) => child !== undefined)
+	};
 }
 
 function wordsIn(sentences: Sentence[], tier: Sentence["tier"]) {
@@ -136,7 +211,8 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 	const [copied, setCopied] = useState("");
 
 	const { turn, marked, questions } = state;
-	const sentences = marked.blocks.flatMap((block) => block.sentences);
+	const { sentences } = marked;
+	const byRef = new Map(sentences.map((sentence) => [sentence.ref, sentence]));
 	const keyOf = (sentence: Sentence) => turn.at + sentence.ref;
 	const replyTo = (key: string) => (replies[key] ?? "").trim();
 	const keepOf = (sentence: Sentence): Keep => keeps[keyOf(sentence)] ?? (questions[sentence.ref]?.feature === ""
@@ -215,7 +291,8 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 		}
 	}
 
-	function sentenceOf(sentence: Sentence) {
+	function drawSentence({ ref, children }: Node) {
+		const sentence = byRef.get(ref);
 		const key = keyOf(sentence);
 		const open = () => {
 			setOpened(opened.includes(key)
@@ -224,8 +301,12 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 		};
 
 		return (
-			<span key={key}>
-				<span class={"sentence " + sentence.tier} role="button" tabIndex={0} title={sentence.ref} onClick={open} onKeyDown={(event) => { if (event.key === "Enter") { open(); } }}>{inline(sentence.text)}</span>
+			<span>
+				{digest && sentence.tier === "highlighted"
+					? <small class="reason">{ref + " "}</small>
+					: null}
+
+				<span class={"sentence " + sentence.tier} role="button" tabIndex={0} title={sentence.ref} onClick={open} onKeyDown={(event) => { if (event.key === "Enter") { open(); } }}>{inline(children)}</span>
 
 				{reasons && sentence.reason !== ""
 					? <small class="reason">{" " + sentence.reason}</small>
@@ -236,8 +317,8 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 		);
 	}
 
-	function repliesUnder(block: Block) {
-		return block.sentences.filter((sentence) => sentence.role === "ask" || opened.includes(keyOf(sentence)) || replyTo(keyOf(sentence)) !== "").map(function(sentence) {
+	function repliesUnder(block: Node) {
+		return refsIn(block).map((ref) => byRef.get(ref)).filter((sentence) => sentence.role === "ask" || opened.includes(keyOf(sentence)) || replyTo(keyOf(sentence)) !== "").map(function(sentence) {
 			const key = keyOf(sentence);
 
 			return (
@@ -252,39 +333,43 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 		});
 	}
 
-	function blockOf(block: Block, index: number) {
-		const shown = block.sentences.filter((sentence) => (digest
-			? sentence.tier === "highlighted"
-			: !hideDimmed || sentence.tier !== "dimmed"));
+	function drawBlock(node: Node): ComponentChildren {
+		if (node.type === "sentence") {
+			return drawSentence(node);
+		}
 
-		if (shown.length === 0) {
-			return null;
+		if (!BLOCKS.has(node.type)) {
+			return drawn(node, draw);
 		}
 
 		return (
-			<div key={index} class={"wa-stack wa-gap-xs level-" + (digest ? 0 : block.level)}>
-				{block.kind === "code"
-					? <pre><code>{block.sentences[0].text}</code></pre>
-					: (
-							<div class={block.kind === "heading"
-								? "wa-heading-s"
-								: block.kind === "label"
-									? "wa-font-weight-bold"
-									: ""}
-							>
-								{digest
-									? <small class="reason">{shown[0].ref + " "}</small>
-									: block.kind === "item"
-										? <span class="wa-color-text-quiet">{block.marker + " "}</span>
-										: null}
+			<div class="wa-stack wa-gap-xs">
+				<div class={refsIn(node).every((ref) => byRef.get(ref).role === "heading")
+					? "wa-font-weight-bold"
+					: ""}
+				>
+					{drawn(node, draw)}
+				</div>
 
-								{shown.map(sentenceOf)}
-							</div>
-						)}
-
-				{repliesUnder({ ...block, "sentences": shown })}
+				{repliesUnder(node)}
 			</div>
 		);
+	}
+
+	function draw(nodes: Node[]): ComponentChildren[] {
+		return nodes.map((node, index) => <Fragment key={index}>{drawBlock(node)}</Fragment>);
+	}
+
+	function drawReply() {
+		if (digest) {
+			return draw(blocksIn(marked.tree).map((block) => only(block, (ref) => byRef.get(ref).tier === "highlighted")).filter((block) => block !== undefined));
+		}
+
+		const tree = hideDimmed
+			? only(marked.tree, (ref) => byRef.get(ref).tier !== "dimmed")
+			: marked.tree;
+
+		return draw(tree?.children ?? []);
 	}
 
 	return (
@@ -315,7 +400,11 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 				<wa-callout key={pin.key} variant="warning">
 					<div class="wa-stack wa-gap-xs">
 						<div class="wa-flank:end">
-							<span>{inline(pin.text)}</span>
+							<span>
+								{inline([
+									parse(pin.text)
+								])}
+							</span>
 
 							<wa-button size="s" appearance="plain" onClick={() => { setPins(pins.filter((other) => other.key !== pin.key)); }}>Let it go</wa-button>
 						</div>
@@ -366,7 +455,7 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 
 				{turn.replied.length === 0
 					? <span class="wa-color-text-quiet">Claude hasn't replied yet.</span>
-					: marked.blocks.map(blockOf)}
+					: drawReply()}
 
 				{turn.ended || turn.replied.length === 0
 					? null

@@ -24,6 +24,9 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",
     "@orama/stopwords": "latest",
+    "mdast-util-from-markdown": "latest",
+    "mdast-util-gfm-table": "latest",
+    "micromark-extension-gfm-table": "latest",
     "porter2": "latest",
     "sentence-splitter": "latest",
     "ws": "latest",

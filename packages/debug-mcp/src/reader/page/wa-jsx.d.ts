@@ -11,6 +11,7 @@ declare module "preact" {
 			"wa-button-group": WaAttributes;
 			"wa-callout": WaAttributes;
 			"wa-checkbox": WaAttributes;
+			"wa-divider": WaAttributes;
 			"wa-input": WaAttributes;
 			"wa-textarea": WaAttributes;
 		}
