@@ -378,6 +378,12 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
 	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setSpawner, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+
+	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
+	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
+	globalThis.fetch = loopback(fetch);
+	globalThis.WebSocket = loopbackWebSocket(WebSocket);
+
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
@@ -797,9 +803,8 @@ addEventListener("message", async function(event: MessageEvent) {
 				"globals": sharedGlobal({
 					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
 					"BroadcastChannel": ProcessChannel,
-					// (and a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it)
-					"fetch": loopback(fetch),
-					"WebSocket": loopbackWebSocket(WebSocket),
+					"fetch": fetch,
+					"WebSocket": WebSocket,
 					"console": {
 						"log": log,
 						"info": log,
