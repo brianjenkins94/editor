@@ -356,6 +356,29 @@ function withBase64url(BufferClass: typeof Buffer): void {
 
 withBase64url(Buffer);
 
+// Node's buffer.resolveObjectURL, which unenv's, the editor's, only stubs: a browser can't read a blob URL back
+// synchronously, so each blob URL.createObjectURL makes here is kept until it's revoked, for it to give.
+const objectURLs = new Map<string, Blob>();
+const createObjectURL = URL.createObjectURL.bind(URL);
+const revokeObjectURL = URL.revokeObjectURL.bind(URL);
+
+URL.createObjectURL = function(object: Blob) {
+	const url = createObjectURL(object);
+
+	objectURLs.set(url, object);
+
+	return url;
+};
+
+URL.revokeObjectURL = function(url: string) {
+	objectURLs.delete(url);
+	revokeObjectURL(url);
+};
+
+function resolveObjectURL(url: string): Blob | undefined {
+	return objectURLs.get(url);
+}
+
 /**
  * Built-in modules registry
  */
@@ -367,7 +390,7 @@ const builtinModules: Record<string, unknown> = {
 	"net": netShim,
 	"events": eventsShim,
 	"stream": streamShim,
-	"buffer": bufferShim,
+	"buffer": { ...bufferShim, "resolveObjectURL": resolveObjectURL },
 	"url": urlShim,
 	"querystring": querystringShim,
 	"util": utilShim,
@@ -1806,6 +1829,17 @@ if (isEntry(import.meta)) {
 
 		assert.deepEqual(Array.from(UnenvBuffer.from(written, "base64url")), bytes);
 		assert.equal(UnenvBuffer.isEncoding("base64url"), true);
+
+		// buffer's resolveObjectURL gives the blob URL.createObjectURL made, until it's revoked, as the editor's
+		// hidden-timers.ts test reads its clock's script back. (unenv's is a stub)
+		disk.writeFileSync(`${folder}/object-url.js`, [
+			"const { resolveObjectURL } = require(\"buffer\");",
+			"const url = URL.createObjectURL(new Blob([\"clock\"]));",
+			"const kept = resolveObjectURL(url);",
+			"URL.revokeObjectURL(url);",
+			"module.exports = kept.text().then((text) => [text, resolveObjectURL(url)]);"
+		].join("\n"));
+		assert.deepEqual(await (load("object-url.js") as Promise<unknown>), ["clock", undefined]);
 
 		// A package's timer keeps the process going until it fires, as Node's does, and so does a timers/promises wait;
 		// one unref'd or cleared by its number doesn't.
