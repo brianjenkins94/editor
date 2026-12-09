@@ -1735,42 +1735,82 @@ if (isEntry(import.meta)) {
 		]);
 
 		// As the debugger steps back (D-8): a fork taken as a statement starts puts the program back as it was there, and the
-		// statement runs once from there. Inside a for…of over an array too, which takes the same values again.
-		const reported: number[][] = [];
-		let stops = 0;
-		let forked;
+		// statement runs once from there. (forked at a line's second stop, and back there at its third)
+		async function backAgain(name: string, lines: string[], stopAt: number) {
+			const reported: unknown[][] = [];
+			let stops = 0;
+			let forked;
+			const { error } = await run(await program(name, lines), {
+				"globals": {
+					"report": function(seen: unknown[]) {
+						reported.push([...seen]);
+					}
+				},
+				"statement": function(file, line, here) {
+					if (file !== at(name) || line !== stopAt) {
+						return undefined;
+					}
 
-		assert.equal((await run(await program("again.ts", [
+					stops += 1;
+
+					if (stops === 2) {
+						forked = here.fork();
+					}
+
+					return stops === 3
+						? forked
+						: undefined;
+				}
+			});
+
+			return {
+				"error": error,
+				"reported": reported
+			};
+		}
+
+		// Inside a for…of over an array too, which takes the same values again.
+		assert.deepEqual(await backAgain("again.ts", [
 			"const seen: number[] = [];",
 			"for (const each of [1, 2, 3]) {",
 			"\tseen.push(each);",
 			"}",
 			"report(seen);"
-		]), {
-			"globals": {
-				"report": function(seen: number[]) {
-					reported.push([...seen]);
-				}
-			},
-			"statement": function(file, line, here) {
-				if (file !== at("again.ts") || line !== 2) {
-					return undefined;
-				}
+		], 2), {
+			"error": undefined,
+			"reported": [
+				[1, 2, 3]
+			]
+		});
 
-				stops += 1;
+		// And over a string, by code point, or a generator of the program's, which is put back where it had yielded.
+		const iterated = [
+			"function* letters() {",
+			"\tyield \"a\";",
+			"\tyield \"b\";",
+			"\tyield \"c\";",
+			"}",
+			"const seen: string[] = [];",
+			"for (const each of \"x🙂z\") {",
+			"\tseen.push(each);",
+			"}",
+			"for (const each of letters()) {",
+			"\tseen.push(each);",
+			"}",
+			"report(seen);"
+		];
 
-				if (stops === 2) {
-					forked = here.fork();
-				}
-
-				return stops === 3
-					? forked
-					: undefined;
-			}
-		})).error, undefined);
-		assert.deepEqual(reported, [
-			[1, 2, 3]
-		]);
+		for (const stopAt of [
+			7,
+			10
+		]) {
+			assert.deepEqual(await backAgain("iterated.ts", iterated, stopAt), {
+				"error": undefined,
+				"reported": [
+					["x", "🙂", "z", "a", "b", "c"]
+				]
+			});
+		}
 
 		// Across awaits too: a fork holds each task waiting, each promise unsettled and each generator, so a step back to a
 		// stop in another task, or in an async call that hasn't awaited yet, puts them all back.

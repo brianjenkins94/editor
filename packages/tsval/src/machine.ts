@@ -1438,7 +1438,7 @@ export class Machine {
 		];
 
 		return tasks.some((task) => task.frames.some((frame) => frame.iterator !== undefined && !walking(frame.iterator)))
-			? "Stepping back is not yet implemented in a for…of over anything but an array."
+			? "Stepping back is not yet implemented in a for…of over anything but an array, a string or a generator of the program's."
 			: undefined;
 	}
 

@@ -59,6 +59,10 @@ const ASYNC = Object.create(ASYNC_ITERATOR_PROTOTYPE, {
 	[Symbol.toStringTag]: { "value": "AsyncGenerator", "configurable": true }
 }) as object;
 
+export function isGenerator(value: unknown): boolean {
+	return typeof value === "object" && value !== null && GENERATORS.has(value);
+}
+
 // A generator function of the program's is one as the language's is: an instance of GeneratorFunction, whose `prototype`
 // is what each generator it gives inherits from.
 export function generatorFunction(fn: object, async: boolean): void {

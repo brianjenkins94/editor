@@ -1,19 +1,29 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
 import { afterExpression, binds, bound, hoist, isAsync, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
+import { isGenerator } from "./generators";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
 const { isArrayBindingPattern, isBreakStatement, isCaseClause, isDefaultClause, isForOfStatement, isFunctionLike, isIdentifier, isNumericLiteral, isOmittedExpression, isStringLiteral, isSwitchStatement, isTryStatement, isVariableDeclarationList, isVariableStatement } = ts;
 const { "Let": LET, "Using": USING } = ts.NodeFlags;
 
 const ARRAY_VALUES = Array.prototype[Symbol.iterator];
+const STRING_VALUES = String.prototype[Symbol.iterator];
 
-// How a for…of or an array pattern walks an array: as the language's array iterator does, by a place that's the walk's
-// own property, so a fork keeps where it is (D-8).
-interface Walk { "array": unknown[] | undefined; "index": number; "next": () => IteratorResult<unknown> }
+// How a for…of or an array pattern walks an array, or a string by code point: as the language's iterator does, by a
+// place that's the walk's own property, so a fork keeps where it is (D-8).
+interface Walk { "array": unknown[] | string | undefined; "index": number; "next": () => IteratorResult<unknown> }
 
 function walkNext(this: Walk): IteratorResult<unknown> {
-	if (this.array !== undefined && this.index < this.array.length) {
+	if (typeof this.array === "string" && this.index < this.array.length) {
+		const value = String.fromCodePoint(this.array.codePointAt(this.index));
+
+		this.index += value.length;
+
+		return { "value": value, "done": false };
+	}
+
+	if (Array.isArray(this.array) && this.index < this.array.length) {
 		const value = this.array[this.index];
 
 		this.index += 1;
@@ -33,11 +43,18 @@ function iteratorOf(iterable: Iterable<unknown>): Iterator<unknown> {
 		return walk;
 	}
 
+	if (typeof iterable === "string" && String.prototype[Symbol.iterator] === STRING_VALUES) {
+		const walk: Walk = { "array": iterable, "index": 0, "next": walkNext };
+
+		return walk;
+	}
+
 	return iterable[Symbol.iterator]();
 }
 
+// Whether a fork keeps where an iterator is: a walk, or a generator of the program's, which the fork holds (D-8).
 export function walking(iterator: Iterator<unknown>): boolean {
-	return iterator.next === walkNext;
+	return iterator.next === walkNext || isGenerator(iterator);
 }
 
 function inAsyncGenerator(node: ts.Node): boolean {
