@@ -30,13 +30,16 @@ export interface Sessions {
 	"close": () => Promise<void>;
 }
 
-function fromThisMachine(request: IncomingMessage): boolean {
-	const host = (request.headers.host ?? "").replace(/:\d+$/u, "");
-
-	return request.headers.origin === undefined && LOOPBACK.has(request.socket.remoteAddress ?? "") && OWN_NAMES.has(host);
+// Whether `request` is from this machine, to a name that is this machine (a site whose name was pointed here sends its own).
+export function isLocal(request: IncomingMessage): boolean {
+	return LOOPBACK.has(request.socket.remoteAddress ?? "") && OWN_NAMES.has((request.headers.host ?? "").replace(/:\d+$/u, ""));
 }
 
-async function bodyOf(request: IncomingMessage): Promise<unknown> {
+function fromThisMachine(request: IncomingMessage): boolean {
+	return request.headers.origin === undefined && isLocal(request);
+}
+
+export async function bodyOf(request: IncomingMessage): Promise<unknown> {
 	let body = "";
 
 	request.setEncoding("utf8");
@@ -52,7 +55,7 @@ async function bodyOf(request: IncomingMessage): Promise<unknown> {
 	return JSON.parse(body) as unknown;
 }
 
-function answer(response: ServerResponse, status: number, value: unknown): void {
+export function answer(response: ServerResponse, status: number, value: unknown): void {
 	response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
 }
 

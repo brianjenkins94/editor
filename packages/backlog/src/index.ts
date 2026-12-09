@@ -5,6 +5,7 @@ export { latestOutcome, testsOf } from "./evidence";
 export { load } from "./load";
 export type { Config, Model, RecordFile } from "./load";
 export { featureOfWay, isCode, ownersOf } from "./ownership";
+export { format } from "./records";
 export type { Decision, Feature, Kind } from "./records";
 export { lineOf, reportLines, summaryLine, work } from "./work";
 export type { WorkItem } from "./work";

@@ -9,6 +9,7 @@
 import type { Relay } from "./relay";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
+import * as fs from "@brianjenkins94/util/fs";
 import { createMcpServer } from "./mcp";
 import { portOf, relay } from "./relay";
 
@@ -22,6 +23,11 @@ function resolvePort(): number {
 }
 
 async function main(): Promise<void> {
+	// (the session reader asks Haiku with the token kept there: reader/haiku.ts)
+	if (fs.existsSync(".env")) {
+		process.loadEnvFile();
+	}
+
 	const port = portOf(resolvePort());
 	const stdio = new StdioServerTransport();
 	// The port, or — another agent session's debug-mcp has it — that one's MCP, relayed (relay.ts), taking the port when it goes.

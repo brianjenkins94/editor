@@ -11,6 +11,7 @@ import type { AgentCalls, AgentToolCall } from "./agent";
 import type { Hub, RpcClient } from "@brianjenkins94/hub";
 import type { WebSocket } from "ws";
 
+import type { ReaderOptions } from "./reader";
 import type { HubLogRecord } from "./store";
 import { createHub, createRpcClient, serve, websocketTransport } from "@brianjenkins94/hub";
 // From source (not a package dependency): what it needs of observability needs nothing but hub.
@@ -27,6 +28,7 @@ import { WebSocketServer } from "ws";
 import { agentCalls } from "./agent";
 import { withFindings } from "./agent-audit";
 import { cdpMemory } from "./cdp-memory";
+import { sessionReader } from "./reader";
 import { LOOPBACK, mcpSessions } from "./sessions";
 import { RecordStore } from "./store";
 
@@ -150,7 +152,7 @@ function agentReport(agent: AgentCalls, request: IncomingMessage, response: Serv
 /** Start the debug-mcp WS server on `port` and return its hub, store, rpc client, and a close handle. */
 /** `cdp`: the browser's DevTools endpoint to read each realm's memory through (cdp-memory.ts) — default DEBUG_MCP_CDP, else
  *  Chromium's usual port, looked for while a tab is linked; `false`, none. */
-export function createDebugMcp(options: { "port": number; "max"?: number; "origins"?: string[]; "cdp"?: string | false; "usageFile"?: string } = { "port": 7378 }): DebugMcp {
+export function createDebugMcp(options: { "port": number; "max"?: number; "origins"?: string[]; "cdp"?: string | false; "usageFile"?: string; "reader"?: ReaderOptions } = { "port": 7378 }): DebugMcp {
 	const hub = createHub({ "id": "debug-mcp" });
 	const store = new RecordStore({ "max": options.max });
 	const links = new Set<WebSocket>();
@@ -159,8 +161,9 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 	serve(hub, "agent.tools", () => withFindings(agent.usage()));
 	// (another agent session's MCP, relayed: sessions.ts; else a hook's report)
 	const sessions = mcpSessions(() => debugMcp);
+	const reader = sessionReader(options.reader);
 	const http = createServer((request, response) => {
-		if (!sessions.handle(request, response)) {
+		if (!sessions.handle(request, response) && !reader(request, response)) {
 			agentReport(agent, request, response);
 		}
 	});
