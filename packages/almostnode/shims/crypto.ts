@@ -6,6 +6,7 @@
 import { EventEmitter } from "node:events";
 import { isEntry } from "@brianjenkins94/util/env";
 import { ed25519 } from "@noble/curves/ed25519.js";
+import { argon2d, argon2i, argon2id } from "@noble/hashes/argon2.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { md5, sha1 } from "@noble/hashes/legacy.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
@@ -1018,6 +1019,53 @@ async function importKey(
 	throw new Error(`Unsupported key format: ${keyInfo.format}`);
 }
 
+// Argon2, as Node's argon2Sync takes it: a password hashed by the algorithm named, with Node's names for its costs.
+interface Argon2Parameters {
+	"message": BinaryLike;
+	"nonce": BinaryLike;
+	"parallelism": number;
+	"tagLength": number;
+	"memory": number;
+	"passes": number;
+	"secret"?: BinaryLike;
+	"associatedData"?: BinaryLike;
+}
+
+const ARGON2 = { "argon2d": argon2d, "argon2i": argon2i, "argon2id": argon2id };
+
+function bytesOf(value: BinaryLike | undefined): Uint8Array | undefined {
+	return typeof value === "string"
+		? Buffer.from(value)
+		: value as Uint8Array | undefined;
+}
+
+export function argon2Sync(algorithm: keyof typeof ARGON2, parameters: Argon2Parameters): Buffer {
+	const derive = ARGON2[algorithm];
+
+	if (derive === undefined) {
+		throw new TypeError(`Invalid argon2 algorithm: ${algorithm}.`);
+	}
+
+	return Buffer.from(derive(bytesOf(parameters.message), bytesOf(parameters.nonce), {
+		"p": parameters.parallelism,
+		"dkLen": parameters.tagLength,
+		"m": parameters.memory,
+		"t": parameters.passes,
+		"key": bytesOf(parameters.secret),
+		"personalization": bytesOf(parameters.associatedData)
+	}));
+}
+
+export function argon2(algorithm: keyof typeof ARGON2, parameters: Argon2Parameters, callback: (error: Error | null, key?: Buffer) => void): void {
+	setTimeout(function() {
+		try {
+			callback(null, argon2Sync(algorithm, parameters));
+		} catch (error) {
+			callback(error as Error);
+		}
+	}, 0);
+}
+
 // ============================================================================
 // Exports
 // ============================================================================
@@ -1036,6 +1084,8 @@ export default {
 	"verify": verify,
 	"pbkdf2": pbkdf2,
 	"pbkdf2Sync": pbkdf2Sync,
+	"argon2": argon2,
+	"argon2Sync": argon2Sync,
 	"timingSafeEqual": timingSafeEqual,
 	"getCiphers": getCiphers,
 	"getHashes": getHashes,
@@ -1052,6 +1102,19 @@ export default {
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const node = await import("node:crypto");
+
+	// An Argon2 hash is Node's own, the API's passwords' among them (its password-hash.ts, at OWASP's baseline).
+	const argon = {
+		"message": "correct horse battery staple",
+		"nonce": Buffer.from("3f2a9c1d3f2a9c1d", "hex"),
+		"parallelism": 1,
+		"tagLength": 32,
+		"memory": 19_456,
+		"passes": 2
+	};
+	const nodeArgon2 = (node as unknown as { "argon2Sync": typeof argon2Sync }).argon2Sync;
+
+	assert.equal(argon2Sync("argon2id", argon).toString("hex"), Buffer.from(nodeArgon2("argon2id", argon)).toString("hex"));
 
 	// A digest is Node's own, each algorithm's: git's object ids are SHA-1s of their content (F-33's GitHub stands in so).
 	for (const algorithm of ["sha1", "sha256", "sha384", "sha512", "md5"]) {
