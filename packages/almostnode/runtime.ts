@@ -1724,6 +1724,8 @@ export class Runtime {
 // Re-export types
 export type { IRuntimeOptions } from "./runtime-interface";
 
+export { loopback } from "./shims/http";
+
 export default Runtime;
 
 if (isEntry(import.meta)) {
@@ -1814,6 +1816,35 @@ if (isEntry(import.meta)) {
 			"module.exports = [SIGTERM, F_OK, typeof require(\"node:dns/promises\").lookup, require(\"stream/web\").ReadableStream === ReadableStream, net.getDefaultAutoSelectFamily(), net.getDefaultAutoSelectFamilyAttemptTimeout()];"
 		].join("\n"));
 		assert.deepEqual(load("built-ins.js"), [15, 0, "function", true, true, 250]);
+
+		// A fetch to localhost on a port a package's server listens on is answered by that server, as Node's loopback
+		// reaches it, as debug-mcp's tests fetch the MCP server they start; another goes on to the fetch it's given.
+		disk.writeFileSync(`${folder}/served.js`, [
+			"const server = require(\"http\").createServer(function(request, response) {",
+			"\tlet body = \"\";",
+			"\trequest.on(\"data\", (chunk) => { body += chunk; });",
+			"\trequest.on(\"end\", () => { response.writeHead(201, { \"x-served\": \"yes\" }); response.end(request.method + \" \" + request.url + \" \" + body); });",
+			"});",
+			"module.exports = new Promise((resolve) => { server.listen(39617, () => resolve(server)); });"
+		].join("\n"));
+
+		const served = await (load("served.js") as Promise<{ "close": () => void }>);
+
+		try {
+			const answer = await httpShim.loopback(async () => Promise.resolve(new Response("elsewhere")))("http://localhost:39617/tools?list", {
+				"method": "POST",
+				"body": "{}"
+			});
+
+			assert.deepEqual([
+				answer.status,
+				answer.headers.get("x-served"),
+				await answer.text()
+			], [201, "yes", "POST /tools?list {}"]);
+			assert.equal(await (await httpShim.loopback(async () => Promise.resolve(new Response("elsewhere")))("http://localhost:39618/")).text(), "elsewhere");
+		} finally {
+			served.close();
+		}
 
 		// A name with a slash after it is the package's folder, through its main, as npm's assert requires `util/` for the
 		// package rather than the built-in.

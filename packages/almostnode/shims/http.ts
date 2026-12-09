@@ -1180,6 +1180,40 @@ export function getAllServers(): Map<number, Server> {
 	return new Map(serverRegistry);
 }
 
+// (statuses whose Response can't have a body)
+const NO_BODY = new Set([101, 204, 205, 304]);
+
+// A fetch that a server listening here at localhost answers, as Node's loopback reaches it, and that gives the rest to
+// `elsewhere`.
+export function loopback(elsewhere: typeof fetch): typeof fetch {
+	return async function(input, init) {
+		const request = new Request(input, init);
+		const url = new URL(request.url);
+		const server = /^(?:localhost|127\.0\.0\.1|\[::1\])$/u.test(url.hostname)
+			? serverRegistry.get(Number(url.port === ""
+					? "80"
+					: url.port))
+			: undefined;
+
+		if (server === undefined) {
+			return elsewhere(request);
+		}
+
+		const body = request.body === null
+			? undefined
+			: Buffer.from(await request.arrayBuffer());
+		const answer = await server.handleRequest(request.method, url.pathname + url.search, Object.fromEntries(request.headers), body);
+
+		return new Response(NO_BODY.has(answer.statusCode)
+			? null
+			: new Uint8Array(answer.body), {
+			"status": answer.statusCode,
+			"statusText": answer.statusMessage,
+			"headers": answer.headers
+		});
+	};
+}
+
 export function setServerListenCallback(callback: ServerRegistryCallback | null): void {
 	onServerListenCallback = callback;
 }
