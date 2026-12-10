@@ -47,3 +47,26 @@ test("writes", () => {
 	assert.ok(waiting !== undefined, "its run waits for the answer");
 	assert.equal(await ask("runs.stop", { "id": waiting.id }), true);
 });
+
+test("a write through fs reached another way, process.getBuiltinModule or a require of the program's own, asks too", async () => {
+	const ways = {
+		"builtin-writes.test.mjs": "const { writeFileSync } = process.getBuiltinModule(\"node:fs\");",
+		"required-writes.test.mjs": "import { createRequire } from \"node:module\";\n\nconst { writeFileSync } = createRequire(import.meta.url)(\"fs\");"
+	};
+
+	for (const [file, reached] of Object.entries(ways)) {
+		const wrote = `/workspace/${file}.txt`;
+
+		await session.request("files.write", { "path": file, "content": `import { test } from "node:test";\n${reached}\n\ntest("writes", () => {\n\twriteFileSync(${JSON.stringify(wrote)}, "written");\n});\n` }, 30_000);
+
+		const asked = await runTests([file]);
+		const [writes] = asked.files;
+
+		assert.deepEqual([writes.asking?.capability, writes.asking?.resource], ["fs:write", wrote], JSON.stringify(asked).slice(0, 1500));
+		await assert.rejects(ask("files.read", { "path": `${file}.txt` }), /doesn't exist/u, "nothing written while it asks");
+
+		const waiting = (await ask("runs.list", {})).find((run) => run.title === `Run File ${file}` && run.state === "running");
+
+		assert.equal(await ask("runs.stop", { "id": waiting.id }), true);
+	}
+});

@@ -165,8 +165,6 @@ Code that contradicts a decision comes first:
   it, so a `return {` line's reach sits on "the Nth `return` keyword". Duplicates are numbered across the whole
   document, so a `return` added above moves every later one's reach. 858 of 6,577 span lines in `.silo/evidence` are
   such ordinals, and more are kept with every run.
-- **The fs gate's two ways around** (D-16). Run File gates only what `load` returns (`run/worker.ts`), and
-  `process.getBuiltinModule("node:fs")` and `module.createRequire(…)("fs")` reach almostnode's `fs` ungated.
 - **Ways in derived only** (CLAUDE.md, *Prose*: store what's decided, derive the rest). No record has a `ways` field,
   and backlog derives a way in's feature from the registering file's owner. silo's check, `featureOfWay`, History's
   `claiming` and `workbench/decisions.ts` still read a stored one, and `extensions/history/workspace.ts` restates

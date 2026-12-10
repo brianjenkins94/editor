@@ -723,6 +723,15 @@ addEventListener("message", async function(event: MessageEvent) {
 			return known;
 		}
 
+		// (a require the program makes for itself takes what it requires through the gate too)
+		if (name === "module") {
+			const known = gated.get(name) ?? gatedModule(loaded as typeof import("node:module"));
+
+			gated.set(name, known);
+
+			return known;
+		}
+
 		if (name !== "fs" && name !== "fs/promises") {
 			return loaded;
 		}
@@ -735,6 +744,40 @@ addEventListener("message", async function(event: MessageEvent) {
 
 		return known;
 	}
+
+	function gatedModule(loaded: typeof import("node:module")): typeof import("node:module") {
+		return new Proxy(loaded, {
+			"get": function(target, key) {
+				if (key === "createRequire") {
+					return function(from: string | URL) {
+						const required = target.createRequire(from);
+
+						return Object.assign((specifier: string) => gatedOf(specifier, required(specifier)), required);
+					};
+				}
+
+				return Reflect.get(target, key, target);
+			}
+		});
+	}
+
+	// The program's process, whose getBuiltinModule gives a built-in as its imports do, through the gate. A package's is
+	// the process itself, as its own calls aren't gated (F-58).
+	const programProcess = new Proxy(packages.getProcess(), {
+		"get": function(target, key) {
+			if (key === "getBuiltinModule") {
+				return function(id: string) {
+					const loaded = target.getBuiltinModule(id);
+
+					return loaded === undefined
+						? undefined
+						: gatedOf(id, loaded);
+				};
+			}
+
+			return Reflect.get(target, key, target);
+		}
+	});
 
 	// (what's printed, as Node's console prints it: a string as it is, anything else inspected)
 	function printed(values: unknown[]): string {
@@ -945,7 +988,7 @@ addEventListener("message", async function(event: MessageEvent) {
 						"warn": error,
 						...UNBUILT_CONSOLE
 					},
-					"process": packages.getProcess(),
+					"process": programProcess,
 					"Buffer": (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer,
 					...timers
 				}),
