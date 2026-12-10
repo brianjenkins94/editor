@@ -25,26 +25,6 @@ function needsTransform(path: string): boolean {
 }
 
 export interface ViteDevServerOptions extends DevServerOptions {
-  /**
-   * Enable JSX transformation (default: true)
-   */
-	"jsx"?: boolean;
-
-  /**
-   * JSX factory function (default: 'React.createElement')
-   */
-	"jsxFactory"?: string;
-
-  /**
-   * JSX fragment function (default: 'React.Fragment')
-   */
-	"jsxFragment"?: string;
-
-  /**
-   * Auto-inject React import for JSX files (default: true)
-   */
-	"jsxAutoImport"?: boolean;
-
 	// The editor's: compiles a module to what the page loads, in place of esbuild, as instrumented to count what it runs.
 	"compile": (code: string, filePath: string) => Promise<string>;
 
@@ -243,7 +223,6 @@ const HMR_CLIENT_SCRIPT = `
 `;
 
 export class ViteDevServer extends DevServer {
-	private watcherCleanup: (() => void) | null = null;
 	private hmrTargetWindow: Window | null = null;
 	private readonly transformCache = new Map<string, { "code": string; "hash": string }>();
 	private readonly compile: ViteDevServerOptions["compile"];
@@ -367,63 +346,10 @@ export class ViteDevServer extends DevServer {
 	}
 
   /**
-   * Start file watching for HMR
-   */
-	public startWatching(): void {
-    // Watch /src directory for changes
-		const srcPath = this.root === "/"
-			? "/src"
-			: `${this.root}/src`;
-
-		try {
-			const watcher = this.vfs.watch(srcPath, { "recursive": true }, (eventType, filename) => {
-				if (eventType === "change" && filename) {
-					const fullPath = filename.startsWith("/")
-						? filename
-						: `${srcPath}/${filename}`;
-
-					this.notifyChange(fullPath);
-				}
-			});
-
-			this.watcherCleanup = () => {
-				watcher.close();
-			};
-		} catch (error) {
-			console.warn("[ViteDevServer] Could not watch /src directory:", error);
-		}
-
-    // Also watch for CSS files in root
-		try {
-			const rootWatcher = this.vfs.watch(this.root, { "recursive": false }, (eventType, filename) => {
-				if (eventType === "change" && filename?.endsWith(".css")) {
-					this.notifyChange(`${this.root}/${filename}`);
-				}
-			});
-
-			const originalCleanup = this.watcherCleanup;
-
-			this.watcherCleanup = () => {
-				originalCleanup?.();
-				rootWatcher.close();
-			};
-		} catch {
-      // Ignore if root watching fails
-		}
-	}
-
-  /**
    * Stop the server
    */
-	public override stop(): void {
-		if (this.watcherCleanup) {
-			this.watcherCleanup();
-			this.watcherCleanup = null;
-		}
-
+	public stop(): void {
 		this.hmrTargetWindow = null;
-
-		super.stop();
 	}
 
   /**
@@ -461,9 +387,6 @@ export class ViteDevServer extends DevServer {
 	}
 
 	private notify(update: HMRUpdate): void {
-    // Emit event for ServerBridge
-		this.emitHMRUpdate(update);
-
     // Send HMR update via postMessage (works with sandboxed iframes)
 		if (this.hmrTargetWindow) {
 			try {

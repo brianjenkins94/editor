@@ -4,13 +4,11 @@
  */
 
 import type { VirtualFS } from "./virtual-fs";
-import { EventEmitter } from "node:events";
 // eslint-disable-next-line ts/no-restricted-imports -- the disk as the runtime reads it: a page's files, raw bytes and all
 import * as disk from "node:fs";
 import { Buffer } from "./shims/stream";
 
 export interface DevServerOptions {
-	"port": number;
 	"root"?: string;
 }
 
@@ -70,49 +68,14 @@ const MIME_TYPES: Record<string, string> = {
  * Base class for framework-specific dev servers.
  * Extend this to create Vite, Next.js, etc. implementations.
  */
-export abstract class DevServer extends EventEmitter {
+export abstract class DevServer {
 	protected vfs: VirtualFS;
-	protected port: number;
 	protected root: string;
-	protected running = false;
 
 	// The editor's: with no VirtualFS, it serves from the disk, as the runtime reads it.
 	public constructor(vfs: VirtualFS | undefined, options: DevServerOptions) {
-		super();
 		this.vfs = vfs ?? disk as unknown as VirtualFS;
-		this.port = options.port;
 		this.root = options.root || "/";
-	}
-
-  /**
-   * Stop the server and cleanup
-   */
-	public stop(): void {
-		this.running = false;
-		this.emit("close");
-	}
-
-  /**
-   * Start the server
-   */
-	public start(): void {
-		this.running = true;
-		this.startWatching();
-		this.emit("listening", this.port);
-	}
-
-  /**
-   * Check if server is running
-   */
-	public isRunning(): boolean {
-		return this.running;
-	}
-
-  /**
-   * Get the server's port
-   */
-	public getPort(): number {
-		return this.port;
 	}
 
   /**
@@ -257,16 +220,6 @@ export abstract class DevServer extends EventEmitter {
 	}
 
   /**
-   * Emit an HMR update event
-   */
-	protected emitHMRUpdate(update: HMRUpdate): void {
-		this.emit("hmr-update", {
-			...update,
-			"timestamp": update.timestamp || Date.now()
-		});
-	}
-
-  /**
    * Handle an incoming HTTP request
    * Must be implemented by framework-specific subclass
    */
@@ -276,12 +229,6 @@ export abstract class DevServer extends EventEmitter {
 		headers: Record<string, string>,
 		body?: Buffer
 	): Promise<ResponseData>;
-
-  /**
-   * Start file watching for HMR
-   * Must be implemented by framework-specific subclass
-   */
-	public abstract startWatching(): void;
 }
 
 export default DevServer;

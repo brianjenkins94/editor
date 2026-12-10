@@ -121,9 +121,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **A preview's traffic kept apart.** The service worker's probe names a preview's requests `net:<host>`
   (`editor-api/src/probes.ts`), which the architecture model doesn't declare, with a label for each method and path,
   kept forever and sent whole on every sync.
-- **The dev server's unused half.** The editor uses almostnode's dev server's constructor, `setHMRTarget`,
-  `handleRequest`, `recompile`, `notifyChange` and `stop`, and fakes a window for HMR. `start`, `isRunning`, `getPort`,
-  the watcher, the `hmr-update` event, the EventEmitter base and the jsx options aren't reached (about 90 lines).
 
 ### 9. The Margin and capabilities
 

@@ -48,7 +48,6 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			let breakpoints = breakpointsOf(vscode, folder);
 			const sources = new Map<string, { "version": string; "source": string }>();
 			const server = new ViteDevServer(undefined, {
-				"port": port,
 				"root": folder,
 				"compile": async function(code, filePath) {
 					const { "code": output, version } = await compiled(code, filePath.slice(workspace.length + 1), tag, breakpoints.get(filePath));
