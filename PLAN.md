@@ -270,9 +270,6 @@ Smaller things that were asked for or found along the way, each done when someth
   `execFileSync("npx", ["wrangler", …])`, which throws `ENOENT` on Windows, where it's `npx.cmd`, and can't run in the
   editor. Calling the API's `/admin/queue`, as the Queue page does, needs no spawn, and drops their three copies of
   `query()` and the endpoints' SQL they repeat.
-- **`accountRoutes`' sign-in check is optional.** Its default lets every request through
-  (`api/src/account-routes.ts`). It's safe only because `admin.ts` puts `adminSession` first; a mount without the
-  argument would serve account changes to anyone. The argument becomes required.
 - **Every logger in a realm is relayed under its source.** observability's relay is pushed onto util's shared `sinks`,
   so in the shell `githubLog`'s and `hostLog`'s records arrive as `shell`, and `logs_query {source: "github"}` finds
   nothing. The app frame (`main.tsx`) has no relay. The relay keeps each record's own source, and every realm that

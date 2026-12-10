@@ -289,3 +289,14 @@ export const session = sessionFor("editor");
 
 /** The admin API (src/admin.ts). */
 export const adminSession = sessionFor("admin");
+
+// For routes under a mount whose session applies to everything (src/admin.ts's /account): running that session again
+// would see its proof a second time and refuse, so this only holds that it ran. A request that gets here with nobody
+// signed in was mounted without one.
+export const sessionAbove = createMiddleware<AppEnv>(async (context, next) => {
+	if (context.get("user") === undefined) {
+		throw new Error("Unable to find who's signed in: these routes were mounted without a session.");
+	}
+
+	await next();
+});

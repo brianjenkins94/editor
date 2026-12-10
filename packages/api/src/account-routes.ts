@@ -10,13 +10,11 @@ import { accountEndpoint, passwordCodeEndpoint, setPasswordEndpoint } from "./pa
  * Your account's routes (README.md, "Sign-in methods"): how you sign in, a password, two-factor, linking, passkeys. One table, mounted for
  * the editor at /account with its session in front of each route (`signedIn`; src/index.ts, where /account/delete sits
  * beside them with its own) and for the admin app at /admin/account, behind the admin session it applies to everything
- * (src/admin.ts). The handlers read only the signed-in user and sign-in, so they're the same for both. Any token of
+ * (src/admin.ts), where `sessionAbove` holds that it ran. There's no default: a mount names its session. The handlers read only the signed-in user and sign-in, so they're the same for both. Any token of
  * either client, roles or none: it's your own account. Each change has its own check (a code to your email, or a
  * sign-in in the last 10 minutes), in its handler.
  */
-export function accountRoutes(signedIn: MiddlewareHandler<AppEnv> = async (_context, next) => {
-	await next();
-}): Hono<AppEnv> {
+export function accountRoutes(signedIn: MiddlewareHandler<AppEnv>): Hono<AppEnv> {
 	const routes = new Hono<AppEnv>();
 
 	routes.get("/", signedIn, accountEndpoint);
