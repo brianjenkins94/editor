@@ -2,7 +2,7 @@
 // editor, one picked and committed, another discarded, over the workbench's git. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { changesPanel, openEditor } from "./editor.mjs";
+import { changesPanel, openEditor, openTerminal, READABLE_TERMINAL } from "./editor.mjs";
 
 test("changes listed, a diff opened, the picked one committed, another discarded", async ({ page }) => {
 	const workbench = await openEditor(page, { "review-a.txt": "a\n", "review-b.txt": "b\n" });
@@ -33,4 +33,16 @@ test("changes listed, a diff opened, the picked one committed, another discarded
 	await expect(row("review-b.txt")).toHaveCount(0, { "timeout": 30_000 });
 	await expect(workbench.locator("[role='treeitem'][aria-label='review-b.txt']")).toHaveCount(0, { "timeout": 30_000 });
 	await expect(workbench.locator("[role='treeitem'][aria-label='review-a.txt']")).toHaveCount(1);
+});
+
+test("a file .gitignore comes to ignore leaves the list, as git status leaves it out", async ({ page }) => {
+	const workbench = await openEditor(page, { ...READABLE_TERMINAL, "review-c.log": "c\n" });
+	const { row } = await changesPanel(page);
+
+	await expect(row("review-c.log")).toBeVisible({ "timeout": 60_000 });
+
+	const terminal = await openTerminal(workbench);
+
+	await terminal.input.pressSequentially("echo '*.log' >> .gitignore\n");
+	await expect(row("review-c.log")).toHaveCount(0, { "timeout": 30_000 });
 });

@@ -249,7 +249,8 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 				? changed.uri.path
 				: changed.path;
 
-		if (path?.startsWith(DIR + "/") === true) {
+		// (a changed .gitignore can change any file's row: the next walk is the whole)
+		if (path?.startsWith(DIR + "/") === true && !path.endsWith("/.gitignore")) {
 			changedSince?.add(path.slice(DIR.length + 1));
 		} else {
 			changedSince = undefined;
