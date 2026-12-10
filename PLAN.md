@@ -260,8 +260,6 @@ Smaller things that were asked for or found along the way, each done when someth
   from that read (`api/src/password.ts`, `mfa.ts`, `action-codes.ts`), so parallel guesses all pass and spend one try.
 - **`Grant.flush` keeps what arrives meanwhile.** It reads `pending`, awaits D1, then deletes all of `pending`, so a
   step added while it waits is lost (`api/src/grant.ts`).
-- **A sign-in's timeline keeps its newest rows.** `api/src/timeline.ts` orders by id ascending under its limit, so the
-  rows that explain how a sign-in ended are the ones cut.
 - **The proxy and the editor's own fallback.** When a clone fails, `shell/github.ts`'s `readRepo` asks for every blob
   at once. A sign-in may have 8 calls in flight, and the rest get 429, fail after util's two retries, and each writes
   an alerting row. A call the proxy doesn't allow counts toward the five denials that end a sign-in.

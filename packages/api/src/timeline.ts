@@ -25,8 +25,9 @@ export async function timelineEndpoint(context: Context<AppEnv>): Promise<Respon
 
 	const [session, audits, errors] = await context.env.DB.batch([
 		context.env.DB.prepare("SELECT id, user_id, client, label, method, created_at, last_used_at, revoked_at FROM grants WHERE id = ?").bind(id),
-		context.env.DB.prepare("SELECT at, event, reason, detail, trace_id FROM audit WHERE grant_id = ? ORDER BY id LIMIT 1000").bind(id),
-		context.env.DB.prepare("SELECT o.at, o.id, e.name, o.route, o.message, o.trace_id FROM error_occurrences o JOIN errors e ON e.fingerprint = o.fingerprint WHERE o.grant_id = ? ORDER BY o.at LIMIT 500").bind(id)
+		// (the newest under each limit: the rows that say how a sign-in ended)
+		context.env.DB.prepare("SELECT at, event, reason, detail, trace_id FROM audit WHERE grant_id = ? ORDER BY id DESC LIMIT 1000").bind(id),
+		context.env.DB.prepare("SELECT o.at, o.id, e.name, o.route, o.message, o.trace_id FROM error_occurrences o JOIN errors e ON e.fingerprint = o.fingerprint WHERE o.grant_id = ? ORDER BY o.at DESC LIMIT 500").bind(id)
 	]);
 	const row = session?.results[0];
 

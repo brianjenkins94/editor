@@ -131,6 +131,22 @@ test("a sign-in's requests, audit rows and errors, in order, for the admin app; 
 	assert.equal((await (await byGitHub(OWNER, "admin")).call("GET", "/admin/sessions/nope/timeline")).status, 404);
 });
 
+test("past its limit, a timeline keeps a sign-in's newest audit rows: how it ended, not how it began", async () => {
+	const editor = await byEmail(someone());
+	const me = (await (await editor.call("GET", "/account")).json() as { "user": string }).user;
+	const grant = (await env.DB.prepare("SELECT id FROM grants WHERE user_id = ? ORDER BY created_at DESC LIMIT 1").bind(me).first<{ "id": string }>())?.id;
+
+	await env.DB.prepare("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000) INSERT INTO audit (at, event, grant_id) SELECT ?, 'filler', ? FROM n").bind(Date.now(), grant).run();
+	await editor.call("POST", "/sessions/0000000000000000000000000000000000000000000000000000000000000000/revoke", {});
+
+	const { items } = await (await (await byGitHub(VIEWER, "admin")).call("GET", `/admin/sessions/${grant}/timeline`)).json() as { "items": Item[] };
+	const audits = items.filter((item) => item.kind === "audit");
+
+	assert.equal(audits.length, 1000);
+	assert.ok(audits.some((item) => item.event === "auth_refused"), "the newest row");
+	assert.ok(!audits.some((item) => item.event === "login"), "the oldest, past the limit");
+});
+
 test("RETAIN after a sign-in ends, its requests go; before then, and while it's live, they stay", async () => {
 	const editor = await byEmail(someone());
 	const me = (await (await editor.call("GET", "/account")).json() as { "user": string }).user;
