@@ -9,8 +9,6 @@ export type { ViteDevServerOptions } from "./frameworks/vite-dev-server";
 export { Runtime } from "./runtime";
 export type { Module, RequireFunction, RuntimeOptions } from "./runtime";
 export type { IRuntimeOptions, VFSSnapshot } from "./runtime-interface";
-export { getServerBridge, resetServerBridge, ServerBridge } from "./server-bridge";
-export type { InitServiceWorkerOptions } from "./server-bridge";
 export { createFsShim } from "./shims/fs";
 export type { FsShim } from "./shims/fs";
 export * as http from "./shims/http";

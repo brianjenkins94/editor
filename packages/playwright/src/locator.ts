@@ -399,7 +399,7 @@ export class Page extends Finder {
 
 /** Playwright's FrameLocator: a way into an iframe, whose locators find what's in its document. An iframe not there yet, or
  *  not loaded, finds nothing yet, so what's asked of them waits as any locator's does. */
-export class FrameLocator extends Finder {
+class FrameLocator extends Finder {
 	protected readonly driver: Driver;
 	protected readonly page: Page;
 	/** The iframe's steps, before going into it. */

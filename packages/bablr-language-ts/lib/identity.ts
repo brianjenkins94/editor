@@ -37,7 +37,7 @@ export function atomsOf(cst: { "spans": unknown[] }): string[] {
 	return atomsFromSpans(cst.spans as Span[]);
 }
 
-export function nodeAtoms(src: string, production = "Program"): string[] {
+function nodeAtoms(src: string, production = "Program"): string[] {
 	return atomsFromSpans(cstSpans(src, production).spans);
 }
 
@@ -228,10 +228,6 @@ export function follow(before: string[], after: string[], index: number): { "to"
 	return undefined;
 }
 
-export function reidentifyFromSource(prev: Snapshot | null, src: string, production = "Program"): Snapshot {
-	return reidentify(prev, nodeAtoms(src, production));
-}
-
 export type ChangeKind = "cosmetic" | "semantic" | "unparsable";
 
 // A HEAD→working change as `.bablr` sees it: the working snapshot, its ids anchored to a HEAD seed; which of its nodes
@@ -265,30 +261,4 @@ function fileIdentity(headAtoms: string[], workingAtoms: string[]): FileIdentity
 		"snapshot": snapshot,
 		"changedNodeIds": changedNodeIds
 	};
-}
-
-export function fileDiffIdentity(head: string, working: string, production = "Program"): FileIdentity {
-	try {
-		return fileIdentity(nodeAtoms(head, production), nodeAtoms(working, production));
-	} catch {
-		return { "verdict": "unparsable", "snapshot": null, "changedNodeIds": [] };
-	}
-}
-
-// For the classify worker: the parse is paced and cancellable.
-export async function fileDiffIdentityAsync(head: string, working: string, options: { "signal"?: AbortSignal; "budget"?: number; "production"?: string } = {}): Promise<FileIdentity> {
-	const production = options.production ?? "Program";
-
-	try {
-		const headAtoms = await nodeAtomsAsync(head, production, options);
-		const workingAtoms = await nodeAtomsAsync(working, production, options);
-
-		return fileIdentity(headAtoms, workingAtoms);
-	} catch (error) {
-		if (error instanceof DOMException && error.name === "AbortError") {
-			throw error;
-		}
-
-		return { "verdict": "unparsable", "snapshot": null, "changedNodeIds": [] };
-	}
 }

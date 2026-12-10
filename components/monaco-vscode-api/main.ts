@@ -781,4 +781,4 @@ export { ViewContainerLocation } from "@codingame/monaco-vscode-api/vscode/vs/wo
 // they patch VSCode internals, so they must come from THIS bundle.
 export type { ArchNodeSpec, ArchSink, NodeState, TrafficKind } from "./architecture/protocol";
 export type { MonacoProbeOptions, WorkerIdentity } from "./architecture/probes";
-export { installMonacoProbes, monacoWorkerId, extensionHostId, EXT_HOST_IFRAME, WEBVIEW_SERVICE_WORKER } from "./architecture/probes";
+export { installMonacoProbes } from "./architecture/probes";

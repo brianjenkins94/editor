@@ -10,8 +10,6 @@ record is F-41 (`.backlog/features/F-41 - almostnode.json`).
   built-in in `shims/`. `requireFrom(file)` gives what that file's `require` would.
 - **The virtual filesystem** (`virtual-fs.ts`): an in-memory one. A runtime given none reads the disk itself, through
   `@brianjenkins94/util/fs`, which in the editor is the workspace.
-- **The server bridge** (`server-bridge.ts`): a service worker that hands a page's requests to a server the program
-  started.
 - **The Vite dev server** (`frameworks/vite-dev-server.ts`): serves a program's page with hot reload.
 - **The instrumenter** (`frameworks/instrument.ts`, `almostnode/instrument`): adds a counter to each statement of a
   module as it's compiled, so a run can say which code it ran.

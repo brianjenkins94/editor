@@ -42,7 +42,7 @@ export async function fetched(response: Response): Promise<Fetched> {
 }
 
 /** Playwright's APIResponse. */
-export class APIResponse {
+class APIResponse {
 	private readonly answer: Fetched;
 
 	public constructor(answer: Fetched) {

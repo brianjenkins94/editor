@@ -42,8 +42,8 @@ export interface MonacoProbeOptions {
 	"linkRuntime"?: (port: MessagePort, name: string, session?: string) => () => void;
 }
 
-export const EXT_HOST_IFRAME = "exthost-iframe";
-export const WEBVIEW_SERVICE_WORKER = "webview-sw";
+const EXT_HOST_IFRAME = "exthost-iframe";
+const WEBVIEW_SERVICE_WORKER = "webview-sw";
 
 /** The worker labels VSCode asks MonacoEnvironment for, plus the timer service's one-shot blob worker. */
 const MONACO_WORKERS: Record<string, string> = {
@@ -56,11 +56,11 @@ const MONACO_WORKERS: Record<string, string> = {
 	"perfBaseline": "Perf baseline worker"
 };
 
-export function monacoWorkerId(label: string): string {
+function monacoWorkerId(label: string): string {
 	return "worker:" + label;
 }
 
-export function extensionHostId(kind: ExtensionHostKind, affinity = 0): string {
+function extensionHostId(kind: ExtensionHostKind, affinity = 0): string {
 	return "exthost:" + ExtensionHostKind[kind] + ":" + affinity;
 }
 
