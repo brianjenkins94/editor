@@ -127,8 +127,8 @@ What can go, or is written twice:
 
 Smaller things that were asked for or found along the way, each done when something reaches it:
 
-- **Ways in beyond commands.** F-43 keeps what a command ran. Views, hub requests and buttons are ways in too, and
-  aren't counted yet.
+- **Views as ways in.** F-43 keeps what a command or a hub request ran. A view shown is a way in too, and isn't counted
+  yet.
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (README.md, *Agent tools*).

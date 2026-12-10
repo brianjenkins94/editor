@@ -290,7 +290,7 @@ function maybeBoot(): void {
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
 				installLiveRuns(api as typeof import("vscode"), paneLog);
 				installCapabilityConfirm(api as typeof import("vscode"), paneLog);
-				installWaysInUsed(api as typeof import("vscode"), bablr, paneLog);
+				installWaysInUsed(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
 				installPreviewSessions(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
 

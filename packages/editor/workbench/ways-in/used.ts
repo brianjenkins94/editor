@@ -5,16 +5,24 @@ import { askRealms, linesRan, markRealms, versionsOf } from "../../shared/covera
 import { readText } from "../runs";
 
 export interface WaysIn {
-	// A command starting: what to call as it finishes, which asks every realm what ran since it started.
-	"ran": (command: string) => () => Promise<void>;
+	// A way in starting, a command or a hub request, by its kind and name (`command|editor.debugFile`, as silo keys a
+	// feature): what to call as it finishes, which asks every realm what ran since it started.
+	"ran": (way: string) => () => Promise<void>;
 	"keep": () => Promise<void>;
 }
 
-function registeredIn(root: string, command: string, files: string[]) {
-	return files.find((file) => readText(`${root}/${file}`).includes(`registerCommand("${command}"`));
+// (the file that registers a command, or serves a hub request, by its name as the code spells it)
+function registeredIn(root: string, way: string, files: string[]) {
+	const [kind, name] = way.split("|");
+	const quoted = JSON.stringify(name).replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+	const registers = new RegExp(kind === "command"
+		? `registerCommand\\(${quoted}`
+		: `\\bserve\\(\\s*[\\w.]+,\\s*${quoted}`, "u");
+
+	return files.find((file) => registers.test(readText(`${root}/${file}`)));
 }
 
-// What each command ran, from its start to its finish, in every realm of its editor, kept as a way in of the one run `start` makes:
+// What each way in ran, from its start to its finish, in every realm of its editor, kept as a way in of the one run `start` makes:
 // started now if there's a workspace, else at the first keep.
 export function waysIn(rootOf: () => string | undefined, start: (root: string) => Run, parent: Logger): WaysIn {
 	const used = new Map<string, Record<string, number[]>>();
@@ -27,7 +35,7 @@ export function waysIn(rootOf: () => string | undefined, start: (root: string) =
 	let keeping = false;
 
 	return {
-		"ran": function(command) {
+		"ran": function(way) {
 			const mark = crypto.randomUUID();
 
 			// This realm's counts as the command starts: the other realms' come over the channel, a moment later.
@@ -40,13 +48,12 @@ export function waysIn(rootOf: () => string | undefined, start: (root: string) =
 					"id": mark,
 					"realms": marked.stop()
 				});
-				const key = `command|${command}`;
-				const ran = linesRan(answers, used.get(key));
+				const ran = linesRan(answers, used.get(way));
 
 				versions = versionsOf(answers, versions);
 
 				if (Object.keys(ran).length > 0) {
-					used.set(key, ran);
+					used.set(way, ran);
 					changed = true;
 				}
 			};
@@ -64,7 +71,7 @@ export function waysIn(rootOf: () => string | undefined, start: (root: string) =
 				try {
 					// A way in of the editor's is one its code registers: VS Code's own commands (the palette's, say) aren't kept.
 					const ways = [...used].flatMap(([name, ran]) => {
-						const file = registeredIn(root, name.slice("command|".length), Object.keys(ran));
+						const file = registeredIn(root, name, Object.keys(ran));
 
 						return file === undefined
 							? []
@@ -111,8 +118,9 @@ if (isEntry(import.meta)) {
 
 	const REPO = url.fileURLToPath(new URL("../../../../", import.meta.url)).replaceAll("\\", "/").replace(/\/$/u, "");
 	const FILE = "packages/editor/workbench/sample-commands.ts";
-	// (`return "sampled";` is all the command runs: the rest ran as the module loaded)
-	const SOURCE = "globalThis.commands = {};\n\nconst registerCommand = (name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\n\nregisterCommand(\"editor.sample\", function() {\n\treturn \"sampled\";\n});\n\nregisterCommand(\"editor.other\", function() {\n\treturn \"another\";\n});\n";
+	// (`return "sampled";` is all the command runs, and `return "served";` all the request does: the rest ran as the module
+	// loaded)
+	const SOURCE = "globalThis.commands = {};\n\nconst registerCommand = (name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\nconst serve = (hub: unknown, name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\n\nregisterCommand(\"editor.sample\", function() {\n\treturn \"sampled\";\n});\n\nregisterCommand(\"editor.other\", function() {\n\treturn \"another\";\n});\n\nserve(globalThis, \"sample.request\", function() {\n\treturn \"served\";\n});\n";
 	const code = await instrumented(SOURCE, `${REPO}/${FILE}`);
 	const root = await fs.promises.mkdtemp("/ways-in-");
 
@@ -152,8 +160,8 @@ if (isEntry(import.meta)) {
 			"runtime": "preview",
 			"lasts": true
 		}, codeSpans, log), log);
-		const command = async (name: string) => {
-			const finished = ways.ran(name);
+		const command = async (way: string, runs = "editor.sample") => {
+			const finished = ways.ran(way);
 
 			// (the mark reaches the realms a moment after it's told)
 			await new Promise((resolve) => {
@@ -161,7 +169,7 @@ if (isEntry(import.meta)) {
 			});
 
 			for (const realm of realms) {
-				assert.equal(realm.commands["editor.sample"](), "sampled");
+				assert.ok(["sampled", "served"].includes(realm.commands[runs]()));
 			}
 
 			// (theirs, there before the command and started during it)
@@ -182,9 +190,10 @@ if (isEntry(import.meta)) {
 
 		// A command of the editor's counts what it ran, from its start to its finish, in every realm of its editor,
 		// and nothing another editor ran meanwhile; one VS Code has of its own (the palette's) ran the same code, but nothing
-		// it ran registers it.
-		await command("editor.sample");
-		await command("workbench.action.quickOpen");
+		// it ran registers it. A hub request the editor serves is a way in too, under the file that serves it.
+		await command("command|editor.sample");
+		await command("command|workbench.action.quickOpen");
+		await command("hub request|sample.request", "sample.request");
 		await ways.keep();
 
 		const user = userSlug(fs.readFileSync(`${root}/.git/config`, "utf8"));
@@ -197,6 +206,12 @@ if (isEntry(import.meta)) {
 				"code:return \"sampled\";",
 				[
 					reachKey(FILE, "command|editor.sample")
+				]
+			],
+			[
+				"code:return \"served\";",
+				[
+					reachKey(FILE, "hub request|sample.request")
 				]
 			]
 		]);
