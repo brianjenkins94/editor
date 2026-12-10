@@ -13,11 +13,18 @@ export const MIN_AGE_DAYS = 7;
 
 const MODULE_NOT_FOUND = /^Cannot find module '([^']+)'/u;
 const TYPES_NOT_FOUND = /^Cannot find type definition file for '([^']+)'/u;
+const DECLARATIONS_NOT_FOUND = /^Could not find a declaration file for module '([^']+)'/u;
 const FILE_NOT_FOUND = /^File '([^']+)' not found/u;
 
 export function packagesNotFound(message: string): string[] {
 	const named = (MODULE_NOT_FOUND.exec(message) ?? FILE_NOT_FOUND.exec(message))?.[1];
 	const types = TYPES_NOT_FOUND.exec(message)?.[1];
+	const undeclared = DECLARATIONS_NOT_FOUND.exec(message)?.[1];
+
+	// (found, without declarations of its own: they're in its @types package, a scoped one's named scope__name)
+	if (undeclared !== undefined) {
+		return [`@types/${splitPackage(undeclared).pkg.replace(/^@/u, "").replace("/", "__")}`];
+	}
 
 	if (types !== undefined) {
 		const { pkg } = splitPackage(types);
@@ -527,12 +534,6 @@ export function syncVersions(vscode: typeof vscodeApi, root = "/workspace"): Pro
 
 export function watchVersions(vscode: typeof vscodeApi): vscodeApi.Disposable {
 	const watcher = vscode.workspace.createFileSystemWatcher("**/{package.json,package-lock.json}");
-	const changed = (uri: vscodeApi.Uri): void => {
-		if (!uri.path.includes("/node_modules/")) {
-			void syncVersions(vscode);
-		}
-	};
-
 	const reloads = new Map<string, number>();
 	let lastReload = 0;
 	let pending: ReturnType<typeof setTimeout> | undefined;
@@ -568,6 +569,13 @@ export function watchVersions(vscode: typeof vscodeApi): vscodeApi.Disposable {
 		pending = setTimeout(stale, STALE_SPACING_MS);
 	};
 
+	// (what a manifest now pins can be what TypeScript couldn't find, an error that's there already)
+	const changed = (uri: vscodeApi.Uri): void => {
+		if (!uri.path.includes("/node_modules/")) {
+			void syncVersions(vscode).then(stale);
+		}
+	};
+
 	const listeners = [
 		watcher.onDidCreate(changed),
 		watcher.onDidChange(changed),
@@ -595,6 +603,12 @@ if (isEntry(import.meta)) {
 	const { fs } = await import("@zenfs/core");
 	const { tarballOf } = await import("../test/tarball-stand-in");
 	const { vscodeStandIn } = await import("../test/vscode-stand-in");
+
+	// What TypeScript looks for and can't find: the package, or where its declarations are.
+	assert.deepEqual(packagesNotFound("Cannot find module 'react/jsx-runtime' or its corresponding type declarations."), ["react"]);
+	assert.deepEqual(packagesNotFound("Could not find a declaration file for module 'ms'. '/workspace/node_modules/ms/index.js' implicitly has an 'any' type."), ["@types/ms"]);
+	assert.deepEqual(packagesNotFound("Could not find a declaration file for module '@babel/core'."), ["@types/babel__core"]);
+	assert.deepEqual(packagesNotFound("Type 'number' is not assignable to type 'string'."), []);
 
 	const DAY = 24 * 60 * 60 * 1000;
 	const PAGES = "https://brianjenkins94.github.io/lib/util@latest.tgz";
