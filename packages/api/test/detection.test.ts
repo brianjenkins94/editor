@@ -144,6 +144,14 @@ test("a stolen access token, used with another key, alerts at once — once a mi
 	const { accessToken, grantId } = await signedIn(owner);
 	const thief = await key();
 	const before = alerts.length;
+	const left = 60_000 - (Date.now() % 60_000);
+
+	// Both in one minute: the binding's windows are the clock's, so a use in the next one alerts again.
+	if (left < 5000) {
+		await new Promise((resolve) => {
+			setTimeout(resolve, left + 100);
+		});
+	}
 
 	assert.equal((await thief.send("GET", "/me", { "accessToken": accessToken })).status, 401);
 	assert.equal((await thief.send("GET", "/me", { "accessToken": accessToken })).status, 401);
