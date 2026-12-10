@@ -94,5 +94,5 @@ export function auditUse(uses: ToolUse[]): Finding[] {
 	return findings.toSorted((one, other) => other.count - one.count);
 }
 
-/** Each tool's use and what it says, as the editor's Features and Tests shows it and agent_usage answers it. */
+/** Each tool's use and what it says, as the editor's Developer: Show Agents' Tool Use shows it and agent_usage answers it. */
 export const withFindings = (usage: ToolUses): ToolUses & { "findings": Finding[] } => ({ ...usage, "findings": auditUse(usage.tools) });

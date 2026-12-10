@@ -51,7 +51,7 @@ export interface ToolUses { "since"?: number; "tools": ToolUse[] }
 
 export interface AgentCalls {
 	"log": Logger;
-	/** Each tool's calls, failures and time so far (`agent.tools`, for the editor's Features and Tests). */
+	/** Each tool's calls, failures and time so far (`agent.tools`, for the editor's Developer: Show Agents' Tool Use). */
 	"usage": () => ToolUses;
 	/** `transport` with each `tools/call` across it spanned — with its `session` when it's one of several (sessions.ts). */
 	"observe": (transport: Transport, session?: () => string | undefined) => Transport;

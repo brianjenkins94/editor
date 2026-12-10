@@ -233,7 +233,7 @@ export const subjects: SubjectFamily[] = [
 	},
 	{
 		"pattern": "agent.tools",
-		"from": [],
+		"from": ["bridge"],
 		"to": ["debug-mcp"]
 	},
 	{

@@ -29,6 +29,11 @@
         "category": "Developer"
       },
       {
+        "command": "editor.agentTools.show",
+        "title": "Show Agents' Tool Use",
+        "category": "Developer"
+      },
+      {
         "command": "editor.performance.stop",
         "title": "Stop the Editor's Performance",
         "category": "Developer"

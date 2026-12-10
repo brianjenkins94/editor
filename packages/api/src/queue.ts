@@ -42,7 +42,7 @@ export async function dailyQueue(db: D1Database, now = Date.now()): Promise<void
 			"kind": "agent-use",
 			"ref": new Date(now).toISOString().slice(0, 10),
 			"title": "Review agents' tool use",
-			"detail": "debug-mcp's agent_usage (the editor's Features and Tests shows the same): each tool's calls, failures, time and sizes, and its findings — bypasses (an editor tool does it), candidates (a tool to write, its UI first), workarounds, friction and oversize answers. Act on each, or say why not, then close this with what was done."
+			"detail": "debug-mcp's agent_usage (the editor's Developer: Show Agents' Tool Use shows the same): each tool's calls, failures, time and sizes, and its findings — bypasses (an editor tool does it), candidates (a tool to write, its UI first), workarounds, friction and oversize answers. Act on each, or say why not, then close this with what was done."
 		}, now);
 	}
 
