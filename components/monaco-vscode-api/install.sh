@@ -4,14 +4,17 @@ CWD=$(pwd)
 
 REPO=https://github.com/CodinGame/monaco-vscode-api.git
 
-# The newest release that's been PUBLISHED a day — not the newest tag, nor npm's latest: a release is tagged before it's
+# The week's cooldown every install takes (CLAUDE.md, *Setup*): the demo's other dependencies too.
+BEFORE=$(node -e 'process.stdout.write(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString())')
+
+# The newest release that's been PUBLISHED a week — not the newest tag, nor npm's latest: a release is tagged before it's
 # published, and published package by package (a couple of hundred), so mid-publish its core is out while others aren't
-# (ETARGET). A day on, all of it is — unless a package skipped that version altogether (language-pack-cs has no 38.1.1):
+# (ETARGET). A week on, all of it is — unless a package skipped that version altogether (language-pack-cs has no 38.1.1):
 # then the next older one is tried, every package still at one version. MONACO_VSCODE_API_VERSION names one instead (to
 # try a release, or go back to one).
 VERSIONS=${MONACO_VSCODE_API_VERSION:-$(npm view @codingame/monaco-vscode-api time --json 2>/dev/null | node -e '
 	const times = JSON.parse(require("fs").readFileSync(0, "utf8"));
-	const settled = Object.entries(times).filter(([version, at]) => /^\d+\.\d+\.\d+$/.test(version) && Date.now() - Date.parse(at) > 24 * 60 * 60 * 1000);
+	const settled = Object.entries(times).filter(([version, at]) => /^\d+\.\d+\.\d+$/.test(version) && Date.now() - Date.parse(at) > 7 * 24 * 60 * 60 * 1000);
 
 	process.stdout.write(settled.sort(([, a], [, b]) => Date.parse(b) - Date.parse(a)).slice(0, 5).map(([version]) => version).join(" "));
 ')}
@@ -59,7 +62,7 @@ install_version() {
 
 	#npm pkg set overrides["@xterm/xterm"]="5.4.0-beta.20"
 
-	npm install "@codingame/monaco-vscode-api@$VERSION" "vscode@npm:@codingame/monaco-vscode-extension-api@$VERSION" "monaco-editor@npm:@codingame/monaco-vscode-editor-api@$VERSION"
+	npm install --before="$BEFORE" "@codingame/monaco-vscode-api@$VERSION" "vscode@npm:@codingame/monaco-vscode-extension-api@$VERSION" "monaco-editor@npm:@codingame/monaco-vscode-editor-api@$VERSION"
 }
 
 INSTALLED=

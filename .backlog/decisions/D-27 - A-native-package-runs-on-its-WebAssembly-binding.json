@@ -1,0 +1,26 @@
+{
+  "title": "A native package runs on its WebAssembly binding",
+  "features": [
+    "F-48",
+    "F-41",
+    "F-45"
+  ],
+  "answers": [
+    "F-48#native-bindings"
+  ],
+  "context": "rolldown loads a native binding, @rolldown/binding-<platform>, built for an OS and a CPU the editor isn't, so the installer skipped it, and the editor's build.ts and build/inline-tests.ts failed at their import under Run File. rolldown falls back to @rolldown/binding-wasm32-wasi, whose Node build runs its WebAssembly through node:wasi, with its threads in worker_threads Workers.",
+  "decision": [
+    "The installer takes a package built for the wasm32 CPU, as one built for the editor's own (versions.ts's isPlatform), and almostnode loads its main, not its browser build, which awaits at its top level, where a require can't wait (runtime.ts's tryResolveMain).",
+    "node:wasi is @tybys/wasm-util's WASI, over the run's fs (almostnode's shims/wasi.ts). A package the module looks for under a node_modules is installed as one required is, so rolldown finds the package a tsconfig.json extends.",
+    "A worker_threads Worker is a Web Worker of the run's worker (run/thread.ts): it mounts the same buffers of the workspace, the store and /tmp, runs its file in almostnode, and what it prints is the run's (packages.spec.mjs's test)."
+  ],
+  "consequences": [
+    "A package that publishes a wasm32-wasi binding runs in the editor at the binding's speed: a run that bundles a one-line module with rolldown took 10 s in the editor, most of it loading the binding. The binding is fetched once per version, as any package is.",
+    "A thread's writes aren't asked about (F-58): its fs is the workspace's own, under no policy, and nothing yet asks on a thread's behalf.",
+    "A program's own lookups by path still find only what a require installed: build.ts's bablr plugin looks for @bablr/agast-helpers on disk, and fails under Run File."
+  ],
+  "alternatives": [
+    "Fail, saying the package needs a native binary: rolldown, and vite with it, would stay out of the editor.",
+    "The binding's browser build: it awaits at its top level, so rolldown's synchronous require can't load it, and it keeps its files in a memfs of its own, not the run's."
+  ]
+}

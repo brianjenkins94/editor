@@ -1,9 +1,10 @@
+import type { KeyHolder, Sending } from "./helpers";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
-import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { base64url, exportJWK, generateKeyPair } from "jose";
 import { START } from "../src/behavior";
 import { BROWSER } from "./browser";
+import { granted, keyHolder } from "./helpers";
 import { apiWorker } from "./worker";
 
 // B7 (README.md, "Behavior"): actions as templates, probes, and a sign-in's client fingerprint, in workerd. Sign-ins start as the
@@ -41,108 +42,11 @@ after(async () => {
 
 const at = (path: string): string => new URL(path, base).href;
 
-type Answer = Awaited<ReturnType<typeof server.fetch>>;
+// A client with a DPoP key of its own, sending `headers` (a browser's by default) unless a request says otherwise.
+const client = async (headers?: Record<string, string>): Promise<KeyHolder> => keyHolder(server, at, headers);
 
-interface Options { "form"?: Record<string, string>; "accessToken"?: string; "headers"?: Record<string, string>; "without"?: string[] }
-
-// A client with a DPoP key of its own, sending `client` headers (a browser's by default) unless a request says otherwise.
-async function client(headers: Record<string, string> = BROWSER): Promise<{ "jkt": string; "send": (method: string, path: string, options?: Options) => Promise<Answer> }> {
-	const { privateKey, publicKey } = await generateKeyPair("ES256");
-	const jwk = await exportJWK(publicKey);
-	let nonce: string | undefined;
-
-	return {
-		"jkt": await calculateJwkThumbprint(jwk),
-		"send": async (method, path, { form, accessToken, "headers": extra = {}, without = [] } = {}) => {
-			for (let attempt = 0; ; attempt += 1) {
-				const ath = accessToken === undefined
-					? {}
-					: { "ath": await s256(accessToken) };
-				const proof = await new SignJWT({
-					"htm": method,
-					"htu": at(path),
-					"jti": crypto.randomUUID(),
-					"iat": Math.floor(Date.now() / 1000),
-					...nonce === undefined
-						? {}
-						: { "nonce": nonce },
-					...ath
-				}).setProtectedHeader({ "typ": "dpop+jwt", "alg": "ES256", "jwk": jwk }).sign(privateKey);
-				const sent: Record<string, string> = {
-					...headers,
-					...extra,
-					"dpop": proof,
-					"cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 254) + 1}`,
-					...accessToken === undefined
-						? {}
-						: { "authorization": `DPoP ${accessToken}` },
-					...form === undefined
-						? {}
-						: { "content-type": "application/x-www-form-urlencoded" }
-				};
-
-				for (const name of without) {
-					delete sent[name];
-				}
-
-				const response = await server.fetch(at(path), {
-					"method": method,
-					"headers": sent,
-					...form === undefined
-						? {}
-						: {
-								"body": new URLSearchParams(form).toString()
-							}
-				});
-
-				nonce = response.headers.get("dpop-nonce") ?? nonce;
-
-				if (attempt === 0 && (response.status === 400 || response.status === 401) && (await response.clone().json() as { "error"?: string }).error === "use_dpop_nonce") {
-					continue;
-				}
-
-				return response;
-			}
-		}
-	};
-}
-
-type Client = Awaited<ReturnType<typeof client>>;
-
-// Signed in as someone new, for `as`: its tokens and grant.
-async function signedIn(holder: Client, as = "editor", githubId = 1_000_000 + Math.floor(Math.random() * 1e9)): Promise<{ "access_token": string; "refresh_token": string; "grantId": string }> {
-	const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
-	const challenge = await s256(verifier);
-	const id = env.GRANTS.newUniqueId();
-	const { code } = await env.GRANTS.get(id).begin({
-		"client": as,
-		"githubId": githubId,
-		"github": {
-			"accessToken": "ghu_test",
-			"refreshToken": "ghr_test",
-			"expiresAt": Date.now() + 3_600_000,
-			"refreshExpiresAt": Date.now() + 1e10
-		},
-		"codeChallenge": challenge,
-		"jkt": holder.jkt,
-		"from": { "country": null, "ipHash": null, "traceId": null }
-	});
-	const response = await holder.send("POST", "/token", {
-		"form": {
-			"grant_type": "authorization_code",
-			"code": code,
-			"code_verifier": verifier,
-			"client_id": as
-		}
-	});
-
-	assert.equal(response.status, 200, await response.clone().text());
-
-	return {
-		...await response.json() as { "access_token": string; "refresh_token": string },
-		"grantId": id.toString()
-	};
-}
+// Signed in for `as`, as GitHub user `githubId`: its tokens.
+const signedIn = async (holder: KeyHolder, as = "editor", githubId = 1_000_000 + Math.floor(Math.random() * 1e9)) => granted(env, holder, { "githubId": githubId, "client": as });
 
 async function rows(grantId: string, event: string): Promise<{ "reason": string | null; "detail": string | null }[]> {
 	return (await env.DB.prepare("SELECT reason, detail FROM audit WHERE grant_id = ? AND event = ? ORDER BY id").bind(grantId, event).all<{ "reason": string | null; "detail": string | null }>()).results;
@@ -154,10 +58,10 @@ const CHROME_142 = BROWSER["user-agent"]?.replace("Chrome/141", "Chrome/142");
 
 test("a route that doesn't exist, asked for while signed in, is a probe: 404, recorded with its path hashed", async () => {
 	const holder = await client();
-	const { access_token, grantId } = await signedIn(holder);
+	const { accessToken, grantId } = await signedIn(holder);
 
-	assert.equal((await holder.send("GET", "/wp-admin/secret-thing", { "accessToken": access_token })).status, 404);
-	assert.equal((await holder.send("DELETE", "/sessions", { "accessToken": access_token })).status, 404, "a method the route doesn't have");
+	assert.equal((await holder.send("GET", "/wp-admin/secret-thing", { "accessToken": accessToken })).status, 404);
+	assert.equal((await holder.send("DELETE", "/sessions", { "accessToken": accessToken })).status, 404, "a method the route doesn't have");
 
 	const probes = await rows(grantId, "probe");
 
@@ -167,9 +71,9 @@ test("a route that doesn't exist, asked for while signed in, is a probe: 404, re
 
 test("a route the router has is never a probe, even when it answers 404; nor is a request with no credentials", async () => {
 	const holder = await client();
-	const { access_token, grantId } = await signedIn(holder);
+	const { accessToken, grantId } = await signedIn(holder);
 
-	assert.equal((await holder.send("POST", `/sessions/${"0".repeat(64)}/revoke`, { "accessToken": access_token })).status, 404, "the route's own 404: not one of yours");
+	assert.equal((await holder.send("POST", `/sessions/${"0".repeat(64)}/revoke`, { "accessToken": accessToken })).status, 404, "the route's own 404: not one of yours");
 	assert.equal((await server.fetch(at("/wp-login.php"))).status, 404, "the web's background noise");
 	assert.deepEqual(await rows(grantId, "probe"), []);
 	assert.equal(await env.DB.prepare("SELECT 1 FROM audit WHERE event = 'probe' AND grant_id IS NULL").first(), null);
@@ -177,21 +81,21 @@ test("a route the router has is never a probe, even when it answers 404; nor is 
 
 test("probes count with the proxy's refusals: a few end the sign-in", async () => {
 	const holder = await client();
-	const { access_token, grantId } = await signedIn(holder);
+	const { accessToken, grantId } = await signedIn(holder);
 
 	for (let attempt = 1; attempt <= 5; attempt += 1) {
-		await holder.send("GET", `/guess/${attempt}`, { "accessToken": access_token });
+		await holder.send("GET", `/guess/${attempt}`, { "accessToken": accessToken });
 	}
 
-	assert.equal((await holder.send("GET", "/sessions", { "accessToken": access_token })).status, 401, "ended");
+	assert.equal((await holder.send("GET", "/sessions", { "accessToken": accessToken })).status, 401, "ended");
 	assert.deepEqual((await rows(grantId, "proxy_abuse")).map((row) => row.reason), ["5 refused calls in 10 minutes"]);
 });
 
 test("an admin sign-in probing under /admin is a probe too", async () => {
 	const holder = await client();
-	const { access_token, grantId } = await signedIn(holder, "admin");
+	const { accessToken, grantId } = await signedIn(holder, "admin");
 
-	assert.equal((await holder.send("GET", "/admin/export-everything", { "accessToken": access_token })).status, 404);
+	assert.equal((await holder.send("GET", "/admin/export-everything", { "accessToken": accessToken })).status, 404);
 	assert.equal((await rows(grantId, "probe")).length, 1);
 });
 
@@ -199,9 +103,9 @@ test("an admin sign-in probing under /admin is a probe too", async () => {
 
 test("a sign-in that isn't a browser's from the start is recorded once, by what it didn't send", async () => {
 	const script = await client({ "user-agent": "my-mcp-server/1.0" });
-	const { access_token, grantId } = await signedIn(script);
+	const { accessToken, grantId } = await signedIn(script);
 
-	assert.equal((await script.send("GET", "/sessions", { "accessToken": access_token })).status, 200, "flagged, not refused");
+	assert.equal((await script.send("GET", "/sessions", { "accessToken": accessToken })).status, 200, "flagged, not refused");
 	// Node's own fetch sends `sec-fetch-mode: cors` by itself: a missing Origin is what gives a script away.
 	assert.deepEqual((await rows(grantId, "client_unusual")).map((row) => row.reason), ["not a browser: no origin"]);
 	assert.deepEqual(await rows(await signedIn(await client()).then((browser) => browser.grantId), "client_unusual"), [], "a browser's isn't");
@@ -209,8 +113,8 @@ test("a sign-in that isn't a browser's from the start is recorded once, by what 
 
 test("a sign-in's client changing: what matters is recorded the first time, by name and how; what's tolerated isn't", async () => {
 	const holder = await client();
-	const { access_token, grantId } = await signedIn(holder);
-	const get = async (options: Options): Promise<number> => (await holder.send("GET", "/sessions", { "accessToken": access_token, ...options })).status;
+	const { accessToken, grantId } = await signedIn(holder);
+	const get = async (options: Sending): Promise<number> => (await holder.send("GET", "/sessions", { "accessToken": accessToken, ...options })).status;
 
 	assert.equal(await get({
 		"headers": { "sec-ch-ua": "\"Chromium\";v=\"141\"" }
@@ -239,10 +143,10 @@ test("a sign-in's client changing: what matters is recorded the first time, by n
 
 test("a refresh takes what's tolerated into how the client is known: the browser updated, going back is a downgrade", async () => {
 	const holder = await client();
-	const { refresh_token, grantId } = await signedIn(holder);
+	const { refreshToken, grantId } = await signedIn(holder);
 
 	const refreshed = await holder.send("POST", "/token", {
-		"form": { "grant_type": "refresh_token", "refresh_token": refresh_token, "client_id": "editor" },
+		"form": { "grant_type": "refresh_token", "refresh_token": refreshToken, "client_id": "editor" },
 		"headers": { "user-agent": CHROME_142 }
 	});
 
@@ -275,15 +179,15 @@ async function settle(): Promise<void> {
 
 test("a sign-in's steps are kept in its Grant and flushed into the model: our routes, the admin's, and the proxy's, by template", async () => {
 	const editor = await client();
-	const { access_token, grantId } = await signedIn(editor);
+	const { accessToken, grantId } = await signedIn(editor);
 
-	await editor.send("GET", "/sessions", { "accessToken": access_token });
-	await editor.send("GET", "/github/api/repos/octo/hello/git/trees/main?recursive=1", { "accessToken": access_token });
+	await editor.send("GET", "/sessions", { "accessToken": accessToken });
+	await editor.send("GET", "/github/api/repos/octo/hello/git/trees/main?recursive=1", { "accessToken": accessToken });
 
 	const admin = await client();
 	const owner = await signedIn(admin, "admin", 9398474);
 
-	await admin.send("GET", "/admin/users/someone", { "accessToken": owner.access_token });
+	await admin.send("GET", "/admin/users/someone", { "accessToken": owner.accessToken });
 	await flush(grantId);
 	await flush(owner.grantId);
 
@@ -312,7 +216,7 @@ test("a sign-in doing what the editor does scores lower than one jumping about, 
 		"/github/api/repos/octo/hello/git/blobs/b",
 		"/github/api/repos/octo/hello/git/blobs/c"
 	]) {
-		await usual.send("GET", path, { "accessToken": editor.access_token });
+		await usual.send("GET", path, { "accessToken": editor.accessToken });
 	}
 
 	const jumping = async (): Promise<string> => {
@@ -326,7 +230,7 @@ test("a sign-in doing what the editor does scores lower than one jumping about, 
 			["GET", "/sessions"],
 			["GET", "/github/api/repos/octo/hello"]
 		] as const) {
-			await odd.send(method, path, { "accessToken": signed.access_token });
+			await odd.send(method, path, { "accessToken": signed.accessToken });
 		}
 
 		return signed.grantId;

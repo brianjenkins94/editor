@@ -93,35 +93,6 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		await saveDocument(document, relative(uri));
 	};
 
-	const notesOn = async (uri: vscodeApi.Uri): Promise<{ "line"?: number; "text": string; "by": string }[]> => await Promise.resolve(vscode.commands.executeCommand<{ "line"?: number; "text": string; "by": string }[]>("notes.on", relative(uri))).catch(() => undefined) ?? [];
-
-	const orphaning = async <T extends object>(uris: vscodeApi.Uri[], edit: () => Promise<T>): Promise<T & { "orphaned"?: { "path": string; "text": string; "by": string }[] }> => {
-		const before = new Map<string, { "line"?: number; "text": string; "by": string }[]>();
-
-		for (const uri of uris) {
-			const placed = (await notesOn(uri)).filter(({ line }) => line !== undefined);
-
-			if (placed.length > 0) {
-				before.set(uri.toString(), placed);
-			}
-		}
-
-		const answer = await edit();
-		const orphaned = [];
-
-		for (const uri of uris.filter((each) => before.has(each.toString()))) {
-			const lost = (await notesOn(uri)).filter(({ line }) => line === undefined);
-
-			for (const note of before.get(uri.toString()) ?? []) {
-				if (lost.some(({ text, by }) => text === note.text && by === note.by)) {
-					orphaned.push({ "path": relative(uri), "text": note.text, "by": note.by });
-				}
-			}
-		}
-
-		return orphaned.length === 0 ? answer : { ...answer, "orphaned": orphaned };
-	};
-
 	serve(hub, "files.read", async (args) => {
 		// (`whole` leaves a long line uncut, as a kept run's envelope is read to be parsed)
 		const { path, offset, limit, whole } = (args ?? {}) as { "path"?: unknown; "offset"?: unknown; "limit"?: unknown; "whole"?: unknown };
@@ -132,7 +103,6 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		const count = typeof limit === "number" && limit > 0 ? Math.floor(limit) : READ_LINES;
 		const shown = lines.slice(from - 1, from - 1 + count);
 		const width = String(from + shown.length - 1).length;
-		const notes = (await notesOn(uri)).filter(({ line }) => line === undefined || (line >= from && line < from + shown.length));
 
 		return {
 			"path": relative(uri),
@@ -140,8 +110,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			"from": from,
 			"to": from + shown.length - 1,
 			"dirty": dirty,
-			"content": shown.map((line, index) => `${String(from + index).padStart(width)}\t${line.length > LINE_CHARACTERS && whole !== true ? line.slice(0, LINE_CHARACTERS) + "…" : line}`).join("\n"),
-			...notes.length === 0 ? {} : { "notes": notes }
+			"content": shown.map((line, index) => `${String(from + index).padStart(width)}\t${line.length > LINE_CHARACTERS && whole !== true ? line.slice(0, LINE_CHARACTERS) + "…" : line}`).join("\n")
 		};
 	});
 
@@ -161,11 +130,9 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			return { "path": relative(uri), "created": true, "lines": content.split("\n").length };
 		}
 
-		return orphaning([uri], async () => {
-			await applyAndSave(uri, (document) => [{ "range": new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), "text": content }]);
+		await applyAndSave(uri, (document) => [{ "range": new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), "text": content }]);
 
-			return { "path": relative(uri), "created": false, "lines": content.split("\n").length };
-		});
+		return { "path": relative(uri), "created": false, "lines": content.split("\n").length };
 	});
 
 	serve(hub, "notes.add", async (args) => {
@@ -239,11 +206,9 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			const end = Math.min(text.length, all.slice(0, to as number).reduce((at, line) => at + line.length + 1, 0));
 			const cut = text.slice(start, end).split("\n");
 
-			return orphaning([uri], async () => {
-				await applyAndSave(uri, (document) => [{ "range": new vscode.Range(document.positionAt(start), document.positionAt(end)), "text": replacement }]);
+			await applyAndSave(uri, (document) => [{ "range": new vscode.Range(document.positionAt(start), document.positionAt(end)), "text": replacement }]);
 
-				return { "path": relative(uri), "replaced": 1, "lines": (to as number) - (from as number) + 1, "first": cut[0], "last": cut.at(cut.at(-1) === "" ? -2 : -1) };
-			});
+			return { "path": relative(uri), "replaced": 1, "lines": (to as number) - (from as number) + 1, "first": cut[0], "last": cut.at(cut.at(-1) === "" ? -2 : -1) };
 		}
 
 		if (typeof old !== "string" || old === "" || typeof replacement !== "string") {
@@ -261,11 +226,9 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			throw new Error(`the text to replace is in ${relative(uri)} ${at.length} times: give more of it around the one meant, or { all: true } for every one`);
 		}
 
-		return orphaning([uri], async () => {
-			await applyAndSave(uri, (document) => at.map((index) => ({ "range": new vscode.Range(document.positionAt(index), document.positionAt(index + old.length)), "text": replacement })));
+		await applyAndSave(uri, (document) => at.map((index) => ({ "range": new vscode.Range(document.positionAt(index), document.positionAt(index + old.length)), "text": replacement })));
 
-			return { "path": relative(uri), "replaced": at.length };
-		});
+		return { "path": relative(uri), "replaced": at.length };
 	});
 
 	serve(hub, "files.replace", async (args) => {
@@ -346,30 +309,28 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 
 		const touched = [...new Map(planned.map(({ uri }) => [uri.toString(), uri])).values()];
 
-		return orphaning(touched, async () => {
-			const edit = new vscode.WorkspaceEdit();
-			const documents = new Map<string, vscodeApi.TextDocument>();
+		const edit = new vscode.WorkspaceEdit();
+		const documents = new Map<string, vscodeApi.TextDocument>();
 
-			for (const { uri, start, end, text } of planned) {
-				const document = documents.get(uri.toString()) ?? await vscode.workspace.openTextDocument(uri);
+		for (const { uri, start, end, text } of planned) {
+			const document = documents.get(uri.toString()) ?? await vscode.workspace.openTextDocument(uri);
 
-				documents.set(uri.toString(), document);
-				edit.replace(uri, new vscode.Range(document.positionAt(start), document.positionAt(end)), text);
-			}
+			documents.set(uri.toString(), document);
+			edit.replace(uri, new vscode.Range(document.positionAt(start), document.positionAt(end)), text);
+		}
 
-			if (!await vscode.workspace.applyEdit(edit)) {
-				throw new Error("VS Code didn't apply the edit: nothing was changed");
-			}
+		if (!await vscode.workspace.applyEdit(edit)) {
+			throw new Error("VS Code didn't apply the edit: nothing was changed");
+		}
 
-			for (const document of documents.values()) {
-				await saveDocument(document, relative(document.uri));
-			}
+		for (const document of documents.values()) {
+			await saveDocument(document, relative(document.uri));
+		}
 
-			return {
-				"files": [...documents.values()].map((document) => ({ "path": relative(document.uri), "replaced": planned.filter(({ uri }) => uri.toString() === document.uri.toString()).length })),
-				"replaced": planned.length
-			};
-		});
+		return {
+			"files": [...documents.values()].map((document) => ({ "path": relative(document.uri), "replaced": planned.filter(({ uri }) => uri.toString() === document.uri.toString()).length })),
+			"replaced": planned.length
+		};
 	});
 
 	serve(hub, "files.glob", async (args) => {

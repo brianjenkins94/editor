@@ -174,6 +174,43 @@ export class Page extends Finder {
 		}, async () => this.url());
 	}
 
+	// What `fn` returns on the page, once it's truthy, asked again every 100 ms, as Playwright's polls; Playwright's returns
+	// its handle, this the value.
+	public async waitForFunction<T>(fn: ((arg: never) => T) | string, arg?: unknown, options: { "timeout"?: number } = {}): Promise<T> {
+		const timeout = options.timeout ?? this.timeout;
+		const until = Date.now() + timeout;
+
+		for (;;) {
+			const value = await this.evaluate(fn, arg);
+
+			// (truthy, as Playwright waits for)
+			if (value) {
+				return value;
+			}
+
+			if (Date.now() >= until) {
+				throw new TimeoutError(`page.waitForFunction: timeout ${String(timeout)}ms exceeded`);
+			}
+
+			await this.waitForTimeout(100);
+		}
+	}
+
+	// The page's document, made of `html`, its scripts run, as Playwright's setContent makes it. (Page's own scripts go to
+	// the page as source: a function of the editor's carries its coverage's counters, which the page hasn't)
+	public async setContent(html: string): Promise<void> {
+		await this.script("(content) => { document.open(); document.write(content); document.close(); }", html);
+	}
+
+	// A script added to the page's head, which runs as it's added; Playwright's returns its handle, this nothing.
+	public async addScriptTag(options: { "content"?: string; "url"?: string; "path"?: string; "type"?: string }): Promise<void> {
+		if (options.content === undefined) {
+			throw new Error("Not yet implemented.");
+		}
+
+		await this.script("({ content, type }) => { const script = document.createElement(\"script\"); script.textContent = content; if (type !== undefined) { script.type = type; } document.head.append(script); }", { "content": options.content, "type": options.type });
+	}
+
 	protected further(steps: Step[], more: string): Locator {
 		return new Locator(this.driver, this, steps, more);
 	}
@@ -240,6 +277,14 @@ export class Page extends Finder {
 		} finally {
 			await this.heard();
 		}
+	}
+
+	private async script(source: string, arg: unknown): Promise<unknown> {
+		if (this.driver.evaluate === undefined) {
+			throw new Error("page.evaluate: this page can't run code");
+		}
+
+		return this.andHeard(this.driver.evaluate(source, arg));
 	}
 
 	public async evaluate<T>(fn: ((arg: never) => T) | string, arg?: unknown): Promise<T> {

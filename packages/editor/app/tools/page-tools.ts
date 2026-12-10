@@ -1,9 +1,9 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { PageTool } from "@brianjenkins94/observability";
-import type { EditorTool, PageToolContext, ToolHost } from "./host";
+import type { ToolContext } from "@brianjenkins94/util/mcp/tool";
+import type { EditorTool, ToolHost } from "./host";
 import { createRpcClient, RpcError } from "@brianjenkins94/hub";
 import { z } from "zod";
-import { Ask } from "./host";
 
 const RESPONDER_MS = 3000;
 
@@ -33,33 +33,18 @@ export function toPageTools(tools: EditorTool[]): PageTool[] {
 		"description": tool.config.description,
 		"inputSchema": z.toJSONSchema(z.object(tool.config.inputSchema as z.ZodRawShape)),
 		...timeoutMs === undefined ? {} : { "timeoutMs": timeoutMs },
-		"handler": async (args, { signal, approved }) => {
-			const context: PageToolContext = {
+		"handler": async (args, { signal }) => {
+			const context: ToolContext = {
 				"signal": signal,
-				"approved": approved,
 				"elicit": unavailable("ask for input"),
-				"confirm": async (message, key = message) => {
-					if (approved.includes(key)) {
-						return true;
-					}
-
-					throw new Ask({ "message": message, "key": key });
-				},
+				"confirm": unavailable("ask the person"),
 				"addTool": () => { throw new Error("a page tool can't add tools"); },
 				"updateTool": () => { throw new Error("a page tool can't update tools"); },
 				"progress": () => undefined,
 				"confidence": () => undefined
 			};
 
-			try {
-				return await tool.handler(args, context);
-			} catch (error) {
-				if (error instanceof Ask) {
-					return { "ask": error.ask };
-				}
-
-				throw error;
-			}
+			return tool.handler(args, context);
 		}
 	}));
 }

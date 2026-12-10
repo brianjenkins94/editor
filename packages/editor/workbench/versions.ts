@@ -158,7 +158,9 @@ function published(name: string): Promise<Published[]> {
 	return publishedOf.get(name);
 }
 
-const isPlatform = (manifest: { "os"?: unknown; "cpu"?: unknown }): boolean => (Array.isArray(manifest.os) && manifest.os.length > 0) || (Array.isArray(manifest.cpu) && manifest.cpu.length > 0);
+// Whether a package is built for an OS or a CPU the editor isn't. A WebAssembly one, as rolldown's
+// @rolldown/binding-wasm32-wasi, is built for the editor's own, so a package that falls back to it runs (D-27).
+const isPlatform = (manifest: { "os"?: unknown; "cpu"?: unknown }): boolean => (Array.isArray(manifest.os) && manifest.os.length > 0) || (Array.isArray(manifest.cpu) && manifest.cpu.length > 0 && !manifest.cpu.includes("wasm32"));
 
 async function manifestOf(name: string, version: string): Promise<{ "dependencies": Record<string, string>; "platform": boolean }> {
 	const response = await fetch(`https://registry.npmjs.org/${name}/${version}`);

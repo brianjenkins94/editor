@@ -24,7 +24,6 @@ import { resolve as resolveExports, imports as resolveImports } from "resolve.ex
 import ts from "typescript";
 import * as asyncHooksShim from "./shims/async_hooks";
 import * as childProcessShim from "./shims/child_process";
-import { initChildProcess } from "./shims/child_process";
 import * as clusterShim from "./shims/cluster";
 import * as cryptoShim from "./shims/crypto";
 import * as dgramShim from "./shims/dgram";
@@ -42,12 +41,13 @@ import * as osShim from "./shims/os";
 import * as perfHooksShim from "./shims/perf_hooks";
 import { createProcess } from "./shims/process";
 import * as readlineShim from "./shims/readline";
-import streamShim, { promises as streamPromises } from "./shims/stream";
+import streamShim, { consumers as streamConsumers, promises as streamPromises } from "./shims/stream";
 import * as tlsShim from "./shims/tls";
 import * as ttyShim from "./shims/tty";
 import * as utilShim from "./shims/util";
 import * as v8Shim from "./shims/v8";
 import * as vmShim from "./shims/vm";
+import * as wasiShim from "./shims/wasi";
 
 import * as workerThreadsShim from "./shims/worker_threads";
 import * as zlibShim from "./shims/zlib";
@@ -105,6 +105,45 @@ const superAlone: ts.TransformerFactory<ts.SourceFile> = (context) => function(s
 	return ts.visitNode(sourceFile, visit) as ts.SourceFile;
 };
 
+// (an async generator function or method, as TypeScript reads one)
+function isAsyncGenerator(node: ts.Node): node is ts.FunctionExpression | ts.FunctionDeclaration {
+	return (ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) && node.asteriskToken !== undefined && (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Async) !== 0;
+}
+
+// An async generator function compiled down is a plain function, so each is given the prototype a native one has, by
+// the module function's `__asyncGeneratorFunction`: code that reads %AsyncIteratorPrototype% off one, as Node's streams
+// do (@zenfs/streams' readable.js), finds it. A declaration is given it where its scope starts, as it's hoisted there.
+const asyncGeneratorFunctions: ts.TransformerFactory<ts.SourceFile> = (context) => function(sourceFile) {
+	const given = (expression: ts.Expression) => ts.factory.createCallExpression(ts.factory.createIdentifier("__asyncGeneratorFunction"), undefined, [expression]);
+
+	const withDeclarations = (statements: ts.NodeArray<ts.Statement>): ts.Statement[] => [
+		...statements.flatMap((statement) => (isAsyncGenerator(statement) && statement.name !== undefined
+			? [
+					ts.factory.createExpressionStatement(given(ts.factory.createIdentifier(statement.name.text)))
+				]
+			: [])),
+		...statements
+	];
+
+	const visit = (node: ts.Node): ts.Node => {
+		if (ts.isFunctionExpression(node) && isAsyncGenerator(node)) {
+			return given(ts.visitEachChild(node, visit, context));
+		}
+
+		const visited = ts.visitEachChild(node, visit, context);
+
+		if (ts.isBlock(visited)) {
+			return ts.factory.updateBlock(visited, withDeclarations(visited.statements));
+		}
+
+		return visited;
+	};
+
+	const visited = ts.visitNode(sourceFile, visit) as ts.SourceFile;
+
+	return ts.factory.updateSourceFile(visited, withDeclarations(visited.statements));
+};
+
 // The editor's: an ES module, TypeScript's or JavaScript's, becomes CommonJS as TypeScript writes it, which keeps an
 // export's local binding (the transform below loses `X` in `export const X = 1; X + 1`), and TypeScript loses its
 // types. Its `if (isEntry(import.meta))` block drops out, inline tests and top-level await with it: a module that's
@@ -140,7 +179,9 @@ function forImport(code: string, filename: string): string {
 			"esModuleInterop": true
 		},
 		"transformers": {
-			"before": [dropEntry, superAlone]
+			"before": awaits
+				? [dropEntry, superAlone, asyncGeneratorFunctions]
+				: [dropEntry, superAlone]
 		}
 	}).outputText;
 }
@@ -160,6 +201,7 @@ var console = $console;
 var import_meta = $importMeta;
 var __dynamicImport = $dynamicImport;
 var global = globalThis;
+var __asyncGeneratorFunction = (fn) => Object.setPrototypeOf(fn, Object.getPrototypeOf(async function* () {}));
 globalThis.process = $process;
 global.process = $process;
 return (function() {
@@ -291,9 +333,6 @@ export interface RuntimeOptions {
 	// The editor's: called as the program calls process.exit, before almostnode throws to stop it. What it throws stops it
 	// instead, as tsval's Halt does, which no catch of the program's takes.
 	"onExit"?: (code: number) => void;
-  // The editor's: a runtime that shares its page with the editor leaves the page's timers, Error and TextDecoder as
-  // they are, so a package that needs Node's has to do without.
-	"sharesPage"?: boolean;
   // The editor's: a package nothing in node_modules resolves (a bare specifier's, scope included), for a host that can
   // install it to, synchronously: true when it did, and the specifier is resolved again, once.
 	"install"?: (name: string, fromDir: string) => boolean;
@@ -539,6 +578,7 @@ const builtinModules: Record<string, unknown> = {
 	"zlib": zlibShim,
 	"dns": dnsShim,
 	"dns/promises": dnsShim.promises,
+	"stream/consumers": streamConsumers,
 	"stream/promises": streamPromises,
 	"stream/web": webStreams(),
 	"child_process": childProcessShim,
@@ -550,7 +590,7 @@ const builtinModules: Record<string, unknown> = {
 	"_http_outgoing": {},
 	"module": moduleShim,
 	"perf_hooks": perfHooksShim,
-	"worker_threads": workerThreadsShim,
+	"worker_threads": workerThreadsShim.default,
 	"v8": v8Shim,
 	"readline": readlineShim,
 	"tls": tlsShim,
@@ -558,6 +598,7 @@ const builtinModules: Record<string, unknown> = {
 	"cluster": clusterShim,
 	"dgram": dgramShim,
 	"vm": vmShim,
+	"wasi": wasiShim.default,
 	"inspector": inspectorShim,
 	"inspector/promises": inspectorShim,
 	"async_hooks": asyncHooksShim,
@@ -858,7 +899,9 @@ function createRequire(
 		// Prefer browser field (string form) since we're running in a browser
 		let main: string | undefined;
 
-		if (typeof pkg.browser === "string") {
+		// (but a WebAssembly binding's, as Node's require does: its browser build awaits at its top, which a require can't wait
+		// for, as rolldown's loader requires @rolldown/binding-wasm32-wasi)
+		if (typeof pkg.browser === "string" && !(Array.isArray(pkg["cpu"]) && pkg["cpu"].includes("wasm32"))) {
 			main = pkg.browser;
 		}
 
@@ -1852,6 +1895,12 @@ export class Runtime {
 		}
 
 		this.options = options;
+
+		// (a package a WebAssembly module looks for by its path is installed as one required is)
+		if (options.install !== undefined) {
+			wasiShim.setInstall(options.install);
+		}
+
 		// The editor's: process.getBuiltinModule (Node 22.3), a built-in by its name as require gives it, and undefined for
 		// anything else. util's isEntry reads node:fs through it.
 		this.process.getBuiltinModule = (id: string): unknown => {
@@ -1861,13 +1910,6 @@ export class Runtime {
 				? this.requireFrom(this.process.cwd() + "/")(name)
 				: undefined;
 		};
-
-		// Initialize child_process with VFS for bash command support
-		initChildProcess(vfs);
-
-		if (options.sharesPage === true) {
-			return;
-		}
 
 		setupImmediatePolyfill();
 		setupTimerPolyfill();
@@ -1912,7 +1954,9 @@ export type { IRuntimeOptions } from "./runtime-interface";
 
 export type { Spawned } from "./shims/child_process";
 export { setSpawner } from "./shims/child_process";
-export { loopback, loopbackWebSocket } from "./shims/http";
+export { loopback, loopbackWebSocket, setServerCloseCallback, setServerListenCallback } from "./shims/http";
+export type { Said, Thread, ThreadOptions } from "./shims/worker_threads";
+export { becomeThread, MessagePort, setThreads } from "./shims/worker_threads";
 
 export default Runtime;
 
@@ -2050,6 +2094,20 @@ if (isEntry(import.meta)) {
 				{ "named": "cd", "name": "cd", "kind": "builtin" }
 			],
 			undefined
+		]);
+
+		// A package's async generators, compiled down with its awaits, still read %AsyncIteratorPrototype% off one, as Node's
+		// streams do (@zenfs/streams' readable.js), and still iterate.
+		disk.mkdirSync(`${folder}/node_modules/iterating`);
+		disk.writeFileSync(`${folder}/node_modules/iterating/package.json`, JSON.stringify({ "name": "iterating", "main": "index.js" }));
+		disk.writeFileSync(`${folder}/node_modules/iterating/index.js`, [
+			"const AsyncIteratorPrototype = Object.getPrototypeOf(Object.getPrototypeOf(async function* () { }).prototype);",
+			"async function* counted() { yield 1; await null; yield 2; }",
+			"module.exports = async () => { const seen = []; for await (const each of counted()) { seen.push(each); } return [typeof AsyncIteratorPrototype[Symbol.asyncIterator], seen]; };"
+		].join("\n"));
+		assert.deepEqual(await (program("iterating") as () => Promise<unknown>)(), [
+			"function",
+			[1, 2]
 		]);
 
 		// Node's legacy and subpath built-ins, as graceful-fs in playwright-core requires constants and stream/promises, and

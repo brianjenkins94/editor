@@ -185,6 +185,29 @@ export const CLOSURES = marks<Closure>();
 // The program's classes are real constructors too, so a package can construct one and `instanceof` is the language's.
 export const CLASSES = new WeakMap<object, Class>();
 
+// A function or class of the program's, as a string, is its source, as Node's is, not tsval's function that runs it: a
+// page's evaluate sends a function so (playwright's engine.test.mjs).
+// WARN: a TypeScript file's keeps its types, where Node's strip-types has spaces.
+const hostToString = Object.getOwnPropertyDescriptor(Function.prototype, "toString").value as (this: unknown) => string;
+
+function toString(this: unknown): string {
+	const declaration = typeof this === "function"
+		? CLOSURES.get(this)?.declaration ?? CLASSES.get(this)?.declaration
+		: undefined;
+
+	return declaration === undefined
+		? Reflect.apply(hostToString, this, [])
+		: declaration.getText();
+}
+
+// eslint-disable-next-line no-extend-native -- the language's own toString, which code given a program's function calls
+Object.defineProperty(Function.prototype, "toString", {
+	"value": toString,
+	"writable": true,
+	"enumerable": false,
+	"configurable": true
+});
+
 export function isGenerator(declaration: ts.SignatureDeclaration): boolean {
 	return (declaration as ts.FunctionLikeDeclarationBase).asteriskToken !== undefined;
 }

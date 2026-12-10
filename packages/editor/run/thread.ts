@@ -1,0 +1,120 @@
+/// <reference types="vite/client" />
+import type { Said } from "almostnode/runtime";
+import { configure, InMemory, SingleBuffer } from "@zenfs/core";
+
+// What a thread starts with: the file its Worker was given, the run's files, and the process it's part of.
+export interface Begun {
+	"filename": string;
+	"workerData": unknown;
+	"threadId": number;
+	"cwd": string;
+	"env": Record<string, string>;
+	"buffer": SharedArrayBuffer;
+	"store": SharedArrayBuffer;
+	"tmp": SharedArrayBuffer;
+	"synced": SharedArrayBuffer;
+}
+
+// (this Web Worker's own, kept: a thread's file may set globalThis.postMessage, as Node has none)
+const post = globalThis.postMessage.bind(globalThis);
+
+// What a thread prints, which goes out as the run's own, as a Node thread's stdout is its process's.
+export interface Written { "write": string; "stream": "out" | "err" }
+
+function say(said: Said | Written, transfer: Transferable[] = []): void {
+	post(said, transfer);
+}
+
+// A program's worker_threads Worker: the file runs in almostnode, in this Web Worker, over the same files as the run that
+// started it, as rolldown's wasm32-wasi binding runs its threads (D-27). What it's sent before it's begun waits.
+const waiting: MessageEvent[] = [];
+let begun = false;
+let heard: ((event: MessageEvent) => void) | undefined;
+
+addEventListener("message", async function(event: MessageEvent) {
+	if (heard !== undefined) {
+		heard(event);
+
+		return;
+	}
+
+	if (begun) {
+		waiting.push(event);
+
+		return;
+	}
+
+	begun = true;
+
+	const { filename, workerData, threadId, cwd, env, buffer, store, tmp, synced } = event.data as Begun;
+
+	await configure({
+		"mounts": {
+			"/": InMemory,
+			"/workspace": { "backend": SingleBuffer, "buffer": buffer },
+			"/store": { "backend": SingleBuffer, "buffer": store },
+			"/tmp": { "backend": SingleBuffer, "buffer": tmp }
+		}
+	});
+
+	const [{ becomeThread, MessagePort, Runtime }, { installer }] = await Promise.all([import("almostnode/runtime"), import("./install")]);
+	const port = new MessagePort(function(value, transfer) {
+		say({ "message": value }, transfer);
+	});
+
+	heard = function(message) {
+		try {
+			port.emit("message", message.data);
+		} catch (error) {
+			say({ "write": String((error as Error)?.stack ?? error) + "\n", "stream": "err" });
+		}
+	};
+
+	becomeThread(port, workerData, threadId);
+
+	// What a Web Worker has and Node's globalThis hasn't, as plain properties a file sets as it would in Node: rolldown's
+	// thread sets self, and an onmessage it calls itself, which a Web Worker's would also hear.
+	for (const [name, value] of Object.entries({ "self": globalThis, "onmessage": null, "postMessage": undefined })) {
+		Object.defineProperty(globalThis, name, {
+			"value": value,
+			"writable": true,
+			"configurable": true,
+			"enumerable": true
+		});
+	}
+
+	const packages = new Runtime(undefined, {
+		"cwd": cwd,
+		"env": env,
+		// (a package the thread needs is installed as the run installs one, its link in the thread's own memory)
+		"install": installer("/workspace", "/store", new Int32Array(synced)),
+		"onConsole": function(method, values) {
+			const { format } = packages.requireFrom(cwd + "/[console]")("util") as typeof import("node:util");
+
+			say({
+				"write": format(...values) + "\n",
+				"stream": method === "error" || method === "warn"
+					? "err"
+					: "out"
+			});
+		},
+		"onStdout": function(data) {
+			say({ "write": data, "stream": "out" });
+		},
+		"onStderr": function(data) {
+			say({ "write": data, "stream": "err" });
+		}
+	});
+
+	say({ "online": true });
+
+	try {
+		packages.requireFrom(filename, {})(filename);
+	} catch (error) {
+		say({ "error": error });
+	}
+
+	for (const message of waiting.splice(0)) {
+		heard(message);
+	}
+});

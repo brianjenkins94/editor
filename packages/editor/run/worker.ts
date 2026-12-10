@@ -8,8 +8,9 @@ import type { Gate } from "../capabilities/gate";
 import type { RealmAnswer } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { Answer } from "./paused";
+import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
-import { createHub, portTransport } from "@brianjenkins94/hub";
+import { createHub, portTransport, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
 import { effectsOf, gatedChildProcess, gatedFs } from "../capabilities/gate";
@@ -19,6 +20,7 @@ import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-chan
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
+import playwright from "../spec/playwright.js?raw";
 import { Request, Response } from "./fetch";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
@@ -73,7 +75,7 @@ const ANSWER_BYTES = 64 * 1024 * 1024;
 // run's: it's started for the run), and the message of what the program threw if it threw, and the statement it was
 // running then (`at`, its line from 0), or the code it exited with. A test file's tests are each said with how they came
 // out.
-export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[] }
+export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[]; "room"?: number }
 
 // A node:test test, by its titles, outermost first, how it came out, and the program's lines it ran (by file, from 0),
 // its hooks' and subtests' included.
@@ -351,6 +353,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	fs.writeFileSync("/editor/node-test.js", nodeTest);
 	// (@playwright/test, as the spec runner has it: its pages are preview windows, which the shell drives over the hub)
 	fs.writeFileSync("/editor/playwright-test.js", playwrightTest);
+	// (playwright's chromium: a browser launched is the preview windows, as a spec's page is, D-28)
+	fs.writeFileSync("/editor/playwright.js", playwright);
 	// (wrangler and cloudflare:workers: the API's Worker, run in this worker, D-25)
 	fs.writeFileSync("/editor/wrangler.ts", wrangler);
 
@@ -401,12 +405,49 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setSpawner, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
 	globalThis.fetch = loopback(fetch);
 	globalThis.WebSocket = loopbackWebSocket(WebSocket);
+
+	// A server of the run's own answers its port's address in this tab too, as a dev server's does, so a preview window
+	// reaches it: a launched browser's page going to it, and what that page fetches from it (D-29).
+	const tabbed = requestOnce(linked, "virtual.tab", undefined, { "timeoutMs": 10_000 }).catch(() => undefined) as Promise<string | undefined>;
+	const unserves = new Map<number, Promise<() => void>>();
+
+	setServerListenCallback(function(port, server) {
+		unserves.set(port, tabbed.then(function(tab) {
+			if (tab === undefined) {
+				return () => undefined;
+			}
+
+			return serve(linked, `virtual.request.${tab}.${String(port)}`, async function(asked) {
+				const { method, url, headers = {}, body } = asked as { "method"?: string; "url"?: string; "headers"?: Record<string, string>; "body"?: Uint8Array };
+
+				// (a step of a streamed body, or a cancel, which nothing answered here has)
+				if (method === undefined || url === undefined) {
+					return {};
+				}
+
+				const answer = await server.handleRequest(method, url, headers, body as never);
+
+				return {
+					"status": answer.statusCode,
+					"statusText": answer.statusMessage,
+					"headers": answer.headers,
+					"body": new Uint8Array(answer.body)
+				};
+			});
+		}));
+	});
+	setServerCloseCallback(function(port) {
+		void unserves.get(port)?.then((unserve) => {
+			unserve();
+		});
+		unserves.delete(port);
+	});
 
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
@@ -441,6 +482,8 @@ addEventListener("message", async function(event: MessageEvent) {
 		"modules": {
 			"node:test": "/editor/node-test.js",
 			"@playwright/test": "/editor/playwright-test.js",
+			"playwright": "/editor/playwright.js",
+			"playwright-core": "/editor/playwright.js",
 			"wrangler": "/editor/wrangler.ts",
 			"cloudflare:workers": "/editor/wrangler.ts"
 		}
@@ -448,6 +491,49 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	packages.getProcess().execArgv = execArgv;
 	wranglerHost.worker = (main: string) => packages.requireFrom(main, {})(main);
+
+	// A worker_threads Worker is a Web Worker of this one's, over the same files (D-27). (its file by its real path: a
+	// package's link in /node_modules is in this worker's memory, which the thread hasn't)
+	setThreads(function(filename, options) {
+		const thread = new Worker(new URL("./thread.ts", import.meta.url), { "type": "module" });
+
+		thread.postMessage({
+			"filename": fs.realpathSync(filename),
+			"workerData": options.workerData,
+			"threadId": options.threadId,
+			"cwd": packages.getProcess().cwd(),
+			"env": Object.fromEntries(Object.entries(packages.getProcess().env)),
+			"buffer": buffer,
+			"store": store,
+			"tmp": tmp,
+			"synced": synced
+		} satisfies Begun);
+
+		return {
+			"postMessage": function(value, transfer = []) {
+				thread.postMessage(value, transfer);
+			},
+			"listen": function(heard) {
+				thread.addEventListener("message", function(event: MessageEvent<Parameters<typeof heard>[0] | Written>) {
+					if ("write" in event.data) {
+						say(event.data);
+					} else {
+						try {
+							heard(event.data);
+						} catch (error) {
+							say({ "write": String((error as Error)?.stack ?? error) + "\n", "stream": "err" });
+						}
+					}
+				});
+				thread.addEventListener("error", function(event) {
+					heard({ "error": event.error ?? new Error(event.message) });
+				});
+			},
+			"terminate": function() {
+				thread.terminate();
+			}
+		};
+	});
 
 	// node, as the program runs it on a file, is a run of its own, which the workbench starts while this one waits, as
 	// node-test.test.mjs runs node on the tests it wrote. Anything else can't be started.
@@ -875,6 +961,12 @@ addEventListener("message", async function(event: MessageEvent) {
 		"counted": counted,
 		"versions": versions,
 		"effects": effectsOf(gate),
+		// (what's left of the session's store and /tmp, the less of the two, as a fraction)
+		"room": Math.min(...["/store", "/tmp"].map(function(mount) {
+			const { freeSpace, totalSpace } = (defaultContext.mounts.get(mount) as unknown as { "usage": () => { "freeSpace": number; "totalSpace": number } }).usage();
+
+			return freeSpace / totalSpace;
+		})),
 		...testing
 			? { "tests": tests }
 			: {}

@@ -1,10 +1,10 @@
+import type { Grants, KeyHolder } from "./helpers";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
-import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { base64url, exportJWK, generateKeyPair } from "jose";
 import { keyed } from "../src/behavior";
 import { PERMISSIONS } from "../src/rbac";
-import { BROWSER } from "./browser";
+import { begun, granted, keyHolder } from "./helpers";
 import { apiWorker } from "./worker";
 
 // B1 in workerd (README.md, "Admin app"): the admin client, the Grant remembering its client, /admin/* for admin tokens
@@ -30,7 +30,7 @@ const server = apiWorker({
 });
 const worker = server.getWorker();
 let base: URL;
-let env: { "GRANTS": { "newUniqueId": () => DurableObjectId; "get": (id: DurableObjectId) => { "begin": (options: unknown) => Promise<{ "code": string }> } }; "DB": D1Database };
+let env: Grants & { "DB": D1Database };
 
 before(async () => {
 	({ "url": base } = await server.listen());
@@ -46,113 +46,14 @@ const at = (path: string): string => new URL(path, base).href;
 
 type Answer = Awaited<ReturnType<typeof server.fetch>>;
 
-// A browser with a DPoP key of its own; each request from an IP of its own, clear of the per-IP limits.
-async function browser(): Promise<{ "jkt": string; "send": (method: string, path: string, options?: { "form"?: Record<string, string>; "accessToken"?: string }) => Promise<Answer> }> {
-	const { privateKey, publicKey } = await generateKeyPair("ES256");
-	const jwk = await exportJWK(publicKey);
-	let nonce: string | undefined;
-	const proof = async (method: string, url: string, claims: Record<string, unknown>): Promise<string> => new SignJWT({
-		"htm": method,
-		"htu": url,
-		"jti": crypto.randomUUID(),
-		"iat": Math.floor(Date.now() / 1000),
-		...nonce === undefined
-			? {}
-			: { "nonce": nonce },
-		...claims
-	})
-		.setProtectedHeader({ "typ": "dpop+jwt", "alg": "ES256", "jwk": jwk })
-		.sign(privateKey);
-
-	return {
-		"jkt": await calculateJwkThumbprint(jwk),
-		"send": async (method, path, { form, accessToken } = {}) => {
-			for (let attempt = 0; ; attempt += 1) {
-				const ath = accessToken === undefined
-					? {}
-					: { "ath": await s256(accessToken) };
-				const headers: Record<string, string> = {
-					...BROWSER,
-					"dpop": await proof(method, at(path), ath),
-					"cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 254) + 1}`,
-					...accessToken === undefined
-						? {}
-						: { "authorization": `DPoP ${accessToken}` },
-					...form === undefined
-						? {}
-						: { "content-type": "application/x-www-form-urlencoded" }
-				};
-				const response = await server.fetch(at(path), {
-					"method": method,
-					"headers": headers,
-					...form === undefined
-						? {}
-						: {
-								"body": new URLSearchParams(form).toString()
-							}
-				});
-
-				nonce = response.headers.get("dpop-nonce") ?? nonce;
-
-				if (attempt === 0 && (response.status === 400 || response.status === 401) && (await response.clone().json() as { "error"?: string }).error === "use_dpop_nonce") {
-					continue;
-				}
-
-				return response;
-			}
-		}
-	};
-}
-
-type Browser = Awaited<ReturnType<typeof browser>>;
+// A browser with a DPoP key of its own.
+const browser = async (): Promise<KeyHolder> => keyHolder(server, at);
 
 // A sign-in for GitHub user `githubId`, begun for `client` (undefined: as grants that predate clients were).
-async function begin(holder: Browser, githubId: number, client: string | undefined): Promise<{ "code": string; "verifier": string; "grantId": string }> {
-	const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
-	const challenge = await s256(verifier);
-	const id = env.GRANTS.newUniqueId();
-	const { code } = await env.GRANTS.get(id).begin({
-		...client === undefined
-			? {}
-			: { "client": client },
-		"githubId": githubId,
-		"github": {
-			"accessToken": "ghu_test",
-			"refreshToken": "ghr_test",
-			"expiresAt": Date.now() + 3_600_000,
-			"refreshExpiresAt": Date.now() + 1e10
-		},
-		"codeChallenge": challenge,
-		"jkt": holder.jkt,
-		"from": { "country": null, "ipHash": null, "traceId": null }
-	});
-
-	return {
-		"code": code,
-		"verifier": verifier,
-		"grantId": id.toString()
-	};
-}
+const begin = async (holder: KeyHolder, githubId: number, client: string | undefined) => begun(env, holder, { "githubId": githubId, "client": client });
 
 // Signed in for `client`: its tokens.
-async function signedIn(holder: Browser, githubId: number, client: string): Promise<{ "access_token": string; "refresh_token": string; "grantId": string }> {
-	const { code, verifier, grantId } = await begin(holder, githubId, client);
-	const response = await holder.send("POST", "/token", {
-		"form": {
-			"grant_type": "authorization_code",
-			"code": code,
-			"code_verifier": verifier,
-			"client_id": client
-		}
-	});
-
-	assert.equal(response.status, 200, await response.clone().text());
-
-	return {
-		...await response.json() as { "access_token": string; "refresh_token": string },
-		"grantId": grantId
-	};
-}
+const signedIn = async (holder: KeyHolder, githubId: number, client: string) => granted(env, holder, { "githubId": githubId, "client": client });
 
 const someone = (): number => 1_000_000 + Math.floor(Math.random() * 1e9);
 
@@ -162,8 +63,8 @@ async function refusals(grantId: string): Promise<string[]> {
 
 test("/admin/me: the owner, signed in to the admin app, is the owner with every permission", async () => {
 	const holder = await browser();
-	const { access_token } = await signedIn(holder, OWNER, "admin");
-	const response = await holder.send("GET", "/admin/me", { "accessToken": access_token });
+	const { accessToken } = await signedIn(holder, OWNER, "admin");
+	const response = await holder.send("GET", "/admin/me", { "accessToken": accessToken });
 	const me = await response.json() as { "user": string; "roles": string[]; "permissions": string[] };
 
 	assert.equal(response.status, 200);
@@ -173,16 +74,16 @@ test("/admin/me: the owner, signed in to the admin app, is the owner with every 
 
 test("/admin/me: anyone else signed in to the admin app has no roles and no permissions", async () => {
 	const holder = await browser();
-	const { access_token } = await signedIn(holder, someone(), "admin");
-	const me = await (await holder.send("GET", "/admin/me", { "accessToken": access_token })).json() as { "roles": string[]; "permissions": string[] };
+	const { accessToken } = await signedIn(holder, someone(), "admin");
+	const me = await (await holder.send("GET", "/admin/me", { "accessToken": accessToken })).json() as { "roles": string[]; "permissions": string[] };
 
 	assert.deepEqual(me, { ...me, "roles": [], "permissions": [] });
 });
 
 test("an editor token is refused at /admin/*, even the owner's: 403, recorded", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, OWNER, "editor");
-	const response = await holder.send("GET", "/admin/me", { "accessToken": access_token });
+	const { accessToken, grantId } = await signedIn(holder, OWNER, "editor");
+	const response = await holder.send("GET", "/admin/me", { "accessToken": accessToken });
 
 	assert.equal(response.status, 403);
 	assert.deepEqual(await refusals(grantId), ["a token for another client"]);
@@ -190,10 +91,10 @@ test("an editor token is refused at /admin/*, even the owner's: 403, recorded", 
 
 test("an admin token is refused on the editor's routes: its account endpoints and the GitHub proxy", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, OWNER, "admin");
+	const { accessToken, grantId } = await signedIn(holder, OWNER, "admin");
 
-	assert.equal((await holder.send("GET", "/me", { "accessToken": access_token })).status, 403);
-	assert.equal((await holder.send("GET", "/github/api/user", { "accessToken": access_token })).status, 403);
+	assert.equal((await holder.send("GET", "/me", { "accessToken": accessToken })).status, 403);
+	assert.equal((await holder.send("GET", "/github/api/user", { "accessToken": accessToken })).status, 403);
 	assert.deepEqual(await refusals(grantId), ["a token for another client", "a token for another client"]);
 });
 
@@ -216,9 +117,9 @@ test("the Grant remembers its client: a code begun for one can't be redeemed by 
 
 test("a refresh token is for its client only: the other is refused, and the right one still refreshes, still an admin token", async () => {
 	const holder = await browser();
-	const { refresh_token, grantId } = await signedIn(holder, OWNER, "admin");
+	const { refreshToken, grantId } = await signedIn(holder, OWNER, "admin");
 	const refresh = async (client: string): Promise<Answer> => holder.send("POST", "/token", {
-		"form": { "grant_type": "refresh_token", "refresh_token": refresh_token, "client_id": client }
+		"form": { "grant_type": "refresh_token", "refresh_token": refreshToken, "client_id": client }
 	});
 
 	assert.equal((await refresh("editor")).status, 400);
@@ -271,9 +172,9 @@ test("signing in: each client returns only to its own pages; a client that isn't
 
 test("every admin request that's answered is recorded: admin_access, with what it was", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, OWNER, "admin");
+	const { accessToken, grantId } = await signedIn(holder, OWNER, "admin");
 
-	await holder.send("GET", "/admin/me", { "accessToken": access_token });
+	await holder.send("GET", "/admin/me", { "accessToken": accessToken });
 
 	const rows = (await env.DB.prepare("SELECT detail FROM audit WHERE grant_id = ? AND event = 'admin_access'").bind(grantId).all<{ "detail": string }>()).results;
 
@@ -286,7 +187,7 @@ test("every admin request that's answered is recorded: admin_access, with what i
 
 test("every read endpoint is refused without its permission: 403, recorded with what was lacking", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, someone(), "admin");
+	const { accessToken, grantId } = await signedIn(holder, someone(), "admin");
 
 	for (const path of [
 		"/admin/users",
@@ -298,7 +199,7 @@ test("every read endpoint is refused without its permission: 403, recorded with 
 		"/admin/mail",
 		"/admin/inbox"
 	]) {
-		assert.equal((await holder.send("GET", path, { "accessToken": access_token })).status, 403, path);
+		assert.equal((await holder.send("GET", path, { "accessToken": accessToken })).status, 403, path);
 	}
 
 	assert.deepEqual(await refusals(grantId), [
@@ -315,17 +216,17 @@ test("every read endpoint is refused without its permission: 403, recorded with 
 
 test("/admin/users and /admin/users/:id: who's signed up, their sign-ins with their client, and their audit rows", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, OWNER, "admin");
+	const { accessToken, grantId } = await signedIn(holder, OWNER, "admin");
 	const other = someone();
 	const { "grantId": otherGrant } = await signedIn(await browser(), other, "editor");
-	const { users } = await (await holder.send("GET", "/admin/users", { "accessToken": access_token })).json() as { "users": { "id": string; "githubId": number; "liveSessions": number; "lastSeenAt": number | null }[] };
+	const { users } = await (await holder.send("GET", "/admin/users", { "accessToken": accessToken })).json() as { "users": { "id": string; "githubId": number; "liveSessions": number; "lastSeenAt": number | null }[] };
 	const listed = users.find((user) => user.githubId === other);
 
 	assert.ok(listed !== undefined);
 	assert.equal(listed.liveSessions, 1);
 	assert.equal(typeof listed.lastSeenAt, "number");
 
-	const one = await (await holder.send("GET", `/admin/users/${listed.id}`, { "accessToken": access_token })).json() as { "user": { "githubId": number }; "sessions": { "id": string; "client": string }[]; "audit": { "event": string }[] };
+	const one = await (await holder.send("GET", `/admin/users/${listed.id}`, { "accessToken": accessToken })).json() as { "user": { "githubId": number }; "sessions": { "id": string; "client": string }[]; "audit": { "event": string }[] };
 
 	assert.equal(one.user.githubId, other);
 	assert.deepEqual(one.sessions.map((session) => [session.id, session.client]), [
@@ -333,7 +234,7 @@ test("/admin/users and /admin/users/:id: who's signed up, their sign-ins with th
 	]);
 	assert.deepEqual(one.audit.map((row) => row.event).sort((a, b) => a.localeCompare(b)), ["login", "token_issued"]);
 	assert.ok(one.audit.every((row) => (row as { "userId"?: string }).userId === listed.id), "rows carry whose they are, as /admin/audit's do");
-	assert.equal((await holder.send("GET", "/admin/users/nobody", { "accessToken": access_token })).status, 404);
+	assert.equal((await holder.send("GET", "/admin/users/nobody", { "accessToken": accessToken })).status, 404);
 
 	// Looking was itself recorded, with whose data.
 	const looked = (await env.DB.prepare("SELECT detail FROM audit WHERE grant_id = ? AND event = 'admin_access'").bind(grantId).all<{ "detail": string }>()).results.map((row) => row.detail);
@@ -343,12 +244,12 @@ test("/admin/users and /admin/users/:id: who's signed up, their sign-ins with th
 
 test("/admin/sessions: live sign-ins, with whose they are; an ended one isn't listed", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, OWNER, "admin");
+	const { accessToken, grantId } = await signedIn(holder, OWNER, "admin");
 	const { "grantId": ended } = await signedIn(await browser(), someone(), "editor");
 
 	await env.DB.prepare("UPDATE grants SET revoked_at = ? WHERE id = ?").bind(Date.now(), ended).run();
 
-	const { sessions } = await (await holder.send("GET", "/admin/sessions", { "accessToken": access_token })).json() as { "sessions": { "id": string; "client": string; "githubId": number }[] };
+	const { sessions } = await (await holder.send("GET", "/admin/sessions", { "accessToken": accessToken })).json() as { "sessions": { "id": string; "client": string; "githubId": number }[] };
 	const mine = sessions.find((session) => session.id === grantId);
 
 	assert.deepEqual([mine?.client, mine?.githubId], ["admin", OWNER]);
@@ -357,8 +258,8 @@ test("/admin/sessions: live sign-ins, with whose they are; an ended one isn't li
 
 test("/admin/audit: newest first, by event, suspicious only, and a page at a time", async () => {
 	const holder = await browser();
-	const { access_token } = await signedIn(holder, OWNER, "admin");
-	const read = async (query: string): Promise<{ "id": number; "event": string }[]> => (await (await holder.send("GET", `/admin/audit?${query}`, { "accessToken": access_token })).json() as { "rows": { "id": number; "event": string }[] }).rows;
+	const { accessToken } = await signedIn(holder, OWNER, "admin");
+	const read = async (query: string): Promise<{ "id": number; "event": string }[]> => (await (await holder.send("GET", `/admin/audit?${query}`, { "accessToken": accessToken })).json() as { "rows": { "id": number; "event": string }[] }).rows;
 	const logins = await read("event=login&limit=3");
 
 	assert.equal(logins.length, 3);
@@ -385,11 +286,11 @@ test("/admin/audit: newest first, by event, suspicious only, and a page at a tim
 
 test("ending a sign-in needs sessions:revoke: 403, recorded, and the sign-in carries on", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, someone(), "admin");
+	const { accessToken, grantId } = await signedIn(holder, someone(), "admin");
 	const { "grantId": target } = await signedIn(await browser(), someone(), "editor");
 
 	assert.equal((await holder.send("POST", `/admin/sessions/${target}/revoke`, {
-		"accessToken": access_token,
+		"accessToken": accessToken,
 		"form": { "confirm": "revoke" }
 	})).status, 403);
 	assert.deepEqual(await refusals(grantId), ["lacks sessions:revoke"]);
@@ -398,10 +299,10 @@ test("ending a sign-in needs sessions:revoke: 403, recorded, and the sign-in car
 
 test("an admin ends someone's sign-in: only with confirm=revoke; its tokens stop at once; both sides recorded", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, OWNER, "admin");
+	const { accessToken, grantId } = await signedIn(holder, OWNER, "admin");
 	const victim = await browser();
-	const { "access_token": theirs, refresh_token, "grantId": target } = await signedIn(victim, someone(), "editor");
-	const end = async (form: Record<string, string>): Promise<Answer> => holder.send("POST", `/admin/sessions/${target}/revoke`, { "accessToken": access_token, "form": form });
+	const { "accessToken": theirs, refreshToken, "grantId": target } = await signedIn(victim, someone(), "editor");
+	const end = async (form: Record<string, string>): Promise<Answer> => holder.send("POST", `/admin/sessions/${target}/revoke`, { "accessToken": accessToken, "form": form });
 
 	assert.equal((await end({})).status, 400, "no confirm: nothing ended");
 	assert.equal((await victim.send("GET", "/sessions", { "accessToken": theirs })).status, 200);
@@ -409,7 +310,7 @@ test("an admin ends someone's sign-in: only with confirm=revoke; its tokens stop
 	assert.equal((await end({ "confirm": "revoke" })).status, 200);
 	assert.notEqual((await victim.send("GET", "/sessions", { "accessToken": theirs })).status, 200, "their access token is refused");
 	assert.equal((await victim.send("POST", "/token", {
-		"form": { "grant_type": "refresh_token", "refresh_token": refresh_token, "client_id": "editor" }
+		"form": { "grant_type": "refresh_token", "refresh_token": refreshToken, "client_id": "editor" }
 	})).status, 400, "and their refresh token");
 
 	const userId = (await env.DB.prepare("SELECT user_id FROM grants WHERE id = ?").bind(target).first<{ "user_id": string }>())?.user_id;
@@ -422,22 +323,22 @@ test("an admin ends someone's sign-in: only with confirm=revoke; its tokens stop
 	// Ended already, or not a sign-in at all: nothing to end.
 	assert.equal((await end({ "confirm": "revoke" })).status, 404);
 	assert.equal((await holder.send("POST", "/admin/sessions/nope/revoke", {
-		"accessToken": access_token,
+		"accessToken": accessToken,
 		"form": { "confirm": "revoke" }
 	})).status, 404);
 });
 
 test("the admin's own sign-in is marked current in the lists", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, OWNER, "admin");
-	const { sessions } = await (await holder.send("GET", "/admin/sessions", { "accessToken": access_token })).json() as { "sessions": { "id": string; "current": boolean }[] };
+	const { accessToken, grantId } = await signedIn(holder, OWNER, "admin");
+	const { sessions } = await (await holder.send("GET", "/admin/sessions", { "accessToken": accessToken })).json() as { "sessions": { "id": string; "current": boolean }[] };
 
 	assert.deepEqual(sessions.filter((session) => session.current).map((session) => session.id), [grantId]);
 });
 
 test("/admin/audit?repo=: the proxy's calls about one repository, found by hashing its name as the log does", async () => {
 	const holder = await browser();
-	const { access_token } = await signedIn(holder, OWNER, "admin");
+	const { accessToken } = await signedIn(holder, OWNER, "admin");
 	const tag = async (repository: string): Promise<string> => `repo#${await keyed({ "AUDIT_KEY": secrets.AUDIT_KEY } as Parameters<typeof keyed>[0], "values", repository)}`;
 	const marker = crypto.randomUUID();
 
@@ -446,7 +347,7 @@ test("/admin/audit?repo=: the proxy's calls about one repository, found by hashi
 		env.DB.prepare("INSERT INTO audit (at, event, reason, detail) VALUES (?, 'proxy_call', ?, ?)").bind(Date.now(), marker, `GET /repos/:owner/:repo ${await tag("octo/other")}`)
 	]);
 
-	const { rows } = await (await holder.send("GET", "/admin/audit?repo=Octo/Hello&event=proxy_call", { "accessToken": access_token })).json() as { "rows": { "reason": string; "detail": string }[] };
+	const { rows } = await (await holder.send("GET", "/admin/audit?repo=Octo/Hello&event=proxy_call", { "accessToken": accessToken })).json() as { "rows": { "reason": string; "detail": string }[] };
 
 	assert.deepEqual(rows.filter((row) => row.reason === marker).map((row) => row.detail), [`GET /repos/:owner/:repo ${await tag("octo/hello")}`], "case doesn't matter: GitHub's names don't");
 });
@@ -455,7 +356,7 @@ test("/admin/audit?repo=: the proxy's calls about one repository, found by hashi
 
 test("/admin/unusual: sign-ins by their mean surprise, most first, with their most surprising steps and what they did that the editor doesn't", async () => {
 	const holder = await browser();
-	const { access_token } = await signedIn(holder, OWNER, "admin");
+	const { accessToken } = await signedIn(holder, OWNER, "admin");
 	const [calm, odd, brief] = [await signedIn(await browser(), someone(), "editor"), await signedIn(await browser(), someone(), "editor"), await signedIn(await browser(), someone(), "editor")];
 	const step = {
 		"from": "GET /sessions",
@@ -473,7 +374,7 @@ test("/admin/unusual: sign-ins by their mean surprise, most first, with their mo
 		env.DB.prepare("INSERT INTO audit (at, event, grant_id, detail) VALUES (?, 'probe', ?, 'GET #y')").bind(Date.now(), odd.grantId)
 	]);
 
-	const read = async (query: string): Promise<{ "id": string; "score": { "mean": number; "steps": number; "top": unknown[] }; "flags": Record<string, number>; "githubId": number; "client": string }[]> => (await (await holder.send("GET", `/admin/unusual${query}`, { "accessToken": access_token })).json() as { "sessions": { "id": string; "score": { "mean": number; "steps": number; "top": unknown[] }; "flags": Record<string, number>; "githubId": number; "client": string }[] }).sessions;
+	const read = async (query: string): Promise<{ "id": string; "score": { "mean": number; "steps": number; "top": unknown[] }; "flags": Record<string, number>; "githubId": number; "client": string }[]> => (await (await holder.send("GET", `/admin/unusual${query}`, { "accessToken": accessToken })).json() as { "sessions": { "id": string; "score": { "mean": number; "steps": number; "top": unknown[] }; "flags": Record<string, number>; "githubId": number; "client": string }[] }).sessions;
 	const [first, second] = await read("");
 
 	assert.deepEqual([first?.id, second?.id], [odd.grantId, calm.grantId]);
@@ -499,8 +400,8 @@ test("/admin/unusual: sign-ins by their mean surprise, most first, with their mo
 
 test("/admin/architecture: the API describes itself from its code: its routes, its stores' tables with counts, what it relays and who calls it", async () => {
 	const holder = await browser();
-	const { access_token } = await signedIn(holder, OWNER, "admin");
-	const described = await (await holder.send("GET", "/admin/architecture", { "accessToken": access_token })).json() as { "environment": string; "routes": { "method": string; "path": string }[]; "database": { "table": string; "rows": number }[]; "objects": { "class": string; "tables": string[]; "live"?: number }[]; "proxied": { "base": string; "call": string }[]; "clients": string[] };
+	const { accessToken } = await signedIn(holder, OWNER, "admin");
+	const described = await (await holder.send("GET", "/admin/architecture", { "accessToken": accessToken })).json() as { "environment": string; "routes": { "method": string; "path": string }[]; "database": { "table": string; "rows": number }[]; "objects": { "class": string; "tables": string[]; "live"?: number }[]; "proxied": { "base": string; "call": string }[]; "clients": string[] };
 	const routes = described.routes.map((route) => `${route.method} ${route.path}`);
 
 	assert.equal(described.environment, "local");
@@ -529,7 +430,7 @@ test("/admin/architecture: the API describes itself from its code: its routes, i
 
 test("/admin/mail: by day, codes sent, sign-ins by email and refusals, and the refusals by reason; Cloudflare's side says why it's missing", async () => {
 	const holder = await browser();
-	const { access_token } = await signedIn(holder, OWNER, "admin");
+	const { accessToken } = await signedIn(holder, OWNER, "admin");
 	const now = Date.now();
 
 	await env.DB.batch([
@@ -538,7 +439,7 @@ test("/admin/mail: by day, codes sent, sign-ins by email and refusals, and the r
 		env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'sign_in_refused', 'email: code wrong'), (?, 'sign_in_refused', 'email: code wrong'), (?, 'sign_in_refused', 'email: not sent: E_RECIPIENT_SUPPRESSED'), (?, 'sign_in_refused', 'request_uri expired')").bind(now, now, now, now)
 	]);
 
-	const mail = await (await holder.send("GET", "/admin/mail?days=3", { "accessToken": access_token })).json() as { "window": { "days": number }; "days": { "day": string; "sent": number; "signedIn": number; "refused": number }[]; "refusals": { "reason": string; "count": number }[]; "cloudflare": { "error"?: string } };
+	const mail = await (await holder.send("GET", "/admin/mail?days=3", { "accessToken": accessToken })).json() as { "window": { "days": number }; "days": { "day": string; "sent": number; "signedIn": number; "refused": number }[]; "refusals": { "reason": string; "count": number }[]; "cloudflare": { "error"?: string } };
 	const today = mail.days.at(-1);
 
 	assert.equal(mail.window.days, 3);
@@ -555,9 +456,9 @@ test("/admin/mail: by day, codes sent, sign-ins by email and refusals, and the r
 
 test("a viewer reads everything an owner can, and changes or sends nothing", async () => {
 	const holder = await browser();
-	const { access_token, grantId } = await signedIn(holder, VIEWER, "admin");
+	const { accessToken, grantId } = await signedIn(holder, VIEWER, "admin");
 	const { "grantId": someoneElse } = await signedIn(await browser(), someone(), "editor");
-	const me = await (await holder.send("GET", "/admin/me", { "accessToken": access_token })).json() as { "roles": string[]; "permissions": string[] };
+	const me = await (await holder.send("GET", "/admin/me", { "accessToken": accessToken })).json() as { "roles": string[]; "permissions": string[] };
 
 	assert.deepEqual(me.roles, ["viewer"]);
 	assert.ok(me.permissions.every((permission) => permission.endsWith(":read") || permission === "audit:verify" || permission === "sessions:replay"), "reads only");
@@ -571,14 +472,14 @@ test("a viewer reads everything an owner can, and changes or sends nothing", asy
 		"/admin/mail",
 		"/admin/inbox"
 	]) {
-		assert.equal((await holder.send("GET", path, { "accessToken": access_token })).status, 200, path);
+		assert.equal((await holder.send("GET", path, { "accessToken": accessToken })).status, 200, path);
 	}
 
 	assert.equal((await holder.send("POST", `/admin/sessions/${someoneElse}/revoke`, {
-		"accessToken": access_token,
+		"accessToken": accessToken,
 		"form": { "confirm": "revoke" }
 	})).status, 403);
-	assert.equal((await holder.send("POST", "/admin/mail/smoke", { "accessToken": access_token, "form": {} })).status, 403);
+	assert.equal((await holder.send("POST", "/admin/mail/smoke", { "accessToken": accessToken, "form": {} })).status, 403);
 	assert.deepEqual((await refusals(grantId)).slice(-2), ["lacks sessions:revoke", "lacks mail:test"]);
 	assert.equal((await env.DB.prepare("SELECT revoked_at FROM grants WHERE id = ?").bind(someoneElse).first<{ "revoked_at": number | null }>())?.revoked_at, null, "nothing ended");
 });

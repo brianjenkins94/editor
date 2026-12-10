@@ -1,7 +1,7 @@
 import type { createTestHarness } from "wrangler";
 import assert from "node:assert/strict";
 import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
-import { base64url, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { BROWSER } from "./browser";
 
 // What the tests that sign in through the API's own pages share: a browser (from an IP of its own each request, so the
@@ -28,6 +28,151 @@ export function codeFor(outbox: { "to": string; "subject": string }[], address: 
 	assert.ok(code !== undefined, `a code was sent to ${address}`);
 
 	return code;
+}
+
+// What a request from a key holder carries: a form, JSON or a body as it is; its access token; headers of its own, and
+// the ones it leaves out.
+export interface Sending { "form"?: Record<string, string>; "json"?: unknown; "body"?: string; "accessToken"?: string; "headers"?: Record<string, string>; "without"?: string[] }
+
+// A client with a DPoP key of its own, sending `headers` (a browser's by default), each request from an IP of its own
+// unless it names one. A request turned away for want of a nonce is sent again with the one the answer gave.
+export async function keyHolder(server: Harness, at: (path: string) => string, headers: Record<string, string> = BROWSER) {
+	const { privateKey, publicKey } = await generateKeyPair("ES256");
+	const jwk = await exportJWK(publicKey);
+	let nonce: string | undefined;
+
+	const proof = async (method: string, url: string, claims: Record<string, unknown> = {}): Promise<string> => new SignJWT({
+		"htm": method,
+		"htu": url,
+		"jti": crypto.randomUUID(),
+		"iat": Math.floor(Date.now() / 1000),
+		...nonce === undefined
+			? {}
+			: { "nonce": nonce },
+		...claims
+	}).setProtectedHeader({ "typ": "dpop+jwt", "alg": "ES256", "jwk": jwk }).sign(privateKey);
+
+	async function send(method: string, path: string, { form, json, body, accessToken, "headers": extra = {}, without = [] }: Sending = {}): Promise<Answer> {
+		for (let attempt = 0; ; attempt += 1) {
+			const sent: Record<string, string> = {
+				"cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 254) + 1}`,
+				...headers,
+				"dpop": await proof(method, at(path), accessToken === undefined
+					? {}
+					: { "ath": await s256(accessToken) }),
+				...accessToken === undefined
+					? {}
+					: { "authorization": `DPoP ${accessToken}` },
+				...form === undefined
+					? {}
+					: { "content-type": "application/x-www-form-urlencoded" },
+				...json === undefined
+					? {}
+					: { "content-type": "application/json" },
+				...extra
+			};
+
+			for (const name of without) {
+				delete sent[name];
+			}
+
+			const response = await server.fetch(at(path), {
+				"method": method,
+				"redirect": "manual",
+				"headers": sent,
+				"body": bodyOf(form, json, body)
+			});
+
+			nonce = response.headers.get("dpop-nonce") ?? nonce;
+
+			if (attempt === 0 && (response.status === 400 || response.status === 401) && (await response.clone().json().catch(() => ({})) as { "error"?: string }).error === "use_dpop_nonce") {
+				continue;
+			}
+
+			return response;
+		}
+	}
+
+	return {
+		"jkt": await calculateJwkThumbprint(jwk),
+		"proof": proof,
+		"send": send
+	};
+}
+
+// (a form, JSON or a body as it is, whichever was given)
+function bodyOf(form: Record<string, string> | undefined, json: unknown, body: string | undefined): string | undefined {
+	if (form !== undefined) {
+		return new URLSearchParams(form).toString();
+	}
+
+	return json === undefined
+		? body
+		: JSON.stringify(json);
+}
+
+export type KeyHolder = Awaited<ReturnType<typeof keyHolder>>;
+
+// The Worker's grants, as a test reaches them: a sign-in begun on one, as GitHub's callback begins it.
+export interface Grants { "GRANTS": { "newUniqueId": () => DurableObjectId; "get": (id: DurableObjectId) => { "begin": (options: unknown) => Promise<{ "code": string }> } } }
+
+// A sign-in as GitHub user `githubId` begun for `holder`'s key, without the GitHub round trip: the code to redeem and
+// its verifier, the grant's id, and the GitHub tokens it holds.
+export async function begun(env: Grants, holder: KeyHolder, { githubId, client, label, github = { "accessToken": `ghu_${crypto.randomUUID()}`, "expiresAt": Date.now() + 3_600_000 } }: { "githubId": number; "client"?: string; "label"?: string; "github"?: { "accessToken": string; "expiresAt": number } }) {
+	const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
+	const id = env.GRANTS.newUniqueId();
+	const refreshToken = `ghr_${crypto.randomUUID()}`;
+	const { code } = await env.GRANTS.get(id).begin({
+		...client === undefined
+			? {}
+			: { "client": client },
+		"githubId": githubId,
+		"github": {
+			...github,
+			"refreshToken": refreshToken,
+			"refreshExpiresAt": Date.now() + 1e10
+		},
+		"codeChallenge": await s256(verifier),
+		"jkt": holder.jkt,
+		"from": { "country": null, "ipHash": null, "traceId": null },
+		...label === undefined
+			? {}
+			: { "label": label }
+	});
+
+	return {
+		"code": code,
+		"verifier": verifier,
+		"grantId": id.toString(),
+		"githubToken": github.accessToken,
+		"githubRefreshToken": refreshToken
+	};
+}
+
+// That sign-in redeemed at /token: its tokens, with the grant's id and its GitHub tokens.
+export async function granted(env: Grants, holder: KeyHolder, options: Parameters<typeof begun>[2]) {
+	const client = options.client ?? "editor";
+	const { code, verifier, grantId, githubToken, githubRefreshToken } = await begun(env, holder, options);
+	const response = await holder.send("POST", "/token", {
+		"form": {
+			"grant_type": "authorization_code",
+			"code": code,
+			"code_verifier": verifier,
+			"client_id": client
+		}
+	});
+
+	assert.equal(response.status, 200, await response.clone().text());
+
+	const tokens = await response.json() as { "access_token": string; "refresh_token": string };
+
+	return {
+		"accessToken": tokens.access_token,
+		"refreshToken": tokens.refresh_token,
+		"grantId": grantId,
+		"githubToken": githubToken,
+		"githubRefreshToken": githubRefreshToken
+	};
 }
 
 // The browser and apps for `server`, once it listens at `base()`; `outbox` the email stand-in's, `github` the GitHub
@@ -58,73 +203,27 @@ export function testBrowser(server: Harness, base: () => URL, { outbox = [], git
 			: { "cookie": cookie }
 	});
 
-	// An app: its sign-in pushed and opened in a browser (the cookie); `call` sends a request with its key's proof (and
-	// the access token once `redeem` has it); `prefix` is where its account routes are, `page` its redirect page.
+	// An app: its sign-in pushed and opened in a browser (the cookie), with a state of its own; `call` sends a request
+	// with its key's proof (and the access token once `redeem` has it); `prefix` is where its account routes are, `page`
+	// its redirect page.
 	async function app(client: Client = "admin") {
 		const page = PAGES[client];
-		const { privateKey, publicKey } = await generateKeyPair("ES256");
-		const jwk = await exportJWK(publicKey);
+		const holder = await keyHolder(server, at);
 		const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
-		let nonce: string | undefined;
 		let token: string | undefined;
-		const call = async (method: string, path: string, fields?: Record<string, string>, json?: unknown): Promise<Answer> => {
-			for (let attempt = 0; ; attempt += 1) {
-				const ath = token === undefined
-					? {}
-					: { "ath": await s256(token) };
-				const proof = await new SignJWT({
-					"htm": method,
-					"htu": at(path),
-					"jti": crypto.randomUUID(),
-					"iat": Math.floor(Date.now() / 1000),
-					...nonce === undefined
-						? {}
-						: { "nonce": nonce },
-					...ath
-				}).setProtectedHeader({ "typ": "dpop+jwt", "alg": "ES256", "jwk": jwk }).sign(privateKey);
-				const body = json === undefined
-					? fields === undefined
-						? {}
-						: {
-								"body": new URLSearchParams(fields).toString(),
-								"type": "application/x-www-form-urlencoded"
-							}
-					: {
-							"body": JSON.stringify(json),
-							"type": "application/json"
-						};
-				const response = await browse(at(path), {
-					"method": method,
-					"headers": {
-						"dpop": proof,
-						...token === undefined
-							? {}
-							: { "authorization": `DPoP ${token}` },
-						..."type" in body
-							? { "content-type": body.type }
-							: {}
-					},
-					..."body" in body
-						? { "body": body.body }
-						: {}
-				});
+		const call = async (method: string, path: string, fields?: Record<string, string>, json?: unknown): Promise<Answer> => holder.send(method, path, {
+			"form": fields,
+			"json": json,
+			"accessToken": token
+		});
 
-				nonce = response.headers.get("dpop-nonce") ?? nonce;
-
-				if (attempt === 0 && (response.status === 400 || response.status === 401) && (await response.clone().json().catch(() => ({})) as { "error"?: string }).error === "use_dpop_nonce") {
-					continue;
-				}
-
-				return response;
-			}
-		};
-
+		const state = crypto.randomUUID();
 		const challenge = await s256(verifier);
 		const { request_uri } = await (await call("POST", "/auth/par", {
 			"client_id": client,
 			"response_type": "code",
 			"redirect_uri": page,
-			"state": "s",
+			"state": state,
 			"code_challenge": challenge,
 			"code_challenge_method": "S256"
 		})).json() as { "request_uri": string };
@@ -136,6 +235,7 @@ export function testBrowser(server: Harness, base: () => URL, { outbox = [], git
 				? ""
 				: "/admin",
 			"page": page,
+			"state": state,
 			"redeem": async (code: string): Promise<string> => {
 				token = (await (await call("POST", "/token", {
 					"grant_type": "authorization_code",

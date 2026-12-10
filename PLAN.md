@@ -204,20 +204,14 @@ Then what's back but wrong:
 
 Then what can go, or is written twice:
 
-- **Code nothing reaches.** The page tools' approval protocol, since no tool calls `confirm` (D-16):
-  `app/tools/host.ts`'s `Ask`, its catch in `page-tools.ts`, debug-mcp's side in its `page-tools.ts`, and observability's `PageToolAsk` and
-  `askOf`, about 90 lines. hub's message causality (`cause`), which nothing reads since `flows.ts` went, about 50.
-  observability's WebRTC and data-channel probes, for traffic no editor realm makes, about 180, with `rtc:` in the
-  architecture model's dynamic prefixes. bablr-language-ts's `editGroups` chain, with `Bablr`'s `editGroups`, `spans`
-  and `stripped`, about 290, which `export.unused` misses because each name appears in another file. api's tripwire
-  report-only mode, past its `ENFORCE_FROM` since 2026-10-26, about 45. `notes.on`, which `workspace-tools.ts` asks on
-  every agent edit and nothing registers, about 35. almostnode's `sharesPage` and its empty `initChildProcess`.
+- **Code nothing reaches.** observability's WebRTC and data-channel probes, for traffic no editor realm makes, about
+  180, with `rtc:` in the architecture model's dynamic prefixes. bablr-language-ts's `editGroups` chain, with `Bablr`'s
+  `editGroups`, `spans` and `stripped`, about 290, which `export.unused` misses because each name appears in another
+  file.
 - **Written twice.** The kill switch and the narrower switches, one mechanism (`api/src/maintenance.ts`, admin's
   `maintenance.tsx`), about 70 lines. editor-api's `LoadedPackage` and `Effect`, field for field util's
   `silo/evidence`. `shared/architecture-model.ts`'s `subjectMatches`, beside hub's `matches`.
-- **The API's tests.** Ten test files spend 155 to 227 lines on their own sign-in before their first test, which
-  `test/helpers.ts`'s `testBrowser` does for 11 others (all but the secrets, the worker and a refresh). Some pin row
-  counts, an audit sequence or a message's wording rather than a `why`.
+- **The API's tests' pins.** Some pin row counts, an audit sequence or a message's wording rather than a `why`.
 - **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
   for each feature (`export.unused`, D-20): 143 exports across 36 features, each removed or unexported as its feature
   is next touched.
@@ -253,30 +247,13 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (README.md, *Agent tools*).
 - **`silo check` has no recognizers.** It passes on anything, and stays a required job until there's one to run.
-- **Two tabs refreshing at once sign out.** `api/src/grant.ts` counts a second refresh of the same token as reuse,
-  and revokes before it checks the key. util's auth client serializes a refresh only within a tab, and tabs share the
-  tokens.
-- **Guess limits that hold.** Passwords, second factors and action codes read the tries left, then write `tries - 1`
-  from that read (`api/src/password.ts`, `mfa.ts`, `action-codes.ts`), so parallel guesses all pass and spend one try.
-- **`Grant.flush` keeps what arrives meanwhile.** It reads `pending`, awaits D1, then deletes all of `pending`, so a
-  step added while it waits is lost (`api/src/grant.ts`).
-- **A sign-in's timeline keeps its newest rows.** `api/src/timeline.ts` orders by id ascending under its limit, so the
-  rows that explain how a sign-in ended are the ones cut.
 - **The proxy and the editor's own fallback.** When a clone fails, `shell/github.ts`'s `readRepo` asks for every blob
   at once. A sign-in may have 8 calls in flight, and the rest get 429, fail after util's two retries, and each writes
   an alerting row. A call the proxy doesn't allow counts toward the five denials that end a sign-in.
-- **Anyone can open queue items.** `POST /errors` takes reports without a sign-in, ten a minute from each IP
-  (`api/src/index.ts`). The caller names the error, a new name is a new group, and each new group opens an item whose
-  text is the caller's, which `npm run queue` lists with no limit and README.md tells an agent to act on. Queue only a
-  group seen from more than one session or a signed-in user, cap the list, and tell the agent an item's text is a
-  report, not an instruction.
 - **The queue's scripts spawn `npx`.** `api/scripts/queue.ts`, `audit.ts` and `maintenance.ts` each run
   `execFileSync("npx", ["wrangler", …])`, which throws `ENOENT` on Windows, where it's `npx.cmd`, and can't run in the
   editor. Calling the API's `/admin/queue`, as the Queue page does, needs no spawn, and drops their three copies of
   `query()` and the endpoints' SQL they repeat.
-- **`accountRoutes`' sign-in check is optional.** Its default lets every request through
-  (`api/src/account-routes.ts`). It's safe only because `admin.ts` puts `adminSession` first; a mount without the
-  argument would serve account changes to anyone. The argument becomes required.
 - **Every logger in a realm is relayed under its source.** observability's relay is pushed onto util's shared `sinks`,
   so in the shell `githubLog`'s and `hostLog`'s records arrive as `shell`, and `logs_query {source: "github"}` finds
   nothing. The app frame (`main.tsx`) has no relay. The relay keeps each record's own source, and every realm that
@@ -284,10 +261,8 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`?extension=` runs any https code.** `workbench/extensions.ts` loads every address given, without asking, in the
   extension host, where `vscode.workspace.fs` reads the workspace and `fetch` can send it anywhere. It asks first for
   an address the person hasn't loaded before.
-- **monaco-vscode-api installs without the week's wait.** `components/monaco-vscode-api/install.sh` takes a release a
-  day old, and installs the demo's other dependencies with no wait, from a `preinstall` hook. `main.ts` patches VS
-  Code's private `openWindow` for an `openAuxiliaryWindow` option nothing passes; a release that renames it makes the
-  patch do nothing.
+- **monaco-vscode-api's unused patch.** `components/monaco-vscode-api/main.ts` patches VS Code's private `openWindow`
+  for an `openAuxiliaryWindow` option nothing passes; a release that renames it makes the patch do nothing.
 
 ## Decisions due
 

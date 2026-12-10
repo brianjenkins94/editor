@@ -11,17 +11,12 @@ import { audit, origin } from "./audit";
  * (`requires`, src/rbac.ts); the few reads that look at another account on purpose say so (`crossUser`, with why).
  *
  * A breach: the request answered 500 with nothing in it, every sign-in of the user who made it ended, the kill switch
- * on, the owner emailed, and a `tripwire` audit row (the route, the query's text, never its values, both users). Until
- * ENFORCE_FROM a row naming another user is only reported (`tripwire_report`, the owner emailed at most hourly), so a
- * legitimate read missed in review can't take the API down; the canary trips from the start.
+ * on, the owner emailed, and a `tripwire` audit row (the route, the query's text, never its values, both users).
  */
-
-/** When another user's row stops being reported and starts tripping: a week after the tripwire shipped (2026-10-19). */
-export const ENFORCE_FROM = Date.UTC(2026, 9, 26);
 
 interface Finding { "kind": "canary" | "another user's row"; "sql": string; "other": string }
 
-export interface Watch { "user": string; "raw": D1Database; "canary": Set<string>; "enforce": boolean; "breach"?: Finding; "reports": Finding[] }
+export interface Watch { "user": string; "raw": D1Database; "canary": Set<string>; "breach"?: Finding }
 
 const RAW = Symbol("raw");
 
@@ -67,17 +62,11 @@ function inspect(watch: Watch, sql: string, rows: unknown[]): void {
 			const finding: Finding | undefined = typeof value === "string" && watch.canary.has(value) ? { "kind": "canary", "sql": sql, "other": value }
 				: column === "user_id" && typeof value === "string" && value !== watch.user ? { "kind": "another user's row", "sql": sql, "other": value } : undefined;
 
-			if (finding === undefined) {
-				continue;
-			}
-
-			if (finding.kind === "canary" || watch.enforce) {
+			if (finding !== undefined) {
 				watch.breach ??= finding;
 
 				throw new Breach(finding);
 			}
-
-			watch.reports.push(finding);
 		}
 	}
 }
@@ -191,13 +180,10 @@ export function unwatched(env: Bindings): Bindings {
 }
 
 /** Watch the rest of this request, made through `user`'s sign-in (src/tokens.ts). After it: a breach answered and acted
- *  on, a report recorded. */
+ *  on. */
 export async function watch(context: Context<AppEnv>, next: () => Promise<void>): Promise<void> {
 	const raw = context.env.DB;
-	// Enforcing: from ENFORCE_FROM, and always locally (`TRIPWIRE: "enforce"`, wrangler.jsonc's local vars), so a test
-	// that reads another user's row fails instead of being reported.
-	const enforce = Date.now() >= ENFORCE_FROM || context.env.TRIPWIRE === "enforce";
-	const state: Watch = { "user": context.get("user"), "raw": raw, "canary": new Set(Object.values(await canary(context.env))), "enforce": enforce, "reports": [] };
+	const state: Watch = { "user": context.get("user"), "raw": raw, "canary": new Set(Object.values(await canary(context.env))) };
 
 	context.env = { ...context.env, "DB": watched(raw, state) };
 
@@ -209,8 +195,6 @@ export async function watch(context: Context<AppEnv>, next: () => Promise<void>)
 
 	if (state.breach !== undefined) {
 		context.res = await breached(context, state.breach);
-	} else if (state.reports.length > 0) {
-		await reported(context, state.reports);
 	}
 }
 
@@ -240,23 +224,4 @@ async function breached(context: Context<AppEnv>, finding: Finding): Promise<Res
 	context.header("cache-control", "no-store");
 
 	return context.json({ "error": "internal" }, 500);
-}
-
-/** Before ENFORCE_FROM: another user's row reported, not tripped; the owner emailed at most hourly. */
-async function reported(context: Context<AppEnv>, findings: Finding[]): Promise<void> {
-	const [finding] = findings;
-
-	if (finding === undefined) {
-		return;
-	}
-
-	const { tellOwner } = await import("./mail");
-
-	await audit(context.env, "tripwire_report", { "userId": context.get("user"), "grantId": context.get("grant") }, await origin(context), { "reason": finding.kind, "detail": `${route(context)} · ${finding.sql.slice(0, 300)} · read ${finding.other}` });
-
-	const recent = await context.env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE event = 'tripwire_report' AND at > ?").bind(Date.now() - 3_600_000).first<{ "n": number }>();
-
-	if ((recent?.n ?? 0) <= 1) {
-		await tellOwner(context.env, "Tripwire report: a read of another user's row", `Reported, not tripped (it enforces from ${new Date(ENFORCE_FROM).toISOString().slice(0, 10)}): a legitimate read missed in review, or a real one.\n\nRoute: ${route(context)}\nQuery: ${finding.sql.slice(0, 300)}\nUser: ${context.get("user")}, read: ${finding.other}\n\nIf it's legitimate, mark it crossUser(…) in code (src/tripwire.ts); if not, turn the kill switch on.`);
-	}
 }

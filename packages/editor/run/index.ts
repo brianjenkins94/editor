@@ -88,11 +88,21 @@ function portTo(hub: Hub): { "port": MessagePort; "unlink": () => void } {
 	};
 }
 
-// What the session's runs share (D-7), and their /tmp, made as the first starts.
+// What the session's runs share (D-7), and their /tmp, made as the first starts, and made again once a run leaves less
+// than half of either, or ran out (ENOSPC): the packages the store kept are fetched again as runs need them, which
+// beats a run that can't install one. A run alone can take more than a quarter: site's gate.ts installs viem.
 const STORE_BYTES = 256 * 1024 * 1024;
 const TMP_BYTES = 64 * 1024 * 1024;
+const LEAST_ROOM = 0.5;
 
 let shared: Pick<Started, "store" | "tmp"> | undefined;
+
+// (unless another run has made them again already)
+function renewIfFull(used: typeof shared, result: Ended | undefined): void {
+	if (((result?.room ?? 1) < LEAST_ROOM || result?.error?.includes("ENOSPC") === true) && shared === used) {
+		shared = undefined;
+	}
+}
 
 // (node that couldn't be run, and why)
 function unspawned(error: string): Spawned {
@@ -324,6 +334,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"tmp": new SharedArrayBuffer(TMP_BYTES)
 		};
 
+		const mine = shared;
+
 		void syncVersions(vscode).finally(function() {
 			Atomics.store(new Int32Array(synced), 0, 1);
 			Atomics.notify(new Int32Array(synced), 0);
@@ -362,8 +374,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"policy": policyOf(cwd),
 			"live": running.live,
 			"synced": synced,
-			"store": shared.store,
-			"tmp": shared.tmp
+			"store": mine.store,
+			"tmp": mine.tmp
 		} satisfies Started, [port]);
 
 		try {
@@ -372,6 +384,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			worker.terminate();
 			unlink();
 		}
+
+		renewIfFull(mine, result);
 	} catch (error) {
 		await run?.keep({ "exit": 1 });
 

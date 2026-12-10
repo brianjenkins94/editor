@@ -22,7 +22,7 @@
  * adapted from github.com/gzuidhof/coi-serviceworker (MIT). Bundled as an ES MODULE (sw.config.ts) so it can
  * import the hub below; registered {type:module} (coi.ts / server-bridge.ts).
  */
-import { createHub, createRpcClient, portTransport } from "@brianjenkins94/hub";
+import { createHub, createRpcClient, portTransport, serving } from "@brianjenkins94/hub";
 import { observe } from "@brianjenkins94/observability";
 import { NETWORK_PROBES } from "./shared/architecture";
 import { installSocketGate } from "./shared/socket-gate";
@@ -322,6 +322,14 @@ async function gatedFetch(event, request) {
 
 	if (preview === undefined) {
 		return passThrough(request);
+	}
+
+	// (a server of its tab's run, at localhost, answers it, as its own server answers it: it isn't the world, D-29)
+	const url = new URL(request.url);
+	const port = Number(url.port || "80");
+
+	if (/^(?:localhost|127\.0\.0\.1|\[::1\])$/u.test(url.hostname) && serving(swHub, `virtual.request.${preview.tab}.${String(port)}`)) {
+		return handleVirtualRequest(request, preview.tab, port, url.pathname + url.search);
 	}
 
 	const answer = await decideCall(preview.tab, preview.port, "net", request.url);

@@ -1,14 +1,15 @@
 import type { IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Copy, Row } from "../src/audit-copies";
+import type { Grants, Sending } from "./helpers";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
-import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { base64url, exportJWK, generateKeyPair } from "jose";
 import { compare, copyKey, parseKey } from "../src/audit-copies";
 import { keyed } from "../src/behavior";
 import { BROWSER } from "./browser";
+import { granted, keyHolder } from "./helpers";
 import { apiWorker } from "./worker";
 
 // The GitHub proxy in workerd (README.md, "The proxy"): a signed-in browser's calls go through with the sign-in's GitHub
@@ -106,7 +107,7 @@ const server = apiWorker({
 });
 const worker = server.getWorker();
 let base: URL;
-let env: { "GRANTS": { "newUniqueId": () => DurableObjectId; "get": (id: DurableObjectId) => { "begin": (options: unknown) => Promise<{ "code": string }> } }; "DB": D1Database; "AUDIT_COPIES": R2Bucket };
+let env: Grants & { "DB": D1Database; "AUDIT_COPIES": R2Bucket };
 
 before(async () => {
 	({ "url": base } = await server.listen());
@@ -138,78 +139,16 @@ async function fetchFrom(url: string, init: { "method"?: string; "headers"?: Rec
 type Answer = Awaited<ReturnType<typeof server.fetch>>;
 
 // A signed-in browser: a key, a sign-in begun with these GitHub tokens, and its access token redeemed.
-async function signedIn(github: { "accessToken": string; "expiresAt": number }): Promise<{ "call": (method: string, path: string, init?: { "body"?: string; "headers"?: Record<string, string> }) => Promise<Answer>; "accessToken": string; "refreshToken": string; "grantId": string; "proof": (method: string, url: string, claims?: Record<string, unknown>) => Promise<string> }> {
-	const { privateKey, publicKey } = await generateKeyPair("ES256");
-	const jwk = await exportJWK(publicKey);
-	let nonce: string | undefined;
-	const proof = async (method: string, url: string, claims: Record<string, unknown> = {}): Promise<string> => new SignJWT({
-		"htm": method,
-		"htu": url,
-		"jti": crypto.randomUUID(),
-		"iat": Math.floor(Date.now() / 1000),
-		...nonce === undefined
-			? {}
-			: { "nonce": nonce },
-		...claims
-	}).setProtectedHeader({ "typ": "dpop+jwt", "alg": "ES256", "jwk": jwk }).sign(privateKey);
-	const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
-	const id = env.GRANTS.newUniqueId();
-	const refreshToken = `ghr_${crypto.randomUUID()}`;
+async function signedIn(github: { "accessToken": string; "expiresAt": number }) {
+	const holder = await keyHolder(server, at);
+	const signed = await granted(env, holder, { "githubId": 7, "github": github });
 
-	issued.add(github.accessToken).add(refreshToken);
-
-	const { code } = await env.GRANTS.get(id).begin({
-		"githubId": 7,
-		"github": { ...github, "refreshToken": refreshToken, "refreshExpiresAt": Date.now() + 1e10 },
-		"codeChallenge": await s256(verifier),
-		"jkt": await calculateJwkThumbprint(jwk),
-		"from": { "country": null, "ipHash": null }
-	});
-	const send = async (method: string, path: string, { body, headers = {}, token }: { "body"?: string; "headers"?: Record<string, string>; "token"?: string } = {}): Promise<Answer> => {
-		for (let attempt = 0; ; attempt += 1) {
-			const ath = token === undefined
-				? {}
-				: { "ath": await s256(token) };
-			const response = await fetchFrom(at(path), {
-				"method": method,
-				"headers": {
-					"dpop": await proof(method, at(path), ath),
-					...token === undefined
-						? {}
-						: { "authorization": `DPoP ${token}` },
-					...headers
-				},
-				...body === undefined
-					? {}
-					: { "body": body }
-			});
-
-			nonce = response.headers.get("dpop-nonce") ?? nonce;
-
-			if (attempt === 0 && response.headers.has("dpop-nonce") && (response.status === 400 || response.status === 401) && (await response.clone().json() as { "error"?: string }).error === "use_dpop_nonce") {
-				continue;
-			}
-
-			return response;
-		}
-	};
-
-	const tokens = await (await send("POST", "/token", {
-		"headers": { "content-type": "application/x-www-form-urlencoded" },
-		"body": new URLSearchParams({
-			"grant_type": "authorization_code",
-			"code": code,
-			"code_verifier": verifier,
-			"client_id": "editor"
-		}).toString()
-	})).json() as { "access_token": string; "refresh_token": string };
+	issued.add(signed.githubToken).add(signed.githubRefreshToken);
 
 	return {
-		"call": async (method, path, init = {}) => send(method, path, { ...init, "token": tokens.access_token }),
-		"accessToken": tokens.access_token,
-		"refreshToken": tokens.refresh_token,
-		"grantId": id.toString(),
-		"proof": proof
+		...signed,
+		"call": async (method: string, path: string, init: Pick<Sending, "body" | "headers"> = {}): Promise<Answer> => holder.send(method, path, { ...init, "accessToken": signed.accessToken }),
+		"proof": holder.proof
 	};
 }
 

@@ -13,7 +13,7 @@ import { returning } from "./statements";
 import { TIMER_CALLS } from "./timers";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
-const { isAsExpression, isComputedPropertyName, isElementAccessExpression, isIdentifier, isMethodDeclaration, isNonNullExpression, isNumericLiteral, isOmittedExpression, isOptionalChain, isParenthesizedExpression, isPrivateIdentifier, isPropertyAccessExpression, isPropertyAssignment, isSatisfiesExpression, isShorthandPropertyAssignment, isSpreadAssignment, isSpreadElement, isStringLiteral, isTemplateExpression, isTypeAssertionExpression } = ts;
+const { isAsExpression, isComputedPropertyName, isElementAccessExpression, isGetAccessorDeclaration, isIdentifier, isMethodDeclaration, isNonNullExpression, isNumericLiteral, isOmittedExpression, isOptionalChain, isParenthesizedExpression, isPrivateIdentifier, isPropertyAccessExpression, isPropertyAssignment, isSatisfiesExpression, isSetAccessorDeclaration, isShorthandPropertyAssignment, isSpreadAssignment, isSpreadElement, isStringLiteral, isTemplateExpression, isTypeAssertionExpression } = ts;
 
 const { "SpreadElement": SPREAD_ELEMENT, "ImportKeyword": IMPORT_KEYWORD, "SuperKeyword": SUPER_KEYWORD } = ts.SyntaxKind;
 
@@ -165,12 +165,29 @@ function argumentsOf(machine: Machine, args: ts.NodeArray<ts.Expression>): unkno
 }
 
 // A method in an object literal, as `{ fetch() { … } }`: a function, the property's value.
-function literalMethod(machine: Machine, method: ts.MethodDeclaration, scope: Scope): unknown {
+function literalMethod(machine: Machine, method: ts.MethodDeclaration | ts.AccessorDeclaration, scope: Scope): unknown {
 	if (isComputedPropertyName(method.name)) {
 		throw notYet(method);
 	}
 
 	return closure(machine, method, scope);
+}
+
+// An object's get or set, as a property: a get and a set of one name are one property, whichever comes first.
+function putAccessor(object: object, accessor: ts.AccessorDeclaration, value: unknown): void {
+	const name = (accessor.name as ts.StringLiteral | ts.Identifier | ts.NumericLiteral).text;
+	const before = Object.getOwnPropertyDescriptor(object, name);
+
+	Object.defineProperty(object, name, {
+		...before !== undefined && !("value" in before)
+			? before
+			: {},
+		[isGetAccessorDeclaration(accessor)
+			? "get"
+			: "set"]: value,
+		"enumerable": true,
+		"configurable": true
+	});
 }
 
 // What `{ ...value }` copies: its own enumerable properties, each as its own property here.
@@ -802,8 +819,8 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			frame.phase += 1;
 		}
 	],
-	// One phase per property: each evaluates its value (`{ name }` its name's, and a method's is its function), and the
-	// next puts it on the object, or, for `...value`, each of its own properties.
+	// One phase per property: each evaluates its value (`{ name }` its name's, and a method's or an accessor's is its
+	// function), and the next puts it on the object, or, for `...value`, each of its own properties.
 	[
 		ts.SyntaxKind.ObjectLiteralExpression,
 		function(machine, frame) {
@@ -812,7 +829,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			if (frame.phase === 0) {
 				machine.values.push(machine.made({}));
 			} else {
-				const done = properties[frame.phase - 1] as ts.PropertyAssignment | ts.ShorthandPropertyAssignment | ts.SpreadAssignment | ts.MethodDeclaration;
+				const done = properties[frame.phase - 1];
 				const value = machine.values.pop();
 				const key = isPropertyAssignment(done) && isComputedPropertyName(done.name)
 					? machine.values.pop() as PropertyKey
@@ -821,6 +838,8 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 
 				if (isSpreadAssignment(done)) {
 					spread(object, value);
+				} else if (isGetAccessorDeclaration(done) || isSetAccessorDeclaration(done)) {
+					putAccessor(object, done, value);
 				} else {
 					object[key ?? (done.name as ts.StringLiteral | ts.Identifier | ts.NumericLiteral).text] = value;
 				}
@@ -838,7 +857,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				machine.evaluate(next.expression);
 			} else if (isShorthandPropertyAssignment(next) && next.objectAssignmentInitializer === undefined) {
 				machine.evaluate(next.name);
-			} else if (isMethodDeclaration(next)) {
+			} else if (isMethodDeclaration(next) || isGetAccessorDeclaration(next) || isSetAccessorDeclaration(next)) {
 				machine.values.push(literalMethod(machine, next, frame.scope));
 			} else if (!isPropertyAssignment(next)) {
 				throw notYet(next);

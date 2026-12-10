@@ -1,7 +1,6 @@
 // The editor's: no process can be started in the editor, so each way to start one fails as Node's does when the system
 // can't, with ENOSYS, but for what the spawner the runtime is given runs, as the editor's run worker runs node. Upstream
 // ran commands in just-bash, which the editor doesn't carry.
-import type { VirtualFS } from "../virtual-fs";
 import { EventEmitter } from "node:events";
 
 // What a child came to, as the spawner says: its exit and what it printed, or why it couldn't be started.
@@ -54,10 +53,6 @@ function enosys(syscall: string): NodeJS.ErrnoException {
 	error.syscall = syscall;
 
 	return error;
-}
-
-export function initChildProcess(_vfs: VirtualFS): void {
-	// (nothing can be spawned in the browser, so there's nothing to set up)
 }
 
 export class ChildProcess extends EventEmitter {}
@@ -179,6 +174,5 @@ export default {
 	"spawnSync": spawnSync,
 	"fork": fork,
 	"ChildProcess": ChildProcess,
-	"initChildProcess": initChildProcess,
 	"setSpawner": setSpawner
 };

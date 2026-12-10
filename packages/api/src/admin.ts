@@ -11,7 +11,7 @@ import { alertsEndpoint, mailEndpoint, testAlertEndpoint } from "./mail-report";
 import { smokeTest } from "./smoke";
 import { repositoryTag } from "./behavior";
 import { permissionsOf, requires, roles } from "./rbac";
-import { adminSession } from "./tokens";
+import { adminSession, sessionAbove } from "./tokens";
 import { trafficEndpoint } from "./traffic";
 import { down, isSwitch, maintenance, setMaintenance, setSwitch, switches, SWITCHES } from "./maintenance";
 import { spendEndpoint } from "./spend";
@@ -174,7 +174,7 @@ admin.get("/audit", requires("audit:read"), async (context) => {
 // ── Your own account (src/account-routes.ts) ───────────────────────────────────────────────────────────────────────
 // Any admin token, roles or none: it's your own account. The editor has the same routes at /account.
 
-admin.route("/account", accountRoutes());
+admin.route("/account", accountRoutes(sessionAbove));
 
 /** Cloudflare's analytics of the zone and the Workers (src/traffic.ts), through the API's own read-only token. */
 admin.get("/traffic", requires("traffic:read"), trafficEndpoint);

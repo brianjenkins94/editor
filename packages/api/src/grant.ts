@@ -257,6 +257,11 @@ export class Grant extends DurableObject<Bindings> {
 
 		const presented = await hash(refreshToken);
 
+		// (the key first: an earlier token without it is someone else's copy, refused, and can't end the sign-in)
+		if (jkt !== state.jkt) {
+			return this.reject(state, from, "another key");
+		}
+
 		if (this.sql.exec("SELECT 1 FROM used_refresh WHERE hash = ?", presented).toArray().length > 0) {
 			await audit(this.env, "refresh_reuse_detected", { "userId": state.user_id, "grantId": this.id }, from);
 			await this.revoke({ "from": from });
@@ -264,8 +269,8 @@ export class Grant extends DurableObject<Bindings> {
 			return { "ok": false };
 		}
 
-		if (presented !== state.refresh_hash || jkt !== state.jkt || client !== clientOf(state)) {
-			return this.reject(state, from, presented !== state.refresh_hash ? "refresh token unknown" : jkt !== state.jkt ? "another key" : "another client");
+		if (presented !== state.refresh_hash || client !== clientOf(state)) {
+			return this.reject(state, from, presented !== state.refresh_hash ? "refresh token unknown" : "another client");
 		}
 
 		this.sql.exec("INSERT INTO used_refresh (hash) VALUES (?)", presented);
@@ -382,7 +387,12 @@ export class Grant extends DurableObject<Bindings> {
 		const pending = this.sql.exec<{ "from_action": string; "to_action": string; "gap": number; "count": number }>("SELECT from_action, to_action, gap, count FROM pending").toArray();
 		const scored = await learn(this.env.DB, this.id, pending.map((row) => ({ "from": row.from_action, "to": row.to_action, "gap": row.gap, "count": row.count })));
 
-		this.sql.exec("DELETE FROM pending");
+		// (only what was learned goes: a step taken while the model was asked stays for the next flush)
+		for (const row of pending) {
+			this.sql.exec("UPDATE pending SET count = count - ? WHERE from_action = ? AND to_action = ? AND gap = ?", row.count, row.from_action, row.to_action, row.gap);
+		}
+
+		this.sql.exec("DELETE FROM pending WHERE count <= 0");
 
 		return scored;
 	}

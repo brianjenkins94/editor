@@ -283,7 +283,12 @@ test("a refresh token with another key's proof is refused, and the sign-in lives
 	const issued = await tokens(await redeem(client, code, verifier));
 
 	assert.deepEqual(await (await refresh(await browser(), issued.refresh_token)).json(), { "error": "invalid_grant" });
-	await tokens(await refresh(client, issued.refresh_token));
+
+	const next = await tokens(await refresh(client, issued.refresh_token));
+
+	// (an earlier one too: without the key, whoever holds it can't end the sign-in by using it again)
+	assert.deepEqual(await (await refresh(await browser(), issued.refresh_token)).json(), { "error": "invalid_grant" });
+	await tokens(await refresh(client, next.refresh_token));
 });
 
 test("/me refuses without the token, with Bearer, with another key's proof, without the token's hash, a replayed proof, or a token we didn't sign", async () => {

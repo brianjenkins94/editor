@@ -331,9 +331,8 @@ Defence in depth for "should they figure out how": it checks what a request read
   public repo doesn't name them; no false positives by construction), is a breach: 500, the user's sign-ins ended, the
   switch on, the owner emailed. Admin permissions lift the watch; a deliberate cross-account read is marked
   `crossUser(…)` and reviewed like roles (one today, linking's in src/identities.ts).
-- **Report-only for its first week:** another user's row only reports until `ENFORCE_FROM` (2026-10-26), so a missed
-  legitimate read can't take the API down; the canary trips from the start. Tests always enforce and drive every
-  watched route: **a new watched route needs a test.** Reviewed 2026-10-19: no reports, every `user_id` query read.
+- **Tests drive every watched route:** a read of another user's row there fails the test, so **a new watched route
+  needs a test.**
 - Failed attempts are refused and audited as probes (*Behavior*); the tripwire is for a read that **succeeded**.
 
 ### Errors and timelines (O4–O7)

@@ -1,11 +1,11 @@
 import type { AddressInfo } from "node:net";
+import type { Grants, KeyHolder } from "./helpers";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
-import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { base64url, exportJWK, generateKeyPair } from "jose";
 import { keyed } from "../src/behavior";
-import { BROWSER } from "./browser";
+import { granted, keyHolder } from "./helpers";
 import { apiWorker } from "./worker";
 
 // Detecting abuse (README.md, "Hardening"): the rate limits, the alert someone gets at once when a sign-in is used the
@@ -57,7 +57,7 @@ const server = apiWorker({
 });
 const worker = server.getWorker();
 let base: URL;
-let env: { "GRANTS": { "newUniqueId": () => DurableObjectId; "get": (id: DurableObjectId) => { "begin": (options: unknown) => Promise<{ "code": string }> } }; "DB": D1Database };
+let env: Grants & { "DB": D1Database };
 
 before(async () => {
 	({ "url": base } = await server.listen());
@@ -81,94 +81,14 @@ function from(ip: string, init: { "method"?: string; "headers"?: Record<string, 
 	};
 }
 
-// A DPoP key, and requests signed with it (a nonce asked for, retried).
-async function key(): Promise<{ "jkt": string; "send": (method: string, path: string, init?: { "token"?: string; "form"?: Record<string, string>; "body"?: string }) => Promise<Answer> }> {
-	const { privateKey, publicKey } = await generateKeyPair("ES256");
-	const jwk = await exportJWK(publicKey);
-	let nonce: string | undefined;
-
-	return {
-		"jkt": await calculateJwkThumbprint(jwk),
-		"send": async (method, path, { token, form, body } = {}) => {
-			for (let attempt = 0; ; attempt += 1) {
-				const claims = {
-					"htm": method,
-					"htu": at(path),
-					"jti": crypto.randomUUID(),
-					"iat": Math.floor(Date.now() / 1000),
-					...nonce === undefined
-						? {}
-						: { "nonce": nonce },
-					...token === undefined
-						? {}
-						: { "ath": await s256(token) }
-				};
-				const proof = await new SignJWT(claims).setProtectedHeader({ "typ": "dpop+jwt", "alg": "ES256", "jwk": jwk }).sign(privateKey);
-				const headers: Record<string, string> = {
-					...BROWSER,
-					"dpop": proof,
-					"cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 254) + 1}`,
-					...token === undefined
-						? {}
-						: { "authorization": `DPoP ${token}` },
-					...form === undefined
-						? {}
-						: { "content-type": "application/x-www-form-urlencoded" }
-				};
-				const response = await server.fetch(at(path), {
-					"method": method,
-					"headers": headers,
-					...form === undefined
-						? body === undefined
-							? {}
-							: { "body": body }
-						: {
-								"body": new URLSearchParams(form).toString()
-							}
-				});
-
-				nonce = response.headers.get("dpop-nonce") ?? nonce;
-
-				if (attempt === 0 && response.headers.has("dpop-nonce") && (response.status === 400 || response.status === 401) && (await response.clone().json() as { "error"?: string }).error === "use_dpop_nonce") {
-					continue;
-				}
-
-				return response;
-			}
-		}
-	};
-}
+/// A DPoP key, and requests signed with it.
+const key = async (): Promise<KeyHolder> => keyHolder(server, at);
 
 // A sign-in (as GitHub's callback starts one) redeemed by `holder`: its tokens and grant.
-async function signedIn(holder: Awaited<ReturnType<typeof key>>): Promise<{ "accessToken": string; "refreshToken": string; "grantId": string }> {
-	const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
-	const id = env.GRANTS.newUniqueId();
-	const { code } = await env.GRANTS.get(id).begin({
-		"githubId": Math.floor(Math.random() * 1e9),
-		"github": {
-			"accessToken": "ghu_test",
-			"refreshToken": "ghr_test",
-			"expiresAt": Date.now() + 3_600_000,
-			"refreshExpiresAt": Date.now() + 1e10
-		},
-		"codeChallenge": await s256(verifier),
-		"jkt": holder.jkt,
-		"from": { "country": null, "ipHash": null, "traceId": null }
+async function signedIn(holder: KeyHolder) {
+	return granted(env, holder, {
+		"githubId": Math.floor(Math.random() * 1e9)
 	});
-	const tokens = await (await holder.send("POST", "/token", {
-		"form": {
-			"grant_type": "authorization_code",
-			"code": code,
-			"code_verifier": verifier,
-			"client_id": "editor"
-		}
-	})).json() as { "access_token": string; "refresh_token": string };
-
-	return {
-		"accessToken": tokens.access_token,
-		"refreshToken": tokens.refresh_token,
-		"grantId": id.toString()
-	};
 }
 
 async function rows(event: string): Promise<{ "reason": string | null; "detail": string | null; "trace_id": string | null; "ip_hash": string | null }[]> {
@@ -225,8 +145,8 @@ test("a stolen access token, used with another key, alerts at once — once a mi
 	const thief = await key();
 	const before = alerts.length;
 
-	assert.equal((await thief.send("GET", "/me", { "token": accessToken })).status, 401);
-	assert.equal((await thief.send("GET", "/me", { "token": accessToken })).status, 401);
+	assert.equal((await thief.send("GET", "/me", { "accessToken": accessToken })).status, 401);
+	assert.equal((await thief.send("GET", "/me", { "accessToken": accessToken })).status, 401);
 
 	const sent = alerts.slice(before);
 
@@ -239,7 +159,7 @@ test("a stolen access token, used with another key, alerts at once — once a mi
 	assert.equal((await rows("auth_refused")).filter((row) => row.reason === "key is not the one bound").length, 2, "both recorded");
 
 	// The owner is unaffected.
-	assert.equal((await owner.send("GET", "/me", { "token": accessToken })).status, 200);
+	assert.equal((await owner.send("GET", "/me", { "accessToken": accessToken })).status, 200);
 });
 
 test("a stolen refresh token, used with another key, alerts too", async () => {
@@ -257,9 +177,9 @@ test("every call through the proxy is recorded — reads and writes, as template
 	const holder = await key();
 	const { accessToken, grantId } = await signedIn(holder);
 
-	await (await holder.send("POST", "/github/api/repos/octo/hello/pages", { "token": accessToken, "body": "{}" })).text();
-	await (await holder.send("GET", "/github/api/repos/octo/hello/git/trees/main?recursive=1", { "token": accessToken })).text();
-	await (await holder.send("GET", "/github/git/octo/hello.git/info/refs?service=git-upload-pack", { "token": accessToken })).text();
+	await (await holder.send("POST", "/github/api/repos/octo/hello/pages", { "accessToken": accessToken, "body": "{}" })).text();
+	await (await holder.send("GET", "/github/api/repos/octo/hello/git/trees/main?recursive=1", { "accessToken": accessToken })).text();
+	await (await holder.send("GET", "/github/git/octo/hello.git/info/refs?service=git-upload-pack", { "accessToken": accessToken })).text();
 
 	const calls = (await env.DB.prepare("SELECT detail, reason FROM audit WHERE grant_id = ? AND event = 'proxy_call' ORDER BY id").bind(grantId).all<{ "detail": string; "reason": string }>()).results;
 
@@ -285,7 +205,7 @@ test("the proxy is limited per user: 300 a minute", async () => {
 	// so a run that crosses into the next minute (CI is slow) starts a fresh count: the 429 can come as late as twice the
 	// limit, but it comes.
 	while (!limited && succeeded <= 600) {
-		const statuses = await Promise.all(Array.from({ "length": 8 }, async () => (await holder.send("GET", "/github/api/user", { "token": accessToken })).status));
+		const statuses = await Promise.all(Array.from({ "length": 8 }, async () => (await holder.send("GET", "/github/api/user", { "accessToken": accessToken })).status));
 
 		succeeded += statuses.filter((status) => status === 200).length;
 		limited = statuses.includes(429);
@@ -352,7 +272,7 @@ test("refusals at the token endpoint, and oversized requests, are recorded with 
 test("at most 8 proxied requests in flight per sign-in; the slots come back when the answers have streamed", async () => {
 	const holder = await key();
 	const { accessToken, grantId } = await signedIn(holder);
-	const statuses = await Promise.all(Array.from({ "length": 10 }, async () => (await holder.send("GET", "/github/api/repos/octo/slow", { "token": accessToken })).status));
+	const statuses = await Promise.all(Array.from({ "length": 10 }, async () => (await holder.send("GET", "/github/api/repos/octo/slow", { "accessToken": accessToken })).status));
 
 	assert.deepEqual(statuses.toSorted((a, b) => a - b), [
 		...Array.from({ "length": 8 }, () => 200),
@@ -361,7 +281,7 @@ test("at most 8 proxied requests in flight per sign-in; the slots come back when
 	]);
 	assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE grant_id = ? AND event = 'rate_limited' AND reason = 'PROXY_CONCURRENCY'").bind(grantId).first<{ "n": number }>())?.n, 2);
 
-	const again = await Promise.all(Array.from({ "length": 8 }, async () => (await holder.send("GET", "/github/api/repos/octo/slow", { "token": accessToken })).status));
+	const again = await Promise.all(Array.from({ "length": 8 }, async () => (await holder.send("GET", "/github/api/repos/octo/slow", { "accessToken": accessToken })).status));
 
 	assert.deepEqual(again, Array.from({ "length": 8 }, () => 200), "all eight slots free again");
 });
