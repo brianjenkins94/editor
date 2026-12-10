@@ -1,0 +1,13 @@
+{
+  "title": "CI lints and doesn't type-check",
+  "features": [
+    "F-3"
+  ],
+  "answers": [
+    "F-3#type-check"
+  ],
+  "context": "CI's lint job runs ESLint only, so nothing fails when the code stops type-checking. `npx tsc --noEmit -p .` reports no errors, with api, admin and site left out of the root tsconfig.json.",
+  "decision": "CI runs ESLint, not the compiler. Types are checked as the code is written, in the editor, and by `npx tsc --noEmit -p .` where someone runs it.",
+  "consequences": "A change that breaks the types passes CI, and is seen where the code is next opened or checked by hand.",
+  "alternatives": "A CI job running `tsc --noEmit -p .` as it stands, or with api, admin and site brought in and their errors fixed first."
+}
