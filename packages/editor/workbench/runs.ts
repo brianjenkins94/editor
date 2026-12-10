@@ -232,19 +232,25 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 		].filter((reacher) => going.has(reacher.key)).flatMap((reacher) => reacher.files));
 		const unparsed: Record<string, string> = {};
 		const run = { "id": envelope.id, "at": envelope.endedAt };
+		// (each file's spans asked at once, so BABLR's workers parse them side by side; kept one after another)
+		const placing = new Map([...files].map((file) => [file, spansOf(bablr, file, readText(`${root}/${file}`), [
+			...new Set(tests.flatMap((test) => test.ran[file] ?? []))
+		], [
+			...observed?.[file]?.values ?? [],
+			...observed?.[file]?.branches ?? [],
+			...observed?.[file]?.purity ?? [],
+			...profiled?.[file] ?? []
+		])]));
+
+		// (one that fails throws where it's kept, not as each before it is)
+		for (const asked of placing.values()) {
+			asked.catch(() => undefined);
+		}
 
 		for (const file of files) {
-			const lines = [
-				...new Set(tests.flatMap((test) => test.ran[file] ?? []))
-			];
 			const { values = [], branches = [], purity = [] } = observed?.[file] ?? {};
 			const times = profiled?.[file] ?? [];
-			const found = await spansOf(bablr, file, readText(`${root}/${file}`), lines, [
-				...values,
-				...branches,
-				...purity,
-				...times
-			]);
+			const found = await placing.get(file);
 			const spans = "lines" in found
 				? found.lines
 				: new Map<number, string>();

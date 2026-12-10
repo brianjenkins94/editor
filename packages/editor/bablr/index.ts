@@ -16,6 +16,9 @@ const MOST_OTHERS = 50;
 
 const MOST_WHY = 300;
 
+// (each a whole parser, so no more than four, and two cores left for the rest of the editor)
+const MOST_WORKERS = Math.max(1, Math.min(4, navigator.hardwareConcurrency - 2));
+
 interface Parse { "parsed": boolean; "why"?: string }
 
 export interface Bablr {
@@ -44,7 +47,8 @@ interface Checked {
 
 export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): Bablr {
 	const diagnostics = vscode.languages.createDiagnosticCollection("BABLR");
-	let started: { "ask": <T>(name: string, args: unknown, signal?: AbortSignal) => Promise<T> } | undefined;
+	// (each worker by its number, with how many asks it has ahead)
+	const started = new Map<number, { "ask": <T>(name: string, args: unknown, signal?: AbortSignal) => Promise<T>; "waiting": () => number }>();
 
 	const warn = (uri: vscodeApi.Uri, why: string): void => {
 		const warning = new vscode.Diagnostic(new vscode.Range(0, 0, 0, 0), `BABLR can't parse this file, so nothing can be attached to its code (notes, runtime evidence): ${why.slice(0, MOST_WHY)}`, vscode.DiagnosticSeverity.Warning);
@@ -67,12 +71,8 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 		}
 	});
 
-	const worker = (): NonNullable<typeof started> => {
-		if (started !== undefined) {
-			return started;
-		}
-
-		const spawned = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
+	function spawn(number: number): NonNullable<ReturnType<typeof started.get>> {
+		const spawned = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module", "name": String(number) });
 		const dead = new AbortController();
 		const rpc = createRpcClient(hub);
 		let tail: Promise<unknown> = Promise.resolve();
@@ -80,24 +80,25 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 
 		const unlink = hub.link(portTransport(spawned));
 
-		// (a worker that failed goes, unlinked and stopped, so only the next one serves `bablr.*` and writes the cache)
+		// (a worker that failed goes, unlinked and stopped, and the next ask starts another in its place)
 		watchWorker(spawned, "bablr-worker", (message) => {
 			dead.abort(new Error("BABLR's worker failed: " + message));
-			started = undefined;
+			started.delete(number);
 			unlink();
 			spawned.terminate();
 		});
 
-		started = {
+		const one = {
 			"ask": async <T>(name: string, args: unknown, signal?: AbortSignal): Promise<T> => log.span("editor.bablr.ask", {
 				"op": name,
+				"worker": number,
 				"bytes": sourceBytes(args),
 				"ahead": waiting
 			}, async () => {
 				const combined = signal === undefined
 					? dead.signal
 					: AbortSignal.any([signal, dead.signal]);
-				const run = tail.then(async () => rpc.request(`bablr.${name}`, args, { "timeoutMs": Infinity, "waitForResponderMs": 60_000, "signal": combined }) as Promise<T>);
+				const run = tail.then(async () => rpc.request(`bablr.${String(number)}.${name}`, args, { "timeoutMs": Infinity, "waitForResponderMs": 60_000, "signal": combined }) as Promise<T>);
 
 				tail = run.catch(() => undefined);
 				waiting += 1;
@@ -107,10 +108,36 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 				} finally {
 					waiting -= 1;
 				}
-			})
+			}),
+			"waiting": () => waiting
 		};
 
-		return started;
+		started.set(number, one);
+
+		return one;
+	}
+
+	// An idle worker, or another started while every one is busy, up to MOST_WORKERS; past that, the least busy. A first
+	// keep of a run parses each file it ran, so they're parsed side by side.
+	const worker = (): NonNullable<ReturnType<typeof started.get>> => {
+		const pool = [...started.values()];
+		const idle = pool.find((each) => each.waiting() === 0);
+
+		if (idle !== undefined) {
+			return idle;
+		}
+
+		if (pool.length < MOST_WORKERS) {
+			let number = 1;
+
+			while (started.has(number)) {
+				number += 1;
+			}
+
+			return spawn(number);
+		}
+
+		return pool.toSorted((one, other) => one.waiting() - other.waiting())[0];
 	};
 
 	const parsing = async (text: string, signal?: AbortSignal): Promise<Parse> => {

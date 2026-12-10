@@ -37,12 +37,13 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   from npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`,
   `shims/util-types.ts`).
 - **A run's lines placed in seconds.** Keeping a run places each file's lines with a BABLR parse
-  (`workbench/runs.ts`, `keepEvidence`), at about 22 ms a line: 37 s for `packages/hub/src/index.ts`'s 1,715, timed in
-  Node as BABLR's worker parses, with D-9's record. A three-line program in this repository runs 72 files, the editor's
-  own among them, so its evidence lands minutes after it ends, until each file is parsed once (the parses are kept in
-  IndexedDB by blob). Run File answers first, so only the evidence waits. What's left is upstream's: @bablr/btree's
-  `treeFromValues` (20%), and agast-helpers' `freezeRecord` (14%), which gives each array the null prototype btree
-  checks for.
+  (`workbench/runs.ts`, `keepEvidence`), at about 19 ms a line in Node, with D-9's record: 2.0 s for
+  `run/live.ts`'s 103. A three-line program in this repository runs 72 files, the editor's own among them, so its
+  evidence lands minutes after it ends, until each file is parsed once (the parses are kept in IndexedDB by blob). Run
+  File answers first, so only the evidence waits. The files are parsed side by side, by up to four workers: five files
+  of 300 lines are kept 20 s after their run, 25 s with one worker, and 8 s of that is a worker starting. What's left
+  is upstream's: in a profile of that parse, @bablr/btree's `treeFromValues` is 13% and agast-helpers' `freezeRecord`
+  10%, which gives each array the null prototype btree checks for. Skipping that prototype saves 5 to 10%.
 
 ### 4. The debugger
 

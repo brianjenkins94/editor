@@ -76,7 +76,7 @@ export const nodes: NodeSpec[] = [
 	{
 		"id": "bablr",
 		"hub": true,
-		"description": "BABLR's worker: parses a text into spans, keeping each parse in IndexedDB.",
+		"description": "BABLR's workers, a pool of up to four: each parses a text into spans, keeping each parse in IndexedDB.",
 		"observedBy": "its hub reporter and network probes",
 		"condition": "once a text is parsed"
 	},
@@ -484,7 +484,7 @@ export const subjects: SubjectFamily[] = [
 		"to": ["workbench"]
 	},
 	{
-		"pattern": "bablr.*",
+		"pattern": "bablr.*.*",
 		"from": ["workbench"],
 		"to": ["bablr"]
 	},
