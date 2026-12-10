@@ -175,7 +175,7 @@ async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub
 }
 
 // What a spec's tests came to, or undefined when it's stopped first: its worker ends either way.
-export async function runSpec(path: string, hub: Hub, parent: Logger, stopped?: Promise<void>): Promise<SpecResult[] | undefined> {
+async function runSpec(path: string, hub: Hub, parent: Logger, stopped?: Promise<void>): Promise<SpecResult[] | undefined> {
 	using span = parent.span("editor.spec.start", { "path": path });
 	const tab = await requestOnce(hub, "virtual.tab") as string;
 	const base = location.pathname.slice(0, location.pathname.indexOf("/__vscode__/") + 1);

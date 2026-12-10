@@ -27,7 +27,7 @@ function siteOf({ capability, resource }: PreviewCall): string {
 // How a preview's call goes (F-65): as the policy decides it, or as the window answers, once for each site until the
 // server stops. Calls that wait on the same site's answer share it, and one nobody was there to answer, or whose ask
 // failed, is refused, and asked again next time.
-export function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall) => Promise<PreviewAnswer>, keep: (call: PreviewCall, answer: "allow" | "deny") => void): { "decide": (call: PreviewCall) => Promise<boolean>; "closed": (port: number) => void } {
+function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall) => Promise<PreviewAnswer>, keep: (call: PreviewCall, answer: "allow" | "deny") => void): { "decide": (call: PreviewCall) => Promise<boolean>; "closed": (port: number) => void } {
 	const held = new Map<number, Map<string, Promise<PreviewAnswer>>>();
 
 	return {

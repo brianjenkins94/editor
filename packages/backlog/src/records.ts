@@ -112,7 +112,7 @@ export function malformedIds(model: Model, kind: Kind): Problem[] {
 	});
 }
 
-export function fileTitleOf(title: string) {
+function fileTitleOf(title: string) {
 	return title.replaceAll(/[\\/:*?"<>| ]+/gu, "-");
 }
 

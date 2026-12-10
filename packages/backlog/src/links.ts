@@ -113,9 +113,9 @@ export function cycles(model: Model): Problem[] {
 	];
 }
 
-export const RARE = 0.03;
+const RARE = 0.03;
 
-export const FEW = 20;
+const FEW = 20;
 
 function related(model: Model, one: string, other: string) {
 	return ancestry(model, one).includes(other) || ancestry(model, other).includes(one);

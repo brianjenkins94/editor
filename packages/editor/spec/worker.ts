@@ -26,7 +26,7 @@ addEventListener("message", (event: MessageEvent) => {
 	});
 }, { "once": true });
 
-export async function runSpecFile(url: string, runner: string, helpers: string, builtins: string[], hub: Hub): Promise<SpecResult[]> {
+async function runSpecFile(url: string, runner: string, helpers: string, builtins: string[], hub: Hub): Promise<SpecResult[]> {
 	const results: SpecResult[] = [];
 	const { "promise": done, resolve } = Promise.withResolvers<SpecResult[]>();
 	let before: string[] = [];

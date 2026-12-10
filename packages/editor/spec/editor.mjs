@@ -81,32 +81,6 @@ export async function openFile(workbench, path) {
 	await expect(workbench.locator(".tab.active", { "hasText": parts.at(-1) })).toBeVisible({ "timeout": 30_000 });
 }
 
-/** Quick Fix where the cursor is, and the action of it called `title`. Asked again until it's offered, as a person would: what
- *  offers it may not be up yet. By its key: the palette has no Quick Fix until something offers code actions. */
-export async function quickFix(workbench, title) {
-	const code = workbench.locator(".editor-instance .native-edit-context").first();
-	const row = workbench.locator(".action-widget .monaco-list-row", { "hasText": title });
-
-	await expect(code).toBeFocused({ "timeout": 30_000 });
-
-	for (let tries = 0; ; tries += 1) {
-		await code.press("ControlOrMeta+.");
-
-		try {
-			await expect(row).toBeVisible({ "timeout": 5000 });
-			break;
-		} catch (error) {
-			if (tries === 12) {
-				throw error;
-			}
-
-			await code.press("Escape");
-		}
-	}
-
-	await row.click({ "timeout": 30_000 });
-}
-
 /** The Problems panel, opened: its rows, each file's and each problem's. */
 export async function problems(workbench) {
 	await runCommand(workbench, "View: Focus Problems");
@@ -143,29 +117,6 @@ export async function openTerminal(workbench) {
 	await expect(output).toContainText("/workspace $", { "timeout": 30_000 });
 
 	return { "input": workbench.locator(".xterm-helper-textarea").last(), "output": output };
-}
-
-/** `target` hovered until `shown` shows: when it doesn't, the pointer goes to `away` and back, as a person's does. One
- *  hover, once, didn't come — cosmetic.spec's on CI (ef97772b), pane-views.spec's in a full run here (2026-11-19). The
- *  pause at `away`: a hover that's open stays as the pointer moves on. */
-export async function hoverUntil(page, { target, shown, away, tries = 10, each = 3000 }) {
-	for (let tried = 1; ; tried += 1) {
-		await away.hover();
-		await page.waitForTimeout(500);
-		await target.hover();
-
-		const came = await expect(shown).toBeVisible({ "timeout": each }).then(() => true, (error) => {
-			if (tried === tries) {
-				throw error;
-			}
-
-			return false;
-		});
-
-		if (came) {
-			return;
-		}
-	}
 }
 
 /** Until `read` (a locator's top, say) is past `than`: what's drawn beside the code moves once BABLR has read the edit, in its own time. */
@@ -220,11 +171,3 @@ export async function commitAll(page, message) {
 	await expect(page.locator(".gp-file")).toHaveCount(0, { "timeout": 60_000 });
 }
 
-/** The workspace's commits, newest first, one a line, as `git log --oneline` in a new terminal shows them (READABLE_TERMINAL). */
-export async function gitLog(workbench) {
-	const { input, output } = await openTerminal(workbench);
-
-	await input.pressSequentially("git log --oneline\n");
-
-	return output;
-}
