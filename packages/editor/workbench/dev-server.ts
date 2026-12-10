@@ -12,7 +12,7 @@ import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { askRealms, linesRan, onPublished, versionsOf, watchRealms } from "../shared/coverage";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
-import { importsOf } from "./page-imports";
+import { importsOf, packageAt } from "./page-imports";
 import { compiled } from "./page-module";
 import { breakpointsOf, onStops, stopsValues } from "./page-stops";
 import { profileTimes } from "./profile-times";
@@ -49,6 +49,23 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			// (each file's breakpoints, and the text of the version of it last served, by its path in the workspace: F-60)
 			let breakpoints = breakpointsOf(vscode, folder);
 			const sources = new Map<string, { "version": string; "source": string }>();
+			// (the folders files are served from, the page's own last, each with its address: a package's as it's first asked for)
+			const packages = new Map<string, string>();
+
+			function addressOf(filePath: string): string | undefined {
+				const [from, at] = [
+					...packages,
+					[folder, ""]
+				].find(([each]) => filePath.startsWith(each + "/")) ?? [];
+
+				return from === undefined
+					? undefined
+					: at + filePath.slice(from.length);
+			}
+
+			const tab = await rpc.request("virtual.tab") as string;
+			const base = location.pathname.slice(0, location.pathname.indexOf("/__vscode__/") + 1);
+			const address = virtualUrl(base, tab, port);
 			const server = new ViteDevServer(undefined, {
 				"root": folder,
 				"compile": async function(code, filePath) {
@@ -56,7 +73,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					const map = inlineSourceMap(output);
 
 					if (map !== undefined) {
-						served.set(filePath.slice(folder.length), {
+						served.set(addressOf(filePath) ?? filePath, {
 							"file": filePath.slice(workspace.length + 1),
 							"source": code,
 							"map": map
@@ -68,10 +85,20 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					return output;
 				},
 				"imports": function() {
-					return importsOf(workspace, folder);
+					return importsOf(workspace, folder, address);
+				},
+				"locate": function(pathname) {
+					const found = packageAt(workspace, pathname);
+
+					if (found === undefined) {
+						return undefined;
+					}
+
+					packages.set(found.folder, found.address);
+
+					return found.folder + pathname.slice(found.address.length);
 				}
 			});
-			const tab = await rpc.request("virtual.tab") as string;
 			// (what the page's realms said as they went, a reload's among them)
 			const went: RealmAnswer[] = [];
 			// (and the realms it has, as each starts)
@@ -151,8 +178,10 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			});
 			const unfollow = hub.subscribe(WORKSPACE_CHANGED, function(data) {
 				for (const change of data as WorkspaceChange[]) {
-					if (change.path.startsWith(folder + "/") && !UNWATCHED.test(change.path.slice(folder.length))) {
-						server.notifyChange(change.path.slice(folder.length));
+					const changed = addressOf(change.path);
+
+					if (changed !== undefined && !UNWATCHED.test(changed)) {
+						server.notifyChange(changed);
 					}
 				}
 			});
@@ -224,8 +253,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				stopping.end({ "realms": realms.length + went.length });
 			});
 
-			const base = location.pathname.slice(0, location.pathname.indexOf("/__vscode__/") + 1);
-			const url = new URL(virtualUrl(base, tab, port), location.href).href;
+			const url = new URL(address, location.href).href;
 
 			hub.publish("preview.ready", { "port": port, "url": url });
 

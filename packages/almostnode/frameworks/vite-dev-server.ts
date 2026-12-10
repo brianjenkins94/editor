@@ -37,6 +37,8 @@ export interface ViteDevServerOptions extends DevServerOptions {
 
 	// The editor's: where a page's bare imports load from, in its import map, past React's defaults.
 	"imports"?: () => Record<string, string>;
+	// The editor's: the file an address outside the root's folder is, as a package's the page imports.
+	"locate"?: (pathname: string) => string | undefined;
 }
 
 /**
@@ -234,11 +236,13 @@ export class ViteDevServer extends DevServer {
 	private readonly transformCache = new Map<string, { "code": string; "hash": string }>();
 	private readonly compile: ViteDevServerOptions["compile"];
 	private readonly imports: ViteDevServerOptions["imports"];
+	private readonly locate: ViteDevServerOptions["locate"];
 
 	public constructor(vfs: VirtualFS | undefined, options: ViteDevServerOptions) {
 		super(vfs, options);
 		this.compile = options.compile;
 		this.imports = options.imports;
+		this.locate = options.locate;
 	}
 
   /**
@@ -279,7 +283,7 @@ export class ViteDevServer extends DevServer {
 		}
 
     // Resolve the full path
-		let filePath = this.resolvePath(pathname);
+		let filePath = this.locate?.(pathname) ?? this.resolvePath(pathname);
 
     // Check if file exists
 		if (!this.exists(filePath)) {
@@ -312,7 +316,7 @@ export class ViteDevServer extends DevServer {
 		}
 
     // Check if file needs transformation (JSX/TS)
-		if (needsTransform(pathname) || isPlainModule(pathname, headers)) {
+		if (needsTransform(pathname) || isPlainModule(filePath, headers)) {
 			return this.transformAndServe(filePath, pathname);
 		}
 
@@ -545,6 +549,9 @@ ${JSON.stringify({ "imports": imports }, null, 2)}
 					content = content.replace("</head>", `${importMap}\n</head>`);
 				} else if (content.includes("<head>")) {
 					content = content.replace("<head>", `<head>\n${importMap}`);
+				} else {
+					// (a page may leave its head out: the browser starts one for it here)
+					content = content.replace(/^(?:\s*<!doctype[^>]*>)?(?:\s*<html[^>]*>)?/iu, (start) => start + importMap);
 				}
 			}
 

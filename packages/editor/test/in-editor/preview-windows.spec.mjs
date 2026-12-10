@@ -117,6 +117,27 @@ test("a page's script by an absolute path is its server's: what it imports comes
 	await expect(previewWindows(page).frameLocator("iframe").locator("#app")).toHaveText("from beside it", { "timeout": 90_000 });
 });
 
+test("a page imports a package of the workspace's by its exports, one module however it's reached, and a save to it updates the page", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("winapp4", "unused"),
+		"winapp4/package.json": JSON.stringify({ "name": "winapp4", "dependencies": { "parts": "file:../parts" } }),
+		"winapp4/src/main.ts": "import { counted } from \"parts\";\nimport { count } from \"parts/lib/count\";\n\ncount();\ndocument.querySelector(\"#app\")!.textContent = counted();\n",
+		"parts/package.json": JSON.stringify({ "name": "parts", "exports": { ".": "./src/index.ts", "./lib/*": "./src/lib/*.ts" } }),
+		"parts/src/index.ts": "import { count } from \"./lib/count\";\n\nexport const counted = (): string => \"counted \" + String(count());\n",
+		"parts/src/lib/count.ts": "let calls = 0;\n\nexport function count(): number {\n\tcalls += 1;\n\n\treturn calls;\n}\n"
+	});
+	const { input } = await openTerminal(workbench);
+	const app = previewWindows(page).frameLocator("iframe").locator("#app");
+
+	await input.pressSequentially("cd winapp4 && vite\n");
+	await expect(app).toHaveText("counted 2", { "timeout": 90_000 });
+
+	const second = await openTerminal(workbench);
+
+	await second.input.pressSequentially("echo 'export const counted = () => \"saved\";' > parts/src/index.ts\n");
+	await expect(app).toHaveText("saved", { "timeout": 30_000 });
+});
+
 // A program's launched browser is the preview windows (D-28), and its page reaches the program's own server: going to it,
 // fetching from it, and asked through page.request (D-29).
 test("a launched browser's page reaches the program's own server", async ({ page }) => {
