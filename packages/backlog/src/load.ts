@@ -296,7 +296,9 @@ if (isEntry(import.meta)) {
 		"key": reachKey("src/find.test.ts", "Find › case " + index),
 		"file": "src/find.test.ts",
 		"name": "Find › case " + index,
-		"files": [...Array.from({ "length": 20 }).keys()].map((file) => "src/find/" + file + ".ts"),
+		"files": [
+			...Array.from({ "length": 20 }).keys()
+		].map((file) => "src/find/" + file + ".ts"),
 		"at": "2026-12-04T10:00:00.000Z"
 	}));
 	const spans = reached(Object.fromEntries(Array.from({ "length": 500 }, (_, span) => [
