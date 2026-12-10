@@ -39,6 +39,7 @@ export interface Running {
 	"paused": (at: Paused) => void;
 	"answered": (answer: Answer) => void;
 	"values": (event: ValuesEvent) => void;
+	"listening"?: (port: number) => void;
 	"live"?: boolean;
 }
 
@@ -301,6 +302,8 @@ function heard(said: Said, running: Running, vscode: typeof vscodeApi, ended: (e
 		running.answered?.(said.answer);
 	} else if ("values" in said) {
 		running.values?.(said.values);
+	} else if ("listening" in said) {
+		running.listening?.(said.listening);
 	} else if ("spawn" in said) {
 		void spawned(said, vscode, running.stopped).then(function(came) {
 			answer(said.reply, came);

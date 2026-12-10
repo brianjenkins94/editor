@@ -11,7 +11,6 @@ import { createRunRegistry } from "./running";
 export type NodeOutput = (stream: "out" | "err", data: string) => void;
 
 export interface NodeRunHooks {
-	"runId"?: string;
 	"onOutput": NodeOutput;
 	"signal"?: AbortSignal;
 	"onListening"?: (port: number) => void;
@@ -22,7 +21,7 @@ export interface NodeRunHooks {
 // What the terminal's commands call to run a program: in Run File's worker (D-13).
 export interface NodeRunner {
 	"runs": RunRegistry;
-	"debug": (file: string, cwd: string, env: Record<string, string>, hooks: NodeRunHooks & { "args"?: string[] }) => Promise<{ "attached": boolean; "exitCode": number }>;
+	"debug": (file: string, cwd: string, hooks: NodeRunHooks & { "args"?: string[] }) => Promise<number>;
 	"sendStdin": (data: string) => void;
 	"endStdin": () => void;
 	"isRunning": () => boolean;
@@ -55,7 +54,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 		"runs": createRunRegistry(hub),
 		// A program from the terminal is a run as Run File's is, a debug session (D-15), its log the terminal's output and
 		// Ctrl-C its Cancel.
-		"debug": async function(file, cwd, env, hooks) {
+		"debug": async function(file, cwd, hooks) {
 			const runtimeArgs = hooks.runtimeArgs ?? [];
 			const imports = importsOf(runtimeArgs);
 
@@ -83,6 +82,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 						hooks.onOutput("out", line + "\n");
 					},
 					"write": hooks.onOutput,
+					"listening": hooks.onListening,
 					"stopped": stopped
 				}
 			}, {
@@ -96,10 +96,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 				hooks.onOutput("err", result.error + "\n");
 			}
 
-			return {
-				"attached": true,
-				"exitCode": exitOf(result)
-			};
+			return exitOf(result);
 		},
 		"sendStdin": function(data) {
 			typing?.(data);

@@ -199,8 +199,6 @@ Then what's back but wrong:
   code file's text for the tab's life (`workbench/capability-confirm.ts`).
 - **`DEV_HUB_PORT` on both sides.** debug-mcp reads it, but the page always connects to 7378 (observability's
   `DEBUG_MCP_URL`, `editor-api/src/probes.ts`), though debug-mcp's relay says to set it for both.
-- **The node runner's hooks.** Nothing reads `runId`, `onListening` or `env`, and `attached` is always true
-  (`workbench/node-runner.ts`). A service started by `node.ts` never gets a port, which `tasks.ts` waits for.
 
 Then what can go, or is written twice:
 
