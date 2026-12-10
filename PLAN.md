@@ -209,9 +209,8 @@ Then what can go, or is written twice:
   `askOf`, about 90 lines. hub's message causality (`cause`), which nothing reads since `flows.ts` went, about 50.
   observability's WebRTC and data-channel probes, for traffic no editor realm makes, about 180, with `rtc:` in the
   architecture model's dynamic prefixes. bablr-language-ts's `editGroups` chain, with `Bablr`'s `editGroups`, `spans`
-  and `stripped`, about 290, which `export.unused` misses because each name appears in another file. `notes.on`,
-  which `workspace-tools.ts` asks on every agent edit and nothing registers, about 35. almostnode's `sharesPage` and its
-  empty `initChildProcess`.
+  and `stripped`, about 290, which `export.unused` misses because each name appears in another file. almostnode's
+  `sharesPage` and its empty `initChildProcess`.
 - **Written twice.** The kill switch and the narrower switches, one mechanism (`api/src/maintenance.ts`, admin's
   `maintenance.tsx`), about 70 lines. editor-api's `LoadedPackage` and `Effect`, field for field util's
   `silo/evidence`. `shared/architecture-model.ts`'s `subjectMatches`, beside hub's `matches`.
