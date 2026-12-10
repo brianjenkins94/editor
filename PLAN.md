@@ -256,8 +256,6 @@ Smaller things that were asked for or found along the way, each done when someth
 - **Two tabs refreshing at once sign out.** `api/src/grant.ts` counts a second refresh of the same token as reuse,
   and revokes before it checks the key. util's auth client serializes a refresh only within a tab, and tabs share the
   tokens.
-- **Guess limits that hold.** Passwords, second factors and action codes read the tries left, then write `tries - 1`
-  from that read (`api/src/password.ts`, `mfa.ts`, `action-codes.ts`), so parallel guesses all pass and spend one try.
 - **The proxy and the editor's own fallback.** When a clone fails, `shell/github.ts`'s `readRepo` asks for every blob
   at once. A sign-in may have 8 calls in flight, and the rest get 429, fail after util's two retries, and each writes
   an alerting row. A call the proxy doesn't allow counts toward the five denials that end a sign-in.

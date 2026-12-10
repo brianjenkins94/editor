@@ -257,6 +257,17 @@ test("signing in with a password: what's wrong is said; five tries, one back a m
 	assert.ok((await refusals()).includes("password: wrong password"));
 });
 
+test("guesses made at once each spend a try: five are checked, the rest wait", async () => {
+	const address = someone();
+
+	await setPassword(await signedInByEmail(address), address, "harbor lights in fog 9");
+
+	const browser = await app();
+	const guesses = await Promise.all(Array.from({ "length": 8 }, async () => (await form("/auth/password", browser.cookie, { "address": address, "password": "harbor lights in fog 8" })).status));
+
+	assert.deepEqual(guesses.toSorted((one, other) => one - other), [400, 400, 400, 400, 400, 429, 429, 429]);
+});
+
 test("an email account without a password is told to use a code; setting one needs an email on the account", async () => {
 	const address = someone();
 

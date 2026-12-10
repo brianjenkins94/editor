@@ -12,6 +12,7 @@ import { hasMfa } from "./mfa-state";
 import { heldAttempt } from "./attempt";
 import { signInAs } from "./signin";
 import { refusal, signedInRecently } from "./refusals";
+import { spendTry, TRIES } from "./tries";
 
 /**
  * Authenticator-app MFA (README.md, C5), for your own account, from the admin app's Your account page:
@@ -33,10 +34,6 @@ import { refusal, signedInRecently } from "./refusals";
 
 /** How recent a sign-in must be to change MFA. */
 
-const TRIES = 5;
-
-const TRY_REFILL = 60_000;
-
 /** Where a sealed TOTP secret belongs: bound to its user, so one can't be moved to another. */
 const sealedFor = (user: string): string => `totp:${user}`;
 
@@ -48,19 +45,15 @@ const recoveryHash = async (env: Bindings, user: string, code: string): Promise<
  * recovery code), so neither works twice. What it was, or why not.
  */
 export async function secondFactor(env: Bindings, user: string, code: string, now = Date.now()): Promise<{ "ok": true; "kind": "totp" | "recovery" } | { "ok": false; "reason": string; "status": 400 | 429 }> {
-	const row = await env.DB.prepare("SELECT secret, last_step, tries, tries_at FROM totp WHERE user_id = ? AND enrolled_at IS NOT NULL").bind(user).first<{ "secret": string; "last_step": number; "tries": number; "tries_at": number }>();
+	const row = await env.DB.prepare("SELECT secret, last_step FROM totp WHERE user_id = ? AND enrolled_at IS NOT NULL").bind(user).first<{ "secret": string; "last_step": number }>();
 
 	if (row === null || env.TOTP_KEK === undefined) {
 		return { "ok": false, "reason": "two-factor isn't on for this account", "status": 400 };
 	}
 
-	const tries = Math.min(TRIES, row.tries + (now - row.tries_at) / TRY_REFILL);
-
-	if (tries < 1) {
+	if (!await spendTry(env.DB, "totp", "user_id = ?", [user], now)) {
 		return { "ok": false, "reason": "too many tries", "status": 429 };
 	}
-
-	await env.DB.prepare("UPDATE totp SET tries = ?, tries_at = ? WHERE user_id = ?").bind(tries - 1, now, user).run();
 
 	if (isRecoveryCode(typedRecovery(code))) {
 		const used = await env.DB.prepare("UPDATE recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL").bind(now, user, await recoveryHash(env, user, code)).run();

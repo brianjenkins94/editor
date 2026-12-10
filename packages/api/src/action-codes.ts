@@ -5,6 +5,7 @@ import { isCode, newCode, typed } from "@brianjenkins94/util/auth/codes";
 import { codeHash, sendCode } from "./email";
 import { canSend } from "./mail";
 import { refusal } from "./refusals";
+import { spendTry, TRIES } from "./tries";
 
 /**
  * Codes for one action of a user's (README.md, "Sign-in methods": sensitive actions take a fresh, action-specific check): setting or
@@ -12,10 +13,6 @@ import { refusal } from "./refusals";
  * an HMAC in `action_codes` bound to what it's for, good for 10 minutes, 5 tries a bucket; the caller spends it once the
  * action is done.
  */
-
-const TRIES = 5;
-
-const TRY_REFILL = 60_000;
 
 const refuse = refusal("code");
 
@@ -43,19 +40,15 @@ export async function issueActionCode(context: Context<AppEnv>, user: string, ac
  *  refusal, or nothing. The code isn't spent here: the caller spends it once the action is done. */
 export async function checkActionCode(context: Context<AppEnv>, user: string, action: string, bound: string, code: string, event: "sign_in_refused" | "auth_refused"): Promise<Response | undefined> {
 	const now = Date.now();
-	const kept = await context.env.DB.prepare("SELECT code_hash, expires, tries, tries_at FROM action_codes WHERE user_id = ? AND action = ?").bind(user, action).first<{ "code_hash": string; "expires": number; "tries": number; "tries_at": number }>();
+	const kept = await context.env.DB.prepare("SELECT code_hash, expires FROM action_codes WHERE user_id = ? AND action = ?").bind(user, action).first<{ "code_hash": string; "expires": number }>();
 
 	if (kept === null) {
 		return refuse(context, 400, "no_code", "ask for a code first", event);
 	}
 
-	const tries = Math.min(TRIES, kept.tries + (now - kept.tries_at) / TRY_REFILL);
-
-	if (tries < 1) {
+	if (!await spendTry(context.env.DB, "action_codes", "user_id = ? AND action = ?", [user, action], now)) {
 		return refuse(context, 429, "too_many_tries", "too many tries", event);
 	}
-
-	await context.env.DB.prepare("UPDATE action_codes SET tries = ?, tries_at = ? WHERE user_id = ? AND action = ?").bind(tries - 1, now, user, action).run();
 
 	const given = new TextEncoder().encode(isCode(typed(code)) ? await codeHash(context.env, bound, typed(code)) : "");
 	const expected = new TextEncoder().encode(kept.code_hash);

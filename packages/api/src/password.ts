@@ -14,6 +14,7 @@ import { forgetAttempt, heldAttempt } from "./attempt";
 import { askSecondFactor, signInAs } from "./signin";
 import { refusal } from "./refusals";
 import { methodsOf } from "./clients";
+import { spendTry, TRIES } from "./tries";
 
 /**
  * Passwords (README.md, C3):
@@ -36,17 +37,10 @@ import { methodsOf } from "./clients";
  * wrong (README.md, C3): the time a hash takes tells anyone who asks whether an account exists anyway.
  */
 
-const TRIES = 5;
-
-const TRY_REFILL = 60_000;
-
 /** The one action a code is for, so far. */
 const SET_PASSWORD = "set-password";
 
 const RESET_PASSWORD = "reset-password";
-
-/** A bucket of tries, `tries` at `at`: what's in it now, one back each TRY_REFILL, at most TRIES. */
-const refilled = (tries: number, at: number, now: number): number => Math.min(TRIES, tries + (now - at) / TRY_REFILL);
 
 const refuse = refusal("password");
 
@@ -100,7 +94,7 @@ export async function passwordSignInEndpoint(context: Context<AppEnv>): Promise<
 		return refuse(context, 400, "address", "not an email address");
 	}
 
-	const account = await context.env.DB.prepare("SELECT e.user_id, p.hash, p.tries, p.tries_at FROM identities e LEFT JOIN passwords p ON p.user_id = e.user_id WHERE e.provider = 'email' AND lower(e.subject) = lower(?)").bind(address).first<{ "user_id": string; "hash": string | null; "tries": number | null; "tries_at": number | null }>();
+	const account = await context.env.DB.prepare("SELECT e.user_id, p.hash FROM identities e LEFT JOIN passwords p ON p.user_id = e.user_id WHERE e.provider = 'email' AND lower(e.subject) = lower(?)").bind(address).first<{ "user_id": string; "hash": string | null }>();
 
 	if (account === null) {
 		return refuse(context, 400, "no_account", "no account with that email");
@@ -110,14 +104,9 @@ export async function passwordSignInEndpoint(context: Context<AppEnv>): Promise<
 		return refuse(context, 400, "no_password", "that account has no password: sign in with a code");
 	}
 
-	const now = Date.now();
-	const tries = refilled(account.tries ?? TRIES, account.tries_at ?? now, now);
-
-	if (tries < 1) {
+	if (!await spendTry(context.env.DB, "passwords", "user_id = ?", [account.user_id], Date.now())) {
 		return refuse(context, 429, "too_many_tries", "too many tries");
 	}
-
-	await context.env.DB.prepare("UPDATE passwords SET tries = ?, tries_at = ? WHERE user_id = ?").bind(tries - 1, now, account.user_id).run();
 
 	if (!await verifyPassword(password, account.hash)) {
 		return refuse(context, 400, "wrong_password", "wrong password");
