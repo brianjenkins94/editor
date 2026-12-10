@@ -3,7 +3,9 @@
   "compilerOptions": {
     // A pre-built package ships only dist, so its manifest can't name source: types come from here, and its exports stay what's published.
     "paths": {
-      "@brianjenkins94/monaco-vscode-api/main": ["./components/monaco-vscode-api/main.ts"]
+      "@brianjenkins94/monaco-vscode-api/main": ["./components/monaco-vscode-api/main.ts"],
+      // Each package installs its own copy of util: types from one, so a Logger made by one package is a Logger in another.
+      "@brianjenkins94/util/*": ["./node_modules/@brianjenkins94/util/*"]
     },
     "alwaysStrict": true,
     "forceConsistentCasingInFileNames": false,

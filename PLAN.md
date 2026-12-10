@@ -176,9 +176,6 @@ Smaller things that were asked for or found along the way, each done when someth
 - **Ways in beyond commands.** F-43 keeps what a command ran. Views, hub requests and buttons are ways in too, and
   aren't counted yet.
 - **`/env/` and `<base>` go.** `packages/editor/index.html` and `build/static-host.ts` still carry them.
-- **Type-checking the repository.** Every config but two type-checks clean. The root's 25 errors are each a `Logger`
-  from one package's copy of util handed to another's (npm installs one per package, `workbench-entry.tsx` and
-  debug-mcp's reader), and monaco-vscode-api's demo has 3 of its own. Nothing in CI runs `tsc`.
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (README.md, *Agent tools*).

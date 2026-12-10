@@ -4,6 +4,7 @@
   "scripts": {
     "build": "util-build",
     "lint": "util-lint",
+    "typecheck": "tsc -p . && tsc -p components/monaco-vscode-api && tsc -p packages/admin && tsc -p packages/api && tsc -p packages/site",
     "test": "pnpm --recursive --if-present test",
     "postinstall": "util-postinstall",
     "publish": "util-publish",
