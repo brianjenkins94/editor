@@ -1,6 +1,7 @@
 // @bablr/record (1.0.0) with its validation left out, which the editor's BABLR worker loads in its place (D-9):
 // published, every record BABLR makes is checked against its shape as it's made, a walk that's a quarter of a parse.
-// What's left is what the package does to a record that passes, null-prototyped and frozen, so a parse is the same.
+// What's left is what the package does to a record that passes, null-prototyped and frozen, so a parse is the same
+// (though the worker makes freezing a no-op, fast-freeze.ts).
 // SOURCE: https://github.com/bablr-lang/record
 
 function isObjecty(value: unknown): value is object {
