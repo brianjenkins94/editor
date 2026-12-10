@@ -106,6 +106,45 @@ const superAlone: ts.TransformerFactory<ts.SourceFile> = (context) => function(s
 	return ts.visitNode(sourceFile, visit) as ts.SourceFile;
 };
 
+// (an async generator function or method, as TypeScript reads one)
+function isAsyncGenerator(node: ts.Node): node is ts.FunctionExpression | ts.FunctionDeclaration {
+	return (ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) && node.asteriskToken !== undefined && (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Async) !== 0;
+}
+
+// An async generator function compiled down is a plain function, so each is given the prototype a native one has, by
+// the module function's `__asyncGeneratorFunction`: code that reads %AsyncIteratorPrototype% off one, as Node's streams
+// do (@zenfs/streams' readable.js), finds it. A declaration is given it where its scope starts, as it's hoisted there.
+const asyncGeneratorFunctions: ts.TransformerFactory<ts.SourceFile> = (context) => function(sourceFile) {
+	const given = (expression: ts.Expression) => ts.factory.createCallExpression(ts.factory.createIdentifier("__asyncGeneratorFunction"), undefined, [expression]);
+
+	const withDeclarations = (statements: ts.NodeArray<ts.Statement>): ts.Statement[] => [
+		...statements.flatMap((statement) => (isAsyncGenerator(statement) && statement.name !== undefined
+			? [
+					ts.factory.createExpressionStatement(given(ts.factory.createIdentifier(statement.name.text)))
+				]
+			: [])),
+		...statements
+	];
+
+	const visit = (node: ts.Node): ts.Node => {
+		if (ts.isFunctionExpression(node) && isAsyncGenerator(node)) {
+			return given(ts.visitEachChild(node, visit, context));
+		}
+
+		const visited = ts.visitEachChild(node, visit, context);
+
+		if (ts.isBlock(visited)) {
+			return ts.factory.updateBlock(visited, withDeclarations(visited.statements));
+		}
+
+		return visited;
+	};
+
+	const visited = ts.visitNode(sourceFile, visit) as ts.SourceFile;
+
+	return ts.factory.updateSourceFile(visited, withDeclarations(visited.statements));
+};
+
 // The editor's: an ES module, TypeScript's or JavaScript's, becomes CommonJS as TypeScript writes it, which keeps an
 // export's local binding (the transform below loses `X` in `export const X = 1; X + 1`), and TypeScript loses its
 // types. Its `if (isEntry(import.meta))` block drops out, inline tests and top-level await with it: a module that's
@@ -141,7 +180,9 @@ function forImport(code: string, filename: string): string {
 			"esModuleInterop": true
 		},
 		"transformers": {
-			"before": [dropEntry, superAlone]
+			"before": awaits
+				? [dropEntry, superAlone, asyncGeneratorFunctions]
+				: [dropEntry, superAlone]
 		}
 	}).outputText;
 }
@@ -161,6 +202,7 @@ var console = $console;
 var import_meta = $importMeta;
 var __dynamicImport = $dynamicImport;
 var global = globalThis;
+var __asyncGeneratorFunction = (fn) => Object.setPrototypeOf(fn, Object.getPrototypeOf(async function* () {}));
 globalThis.process = $process;
 global.process = $process;
 return (function() {
@@ -2063,6 +2105,20 @@ if (isEntry(import.meta)) {
 				{ "named": "cd", "name": "cd", "kind": "builtin" }
 			],
 			undefined
+		]);
+
+		// A package's async generators, compiled down with its awaits, still read %AsyncIteratorPrototype% off one, as Node's
+		// streams do (@zenfs/streams' readable.js), and still iterate.
+		disk.mkdirSync(`${folder}/node_modules/iterating`);
+		disk.writeFileSync(`${folder}/node_modules/iterating/package.json`, JSON.stringify({ "name": "iterating", "main": "index.js" }));
+		disk.writeFileSync(`${folder}/node_modules/iterating/index.js`, [
+			"const AsyncIteratorPrototype = Object.getPrototypeOf(Object.getPrototypeOf(async function* () { }).prototype);",
+			"async function* counted() { yield 1; await null; yield 2; }",
+			"module.exports = async () => { const seen = []; for await (const each of counted()) { seen.push(each); } return [typeof AsyncIteratorPrototype[Symbol.asyncIterator], seen]; };"
+		].join("\n"));
+		assert.deepEqual(await (program("iterating") as () => Promise<unknown>)(), [
+			"function",
+			[1, 2]
 		]);
 
 		// Node's legacy and subpath built-ins, as graceful-fs in playwright-core requires constants and stream/promises, and
