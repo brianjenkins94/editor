@@ -9,7 +9,7 @@ import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { NodeRunner } from "./node-runner";
 import type { ProfiledTime, ServedModule } from "./profile-times";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
-import { askRealms, linesRan, onPublished, versionsOf, watchRealms } from "../shared/coverage";
+import { askRealms, linesRan, onPublished, ownEditor, versionsOf, watchRealms } from "../shared/coverage";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { importsOf, packageAt } from "./page-imports";
@@ -41,7 +41,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const folder = root.replace(/\/+$/u, "");
 			const workspace = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(folder + "/index.html"))?.uri.path ?? folder;
 			const entry = (folder + "/index.html").slice(workspace.length + 1);
-			const tag = `preview-${crypto.randomUUID().slice(0, 8)}-`;
+			const tag = `${ownEditor()}:preview-${crypto.randomUUID().slice(0, 8)}-`;
 			// (each module the page loaded, by its address under the folder: what its profiles' frames are found by)
 			const served = new Map<string, ServedModule>();
 			// (each profile's times, by file, and how long it sampled)

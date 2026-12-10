@@ -1,0 +1,26 @@
+{
+  "title": "A realm is named by its editor",
+  "features": [
+    "F-42",
+    "F-43"
+  ],
+  "answers": [
+    "F-42#tabs",
+    "F-43#other-editors"
+  ],
+  "context": "Every realm of every editor on the origin reports what it ran on one channel, editor.coverage. With two editors open, in two tabs or as a spec's preview inside the one that runs it, a command run in one was credited with the lines the other ran meanwhile, and runs are how a feature's code is found (D-6).",
+  "decision": [
+    "A realm's name starts with its editor's: random, made by the editor's top window, and for an editor inside another, under the outer one's (`<outer>/<inner>`).",
+    "A window finds its editor up its frames (shared/evidence-realm.js). A worker can't, so the name it's started with ends in `(editor <name>)`, which the workbench's Worker adds, and the extension host's frame's (shared/coverage.ts's nameEditorsWorkers). The extension host names its extensions' workers after itself, TypeScript's servers among them, so theirs say it too.",
+    "A command counts its own editor's realms. A spec counts those started in its editor or in one inside it: its test's preview is one."
+  ],
+  "consequences": [
+    "The service worker serves every editor, so it's named `shared` and a command still counts what it ran for another editor meanwhile.",
+    "A release of VS Code that starts its extension host another way leaves its workers unnamed, which coverage.spec.mjs fails on."
+  ],
+  "alternatives": [
+    "Leave the overlap: coverage would be right only with one editor open.",
+    "A channel for each editor: a realm has to know its editor to pick one, so it's the same work, and the harness that reads every realm at once would have to find them all.",
+    "The editor in a worker's address, after a #: a run's chunks import its worker back by its plain address, so the run loaded it twice, with a second file system that held none of the workspace."
+  ]
+}

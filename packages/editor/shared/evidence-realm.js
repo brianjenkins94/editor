@@ -42,7 +42,35 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 		}
 	}
 
-	const realm = tag + Math.random().toString(36).slice(2);
+	// (a worker's editor is in its name; a window's is found up its frames, each editor's top naming itself)
+	function editorOf() {
+		try {
+			const told = /\(editor ([^)]+)\)/u.exec(globalThis.name)?.[1];
+
+			if (told !== undefined) {
+				return told;
+			}
+
+			const names = [];
+
+			for (let frame = window; ; frame = frame.parent) {
+				if (frame.parent === frame || new URLSearchParams(frame.location.search).has("instance")) {
+					frame.__editor ??= Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+					names.unshift(frame.__editor);
+				}
+
+				if (frame.parent === frame) {
+					return names.join("/");
+				}
+			}
+		} catch {
+			return "shared";
+		}
+	}
+
+	const realm = (tag === ""
+		? editorOf() + ":"
+		: tag) + Math.random().toString(36).slice(2);
 	let channel;
 
 	const api = {
@@ -263,8 +291,10 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 					}))
 				});
 			} else if (data?.ask === "mark") {
-				api.mark(data.id);
-				channel.postMessage({ "answer": data.nonce, "realm": realm });
+				if (realm.startsWith(data.editor + ":") || realm.startsWith("shared:")) {
+					api.mark(data.id);
+					channel.postMessage({ "answer": data.nonce, "realm": realm });
+				}
 			} else if (data?.ask === "since") {
 				const ran = api.since(data.id, data.realms?.includes(realm) === true);
 

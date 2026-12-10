@@ -14,7 +14,7 @@ function registeredIn(root: string, command: string, files: string[]) {
 	return files.find((file) => readText(`${root}/${file}`).includes(`registerCommand("${command}"`));
 }
 
-// What each command ran, from its start to its finish, in every realm, kept as a way in of the one run `start` makes:
+// What each command ran, from its start to its finish, in every realm of its editor, kept as a way in of the one run `start` makes:
 // started now if there's a workspace, else at the first keep.
 export function waysIn(rootOf: () => string | undefined, start: (root: string) => Run, parent: Logger): WaysIn {
 	const used = new Map<string, Record<string, number[]>>();
@@ -112,7 +112,7 @@ if (isEntry(import.meta)) {
 	const REPO = url.fileURLToPath(new URL("../../../../", import.meta.url)).replaceAll("\\", "/").replace(/\/$/u, "");
 	const FILE = "packages/editor/workbench/sample-commands.ts";
 	// (`return "sampled";` is all the command runs: the rest ran as the module loaded)
-	const SOURCE = "globalThis.commands = {};\n\nconst registerCommand = (name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\n\nregisterCommand(\"editor.sample\", function() {\n\treturn \"sampled\";\n});\n";
+	const SOURCE = "globalThis.commands = {};\n\nconst registerCommand = (name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\n\nregisterCommand(\"editor.sample\", function() {\n\treturn \"sampled\";\n});\n\nregisterCommand(\"editor.other\", function() {\n\treturn \"another\";\n});\n";
 	const code = await instrumented(SOURCE, `${REPO}/${FILE}`);
 	const root = await fs.promises.mkdtemp("/ways-in-");
 
@@ -122,15 +122,30 @@ if (isEntry(import.meta)) {
 		await fs.promises.mkdir(`${root}/packages/editor/workbench`, { "recursive": true });
 		await fs.promises.writeFile(`${root}/${FILE}`, SOURCE);
 
-		// Two realms of the editor's, each with the module that registers the command.
-		const realms = [1, 2].map(function() {
-			const context: Record<string, unknown> = { "BroadcastChannel": BroadcastChannel, "setTimeout": setTimeout, "clearTimeout": clearTimeout };
+		// Two realms of this editor's, each with the module that registers the command, and one of another's.
+		Object.assign(globalThis, {
+			"__evidence": { "realm": "ours:asking", "mark": () => undefined }
+		});
+
+		function realmIn(editor: string) {
+			const context: Record<string, unknown> = {
+				"name": `(editor ${editor})`,
+				"BroadcastChannel": BroadcastChannel,
+				"setTimeout": setTimeout,
+				"clearTimeout": clearTimeout
+			};
 
 			context["globalThis"] = context;
 			runInNewContext(code, context);
 
 			return context as { "commands": Record<string, () => string> };
-		});
+		}
+
+		const realms = [
+			realmIn("ours"),
+			realmIn("ours")
+		];
+		const theirs = realmIn("theirs");
 		const ways = waysIn(() => root, (at) => startRun(at, {
 			"title": "This editor, as used",
 			"entry": "packages/editor",
@@ -149,6 +164,15 @@ if (isEntry(import.meta)) {
 				assert.equal(realm.commands["editor.sample"](), "sampled");
 			}
 
+			// (theirs, there before the command and started during it)
+			for (const realm of [theirs, realmIn("theirs")]) {
+				assert.equal(realm.commands["editor.other"](), "another");
+			}
+
+			await new Promise((resolve) => {
+				setTimeout(resolve, 100);
+			});
+
 			const finishing = performance.now();
 
 			await finished();
@@ -156,8 +180,9 @@ if (isEntry(import.meta)) {
 			assert.ok(performance.now() - finishing < 500, "Reading what a command ran took " + Math.round(performance.now() - finishing) + " ms.");
 		};
 
-		// A command of the editor's counts what it ran, from its start to its finish, in every realm; one VS Code has of
-		// its own (the palette's) ran the same code, but nothing it ran registers it.
+		// A command of the editor's counts what it ran, from its start to its finish, in every realm of its editor,
+		// and nothing another editor ran meanwhile; one VS Code has of its own (the palette's) ran the same code, but nothing
+		// it ran registers it.
 		await command("editor.sample");
 		await command("workbench.action.quickOpen");
 		await ways.keep();

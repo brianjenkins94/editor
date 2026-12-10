@@ -15,6 +15,9 @@ export interface Begun {
 	"synced": SharedArrayBuffer;
 }
 
+// (what it counts is its run's, as the run's own worker's is: no one asks for it)
+(globalThis as { "__evidence"?: { "quiet": () => void } }).__evidence?.quiet();
+
 // (this Web Worker's own, kept: a thread's file may set globalThis.postMessage, as Node has none)
 const post = globalThis.postMessage.bind(globalThis);
 

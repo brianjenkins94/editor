@@ -7,21 +7,61 @@ export const CHANNEL = "editor.coverage";
 const LISTEN_MS = 1000;
 const NAMED_MS = 5000;
 
-// A mark set in every realm as a command starts: `stop`, as it finishes, gives the realms that set it and those that
-// started since, as each says hello, to ask what ran since by name.
+// A realm's name starts with its editor's, then a colon. An editor in another, as a spec's preview is, is named under
+// it: `<outer>/<inner>`. A realm that's no one editor's, the service worker, is `shared`.
+export function ownEditor(): string {
+	const own = (Reflect.get(globalThis, "__evidence") as { "realm": string } | undefined)?.realm;
+
+	return own === undefined
+		? "shared"
+		: own.slice(0, own.indexOf(":"));
+}
+
+// A worker can't look up its frames, so each one `scope` starts has its editor in its name. (not in its address: a chunk
+// that imports its worker back, as a run's do, would load a second one)
+function nameWorkers(scope: { "Worker": typeof Worker }): void {
+	const editor = `(editor ${ownEditor()})`;
+
+	scope.Worker = new Proxy(scope.Worker, {
+		"construct": (target, [url, options]: [string | URL, WorkerOptions?], newTarget) => Reflect.construct(target, [
+			url,
+			{
+				...options,
+				"name": options?.name === undefined
+					? editor
+					: `${options.name} ${editor}`
+			}
+		], newTarget) as Worker
+	});
+}
+
+// The workers the workbench starts, and the extension host, which its frame starts once it has asked what to load. The
+// host names the workers its extensions start after itself.
+export function nameEditorsWorkers(): void {
+	nameWorkers(window);
+	window.addEventListener("message", function(event: MessageEvent<{ "type"?: string } | null>) {
+		if (event.origin === location.origin && event.source !== null && event.data?.type === "vscode.bootstrap.nls") {
+			nameWorkers(event.source as Window & typeof globalThis);
+		}
+	}, true);
+}
+
+// A mark set in each of this editor's realms, and the shared ones, as a command starts: `stop`, as it finishes, gives
+// the realms that set it and those that started since, as each says hello, to ask what ran since by name.
 export function markRealms(id: string): { "stop": () => string[] } {
 	const channel = new BroadcastChannel(CHANNEL);
 	const nonce = crypto.randomUUID();
 	const realms = new Set<string>();
+	const editor = ownEditor();
 
 	channel.addEventListener("message", function(event: MessageEvent<{ "answer"?: string; "realm"?: string }>) {
 		const { answer, realm } = event.data;
 
-		if (typeof realm === "string" && (answer === nonce || answer === "hello")) {
+		if (typeof realm === "string" && (answer === nonce || (answer === "hello" && realm.startsWith(editor + ":")))) {
 			realms.add(realm);
 		}
 	});
-	channel.postMessage({ "ask": "mark", "id": id, "nonce": nonce });
+	channel.postMessage({ "ask": "mark", "id": id, "editor": editor, "nonce": nonce });
 
 	return {
 		"stop": function() {
@@ -68,7 +108,8 @@ export async function askRealms(question: Record<string, unknown> & { "realms"?:
 }
 
 // The realms started since, whose names start with `tag`, as each says hello: those gone since (a page closed) drop out.
-export function watchRealms(tag = ""): { "realms": () => string[]; "stop": () => void } {
+// Without one, this editor's and those of the editors in it.
+export function watchRealms(tag = ownEditor()): { "realms": () => string[]; "stop": () => void } {
 	const channel = new BroadcastChannel(CHANNEL);
 	const realms = new Set<string>();
 	const own = (Reflect.get(globalThis, "__evidence") as { "realm": string } | undefined)?.realm;

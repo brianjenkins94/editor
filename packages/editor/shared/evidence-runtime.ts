@@ -7,8 +7,8 @@ const MAX_HITS = 20;
 const STOP_REPORT_MS = 150;
 
 // What counts an instrumented module's statements in its realm (shared/evidence-realm.js), and answers on the coverage
-// channel what ran (shared/coverage.ts). A realm's name starts with its tag, so whoever tagged it can tell its realms
-// from the others. A page breakpoint's line keeps what was in scope each time it ran, and the event being handled, and
+// channel what ran (shared/coverage.ts). A realm's name starts with its tag, or with its editor's name without one,
+// so whoever asks can tell its realms from the others. A page breakpoint's line keeps what was in scope each time it ran, and the event being handled, and
 // tells them on the same channel (F-60, workbench/page-stops.ts). Each realm runs the module's text: a bundle has it as
 // a string (Vite's ?raw), and Node, where the same import runs the module itself, reads its file.
 const loaded = (await import("./evidence-realm.js?raw") as { "default"?: unknown }).default;

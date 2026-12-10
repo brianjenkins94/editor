@@ -248,9 +248,10 @@ test("script by realm, at idle", async () => {
 	}
 
 	// (a worker by its name, as the memory reading names realms: `ExtensionHostWorker -> TS semantic server #1` is the
-	// TS semantic server's)
+	// TS semantic server's, without the editor each is named with: shared/coverage.ts)
 	for (const worker of session.page.workers()) {
-		const name = await worker.evaluate(() => globalThis.name || "").catch(() => "");
+		const named = await worker.evaluate(() => globalThis.name || "").catch(() => "");
+		const name = named.replace(/ ?\(editor [^)]+\)/u, "");
 		const realm = name === "ExtensionHostWorker"
 			? "extension host"
 			: name.replace(/^ExtensionHostWorker -> /u, "").replace(/ #\d+$/u, "");

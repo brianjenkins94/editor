@@ -71,9 +71,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   `build/coverage.ts` counts which statements ran, but not `pre-cut`'s `full` level, which kept values too, through
   `previews/editor-evidence.ts`.
 - **What a run cost the editor**: `workbench/run-cost.ts`, the long frames and memory while each run went.
-- **Coverage per tab.** Every realm reports on one `BroadcastChannel`, `editor.coverage`, which reaches every tab of
-  the origin. With two editor tabs open, a command run in one is credited with lines the other ran. Each realm, VS
-  Code's workers included, needs to know its tab (F-42's `tabs` question, beside F-43's `other-editors`).
 - **Everyone not signed in is `local`.** Two people who aren't signed in, on the same browser and OS, share one
   evidence folder, and each keep drops the other's entries (`workbench/runs.ts`).
 
@@ -146,7 +143,5 @@ Each lives where the project keeps it; this only says when it's due.
 
 | Decision | Where | Due at |
 | --- | --- | --- |
-| Instrument preview pages, and at which level | F-41 `preview` | step 8 |
-| Tell realms apart by the editor they're in | F-43 `other-editors` | step 8 |
 | Where a waiting commit is pushed | F-35 `push-later` | when a run hits it |
 | Let `untested` count as built, or keep this order | backlog | before the order here stops helping |

@@ -17,6 +17,7 @@ import { installDebugger } from "../debugger";
 import { installRunFile } from "../run";
 import { installLiveRuns } from "../run/live";
 import { NETWORK_PROBES } from "../shared/architecture";
+import { nameEditorsWorkers } from "../shared/coverage";
 import { reportWorkbenchMetrics } from "../shared/editor-metrics";
 import { windowClientTransport } from "../shared/pane-link";
 import { installRunSpec } from "../spec";
@@ -57,6 +58,8 @@ import "../shared/hidden-timers";
 import "theme/documents";
 
 performance.mark("editor/entry");
+// (before the architecture's probe, which knows a worker by the name it's started with)
+nameEditorsWorkers();
 
 interface Init { "files": WorkbenchFile[]; "workspaceFolder"?: string }
 

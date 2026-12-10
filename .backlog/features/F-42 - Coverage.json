@@ -1,13 +1,14 @@
 {
   "title": "Coverage",
-  "why": "The editor's own modules count each statement they run, in every realm they run in, and say what they ran when asked over the editor.coverage channel, so a run can keep what of the editor's code it ran. That includes the packages it links, almostnode and tsval among them; only the instrumenter itself isn't counted (packages/editor/build/coverage.ts). The line in front of each counted module is `shared/evidence-runtime.ts`'s, which a preview's dev server puts in front of a page's modules too (F-54). A worker started for one run, like Run File's, is asked nothing and answers nothing on the channel: it sends what it counted with the run, all of which is the run's, and a spec or a command running meanwhile can't take it as theirs. COVERAGE=0 builds the editor without the counters. A counted module's source map still points at its own lines, so DevTools and a stack trace show the source, not the counters. A realm says hello on the channel as it starts, so a spec knows its test's new realms, and a preview's dev server its page's, without asking around; a question to realms by name ends as soon as each has answered.",
+  "why": "The editor's own modules count each statement they run, in every realm they run in, and say what they ran when asked over the editor.coverage channel, so a run can keep what of the editor's code it ran. That includes the packages it links, almostnode and tsval among them; only the instrumenter itself isn't counted (packages/editor/build/coverage.ts). The line in front of each counted module is `shared/evidence-runtime.ts`'s, which a preview's dev server puts in front of a page's modules too (F-54). A worker started for one run, like Run File's, is asked nothing and answers nothing on the channel: it sends what it counted with the run, all of which is the run's, and a spec or a command running meanwhile can't take it as theirs. COVERAGE=0 builds the editor without the counters. A counted module's source map still points at its own lines, so DevTools and a stack trace show the source, not the counters. A realm says hello on the channel as it starts, so a spec knows its test's new realms, and a preview's dev server its page's, without asking around; a question to realms by name ends as soon as each has answered. A realm's name starts with its editor's, VS Code's workers' too, so an editor counts its own realms and not those of another open in the browser (D-30).",
   "parent": "F-6",
   "owns": [
     "packages/editor/build/coverage.ts",
     "packages/editor/shared/blob-oid.ts",
     "packages/editor/shared/coverage.ts",
     "packages/editor/shared/evidence-realm.js",
-    "packages/editor/shared/evidence-runtime.ts"
+    "packages/editor/shared/evidence-runtime.ts",
+    "packages/editor/test/in-editor/coverage.spec.mjs"
   ],
   "needs": [
     "F-41"
