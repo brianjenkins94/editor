@@ -7,10 +7,6 @@
  * - `page_tools.<tab>` (RPC) → the tab's `PageToolSpec[]`: name, description, JSON Schema input.
  * - `tool.<name>.<tab>` (RPC) → run tool `name` with the call's arguments; its result is the tool's answer.
  * - `page_tools.changed` (event, `{ tab }`) → the tab's set changed; re-read its manifest.
- *
- * A tool can ask the person before it acts (util/mcp's MRTR confirmation): it answers with a question (`PageToolAsk`)
- * instead of a result, and debug-mcp asks it of the agent's client, which re-invokes with the approval among the call's
- * `_approved` — handed to the tool as `approved`.
  */
 import type { Hub } from "@brianjenkins94/hub";
 import { serve } from "@brianjenkins94/hub";
@@ -33,26 +29,8 @@ export interface PageToolSpec {
 
 export interface PageTool extends PageToolSpec {
 	/** Runs in the page; its result must be structured-clonable / JSON-safe. `signal` aborts when the caller gives up
-	 *  (its timeout, or it cancelled) — pass it on to anything the tool waits for. `approved`: the questions the person
-	 *  has approved for this call (their keys). */
-	"handler": (args: Record<string, unknown>, context: { "signal": AbortSignal; "approved": string[] }) => unknown;
-}
-
-/** A page tool's question for the person, answered in place of its result: `message` as they'll read it, `key` what
- *  their approval carries back (stable across calls). A gated call's also has its silo `scope` (`net:<host>`,
- *  `fs:write:<path>`, `exec:<program>`) and `request`, so debug-mcp decides it as util/mcp's broker does its own tools'
- *  calls — BERNARD's redline only as a deliberate break-glass, then JUDICIAL — before it asks. */
-export interface PageToolAsk { "ask": { "message": string; "key": string; "scope"?: string; "request"?: Record<string, unknown> } }
-
-/** The question in a page tool's answer, if that's what it is. */
-export function askOf(answer: unknown): PageToolAsk["ask"] | undefined {
-	const ask = typeof answer === "object" && answer !== null && "ask" in answer
-		? (answer as PageToolAsk).ask
-		: undefined;
-
-	return typeof ask?.message === "string" && typeof ask.key === "string"
-		? ask
-		: undefined;
+	 *  (its timeout, or it cancelled) — pass it on to anything the tool waits for. */
+	"handler": (args: Record<string, unknown>, context: { "signal": AbortSignal }) => unknown;
 }
 
 /** A tab's served page tools: unsubscribe all of it by calling it; `add` serves more (a page that learns what it is
@@ -81,16 +59,7 @@ export function servePageToolSet(hub: Hub, tab: string, tools: PageTool[]): Page
 					? {}
 					: { "timeoutMs": timeoutMs }
 			});
-			disposers.push(serve(hub, PAGE_TOOL + "." + name + "." + tab, async (args, { signal }) => {
-				const { "_approved": approved, ...rest } = (args ?? {}) as Record<string, unknown>;
-
-				return handler(rest, {
-					"signal": signal,
-					"approved": Array.isArray(approved)
-						? approved.filter((key): key is string => typeof key === "string")
-						: []
-				});
-			}));
+			disposers.push(serve(hub, PAGE_TOOL + "." + name + "." + tab, async (args, { signal }) => handler((args ?? {}) as Record<string, unknown>, { "signal": signal })));
 		}
 
 		hub.publish(PAGE_TOOLS_CHANGED, { "tab": tab });

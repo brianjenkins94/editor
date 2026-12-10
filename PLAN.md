@@ -204,12 +204,10 @@ Then what's back but wrong:
 
 Then what can go, or is written twice:
 
-- **Code nothing reaches.** The page tools' approval protocol, since no tool calls `confirm` (D-16):
-  `app/tools/host.ts`'s `Ask`, its catch in `page-tools.ts`, debug-mcp's side in its `page-tools.ts`, and observability's `PageToolAsk` and
-  `askOf`, about 90 lines.
-  observability's WebRTC and data-channel probes, for traffic no editor realm makes, about 180, with `rtc:` in the
-  architecture model's dynamic prefixes. bablr-language-ts's `editGroups` chain, with `Bablr`'s `editGroups`, `spans`
-  and `stripped`, about 290, which `export.unused` misses because each name appears in another file.
+- **Code nothing reaches.** observability's WebRTC and data-channel probes, for traffic no editor realm makes, about
+  180, with `rtc:` in the architecture model's dynamic prefixes. bablr-language-ts's `editGroups` chain, with `Bablr`'s
+  `editGroups`, `spans` and `stripped`, about 290, which `export.unused` misses because each name appears in another
+  file.
 - **Written twice.** The kill switch and the narrower switches, one mechanism (`api/src/maintenance.ts`, admin's
   `maintenance.tsx`), about 70 lines. editor-api's `LoadedPackage` and `Effect`, field for field util's
   `silo/evidence`. `shared/architecture-model.ts`'s `subjectMatches`, beside hub's `matches`.
