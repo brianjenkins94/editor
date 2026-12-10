@@ -126,7 +126,8 @@ export function createWorkspaceTerminalFs(api: VscodeApi): IFileSystem {
 		}
 	};
 
-	const toFsStat = (stat: { "type": number; "mtime": number; "size": number; "permissions"?: number }): FsStat => {
+	// (a file is the one at its path: there are no links, so two paths are one file only when they're the same path)
+	const toFsStat = (path: string, stat: { "type": number; "mtime": number; "size": number; "permissions"?: number }): FsStat => {
 		const isDirectory = (stat.type & DIRECTORY) !== 0;
 		const isSymbolicLink = (stat.type & SYMLINK) !== 0;
 		const isFile = !isDirectory && (stat.type & FILE) !== 0;
@@ -145,7 +146,8 @@ export function createWorkspaceTerminalFs(api: VscodeApi): IFileSystem {
 			"isSymbolicLink": isSymbolicLink,
 			"mode": mode,
 			"size": stat.size,
-			"mtime": new Date(stat.mtime)
+			"mtime": new Date(stat.mtime),
+			"identity": resolvePosix("/", path)
 		};
 	};
 
@@ -204,8 +206,8 @@ export function createWorkspaceTerminalFs(api: VscodeApi): IFileSystem {
 			}
 		},
 
-		"stat": async (path: string): Promise<FsStat> => toFsStat(await statRaw(path)),
-		"lstat": async (path: string): Promise<FsStat> => toFsStat(await statRaw(path)),
+		"stat": async (path: string): Promise<FsStat> => toFsStat(path, await statRaw(path)),
+		"lstat": async (path: string): Promise<FsStat> => toFsStat(path, await statRaw(path)),
 
 		"mkdir": async (path: string, _options?: MkdirOptions): Promise<void> => {
 			try {
@@ -322,6 +324,11 @@ if (isEntry(import.meta)) {
 		await bash.exec("echo héllo > a.txt && echo ✓ >> a.txt");
 		assert.equal(zenfs.readFileSync(`${root}/a.txt`, "utf8"), "héllo\n✓\n");
 		assert.deepEqual((await bash.exec("ls")).stdout.split("\n"), ["a.txt", "x.png", "y.png", ""]);
+
+		// A file copied onto another replaces it, and onto itself is refused.
+		assert.equal((await bash.exec("cp a.txt y.png")).exitCode, 0);
+		assert.equal(zenfs.readFileSync(`${root}/y.png`, "utf8"), "héllo\n✓\n");
+		assert.match((await bash.exec("cp a.txt ./a.txt")).stderr, /are the same file/u);
 	} finally {
 		await zenfs.promises.rm(root, { "recursive": true, "force": true });
 	}
