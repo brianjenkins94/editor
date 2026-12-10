@@ -382,7 +382,12 @@ export class Grant extends DurableObject<Bindings> {
 		const pending = this.sql.exec<{ "from_action": string; "to_action": string; "gap": number; "count": number }>("SELECT from_action, to_action, gap, count FROM pending").toArray();
 		const scored = await learn(this.env.DB, this.id, pending.map((row) => ({ "from": row.from_action, "to": row.to_action, "gap": row.gap, "count": row.count })));
 
-		this.sql.exec("DELETE FROM pending");
+		// (only what was learned goes: a step taken while the model was asked stays for the next flush)
+		for (const row of pending) {
+			this.sql.exec("UPDATE pending SET count = count - ? WHERE from_action = ? AND to_action = ? AND gap = ?", row.count, row.from_action, row.to_action, row.gap);
+		}
+
+		this.sql.exec("DELETE FROM pending WHERE count <= 0");
 
 		return scored;
 	}
