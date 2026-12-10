@@ -5,7 +5,7 @@ import { askRealms, linesRan, markRealms, versionsOf } from "../../shared/covera
 import { readText } from "../runs";
 
 export interface WaysIn {
-	// A way in starting, a command or a hub request, by its kind and name (`command|editor.debugFile`, as silo keys a
+	// A way in starting, a command, a hub request or a view, by its kind and name (`command|editor.debugFile`, as silo keys a
 	// feature): what to call as it finishes, which asks every realm what ran since it started.
 	"ran": (way: string) => () => Promise<void>;
 	"keep": () => Promise<void>;
@@ -15,9 +15,11 @@ export interface WaysIn {
 function registeredIn(root: string, way: string, files: string[]) {
 	const [kind, name] = way.split("|");
 	const quoted = JSON.stringify(name).replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-	const registers = new RegExp(kind === "command"
-		? `registerCommand\\(${quoted}`
-		: `\\bserve\\(\\s*[\\w.]+,\\s*${quoted}`, "u");
+	const registers = new RegExp({
+		"command": `registerCommand\\(${quoted}`,
+		"hub request": `\\bserve\\(\\s*[\\w.]+,\\s*${quoted}`,
+		"view": `(?:registerCustomView\\(\\{\\s*"id":\\s*|(?:registerTreeDataProvider|registerWebviewViewProvider|createTreeView)\\(\\s*)${quoted}`
+	}[kind], "u");
 
 	return files.find((file) => registers.test(readText(`${root}/${file}`)));
 }
@@ -118,9 +120,9 @@ if (isEntry(import.meta)) {
 
 	const REPO = url.fileURLToPath(new URL("../../../../", import.meta.url)).replaceAll("\\", "/").replace(/\/$/u, "");
 	const FILE = "packages/editor/workbench/sample-commands.ts";
-	// (`return "sampled";` is all the command runs, and `return "served";` all the request does: the rest ran as the module
-	// loaded)
-	const SOURCE = "globalThis.commands = {};\n\nconst registerCommand = (name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\nconst serve = (hub: unknown, name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\n\nregisterCommand(\"editor.sample\", function() {\n\treturn \"sampled\";\n});\n\nregisterCommand(\"editor.other\", function() {\n\treturn \"another\";\n});\n\nserve(globalThis, \"sample.request\", function() {\n\treturn \"served\";\n});\n";
+	// (`return "sampled";` is all the command runs, `return "served";` all the request does and `return "shown";` all the
+	// view's body does: the rest ran as the module loaded)
+	const SOURCE = "globalThis.commands = {};\n\nconst registerCommand = (name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\nconst serve = (hub: unknown, name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\nconst registerCustomView = (view: { \"id\": string; \"renderBody\": () => string }) => {\n\tglobalThis.commands[view.id] = view.renderBody;\n};\n\nregisterCommand(\"editor.sample\", function() {\n\treturn \"sampled\";\n});\n\nregisterCommand(\"editor.other\", function() {\n\treturn \"another\";\n});\n\nserve(globalThis, \"sample.request\", function() {\n\treturn \"served\";\n});\n\nregisterCustomView({\n\t\"id\": \"sample.view\",\n\t\"renderBody\": function() {\n\t\treturn \"shown\";\n\t}\n});\n";
 	const code = await instrumented(SOURCE, `${REPO}/${FILE}`);
 	const root = await fs.promises.mkdtemp("/ways-in-");
 
@@ -169,7 +171,7 @@ if (isEntry(import.meta)) {
 			});
 
 			for (const realm of realms) {
-				assert.ok(["sampled", "served"].includes(realm.commands[runs]()));
+				assert.ok(["sampled", "served", "shown"].includes(realm.commands[runs]()));
 			}
 
 			// (theirs, there before the command and started during it)
@@ -190,10 +192,12 @@ if (isEntry(import.meta)) {
 
 		// A command of the editor's counts what it ran, from its start to its finish, in every realm of its editor,
 		// and nothing another editor ran meanwhile; one VS Code has of its own (the palette's) ran the same code, but nothing
-		// it ran registers it. A hub request the editor serves is a way in too, under the file that serves it.
+		// it ran registers it. A hub request the editor serves is a way in too, under the file that serves it, and a view shown, under the
+		// file that registers it.
 		await command("command|editor.sample");
 		await command("command|workbench.action.quickOpen");
 		await command("hub request|sample.request", "sample.request");
+		await command("view|sample.view", "sample.view");
 		await ways.keep();
 
 		const user = userSlug(fs.readFileSync(`${root}/.git/config`, "utf8"));
@@ -212,6 +216,12 @@ if (isEntry(import.meta)) {
 				"code:return \"served\";",
 				[
 					reachKey(FILE, "hub request|sample.request")
+				]
+			],
+			[
+				"code:return \"shown\";",
+				[
+					reachKey(FILE, "view|sample.view")
 				]
 			]
 		]);

@@ -122,8 +122,6 @@ What can go, or is written twice:
 
 Smaller things that were asked for or found along the way, each done when something reaches it:
 
-- **Views as ways in.** F-43 keeps what a command or a hub request ran. A view shown is a way in too, and isn't counted
-  yet.
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
 - **`silo check` has no recognizers.** It passes on anything, and stays a required job until there's one to run.
 - **The queue's scripts need a machine.** `api/scripts/queue.ts`, `audit.ts` and `maintenance.ts` spawn wrangler

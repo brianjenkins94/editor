@@ -2,11 +2,12 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../../bablr";
-import { onCommandRun } from "@brianjenkins94/monaco-vscode-api/main";
+import { onCommandRun, onWorkbenchActivity } from "@brianjenkins94/monaco-vscode-api/main";
 import { startRun } from "../runs";
 import { waysIn } from "./used";
 
 const KEEP_EVERY_MS = 10 * 60_000;
+const VIEW_RENDERS_MS = 1000;
 
 export function installWaysInUsed(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, parent: Logger): void {
 	// (the editor as it's used is one run, from when it starts, kept again as it goes; started once there's a workspace)
@@ -43,6 +44,17 @@ export function installWaysInUsed(vscode: typeof vscodeApi, hub: Hub, bablr: Bab
 			};
 		}
 	};
+
+	// A view shown, from when it shows until its body has rendered: VS Code says nothing when that is, so a second after.
+	void onWorkbenchActivity(function(event) {
+		if (event.name === "pane.opened") {
+			const finished = ways.ran(`view|${event.detail}`);
+
+			setTimeout(() => {
+				void finished();
+			}, VIEW_RENDERS_MS);
+		}
+	});
 
 	setInterval(() => {
 		void ways.keep();
