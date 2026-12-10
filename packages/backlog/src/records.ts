@@ -10,7 +10,6 @@ export interface Feature {
 	"why": string | string[];
 	"parent"?: string;
 	"owns"?: string[];
-	"ways"?: string[];
 	"tests"?: string[];
 	"needs"?: string[];
 	"questions"?: { "id": string; "text": string }[];
@@ -147,7 +146,6 @@ const order: { "feature": (keyof Feature)[]; "decision": (keyof Decision)[] } = 
 		"why",
 		"parent",
 		"owns",
-		"ways",
 		"tests",
 		"needs",
 		"questions",

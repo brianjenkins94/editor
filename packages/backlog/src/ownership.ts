@@ -26,11 +26,11 @@ export function filesOwnedBy(model: Model, feature: Feature) {
 	return model.tracked.filter((path) => (feature["owns"] ?? []).some((entry) => covers(entry, path)));
 }
 
-function nearest(model: Model, owners: string[]) {
+function nearest(model: Pick<Model, "features">, owners: string[]) {
 	return owners.filter((owner) => !owners.some((other) => other !== owner && ancestry(model, other).includes(owner)));
 }
 
-export function ownersOf(model: Model, path: string): string[] {
+export function ownersOf(model: Pick<Model, "features">, path: string): string[] {
 	return nearest(model, Object.keys(model.features).filter((feature) => (model.features[feature]["owns"] ?? []).some((entry) => covers(entry, path))));
 }
 
@@ -147,12 +147,6 @@ export function liveArchives(model: Model, parent: Logger = log): Problem[] {
 	});
 }
 
-export function featureOfWay(model: Model, way: string, parent: Logger = log): string | undefined {
-	using span = parent.span("backlog.ownership.way", { "way": way });
-
-	return nearest(model, Object.keys(model.features).filter((feature) => (model.features[feature]["ways"] ?? []).includes(way)))[0];
-}
-
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { load } = await import("./load");
@@ -160,33 +154,6 @@ if (isEntry(import.meta)) {
 
 	await withRepo(findAndReplace, async function(repo) {
 		assert.deepEqual(ownersOf(await load(repo), "src/find/selection.ts"), ["F-2"]);
-	});
-
-	const declared = {
-		...findAndReplace,
-		".backlog/features/F-1 - Find-and-replace.json": {
-			...findAndReplace[".backlog/features/F-1 - Find-and-replace.json"],
-			"ways": ["command|editor.find"]
-		}
-	};
-
-	await withRepo(declared, async function(repo) {
-		const model = await load(repo);
-
-		assert.equal(featureOfWay(model, "command|editor.find"), "F-1");
-		assert.equal(featureOfWay(model, "command|editor.replace"), undefined);
-	});
-
-	const redeclared = {
-		...declared,
-		".backlog/features/F-2 - Replace-in-selection.json": {
-			...declared[".backlog/features/F-2 - Replace-in-selection.json"],
-			"ways": ["command|editor.find"]
-		}
-	};
-
-	await withRepo(redeclared, async function(repo) {
-		assert.equal(featureOfWay(await load(repo), "command|editor.find"), "F-2");
 	});
 
 	await withRepo(nested, async function(repo) {

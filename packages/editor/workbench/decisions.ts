@@ -3,7 +3,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type * as vscodeApi from "vscode";
 import type { BacklogReader } from "./backlog";
 import * as path from "node:path";
-import { ownersOf } from "@brianjenkins94/backlog";
+import { covers, ownersOf } from "@brianjenkins94/backlog/ownership";
 import { serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
@@ -27,8 +27,6 @@ function textOf(value: string | string[] | undefined): string {
 		? value.join("\n")
 		: value ?? "";
 }
-
-const covers = (entry: string, file: string): boolean => entry === file || (entry.endsWith("/") && file.startsWith(entry));
 
 function docLines(root: string, model: Model, target: string): Decided["docs"] {
 	return model.tracked.filter((file) => file.endsWith(".md") && !file.startsWith(".backlog/") && !file.startsWith(".silo/")).flatMap(function(doc) {
@@ -64,9 +62,6 @@ export function decidedAbout(root: string, model: Model, target: string): Decide
 				? (feature["owns"] ?? []).some((entry) => covers(entry, target))
 				: owners.includes(id))
 				? ["owns it"]
-				: [],
-			...(feature["ways"] ?? []).some((way) => way === target || way.endsWith(`|${target}`))
-				? ["claims it as a way in"]
 				: [],
 			...id === target
 				? ["is it"]
@@ -247,8 +242,7 @@ if (isEntry(import.meta)) {
 		".backlog/features/F-1 - Find.json": {
 			"title": "Find",
 			"why": "Finds text in the open file.",
-			"owns": ["src/find/"],
-			"ways": ["command|find.open"]
+			"owns": ["src/find/"]
 		},
 		".backlog/features/F-2 - Replace.json": {
 			"title": "Replace",
@@ -293,17 +287,8 @@ if (isEntry(import.meta)) {
 			["F-3", true, "Find takes a pattern itself."]
 		]);
 
-		// A way in: the feature claiming it, its decisions, and the docs' lines naming it under their heading.
-		const way = decidedAbout(root, model, "find.open");
-
-		assert.deepEqual(way.features.map((feature) => [feature.id, feature.how]), [
-			[
-				"F-1",
-				["claims it as a way in"]
-			]
-		]);
-		assert.deepEqual(way.decisions.map((decision) => decision.id), ["D-1"]);
-		assert.deepEqual(way.docs, [
+		// A name: the docs' lines naming it under their heading.
+		assert.deepEqual(decidedAbout(root, model, "find.open").docs, [
 			{
 				"doc": "README.md",
 				"line": 3,
@@ -311,6 +296,6 @@ if (isEntry(import.meta)) {
 				"text": "find.open opens Find."
 			}
 		]);
-		assert.match(markdownOf(way), /- \*\*F-1\*\* Find: claims it as a way in\n/u);
+		assert.match(markdownOf(file), /- \*\*F-1\*\* Find: owns it\n/u);
 	});
 }

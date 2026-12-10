@@ -27,7 +27,7 @@ function linked(feature: Feature, field: "parent" | "needs"): string[] {
 	return [feature[field]].flat().filter((id) => id !== undefined);
 }
 
-export function ancestry(model: Model, feature: string) {
+export function ancestry(model: Pick<Model, "features">, feature: string) {
 	const line = [];
 
 	for (let id = feature; model.features[id] !== undefined && !line.includes(id); id = model.features[id]["parent"]) {

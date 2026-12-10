@@ -1,44 +1,16 @@
+import type { ownersOf } from "@brianjenkins94/backlog/ownership";
 import * as vscode from "vscode";
 
 const READ = "**/*.{md,ts,tsx,mts,cts,js,jsx,mjs,cjs}";
 const EXCLUDE = "**/node_modules/**";
 const RECORDS = ".backlog/features";
 
-// A feature's record, as much of it as says what's its: its parent, the files it owns and the ways in it claims.
-export interface Owning { "parent"?: string; "owns"?: string[]; "ways"?: string[] }
+// The features' records, as backlog's `ownersOf` takes them.
+export type Records = Parameters<typeof ownersOf>[0];
 
 export interface WorkspaceView {
 	"workspace": () => Promise<{ "files": ReadonlySet<string>; "texts": ReadonlyMap<string, string> }>;
-	"records": () => Promise<Map<string, Owning>>;
-}
-
-function covers(entry: string, path: string): boolean {
-	return entry === path || (entry.endsWith("/") && path.startsWith(entry));
-}
-
-function ancestry(records: ReadonlyMap<string, Owning>, id: string): string[] {
-	const ancestors: string[] = [];
-
-	for (let parent = records.get(id)?.parent; parent !== undefined && !ancestors.includes(parent); parent = records.get(parent)?.parent) {
-		ancestors.push(parent);
-	}
-
-	return ancestors;
-}
-
-// (of features that all claim a thing, the ones no other of them is inside: a child's claim is closer than its parent's)
-function nearest(records: ReadonlyMap<string, Owning>, owners: string[]): string[] {
-	return owners.filter((owner) => !owners.some((other) => other !== owner && ancestry(records, other).includes(owner)));
-}
-
-// The features whose records own `path`, as backlog's `ownersOf` finds them (F-1).
-export function ownersOf(records: ReadonlyMap<string, Owning>, path: string): string[] {
-	return nearest(records, [...records].filter(([, record]) => (record.owns ?? []).some((entry) => covers(entry, path))).map(([id]) => id));
-}
-
-// The features whose records claim the way in `key` (`hub request|code.reach`), as backlog's `featureOfWay` does.
-export function claiming(records: ReadonlyMap<string, Owning>, key: string): string[] {
-	return nearest(records, [...records].filter(([, record]) => (record.ways ?? []).includes(key)).map(([id]) => id));
+	"records": () => Promise<Records>;
 }
 
 // The workspace's files, and the text of each of its code and docs, read once and kept as they change; and its features'
@@ -108,17 +80,17 @@ export function workspaceView(context: vscode.ExtensionContext, root: vscode.Uri
 		"records": async function() {
 			const folder = vscode.Uri.joinPath(root, RECORDS);
 			const names = await Promise.resolve(vscode.workspace.fs.readDirectory(folder)).then((entries) => entries.filter(([name, type]) => type === vscode.FileType.File && /^[A-Z]+-\d+\b.*\.json$/u.test(name)).map(([name]) => name), () => []);
-			const records = new Map<string, Owning>();
+			const features: Records["features"] = {};
 
 			for (const name of names) {
 				try {
-					records.set(/^[A-Z]+-\d+/u.exec(name)[0], JSON.parse(await textOf(vscode.Uri.joinPath(folder, name)) ?? "") as Owning);
+					features[/^[A-Z]+-\d+/u.exec(name)[0]] = JSON.parse(await textOf(vscode.Uri.joinPath(folder, name)) ?? "") as Records["features"][string];
 				} catch {
 					// (a record that isn't JSON yet: backlog check says so)
 				}
 			}
 
-			return records;
+			return { "features": features };
 		}
 	};
 }

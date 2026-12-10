@@ -130,14 +130,7 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 ### 11. Refine what's back
 
-Code that contradicts a decision comes first:
-
-- **Ways in derived only** (CLAUDE.md, *Prose*: store what's decided, derive the rest). No record has a `ways` field,
-  and backlog derives a way in's feature from the registering file's owner. silo's check, `featureOfWay`, History's
-  `claiming` and `workbench/decisions.ts` still read a stored one, and `extensions/history/workspace.ts` restates
-  backlog's `covers`, `ancestry`, `nearest` and `ownersOf`.
-
-Then what can go, or is written twice:
+What can go, or is written twice:
 
 - **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
   for each feature (`export.unused`, D-20): 128 exports across 33 features, each removed or unexported as its feature

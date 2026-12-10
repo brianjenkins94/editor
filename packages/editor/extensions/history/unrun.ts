@@ -3,10 +3,10 @@ import type { DeclarationGraph } from "@brianjenkins94/util/silo/graph";
 import type { FileAnalysis } from "@brianjenkins94/util/silo/ts-analysis";
 import type { Unrun, UnrunKind } from "./unrun-of";
 import type { WorkspaceView } from "./workspace";
+import { ownersOf } from "@brianjenkins94/backlog/ownership";
 import { evidenceStore } from "@brianjenkins94/editor-api/evidence";
 import * as vscode from "vscode";
 import { unrunOf } from "./unrun-of";
-import { ownersOf } from "./workspace";
 
 const GROUPS: [UnrunKind, string][] = [
 	["nothing", "Nothing calls it, nothing ran it"],

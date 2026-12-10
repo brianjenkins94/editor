@@ -1,9 +1,9 @@
 import type { Feature } from "@brianjenkins94/util/silo/features";
 import type { DeclarationGraph } from "@brianjenkins94/util/silo/graph";
-import type { Owning, WorkspaceView } from "./workspace";
+import type { Records, WorkspaceView } from "./workspace";
+import { ownersOf } from "@brianjenkins94/backlog/ownership";
 import * as vscode from "vscode";
 import { priceOf } from "./cost";
-import { claiming, ownersOf } from "./workspace";
 
 const NAMED = 100;
 
@@ -32,15 +32,11 @@ export interface ReachView {
 	"read": (features: ReadonlyMap<string, Feature>, graph: DeclarationGraph) => void;
 }
 
-// The features a way in is of: the records that claim it, or else those owning where it's registered.
-function ownersOfWay(records: ReadonlyMap<string, Owning>, way: Feature): string[] {
-	const claimed = claiming(records, way.key);
-
-	return claimed.length > 0
-		? claimed
-		: [
-				...new Set(way.ranges.flatMap((range) => ownersOf(records, range.file)))
-			];
+// The features a way in is of: those owning where it's registered.
+function ownersOfWay(records: Records, way: Feature): string[] {
+	return [
+		...new Set(way.ranges.flatMap((range) => ownersOf(records, range.file)))
+	];
 }
 
 export function reachView(context: vscode.ExtensionContext, root: vscode.Uri, view: WorkspaceView): ReachView {

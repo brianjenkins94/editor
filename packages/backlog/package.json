@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./cli": "./cli/index.ts",
+    "./ownership": "./src/ownership.ts",
     "./repo": "./src/repo.ts"
   },
   "scripts": {

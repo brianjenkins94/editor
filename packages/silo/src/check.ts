@@ -2,7 +2,7 @@ import type { Model, Problem } from "@brianjenkins94/backlog";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { BeyondBaseline } from "@brianjenkins94/util/silo/evidence";
 import * as path from "node:path";
-import { accepted, featureOfWay, isCode, ownersOf, stateOf } from "@brianjenkins94/backlog";
+import { accepted, isCode, ownersOf } from "@brianjenkins94/backlog";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
@@ -17,7 +17,6 @@ export interface Way {
 }
 
 interface Recognizer {
-	"kind": string;
 	"find": (file: string, source: ts.SourceFile) => Way[];
 }
 
@@ -30,43 +29,6 @@ export function waysIn(model: Model, repo: string, parent: Logger = log): Way[] 
 		const source = ts.createSourceFile(file, fs.readFileSync(path.join(repo, file)), ts.ScriptTarget.Latest, true);
 
 		return recognizers.flatMap((recognizer) => recognizer.find(file, source));
-	});
-}
-
-export function undeclared(model: Model, ways: Way[], parent: Logger = log): Problem[] {
-	using span = parent.span("silo.check.undeclared");
-
-	const first = ways.filter((way, index) => ways.findIndex((other) => other.key === way.key) === index);
-
-	return first.filter((way) => featureOfWay(model, way.key, span) === undefined).map(function(way) {
-		return {
-			"rule": "entry.undeclared",
-			"key": "entry.undeclared:" + way.key,
-			"severity": "error",
-			"from": "silo",
-			"features": ownersOf(model, way.file),
-			"message": "silo finds " + way.key + " in " + way.file + ", but no feature declares it. Add it to a feature's ways, or remove it."
-		};
-	});
-}
-
-export function gone(model: Model, ways: Way[], kinds: string[], parent: Logger = log): Problem[] {
-	using span = parent.span("silo.check.gone");
-
-	const found = ways.map((way) => way.key);
-	const shipped = Object.keys(model.features).filter((id) => ["built", "regressed"].includes(stateOf(model, id, span)));
-
-	return shipped.flatMap(function(id) {
-		return (model.features[id]["ways"] ?? []).filter((way) => kinds.includes(way.split("|")[0]) && !found.includes(way)).map(function(way) {
-			return {
-				"rule": "entry.gone",
-				"key": "entry.gone:" + way,
-				"severity": "error",
-				"from": "silo",
-				"features": [id],
-				"message": id + " declares " + way + ", but silo can't find it in the code. Remove it from " + id + "'s ways, or bring it back."
-			};
-		});
 	});
 }
 
@@ -132,8 +94,6 @@ export function check(model: Model, repo: string, parent: Logger = log): Problem
 	const ways = waysIn(model, repo, span);
 
 	return accepted(model, [
-		...undeclared(model, ways, span),
-		...gone(model, ways, recognizers.map((recognizer) => recognizer.kind), span),
 		...deadEnds(model, ways, span),
 		...beyondBaseline(model, repo, span)
 	], span);
@@ -153,72 +113,11 @@ if (isEntry(import.meta)) {
 		".backlog/features/F-1 - Find-and-replace.json": {
 			"title": "Find and replace",
 			"why": "Search and replace across open files and the workspace.",
-			"owns": ["src/find/"],
-			"ways": ["command|editor.find"]
+			"owns": ["src/find/"]
 		},
 		"src/find/extension.ts": "export {};\n",
 		"src/tabs.ts": "export {};\n"
 	};
-
-	await withRepo(findAndReplace, async function(repo) {
-		const model = await load(repo);
-
-		assert.deepEqual(unworded(undeclared(model, [
-			{ "key": "command|editor.find", "file": "src/find/extension.ts", "side": "used" },
-			{ "key": "command|editor.replace", "file": "src/find/package.json", "side": "declared" },
-			{ "key": "command|editor.replace", "file": "src/find/extension.ts", "side": "used" },
-			{ "key": "command|tabs.close", "file": "src/tabs.ts", "side": "used" }
-		])), [
-			{
-				"rule": "entry.undeclared",
-				"key": "entry.undeclared:command|editor.replace",
-				"severity": "error",
-				"from": "silo",
-				"features": ["F-1"]
-			},
-			{
-				"rule": "entry.undeclared",
-				"key": "entry.undeclared:command|tabs.close",
-				"severity": "error",
-				"from": "silo",
-				"features": []
-			}
-		]);
-	});
-
-	const shipped = {
-		...findAndReplace,
-		".backlog/features/F-1 - Find-and-replace.json": {
-			...findAndReplace[".backlog/features/F-1 - Find-and-replace.json"],
-			"ways": [
-				"command|editor.find",
-				"command|editor.replace",
-				"view|find.results"
-			]
-		},
-		".backlog/features/F-2 - Tabs.json": {
-			"title": "Tabs",
-			"why": "Switch between open files.",
-			"ways": ["command|tabs.close"]
-		},
-		".silo/runs/ada.jsonl": envelopeLine(runEntry("src/find/extension.ts", "node src/find/extension.ts", "2026-12-02T10:00:00.000Z", [
-			{ "id": "src/find/extension.ts#", "outcome": "pass" }
-		]))
-	};
-
-	await withRepo(shipped, async function(repo) {
-		assert.deepEqual(unworded(gone(await load(repo), [
-			{ "key": "command|editor.find", "file": "src/find/extension.ts", "side": "used" }
-		], ["command"])), [
-			{
-				"rule": "entry.gone",
-				"key": "entry.gone:command|editor.replace",
-				"severity": "error",
-				"from": "silo",
-				"features": ["F-1"]
-			}
-		]);
-	});
 
 	await withRepo(findAndReplace, async function(repo) {
 		assert.deepEqual(unworded(deadEnds(await load(repo), [
