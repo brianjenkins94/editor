@@ -42,7 +42,7 @@ import * as osShim from "./shims/os";
 import * as perfHooksShim from "./shims/perf_hooks";
 import { createProcess } from "./shims/process";
 import * as readlineShim from "./shims/readline";
-import streamShim, { promises as streamPromises } from "./shims/stream";
+import streamShim, { consumers as streamConsumers, promises as streamPromises } from "./shims/stream";
 import * as tlsShim from "./shims/tls";
 import * as ttyShim from "./shims/tty";
 import * as utilShim from "./shims/util";
@@ -540,6 +540,7 @@ const builtinModules: Record<string, unknown> = {
 	"zlib": zlibShim,
 	"dns": dnsShim,
 	"dns/promises": dnsShim.promises,
+	"stream/consumers": streamConsumers,
 	"stream/promises": streamPromises,
 	"stream/web": webStreams(),
 	"child_process": childProcessShim,
