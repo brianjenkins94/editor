@@ -11,6 +11,7 @@ let nextDirectory = 2 ** 20;
 // WORKAROUND: ZenFS looks a path up through a file as if the file were a directory, and fails with EIO, or a SyntaxError
 // where the file is JSON, where Node fails with ENOTDIR, which WASI answers as "not found". rolldown looks for a
 // tsconfig.json under its entry so.
+// SOURCE: https://github.com/zen-fs/core/issues/331
 function throughFile(path: string): boolean {
 	const parts = path.split("/");
 
