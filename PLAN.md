@@ -93,8 +93,8 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   (F-58's question). almostnode's `shims/fs-capabilities.ts`, the gate's table for its `fs`, comes with a package's
   calls.
 - **Rules in the code**: `extensions/margin/placed.ts` and `extensions/bridge/placed-rules.ts`, which set a variable at
-  a stop, for the debugger's stops, and `extensions/margin/mock.ts`, which sets one on every run and gives a program its
-  `process.argv`.
+  a stop, for the debugger's stops, and `extensions/margin/mock.ts`'s rule that sets one on every run. Both need tsval to set a
+  variable.
 - **Live runs, more often.** Running again on an interval while the file differs from its last run, the `run.liveRuns`
   settings, and a pin (`extensions/margin/pin.ts`), which gives a skipped call what it returned when it last ran for
   real.

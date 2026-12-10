@@ -5,7 +5,7 @@ import { ACTIONS, actionSchema, argumentSchema, OPERATORS, TARGETS } from "@bria
 const isCompound = (predicate: Predicate): predicate is Compound => "predicates" in predicate;
 
 // Arguments as a command line: each as typed, quoted when it has to be.
-function joinCommandLine(args: unknown[]): string {
+export function joinCommandLine(args: unknown[]): string {
 	return args.map((arg) => (typeof arg === "string" && arg !== "" && !/[\s"']/u.test(arg)
 		? arg
 		: JSON.stringify(typeof arg === "string"

@@ -85,3 +85,21 @@ test("A preview's fetch is given what a rule gives, without being made or asked 
 	await input.pressSequentially("cd given && vite\n");
 	await expect(previewWindows(page).first().frameLocator("iframe").locator("#app")).toHaveText("by a rule", { "timeout": 90_000 });
 });
+
+test("A program is given its arguments on every run, from the line that reads them", async ({ page }) => {
+	const workbench = await openEditor(page, { "argued.ts": "console.log(JSON.stringify(process.argv.slice(2)));\n" });
+	const code = codeOf(workbench);
+
+	await openFile(workbench, "argued.ts");
+	await workbench.locator(".lightBulbWidget").first().click({ "timeout": 30_000 });
+	await workbench.locator(".action-widget .monaco-list-row", { "hasText": "Give the program its arguments" }).click({ "timeout": 30_000 });
+
+	const input = workbench.locator(".quick-input-widget input[type='text'], .quick-input-widget input:not([type])").first();
+
+	await expect(workbench.locator(".quick-input-widget")).toContainText("argued.ts's arguments", { "timeout": 15_000 });
+	await input.fill("CA \"two words\"");
+	await input.press("Enter");
+	await expect(workbench.locator(".explorer-folders-view")).toContainText(".silo", { "timeout": 15_000 });
+	await code.press("F5");
+	await expect(workbench.locator(".repl")).toContainText("[\"CA\",\"two words\"]", { "timeout": 30_000 });
+});

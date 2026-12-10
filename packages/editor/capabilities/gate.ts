@@ -2,7 +2,7 @@ import type { AskEvent } from "@brianjenkins94/editor-api";
 import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type { Policy, Subject } from "@brianjenkins94/util/silo/policy";
 import { isEntry } from "@brianjenkins94/util/env";
-import { effectiveDisposition, givenResult, isDangerous, ruleFor } from "@brianjenkins94/util/silo/policy";
+import { effectiveDisposition, given, givenResult, isDangerous, ruleFor } from "@brianjenkins94/util/silo/policy";
 
 // Which of fs's methods read and which write, by what each does at its first path: its synchronous ones and those that
 // make a stream, then the asynchronous ones, fs.promises's (the callback API's share their names). A copy or a rename
@@ -110,6 +110,22 @@ export function keptAs(resource: string): string {
 	const { protocol, host, pathname } = new URL(resource);
 
 	return `${protocol}//${host}${pathname}`;
+}
+
+// The arguments a program runs with: its own, or with none, what a rule gives it (F-63), as the file the workspace runs.
+export function argumentsOf(policy: Policy, file: string, args: string[], live = false): string[] {
+	if (args.length > 0) {
+		return args;
+	}
+
+	const rule = given(policy, {
+		"program": file.replace(/^\/workspace\//u, ""),
+		"trigger": live
+			? "edit"
+			: "you"
+	}, "process.argv");
+
+	return (rule?.values[0] as string[] | undefined)?.map(String) ?? [];
 }
 
 // What a run's gated calls did, each kind of call once, with how many times it was made.
@@ -650,6 +666,28 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(asked.map(({ capability, callee, resource }) => [capability, callee, resource]), asked.map(() => ["net", "fetch", site]));
 		assert.equal(asked.length, 4);
 		assert.deepEqual(effectsOf(gate).map(({ resource, how }) => [resource, how]), ["skipped", "denied", "given", "made"].map((how) => ["https://api.example/users", how]));
+
+		// A program's arguments are its own, or with none, what a rule gives the file.
+		const argued: Policy = {
+			"version": 1,
+			"rules": [
+				{
+					"when": {
+						"logicalType_id": "all",
+						"predicates": [
+							{ "target_id": "program", "operator_id": "is", "argument": "src/tax.ts" }
+						]
+					},
+					"then": [
+						{ "action_id": "give", "target_id": "process.argv", "argument": [["CA", "two words"]] }
+					]
+				}
+			]
+		};
+
+		assert.deepEqual(argumentsOf(argued, "/workspace/src/tax.ts", []), ["CA", "two words"]);
+		assert.deepEqual(argumentsOf(argued, "/workspace/src/tax.ts", ["FR"]), ["FR"]);
+		assert.deepEqual(argumentsOf(argued, "/workspace/other.ts", [], true), []);
 
 		// A data: URL is the program's own, and a live run makes none.
 		asked.length = 0;

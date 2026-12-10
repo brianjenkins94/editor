@@ -13,7 +13,7 @@ import type { Values } from "./values";
 import { createHub, portTransport, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { effectsOf, gatedChildProcess, gatedFetch, gatedFs } from "../capabilities/gate";
+import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
 import { isTestFile } from "../shared/test-selection";
@@ -465,7 +465,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
 		"cwd": cwd,
-		"argv": ["node", path, ...args],
+		"argv": ["node", path, ...argumentsOf(policy, path, args, live)],
 		"onConsole": function(method, values) {
 			for (const listener of wranglerHost.console) {
 				listener(method, values);
