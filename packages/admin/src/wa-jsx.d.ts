@@ -1,6 +1,6 @@
 /**
- * JSX typing for the Web Awesome elements the admin app uses (as packages/editor/wa-jsx.d.ts does for the shell): preact's
- * own attributes, plus an open index for each component's.
+ * JSX typing for the Web Awesome elements the admin app uses (as packages/editor/shell/wa-jsx.d.ts does for the
+ * shell): preact's own attributes, plus an open index for each component's.
  */
 /* eslint-disable ts/naming-convention -- custom-element tag names are hyphenated by spec */
 import type { HTMLAttributes } from "preact";
