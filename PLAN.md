@@ -118,9 +118,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   (step 9).
 - **The preview window's debug, pause and run buttons.** HEAD's has DevTools and Profile. The rest follow
   `debug.state`, which step 4's `extensions/bridge/debug-control.ts` publishes.
-- **A probe's labels bounded.** The service worker's fetch probe labels each request by its method and path
-  (`observability/src/arch-probes.ts`), so a declared host like `net:esm.sh` gets a label for every path a preview
-  loads, kept forever and sent whole on every sync.
 
 ### 9. The Margin and capabilities
 

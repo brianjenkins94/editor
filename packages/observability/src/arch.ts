@@ -144,6 +144,10 @@ export const SILENCE_MS = 15_000;
  *  `Worker` there (the editor's preview tap), and read by the worker's reporter (describeRealm). */
 export const REALM_PARENT = "realm-parent";
 const MAX_SAMPLES_PER_FLUSH = 120;
+
+// The labels a probe's edge keeps (one for each path a fetch went to, say): past these, what it records counts as "…",
+// so its totals stay bounded. The hub's are its subjects, which the code bounds.
+const MAX_PROBE_LABELS = 50;
 /** Calls whose names are kept to label their replies — enough for every call in flight. */
 const RPC_NAMES = 2000;
 /** How each kind of hub control frame reads in the traffic. */
@@ -233,6 +237,7 @@ export function createArchReporter(hub: Hub): ArchReporter {
 	const self = hub.id;
 	const realm = describeRealm();
 	const counts = new Map<string, TrafficCount>();
+	const probeLabels = new Map<string, Set<string>>();
 	const totals = new Map<string, TrafficCount>();
 	const nodes = new Map<string, { "spec": ArchNodeSpec; "state": NodeState; "alive": number }>();
 	let nodeOps: NodeOp[] = [];
@@ -377,7 +382,20 @@ export function createArchReporter(hub: Hub): ArchReporter {
 		});
 	}
 
-	function record(from: string, to: string, kind: TrafficKind, label: string, bytes = 0, via?: "hub", count = 1, payload?: unknown): void {
+	function record(from: string, to: string, kind: TrafficKind, given: string, bytes = 0, via?: "hub", count = 1, payload?: unknown): void {
+		let label = given;
+
+		if (via === undefined) {
+			const edge = from + " " + to + " " + kind;
+			const labels = probeLabels.get(edge) ?? new Set<string>();
+
+			if (!labels.has(label) && labels.size >= MAX_PROBE_LABELS) {
+				label = "…";
+			}
+
+			probeLabels.set(edge, labels.add(label));
+		}
+
 		const entry: TrafficCount = { "from": from, "to": to, "kind": kind, "label": label, "count": count, "bytes": bytes };
 
 		if (via !== undefined) {
@@ -646,4 +664,27 @@ if (isEntry(import.meta)) {
 		globalThis.setTimeout = setTimeout;
 		reporter.dispose();
 	}
+
+	// A probe's edge keeps a bounded number of labels, however many paths it saw: the rest count under "…".
+	const hub = createHub({ "id": "probed" });
+	const probed = createArchReporter(hub);
+	const full = new Promise<ArchReport>(function(resolve) {
+		hub.subscribe(ARCH_SUBJECT + ".probed", function(report) {
+			if ((report as ArchReport).full === true) {
+				resolve(report as ArchReport);
+			}
+		});
+	});
+
+	for (let path = 0; path < 200; path++) {
+		probed.record("probed", "net:esm.sh", "request", "GET /react@" + String(path));
+	}
+
+	hub.publish(SYNC_SUBJECT);
+
+	const traffic = (await full).traffic.filter((entry) => entry.to === "net:esm.sh");
+
+	probed.dispose();
+	assert.equal(traffic.length, MAX_PROBE_LABELS + 1);
+	assert.equal(traffic.reduce((sum, entry) => sum + entry.count, 0), 200);
 }
