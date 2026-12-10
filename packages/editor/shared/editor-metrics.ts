@@ -123,7 +123,7 @@ function refreshed(read: () => Promise<number | undefined>, everyMs: number): Ga
 	return () => latest;
 }
 
-export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuffer | undefined, store?: ArchitectureStore, documents?: Gauge, runs?: { "memory": (totalMB: number) => void; "gauge": Gauge }): () => void {
+export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuffer | undefined, store?: ArchitectureStore, documents?: Gauge): () => void {
 	const metrics = reportMetrics(hub);
 	let handled = 0;
 	let since = performance.now();
@@ -144,7 +144,7 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 			realms = {
 				"at": Date.now(),
 				"realms": realmsOf(measurement)
-			}; runs?.memory(measurement.bytes / 1048576);
+			};
 		}
 	}));
 
@@ -171,10 +171,6 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 	metrics.gauge("fs", fsGauge);
 	if (documents !== undefined) {
 		metrics.gauge("documents", documents);
-	}
-
-	if (runs !== undefined) {
-		metrics.gauge("runs", runs.gauge);
 	}
 
 	return () => {

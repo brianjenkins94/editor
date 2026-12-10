@@ -33,7 +33,7 @@ const runs: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "runs_list",
 			"config": {
-				"description": "What's running in the editor, and what ran lately: every terminal's runs — a SERVICE runs until stopped (a dev server: `vite`, `npm run dev`, with its preview port), a TASK runs to completion (a `node` script) — each with its id, title, cwd, the terminal it came from, state (running / exited / failed / stopped), start and end times and exit code.",
+				"description": "What's running in the editor, and what ran lately: every terminal's runs — a SERVICE runs until stopped (a dev server: `vite`, `npm run dev`, with its preview port), a TASK runs to completion (a `node` script) — each with its id, title, cwd, the terminal it came from, state (running / exited / failed / stopped), start and end times, exit code, and how long the editor froze while it ran (frozeMs).",
 				"inputSchema": {}
 			},
 			"handler": async (_args, { signal }) => ok(request("runs.list", undefined, signal))

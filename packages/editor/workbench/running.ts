@@ -1,6 +1,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { RunInfo } from "../shared/runs";
 import { serve } from "@brianjenkins94/hub";
+import { isEntry } from "@brianjenkins94/util/env";
 
 export interface RunHandle {
 	"id": string;
@@ -19,6 +20,9 @@ export interface RunRegistry {
 	"follow": (id: string, listener: (text: string) => void) => () => void;
 	"onEnd": (listener: (run: RunInfo) => void) => () => void;
 	"onChange": (listener: () => void) => () => void;
+	// (the editor drew nothing from `at` for `ms`: what of it fell in each run is that run's, even one that ended before
+	// it was told)
+	"froze": (at: number, ms: number) => void;
 }
 
 const KEEP_ENDED = 10;
@@ -163,6 +167,20 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 			return () => {
 				changeListeners.delete(listener);
 			};
+		},
+		"froze": (at, ms) => {
+			for (const info of [
+				...[
+					...running.values()
+				].map((run) => run.info),
+				...ended
+			]) {
+				const during = Math.min(at + ms, info.endedAt ?? Infinity) - Math.max(at, info.startedAt);
+
+				if (during > 0) {
+					info.frozeMs = Math.round((info.frozeMs ?? 0) + during);
+				}
+			}
 		}
 	};
 
@@ -174,4 +192,37 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 	});
 
 	return registry;
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { createHub } = await import("@brianjenkins94/hub");
+	const runs = createRunRegistry(createHub({ "id": "running" }));
+	const start = (title: string) => runs.start({
+		"title": title,
+		"kind": "task",
+		"cwd": "/workspace",
+		"origin": { "other": "test" }
+	}, () => undefined);
+	const frozeMs = (id: string): number | undefined => runs.list().find((run) => run.id === id).frozeMs;
+
+	// How long the editor froze while a run went is the run's, only the part inside it, and a run that ended before the
+	// frame was told still has its part. One that started after has none.
+	const first = start("first");
+	const { startedAt } = runs.list()[0];
+
+	runs.froze(startedAt - 100, 300);
+	assert.equal(frozeMs(first.id), 200);
+	await new Promise((resolve) => {
+		setTimeout(resolve, 20);
+	});
+	first.end(0);
+
+	const { endedAt } = runs.list()[0];
+	const second = start("second");
+
+	runs.froze(endedAt - 10, 10);
+	assert.equal(frozeMs(first.id), 210);
+	assert.equal(frozeMs(second.id), undefined);
+	second.end(0);
 }
