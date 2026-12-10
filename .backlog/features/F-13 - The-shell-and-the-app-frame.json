@@ -5,7 +5,8 @@
   "owns": [
     "packages/editor/app/logging.ts",
     "packages/editor/main.tsx",
-    "packages/editor/shell/shell.tsx"
+    "packages/editor/shell/shell.tsx",
+    "packages/editor/shell/wa-jsx.d.ts"
   ],
   "needs": [
     "F-5",
