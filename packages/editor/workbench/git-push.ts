@@ -272,17 +272,17 @@ if (isEntry(import.meta)) {
 
 		// a pull brings the branch up to the repository's, its files written
 		await theirs({ "a.txt": "one\ntwo\n", "b.txt": "new\n" });
-		assert.equal((await first.request("git.pull")).outcome, "fast-forwarded");
+		assert.equal((await first.request("git.pull"))["outcome"], "fast-forwarded");
 		assert.deepEqual([await read("a.txt"), await read("b.txt")], ["one\ntwo\n", "new\n"]);
-		assert.equal((await first.request("git.pull")).outcome, "up to date");
+		assert.equal((await first.request("git.pull"))["outcome"], "up to date");
 
 		// each moved on, different files: merged, both sides' files here
 		await theirs({ "c.txt": "theirs\n" });
 		await fs.promises.writeFile(`${DIR}/d.txt`, "mine\n");
 		await engine.commitAll("mine");
-		assert.equal((await first.request("git.pull")).outcome, "merged");
+		assert.equal((await first.request("git.pull"))["outcome"], "merged");
 		assert.deepEqual([await read("c.txt"), await read("d.txt")], ["theirs\n", "mine\n"]);
-		assert.equal((await first.request("git.push")).ok, true);
+		assert.equal((await first.request("git.push"))["ok"], true);
 
 		// each changed the same lines: both marked in the file, and which file says why
 		await theirs({ "a.txt": "one\ntheirs\n" });
@@ -291,7 +291,7 @@ if (isEntry(import.meta)) {
 
 		const conflicted = await first.request("git.pull");
 
-		assert.deepEqual([conflicted.outcome, conflicted.conflicts], [
+		assert.deepEqual([conflicted["outcome"], conflicted["conflicts"]], [
 			"merge conflicts",
 			["a.txt"]
 		]);
@@ -310,11 +310,11 @@ if (isEntry(import.meta)) {
 
 		const branching = editor();
 
-		assert.deepEqual((await branching.request("git.branch", { "name": "feature" })).all, ["feature", "main"]);
-		assert.equal((await branching.request("git.checkout", { "name": "other", "create": true })).current, "other");
+		assert.deepEqual((await branching.request("git.branch", { "name": "feature" }))["all"], ["feature", "main"]);
+		assert.equal((await branching.request("git.checkout", { "name": "other", "create": true }))["current"], "other");
 		await fs.promises.writeFile(`${DIR}/a.txt`, "one, on other\n");
 		await engine.commitAll("on other");
-		assert.equal((await branching.request("git.push")).ref, "other");
+		assert.equal((await branching.request("git.push"))["ref"], "other");
 		assert.equal(git("--git-dir", bare, "show", "other:a.txt"), "one, on other");
 
 		// a refused push says the remote's reason, not only its status

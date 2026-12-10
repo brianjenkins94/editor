@@ -96,7 +96,7 @@ export class IncomingMessage extends Readable {
 		return this;
 	}
 
-	public destroy(error?: Error): this {
+	public override destroy(error?: Error): this {
 		super.destroy(error);
 
 		return this;
@@ -213,7 +213,7 @@ export class ServerResponse extends Writable {
 		return this;
 	}
 
-	public write(
+	public override write(
 		chunk: Uint8Array | string,
 		encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -238,7 +238,7 @@ export class ServerResponse extends Writable {
 		return true;
 	}
 
-	public end(
+	public override end(
 		chunkOrCallback?: Uint8Array | string | (() => void),
 		encodingOrCallback?: BufferEncoding | (() => void),
 		callback?: () => void
@@ -736,7 +736,7 @@ export class ClientRequest extends Writable {
 		delete this.headers[name.toLowerCase()];
 	}
 
-	public write(
+	public override write(
 		chunk: Uint8Array | string,
 		encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -760,7 +760,7 @@ export class ClientRequest extends Writable {
 		return true;
 	}
 
-	public end(
+	public override end(
 		dataOrCallback?: Uint8Array | string | (() => void),
 		encodingOrCallback?: BufferEncoding | (() => void),
 		callback?: () => void

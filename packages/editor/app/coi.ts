@@ -30,7 +30,7 @@ export function ensureCrossOriginIsolated(): boolean {
 		return true;
 	}
 
-	const base = (import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.BASE_URL ?? "/";
+	const base = (import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.["BASE_URL"] ?? "/";
 	const { controller } = navigator.serviceWorker;
 	const strict = controller?.scriptURL.includes("coep=require-corp") === true;
 	const switching = !isolated && controller !== null && !strict;

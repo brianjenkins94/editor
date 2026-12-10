@@ -60,7 +60,7 @@ export class Readable extends EventEmitter {
 	}
 
 	// Override on() to auto-flow when 'data' listener is added
-	public on(event: string | symbol, listener: (...args: unknown[]) => void): this {
+	public override on(event: string | symbol, listener: (...args: unknown[]) => void): this {
 		addListenerInternal(this, event, listener);
 
     // In Node.js, adding a 'data' listener puts the stream into flowing mode
@@ -78,7 +78,7 @@ export class Readable extends EventEmitter {
 	}
 
   // Also handle addListener (alias for on)
-	public addListener(event: string | symbol, listener: (...args: unknown[]) => void): this {
+	public override addListener(event: string | symbol, listener: (...args: unknown[]) => void): this {
 		return this.on(event, listener);
 	}
 
@@ -510,7 +510,7 @@ export class PassThrough extends Duplex {
 		super();
 	}
 
-	public write(
+	public override write(
 		chunk: Buffer | string,
 		encodingOrCallback?: string | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -556,7 +556,7 @@ export class Transform extends Duplex {
 	}
 	/* eslint-enable ts/class-methods-use-this, ts/naming-convention */
 
-	public write(
+	public override write(
 		chunk: Buffer | string,
 		encodingOrCallback?: string | ((error?: Error | null) => void),
 		callback?: (error?: Error | null) => void
@@ -592,7 +592,7 @@ export class Transform extends Duplex {
 		return true;
 	}
 
-	public end(
+	public override end(
 		chunkOrCallback?: Buffer | string | (() => void),
 		encodingOrCallback?: string | (() => void),
 		callback?: () => void
@@ -619,15 +619,15 @@ export class Stream extends EventEmitter {
 // Make Stream also have static references to all stream types
 // This allows: const Stream = require('stream'); class X extends Stream {}
 // And also: const { Readable } = require('stream');
-(Stream as unknown as Record<string, unknown>).Readable = Readable;
-(Stream as unknown as Record<string, unknown>).Writable = Writable;
-(Stream as unknown as Record<string, unknown>).Duplex = Duplex;
-(Stream as unknown as Record<string, unknown>).Transform = Transform;
-(Stream as unknown as Record<string, unknown>).PassThrough = PassThrough;
-(Stream as unknown as Record<string, unknown>).Stream = Stream;
+(Stream as unknown as Record<string, unknown>)["Readable"] = Readable;
+(Stream as unknown as Record<string, unknown>)["Writable"] = Writable;
+(Stream as unknown as Record<string, unknown>)["Duplex"] = Duplex;
+(Stream as unknown as Record<string, unknown>)["Transform"] = Transform;
+(Stream as unknown as Record<string, unknown>)["PassThrough"] = PassThrough;
+(Stream as unknown as Record<string, unknown>)["Stream"] = Stream;
 // Also expose Readable.from on Stream for compatibility
 // eslint-disable-next-line ts/unbound-method -- Readable.from doesn't use `this`
-(Stream as unknown as Record<string, unknown>).from = Readable.from;
+(Stream as unknown as Record<string, unknown>)["from"] = Readable.from;
 
 // stream/promises: stubs until a run calls one, as a pipeline that resolved without piping would say it had.
 export const promises = {
@@ -696,9 +696,9 @@ export const consumers = {
 };
 
 // Add remaining properties to Stream for require('stream') compatibility
-(Stream as unknown as Record<string, unknown>).pipeline = pipeline;
-(Stream as unknown as Record<string, unknown>).finished = finished;
-(Stream as unknown as Record<string, unknown>).promises = promises;
+(Stream as unknown as Record<string, unknown>)["pipeline"] = pipeline;
+(Stream as unknown as Record<string, unknown>)["finished"] = finished;
+(Stream as unknown as Record<string, unknown>)["promises"] = promises;
 
 // Export Stream as default so `require('stream')` returns Stream class
 // which can be extended and also has all stream types as properties

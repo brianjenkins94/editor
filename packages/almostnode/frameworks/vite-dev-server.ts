@@ -415,7 +415,7 @@ export class ViteDevServer extends DevServer {
   /**
    * Stop the server
    */
-	public stop(): void {
+	public override stop(): void {
 		if (this.watcherCleanup) {
 			this.watcherCleanup();
 			this.watcherCleanup = null;

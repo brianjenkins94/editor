@@ -110,7 +110,7 @@ export class Socket extends Duplex {
 		};
 	}
 
-	public setEncoding(encoding: BufferEncoding): this {
+	public override setEncoding(encoding: BufferEncoding): this {
 		return this;
 	}
 
@@ -138,7 +138,7 @@ export class Socket extends Duplex {
 		return this;
 	}
 
-	public destroy(error?: Error): this {
+	public override destroy(error?: Error): this {
 		if (this._destroyed) {
 			return this;
 		}

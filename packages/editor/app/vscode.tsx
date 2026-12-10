@@ -37,7 +37,7 @@ export function createVscodeWindow(options: VscodeWindowOptions = {}): VscodeWin
 	});
 
 	const { files = [], workspaceFolder, onSave, rootHub } = options;
-	const base = (import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.BASE_URL ?? "/";
+	const base = (import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.["BASE_URL"] ?? "/";
 
 	const iframe = document.createElement("iframe");
 

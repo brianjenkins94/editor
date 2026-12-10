@@ -620,8 +620,8 @@ const builtinModules: Record<string, unknown> = {
 					this._stderr = (rest[0] as { "write": (s: string) => void }) || this._stdout;
 				} else if (opts && typeof opts === "object" && "stdout" in opts) {
           // new Console({ stdout, stderr })
-					this._stdout = opts.stdout as { "write": (s: string) => void } || null;
-					this._stderr = (opts.stderr as { "write": (s: string) => void }) || this._stdout;
+					this._stdout = opts["stdout"] as { "write": (s: string) => void } || null;
+					this._stderr = (opts["stderr"] as { "write": (s: string) => void }) || this._stdout;
 				} else {
 					this._stdout = null;
 					this._stderr = null;
@@ -975,7 +975,7 @@ function createRequire(
 			const pkgPath = pathShim.join(searchDir, "package.json");
 			const pkg = getParsedPackageJson(pkgPath);
 
-			if (pkg?.imports) {
+			if (pkg?.["imports"]) {
 				try {
 					const resolved = resolveImports(pkg, id, { "require": true });
 

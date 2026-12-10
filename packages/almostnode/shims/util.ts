@@ -313,7 +313,7 @@ export function isBuffer(value: unknown): boolean {
  * Returns a function that logs debug messages when NODE_DEBUG includes the section
  */
 export function debuglog(section: string): (...args: unknown[]) => void {
-	const nodeDebug = (typeof process !== "undefined" && process.env?.NODE_DEBUG) || "";
+	const nodeDebug = (typeof process !== "undefined" && process.env?.["NODE_DEBUG"]) || "";
 	const enabled = nodeDebug.toLowerCase().includes(section.toLowerCase());
 
 	if (enabled) {
