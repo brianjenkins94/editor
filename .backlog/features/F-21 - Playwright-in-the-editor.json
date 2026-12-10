@@ -1,6 +1,6 @@
 {
   "title": "Playwright in the editor",
-  "why": "A Playwright spec written in the workspace runs in the editor and drives its pages in preview windows, so the editor can test itself, an editor of its own included. A spec's `page.route` answers the requests of the preview it drives, to its own server or another site: fulfilled or aborted, and what no route matches goes where it was going.",
+  "why": "A Playwright spec written in the workspace runs in the editor and drives its pages in preview windows, so the editor can test itself, an editor of its own included. A spec's `page.route` answers the requests of the preview it drives, to its own server or another site: fulfilled or aborted, and what no route matches goes where it was going. The routes hold when the browser restarts the service worker: the shell tells a new one as it links (packages/editor/shell/preview-routes.ts).",
   "owns": [
     "packages/editor/test/in-editor/page-route.spec.mjs"
   ],

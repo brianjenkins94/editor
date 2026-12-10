@@ -120,8 +120,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   (step 9).
 - **The preview window's debug, pause and run buttons.** HEAD's has DevTools and Profile. The rest follow
   `debug.state`, which step 4's `extensions/bridge/debug-control.ts` publishes.
-- **Test routes after a restart.** The shell sends `playwright.routes` only when routes change, and the service
-  worker's relink doesn't ask again, so after it restarts a test's `page.route` is bypassed.
 - **A preview's traffic kept apart.** The service worker's probe names a preview's requests `net:<host>`
   (`editor-api/src/probes.ts`), which the architecture model doesn't declare, with a label for each method and path,
   kept forever and sent whole on every sync.

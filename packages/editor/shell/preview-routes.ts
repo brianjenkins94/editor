@@ -2,6 +2,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { RouteAnswer, Routed, RouteMatch } from "@brianjenkins94/playwright/route";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { matchesCrossed } from "@brianjenkins94/playwright/route";
+import { isEntry } from "@brianjenkins94/util/env";
 import { logger } from "@brianjenkins94/util/logger";
 import { parseVirtual } from "../shared/virtual-path";
 
@@ -56,11 +57,24 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 		hub.publish("playwright.routes", { "tab": await tab, "routing": matchesOf.size > 0 });
 	};
 
+	// (a service worker the browser restarted is a new one, told nothing: while there are routes, it's told as it links,
+	// and not from inside the tap, which mustn't publish)
+	hub.tap(function(event) {
+		if (event.type === "topology" && matchesOf.size > 0) {
+			queueMicrotask(function() {
+				void tell();
+			});
+		}
+	});
+
 	const deliver = (page: string, held: Routed): void => {
 		const waiter = waiting.get(page);
 
 		if (waiter === undefined) {
-			queued.set(page, [...queued.get(page) ?? [], held]);
+			queued.set(page, [
+				...queued.get(page) ?? [],
+				held
+			]);
 		} else {
 			waiting.delete(page);
 			waiter([held]);
@@ -68,7 +82,9 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 	};
 
 	const pageFor = (request: HeldRequest): string | undefined => {
-		const here = [...matchesOf.keys()].filter((page) => {
+		const here = [
+			...matchesOf.keys()
+		].filter((page) => {
 			const href = windowOf(page)?.location.href;
 
 			return href !== undefined && (parseVirtual(new URL(href).pathname)?.port ?? 0) === request.port;
@@ -81,7 +97,9 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 			return window !== undefined && window !== null && framesOf(window).includes(request.client);
 		});
 
-		return request.port === 0 ? theOne : theOne ?? here[0];
+		return request.port === 0
+			? theOne
+			: theOne ?? here[0];
 	};
 
 	async function hold(args: unknown): Promise<RouteAnswer> {
@@ -105,7 +123,16 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 			});
 
 			ownedBy.set(id, page);
-			deliver(page, { "id": id, "url": request.url, "method": request.method, "headers": request.headers, ...request.body === undefined ? {} : { "body": request.body }, "resourceType": request.resourceType });
+			deliver(page, {
+				"id": id,
+				"url": request.url,
+				"method": request.method,
+				"headers": request.headers,
+				...request.body === undefined
+					? {}
+					: { "body": request.body },
+				"resourceType": request.resourceType
+			});
 
 			const answer = await answered;
 
@@ -174,4 +201,39 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 			void tell();
 		}
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { createHub, pipe } = await import("@brianjenkins94/hub");
+
+	// A service worker that starts after a test's routes were set, as one the browser restarted does, is told them.
+	const shell = createHub({ "id": "shell" });
+
+	serve(shell, "virtual.tab", () => "tab-1");
+	installPreviewRoutes(shell, () => undefined).routes("page-1", [
+		{ "glob": "**/api/**" }
+	]);
+	await new Promise(function(resolve) {
+		setTimeout(resolve, 50);
+	});
+
+	const worker = createHub({ "id": "sw" });
+	const told: unknown[] = [];
+
+	worker.subscribe("playwright.routes", function(data) {
+		told.push(data);
+	});
+
+	const [up, down] = pipe();
+
+	await Promise.all([shell.link(up).ready, worker.link(down).ready]);
+
+	for (const deadline = Date.now() + 5000; told.length === 0 && Date.now() < deadline;) {
+		await new Promise(function(resolve) {
+			setTimeout(resolve, 10);
+		});
+	}
+
+	assert.deepEqual(told.at(-1), { "tab": "tab-1", "routing": true });
 }
