@@ -38,6 +38,13 @@ function owned(value: unknown, host: WeakSet<object>): value is object {
 		return true;
 	}
 
+	// (a class's prototype is its class's: a host's, as TypeScript's nodes' or Date's are, is the host's)
+	const made = Object.getOwnPropertyDescriptor(value, "constructor")?.value as unknown;
+
+	if (typeof made === "function" && (made as { "prototype"?: unknown }).prototype === value) {
+		return CLOSURES.has(made) || CLASSES.has(made);
+	}
+
 	const prototype = Object.getPrototypeOf(value) as object | null;
 
 	return typeof value === "object" && (ORDINARY.has(prototype) || owned(prototype, host));

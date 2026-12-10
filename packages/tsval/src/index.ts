@@ -2268,6 +2268,60 @@ if (isEntry(import.meta)) {
 			]
 		});
 
+		// What the host made isn't the program's, though the program holds it: a step back leaves the host's class as the host
+		// left it, as tsval stepping its own steps back needs, TypeScript's node classes being the host's to both.
+		{
+			class Made {}
+
+			let changed = false;
+			const reported: unknown[][] = [];
+			let stops = 0;
+			let forked;
+			const { error } = await run(await program("made.ts", [
+				"const made = make();",
+				"for (const each of [1, 2, 3]) {",
+				"\tnote(each);",
+				"}",
+				"report([\"later\" in made]);"
+			]), {
+				"globals": {
+					"make": () => new Made(),
+					// (once: the host doesn't change its class again as the step back calls it again)
+					"note": function(each: number) {
+						if (each === 2 && !changed) {
+							changed = true;
+							Object.defineProperty(Made.prototype, "later", { "configurable": true, "value": true });
+						}
+					},
+					"report": function(seen: unknown[]) {
+						reported.push(seen);
+					}
+				},
+				"statement": function(file, line, here) {
+					if (file !== at("made.ts") || line !== 2) {
+						return undefined;
+					}
+
+					stops += 1;
+
+					if (stops === 2) {
+						forked = here.fork();
+					}
+
+					return stops === 3
+						? forked
+						: undefined;
+				}
+			});
+
+			assert.deepEqual({ "error": error, "reported": reported }, {
+				"error": undefined,
+				"reported": [
+					[true]
+				]
+			});
+		}
+
 		// Across awaits too: a fork holds each task waiting, each promise unsettled and each generator, so a step back to a
 		// stop in another task, or in an async call that hasn't awaited yet, puts them all back.
 		async function steppedBack(forkAt: number, backAt: number) {
