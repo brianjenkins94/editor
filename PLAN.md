@@ -191,8 +191,6 @@ Then what's back but wrong:
   what's typed in one terminal goes to a program started in another.
 - **A BABLR worker that throws is replaced.** `editor/bablr/index.ts` starts a new worker without stopping or
   unlinking the old, so both serve `bablr.*` and write the cache.
-- **Loads in order.** `workbench/project.ts` doesn't chain a load to the one before, so loading one repository and
-  then another lets the first's clearing delete the second's folders.
 - **`.gitignore` and the git panel.** A changed `.gitignore` refreshes only its own row, so files it now ignores stay
   listed until a commit, though an agent's `git_status`, which asks for the whole, doesn't list them.
 - **capability-confirm reads less.** It parses every run file on each watcher event, with no settle, and keeps every
