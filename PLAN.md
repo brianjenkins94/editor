@@ -87,9 +87,8 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 ### 9. The Margin and capabilities
 
-- **A value given in a preview's call's place.** A rule that gives a program's call a value (F-63) doesn't give a page's
-  fetch one yet. What an allowed preview call returned, recorded, would be given back when nobody's watching; nobody
-  watching is a refusal until then.
+- **A preview's call, given back.** What an allowed preview call returned, recorded, would be given back when nobody's
+  watching; nobody watching is a refusal until then, unless a rule gives it a value (F-65).
 - **More of the gate.** A package's calls, the network and commands aren't gated (F-58's questions). almostnode's
   `shims/fs-capabilities.ts`, the gate's table for its `fs`, comes with a package's calls.
 - **Rules in the code**: `extensions/margin/placed.ts` and `extensions/bridge/placed-rules.ts`, which set a variable at

@@ -1,7 +1,7 @@
 // A call a run stops at (packages/editor/capabilities/), answered in the Margin. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile, retype } from "./editor.mjs";
+import { codeOf, devApp, openEditor, openFile, openTerminal, previewWindows, retype } from "./editor.mjs";
 
 test("A call is given a value in its place, once at its stop, then on every run by a rule", async ({ page }) => {
 	const workbench = await openEditor(page, { "makes.ts": "import { mkdtempSync } from \"node:fs\";\n\nconsole.log(\"made \" + mkdtempSync(\"out-\"));\n" });
@@ -36,4 +36,31 @@ test("A call is given a value in its place, once at its stop, then on every run 
 
 	// And nothing was made.
 	await expect(workbench.locator(".explorer-folders-view")).not.toContainText("out-");
+});
+
+test("A preview's fetch is given what a rule gives, without being made or asked about", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("given", "before"),
+		"given/src/main.ts": "const { name } = await (await fetch(\"https://given.example/user\")).json();\n\ndocument.querySelector(\"#app\")!.textContent = name;\n",
+		".silo/policy.json": JSON.stringify({
+			"version": 1,
+			"rules": [
+				{
+					"when": {
+						"logicalType_id": "all",
+						"predicates": [
+							{ "target_id": "capability", "operator_id": "is", "argument": "net" }
+						]
+					},
+					"then": [
+						{ "action_id": "give", "target_id": "result", "argument": { "name": "by a rule" } }
+					]
+				}
+			]
+		})
+	});
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd given && vite\n");
+	await expect(previewWindows(page).first().frameLocator("iframe").locator("#app")).toHaveText("by a rule", { "timeout": 90_000 });
 });

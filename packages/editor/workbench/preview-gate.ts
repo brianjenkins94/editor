@@ -7,7 +7,7 @@ import type { Answered, Gate } from "../capabilities/gate";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import { effectiveDisposition, isDangerous } from "@brianjenkins94/util/silo/policy";
-import { counted, effectsOf } from "../capabilities/gate";
+import { counted, effectsOf, givenBy } from "../capabilities/gate";
 import { policyOf, replaceRule } from "../capabilities/policy";
 import { scopesOf } from "../extensions/capabilities/rules";
 
@@ -17,6 +17,9 @@ export interface PreviewCall { "port": number; "capability": string; "resource":
 
 // What the window answered: for as long as its server runs, or always, or nobody was watching to answer.
 export type PreviewAnswer = "allow" | "allow-always" | "deny" | "deny-always" | "unwatched";
+
+// How the service worker is to go on with a call: make it, refuse it, or answer it with what a rule gives.
+export interface PreviewDecision { "allow": boolean; "given"?: { "value": unknown } }
 
 const ASKING = { "timeoutMs": 300_000, "waitForResponderMs": 10_000 };
 
@@ -48,24 +51,40 @@ const ANSWERED: Record<PreviewAnswer, Answered> = {
 	"unwatched": { "verdict": "deny", "decided": "policy" }
 };
 
-// How a preview's call goes (F-65): as the policy decides it, or as the window answers, once for each site until the
-// server stops. Calls that wait on the same site's answer share it, and one nobody was there to answer, or whose ask
+// How a preview's call goes (F-65): as the policy decides it, a fetch given what a rule gives (a socket has no one answer
+// to give, so it's asked about), or as the window answers, once for each site until the server stops. Calls that wait on the same site's answer share it, and one nobody was there to answer, or whose ask
 // failed, is refused, and asked again next time. What each port's calls did is counted, for its run's record (F-64).
-function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall) => Promise<PreviewAnswer>, keep: (call: PreviewCall, answer: "allow" | "deny") => void): { "decide": (call: PreviewCall) => Promise<boolean>; "effects": (port: number) => Effect[]; "closed": (port: number) => void } {
+function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall) => Promise<PreviewAnswer>, keep: (call: PreviewCall, answer: "allow" | "deny") => void): { "decide": (call: PreviewCall) => Promise<PreviewDecision>; "effects": (port: number) => Effect[]; "closed": (port: number) => void } {
 	const held = new Map<number, Map<string, Promise<PreviewAnswer>>>();
 	const gates = new Map<number, Pick<Gate, "effects">>();
 
-	function went({ port, capability, resource }: PreviewCall, answered: Answered): boolean {
+	function went({ port, capability, resource }: PreviewCall, answered: Answered): PreviewDecision {
 		const gate = gates.get(port) ?? {};
 
 		gates.set(port, gate);
 
-		return counted(gate, capability, keptAs(resource), answered) === "allow";
+		const verdict = counted(gate, capability, keptAs(resource), answered);
+
+		return {
+			"allow": verdict === "allow",
+			...verdict === "give"
+				? { "given": { "value": answered.value } }
+				: {}
+		};
 	}
 
 	return {
 		"decide": async function(call) {
-			const disposition = effectiveDisposition(policyNow(), call.capability, call.resource, isDangerous(call.capability), { "trigger": "you" });
+			const policy = policyNow();
+			const given = call.capability === "net"
+				? givenBy(policy, { "capability": call.capability, "resource": call.resource, "trigger": "you" })
+				: undefined;
+
+			if (given !== undefined) {
+				return went(call, { "verdict": "give", "value": given.value, "decided": "policy" });
+			}
+
+			const disposition = effectiveDisposition(policy, call.capability, call.resource, isDangerous(call.capability), { "trigger": "you" });
 
 			if (disposition !== "review") {
 				return went(call, { "verdict": disposition, "decided": "policy" });
@@ -131,11 +150,11 @@ export function installPreviewGate(vscode: typeof vscodeApi, hub: Hub, parent: L
 			const call = args as PreviewCall;
 
 			return parent.span("editor.workbench.preview-gate.decide", { "op": call.capability, "path": call.resource }, async function(span) {
-				const allow = await decider.decide(call);
+				const decision = await decider.decide(call);
 
-				span.end({ "allow": allow });
+				span.end({ "allow": decision.allow, "given": decision.given !== undefined });
 
-				return { "allow": allow };
+				return decision;
 			});
 		});
 	});
@@ -161,15 +180,16 @@ if (isEntry(import.meta)) {
 		policy = withRule(policy, call.capability, call.resource, disposition);
 	});
 	const call = (resource: string, port = 5173): PreviewCall => ({ "port": port, "capability": "net", "resource": resource });
+	const allows = async (made: PreviewCall): Promise<boolean> => (await decider.decide(made)).allow;
 
 	// What the policy decides isn't asked about.
-	assert.equal(await decider.decide(call("https://allowed.example/a")), true);
+	assert.equal(await allows(call("https://allowed.example/a")), true);
 	assert.equal(asked.length, 0);
 
 	// What it doesn't is asked once for its site, and the answer holds for the site's other calls until the server stops.
 	const both = await Promise.all([
-		decider.decide(call("https://api.example/one")),
-		decider.decide(call("https://api.example/two"))
+		allows(call("https://api.example/one")),
+		allows(call("https://api.example/two"))
 	]);
 
 	assert.deepEqual(both, [true, true]);
@@ -177,7 +197,7 @@ if (isEntry(import.meta)) {
 
 	// What a port's calls did is counted by what decided them, each address without what could be a secret, until its
 	// server closes.
-	assert.equal(await decider.decide(call("https://api.example/one?token=s3cret#top")), true);
+	assert.equal(await allows(call("https://api.example/one?token=s3cret#top")), true);
 
 	const made = (resource: string, calls: number, decided: Effect["decided"]): Effect => ({
 		"capability": "net",
@@ -196,19 +216,41 @@ if (isEntry(import.meta)) {
 	decider.closed(5173);
 	assert.deepEqual(decider.effects(5173), []);
 	answer = "deny";
-	assert.equal(await decider.decide(call("https://api.example/three")), false);
+	assert.equal(await allows(call("https://api.example/three")), false);
 	assert.equal(asked.length, 2);
 
 	// Nobody watching refuses it, and asks again next time.
 	answer = "unwatched";
-	assert.equal(await decider.decide(call("https://quiet.example/x", 3000)), false);
+	assert.equal(await allows(call("https://quiet.example/x", 3000)), false);
 	answer = "allow-always";
-	assert.equal(await decider.decide(call("https://quiet.example/x", 3000)), true);
+	assert.equal(await allows(call("https://quiet.example/x", 3000)), true);
 	assert.deepEqual(kept, ["allow"]);
 
 	// An ask that failed, unanswered in time or with no window to ask, is refused the same way.
 	answer = new Error("No responder.");
-	assert.equal(await decider.decide(call("https://late.example/x", 3000)), false);
+	assert.equal(await allows(call("https://late.example/x", 3000)), false);
 	answer = "allow";
-	assert.equal(await decider.decide(call("https://late.example/x", 3000)), true);
+	assert.equal(await allows(call("https://late.example/x", 3000)), true);
+
+	// A rule that gives a value answers a fetch with it, asking nobody, and a socket, which has no one answer, is asked about.
+	policy = {
+		...policy,
+		"rules": ["net", "net.ws"].map((capability) => ({
+			"when": {
+				"logicalType_id": "all" as const,
+				"predicates": [
+					{ "target_id": "capability", "operator_id": "is", "argument": capability }
+				]
+			},
+			"then": [
+				{ "action_id": "give", "target_id": "result", "argument": { "name": "given" } }
+			]
+		}))
+	};
+	asked.length = 0;
+	assert.deepEqual(await decider.decide(call("https://given.example/a", 4000)), { "allow": false, "given": { "value": { "name": "given" } } });
+	assert.equal(asked.length, 0);
+	assert.deepEqual(decider.effects(4000).map(({ how, decided }) => [how, decided]), [["given", "policy"]]);
+	assert.equal((await decider.decide({ ...call("wss://given.example/a", 4000), "capability": "net.ws" })).allow, true);
+	assert.equal(asked.length, 1);
 }

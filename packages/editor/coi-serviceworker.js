@@ -337,6 +337,11 @@ async function gatedFetch(event, request) {
 
 	const answer = await decideCall(preview.tab, preview.port, "net", request.url);
 
+	// (what a rule gives in its place, text as it is and anything else as JSON: the call isn't made)
+	if (answer.given !== undefined) {
+		return typeof answer.given.value === "string" ? new Response(answer.given.value) : Response.json(answer.given.value);
+	}
+
 	if (answer.allow !== true) {
 		return Response.error();
 	}
