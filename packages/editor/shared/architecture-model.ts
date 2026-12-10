@@ -284,7 +284,8 @@ export const subjects: SubjectFamily[] = [
 	},
 	{
 		"pattern": "virtual.tab",
-		"from": ["shell", "workbench"],
+		// (Run File's worker too, so a server the program starts answers at this tab's address: D-29)
+		"from": ["shell", "workbench", "run"],
 		"to": ["root"]
 	},
 	{
