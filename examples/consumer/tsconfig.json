@@ -9,5 +9,5 @@
     "types": ["vite/client"],
     "skipLibCheck": false
   },
-  "include": ["src", "outside.ts", "vite.config.ts"]
+  "include": ["src"]
 }

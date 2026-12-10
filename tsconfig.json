@@ -24,5 +24,5 @@
     "strictFunctionTypes": true,
     "target": "ESNext"
   },
-  "exclude": ["node_modules", "docs", "**/dist", "components/monaco-vscode-api", "examples/consumer", "packages/admin", "packages/api", "packages/site"]
+  "exclude": ["node_modules", "docs", "**/dist", "components/monaco-vscode-api", "examples/consumer/src", "packages/admin", "packages/api", "packages/site"]
 }
