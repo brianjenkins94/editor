@@ -13,7 +13,7 @@ import { parseOf, parser, shapesOf, spansOf } from "./parses";
 
 const hub = createHub({ "id": "bablr" });
 // (one of a pool, each asked by its own number, its name's first word: bablr.2.refer; the editor adds which it is after)
-const asked = `bablr.${/^\d+/u.exec((globalThis as { "name"?: string }).name ?? "")?.[0] ?? "1"}`;
+const number = /^\d+/u.exec((globalThis as { "name"?: string }).name ?? "")?.[0] ?? "1";
 
 hub.link(portTransport(globalThis));
 
@@ -142,7 +142,7 @@ function spansFor(signal: AbortSignal) {
 	};
 }
 
-serve(hub, `${asked}.parse`, async (args, { signal }) => {
+serve(hub, `bablr.${number}.parse`, async (args, { signal }) => {
 	const { source } = (args ?? {}) as { "source"?: unknown };
 
 	if (typeof source !== "string") {
@@ -152,7 +152,7 @@ serve(hub, `${asked}.parse`, async (args, { signal }) => {
 	return parse(source, signal);
 });
 
-serve(hub, `${asked}.verdict`, async (args, { signal }) => {
+serve(hub, `bablr.${number}.verdict`, async (args, { signal }) => {
 	const { contents } = args as { "contents": string[] };
 
 	return log.span("editor.bablr.worker.verdict", {
@@ -180,7 +180,7 @@ serve(hub, `${asked}.verdict`, async (args, { signal }) => {
 	});
 });
 
-serve(hub, `${asked}.spans`, async (args, { signal }) => {
+serve(hub, `bablr.${number}.spans`, async (args, { signal }) => {
 	const { source } = args as { "source": string };
 
 	if (source === "") {
@@ -201,7 +201,7 @@ serve(hub, `${asked}.spans`, async (args, { signal }) => {
 			};
 });
 
-serve(hub, `${asked}.refer`, async (args, { signal }) => {
+serve(hub, `bablr.${number}.refer`, async (args, { signal }) => {
 	const { source, ranges, file } = args as { "source": string; "ranges": { "start": number; "end": number }[]; "file": string };
 
 	if (source === "") {
@@ -314,7 +314,7 @@ async function resolutionOf(ref: SpanRef, { file, parsed, shapes, ids, baselines
 	};
 }
 
-serve(hub, `${asked}.resolve`, async (args, { signal }) => {
+serve(hub, `bablr.${number}.resolve`, async (args, { signal }) => {
 	const { source, file, refs, "baselines": fromGit = {}, texts = [], others = {}, observed = false, types = {} } = args as { "source": string; "file": string; "refs": SpanRef[]; "baselines"?: Record<string, string>; "texts"?: string[]; "others"?: Record<string, string>; "observed"?: boolean; "types"?: Record<string, { "inferred"?: string; "observed"?: string[] }> };
 
 	if (source === "") {

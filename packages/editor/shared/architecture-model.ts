@@ -1067,7 +1067,7 @@ if (isEntry(import.meta)) {
 		{
 			"a": "workbench",
 			"b": "bablr",
-			"labels": hubLabels("bablr.refer()", "↩ bablr.refer()")
+			"labels": hubLabels("bablr.1.refer()", "↩ bablr.1.refer()")
 		},
 		{
 			"a": "run",
