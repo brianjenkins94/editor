@@ -150,7 +150,6 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 
 	const unserve = serve(hub, "devtools.realms", () => realms ?? thisWindow() ?? null);
 
-	metrics.gauge("longFrames", longFrameGauge(window));
 	metrics.gauge("hub", () => {
 		const now = performance.now();
 		const perSecond = now > since
