@@ -24,7 +24,6 @@ import { resolve as resolveExports, imports as resolveImports } from "resolve.ex
 import ts from "typescript";
 import * as asyncHooksShim from "./shims/async_hooks";
 import * as childProcessShim from "./shims/child_process";
-import { initChildProcess } from "./shims/child_process";
 import * as clusterShim from "./shims/cluster";
 import * as cryptoShim from "./shims/crypto";
 import * as dgramShim from "./shims/dgram";
@@ -334,9 +333,6 @@ export interface RuntimeOptions {
 	// The editor's: called as the program calls process.exit, before almostnode throws to stop it. What it throws stops it
 	// instead, as tsval's Halt does, which no catch of the program's takes.
 	"onExit"?: (code: number) => void;
-  // The editor's: a runtime that shares its page with the editor leaves the page's timers, Error and TextDecoder as
-  // they are, so a package that needs Node's has to do without.
-	"sharesPage"?: boolean;
   // The editor's: a package nothing in node_modules resolves (a bare specifier's, scope included), for a host that can
   // install it to, synchronously: true when it did, and the specifier is resolved again, once.
 	"install"?: (name: string, fromDir: string) => boolean;
@@ -1914,13 +1910,6 @@ export class Runtime {
 				? this.requireFrom(this.process.cwd() + "/")(name)
 				: undefined;
 		};
-
-		// Initialize child_process with VFS for bash command support
-		initChildProcess(vfs);
-
-		if (options.sharesPage === true) {
-			return;
-		}
 
 		setupImmediatePolyfill();
 		setupTimerPolyfill();
