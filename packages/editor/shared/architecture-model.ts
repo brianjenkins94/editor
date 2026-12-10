@@ -946,7 +946,6 @@ const DYNAMIC_PREFIXES = [
 	"server:",
 	"channel:",
 	"lock:",
-	"rtc:",
 	"webview:",
 	"ext:",
 	"store:"
