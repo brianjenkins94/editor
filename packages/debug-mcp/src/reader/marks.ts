@@ -87,6 +87,8 @@ const CUE = new RegExp("\\b(?:" + [
 	"(?<step>run|ran|push|pushed|committed|installed|deployed|merged|built|covered|included|undone|tried|looked|started|finished|connected|reached|" + CHECKING_VERBS.flatMap(formsOf).join("|") + ")"
 ].join("|") + ")\\b", "giu");
 const NEGATED = new RegExp("\\b(?:(?:" + NEGATION.join("|") + "|without)\\b(?! only\\b)|\\w+n't\\b)(?:\\s+[\\w'-]+){0,3}\\s+$", "iu");
+// A step that isn't needed is no risk for not being done ("no need to run it").
+const UNNEEDED = /^(?:needn't|\S+\s+(?:need|have to))\b/iu;
 const CONDITION = /^(?:if|when|unless|any|each|whether)\b/iu;
 // What's for the person is an instruction, or says that only they can do it.
 const YOU = /^(?:(?:please|then),? )?(?:(?:restart|reload|paste|put|close|choose|sign in)\b(?!:)|run (?:it|this|that|these)\b)|\b(?:tell me (?:if|when|which|once)|(?:logged|signed) in, tell me|you(?:'ll)? (?:need|have) to|you (?:should|must|may want to)|yourself|(?:until|unless) you (?:say|tell|approve|confirm|decide))\b/iu;
@@ -145,7 +147,7 @@ function riskOf(prose: string) {
 	for (const { "0": cue, groups, index } of prose.matchAll(CUE)) {
 		const negated = NEGATED.exec(prose.slice(0, index));
 
-		if (groups["step"] !== undefined && negated !== null) {
+		if (groups["step"] !== undefined && negated !== null && !UNNEEDED.test(negated[0])) {
 			return (negated[0] + cue).toLowerCase();
 		}
 
@@ -400,13 +402,17 @@ if (isEntry(import.meta)) {
 		"It isn’t pushed.",
 		"Lint has no errors.",
 		"If it fails, nothing is published.",
-		"It works, not only when a run reaches it."
+		"It works, not only when a run reaches it.",
+		"There's no need to run it.",
+		"It doesn't need to be pushed, but it isn't tested."
 	].join("\n\n")).sentences.map((sentence) => sentence.reason), [
 		"risk · failed",
 		"risk · isn't pushed",
 		"",
 		"",
-		""
+		"",
+		"",
+		"risk · isn't tested"
 	]);
 
 	// An instruction is for you.
