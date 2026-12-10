@@ -115,6 +115,6 @@ export function installFsTrace(hub: Hub, vscode: typeof vscodeApi, log: Logger):
 			throw new TypeError("fs.trace takes { boundary?, path?, seconds? }: a boundary (provider, zenfs, runtime-fs…), text its paths have, how long");
 		}
 
-		return { ...trace({ "boundary": boundary, "path": path, "seconds": typeof seconds === "number" ? seconds : TRACE_SECONDS }), "read": "logs_query (source workbench): each call a record \"<boundary> <operation>\" in the span editor.workbench.fs-trace.window; or the Output channel \"File Calls\"" };
+		return { ...trace({ "boundary": boundary as string | undefined, "path": path as string | undefined, "seconds": typeof seconds === "number" ? seconds : TRACE_SECONDS }), "read": "logs_query (source workbench): each call a record \"<boundary> <operation>\" in the span editor.workbench.fs-trace.window; or the Output channel \"File Calls\"" };
 	});
 }

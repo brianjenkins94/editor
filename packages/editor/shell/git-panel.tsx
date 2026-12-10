@@ -103,7 +103,7 @@ function FileRow({ file, state, current, onPick, onOpen, onDiscard }: {
 	"onDiscard": () => void;
 }) {
 	const [armed, setArmed] = useState(false);
-	const disarmRef = useRef<ReturnType<typeof setTimeout>>();
+	const disarmRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
 	const clickDiscard = (event: MouseEvent): void => {
 		event.stopPropagation();
@@ -144,7 +144,7 @@ function FileRow({ file, state, current, onPick, onOpen, onDiscard }: {
 }
 
 function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": Hub; "headerEnd"?: ComponentChildren }) {
-	const rpcRef = useRef<ReturnType<typeof createRpcClient>>();
+	const rpcRef = useRef<ReturnType<typeof createRpcClient>>(undefined);
 
 	rpcRef.current ??= createRpcClient(hub);
 	const rpc = rpcRef.current;
@@ -155,7 +155,7 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 	const [outcome, setOutcome] = useState<{ "said": string; "failed": boolean } | undefined>(undefined);
 	const { githubUser, boundRepo } = useStore(shared);
 	const pushing = githubUser !== undefined && boundRepo !== undefined;
-	const [, force] = useReducer((x: number) => x + 1, 0);
+	const [, force] = useReducer<number, void>((x) => x + 1, 0);
 
 	const deselected = useRef(new Set<string>()).current;
 	const unofferedSeen = useRef(new Set<string>()).current;
@@ -411,7 +411,7 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 
 			if (done.made !== undefined) {
 				if (msgRef.current !== null) {
-					(msgRef.current as { "value": string }).value = "";
+					(msgRef.current as HTMLElement & { "value": string }).value = "";
 				}
 
 				lineDeselect.clear();

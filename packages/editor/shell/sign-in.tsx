@@ -172,7 +172,7 @@ export function SignInSection() {
 
 	useEffect(() => {
 		if (!githubOpen || signedInAs === undefined) {
-			return;
+			return undefined;
 		}
 
 		let cancelled = false;

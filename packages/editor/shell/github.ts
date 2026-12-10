@@ -57,7 +57,7 @@ export interface RepoFile {
 }
 
 export function createGitHub(provider: AuthProvider = fetch, base: string = API) {
-	const sanitized: AuthProvider = (input, init = {}) => {
+	const sanitized: AuthProvider = (input, init: RequestInit = {}) => {
 		const headers = new Headers(init.headers);
 
 		headers.delete("Cache");
