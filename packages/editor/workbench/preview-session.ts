@@ -87,6 +87,14 @@ export function installPreviewSessions(vscode: typeof vscodeApi, runner: NodeRun
 	runner.runs.onEnd((run) => {
 		sessions.delete(run.id);
 	});
+	hub.subscribe("preview.restart", function(data) {
+		const { port } = data as { "port": number };
+		const service = runner.runs.runningService((run) => run.port === port);
+
+		if (service !== undefined) {
+			runner.runs.restart(service.id);
+		}
+	});
 	hub.subscribe("preview.ready", (data) => {
 		const { port } = data as { "port": number };
 		const service = runner.runs.runningService((run) => run.port === port);

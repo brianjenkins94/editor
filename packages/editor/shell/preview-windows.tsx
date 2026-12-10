@@ -5,7 +5,7 @@ import type { PreviewAsk } from "./preview-ask";
 import type { DevtoolsPanel } from "./preview-devtools";
 import { appWindow } from "@brianjenkins94/app-window";
 import { requestOnce, serve, serving } from "@brianjenkins94/hub";
-import { AppWindow, Bug, Gauge } from "lucide";
+import { AppWindow, Bug, Gauge, RotateCcw } from "lucide";
 import { render } from "preact";
 import { useState } from "preact/hooks";
 import { previewBody, previewFrame } from "theme/styles/shell";
@@ -44,13 +44,15 @@ const NO_SERVER = 0;
 // (this machine, as a program names it)
 const LOCALHOST = /^(?:localhost|127\.0\.0\.1|\[::1\])$/u;
 
-function WindowActions({ another, profile, devtools }: { "another": () => void; "profile": () => Promise<unknown>; "devtools": () => boolean }) {
+function WindowActions({ restart, another, profile, devtools }: { "restart"?: () => void; "another": () => void; "profile": () => Promise<unknown>; "devtools": () => boolean }) {
 	const [docked, setDocked] = useState(false);
 	const [profiling, setProfiling] = useState(false);
 	const title = `Profile its page for ${String(PROFILE_MS / 1000)} seconds`;
 
 	return (
 		<>
+			{restart !== undefined && <wa-button appearance="plain" size="small" title="Restart this server" aria-label="Restart this server" onClick={restart}><Icon node={RotateCcw} /></wa-button>}
+
 			<wa-button appearance="plain" size="small" title="Another window onto this server" aria-label="Another window onto this server" onClick={another}><Icon node={AppWindow} /></wa-button>
 
 			<wa-button
@@ -153,6 +155,9 @@ function install(hub: Hub): void {
 		element.dataset["previewWindow"] = `${String(port)}~${String(server.opened + 1)}`;
 		render(
 			<WindowActions
+				restart={port === NO_SERVER
+					? undefined
+					: () => { hub.publish("preview.restart", { "port": port }); }}
 				another={() => { open(port); }}
 				profile={async () => {
 					const found = profiled(element);

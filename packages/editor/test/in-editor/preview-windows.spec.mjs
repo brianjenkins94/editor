@@ -75,6 +75,20 @@ test("a server stopped elsewhere closes its windows", async ({ page }) => {
 	await expect(previewWindows(page)).toHaveCount(0, { "timeout": 30_000 });
 });
 
+test("a window's Restart starts its server again, in one window", async ({ page }) => {
+	const workbench = await openEditor(page, devApp("winapp5", "again"));
+	const { input } = await openTerminal(workbench);
+	const shown = previewWindows(page);
+
+	await input.pressSequentially("cd winapp5 && vite\n");
+	await expect(shown).toHaveCount(1, { "timeout": 90_000 });
+	await shown.first().locator("[title='Another window onto this server']").click();
+	await expect(shown).toHaveCount(2);
+	await shown.last().locator("[title='Restart this server']").click();
+	await expect(shown).toHaveCount(1, { "timeout": 30_000 });
+	await expect(shown.frameLocator("iframe").locator("#app")).toHaveText("again", { "timeout": 60_000 });
+});
+
 test("past the room for it, the cascade of windows starts again rather than going off the page", async ({ page }) => {
 	const workbench = await openEditor(page, devApp("winapp3", "many"));
 	const { input } = await openTerminal(workbench);

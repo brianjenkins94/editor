@@ -89,8 +89,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **A page's values.** A page's modules are counted at `coverage`. `pre-cut`'s `previews/` (`page-evidence.ts`,
   `editor-evidence.ts`, `page-script.ts`) had a page runtime of its own, for values too: `full`, which the Margin shows
   (step 9).
-- **The preview window's debug, pause and run buttons.** HEAD's has DevTools and Profile. The rest follow
-  `debug.state`, which step 4's `extensions/bridge/debug-control.ts` publishes.
 
 ### 9. The Margin and capabilities
 
