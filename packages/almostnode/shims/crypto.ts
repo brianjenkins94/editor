@@ -33,7 +33,7 @@ export function randomFillSync(
 	const len = size !== undefined
 		? size
 		: (buffer.length - start);
-	const view = new Uint8Array(buffer.buffer, buffer.byteOffset + start, len);
+	const view = new Uint8Array(buffer.buffer as ArrayBuffer, buffer.byteOffset + start, len);
 
 	crypto.getRandomValues(view);
 
@@ -58,7 +58,7 @@ export function randomInt(min: number, max?: number): number {
 	return min + (array[0] % range);
 }
 
-export function getRandomValues<T extends ArrayBufferView>(array: T): T {
+export function getRandomValues<T extends ArrayBufferView<ArrayBuffer>>(array: T): T {
 	return crypto.getRandomValues(array);
 }
 

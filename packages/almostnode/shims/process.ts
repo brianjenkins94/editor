@@ -28,7 +28,7 @@ interface ProcessStream {
 	"rawListeners": (event: string) => EventListener[];
 	"prependListener": (event: string, listener: EventListener) => ProcessStream;
 	"prependOnceListener": (event: string, listener: EventListener) => ProcessStream;
-	"eventNames": () => string[];
+	"eventNames": () => (string | symbol)[];
 	"pause"?: () => ProcessStream;
 	"resume"?: () => ProcessStream;
 	"setEncoding"?: (encoding: string) => ProcessStream;
@@ -82,7 +82,7 @@ export interface Process {
 	"listenerCount": (event: string) => number;
 	"prependListener": (event: string, listener: EventListener) => Process;
 	"prependOnceListener": (event: string, listener: EventListener) => Process;
-	"eventNames": () => string[];
+	"eventNames": () => (string | symbol)[];
 	"setMaxListeners": (n: number) => Process;
 	"getMaxListeners": () => number;
   // IPC support (used by child_process.fork)
@@ -411,7 +411,7 @@ export function createProcess(options?: {
 			return proc;
 		},
 
-		"eventNames": function(): string[] {
+		"eventNames": function(): (string | symbol)[] {
 			return emitter.eventNames();
 		},
 

@@ -1,9 +1,15 @@
+import type { RegisterLocalExtensionResult, RegisterLocalProcessExtensionResult } from "@brianjenkins94/monaco-vscode-api/main";
 import type * as vscodeApi from "vscode";
 import { ExtensionHostKind, registerExtension } from "@brianjenkins94/monaco-vscode-api/main";
 
 type Manifest = Parameters<typeof registerExtension>[0] & { "browser"?: string; "files"?: unknown };
 
-export function registerExtensionFolder(manifest: Manifest, base: URL, kind: ExtensionHostKind): ReturnType<typeof registerExtension> {
+// A folder's extension runs here, in the page or a worker of it: the files it's given are URLs this page serves.
+export type LocalKind = ExtensionHostKind.LocalProcess | ExtensionHostKind.LocalWebWorker;
+
+export type Registered<Kind extends LocalKind> = Kind extends ExtensionHostKind.LocalProcess ? RegisterLocalProcessExtensionResult : RegisterLocalExtensionResult;
+
+export function registerExtensionFolder<Kind extends LocalKind>(manifest: Manifest, base: URL, kind: Kind): Registered<Kind> {
 	if (typeof manifest.browser !== "string") {
 		throw new TypeError("its package.json names no `browser` entry (a web extension's)");
 	}
@@ -15,13 +21,13 @@ export function registerExtensionFolder(manifest: Manifest, base: URL, kind: Ext
 		throw new TypeError(`its package.json's files lists ${JSON.stringify(odd)}: each is a file's path in its folder`);
 	}
 
-	const extension = registerExtension(manifest, kind);
+	const extension = registerExtension(manifest, kind as ExtensionHostKind.LocalWebWorker);
 
 	for (const file of [manifest.browser, ...files as string[]].map((each) => each.replace(/^\.\//u, ""))) {
 		extension.registerFileUrl("./" + file, new URL(file, base).href);
 	}
 
-	return extension;
+	return extension as Registered<Kind>;
 }
 
 function folderOf(given: string): URL | undefined {

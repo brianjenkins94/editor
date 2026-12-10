@@ -629,7 +629,7 @@ function forwardWsFrame(nativeWs: globalThis.WebSocket, opcode: number, payload:
 		nativeWs.close();
 	} else if (opcode === 0x09) {
       // Ping — respond with pong (shouldn't happen from client but handle it)
-		nativeWs.send(payload);
+		nativeWs.send(payload as Uint8Array<ArrayBuffer>);
 	} else if (opcode === 0x0A) {
       // Pong — ignore
 	} else if (opcode === 0x01) {
@@ -639,7 +639,7 @@ function forwardWsFrame(nativeWs: globalThis.WebSocket, opcode: number, payload:
 		nativeWs.send(text);
 	} else if (opcode === 0x02) {
       // Binary frame
-		nativeWs.send(payload);
+		nativeWs.send(payload as Uint8Array<ArrayBuffer>);
 	}
 }
 

@@ -497,7 +497,7 @@ export async function boot(options: BootOptions): Promise<void> {
 	const views = layout === "views" ? await import("@codingame/monaco-vscode-views-service-override") : undefined;
 	const layoutServices = views === undefined
 		? (await import("@codingame/monaco-vscode-workbench-service-override")).default(undefined, undefined)
-		: views.default((await import("./demo/src/features/editor")).openNewCodeEditor, undefined);
+		: views.default({ "openEditorFallback": (await import("./demo/src/features/editor")).openNewCodeEditor });
 
 	await initializeMonacoService(
 		{
@@ -745,6 +745,7 @@ export async function onExtensionsChanged(listener: () => void): Promise<{ "disp
 // Re-exported so the consumer (games) can register its own extension(s) and set the default API:
 //   registerExtension({ name, publisher, version, engines }, ExtensionHostKind.LocalProcess).setAsDefaultApi()
 export { ExtensionHostKind, registerExtension, registerFileSystemOverlay };
+export type { RegisterLocalExtensionResult, RegisterLocalProcessExtensionResult } from "@codingame/monaco-vscode-api/extensions";
 
 // Filesystem primitives re-exported so consumers can build + register custom overlay providers
 // (e.g. games' CDN-backed node_modules resolver) without depending on @codingame packages directly.

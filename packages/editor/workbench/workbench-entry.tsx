@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
+import type { LocalKind, Registered } from "./extensions";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { createHub, createRpcClient } from "@brianjenkins94/hub";
 import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension, registerFileSystemOverlay, setTerminalProcessFactory } from "@brianjenkins94/monaco-vscode-api/main";
@@ -41,8 +42,8 @@ import { installPreviewSessions } from "./preview-session";
 import { announceWorkspaceSettings, followProjectSwitches, openProject, OVERRIDABLE_DEFAULTS, serveOrigin } from "./project";
 import { installRunningStatus } from "./running-status";
 import { installTasks } from "./tasks";
-import { installTestsNeeded } from "./tests-needed";
 import { createBashProcess, serveTerminalState } from "./terminal";
+import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { watchVersions } from "./versions";
 import { installWaysInUsed } from "./ways-in";
@@ -128,7 +129,7 @@ function reasonText(reason: unknown): string {
 		: failureText(reason);
 }
 
-function builtIn(extension: { "base": string; "manifest": Parameters<typeof registerExtensionFolder>[0] }, kind: ExtensionHostKind): ReturnType<typeof registerExtensionFolder> {
+function builtIn<Kind extends LocalKind>(extension: { "base": string; "manifest": Parameters<typeof registerExtensionFolder>[0] }, kind: Kind): Registered<Kind> {
 	return registerExtensionFolder(extension.manifest, new URL(extension.base, location.href), kind);
 }
 
