@@ -8,8 +8,10 @@
  * What's here: `test` (its `page`, `request` — the page's, a test's own HTTP requests, made by the shell — and
  * `browserName` fixtures, and its info), `.skip` (declared, or called in a test), `.fixme`, `.only`, `.describe` (`.skip`,
  * `.only`, `.serial`, `.parallel`, `.configure`), `beforeEach`, `afterEach`, `beforeAll`, `afterAll`, `step`, `info`;
- * `expect`. Not here: `test.extend` (fixtures of your own), `test.use`'s options (accepted, unused), other browsers,
- * contexts, and timeouts — a test that never settles ends with the run.
+ * `expect`; `test.setTimeout`, in a test for it (its hooks included, counted from its first) or outside one for the tests
+ * after, as Playwright's, on the run's clock (node-test.js). Not here: `test.extend` (fixtures of your own), `test.use`'s
+ * options (accepted, unused), other browsers, contexts, and a default timeout: a test that never settles, with none set,
+ * ends with the run.
  */
 "use strict";
 
@@ -24,6 +26,14 @@ const outside = () => new Error("@playwright/test runs in the editor's debugger,
 const fixtures = new WeakMap();
 /** The test running now (they run one at a time): what `test.skip()` and `test.info()` in it are about. */
 let current;
+/** Whether a test's code is running, so `test.setTimeout` is about it, not the tests after. */
+let running = false;
+/** The timeout `test.setTimeout` set outside a test, for the tests declared after; none, or 0, is none. */
+let timeout;
+/** Each test's time: when its first body (a hook's or its own) started, its timeout, and how to fail what's running. */
+const clocks = new WeakMap();
+// (the run's clock, as node-test.js times a test: what `mock.timers` puts on the global later isn't it)
+const { "setTimeout": later, "clearTimeout": cancel } = globalThis;
 
 function fixturesOf(context) {
 	let known = fixtures.get(context);
@@ -54,10 +64,37 @@ function wrapped(fn) {
 		return fn;
 	}
 
+	const given = timeout;
+
 	return async (context) => {
 		current = context;
 
-		return fn(fixturesOf(context), infoOf(context));
+		let clock = clocks.get(context);
+
+		if (clock === undefined) {
+			clock = { "started": Date.now(), "timeout": given };
+			clocks.set(context, clock);
+		}
+
+		running = true;
+
+		try {
+			return await new Promise(function(resolve, reject) {
+				clock.arm = function() {
+					cancel(clock.timer);
+
+					if (typeof clock.timeout === "number" && clock.timeout > 0) {
+						clock.timer = later(() => reject(new Error(`Test timeout of ${clock.timeout}ms exceeded.`)), Math.max(0, clock.started + clock.timeout - Date.now()));
+					}
+				};
+
+				clock.arm();
+				Promise.resolve().then(() => fn(fixturesOf(context), infoOf(context))).then(resolve, reject);
+			});
+		} finally {
+			cancel(clock.timer);
+			running = false;
+		}
 	};
 }
 
@@ -96,7 +133,18 @@ test.skip = (title, details, body) => {
 test.fixme = test.skip;
 test.only = test;
 test.slow = () => undefined;
-test.setTimeout = () => undefined;
+
+test.setTimeout = (ms) => {
+	const clock = running ? clocks.get(current) : undefined;
+
+	if (clock === undefined) {
+		timeout = ms;
+	} else {
+		clock.timeout = ms;
+		clock.arm();
+	}
+};
+
 test.use = () => undefined;
 test.info = () => infoOf(current ?? {});
 test.step = async (title, body) => body();

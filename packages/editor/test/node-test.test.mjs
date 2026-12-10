@@ -8,15 +8,19 @@ import * as path from "node:path";
 import { test } from "node:test";
 import * as fs from "@brianjenkins94/util/fs";
 
-// What `body` (tests declared with `test` from the editor's node:test, or with `node`, Node's own) prints when Node runs it,
-// given `flags` and, beside it, `files`, and the status it exits with.
-async function ran(body, { node = false, flags = [], files = {} } = {}) {
+// What `body` (tests declared with `test` from the editor's node:test, or with `node`, Node's own, or with `playwright`, the
+// editor's @playwright/test over its node:test, with a page that's nothing) prints when Node runs it, given `flags` and,
+// beside it, `files`, and the status it exits with.
+async function ran(body, { node = false, playwright = false, flags = [], files = {} } = {}) {
 	const folder = await fs.mkdtemp(path.join(fs.tmpdir(), "node-test-"));
 
 	try {
 		// (CommonJS, as the debugger loads it: its own folder's package is a module one)
 		await fs.copyFile(new URL("../spec/node-test.js", import.meta.url), path.join(folder, "node-test.cjs"));
-		await fs.writeFile(path.join(folder, "tests.cjs"), `const test = require(${JSON.stringify(node ? "node:test" : "./node-test.cjs")});\n${body}\n`);
+		await fs.writeFile(path.join(folder, "playwright-test.cjs"), fs.readFileSync(new URL("../spec/playwright-test.js", import.meta.url)).replace("require(\"node:test\")", "require(\"./node-test.cjs\")"));
+		await fs.writeFile(path.join(folder, "tests.cjs"), playwright
+			? `globalThis.__editorPlaywright = { "page": () => ({}), "release": async () => {} };\nconst { test } = require("./playwright-test.cjs");\n${body}\n`
+			: `const test = require(${JSON.stringify(node ? "node:test" : "./node-test.cjs")});\n${body}\n`);
 
 		for (const [name, text] of Object.entries(files)) {
 			await fs.writeFile(path.join(folder, name), text);
@@ -48,6 +52,19 @@ test("a test's timeout fails it as node's does when it hasn't settled in time; o
 	assert.match(printed, /✔ settles in time/u, printed);
 	assert.match(printed, /✔ no timeout/u, printed);
 	assert.match(printed, /ℹ pass 2\nℹ fail 1/u, printed);
+});
+
+test("@playwright/test's setTimeout fails a test that hasn't settled in time, set in it or before it; a test with none waits", async () => {
+	const { printed } = await ran([
+		"test(\"never settles\", async () => { test.setTimeout(30); await new Promise(() => {}); });",
+		"test(\"settles\", async () => { await new Promise((resolve) => { setTimeout(resolve, 60); }); });",
+		"test.setTimeout(40);",
+		"test(\"after a timeout set\", async () => { await new Promise(() => {}); });"
+	].join("\n"), { "playwright": true });
+
+	assert.match(printed, /✖ never settles\n\s+(?:\S.*)?Test timeout of 30ms exceeded\./u, printed);
+	assert.match(printed, /✔ settles/u, printed);
+	assert.match(printed, /✖ after a timeout set\n\s+(?:\S.*)?Test timeout of 40ms exceeded\./u, printed);
 });
 
 test("a hook that fails fails the process, as node's does, though no test ran", async () => {

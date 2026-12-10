@@ -109,8 +109,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **In-editor specs as programs.** They import `./editor.mjs`, which Run Spec supplies as it serves a spec, so they
   don't run from the terminal or Run File. `pre-cut`'s `extensions/tsval/playwright.js` and `vite.js` were
   `playwright` and `vite` as a program has them; nothing run in the editor imports either yet.
-- **A test's own timeout.** `spec/playwright-test.js` makes `test.setTimeout` do nothing, so a test that never settles
-  waits for Run Spec's Cancel.
 
 ### 8. Previews and the dev server
 
