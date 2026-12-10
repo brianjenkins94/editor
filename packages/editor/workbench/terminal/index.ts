@@ -80,6 +80,8 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 	let draft = "";
 	let controller: AbortController | undefined;
 	let stdinBuffer = "";
+	// (what types to the program this terminal runs, while one is)
+	let typing: ((typed: string | null) => void) | undefined;
 
 	const write = (text: string): void => {
 		fire(text.replace(/\r?\n/gu, "\r\n"));
@@ -110,6 +112,9 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 				"runner": runner,
 				"hub": hub,
 				"writeLive": writeLive,
+				"typing": function(type) {
+					typing = type;
+				},
 				"captured": () => captured,
 				"terminal": terminal,
 				"session": getSession
@@ -231,10 +236,10 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 				return;
 			}
 
-			if (runner.isRunning()) {
+			if (typing !== undefined) {
 				if (code === 0x0D || code === 0x0A) {
 					fire("\r\n");
-					runner.sendStdin(`${stdinBuffer}\n`);
+					typing(`${stdinBuffer}\n`);
 					stdinBuffer = "";
 				} else if (code === 0x7F || code === 0x08) {
 					if (stdinBuffer !== "") {
@@ -243,9 +248,9 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 					}
 				} else if (code === 0x04) {
 					if (stdinBuffer === "") {
-						runner.endStdin();
+						typing(null);
 					} else {
-						runner.sendStdin(stdinBuffer);
+						typing(stdinBuffer);
 						stdinBuffer = "";
 					}
 				} else if (code >= 0x20 || code === 0x09) {

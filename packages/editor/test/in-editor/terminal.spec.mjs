@@ -2,7 +2,7 @@
 // files, and its own commands. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { openEditor, openTerminal, READABLE_TERMINAL } from "./editor.mjs";
+import { openEditor, openTerminal, READABLE_TERMINAL, runCommand } from "./editor.mjs";
 
 const FILES = {
 	...READABLE_TERMINAL,
@@ -27,7 +27,8 @@ const FILES = {
 	}),
 	// (a program lasts while a timer it set is to fire, as Node's process does)
 	"wait.js": "console.log(\"waiting\");\nsetTimeout(function poll() {\n\tsetTimeout(poll, 1000);\n}, 1000);\n",
-	"serve.mjs": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => response.end(\"served\")).listen(4321, () => console.log(\"listening\"));\n"
+	"reads.mjs": "console.log(\"ready\");\nprocess.stdin.setEncoding(\"utf8\");\nprocess.stdin.once(\"data\", (data) => {\n\tconsole.log(\"got: \" + data.trim());\n\tprocess.exit(0);\n});\n",
+	"serve.mjs":"import { createServer } from \"node:http\";\n\ncreateServer((request, response) => response.end(\"served\")).listen(4321, () => console.log(\"listening\"));\n"
 };
 
 test("a line typed at the prompt runs on the workspace's files, pipes and all, and what it says shows, as less shows a file", async ({ page }) => {
@@ -124,4 +125,22 @@ test("a server node starts is a service at its port, as ps lists it", async ({ p
 	await second.input.pressSequentially("ps\n");
 	// (its row, whatever the terminal's width wraps it to)
 	await expect(second.output).toContainText(new RegExp([..."runningservice4321"].join("\\s*"), "u"), { "timeout": 15_000 });
+});
+
+test("what's typed in a terminal goes to the program it runs, not to another terminal's", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const first = await openTerminal(workbench);
+
+	await first.input.pressSequentially("node reads.mjs\n");
+	await expect(first.output).toContainText("ready", { "timeout": 60_000 });
+
+	const second = await openTerminal(workbench);
+
+	await second.input.pressSequentially("node reads.mjs\n");
+	await expect(second.output).toContainText("ready", { "timeout": 60_000 });
+
+	// (back to the first, as a person clicks its tab)
+	await runCommand(workbench, "Terminal: Focus Previous Terminal");
+	await workbench.locator(".xterm-helper-textarea:focus").pressSequentially("one\n");
+	await expect(workbench.locator(".xterm-rows").filter({ "visible": true })).toContainText("got: one", { "timeout": 15_000 });
 });

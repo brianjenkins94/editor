@@ -10,10 +10,15 @@ import { createRunRegistry } from "./running";
 
 export type NodeOutput = (stream: "out" | "err", data: string) => void;
 
+// What types to a program: a line, or null for its end. A terminal keeps its own, so what's typed there goes to the
+// program it started, not another's.
+export type Typing = (type: ((typed: string | null) => void) | undefined) => void;
+
 export interface NodeRunHooks {
 	"onOutput": NodeOutput;
 	"signal"?: AbortSignal;
 	"onListening"?: (port: number) => void;
+	"typing"?: Typing;
 	"noDebug"?: boolean;
 	"runtimeArgs"?: string[];
 }
@@ -22,9 +27,6 @@ export interface NodeRunHooks {
 export interface NodeRunner {
 	"runs": RunRegistry;
 	"debug": (file: string, cwd: string, hooks: NodeRunHooks & { "args"?: string[] }) => Promise<number>;
-	"sendStdin": (data: string) => void;
-	"endStdin": () => void;
-	"isRunning": () => boolean;
 	"startDevServer": (port: number, root: string) => Promise<string>;
 	"stopDevServer": (port: number) => Promise<void>;
 	"onDevServerUpdate": (port: number, handler: (message: unknown) => void) => () => void;
@@ -47,9 +49,6 @@ function importsOf(runtimeArgs: string[]): string[] {
 }
 
 export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: SharedArrayBuffer | undefined, bablr: Bablr, parent: Logger): NodeRunner {
-	// (what types to the program running in the terminal, while one is)
-	let typing: ((typed: string | null) => void) | undefined;
-
 	return {
 		"runs": createRunRegistry(hub),
 		// A program from the terminal is a run as Run File's is, a debug session (D-15), its log the terminal's output and
@@ -76,7 +75,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 					"cwd": cwd,
 					"imports": imports,
 					"typing": function(type) {
-						typing = type;
+						hooks.typing?.(type);
 					},
 					"log": function(line) {
 						hooks.onOutput("out", line + "\n");
@@ -89,7 +88,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 				"noDebug": hooks.noDebug,
 				"quiet": true
 			}).finally(function() {
-				typing = undefined;
+				hooks.typing?.(undefined);
 			});
 
 			if (result !== undefined && "error" in result) {
@@ -97,15 +96,6 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 			}
 
 			return exitOf(result);
-		},
-		"sendStdin": function(data) {
-			typing?.(data);
-		},
-		"endStdin": function() {
-			typing?.(null);
-		},
-		"isRunning": function() {
-			return typing !== undefined;
 		},
 		...createDevServers(vscode, hub, bablr, parent)
 	};

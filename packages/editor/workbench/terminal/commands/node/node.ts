@@ -96,7 +96,7 @@ export function invocationOf(config: Juvy): NodeInvocation {
 	};
 }
 
-export function create({ runner, writeLive, captured, terminal }: CommandHost): Handler {
+export function create({ runner, writeLive, typing, captured, terminal }: CommandHost): Handler {
 	return async (config, ctx) => {
 		const invocation = invocationOf(config);
 		const collected = { "out": "", "err": "" };
@@ -245,7 +245,8 @@ export function create({ runner, writeLive, captured, terminal }: CommandHost): 
 					"runtimeArgs": ("imports" in invocation
 						? invocation.imports ?? []
 						: []).flatMap((each) => ["--import", each]),
-					"onListening": listening
+					"onListening": listening,
+					"typing": typing
 				}));
 			} catch (error) {
 				run.end(1);

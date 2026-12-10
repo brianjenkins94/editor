@@ -187,8 +187,6 @@ Code that contradicts a decision comes first:
 
 Then what's back but wrong:
 
-- **One stdin for each program.** `workbench/node-runner.ts` keeps one `typing` slot for every terminal and task, so
-  what's typed in one terminal goes to a program started in another.
 - **A BABLR worker that throws is replaced.** `editor/bablr/index.ts` starts a new worker without stopping or
   unlinking the old, so both serve `bablr.*` and write the cache.
 - **`.gitignore` and the git panel.** A changed `.gitignore` refreshes only its own row, so files it now ignores stay
