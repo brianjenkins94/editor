@@ -206,7 +206,7 @@ Then what can go, or is written twice:
 
 - **Code nothing reaches.** The page tools' approval protocol, since no tool calls `confirm` (D-16):
   `app/tools/host.ts`'s `Ask`, its catch in `page-tools.ts`, debug-mcp's side in its `page-tools.ts`, and observability's `PageToolAsk` and
-  `askOf`, about 90 lines. hub's message causality (`cause`), which nothing reads since `flows.ts` went, about 50.
+  `askOf`, about 90 lines.
   observability's WebRTC and data-channel probes, for traffic no editor realm makes, about 180, with `rtc:` in the
   architecture model's dynamic prefixes. bablr-language-ts's `editGroups` chain, with `Bablr`'s `editGroups`, `spans`
   and `stripped`, about 290, which `export.unused` misses because each name appears in another file.

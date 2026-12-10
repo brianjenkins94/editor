@@ -65,7 +65,7 @@ export interface ChannelStats {
 }
 
 /** A sampled message, as kept per channel (`payload`: its captured preview, when payload capture was on). */
-export interface StoredSample { "seq": number; "t": number; "channel": string; "forward": boolean; "kind": TrafficKind; "label": string; "bytes": number; "reporter": string; "payload"?: string; "id"?: string; "cause"?: string }
+export interface StoredSample { "seq": number; "t": number; "channel": string; "forward": boolean; "kind": TrafficKind; "label": string; "bytes": number; "reporter": string; "payload"?: string }
 
 const RECENT_PER_CHANNEL = 200;
 /** The roles of nodes that carry messages between contexts rather than being one: drawn as an edge when two use them —
@@ -459,13 +459,7 @@ export class ArchitectureStore {
 				"reporter": reporter,
 				...sample.payload === undefined
 					? {}
-					: { "payload": sample.payload },
-				...sample.id === undefined
-					? {}
-					: { "id": sample.id },
-				...sample.cause === undefined
-					? {}
-					: { "cause": sample.cause }
+					: { "payload": sample.payload }
 			};
 
 			channel.recent.push(stored);
