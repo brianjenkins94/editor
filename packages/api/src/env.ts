@@ -36,9 +36,6 @@ export interface Bindings {
 	/** The owner's address (a secret, so it isn't in the repo): where the kill switch, the cost guard and the tripwire
 	 *  email (src/mail.ts, `tellOwner`; README.md, O1). Without it they're logged only. */
 	"ALERT_EMAIL"?: string;
-	/** "enforce" locally and in the tests: the tripwire trips on another user's row from the start (src/tripwire.ts).
-	 *  "by-date" in dev and production: from ENFORCE_FROM. */
-	"TRIPWIRE"?: string;
 	/** The deployed commit (`wrangler deploy --var RELEASE:…`, cd.yml and production.yml): errors say which release. */
 	"RELEASE"?: string;
 	/** Email (src/mail.ts, README.md, C2): Cloudflare Email Service's `send_email` binding where it's set up; in the harness

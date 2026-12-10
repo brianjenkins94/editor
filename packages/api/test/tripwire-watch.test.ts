@@ -22,39 +22,33 @@ function standInDb(rows: Record<string, unknown>[]): D1Database {
 	} as unknown as D1Database;
 }
 
-function watch(enforce: boolean): Watch {
+function watch(): Watch {
 	return {
 		"user": "me",
 		"raw": standInDb([]),
-		"canary": new Set(["the-canary"]),
-		"enforce": enforce,
-		"reports": []
+		"canary": new Set(["the-canary"])
 	};
 }
 
-test("the watched binding: another user's row trips (or, before enforcing, is reported); one's own rows don't; crossUser is unwatched", async () => {
+test("the watched binding: another user's row trips; one's own rows don't; crossUser is unwatched", async () => {
 	const mine = watched(standInDb([
 		{ "user_id": "me", "id": "a" }
-	]), watch(true));
+	]), watch());
 
 	assert.deepEqual(await mine.prepare("SELECT id, user_id FROM grants WHERE user_id = ?").bind("me").first(), { "user_id": "me", "id": "a" });
 
 	const theirs = standInDb([
 		{ "user_id": "someone else", "id": "b" }
 	]);
-	const enforcing = watch(true);
+	const enforcing = watch();
 
 	await assert.rejects(watched(theirs, enforcing).prepare("SELECT id, user_id FROM grants").all(), Breach);
 	assert.equal(enforcing.breach?.kind, "another user's row");
 
-	const reporting = watch(false);
-
-	assert.equal((await watched(theirs, reporting).prepare("SELECT id, user_id FROM grants").all()).results.length, 1, "reported, not refused");
-	assert.equal(reporting.reports[0]?.other, "someone else");
-	assert.equal((await crossUser(watched(theirs, watch(true)), "a test").prepare("SELECT user_id FROM identities").first<{ "user_id": string }>())?.user_id, "someone else", "on purpose: unwatched");
+	assert.equal((await crossUser(watched(theirs, watch()), "a test").prepare("SELECT user_id FROM identities").first<{ "user_id": string }>())?.user_id, "someone else", "on purpose: unwatched");
 });
 
-test("the canary trips even before enforcing, in a value of any column, in a batch and in raw rows", async () => {
+test("the canary trips in a value of any column, in a batch and in raw rows", async () => {
 	const canary = standInDb([
 		{ "subject": "the-canary" }
 	]);
@@ -66,7 +60,7 @@ test("the canary trips even before enforcing, in a value of any column, in a bat
 		]),
 		async (db: D1Database) => db.prepare("SELECT subject FROM identities").raw()
 	]) {
-		const state = watch(false);
+		const state = watch();
 
 		await assert.rejects(read(watched(canary, state)), Breach);
 		assert.equal(state.breach?.kind, "canary");
