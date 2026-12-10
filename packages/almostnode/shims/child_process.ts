@@ -11,10 +11,16 @@ export interface SpawnOptions { "cwd"?: string; "env"?: Record<string, string | 
 // What runs a command to its end, or undefined for one it can't start.
 export type Spawner = (command: string, args: string[], options: SpawnOptions) => Spawned | undefined;
 
-let spawner: Spawner | undefined;
+// The process that spawns, whose stdout and stderr a child's are where it inherits them: the program's, which isn't the
+// global one in the editor's run worker.
+type Parent = () => { "stdout": { "write": (text: string) => unknown }; "stderr": { "write": (text: string) => unknown } };
 
-export function setSpawner(given: Spawner | undefined): void {
+let spawner: Spawner | undefined;
+let parent: Parent = () => process;
+
+export function setSpawner(given: Spawner | undefined, spawning: Parent = () => process): void {
 	spawner = given;
+	parent = spawning;
 }
 
 // A synchronous spawn's arguments, as Node takes them: its arguments and options each optional.
@@ -101,7 +107,7 @@ export function execFileSync(file: string, ...rest: unknown[]): Buffer | string 
 		throw new Error("Not yet implemented.");
 	}
 
-	process.stderr.write(spawned.stderr);
+	parent().stderr.write(spawned.stderr);
 
 	if (spawned.status !== 0) {
 		throw Object.assign(new Error(`Command failed: ${[file, ...args].join(" ")}\n${spawned.stderr}`), {
@@ -135,8 +141,8 @@ export function spawnSync(command: string, ...rest: unknown[]) {
 	const { spawned, options } = ran;
 
 	if (options.stdio === "inherit") {
-		process.stdout.write(spawned.stdout);
-		process.stderr.write(spawned.stderr);
+		parent().stdout.write(spawned.stdout);
+		parent().stderr.write(spawned.stderr);
 
 		return {
 			"status": spawned.status,

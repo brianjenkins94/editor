@@ -84,8 +84,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 ### 7. The terminal, tasks and programs
 
-- **`silo test` in the terminal.** silo's runner spawns `node`, and its `rootOf` spawns `git rev-parse`, so under Run
-  File its `test.ts` fails past its repository.
 - **In-editor specs as programs.** They import `./editor.mjs`, which Run Spec supplies as it serves a spec, so they
   don't run from the terminal or Run File. `pre-cut`'s `extensions/tsval/playwright.js` and `vite.js` were
   `playwright` and `vite` as a program has them; nothing run in the editor imports either yet.

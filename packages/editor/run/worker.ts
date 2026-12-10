@@ -573,7 +573,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		Atomics.wait(words, 0, 0);
 
 		return JSON.parse(new TextDecoder().decode(new Uint8Array(reply, 8, words[1]).slice())) as Spawned;
-	});
+	}, () => packages.getProcess());
 
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
 	// continue it; Stop ends the worker, waiting or not)

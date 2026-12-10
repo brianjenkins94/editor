@@ -27,6 +27,10 @@ const FILES = {
 			}
 		]
 	}),
+	// (a package's tests, as this repository's are run: npm's script starts tsx, which starts node on each file)
+	"sums/package.json": JSON.stringify({ "name": "sums", "type": "module", "scripts": { "test": "tsx run.ts" } }),
+	"sums/run.ts": `import { spawnSync } from "node:child_process";\n\nconst { status }: { "status": number } = spawnSync("node", ["--import", "tsx", "--test", "--test-force-exit", "sum.test.ts"], { "stdio": "inherit" });\n\nprocess.exitCode = status;\n`,
+	"sums/sum.test.ts": `import assert from "node:assert";\nimport { test } from "node:test";\n\ntest("adds", () => assert.equal(1 + 1, 2));\ntest("subtracts", () => assert.equal(1 - 1, 1));\n`,
 	// (a program lasts while a timer it set is to fire, as Node's process does)
 	"wait.js": "console.log(\"waiting\");\nsetTimeout(function poll() {\n\tsetTimeout(poll, 1000);\n}, 1000);\n",
 	"reads.mjs": "console.log(\"ready\");\nprocess.stdin.setEncoding(\"utf8\");\nprocess.stdin.once(\"data\", (data) => {\n\tconsole.log(\"got: \" + data.trim());\n\tprocess.exit(0);\n});\n",
@@ -59,6 +63,17 @@ test("what node writes is the workspace's, and it ends with the exit code it set
 	await expect(output).toContainText("exited 2", { "timeout": 60_000 });
 	await expect(output).toContainText(/it failed: \{ "?code"?: 2 \}/u);
 	await expect(workbench.getByRole("treeitem", { "name": "wrote.txt", "exact": true })).toBeVisible({ "timeout": 15_000 });
+});
+
+test("npm test runs a package's tests, what they print and their exit code its own", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	// (kept, then the lines looked for: the terminal's few rows don't hold them all)
+	await input.pressSequentially("cd sums && npm test > ran.txt; echo \"exited $?\"; grep -E 'adds|subtracts' ran.txt\n");
+	await expect(output).toContainText("exited 1", { "timeout": 60_000 });
+	await expect(output).toContainText("✔ adds");
+	await expect(output).toContainText("✖ subtracts");
 });
 
 test("code opens a file in the editor, history says what's been run, and what isn't here says what to do instead", async ({ page }) => {

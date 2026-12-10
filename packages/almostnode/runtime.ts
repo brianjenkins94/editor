@@ -2240,6 +2240,13 @@ if (isEntry(import.meta)) {
 		// A command the spawner the runtime is given runs, as the editor's run worker runs node for node-test.test.mjs, comes
 		// to what it says: what the child printed, and its exit, which throws from execFileSync where it isn't 0. One it
 		// can't start still fails as the system's does.
+		let inherited = "";
+		const stream = {
+			"write": function(text: string) {
+				inherited += text;
+			}
+		};
+
 		childProcessShim.setSpawner((command, args) => (command === "node"
 			? {
 					"status": args[0] === "fails.js"
@@ -2248,7 +2255,7 @@ if (isEntry(import.meta)) {
 					"stdout": "ran " + args.join(" ") + "\n",
 					"stderr": ""
 				}
-			: undefined));
+			: undefined), () => ({ "stdout": stream, "stderr": stream }));
 
 		try {
 			const children = program("child_process") as typeof import("node:child_process");
@@ -2257,6 +2264,9 @@ if (isEntry(import.meta)) {
 			assert.equal(children.execFileSync("node", ["tests.js", "--quick"], { "encoding": "utf8" }), "ran tests.js --quick\n");
 			assert.deepEqual([failed.status, failed.stdout], [2, "ran fails.js\n"]);
 			assert.throws(() => children.execFileSync("node", ["fails.js"]), { "status": 2 });
+			// (one that inherits the program's output prints there, as silo's tests do)
+			children.spawnSync("node", ["tests.js"], { "stdio": "inherit" });
+			assert.equal(inherited, "ran tests.js\n");
 			assert.throws(() => children.execFileSync("git", ["status"]), { "code": "ENOSYS" });
 		} finally {
 			childProcessShim.setSpawner(undefined);

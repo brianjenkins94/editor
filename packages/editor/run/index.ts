@@ -120,6 +120,9 @@ function unspawned(error: string): Spawned {
 // Node's flags before the file that take a value, as `--import x` or `--import=x`.
 const VALUED = new Set(["--import", "--test-reporter", "--test-reporter-destination"]);
 
+// Node's flags a run does already: a test file's ends when its tests do.
+const ACCEPTED = new Set(["--test-force-exit"]);
+
 // Node's flags that give code to run in place of a file, or say it's an ES module.
 const EVALUATING = new Set([
 	"-e",
@@ -180,7 +183,7 @@ function flagsOf(args: string[]): Flags & { "rest": string[] } | undefined {
 			} else {
 				flags.execArgv.push(`${flag}=${value}`);
 			}
-		} else {
+		} else if (!ACCEPTED.has(args[at])) {
 			return undefined;
 		}
 	}
