@@ -1,5 +1,5 @@
+import { blobOid } from "../shared/blob-oid";
 import { preludeOf } from "../shared/evidence-runtime";
-import { blobOid } from "./git-engine";
 
 // (an inline source map's generated lines, `lines` further down: the lines a prelude takes in front)
 function shifted(code: string, lines: number): string {

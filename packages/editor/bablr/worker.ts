@@ -8,7 +8,8 @@ import { observe } from "@brianjenkins94/observability";
 import { OBSERVED, PIPELINE, referTo, resolve } from "@brianjenkins94/util/silo/annotations";
 import parseVersion from "editor:bablr-version";
 import { NETWORK_PROBES } from "../shared/architecture";
-import { blobOid, parseOf, parser, shapesOf, spansOf } from "./parses";
+import { blobOid } from "../shared/blob-oid";
+import { parseOf, parser, shapesOf, spansOf } from "./parses";
 
 const hub = createHub({ "id": "bablr" });
 

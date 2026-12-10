@@ -1,4 +1,5 @@
 import type { SpanShape } from "@brianjenkins94/util/silo/annotations";
+import { blobOid } from "../shared/blob-oid";
 
 export interface ParsedNode { "type": string | null; "start": number; "end": number; "id": string; "text": string | null }
 
@@ -14,19 +15,6 @@ export interface Kept {
 export interface Spans { "span": <T>(name: string, attrs: Record<string, number | string | boolean>, run: (span: { "end": (attrs?: Record<string, number | string | boolean>) => void }) => T) => T }
 
 const HELD = 64;
-
-export async function blobOid(text: string): Promise<string> {
-	const body = new TextEncoder().encode(text);
-	const header = new TextEncoder().encode(`blob ${String(body.length)}\0`);
-	const bytes = new Uint8Array(header.length + body.length);
-
-	bytes.set(header);
-	bytes.set(body, header.length);
-
-	return [
-		...new Uint8Array(await crypto.subtle.digest("SHA-1", bytes))
-	].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 export function parseOf(anchors: readonly { "type": string | null; "start": number; "end": number; "id": string }[], spans: readonly CstSpan[]): { "nodes": ParsedNode[]; "comments": number[] } {
 	const code = spans.filter((span) => !span.trivia);

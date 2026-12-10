@@ -103,8 +103,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   live run as a run; its outcomes shouldn't count.
 - **Evidence read once.** backlog's `load` parses each evidence file once for each test that reached it: about 4,000
   parses of 192 files for 32 tests.
-- **One `blobOid`.** Evidence and envelopes join on it, and it's written four times: `bablr/parses.ts`,
-  `extensions/margin/runs.ts`, `workbench/git-engine.ts` and `build/coverage.ts`.
 
 ### 7. The terminal, tasks and programs
 

@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer";
 import { isEntry } from "@brianjenkins94/util/env";
 import { LOCAL_DIR, SILO_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs as zenfs } from "@zenfs/core";
-import { add, branch, checkout, commit, currentBranch, deleteRef, Errors, expandOid, getConfig, fetch as gitFetch, push as gitPush, hashBlob, init, isDescendent, listBranches, log, merge, readBlob, readCommit, readTree, remove, resetIndex, resolveRef, setConfig, STAGE, statusMatrix, TREE, updateIndex, walk, writeBlob, writeRef } from "isomorphic-git";
+import { add, branch, checkout, commit, currentBranch, deleteRef, Errors, expandOid, getConfig, fetch as gitFetch, push as gitPush, init, isDescendent, listBranches, log, merge, readBlob, readCommit, readTree, remove, resetIndex, resolveRef, setConfig, STAGE, statusMatrix, TREE, updateIndex, walk, writeBlob, writeRef } from "isomorphic-git";
 import { callerFs } from "../shared/fs-caller";
 
 const fs = callerFs(zenfs, "git");
@@ -862,12 +862,6 @@ export async function discardFile(path: string): Promise<void> {
 
 export async function setWorking(path: string, content: string): Promise<void> {
 	await fs.promises.writeFile(DIR + "/" + path, content);
-}
-
-export async function blobOid(content: string): Promise<string> {
-	return (await hashBlob({
-		"object": new TextEncoder().encode(content)
-	})).oid;
 }
 
 export async function workingContent(path: string): Promise<string> {

@@ -109,7 +109,7 @@ if (isEntry(import.meta)) {
 	const FILE = "packages/editor/workbench/sample-commands.ts";
 	// (`return "sampled";` is all the command runs: the rest ran as the module loaded)
 	const SOURCE = "globalThis.commands = {};\n\nconst registerCommand = (name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\n\nregisterCommand(\"editor.sample\", function() {\n\treturn \"sampled\";\n});\n";
-	const code = instrumented(SOURCE, `${REPO}/${FILE}`);
+	const code = await instrumented(SOURCE, `${REPO}/${FILE}`);
 	const root = await fs.promises.mkdtemp("/ways-in-");
 
 	try {

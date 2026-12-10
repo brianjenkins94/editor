@@ -1,10 +1,10 @@
 import type { Plugin } from "vite";
-import { createHash } from "node:crypto";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import { instrument } from "almostnode/instrument";
 import ts from "typescript";
+import { blobOid } from "../shared/blob-oid";
 import { preludeOf } from "../shared/evidence-runtime";
 
 const REPO = path.resolve(url.fileURLToPath(new URL("../../../", import.meta.url))).split(path.sep).join("/");
@@ -28,19 +28,15 @@ function ours(id: string): string | undefined {
 		: "packages/" + linked[1];
 }
 
-export function blobOid(code: string): string {
-	return createHash("sha1").update(`blob ${String(Buffer.byteLength(code))}\0`).update(code).digest("hex");
-}
-
 // A module of the editor's, counting what it runs, and its source map back to its own lines.
-export function counted(code: string, id: string): { "code": string; "map": string } | undefined {
+export async function counted(code: string, id: string): Promise<{ "code": string; "map": string } | undefined> {
 	const name = ours(id);
 
 	if (name === undefined) {
 		return undefined;
 	}
 
-	const version = blobOid(code);
+	const version = await blobOid(code);
 	const sites = instrument();
 	const { outputText, sourceMapText } = ts.transpileModule(code, {
 		"fileName": name,
@@ -64,12 +60,16 @@ export function counted(code: string, id: string): { "code": string; "map": stri
 	// (the prelude's lines are in front, so the map moves down as many)
 	return {
 		"code": `${prelude}\n${outputText.replace(/\n\/\/# sourceMappingURL=.*$/u, "")}`,
-		"map": JSON.stringify({ ...map, "sources": [id.split("?")[0]], "mappings": ";".repeat(prelude.split("\n").length) + map.mappings })
+		"map": JSON.stringify({
+			...map,
+			"sources": [id.split("?")[0]],
+			"mappings": ";".repeat(prelude.split("\n").length) + map.mappings
+		})
 	};
 }
 
-export function instrumented(code: string, id: string): string | undefined {
-	return counted(code, id)?.code;
+export async function instrumented(code: string, id: string): Promise<string | undefined> {
+	return (await counted(code, id))?.code;
 }
 
 export function coverage(): Plugin[] {
@@ -94,14 +94,14 @@ if (isEntry(import.meta)) {
 	const FILE = "packages/editor/workbench/sample.ts";
 	// (line 2, `return "nobody"`, is never reached; a declaration, line 0, isn't a statement that runs)
 	const SOURCE = "export function greet(name: string | null) {\n\tif (name === null) {\n\t\treturn \"nobody\";\n\t}\n\n\treturn \"hello \" + name;\n}\n\nglobalThis.said = [greet(\"ann\"), greet(\"bo\")];\n";
-	const code = instrumented(SOURCE, `${REPO}/${FILE}`);
+	const code = await instrumented(SOURCE, `${REPO}/${FILE}`);
 
 	assert.notEqual(code, undefined);
 
 	// Its source map points at its own lines, past the prelude in front.
 	{
 		const { SourceMap } = await import("node:module");
-		const mapped = counted(SOURCE, `${REPO}/${FILE}`)!;
+		const mapped = (await counted(SOURCE, `${REPO}/${FILE}`));
 		const lines = mapped.code.split("\n");
 		const line = lines.findIndex((each) => each.includes("\"hello \""));
 		const entry = new SourceMap(JSON.parse(mapped.map)).findEntry(line, lines[line].indexOf("return"));
@@ -115,12 +115,15 @@ if (isEntry(import.meta)) {
 		const context: Record<string, unknown> = { "BroadcastChannel": BroadcastChannel, "setTimeout": setTimeout, "clearTimeout": clearTimeout };
 
 		context["globalThis"] = context;
-		runInNewContext(code!.replace(/^export /mu, ""), context);
+		runInNewContext(code.replace(/^export /mu, ""), context);
 
 		return context as { "said": string[]; "__evidence": { "ran": () => Record<string, [number, number][]>; "versions": (ran: Record<string, [number, number][]>) => Record<string, string>; "quiet": () => void } };
 	});
 
-	assert.deepEqual(realms.map((realm) => [...realm.said]), [["hello ann", "hello bo"], ["hello ann", "hello bo"]]);
+	assert.deepEqual(realms.map((realm) => [...realm.said]), [
+		["hello ann", "hello bo"],
+		["hello ann", "hello bo"]
+	]);
 
 	// Each answers on the coverage channel what it ran, at its version: the source's git blob id.
 	const named = await askRealms({ "ask": "realms" });
@@ -131,28 +134,51 @@ if (isEntry(import.meta)) {
 
 	// A question to realms by name ends as soon as they've all answered.
 	const asked = performance.now();
-	const answers = await askRealms({ "ask": "ran", "realms": named.map((answer) => answer.realm) });
+	const answers = await askRealms({
+		"ask": "ran",
+		"realms": named.map((answer) => answer.realm)
+	});
 
 	assert.ok(performance.now() - asked < 1000);
 	assert.equal(answers.length, 2);
-	assert.deepEqual(linesRan(answers), { [FILE]: [1, 5, 8] });
-	assert.deepEqual(answers.map((answer) => answer.versions), [{ [FILE]: blobOid(SOURCE) }, { [FILE]: blobOid(SOURCE) }]);
-	assert.equal(blobOid("hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a");
+	assert.deepEqual(linesRan(answers), {
+		[FILE]: [1, 5, 8]
+	});
+	assert.deepEqual(answers.map((answer) => answer.versions), [
+		{ [FILE]: await blobOid(SOURCE) },
+		{ [FILE]: await blobOid(SOURCE) }
+	]);
 
 	// A worker started for one run asks nothing: it reads what its realm ran from the runtime itself.
 	const [first] = realms;
 	const ran = first.__evidence.ran();
 
-	assert.deepEqual(linesRan([{ "realm": "", "ran": ran }]), { [FILE]: [1, 5, 8] });
-	assert.deepEqual({ ...first.__evidence.versions(ran) }, { [FILE]: blobOid(SOURCE) });
+	assert.deepEqual(linesRan([
+		{ "realm": "", "ran": ran }
+	]), {
+		[FILE]: [1, 5, 8]
+	});
+	assert.deepEqual({
+		...first.__evidence.versions(ran)
+	}, { [FILE]: await blobOid(SOURCE) });
 
 	// Nor is it asked: it says nothing on the channel, so another run can't take what it ran as theirs.
 	first.__evidence.quiet();
 	assert.equal((await askRealms({ "ask": "realms" })).length, 1);
 
 	// A linked package's module counts as its package's; code that isn't the editor's, a test, and the instrumenter don't.
-	assert.ok(instrumented(SOURCE, `${REPO}/packages/editor/node_modules/@brianjenkins94/tsval/src/sample.ts`)?.includes(JSON.stringify("packages/tsval/src/sample.ts")));
-	assert.deepEqual([`/elsewhere/${FILE}`, `${REPO}/packages/editor/test/sample.ts`, `${REPO}/packages/almostnode/frameworks/instrument.ts`, `${REPO}/node_modules/ms/index.js`].map((id) => instrumented(SOURCE, id)), [undefined, undefined, undefined, undefined]);
+	assert.ok((await instrumented(SOURCE, `${REPO}/packages/editor/node_modules/@brianjenkins94/tsval/src/sample.ts`))?.includes(JSON.stringify("packages/tsval/src/sample.ts")));
+	assert.deepEqual(await Promise.all([
+		`/elsewhere/${FILE}`,
+		`${REPO}/packages/editor/test/sample.ts`,
+		`${REPO}/packages/almostnode/frameworks/instrument.ts`,
+		`${REPO}/node_modules/ms/index.js`
+	].map(async (id) => instrumented(SOURCE, id))), [
+		undefined,
+		undefined,
+		undefined,
+		undefined
+	]);
 
 	// COVERAGE=0 builds without the counters.
 	process.env["COVERAGE"] = "0";

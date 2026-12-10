@@ -13,7 +13,7 @@ export async function historyFiles(bundle: (file: string, id: string) => Promise
 
 	return {
 		[`${PLUGIN}/package.json`]: JSON.stringify({ "name": "history-ts-plugin", "version": "0.0.1", "browser": "index.js" }, null, "\t") + "\n",
-		[`${PLUGIN}/index.js`]: instrumented(code, plugin) ?? code,
+		[`${PLUGIN}/index.js`]: await instrumented(code, plugin) ?? code,
 		[`${PLUGIN}/history-engine.js`]: await bundle("engine.ts", "history-engine")
 	};
 }

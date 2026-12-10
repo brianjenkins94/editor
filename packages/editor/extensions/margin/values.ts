@@ -6,7 +6,8 @@ import type { RunTrace } from "./traces";
 import { Anchors } from "@brianjenkins94/editor-api/anchors";
 import { annotations } from "@brianjenkins94/editor-api/annotations";
 import * as vscode from "vscode";
-import { blobOid, keepRun, keptRuns } from "./runs";
+import { blobOid } from "../../shared/blob-oid";
+import { keepRun, keptRuns } from "./runs";
 import { declarationsHolding, inputOf, spanAround, traceKey } from "./traces";
 
 interface Row { "line": number; "label": string; "name"?: string; "cells": (Cell | undefined)[]; "inline"?: Cell; "group": string; "widths": number[]; "picker"?: Picker; "at"?: Range; "unmade"?: string }

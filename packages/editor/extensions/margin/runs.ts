@@ -28,19 +28,6 @@ async function seeded(root: vscode.Uri): Promise<void> {
 	}
 }
 
-export async function blobOid(text: string): Promise<string> {
-	const body = new TextEncoder().encode(text);
-	const header = new TextEncoder().encode(`blob ${body.length}\0`);
-	const bytes = new Uint8Array(header.length + body.length);
-
-	bytes.set(header);
-	bytes.set(body, header.length);
-
-	return [
-		...new Uint8Array(await crypto.subtle.digest("SHA-1", bytes))
-	].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 export async function keptRuns(file: string): Promise<RunTrace[]> {
 	const root = rootOf();
 

@@ -7,7 +7,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { envelopeLine, evidencePath, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseSamples, parseStable, reachedBy, reachersPath, reachersText, reachKey, samplesText, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
 import { runsPath, samplesPath } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
-import { blobOid } from "./git-engine";
+import { blobOid } from "../shared/blob-oid";
 
 // What a run is, said once as it starts: what to call it, the file it runs, and what runs it (tsval, or the browser).
 // One that lasts, like the editor as it's used, is kept again as it goes, so its envelope stays on this machine (D-6).
