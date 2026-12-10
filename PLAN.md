@@ -96,9 +96,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **One run, one id.** `workbench/running.ts` and `workbench/runs.ts` each make an id. Run File registers in both,
   F5, live runs and Run Spec only in the first, so `runs_list`'s ids match nothing in `.silo/runs`, and F5 and live
   runs never show in the status bar. F-40 says there's one place.
-- **A live run's outcomes.** A live run skips every write, so a test it runs can fail (capabilities' `gate.ts` inline
-  test does, on `mkdtemp`). Run File keeps that outcome, and its partial reach in place of Run File's own. F-59 keeps a
-  live run as a run; its outcomes shouldn't count.
 
 ### 7. The terminal, tasks and programs
 

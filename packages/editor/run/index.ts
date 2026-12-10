@@ -461,22 +461,27 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	}));
 
 	// The run answers as its program ends, and what it ran is kept after: placing a file's lines parses it with BABLR, which
-	// takes minutes for the 70 or so files of the editor's that run a program, until each is parsed once.
+	// takes minutes for the 70 or so files of the editor's that run a program, until each is parsed once. A live run skipped
+	// its writes (D-17), so its tests' outcomes and what it reached aren't what the code does: it's kept with neither.
 	void run.keep({
 		"versions": result.versions,
 		"exit": exitOf(result),
 		"effects": result.effects,
-		...tests === undefined
+		...tests === undefined || running.live === true
 			? {}
 			: { "tests": tests },
-		"reach": {
-			"tests": [
-				{ "file": entry, "name": "run|" + entry, "ran": ran },
-				...ranIt,
-				...reached
-			],
-			"replaced": (test) => test.name === "run|" + entry || (reached.length > 0 && test.file === entry)
-		},
+		...running.live === true
+			? {}
+			: {
+					"reach": {
+						"tests": [
+							{ "file": entry, "name": "run|" + entry, "ran": ran },
+							...ranIt,
+							...reached
+						],
+						"replaced": (test) => test.name === "run|" + entry || (reached.length > 0 && test.file === entry)
+					}
+				},
 		"observed": own(result.observed)
 	}).catch(function(error: unknown) {
 		parent.error("the run couldn't be kept", {
