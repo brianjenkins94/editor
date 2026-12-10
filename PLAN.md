@@ -156,9 +156,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **A package's slices**, so the code's use joins to part of a package, not all of it (F-62's question); and
   `exceptions.ts`, which shows the kept effects a run decided outside the policy (F-64).
 - **A preview's calls kept in its run's effects** (F-64).
-- **The Margin's calls capped.** `run/values.ts` sends every call before its cap, the Margin keeps every one, and
-  groups them again on every redraw (`extensions/margin/values.ts`'s `rowsOf`), so a helper called 100,000 times
-  freezes the extension host.
 - **What a trace read.** The Margin fills a trace's inputs from `effects` events the debugger never sends, so every
   trace's inputs are empty, and two runs that read different files fold into one.
 
