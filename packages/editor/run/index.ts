@@ -617,6 +617,9 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 		});
 	});
 
+	// (a run's worker asks as it ends, to know what it sent before has been heard)
+	serve(hub, "run.ending", () => undefined);
+
 	serve(hub, "run.file", async function(args) {
 		const { path, timeoutMs } = (args ?? {}) as { "path"?: unknown; "timeoutMs"?: unknown };
 

@@ -361,7 +361,8 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	const linked = createHub({ "id": "run" });
 
-	linked.link(portTransport(hub));
+	const { ready } = linked.link(portTransport(hub));
+
 	// What the program reads and writes in the workspace, reported as the workbench's is (F-71). Not observe(): it would
 	// tap the program's console.
 	const reporter = createArchReporter(linked);
@@ -1031,9 +1032,14 @@ addEventListener("message", async function(event: MessageEvent) {
 			: {}
 	};
 
+	const end = endOf(ended, result, exited, at, exitCodeOf(packages.getProcess()));
+
 	values.flush();
-	// (before the run says it ended, when the workbench ends this worker)
+	// (the workbench unlinks the hub as the run says it ended, and what this worker says can pass what's still on the hub's
+	// port: so the workbench answers on the port first, when it's heard everything before)
+	await ready;
 	tellWrites();
 	reporter.flush();
-	say(endOf(ended, result, exited, at, exitCodeOf(packages.getProcess())));
+	await requestOnce(linked, "run.ending", undefined, { "timeoutMs": 10_000 }).catch(() => undefined);
+	say(end);
 }, { "once": true });
