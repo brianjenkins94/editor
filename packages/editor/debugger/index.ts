@@ -51,13 +51,19 @@ interface Session {
 type EndIn = RunEnd & { "file": string };
 
 // How the run ended, for the Margin, once (the run contract's `ended`): each file it told values of, and the program, the
-// one it ended short in with where.
-function tellEnded(session: Session, end: EndIn | undefined): void {
+// one it ended short in with where. First, what its calls reached (`effects`), which the Margin keeps its trace by.
+function tellEnded(session: Session, result: Ended | undefined): void {
 	if (session.ended === true) {
 		return;
 	}
 
 	session.ended = true;
+
+	if (result !== undefined) {
+		session.event("effects", { "effects": result.effects });
+	}
+
+	const end = endOf(session, result);
 
 	for (const file of new Set([
 		session.program,
@@ -236,7 +242,7 @@ const REQUESTS: Record<string, Handler> = {
 				}
 			}, bablr, span).then(function(result) {
 				launched?.ended.resolve(result);
-				tellEnded(session, endOf(session, result));
+				tellEnded(session, result);
 
 				// (what started it says what it threw itself)
 				if (launched === undefined && result !== undefined && "error" in result) {
@@ -372,7 +378,7 @@ const REQUESTS: Record<string, Handler> = {
 	// (Stop: a program still running is stopped, and kept as stopped, and told as stopped while the session can still tell
 	// it, as VS Code hears nothing of a session it's disconnecting)
 	"terminate": function(session) {
-		tellEnded(session, endOf(session, undefined));
+		tellEnded(session, undefined);
 		session.stop?.();
 
 		return undefined;
@@ -561,4 +567,39 @@ if (isEntry(import.meta)) {
 	assert.equal(word(), SCOPES);
 	session.answered([]);
 	assert.deepEqual(await third, []);
+
+	// A run that ends tells the Margin what its calls reached before it tells how it ended, so the Margin keeps two runs
+	// that read different files apart (traces.ts's traceKey).
+	{
+		const told: [string, unknown][] = [];
+		const ending = {
+			"program": "/src/read.ts",
+			"told": new Map(),
+			"event": function(event: string, body: unknown) {
+				told.push([event, body]);
+			}
+		} as unknown as Session;
+		const read = {
+			"capability": "fs.read",
+			"resource": "/src/a.txt",
+			"how": "made",
+			"calls": 1
+		} as const;
+
+		tellEnded(ending, {
+			"effects": [read]
+		} as Ended);
+		assert.deepEqual(told, [
+			[
+				"effects",
+				{
+					"effects": [read]
+				}
+			],
+			[
+				"ended",
+				{ "file": "/src/read.ts" }
+			]
+		]);
+	}
 }
