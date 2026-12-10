@@ -3,7 +3,8 @@ import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { gfmTable } from "micromark-extension-gfm-table";
 
 // What the parser found (https://github.com/syntax-tree/mdast), with the Markdown around each node's children in place of
-// where it was. A "sentence" is marks.ts's own, and its `ref` is its mark's.
+// where it was. A "sentence" is marks.ts's own, and its `ref` is its mark's. A "keyword" is keywords.ts's: `names` is the
+// kind of thing it is, and its `ref` is its record's.
 export interface Node {
 	"type": string;
 	"children"?: Node[];
@@ -13,6 +14,7 @@ export interface Node {
 	"ordered"?: boolean;
 	"start"?: number;
 	"ref"?: string;
+	"names"?: "decision" | "feature" | "file" | "package";
 	"open"?: string;
 	"close"?: string;
 }

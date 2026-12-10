@@ -1,11 +1,12 @@
 /** @jsxImportSource preact */
 import type { ComponentChildren } from "preact";
 import type { ReaderState, Requests } from "..";
+import type { Entry } from "../keywords";
 import type { Node } from "../markdown";
 import type { MarkOptions, Sentence } from "../marks";
 import type { Question } from "../questions";
 import { Fragment, render } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { readerStyles } from "theme/styles/reader";
 import { parse, textOf } from "../markdown";
 import "theme";
@@ -17,6 +18,7 @@ import "theme/components/checkbox";
 import "theme/components/divider";
 import "theme/components/input";
 import "theme/components/textarea";
+import "theme/components/tooltip";
 
 readerStyles();
 
@@ -141,6 +143,34 @@ function only(node: Node, shown: (ref: string) => boolean): Node | undefined {
 		...node,
 		"children": node.children.map((child) => only(child, shown)).filter((child) => child !== undefined)
 	};
+}
+
+// What the reply names that has a record, which is read by hovering over it. (a record can be long, so it's drawn when
+// it's first shown)
+function Keyword({ node, entry, children }: { "node": Node; "entry": Entry; "children": ComponentChildren }) {
+	const id = useId();
+	const [shown, setShown] = useState(false);
+
+	return (
+		<>
+			{/* (its own title is empty, so the sentence's isn't shown over the record) */}
+			<span id={id} class={"keyword " + node.names} tabIndex={0} title="">{children}</span>
+
+			<wa-tooltip for={id} hide-delay="150" onwa-show={() => { setShown(true); }}>
+				<div class="record wa-stack wa-gap-xs" onClick={(event) => { event.stopPropagation(); }}>
+					<strong>{node.ref + " · " + entry.title}</strong>
+
+					{node.children[0].type === "link"
+						? <code>{node.children[0].url}</code>
+						: null}
+
+					{shown
+						? inline(parse(entry.text).children)
+						: null}
+				</div>
+			</wa-tooltip>
+		</>
+	);
 }
 
 function wordsIn(sentences: Sentence[], tier: Sentence["tier"]) {
@@ -306,7 +336,7 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 					? <small class="reason">{ref + " "}</small>
 					: null}
 
-				<span class={"sentence " + sentence.tier} role="button" tabIndex={0} title={sentence.ref} onClick={open} onKeyDown={(event) => { if (event.key === "Enter") { open(); } }}>{inline(children)}</span>
+				<span class={"sentence " + sentence.tier} role="button" tabIndex={0} title={sentence.ref} onClick={open} onKeyDown={(event) => { if (event.key === "Enter") { open(); } }}>{draw(children)}</span>
 
 				{reasons && sentence.reason !== ""
 					? <small class="reason">{" " + sentence.reason}</small>
@@ -336,6 +366,18 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 	function drawBlock(node: Node): ComponentChildren {
 		if (node.type === "sentence") {
 			return drawSentence(node);
+		}
+
+		if (node.type === "keyword") {
+			const [named] = node.children;
+
+			return (
+				<Keyword node={node} entry={state.records[node.ref]}>
+					{draw(named.type === "link"
+						? named.children
+						: node.children)}
+				</Keyword>
+			);
 		}
 
 		if (!BLOCKS.has(node.type)) {

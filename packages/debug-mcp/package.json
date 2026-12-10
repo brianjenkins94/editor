@@ -19,7 +19,7 @@
   },
   "scripts": {
     "start": "tsx src/bin.ts",
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/store.ts,src/reader/marks.ts,src/reader/questions.ts\" --run \"node --import tsx\" && tsx ../silo/cli/index.ts test --files \"test/*.test.ts\" --run \"node --import tsx --test --test-force-exit\""
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/store.ts,src/reader/keywords.ts,src/reader/marks.ts,src/reader/questions.ts\" --run \"node --import tsx\" && tsx ../silo/cli/index.ts test --files \"test/*.test.ts\" --run \"node --import tsx --test --test-force-exit\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",

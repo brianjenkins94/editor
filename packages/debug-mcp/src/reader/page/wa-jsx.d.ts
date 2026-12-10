@@ -14,6 +14,7 @@ declare module "preact" {
 			"wa-divider": WaAttributes;
 			"wa-input": WaAttributes;
 			"wa-textarea": WaAttributes;
+			"wa-tooltip": WaAttributes;
 		}
 	}
 }

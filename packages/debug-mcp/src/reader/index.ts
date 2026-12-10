@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Rolldown } from "vite";
+import type { Linked } from "./keywords";
 import type { Marked, MarkOptions } from "./marks";
 import type { Question } from "./questions";
 import type { Topic } from "./topics";
@@ -7,6 +8,7 @@ import type { Session, Turn } from "./transcript";
 import * as path from "node:path";
 import * as url from "node:url";
 import { answer, bodyOf, isLocal } from "../sessions";
+import { keywords } from "./keywords";
 import { mark } from "./marks";
 import { answeredBy, recordQuestions, sortQuestions } from "./questions";
 import { timelines } from "./topics";
@@ -25,6 +27,8 @@ export interface ReaderState {
 	"session": string;
 	"turn": Turn;
 	"marked": Marked;
+	// What the reply names that has a record, by the record's id.
+	"records": Linked["records"];
 	"topics": Topic[];
 	// How many messages Haiku has still to read for the timeline.
 	"reading": number;
@@ -68,7 +72,20 @@ export function sessionReader({ root = process.cwd(), projects }: ReaderOptions 
 	const latest = sessions(root, projects);
 	const timelineOf = timelines();
 	let page: ReturnType<typeof buildPage> | undefined;
+	let linking: { "reply": string; "link": ReturnType<typeof keywords> } | undefined;
 	let sorted: { "reply": string; "questions": Record<string, Question>; "trouble": string } | undefined;
+
+	// The records are read again when the reply changes, as it may have changed them.
+	function linkerOf(reply: string) {
+		if (linking?.reply !== reply) {
+			linking = {
+				"reply": reply,
+				"link": keywords(root)
+			};
+		}
+
+		return linking.link;
+	}
 
 	// Haiku sorts a reply's asks once, when it has ended: a failure isn't asked again until there's another reply.
 	function questionsOf({ id, turns }: Session) {
@@ -106,11 +123,15 @@ export function sessionReader({ root = process.cwd(), projects }: ReaderOptions 
 			const { topics, reading, trouble } = timelineOf(session);
 			const questions = questionsOf(session);
 			const turn = session.turns.at(-1);
+			const marked = mark(turn.replied, options);
+			const link = await linkerOf(session.id + turn.at + replyOf(turn).length);
+			const { tree, records } = link(marked.tree);
 
 			return {
 				"session": session.id,
 				"turn": turn,
-				"marked": mark(turn.replied, options),
+				"marked": { ...marked, "tree": tree },
+				"records": records,
 				"topics": topics,
 				"reading": reading,
 				"questions": questions.questions,

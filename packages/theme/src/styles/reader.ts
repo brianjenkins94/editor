@@ -21,6 +21,28 @@ export const readerStyles = stylesheet({
 		"color": "var(--wa-color-text-quiet)",
 		"fontFamily": "var(--wa-font-family-code)"
 	},
+	".keyword": {
+		"textDecoration": "underline dotted"
+	},
+	".feature": {
+		"color": "light-dark(var(--wa-color-blue-40), var(--wa-color-blue-70))"
+	},
+	".decision": {
+		"color": "light-dark(var(--wa-color-green-40), var(--wa-color-green-70))"
+	},
+	".file": {
+		"color": "light-dark(var(--wa-color-purple-40), var(--wa-color-purple-70))"
+	},
+	".package": {
+		"color": "light-dark(var(--wa-color-pink-40), var(--wa-color-pink-70))"
+	},
+	"wa-tooltip": {
+		"--max-width": "60ch"
+	},
+	".record": {
+		"maxHeight": "50vh",
+		"overflow": "auto"
+	},
 	".meter": {
 		"width": "100%",
 		"height": "var(--wa-space-xs)"
