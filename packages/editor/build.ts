@@ -122,8 +122,24 @@ function bundledExtension(name: string, more?: (bundle: (file: string, id: strin
 				return undefined;
 			}
 
+			// (it's bundled by a build of its own, so what that reads is watched here, for the workbench to be built again)
+			const watch = (file: string): void => {
+				this.addWatchFile(file);
+			};
+			const watched: Plugin = {
+				"name": "watched",
+				"moduleParsed": function({ id }) {
+					if (path.isAbsolute(id) && !id.includes("/node_modules/")) {
+						watch(id.split("?")[0]);
+					}
+				}
+			};
+
+			watch(resolvePath(`./${folder}/package.json`));
+
 			const code = await bundleCode(folder, "extension.ts", "extension", "cjs", (source, importer) => source === "vscode" && importer === TAPPED_VSCODE, [
-				commandTap(name)
+				commandTap(name),
+				watched
 			], MODULE_PROCESS_SHIM);
 			const entry = `extension-${createHash("sha256").update(code).digest("hex").slice(0, 8)}.js`;
 			// (its "type" is for tsx, which runs its inline tests as ES modules: the bundle is CommonJS, so it goes)
@@ -136,7 +152,7 @@ function bundledExtension(name: string, more?: (bundle: (file: string, id: strin
 			this.emitFile({ "type": "asset", "fileName": `${folder}/${entry}`, "source": code });
 			this.emitFile({ "type": "asset", "fileName": `${folder}/package.json`, "source": JSON.stringify(manifest, null, "\t") + "\n" });
 
-			for (const [file, source] of Object.entries(await more?.(async (file, id, format = "es") => bundleCode(folder, file, id, format, [], [], MODULE_PROCESS_SHIM)) ?? {})) {
+			for (const [file, source] of Object.entries(await more?.(async (file, id, format = "es") => bundleCode(folder, file, id, format, [], [watched], MODULE_PROCESS_SHIM)) ?? {})) {
 				this.emitFile({ "type": "asset", "fileName": `${folder}/${file}`, "source": source });
 			}
 
