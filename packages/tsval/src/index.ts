@@ -1,4 +1,4 @@
-import type { Load, Observed, Purity, Resolve, Statement, Tell, Time } from "./machine";
+import type { Covered, Load, Observed, Purity, Resolve, Statement, Tell, Time } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -16,9 +16,9 @@ export { timers } from "./timers";
 // `told` is told each value as it's made (D-14).
 export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "skipping"?: (skip: (skips: boolean) => void) => void }
 
-// By file, the lines its statements started on (from 0, as TypeScript counts them), what went through its sites (D-11)
-// and how its functions' calls went (D-12), and what it threw, if it did.
-export interface Run { "ran": Record<string, number[]>; "observed": Record<string, Observed>; "error"?: unknown }
+// By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
+// did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
+export interface Run { "ran": Record<string, number[]>; "covered": Record<string, Covered>; "observed": Record<string, Observed>; "error"?: unknown }
 
 // The program runs as a task, so a top-level await waits as a module's does: what it ran is said once it ends, and what
 // it lasts on has settled. An async call it doesn't wait for may run on after.
@@ -32,10 +32,6 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	});
 	// (what a Halt rejects, so the run ends with it, whatever it was waiting on: first, so one that's settled already wins)
 	const halting = machine.halting.promise;
-	const ran = () => Object.fromEntries([...machine.ran].map(([each, lines]) => [
-		each,
-		[...lines].toSorted((one, other) => one - other)
-	]));
 
 	try {
 		for (const each of [
@@ -62,14 +58,16 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 		]);
 	} catch (error) {
 		return {
-			"ran": ran(),
+			"ran": machine.lines(),
+			"covered": machine.covered(),
 			"observed": machine.observed(),
 			"error": error
 		};
 	}
 
 	return {
-		"ran": ran(),
+		"ran": machine.lines(),
+		"covered": machine.covered(),
 		"observed": machine.observed()
 	};
 }
@@ -1738,9 +1736,43 @@ if (isEntry(import.meta)) {
 		const { before, sites } = instrument();
 
 		ts.transform(ts.createSourceFile(shapes, fs.readFileSync(shapes), ts.ScriptTarget.Latest, true), [before]);
-		assert.deepEqual((await run(shapes, {
+
+		const shaped = await run(shapes, {
 			"globals": { "console": console }
-		})).ran[shapes], sites().map((site) => site.start[0]));
+		});
+
+		assert.deepEqual(shaped.ran[shapes], sites().map((site) => site.start[0]));
+
+		// Each statement is said where the instrumenter has it, with how many times it started: the function's twice, called
+		// in the loop and by the export.
+		assert.deepEqual(shaped.covered[shapes].statements, sites().map((site) => ({
+			"start": site.start,
+			"end": site.end,
+			"count": site.start[0] === 5
+				? 2
+				: 1
+		})));
+
+		// And one that didn't, beside one on its line that did, with 0.
+		const passed = await program("passed.ts", ["if (Math.abs(0) > 1) console.log(\"never\");"]);
+
+		assert.deepEqual((await run(passed, {
+			"globals": { "console": console }
+		})).covered[passed], {
+			"source": "if (Math.abs(0) > 1) console.log(\"never\");",
+			"statements": [
+				{
+					"start": [0, 0],
+					"end": [0, 42],
+					"count": 1
+				},
+				{
+					"start": [0, 21],
+					"end": [0, 42],
+					"count": 0
+				}
+			]
+		});
 
 		// A package is the host's to load, by its specifier and the file importing it: tsval binds what it exports.
 		logged.length = 0;

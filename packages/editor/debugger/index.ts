@@ -1,4 +1,4 @@
-import type { DecideRequest, RunEnd } from "@brianjenkins94/editor-api";
+import type { CoverageEvent, DecideRequest, RunEnd } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
@@ -53,7 +53,8 @@ interface Session {
 type EndIn = RunEnd & { "file": string };
 
 // How the run ended, for the Margin, once (the run contract's `ended`): each file it told values of, and the program, the
-// one it ended short in with where. First, what its calls reached (`effects`), which the Margin keeps its trace by.
+// one it ended short in with where. First, what its calls reached (`effects`), which the Margin keeps its trace by, and how
+// many times each statement ran (`coverage`), which it draws in the gutter.
 function tellEnded(session: Session, result: Ended | undefined): void {
 	if (session.ended === true) {
 		return;
@@ -62,7 +63,18 @@ function tellEnded(session: Session, result: Ended | undefined): void {
 	session.ended = true;
 
 	if (result !== undefined) {
+		const [entry, ...files] = Object.entries(result.covered).toSorted(([one], [other]) => Number(other === session.program) - Number(one === session.program)).map(([file, { source, statements }]): CoverageEvent => ({
+			"file": file,
+			"source": source,
+			"statements": statements,
+			"sites": []
+		}));
+
 		session.event("effects", { "effects": result.effects });
+
+		if (entry !== undefined) {
+			session.event("coverage", { ...entry, "files": files });
+		}
 	}
 
 	const end = endOf(session, result);
@@ -587,7 +599,7 @@ if (isEntry(import.meta)) {
 	assert.deepEqual(await third, []);
 
 	// A run that ends tells the Margin what its calls reached before it tells how it ended, so the Margin keeps two runs
-	// that read different files apart (traces.ts's traceKey).
+	// that read different files apart (traces.ts's traceKey), and what it ran of each file, the program first.
 	{
 		const told: [string, unknown][] = [];
 		const ending = {
@@ -604,14 +616,43 @@ if (isEntry(import.meta)) {
 			"calls": 1
 		} as const;
 
+		const once: { "start": [number, number]; "end": [number, number]; "count": number }[] = [
+			{
+				"start": [0, 0],
+				"end": [0, 7],
+				"count": 1
+			}
+		];
+
 		tellEnded(ending, {
-			"effects": [read]
-		} as Ended);
+			"effects": [read],
+			"covered": {
+				"/src/path.ts": { "source": "path();", "statements": once },
+				"/src/read.ts": { "source": "read();", "statements": once }
+			}
+		} as unknown as Ended);
 		assert.deepEqual(told, [
 			[
 				"effects",
 				{
 					"effects": [read]
+				}
+			],
+			[
+				"coverage",
+				{
+					"file": "/src/read.ts",
+					"source": "read();",
+					"statements": once,
+					"sites": [],
+					"files": [
+						{
+							"file": "/src/path.ts",
+							"source": "path();",
+							"statements": once,
+							"sites": []
+						}
+					]
 				}
 			],
 			[

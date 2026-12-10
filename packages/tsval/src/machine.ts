@@ -169,6 +169,10 @@ function counted(node: ts.Statement) {
 	return (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !ambient(node)) || (isExportAssignment(node) && !isIdentifier(node.expression));
 }
 
+// A file that ran: its text, and each of its statements, where it is ([line, character], from 0) and how many times it
+// started.
+export interface Covered { "source": string; "statements": { "start": [number, number]; "end": [number, number]; "count": number }[] }
+
 // (by kind, in an array: a step reads it each time)
 const HANDLERS: Handler[] = [];
 
@@ -269,7 +273,8 @@ export class Machine {
 	public readonly halting = Promise.withResolvers<never>();
 	public readonly globals: Record<string, unknown>;
 	public readonly modules = new Map<string, Module>();
-	public readonly ran = new Map<string, Set<number>>();
+	// (by file, each statement that started, and how many times)
+	public readonly ran = new Map<string, Map<ts.Statement, number>>();
 	// (each site by its node, which says its file and offsets once the run is said)
 	public readonly sites = new Map<ts.Node, Omit<Value, "start" | "end">>();
 	// (what the host is told of each value as it's made, D-14)
@@ -398,14 +403,14 @@ export class Machine {
 		if (place.counted) {
 			this.starts = frame;
 
-			let lines = this.ran.get(place.file);
+			let statements = this.ran.get(place.file);
 
-			if (lines === undefined) {
-				lines = new Set();
-				this.ran.set(place.file, lines);
+			if (statements === undefined) {
+				statements = new Map();
+				this.ran.set(place.file, statements);
 			}
 
-			lines.add(place.line);
+			statements.set(node, (statements.get(node) ?? 0) + 1);
 		}
 	}
 
@@ -492,6 +497,55 @@ export class Machine {
 				this.impure(call, kind, what);
 			}
 		}
+	}
+
+	// By file, the lines its statements started on.
+	public lines(): Record<string, number[]> {
+		return Object.fromEntries([...this.ran].map(([file, statements]) => [
+			file,
+			[
+				...new Set([
+					...statements.keys()
+				].map((node) => placeOf(node).line))
+			].toSorted((one, other) => one - other)
+		]));
+	}
+
+	// Each file that ran, as it was then, with every statement it has and how many times each started, 0 included.
+	public covered(): Record<string, Covered> {
+		return Object.fromEntries([...this.ran].map(function([file, ran]) {
+			const sourceFile = [
+				...ran.keys()
+			][0].getSourceFile();
+			const statements: Covered["statements"] = [];
+
+			function position(offset: number): [number, number] {
+				const { line, character } = sourceFile.getLineAndCharacterOfPosition(offset);
+
+				return [line, character];
+			}
+
+			ts.forEachChild(sourceFile, function visit(node) {
+				if (ambient(node)) {
+					return;
+				}
+
+				if (counted(node as ts.Statement)) {
+					statements.push({
+						"start": position(node.getStart(sourceFile)),
+						"end": position(node.getEnd()),
+						"count": ran.get(node as ts.Statement) ?? 0
+					});
+				}
+
+				ts.forEachChild(node, visit);
+			});
+
+			return [
+				file,
+				{ "source": sourceFile.text, "statements": statements }
+			];
+		}));
 	}
 
 	// By file, what went through its sites, and how its functions' calls went.

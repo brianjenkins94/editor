@@ -98,7 +98,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 ### 9. The Margin and capabilities
 
-- **Coverage in the gutter.** `extensions/margin/coverage.ts` is back, but nothing sends `coverage`.
 - **A value given in a call's place**: `extensions/margin/mock.ts`, the rule picker's Give a value…, and Give… at a stop.
   So does what an allowed preview call returned, recorded and given back when nobody's watching; nobody watching is a
   refusal until then.
