@@ -189,7 +189,6 @@ Then what can go, or is written twice:
 
 Smaller things that were asked for or found along the way, each done when something reaches it:
 
-- **Needs aren't checked against imports.** Review does it; a script in CI could.
 - **Ways in beyond commands.** F-43 keeps what a command ran. Views, hub requests and buttons are ways in too, and
   aren't counted yet.
 - **`/env/` and `<base>` go.** `packages/editor/index.html` and `build/static-host.ts` still carry them.

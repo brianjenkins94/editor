@@ -6,6 +6,7 @@ import { accepted } from "./decisions";
 import { claimedTests, currentOutcome, hasPassed, latestOutcome, testsOf } from "./evidence";
 import { unusedExports } from "./exports";
 import { ancestry, brokenLinks, cycles, misplaced } from "./links";
+import { importedNeeds } from "./needs";
 import { covers, filesOwnedBy, isCode, liveArchives, outside, overlaps, ownersOf, unowned } from "./ownership";
 import { collisions, gaps, malformedIds, misnamed, unformatted } from "./records";
 import { unreached } from "./unreached";
@@ -73,7 +74,10 @@ function isDone(model: Model, feature: string, parent: Logger) {
 }
 
 function isReady(model: Model, feature: string, state: State, parent: Logger) {
-	const needs = ancestry(model, feature).flatMap((id) => model.features[id]["needs"] ?? []);
+	const needs = ancestry(model, feature).flatMap((id) => [
+		...model.features[id]["needs"] ?? [],
+		...importedNeeds(model, id, parent)
+	]);
 
 	return state !== "built" && needs.every((need) => model.features[need] !== undefined && isDone(model, need, parent));
 }
@@ -454,6 +458,15 @@ if (isEntry(import.meta)) {
 		}
 	}, async function(repo) {
 		assert.equal(check(await load(repo)).features["F-2"].ready, true);
+	});
+
+	// Code shows a need too: F-2's selection, importing F-3's pattern, waits on it with no need in F-2's record.
+	await withRepo({
+		...untested,
+		".backlog/features/F-2 - Replace-in-selection.json": findAndReplace[".backlog/features/F-2 - Replace-in-selection.json"],
+		"src/find/selection.ts": "import { pattern } from \"./regex\";\n\nexport const found = pattern;\n"
+	}, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-2"].ready, false);
 	});
 
 	await withRepo({
