@@ -89,17 +89,17 @@ function portTo(hub: Hub): { "port": MessagePort; "unlink": () => void } {
 }
 
 // What the session's runs share (D-7), and their /tmp, made as the first starts, and made again once a run leaves less
-// than a quarter of either: the packages the store kept are fetched again as runs need them, which beats a run that
-// can't install one (ENOSPC).
+// than half of either, or ran out (ENOSPC): the packages the store kept are fetched again as runs need them, which
+// beats a run that can't install one. A run alone can take more than a quarter: site's gate.ts installs viem.
 const STORE_BYTES = 256 * 1024 * 1024;
 const TMP_BYTES = 64 * 1024 * 1024;
-const LEAST_ROOM = 0.25;
+const LEAST_ROOM = 0.5;
 
 let shared: Pick<Started, "store" | "tmp"> | undefined;
 
 // (unless another run has made them again already)
 function renewIfFull(used: typeof shared, result: Ended | undefined): void {
-	if ((result?.room ?? 1) < LEAST_ROOM && shared === used) {
+	if (((result?.room ?? 1) < LEAST_ROOM || result?.error?.includes("ENOSPC") === true) && shared === used) {
 		shared = undefined;
 	}
 }
