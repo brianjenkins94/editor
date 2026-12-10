@@ -6,6 +6,7 @@ import { instrument } from "almostnode/instrument";
 import ts from "typescript";
 import { blobOid } from "../shared/blob-oid";
 import { preludeOf } from "../shared/evidence-runtime";
+import { withoutInlineTests } from "./inline-tests";
 
 const REPO = path.resolve(url.fileURLToPath(new URL("../../../", import.meta.url))).split(path.sep).join("/");
 
@@ -36,9 +37,10 @@ export async function counted(code: string, id: string): Promise<{ "code": strin
 		return undefined;
 	}
 
+	// (its version is the file's own, but its inline tests aren't counted: they never run here)
 	const version = await blobOid(code);
 	const sites = instrument();
-	const { outputText, sourceMapText } = ts.transpileModule(code, {
+	const { outputText, sourceMapText } = ts.transpileModule(withoutInlineTests(code, id), {
 		"fileName": name,
 		"compilerOptions": {
 			"module": ts.ModuleKind.ESNext,
@@ -97,6 +99,13 @@ if (isEntry(import.meta)) {
 	const code = await instrumented(SOURCE, `${REPO}/${FILE}`);
 
 	assert.notEqual(code, undefined);
+
+	// A module's inline tests aren't counted, and don't come along: what only they import isn't loaded.
+	{
+		const tested = SOURCE + "\nif (isEntry(import.meta)) {\n\tawait import(\"../test/vscode-stand-in\");\n}\n";
+
+		assert.equal((await instrumented(tested, `${REPO}/${FILE}`)).includes("stand-in"), false);
+	}
 
 	// Its source map points at its own lines, past the prelude in front.
 	{

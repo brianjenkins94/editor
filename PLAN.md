@@ -172,9 +172,6 @@ Code that contradicts a decision comes first:
   such ordinals, and more are kept with every run.
 - **The fs gate's two ways around** (D-16). Run File gates only what `load` returns (`run/worker.ts`), and
   `process.getBuiltinModule("node:fs")` and `module.createRequire(…)("fs")` reach almostnode's `fs` ungated.
-- **Bundles without tests** (CLAUDE.md, *Code*). `build.ts`'s workbench and worker builds leave out `inlineTests()`,
-  so `dist/workbench.js` holds 31 `isEntry` blocks and loads the tarball, BABLR and vscode stand-ins, and coverage
-  counts them. One plugin list serves all four builds.
 - **Frozen records** (D-9). `editor/bablr/fast-freeze.ts` makes `Object.freeze` a no-op in the BABLR worker, so
   records are frozen in Node's tests but not in the editor, while `deepFreezeRecord` still walks every one. D-9 or the
   file changes.

@@ -1,26 +1,35 @@
 import type { Plugin } from "vite";
 import { isEntry } from "@brianjenkins94/util/env";
+import ts from "typescript";
 
-// A bundle is never the entry, so a module's inline tests can't run in it: `isEntry(import.meta)`'s block goes, top-level
-// `await` and all, which a CommonJS bundle couldn't hold. It's blanked rather than cut, so every position after it, and
-// the source map, stays where it was.
+// A module's code without its inline tests. A bundle is never the entry, so they can't run in it: `isEntry(import.meta)`'s
+// block goes, top-level `await` and all, which a CommonJS bundle couldn't hold, and so does what only it imports. It's
+// blanked rather than cut, so every position after it, and a source map, stays where it was.
+export function withoutInlineTests(code: string, file = "module.ts"): string {
+	if (!code.includes("isEntry(import.meta)")) {
+		return code;
+	}
+
+	const source = ts.createSourceFile(file.split("?")[0], code, ts.ScriptTarget.Latest);
+	let blanked = code;
+
+	for (const statement of source.statements) {
+		if (ts.isIfStatement(statement) && statement.expression.getText(source) === "isEntry(import.meta)") {
+			const start = statement.getStart(source);
+
+			blanked = blanked.slice(0, start) + code.slice(start, statement.end).replaceAll(/[^\n]/gu, " ") + blanked.slice(statement.end);
+		}
+	}
+
+	return blanked;
+}
+
 export function inlineTests(): Plugin {
 	return {
 		"name": "inline-tests",
 		"enforce": "post",
-		"transform": function(code) {
-			if (!code.includes("isEntry(import.meta)")) {
-				return undefined;
-			}
-
-			const program = this.parse(code);
-			let blanked = code;
-
-			for (const statement of program.body) {
-				if (statement.type === "IfStatement" && code.slice(statement.test.start, statement.test.end) === "isEntry(import.meta)") {
-					blanked = blanked.slice(0, statement.start) + code.slice(statement.start, statement.end).replaceAll(/[^\n]/gu, " ") + blanked.slice(statement.end);
-				}
-			}
+		"transform": function(code, id) {
+			const blanked = withoutInlineTests(code, id);
 
 			return blanked === code
 				? undefined
@@ -33,12 +42,10 @@ if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { parseSync } = await import("vite");
 
-	const parse = (code: string) => parseSync("module.ts", code).program;
-	const transform = inlineTests().transform as (this: { "parse": (code: string) => unknown }, code: string) => { "code": string } | undefined;
 	const module = [
 		"import { isEntry } from \"@brianjenkins94/util/env\";",
 		"",
-		"export const answer = 42;",
+		"export const answer: number = 42;",
 		"",
 		"if (isEntry(import.meta)) {",
 		"\tconst assert = (await import(\"node:assert\")).strict;",
@@ -48,14 +55,15 @@ if (isEntry(import.meta)) {
 		""
 	].join("\n");
 
-	// a bundle leaves out the block under isEntry(import.meta), top-level await and all, and keeps the rest
-	const bundled = transform.call({ "parse": parse }, module).code;
+	// a bundle leaves out the block under isEntry(import.meta), top-level await and all, and keeps the rest where it was
+	const bundled = withoutInlineTests(module);
 
 	assert.equal(bundled.includes("await"), false);
 	assert.equal(bundled.includes("assert"), false);
-	assert.ok(bundled.includes("export const answer = 42;"));
+	assert.ok(bundled.includes("export const answer: number = 42;"));
+	assert.equal(bundled.length, module.length);
 	assert.deepEqual(parseSync("module.ts", bundled).errors, []);
 
 	// a module without one is left as it is
-	assert.equal(transform.call({ "parse": parse }, "export const answer = 42;\n"), undefined);
+	assert.equal(withoutInlineTests("export const answer = 42;\n"), "export const answer = 42;\n");
 }

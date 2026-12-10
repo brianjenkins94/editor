@@ -54,6 +54,15 @@ for (const level of ["warn", "warnOnce"] as const) {
 
 const MODULE_PROCESS_SHIM = "var process=globalThis.process||{\"env\":{},\"argv\":[],\"platform\":\"browser\",\"cwd\":function(){return \"/\";}};";
 
+// What every build of the editor's code takes, the workbench, its workers, the extensions and the dev server: its
+// modules counted, and their inline tests left out.
+function counting(): Plugin[] {
+	return [
+		...coverage(),
+		inlineTests()
+	];
+}
+
 async function bundleCode(folder: string, file: string, id: string, format: "cjs" | "es" | "iife", externals: string[] | ((source: string, importer: string | undefined) => boolean), plugins: Plugin[] = [], banner?: string): Promise<string> {
 	const dir = url.fileURLToPath(new URL(`./${folder}/`, import.meta.url));
 	const output = await build({
@@ -62,8 +71,7 @@ async function bundleCode(folder: string, file: string, id: string, format: "cjs
 		"root": root,
 		"resolve": { "dedupe": SHARED_PACKAGES },
 		"plugins": [
-			...coverage(),
-			inlineTests(),
+			...counting(),
 			...plugins
 		],
 		"build": {
@@ -160,8 +168,7 @@ function releasePlugin(): Plugin {
 export function hostPlugins(): PluginOption[] {
 	return [
 		releasePlugin(),
-		...coverage(),
-		inlineTests(),
+		...counting(),
 		polyfillNode(["fs", "path", "url", "util", "buffer"]),
 		{
 			"name": "coi-headers",
@@ -198,7 +205,7 @@ export async function preBuild(watch = false): Promise<void> {
 		"customLogger": logger,
 		"base": "./",
 		"plugins": [
-			...coverage(),
+			...counting(),
 			bundledExtension("bridge"),
 			bundledExtension("insights"),
 			bundledExtension("margin"),
@@ -229,7 +236,7 @@ export async function preBuild(watch = false): Promise<void> {
 		"worker": {
 			"format": "es",
 			"plugins": () => [
-				...coverage(),
+				...counting(),
 				bablr(),
 				polyfillNode(NODE_POLYFILLS)
 			],
