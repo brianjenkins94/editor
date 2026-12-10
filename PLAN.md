@@ -132,10 +132,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 Code that contradicts a decision comes first:
 
-- **Reach on a line, not a token** (D-10). `bablr-language-ts/lib/anchors.ts` lets a token inside a line stand for
-  it, so a `return {` line's reach sits on "the Nth `return` keyword". Duplicates are numbered across the whole
-  document, so a `return` added above moves every later one's reach. 858 of 6,577 span lines in `.silo/evidence` are
-  such ordinals, and more are kept with every run.
 - **Ways in derived only** (CLAUDE.md, *Prose*: store what's decided, derive the rest). No record has a `ways` field,
   and backlog derives a way in's feature from the registering file's owner. silo's check, `featureOfWay`, History's
   `claiming` and `workbench/decisions.ts` still read a stored one, and `extensions/history/workspace.ts` restates

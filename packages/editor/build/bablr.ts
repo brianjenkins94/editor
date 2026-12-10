@@ -52,6 +52,7 @@ export function bablr(): Plugin {
 			const inputs = [
 				fs.readFileSync(path.join(LANGUAGE, "lib", "grammar.ts")),
 				fs.readFileSync(path.join(LANGUAGE, "lib", "spans.ts")),
+				fs.readFileSync(path.join(LANGUAGE, "lib", "anchors.ts")),
 				fs.readFileSync(RECORD),
 				...Object.keys(dependencies).toSorted().map(installed)
 			];
