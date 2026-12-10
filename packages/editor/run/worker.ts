@@ -75,7 +75,7 @@ const ANSWER_BYTES = 64 * 1024 * 1024;
 // run's: it's started for the run), and the message of what the program threw if it threw, and the statement it was
 // running then (`at`, its line from 0), or the code it exited with. A test file's tests are each said with how they came
 // out.
-export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[] }
+export interface Ended { "ran": Run["ran"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[]; "room"?: number }
 
 // A node:test test, by its titles, outermost first, how it came out, and the program's lines it ran (by file, from 0),
 // its hooks' and subtests' included.
@@ -961,6 +961,12 @@ addEventListener("message", async function(event: MessageEvent) {
 		"counted": counted,
 		"versions": versions,
 		"effects": effectsOf(gate),
+		// (what's left of the session's store and /tmp, the less of the two, as a fraction)
+		"room": Math.min(...["/store", "/tmp"].map(function(mount) {
+			const { freeSpace, totalSpace } = (defaultContext.mounts.get(mount) as unknown as { "usage": () => { "freeSpace": number; "totalSpace": number } }).usage();
+
+			return freeSpace / totalSpace;
+		})),
 		...testing
 			? { "tests": tests }
 			: {}
