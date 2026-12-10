@@ -53,12 +53,27 @@ ${preloads}</head>
 }
 
 export function workbenchPreloadPlugin(): Plugin {
+	let base = "/";
+
 	return {
 		"name": "workbench-preload",
 		"apply": "build",
-		"transformIndexHtml": () => ["workbench.js", "main.js", ...componentStaticChunks(componentDistDirectory())].map((file) => ({
+		"configResolved": function(config) {
+			({ base } = config);
+		},
+		"transformIndexHtml": () => [
+			"workbench.js",
+			"main.js",
+			...componentStaticChunks(componentDistDirectory())
+		].map((file) => ({
 			"tag": "link",
-			"attrs": { "rel": "preload", "as": "script", "crossorigin": "", "fetchpriority": "low", "href": MOUNT.slice(1) + file },
+			"attrs": {
+				"rel": "preload",
+				"as": "script",
+				"crossorigin": "",
+				"fetchpriority": "low",
+				"href": base + MOUNT.slice(1) + file
+			},
 			"injectTo": "head" as const
 		}))
 	};
@@ -138,7 +153,11 @@ export function vscodePlugin(): Plugin {
 		},
 
 		"generateBundle": async function() {
-			this.emitFile({ "type": "asset", "fileName": "__vscode__/host.html", "source": hostHtml(componentDist) });
+			this.emitFile({
+				"type": "asset",
+				"fileName": "__vscode__/host.html",
+				"source": hostHtml(componentDist)
+			});
 
 			const emitted = new Set(["host.html"]);
 
