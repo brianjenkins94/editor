@@ -1,6 +1,6 @@
 {
   "title": "Static host",
-  "why": "The editor is a site: unpacked on any static host, it serves an editor of its own, cross-origin isolated by a service worker where the host can't send the headers, with every path landing on the one page.",
+  "why": "The editor is a site: built for the path a static host serves it at (BASE, `/editor/` on GitHub Pages, the root elsewhere), it serves an editor of its own, cross-origin isolated by a service worker where the host can't send the headers, with every path landing on the one page. Its files are found from that root, not from the page's address, so `<owner>/<repo>` under it is the page too, opened on that repository.",
   "owns": [
     "npm:unenv",
     "npm:vite",

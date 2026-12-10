@@ -254,7 +254,7 @@ if (isEntry(import.meta)) {
 	assert.equal(realmName(`${SITE}/__vscode__/host.html?pane=a`, "Window"), "workbench");
 	assert.equal(realmName(`${SITE}/__vscode__/lsp/debug-worker.js`, "DedicatedWorkerGlobalScope"), "debug-worker");
 	assert.equal(realmName(`${SITE}/__vscode__/webWorkerExtensionHostIframe.html`, "Window"), "exthost-iframe");
-	assert.equal(realmName(`${SITE}/env/someone/repo`, "Window"), "page", "the shell and the app frame share the page's");
+	assert.equal(realmName(`${SITE}/someone/repo`, "Window"), "page", "the shell and the app frame share the page's");
 	assert.equal(realmName(`${SITE}/__vscode__/assets/something.worker.js`, "DedicatedWorkerGlobalScope"), "something.worker.js");
 
 	// a memory measurement, by realm: each window's and worker's bytes, a realm measured in parts added up, what's shared left out (realmsOf, for the run's DevTools endpoint)

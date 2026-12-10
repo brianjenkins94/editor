@@ -97,7 +97,7 @@ const { at, browse, app, byEmail, byGitHub, codeFor, aMinuteLater } = testBrowse
 });
 
 // Connecting GitHub (as `id`) from `signedIn`: its authorize page, GitHub's way back to `returnTo`, and the link code.
-async function connect(signedIn: App, id: number, returnTo = `${signedIn.page}env/octo/hello`): Promise<URL> {
+async function connect(signedIn: App, id: number, returnTo = `${signedIn.page}octo/hello`): Promise<URL> {
 	const asked = await signedIn.call("POST", `${signedIn.prefix}/account/github`, { "return": returnTo });
 
 	assert.equal(asked.status, 200);
@@ -127,7 +127,7 @@ test("an email account connects GitHub: GitHub's way back to the app's page, fin
 
 	const back = await connect(editor, id);
 
-	assert.equal(`${back.origin}${back.pathname}`, `${EDITOR}env/octo/hello`, "back to the page it asked from");
+	assert.equal(`${back.origin}${back.pathname}`, `${EDITOR}octo/hello`, "back to the page it asked from");
 
 	const finished = await editor.call("POST", "/account/github/finish", {
 		"link": back.searchParams.get("link")

@@ -18,8 +18,8 @@ import { inlineTests } from "./build/inline-tests";
 import { editorTypesPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
-import { SPEC_BUILTINS } from "./spec/builtins";
 import { vscodePlugin, workbenchPreloadPlugin } from "./build/vite";
+import { SPEC_BUILTINS } from "./spec/builtins";
 
 export const root = url.fileURLToPath(new URL(".", import.meta.url));
 const resolvePath = (relative: string): string => url.fileURLToPath(new URL(relative, import.meta.url));
@@ -257,7 +257,12 @@ export async function preBuild(watch = false): Promise<void> {
 			"minify": isCI,
 			"sourcemap": sourcemap,
 			"rollupOptions": {
-				"input": { "workbench": "workbench/workbench-entry.tsx", "spec/runner": "spec/runner.ts", "spec/editor": "spec/editor.mjs", ...Object.fromEntries(SPEC_BUILTINS.map((name) => [`spec/node/${name}`, `../almostnode/shims/${name}.ts`])) },
+				"input": {
+					"workbench": "workbench/workbench-entry.tsx",
+					"spec/runner": "spec/runner.ts",
+					"spec/editor": "spec/editor.mjs",
+					...Object.fromEntries(SPEC_BUILTINS.map((name) => [`spec/node/${name}`, `../almostnode/shims/${name}.ts`]))
+				},
 				"preserveEntrySignatures": "strict",
 				"external": ["@brianjenkins94/monaco-vscode-api/main"],
 				"output": {
@@ -284,10 +289,12 @@ export async function preBuild(watch = false): Promise<void> {
 	await buildServiceWorker(root, logger);
 }
 
+// `<owner>/<repo>` under the site's root is this page too (shell/address.ts), so the page's files are found from the
+// root: BASE is where the host serves it, `/editor/` on GitHub Pages.
 async function hostBuild(): Promise<void> {
 	await buildPackage(root, {
 		"customLogger": logger,
-		"base": "./",
+		"base": process.env["BASE"] ?? "/",
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
 		"resolve": {
 			"dedupe": [

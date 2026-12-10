@@ -10,13 +10,18 @@ export async function buildServiceWorker(root: string, logger: Logger): Promise<
 		"customLogger": logger,
 		"base": "./",
 		// As dev serves it (hostPlugins): a module service worker can't hold an inline test's top-level `await`, and has no `process`.
-		"plugins": [inlineTests(), polyfillNode(["fs", "path", "url", "util", "buffer"])],
+		"plugins": [
+			inlineTests(),
+			polyfillNode(["fs", "path", "url", "util", "buffer"])
+		],
 		"build": {
 			"outDir": "../../docs",
 			"emptyOutDir": false,
 			"rollupOptions": {
 				"preserveEntrySignatures": "strict",
-				"input": { "coi-serviceworker": url.fileURLToPath(new URL("../coi-serviceworker.js", import.meta.url)) },
+				"input": {
+					"coi-serviceworker": url.fileURLToPath(new URL("../coi-serviceworker.js", import.meta.url))
+				},
 				"output": { "codeSplitting": false }
 			}
 		}
@@ -34,8 +39,23 @@ export function staticHostPlugin(): Plugin {
 				this.emitFile({ "type": "asset", "fileName": "404.html", "source": index.source });
 			}
 
-			this.emitFile({ "type": "asset", "fileName": "_headers", "source": ["/*", "  Cross-Origin-Opener-Policy: same-origin", "  Cross-Origin-Embedder-Policy: credentialless", "  Content-Security-Policy: frame-ancestors 'self'", "  X-Content-Type-Options: nosniff", ""].join("\n") });
-			this.emitFile({ "type": "asset", "fileName": "_redirects", "source": ["/ /index.html 200", "/env/:owner/:repo /index.html 200", "/env/:owner/:repo/ /index.html 200", ""].join("\n") });
+			this.emitFile({
+				"type": "asset",
+				"fileName": "_headers",
+				"source": [
+					"/*",
+					"  Cross-Origin-Opener-Policy: same-origin",
+					"  Cross-Origin-Embedder-Policy: credentialless",
+					"  Content-Security-Policy: frame-ancestors 'self'",
+					"  X-Content-Type-Options: nosniff",
+					""
+				].join("\n")
+			});
+			this.emitFile({
+				"type": "asset",
+				"fileName": "_redirects",
+				"source": ["/ /index.html 200", ""].join("\n")
+			});
 			this.emitFile({ "type": "asset", "fileName": ".assetsignore", "source": "packages/\n*.map\n" });
 			this.emitFile({ "type": "asset", "fileName": "robots.txt", "source": "User-agent: *\nDisallow: /\n" });
 		}
