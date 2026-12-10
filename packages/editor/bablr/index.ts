@@ -78,10 +78,14 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 		let tail: Promise<unknown> = Promise.resolve();
 		let waiting = 0;
 
-		hub.link(portTransport(spawned));
+		const unlink = hub.link(portTransport(spawned));
+
+		// (a worker that failed goes, unlinked and stopped, so only the next one serves `bablr.*` and writes the cache)
 		watchWorker(spawned, "bablr-worker", (message) => {
 			dead.abort(new Error("BABLR's worker failed: " + message));
 			started = undefined;
+			unlink();
+			spawned.terminate();
 		});
 
 		started = {
