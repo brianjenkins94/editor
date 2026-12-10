@@ -88,13 +88,14 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 ### 9. The Margin and capabilities
 
-- **A value given in a call's place**: `extensions/margin/mock.ts`, the rule picker's Give a value…, and Give… at a stop.
-  So does what an allowed preview call returned, recorded and given back when nobody's watching; nobody watching is a
-  refusal until then.
+- **A value given in a preview's call's place.** A rule that gives a program's call a value (F-63) doesn't give a page's
+  fetch one yet. What an allowed preview call returned, recorded, would be given back when nobody's watching; nobody
+  watching is a refusal until then.
 - **More of the gate.** A package's calls, the network and commands aren't gated (F-58's questions). almostnode's
   `shims/fs-capabilities.ts`, the gate's table for its `fs`, comes with a package's calls.
 - **Rules in the code**: `extensions/margin/placed.ts` and `extensions/bridge/placed-rules.ts`, which set a variable at
-  a stop, for the debugger's stops.
+  a stop, for the debugger's stops, and `extensions/margin/mock.ts`, which sets one on every run and gives a program its
+  `process.argv`.
 - **Live runs, more often.** Running again on an interval while the file differs from its last run, the `run.liveRuns`
   settings, and a pin (`extensions/margin/pin.ts`), which gives a skipped call what it returned when it last ran for
   real.

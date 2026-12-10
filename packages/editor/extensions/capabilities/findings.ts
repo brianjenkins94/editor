@@ -57,6 +57,7 @@ function severityOf({ effective }: Decision, { capability, dangerous }: Finding)
 	return {
 		"deny": vscode.DiagnosticSeverity.Error,
 		"skip": vscode.DiagnosticSeverity.Information,
+		"give": vscode.DiagnosticSeverity.Information,
 		"allow": vscode.DiagnosticSeverity.Hint
 	}[effective];
 }

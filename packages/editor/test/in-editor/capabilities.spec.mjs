@@ -1,0 +1,39 @@
+// A call a run stops at (packages/editor/capabilities/), answered in the Margin. Runs in the editor: Run Spec.
+import { expect, test } from "@playwright/test";
+
+import { codeOf, openEditor, openFile, retype } from "./editor.mjs";
+
+test("A call is given a value in its place, once at its stop, then on every run by a rule", async ({ page }) => {
+	const workbench = await openEditor(page, { "makes.ts": "import { mkdtempSync } from \"node:fs\";\n\nconsole.log(\"made \" + mkdtempSync(\"out-\"));\n" });
+	const output = workbench.locator(".repl");
+	const asked = workbench.locator(".pane-item", { "hasText": "mkdtempSync" }).first();
+	const input = workbench.locator(".quick-input-widget input[type='text'], .quick-input-widget input:not([type])").first();
+	const picker = workbench.locator(".quick-input-widget");
+	const option = (text) => workbench.locator(".quick-input-list .monaco-list-row", { "hasText": text }).first();
+
+	await openFile(workbench, "makes.ts");
+	await codeOf(workbench).press("F5");
+	await asked.getByText("Give…").click({ "timeout": 30_000 });
+	await expect(picker).toContainText("returns", { "timeout": 15_000 });
+	await input.fill("this-once");
+	await input.press("Enter");
+	await expect(output).toContainText("made this-once", { "timeout": 30_000 });
+
+	// Once was once: it stops again, where a rule is made.
+	await codeOf(workbench).press("F5");
+	await asked.getByText("Rule…").click({ "timeout": 30_000 });
+	await option("Every fs:write call").click({ "timeout": 15_000 });
+	await option("Give a value…").click({ "timeout": 15_000 });
+	await expect(picker).toContainText("returns", { "timeout": 15_000 });
+	await input.fill("by-a-rule");
+	await input.press("Enter");
+	await expect(output).toContainText("made by-a-rule", { "timeout": 30_000 });
+
+	// The rule gives it from then on, without stopping.
+	await retype(workbench, "import { mkdtempSync } from \"node:fs\"; console.log(\"then \" + mkdtempSync(\"out-\"));");
+	await codeOf(workbench).press("F5");
+	await expect(output).toContainText("then by-a-rule", { "timeout": 30_000 });
+
+	// And nothing was made.
+	await expect(workbench.locator(".explorer-folders-view")).not.toContainText("out-");
+});

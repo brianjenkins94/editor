@@ -1,14 +1,16 @@
 import type { AskEvent, CapabilityChoice, DecideRequest } from "@brianjenkins94/editor-api";
 import type { Logger } from "@brianjenkins94/util/logger";
-import type { Rule } from "@brianjenkins94/util/silo/policy";
+import type { Disposition, Rule } from "@brianjenkins94/util/silo/policy";
 import type * as vscodeApi from "vscode";
 import { problemOf, ruleMatches } from "@brianjenkins94/util/silo/policy";
 import { keepAlways, policyOf, replaceRule } from "./policy";
 
 type Lasts = "call" | "run" | "always" | "rule";
 
+interface Answer { "verdict": DecideRequest["verdict"]; "value"?: unknown; "lasts": Lasts }
+
 // (a rule made at the stop, F-63: how it decides the call, which it has to cover)
-function ruled(rule: Rule | undefined, ask: AskEvent): "allow" | "skip" | "deny" {
+function ruled(rule: Rule | undefined, ask: AskEvent): Answer {
 	if (rule === undefined) {
 		throw new Error("A rule answer needs its rule.");
 	}
@@ -23,28 +25,37 @@ function ruled(rule: Rule | undefined, ask: AskEvent): "allow" | "skip" | "deny"
 		throw new Error("That rule doesn't cover this call.");
 	}
 
-	const decision = rule.then.map((action) => action.action_id).find((id) => id === "allow" || id === "skip" || id === "deny");
+	const decision = rule.then.find(({ action_id, target_id }) => action_id === "allow" || action_id === "skip" || action_id === "deny" || (action_id === "give" && target_id === "result"));
 
 	if (decision === undefined) {
-		throw new Error("That rule doesn't allow, skip or deny the call.");
+		throw new Error("That rule doesn't allow, skip or deny the call, or give its result.");
 	}
 
-	return decision;
+	return {
+		"verdict": decision.action_id as DecideRequest["verdict"],
+		"value": decision.argument,
+		"lasts": "rule"
+	};
 }
 
 // What an answer at a call's stop says (D-16): how the call goes, and for how long, this call, the rest of the run, or
-// always, or by a rule made there (F-63), kept as always is. A result given in the call's place comes with the Margin's
-// mocks.
-function answerOf(choice: CapabilityChoice, ask: AskEvent, rule?: Rule): { "verdict": "allow" | "skip" | "deny"; "lasts": Lasts } {
+// always, or by a rule made there (F-63), kept as always is. A value is given in the call's place just this once, or by a
+// rule.
+function answerOf(choice: CapabilityChoice, ask: AskEvent, rule: Rule | undefined, value: unknown): Answer {
 	if (choice === "give-once") {
-		throw new Error("Not yet implemented.");
+		if (value === undefined) {
+			throw new Error("Giving a value needs the value.");
+		}
+
+		return {
+			"verdict": "give",
+			"value": value,
+			"lasts": "call"
+		};
 	}
 
 	if (choice === "rule") {
-		return {
-			"verdict": ruled(rule, ask),
-			"lasts": "rule"
-		};
+		return ruled(rule, ask);
 	}
 
 	const [verdict, lasts] = choice.split("-") as ["allow" | "skip" | "deny", string | undefined];
@@ -57,9 +68,9 @@ function answerOf(choice: CapabilityChoice, ask: AskEvent, rule?: Rule): { "verd
 	};
 }
 
-// (how it was decided, as the run keeps an effect: an exception to the policy, allowed once or always, or refused)
+// (how it was decided, as the run keeps an effect: an exception to the policy, allowed or given once or always, or refused)
 function decidedOf(verdict: string, lasts: string): DecideRequest["decided"] {
-	if (verdict !== "allow") {
+	if (verdict !== "allow" && verdict !== "give") {
 		return "refused";
 	}
 
@@ -76,7 +87,7 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 	const asks = new Map<string, AskEvent>();
 	const runRules = new Map<string, Rule[]>();
 
-	vscode.commands.registerCommand("editor.capability.decide", async function(id: string, choice: CapabilityChoice, rule?: Rule) {
+	vscode.commands.registerCommand("editor.capability.decide", async function(id: string, choice: CapabilityChoice, rule?: Rule, given?: unknown) {
 		using span = parent.span("editor.capabilities.decide.decide", {
 			"choice": choice
 		});
@@ -87,7 +98,7 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 			throw new Error("That run isn't stopped at a call.");
 		}
 
-		const { verdict, lasts } = answerOf(choice, ask, rule ?? undefined);
+		const { verdict, value, lasts } = answerOf(choice, ask, rule ?? undefined, given);
 		const root = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(ask.file))?.uri.path ?? "/";
 
 		if (lasts === "run") {
@@ -106,7 +117,7 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 				}
 			]);
 		} else if (lasts === "always") {
-			keepAlways(root, ask.capability, ask.resource, verdict);
+			keepAlways(root, ask.capability, ask.resource, verdict as Disposition);
 		} else if (lasts === "rule") {
 			replaceRule(root, undefined, rule);
 		}
@@ -117,6 +128,7 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 		span.info("decided", { "capability": ask.capability, "verdict": verdict, "lasts": lasts });
 		await session.customRequest("decide", {
 			"verdict": verdict,
+			"value": value,
 			...lasts === "call"
 				? {}
 				: {

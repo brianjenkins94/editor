@@ -79,7 +79,7 @@ const debug: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "debug_decide",
 			"config": {
-				"description": `Answer the call a session stopped at (reason capability: a write, a fetch or another call your policy hasn't decided), as the Margin's buttons do, and get where it stops next or that it ended: ${OUTCOME}. allow lets the call run, skip doesn't make it, deny fails it; alone it's this call, -run every such call until the run ends, -always a rule in the person's policy. Answer only as the person has said to: otherwise say what it's asking.`,
+				"description": `Answer the call a session stopped at (reason capability: a write, a fetch or another call your policy hasn't decided), as the Margin's buttons do, and get where it stops next or that it ended: ${OUTCOME}. allow lets the call run, skip doesn't make it, deny fails it, and give-once has this call return value instead; the others alone are this call, -run every such call until the run ends, -always a rule in the person's policy. Answer only as the person has said to: otherwise say what it's asking.`,
 				"inputSchema": {
 					"choice": z.enum([
 						"allow-once",
@@ -90,12 +90,14 @@ const debug: ToolFamily = ({ request }) => [
 						"skip-always",
 						"deny",
 						"deny-run",
-						"deny-always"
+						"deny-always",
+						"give-once"
 					]),
+					"value": z.unknown().optional().describe("What the call returns, for give-once"),
 					"session": SESSION
 				}
 			},
-			"handler": async ({ choice, session }, { signal }) => ok(request("debug.decide", { "choice": choice, "session": session }, signal, 60_000))
+			"handler": async ({ choice, value, session }, { signal }) => ok(request("debug.decide", { "choice": choice, "value": value, "session": session }, signal, 60_000))
 		})
 	},
 	{

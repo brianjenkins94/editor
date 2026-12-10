@@ -58,6 +58,12 @@ function questionOf({ session, ask }: Asking): { "items": PaneItem[]; "marks": P
 			choice("Skip", ["skip", "skip-run", "skip-always"], "Don't make it: the run goes on as if it did nothing"),
 			choice("Deny", ["deny", "deny-run", "deny-always"], "Fail it, as a denied call does (EACCES)"),
 			{
+				"title": "Give…",
+				"command": "margin.give",
+				"arguments": [session, ask.capability, ask.resource],
+				"tooltip": "Don't make it: this call returns what you say"
+			},
+			{
 				"title": "Rule…",
 				"command": "margin.rule",
 				"arguments": [session, ask.capability, ask.resource],
@@ -131,6 +137,14 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.commands.registerCommand("margin.decide", async function(session: string, choice: CapabilityChoice) {
 			await vscode.commands.executeCommand("editor.capability.decide", session, choice);
 			clear(session);
+		}),
+		vscode.commands.registerCommand("margin.give", async function(session: string, capability: string, resource: string) {
+			const given = await vscode.commands.executeCommand<{ "value": unknown } | undefined>("capabilities.pickValue", capability, resource);
+
+			if (given !== undefined) {
+				await vscode.commands.executeCommand("editor.capability.decide", session, "give-once", undefined, given.value);
+				clear(session);
+			}
 		}),
 		vscode.commands.registerCommand("margin.rule", async function(session: string, capability: string, resource: string) {
 			const rule = await vscode.commands.executeCommand<Rule | undefined>("capabilities.pickRule", capability, resource);

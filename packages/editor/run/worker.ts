@@ -674,6 +674,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const gate: Gate = {
 		"policy": policy,
 		"live": live,
+		"bytes": (text) => (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer.from(text),
 		"ask": function(asked) {
 			if (at === undefined) {
 				return { "verdict": "deny", "decided": "policy" };
@@ -702,7 +703,11 @@ addEventListener("message", async function(event: MessageEvent) {
 				gate.policy = answered.policy ?? gate.policy;
 				stepping = undefined;
 
-				return { "verdict": answered.verdict, "decided": answered.decided };
+				return {
+					"verdict": answered.verdict,
+					"value": answered.value,
+					"decided": answered.decided
+				};
 			}
 
 			stepping = how === CONTINUE || how === STEP_BACK

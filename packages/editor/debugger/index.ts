@@ -368,20 +368,17 @@ const REQUESTS: Record<string, Handler> = {
 
 		return undefined;
 	},
-	// (at a call's stop, how the call goes, and the policy from then on if the answer changed it: F-58)
+	// (at a call's stop, how the call goes, with the value it's given if it is, and the policy from then on if the answer
+	// changed it: F-58)
 	"decide": function(session, args) {
-		const { verdict, policy, decided } = args as unknown as DecideRequest;
+		const { verdict, value, policy, decided } = args as unknown as DecideRequest;
 
 		if (session.paused?.reason !== "capability") {
 			throw new Error("The program isn't stopped at a call, so there's nothing to decide.");
 		}
 
-		if (verdict === "give") {
-			throw new Error("Not yet implemented.");
-		}
-
 		goOn(session);
-		decide(session.control, verdict, policy, decided);
+		decide(session.control, verdict, { "policy": policy, "value": value }, decided);
 		session.then(function() {
 			session.event("continued", { "threadId": 1, "allThreadsContinued": true });
 		});

@@ -1,8 +1,8 @@
 import type { AskEvent } from "@brianjenkins94/editor-api";
 import type { Effect } from "@brianjenkins94/util/silo/evidence";
-import type { Policy } from "@brianjenkins94/util/silo/policy";
+import type { Policy, Subject } from "@brianjenkins94/util/silo/policy";
 import { isEntry } from "@brianjenkins94/util/env";
-import { effectiveDisposition, isDangerous } from "@brianjenkins94/util/silo/policy";
+import { effectiveDisposition, givenResult, isDangerous, ruleFor } from "@brianjenkins94/util/silo/policy";
 
 // Which of fs's methods read and which write, by what each does at its first path: its synchronous ones and those that
 // make a stream, then the asynchronous ones, fs.promises's (the callback API's share their names). A copy or a rename
@@ -61,24 +61,44 @@ const LANDS = new Set([
 	"rename"
 ]);
 
-export type Verdict = "allow" | "skip" | "deny";
+export type Verdict = "allow" | "skip" | "deny" | "give";
 
 // What a call the policy asks about is, as the Margin asks it: the answer is how the call goes.
 export type Asked = Pick<AskEvent, "capability" | "callee" | "resource" | "resolved" | "dangerous">;
 
-// How a call goes, and what decided it: the policy, or the person's answer at the call, an exception to it.
-export interface Answered { "verdict": Verdict; "decided": NonNullable<Effect["decided"]> }
+// How a call goes, with what it's given in its place if it is, and what decided it: the policy, or the person's answer at
+// the call, an exception to it.
+export interface Answered { "verdict": Verdict; "value"?: unknown; "decided": NonNullable<Effect["decided"]> }
 
 // The run's policy, which an answer can change for the rest of the run, and who's asked; `live` for a run after an edit,
 // which nobody's asked about (D-17). What its calls did is counted in `effects`, by capability, what it reached, how it
-// went and what decided it, for the run's record (F-64).
-export interface Gate { "policy": Policy; "ask": (asked: Asked) => Answered; "live"?: boolean; "effects"?: Map<string, Effect> }
+// went and what decided it, for the run's record (F-64). `bytes` makes the program's own Buffer of a text given to it.
+export interface Gate { "policy": Policy; "ask": (asked: Asked) => Answered; "live"?: boolean; "effects"?: Map<string, Effect>; "bytes"?: (text: string) => Uint8Array }
 
 const HOW: Record<Verdict, Effect["how"]> = {
 	"allow": "made",
 	"skip": "skipped",
-	"deny": "denied"
+	"deny": "denied",
+	"give": "given"
 };
+
+// The actions that say how a call goes: the first rule about the call with one of them decides it.
+export const DECIDING = [
+	"allow",
+	"deny",
+	"skip",
+	"ask",
+	"give"
+];
+
+// What the policy gives in a call's place, when the rule that decides it is one that gives its result.
+export function givenBy(policy: Policy, subject: Subject): { "value": unknown } | undefined {
+	const given = givenResult(policy, subject);
+
+	return given !== undefined && given.rule === ruleFor(policy, subject, DECIDING)
+		? { "value": given.value }
+		: undefined;
+}
 
 // What a run's gated calls did, each kind of call once, with how many times it was made.
 export function effectsOf(gate: Pick<Gate, "effects">): Effect[] {
@@ -106,15 +126,24 @@ export function counted(gate: Pick<Gate, "effects">, capability: string, resourc
 	return verdict;
 }
 
-// How a call goes: as the policy decides it, or, where it asks, as the person answers (D-16). A live run makes a read the
-// policy allows, and skips the rest (D-17).
+// How a call goes: as the policy decides it, or, where it asks, as the person answers (D-16). A live run gives what a rule
+// gives, makes a read the policy allows, and skips the rest (D-17).
 function answerOf(gate: Gate, capability: string, resource: string, callee: string): Answered {
 	const dangerous = isDangerous(capability);
-	const disposition = effectiveDisposition(gate.policy, capability, resource, dangerous, {
-		"trigger": gate.live === true
-			? "edit"
-			: "you"
-	});
+	const trigger = gate.live === true
+		? "edit"
+		: "you";
+	const given = givenBy(gate.policy, { "trigger": trigger, "capability": capability, "resource": resource });
+
+	if (given !== undefined) {
+		return {
+			"verdict": "give",
+			"value": given.value,
+			"decided": "policy"
+		};
+	}
+
+	const disposition = effectiveDisposition(gate.policy, capability, resource, dangerous, { "trigger": trigger });
 
 	if (gate.live === true) {
 		return {
@@ -138,8 +167,28 @@ function answerOf(gate: Gate, capability: string, resource: string, callee: stri
 	});
 }
 
-function verdictOf(gate: Gate, capability: string, resource: string, callee: string): Verdict {
-	return counted(gate, capability, resource, answerOf(gate, capability, resource, callee));
+function decidedOf(gate: Gate, capability: string, resource: string, callee: string): Answered {
+	const answered = answerOf(gate, capability, resource, callee);
+
+	counted(gate, capability, resource, answered);
+
+	return answered;
+}
+
+// A file's contents or a command's output, given as JSON or text: text if the call asked for an encoding, else bytes.
+function contentsOf(gate: Gate, value: unknown, options: unknown): string | Uint8Array {
+	const text = typeof value === "string"
+		? value
+		: JSON.stringify(value);
+	const encoding = typeof options === "object"
+		? (options as { "encoding"?: string } | null)?.encoding
+		: options;
+
+	if (typeof encoding === "string" && encoding !== "buffer") {
+		return text;
+	}
+
+	return gate.bytes?.(text) ?? new TextEncoder().encode(text);
 }
 
 // (a path as the program gave it, a string, a URL or bytes)
@@ -173,8 +222,19 @@ function refused(method: string, path: string): Error {
 	});
 }
 
+const READS_CONTENTS = new Set([
+	"readFileSync",
+	"readFile"
+]);
+
+const STREAMS = new Set([
+	"createReadStream",
+	"createWriteStream"
+]);
+
 // The fs a program imports, each method that reaches a file decided as it's called: one allowed is made, one skipped
-// isn't, as if it did nothing, and one denied fails as a refused call does. `promises` for fs.promises, whose methods
+// isn't, as if it did nothing, one given a value returns it, a read's as the file's contents, and one denied fails as a
+// refused call does. `promises` for fs.promises, whose methods
 // settle instead; the callback API's call their callback.
 export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, callee = "fs", promises = false): Record<string, unknown> {
 	const gated: Record<string, unknown> = { ...fs };
@@ -190,22 +250,29 @@ export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, ca
 
 		gated[method] = function(...args: unknown[]) {
 			const path = resolved(cwd, args[0]);
-			const at = verdictOf(gate, "fs:" + op, path, `${callee}.${method}`);
-			const lands = LANDS.has(method) && at === "allow"
-				? verdictOf(gate, "fs:write", resolved(cwd, args[1]), `${callee}.${method}`)
+			const at = decidedOf(gate, "fs:" + op, path, `${callee}.${method}`);
+			const { verdict, value } = LANDS.has(method) && at.verdict === "allow"
+				? decidedOf(gate, "fs:write", resolved(cwd, args[1]), `${callee}.${method}`)
 				: at;
 
-			if (lands === "allow") {
+			if (verdict === "allow") {
 				return real.apply(fs, args);
 			}
 
-			const error = lands === "deny"
+			if (verdict === "give" && STREAMS.has(method)) {
+				throw new Error("Not yet implemented.");
+			}
+
+			const error = verdict === "deny"
 				? refused(method, path)
 				: null;
+			const result = verdict === "give" && READS_CONTENTS.has(method)
+				? contentsOf(gate, value, args[1])
+				: value;
 
 			if (promises) {
 				return error === null
-					? Promise.resolve()
+					? Promise.resolve(result)
 					: Promise.reject(error);
 			}
 
@@ -214,7 +281,7 @@ export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, ca
 
 				if (typeof callback === "function") {
 					setTimeout(() => {
-						callback(error);
+						callback(error, result);
 					});
 				}
 
@@ -225,7 +292,7 @@ export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, ca
 				throw error;
 			}
 
-			return undefined;
+			return result;
 		};
 	}
 
@@ -287,8 +354,8 @@ function unstarted(method: string, command: string): Error {
 }
 
 // The child_process a program imports, each command it spawns decided as it's called, as the capability exec reaching
-// its command line (D-24): one allowed is started, one skipped isn't, as if it did nothing and exited 0, and one denied
-// fails as a command that can't be started does. node isn't decided here: it's a run of its own, whose calls are.
+// its command line (D-24): one allowed is started, one skipped isn't, as if it did nothing and exited 0, one given a value
+// exits 0 having printed it, and one denied fails as a command that can't be started does. node isn't decided here: it's a run of its own, whose calls are.
 export function gatedChildProcess(children: Record<string, unknown>, gate: Gate): Record<string, unknown> {
 	const gated: Record<string, unknown> = { ...children };
 
@@ -304,7 +371,7 @@ export function gatedChildProcess(children: Record<string, unknown>, gate: Gate)
 				return real.apply(children, args);
 			}
 
-			const verdict = verdictOf(gate, "exec", line, `child_process.${method}`);
+			const { verdict, value } = decidedOf(gate, "exec", line, `child_process.${method}`);
 
 			if (verdict === "allow") {
 				return real.apply(children, args);
@@ -317,9 +384,10 @@ export function gatedChildProcess(children: Record<string, unknown>, gate: Gate)
 			const error = verdict === "deny"
 				? unstarted(method, command)
 				: undefined;
-			const nothing = options.encoding === undefined || options.encoding === "buffer"
-				? new Uint8Array(0)
-				: "";
+			const nothing = contentsOf(gate, "", options);
+			const printed = verdict === "give"
+				? contentsOf(gate, value, options)
+				: nothing;
 
 			if (method === "spawnSync") {
 				return {
@@ -328,8 +396,8 @@ export function gatedChildProcess(children: Record<string, unknown>, gate: Gate)
 						? 0
 						: null,
 					"signal": null,
-					"output": [null, nothing, nothing],
-					"stdout": nothing,
+					"output": [null, printed, nothing],
+					"stdout": printed,
 					"stderr": nothing,
 					...error === undefined
 						? {}
@@ -341,7 +409,7 @@ export function gatedChildProcess(children: Record<string, unknown>, gate: Gate)
 				throw error;
 			}
 
-			return nothing;
+			return printed;
 		};
 	}
 
@@ -361,6 +429,7 @@ if (isEntry(import.meta)) {
 	const folder = fs.mkdtempSync(path.join(tmpdir(), "gate-")).replaceAll("\\", "/");
 	const asked: Asked[] = [];
 	let answer: Verdict = "skip";
+	let value: unknown;
 	const gate: Gate = {
 		"policy": EMPTY_POLICY,
 		"ask": function(ask) {
@@ -368,6 +437,7 @@ if (isEntry(import.meta)) {
 
 			return {
 				"verdict": answer,
+				"value": value,
 				"decided": answer === "allow"
 					? "once"
 					: "refused"
@@ -409,6 +479,46 @@ if (isEntry(import.meta)) {
 		assert.equal(asked.length, 0);
 		assert.equal(fs.readFileSync(path.join(folder, "out.txt"), "utf8"), "y");
 
+		// Given a value, at its stop, it returns that and isn't made.
+		answer = "give";
+		value = "given-folder";
+		assert.equal(gated.mkdtempSync("made-"), "given-folder");
+		assert.deepEqual(fs.readdirSync(folder), ["out.txt"]);
+		answer = "allow";
+		value = undefined;
+
+		// A rule gives it without asking: a read, the contents, as text where it asks for text. The first rule about the call
+		// decides it, so a rule before that one wins.
+		const rates: Policy = {
+			"version": 1,
+			"rules": [
+				{
+					"when": {
+						"logicalType_id": "all",
+						"predicates": [
+							{ "target_id": "resource", "operator_id": "is", "argument": resolved(folder, "rates.json") }
+						]
+					},
+					"then": [
+						{ "action_id": "give", "target_id": "result", "argument": { "CA": 0.13 } }
+					]
+				}
+			]
+		};
+
+		asked.length = 0;
+		gate.policy = rates;
+		assert.deepEqual(JSON.parse(gated.readFileSync("rates.json", "utf8")), { "CA": 0.13 });
+		assert.equal(new TextDecoder().decode(await gated.promises.readFile("rates.json")), JSON.stringify({ "CA": 0.13 }));
+		gate.live = true;
+		assert.equal(gated.readFileSync("rates.json", "utf8"), JSON.stringify({ "CA": 0.13 }));
+		gate.live = false;
+		gate.policy = withRule(rates, "fs:read", resolved(folder, "rates.json"), "deny");
+		assert.throws(() => gated.readFileSync("rates.json"), { "code": "EACCES" });
+		assert.equal(asked.length, 0);
+		assert.equal(effectsOf(gate).find((effect) => effect.how === "given" && effect.resource.endsWith("/rates.json"))?.calls, 3);
+		gate.policy = withRule(EMPTY_POLICY, "fs:write", resolved(folder, "out.txt"), "allow");
+
 		// The run's record says what its calls did: each kind once, how many times, and what decided it (F-64).
 		const out = resolved(folder, "out.txt");
 		const said = (how: string, decided: string): number | undefined => effectsOf(gate).find((effect) => effect.capability === "fs:write" && effect.resource === out && effect.how === how && effect.decided === decided)?.calls;
@@ -447,7 +557,12 @@ if (isEntry(import.meta)) {
 		assert.equal(children.execFileSync("git", ["init", "--bare", "repo.git"], { "encoding": "utf8" }), "");
 		assert.deepEqual([asked[0].capability, asked[0].callee, asked[0].resource], ["exec", "child_process.execFileSync", "git init --bare repo.git"]);
 		assert.equal(children.spawnSync("git", ["status"]).status, 0);
+		answer = "give";
+		value = "main\n";
+		assert.equal(children.execFileSync("git", ["branch"], { "encoding": "utf8" }), "main\n");
+		assert.equal(children.spawnSync("git", ["branch"], { "encoding": "utf8" }).stdout, "main\n");
 		answer = "deny";
+		value = undefined;
 		assert.throws(() => children.execFileSync("git", ["push"]), { "code": "EACCES" });
 		assert.equal(children.spawnSync("git", ["push"]).error?.message, "spawnSync git EACCES");
 		answer = "allow";

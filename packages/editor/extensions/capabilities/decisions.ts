@@ -3,7 +3,8 @@ import type { Disposition, Effective, Rule } from "@brianjenkins94/util/silo/pol
 import type { Finding } from "./engine";
 import { effectiveDisposition, EMPTY_POLICY, isDangerous, parsePolicy, ruleFor } from "@brianjenkins94/util/silo/policy";
 import * as vscode from "vscode";
-import { pickRule } from "./rule-picker";
+import { DECIDING, givenBy } from "../../capabilities/gate";
+import { pickRule, pickValue } from "./rule-picker";
 import { describeRule } from "./rules";
 
 export const POLICY_FILES = "**/.silo/{policy.json,policy/*.json}";
@@ -11,9 +12,7 @@ export const POLICY_FILES = "**/.silo/{policy.json,policy/*.json}";
 // The policy files apart, as the workbench reads them (`editor.capability.policyFiles`): the person's own, and the shared.
 export interface PolicyFiles { "mine": { "file": string; "rules": Rule[] }; "shared": { "file": string; "rules": Rule[] } }
 
-export interface Decision { "effective": Effective; "rule"?: Rule; "whose"?: "mine" | "shared" }
-
-const DECISIONS = ["allow", "deny", "skip", "ask"];
+export interface Decision { "effective": Effective | "give"; "rule"?: Rule; "whose"?: "mine" | "shared" }
 
 // How a run of yours decides a call (F-58), and by whose rule: the person's own first, then the shared; with none, a
 // dangerous call stops and asks.
@@ -26,12 +25,14 @@ export function decisionOf(files: PolicyFiles, { capability, resource = "" }: Pi
 			...files.shared.rules
 		]
 	};
-	const ruleIn = (whose: "mine" | "shared"): Rule | undefined => ruleFor({ ...EMPTY_POLICY, "rules": files[whose].rules }, subject, DECISIONS);
+	const ruleIn = (whose: "mine" | "shared"): Rule | undefined => ruleFor({ ...EMPTY_POLICY, "rules": files[whose].rules }, subject, DECIDING);
 	const mine = ruleIn("mine");
 	const shared = mine === undefined
 		? ruleIn("shared")
 		: undefined;
-	const effective = effectiveDisposition(policy, capability, resource, isDangerous(capability), { "trigger": "you" });
+	const effective = givenBy(policy, subject) === undefined
+		? effectiveDisposition(policy, capability, resource, isDangerous(capability), { "trigger": "you" })
+		: "give";
 
 	if (mine !== undefined) {
 		return { "effective": effective, "rule": mine, "whose": "mine" };
@@ -42,10 +43,11 @@ export function decisionOf(files: PolicyFiles, { capability, resource = "" }: Pi
 		: { "effective": effective, "rule": shared, "whose": "shared" };
 }
 
-const SAID: Record<Effective, string> = {
+const SAID: Record<Decision["effective"], string> = {
 	"allow": "Allowed",
 	"deny": "Denied",
 	"skip": "Skipped",
+	"give": "Given a value",
 	"review": "Undecided"
 };
 
@@ -148,6 +150,7 @@ export function installDecisions(context: vscode.ExtensionContext, log?: Logger)
 			}
 		}),
 		vscode.commands.registerCommand("capabilities.pickRule", pickRule),
+		vscode.commands.registerCommand("capabilities.pickValue", pickValue),
 		vscode.commands.registerCommand("capabilities.takeOut", async (file: string, taken: Rule) => {
 			await span("takeOut", async () => replace(file, taken, undefined));
 		}),

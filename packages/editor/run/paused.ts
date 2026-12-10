@@ -25,33 +25,33 @@ const RESUMING = new Set([
 	DECIDE
 ]);
 
-// After the word, the length of the policy an answer changed, what decided the call, and the policy's text: the run's from
-// then on.
-const POLICY_LENGTH = 2;
+// After the word, the length of what comes with an answer, what decided the call, and the text of what comes with it: the
+// policy, the run's from then on, if the answer changed it, and the value the call's given, if it is.
+const WITH_LENGTH = 2;
 const DECIDED = 3;
-const POLICY_AT = 4 * Int32Array.BYTES_PER_ELEMENT;
+const WITH_AT = 4 * Int32Array.BYTES_PER_ELEMENT;
 
-export const CONTROL_BYTES = POLICY_AT + 64 * 1024;
+export const CONTROL_BYTES = WITH_AT + 64 * 1024;
 
-const VERDICTS: Verdict[] = ["allow", "skip", "deny"];
+const VERDICTS: Verdict[] = ["allow", "skip", "deny", "give"];
+
+interface With { "policy"?: Policy; "value"?: unknown }
 
 const DECISIONS: Answered["decided"][] = ["once", "always", "refused", "policy"];
 
-// The debugger's side of an answer: how the call goes, and the policy from now on, if the answer changed it.
-export function decide(word: Int32Array, verdict: Verdict, policy?: Policy, decided: Answered["decided"] = verdict === "allow"
+// The debugger's side of an answer: how the call goes, and what comes with it.
+export function decide(word: Int32Array, verdict: Verdict, given: With = {}, decided: Answered["decided"] = verdict === "allow"
 	? "once"
 	: "refused"): void {
-	const text = new TextEncoder().encode(policy === undefined
-		? ""
-		: JSON.stringify(policy));
-	const bytes = new Uint8Array(word.buffer, POLICY_AT);
+	const text = new TextEncoder().encode(JSON.stringify(given));
+	const bytes = new Uint8Array(word.buffer, WITH_AT);
 
 	if (text.length > bytes.length) {
-		throw new Error("The policy is too long to hand the run.");
+		throw new Error("The answer is too long to hand the run.");
 	}
 
 	bytes.set(text);
-	Atomics.store(word, POLICY_LENGTH, text.length);
+	Atomics.store(word, WITH_LENGTH, text.length);
 	Atomics.store(word, 1, VERDICTS.indexOf(verdict));
 	Atomics.store(word, DECIDED, DECISIONS.indexOf(decided));
 	Atomics.store(word, 0, DECIDE);
@@ -60,17 +60,12 @@ export function decide(word: Int32Array, verdict: Verdict, policy?: Policy, deci
 
 // The worker's side: what the debugger said.
 export function decided(word: Int32Array): Answered & { "policy"?: Policy } {
-	const length = Atomics.load(word, POLICY_LENGTH);
-	const policy = length === 0
-		? undefined
-		: JSON.parse(new TextDecoder().decode(new Uint8Array(word.buffer, POLICY_AT, length).slice())) as Policy;
+	const length = Atomics.load(word, WITH_LENGTH);
 
 	return {
+		...JSON.parse(new TextDecoder().decode(new Uint8Array(word.buffer, WITH_AT, length).slice())) as With,
 		"verdict": VERDICTS[Atomics.load(word, 1)],
-		"decided": DECISIONS[Atomics.load(word, DECIDED)],
-		...policy === undefined
-			? {}
-			: { "policy": policy }
+		"decided": DECISIONS[Atomics.load(word, DECIDED)]
 	};
 }
 

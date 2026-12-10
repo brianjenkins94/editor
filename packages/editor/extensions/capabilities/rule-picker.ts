@@ -5,17 +5,39 @@ import { scopesOf } from "./rules";
 const ACTIONS = [
 	{ "label": "Allow", "description": "Let it run, for real", "action": "allow" },
 	{ "label": "Skip", "description": "Don't make it: the run goes on as if it did nothing", "action": "skip" },
-	{ "label": "Deny", "description": "Fail it, as a refused call does (EACCES)", "action": "deny" }
+	{ "label": "Deny", "description": "Fail it, as a refused call does (EACCES)", "action": "deny" },
+	{ "label": "Give a value…", "description": "Don't make it: it returns what you say", "action": "give" }
 ];
+
+function aboutOf(capability: string, resource?: string): string {
+	return resource === undefined
+		? capability
+		: `${capability} on ${resource}`;
+}
+
+// What a call returns in its place, as the person types it: JSON, or else the text itself.
+export async function pickValue(capability: string, resource?: string): Promise<{ "value": unknown } | undefined> {
+	const typed = await vscode.window.showInputBox({
+		"title": `What ${aboutOf(capability, resource)} returns`,
+		"prompt": "JSON, or text"
+	});
+
+	if (typed === undefined) {
+		return undefined;
+	}
+
+	try {
+		return { "value": JSON.parse(typed) as unknown };
+	} catch {
+		return { "value": typed };
+	}
+}
 
 // A rule about a call, as the person makes it (F-63): what it covers, from just what the call reaches to every call of
 // its kind, then what happens.
 export async function pickRule(capability: string, resource?: string): Promise<Rule | undefined> {
-	const about = resource === undefined
-		? capability
-		: `${capability} on ${resource}`;
 	const scope = await vscode.window.showQuickPick(scopesOf(capability, resource).map((each) => ({ ...each })), {
-		"title": `A rule about ${about}`,
+		"title": `A rule about ${aboutOf(capability, resource)}`,
 		"placeHolder": "What should it cover?"
 	});
 
@@ -28,12 +50,27 @@ export async function pickRule(capability: string, resource?: string): Promise<R
 		"placeHolder": "What should happen?"
 	});
 
-	return what === undefined
+	if (what === undefined) {
+		return undefined;
+	}
+
+	if (what.action !== "give") {
+		return {
+			"when": scope.when,
+			"then": [
+				{ "action_id": what.action }
+			]
+		};
+	}
+
+	const given = await pickValue(capability, resource);
+
+	return given === undefined
 		? undefined
 		: {
 				"when": scope.when,
 				"then": [
-					{ "action_id": what.action }
+					{ "action_id": "give", "target_id": "result", "argument": given.value }
 				]
 			};
 }
