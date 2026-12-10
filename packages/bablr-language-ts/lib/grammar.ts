@@ -599,6 +599,9 @@ export class TypeScriptAtrivial extends ESNext.atrivial {
 
 	public static canonicalURL = canonicalURL;
 
+	// (the base grammar's, which its types don't declare)
+	declare public attributes: ReturnType<typeof BListKeyed.create>;
+
 	public constructor() {
 		super();
 		// `endsWithBlock`: set by If/For/While so the statement list can allow `if (a) {} b()` on one line

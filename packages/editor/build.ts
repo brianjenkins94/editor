@@ -1,4 +1,4 @@
-import type { Plugin, Rolldown, RollupOutput } from "vite";
+import type { Plugin, PluginOption, Rolldown } from "vite";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as path from "node:path";
@@ -92,7 +92,7 @@ async function bundleCode(folder: string, file: string, id: string, format: "cjs
 				}
 			}
 		}
-	}) as RollupOutput[];
+	}) as Rolldown.RolldownOutput[];
 
 	return output[0].output.find((chunk) => chunk.type === "chunk")?.code ?? "";
 }
@@ -120,7 +120,7 @@ function bundledExtension(name: string, more?: (bundle: (file: string, id: strin
 			const entry = `extension-${createHash("sha256").update(code).digest("hex").slice(0, 8)}.js`;
 			// (its "type" is for tsx, which runs its inline tests as ES modules: the bundle is CommonJS, so it goes)
 			const manifest = {
-				...JSON.parse(fs.readFileSync(resolvePath(`./${folder}/package.json`), "utf8")) as Record<string, unknown>,
+				...JSON.parse(fs.readFileSync(resolvePath(`./${folder}/package.json`))) as Record<string, unknown>,
 				"type": undefined,
 				"browser": entry
 			};
@@ -157,7 +157,7 @@ function releasePlugin(): Plugin {
 	};
 }
 
-export function hostPlugins(): Plugin[] {
+export function hostPlugins(): PluginOption[] {
 	return [
 		releasePlugin(),
 		...coverage(),
