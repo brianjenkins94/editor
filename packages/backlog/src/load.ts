@@ -127,26 +127,35 @@ function reachOf(repo): Reach | undefined {
 		...latest.values()
 	].toSorted((one, other) => one.reacher.file.localeCompare(other.reacher.file) || one.reacher.name.localeCompare(other.reacher.name));
 	const files: Reach["files"] = {};
-	// (each file parsed once, though every test that reached it reads it)
-	const parsed = new Map<string, ReturnType<typeof parseStable>>();
+	// (each file kept, with the tests that reached it, by key: read once, whoever reached it)
+	const reached = new Map<string, { "file": string; "tests": Map<string, number> }>();
 
 	chosen.forEach(function({ reacher, folder }, index) {
 		for (const file of reacher.files) {
 			const kept = path.join(folder, file + ".jsonl");
 
-			if (!parsed.has(kept)) {
-				parsed.set(kept, fs.existsSync(kept)
-					? parseStable(fs.readFileSync(kept))
-					: []);
+			if (!reached.has(kept)) {
+				reached.set(kept, { "file": file, "tests": new Map() });
 			}
 
-			for (const line of parsed.get(kept)) {
-				if (line.kind === "reached" && line.by?.includes(reacher.key) === true) {
-					((files[file] ??= {})[line.span] ??= []).push(index);
-				}
-			}
+			reached.get(kept).tests.set(reacher.key, index);
 		}
 	});
+
+	for (const [kept, { file, tests }] of reached) {
+		const lines = fs.existsSync(kept)
+			? parseStable(fs.readFileSync(kept))
+			: [];
+
+		for (const line of lines.filter((each) => each.kind === "reached")) {
+			const by = (line.by ?? []).filter((key) => tests.has(key)).map((key) => tests.get(key));
+
+			if (by.length > 0) {
+				files[file] ??= {};
+				files[file][line.span] = (files[file][line.span] ?? []).concat(by).toSorted((one, other) => one - other);
+			}
+		}
+	}
 
 	return {
 		"tests": chosen.map(({ reacher }) => ({ "file": reacher.file, "name": reacher.name })),
@@ -306,17 +315,29 @@ if (isEntry(import.meta)) {
 		[many[span % many.length].key]
 	])));
 
-	await withRepo({
-		...findAndReplace,
-		".silo/evidence/ada/default.node.jsonl": reachersText(many),
-		...Object.fromEntries(many[0].files.map((file) => [".silo/evidence/ada/default.node/" + file + ".jsonl", spans]))
-	}, async function(repo) {
-		const started = performance.now();
-		const { reach } = await load(repo);
+	// (how long loading some of their reach takes, from the same files)
+	async function took(reachers: typeof many): Promise<number> {
+		let ms: number;
 
-		assert.equal(reach.tests.length, 200);
-		assert.ok(performance.now() - started < 1000, "Reading 200 tests' reach took " + Math.round(performance.now() - started) + " ms.");
-	});
+		await withRepo({
+			...findAndReplace,
+			".silo/evidence/ada/default.node.jsonl": reachersText(reachers),
+			...Object.fromEntries(many[0].files.map((file) => [".silo/evidence/ada/default.node/" + file + ".jsonl", spans]))
+		}, async function(repo) {
+			const started = performance.now();
+			const { reach } = await load(repo);
+
+			ms = performance.now() - started;
+			assert.equal(reach.tests.length, reachers.length);
+		});
+
+		return ms;
+	}
+
+	const one = await took(many.slice(0, 1));
+	const all = await took(many);
+
+	assert.ok(all < one * 20, "Reading 200 tests' reach took " + Math.round(all) + " ms, and one's " + Math.round(one) + ".");
 
 	const broken = {
 		...findAndReplace,
