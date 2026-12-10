@@ -2,7 +2,7 @@ import "./fast-freeze";
 // (A comment, so sorting leaves the freeze first.)
 import type { SpanRef, SpanShape } from "@brianjenkins94/util/silo/annotations";
 import type { Kept, Parse, ParsedNode } from "./parses";
-import { atomsOf, cstSpansAsync, deriveIdentityAsync, editGroups, follow, pickAnchor, spanAnchors } from "@brianjenkins94/bablr-language-ts";
+import { atomsOf, cstSpansAsync, deriveIdentityAsync, follow, pickAnchor, spanAnchors } from "@brianjenkins94/bablr-language-ts";
 import { createHub, portTransport, serve } from "@brianjenkins94/hub";
 import { observe } from "@brianjenkins94/observability";
 import { OBSERVED, PIPELINE, referTo, resolve } from "@brianjenkins94/util/silo/annotations";
@@ -173,31 +173,6 @@ serve(hub, "bablr.verdict", async (args, { signal }) => {
 			span.end({ "op": "unparsable" });
 
 			return { "verdict": "unparsable", "changedNodeIds": [], "changedLines": [] };
-		}
-	});
-});
-
-serve(hub, "bablr.editGroups", async (args, { signal }) => {
-	const { chain } = args as { "chain": string[] };
-
-	return log.span("editor.bablr.worker.editGroups", { "count": chain.length }, async (span) => {
-		try {
-			const grouped = await editGroups(chain, {
-				"signal": signal,
-				"parse": spansFor(signal)
-			}) as { "groups": unknown[]; "bursts": number };
-
-			span.end({ "groups": grouped.groups.length, "bursts": grouped.bursts });
-
-			return grouped;
-		} catch (error) {
-			if (signal.aborted) {
-				throw error;
-			}
-
-			span.end({ "unparsable": true });
-
-			return { "groups": [], "bursts": 0 };
 		}
 	});
 });

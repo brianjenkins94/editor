@@ -16,16 +16,11 @@ const MOST_OTHERS = 50;
 
 const MOST_WHY = 300;
 
-interface Parse { "parsed": boolean; "why"?: string; "comments"?: number[] }
+interface Parse { "parsed": boolean; "why"?: string }
 
 export interface Bablr {
-	"stripped": (text: string, signal?: AbortSignal) => Promise<string | undefined>;
-	"spans": (source: string) => Promise<{ "spans"?: { "id": string; "type"?: string; "start": number; "end": number }[]; "unparsable"?: string }>;
 	"refer": (source: string, file: string, ranges: { "start": number; "end": number }[]) => Promise<{ "refs"?: (SpanRef | null)[]; "unparsable"?: string }>;
-	"editGroups": (chain: string[]) => Promise<{ "groups": EditGroup[]; "bursts": number; "cosmetic"?: boolean[] }>;
 }
-
-export interface EditGroup { "label": string; "kind": string; "startLine": number; "endLine": number; "edits": number; "nodeIds": string[] }
 
 function sourceBytes(args: unknown): number {
 	const { source, contents, chain } = (args ?? {}) as { "source"?: unknown; "contents"?: unknown; "chain"?: unknown };
@@ -115,10 +110,10 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 	};
 
 	const parsing = async (text: string, signal?: AbortSignal): Promise<Parse> => {
-		const { why, comments } = await worker().ask<{ "why"?: string; "comments"?: number[] }>("parse", { "source": text }, signal);
+		const { why } = await worker().ask<{ "why"?: string }>("parse", { "source": text }, signal);
 
 		return why === undefined
-			? { "parsed": true, "comments": comments ?? [] }
+			? { "parsed": true }
 			: { "parsed": false, "why": why };
 	};
 
@@ -400,25 +395,6 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 	});
 
 	return {
-		"spans": async (source) => worker().ask("spans", { "source": source }),
-		"refer": async (source, file, ranges) => worker().ask("refer", { "source": source, "file": file, "ranges": ranges }),
-		"editGroups": async (chain) => worker().ask("editGroups", { "chain": chain }),
-		"stripped": async (text, signal) => {
-			const { parsed, comments = [] } = await parsing(text, signal);
-
-			if (!parsed) {
-				return undefined;
-			}
-
-			let blanked = "";
-			let at = 0;
-
-			for (let index = 0; index < comments.length; index += 2) {
-				blanked += text.slice(at, comments[index]) + text.slice(comments[index], comments[index + 1]).replace(/[^\n]/gu, " ");
-				at = comments[index + 1];
-			}
-
-			return blanked + text.slice(at);
-		}
+		"refer": async (source, file, ranges) => worker().ask("refer", { "source": source, "file": file, "ranges": ranges })
 	};
 }

@@ -204,9 +204,6 @@ Then what's back but wrong:
 
 Then what can go, or is written twice:
 
-- **Code nothing reaches.** bablr-language-ts's `editGroups` chain, with `Bablr`'s
-  `editGroups`, `spans` and `stripped`, about 290, which `export.unused` misses because each name appears in another
-  file.
 - **Written twice.** The kill switch and the narrower switches, one mechanism (`api/src/maintenance.ts`, admin's
   `maintenance.tsx`), about 70 lines. editor-api's `LoadedPackage` and `Effect`, field for field util's
   `silo/evidence`. `shared/architecture-model.ts`'s `subjectMatches`, beside hub's `matches`.
