@@ -75,4 +75,16 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 	await page.locator(".gp-commit wa-button").click();
 	await expect(page.locator(".gp-commit [role='status']")).toContainText(/^Committed \w{7} and pushed main/u, { "timeout": 120_000 });
 	expect([api.repository("ann/app").tip().message, api.repository("ann/app").tip().files["src/index.ts"]]).toEqual(["Once more", "export const answer = 44;\n"]);
+
+	// A commit made and not pushed waits, and the panel offers to push it: Push sends it, committing nothing (D-34).
+	await retype(workbench, "export const answer = 45;\n");
+	await terminal.input.pressSequentially("git commit -a -m \"Waits\"\n");
+
+	const push = page.locator(".gp-commit wa-button", { "hasText": "Push 1 commit" });
+
+	await expect(push).toBeVisible({ "timeout": 60_000 });
+	await push.click();
+	await expect(page.locator(".gp-commit [role='status']")).toContainText("Pushed main", { "timeout": 120_000 });
+	await expect(push).toBeHidden({ "timeout": 60_000 });
+	expect([api.repository("ann/app").tip().message, api.repository("ann/app").tip().files["src/index.ts"]]).toEqual(["Waits", "export const answer = 45;\n"]);
 });

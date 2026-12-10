@@ -79,7 +79,7 @@ export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, m
 			throw new Error(`GitHub changed files you've changed here, so it can't catch up: ${(pulled.conflicts ?? []).join(", ")}`);
 		}
 
-		if (pulled.outcome === "diverged") {
+		if (pulled.outcome === "diverged" && files?.length !== 0) {
 			made = await commit();
 			pulled = await pull();
 		}
@@ -126,10 +126,17 @@ export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, m
 				: { "sha": made }
 		});
 
+		// (a commit made, none asked for, as Push asks, or none needed)
+		let said = `Nothing to commit: pushed ${pushed.ref}`;
+
+		if (made !== undefined) {
+			said = `Committed ${made} and pushed ${pushed.ref}`;
+		} else if (files?.length === 0) {
+			said = `Pushed ${pushed.ref}`;
+		}
+
 		return {
-			"said": caught + (made === undefined
-				? `Nothing to commit: pushed ${pushed.ref}`
-				: `Committed ${made} and pushed ${pushed.ref}`),
+			"said": caught + said,
 			"failed": false,
 			...made === undefined
 				? {}
@@ -160,6 +167,11 @@ export async function commitAndPush(rpc: Pick<ShellContext["rpc"], "request">, m
 	} finally {
 		span.end();
 	}
+}
+
+// What waits to be pushed, pushed, as Push does (D-34): GitHub's commits taken in first, and nothing committed.
+export async function pushWaiting(rpc: Pick<ShellContext["rpc"], "request">, repo: string): Promise<CommitOutcome> {
+	return commitAndPush(rpc, "", repo, []);
 }
 
 function CommitControl({ shell }: { "shell": ShellContext }) {
@@ -382,6 +394,24 @@ if (isEntry(import.meta)) {
 
 	assert.deepEqual(await commitAndPush(nothing.rpc, "m", "someone/repo"), { "said": "Nothing to commit: pushed main", "failed": false });
 	assert.equal(nothing.asked.includes("git.commit"), false);
+
+	// what waits is pushed, after GitHub's commits are taken in, and nothing's committed, though files are changed
+	const waits = workbench({
+		"git.pull": {
+			"ref": "main",
+			"outcome": "fast-forwarded",
+			"files": ["c.txt"]
+		},
+		"git.status": {
+			"files": [
+				{ "path": "a.txt" }
+			]
+		},
+		"git.push": pushed
+	});
+
+	assert.deepEqual(await pushWaiting(waits.rpc, "someone/repo"), { "said": "Caught up with GitHub (1 files). Pushed main", "failed": false });
+	assert.equal(waits.asked.includes("git.commit"), false);
 
 	// with nothing to push to, committed only, and why it wasn't pushed
 	assert.deepEqual(await commitOnly(workbench({

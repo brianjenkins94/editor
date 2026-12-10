@@ -29,6 +29,11 @@
         "category": "Developer"
       },
       {
+        "command": "editor.git.push",
+        "title": "Push",
+        "category": "Git"
+      },
+      {
         "command": "editor.agentTools.show",
         "title": "Show Agents' Tool Use",
         "category": "Developer"

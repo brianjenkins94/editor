@@ -1,6 +1,6 @@
 {
   "title": "Push",
-  "why": "The workbench's repository pulls from and pushes to the GitHub repository it was loaded from, its requests carried by the shell through the API (git.pull, git.push, git.branch), and only there, signed in; the shell also says who a commit is by (git.identity). When both sides moved on, a pull merges them, and lines both changed are marked in the file for a person to settle. A refused push says GitHub's reason.",
+  "why": "The workbench's repository pulls from and pushes to the GitHub repository it was loaded from, its requests carried by the shell through the API (git.pull, git.push, git.branch), and only there, signed in; the shell also says who a commit is by (git.identity). When both sides moved on, a pull merges them, and lines both changed are marked in the file for a person to settle. A refused push says GitHub's reason. What's committed after where GitHub's branch was last seen, by a pull or a push, waits to be pushed (git.waiting): while it does, the changes panel shows Push, and Git: Push does the same, taking GitHub's commits in first and committing nothing (D-34).",
   "parent": "F-32",
   "owns": [
     "packages/editor/shared/git-remote.ts",

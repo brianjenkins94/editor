@@ -101,6 +101,8 @@ export function installGitPush(hub: Hub, log: Logger): HttpClient {
 		return { ...fetched, "url": url };
 	});
 
+	serve(hub, "git.waiting", async () => engine.waiting());
+
 	serve(hub, "git.push", async (args) => {
 		const { ref, force } = (args ?? {}) as { "ref"?: unknown; "force"?: unknown };
 		const url = await engine.githubRemote();
@@ -267,7 +269,10 @@ if (isEntry(import.meta)) {
 
 		const first = editor();
 
+		// (what waits to be pushed isn't known until GitHub's branch has been seen, D-34)
+		assert.equal(await first.request("git.waiting"), undefined);
 		assert.deepEqual(await first.request("git.push"), { "ref": "main", "ok": true, "url": ORIGIN });
+		assert.equal(await first.request("git.waiting"), 0);
 		assert.equal(git("--git-dir", bare, "rev-parse", "main"), await engine.headCommit());
 		assert.equal(git("--git-dir", bare, "show", "main:a.txt"), "one");
 		assert.ok(first.sent.length > 0 && first.sent.every((url) => url.startsWith(ORIGIN + "/")));
@@ -282,9 +287,11 @@ if (isEntry(import.meta)) {
 		await theirs({ "c.txt": "theirs\n" });
 		await fs.promises.writeFile(`${DIR}/d.txt`, "mine\n");
 		await engine.commitAll("mine");
+		assert.equal(await first.request("git.waiting"), 1);
 		assert.equal((await first.request("git.pull"))["outcome"], "merged");
 		assert.deepEqual([await read("c.txt"), await read("d.txt")], ["theirs\n", "mine\n"]);
 		assert.equal((await first.request("git.push"))["ok"], true);
+		assert.equal(await first.request("git.waiting"), 0);
 
 		// each changed the same lines: both marked in the file, and which file says why
 		await theirs({ "a.txt": "one\ntheirs\n" });

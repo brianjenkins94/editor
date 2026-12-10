@@ -6,15 +6,15 @@ import type { DiffRowInfo, Review, ReviewFile } from "../shared/git-hunks";
 import { createRpcClient } from "@brianjenkins94/hub";
 import { render } from "preact";
 import { useEffect, useReducer, useRef, useState } from "preact/hooks";
-import { commitAndPush, commitOnly } from "./commit";
+import { gitPanelStyles } from "theme/styles/git-panel";
+import { ghError, ghOk } from "theme/styles/shell";
+import { commitAndPush, commitOnly, pushWaiting } from "./commit";
 import { shared, useStore } from "./feature";
 import "theme/components/checkbox";
 import "theme/components/textarea";
 import "theme/components/button";
 import "theme/components/badge";
 import "theme/chrome";
-import { gitPanelStyles } from "theme/styles/git-panel";
-import { ghError, ghOk } from "theme/styles/shell";
 
 gitPanelStyles();
 
@@ -23,12 +23,25 @@ interface DiffRow { "t": "ctx" | "add" | "del"; "text": string }
 export interface DiffOverlay { "el": HTMLElement; "title": HTMLElement; "body": HTMLElement; "close": HTMLElement }
 
 function plainRows(head: string, working: string, rows: DiffRowInfo[]): DiffRow[] {
-	const [headLines, workingLines] = [head.split("\n"), working.split("\n")];
+	const [headLines, workingLines] = [
+		head.split("\n"),
+		working.split("\n")
+	];
 
 	return rows.flatMap((row): DiffRow[] => {
-		const [left, right]: DiffRow[] = [{ "t": "del", "text": headLines[row.leftNo - 1] }, { "t": "add", "text": workingLines[row.rightNo - 1] }];
+		const [left, right]: DiffRow[] = [
+			{ "t": "del", "text": headLines[row.leftNo - 1] },
+			{ "t": "add", "text": workingLines[row.rightNo - 1] }
+		];
 
-		const sides: Record<DiffRowInfo["type"], DiffRow[]> = { "ctx": [{ "t": "ctx", "text": workingLines[row.rightNo - 1] }], "add": [right], "del": [left], "mod": [left, right] };
+		const sides: Record<DiffRowInfo["type"], DiffRow[]> = {
+			"ctx": [
+				{ "t": "ctx", "text": workingLines[row.rightNo - 1] }
+			],
+			"add": [right],
+			"del": [left],
+			"mod": [left, right]
+		};
 
 		return sides[row.type];
 	});
@@ -77,17 +90,26 @@ function langFor(path: string): string {
 		return "javascript";
 	}
 
-	return path.endsWith(".json") ? "json" : "tsx";
+	return path.endsWith(".json")
+		? "json"
+		: "tsx";
 }
 
-const ROW_MARKS: Record<DiffRow["t"] | "gap", string> = { "add": "+", "del": "-", "gap": "", "ctx": " " };
+const ROW_MARKS: Record<DiffRow["t"] | "gap", string> = {
+	"add": "+",
+	"del": "-",
+	"gap": "",
+	"ctx": " "
+};
 
 function commitLabelOf(committing: boolean, pushing: boolean, allChecked: boolean, chosen: number, total: number): string {
 	if (committing) {
 		return pushing ? "Committing and pushing…" : "Committing…";
 	}
 
-	return `${allChecked ? "Commit all changes" : `Commit ${String(chosen)} of ${String(total)}`}${pushing ? " and push" : ""}`;
+	return `${allChecked
+		? "Commit all changes"
+		: `Commit ${String(chosen)} of ${String(total)}`}${pushing ? " and push" : ""}`;
 }
 
 const prefersDark = (): boolean => window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -153,6 +175,8 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 	const [selected, setSelected] = useState<string | undefined>(undefined);
 	const [committing, setCommitting] = useState(false);
 	const [outcome, setOutcome] = useState<{ "said": string; "failed": boolean } | undefined>(undefined);
+	// (commits waiting to be pushed, D-34)
+	const [waiting, setWaiting] = useState(0);
 	const { githubUser, boundRepo } = useStore(shared);
 	const pushing = githubUser !== undefined && boundRepo !== undefined;
 	const [, force] = useReducer<number, void>((x) => x + 1, 0);
@@ -173,7 +197,9 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 		const total = changedCount.get(path);
 
 		if (dropped !== undefined && dropped.size > 0) {
-			return total !== undefined && dropped.size >= total ? "off" : "partial";
+			return total !== undefined && dropped.size >= total
+				? "off"
+				: "partial";
 		}
 
 		return "all";
@@ -207,7 +233,10 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 	const showDiff = async (path: string): Promise<void> => {
 		setSelected(path);
 
-		const [shown] = await review({ "paths": [path], "texts": true });
+		const [shown] = await review({
+			"paths": [path],
+			"texts": true
+		});
 
 		if (shown === undefined) {
 			hideOverlay();
@@ -232,9 +261,13 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 				"head": head,
 				"working": working,
 				"lang": langFor(path),
-				"mode": prefersDark() ? "dark" : "light",
+				"mode": prefersDark()
+					? "dark"
+					: "light",
 				"rows": rows,
-				"deselectedRows": [...(lineDeselect.get(path) ?? [])],
+				"deselectedRows": [
+					...(lineDeselect.get(path) ?? [])
+				],
 				"onRowSelection": (dropped) => {
 					if (dropped.length === 0) {
 						lineDeselect.delete(path);
@@ -263,6 +296,8 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 	const refresh = async (options?: { "timeoutMs": number }): Promise<void> => {
 		const { "files": next } = await rpc.request("git.status", undefined, options) as { "files": GitFileChange[] };
 
+		setWaiting(await (rpc.request("git.waiting", undefined, options) as Promise<number | undefined>).then((count) => count ?? 0, () => 0));
+
 		const stillChanged = (path: string): boolean => next.some((file) => file.path === path);
 
 		for (const path of [...deselected]) {
@@ -284,7 +319,9 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 			}
 		}
 
-		for (const path of [...lineDeselect.keys()]) {
+		for (const path of [
+			...lineDeselect.keys()
+		]) {
 			if (!stillChanged(path)) {
 				lineDeselect.delete(path);
 				changedCount.delete(path);
@@ -404,10 +441,19 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 		setOutcome(undefined);
 
 		try {
-			const payload = included.map((file) => (fileState(file.path) === "partial" ? { "path": file.path, "except": [...lineDeselect.get(file.path) ?? []] } : { "path": file.path }));
+			const payload = included.map((file) => (fileState(file.path) === "partial"
+				? {
+						"path": file.path,
+						"except": [
+							...lineDeselect.get(file.path) ?? []
+						]
+					}
+				: { "path": file.path }));
 			const done = pushing
 				? await commitAndPush(rpc, message, `${boundRepo.owner}/${boundRepo.repo}`, payload)
-				: await commitOnly(rpc, message, payload, githubUser === undefined ? "sign in with GitHub to push it" : "this workspace isn't a GitHub repository's");
+				: await commitOnly(rpc, message, payload, githubUser === undefined
+						? "sign in with GitHub to push it"
+						: "this workspace isn't a GitHub repository's");
 
 			if (done.made !== undefined) {
 				if (msgRef.current !== null) {
@@ -417,6 +463,20 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 				lineDeselect.clear();
 				changedCount.clear();
 			}
+
+			setOutcome({ "said": done.said, "failed": done.failed });
+		} finally {
+			setCommitting(false);
+			refreshLater();
+		}
+	};
+
+	const push = async (): Promise<void> => {
+		setCommitting(true);
+		setOutcome(undefined);
+
+		try {
+			const done = await pushWaiting(rpc, `${boundRepo.owner}/${boundRepo.repo}`);
 
 			setOutcome({ "said": done.said, "failed": done.failed });
 		} finally {
@@ -462,7 +522,24 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 
 				<wa-button variant="brand" disabled={chosen === 0 || committing} onClick={() => { void commit(); }}>{commitLabel}</wa-button>
 
-				{outcome !== undefined && <span class={`wa-caption-2xs ${outcome.failed ? ghError() : ghOk()}`} role="status">{outcome.said}</span>}
+				{pushing && waiting > 0 && (
+					<wa-button disabled={committing} onClick={() => { void push(); }}>
+						{`Push ${String(waiting)} commit${waiting === 1
+							? ""
+							: "s"}`}
+					</wa-button>
+				)}
+
+				{outcome !== undefined && (
+					<span
+						class={`wa-caption-2xs ${outcome.failed
+							? ghError()
+							: ghOk()}`}
+						role="status"
+					>
+						{outcome.said}
+					</span>
+				)}
 			</div>
 		</div>
 	);

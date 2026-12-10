@@ -375,6 +375,16 @@ export const subjects: SubjectFamily[] = [
 		"to": ["workbench"]
 	},
 	{
+		"pattern": "git.waiting",
+		"from": ["shell"],
+		"to": ["workbench"]
+	},
+	{
+		"pattern": "git.pushWaiting",
+		"from": ["bridge"],
+		"to": ["shell"]
+	},
+	{
 		"pattern": "git.remote",
 		"from": ["workbench"],
 		"to": ["shell"]

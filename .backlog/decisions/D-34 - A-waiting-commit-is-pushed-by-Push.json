@@ -1,0 +1,13 @@
+{
+  "title": "A waiting commit is pushed by Push",
+  "features": [
+    "F-35"
+  ],
+  "answers": [
+    "F-35#push-later"
+  ],
+  "context": "A commit made while signed out couldn't be pushed once signed in: the Changes pane offered Commit and push only with changes to commit, and no command pushed. Run Spec's runs committed in a fresh instance hit this.",
+  "decision": "While commits wait to be pushed, the Changes pane shows Push, and the command Git: Push does the same.",
+  "consequences": "A commit waits, signed out, until a person pushes it. Signing in doesn't push it.",
+  "alternatives": "Push what's waiting as you sign in, or leave it to the next Commit and push."
+}

@@ -4,6 +4,7 @@ import * as vscode from "vscode";
 import { storeNode } from "../../shared/architecture-zenfs";
 import { ARCH_COMMANDS } from "../command-tap";
 import { registerAgentTools } from "./agent-tools";
+import { registerGitPush } from "./git-push";
 import { bridgeHub } from "./hub";
 import { registerLogChannel } from "./log-channel";
 import { registerMessageChannel } from "./message-channel";
@@ -41,6 +42,7 @@ export function activate(context: vscode.ExtensionContext): BridgeExports {
 	registerMessageChannel(context);
 	registerPerformanceStatus(context);
 	registerAgentTools(context);
+	registerGitPush(context);
 
 	const seen = new Map<string, Map<string, number>>();
 	const owners = new Map<string, string>();

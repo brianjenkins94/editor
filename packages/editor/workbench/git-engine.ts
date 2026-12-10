@@ -386,6 +386,53 @@ export async function githubRemote(remote = "origin"): Promise<string | undefine
 
 export interface Pushed { "ref": string; "ok": boolean; "error"?: string }
 
+// (where GitHub's branch was last seen, by a pull or a push: what's after it here waits to be pushed, D-34)
+const trackingOf = (branchName: string): string => `refs/remotes/origin/${branchName}`;
+
+async function saw(branchName: string, oid: string): Promise<void> {
+	await writeRef({
+		"fs": fs,
+		"dir": DIR,
+		"ref": trackingOf(branchName),
+		"value": oid,
+		"force": true
+	});
+}
+
+// (more than this many is said as this many)
+const WAITING_MOST = 100;
+
+// How many commits of the branch wait to be pushed: those after where GitHub's was last seen, undefined if it never was.
+export async function waiting(): Promise<number | undefined> {
+	const branchName = await currentBranch({ "fs": fs, "dir": DIR }) || undefined;
+
+	if (branchName === undefined) {
+		return undefined;
+	}
+
+	const seen = await resolveRef({
+		"fs": fs,
+		"dir": DIR,
+		"ref": trackingOf(branchName)
+	}).catch(() => undefined);
+
+	if (seen === undefined) {
+		return undefined;
+	}
+
+	const commits = await log({
+		"fs": fs,
+		"dir": DIR,
+		"ref": branchName,
+		"depth": WAITING_MOST
+	}).catch(() => []);
+	const at = commits.findIndex(({ oid }) => oid === seen);
+
+	return at === -1
+		? commits.length
+		: at;
+}
+
 export async function push(http: HttpClient, url: string, ref?: string, force = false): Promise<Pushed> {
 	const branchName = ref ?? (await currentBranch({ "fs": fs, "dir": DIR }) || undefined);
 
@@ -404,6 +451,10 @@ export async function push(http: HttpClient, url: string, ref?: string, force = 
 		"force": force
 	});
 	const answer = result.refs[`refs/heads/${branchName}`];
+
+	if (result.ok && answer?.ok !== false) {
+		await saw(branchName, await resolveRef({ "fs": fs, "dir": DIR, "ref": `refs/heads/${branchName}` }));
+	}
 
 	return {
 		"ref": branchName,
@@ -424,7 +475,7 @@ export interface Pulled {
 }
 
 async function haveRef(branch: string): Promise<string> {
-	const tracking = `refs/remotes/origin/${branch}`;
+	const tracking = trackingOf(branch);
 
 	return resolveRef({ "fs": fs, "dir": DIR, "ref": tracking }).then(() => tracking, () => branch);
 }
@@ -451,6 +502,8 @@ export async function pull(http: HttpClient, url: string, ref?: string): Promise
 	if (fetched.fetchHead === null) {
 		throw new Error(`the remote has no branch ${branchName}`);
 	}
+
+	await saw(branchName, fetched.fetchHead);
 
 	const forward = await fastForward(branchName, fetched.fetchHead);
 
