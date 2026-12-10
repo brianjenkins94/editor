@@ -100,6 +100,18 @@ export function givenBy(policy: Policy, subject: Subject): { "value": unknown } 
 		: undefined;
 }
 
+// (an address as a run's record keeps it, in git: without its query, its fragment and who it signs in as, which can hold a
+// secret)
+export function keptAs(resource: string): string {
+	if (!URL.canParse(resource)) {
+		return resource;
+	}
+
+	const { protocol, host, pathname } = new URL(resource);
+
+	return `${protocol}//${host}${pathname}`;
+}
+
 // What a run's gated calls did, each kind of call once, with how many times it was made.
 export function effectsOf(gate: Pick<Gate, "effects">): Effect[] {
 	return [
@@ -420,6 +432,45 @@ export function gatedChildProcess(children: Record<string, unknown>, gate: Gate)
 	return gated;
 }
 
+// The fetch a program calls, decided as it's called, as the capability net reaching its address: one allowed is made, one
+// skipped isn't, and answers with nothing, one given a value answers with it, text as it is and anything else as JSON,
+// and one denied fails as Node's does when it can't connect.
+export function gatedFetch(real: typeof fetch, gate: Gate): typeof fetch {
+	return async function(input, init) {
+		const request = new Request(input, init);
+		const { protocol } = new URL(request.url);
+
+		// (what a data: or a blob: URL holds is the program's own)
+		if (protocol !== "http:" && protocol !== "https:") {
+			return real(request);
+		}
+
+		const answered = answerOf(gate, "net", request.url, "fetch");
+
+		switch (counted(gate, "net", keptAs(request.url), answered)) {
+			case "allow":
+				return real(request);
+
+			case "deny":
+				throw new TypeError("fetch failed", {
+					"cause": Object.assign(new Error(`connect EACCES ${request.url}`), {
+						"code": "EACCES",
+						"errno": -13,
+						"syscall": "connect"
+					})
+				});
+
+			case "give":
+				return typeof answered.value === "string"
+					? new Response(answered.value)
+					: Response.json(answered.value);
+
+			default:
+				return new Response("");
+		}
+	};
+}
+
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const fs = (await import("node:fs")).default as unknown as Record<string, unknown> & typeof import("node:fs");
@@ -571,6 +622,41 @@ if (isEntry(import.meta)) {
 		assert.equal(children.execFileSync("node", ["tests.cjs"], { "encoding": "utf8" }), "started\n");
 		assert.equal(asked.length, 0);
 		assert.deepEqual(started, ["git push", "node tests.cjs"]);
+
+		// A fetch is asked about, as net reaching its address, and made only if it's allowed. A run's record keeps the address
+		// without its query, which can hold a secret.
+		const made: string[] = [];
+		const fetches = gatedFetch(function(input) {
+			made.push((input as Request).url);
+
+			return Promise.resolve(new Response("from the site"));
+		}, gate);
+		const site = "https://api.example/users?token=s3cret";
+
+		gate.policy = EMPTY_POLICY;
+		gate.effects = undefined;
+		asked.length = 0;
+		answer = "skip";
+		assert.equal(await (await fetches(site)).text(), "");
+		answer = "deny";
+		await assert.rejects(fetches(new URL(site)), { "name": "TypeError", "message": "fetch failed" });
+		answer = "give";
+		value = { "name": "given" };
+		assert.deepEqual(await (await fetches(new Request(site))).json(), { "name": "given" });
+		assert.deepEqual(made, []);
+		answer = "allow";
+		assert.equal(await (await fetches(site)).text(), "from the site");
+		assert.deepEqual(made, [site]);
+		assert.deepEqual(asked.map(({ capability, callee, resource }) => [capability, callee, resource]), asked.map(() => ["net", "fetch", site]));
+		assert.equal(asked.length, 4);
+		assert.deepEqual(effectsOf(gate).map(({ resource, how }) => [resource, how]), ["skipped", "denied", "given", "made"].map((how) => ["https://api.example/users", how]));
+
+		// A data: URL is the program's own, and a live run makes none.
+		asked.length = 0;
+		await fetches("data:text/plain,own");
+		gate.live = true;
+		assert.equal(await (await fetches(site)).text(), "");
+		assert.deepEqual([asked.length, made.length], [0, 2]);
 	} finally {
 		process.chdir(was);
 		fs.rmSync(folder, { "recursive": true, "force": true });

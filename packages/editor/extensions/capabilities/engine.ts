@@ -10,6 +10,7 @@ export interface Finding {
 	"dangerous": boolean;
 	"message": string;
 	"capability": string;
+	"callee": string;
 	"resource"?: string;
 }
 
@@ -54,6 +55,7 @@ export function findings(ts: any, sourceFile: any, program: any, observations: r
 			"dangerous": isDangerous(reach.capability),
 			"message": messageOf(reach.capability, reach.callee, reach.value, observed.get(reach.start), typeAtStart(ts, checker, sourceFile, reach.start)),
 			"capability": reach.capability,
+			"callee": reach.callee,
 			...resourceOf(reach.value, observed.get(reach.start))
 		});
 	}
@@ -68,6 +70,7 @@ export function findings(ts: any, sourceFile: any, program: any, observations: r
 					? `${observation.capability}: ${observation.callee} → ${observation.value} (ran)`
 					: `${observation.capability}: ${observation.callee} → (ran; no string resource)`,
 				"capability": observation.capability,
+				"callee": observation.callee,
 				...resourceOf(undefined, observation)
 			});
 		}

@@ -46,11 +46,12 @@ export interface Matcher {
 /** The basic (shorthand-string, net-only) or advanced (structured, any capability) form, singular or as a list. */
 export type MatcherConfig = Matcher | string | (Matcher | string)[];
 
-/** One place the code reaches a capability. `value` is the literal resource (URL/path/command/env key); `callee`
+/** One place the code reaches a capability. `value` is the literal resource (URL/path/command line/env key), undefined for
+ *  a command whose arguments the code doesn't spell out; `callee`
  *  is the rendered call, or the receiver path for a member read (e.g. `process.env`). */
 export interface Reach {
 	"capability": string;
-	"value": string;
+	"value"?: string;
 	"callee": string;
 	"safe"?: boolean;
 	"line": number;
@@ -224,6 +225,20 @@ function declaredByLib(program: TsNode, callee: TsNode): boolean {
 	return declarations.length > 0 && declarations.every((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()) === true);
 }
 
+// (the command line a spawn runs, as the gate decides it, F-58: the command, then its arguments where the code spells each
+// out. node's is the command alone: a run of its own, it isn't decided.)
+function commandLine(ts: Ts, [command, listed]: TsNode[]): string | undefined {
+	if (listed === undefined || !ts.isArrayLiteralExpression(listed) || command.text === "node") {
+		return listed === undefined || command.text === "node" || ts.isObjectLiteralExpression(listed)
+			? command.text
+			: undefined;
+	}
+
+	return listed.elements.every((each: TsNode) => ts.isStringLiteralLike(each))
+		? [command, ...listed.elements].map((each: TsNode) => each.text).join(" ")
+		: undefined;
+}
+
 /**
  * Find every place `sourceFile` (a TypeScript SourceFile, read by `ts`) reaches a capability per the configured
  * matchers, capturing string-literal resources — a call's argument, or a member read's key. Given its `program`, an
@@ -259,7 +274,9 @@ export function findReach(ts: Ts, sourceFile: TsNode, config: MatcherConfig = AL
 			if (matcher !== undefined && argument !== undefined && ts.isStringLiteralLike(argument) && !platforms) {
 				found.push({
 					"capability": matcher.capability,
-					"value": argument.text,
+					"value": matcher.capability === "exec"
+						? commandLine(ts, node.arguments)
+						: argument.text,
 					"callee": renderCallee(ts, node.expression),
 					"safe": matcher.safe,
 					...at(node)
@@ -389,11 +406,19 @@ if (isEntry(import.meta)) {
 			true,
 			4
 		],
-		["exec", "spawn", "ls", false, 5],
+		["exec", "spawn", "ls -l", false, 5],
 		["env", "process.env", "TOKEN", true, 6],
 		["env", "process.env", "HOME", true, 6],
 		["net", "map.get", "key", true, 8],
 		["net", "client.post", "/api", false, 8]
+	]);
+
+	// A command's is the line the gate decides, where the code spells all of it out.
+	assert.deepEqual(reach("spawn(\"git\", args); execSync(\"git push\"); spawnSync(\"git\", { cwd }); spawn(\"node\", args);").map((each) => each.value), [
+		undefined,
+		"git push",
+		"git",
+		"node"
 	]);
 
 	// The span is the whole call, so a document anchors it; a receiver can be pinned (`fido.get`, not `map.get`).

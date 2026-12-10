@@ -1,0 +1,23 @@
+{
+  "title": "A program's fetch is gated where it's called",
+  "features": [
+    "F-58",
+    "F-61"
+  ],
+  "answers": [
+    "F-58#net-exec"
+  ],
+  "context": "A program's files and its commands stop the run and ask (D-16, D-24), but its fetch went straight out, though what a program does to the world is for the person running it to decide. It can be gated at the global the program calls, or in almostnode, where a package's calls are seen too.",
+  "decision": [
+    "The program's own fetch is decided as it's called, as the capability net reaching its address, as its fs and child_process are. One skipped answers with nothing, one given a value answers with it, and one denied fails as Node's does when it can't connect (packages/editor/capabilities/gate.ts).",
+    "A server of the run's own, at localhost, answers without being decided: it isn't the world (D-29).",
+    "The run's record keeps the address without its query, its fragment and who it signs in as, as a preview's is kept (F-65)."
+  ],
+  "consequences": [
+    "A program that fetches stops the first time it runs, until a rule decides the site, and a live run makes no fetch (D-17).",
+    "A package's fetch, and what a program asks through node:http or a WebSocket, isn't decided: that's F-58's question about packages."
+  ],
+  "alternatives": [
+    "In almostnode, for the program's and its packages' alike: every package's request would ask, with no baseline yet of what a package is known to do."
+  ]
+}

@@ -13,7 +13,7 @@ import type { Values } from "./values";
 import { createHub, portTransport, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { effectsOf, gatedChildProcess, gatedFs } from "../capabilities/gate";
+import { effectsOf, gatedChildProcess, gatedFetch, gatedFs } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
 import { isTestFile } from "../shared/test-selection";
@@ -980,13 +980,14 @@ addEventListener("message", async function(event: MessageEvent) {
 					? reaching
 					: statement,
 				// (the program's process and Buffer are its packages': one cwd, one env, one Buffer, as Node has one; the rest of
-				// Node's globals that a worker has too are the host's, crypto and fetch among them; its timers are tsval's, which the
-				// run lasts on, not those almostnode's Runtime puts on this worker)
+				// Node's globals that a worker has too are the host's, crypto among them, its fetch decided as it's called but for
+				// one a server of the run's own answers (D-29); its timers are tsval's, which the run lasts on, not those
+				// almostnode's Runtime puts on this worker)
 				"globals": sharedGlobal({
 					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
 					"BroadcastChannel": ProcessChannel,
 					"__editorWrangler": wranglerHost,
-					"fetch": fetch,
+					"fetch": loopback(gatedFetch(fetch, gate)),
 					"WebSocket": WebSocket,
 					"console": {
 						"log": log,

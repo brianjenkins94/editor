@@ -7,7 +7,7 @@ import type { Answered, Gate } from "../capabilities/gate";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import { effectiveDisposition, isDangerous } from "@brianjenkins94/util/silo/policy";
-import { counted, effectsOf, givenBy } from "../capabilities/gate";
+import { counted, effectsOf, givenBy, keptAs } from "../capabilities/gate";
 import { policyOf, replaceRule } from "../capabilities/policy";
 import { scopesOf } from "../extensions/capabilities/rules";
 
@@ -28,18 +28,6 @@ function siteOf({ capability, resource }: PreviewCall): string {
 	return URL.canParse(resource)
 		? `${capability} ${new URL(resource).origin}`
 		: capability;
-}
-
-// (an address as a run's record keeps it, in git: without its query, its fragment and who it signs in as, which can hold a
-// secret)
-function keptAs(resource: string): string {
-	if (!URL.canParse(resource)) {
-		return resource;
-	}
-
-	const { protocol, host, pathname } = new URL(resource);
-
-	return `${protocol}//${host}${pathname}`;
 }
 
 // (nobody there to answer is a refusal no one made: the policy's own, where it hasn't decided)

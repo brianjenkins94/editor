@@ -24,13 +24,20 @@ interface Answer {
 
 interface Placed { "finding": Finding; "range": vscode.Range }
 
-// (what a run's gate stops at: a program's files, so far; the network and commands aren't gated yet, F-58)
-const GATED = new Set(["fs:read", "fs:write"]);
+// What a run's gate decides (F-58): a program's files, its commands but for node, a run of its own, and its fetch, to
+// an address outside its own server. A package's own calls, an HTTP client's among them, aren't.
+function isGated({ capability, callee, resource }: Finding): boolean {
+	if (capability === "net") {
+		return (callee === "fetch" || callee === "globalThis.fetch") && (resource === undefined || URL.canParse(resource));
+	}
 
-function said(decision: Decision, { capability }: Finding): string {
-	return GATED.has(capability)
+	return capability === "fs:read" || capability === "fs:write" || (capability === "exec" && resource !== "node");
+}
+
+function said(decision: Decision, finding: Finding): string {
+	return isGated(finding)
 		? sayDecision(decision)
-		: "A run makes it: these calls aren't gated yet";
+		: "A run makes it without asking";
 }
 
 // (a file a call reaches, as a run reaches it: from the workspace's folder, where Run File runs a program)
@@ -43,13 +50,13 @@ function asRun(document: vscode.TextDocument, finding: Finding): Finding {
 		: finding;
 }
 
-function severityOf({ effective }: Decision, { capability, dangerous }: Finding): vscode.DiagnosticSeverity {
-	if (!GATED.has(capability)) {
+function severityOf({ effective }: Decision, finding: Finding): vscode.DiagnosticSeverity {
+	if (!isGated(finding)) {
 		return vscode.DiagnosticSeverity.Information;
 	}
 
 	if (effective === "review") {
-		return dangerous
+		return finding.dangerous
 			? vscode.DiagnosticSeverity.Warning
 			: vscode.DiagnosticSeverity.Hint;
 	}
@@ -178,7 +185,7 @@ export function publishFindings(context: vscode.ExtensionContext, log?: Logger):
 			...LANGUAGES
 		].map((language) => ({ "language": language, "scheme": "file" })), {
 			"provideCodeActions": async (document, range, code) => {
-				const here = placed.get(document.uri.toString())?.found.filter((each) => each.range.intersection(range) !== undefined && GATED.has(each.finding.capability)) ?? [];
+				const here = placed.get(document.uri.toString())?.found.filter((each) => each.range.intersection(range) !== undefined && isGated(each.finding)) ?? [];
 
 				if (here.length === 0) {
 					return [];

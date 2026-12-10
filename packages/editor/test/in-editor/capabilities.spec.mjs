@@ -1,7 +1,7 @@
 // A call a run stops at (packages/editor/capabilities/), answered in the Margin. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { codeOf, devApp, openEditor, openFile, openTerminal, previewWindows, retype } from "./editor.mjs";
+import { codeOf, devApp, openEditor, openFile, openTerminal, previewWindows, problems, retype } from "./editor.mjs";
 
 test("A call is given a value in its place, once at its stop, then on every run by a rule", async ({ page }) => {
 	const workbench = await openEditor(page, { "makes.ts": "import { mkdtempSync } from \"node:fs\";\n\nconsole.log(\"made \" + mkdtempSync(\"out-\"));\n" });
@@ -36,6 +36,27 @@ test("A call is given a value in its place, once at its stop, then on every run 
 
 	// And nothing was made.
 	await expect(workbench.locator(".explorer-folders-view")).not.toContainText("out-");
+});
+
+test("A program's fetch stops its run before it's made, as the code says it will, and a command's line does too", async ({ page }) => {
+	const workbench = await openEditor(page, { "asks.ts": "import { execFileSync } from \"node:child_process\";\n\nconst { name } = await (await fetch(\"https://asked.example/user\")).json();\n\nconsole.log(\"hello \" + name);\nexport const push = () => execFileSync(\"git\", [\"push\"]);\n" });
+	const asked = workbench.locator(".pane-item", { "hasText": "https://asked.example/user" }).first();
+	const input = workbench.locator(".quick-input-widget input[type='text'], .quick-input-widget input:not([type])").first();
+
+	await openFile(workbench, "asks.ts");
+	await problems(workbench);
+
+	const problem = (text) => workbench.locator(".markers-panel .monaco-list-row", { "hasText": text }).first();
+
+	await expect(problem("net: fetch → https://asked.example/user")).toContainText("asks", { "timeout": 60_000 });
+	await expect(problem("exec: execFileSync → git push")).toContainText("asks");
+
+	await codeOf(workbench).press("F5");
+	await asked.getByText("Give…").click({ "timeout": 30_000 });
+	await expect(workbench.locator(".quick-input-widget")).toContainText("returns", { "timeout": 15_000 });
+	await input.fill("{ \"name\": \"whoever was typed\" }");
+	await input.press("Enter");
+	await expect(workbench.locator(".repl")).toContainText("hello whoever was typed", { "timeout": 30_000 });
 });
 
 test("A preview's fetch is given what a rule gives, without being made or asked about", async ({ page }) => {
