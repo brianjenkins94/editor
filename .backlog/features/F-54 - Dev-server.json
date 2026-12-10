@@ -15,6 +15,5 @@
     "F-42",
     "F-48",
     "F-52"
-  ],
-  "untested": "It wires almostnode's dev server to the service worker's route and to the preview window. In the editor, `vite` in a folder with an index.html opens its page, and saving a file under it updates the page. It keeps the page's run as it stops, with the lines of each module the page ran. Debug: Stop ends it, and the Debug Console shows what it said."
+  ]
 }

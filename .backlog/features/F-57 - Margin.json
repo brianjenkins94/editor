@@ -21,6 +21,5 @@
       "id": "sessions",
       "text": "Run File and a program from the terminal run in Run File's worker without a debug session (D-3, D-13), so they send none of the run contract's events, and the Margin shows nothing of them. At pre-cut, each started a debug session, without breakpoints, so every run sent the same events. Make every run a debug session again, or carry the events to the Margin some other way for runs that aren't one?"
     }
-  ],
-  "untested": "tsval's tests hold what the Margin draws by: each value with its call and the turn of its loop, and each statement with how many times it started. The Margin and the pane draw what they're told. In the editor, a loop run under the debugger shows each value beside its line, a column per turn, and a picker over a function's calls; a run that threw and one that was stopped each keep a ball, marked crashed or stopped on their line, picked after a reload; and a branch never taken is marked red in the gutter, beside the lines that ran in green."
+  ]
 }
