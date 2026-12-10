@@ -101,8 +101,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **A live run's outcomes.** A live run skips every write, so a test it runs can fail (capabilities' `gate.ts` inline
   test does, on `mkdtemp`). Run File keeps that outcome, and its partial reach in place of Run File's own. F-59 keeps a
   live run as a run; its outcomes shouldn't count.
-- **Evidence read once.** backlog's `load` parses each evidence file once for each test that reached it: about 4,000
-  parses of 192 files for 32 tests.
 
 ### 7. The terminal, tasks and programs
 

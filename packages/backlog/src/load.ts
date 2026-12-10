@@ -127,14 +127,20 @@ function reachOf(repo): Reach | undefined {
 		...latest.values()
 	].toSorted((one, other) => one.reacher.file.localeCompare(other.reacher.file) || one.reacher.name.localeCompare(other.reacher.name));
 	const files: Reach["files"] = {};
+	// (each file parsed once, though every test that reached it reads it)
+	const parsed = new Map<string, ReturnType<typeof parseStable>>();
 
 	chosen.forEach(function({ reacher, folder }, index) {
 		for (const file of reacher.files) {
 			const kept = path.join(folder, file + ".jsonl");
 
-			for (const line of fs.existsSync(kept)
-				? parseStable(fs.readFileSync(kept))
-				: []) {
+			if (!parsed.has(kept)) {
+				parsed.set(kept, fs.existsSync(kept)
+					? parseStable(fs.readFileSync(kept))
+					: []);
+			}
+
+			for (const line of parsed.get(kept)) {
 				if (line.kind === "reached" && line.by?.includes(reacher.key) === true) {
 					((files[file] ??= {})[line.span] ??= []).push(index);
 				}
@@ -283,6 +289,31 @@ if (isEntry(import.meta)) {
 				}
 			}
 		});
+	});
+
+	// Reach is read in time with the evidence, not with its tests times its files: 200 tests over the same 20 files.
+	const many = Array.from({ "length": 200 }, (_, index) => ({
+		"key": reachKey("src/find.test.ts", "Find › case " + index),
+		"file": "src/find.test.ts",
+		"name": "Find › case " + index,
+		"files": Array.from({ "length": 20 }, (__, file) => "src/find/" + file + ".ts"),
+		"at": "2026-12-04T10:00:00.000Z"
+	}));
+	const spans = reached(Object.fromEntries(Array.from({ "length": 500 }, (_, span) => [
+		"s" + span,
+		[many[span % many.length].key]
+	])));
+
+	await withRepo({
+		...findAndReplace,
+		".silo/evidence/ada/default.node.jsonl": reachersText(many),
+		...Object.fromEntries(many[0].files.map((file) => [".silo/evidence/ada/default.node/" + file + ".jsonl", spans]))
+	}, async function(repo) {
+		const started = performance.now();
+		const { reach } = await load(repo);
+
+		assert.equal(reach.tests.length, 200);
+		assert.ok(performance.now() - started < 1000, "Reading 200 tests' reach took " + Math.round(performance.now() - started) + " ms.");
 	});
 
 	const broken = {
