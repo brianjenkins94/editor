@@ -185,15 +185,11 @@ Code that contradicts a decision comes first:
   `claiming` and `workbench/decisions.ts` still read a stored one, and `extensions/history/workspace.ts` restates
   backlog's `covers`, `ancestry`, `nearest` and `ownersOf`.
 
-Then what's back but wrong:
-
-
 Then what can go, or is written twice:
 
 - **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
   for each feature (`export.unused`, D-20): 143 exports across 36 features, each removed or unexported as its feature
   is next touched.
-
 - **The extension hosts' reports.** The workbench no longer installs monaco's probes, so the hosts don't report to the
   architecture plane. If they come back, Check the Architecture names each as a context it doesn't know, until
   `shared/architecture-model.ts` declares it.
