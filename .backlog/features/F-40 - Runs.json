@@ -8,5 +8,11 @@
   "needs": [
     "F-17",
     "F-42"
+  ],
+  "questions": [
+    {
+      "id": "not-signed-in",
+      "text": "A run kept before its person signs in is kept as `local` (packages/editor/workbench/runs.ts), and signing in only names the runs after it. Two people who each keep runs before signing in, then push, write the same .silo/evidence/local/ folder, and a merge folds one's evidence into the other's. Move a person's `local` evidence to their name as they sign in, or keep nothing committed until they have one?"
+    }
   ]
 }
