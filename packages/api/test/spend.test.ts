@@ -159,7 +159,7 @@ beforeEach(async () => {
 	await env.DB.batch([
 		env.DB.prepare("DELETE FROM audit WHERE event LIKE 'spend_%' OR event LIKE 'maintenance_%'"),
 		env.DB.prepare("DELETE FROM alerts"),
-		env.DB.prepare("UPDATE maintenance SET switched_on = 0, reason = NULL, by = NULL, at = NULL, noticed = 1 WHERE id = 1")
+		env.DB.prepare("DELETE FROM switches WHERE name = 'maintenance'")
 	]);
 });
 
@@ -211,5 +211,5 @@ test("when it can't read the analytics three hours running, the owner is told th
 	await hourly();
 	assert.deepEqual(toOwner(), ["The cost guard can't read Cloudflare's analytics"]);
 	// The row itself: the previous test's "on" may still be cached in this isolate for up to 10 seconds.
-	assert.equal((await env.DB.prepare("SELECT switched_on FROM maintenance").first<{ "switched_on": number }>())?.switched_on, 0, "blind isn't a trip");
+	assert.equal((await env.DB.prepare("SELECT paused FROM switches WHERE name = 'maintenance'").first<{ "paused": number }>())?.paused ?? 0, 0, "blind isn't a trip");
 });

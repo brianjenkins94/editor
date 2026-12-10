@@ -160,7 +160,7 @@ test("a break-glass flip, made straight in D1, is noticed by the next request: d
 	const before = toOwner().length;
 	const editor = await byEmail(someone());
 
-	await env.DB.prepare("UPDATE maintenance SET switched_on = 1, reason = 'break glass test', by = 'break glass', at = ?, noticed = 0 WHERE id = 1").bind(Date.now()).run();
+	await env.DB.prepare("INSERT INTO switches (name, paused, reason, by, at, noticed) VALUES ('maintenance', 1, 'break glass test', 'break glass', ?, 0) ON CONFLICT (name) DO UPDATE SET paused = excluded.paused, reason = excluded.reason, by = excluded.by, at = excluded.at, noticed = 0").bind(Date.now()).run();
 
 	// An isolate reads the switch at most every 10 seconds.
 	await new Promise((resolve) => {
@@ -172,7 +172,7 @@ test("a break-glass flip, made straight in D1, is noticed by the next request: d
 	assert.deepEqual((await flips()).at(-1), { "event": "maintenance_on", "reason": "break glass test", "detail": "by break glass" });
 	assert.equal(toOwner().length, before + 1, "noticed once, however many requests read it");
 
-	await env.DB.prepare("UPDATE maintenance SET switched_on = 0, reason = NULL, by = 'break glass', at = ?, noticed = 0 WHERE id = 1").bind(Date.now()).run();
+	await env.DB.prepare("INSERT INTO switches (name, paused, reason, by, at, noticed) VALUES ('maintenance', 0, NULL, 'break glass', ?, 0) ON CONFLICT (name) DO UPDATE SET paused = excluded.paused, reason = excluded.reason, by = excluded.by, at = excluded.at, noticed = 0").bind(Date.now()).run();
 	await new Promise((resolve) => {
 		setTimeout(resolve, 10_500);
 	});

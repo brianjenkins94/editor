@@ -5,12 +5,12 @@ import { audit, NOWHERE } from "./audit";
 import { tellOwner } from "./mail";
 
 /**
- * The kill switch (README.md, O1): one D1 row, read at most every 10 seconds per isolate, so turning
- * it on reaches every request within seconds, costs one read per isolate per 10 seconds, and needs no deploy. On, the
+ * The kill switch (README.md, O1): a row of D1's switches, read at most every 10 seconds per isolate, so turning it
+ * on reaches every request within seconds, costs one read per isolate per 10 seconds, and needs no deploy. On, the
  * API answers "Down for maintenance" before doing anything else, except what the owner needs to look and turn it off:
  * the admin app's sign-in by GitHub or a passkey, and /admin/* for the owner role (src/admin.ts).
  *
- * Beside it, the narrower switches (SWITCHES, below): one part of the API paused rather than all of it.
+ * The narrower switches (SWITCHES, below) are rows beside it: one part of the API paused rather than all of it.
  *
  * Whoever flips it (the owner from the admin app, the cost guard, the tripwire, or `npm run maintenance` through
  * wrangler), the row records who and why, unnoticed; the first Worker to read it notices, once (a conditional update),
@@ -21,76 +21,13 @@ export interface Maintenance { "on": boolean; "reason": string | null; "by": str
 
 const TTL = 10_000;
 
-const OFF: Maintenance = { "on": false, "reason": null, "by": null, "at": null };
-
-/** What the public is told. The reason is the owner's (the admin app shows it), not everyone's. */
+// What the public is told. The reason is the owner's (the admin app shows it), not everyone's.
 const DOWN = "Down for maintenance";
 
-let cached: { "state": Maintenance; "until": number } | undefined;
+// The kill switch's row among the switches: not one of SWITCHES, so the admin app's switches can't flip it.
+const KILL = "maintenance";
 
-/** A flip just made: audited (`maintenance_on`, `maintenance_off`, by whom, why) and the owner emailed, by the one reader
- *  whose conditional update marks it noticed. */
-async function notice(env: Bindings, state: Maintenance): Promise<void> {
-	const marked = await env.DB.prepare("UPDATE maintenance SET noticed = 1 WHERE id = 1 AND noticed = 0 AND at IS ?").bind(state.at).run();
-
-	if (marked.meta.changes !== 1) {
-		return;
-	}
-
-	const user = state.by?.startsWith("user:") === true ? state.by.slice("user:".length) : undefined;
-
-	await audit(env, state.on ? "maintenance_on" : "maintenance_off", user === undefined ? {} : { "userId": user }, NOWHERE, { "reason": state.reason ?? undefined, "detail": `by ${state.by ?? "unknown"}` });
-	await tellOwner(env, state.on ? "The API is down for maintenance" : "The API is back up", [
-		state.on ? "The kill switch is on: the API answers \"Down for maintenance\" to everything but your sign-in to the admin app." : "The kill switch is off: the API answers as usual.",
-		`Why: ${state.reason ?? "no reason given"}`,
-		`By: ${state.by ?? "unknown"}`,
-		state.on ? "Turn it off from the admin app, or: npm run maintenance -- off --env <environment> (in packages/api)." : ""
-	].filter((line) => line !== "").join("\n"));
-}
-
-/** The switch, as of at most 10 seconds ago; a flip not yet noticed is noticed now. */
-export async function maintenance(env: Bindings): Promise<Maintenance> {
-	const now = Date.now();
-
-	if (cached !== undefined && cached.until > now) {
-		return cached.state;
-	}
-
-	// Unreadable (D1 itself down, say): open, logged. A switch that can't be read mustn't turn every request into an error;
-	// what it protects needs D1 too.
-	const row = await env.DB.prepare("SELECT switched_on, reason, by, at, noticed FROM maintenance WHERE id = 1").first<{ "switched_on": number; "reason": string | null; "by": string | null; "at": number | null; "noticed": number }>().catch(async (error: unknown) => {
-		const { log } = await import("./log");
-
-		log.error("maintenance switch unreadable", { "error": error instanceof Error ? error.message : String(error) });
-
-		return null;
-	});
-	const state = row === null ? OFF : { "on": row.switched_on === 1, "reason": row.reason, "by": row.by, "at": row.at };
-
-	cached = { "state": state, "until": now + TTL };
-
-	if (row !== null && row.noticed === 0) {
-		await notice(env, state);
-	}
-
-	return state;
-}
-
-/** Flip it: `by` is who or what ("user:<id>", "cost guard", "tripwire"). Noticed (audited, the owner emailed) at once
- *  here, and seen by every other isolate within 10 seconds. */
-export async function setMaintenance(env: Bindings, on: boolean, reason: string | null, by: string): Promise<Maintenance> {
-	await env.DB.prepare("UPDATE maintenance SET switched_on = ?, reason = ?, by = ?, at = ?, noticed = 0 WHERE id = 1").bind(on ? 1 : 0, reason, by, Date.now()).run();
-	cached = undefined;
-
-	return maintenance(env);
-}
-
-// ── The narrower switches (README.md O8) ────────────────────────────────────────────────────────────────────────
-// One part of the API paused, not all of it: the same mechanism as the kill switch (a D1 row each, read at most every
-// 10 seconds per isolate, every flip audited and emailed however it was made, open when unreadable), for the likeliest
-// bad days. No row is on.
-
-/** Each switch: what it pauses, in the admin app's words, and what the public is told while it's paused. */
+// Each narrower switch: what it pauses, in the admin app's words, and what the public is told while it's paused.
 export const SWITCHES = {
 	"sign-ups": { "what": "New accounts", "detail": "A first sign-in that would make an account is refused, by email or GitHub. Existing accounts sign in as usual.", "public": "New accounts are paused for now. If you already have one, sign in with it." },
 	"email-codes": { "what": "Emailed codes", "detail": "No code is emailed: signing in or resetting a password by email, linking an email, two-factor by email. The sign-in page stops offering email.", "public": "Emailed codes are paused for now. Sign in another way, or try again later." },
@@ -103,10 +40,14 @@ export const isSwitch = (name: string): name is Switch => Object.hasOwn(SWITCHES
 
 export interface Paused { "reason": string | null; "by": string | null; "at": number }
 
-let switchesCached: { "paused": Partial<Record<Switch, Paused>>; "until": number } | undefined;
+interface Row { "name": string; "paused": number; "reason": string | null; "by": string | null; "at": number; "noticed": number }
 
-/** A switch's flip just made: audited and the owner emailed, by the one reader whose conditional update marks it. */
-async function noticeSwitch(env: Bindings, row: { "name": Switch; "paused": number; "reason": string | null; "by": string | null; "at": number }): Promise<void> {
+let cached: { "rows": Row[]; "until": number } | undefined;
+
+// A flip just made: audited and the owner emailed, by the one reader whose conditional update marks it noticed. The
+// kill switch's is `maintenance_on` or `maintenance_off`, with why; a narrower one's `switch_paused` or
+// `switch_resumed`, with its name.
+async function notice(env: Bindings, row: Row): Promise<void> {
 	const marked = await env.DB.prepare("UPDATE switches SET noticed = 1 WHERE name = ? AND noticed = 0 AND at = ?").bind(row.name, row.at).run();
 
 	if (marked.meta.changes !== 1) {
@@ -114,60 +55,102 @@ async function noticeSwitch(env: Bindings, row: { "name": Switch; "paused": numb
 	}
 
 	const user = row.by?.startsWith("user:") === true ? row.by.slice("user:".length) : undefined;
-	const { what, detail } = SWITCHES[row.name];
+	const on = row.paused === 1;
+	const by = `by ${row.by ?? "unknown"}`;
+	const why = `Why: ${row.reason ?? "no reason given"}`;
 
-	await audit(env, row.paused === 1 ? "switch_paused" : "switch_resumed", user === undefined ? {} : { "userId": user }, NOWHERE, { "reason": row.name, "detail": `by ${row.by ?? "unknown"}${row.reason === null ? "" : ` · ${row.reason}`}` });
-	await tellOwner(env, `${row.paused === 1 ? "Paused" : "Resumed"}: ${what}`, [
-		row.paused === 1 ? `${detail}` : `${what}: as usual again.`,
-		`Why: ${row.reason ?? "no reason given"}`,
+	if (row.name === KILL) {
+		await audit(env, on ? "maintenance_on" : "maintenance_off", user === undefined ? {} : { "userId": user }, NOWHERE, { "reason": row.reason ?? undefined, "detail": by });
+		await tellOwner(env, on ? "The API is down for maintenance" : "The API is back up", [
+			on ? "The kill switch is on: the API answers \"Down for maintenance\" to everything but your sign-in to the admin app." : "The kill switch is off: the API answers as usual.",
+			why,
+			`By: ${row.by ?? "unknown"}`,
+			on ? "Turn it off from the admin app, or: npm run maintenance -- off --env <environment> (in packages/api)." : ""
+		].filter((line) => line !== "").join("\n"));
+
+		return;
+	}
+
+	const { what, detail } = SWITCHES[row.name as Switch];
+
+	await audit(env, on ? "switch_paused" : "switch_resumed", user === undefined ? {} : { "userId": user }, NOWHERE, { "reason": row.name, "detail": `${by}${row.reason === null ? "" : ` · ${row.reason}`}` });
+	await tellOwner(env, `${on ? "Paused" : "Resumed"}: ${what}`, [
+		on ? detail : `${what}: as usual again.`,
+		why,
 		`By: ${row.by ?? "unknown"}`,
-		row.paused === 1 ? "Resume it from the admin app's Overview." : ""
+		on ? "Resume it from the admin app's Overview." : ""
 	].filter((line) => line !== "").join("\n"));
 }
 
-/** The paused switches, as of at most 10 seconds ago; flips not yet noticed are noticed now. Unreadable: none paused. */
-export async function switches(env: Bindings): Promise<Partial<Record<Switch, Paused>>> {
+// Every switch's row, as of at most 10 seconds ago; flips not yet noticed are noticed now. Unreadable (D1 itself down,
+// say): none, logged. A switch that can't be read mustn't turn every request into an error; what it protects needs D1
+// too.
+async function rows(env: Bindings): Promise<Row[]> {
 	const now = Date.now();
 
-	if (switchesCached !== undefined && switchesCached.until > now) {
-		return switchesCached.paused;
+	if (cached !== undefined && cached.until > now) {
+		return cached.rows;
 	}
 
-	const rows = await env.DB.prepare("SELECT name, paused, reason, by, at, noticed FROM switches").all<{ "name": string; "paused": number; "reason": string | null; "by": string | null; "at": number; "noticed": number }>().then((read) => read.results, async (error: unknown) => {
+	const read = await env.DB.prepare("SELECT name, paused, reason, by, at, noticed FROM switches").all<Row>().then((all) => all.results, async (error: unknown) => {
 		const { log } = await import("./log");
 
 		log.error("switches unreadable", { "error": error instanceof Error ? error.message : String(error) });
 
 		return [];
 	});
-	const paused: Partial<Record<Switch, Paused>> = {};
 
-	for (const row of rows) {
-		if (!isSwitch(row.name)) {
-			continue;
-		}
+	cached = { "rows": read, "until": now + TTL };
 
-		if (row.paused === 1) {
-			paused[row.name] = { "reason": row.reason, "by": row.by, "at": row.at };
-		}
-
-		if (row.noticed === 0) {
-			await noticeSwitch(env, { ...row, "name": row.name });
+	for (const row of read) {
+		if (row.noticed === 0 && (row.name === KILL || isSwitch(row.name))) {
+			await notice(env, row);
 		}
 	}
 
-	switchesCached = { "paused": paused, "until": now + TTL };
+	return read;
+}
+
+// Flip a switch: `by` is who or what ("user:<id>", "cost guard", "tripwire"). Noticed (audited, the owner emailed) at
+// once here, and seen by every other isolate within 10 seconds.
+async function flip(env: Bindings, name: Switch | typeof KILL, on: boolean, reason: string | null, by: string): Promise<void> {
+	await env.DB.prepare("INSERT INTO switches (name, paused, reason, by, at, noticed) VALUES (?, ?, ?, ?, ?, 0) ON CONFLICT (name) DO UPDATE SET paused = excluded.paused, reason = excluded.reason, by = excluded.by, at = excluded.at, noticed = 0").bind(name, on ? 1 : 0, reason, by, Date.now()).run();
+	cached = undefined;
+}
+
+// The kill switch (README.md, O1): on, the API answers "Down for maintenance" to all but the owner's way back in.
+export async function maintenance(env: Bindings): Promise<Maintenance> {
+	const row = (await rows(env)).find((each) => each.name === KILL);
+
+	return row === undefined
+		? { "on": false, "reason": null, "by": null, "at": null }
+		: { "on": row.paused === 1, "reason": row.reason, "by": row.by, "at": row.at };
+}
+
+export async function setMaintenance(env: Bindings, on: boolean, reason: string | null, by: string): Promise<Maintenance> {
+	await flip(env, KILL, on, reason, by);
+
+	return maintenance(env);
+}
+
+// The narrower switches paused (README.md, O8): one part of the API, not all of it, for the likeliest bad days.
+export async function switches(env: Bindings): Promise<Partial<Record<Switch, Paused>>> {
+	const paused: Partial<Record<Switch, Paused>> = {};
+
+	for (const row of await rows(env)) {
+		if (row.paused === 1 && isSwitch(row.name)) {
+			paused[row.name] = { "reason": row.reason, "by": row.by, "at": row.at };
+		}
+	}
 
 	return paused;
 }
 
-/** Whether `name` is paused now. */
+// Whether `name` is paused now.
 export const isPaused = async (env: Bindings, name: Switch): Promise<boolean> => (await switches(env))[name] !== undefined;
 
-/** Pause or resume a switch: `by` as for the kill switch. Noticed at once here, seen everywhere within 10 seconds. */
 export async function setSwitch(env: Bindings, name: Switch, paused: boolean, reason: string | null, by: string): Promise<Partial<Record<Switch, Paused>>> {
-	await env.DB.prepare("INSERT INTO switches (name, paused, reason, by, at, noticed) VALUES (?, ?, ?, ?, ?, 0) ON CONFLICT (name) DO UPDATE SET paused = excluded.paused, reason = excluded.reason, by = excluded.by, at = excluded.at, noticed = 0").bind(name, paused ? 1 : 0, reason, by, Date.now()).run();
-	switchesCached = undefined;
+	await flip(env, name, paused, reason, by);
 
 	return switches(env);
 }
