@@ -205,8 +205,7 @@ Then what's back but wrong:
 Then what can go, or is written twice:
 
 - **Written twice.** The kill switch and the narrower switches, one mechanism (`api/src/maintenance.ts`, admin's
-  `maintenance.tsx`), about 70 lines. editor-api's `LoadedPackage` and `Effect`, field for field util's
-  `silo/evidence`.
+  `maintenance.tsx`), about 70 lines.
 - **The API's tests' pins.** Some pin row counts, an audit sequence or a message's wording rather than a `why`.
 - **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
   for each feature (`export.unused`, D-20): 143 exports across 36 features, each removed or unexported as its feature
