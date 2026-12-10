@@ -117,10 +117,11 @@ export type KeyHolder = Awaited<ReturnType<typeof keyHolder>>;
 export interface Grants { "GRANTS": { "newUniqueId": () => DurableObjectId; "get": (id: DurableObjectId) => { "begin": (options: unknown) => Promise<{ "code": string }> } } }
 
 // A sign-in as GitHub user `githubId` begun for `holder`'s key, without the GitHub round trip: the code to redeem and
-// its verifier, the grant's id, and the GitHub token it holds.
+// its verifier, the grant's id, and the GitHub tokens it holds.
 export async function begun(env: Grants, holder: KeyHolder, { githubId, client, label, github = { "accessToken": `ghu_${crypto.randomUUID()}`, "expiresAt": Date.now() + 3_600_000 } }: { "githubId": number; "client"?: string; "label"?: string; "github"?: { "accessToken": string; "expiresAt": number } }) {
 	const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
 	const id = env.GRANTS.newUniqueId();
+	const refreshToken = `ghr_${crypto.randomUUID()}`;
 	const { code } = await env.GRANTS.get(id).begin({
 		...client === undefined
 			? {}
@@ -128,7 +129,7 @@ export async function begun(env: Grants, holder: KeyHolder, { githubId, client, 
 		"githubId": githubId,
 		"github": {
 			...github,
-			"refreshToken": `ghr_${crypto.randomUUID()}`,
+			"refreshToken": refreshToken,
 			"refreshExpiresAt": Date.now() + 1e10
 		},
 		"codeChallenge": await s256(verifier),
@@ -143,14 +144,15 @@ export async function begun(env: Grants, holder: KeyHolder, { githubId, client, 
 		"code": code,
 		"verifier": verifier,
 		"grantId": id.toString(),
-		"githubToken": github.accessToken
+		"githubToken": github.accessToken,
+		"githubRefreshToken": refreshToken
 	};
 }
 
-// That sign-in redeemed at /token: its tokens, with the grant's id and its GitHub token.
+// That sign-in redeemed at /token: its tokens, with the grant's id and its GitHub tokens.
 export async function granted(env: Grants, holder: KeyHolder, options: Parameters<typeof begun>[2]) {
 	const client = options.client ?? "editor";
-	const { code, verifier, grantId, githubToken } = await begun(env, holder, options);
+	const { code, verifier, grantId, githubToken, githubRefreshToken } = await begun(env, holder, options);
 	const response = await holder.send("POST", "/token", {
 		"form": {
 			"grant_type": "authorization_code",
@@ -168,7 +170,8 @@ export async function granted(env: Grants, holder: KeyHolder, options: Parameter
 		"accessToken": tokens.access_token,
 		"refreshToken": tokens.refresh_token,
 		"grantId": grantId,
-		"githubToken": githubToken
+		"githubToken": githubToken,
+		"githubRefreshToken": githubRefreshToken
 	};
 }
 
