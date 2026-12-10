@@ -88,7 +88,7 @@ export function agentCalls(store: RecordStore, editorLinked: () => boolean, { us
 
 	if (usageFile !== undefined && fs.existsSync(usageFile)) {
 		try {
-			const kept = JSON.parse(fs.readFileSync(usageFile, "utf8")) as ToolUses;
+			const kept = JSON.parse(fs.readFileSync(usageFile)) as ToolUses;
 
 			since = kept.since;
 

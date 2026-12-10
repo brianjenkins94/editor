@@ -1,4 +1,4 @@
-import type { AnnotationHandler, HighlightedCode, Tokens } from "codehike/code";
+import type { AnnotationHandler, CustomLine, HighlightedCode } from "codehike/code";
 import type { ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import type { DiffRowInfo } from "../shared/git-hunks";
@@ -50,7 +50,7 @@ function tint(type: DiffRowInfo["type"], side: "left" | "right"): string | undef
 	return side === "left" ? DEL_BG : ADD_BG;
 }
 
-function computeFolds(tokens: Tokens, nonCode: ReadonlySet<string>): { "start": number; "end": number }[] {
+function computeFolds(tokens: HighlightedCode["tokens"], nonCode: ReadonlySet<string>): { "start": number; "end": number }[] {
 	const stack: number[] = [];
 	const regions: { "start": number; "end": number }[] = [];
 	let line = 1;
@@ -290,7 +290,7 @@ function sideHandlers(
 	const line: AnnotationHandler = {
 		"name": "sxs-line",
 		// eslint-disable-next-line ts/naming-convention -- codehike's AnnotationHandler slot name
-		"Line": (props: { "lineNumber": number; "indentation"?: number }) => {
+		"Line": (props: Parameters<Extract<CustomLine, (props: never) => unknown>>[0]) => {
 			const at = lineToRow.get(props.lineNumber);
 
 			if (at === undefined) {

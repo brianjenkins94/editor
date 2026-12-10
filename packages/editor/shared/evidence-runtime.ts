@@ -14,7 +14,7 @@ const STOP_REPORT_MS = 150;
 const loaded = (await import("./evidence-realm.js?raw") as { "default"?: unknown }).default;
 const REALM = (typeof loaded === "string"
 	? loaded
-	: fs.readFileSync(url.fileURLToPath(new URL("./evidence-realm.js", import.meta.url)), "utf8")).replaceAll("\r", "").replace(/^export /mu, "").replaceAll(/^\t+/gmu, "").replaceAll(/\n+/gu, "\n").trim();
+	: fs.readFileSync(url.fileURLToPath(new URL("./evidence-realm.js", import.meta.url)))).replaceAll("\r", "").replace(/^export /mu, "").replaceAll(/^\t+/gmu, "").replaceAll(/\n+/gu, "\n").trim();
 
 // The lines in front of an instrumented module (almostnode/instrument): they count what the module runs in its realm.
 export function preludeOf(name: string, version: string, sites: Site[], tag = ""): string {

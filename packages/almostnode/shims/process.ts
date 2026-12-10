@@ -46,6 +46,7 @@ interface ProcessReadableStream extends ProcessStream {
 
 export interface Process {
 	"env": ProcessEnv;
+	"exitCode"?: number | string;
 	"cwd": () => string;
 	"chdir": (directory: string) => void;
 	"platform": string;

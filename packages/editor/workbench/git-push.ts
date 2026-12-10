@@ -192,7 +192,9 @@ if (isEntry(import.meta)) {
 		const hub = createHub({ "id": "workbench" });
 		const sent: string[] = [];
 
-		serve(hub, "git.remote", async (request: { "url": string; "method": string; "headers": Record<string, string>; "body"?: Uint8Array }) => {
+		serve(hub, "git.remote", async (args) => {
+			const request = args as { "url": string; "method": string; "headers": Record<string, string>; "body"?: Uint8Array };
+
 			sent.push(request.url);
 
 			if (refuse !== undefined && request.url.endsWith("git-receive-pack")) {

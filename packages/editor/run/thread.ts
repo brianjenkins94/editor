@@ -22,7 +22,7 @@ const post = globalThis.postMessage.bind(globalThis);
 export interface Written { "write": string; "stream": "out" | "err" }
 
 function say(said: Said | Written, transfer: Transferable[] = []): void {
-	post(said, transfer);
+	post(said, { "transfer": transfer });
 }
 
 // A program's worker_threads Worker: the file runs in almostnode, in this Web Worker, over the same files as the run that
