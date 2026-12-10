@@ -9,14 +9,14 @@ import { splitPackage } from "./node-modules-prefetch";
 import { markReady } from "./readiness";
 import { installsLocally, tarballUrl } from "./tarballs";
 
-export const MIN_AGE_DAYS = 7;
+const MIN_AGE_DAYS = 7;
 
 const MODULE_NOT_FOUND = /^Cannot find module '([^']+)'/u;
 const TYPES_NOT_FOUND = /^Cannot find type definition file for '([^']+)'/u;
 const DECLARATIONS_NOT_FOUND = /^Could not find a declaration file for module '([^']+)'/u;
 const FILE_NOT_FOUND = /^File '([^']+)' not found/u;
 
-export function packagesNotFound(message: string): string[] {
+function packagesNotFound(message: string): string[] {
 	const named = (MODULE_NOT_FOUND.exec(message) ?? FILE_NOT_FOUND.exec(message))?.[1];
 	const types = TYPES_NOT_FOUND.exec(message)?.[1];
 	const undeclared = DECLARATIONS_NOT_FOUND.exec(message)?.[1];
@@ -47,7 +47,7 @@ const log = logger({ "source": "workbench" });
 
 export interface Resolved { "version": string; "range": string; "young"?: true; "tarball"?: string; "dependencies"?: string[]; "platform"?: true; "link"?: string; "alias"?: string; "nested"?: Record<string, string> }
 
-export function aliasOf(range: string): { "name": string; "range": string } | undefined {
+function aliasOf(range: string): { "name": string; "range": string } | undefined {
 	const match = /^npm:((?:@[^/@]+\/)?[^/@]+)(?:@(.*))?$/u.exec(range);
 
 	return match === null
@@ -57,7 +57,7 @@ export function aliasOf(range: string): { "name": string; "range": string } | un
 
 export const pinned: Record<string, string> = {};
 
-export const installedLocally = new Set<string>();
+const installedLocally = new Set<string>();
 
 export const aliases: Record<string, string> = {};
 
@@ -85,7 +85,7 @@ function repin(packages: Record<string, Resolved>): void {
 	}
 }
 
-export function linkedFolder(dir: string, range: string): string {
+function linkedFolder(dir: string, range: string): string {
 	const parts: string[] = [];
 
 	for (const part of `${dir}/${range.replace(/^(?:file|link):/u, "")}`.split("/")) {
@@ -189,9 +189,9 @@ async function manifestOf(name: string, version: string): Promise<{ "dependencie
 	};
 }
 
-export const resolvable = (range: string): boolean => !/^(?:file|link|workspace|git|git\+[a-z]+|https?|npm):|\//u.test(range);
+const resolvable = (range: string): boolean => !/^(?:file|link|workspace|git|git\+[a-z]+|https?|npm):|\//u.test(range);
 
-export async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN_AGE_DAYS, now = Date.now(), known = {} }: { "minAgeDays"?: number; "now"?: number; "known"?: Record<string, Resolved> } = {}): Promise<Record<string, Resolved>> {
+async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN_AGE_DAYS, now = Date.now(), known = {} }: { "minAgeDays"?: number; "now"?: number; "known"?: Record<string, Resolved> } = {}): Promise<Record<string, Resolved>> {
 	const cutoff = now - minAgeDays * 24 * 60 * 60 * 1000;
 	const resolved: Record<string, Resolved> = { ...known };
 	const queue: [string, string][] = Object.entries(roots);
@@ -304,7 +304,7 @@ export async function resolveVersions(roots: Record<string, string>, { minAgeDay
 
 // Nests a version under each package whose range the one kept by its name doesn't satisfy, and says what each it nested
 // depends on.
-export async function nestUnsatisfied(resolved: Record<string, Resolved>, ranges: Map<string, Record<string, string>>, cutoff: number): Promise<{ "parent": string; "dependencies": Record<string, string> }[]> {
+async function nestUnsatisfied(resolved: Record<string, Resolved>, ranges: Map<string, Record<string, string>>, cutoff: number): Promise<{ "parent": string; "dependencies": Record<string, string> }[]> {
 	const depending: { "parent": string; "dependencies": Record<string, string> }[] = [];
 	const wanted = [...ranges].flatMap(([parent, dependencies]) => Object.entries(dependencies).filter(([name, range]) => {
 		const kept = resolved[name];
@@ -334,7 +334,7 @@ export async function nestUnsatisfied(resolved: Record<string, Resolved>, ranges
 	return depending;
 }
 
-export function lockedVersions(lock: { "packages"?: Record<string, { "version"?: string; "resolved"?: string; "link"?: boolean; "os"?: unknown; "cpu"?: unknown } & Partial<Record<"dependencies" | "peerDependencies" | "optionalDependencies", Record<string, string>>>> }, dir = ""): Record<string, Resolved> {
+function lockedVersions(lock: { "packages"?: Record<string, { "version"?: string; "resolved"?: string; "link"?: boolean; "os"?: unknown; "cpu"?: unknown } & Partial<Record<"dependencies" | "peerDependencies" | "optionalDependencies", Record<string, string>>>> }, dir = ""): Record<string, Resolved> {
 	const locked: Record<string, Resolved> = {};
 
 	for (const [path, entry] of Object.entries(lock.packages ?? {}).toSorted(([one], [other]) => one.split("node_modules/").length - other.split("node_modules/").length)) {

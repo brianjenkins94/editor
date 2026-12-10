@@ -6,7 +6,7 @@ import { LANGUAGES } from "./findings";
 import { joinCommandLine } from "./rules";
 
 // A command line's arguments as a shell splits them: by spaces, but for what's quoted.
-export function splitCommandLine(line: string): string[] {
+function splitCommandLine(line: string): string[] {
 	return [
 		...line.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/gu)
 	].map((match) => match[1] ?? match[2] ?? match[3]);
