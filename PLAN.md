@@ -220,9 +220,6 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (README.md, *Agent tools*).
 - **`silo check` has no recognizers.** It passes on anything, and stays a required job until there's one to run.
-- **The proxy and the editor's own fallback.** When a clone fails, `shell/github.ts`'s `readRepo` asks for every blob
-  at once. A sign-in may have 8 calls in flight, and the rest get 429, fail after util's two retries, and each writes
-  an alerting row. A call the proxy doesn't allow counts toward the five denials that end a sign-in.
 - **The queue's scripts spawn `npx`.** `api/scripts/queue.ts`, `audit.ts` and `maintenance.ts` each run
   `execFileSync("npx", ["wrangler", …])`, which throws `ENOENT` on Windows, where it's `npx.cmd`, and can't run in the
   editor. Calling the API's `/admin/queue`, as the Queue page does, needs no spawn, and drops their three copies of

@@ -1,10 +1,15 @@
 import type { AuthProvider } from "./github-auth";
+import { mapAsync } from "@brianjenkins94/util/array";
+import { isEntry } from "@brianjenkins94/util/env";
 import { withDefaults } from "@brianjenkins94/util/fido";
 import { API as SESSION_API, dpopFetch, viaProxy } from "./session";
 
 const API = "https://api.github.com";
 
 const PROXY = `${SESSION_API}/github/api`;
+
+// Blobs a fallback clone asks for at once, under the proxy's 8 in flight for a sign-in, with room for the rest of the tab.
+const BLOBS_AT_ONCE = 4;
 
 export class GitHubError extends Error {
 	public readonly status: number;
@@ -144,12 +149,12 @@ export function createGitHub(provider: AuthProvider = fetch, base: string = API)
 			const tree = await run<{ "tree": TreeEntry[]; "truncated": boolean }>(gh.get(base + "/git/trees/" + ref, { "recursive": 1 }));
 			const blobs = tree.tree.filter((entry) => entry.type === "blob");
 
-			return Promise.all(blobs.map(async (entry) => {
+			return mapAsync(blobs, async (entry: TreeEntry): Promise<RepoFile> => {
 				const blob = await run<{ "content": string; "encoding": string }>(gh.get(base + "/git/blobs/" + entry.sha));
 				const bytes = blob.encoding === "base64" ? base64ToBytes(blob.content) : new TextEncoder().encode(blob.content);
 
 				return { "path": entry.path, "bytes": bytes };
-			}));
+			}, { "concurrency": BLOBS_AT_ONCE }) as Promise<RepoFile[]>;
 		},
 
 		// eslint-disable-next-line ts/naming-convention -- GitHub's wire fields
@@ -216,4 +221,40 @@ export async function actions(request: unknown): Promise<unknown> {
 
 		throw error;
 	}
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	let inFlight = 0;
+	let most = 0;
+
+	const github = createGitHub(async function(input) {
+		const url = String(input);
+
+		if (url.includes("/git/trees/")) {
+			return Response.json({
+				"truncated": false,
+				"tree": Array.from({ "length": 20 }, (_, index) => ({ "type": "blob", "path": "file-" + index + ".txt", "sha": "sha-" + index }))
+			});
+		}
+
+		inFlight += 1;
+		most = Math.max(most, inFlight);
+		await new Promise(function(resolve) {
+			setTimeout(resolve, 300);
+		});
+		inFlight -= 1;
+
+		return Response.json({
+			"encoding": "utf-8",
+			"content": url.slice(url.lastIndexOf("/") + 1)
+		});
+	});
+
+	const files = await github.readRepo("brianjenkins94", "editor");
+
+	assert.equal(files.length, 20);
+	assert.equal(new TextDecoder().decode(files[3].bytes), "sha-3");
+	assert.ok(most <= 8, "the proxy refuses a sign-in's calls past 8 in flight, and " + most + " were");
 }
