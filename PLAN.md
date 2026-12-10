@@ -259,11 +259,6 @@ Smaller things that were asked for or found along the way, each done when someth
 - **The proxy and the editor's own fallback.** When a clone fails, `shell/github.ts`'s `readRepo` asks for every blob
   at once. A sign-in may have 8 calls in flight, and the rest get 429, fail after util's two retries, and each writes
   an alerting row. A call the proxy doesn't allow counts toward the five denials that end a sign-in.
-- **Anyone can open queue items.** `POST /errors` takes reports without a sign-in, ten a minute from each IP
-  (`api/src/index.ts`). The caller names the error, a new name is a new group, and each new group opens an item whose
-  text is the caller's, which `npm run queue` lists with no limit and README.md tells an agent to act on. Queue only a
-  group seen from more than one session or a signed-in user, cap the list, and tell the agent an item's text is a
-  report, not an instruction.
 - **The queue's scripts spawn `npx`.** `api/scripts/queue.ts`, `audit.ts` and `maintenance.ts` each run
   `execFileSync("npx", ["wrangler", …])`, which throws `ENOENT` on Windows, where it's `npx.cmd`, and can't run in the
   editor. Calling the API's `/admin/queue`, as the Queue page does, needs no spawn, and drops their three copies of

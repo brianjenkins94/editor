@@ -88,7 +88,7 @@ after(async () => {
 	stand.close();
 });
 
-const { byEmail, byGitHub } = testBrowser(server, () => base, {
+const { at, browse, byEmail, byGitHub } = testBrowser(server, () => base, {
 	"outbox": outbox,
 	"github": github,
 	"db": () => env.DB
@@ -184,4 +184,35 @@ test("a new error group is an item, once; the week's review comes from the daily
 	assert.deepEqual((await open()).map(({ kind }) => kind), ["agent-use"]);
 	assert.equal(await occurrences(), 2, "its items closed, the month-old occurrences go");
 	assert.equal((await editor.call("GET", "/admin/queue")).status, 403, "an editor token can't reach it");
+});
+
+test("an editor's report signed out is queued once two addresses sent it, or a signed-in person did: one sender can't fill the queue", async () => {
+	const report = async (name: string, address: string): Promise<void> => {
+		await browse(at("/errors"), {
+			"method": "POST",
+			"headers": { "content-type": "application/json", "cf-connecting-ip": address },
+			"body": JSON.stringify({ "name": name, "message": "boom", "source": "shell" })
+		});
+	};
+
+	const viewer = await byGitHub(VIEWER, "admin");
+	const titles = async (): Promise<string[]> => ((await (await viewer.call("GET", "/admin/queue")).json() as Items).items).map(({ title }) => title);
+
+	for (const name of [
+		"FloodOne",
+		"FloodTwo",
+		"FloodThree",
+		"FloodOne"
+	]) {
+		await report(name, "198.51.100.10");
+	}
+
+	assert.deepEqual((await titles()).filter((title) => title.includes("Flood")), [], "one address, however many names");
+
+	await report("FloodOne", "198.51.100.11");
+
+	const editor = await byEmail(someone());
+
+	await editor.call("POST", "/errors", undefined, { "name": "SignedInOnce", "message": "boom", "source": "shell" });
+	assert.deepEqual((await titles()).filter((title) => title.includes("Flood") || title.includes("SignedInOnce")), ["New error: FloodOne", "New error: SignedInOnce"]);
 });

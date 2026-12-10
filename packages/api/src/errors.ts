@@ -72,6 +72,19 @@ export interface Occurrence {
 	"breadcrumbs"?: string[];
 }
 
+// Whether a group goes in the queue. Anyone can send the editor's reports, and names the group, so one is queued once a
+// signed-in person met it or two addresses sent it: one sender can't fill the queue. The API's own are queued as they
+// happen.
+async function queueable(env: Bindings, source: Occurrence["source"], fingerprint: string): Promise<boolean> {
+	if (source === "api") {
+		return true;
+	}
+
+	const met = await env.DB.prepare("SELECT MAX(user_id IS NOT NULL) AS signed, COUNT(DISTINCT coalesce(user_id, ip_hash)) AS senders FROM error_occurrences WHERE fingerprint = ?").bind(fingerprint).first<{ "signed": number | null; "senders": number }>();
+
+	return met !== null && (met.signed === 1 || met.senders >= 2);
+}
+
 /** Record an occurrence; its id. Tell the owner of a new group, or a surge. */
 export async function recordError(env: Bindings, occurrence: Occurrence): Promise<string> {
 	const id = newErrorId();
@@ -90,11 +103,13 @@ export async function recordError(env: Bindings, occurrence: Occurrence): Promis
 	const where = `${occurrence.source === "api" ? "The API" : "The editor"} · ${occurrence.route} · release ${occurrence.release}`;
 	const { queueError } = await import("./queue");
 
-	await queueError(env.DB, {
-		"ref": fingerprint,
-		"new": { "title": `New error: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\n${first ? "First occurrence" : "This occurrence"}: ${id}. Its group: the admin app's #/errors/${fingerprint}.` },
-		"again": { "title": `Error again: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\nThis occurrence: ${id}, after its last item was closed (the closed queue says what was done). Its group: the admin app's #/errors/${fingerprint}.` }
-	}, now);
+	if (await queueable(env, occurrence.source, fingerprint)) {
+		await queueError(env.DB, {
+			"ref": fingerprint,
+			"new": { "title": `New error: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\n${first ? "First occurrence" : "This occurrence"}: ${id}. Its group: the admin app's #/errors/${fingerprint}.` },
+			"again": { "title": `Error again: ${occurrence.name.slice(0, 100)}`, "detail": `${where}\n${message}\n\nThis occurrence: ${id}, after its last item was closed (the closed queue says what was done). Its group: the admin app's #/errors/${fingerprint}.` }
+		}, now);
+	}
 
 	if (first) {
 		const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM errors WHERE first_seen > ?").bind(now - 3_600_000).first<{ "n": number }>();
