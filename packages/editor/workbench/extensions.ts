@@ -79,13 +79,50 @@ async function siteExtensions(): Promise<string[]> {
 	}
 }
 
+// The addresses this browser has loaded an extension from as ?extension= since the person said to.
+const LOADED_KEY = "editor:extensions:loaded";
+
+function loadedBefore(): string[] {
+	try {
+		const loaded = JSON.parse(localStorage.getItem(LOADED_KEY) ?? "[]") as unknown;
+
+		return Array.isArray(loaded) ? loaded.filter((each): each is string => typeof each === "string") : [];
+	} catch {
+		return [];
+	}
+}
+
+// An extension runs with the workspace in reach, and can send it anywhere, so one from an address nobody's loaded here
+// before waits for the person to say so: the site's own (extensions.json) are the site's choice.
+async function allowed(vscode: typeof vscodeApi, base: URL): Promise<boolean> {
+	if (loadedBefore().includes(base.href)) {
+		return true;
+	}
+
+	const load = "Load";
+	const answer = await vscode.window.showWarningMessage(`Load the extension at ${base.href}?`, {
+		"modal": true,
+		"detail": "The address asked for it. An extension can read every file in the workspace and send it anywhere."
+	}, load);
+
+	if (answer !== load) {
+		return false;
+	}
+
+	localStorage.setItem(LOADED_KEY, JSON.stringify([...loadedBefore(), base.href]));
+
+	return true;
+}
+
 export async function loadContributedExtensions(vscode: typeof vscodeApi, log: { "error": (message: string, fields?: Record<string, unknown>) => void }): Promise<void> {
-	for (const given of new Set([...await siteExtensions(), ...new URLSearchParams(location.search).getAll("extension")])) {
+	const site = await siteExtensions();
+
+	for (const given of new Set([...site, ...new URLSearchParams(location.search).getAll("extension")])) {
 		const base = folderOf(given);
 
 		if (base === undefined) {
 			void vscode.window.showErrorMessage(`Not loading the extension at ${given}: an extension loads from https (or http://localhost on this machine).`);
-		} else {
+		} else if (site.includes(given) || await allowed(vscode, base)) {
 			try {
 				const response = await fetch(new URL("package.json", base));
 

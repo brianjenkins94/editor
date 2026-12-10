@@ -215,9 +215,6 @@ Smaller things that were asked for or found along the way, each done when someth
   so in the shell `githubLog`'s and `hostLog`'s records arrive as `shell`, and `logs_query {source: "github"}` finds
   nothing. The app frame (`main.tsx`) has no relay. The relay keeps each record's own source, and every realm that
   logs relays.
-- **`?extension=` runs any https code.** `workbench/extensions.ts` loads every address given, without asking, in the
-  extension host, where `vscode.workspace.fs` reads the workspace and `fetch` can send it anywhere. It asks first for
-  an address the person hasn't loaded before.
 
 ## Decisions due
 

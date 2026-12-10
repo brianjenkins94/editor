@@ -1,12 +1,13 @@
 {
   "title": "Extensions",
-  "why": "The editor's own extensions are bundled into the site and registered as VS Code's built-ins, and a site's extensions.json or a ?extension= address adds more, each loaded in the web worker host; every command an extension registers or calls is reported to the architecture view.",
+  "why": "The editor's own extensions are bundled into the site and registered as VS Code's built-ins, and a site's extensions.json or a ?extension= address adds more, each loaded in the web worker host. An extension can read the workspace and send it anywhere, so one an address names waits for the person to load it, unless they have in that editor before; a site's own are the site's choice; every command an extension registers or calls is reported to the architecture view.",
   "parent": "F-15",
   "owns": [
     "packages/editor/build/command-tap.ts",
     "packages/editor/env.d.ts",
     "packages/editor/extensions/command-tap.ts",
-    "packages/editor/workbench/extensions.ts"
+    "packages/editor/workbench/extensions.ts",
+    "packages/editor/test/in-editor/extensions.spec.mjs"
   ],
   "needs": [
     "F-17",

@@ -11,6 +11,23 @@ const WAIT_FOR_ONE_MS = 20_000;
 
 const ANSWER_WITHIN_MS = 100_000;
 
+// The addresses of a window and every frame in it this page can read (another origin's can't be).
+function framesOf(window: Window): string[] {
+	const addresses: string[] = [];
+
+	try {
+		addresses.push(window.location.href);
+	} catch {
+		return addresses;
+	}
+
+	// (`frames` is the window itself, indexed: not iterable)
+	return [
+		...addresses,
+		...Array.from({ "length": window.frames.length }, (_, index) => framesOf(window.frames[index])).flat()
+	];
+}
+
 export interface HeldRequest { "port": number; "client"?: string; "url": string; "method": string; "headers": Record<string, string>; "body"?: string; "resourceType": string }
 
 export interface PreviewRoutes {
@@ -57,7 +74,12 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 			return href !== undefined && (parseVirtual(new URL(href).pathname)?.port ?? 0) === request.port;
 		});
 
-		const theOne = here.find((page) => windowOf(page)?.location.href === request.client);
+		// (a page's requests are its frames' too, as Playwright's routes are: the editor's workbench is a frame in it)
+		const theOne = here.find(function(page) {
+			const window = windowOf(page);
+
+			return window !== undefined && window !== null && framesOf(window).includes(request.client);
+		});
 
 		return request.port === 0 ? theOne : theOne ?? here[0];
 	};
