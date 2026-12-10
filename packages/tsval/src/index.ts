@@ -1684,6 +1684,18 @@ if (isEntry(import.meta)) {
 		})).error, undefined);
 		assert.ok((logged[0][0] as number) >= 50, `the clock moved ${String(logged[0][0])} ms`);
 
+		// A function or class of the program's, as a string, is its source, as Node's is: a page's evaluate runs it so.
+		logged.length = 0;
+		assert.equal((await run(await program("source.mjs", [
+			"const add = (a, b) => a + b;",
+			"class Point {}",
+			"",
+			"console.log(String(add), String(Point));"
+		]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged[0], ["(a, b) => a + b", "class Point {}"]);
+
 		// tsval counts the statements almostnode's instrumenter counts (D-2), so a run's lines and an instrumented module's
 		// merge in reach.json. Run to its end, a program's lines are every statement the instrumenter puts a counter on.
 		const { instrument } = await import("almostnode/instrument");

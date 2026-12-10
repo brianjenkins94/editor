@@ -20,6 +20,7 @@ import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-chan
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
+import playwright from "../spec/playwright.js?raw";
 import { Request, Response } from "./fetch";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
@@ -352,6 +353,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	fs.writeFileSync("/editor/node-test.js", nodeTest);
 	// (@playwright/test, as the spec runner has it: its pages are preview windows, which the shell drives over the hub)
 	fs.writeFileSync("/editor/playwright-test.js", playwrightTest);
+	// (playwright's chromium: a browser launched is the preview windows, as a spec's page is, D-28)
+	fs.writeFileSync("/editor/playwright.js", playwright);
 	// (wrangler and cloudflare:workers: the API's Worker, run in this worker, D-25)
 	fs.writeFileSync("/editor/wrangler.ts", wrangler);
 
@@ -442,6 +445,8 @@ addEventListener("message", async function(event: MessageEvent) {
 		"modules": {
 			"node:test": "/editor/node-test.js",
 			"@playwright/test": "/editor/playwright-test.js",
+			"playwright": "/editor/playwright.js",
+			"playwright-core": "/editor/playwright.js",
 			"wrangler": "/editor/wrangler.ts",
 			"cloudflare:workers": "/editor/wrangler.ts"
 		}

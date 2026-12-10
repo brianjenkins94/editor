@@ -1,0 +1,25 @@
+{
+  "title": "A program's browser is the preview windows",
+  "features": [
+    "F-25",
+    "F-22",
+    "F-44"
+  ],
+  "answers": [
+    "F-25#program-browser"
+  ],
+  "context": "playwright's engine.test.mjs, request.test.mjs and route.test.mjs start Chromium through util's launchChromium, which is playwright's chromium.launch: it spawns a browser, which a run in the editor can't, so each failed in its before hook. Run Spec already gives a spec's @playwright/test a page in a preview window.",
+  "decision": [
+    "In a run, playwright and playwright-core are the editor's (spec/playwright.js): chromium.launch gives a browser whose pages are packages/playwright's, each in a preview window of its own, opened blank as a launched browser's page starts.",
+    "A function or class of the program's, as a string, is its source, as Node's is, not tsval's function that runs it (tsval's bindings.ts, index.ts's test), so page.evaluate sends the page what the program wrote. A TypeScript file's keeps its types.",
+    "The Page has setContent, addScriptTag and waitForFunction, as engine.test.mjs calls them, each sent to the page as source: a function of the editor's own carries its coverage's counters."
+  ],
+  "consequences": [
+    "engine.test.mjs runs under Run File, all 81 of its tests. In the editor it compares packages/playwright's engine with itself: it holds that the engine runs there, and only Node, with a real Chromium, holds that it finds what Playwright finds.",
+    "A page can't reach a server the program started: request.test.mjs's page.request fails to fetch, and route.test.mjs's goto loads a frame the shell can't read.",
+    "A launched browser takes no launch options: being headless, a channel or an executable are a machine's."
+  ],
+  "alternatives": [
+    "Fail, saying a browser can't be started in the editor: every test that drives a page from Node would stay out of it."
+  ]
+}
