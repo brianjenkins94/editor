@@ -39,14 +39,17 @@ import { parseVirtual } from "./shared/virtual-path";
 // One SW serves EVERY tab of the origin, and each tab's root hub links to it. Those links are non-transit: tabs are
 // never joined through the SW.
 const swHub = createHub({ "id": "sw" });
+// (what a preview's page asks of other sites, decided at the gate, goes on unprobed: it's the program's traffic, kept in
+// its run, not the editor's architecture)
+const unprobedFetch = globalThis.fetch;
 // Its logs and uncaught errors, and its hub + upstream requests (CDN) on $sys.arch.
 const { "log": swLog } = observe(swHub, { "network": NETWORK_PROBES });
 
 // Anything else: fetched, isolation-stamped. A request that fails on the network (offline, a host that doesn't answer,
 // the page going away) is a network error for the page either way: answered as one, rather than a rejection respondWith
 // leaves uncaught here — which the editor would report as an error of its own.
-async function passThrough(request) {
-	return fetch(request).then(stamp).catch((error) => {
+async function passThrough(request, unprobed = false) {
+	return (unprobed ? unprobedFetch : fetch)(request).then(stamp).catch((error) => {
 		console.warn("[coi-serviceworker] network error:", request.url, String(error));
 
 		return Response.error();
@@ -338,7 +341,7 @@ async function gatedFetch(event, request) {
 		return Response.error();
 	}
 
-	return passThrough(request);
+	return passThrough(request, true);
 }
 
 // A preview's page, with the gate on its sockets first, before anything of its own runs.
