@@ -81,18 +81,21 @@ const relaySinks = new WeakSet<object>();
  * wanted, so they'd otherwise be gone. What the console sink prints of them is marked an echo (CONSOLE_ECHO).
  */
 export function relayLoggerToHub(hub: Hub, source: string, { max = 1000 } = {}): Logger {
-	const subject = LOG_SUBJECT + "." + source;
+	// (each record under its own logger's source, `logger({ source })`, and the relay's for one with none)
+	const subjectOf = (record: LogRecord): string => LOG_SUBJECT + "." + (typeof record.context?.["source"] === "string"
+		? record.context["source"]
+		: source);
 	const held: LogRecord[] = [];
 	let untap: (() => void) | undefined;
 	const publish = (record: LogRecord): void => {
 		// Telemetry must never break the context it observes.
 		try {
-			hub.publish(subject, record);
+			hub.publish(subjectOf(record), record);
 		} catch { /* a clone failure — the local console sink still has it */ }
 	};
 
 	const flush = (): void => {
-		if (held.length > 0 && hub.interested(subject)) {
+		if (held.length > 0 && hub.interested(subjectOf(held[0]))) {
 			untap?.();
 			untap = undefined;
 
@@ -103,7 +106,7 @@ export function relayLoggerToHub(hub: Hub, source: string, { max = 1000 } = {}):
 	};
 
 	const relay = (record: LogRecord): void => {
-		if (held.length === 0 && hub.interested(subject)) {
+		if (held.length === 0 && hub.interested(subjectOf(record))) {
 			publish(record);
 
 			return;
@@ -972,6 +975,11 @@ if (isEntry(import.meta)) {
 		await until("the third record", () => records.some((record) => record.message === "third"));
 
 		assert.deepEqual(records.map((record) => record.message).filter((message) => ["first", "second", "third"].includes(message)), ["first", "second", "third"]);
+
+		// Another logger in the realm is relayed under its own source, which is what a query for it finds.
+		logger({ "source": "github" }).info("signed in");
+		await until("the github record", () => records.some((record) => record.message === "signed in"));
+		assert.equal(records.find((record) => record.message === "signed in").context?.["source"], "github");
 	}
 
 	// what a root logged before a collector linked reaches it once, as a backlog, and the rest live

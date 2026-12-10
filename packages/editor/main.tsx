@@ -2,7 +2,7 @@
 import { isEditorTop, seedFiles } from "./shared/instance";
 import "./shared/hidden-timers";
 import { createHub, createRpcClient, serve, windowTransport } from "@brianjenkins94/hub";
-import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
+import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, relayLoggerToHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
 import { ensureCrossOriginIsolated, serviceWorkerActive } from "./app/coi";
 import { hostLog } from "./app/logging";
 import { createVscodeWindow } from "./app/vscode";
@@ -41,7 +41,11 @@ if (reset === "wait") {
 	const spans = reportSpanMetrics(rootHub);
 
 	installHubCollector(rootHub, (record) => {
-		consoleCollector(record);
+		// (this frame's own records are printed already, by its logger's console sink, or the browser's for an uncaught error)
+		if (record.context?.["source"] !== "host") {
+			consoleCollector(record);
+		}
+
 		spans.record(record);
 
 		const attrs = (record.attrs ?? {}) as { "src"?: unknown; "line"?: unknown; "stack"?: unknown; "message"?: unknown; "reason"?: unknown };
@@ -51,6 +55,7 @@ if (reset === "wait") {
 		}
 	});
 
+	relayLoggerToHub(rootHub, "host");
 	tapConsoleAndErrors(rootHub, "host");
 	const tab = crypto.randomUUID().slice(0, 8);
 	const tabRpc = createRpcClient(rootHub);

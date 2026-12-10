@@ -24,4 +24,8 @@ test("every context's records in the Output as they come, found by its filter: t
 
 	await filter.fill("[workbench] ←");
 	await expect(output).toContainText("[workbench] ← editor.workbench.", { "timeout": 30_000 });
+
+	// (and the app frame's, which collects the rest: what it logs on a save)
+	await filter.fill("[host] saved");
+	await expect(output).toContainText("[host] saved", { "timeout": 30_000 });
 });
