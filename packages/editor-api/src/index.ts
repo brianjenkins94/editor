@@ -43,7 +43,10 @@
  * calls returned when they last ran for real as `__recorded` (gate.ts' recordingKey). It must not have effects (writes,
  * requests, commands): give those back as recorded, else skip them. A run the editor records has its id as `__runId`.
  */
+import type { Effect, LoadedPackage } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
+
+export type { Effect, LoadedPackage } from "@brianjenkins94/util/silo/evidence";
 
 /** One value on a line: a name bound (`low`), returned (`return`) or chosen (`if`, 0 its then), in a call, in the turn
  *  of each loop around it there (outermost first). */
@@ -157,27 +160,6 @@ export interface TestsEvent { "file": string; "tests": TestReport[]; "packages"?
 /** A mutant: the statement starting at a 0-based line and character of a file, skipped wherever it would run, as if
  *  deleted (tsval's VMOptions.skip). A run given one says how many times it skipped it (TestsEvent's `skipped`). */
 export interface Skip { "file": string; "line": number; "character": number }
-
-/** A package whose code a run ran: its package.json's name and version, and its folder. */
-export interface LoadedPackage { "name": string; "version"?: string; "dir": string }
-
-/** One kind of gated call a run made, and how it went: `made` for real; `denied` (it failed, as a refused call does);
- *  `skipped` (not made — the program went on as if it had done nothing); `given` (a rule's result in its place). A
- *  capability is `fs:read`, `fs:write`, `net`, `exec`, `eval`, `net.ws` or `net.webrtc`; its resource, the path, host or
- *  command it reached. */
-export interface Effect {
-	"capability": string;
-	"resource": string;
-	"how": "made" | "denied" | "skipped" | "given";
-	"calls": number;
-	/** The package whose code made it, by `name@version`; absent for the program's own. */
-	"package"?: string;
-	/** How it was decided: within what the package's baseline accepts (`baseline`), by the policy (`policy`), at the
-	 *  call — the person's answer, an exception to the policy: allowed `once`, allowed `always`, or `refused` — or, in a
-	 *  run nobody was watching, what it returned when it last ran for real, given back (`recorded`), or a file written into
-	 *  the run's own layer, thrown away when it ends (`layer`). */
-	"decided"?: "baseline" | "policy" | "once" | "always" | "refused" | "recorded" | "layer";
-}
 
 /** The `effects` event: the run's effects so far — all of them, each telling; its last is the run's. */
 export interface EffectsEvent { "effects": Effect[] }

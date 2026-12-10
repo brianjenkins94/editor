@@ -238,8 +238,7 @@ export function create({ runner, writeLive, captured, terminal }: CommandHost): 
 			};
 
 			try {
-				const debugged = await runner.debug(file, ctx.cwd, env, {
-					"runId": run.id,
+				return ended(await runner.debug(file, ctx.cwd, {
 					"onOutput": output,
 					"signal": controller.signal,
 					"args": programArgs,
@@ -247,15 +246,7 @@ export function create({ runner, writeLive, captured, terminal }: CommandHost): 
 						? invocation.imports ?? []
 						: []).flatMap((each) => ["--import", each]),
 					"onListening": listening
-				});
-
-				if (debugged.attached) {
-					return ended(debugged.exitCode);
-				}
-
-				run.end(1);
-
-				return result(1, `node: couldn't start the debugger for ${target}\n`);
+				}));
 			} catch (error) {
 				run.end(1);
 

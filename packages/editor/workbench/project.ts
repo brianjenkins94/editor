@@ -155,6 +155,8 @@ export async function openProject(vscode: typeof vscodeApi, root: string, log: L
 export function followProjectSwitches(hub: Hub, open: (project: Project) => Promise<void>, log: Logger): void {
 	let pendingProject: Project | undefined;
 	let projectTimer: ReturnType<typeof setTimeout> | undefined;
+	// (each load after the one before, so a load's clearing never deletes what the next one wrote)
+	let loading = Promise.resolve();
 
 	hub.subscribe("workbench.openProject", (data) => {
 		pendingProject = data;
@@ -166,7 +168,7 @@ export function followProjectSwitches(hub: Hub, open: (project: Project) => Prom
 			pendingProject = undefined;
 
 			if (project !== undefined) {
-				void open(project).catch((error: unknown) => {
+				loading = loading.then(async () => open(project)).catch((error: unknown) => {
 					log.error("openProject failed", {
 						"error": failureText(error)
 					});

@@ -64,7 +64,7 @@ function editHash(parts: string[]): string {
 export interface Op { "kind": "eql" | "del" | "ins"; "ai"?: number; "bi"?: number }
 
 // Ops in output order. Lines are diffed with it too.
-export function lcsOps(before: string[], after: string[]): Op[] {
+function lcsOps(before: string[], after: string[]): Op[] {
 	const beforeLength = before.length;
 	const afterLength = after.length;
 	const dp: number[][] = Array.from({ "length": beforeLength + 1 }, () => Array.from({ "length": afterLength + 1 }, () => 0));

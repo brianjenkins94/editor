@@ -191,27 +191,13 @@ Then what's back but wrong:
   what's typed in one terminal goes to a program started in another.
 - **A BABLR worker that throws is replaced.** `editor/bablr/index.ts` starts a new worker without stopping or
   unlinking the old, so both serve `bablr.*` and write the cache.
-- **Loads in order.** `workbench/project.ts` doesn't chain a load to the one before, so loading one repository and
-  then another lets the first's clearing delete the second's folders.
 - **`.gitignore` and the git panel.** A changed `.gitignore` refreshes only its own row, so files it now ignores stay
   listed until a commit, though an agent's `git_status`, which asks for the whole, doesn't list them.
 - **capability-confirm reads less.** It parses every run file on each watcher event, with no settle, and keeps every
   code file's text for the tab's life (`workbench/capability-confirm.ts`).
-- **`DEV_HUB_PORT` on both sides.** debug-mcp reads it, but the page always connects to 7378 (observability's
-  `DEBUG_MCP_URL`, `editor-api/src/probes.ts`), though debug-mcp's relay says to set it for both.
-- **The node runner's hooks.** Nothing reads `runId`, `onListening` or `env`, and `attached` is always true
-  (`workbench/node-runner.ts`). A service started by `node.ts` never gets a port, which `tasks.ts` waits for.
 
 Then what can go, or is written twice:
 
-- **Code nothing reaches.** observability's WebRTC and data-channel probes, for traffic no editor realm makes, about
-  180, with `rtc:` in the architecture model's dynamic prefixes. bablr-language-ts's `editGroups` chain, with `Bablr`'s
-  `editGroups`, `spans` and `stripped`, about 290, which `export.unused` misses because each name appears in another
-  file.
-- **Written twice.** The kill switch and the narrower switches, one mechanism (`api/src/maintenance.ts`, admin's
-  `maintenance.tsx`), about 70 lines. editor-api's `LoadedPackage` and `Effect`, field for field util's
-  `silo/evidence`. `shared/architecture-model.ts`'s `subjectMatches`, beside hub's `matches`.
-- **The API's tests' pins.** Some pin row counts, an audit sequence or a message's wording rather than a `why`.
 - **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
   for each feature (`export.unused`, D-20): 143 exports across 36 features, each removed or unexported as its feature
   is next touched.
@@ -241,8 +227,6 @@ Smaller things that were asked for or found along the way, each done when someth
   (`packages/tsval/src/machine.ts`'s `counted`, `almostnode/frameworks/instrument.ts`), but only care keeps them so.
 - **Type-checking the repository.** `tsc --noEmit` reports 636 errors, many in build output it shouldn't read
   (`docs/`, `components/monaco-vscode-api/dist/`), and nothing in CI runs it.
-- **`notes.add` without notes.** `workbench/workspace-tools.ts` serves it, but notes aren't back and no command adds
-  one: a request only an agent could use (README.md, *Agent tools*).
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (README.md, *Agent tools*).
@@ -261,8 +245,6 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`?extension=` runs any https code.** `workbench/extensions.ts` loads every address given, without asking, in the
   extension host, where `vscode.workspace.fs` reads the workspace and `fetch` can send it anywhere. It asks first for
   an address the person hasn't loaded before.
-- **monaco-vscode-api's unused patch.** `components/monaco-vscode-api/main.ts` patches VS Code's private `openWindow`
-  for an `openAuxiliaryWindow` option nothing passes; a release that renames it makes the patch do nothing.
 
 ## Decisions due
 

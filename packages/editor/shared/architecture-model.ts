@@ -1,3 +1,4 @@
+import { matches } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 
 // The editor's declared architecture, which Check the Architecture holds what every context reports to (F-71). When the
@@ -409,11 +410,6 @@ export const subjects: SubjectFamily[] = [
 		"to": ["workbench"]
 	},
 	{
-		"pattern": "notes.add",
-		"from": [],
-		"to": ["workbench"]
-	},
-	{
 		"pattern": "decisions.for",
 		"from": ["root"],
 		"to": ["workbench"]
@@ -746,26 +742,6 @@ function globMatches(pattern: string, id: string): boolean {
 	return new RegExp("^" + escaped + "$", "u").test(id);
 }
 
-// NATS semantics: `*` is one token, `>` the rest.
-export function subjectMatches(pattern: string, subject: string): boolean {
-	const patternTokens = pattern.split(".");
-	const subjectTokens = subject.split(".");
-
-	for (let index = 0; index < patternTokens.length; index += 1) {
-		const token = patternTokens[index];
-
-		if (token === ">") {
-			return subjectTokens.length > index;
-		}
-
-		if (index >= subjectTokens.length || (token !== "*" && token !== subjectTokens[index])) {
-			return false;
-		}
-	}
-
-	return patternTokens.length === subjectTokens.length;
-}
-
 const hubIds = [
 	...new Set(hubLinks.flat())
 ];
@@ -924,7 +900,7 @@ function subjectOfLabel(label: string): string | undefined {
 function allowedOnLink(label: string, first: string, second: string): boolean {
 	const subject = subjectOfLabel(label);
 
-	return subject === undefined || subjects.some((family) => subjectMatches(family.pattern, subject) && familyAllowsHop(family, kindOfLabel(label), first, second));
+	return subject === undefined || subjects.some((family) => matches(family.pattern, subject) && familyAllowsHop(family, kindOfLabel(label), first, second));
 }
 
 export type Violation =
@@ -946,7 +922,6 @@ const DYNAMIC_PREFIXES = [
 	"server:",
 	"channel:",
 	"lock:",
-	"rtc:",
 	"webview:",
 	"ext:",
 	"store:"
@@ -954,7 +929,9 @@ const DYNAMIC_PREFIXES = [
 
 // A hub every tab of the origin shares links each tab's peer of one name: the service worker, each tab's root. A second
 // tab is a second link, not a duplicate.
-const ONE_A_TAB: [string, string][] = [["sw", "root"]];
+const ONE_A_TAB: [string, string][] = [
+	["sw", "root"]
+];
 
 function checkSubjects(channel: ObservedChannel, violations: Violation[]): void {
 	for (const [label, stats] of channel.labels) {
@@ -1299,7 +1276,7 @@ if (isEntry(import.meta)) {
 			if (!line.startsWith("*") && !line.startsWith("//") && !subject.replace(/^\$rpc\.(?:call|reply)\./u, "").split(".").every((token) => token === "*")) {
 				named += 1;
 
-				if (!subjects.some((family) => subjectMatches(family.pattern, subject))) {
+				if (!subjects.some((family) => matches(family.pattern, subject))) {
 					undeclared.push(`${subject} (${file}:${String(text.slice(0, match.index).split("\n").length)})`);
 				}
 			}

@@ -146,7 +146,7 @@ export function portOf(port: number): Port {
 				if (there.is === "other" || tries === TRIES) {
 					const [ours, theirs] = InMemoryTransport.createLinkedPair();
 
-					await new McpServer({ "name": "debug-mcp", "version": "0.0.0" }, { "instructions": `debug-mcp has none of the editor's tools in this session: port ${String(port)} is held by a program that isn't a debug-mcp this new (an older checkout's, or another program), so this one couldn't take it or relay to it. Free the port (\`lsof -ti :${String(port)}\` says what has it) and reconnect this MCP server, or set DEV_HUB_PORT for both the editor and debug-mcp.` }).connect(theirs);
+					await new McpServer({ "name": "debug-mcp", "version": "0.0.0" }, { "instructions": `debug-mcp has none of the editor's tools in this session: port ${String(port)} is held by a program that isn't a debug-mcp this new (an older checkout's, or another program), so this one couldn't take it or relay to it. Free the port (\`lsof -ti :${String(port)}\` says what has it) and reconnect this MCP server.` }).connect(theirs);
 
 					return {
 						"transport": ours,

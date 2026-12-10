@@ -62,7 +62,7 @@ export interface Started {
 export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" | "capability"; "back": true | string; "ask"?: AskEvent }
 
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
-export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | Spawning | Ended;
+export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | Spawning | Ended;
 
 // node, as the program runs it: its arguments and directory, and where the workbench writes what it came to (Spawned,
 // as JSON after its length), then sets the first word, which this worker waits on.
@@ -416,8 +416,12 @@ addEventListener("message", async function(event: MessageEvent) {
 	// reaches it: a launched browser's page going to it, and what that page fetches from it (D-29).
 	const tabbed = requestOnce(linked, "virtual.tab", undefined, { "timeoutMs": 10_000 }).catch(() => undefined) as Promise<string | undefined>;
 	const unserves = new Map<number, Promise<() => void>>();
+	// (what's waited on while a server listens: a run lasts until its last one closes, as Node's process does)
+	let unserved: PromiseWithResolvers<void> | undefined;
 
 	setServerListenCallback(function(port, server) {
+		// (the run is a service now, at this port, as a terminal's `node` tells its task)
+		say({ "listening": port });
 		unserves.set(port, tabbed.then(function(tab) {
 			if (tab === undefined) {
 				return () => undefined;
@@ -447,6 +451,11 @@ addEventListener("message", async function(event: MessageEvent) {
 			unserve();
 		});
 		unserves.delete(port);
+
+		if (unserves.size === 0) {
+			unserved?.resolve();
+			unserved = undefined;
+		}
 	});
 
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
@@ -900,10 +909,15 @@ addEventListener("message", async function(event: MessageEvent) {
 							await set;
 						}
 
+						if (unserves.size > 0) {
+							unserved ??= Promise.withResolvers<void>();
+							await unserved.promise;
+						}
+
 						await new Promise(function(resolve) {
 							setTimeout(resolve, 0);
 						});
-					} while (timersSet() !== undefined);
+					} while (timersSet() !== undefined || unserves.size > 0);
 				},
 				// (a data: URL's module has no document for the Margin to show its values on)
 				"told": function(told) {
