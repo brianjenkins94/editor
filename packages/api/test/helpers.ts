@@ -203,8 +203,9 @@ export function testBrowser(server: Harness, base: () => URL, { outbox = [], git
 			: { "cookie": cookie }
 	});
 
-	// An app: its sign-in pushed and opened in a browser (the cookie); `call` sends a request with its key's proof (and
-	// the access token once `redeem` has it); `prefix` is where its account routes are, `page` its redirect page.
+	// An app: its sign-in pushed and opened in a browser (the cookie), with a state of its own; `call` sends a request
+	// with its key's proof (and the access token once `redeem` has it); `prefix` is where its account routes are, `page`
+	// its redirect page.
 	async function app(client: Client = "admin") {
 		const page = PAGES[client];
 		const holder = await keyHolder(server, at);
@@ -216,12 +217,13 @@ export function testBrowser(server: Harness, base: () => URL, { outbox = [], git
 			"accessToken": token
 		});
 
+		const state = crypto.randomUUID();
 		const challenge = await s256(verifier);
 		const { request_uri } = await (await call("POST", "/auth/par", {
 			"client_id": client,
 			"response_type": "code",
 			"redirect_uri": page,
-			"state": "s",
+			"state": state,
 			"code_challenge": challenge,
 			"code_challenge_method": "S256"
 		})).json() as { "request_uri": string };
@@ -233,6 +235,7 @@ export function testBrowser(server: Harness, base: () => URL, { outbox = [], git
 				? ""
 				: "/admin",
 			"page": page,
+			"state": state,
 			"redeem": async (code: string): Promise<string> => {
 				token = (await (await call("POST", "/token", {
 					"grant_type": "authorization_code",

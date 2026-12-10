@@ -1,10 +1,11 @@
 import type { AddressInfo } from "node:net";
+import type { Answer, App } from "./helpers";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
-import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
+import { base64url, exportJWK, generateKeyPair } from "jose";
 import { recorded } from "../harness/state";
+import { someone, testBrowser } from "./helpers";
 import { apiWorker } from "./worker";
 
 // C2 in workerd (README.md, C2): the admin app pushes its request, the browser opens the attempt, asks for a code
@@ -65,105 +66,10 @@ after(async () => {
 
 const at = (path: string): string => new URL(path, base).href;
 
-type Answer = Awaited<ReturnType<typeof server.fetch>>;
+const { browse, form, app, codeFor } = testBrowser(server, () => base, { "outbox": outbox });
 
-async function browse(url: string, { cookie, ...init }: { "method"?: string; "headers"?: Record<string, string>; "body"?: string; "cookie"?: string } = {}): Promise<Answer> {
-	return server.fetch(url, {
-		...init,
-		"redirect": "manual",
-		"headers": {
-			"cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 254) + 1}`,
-			...cookie === undefined
-				? {}
-				: { "cookie": cookie },
-			...init.headers
-		}
-	});
-}
-
-// A form POST from the sign-in page, in the browser holding `cookie`.
-async function form(path: string, cookie: string | undefined, fields: Record<string, string>): Promise<Answer> {
-	return browse(at(path), {
-		"method": "POST",
-		"headers": { "content-type": "application/x-www-form-urlencoded" },
-		"body": new URLSearchParams(fields).toString(),
-		...cookie === undefined
-			? {}
-			: { "cookie": cookie }
-	});
-}
-
-// The admin app: a DPoP key, a PKCE verifier, a state; it pushes its request, and a browser opens it (the cookie).
-async function started(): Promise<{ "cookie": string; "verifier": string; "state": string; "redeem": (code: string) => Promise<Answer> }> {
-	const { privateKey, publicKey } = await generateKeyPair("ES256");
-	const jwk = await exportJWK(publicKey);
-	const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
-	const state = crypto.randomUUID();
-	let nonce: string | undefined;
-	const post = async (path: string, fields: Record<string, string>): Promise<Answer> => {
-		for (let attempt = 0; ; attempt += 1) {
-			const proof = await new SignJWT({
-				"htm": "POST",
-				"htu": at(path),
-				"jti": crypto.randomUUID(),
-				"iat": Math.floor(Date.now() / 1000),
-				...nonce === undefined
-					? {}
-					: { "nonce": nonce }
-			}).setProtectedHeader({ "typ": "dpop+jwt", "alg": "ES256", "jwk": jwk }).sign(privateKey);
-			const response = await browse(at(path), {
-				"method": "POST",
-				"headers": { "content-type": "application/x-www-form-urlencoded", "dpop": proof },
-				"body": new URLSearchParams(fields).toString()
-			});
-
-			nonce = response.headers.get("dpop-nonce") ?? nonce;
-
-			if (attempt === 0 && response.status === 400 && (await response.clone().json() as { "error"?: string }).error === "use_dpop_nonce") {
-				continue;
-			}
-
-			return response;
-		}
-	};
-
-	const challenge = await s256(verifier);
-	const { request_uri } = await (await post("/auth/par", {
-		"client_id": "admin",
-		"response_type": "code",
-		"redirect_uri": APP,
-		"state": state,
-		"code_challenge": challenge,
-		"code_challenge_method": "S256"
-	})).json() as { "request_uri": string };
-	const opened = await browse(`${at("/auth/start")}?${new URLSearchParams({ "client_id": "admin", "request_uri": request_uri })}`);
-
-	assert.ok(await calculateJwkThumbprint(jwk));
-
-	return {
-		"cookie": (opened.headers.get("set-cookie") ?? "").split(";")[0],
-		"verifier": verifier,
-		"state": state,
-		"redeem": async (code) => post("/token", {
-			"grant_type": "authorization_code",
-			"code": code,
-			"code_verifier": verifier,
-			"client_id": "admin"
-		})
-	};
-}
-
-// The code in the latest email to `address`.
-function codeFor(address: string): string {
-	const sent = outbox.findLast((message) => message.to === address);
-	const code = /([A-Z2-9]{4}-[A-Z2-9]{4})/u.exec(sent?.subject ?? "")?.[1];
-
-	assert.ok(code !== undefined, `a code was sent to ${address}`);
-
-	return code;
-}
-
-const someone = (): string => `someone-${crypto.randomUUID().slice(0, 8)}@example.com`;
+// The admin app: it pushes its request, and a browser opens it (the cookie).
+const started = async (): Promise<App> => app("admin");
 
 async function refusals(): Promise<string[]> {
 	return (await env.DB.prepare("SELECT reason FROM audit WHERE event = 'sign_in_refused' ORDER BY id").all<{ "reason": string }>()).results.map((row) => row.reason);
@@ -207,7 +113,7 @@ test("signing in by email: a code sent, typed in the same browser, and the app's
 	assert.match(verified.headers.get("set-cookie") ?? "", /^__Host-signin=; Max-Age=0/u, "the attempt's cookie goes");
 	assert.equal(`${landing.origin}${landing.pathname}`, APP);
 	assert.equal(landing.searchParams.get("state"), browser.state);
-	assert.equal((await browser.redeem(landing.searchParams.get("code"))).status, 200);
+	assert.equal(typeof await browser.redeem(landing.searchParams.get("code")), "string");
 
 	const user = await env.DB.prepare("SELECT e.user_id, e.subject, e.verified_at, (SELECT COUNT(*) FROM identities i WHERE i.user_id = e.user_id) AS identities FROM identities e WHERE e.provider = 'email' AND e.subject = ?").bind(address).first<{ "user_id": string; "subject": string; "verified_at": number | null; "identities": number }>();
 

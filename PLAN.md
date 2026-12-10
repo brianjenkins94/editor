@@ -215,9 +215,7 @@ Then what can go, or is written twice:
 - **Written twice.** The kill switch and the narrower switches, one mechanism (`api/src/maintenance.ts`, admin's
   `maintenance.tsx`), about 70 lines. editor-api's `LoadedPackage` and `Effect`, field for field util's
   `silo/evidence`. `shared/architecture-model.ts`'s `subjectMatches`, beside hub's `matches`.
-- **The API's tests.** Ten test files spend 155 to 227 lines on their own sign-in before their first test, which
-  `test/helpers.ts`'s `testBrowser` does for 11 others (all but the secrets, the worker and a refresh). Some pin row
-  counts, an audit sequence or a message's wording rather than a `why`.
+- **The API's tests' pins.** Some pin row counts, an audit sequence or a message's wording rather than a `why`.
 - **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
   for each feature (`export.unused`, D-20): 143 exports across 36 features, each removed or unexported as its feature
   is next touched.
