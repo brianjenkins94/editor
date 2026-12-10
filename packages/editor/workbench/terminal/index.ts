@@ -6,6 +6,7 @@ import type { NodeOutput, NodeRunner } from "../node-runner";
 import type { CommandFactory, CommandHost } from "./catalog";
 import type { BashSession, SessionState } from "./session";
 import { serve } from "@brianjenkins94/hub";
+import { sharedStores } from "../../run/stores";
 import { COMMANDS, STREAMING } from "./catalog";
 import { createWorkspaceTerminalFs } from "./fs";
 import { commandExecuted, commandFinished, commandLine, commandStart, promptStart, workingDirectory } from "./integration";
@@ -134,6 +135,9 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 					...COMMANDS.map((command) => command.name)
 				])
 			];
+
+			// (the /tmp its commands share with the programs they run)
+			sharedStores();
 
 			return new module.Bash({
 				"fs": createWorkspaceTerminalFs(api),

@@ -9,23 +9,21 @@ const FILES = {
 	"hello.txt": "hello from the file\n",
 	"args.js": "console.log(process.argv.slice(2).join(\" \"));\n",
 	"fails.mjs": "import { writeFileSync } from \"node:fs\";\n\nwriteFileSync(\"wrote.txt\", \"wrote\\n\");\nconsole.error(\"it failed:\", { \"code\": 2 });\nprocess.exitCode = 2;\n",
-	// (the write fails.mjs makes, allowed, so the run doesn't stop to ask: D-16)
+	// (the writes fails.mjs and both.mjs make, allowed, so the run doesn't stop to ask: D-16)
 	".silo/policy.json": JSON.stringify({
 		"version": 1,
-		"rules": [
-			{
-				"when": {
-					"logicalType_id": "all",
-					"predicates": [
-						{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
-						{ "target_id": "resource", "operator_id": "is", "argument": "/workspace/wrote.txt" }
-					]
-				},
-				"then": [
-					{ "action_id": "allow" }
+		"rules": ["/workspace/wrote.txt", "/tmp/both.txt"].map((path) => ({
+			"when": {
+				"logicalType_id": "all",
+				"predicates": [
+					{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
+					{ "target_id": "resource", "operator_id": "is", "argument": path }
 				]
-			}
-		]
+			},
+			"then": [
+				{ "action_id": "allow" }
+			]
+		}))
 	}),
 	// (a package's tests, as this repository's are run: npm's script starts tsx, which starts node on each file)
 	"sums/package.json": JSON.stringify({ "name": "sums", "type": "module", "scripts": { "test": "tsx run.ts" } }),
@@ -160,4 +158,17 @@ test("what's typed in a terminal goes to the program it runs, not to another ter
 	await runCommand(workbench, "Terminal: Focus Previous Terminal");
 	await workbench.locator(".xterm-helper-textarea:focus").pressSequentially("one\n");
 	await expect(workbench.locator(".xterm-rows").filter({ "visible": true })).toContainText("got: one", { "timeout": 15_000 });
+});
+
+test("the shell and the programs it runs share /tmp", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...FILES,
+		"both.mjs": "import { readFileSync, writeFileSync } from \"node:fs\";\n\nconst said = readFileSync(\"/tmp/both.txt\", \"utf8\");\n\nconsole.log(\"read\", said.trim());\nwriteFileSync(\"/tmp/both.txt\", said + \"program\");\n"
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	// (read before the program writes it too, so what's read after isn't what was read before)
+	await input.pressSequentially("echo shell > /tmp/both.txt && cat /tmp/both.txt && node both.mjs && paste -sd- /tmp/both.txt\n");
+	await expect(output).toContainText("read shell", { "timeout": 60_000 });
+	await expect(output).toContainText("shell-program", { "timeout": 15_000 });
 });

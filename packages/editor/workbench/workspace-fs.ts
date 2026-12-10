@@ -587,7 +587,10 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 					result = null;
 				}
 
-				found.remember(resource.path, result);
+				// (only the workspace's changes are told, so what's elsewhere, as in /tmp, is asked for each time)
+				if (resource.path === "/workspace" || resource.path.startsWith("/workspace/")) {
+					found.remember(resource.path, result);
+				}
 			} else {
 				handle.statsCached += 1;
 			}

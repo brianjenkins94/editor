@@ -17,6 +17,7 @@ import { readText, startRun } from "../workbench/runs";
 import { EVAL_DIR, evaluated } from "../workbench/terminal/commands/node/node";
 import { syncVersions } from "../workbench/versions";
 import { runInSession, sharedBuffer } from "./session";
+import { renewIfFull, sharedStores } from "./stores";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
 // A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
@@ -89,22 +90,6 @@ function portTo(hub: Hub): { "port": MessagePort; "unlink": () => void } {
 		"port": channel.port2,
 		"unlink": hub.link(portTransport(channel.port1))
 	};
-}
-
-// What the session's runs share (D-7), and their /tmp, made as the first starts, and made again once a run leaves less
-// than half of either, or ran out (ENOSPC): the packages the store kept are fetched again as runs need them, which
-// beats a run that can't install one. A run alone can take more than a quarter: site's gate.ts installs viem.
-const STORE_BYTES = 256 * 1024 * 1024;
-const TMP_BYTES = 64 * 1024 * 1024;
-const LEAST_ROOM = 0.5;
-
-let shared: Pick<Started, "store" | "tmp"> | undefined;
-
-// (unless another run has made them again already)
-function renewIfFull(used: typeof shared, result: Ended | undefined): void {
-	if (((result?.room ?? 1) < LEAST_ROOM || result?.error?.includes("ENOSPC") === true) && shared === used) {
-		shared = undefined;
-	}
 }
 
 // (node that couldn't be run, and why)
@@ -336,13 +321,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		// (the worker reads the pins as the program first requires a package that isn't there, and waits there until
 		// they're resolved, so a package.json just written is pinned first)
 		const synced = new SharedArrayBuffer(4);
-
-		shared ??= {
-			"store": new SharedArrayBuffer(STORE_BYTES),
-			"tmp": new SharedArrayBuffer(TMP_BYTES)
-		};
-
-		const mine = shared;
+		const mine = sharedStores();
 
 		void syncVersions(vscode).finally(function() {
 			Atomics.store(new Int32Array(synced), 0, 1);
