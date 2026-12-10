@@ -1,7 +1,7 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Run } from "../runs";
 import { isEntry } from "@brianjenkins94/util/env";
-import { askRealms, linesRan, tellRealms, versionsOf } from "../../shared/coverage";
+import { askRealms, linesRan, markRealms, versionsOf } from "../../shared/coverage";
 import { readText } from "../runs";
 
 export interface WaysIn {
@@ -32,10 +32,14 @@ export function waysIn(rootOf: () => string | undefined, start: (root: string) =
 
 			// This realm's counts as the command starts: the other realms' come over the channel, a moment later.
 			(globalThis as { "__evidence"?: { "mark": (mark: string) => void } }).__evidence?.mark(mark);
-			tellRealms({ "ask": "mark", "id": mark });
+			const marked = markRealms(mark);
 
 			return async function() {
-				const answers = await askRealms({ "ask": "since", "id": mark });
+				const answers = await askRealms({
+					"ask": "since",
+					"id": mark,
+					"realms": marked.stop()
+				});
 				const key = `command|${command}`;
 				const ran = linesRan(answers, used.get(key));
 
@@ -123,11 +127,16 @@ if (isEntry(import.meta)) {
 			const context: Record<string, unknown> = { "BroadcastChannel": BroadcastChannel, "setTimeout": setTimeout, "clearTimeout": clearTimeout };
 
 			context["globalThis"] = context;
-			runInNewContext(code!, context);
+			runInNewContext(code, context);
 
 			return context as { "commands": Record<string, () => string> };
 		});
-		const ways = waysIn(() => root, (at) => startRun(at, { "title": "This editor, as used", "entry": "packages/editor", "runtime": "preview", "lasts": true }, codeSpans, log), log);
+		const ways = waysIn(() => root, (at) => startRun(at, {
+			"title": "This editor, as used",
+			"entry": "packages/editor",
+			"runtime": "preview",
+			"lasts": true
+		}, codeSpans, log), log);
 		const command = async (name: string) => {
 			const finished = ways.ran(name);
 
@@ -140,7 +149,11 @@ if (isEntry(import.meta)) {
 				assert.equal(realm.commands["editor.sample"](), "sampled");
 			}
 
+			const finishing = performance.now();
+
 			await finished();
+			// (read as soon as the realms that set its mark answer, not after a second's listening)
+			assert.ok(performance.now() - finishing < 500, "Reading what a command ran took " + Math.round(performance.now() - finishing) + " ms.");
 		};
 
 		// A command of the editor's counts what it ran, from its start to its finish, in every realm; one VS Code has of
@@ -149,12 +162,19 @@ if (isEntry(import.meta)) {
 		await command("workbench.action.quickOpen");
 		await ways.keep();
 
-		const user = userSlug(fs.readFileSync(`${root}/.git/config`, "utf8"))!;
+		const user = userSlug(fs.readFileSync(`${root}/.git/config`, "utf8"));
 		const [envelope] = fs.readFileSync(`${root}/${runsPath(user, "local")}`, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as import("@brianjenkins94/util/silo/evidence").RunEnvelope);
 		const reached = parseEvidence(fs.readFileSync(`${root}/${localEvidencePath(user, envelope.environment, FILE)}`, "utf8")).filter((observation) => observation.kind === "reached").map((observation) => [observation.span, observation.by]);
 
 		// It goes in its person's evidence beside the tests, under the file that registers it.
-		assert.deepEqual(reached, [["code:return \"sampled\";", [reachKey(FILE, "command|editor.sample")]]]);
+		assert.deepEqual(reached, [
+			[
+				"code:return \"sampled\";",
+				[
+					reachKey(FILE, "command|editor.sample")
+				]
+			]
+		]);
 		assert.equal(envelope.title, "This editor, as used");
 
 		// Nothing new since, nothing kept again.

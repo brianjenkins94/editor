@@ -169,8 +169,11 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 				])));
 			}
 		},
-		"since": function(id) {
-			const before = marks.get(id);
+		// (asked by name without the mark, the realm started since it was set: all it ran is since)
+		"since": function(id, named = false) {
+			const before = marks.get(id) ?? (named
+				? new Map()
+				: undefined);
 
 			if (before === undefined) {
 				return undefined;
@@ -261,8 +264,9 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 				});
 			} else if (data?.ask === "mark") {
 				api.mark(data.id);
+				channel.postMessage({ "answer": data.nonce, "realm": realm });
 			} else if (data?.ask === "since") {
-				const ran = api.since(data.id);
+				const ran = api.since(data.id, data.realms?.includes(realm) === true);
 
 				if (ran !== undefined) {
 					channel.postMessage({

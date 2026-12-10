@@ -7,11 +7,29 @@ export const CHANNEL = "editor.coverage";
 const LISTEN_MS = 1000;
 const NAMED_MS = 5000;
 
-export function tellRealms(message: Record<string, unknown>): void {
+// A mark set in every realm as a command starts: `stop`, as it finishes, gives the realms that set it and those that
+// started since, as each says hello, to ask what ran since by name.
+export function markRealms(id: string): { "stop": () => string[] } {
 	const channel = new BroadcastChannel(CHANNEL);
+	const nonce = crypto.randomUUID();
+	const realms = new Set<string>();
 
-	channel.postMessage(message);
-	channel.close();
+	channel.addEventListener("message", function(event: MessageEvent<{ "answer"?: string; "realm"?: string }>) {
+		const { answer, realm } = event.data;
+
+		if (typeof realm === "string" && (answer === nonce || answer === "hello")) {
+			realms.add(realm);
+		}
+	});
+	channel.postMessage({ "ask": "mark", "id": id, "nonce": nonce });
+
+	return {
+		"stop": function() {
+			channel.close();
+
+			return [...realms];
+		}
+	};
 }
 
 // What the realms answer: a question to `realms` by name ends when each has.
