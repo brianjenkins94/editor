@@ -189,9 +189,6 @@ Then what can go, or is written twice:
 
 Smaller things that were asked for or found along the way, each done when something reaches it:
 
-- **Readiness can't order work.** 17 of the 75 features are `untested`, each naming what holds it, and backlog's
-  `isReady` calls a feature ready only when everything it needs is `built`, which an untested one never is. So nothing
-  that needs one is ever ready.
 - **Needs aren't checked against imports.** Review does it; a script in CI could.
 - **Ways in beyond commands.** F-43 keeps what a command ran. Views, hub requests and buttons are ways in too, and
   aren't counted yet.

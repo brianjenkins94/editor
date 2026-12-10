@@ -65,10 +65,17 @@ export function stateOf(model: Model, feature: string, parent: Logger = log): St
 	return "built";
 }
 
+// A need is done when it's built, or untested with what holds it said (its `untested`): neither has work left to wait on.
+function isDone(model: Model, feature: string, parent: Logger) {
+	const state = stateOf(model, feature, parent);
+
+	return state === "built" || (state === "untested" && model.features[feature]["untested"] !== undefined);
+}
+
 function isReady(model: Model, feature: string, state: State, parent: Logger) {
 	const needs = ancestry(model, feature).flatMap((id) => model.features[id]["needs"] ?? []);
 
-	return state !== "built" && needs.every((need) => model.features[need] !== undefined && stateOf(model, need, parent) === "built");
+	return state !== "built" && needs.every((need) => model.features[need] !== undefined && isDone(model, need, parent));
 }
 
 function openQuestions(model: Model, feature: string) {
@@ -421,6 +428,30 @@ if (isEntry(import.meta)) {
 			"owns": ["LICENSE"]
 		},
 		"LICENSE": "MIT License\n"
+	}, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-2"].ready, true);
+	});
+
+	// A need that's code with no test is done once its record says what holds it, and not before.
+	const untested = {
+		...needing,
+		".backlog/features/F-3 - Replace-with-a-regular-expression.json": {
+			...regularExpressions,
+			"owns": ["src/find/regex.ts"]
+		},
+		"src/find/regex.ts": "export const pattern = /a/u;\n"
+	};
+
+	await withRepo(untested, async function(repo) {
+		assert.equal(check(await load(repo)).features["F-2"].ready, false);
+	});
+
+	await withRepo({
+		...untested,
+		".backlog/features/F-3 - Replace-with-a-regular-expression.json": {
+			...untested[".backlog/features/F-3 - Replace-with-a-regular-expression.json"],
+			"untested": "It only hands a pattern to the panel, which find.spec holds."
+		}
 	}, async function(repo) {
 		assert.equal(check(await load(repo)).features["F-2"].ready, true);
 	});
