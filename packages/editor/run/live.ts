@@ -7,11 +7,16 @@ const PROGRAM = /(?<!\.d)\.[cm]?[jt]sx?$/u;
 // (how long after a save its run starts, so a burst of saves runs once)
 const SAVED = 250;
 
+// (how long a live run goes on: by then it's shown what it does, and one that doesn't end, a server or one reading its
+// input, would hold F5 to it, D-33)
+const LIVE_FOR = 5000;
+
 const programOf = (session: vscodeApi.DebugSession): string => String(session.configuration["program"]);
 
 // The program you're editing runs again each time you save it, live (F-59): a debug session started without debugging,
 // so no breakpoint stops it, and without its toolbar, status bar, view or Debug Console, whose values show in the Margin
-// once it ends. It asks nothing (D-17). An edit stops it, and your own run of the file stops it and holds off the next.
+// once it ends. It asks nothing (D-17). It stops after a few seconds (D-33), an edit stops it, and your own run of the file
+// stops it and holds off the next.
 export function installLiveRuns(vscode: typeof vscodeApi, parent: Logger): void {
 	// (each program's live run while it runs, and your own runs, by their sessions)
 	const running = new Map<string, vscodeApi.DebugSession>();
@@ -73,6 +78,11 @@ export function installLiveRuns(vscode: typeof vscodeApi, parent: Logger): void 
 			void vscode.debug.stopDebugging(session);
 		} else {
 			running.set(path, session);
+			setTimeout(function() {
+				if (running.get(path)?.id === session.id) {
+					stop(path);
+				}
+			}, LIVE_FOR);
 		}
 	});
 	vscode.debug.onDidTerminateDebugSession(function(session) {

@@ -1,0 +1,13 @@
+{
+  "title": "A live run stops after five seconds",
+  "features": [
+    "F-59"
+  ],
+  "answers": [
+    "F-59#unending"
+  ],
+  "context": "A program that doesn't end on its own, a server or one reading its input, ran live until the next edit or your own run stopped it, and while it ran it was VS Code's active debug session, so F5 continued it instead of starting yours. At pre-cut a keybinding sent F5 to Start Debugging while a live run was going.",
+  "decision": "A live run is stopped 5 s after it starts, if it hasn't ended (packages/editor/run/live.ts, LIVE_FOR). By then it's shown what it does.",
+  "consequences": "F5 starts your run once a live run has stopped. A server's live run shows its first five seconds, and is kept as stopped.",
+  "alternatives": "Bring back the keybinding that sends F5 to Start Debugging while a live run goes on."
+}
