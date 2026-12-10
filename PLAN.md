@@ -79,11 +79,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **Coverage per tab.** Every realm reports on one `BroadcastChannel`, `editor.coverage`, which reaches every tab of
   the origin. With two editor tabs open, a command run in one is credited with lines the other ran. Each realm, VS
   Code's workers included, needs to know its tab (F-42's `tabs` question, beside F-43's `other-editors`).
-- **One name for the user.** silo names the user with util's `gitUser`, and the editor with `userSlug` from
-  `.git/config`, or `local` when that finds none. So one person's runs are in four files in `.silo/runs/`, and
-  evidence kept per user will split the same way. One git module over util's `fs` with isomorphic-git, giving the
-  tracked files, the repository's root, the user and `HEAD` to backlog, silo and the editor, would also let silo's
-  `rootOf` run in the editor (step 7).
 - **Everyone not signed in is `local`.** Two people who aren't signed in, on the same browser and OS, share one
   evidence folder, and each keep drops the other's entries (`workbench/runs.ts`).
 
