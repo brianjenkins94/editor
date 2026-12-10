@@ -3,8 +3,9 @@
  *
  * The browser (the editor's rootHub) connects to `ws://localhost:<port>/`; an MCP client (Claude Code) spawns
  * this process and speaks MCP over stdio. Because MCP owns stdout, ALL diagnostics here go to stderr — a single
- * stray stdout write would corrupt the JSON-RPC stream. Port: --port <n> or DEV_HUB_PORT, default 7378. A second agent
- * session's finds the port taken and goes through the one that has it (relay.ts).
+ * stray stdout write would corrupt the JSON-RPC stream. Port: 7378, which the page dials (observability's
+ * DEBUG_MCP_URL), or --port <n> for a test that relays the page's socket there. A second agent session's finds the port
+ * taken and goes through the one that has it (relay.ts).
  */
 import type { Relay } from "./relay";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -16,8 +17,7 @@ import { portOf, relay } from "./relay";
 function resolvePort(): number {
 	const flagIndex = process.argv.indexOf("--port");
 	const fromFlag = flagIndex !== -1 ? process.argv[flagIndex + 1] : undefined;
-	const raw = fromFlag ?? process.env["DEV_HUB_PORT"];
-	const port = raw === undefined ? NaN : Number(raw);
+	const port = fromFlag === undefined ? NaN : Number(fromFlag);
 
 	return Number.isFinite(port) ? port : 7378;
 }

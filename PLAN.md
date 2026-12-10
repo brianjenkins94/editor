@@ -197,8 +197,6 @@ Then what's back but wrong:
   listed until a commit, though an agent's `git_status`, which asks for the whole, doesn't list them.
 - **capability-confirm reads less.** It parses every run file on each watcher event, with no settle, and keeps every
   code file's text for the tab's life (`workbench/capability-confirm.ts`).
-- **`DEV_HUB_PORT` on both sides.** debug-mcp reads it, but the page always connects to 7378 (observability's
-  `DEBUG_MCP_URL`, `editor-api/src/probes.ts`), though debug-mcp's relay says to set it for both.
 
 Then what can go, or is written twice:
 

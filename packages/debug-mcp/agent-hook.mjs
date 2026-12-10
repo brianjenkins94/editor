@@ -4,7 +4,7 @@
 // programs, a file's path. With no debug-mcp running, nothing is sent; it never fails or holds up the call it reports.
 import * as path from "node:path";
 
-const PORT = Number(process.env.DEV_HUB_PORT ?? 7378);
+const PORT = 7378;
 
 /** A command's programs, in order, once each: `cd a && npx eslint b | head` is `cd npx head`, and a substitution's are
  *  its own (`pid=$(lsof -t | head)` is `lsof head`). */
