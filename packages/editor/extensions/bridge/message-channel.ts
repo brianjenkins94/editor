@@ -37,9 +37,16 @@ export function registerMessageChannel(context: vscode.ExtensionContext): void {
 
 			if (collecting === undefined) {
 				const to = channel;
+				const told = new Set<string>();
 
 				to.info(`Showing the messages between the editor's contexts, and what each carried, for ${String(MESSAGES_MINUTES)} minutes.`);
 				collecting = collectArchReports(bridgeHub, (report: ArchReport) => {
+					// (a context is told to capture as it's first heard from: one that starts later, or wasn't linked yet, missed it)
+					if (!told.has(report.reporter)) {
+						told.add(report.reporter);
+						requestArchSync(bridgeHub, { "capture": true });
+					}
+
 					for (const sample of (report.samples ?? []).filter(({ label }) => !OUTPUT_ITSELF.test(label))) {
 						const line = `[${sample.kind}] ${sample.from} → ${sample.to}: ${sample.label} (${String(sample.bytes)} B)${sample.payload === undefined
 							? ""

@@ -16,11 +16,25 @@ test("the messages between the editor's contexts in the Output as they come, wit
 
 	await expect(output).toContainText(" → ", { "timeout": 30_000 });
 
-	// (a file saved: the workbench's log of it goes to the page that collects it, found by the Output's filter, its record
-	// wrapped past the panel's few rows, so it's known by its end)
+	// What one carried: the log of a file saved, which the workbench sends to the page that collects it. The Output is
+	// filtered to what only a log's record has, and shows a few rows of it, its start or its end. Saved until it shows: one
+	// sent before the workbench has heard to capture carries nothing.
 	await openFile(workbench, "notes.md");
-	await retype(workbench, "# Notes, again\n");
-	await runCommand(workbench, "Output: Focus on Output View");
-	await workbench.locator(".part.panel .viewpane-filter input").first().fill("$sys.log");
-	await expect(output).toContainText("spanId", { "timeout": 30_000 });
+
+	const until = Date.now() + 60_000;
+	const carried = async () => /spanId|B\)\s*\{/u.test(await output.textContent() ?? "");
+
+	for (let saves = 1; !await carried(); saves += 1) {
+		if (Date.now() > until) {
+			throw new Error(`No message showed what it carried, after ${String(saves - 1)} saves.`);
+		}
+
+		const filter = workbench.locator(".part.panel .viewpane-filter input").first();
+
+		await retype(workbench, `# Notes, ${String(saves)}\n`);
+		await runCommand(workbench, "Output: Focus on Output View");
+		await filter.fill("");
+		await filter.fill("spanId");
+		await page.waitForTimeout(2000);
+	}
 });
