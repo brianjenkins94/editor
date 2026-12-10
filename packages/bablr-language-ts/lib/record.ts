@@ -22,7 +22,7 @@ export function freezeRecord<T>(record: T): T {
 	return record;
 }
 
-function deepFreezeRecord<T>(record: T): T {
+export function deepFreezeRecord<T>(record: T): T {
 	if (!isObjecty(record) || frozen.has(record)) {
 		return record;
 	}
@@ -37,7 +37,11 @@ function deepFreezeRecord<T>(record: T): T {
 	return record;
 }
 
-function isDeepRecord(): boolean {
+export function isRecord(): boolean {
+	return true;
+}
+
+export function isDeepRecord(): boolean {
 	return true;
 }
 

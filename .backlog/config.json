@@ -5,6 +5,7 @@
   },
   "api": [
     "packages/almostnode/shims/",
+    "packages/bablr-language-ts/lib/record.ts",
     "packages/editor/shared/evidence-realm.js",
     "packages/editor/test/architecture-harness.mjs"
   ]
