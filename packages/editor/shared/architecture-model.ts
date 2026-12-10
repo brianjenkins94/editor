@@ -410,11 +410,6 @@ export const subjects: SubjectFamily[] = [
 		"to": ["workbench"]
 	},
 	{
-		"pattern": "notes.add",
-		"from": [],
-		"to": ["workbench"]
-	},
-	{
 		"pattern": "decisions.for",
 		"from": ["root"],
 		"to": ["workbench"]

@@ -231,8 +231,6 @@ Smaller things that were asked for or found along the way, each done when someth
   (`packages/tsval/src/machine.ts`'s `counted`, `almostnode/frameworks/instrument.ts`), but only care keeps them so.
 - **Type-checking the repository.** `tsc --noEmit` reports 636 errors, many in build output it shouldn't read
   (`docs/`, `components/monaco-vscode-api/dist/`), and nothing in CI runs it.
-- **`notes.add` without notes.** `workbench/workspace-tools.ts` serves it, but notes aren't back and no command adds
-  one: a request only an agent could use (README.md, *Agent tools*).
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (README.md, *Agent tools*).
