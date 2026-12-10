@@ -10,7 +10,7 @@ import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { Answer } from "./paused";
 import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
-import { createHub, portTransport } from "@brianjenkins94/hub";
+import { createHub, portTransport, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
 import { effectsOf, gatedChildProcess, gatedFs } from "../capabilities/gate";
@@ -405,12 +405,49 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setSpawner, setThreads, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
 	globalThis.fetch = loopback(fetch);
 	globalThis.WebSocket = loopbackWebSocket(WebSocket);
+
+	// A server of the run's own answers its port's address in this tab too, as a dev server's does, so a preview window
+	// reaches it: a launched browser's page going to it, and what that page fetches from it (D-29).
+	const tabbed = requestOnce(linked, "virtual.tab", undefined, { "timeoutMs": 10_000 }).catch(() => undefined) as Promise<string | undefined>;
+	const unserves = new Map<number, Promise<() => void>>();
+
+	setServerListenCallback(function(port, server) {
+		unserves.set(port, tabbed.then(function(tab) {
+			if (tab === undefined) {
+				return () => undefined;
+			}
+
+			return serve(linked, `virtual.request.${tab}.${String(port)}`, async function(asked) {
+				const { method, url, headers = {}, body } = asked as { "method"?: string; "url"?: string; "headers"?: Record<string, string>; "body"?: Uint8Array };
+
+				// (a step of a streamed body, or a cancel, which nothing answered here has)
+				if (method === undefined || url === undefined) {
+					return {};
+				}
+
+				const answer = await server.handleRequest(method, url, headers, body as never);
+
+				return {
+					"status": answer.statusCode,
+					"statusText": answer.statusMessage,
+					"headers": answer.headers,
+					"body": new Uint8Array(answer.body)
+				};
+			});
+		}));
+	});
+	setServerCloseCallback(function(port) {
+		void unserves.get(port)?.then((unserve) => {
+			unserve();
+		});
+		unserves.delete(port);
+	});
 
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)

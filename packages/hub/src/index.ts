@@ -1219,6 +1219,11 @@ export interface ServeContext {
 	"link"?: LinkInfo;
 }
 
+// Whether `name` is served anywhere this hub reaches now, so a request would find its responder without waiting.
+export function serving(hub: Hub, name: string): boolean {
+	return hub.interested(RPC_CALL + "." + name);
+}
+
 export function serve(hub: Hub, name: string, handler: (args: unknown, context: ServeContext) => unknown): () => void {
 	// In-flight calls by caller + id, so a cancel finds its call's controller.
 	const inFlight = new Map<string, AbortController>();
@@ -1433,7 +1438,9 @@ if (isEntry(import.meta)) {
 		serve(server, "tool", function() {
 			throw new Error("nope");
 		});
+		assert.equal(serving(caller, "tool"), false);
 		await Promise.all([server.link(up).ready, caller.link(down).ready]);
+		assert.equal(serving(caller, "tool"), true);
 		await assert.rejects(rpc.request("tool", {}, { "timeoutMs": 1000 }), { "code": "served", "message": "nope" });
 
 		// (one that times out tells its responder, whose signal aborts)

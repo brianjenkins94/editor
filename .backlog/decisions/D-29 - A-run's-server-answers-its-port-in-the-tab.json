@@ -1,0 +1,22 @@
+{
+  "title": "A run's server answers its port in the tab",
+  "features": [
+    "F-23",
+    "F-7",
+    "F-25"
+  ],
+  "context": "A program's launched browser is the preview windows (D-28), but its pages couldn't reach the server the program started: request.test.mjs's page.request failed to fetch, and route.test.mjs's goto loaded a cross-origin frame the shell can't drive. The server lives in the run's worker, at a localhost port only that worker's loopback answers.",
+  "decision": [
+    "A server a run listens with answers `virtual.request.<tab>.<port>` from the run's worker, as a dev server's does (run/worker.ts), so the service worker reaches it at its port's address in the tab.",
+    "The shell sends a page's goto and page.request to that address when they name localhost at a port a run serves (shell/preview-windows.tsx), and the service worker answers a preview's fetch of such a localhost address from the run, without asking whether it may go: it's the run's own, not the world (coi-serviceworker.js).",
+    "Whether a port is served is the hub's interest in its request, `serving` (packages/hub): a localhost port nothing in the tab serves goes where it was going."
+  ],
+  "consequences": [
+    "request.test.mjs and route.test.mjs run under Run File, and preview-windows.spec.mjs holds a launched page going to, fetching from and asking a program's server.",
+    "A page's address is its port's in the tab, not the program's localhost one, so page.url() says where the shell put it.",
+    "Only a fetch or an XHR to the localhost address is the run's; a script or an image named by it goes to the machine."
+  ],
+  "alternatives": [
+    "The service worker asking each tab for its run's ports: the hub already knows who serves what."
+  ]
+}

@@ -5,7 +5,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { devApp, openEditor, openFile, openTerminal, previewWindows, retype } from "./editor.mjs";
+import { devApp, openEditor, openFile, openTerminal, previewWindows, READABLE_TERMINAL, retype } from "./editor.mjs";
 
 const said = (text) => `document.querySelector("#app")!.textContent = "${text}";`;
 
@@ -115,4 +115,37 @@ test("a page's script by an absolute path is its server's: what it imports comes
 
 	await input.pressSequentially("cd winapp3 && vite\n");
 	await expect(previewWindows(page).frameLocator("iframe").locator("#app")).toHaveText("from beside it", { "timeout": 90_000 });
+});
+
+// A program's launched browser is the preview windows (D-28), and its page reaches the program's own server: going to it,
+// fetching from it, and asked through page.request (D-29).
+test("a launched browser's page reaches the program's own server", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"launch.mjs": [
+			"import * as http from \"node:http\";",
+			"import { chromium } from \"playwright\";",
+			"",
+			"const server = http.createServer((request, response) => {",
+			"\tresponse.writeHead(200, { \"content-type\": request.url === \"/data\" ? \"text/plain\" : \"text/html\" });",
+			"\tresponse.end(request.url === \"/data\" ? \"from the server\" : \"<!doctype html><title>served</title>\");",
+			"});",
+			"",
+			"await new Promise((resolve) => server.listen(0, \"127.0.0.1\", resolve));",
+			"",
+			"const origin = `http://127.0.0.1:${String(server.address().port)}`;",
+			"const browser = await chromium.launch();",
+			"const page = await browser.newPage();",
+			"",
+			"await page.goto(origin);",
+			"console.log([await page.title(), await page.evaluate(async (url) => (await fetch(url)).text(), `${origin}/data`), await (await page.request.get(`${origin}/data`)).text()].join(\" | \"));",
+			"await browser.close();",
+			"server.close();",
+			""
+		].join("\n")
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node launch.mjs\n");
+	await expect(output).toContainText("served | from the server | from the server", { "timeout": 120_000 });
 });

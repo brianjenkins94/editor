@@ -1,6 +1,6 @@
 {
   "title": "Preview windows",
-  "why": "A page the editor drives or serves opens in a window of its own in the shell, and the shell answers a Playwright call on it (playwright.run), its routes included. `vite` in the terminal opens a window onto its server, and a save reaches its page; another window onto the same server opens beside the first, not over it, and past the room for them the cascade starts again rather than going off the page. Closing the last window stops the server, and a server stopped elsewhere closes its windows.",
+  "why": "A page the editor drives or serves opens in a window of its own in the shell, and the shell answers a Playwright call on it (playwright.run), its routes included. `vite` in the terminal opens a window onto its server, and a save reaches its page; another window onto the same server opens beside the first, not over it, and past the room for them the cascade starts again rather than going off the page. Closing the last window stops the server, and a server stopped elsewhere closes its windows. A page a run's program drives reaches the program's own server, at its localhost port (D-29).",
   "parent": "F-21",
   "owns": [
     "packages/editor/shell/preview-routes.ts",

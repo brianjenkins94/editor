@@ -4,11 +4,12 @@ import type { ShellFeature } from "./feature";
 import type { PreviewAsk } from "./preview-ask";
 import type { DevtoolsPanel } from "./preview-devtools";
 import { appWindow } from "@brianjenkins94/app-window";
-import { serve } from "@brianjenkins94/hub";
+import { requestOnce, serve, serving } from "@brianjenkins94/hub";
 import { AppWindow, Bug, Gauge } from "lucide";
 import { render } from "preact";
 import { useState } from "preact/hooks";
 import { previewBody, previewFrame } from "theme/styles/shell";
+import { virtualUrl } from "../shared/virtual-path";
 import { site } from "./address";
 import { Icon } from "./icon";
 import { askInWindow } from "./preview-ask";
@@ -39,6 +40,9 @@ function cascadeAt(opened: number): number {
 interface Server { "url": string; "windows": Set<HTMLElement>; "opened": number; "offUpdates": () => void }
 
 const NO_SERVER = 0;
+
+// (this machine, as a program names it)
+const LOCALHOST = /^(?:localhost|127\.0\.0\.1|\[::1\])$/u;
 
 function WindowActions({ another, profile, devtools }: { "another": () => void; "profile": () => Promise<unknown>; "devtools": () => boolean }) {
 	const [docked, setDocked] = useState(false);
@@ -313,6 +317,27 @@ function install(hub: Hub): void {
 	};
 
 	const routes = installPreviewRoutes(hub, (page) => claimed.get(page)?.querySelector("iframe")?.contentWindow);
+	let tab: Promise<string> | undefined;
+
+	// Where a page goes or fetches: a relative address from the editor's site, as from Playwright's baseURL, and one at
+	// localhost whose port a run's own server answers, that port's address in this tab (D-29).
+	const reached = async (given: string): Promise<string> => {
+		const url = new URL(given, site());
+
+		if (!LOCALHOST.test(url.hostname)) {
+			return url.href;
+		}
+
+		tab ??= requestOnce(hub, "virtual.tab", undefined, { "timeoutMs": 10_000 }) as Promise<string>;
+
+		const port = Number(url.port === ""
+			? "80"
+			: url.port);
+
+		return serving(hub, `virtual.request.${await tab}.${String(port)}`)
+			? new URL(virtualUrl(new URL(site()).pathname, await tab, port) + url.pathname.slice(1) + url.search + url.hash, site()).href
+			: url.href;
+	};
 
 	serve(hub, "playwright.run", async (args) => {
 		const { call, "args": given = [], "page": asking = "" } = args as PlaywrightCall;
@@ -355,7 +380,7 @@ function install(hub: Hub): void {
 			const { fetched, requestInit } = await import("@brianjenkins94/playwright");
 			const [url, init] = given as [string, Parameters<typeof requestInit>[0]];
 
-			return fetched(await fetch(url, requestInit(init)));
+			return fetched(await fetch(await reached(url), requestInit(init)));
 		}
 
 		if (call === "emulate") {
@@ -390,9 +415,8 @@ function install(hub: Hub): void {
 
 		const { windowDriver } = await import("@brianjenkins94/playwright");
 
-		// (a relative address is from the editor's site, as from Playwright's baseURL: not from where the page or the shell is)
 		const sent = call === "goto"
-			? [new URL(String(given[0]), site()).href]
+			? [await reached(String(given[0]))]
 			: given;
 
 		return (windowDriver(page)[call] as (...rest: unknown[]) => Promise<unknown>)(...sent);
