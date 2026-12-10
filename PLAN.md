@@ -36,8 +36,6 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   Response drops a Set-Cookie header, which Node's keeps. `pre-cut`'s were unenv's throughout, with Node's own code
   from npm where there is some (`builtins.ts`, `unenv-resolve.ts`, `npm-util.ts`, `shims/timers.ts`,
   `shims/util-types.ts`).
-- **Run File's reads named.** Reads through the `node:fs` alias skip `callerFs`, and every call the worker's ZenFS
-  makes is the program's (F-71): what almostnode or tsval read for it isn't told apart.
 - **A run's lines placed in seconds.** Keeping a run places each file's lines with a BABLR parse
   (`workbench/runs.ts`, `keepEvidence`), at about 22 ms a line: 37 s for `packages/hub/src/index.ts`'s 1,715, timed in
   Node as BABLR's worker parses, with D-9's record. A three-line program in this repository runs 72 files, the editor's

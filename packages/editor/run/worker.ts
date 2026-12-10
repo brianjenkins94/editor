@@ -15,6 +15,7 @@ import { createArchReporter } from "@brianjenkins94/observability";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
 import { effectsOf, gatedChildProcess, gatedFs } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
+import { callerFs, fsCaller } from "../shared/fs-caller";
 import { isTestFile } from "../shared/test-selection";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import nodeTest from "../spec/node-test.js?raw";
@@ -365,7 +366,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	// tap the program's console.
 	const reporter = createArchReporter(linked);
 
-	observeStores(reporter, defaultContext.mounts.get("/workspace"), true, () => "program");
+	// (the program's own calls, named under the gate, and the rest what tsval and almostnode read to run it)
+	observeStores(reporter, defaultContext.mounts.get("/workspace"), true, () => fsCaller() ?? "runtime");
 	// What the program writes is the workspace's, as the workbench's own writes are: saved, and shown (F-17). (said as
 	// the program goes, and the rest as it ends, before the workbench ends this worker)
 	let wrote: WorkspaceChange[] = [];
@@ -736,7 +738,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			return loaded;
 		}
 
-		const known = gated.get(name) ?? gatedFs(loaded as Record<string, unknown>, cwd, gate, name === "fs"
+		const known = gated.get(name) ?? gatedFs(callerFs(loaded as Record<string, unknown>, "program"), cwd, gate, name === "fs"
 			? "fs"
 			: "fsPromises", name === "fs/promises");
 

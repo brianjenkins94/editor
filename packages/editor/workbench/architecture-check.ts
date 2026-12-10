@@ -49,7 +49,9 @@ export function installArchitectureCheck(vscode: typeof vscodeApi, hub: Hub, sto
 			output.clear();
 			output.appendLine(violations.length === 0
 				? `Nothing the architecture doesn't allow, in ${String(observed.nodes.length)} contexts and ${String(observed.channels.length)} channels.`
-				: `${String(violations.length)} ${violations.length === 1 ? "thing" : "things"} the architecture doesn't allow:`);
+				: `${String(violations.length)} ${violations.length === 1
+					? "thing"
+					: "things"} the architecture doesn't allow:`);
 
 			for (const violation of violations) {
 				output.appendLine(sayViolation(violation));
@@ -59,9 +61,14 @@ export function installArchitectureCheck(vscode: typeof vscodeApi, hub: Hub, sto
 			output.appendLine("What it checked:");
 
 			for (const channel of observed.channels.toSorted((left, right) => (left.a + left.b).localeCompare(right.a + right.b))) {
+				// (and what crossed it, each by how often: a file call by who made it)
+				const crossed = [...channel.labels].map(([label, { count }]) => `${label} ×${String(count)}`).join(", ");
+
 				output.appendLine(`${channel.a} ⇄ ${channel.b}${channel.medium === undefined
 					? ""
-					: ` (through ${channel.medium})`}`);
+					: ` (through ${channel.medium})`}${crossed === ""
+					? ""
+					: `: ${crossed}`}`);
 			}
 
 			output.show(true);

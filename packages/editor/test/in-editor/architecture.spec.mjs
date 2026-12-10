@@ -33,6 +33,10 @@ test("after a file runs, Check the Architecture finds nothing it doesn't allow, 
 		}
 	}
 
+	// (what the program read itself told apart from what the runtime read to run it; the panel draws a space as U+00A0)
+	await expect(checked).toContainText(/run\s⇄\szenfs:.*program\s·\sread/u);
+	await expect(checked).toContainText(/run\s⇄\szenfs:.*runtime\s·\s/u);
+
 	await filter.fill("allow");
 	await expect(checked).toContainText("Nothing the architecture doesn't allow", { "timeout": 15_000 });
 });
