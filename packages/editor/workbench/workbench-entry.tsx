@@ -277,7 +277,8 @@ function maybeBoot(): void {
 				installPaneViews(api as typeof import("vscode"));
 				const bablr = installBablr(api as typeof import("vscode"), workbenchHub, paneLog);
 
-				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, paneLog);
+				const previewEffects = installPreviewGate(api as typeof import("vscode"), workbenchHub, paneLog);
+				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, previewEffects, paneLog);
 
 				installRunSpec(api as typeof import("vscode"), workbenchHub, bablr, nodeRunner.runs, paneLog);
 				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
@@ -286,7 +287,6 @@ function maybeBoot(): void {
 				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
 				installLiveRuns(api as typeof import("vscode"), paneLog);
 				installCapabilityConfirm(api as typeof import("vscode"), paneLog);
-				installPreviewGate(api as typeof import("vscode"), workbenchHub, paneLog);
 				installWaysInUsed(api as typeof import("vscode"), bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
 				installPreviewSessions(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);

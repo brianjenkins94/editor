@@ -1,5 +1,6 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
+import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RunRegistry } from "./running";
@@ -50,7 +51,7 @@ function importsOf(runtimeArgs: string[]): string[] {
 	});
 }
 
-export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: SharedArrayBuffer | undefined, bablr: Bablr, parent: Logger): NodeRunner {
+export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: SharedArrayBuffer | undefined, bablr: Bablr, effects: (port: number) => Effect[], parent: Logger): NodeRunner {
 	return {
 		"runs": createRunRegistry(hub),
 		// A program from the terminal is a run as Run File's is, a debug session (D-15), its log the terminal's output and
@@ -100,6 +101,6 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 
 			return exitOf(result);
 		},
-		...createDevServers(vscode, hub, bablr, parent)
+		...createDevServers(vscode, hub, bablr, effects, parent)
 	};
 }

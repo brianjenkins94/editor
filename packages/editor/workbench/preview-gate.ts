@@ -1,10 +1,13 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
+import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type * as vscodeApi from "vscode";
+import type { Answered, Gate } from "../capabilities/gate";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import { effectiveDisposition, isDangerous } from "@brianjenkins94/util/silo/policy";
+import { counted, effectsOf } from "../capabilities/gate";
 import { policyOf, replaceRule } from "../capabilities/policy";
 import { scopesOf } from "../extensions/capabilities/rules";
 
@@ -24,18 +27,48 @@ function siteOf({ capability, resource }: PreviewCall): string {
 		: capability;
 }
 
+// (an address as a run's record keeps it, in git: without its query, its fragment and who it signs in as, which can hold a
+// secret)
+function keptAs(resource: string): string {
+	if (!URL.canParse(resource)) {
+		return resource;
+	}
+
+	const { protocol, host, pathname } = new URL(resource);
+
+	return `${protocol}//${host}${pathname}`;
+}
+
+// (nobody there to answer is a refusal no one made: the policy's own, where it hasn't decided)
+const ANSWERED: Record<PreviewAnswer, Answered> = {
+	"allow": { "verdict": "allow", "decided": "once" },
+	"allow-always": { "verdict": "allow", "decided": "always" },
+	"deny": { "verdict": "deny", "decided": "refused" },
+	"deny-always": { "verdict": "deny", "decided": "refused" },
+	"unwatched": { "verdict": "deny", "decided": "policy" }
+};
+
 // How a preview's call goes (F-65): as the policy decides it, or as the window answers, once for each site until the
 // server stops. Calls that wait on the same site's answer share it, and one nobody was there to answer, or whose ask
-// failed, is refused, and asked again next time.
-function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall) => Promise<PreviewAnswer>, keep: (call: PreviewCall, answer: "allow" | "deny") => void): { "decide": (call: PreviewCall) => Promise<boolean>; "closed": (port: number) => void } {
+// failed, is refused, and asked again next time. What each port's calls did is counted, for its run's record (F-64).
+function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall) => Promise<PreviewAnswer>, keep: (call: PreviewCall, answer: "allow" | "deny") => void): { "decide": (call: PreviewCall) => Promise<boolean>; "effects": (port: number) => Effect[]; "closed": (port: number) => void } {
 	const held = new Map<number, Map<string, Promise<PreviewAnswer>>>();
+	const gates = new Map<number, Pick<Gate, "effects">>();
+
+	function went({ port, capability, resource }: PreviewCall, answered: Answered): boolean {
+		const gate = gates.get(port) ?? {};
+
+		gates.set(port, gate);
+
+		return counted(gate, capability, keptAs(resource), answered) === "allow";
+	}
 
 	return {
 		"decide": async function(call) {
 			const disposition = effectiveDisposition(policyNow(), call.capability, call.resource, isDangerous(call.capability), { "trigger": "you" });
 
 			if (disposition !== "review") {
-				return disposition === "allow";
+				return went(call, { "verdict": disposition, "decided": "policy" });
 			}
 
 			const answers = held.get(call.port) ?? new Map<string, Promise<PreviewAnswer>>();
@@ -59,18 +92,21 @@ function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall) => Pro
 				answers.delete(site);
 			}
 
-			return answered === "allow" || answered === "allow-always";
+			return went(call, ANSWERED[answered]);
 		},
+		"effects": (port) => effectsOf(gates.get(port) ?? {}),
 		"closed": function(port) {
 			held.delete(port);
+			gates.delete(port);
 		}
 	};
 }
 
 // The tab's answer to its service worker (coi-serviceworker.js, `capability.decide.<tab>`): the policy files the gate
 // reads, and the preview's window asked (`preview.ask`, shell/preview-ask.tsx), an always kept as a rule in the person's
-// own policy for the call's site, the scope a rule made at a call offers after just what it reaches.
-export function installPreviewGate(vscode: typeof vscodeApi, hub: Hub, parent: Logger): void {
+// own policy for the call's site, the scope a rule made at a call offers after just what it reaches. What it returns says
+// what a port's calls did, until its server closes.
+export function installPreviewGate(vscode: typeof vscodeApi, hub: Hub, parent: Logger): (port: number) => Effect[] {
 	const rpc = createRpcClient(hub);
 	const root = (): string => vscode.workspace.workspaceFolders?.[0]?.uri.path ?? "/";
 	const decider = previewDecider(() => policyOf(root()), async (call) => rpc.request("preview.ask", call, ASKING) as Promise<PreviewAnswer>, function(call, answer) {
@@ -103,6 +139,8 @@ export function installPreviewGate(vscode: typeof vscodeApi, hub: Hub, parent: L
 			});
 		});
 	});
+
+	return decider.effects;
 }
 
 if (isEntry(import.meta)) {
@@ -136,7 +174,27 @@ if (isEntry(import.meta)) {
 
 	assert.deepEqual(both, [true, true]);
 	assert.equal(asked.length, 1);
+
+	// What a port's calls did is counted by what decided them, each address without what could be a secret, until its
+	// server closes.
+	assert.equal(await decider.decide(call("https://api.example/one?token=s3cret#top")), true);
+
+	const made = (resource: string, calls: number, decided: Effect["decided"]): Effect => ({
+		"capability": "net",
+		"resource": resource,
+		"how": "made",
+		"calls": calls,
+		"decided": decided
+	});
+
+	assert.deepEqual(decider.effects(5173), [
+		made("https://allowed.example/a", 1, "policy"),
+		made("https://api.example/one", 2, "once"),
+		made("https://api.example/two", 1, "once")
+	]);
+	assert.deepEqual(decider.effects(3000), []);
 	decider.closed(5173);
+	assert.deepEqual(decider.effects(5173), []);
 	answer = "deny";
 	assert.equal(await decider.decide(call("https://api.example/three")), false);
 	assert.equal(asked.length, 2);

@@ -81,13 +81,13 @@ const HOW: Record<Verdict, Effect["how"]> = {
 };
 
 // What a run's gated calls did, each kind of call once, with how many times it was made.
-export function effectsOf(gate: Gate): Effect[] {
+export function effectsOf(gate: Pick<Gate, "effects">): Effect[] {
 	return [
 		...gate.effects?.values() ?? []
 	];
 }
 
-function counted(gate: Gate, capability: string, resource: string, { verdict, decided }: Answered): Verdict {
+export function counted(gate: Pick<Gate, "effects">, capability: string, resource: string, { verdict, decided }: Answered): Verdict {
 	const effects = gate.effects ?? new Map<string, Effect>();
 	const key = JSON.stringify([capability, resource, verdict, decided]);
 	const known = effects.get(key);

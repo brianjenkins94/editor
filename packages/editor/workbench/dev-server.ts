@@ -1,6 +1,7 @@
 import type { CpuProfile } from "@brianjenkins94/editor-api/cpuprofile";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
+import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RealmAnswer } from "../shared/coverage";
@@ -27,8 +28,9 @@ interface Asked { "method"?: string; "url"?: string; "headers"?: Record<string, 
 // do, and answering the tab's address for the port, which the service worker routes here. A change to a file under the
 // folder goes to it from the workspace's store, which sees every worker's writes. (So it isn't started: starting it
 // watches the disk, which sees only this thread's.) Its page is a run: what the page ran, in each realm it had, is kept
-// as the server stops, with the time each of its functions took in each of the page's profiles (F-56).
-export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, parent: Logger): Pick<NodeRunner, "startDevServer" | "stopDevServer" | "onDevServerUpdate" | "onDevServerClosed"> {
+// as the server stops, with the time each of its functions took in each of the page's profiles (F-56) and what its calls
+// outside did (`effects`, by the server's port: F-65).
+export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, effects: (port: number) => Effect[], parent: Logger): Pick<NodeRunner, "startDevServer" | "stopDevServer" | "onDevServerUpdate" | "onDevServerClosed"> {
 	const rpc = createRpcClient(hub);
 	const stops = new Map<number, () => Promise<void>>();
 
@@ -171,6 +173,9 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					? await askRealms({ "ask": "ran", "realms": realms })
 					: [];
 
+				// (and said before it closes, which forgets them)
+				const reached = effects(port);
+
 				hub.publish("preview.close", { "port": port });
 				unheard();
 				watching.stop();
@@ -213,7 +218,8 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 						],
 						"replaced": (test) => test.name === "run|" + entry
 					},
-					"profiled": profiled
+					"profiled": profiled,
+					"effects": reached
 				});
 				stopping.end({ "realms": realms.length + went.length });
 			});

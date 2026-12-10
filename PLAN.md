@@ -67,8 +67,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 ### 6. Evidence
 
-- **Time beside the code.** tsval doesn't time what it runs (D-12). A preview's CPU profile keeps each function's time
-  with its run (F-56), and Insights doesn't show it yet.
 - **Evidence from runs**: editor-api's `documents.ts`, `workbench/evidence.ts` and `shell/own-evidence.ts`.
   `build/coverage.ts` counts which statements ran, but not `pre-cut`'s `full` level, which kept values too, through
   `previews/editor-evidence.ts`.
@@ -115,7 +113,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   question).
 - **A package's slices**, so the code's use joins to part of a package, not all of it (F-62's question); and
   `exceptions.ts`, which shows the kept effects a run decided outside the policy (F-64).
-- **A preview's calls kept in its run's effects** (F-64).
 
 ### 11. Refine what's back
 
