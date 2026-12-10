@@ -690,7 +690,9 @@ export const consumers = {
 	},
 	"text": async (stream: AsyncIterable<unknown>): Promise<string> => (await whole(stream)).toString("utf8"),
 	"json": async (stream: AsyncIterable<unknown>): Promise<unknown> => JSON.parse((await whole(stream)).toString("utf8")),
-	"blob": async (stream: AsyncIterable<unknown>): Promise<Blob> => new Blob([await whole(stream)])
+	"blob": async (stream: AsyncIterable<unknown>): Promise<Blob> => new Blob([
+		new Uint8Array(await whole(stream))
+	])
 };
 
 // Add remaining properties to Stream for require('stream') compatibility
