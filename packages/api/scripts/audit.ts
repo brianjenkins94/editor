@@ -16,11 +16,11 @@
  * copies through Cloudflare's API with wrangler's own login (or CLOUDFLARE_API_TOKEN, if set), never printed.
  */
 import type { Copy, Row } from "../src/audit-copies";
-import { execFileSync } from "node:child_process";
 import * as fs from "@brianjenkins94/util/fs";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { compare, parseKey, ROUTINE } from "../src/audit-copies";
+import { databaseOf, query, wrangler } from "./wrangler";
 
 const { values } = parseArgs({
 	"options": {
@@ -36,14 +36,7 @@ const { values } = parseArgs({
 	}
 });
 
-const database = values.env === "production" ? "editor-api" : `editor-api-${values.env}`;
-
-/** One SQL statement against the environment's D1, through wrangler: its rows. */
-function query<T>(sql: string): T[] {
-	const output = execFileSync("npx", ["wrangler", "d1", "execute", database, "--env", values.env, "--remote", "--json", "--command", sql], { "encoding": "utf8", "stdio": ["ignore", "pipe", "inherit"] });
-
-	return (JSON.parse(output) as { "results": T[] }[])[0]?.results ?? [];
-}
+const database = databaseOf(values.env);
 
 if (values.verify) {
 	await verify();
@@ -94,7 +87,7 @@ if (values.suspicious) {
 }
 
 const sql = `SELECT at, event, reason, detail, user_id, grant_id, country, ip_hash, trace_id FROM (SELECT * FROM audit WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ${Number(values.limit)}) ORDER BY id`;
-const rows = query<Record<string, string | number | null>>(sql);
+const rows = query<Record<string, string | number | null>>(values.env, sql);
 const short = (id: unknown): string => (typeof id === "string" ? id.slice(0, 8) : "-");
 
 for (const row of rows) {
@@ -118,7 +111,7 @@ function token(): string {
 		return process.env["CLOUDFLARE_API_TOKEN"];
 	}
 
-	execFileSync("npx", ["wrangler", "whoami"], { "stdio": "ignore" });
+	wrangler("whoami");
 
 	for (const path of [`${homedir()}/Library/Preferences/.wrangler/config/default.toml`, `${process.env["XDG_CONFIG_HOME"] ?? `${homedir()}/.config`}/.wrangler/config/default.toml`]) {
 		try {
@@ -183,7 +176,7 @@ async function verify(): Promise<void> {
 	const rows: Row[] = [];
 
 	for (let after = 0; ;) {
-		const page = query<Row>(`SELECT id, at, event, user_id, grant_id, country, ip_hash, reason, detail, trace_id FROM audit WHERE id > ${after} ORDER BY id LIMIT 5000`);
+		const page = query<Row>(values.env, `SELECT id, at, event, user_id, grant_id, country, ip_hash, reason, detail, trace_id FROM audit WHERE id > ${after} ORDER BY id LIMIT 5000`);
 
 		rows.push(...page);
 
