@@ -202,7 +202,6 @@ Then what's back but wrong:
 
 Then what can go, or is written twice:
 
-- **The API's tests' pins.** Some pin row counts, an audit sequence or a message's wording rather than a `why`.
 - **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
   for each feature (`export.unused`, D-20): 143 exports across 36 features, each removed or unexported as its feature
   is next touched.
