@@ -1,6 +1,6 @@
 import { isCI } from "@brianjenkins94/util/env";
 import { defaults } from "@brianjenkins94/util/vite/defaults";
-import type { Plugin } from "vite";
+import type { Plugin, Rolldown } from "vite";
 import { mergeConfig } from "vite";
 
 // Inherits the repo's shared build defaults (esnext, [name].js, cleaned outDir) and bundles
@@ -118,10 +118,10 @@ export default mergeConfig(defaults, {
 			// straight away instead. The worker is an asset (copied, not transformed), so it's patched as emitted; fails
 			// loudly if upstream's shape changes (then check whether it handles this itself).
 			"name": "localhost-requests-from-workers",
-			"generateBundle": function(_options, bundle) {
+			"generateBundle": function(_options, bundle: Rolldown.OutputBundle) {
 				const worker = Object.values(bundle).find((output) => output.type === "asset" && WEBVIEW_WORKER.test(output.fileName));
 
-				if (worker === undefined || worker.type !== "asset") {
+				if (worker?.type !== "asset") {
 					throw new Error("localhost-requests-from-workers: no service-worker asset in the bundle");
 				}
 
@@ -141,10 +141,10 @@ export default mergeConfig(defaults, {
 			// that can't send the isolation headers — GitHub Pages — a frame without them in an isolated page is refused. So
 			// their worker adds them, as coi-serviceworker.js does for the rest of the site (Safari has no `credentialless`).
 			"name": "isolated-webview-frames",
-			"generateBundle": function(_options, bundle) {
+			"generateBundle": function(_options, bundle: Rolldown.OutputBundle) {
 				const worker = Object.values(bundle).find((output) => output.type === "asset" && WEBVIEW_WORKER.test(output.fileName));
 
-				if (worker === undefined || worker.type !== "asset") {
+				if (worker?.type !== "asset") {
 					throw new Error("isolated-webview-frames: no webview service worker in the bundle (its folder is assetFileNames')");
 				}
 
@@ -178,7 +178,7 @@ export default mergeConfig(defaults, {
 			// .map from the bundle so they don't bloat dist/ (and, downstream, docs/). CI ONLY: kept locally for
 			// debugging (a local build has sourcemap:true and keeps the copied maps).
 			"name": "drop-sourcemaps",
-			"generateBundle": function(_options, bundle) {
+			"generateBundle": function(_options, bundle: Rolldown.OutputBundle) {
 				if (!isCI) {
 					return;
 				}
