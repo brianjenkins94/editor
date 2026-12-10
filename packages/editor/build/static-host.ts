@@ -31,7 +31,7 @@ export async function buildServiceWorker(root: string, logger: Logger): Promise<
 
 // A repository's address, `<owner>/<repo>` under the site's root (shell/address.ts), is answered with 404.html, whose
 // relative paths resolve from `<owner>/`, so they start a folder up.
-export function fromRepoAddress(html: string): string {
+function fromRepoAddress(html: string): string {
 	return html.replaceAll(/(\s(?:src|href)=")(?:\.\/)?(?![a-z][\w+.-]*:|\/|#)/giu, "$1../");
 }
 
