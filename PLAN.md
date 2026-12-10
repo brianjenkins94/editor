@@ -43,11 +43,6 @@ A module that imports a package runs under Run File (D-7, F-48). What no run has
   IndexedDB by blob). Run File answers first, so only the evidence waits. What's left is upstream's: @bablr/btree's
   `treeFromValues` (20%), and agast-helpers' `freezeRecord` (14%), which gives each array the null prototype btree
   checks for.
-- **A warm worker.** Each run starts a worker that loads TypeScript (9 MB) and almostnode before the program's first
-  line. A one-line program in this repository answers Run File in 1.4 s, and its worker has its start message at
-  0.1–0.35 s and both loaded 0.2–0.35 s after, so a worker started ahead saves about 0.5 s of it. One started ahead
-  runs the worker's code as it was when it started, so an edit to the worker or to tsval reaches the run after next,
-  and it has to fit D-3.
 
 ### 4. The debugger
 
