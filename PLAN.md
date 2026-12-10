@@ -155,6 +155,8 @@ Then what can go, or is written twice:
 - **editor-contrib**: `contrib/` (15 files) is a starting point for plugging an interpreter and a code renderer into the
   editor, as a VS Code web extension. It comes back in `examples/`, and needs the run contract (step 4).
   `contrib.yml` carries it to editor-contrib, and `cd.yml`, `production.yml` and `architecture.yml` install it again.
+  Its `ci.yml` builds the editor for its own Pages path (`BASE=/<repo>/`, F-5) rather than unpacking
+  `editor@latest.tgz`, which is built for `/editor/`; then nothing needs that tarball published.
 
 ## Not in a step
 
