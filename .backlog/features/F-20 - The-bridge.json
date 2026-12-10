@@ -1,6 +1,6 @@
 {
   "title": "The bridge",
-  "why": "An extension reaches the editor's hub through the bridge, a built-in extension in VS Code's own host that links the workbench's hub to the extension host's, so a command run from the palette can be answered by the app frame; its log and messages channels show what crosses it.",
+  "why": "An extension reaches the editor's hub through the bridge, a built-in extension in VS Code's own host that links the workbench's hub to the extension host's, so a command run from the palette can be answered by the app frame; its log and messages channels show what crosses it, and its performance item in the status bar shows what the editor's contexts measure (F-38), while it's on.",
   "owns": [
     "packages/editor/extensions/bridge/",
     "packages/editor/workbench/bridge-link.ts",

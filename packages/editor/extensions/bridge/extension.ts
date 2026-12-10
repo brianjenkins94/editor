@@ -6,6 +6,7 @@ import { ARCH_COMMANDS } from "../command-tap";
 import { bridgeHub } from "./hub";
 import { registerLogChannel } from "./log-channel";
 import { registerMessageChannel } from "./message-channel";
+import { registerPerformanceStatus } from "./performance-status";
 
 export interface BridgeExports {
 	"toWorkbench": vscode.Event<unknown>;
@@ -37,6 +38,7 @@ export function activate(context: vscode.ExtensionContext): BridgeExports {
 
 	registerLogChannel(context);
 	registerMessageChannel(context);
+	registerPerformanceStatus(context);
 
 	const seen = new Map<string, Map<string, number>>();
 	const owners = new Map<string, string>();

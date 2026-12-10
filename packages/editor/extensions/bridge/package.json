@@ -24,6 +24,16 @@
         "category": "Developer"
       },
       {
+        "command": "editor.performance.show",
+        "title": "Show the Editor's Performance",
+        "category": "Developer"
+      },
+      {
+        "command": "editor.performance.stop",
+        "title": "Stop the Editor's Performance",
+        "category": "Developer"
+      },
+      {
         "command": "editor.log.stop",
         "title": "Stop the Editor's Log",
         "category": "Developer"

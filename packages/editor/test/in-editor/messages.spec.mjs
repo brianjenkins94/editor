@@ -21,20 +21,33 @@ test("the messages between the editor's contexts in the Output as they come, wit
 	// sent before the workbench has heard to capture carries nothing.
 	await openFile(workbench, "notes.md");
 
-	const until = Date.now() + 60_000;
-	const carried = async () => /spanId|B\)\s*\{/u.test(await output.textContent() ?? "");
+	await runCommand(workbench, "Output: Focus on Output View");
 
-	for (let saves = 1; !await carried(); saves += 1) {
-		if (Date.now() > until) {
-			throw new Error(`No message showed what it carried, after ${String(saves - 1)} saves.`);
+	const filter = workbench.locator(".part.panel .viewpane-filter input").first();
+	const carried = async () => expect(output).toContainText(/spanId|B\)\s*\{/u, { "timeout": 10_000 });
+
+	for (let saves = 1; saves <= 5; saves += 1) {
+		await retype(workbench, `# Notes, ${String(saves)}\n`);
+		await filter.fill("spanId");
+
+		if (await carried().then(() => true, () => false)) {
+			return;
 		}
 
-		const filter = workbench.locator(".part.panel .viewpane-filter input").first();
-
-		await retype(workbench, `# Notes, ${String(saves)}\n`);
-		await runCommand(workbench, "Output: Focus on Output View");
 		await filter.fill("");
-		await filter.fill("spanId");
-		await page.waitForTimeout(2000);
 	}
+
+	await carried();
+});
+
+test("what the editor measures of itself, in the status bar from when it's asked for until it's clicked", async ({ page }) => {
+	const workbench = await openEditor(page, { "notes.md": "# Notes" });
+	const shown = workbench.locator(".statusbar-item", { "hasText": "in long frames" });
+
+	await runCommand(workbench, "Developer: Show the Editor's Performance");
+	await expect(shown).toBeVisible({ "timeout": 30_000 });
+	await shown.hover();
+	await expect(workbench.locator(".monaco-hover", { "hasText": "shell:longFrames" })).toBeVisible({ "timeout": 30_000 });
+	await shown.click();
+	await expect(shown).toHaveCount(0, { "timeout": 10_000 });
 });
