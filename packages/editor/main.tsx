@@ -8,6 +8,7 @@ import { hostLog } from "./app/logging";
 import { createVscodeWindow } from "./app/vscode";
 import { reportArchitecture } from "./shared/architecture";
 import { reportSpanMetrics } from "./shared/editor-metrics";
+import { site } from "./shared/site";
 import { followResets, resetAsked, resetEditor, waitForReset } from "./shell/reset";
 
 const reset = isEditorTop() ? resetAsked() : undefined;
@@ -16,7 +17,7 @@ const isolated = reset === undefined && ensureCrossOriginIsolated();
 if (reset === "wait") {
 	waitForReset();
 } else if (reset !== undefined) {
-	void resetEditor((import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.["BASE_URL"] ?? "/", reset === "all");
+	void resetEditor(site(), reset === "all");
 } else if (isolated && isEditorTop()) {
 	followResets();
 	performance.mark("shell/import");

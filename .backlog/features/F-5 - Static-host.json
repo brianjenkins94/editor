@@ -1,6 +1,6 @@
 {
   "title": "Static host",
-  "why": "The editor is a site: built for the path a static host serves it at (BASE, `/editor/` on GitHub Pages, the root elsewhere), it serves an editor of its own, cross-origin isolated by a service worker where the host can't send the headers, with every path landing on the one page. Its files are found from that root, not from the page's address, so `<owner>/<repo>` under it is the page too, opened on that repository.",
+  "why": "The editor is a site: unpacked at any path on any static host, it serves an editor of its own, cross-origin isolated by a service worker where the host can't send the headers. Its paths are relative. A repository's address, `<owner>/<repo>` under its root, is the page too: the host's 404 page, 404.html, which finds the site's files a folder up (build/static-host.ts), answered 200 by the service worker, or on editor.unusuallygood.dev by its Worker (F-73).",
   "owns": [
     "npm:unenv",
     "npm:vite",
@@ -9,6 +9,7 @@
     "packages/editor/coi-serviceworker.js",
     "packages/editor/index.html",
     "packages/editor/package.json",
+    "packages/editor/shared/site.ts",
     "packages/editor/shared/socket-gate.ts",
     "packages/editor/shared/virtual-path.ts",
     "packages/editor/test/in-editor/cdn-packages.spec.mjs"

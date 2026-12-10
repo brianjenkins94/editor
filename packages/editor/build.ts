@@ -289,12 +289,10 @@ export async function preBuild(watch = false): Promise<void> {
 	await buildServiceWorker(root, logger);
 }
 
-// `<owner>/<repo>` under the site's root is this page too (shell/address.ts), so the page's files are found from the
-// root: BASE is where the host serves it, `/editor/` on GitHub Pages.
 async function hostBuild(): Promise<void> {
 	await buildPackage(root, {
 		"customLogger": logger,
-		"base": process.env["BASE"] ?? "/",
+		"base": "./",
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
 		"resolve": {
 			"dedupe": [

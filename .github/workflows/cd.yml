@@ -33,7 +33,7 @@
       # site unpacks, its extension added, to be an editor of its own.
       "uses": "brianjenkins94/lib/.github/workflows/deploy.yml@main",
       "with": {
-        "run": "BASE=/editor/ npx util-publish",
+        "run": "npx util-publish",
         "workspace-packages": "packages/*,components/*,examples/*",
         "release": "packages/*,components/*"
       },

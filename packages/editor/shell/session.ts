@@ -1,6 +1,7 @@
 import { createClient } from "@brianjenkins94/util/auth/client";
 import { instance } from "../shared/instance";
-import { isProduction, PRODUCTION, site } from "./address";
+import { site } from "../shared/site";
+import { isProduction, PRODUCTION } from "./address";
 
 const TEST_API = "/__test-api";
 

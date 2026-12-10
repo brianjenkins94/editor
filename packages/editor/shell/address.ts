@@ -1,8 +1,8 @@
+import { site } from "../shared/site";
+
 export const PRODUCTION = { "site": "https://editor.unusuallygood.dev", "api": "https://api.unusuallygood.dev", "app": "unusually-good-editor" };
 
 export const isProduction = (): boolean => globalThis.location?.origin === PRODUCTION.site;
-
-export const site = (): string => new URL((import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.["BASE_URL"] ?? "/", location.origin).href;
 
 export function addressRepo(): { "owner": string; "repo": string } | undefined {
 	const path = location.href.startsWith(site())

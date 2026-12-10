@@ -5,7 +5,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 // `<name>.<date>.tgz`), so a package.json can name a package by version without our serving its bytes. `@latest` redirects
 // to the newest published release of the workspace's series, by its own address, so what installs it records the version;
 // a series with none published yet, and `@prerelease`, go to the copies util-publish keeps on the repository's Pages.
-// Only a .tgz runs this (editor.jsonc's run_worker_first); every other path is the editor's static site.
+// src/editor.ts hands it a .tgz, and an address no file answers that isn't a repository's.
 // A page's fetch of a version (the editor's in-browser install) is answered with the release's bytes instead: GitHub's
 // downloads send no CORS headers, so a page can't follow that redirect. Only a published release's tarball passes through.
 

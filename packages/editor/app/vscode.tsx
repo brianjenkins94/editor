@@ -3,6 +3,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
 import { serve } from "@brianjenkins94/hub";
 import { windowServerTransport } from "../shared/pane-link";
+import { site } from "../shared/site";
 import { hostLog } from "./logging";
 
 const PANE_ID = "editor";
@@ -37,7 +38,6 @@ export function createVscodeWindow(options: VscodeWindowOptions = {}): VscodeWin
 	});
 
 	const { files = [], workspaceFolder, onSave, rootHub } = options;
-	const base = (import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.["BASE_URL"] ?? "/";
 
 	const iframe = document.createElement("iframe");
 
@@ -47,7 +47,7 @@ export function createVscodeWindow(options: VscodeWindowOptions = {}): VscodeWin
 		query.append("extension", extension);
 	}
 
-	iframe.src = base + "__vscode__/host.html?" + query.toString();
+	iframe.src = site() + "__vscode__/host.html?" + query.toString();
 
 	// eslint-disable-next-line webawesome/no-inline-styles, webawesome/no-css-in-strings -- an iframe filling its own mount box; not themeable chrome
 	iframe.style.cssText = "width:100%;height:100%;border:0;display:block;";

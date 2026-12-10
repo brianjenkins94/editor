@@ -1,3 +1,5 @@
+import { site } from "../shared/site";
+
 const ACTIVE_WITHIN_MS = 5000;
 
 let registering: Promise<unknown> | undefined;
@@ -30,13 +32,12 @@ export function ensureCrossOriginIsolated(): boolean {
 		return true;
 	}
 
-	const base = (import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.["BASE_URL"] ?? "/";
 	const { controller } = navigator.serviceWorker;
 	const strict = controller?.scriptURL.includes("coep=require-corp") === true;
 	const switching = !isolated && controller !== null && !strict;
 	const exhausted = !isolated && controller !== null && strict;
 
-	const registered = navigator.serviceWorker.register(base + "coi-serviceworker.js" + (strict || switching ? "?coep=require-corp" : ""), { "type": "module" });
+	const registered = navigator.serviceWorker.register(site() + "coi-serviceworker.js" + (strict || switching ? "?coep=require-corp" : ""), { "type": "module" });
 
 	registering = registered;
 	registered.then((registration) => {

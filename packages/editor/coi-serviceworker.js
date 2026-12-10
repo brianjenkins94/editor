@@ -546,6 +546,17 @@ async function routedFirst(event, answerer) {
 }
 
 // How a request is answered here: a function to answer it, or nothing, for the browser to.
+// Where the site's files are: this worker is one of them, at its root.
+const SITE = new URL(".", globalThis.location.href);
+
+// A repository's address, `<owner>/<repo>` under the site's root (shell/address.ts), loaded as a page, is the editor's
+// page. A host with no Worker, as GitHub Pages, answers it with 404.html, that page, as a 404: it's a 200.
+function isRepoPage(request) {
+	const { pathname } = new URL(request.url);
+
+	return request.mode === "navigate" && pathname.startsWith(SITE.pathname) && /^[\w.-]+\/[\w.-]+$/u.test(pathname.slice(SITE.pathname.length));
+}
+
 function answererOf(event) {
 	const request = event.request;
 	const requestUrl = new URL(request.url);
@@ -599,6 +610,10 @@ function answererOf(event) {
 	// A preview's fetch to somewhere else is decided. (`destination` is empty for a fetch or an XHR.)
 	if (requestUrl.origin !== globalThis.location.origin && request.destination === "" && event.clientId) {
 		return { "fromPreview": true, "answer": () => gatedFetch(event, request) };
+	}
+
+	if (isRepoPage(request)) {
+		return { "answer": () => passThrough(request).then((response) => (response.status === 404 ? new Response(response.body, { "status": 200, "headers": response.headers }) : response)) };
 	}
 
 	// Everything else passes straight through with COI stamping.
