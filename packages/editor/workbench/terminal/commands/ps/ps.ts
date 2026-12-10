@@ -1,7 +1,7 @@
 import type { RunInfo } from "../../../../shared/runs";
 import type { CommandHost, Handler } from "../../catalog";
 
-export const SHORT_ID = 8;
+const SHORT_ID = 8;
 
 function where(run: RunInfo): string {
 	return "terminal" in run.origin

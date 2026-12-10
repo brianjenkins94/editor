@@ -19,7 +19,7 @@ const COVER = Symbol.for("_");
 // `src` with every UTF-16 surrogate as U+FFFD and every NUL as U+0001, at the same length. BABLR's runtime miscounts
 // astral characters and can't advance over a NUL, so either one failed the whole file. Each stand-in is legal wherever
 // what it replaces is, and the tree is indexed against the original source, so text and hashes are the source's own.
-export function parseable(src) {
+function parseable(src) {
 	return src.replace(/[\u{10000}-\u{10FFFF}]/gu, "��").replace(/[\uD800-\uDFFF]/gu, "�").replaceAll("\0", "\u0001");
 }
 

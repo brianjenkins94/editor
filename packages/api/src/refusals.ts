@@ -37,7 +37,7 @@ export async function oauthRefusal(context: Context<AppEnv>, reason: string, sta
 
 /** How recent a sign-in a sensitive action needs (changing two-factor, linking, passkeys): its own check, the one every
  *  account can pass. */
-export const RECENT = 10 * 60_000;
+const RECENT = 10 * 60_000;
 
 /** Whether this sign-in was made within RECENT. */
 export async function signedInRecently(context: Context<AppEnv>): Promise<boolean> {

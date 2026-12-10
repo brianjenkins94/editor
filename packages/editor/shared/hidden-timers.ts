@@ -18,7 +18,7 @@ interface Realm {
 	"__hiddenTabTimers"?: true;
 }
 
-export function installHiddenTabTimers(realm: Realm = globalThis): void {
+function installHiddenTabTimers(realm: Realm = globalThis): void {
 	if (realm.__hiddenTabTimers === true || realm.Worker === undefined) {
 		return;
 	}

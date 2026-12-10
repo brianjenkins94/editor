@@ -6,8 +6,8 @@ import { logger } from "@brianjenkins94/util/logger";
 
 const log = logger({ "source": "shell" });
 
-export const PREVIEW_PROFILED = "preview.profiled";
-export const PREVIEW_PROFILE = "preview.profile";
+const PREVIEW_PROFILED = "preview.profiled";
+const PREVIEW_PROFILE = "preview.profile";
 
 export interface PreviewProfiled {
 	"window": string;

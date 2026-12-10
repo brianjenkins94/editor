@@ -71,7 +71,7 @@ export interface WorkAnswer {
 	"parked": { "id": string; "title": string; "why": string }[];
 }
 
-export function workOf(backlog: Backlog): WorkAnswer | undefined {
+function workOf(backlog: Backlog): WorkAnswer | undefined {
 	const { model, report } = backlog;
 
 	if (model === undefined || report === undefined) {

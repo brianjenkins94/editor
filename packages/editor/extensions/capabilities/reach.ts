@@ -71,7 +71,7 @@ const HTTP_VERBS = new Set([
 ]);
 
 /** fetch + the fido verb surface — the `net` presets, as shorthand. */
-export const NET_MATCHERS: string[] = [
+const NET_MATCHERS: string[] = [
 	"fetch",
 	"*.fetch",
 	"*.get",
@@ -91,21 +91,21 @@ function callsFor(capability: string, safe: boolean): Matcher[] {
 }
 
 /** fs:read + fs:write call presets, sourced from `./detect`'s name lists. */
-export const FS_MATCHERS: Matcher[] = [
+const FS_MATCHERS: Matcher[] = [
 	...callsFor("fs:read", true),
 	...callsFor("fs:write", false)
 ];
 
 /** child_process call presets, sourced from `./detect`'s name lists. */
-export const EXEC_MATCHERS: Matcher[] = callsFor("exec", false);
+const EXEC_MATCHERS: Matcher[] = callsFor("exec", false);
 
 /** `process.env.KEY` / `process.env["KEY"]` reads. */
-export const ENV_MATCHERS: Matcher[] = [
+const ENV_MATCHERS: Matcher[] = [
 	{ "capability": "env", "member": "process.env", "safe": true }
 ];
 
 /** Every capability — the default for `findReach`. */
-export const ALL_MATCHERS: (Matcher | string)[] = [
+const ALL_MATCHERS: (Matcher | string)[] = [
 	...NET_MATCHERS,
 	...FS_MATCHERS,
 	...EXEC_MATCHERS,

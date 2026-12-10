@@ -34,7 +34,7 @@ export async function resolveTab(debugMcp: DebugMcp, tab: string | undefined): P
 
 /** Call `name` for up to `timeoutMs`: past it the call is cancelled (the page stops waiting too) — or
  *  `cancel`, which aborts with its reason. */
-export async function callFor(rpc: RpcClient, name: string, args: unknown, timeoutMs: number, timeoutMessage = `no answer within ${timeoutMs}ms`, cancel?: AbortSignal): Promise<unknown> {
+async function callFor(rpc: RpcClient, name: string, args: unknown, timeoutMs: number, timeoutMessage = `no answer within ${timeoutMs}ms`, cancel?: AbortSignal): Promise<unknown> {
 	try {
 		return await rpc.request(name, args, { "timeoutMs": timeoutMs, "waitForResponderMs": RESPONDER_MS, "signal": cancel });
 	} catch (error) {

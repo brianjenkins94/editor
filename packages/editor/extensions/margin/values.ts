@@ -221,8 +221,6 @@ export function valueItems(uri: string, text: string | undefined): PaneItem[] {
 	];
 }
 
-export const valueNamed = (uri: string, line: number, name: string): boolean => sessions.get(uri)?.values.some((value) => value.line === line && value.name === name) === true;
-
 export function endMarks(uri: string): PaneMark[] {
 	const session = sessions.get(uri);
 	const ending = session?.end;

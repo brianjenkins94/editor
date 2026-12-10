@@ -84,7 +84,7 @@ export interface ArchRealm {
 }
 
 /** This realm, or undefined outside a browser (Node — debug-mcp, tests). */
-export function describeRealm(): ArchRealm | undefined {
+function describeRealm(): ArchRealm | undefined {
 	const scope = globalThis as { "window"?: Window; "location"?: Location; "importScripts"?: unknown };
 
 	if (scope.location === undefined) {
@@ -142,7 +142,7 @@ const HEARTBEAT_MS = 5000;
 export const SILENCE_MS = 15_000;
 /** A worker's realm parent, in its URL's hash (`#realm-parent=<address>`): who spawned it — set by whoever wraps
  *  `Worker` there (the editor's preview tap), and read by the worker's reporter (describeRealm). */
-export const REALM_PARENT = "realm-parent";
+const REALM_PARENT = "realm-parent";
 const MAX_SAMPLES_PER_FLUSH = 120;
 
 // The labels a probe's edge keeps (one for each path a fetch went to, say): past these, what it records counts as "…",
@@ -607,10 +607,10 @@ export function requestArchSync(hub: Hub, { capture }: { "capture"?: boolean } =
 }
 
 /** How much of a captured payload a sample keeps. */
-export const PAYLOAD_PREVIEW_CHARS = 1000;
+const PAYLOAD_PREVIEW_CHARS = 1000;
 
 /** A message's payload as a sample keeps it: JSON (binary as its size), size-capped. */
-export function previewPayload(value: unknown, max = PAYLOAD_PREVIEW_CHARS): string {
+function previewPayload(value: unknown, max = PAYLOAD_PREVIEW_CHARS): string {
 	let text: string;
 
 	try {

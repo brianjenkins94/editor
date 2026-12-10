@@ -89,7 +89,7 @@ export function callersOf(rule: Rule, capabilities: Map<string, string[]>): stri
 	].filter(([, can]) => can.some((capability) => holdsOf(rule.when, rule.then, capability) !== false)).map(([file]) => file).toSorted();
 }
 
-export function sayUnconfirmed(runs: number, callers: string[], dependencies: string[]): string {
+function sayUnconfirmed(runs: number, callers: string[], dependencies: string[]): string {
 	const unused = `No run has used this allow rule: ${String(runs)} kept since it was added`;
 	const some = (names: string[]): string => `${names[0]}${names.length > 1
 		? ` and ${String(names.length - 1)} more`

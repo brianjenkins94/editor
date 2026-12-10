@@ -19,7 +19,7 @@ import { DurableObject } from "cloudflare:workers";
 /** How long a pushed request waits to be opened (RFC 9126 suggests a short lifetime), and an attempt to be finished. */
 export const PUSH_TTL = 120_000;
 
-export const ATTEMPT_TTL = 15 * 60_000;
+const ATTEMPT_TTL = 15 * 60_000;
 
 /** The client's request, as pushed. */
 export interface Pushed {

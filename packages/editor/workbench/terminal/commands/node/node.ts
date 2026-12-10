@@ -41,7 +41,7 @@ export function evaluated(code: string, print: boolean, module = false): { "path
 
 export type NodeInvocation = ({ "file": string; "args": string[] } | { "code": string; "print": boolean; "args": string[] } | { "tests": string[] }) & { "imports"?: string[] } | { "unsupported": string; "exitCode": number };
 
-export function matchesGlob(pattern: string, path: string): boolean {
+function matchesGlob(pattern: string, path: string): boolean {
 	const source = pattern.replace(/^\.\//u, "").replaceAll(/\*\*\/|\*\*|[*?.+^${}()|[\]\\]/gu, (token) => ({
 		"**/": "(?:[^/]+/)*",
 		"**": ".*",
@@ -54,7 +54,7 @@ export function matchesGlob(pattern: string, path: string): boolean {
 
 const isGlob = (arg: string): boolean => /[*?]/u.test(arg);
 
-export function invocationOf(config: Juvy): NodeInvocation {
+function invocationOf(config: Juvy): NodeInvocation {
 	const program = config.get("program") as string[];
 	const imports = config.get("import") as string[];
 	const preloads = imports.length === 0

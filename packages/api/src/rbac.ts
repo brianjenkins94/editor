@@ -24,7 +24,7 @@ const READS = PERMISSIONS.filter((permission) => permission.endsWith(":read") ||
  * The platform owner: every platform permission. A viewer: everything that only reads, nothing that changes anything
  * or sends anything (`sessions:revoke`, `mail:test`, `maintenance:switch`). (Organization roles come later, as rows.)
  */
-export const ROLES = { "owner": PERMISSIONS, "viewer": READS } satisfies Record<string, readonly Permission[]>;
+const ROLES = { "owner": PERMISSIONS, "viewer": READS } satisfies Record<string, readonly Permission[]>;
 
 export type Role = keyof typeof ROLES;
 
@@ -35,7 +35,7 @@ export type Role = keyof typeof ROLES;
  * code, a password, or a password and an emailed code: with an email linked to an owner's account, each would make the
  * inbox (which can reset the password) a key to it.
  */
-export const canHoldRoles = (method: string | null): boolean => method === "github" || method === "passkey" || /\+(?:totp|recovery)$/u.test(method ?? "");
+const canHoldRoles = (method: string | null): boolean => method === "github" || method === "passkey" || /\+(?:totp|recovery)$/u.test(method ?? "");
 
 /**
  * A sign-in's roles. `owner` and `viewer` are config, not data: the user's GitHub id is in OWNERS or VIEWERS (wrangler.jsonc).
@@ -43,7 +43,7 @@ export const canHoldRoles = (method: string | null): boolean => method === "gith
  * make another. A user without a GitHub account (email only) holds neither, and a sign-in that can't hold roles
  * (canHoldRoles) has none, whoever's it is.
  */
-export async function rolesOf(env: Bindings, userId: string, grantId: string): Promise<Role[]> {
+async function rolesOf(env: Bindings, userId: string, grantId: string): Promise<Role[]> {
 	const row = await env.DB.prepare(`SELECT g.method, ${githubIdColumn("u")} AS github_id FROM grants g JOIN users u ON u.id = g.user_id WHERE g.id = ? AND g.user_id = ?`).bind(grantId, userId).first<{ "method": string | null; "github_id": number | null }>();
 
 	if (row === null || row.github_id === null || !canHoldRoles(row.method)) {

@@ -40,7 +40,7 @@ import { OBSERVABILITY_PROTOCOL, TAB_DISCOVER, TAB_HERE, TAB_LEAVING } from "./t
  * already, structured — captured again, it would arrive twice. A registered symbol, so a tap names it without
  * importing this: `Symbol.for("@brianjenkins94/observability.consoleEcho")`.
  */
-export const CONSOLE_ECHO = Symbol.for("@brianjenkins94/observability.consoleEcho");
+const CONSOLE_ECHO = Symbol.for("@brianjenkins94/observability.consoleEcho");
 
 /** The console sinks already marked (see CONSOLE_ECHO). */
 const echoing = new WeakSet<object>();
@@ -540,7 +540,7 @@ function describeTab(tab: string): TabInfo {
  * app's own hub tree (linking it too would make a cycle). A preview popped out into a browser window of its own has
  * no parent: its host is the editor that opened it (the window's page tap says it's a preview window).
  */
-export function previewHost(): Window | undefined {
+function previewHost(): Window | undefined {
 	if (typeof window === "undefined" || !location.pathname.includes("/__virtual__/")) {
 		return undefined;
 	}

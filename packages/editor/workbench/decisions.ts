@@ -51,7 +51,7 @@ function docLines(root: string, model: Model, target: string): Decided["docs"] {
 	});
 }
 
-export function decidedAbout(root: string, model: Model, target: string): Decided {
+function decidedAbout(root: string, model: Model, target: string): Decided {
 	const owners = ownersOf(model, target);
 	const features = [
 		...Object.entries(model.features).map(([id, feature]) => ({ "id": id, "feature": feature, "archived": false })),

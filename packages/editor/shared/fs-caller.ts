@@ -4,7 +4,7 @@ export function fsCaller(): string | undefined {
 	return state.current;
 }
 
-export function asCaller<T>(name: string, run: () => T): T {
+function asCaller<T>(name: string, run: () => T): T {
 	const before = state.current;
 
 	state.current = name;

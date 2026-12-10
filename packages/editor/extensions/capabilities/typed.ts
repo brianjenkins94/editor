@@ -32,7 +32,7 @@ export interface Statement {
 
 /** The innermost node of `sourceFile` whose range is exactly [start, end) — or that only adds its statement's `;`, which
  *  TypeScript counts and BABLR's spans don't. Undefined when none is. */
-export function nodeAt(ts: Ts, sourceFile: TsNode, start: number, end: number): TsNode {
+function nodeAt(ts: Ts, sourceFile: TsNode, start: number, end: number): TsNode {
 	let found: TsNode;
 	const text: string = sourceFile.text;
 

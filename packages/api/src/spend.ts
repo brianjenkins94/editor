@@ -16,16 +16,16 @@ import { maintenance, setMaintenance } from "./maintenance";
  */
 
 /** A runaway, in dollars over 24 hours (decided 2026-10-19). */
-export const BUDGET = 20;
+const BUDGET = 20;
 
 /** Where the owner's told it's heading there. */
-export const WARN_AT = BUDGET / 2;
+const WARN_AT = BUDGET / 2;
 
 /**
  * What each meter costs beyond the plan, in dollars per unit: Cloudflare's pricing pages as read on 2026-10-19
  * (developers.cloudflare.com/workers/platform/pricing, /email-service/platform/pricing). Static asset requests are free.
  */
-export const PRICES = {
+const PRICES = {
 	"Worker requests": 0.30 / 1e6,
 	"Worker CPU (ms)": 0.02 / 1e6,
 	"Durable Object requests": 0.15 / 1e6,

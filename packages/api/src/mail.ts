@@ -47,9 +47,9 @@ export async function send(env: Bindings, mail: Mail): Promise<{ "ok": true; "me
 }
 
 /** The owner gets at most this many alerts in ALERT_WINDOW (decided 2026-10-19): five in fifteen minutes. */
-export const ALERTS_PER_WINDOW = 5;
+const ALERTS_PER_WINDOW = 5;
 
-export const ALERT_WINDOW = 15 * 60_000;
+const ALERT_WINDOW = 15 * 60_000;
 
 /** Keep what the owner was (or wasn't) told: the Mail page's alerts (migrations/0015). Best effort. */
 async function logAlert(env: Bindings, subject: string, text: string, sent: { "ok": true; "messageId"?: string } | { "ok": false; "reason": string }): Promise<void> {

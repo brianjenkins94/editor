@@ -163,7 +163,7 @@ export const nodes: NodeSpec[] = [
 	}
 ];
 
-export const hubLinks: [string, string][] = [
+const hubLinks: [string, string][] = [
 	["shell", "root"],
 	["root", "workbench"],
 	["root", "sw"],
@@ -739,7 +739,7 @@ export const channels: ChannelSpec[] = [
 	}
 ];
 
-export function nodeSpec(id: string): NodeSpec | undefined {
+function nodeSpec(id: string): NodeSpec | undefined {
 	return nodes.find((node) => node.id === id);
 }
 

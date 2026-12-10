@@ -197,7 +197,7 @@ export function isEditable(element: Element): boolean {
 }
 
 /** Checked: a checkbox's or radio's, or `aria-checked` ("mixed" counts as checked); undefined when it can't be. */
-export function checkedOf(element: Element): boolean | undefined {
+function checkedOf(element: Element): boolean | undefined {
 	if (element.tagName === "INPUT" && ["checkbox", "radio"].includes((element as HTMLInputElement).type)) {
 		return (element as HTMLInputElement).checked;
 	}

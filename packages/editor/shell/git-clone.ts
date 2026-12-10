@@ -9,7 +9,7 @@ import { API, dpopFetch } from "./session";
 // eslint-disable-next-line ts/naming-convention -- the `Buffer` global isomorphic-git reads
 (globalThis as unknown as { "Buffer"?: unknown }).Buffer ??= Buffer;
 
-export const CORS_PROXY = "https://cors.isomorphic-git.org";
+const CORS_PROXY = "https://cors.isomorphic-git.org";
 
 const MOUNT = "/clone";
 

@@ -13,7 +13,7 @@ import * as fs from "@brianjenkins94/util/fs";
 import { logger, sinks } from "@brianjenkins94/util/logger";
 import * as path from "node:path";
 
-export const AGENT_SOURCE = "agent";
+const AGENT_SOURCE = "agent";
 
 /** A tool call the agent's client reports: `start` as it begins, `end` with how it went; either alone is one event. */
 export interface AgentToolCall {

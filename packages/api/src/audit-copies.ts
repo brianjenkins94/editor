@@ -36,7 +36,7 @@ export interface Row {
 export interface Copy { "row": Row; "finished"?: string }
 
 /** How long an event's row is kept, and so its copy locked. */
-export const keptDays = (event: string): number => (ROUTINE.includes(event) ? ROUTINE_DAYS : SUSPICIOUS_DAYS);
+const keptDays = (event: string): number => (ROUTINE.includes(event) ? ROUTINE_DAYS : SUSPICIOUS_DAYS);
 
 /** A row's copy's key: its class's prefix (which its lock and expiry rules match), then the id, padded to sort. `part`
  *  is `.finished` for the second, later object a proxied call's bytes go in. */

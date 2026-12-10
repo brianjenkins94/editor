@@ -71,7 +71,7 @@ const NAME_FIELDS = ["subject", "topic", "event", "channel"];
  * `{ "payload": … }`) is described by what it wraps. Knows no protocol in particular: it's how the diagram names the
  * messages of an app it was told nothing about.
  */
-export function describeJsonMessage(message: unknown, depth = 0): { "kind": TrafficKind; "label": string } {
+function describeJsonMessage(message: unknown, depth = 0): { "kind": TrafficKind; "label": string } {
 	if (typeof message !== "object" || message === null) {
 		return { "kind": "message", "label": typeof message };
 	}

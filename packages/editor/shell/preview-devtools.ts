@@ -8,8 +8,8 @@ const log = logger({ "source": "shell" });
 const CHOBITSU_URL = "https://cdn.jsdelivr.net/npm/chobitsu@1.8.6/dist/chobitsu.js";
 const FRONTEND_URL = "https://cdn.jsdelivr.net/npm/chii@1.15.5/public/front_end";
 
-export const PREVIEW_CDP = "preview.cdp";
-export const PREVIEW_CDP_EVENT = "preview.cdp.event.";
+const PREVIEW_CDP = "preview.cdp";
+const PREVIEW_CDP_EVENT = "preview.cdp.event.";
 
 interface Chobitsu {
 	"setOnMessage": (onMessage: (message: string) => void) => void;

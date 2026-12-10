@@ -1,7 +1,4 @@
-import type { Hub } from "@brianjenkins94/hub";
-import type { NodeRunner } from "../../../node-runner";
 import type { CommandHost, Handler } from "../../catalog";
-import { serve } from "@brianjenkins94/hub";
 
 const BASE_PORT = 5173;
 const inUse = new Set<number>();
@@ -18,34 +15,6 @@ function allocate(): number {
 	return port;
 }
 
-export function serveDevServers(hub: Hub, runner: Pick<NodeRunner, "startDevServer" | "stopDevServer">): void {
-	serve(hub, "devServer.start", async (args) => {
-		const { root } = (args ?? {}) as { "root"?: unknown };
-
-		if (typeof root !== "string" || root === "") {
-			throw new TypeError("devServer.start needs the folder to serve (root)");
-		}
-
-		const port = allocate();
-
-		try {
-			return { "url": await runner.startDevServer(port, root), "port": port };
-		} catch (error) {
-			inUse.delete(port);
-			throw error;
-		}
-	});
-
-	serve(hub, "devServer.stop", async (args) => {
-		const { port } = (args ?? {}) as { "port"?: unknown };
-
-		if (typeof port === "number" && inUse.has(port)) {
-			await runner.stopDevServer(port);
-			inUse.delete(port);
-		}
-	});
-}
-
 function stamp(): string {
 	return new Date().toLocaleTimeString("en-US", { "hour12": false });
 }
@@ -59,11 +28,11 @@ export function create({ runner, writeLive, terminal }: CommandHost): Handler {
 				? ` in terminal ${String(serving.origin.terminal)}`
 				: "";
 
-			return { "stdout": "",
-"stderr": `vite: ${ctx.cwd} is already being served${serving.port === undefined
+			const on = serving.port === undefined
 				? ""
-				: ` on :${String(serving.port)}`}${where}\n`,
-"exitCode": 1 };
+				: ` on :${String(serving.port)}`;
+
+			return { "stdout": "", "stderr": `vite: ${ctx.cwd} is already being served${on}${where}\n`, "exitCode": 1 };
 		}
 
 		const port = allocate();
@@ -113,11 +82,11 @@ export function create({ runner, writeLive, terminal }: CommandHost): Handler {
 			inUse.delete(port);
 			run.end(1, false);
 
-			return { "stdout": "",
-"stderr": `vite: ${error instanceof Error
+			const message = error instanceof Error
 				? error.message
-				: String(error)}\n`,
-"exitCode": 1 };
+				: String(error);
+
+			return { "stdout": "", "stderr": `vite: ${message}\n`, "exitCode": 1 };
 		}
 
 		const off = runner.onDevServerUpdate(port, (message) => {

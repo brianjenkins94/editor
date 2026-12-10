@@ -82,7 +82,7 @@ function workerOf(file: string, config: Config): Worker {
 }
 
 /** Every environment's Workers. */
-export function readDeployment(): Deployment {
+function readDeployment(): Deployment {
 	const deployment: Deployment = { "local": [], "dev": [], "production": [] };
 
 	for (const file of CONFIGS) {

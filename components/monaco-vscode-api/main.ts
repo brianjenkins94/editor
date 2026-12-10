@@ -650,7 +650,7 @@ registerAdditionalLogger(new TraceSink());
  * component says only at trace — `[text file model] doSave(3) - exit - …` — that the default level leaves out. The
  * level is set back after. One window at a time: another while one is going says until when. Resolves when it closes.
  */
-export async function traceLog(matches: (message: string) => boolean, forward: (level: string, message: string) => void, ms: number): Promise<void> {
+async function traceLog(matches: (message: string) => boolean, forward: (level: string, message: string) => void, ms: number): Promise<void> {
 	if (tracing !== undefined) {
 		throw new Error(`a trace is going until ${new Date(tracing.until).toISOString()}`);
 	}

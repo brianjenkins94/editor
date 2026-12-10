@@ -11,7 +11,7 @@ const PROXY = `${SESSION_API}/github/api`;
 // Blobs a fallback clone asks for at once, under the proxy's 8 in flight for a sign-in, with room for the rest of the tab.
 const BLOBS_AT_ONCE = 4;
 
-export class GitHubError extends Error {
+class GitHubError extends Error {
 	public readonly status: number;
 	public readonly body: unknown;
 
@@ -50,7 +50,7 @@ function jsonBody(payload: unknown): { "headers": Record<string, string>; "body"
 	return { "headers": { "Content-Type": "application/json" }, "body": JSON.stringify(payload) };
 }
 
-export function base64ToBytes(base64: string): Uint8Array {
+function base64ToBytes(base64: string): Uint8Array {
 	const binary = atob(base64.replace(/\n/gu, ""));
 
 	return Uint8Array.from(binary, (character) => character.charCodeAt(0));
@@ -61,7 +61,7 @@ export interface RepoFile {
 	"bytes": Uint8Array;
 }
 
-export function createGitHub(provider: AuthProvider = fetch, base: string = API) {
+function createGitHub(provider: AuthProvider = fetch, base: string = API) {
 	const sanitized: AuthProvider = (input, init: RequestInit = {}) => {
 		const headers = new Headers(init.headers);
 

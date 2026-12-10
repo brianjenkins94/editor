@@ -2,9 +2,9 @@ import { isEntry } from "@brianjenkins94/util/env";
 
 const PREFIX = "instance:";
 
-export const instanced = (instance: string, name: string): string => `${PREFIX}${instance}:${name}`;
+const instanced = (instance: string, name: string): string => `${PREFIX}${instance}:${name}`;
 
-export function ownName(instance: string, name: string): string | undefined {
+function ownName(instance: string, name: string): string | undefined {
 	return name.startsWith(instanced(instance, ""))
 		? name.slice(instanced(instance, "").length)
 		: undefined;
@@ -129,7 +129,7 @@ export function isolate(name: string, factory: Pick<IDBFactory, "open" | "delete
 	};
 }
 
-export function isolateDatabaseNames(name: string, database: { "prototype": IDBDatabase }): void {
+function isolateDatabaseNames(name: string, database: { "prototype": IDBDatabase }): void {
 	const stored = Object.getOwnPropertyDescriptor(database.prototype, "name").get;
 
 	Object.defineProperty(database.prototype, "name", {

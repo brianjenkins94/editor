@@ -56,12 +56,12 @@ import ESNext from "@bablr/language-en-esnext";
 
 export * from "@bablr/language-en-esnext";
 
-export const canonicalURL = "https://bablr.org/languages/brianjenkins94/ts";
+const canonicalURL = "https://bablr.org/languages/brianjenkins94/ts";
 
 const keywordTypes = /(?:any|unknown|never|void|null|undefined|string|number|boolean|bigint|symbol|object|this)\b/;
 
 // `m` from a plain string (the template form cannot spell a `<` in a regex; `\<` is the DSL's escape for it).
-export function mRaw(source) {
+function mRaw(source) {
 	return m(Object.assign([source], {
 		"raw": [source]
 	}));
@@ -375,7 +375,7 @@ const asyncMemberLookahead = mRaw(`/async[ \\t]+${memberStart}/`);
 // backtracking eatMatch.
 const memberPrefix = `(?:(?:public|private|protected|static|readonly|abstract|override|declare|async|get|set)[ \\t]+)*\\*?[ \\t]*(?:#?${identifierPattern}|'[^']*'|"[^"]*"|\\d[a-zA-Z0-9_.]*|\\.\\d+|\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\])[ \\t]*\\??[ \\t]*`;
 
-export const classMethodLookahead = mRaw(`/${memberPrefix}\\(/`);
+const classMethodLookahead = mRaw(`/${memberPrefix}\\(/`);
 const classGenericMethodLookahead = mRaw(`/${memberPrefix}\\</`);
 
 export function *classMemberHead() {
@@ -2431,7 +2431,7 @@ export class TypeScriptAtrivial extends ESNext.atrivial {
 freezeClass(TypeScriptAtrivial);
 
 // Wrap a grammar class with the trivia handling every es-layer uses (exported so layers/experiments can reuse it).
-export function enhance(Grammar) {
+function enhance(Grammar) {
 	return triviaEnhancer(
 		{
 			"triviaIsAllowed": (state) => state.span.name === "Bare",

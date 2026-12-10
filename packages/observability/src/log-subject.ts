@@ -16,7 +16,7 @@ export const LOG_BACKLOG = "$sys.backlog.log";
 const PREFIX = LOG_SUBJECT + ".";
 
 /** The source a `$sys.log.<source>` subject names, or undefined for another subject. */
-export function sourceOfLogSubject(subject: string): string | undefined {
+function sourceOfLogSubject(subject: string): string | undefined {
 	return subject.startsWith(PREFIX) && subject.length > PREFIX.length
 		? subject.slice(PREFIX.length)
 		: undefined;

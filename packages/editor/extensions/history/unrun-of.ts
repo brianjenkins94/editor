@@ -104,7 +104,7 @@ export function importsIn(texts: ReadonlyMap<string, string>): Imported[] {
 	return found;
 }
 
-export function isImported(file: string, name: string, imports: readonly Imported[]): boolean {
+function isImported(file: string, name: string, imports: readonly Imported[]): boolean {
 	const bare = withoutExtension(file);
 
 	return imports.some((each) => each.name === name && (each.relative === undefined

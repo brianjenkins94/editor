@@ -25,7 +25,7 @@ export type RouteAnswer = { "continue": true } | { "abort": string } | { "fulfil
 export type UrlMatcher = string | RegExp | ((url: URL) => boolean);
 
 /** A glob as Playwright reads one: `**` anything, `*` anything but `/`, `{a,b}` either, `\` escapes; `?` is itself. */
-export function globSource(glob: string): string {
+function globSource(glob: string): string {
 	let source = "^";
 	let inGroup = false;
 

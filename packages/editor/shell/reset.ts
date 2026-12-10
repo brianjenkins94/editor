@@ -47,7 +47,7 @@ function withReset(reset?: string): string {
 	return url.href;
 }
 
-export function editorStores(databases: string[], keys: string[], signOut: boolean): { "databases": string[]; "keys": string[] } {
+function editorStores(databases: string[], keys: string[], signOut: boolean): { "databases": string[]; "keys": string[] } {
 	return {
 		"databases": databases.filter((name) => anyInstance(name) || DATABASES.has(name) || name.startsWith(DATABASE_PREFIX) || (signOut && name === SIGN_IN_DATABASE)),
 		"keys": keys.filter((key) => (anyInstance(key) || KEYS.has(key) || KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) && (signOut || !SIGN_IN_KEYS.has(key)))

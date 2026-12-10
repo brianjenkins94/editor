@@ -144,7 +144,7 @@ function MappedStack({ text, release }: { "text": string; "release": string }) {
 const WINDOWS = [7, 30, 90];
 
 /** The groups seen in the last `days` (the address's `?days=`, 7 by default). */
-export function ErrorsPage({ days }: { "days": string }) {
+function ErrorsPage({ days }: { "days": string }) {
 	const read = useGet(`/errors?days=${encodeURIComponent(days)}`) as { "data"?: { "days": number; "errors": Group[] }; "problem"?: string };
 
 	return (
@@ -183,7 +183,7 @@ export function ErrorsPage({ days }: { "days": string }) {
 	);
 }
 
-export function ErrorGroupPage({ fingerprint }: { "fingerprint": string }) {
+function ErrorGroupPage({ fingerprint }: { "fingerprint": string }) {
 	const read = useGet(`/errors/${encodeURIComponent(fingerprint)}`) as { "data"?: { "error": Group; "occurrences": Occurrence[] }; "problem"?: string };
 
 	if (read.problem !== undefined) {
@@ -216,7 +216,7 @@ export function ErrorGroupPage({ fingerprint }: { "fingerprint": string }) {
 	);
 }
 
-export function ErrorOccurrencePage({ id }: { "id": string }) {
+function ErrorOccurrencePage({ id }: { "id": string }) {
 	const read = useGet(`/errors/occurrence/${encodeURIComponent(id)}`) as { "data"?: { "occurrence": Occurrence }; "problem"?: string };
 
 	if (read.problem !== undefined) {

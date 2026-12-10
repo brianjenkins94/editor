@@ -1,8 +1,4 @@
-import type { Hub } from "@brianjenkins94/hub";
-import type * as vscodeApi from "vscode";
-import { rpcCallSubject } from "@brianjenkins94/hub";
-
-export const STAGES = [
+const STAGES = [
 	"workspace",
 	"api",
 	"debugger",
@@ -57,12 +53,4 @@ export async function waitFor(stages: readonly Stage[], timeoutMs: number, signa
 	]);
 
 	return stages.filter((stage) => !reached.has(stage));
-}
-
-export async function whenDebuggerUp(vscode: typeof vscodeApi, hub: Hub): Promise<void> {
-	await vscode.extensions.getExtension("brianjenkins94.tsval")?.activate();
-
-	while (!await hub.whenInterested(rpcCallSubject("runtime.fs.attach"), 60_000)) { /* still coming up */ }
-
-	markReady("debugger");
 }

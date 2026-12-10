@@ -44,7 +44,7 @@ export interface Placed { "start": number; "end": number; "type"?: string; "evid
 export interface PlacedChange { "start": number; "end": number; "type"?: string; "change": StableChange }
 
 // A test is named by its titles; what else reaches code, by its facet: Run File's `run|<entry>`, a way in's `command|<id>`.
-export const isTestReacher = (name: string): boolean => !/^[a-z][a-z ]*\|/u.test(name);
+const isTestReacher = (name: string): boolean => !/^[a-z][a-z ]*\|/u.test(name);
 
 export interface EvidenceStore {
 	/** The evidence placed in `document` as it is now; undefined when it was edited while being placed, or BABLR can't

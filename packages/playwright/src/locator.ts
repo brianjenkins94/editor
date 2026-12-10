@@ -39,7 +39,7 @@ export class TimeoutError extends Error {
 type Text = string | RegExp;
 
 /** A text to match, as it crosses to the page: a RegExp as its source and flags. */
-export function textMatch(text: Text): TextMatch {
+function textMatch(text: Text): TextMatch {
 	return typeof text === "string" ? text : { "source": text.source, "flags": text.flags };
 }
 
@@ -49,7 +49,7 @@ const shown = (text: Text): string => (typeof text === "string" ? JSON.stringify
 const BACKOFF = [0, 20, 50, 100, 100, 250, 500];
 
 /** Ask `driver` to run `op` until it's done or `timeout` ms pass: its value, or an error naming `what` and why it waited. */
-export async function untilDone(driver: Driver, op: Op, timeout: number, what: string): Promise<unknown> {
+async function untilDone(driver: Driver, op: Op, timeout: number, what: string): Promise<unknown> {
 	const deadline = Date.now() + timeout;
 	let why: string;
 

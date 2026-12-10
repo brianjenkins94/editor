@@ -99,7 +99,7 @@ function walk(text: string, visit: (index: number, depth: number) => boolean | v
 	}
 }
 
-export function topLevelOperators(text: string): { "optional": number[]; "nullish": number[] } {
+function topLevelOperators(text: string): { "optional": number[]; "nullish": number[] } {
 	const optional: number[] = [];
 	const nullish: number[] = [];
 	let skip = -1;
@@ -135,7 +135,7 @@ function trimmed(text: string, from: number, to: number): [number, number] {
 	return [start, end];
 }
 
-export function armsOf(text: string, type: string): { "arms": ([number, number] | undefined)[]; "test": [number, number] } | undefined {
+function armsOf(text: string, type: string): { "arms": ([number, number] | undefined)[]; "test": [number, number] } | undefined {
 	if (type === "TernaryExpression") {
 		let [question, colon, nested] = [-1, -1, 0];
 

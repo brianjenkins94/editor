@@ -43,7 +43,7 @@ export function scrubStack(stack: string, max: number): string {
 }
 
 /** An error's id, as shown to the person: `E-` and a code of util/auth/codes' (40 bits). */
-export const newErrorId = (): string => `E-${shown(newCode())}`;
+const newErrorId = (): string => `E-${shown(newCode())}`;
 
 /** The top of a stack, by function name only (line and column change with every bundle). */
 const frames = (stack: string | undefined): string[] => (stack ?? "").split("\n").slice(1).map((line) => /^\s*at (?:async )?([^\s(]+)/u.exec(line)?.[1]).filter((name): name is string => name !== undefined).slice(0, 5);

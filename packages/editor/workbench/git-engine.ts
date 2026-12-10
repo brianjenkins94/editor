@@ -215,7 +215,7 @@ export async function siloCommitted(): Promise<boolean> {
 	return tree.some((entry) => entry.path === SILO_DIR && entry.type === "tree");
 }
 
-export async function stageAll(leaveOut: (path: string) => boolean = () => false): Promise<void> {
+async function stageAll(leaveOut: (path: string) => boolean = () => false): Promise<void> {
 	const unstaged = (await status()).unstaged.filter(({ path }) => !leaveOut(path));
 	const withSilo = unstaged.some(({ path }) => path.startsWith(`${SILO_DIR}/`) && !SEEDS.includes(path));
 
@@ -668,7 +668,7 @@ export async function mergingIn(): Promise<string | undefined> {
 	return fs.promises.readFile(MERGE_HEAD, "utf8").then((text) => text.trim() || undefined, () => undefined);
 }
 
-export async function mergeWith(branchName: string, theirs: string): Promise<Pulled> {
+async function mergeWith(branchName: string, theirs: string): Promise<Pulled> {
 	const from = await resolveRef({ "fs": fs, "dir": DIR, "ref": `refs/heads/${branchName}` });
 	const { staged, unstaged } = await status();
 

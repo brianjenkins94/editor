@@ -70,7 +70,7 @@ export interface RunTrace {
 export interface Span { "id": string; "start": number; "end": number }
 
 /** The text's top-level declarations: the spans nothing but the whole program contains. */
-export function topLevel(spans: Span[]): Span[] {
+function topLevel(spans: Span[]): Span[] {
 	const sorted = spans.toSorted((left, right) => left.start - right.start || right.end - left.end);
 	const root = sorted.find((span) => sorted.every((other) => other.start >= span.start && other.end <= span.end));
 	const tops: Span[] = [];

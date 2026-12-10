@@ -28,7 +28,7 @@ function excludeFor(pattern: string): string | undefined {
 	return pattern.startsWith(REFS_DIR + "/") ? EXCLUDE : EXCLUDE_REFS;
 }
 
-export async function saveDocument(document: vscodeApi.TextDocument, file: string): Promise<void> {
+async function saveDocument(document: vscodeApi.TextDocument, file: string): Promise<void> {
 	for (let attempt = 1; !await document.save(); attempt += 1) {
 		if (attempt === SAVE_ATTEMPTS) {
 			throw new Error(`${file} was edited, but VS Code didn't save it (${SAVE_ATTEMPTS} tries): the change is in its editor, unsaved`);

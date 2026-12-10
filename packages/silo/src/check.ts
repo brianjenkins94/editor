@@ -32,7 +32,7 @@ export function waysIn(model: Model, repo: string, parent: Logger = log): Way[] 
 	});
 }
 
-export function deadEnds(model: Model, ways: Way[], parent: Logger = log): Problem[] {
+function deadEnds(model: Model, ways: Way[], parent: Logger = log): Problem[] {
 	using span = parent.span("silo.check.dead");
 
 	const used = ways.filter((way) => way.side === "used").map((way) => way.key);
@@ -65,7 +65,7 @@ function adviceOf(call: BeyondBaseline) {
 		: ": version " + call.grew + " gained it") + ". Allow it in the policy, or remove the package.";
 }
 
-export function beyondBaseline(model: Model, repo: string, parent: Logger = log): Problem[] {
+function beyondBaseline(model: Model, repo: string, parent: Logger = log): Problem[] {
 	using span = parent.span("silo.check.baseline", { "repo": repo });
 
 	const file = path.join(repo, baselinePath());

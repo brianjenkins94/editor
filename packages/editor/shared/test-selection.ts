@@ -84,7 +84,7 @@ export function staticsOf(code: ReadonlyMap<string, string>, manifests: Readonly
 	};
 }
 
-export function packageDirOf(path: string, packages: readonly string[]): string | undefined {
+function packageDirOf(path: string, packages: readonly string[]): string | undefined {
 	return packages.filter((dir) => path.startsWith(`${dir}/`)).sort((one, other) => other.length - one.length)[0];
 }
 

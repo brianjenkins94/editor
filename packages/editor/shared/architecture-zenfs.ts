@@ -90,7 +90,7 @@ function bytesOf(operation: string, args: unknown[]): number {
 	return 0;
 }
 
-export function observeZenfs(sink: ArchSink, store: object, options: ZenfsObserverOptions = {}): void {
+function observeZenfs(sink: ArchSink, store: object, options: ZenfsObserverOptions = {}): void {
 	const target = store as Record<string | symbol, unknown>;
 
 	if (target[OBSERVED] === true) {
@@ -142,7 +142,7 @@ export function observeZenfs(sink: ArchSink, store: object, options: ZenfsObserv
 	}
 }
 
-export function reportZenfsUsage(sink: ArchSink, store: { "usage": () => { "totalSpace": number; "freeSpace": number } }, intervalMs = 5000): () => void {
+function reportZenfsUsage(sink: ArchSink, store: { "usage": () => { "totalSpace": number; "freeSpace": number } }, intervalMs = 5000): () => void {
 	const megabytes = (bytes: number): string => (bytes / 1048576).toFixed(1) + " MB";
 	const update = (): void => {
 		const { freeSpace, totalSpace } = store.usage();

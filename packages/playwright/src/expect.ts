@@ -9,7 +9,7 @@ import { Locator, TimeoutError } from "./locator";
 type Text = string | RegExp;
 
 /** How long a locator's assertion keeps asking (Playwright's expect timeout). */
-export const EXPECT_TIMEOUT = 5000;
+const EXPECT_TIMEOUT = 5000;
 
 const normalized = (text: string): string => text.replaceAll(/\s+/gu, " ").trim();
 

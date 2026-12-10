@@ -42,7 +42,7 @@ export function nodeAtoms(src: string, production = "Program"): string[] {
 }
 
 // nodeAtoms, with the parse paced and cancellable.
-export async function nodeAtomsAsync(src: string, production = "Program", options: { "signal"?: AbortSignal; "budget"?: number } = {}): Promise<string[]> {
+async function nodeAtomsAsync(src: string, production = "Program", options: { "signal"?: AbortSignal; "budget"?: number } = {}): Promise<string[]> {
 	return atomsFromSpans((await cstSpansAsync(src, production, options)).spans);
 }
 

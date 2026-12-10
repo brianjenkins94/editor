@@ -110,9 +110,9 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 What can go, or is written twice:
 
-- **Exports nothing else names.** What came back whole brought code its callers left behind. backlog check lists it
-  for each feature (`export.unused`, D-20): 128 exports across 33 features, each removed or unexported as its feature
-  is next touched.
+- **Exports only an index passes on.** backlog check lists what no other file names (`export.unused`, D-20): 17
+  exports across F-18, F-22, F-41 and F-49, each re-exported by its package's index and imported by nothing. Each is
+  removed, or its file listed in `.backlog/config.json`'s api, as its feature is next touched.
 - **The extension hosts' reports.** The workbench no longer installs monaco's probes, so the hosts don't report to the
   architecture plane. If they come back, Check the Architecture names each as a context it doesn't know, until
   `shared/architecture-model.ts` declares it.

@@ -17,7 +17,7 @@ function workerName(id: string, label: string | undefined): string {
 	return (label ?? id.replace(/^(?:nested:|worker:|ext:[^/]+\/)/u, "")).replace(/\s+#\d+$/u, "").replace(/\.js$/u, "");
 }
 
-export function workerNames(store: ArchitectureStore): Map<string, string> {
+function workerNames(store: ArchitectureStore): Map<string, string> {
 	const names = new Map<string, string>();
 
 	for (const [id, node] of store.nodes) {
@@ -31,7 +31,7 @@ export function workerNames(store: ArchitectureStore): Map<string, string> {
 	return names;
 }
 
-export function realmName(url: string, scope: string, workers = new Map<string, string>()): string {
+function realmName(url: string, scope: string, workers = new Map<string, string>()): string {
 	const known = workers.get(withoutFragment(url));
 	let path: string;
 
@@ -75,7 +75,7 @@ export function realmName(url: string, scope: string, workers = new Map<string, 
 		: path.split("/").pop() || "unnamed workers";
 }
 
-export function workspaceFill(buffer: ArrayBufferLike): Record<string, number> | undefined {
+function workspaceFill(buffer: ArrayBufferLike): Record<string, number> | undefined {
 	const view = new DataView(buffer);
 
 	if (buffer.byteLength < 256 || view.getUint32(4, true) !== SUPERBLOCK_MAGIC || view.getUint16(8, true) !== 2) {
@@ -181,7 +181,7 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 
 export interface RealmMemory { "url": string; "scope": string; "bytes": number }
 
-export function thisWindow(): { "at": number; "realms": RealmMemory[] } | undefined {
+function thisWindow(): { "at": number; "realms": RealmMemory[] } | undefined {
 	const { memory } = performance as Performance & { "memory"?: { "usedJSHeapSize": number } };
 
 	return memory === undefined
@@ -194,7 +194,7 @@ export function thisWindow(): { "at": number; "realms": RealmMemory[] } | undefi
 			};
 }
 
-export function realmsOf(measurement: MemoryMeasurement): RealmMemory[] {
+function realmsOf(measurement: MemoryMeasurement): RealmMemory[] {
 	const byRealm = new Map<string, RealmMemory>();
 
 	for (const { bytes, attribution } of measurement.breakdown) {

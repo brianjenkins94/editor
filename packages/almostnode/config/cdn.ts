@@ -4,8 +4,8 @@
  */
 
 // ── Version pins ──
-export const REACT_VERSION = "18.2.0";
-export const REACT_REFRESH_VERSION = "0.14.0";
+const REACT_VERSION = "18.2.0";
+const REACT_REFRESH_VERSION = "0.14.0";
 
 // ── React CDN URLs ──
 export const REACT_CDN = `https://esm.sh/react@${REACT_VERSION}`;

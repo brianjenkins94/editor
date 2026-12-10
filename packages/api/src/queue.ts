@@ -17,7 +17,7 @@ const WEEK = 7 * 86_400_000;
 const KEPT_CLOSED = 365 * 86_400_000;
 
 /** Add an item, unless one of its kind for `ref` is open already. */
-export async function addItem(db: D1Database, item: { "kind": QueueKind; "ref"?: string; "title": string; "detail"?: string }, now = Date.now()): Promise<void> {
+async function addItem(db: D1Database, item: { "kind": QueueKind; "ref"?: string; "title": string; "detail"?: string }, now = Date.now()): Promise<void> {
 	await db.prepare("INSERT INTO queue (at, kind, ref, title, detail) SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM queue WHERE kind = ? AND ref IS ? AND closed_at IS NULL)")
 		.bind(now, item.kind, item.ref ?? null, item.title.slice(0, 200), item.detail?.slice(0, 2000) ?? null, item.kind, item.ref ?? null).run();
 }
