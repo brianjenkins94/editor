@@ -184,7 +184,7 @@ export const subjects: SubjectFamily[] = [
 	{
 		"pattern": "$sys.metrics.>",
 		"from": ["*"],
-		"to": ["bridge", "debug-mcp", "shell"]
+		"to": ["debug-mcp", "shell"]
 	},
 	{
 		"pattern": "$sys.backlog.log",

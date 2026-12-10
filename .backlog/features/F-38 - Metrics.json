@@ -1,6 +1,6 @@
 {
   "title": "Metrics",
-  "why": "What a tab measures on an interval (long frames, frame rate, memory by realm, what a hub channel carried) rides the hub beside its logs, and an agent reads it with metrics_query, so a slowdown shows as a number. Memory by realm (the page, each worker, each frame) is read through the browser's DevTools endpoint where there is one, and metrics_query says why there's none where there isn't.",
+  "why": "What a tab measures on an interval (long frames, frame rate, memory by realm, what a hub channel carried) rides the hub beside its logs, and an agent reads it with metrics_query, so a slowdown shows as a number. A tab samples only while something listens, so one no agent is connected to measures nothing for nobody. Memory by realm (the page, each worker, each frame) is read through the browser's DevTools endpoint where there is one, and metrics_query says why there's none where there isn't.",
   "parent": "F-36",
   "owns": [
     "packages/debug-mcp/src/cdp-memory.ts",

@@ -72,10 +72,8 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **Evidence from runs**: editor-api's `documents.ts`, `workbench/evidence.ts` and `shell/own-evidence.ts`.
   `build/coverage.ts` counts which statements ran, but not `pre-cut`'s `full` level, which kept values too, through
   `previews/editor-evidence.ts`.
-- **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`. Until it's back, the root
-  window, the shell and the workbench publish metrics every second (`observability/src/metrics.ts`) whether or not
-  anyone listens, and only debug-mcp's `metrics_query` reads them: a tool with no view in the editor (README.md,
-  *Agent tools*). It comes back publishing only while something listens.
+- **Performance monitor**: `extensions/insights/monitor.ts` and `workbench/run-cost.ts`. Until it's back, only
+  debug-mcp's `metrics_query` reads the editor's metrics: a tool with no view in the editor (README.md, *Agent tools*).
 - **Coverage per tab.** Every realm reports on one `BroadcastChannel`, `editor.coverage`, which reaches every tab of
   the origin. With two editor tabs open, a command run in one is credited with lines the other ran. Each realm, VS
   Code's workers included, needs to know its tab (F-42's `tabs` question, beside F-43's `other-editors`).

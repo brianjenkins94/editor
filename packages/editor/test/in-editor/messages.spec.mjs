@@ -5,7 +5,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { openEditor, runCommand } from "./editor.mjs";
+import { openEditor, openFile, retype, runCommand } from "./editor.mjs";
 
 test("the messages between the editor's contexts in the Output as they come, with what each carried", async ({ page }) => {
 	const workbench = await openEditor(page, { "notes.md": "# Notes\n" });
@@ -14,8 +14,13 @@ test("the messages between the editor's contexts in the Output as they come, wit
 
 	const output = workbench.locator(".panel .output-view, .panel [id*='output'] .view-lines").first();
 
-	// (from then on, at once: the line saying so is soon scrolled past) — and what one carried: a metrics sample's
-	// values, sent every second by each context, captured only while this shows
 	await expect(output).toContainText(" → ", { "timeout": 30_000 });
-	await expect(output).toContainText("{\"source\":\"", { "timeout": 30_000 });
+
+	// (a file saved: the workbench's log of it goes to the page that collects it, found by the Output's filter, its record
+	// wrapped past the panel's few rows, so it's known by its end)
+	await openFile(workbench, "notes.md");
+	await retype(workbench, "# Notes, again\n");
+	await runCommand(workbench, "Output: Focus on Output View");
+	await workbench.locator(".part.panel .viewpane-filter input").first().fill("$sys.log");
+	await expect(output).toContainText("spanId", { "timeout": 30_000 });
 });

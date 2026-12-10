@@ -6,7 +6,6 @@ import { ARCH_COMMANDS } from "../command-tap";
 import { bridgeHub } from "./hub";
 import { registerLogChannel } from "./log-channel";
 import { registerMessageChannel } from "./message-channel";
-import { registerMetricsBridge } from "./metrics-bridge";
 
 export interface BridgeExports {
 	"toWorkbench": vscode.Event<unknown>;
@@ -36,7 +35,6 @@ export function activate(context: vscode.ExtensionContext): BridgeExports {
 		})
 	});
 
-	registerMetricsBridge(context);
 	registerLogChannel(context);
 	registerMessageChannel(context);
 

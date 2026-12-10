@@ -28,7 +28,8 @@ export interface MetricsReporter {
 	"dispose": () => void;
 }
 
-/** Sample this context's gauges every `intervalMs` and publish each reading on `$sys.metrics.<source>`. A gauge that
+/** Sample this context's gauges every `intervalMs`, while something on the tree listens, and publish each reading on
+ *  `$sys.metrics.<source>`. Nothing is read while nothing does. A gauge that
  *  throws is left out of that reading: telemetry never breaks the context it observes. An empty reading isn't published. */
 export function reportMetrics(hub: Hub, { source = hub.id, intervalMs = 1000 }: { "source"?: string; "intervalMs"?: number } = {}): MetricsReporter {
 	const gauges = new Map<string, Gauge>();
@@ -59,6 +60,10 @@ export function reportMetrics(hub: Hub, { source = hub.id, intervalMs = 1000 }: 
 
 	// A reading with nothing in it (no gauges, or none with a reading — a span metric with no spans this window) isn't sent.
 	const timer = setInterval(() => {
+		if (!hub.interested(METRICS_SUBJECT + "." + source)) {
+			return;
+		}
+
 		const reading = sample();
 
 		if (Object.keys(reading.values).length > 0) {
@@ -304,7 +309,12 @@ export function spanMetrics({ windowMs = 10000, top = 30 }: { "windowMs"?: numbe
 			} else if (record.kind === "span-close") {
 				const begun = open.get(record.spanId);
 				const key = begun?.key ?? keyOf(record);
+				// (what's past the window goes here too: the gauge isn't read while nothing listens)
 				const list = ended.get(key) ?? [];
+
+				while (list.length > 0 && list[0].t < Date.now() - windowMs) {
+					list.shift();
+				}
 
 				open.delete(record.spanId);
 				list.push({
@@ -396,10 +406,6 @@ if (isEntry(import.meta)) {
 		const hub = createHub({ "id": "page" });
 		const seen: MetricsSample[] = [];
 
-		hub.subscribe(METRICS_SUBJECT + ".>", function(data) {
-			seen.push(data as MetricsSample);
-		});
-
 		const metrics = reportMetrics(hub, { "intervalMs": 20 });
 		let reads = 0;
 
@@ -408,6 +414,14 @@ if (isEntry(import.meta)) {
 		});
 		metrics.gauge("count", () => (reads += 1));
 		metrics.gauge("memory", () => ({ "total": 3, "workbench": 2 }));
+		await new Promise(function(resolve) {
+			setTimeout(resolve, 100);
+		});
+		assert.equal(reads, 0, "nothing is read while nothing listens");
+
+		hub.subscribe(METRICS_SUBJECT + ".>", function(data) {
+			seen.push(data as MetricsSample);
+		});
 		await until("two samples", () => seen.length >= 2);
 
 		assert.ok(seen.length >= 2, "sampled on the interval");
