@@ -406,7 +406,7 @@ Live since 2026-10-15; `.github/workflows/production.yml` deploys the API, the e
    ids, then set the repository variable `PRODUCTION_DEPLOYS` to `on`.
 6. Then the WAF rule (*Still to do*).
 
-**Package addresses.** `https://editor.unusuallygood.dev/env/<owner>/<repo>/<workspace>@<version>.tgz` is a package for a
+**Package addresses.** `https://editor.unusuallygood.dev/<owner>/<repo>/<workspace>@<version>.tgz` is a package for a
 package.json to name (packages/site/src/tarballs.ts, the only path on that domain that runs a Worker): a version redirects
 to its published release's tarball on GitHub, where util-publish uploads it, so the bytes stay GitHub's; `@latest`
 redirects to the newest published version's own address, so an install records the version; `@prerelease`, and `@latest`

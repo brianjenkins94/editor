@@ -1,11 +1,11 @@
 import { isEntry } from "@brianjenkins94/util/env";
 
-// editor.unusuallygood.dev's package addresses: `/env/<owner>/<repo>/<workspace>@<version>.tgz` redirects to that
+// editor.unusuallygood.dev's package addresses: `/<owner>/<repo>/<workspace>@<version>.tgz` redirects to that
 // release's tarball on GitHub, where util-publish uploads it (a release `<workspace>@<version>`, its asset
 // `<name>.<date>.tgz`), so a package.json can name a package by version without our serving its bytes. `@latest` redirects
 // to the newest published release of the workspace's series, by its own address, so what installs it records the version;
 // a series with none published yet, and `@prerelease`, go to the copies util-publish keeps on the repository's Pages.
-// Only these paths run this (editor.jsonc's run_worker_first); every other is the editor's static site.
+// Only a .tgz runs this (editor.jsonc's run_worker_first); every other path is the editor's static site.
 // A page's fetch of a version (the editor's in-browser install) is answered with the release's bytes instead: GitHub's
 // downloads send no CORS headers, so a page can't follow that redirect. Only a published release's tarball passes through.
 
@@ -13,7 +13,7 @@ interface Env { "ASSETS": Fetcher; "GITHUB_TOKEN"?: string }
 
 interface Release { "tag_name": string; "draft": boolean; "prerelease": boolean; "assets": { "name": string; "browser_download_url": string }[] }
 
-const ADDRESS = /^\/env\/([\w.-]+)\/([\w.-]+)\/(.+)@([^@/]+)\.tgz$/u;
+const ADDRESS = /^\/([\w.-]+)\/([\w.-]+)\/(.+)@([^@/]+)\.tgz$/u;
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/u;
 const MOVES = 300;
 const PINNED = 60 * 60 * 24 * 365;
@@ -80,7 +80,7 @@ export async function resolve(request: Request, env: Env): Promise<Response> {
 	const address = ADDRESS.exec(new URL(request.url).pathname);
 
 	if (address === null) {
-		return said(404, "A package's address is /env/<owner>/<repo>/<workspace>@<version, latest or prerelease>.tgz.");
+		return said(404, "A package's address is /<owner>/<repo>/<workspace>@<version, latest or prerelease>.tgz.");
 	}
 
 	const [, owner, repo, workspace, wanted] = address;
@@ -105,7 +105,7 @@ export async function resolve(request: Request, env: Env): Promise<Response> {
 	if (wanted === "latest") {
 		const newest = series.map((release) => release.tag_name.slice(workspace.length + 1)).reduce<string | undefined>((best, version) => (best === undefined || newer(version, best) ? version : best), undefined);
 
-		return newest === undefined ? redirect(pages, MOVES) : redirect(new URL(`/env/${owner}/${repo}/${workspace}@${newest}.tgz`, request.url).href, MOVES);
+		return newest === undefined ? redirect(pages, MOVES) : redirect(new URL(`/${owner}/${repo}/${workspace}@${newest}.tgz`, request.url).href, MOVES);
 	}
 
 	const asset = series.find((release) => release.tag_name === `${workspace}@${wanted}`)?.assets.find((each) => each.name.endsWith(".tgz"));
@@ -171,7 +171,7 @@ if (isEntry(import.meta)) {
 	{
 		listed = [released("components/app-window@0.2.0")];
 
-		const answer = await ask("/env/someone/thing/components/app-window@0.2.0.tgz");
+		const answer = await ask("/someone/thing/components/app-window@0.2.0.tgz");
 
 		assert.equal(answer.status, 302);
 		assert.equal(answer.headers.get("Location"), DOWNLOAD);
@@ -187,17 +187,17 @@ if (isEntry(import.meta)) {
 			released("packages/hub@9.0.0")
 		];
 
-		const answer = await ask("/env/someone/thing/components/app-window@latest.tgz");
+		const answer = await ask("/someone/thing/components/app-window@latest.tgz");
 
 		assert.equal(answer.status, 302);
-		assert.equal(answer.headers.get("Location"), "https://editor.unusuallygood.dev/env/someone/thing/components/app-window@0.10.0.tgz");
+		assert.equal(answer.headers.get("Location"), "https://editor.unusuallygood.dev/someone/thing/components/app-window@0.10.0.tgz");
 	}
 
 	// a page's fetch gets the tarball passed through with CORS instead, since GitHub's downloads send none
 	{
 		listed = [released("components/app-window@0.2.0")];
 
-		const answer = await ask("/env/someone/thing/components/app-window@0.2.0.tgz", { "Sec-Fetch-Mode": "cors" });
+		const answer = await ask("/someone/thing/components/app-window@0.2.0.tgz", { "Sec-Fetch-Mode": "cors" });
 
 		assert.equal(answer.status, 200);
 		assert.equal(answer.headers.get("Access-Control-Allow-Origin"), "*");
