@@ -213,8 +213,8 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`/env/` and `<base>` go.** `packages/editor/index.html` and `build/static-host.ts` still carry them.
 - **One counting rule, held by a test.** D-2 says tsval and the instrumenter count a statement the same way
   (`packages/tsval/src/machine.ts`'s `counted`, `almostnode/frameworks/instrument.ts`), but only care keeps them so.
-- **Type-checking the repository.** `tsc --noEmit` reports 636 errors, many in build output it shouldn't read
-  (`docs/`, `components/monaco-vscode-api/dist/`), and nothing in CI runs it.
+- **Type-checking the repository.** `tsc --noEmit` reports 136 errors at the root, 18 in monaco-vscode-api's config
+  and 11 in `examples/consumer`'s (admin's, api's and site's have none), and nothing in CI runs it.
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
 - **`agent_usage` has no view.** Its description points at Features and Tests, which isn't back, and nothing serves
   `agent.tools` (README.md, *Agent tools*).

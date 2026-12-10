@@ -3,5 +3,6 @@
   "compilerOptions": {
     "jsxImportSource": "preact",
     "types": ["vite/client"]
-  }
+  },
+  "exclude": ["node_modules", "dist"]
 }
