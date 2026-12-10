@@ -93,9 +93,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   `rootOf` run in the editor (step 7).
 - **Everyone not signed in is `local`.** Two people who aren't signed in, on the same browser and OS, share one
   evidence folder, and each keep drops the other's entries (`workbench/runs.ts`).
-- **One run, one id.** `workbench/running.ts` and `workbench/runs.ts` each make an id. Run File registers in both,
-  F5, live runs and Run Spec only in the first, so `runs_list`'s ids match nothing in `.silo/runs`, and F5 and live
-  runs never show in the status bar. F-40 says there's one place.
 
 ### 7. The terminal, tasks and programs
 

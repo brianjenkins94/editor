@@ -338,8 +338,7 @@ function keptHere(root: string, ended: Ended) {
 // Every run of the editor's starts here, said once what it is, and is kept as silo keeps a run: its envelope in
 // .silo/runs, and what it ran in its user's evidence (D-10). One that ends is kept once, as it ends; one that lasts is
 // kept again as it goes, under the same id, in .silo/local/runs.
-export function startRun(root: string, started: Started, bablr: Bablr, parent: Logger): Run {
-	const id = crypto.randomUUID();
+export function startRun(root: string, started: Started, bablr: Bablr, parent: Logger, id: string = crypto.randomUUID()): Run {
 	const startedAt = new Date().toISOString();
 
 	return {
@@ -409,7 +408,7 @@ if (isEntry(import.meta)) {
 		await write(`${root}/math.test.ts`, "test(\"adds\");\ntest(\"times\");\n");
 		await write(`${root}/packages/tsval/src/index.ts`, "export const held = true;\n");
 
-		const user = userSlug(readText(`${root}/.git/config`))!;
+		const user = userSlug(readText(`${root}/.git/config`));
 		const reaching = (name: string, ran: Record<string, number[]>) => ({ "file": "math.test.ts", "name": name, "ran": ran });
 
 		// A run that ends is kept as it ends: its envelope in .silo/runs, each file it ran by its blob oid, and what each
@@ -417,18 +416,52 @@ if (isEntry(import.meta)) {
 		const tested = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log);
 		const adds = tested.keep({
 			"exit": 0,
-			"tests": [{ "id": "math.test.ts > adds", "outcome": "pass" }],
-			"reach": { "tests": [reaching("adds", { "math.ts": [1], "packages/tsval/src/index.ts": [0], "packages/almostnode/runtime.ts": [3] })], "replaced": () => false },
+			"tests": [
+				{ "id": "math.test.ts > adds", "outcome": "pass" }
+			],
+			"reach": {
+				"tests": [
+					reaching("adds", {
+						"math.ts": [1],
+						"packages/tsval/src/index.ts": [0],
+						"packages/almostnode/runtime.ts": [3]
+					})
+				],
+				"replaced": () => false
+			},
 			// (the editor's own, by their versions as the build compiled them: tsval's the workspace holds, almostnode's it doesn't)
 			"versions": { "packages/tsval/src/index.ts": "tsval-version", "packages/almostnode/runtime.ts": "almostnode-version" }
 		});
 		// Each keep after the one before: two at once both keep what they reached.
-		const times = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({ "exit": 1, "stopped": true, "reach": { "tests": [reaching("times", { "math.ts": [5] })], "replaced": () => false } });
+		const times = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
+			"exit": 1,
+			"stopped": true,
+			"reach": {
+				"tests": [
+					reaching("times", {
+						"math.ts": [5]
+					})
+				],
+				"replaced": () => false
+			}
+		});
 		const [envelope, stopped] = await Promise.all([adds, times]);
 		const kept = lines(readText(`${root}/${runsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope);
 
 		assert.deepEqual(kept.map((each) => each.id).toSorted(), [envelope.id, stopped.id].toSorted());
-		assert.deepEqual([envelope.environment.runtime, envelope.exit, envelope.stopped, envelope.tests], ["tsval", 0, undefined, [{ "id": "math.test.ts > adds", "outcome": "pass" }]]);
+		assert.deepEqual([
+			envelope.environment.runtime,
+			envelope.exit,
+			envelope.stopped,
+			envelope.tests
+		], [
+			"tsval",
+			0,
+			undefined,
+			[
+				{ "id": "math.test.ts > adds", "outcome": "pass" }
+			]
+		]);
 		assert.deepEqual([stopped.exit, stopped.stopped], [1, true]);
 
 		// A program's files by their text in the workspace; the editor's own by its version, and only where the workspace
@@ -441,17 +474,45 @@ if (isEntry(import.meta)) {
 
 		const reached = (file: string) => Object.fromEntries(parseEvidence(readText(`${root}/${localEvidencePath(user, envelope.environment, file)}`)).filter((observation) => observation.kind === "reached").map((observation) => [observation.span, observation.by]));
 
-		assert.deepEqual(reached("math.ts"), { "code:return one + other;": [reachKey("math.test.ts", "adds")], "code:return one * other;": [reachKey("math.test.ts", "times")] });
+		assert.deepEqual(reached("math.ts"), {
+			"code:return one + other;": [
+				reachKey("math.test.ts", "adds")
+			],
+			"code:return one * other;": [
+				reachKey("math.test.ts", "times")
+			]
+		});
 		assert.deepEqual(Object.keys(reached("packages/tsval/src/index.ts")), ["code:export const held = true;"]);
 		assert.equal(fs.existsSync(`${root}/${localEvidencePath(user, envelope.environment, "packages/almostnode/runtime.ts")}`), false);
 		assert.deepEqual(parseReachers(readText(`${root}/${reachersPath(user, envelope.environment)}`)).map((reacher) => reacher.name).toSorted(), ["adds", "times"]);
 
 		// A test run again replaces what it reached before.
-		await startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({ "exit": 0, "reach": { "tests": [reaching("adds", { "math.ts": [5] })], "replaced": (test) => test.name === "adds" } });
-		assert.deepEqual(reached("math.ts"), { "code:return one + other;": undefined, "code:return one * other;": [reachKey("math.test.ts", "adds"), reachKey("math.test.ts", "times")].toSorted() });
+		await startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
+			"exit": 0,
+			"reach": {
+				"tests": [
+					reaching("adds", {
+						"math.ts": [5]
+					})
+				],
+				"replaced": (test) => test.name === "adds"
+			}
+		});
+		assert.deepEqual(reached("math.ts"), {
+			"code:return one + other;": undefined,
+			"code:return one * other;": [
+				reachKey("math.test.ts", "adds"),
+				reachKey("math.test.ts", "times")
+			].toSorted()
+		});
 
 		// One that lasts, the editor as it's used, is kept again as it goes, under the same id, on this machine.
-		const used = startRun(root, { "title": "the editor", "entry": "math.ts", "runtime": "preview", "lasts": true }, bablr, log);
+		const used = startRun(root, {
+			"title": "the editor",
+			"entry": "math.ts",
+			"runtime": "preview",
+			"lasts": true
+		}, bablr, log);
 
 		await used.keep({ "exit": 0 });
 		await used.keep({ "exit": 0 });

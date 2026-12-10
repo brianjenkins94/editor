@@ -10,7 +10,8 @@ export interface RunHandle {
 }
 
 export interface RunRegistry {
-	"start": (run: Pick<RunInfo, "title" | "kind" | "cwd" | "origin" | "port" | "entry" | "runtime">, stop: () => void, restart?: () => void) => RunHandle;
+	// (listed under the id it's kept under, when it's kept: F-40's one place for a run)
+	"start": (run: Pick<RunInfo, "title" | "kind" | "cwd" | "origin" | "port" | "entry" | "runtime">, stop: () => void, restart?: () => void, id?: string) => RunHandle;
 	"list": () => RunInfo[];
 	"stop": (id: string) => boolean;
 	"restart": (id: string) => void;
@@ -57,8 +58,7 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 	].map((info) => ({ ...info }));
 
 	const registry: RunRegistry = {
-		"start": (run, stop, restart) => {
-			const id = crypto.randomUUID();
+		"start": (run, stop, restart, id = crypto.randomUUID()) => {
 			const info: RunInfo = {
 				...run,
 				"id": id,

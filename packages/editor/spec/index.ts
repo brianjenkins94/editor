@@ -2,6 +2,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
+import type { RunRegistry } from "../workbench/running";
 import { portTransport, requestOnce } from "@brianjenkins94/hub";
 import { virtualUrl } from "../shared/virtual-path";
 import { startRun } from "../workbench/runs";
@@ -25,7 +26,7 @@ export function builtinUrl(name: string): string {
 	return new URL(`spec/node/${name}.js`, location.href).href;
 }
 
-export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, parent: Logger): void {
+export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, runs: RunRegistry, parent: Logger): void {
 	vscode.commands.registerCommand("editor.spec.run", async () => {
 		using span = parent.span("editor.spec.run");
 		const uri = vscode.window.activeTextEditor?.document.uri;
@@ -47,7 +48,7 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr,
 		let results: SpecResult[] | undefined;
 
 		try {
-			results = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": `Run Spec ${vscode.workspace.asRelativePath(uri)}`, "cancellable": true }, async (_progress, cancelled) => runAndKeep(vscode, uri, hub, bablr, stoppedBy(cancelled), span));
+			results = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": `Run Spec ${vscode.workspace.asRelativePath(uri)}`, "cancellable": true }, async (_progress, cancelled) => runAndKeep(vscode, uri, hub, bablr, runs, stoppedBy(cancelled), span));
 		} catch (error) {
 			span.error("the run failed", {
 				"error": error instanceof Error
@@ -100,7 +101,7 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr,
 				progress.report({ "message": `${String(index + 1)} of ${String(specs.length)}: ${spec}` });
 
 				try {
-					const results = await runAndKeep(vscode, uri, hub, bablr, stopped, span) ?? [];
+					const results = await runAndKeep(vscode, uri, hub, bablr, runs, stopped, span) ?? [];
 
 					tests += results.length;
 					failed.push(...results.filter((result) => result.outcome === "fail").map((result) => `${spec} › ${result.titles.join(" › ")}: ${result.error ?? ""}`));
@@ -130,28 +131,44 @@ function stoppedBy(cancelled: vscodeApi.CancellationToken): Promise<void> {
 	return promise;
 }
 
-// The spec's results, kept as a run: undefined, and kept as stopped, when it's stopped.
-async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub, bablr: Bablr, stopped: Promise<void>, parent: Logger): Promise<SpecResult[] | undefined> {
+// The spec's results, kept as a run, and listed while it runs under the same id: undefined, and kept as stopped, when it's
+// stopped.
+async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub, bablr: Bablr, runs: RunRegistry, stopped: Promise<void>, parent: Logger): Promise<SpecResult[] | undefined> {
 	const root = vscode.workspace.getWorkspaceFolder(uri).uri.path;
 	const entry = uri.path.slice(root.length + 1);
-	const run = startRun(root, { "title": `Run Spec ${entry}`, "entry": entry, "runtime": "preview" }, bablr, parent);
+	const title = `Run Spec ${entry}`;
+	const run = startRun(root, { "title": title, "entry": entry, "runtime": "preview" }, bablr, parent);
+	const { "promise": halted, "resolve": halt } = Promise.withResolvers<void>();
+	const listed = runs.start({
+		"title": title,
+		"kind": "task",
+		"cwd": root,
+		"origin": { "other": "Run Spec" },
+		"entry": uri.path,
+		"runtime": "preview"
+	}, halt, undefined, run.id);
 	let results: SpecResult[] | undefined;
 
 	// (a spec that throws is kept too, as failing)
 	try {
-		results = await runSpec(uri.path, hub, parent, stopped);
+		results = await runSpec(uri.path, hub, parent, Promise.race([stopped, halted]));
 	} catch (error) {
+		listed.end(1);
 		await run.keep({ "exit": 1 });
 
 		throw error;
 	}
 
 	if (results === undefined) {
+		listed.end(130, true);
 		await run.keep({ "exit": 130, "stopped": true });
 
 		return undefined;
 	}
 
+	listed.end(results.every((result) => result.outcome !== "fail")
+		? 0
+		: 1);
 	await keepRun(run, entry, results);
 
 	return results;

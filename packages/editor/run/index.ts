@@ -41,6 +41,8 @@ export interface Running {
 	"values": (event: ValuesEvent) => void;
 	"listening"?: (port: number) => void;
 	"live"?: boolean;
+	// (the id it's listed under, which it's kept under too)
+	"id"?: string;
 }
 
 // A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw, and a program's own for one that
@@ -323,7 +325,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	const entry = uri.path.slice(cwd.length + 1);
 	const run = root === undefined
 		? undefined
-		: startRun(root, { "title": `${title} ${entry}`, "entry": entry, "runtime": "tsval" }, bablr, span);
+		: startRun(root, { "title": `${title} ${entry}`, "entry": entry, "runtime": "tsval" }, bablr, span, running.id);
 	let result: Ended | undefined;
 	const started = performance.now();
 
@@ -552,6 +554,7 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 
 			const ran = runInSession(vscode, uri.path, {
 				"title": "Run File",
+				"run": run.id,
 				"running": {
 					"log": function(line) {
 						output.appendLine(line);

@@ -5,6 +5,7 @@ import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { Answer } from "../run/paused";
 import type { Ended, Paused } from "../run/worker";
+import type { RunRegistry } from "../workbench/running";
 import { isEntry } from "@brianjenkins94/util/env";
 import { installDecide } from "../capabilities/decide";
 import { installPolicy } from "../capabilities/policy";
@@ -22,6 +23,7 @@ interface Session {
 	"buffer": SharedArrayBuffer | undefined;
 	"hub": Hub;
 	"bablr": Bablr;
+	"runs": RunRegistry;
 	"span": Span;
 	"event": (event: string, body?: unknown) => void;
 	// (what to do once the request being answered has its response: an event that must come after it)
@@ -194,16 +196,29 @@ const REQUESTS: Record<string, Handler> = {
 	// The program runs once the breakpoints are set, and what it logs is the Debug Console's, or where what started the
 	// session sends it, whose stop stops it too (D-15).
 	"configurationDone": function(session) {
-		const { vscode, buffer, hub, bablr, program, span, launched, live } = session;
+		const { vscode, buffer, hub, bablr, runs, program, span, launched, live } = session;
 		const { "promise": stopped, resolve } = Promise.withResolvers<void>();
+		const title = launched?.title ?? (live === true
+			? "Live"
+			: "Run");
+		// (a run nobody listed, F5's or a live one, is listed here, under the id it's kept under)
+		const listed = launched?.run === undefined
+			? runs.start({
+					"title": `${title} ${vscode.workspace.asRelativePath(program)}`,
+					"kind": "task",
+					"cwd": vscode.workspace.getWorkspaceFolder(vscode.Uri.file(program))?.uri.path ?? "/",
+					"origin": { "other": title },
+					"entry": program,
+					"runtime": "tsval"
+				}, resolve)
+			: undefined;
 
 		session.stop = resolve;
 		void launched?.running.stopped.then(resolve);
 		session.then(function() {
-			void runInWorker(vscode, vscode.Uri.file(program), buffer, launched?.title ?? (live === true
-				? "Live"
-				: "Run"), {
+			void runInWorker(vscode, vscode.Uri.file(program), buffer, title, {
 				...launched?.running,
+				"id": launched?.run ?? listed?.id,
 				"hub": hub,
 				"live": live,
 				// (each value as it's made, for the Margin: D-14)
@@ -241,6 +256,7 @@ const REQUESTS: Record<string, Handler> = {
 					answered?.(answer);
 				}
 			}, bablr, span).then(function(result) {
+				listed?.end(exitOf(result), result === undefined);
 				launched?.ended.resolve(result);
 				tellEnded(session, result);
 
@@ -254,6 +270,7 @@ const REQUESTS: Record<string, Handler> = {
 				});
 				session.event("terminated");
 			}, function(error: unknown) {
+				listed?.end(1);
 				launched?.ended.reject(error);
 				session.event("output", { "category": "stderr", "output": (error as Error).message + "\n" });
 				session.event("terminated");
@@ -392,7 +409,7 @@ const REQUESTS: Record<string, Handler> = {
 };
 
 // A session's adapter: VS Code hands it the session's requests, and it answers each and says what happened.
-function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, span: Span): vscodeApi.DebugAdapter {
+function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, runs: RunRegistry, span: Span): vscodeApi.DebugAdapter {
 	const sent = new vscode.EventEmitter<vscodeApi.DebugProtocolMessage>();
 	let seq = 0;
 	let next: (() => void)[] = [];
@@ -427,6 +444,7 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 		"buffer": buffer,
 		"hub": hub,
 		"bablr": bablr,
+		"runs": runs,
 		"span": span,
 		"breakpoints": {},
 		"control": new Int32Array(new SharedArrayBuffer(CONTROL_BYTES)),
@@ -477,7 +495,7 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 
 // F5 runs the open file under the debugger, in Run File's worker (D-3): a session of the debug type tsval, whose adapter
 // runs in the workbench.
-export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, parent: Logger): void {
+export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, runs: RunRegistry, parent: Logger): void {
 	installDecide(vscode, parent);
 	installPolicy(vscode);
 	serveDriven(vscode, hub);
@@ -529,7 +547,7 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 	});
 	vscode.debug.registerDebugAdapterDescriptorFactory("tsval", {
 		"createDebugAdapterDescriptor": function(session) {
-			return new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, buffer, hub, bablr, parent.span("editor.debugger.session", { "name": session.name })));
+			return new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, buffer, hub, bablr, runs, parent.span("editor.debugger.session", { "name": session.name })));
 		}
 	});
 }

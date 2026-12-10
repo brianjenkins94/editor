@@ -239,6 +239,7 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 
 			try {
 				return ended(await runner.debug(file, ctx.cwd, {
+					"run": run.id,
 					"onOutput": output,
 					"signal": controller.signal,
 					"args": programArgs,

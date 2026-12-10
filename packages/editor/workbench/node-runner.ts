@@ -15,6 +15,8 @@ export type NodeOutput = (stream: "out" | "err", data: string) => void;
 export type Typing = (type: ((typed: string | null) => void) | undefined) => void;
 
 export interface NodeRunHooks {
+	// (the id the terminal listed the run under)
+	"run"?: string;
 	"onOutput": NodeOutput;
 	"signal"?: AbortSignal;
 	"onListening"?: (port: number) => void;
@@ -70,6 +72,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 
 			const result = await runInSession(vscode, file, {
 				"title": "node",
+				"run": hooks.run,
 				"running": {
 					"args": hooks.args,
 					"cwd": cwd,

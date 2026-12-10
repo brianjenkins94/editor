@@ -35,6 +35,13 @@ test("a run of test files stopped from outside (runs_stop) stops whole, as Ctrl+
 	const answer = await started;
 
 	assert.deepEqual(answer.files.map((each) => each.file), ["stop-hangs.test.mjs"], `the file after it isn't run: ${JSON.stringify(answer).slice(0, 1500)}`);
+
+	// (and it's kept under the id it was listed under: one run, one id, F-40)
+	await session.eventually("the run kept under its listed id", async () => {
+		const found = await ask("files.grep", { "pattern": hanging.id, "glob": ".silo/runs" });
+
+		return JSON.stringify(found).includes(hanging.id) ? found : undefined;
+	}, 60_000);
 });
 
 test("a change to code no test here ran takes the tests of what imports it (runs_affected's by)", async () => {
