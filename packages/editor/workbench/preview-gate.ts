@@ -25,8 +25,8 @@ function siteOf({ capability, resource }: PreviewCall): string {
 }
 
 // How a preview's call goes (F-65): as the policy decides it, or as the window answers, once for each site until the
-// server stops. Calls that wait on the same site's answer share it, and one nobody was there to answer is refused, and
-// asked again next time.
+// server stops. Calls that wait on the same site's answer share it, and one nobody was there to answer, or whose ask
+// failed, is refused, and asked again next time.
 export function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall) => Promise<PreviewAnswer>, keep: (call: PreviewCall, answer: "allow" | "deny") => void): { "decide": (call: PreviewCall) => Promise<boolean>; "closed": (port: number) => void } {
 	const held = new Map<number, Map<string, Promise<PreviewAnswer>>>();
 
@@ -40,7 +40,7 @@ export function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall)
 
 			const answers = held.get(call.port) ?? new Map<string, Promise<PreviewAnswer>>();
 			const site = siteOf(call);
-			const answer = answers.get(site) ?? ask(call).then(function(answered) {
+			const answer = answers.get(site) ?? ask(call).catch(() => "unwatched" as const).then(function(answered) {
 				if (answered === "allow-always" || answered === "deny-always") {
 					keep(call, answered === "allow-always"
 						? "allow"
@@ -73,7 +73,7 @@ export function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall)
 export function installPreviewGate(vscode: typeof vscodeApi, hub: Hub, parent: Logger): void {
 	const rpc = createRpcClient(hub);
 	const root = (): string => vscode.workspace.workspaceFolders?.[0]?.uri.path ?? "/";
-	const decider = previewDecider(() => policyOf(root()), async (call) => rpc.request("preview.ask", call, ASKING).then((asked) => asked as PreviewAnswer, () => "deny" as const), function(call, answer) {
+	const decider = previewDecider(() => policyOf(root()), async (call) => rpc.request("preview.ask", call, ASKING) as Promise<PreviewAnswer>, function(call, answer) {
 		const scopes = scopesOf(call.capability, call.resource);
 		const { when } = scopes.length > 2
 			? scopes[1]
@@ -111,11 +111,13 @@ if (isEntry(import.meta)) {
 	let policy = withRule(EMPTY_POLICY, "net", "https://allowed.example/a", "allow");
 	const asked: PreviewCall[] = [];
 	const kept: string[] = [];
-	let answer: PreviewAnswer = "allow";
+	let answer: PreviewAnswer | Error = "allow";
 	const decider = previewDecider(() => policy, function(call) {
 		asked.push(call);
 
-		return Promise.resolve(answer);
+		return answer instanceof Error
+			? Promise.reject(answer)
+			: Promise.resolve(answer);
 	}, function(call, disposition) {
 		kept.push(disposition);
 		policy = withRule(policy, call.capability, call.resource, disposition);
@@ -145,4 +147,10 @@ if (isEntry(import.meta)) {
 	answer = "allow-always";
 	assert.equal(await decider.decide(call("https://quiet.example/x", 3000)), true);
 	assert.deepEqual(kept, ["allow"]);
+
+	// An ask that failed, unanswered in time or with no window to ask, is refused the same way.
+	answer = new Error("No responder.");
+	assert.equal(await decider.decide(call("https://late.example/x", 3000)), false);
+	answer = "allow";
+	assert.equal(await decider.decide(call("https://late.example/x", 3000)), true);
 }
