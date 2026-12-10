@@ -21,14 +21,16 @@ const FILES = {
 						{ "target_id": "resource", "operator_id": "is", "argument": "/workspace/wrote.txt" }
 					]
 				},
-				"then": [{ "action_id": "allow" }]
+				"then": [
+					{ "action_id": "allow" }
+				]
 			}
 		]
 	}),
 	// (a program lasts while a timer it set is to fire, as Node's process does)
 	"wait.js": "console.log(\"waiting\");\nsetTimeout(function poll() {\n\tsetTimeout(poll, 1000);\n}, 1000);\n",
 	"reads.mjs": "console.log(\"ready\");\nprocess.stdin.setEncoding(\"utf8\");\nprocess.stdin.once(\"data\", (data) => {\n\tconsole.log(\"got: \" + data.trim());\n\tprocess.exit(0);\n});\n",
-	"serve.mjs":"import { createServer } from \"node:http\";\n\ncreateServer((request, response) => response.end(\"served\")).listen(4321, () => console.log(\"listening\"));\n"
+	"serve.mjs": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => response.end(\"served\")).listen(4321, () => console.log(\"listening\"));\n"
 };
 
 test("a line typed at the prompt runs on the workspace's files, pipes and all, and what it says shows, as less shows a file", async ({ page }) => {
