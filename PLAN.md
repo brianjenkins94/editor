@@ -267,10 +267,8 @@ Smaller things that were asked for or found along the way, each done when someth
 - **`?extension=` runs any https code.** `workbench/extensions.ts` loads every address given, without asking, in the
   extension host, where `vscode.workspace.fs` reads the workspace and `fetch` can send it anywhere. It asks first for
   an address the person hasn't loaded before.
-- **monaco-vscode-api installs without the week's wait.** `components/monaco-vscode-api/install.sh` takes a release a
-  day old, and installs the demo's other dependencies with no wait, from a `preinstall` hook. `main.ts` patches VS
-  Code's private `openWindow` for an `openAuxiliaryWindow` option nothing passes; a release that renames it makes the
-  patch do nothing.
+- **monaco-vscode-api's unused patch.** `components/monaco-vscode-api/main.ts` patches VS Code's private `openWindow`
+  for an `openAuxiliaryWindow` option nothing passes; a release that renames it makes the patch do nothing.
 
 ## Decisions due
 
