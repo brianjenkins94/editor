@@ -17,6 +17,8 @@ const ENOUGH_RUNS = 5;
 
 const CODE = "**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}";
 
+const SETTLE_MS = 500;
+
 function targetsOf(when: Predicate): string[] {
 	return "predicates" in when
 		? when.predicates.flatMap(targetsOf)
@@ -146,18 +148,20 @@ function whenOffsets(text: string): number[] {
 // takes it out; checked again as runs are kept and policy files change (F-64).
 export function installCapabilityConfirm(vscode: typeof vscodeApi, parent: Logger): void {
 	const problems = vscode.languages.createDiagnosticCollection("capabilities-confirmed");
-	const known = new Map<string, { "text": string; "can": string[] }>();
+	// (each file's capabilities, kept while it's unchanged, by its size and when it was written)
+	const known = new Map<string, { "stamp": string; "can": string[] }>();
 
 	const codeIn = async (root: vscodeApi.Uri): Promise<Map<string, string[]>> => {
 		const uris = (await vscode.workspace.findFiles(new vscode.RelativePattern(root, CODE), "{**/node_modules/**,**/.*/**}")).filter((uri) => !/\.d\.[cm]?ts$/u.test(uri.path));
 		const each = uris.map((uri): [string, string[]] => {
-			const text = readText(uri.path);
+			const { mtimeMs, size } = fs.statSync(uri.path);
+			const stamp = `${String(size)}@${String(mtimeMs)}`;
 			const kept = known.get(uri.path);
-			const can = kept?.text === text
+			const can = kept?.stamp === stamp
 				? kept.can
-				: detect(text);
+				: detect(readText(uri.path));
 
-			known.set(uri.path, { "text": text, "can": can });
+			known.set(uri.path, { "stamp": stamp, "can": can });
 
 			return [
 				vscode.workspace.asRelativePath(uri, false),
@@ -217,12 +221,17 @@ export function installCapabilityConfirm(vscode: typeof vscodeApi, parent: Logge
 	};
 
 	let checking = Promise.resolve();
+	let settling: ReturnType<typeof setTimeout> | undefined;
+	// (once the files settle: a run kept, or a policy saved, changes several at once)
 	const recheck = (): void => {
-		checking = checking.then(check).catch((error: unknown) => {
-			parent.warn("which allow rules runs have used couldn't be said", {
-				"error": failureText(error)
+		clearTimeout(settling);
+		settling = setTimeout(function() {
+			checking = checking.then(check).catch((error: unknown) => {
+				parent.warn("which allow rules runs have used couldn't be said", {
+					"error": failureText(error)
+				});
 			});
-		});
+		}, SETTLE_MS);
 	};
 
 	vscode.languages.registerCodeActionsProvider({ "pattern": "**/.silo/{policy.json,policy/*.json}" }, {

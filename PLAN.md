@@ -187,8 +187,6 @@ Code that contradicts a decision comes first:
 
 Then what's back but wrong:
 
-- **capability-confirm reads less.** It parses every run file on each watcher event, with no settle, and keeps every
-  code file's text for the tab's life (`workbench/capability-confirm.ts`).
 
 Then what can go, or is written twice:
 
