@@ -8,6 +8,7 @@ import type { Gate } from "../capabilities/gate";
 import type { RealmAnswer } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { Answer } from "./paused";
+import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
 import { createHub, portTransport } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
@@ -401,7 +402,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setSpawner, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setSpawner, setThreads, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
@@ -448,6 +449,49 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	packages.getProcess().execArgv = execArgv;
 	wranglerHost.worker = (main: string) => packages.requireFrom(main, {})(main);
+
+	// A worker_threads Worker is a Web Worker of this one's, over the same files (D-27). (its file by its real path: a
+	// package's link in /node_modules is in this worker's memory, which the thread hasn't)
+	setThreads(function(filename, options) {
+		const thread = new Worker(new URL("./thread.ts", import.meta.url), { "type": "module" });
+
+		thread.postMessage({
+			"filename": fs.realpathSync(filename),
+			"workerData": options.workerData,
+			"threadId": options.threadId,
+			"cwd": packages.getProcess().cwd(),
+			"env": Object.fromEntries(Object.entries(packages.getProcess().env)),
+			"buffer": buffer,
+			"store": store,
+			"tmp": tmp,
+			"synced": synced
+		} satisfies Begun);
+
+		return {
+			"postMessage": function(value, transfer = []) {
+				thread.postMessage(value, transfer);
+			},
+			"listen": function(heard) {
+				thread.addEventListener("message", function(event: MessageEvent<Parameters<typeof heard>[0] | Written>) {
+					if ("write" in event.data) {
+						say(event.data);
+					} else {
+						try {
+							heard(event.data);
+						} catch (error) {
+							say({ "write": String((error as Error)?.stack ?? error) + "\n", "stream": "err" });
+						}
+					}
+				});
+				thread.addEventListener("error", function(event) {
+					heard({ "error": event.error ?? new Error(event.message) });
+				});
+			},
+			"terminate": function() {
+				thread.terminate();
+			}
+		};
+	});
 
 	// node, as the program runs it on a file, is a run of its own, which the workbench starts while this one waits, as
 	// node-test.test.mjs runs node on the tests it wrote. Anything else can't be started.

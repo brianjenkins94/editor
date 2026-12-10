@@ -48,6 +48,7 @@ import * as ttyShim from "./shims/tty";
 import * as utilShim from "./shims/util";
 import * as v8Shim from "./shims/v8";
 import * as vmShim from "./shims/vm";
+import * as wasiShim from "./shims/wasi";
 
 import * as workerThreadsShim from "./shims/worker_threads";
 import * as zlibShim from "./shims/zlib";
@@ -550,7 +551,7 @@ const builtinModules: Record<string, unknown> = {
 	"_http_outgoing": {},
 	"module": moduleShim,
 	"perf_hooks": perfHooksShim,
-	"worker_threads": workerThreadsShim,
+	"worker_threads": workerThreadsShim.default,
 	"v8": v8Shim,
 	"readline": readlineShim,
 	"tls": tlsShim,
@@ -558,6 +559,7 @@ const builtinModules: Record<string, unknown> = {
 	"cluster": clusterShim,
 	"dgram": dgramShim,
 	"vm": vmShim,
+	"wasi": wasiShim.default,
 	"inspector": inspectorShim,
 	"inspector/promises": inspectorShim,
 	"async_hooks": asyncHooksShim,
@@ -858,7 +860,9 @@ function createRequire(
 		// Prefer browser field (string form) since we're running in a browser
 		let main: string | undefined;
 
-		if (typeof pkg.browser === "string") {
+		// (but a WebAssembly binding's, as Node's require does: its browser build awaits at its top, which a require can't wait
+		// for, as rolldown's loader requires @rolldown/binding-wasm32-wasi)
+		if (typeof pkg.browser === "string" && !(Array.isArray(pkg["cpu"]) && pkg["cpu"].includes("wasm32"))) {
 			main = pkg.browser;
 		}
 
@@ -1852,6 +1856,12 @@ export class Runtime {
 		}
 
 		this.options = options;
+
+		// (a package a WebAssembly module looks for by its path is installed as one required is)
+		if (options.install !== undefined) {
+			wasiShim.setInstall(options.install);
+		}
+
 		// The editor's: process.getBuiltinModule (Node 22.3), a built-in by its name as require gives it, and undefined for
 		// anything else. util's isEntry reads node:fs through it.
 		this.process.getBuiltinModule = (id: string): unknown => {
@@ -1913,6 +1923,8 @@ export type { IRuntimeOptions } from "./runtime-interface";
 export type { Spawned } from "./shims/child_process";
 export { setSpawner } from "./shims/child_process";
 export { loopback, loopbackWebSocket } from "./shims/http";
+export type { Said, Thread, ThreadOptions } from "./shims/worker_threads";
+export { becomeThread, MessagePort, setThreads } from "./shims/worker_threads";
 
 export default Runtime;
 

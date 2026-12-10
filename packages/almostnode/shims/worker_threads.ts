@@ -1,39 +1,89 @@
-/**
- * worker_threads shim - Worker threads API
- * Stub implementation for browser environment
- */
-
 import { EventEmitter } from "node:events";
 
-export const isMainThread = true;
-export const parentPort = null;
-export const workerData = null;
-export const threadId = 0;
+// What a thread says to the Worker that started it.
+export type Said = { "message": unknown } | { "online": true } | { "error": unknown } | { "exit": number };
+
+// A thread, as its host started it: what it's sent, what it says, and its end.
+export interface Thread {
+	"postMessage": (value: unknown, transfer?: Transferable[]) => void;
+	"listen": (heard: (said: Said) => void) => void;
+	"terminate": () => void;
+}
+
+export interface ThreadOptions { "workerData"?: unknown; "threadId": number }
+
+// What starts a thread, the host's (setThreads): Run File's runs the file in a Web Worker of its own, over the run's
+// files, as rolldown's wasm32-wasi binding runs its threads. Without one, nothing can be started.
+let threads: ((filename: string, options: ThreadOptions) => Thread) | undefined;
+let started = 0;
+
+export function setThreads(given: typeof threads): void {
+	threads = given;
+}
+
+// (a thread's own, which its host's entry sets before it runs the file, read through the module's getters)
+const self: { "isMainThread": boolean; "parentPort": MessagePort | null; "workerData": unknown; "threadId": number } = {
+	"isMainThread": true,
+	"parentPort": null,
+	"workerData": null,
+	"threadId": 0
+};
+
+export function becomeThread(port: MessagePort, data: unknown, id: number): void {
+	self.isMainThread = false;
+	self.parentPort = port;
+	self.workerData = data;
+	self.threadId = id;
+}
 
 export class Worker extends EventEmitter {
-	public threadId = 0;
+	public threadId: number;
 	public resourceLimits = {};
+	private readonly thread: Thread;
 
-	public constructor(filename: string, options?: { "workerData"?: unknown }) {
+	public constructor(filename: string | URL, options: { "workerData"?: unknown } = {}) {
 		super();
-		console.warn("Worker threads are not fully supported in browser environment");
+
+		if (threads === undefined) {
+			throw Object.assign(new Error("Unable to start a thread: nothing can be started here."), { "code": "ENOSYS" });
+		}
+
+		started += 1;
+		this.threadId = started;
+		this.thread = threads(filename instanceof URL
+			? decodeURIComponent(filename.pathname)
+			: filename, { "workerData": options.workerData, "threadId": this.threadId });
+		this.thread.listen((said) => {
+			if ("message" in said) {
+				this.emit("message", said.message);
+			} else if ("online" in said) {
+				this.emit("online");
+			} else if ("error" in said) {
+				this.emit("error", said.error);
+			} else {
+				this.emit("exit", said.exit);
+			}
+		});
 	}
 
-	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and a worker in the editor never runs */
-	public postMessage(value: unknown, transferList?: unknown[]): void {
-    // No-op
+	public postMessage(value: unknown, transferList?: Transferable[]): void {
+		this.thread.postMessage(value, transferList);
 	}
 
 	public terminate(): Promise<number> {
-		return Promise.resolve(0);
+		this.thread.terminate();
+		this.emit("exit", 1);
+
+		return Promise.resolve(1);
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods */
 	public ref(): void {
-		// (a worker in the editor never runs, so nothing keeps the event loop alive)
+		// (a thread doesn't keep the run going: the program waits on what it asked of it)
 	}
 
 	public unref(): void {
-		// (a worker in the editor never runs, so nothing keeps the event loop alive)
+		// (a thread doesn't keep the run going: the program waits on what it asked of it)
 	}
 
 	public getHeapSnapshot(): Promise<unknown> {
@@ -42,12 +92,20 @@ export class Worker extends EventEmitter {
 	/* eslint-enable ts/class-methods-use-this */
 }
 
+// A port: a thread's parentPort posts what its host gives it to post, and hears what the host emits on it.
 export class MessagePort extends EventEmitter {
-	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and a port in the editor has no other end */
-	public postMessage(value: unknown, transferList?: unknown[]): void {
-    // No-op
+	private readonly post: ((value: unknown, transfer?: Transferable[]) => void) | undefined;
+
+	public constructor(post?: (value: unknown, transfer?: Transferable[]) => void) {
+		super();
+		this.post = post;
 	}
 
+	public postMessage(value: unknown, transferList?: Transferable[]): void {
+		this.post?.(value, transferList);
+	}
+
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods */
 	public start(): void {
 		// (a port in the editor has no other end, so no messages come to start)
 	}
@@ -124,10 +182,19 @@ export function setEnvironmentData(key: unknown, value: unknown): void {
 }
 
 export default {
-	"isMainThread": isMainThread,
-	"parentPort": parentPort,
-	"workerData": workerData,
-	"threadId": threadId,
+	// (a thread's own, as its entry sets them)
+	get "isMainThread"() {
+		return self.isMainThread;
+	},
+	get "parentPort"() {
+		return self.parentPort;
+	},
+	get "workerData"() {
+		return self.workerData;
+	},
+	get "threadId"() {
+		return self.threadId;
+	},
 	"Worker": Worker,
 	"MessageChannel": MessageChannel,
 	"MessagePort": MessagePort,

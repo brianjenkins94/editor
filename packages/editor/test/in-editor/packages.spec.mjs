@@ -2,7 +2,26 @@
 // would hold them, so its types check what's imported from it. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile } from "./editor.mjs";
+import { codeOf, openEditor, openFile, openTerminal, READABLE_TERMINAL } from "./editor.mjs";
+
+// rolldown, which loads a native binding, runs on its WebAssembly one, its threads Web Workers over the workspace's files
+// (D-27): the editor's build.ts and build/inline-tests.ts bundle with it.
+test("a package with a native binding runs on its WebAssembly one", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"package.json": JSON.stringify({
+			"name": "bundles",
+			"type": "module",
+			"dependencies": { "rolldown": "^1" }
+		}, undefined, 2) + "\n",
+		"answer.js": "export const answer = 6 * 7;\n",
+		"bundle.mjs": "import { rolldown } from \"rolldown\";\n\nconst bundle = await rolldown({ \"input\": \"answer.js\" });\nconst { output } = await bundle.generate({ \"format\": \"esm\" });\n\nconsole.log(output[0].code);\n"
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node bundle.mjs\n");
+	await expect(output).toContainText("const answer = 42;", { "timeout": 240_000 });
+});
 
 test("a package's types check what's imported from it, as in a clone", async ({ page }) => {
 	const workbench = await openEditor(page, {

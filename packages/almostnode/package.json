@@ -41,6 +41,7 @@
   "dependencies": {
     "@noble/curves": "latest",
     "@noble/hashes": "latest",
+    "@tybys/wasm-util": "latest",
     "acorn": "^8.15.0",
     "assert": "latest",
     "brotli-wasm": "^3.0.1",
