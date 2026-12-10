@@ -1,10 +1,10 @@
 import type { AddressInfo } from "node:net";
+import type { Grants } from "./helpers";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
-import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { BROWSER } from "./browser";
+import { base64url, exportJWK, generateKeyPair } from "jose";
+import { granted, keyHolder } from "./helpers";
 import { apiWorker } from "./worker";
 
 // Your sessions and your account (src/account.ts), in workerd: listing and ending your own sign-ins (never anyone
@@ -55,7 +55,7 @@ const server = apiWorker({
 });
 const worker = server.getWorker();
 let base: URL;
-let env: { "GRANTS": { "newUniqueId": () => DurableObjectId; "get": (id: DurableObjectId) => { "begin": (options: unknown) => Promise<{ "code": string }> } }; "DB": D1Database };
+let env: Grants & { "DB": D1Database };
 
 before(async () => {
 	({ "url": base } = await server.listen());
@@ -70,88 +70,14 @@ after(async () => {
 
 const at = (path: string): string => new URL(path, base).href;
 
-type Answer = Awaited<ReturnType<typeof server.fetch>>;
-
 // A browser signed in as GitHub user `githubId`, with its own key: requests to the API as it, and what it holds.
-async function signIn(githubId: number, label: string): Promise<{ "call": (method: string, path: string, form?: Record<string, string>) => Promise<Answer>; "grantId": string; "githubToken": string; "refreshToken": string }> {
-	const { privateKey, publicKey } = await generateKeyPair("ES256");
-	const jwk = await exportJWK(publicKey);
-	let nonce: string | undefined;
-	const send = async (method: string, path: string, { form, token }: { "form"?: Record<string, string>; "token"?: string }): Promise<Answer> => {
-		for (let attempt = 0; ; attempt += 1) {
-			const claims = {
-				"htm": method,
-				"htu": at(path),
-				"jti": crypto.randomUUID(),
-				"iat": Math.floor(Date.now() / 1000),
-				...nonce === undefined
-					? {}
-					: { "nonce": nonce },
-				...token === undefined
-					? {}
-					: { "ath": await s256(token) }
-			};
-			const headers: Record<string, string> = {
-				...BROWSER,
-				"dpop": await new SignJWT(claims).setProtectedHeader({ "typ": "dpop+jwt", "alg": "ES256", "jwk": jwk }).sign(privateKey),
-				"cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 254) + 1}`,
-				...token === undefined
-					? {}
-					: { "authorization": `DPoP ${token}` },
-				...form === undefined
-					? {}
-					: { "content-type": "application/x-www-form-urlencoded" }
-			};
-			const response = await server.fetch(at(path), {
-				"method": method,
-				"headers": headers,
-				...form === undefined
-					? {}
-					: {
-							"body": new URLSearchParams(form).toString()
-						}
-			});
-
-			nonce = response.headers.get("dpop-nonce") ?? nonce;
-
-			if (attempt === 0 && response.headers.has("dpop-nonce") && (response.status === 400 || response.status === 401) && (await response.clone().json() as { "error"?: string }).error === "use_dpop_nonce") {
-				continue;
-			}
-
-			return response;
-		}
-	};
-
-	const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
-	const id = env.GRANTS.newUniqueId();
-	const githubToken = `ghu_${crypto.randomUUID()}`;
-	const { code } = await env.GRANTS.get(id).begin({
-		"githubId": githubId,
-		"github": {
-			"accessToken": githubToken,
-			"refreshToken": `ghr_${crypto.randomUUID()}`,
-			"expiresAt": Date.now() + 3_600_000,
-			"refreshExpiresAt": Date.now() + 1e10
-		},
-		"codeChallenge": await s256(verifier),
-		"jkt": await calculateJwkThumbprint(jwk),
-		"from": { "country": null, "ipHash": null, "traceId": null },
-		"label": label
-	});
-	const tokens = await (await send("POST", "/token", {
-		"form": {
-			"grant_type": "authorization_code",
-			"code": code,
-			"code_verifier": verifier,
-			"client_id": "editor"
-		}
-	})).json() as { "access_token": string; "refresh_token": string };
+async function signIn(githubId: number, label: string) {
+	const holder = await keyHolder(server, at);
+	const signedIn = await granted(env, holder, { "githubId": githubId, "label": label });
 
 	return {
-		"call": async (method, path, form) => send(method, path, { "form": form, "token": tokens.access_token }),
-		"grantId": id.toString(),
-		"githubToken": githubToken,
-		"refreshToken": tokens.refresh_token
+		...signedIn,
+		"call": async (method: string, path: string, form?: Record<string, string>) => holder.send(method, path, { "form": form, "accessToken": signedIn.accessToken })
 	};
 }
 
