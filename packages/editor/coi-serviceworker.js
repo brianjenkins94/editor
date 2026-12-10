@@ -362,7 +362,8 @@ async function handleVirtualRequest(request, tab, port, path) {
 	const call = (step) => rpc.request(route, { "port": port, "stream": stream, ...step }, EXCHANGE_CALL);
 
 	try {
-		const headers = {};
+		// (what the browser would add on its way to a server: what it's for, and how it was asked)
+		const headers = { "sec-fetch-dest": request.destination === "" ? "empty" : request.destination, "sec-fetch-mode": request.mode };
 
 		request.headers.forEach((value, key) => {
 			headers[key] = value;

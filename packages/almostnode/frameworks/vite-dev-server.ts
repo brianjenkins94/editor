@@ -24,6 +24,13 @@ function needsTransform(path: string): boolean {
 	return /\.(?:jsx|tsx|ts)$/u.test(path);
 }
 
+// The editor's: plain JavaScript loaded as a module, so it's compiled to be counted, as TypeScript is. A classic script
+// (asked for without CORS) shares its page's scope with the others, where each one's counter would be declared again, and
+// one that's fetched is read as it's written.
+function isPlainModule(path: string, headers: Record<string, string>): boolean {
+	return /\.m?js$/u.test(path) && !path.includes("/node_modules/") && headers["sec-fetch-dest"] === "script" && headers["sec-fetch-mode"] === "cors";
+}
+
 export interface ViteDevServerOptions extends DevServerOptions {
 	// The editor's: compiles a module to what the page loads, in place of esbuild, as instrumented to count what it runs.
 	"compile": (code: string, filePath: string) => Promise<string>;
@@ -305,7 +312,7 @@ export class ViteDevServer extends DevServer {
 		}
 
     // Check if file needs transformation (JSX/TS)
-		if (needsTransform(pathname)) {
+		if (needsTransform(pathname) || isPlainModule(pathname, headers)) {
 			return this.transformAndServe(filePath, pathname);
 		}
 

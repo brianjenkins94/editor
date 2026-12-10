@@ -92,7 +92,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 - **A tarball dependency's files.** A page's bare imports come from esm.sh (F-54, `workbench/page-imports.ts`);
   `pre-cut`'s almostnode `frameworks/packages.ts` also served a tarball dependency's files itself.
-- **A page's plain `.js` counted.** It isn't compiled, so isn't counted.
 - **A page's values.** A page's modules are counted at `coverage`. `pre-cut`'s `previews/` (`page-evidence.ts`,
   `editor-evidence.ts`, `page-script.ts`) had a page runtime of its own, for values too: `full`, which the Margin shows
   (step 9).

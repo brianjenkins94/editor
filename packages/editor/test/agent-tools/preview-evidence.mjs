@@ -14,8 +14,12 @@ const session = sharedSession("preview-evidence");
 const { ask } = session;
 
 test("what a preview ran is kept too: what its page ran on this machine and in git, under the dev server's run, as the server stops", async () => {
-	await ask("files.write", { "path": "evpreview/index.html", "content": "<!doctype html><html><head><title>evpreview</title></head><body><button>not yet</button><script type=\"module\" src=\"/src/main.ts\"></script></body></html>\n" });
-	await ask("files.write", { "path": "evpreview/src/main.ts", "content": "const hooks: { onClick?: () => void } = { \"onClick\": () => undefined };\nconst button = document.querySelector(\"button\")!;\nlet count = 0;\n\nbutton.textContent = \"ready\";\nbutton.addEventListener(\"click\", () => {\n\tcount += 1;\n\thooks.onClick?.();\n\tbutton.textContent = count > 1 ? \"many\" : \"once\";\n});\n" });
+	await ask("files.write", { "path": "evpreview/index.html", "content": "<!doctype html><html><head><title>evpreview</title></head><body><button>not yet</button><script src=\"/one.js\"></script><script src=\"/two.js\"></script><script type=\"module\" src=\"/src/main.ts\"></script></body></html>\n" });
+	// (plain JavaScript: a module, counted too, and two classic scripts, which share the page's scope, as they're written)
+	await ask("files.write", { "path": "evpreview/src/said.js", "content": "export function said(count) {\n\treturn count > 1 ? \"many\" : \"once\";\n}\n" });
+	await ask("files.write", { "path": "evpreview/one.js", "content": "const first = \"one\";\n" });
+	await ask("files.write", { "path": "evpreview/two.js", "content": "document.title = first + \" two\";\n" });
+	await ask("files.write", { "path": "evpreview/src/main.ts", "content": "import { said } from \"./said.js\";\n\nconst hooks: { onClick?: () => void } = { \"onClick\": () => undefined };\nconst button = document.querySelector(\"button\")!;\nlet count = 0;\n\nbutton.textContent = \"ready\";\nbutton.addEventListener(\"click\", () => {\n\tcount += 1;\n\thooks.onClick?.();\n\tbutton.textContent = said(count);\n});\n" });
 	await session.terminal("cd evpreview && vite", { "fresh": true });
 
 	// (its page, instrumented: its script ran, the handler with it)
@@ -32,6 +36,9 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 	}
 
 	assert.equal(await button(), "many");
+	assert.ok(await session.page.evaluate(() => [
+		...document.querySelectorAll("app-window[data-preview-port] iframe")
+	].some((frame) => frame.contentDocument?.title === "one two")), "the classic scripts ran, in one scope");
 
 	const server = (await ask("runs.list")).find(({ cwd, state }) => cwd.endsWith("/evpreview") && state === "running");
 
@@ -85,5 +92,10 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 
 	assert.ok(committed.some(({ kind, ran }) => kind === "reached" && ran === true), "committed: the statements its page ran");
 	assert.ok(committed.every(({ lastAt, w }) => lastAt === undefined && w === undefined), "no counts or times in git");
+
+	const plain = (await ask("files.glob", { "pattern": ".silo/evidence/**/evpreview/**/*.js.jsonl" })).files;
+
+	assert.deepEqual(plain.map((file) => file.slice(file.indexOf("evpreview/"))), ["evpreview/src/said.js.jsonl"]);
+	assert.ok((await linesOf(plain[0])).some(({ kind, ran }) => kind === "reached" && ran === true), "what the page ran of its plain JavaScript");
 	await ask("files.delete", { "path": "evpreview" });
 });
