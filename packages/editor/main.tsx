@@ -16,11 +16,11 @@ const isolated = reset === undefined && ensureCrossOriginIsolated();
 if (reset === "wait") {
 	waitForReset();
 } else if (reset !== undefined) {
-	void resetEditor((import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.BASE_URL ?? "/", reset === "all");
+	void resetEditor((import.meta as unknown as { "env"?: Record<string, string | undefined> }).env?.["BASE_URL"] ?? "/", reset === "all");
 } else if (isolated && isEditorTop()) {
 	followResets();
 	performance.mark("shell/import");
-	void import("./shell/shell.tsx").then(({ renderShell }) => {
+	void import("./shell/shell").then(({ renderShell }) => {
 		renderShell(hostLog.span("editor.main.controlled", {}, async () => serviceWorkerActive()));
 	});
 } else if (isolated) {

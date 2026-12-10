@@ -26,3 +26,16 @@ declare module "editor:settings-defaults" {
 
 	export default defaults;
 }
+
+// The workspace's files (snapshot.ts) and the packages' types (package-types.ts), each a file's path and its text.
+declare module "editor:workspace" {
+	const files: import("./build/snapshot").SnapshotFile[];
+
+	export default files;
+}
+
+declare module "editor:types" {
+	const files: import("./build/snapshot").SnapshotFile[];
+
+	export default files;
+}
