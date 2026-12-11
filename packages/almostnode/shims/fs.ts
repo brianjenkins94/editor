@@ -20,8 +20,8 @@ export interface FsShim {
 	"existsSync": (path: PathLike) => boolean;
 	"mkdirSync": (path: PathLike, options?: { "recursive"?: boolean }) => void;
 	"readdirSync": ((path: PathLike) => string[]) & ((path: PathLike, options: { "withFileTypes": true }) => Dirent[]) & ((path: PathLike, options?: { "withFileTypes"?: boolean; "encoding"?: string } | string) => string[] | Dirent[]);
-	"statSync": (path: PathLike) => Stats;
-	"lstatSync": (path: PathLike) => Stats;
+	"statSync": (path: PathLike, options?: StatOptions) => Stats | undefined;
+	"lstatSync": (path: PathLike, options?: StatOptions) => Stats | undefined;
 	"fstatSync": (fd: number) => Stats;
 	"unlinkSync": (path: PathLike) => void;
 	"rmdirSync": (path: PathLike) => void;
@@ -234,6 +234,33 @@ function trackCall(method: "statSync" | "readdirSync", path: string): void {
 
 	if (count === 50) {
 		console.warn(`[fs] Potential infinite loop: ${method} called ${count}+ times on ${path}`);
+	}
+}
+
+export interface StatOptions { "throwIfNoEntry"?: boolean }
+
+// A stat that may find nothing, as Node's does given throwIfNoEntry: false, as TypeScript asks whether a file exists. Its
+// miss's exception is made without a stack, as nothing sees it, and the editor's disk (ZenFS) captures two for each:
+// typescript-eslint asks about 6,000 times as it lints a file.
+function statOf(stat: (path: string) => Stats, path: string, options: StatOptions | undefined): Stats | undefined {
+	if (options?.throwIfNoEntry !== false) {
+		return stat(path);
+	}
+
+	const { stackTraceLimit } = Error;
+
+	Error.stackTraceLimit = 0;
+
+	try {
+		return stat(path);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT" || (error as NodeJS.ErrnoException).code === "ENOTDIR") {
+			return undefined;
+		}
+
+		throw error;
+	} finally {
+		Error.stackTraceLimit = stackTraceLimit;
 	}
 }
 
@@ -474,7 +501,7 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 			return entries;
 		},
 
-		"statSync": function(pathLike: unknown): Stats {
+		"statSync": function(pathLike: unknown, options?: StatOptions): Stats | undefined {
 			const origPath = typeof pathLike === "string"
 				? pathLike
 				// eslint-disable-next-line ts/no-base-to-string -- It's only logged.
@@ -482,7 +509,11 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 			const path = resolvePath(pathLike);
 
 			trackCall("statSync", path);
-			const result = vfs.statSync(path);
+			const result = statOf((at) => vfs.statSync(at), path, options);
+
+			if (result === undefined) {
+				return result;
+			}
 
       // Debug: Log all statSync calls on _generated paths (show if path was modified)
 			if (path.includes("_generated")) {
@@ -496,8 +527,8 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 			return result;
 		},
 
-		"lstatSync": function(pathLike: unknown): Stats {
-			return vfs.lstatSync(resolvePath(pathLike));
+		"lstatSync": function(pathLike: unknown, options?: StatOptions): Stats | undefined {
+			return statOf((at) => vfs.lstatSync(at), resolvePath(pathLike), options);
 		},
 
 		"fstatSync": function(fd: number): Stats {

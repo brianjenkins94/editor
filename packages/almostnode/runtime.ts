@@ -970,7 +970,7 @@ function isBuiltin(id: string): boolean {
 	return builtinModules[id] !== undefined || OWN_BUILT_INS.has(id);
 }
 
-interface ResolverCaches { "resolution": Map<string, string | null>; "packageJson": Map<string, PackageJson | null>; "nodeModules": Map<string, string | null> }
+interface ResolverCaches { "resolution": Map<string, string | null>; "packageJson": Map<string, PackageJson | null>; "nodeModules": Map<string, string | null>; "folders": Map<string, true | null> }
 
 // What a runtime's modules have resolved, shared by them all, as Node's is, keyed by their module cache: a module with
 // its own would walk the same node_modules again, and each path a walk tries and doesn't find is an exception in ZenFS.
@@ -993,11 +993,12 @@ function createRequire(
 		resolverCaches.set(moduleCache, {
 			"resolution": new Map(),
 			"packageJson": new Map(),
-			"nodeModules": new Map()
+			"nodeModules": new Map(),
+			"folders": new Map()
 		});
 	}
 
-	const { "resolution": resolutionCache, "packageJson": packageJsonCache, "nodeModules": nodeModulesCache } = resolverCaches.get(moduleCache);
+	const { "resolution": resolutionCache, "packageJson": packageJsonCache, "nodeModules": nodeModulesCache, "folders": foldersCache } = resolverCaches.get(moduleCache);
 
 	// Whether there's a file or folder at a path, its miss's exception kept without a stack: a resolution tries a dozen
 	// paths for each module, and the editor's disk (ZenFS) answers each miss with an exception that captures three, about
@@ -1150,7 +1151,21 @@ function createRequire(
 	};
 
 	// Helper to resolve from a node_modules directory
+	// (whether a node_modules is there, found once: a walk up passes one in each folder, most folders have none, and each of
+	// the half a dozen paths tried in one that isn't there would miss)
+	const hasFolder = (path: string): boolean => {
+		if (!foldersCache.has(path)) {
+			foldersCache.set(path, exists(path) || null);
+		}
+
+		return foldersCache.get(path) === true;
+	};
+
 	const resolveInNodeModules = (nodeModulesDir: string, moduleId: string): string | null => {
+		if (!hasFolder(nodeModulesDir)) {
+			return null;
+		}
+
 		// Determine the package name and root
 		const parts = moduleId.split("/");
 		const pkgName = parts[0].startsWith("@") && parts.length > 1
@@ -1363,7 +1378,7 @@ function createRequire(
 		// fresh workspace installs each package as it first requires it, and ESLint's config would resolve its 3,264 modules
 		// again at each of its 248)
 		if (!installed && options.install?.(name, fromDir) === true) {
-			forgetMisses(resolutionCache, packageJsonCache, nodeModulesCache);
+			forgetMisses(resolutionCache, packageJsonCache, nodeModulesCache, foldersCache);
 
 			return resolveModule(id, fromDir, true);
 		}

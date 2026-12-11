@@ -6,6 +6,17 @@ function failed(code: string, errno: number, message: string): Error {
 	return Object.assign(new Error(`${code}: ${message}`), { "code": code, "errno": errno });
 }
 
+// (what isn't here, as an Error with no stack, made without capturing one: ZenFS stats each path it resolves here twice
+// and catches each miss, and ESLint's config resolves tens of thousands that miss)
+function missing(path: string): Error {
+	return Object.assign(Object.create(Error.prototype) as Error, {
+		"message": `ENOENT: ${path} isn't in a run's node_modules.`,
+		"code": "ENOENT",
+		"errno": 2,
+		"path": path
+	});
+}
+
 const readOnly = () => failed("EROFS", 30, "A run's node_modules only reads.");
 
 // A run's node_modules, which only reads: each package placed in it is the files of its tar in the store, read where
@@ -41,11 +52,21 @@ export class NodeModules extends IndexFS {
 		}
 	}
 
+	public override statSync(path: string): Inode {
+		const inode = this.index.get(path);
+
+		if (inode === undefined) {
+			throw missing(path);
+		}
+
+		return new Inode(inode);
+	}
+
 	public override readSync(path: string, buffer: Uint8Array, start: number, end: number): number {
 		const bytes = this.files.get(path);
 
 		if (bytes === undefined) {
-			throw failed("ENOENT", 2, `${path} isn't in a run's node_modules.`);
+			throw missing(path);
 		}
 
 		const read = bytes.subarray(start, end);
@@ -57,6 +78,10 @@ export class NodeModules extends IndexFS {
 
 	/* eslint-disable ts/class-methods-use-this, ts/require-await, ts/naming-convention -- ZenFS's FileSystem names these, and
 	makes half of them async: a mount that only reads refuses each write */
+	public override async stat(path: string): Promise<Inode> {
+		return this.statSync(path);
+	}
+
 	public override async read(path: string, buffer: Uint8Array, start: number, end: number): Promise<number> {
 		return this.readSync(path, buffer, start, end);
 	}

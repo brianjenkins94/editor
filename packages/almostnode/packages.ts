@@ -48,7 +48,34 @@ export function untar(archive: Uint8Array): Map<string, Uint8Array> {
 	return files;
 }
 
-// A package's published tarball, gzipped, as its files.
+// Where a gzip's deflate stream starts, past its header's optional fields (RFC 1952: extra, name, comment and a CRC16).
+function deflated(gzip: Uint8Array): Uint8Array {
+	const [, , , flags] = gzip;
+	let at = 10;
+
+	if ((flags & 4) !== 0) {
+		at += 2 + (gzip[at] | (gzip[at + 1] << 8));
+	}
+
+	for (const field of [
+		8,
+		16
+	]) {
+		if ((flags & field) !== 0) {
+			at = gzip.indexOf(0, at) + 1;
+		}
+	}
+
+	if ((flags & 2) !== 0) {
+		at += 2;
+	}
+
+	return gzip.subarray(at);
+}
+
+// A package's published tarball, gzipped, as its files. Its deflate stream is inflated without the gzip's CRC32, which
+// a warm lint of ESLint's config spends 8% of its time on: the tarball came from the registry over HTTPS, and the store
+// it's read from never changes a record's bytes.
 export function unpack(tarball: Uint8Array): Map<string, Uint8Array> {
-	return untar(pako.ungzip(tarball));
+	return untar(pako.inflateRaw(deflated(tarball)));
 }
