@@ -2598,7 +2598,7 @@ if (isEntry(import.meta)) {
 		const caching = new Runtime(undefined, { "cwd": folder, "compiled": compiled });
 
 		caching.requireFrom(`${folder}/program.js`)(`${folder}/tsup-require.js`);
-		const kept = [...compiled.keys()].some((key) => key.startsWith(`${folder}/node_modules/tsup-made/index.js|`));
+		const kept = Array.from(compiled.keys()).some((key) => key.startsWith(`${folder}/node_modules/tsup-made/index.js|`));
 
 		assert.equal(kept, true);
 
