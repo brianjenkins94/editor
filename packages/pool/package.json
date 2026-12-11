@@ -1,0 +1,21 @@
+{
+  "name": "@brianjenkins94/pool",
+  "version": "0.0.0",
+  "description": "Workers that run as many jobs side by side as the machine has room for: each kind of job's pace is learned, and fewer run at once when more makes them slower.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\""
+  },
+  "devDependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "@types/node": "latest",
+    "tsx": "latest"
+  }
+}
