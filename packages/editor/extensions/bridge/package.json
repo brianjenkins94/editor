@@ -94,6 +94,11 @@
         "category": "Editor"
       },
       {
+        "command": "editor.preview.open",
+        "title": "Open a Window onto a Port…",
+        "category": "Preview"
+      },
+      {
         "command": "editor.fs.trace",
         "title": "Trace File Calls…",
         "category": "Editor"

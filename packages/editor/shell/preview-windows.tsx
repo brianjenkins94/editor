@@ -7,16 +7,17 @@ import { appWindow } from "@brianjenkins94/app-window";
 import { requestOnce, serve, serving } from "@brianjenkins94/hub";
 import { AppWindow, Bug, Gauge, RotateCcw } from "lucide";
 import { render } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { previewBody, previewFrame } from "theme/styles/shell";
 import { site } from "../shared/site";
-import { virtualUrl } from "../shared/virtual-path";
+import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { Icon } from "./icon";
 import { askInWindow } from "./preview-ask";
 import { installPreviewCdp, openDevtoolsPanel } from "./preview-devtools";
 import { createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
 import { installPreviewRoutes } from "./preview-routes";
 import "theme/components/button";
+import "theme/components/input";
 
 export interface PlaywrightCall {
 	"call": "run" | "goto" | "url" | "title" | "release" | "fetch" | "evaluate" | "errors" | "emulate" | "routes" | "routed" | "answer";
@@ -74,6 +75,53 @@ function WindowActions({ restart, another, profile, devtools }: { "restart"?: ()
 	);
 }
 
+// A window's address: where its page is, as localhost has it, and where to go, a path of its server's or another port's
+// address, as a browser's address bar takes one.
+function AddressBar({ frame, port, go }: { "frame": HTMLIFrameElement; "port": number; "go": (address: string) => void }) {
+	const [address, setAddress] = useState(`localhost:${String(port)}/`);
+
+	useEffect(function() {
+		const shown = (): void => {
+			const at = frame.contentWindow?.location;
+			const virtual = at === undefined
+				? undefined
+				: parseVirtual(at.pathname);
+
+			if (virtual !== undefined) {
+				const path = virtual.rest === ""
+					? "/"
+					: virtual.rest;
+
+				setAddress(`localhost:${String(virtual.port)}${path}${at.search}${at.hash}`);
+			}
+		};
+
+		frame.addEventListener("load", shown);
+
+		return () => {
+			frame.removeEventListener("load", shown);
+		};
+	}, [frame]);
+
+	return (
+		<wa-input
+			size="small"
+			value={address}
+			autocapitalize="off"
+			autocorrect="off"
+			spellcheck={false}
+			aria-label="Address"
+			onInput={(event: Event) => { setAddress((event.currentTarget as HTMLInputElement).value); }}
+			onKeyDown={(event: KeyboardEvent) => {
+				if (event.key === "Enter") {
+					event.preventDefault();
+					go(address);
+				}
+			}}
+		/>
+	);
+}
+
 function framesUnder(root: Window): Window[] {
 	return [
 		root,
@@ -108,6 +156,41 @@ function install(hub: Hub): void {
 		used.push(element);
 	};
 
+	let tab: Promise<string> | undefined;
+
+	// Where a page goes or fetches: a relative address from the editor's site, as from Playwright's baseURL, and one at
+	// localhost whose port a run's own server answers, that port's address in this tab (D-29).
+	const reached = async (given: string): Promise<string> => {
+		const url = new URL(given, site());
+
+		if (!LOCALHOST.test(url.hostname)) {
+			return url.href;
+		}
+
+		tab ??= requestOnce(hub, "virtual.tab", undefined, { "timeoutMs": 10_000 }) as Promise<string>;
+
+		const port = Number(url.port === ""
+			? "80"
+			: url.port);
+
+		return serving(hub, `virtual.request.${await tab}.${String(port)}`)
+			? new URL(virtualUrl(new URL(site()).pathname, await tab, port) + url.pathname.slice(1) + url.search + url.hash, site()).href
+			: url.href;
+	};
+
+	// (what's typed in a window's address bar: a path of its server's, or an address, localhost's or another site's)
+	const addressOf = (typed: string, port: number): string => {
+		const trimmed = typed.trim();
+
+		if (/^[a-z][\w+.-]*:\/\//iu.test(trimmed)) {
+			return trimmed;
+		}
+
+		return /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/u.test(trimmed)
+			? `http://${trimmed}`
+			: `http://localhost:${String(port)}/${trimmed.replace(/^\//u, "")}`;
+	};
+
 	const open = (port: number): HTMLElement | undefined => {
 		const server = servers.get(port);
 
@@ -128,6 +211,19 @@ function install(hub: Hub): void {
 		frame.allow = "cross-origin-isolated";
 		frame.src = server.url;
 		body.className = `wa-stack wa-gap-0 ${previewBody()}`;
+
+		if (port !== NO_SERVER) {
+			const bar = document.createElement("div");
+			const go = (typed: string): void => {
+				void reached(addressOf(typed, port)).then((url) => {
+					frame.src = url;
+				});
+			};
+
+			render(<AddressBar frame={frame} port={port} go={go} />, bar);
+			body.append(bar);
+		}
+
 		body.append(frame);
 
 		const element = appWindow({
@@ -217,6 +313,28 @@ function install(hub: Hub): void {
 			})
 		});
 		open(port);
+	});
+
+	// A window onto any port a run serves, as a browser opens one on localhost: another, where it has one already. (its
+	// windows closing don't stop the server, as a browser's tab closing doesn't)
+	hub.subscribe("preview.open", (data) => {
+		const { port } = data as { "port": number };
+
+		if (servers.has(port)) {
+			open(port);
+
+			return;
+		}
+
+		void reached(`http://localhost:${String(port)}/`).then((url) => {
+			servers.set(port, {
+				"url": url,
+				"windows": new Set(),
+				"opened": 0,
+				"offUpdates": () => undefined
+			});
+			open(port);
+		});
 	});
 
 	hub.subscribe("preview.show", (data) => {
@@ -322,27 +440,6 @@ function install(hub: Hub): void {
 	};
 
 	const routes = installPreviewRoutes(hub, (page) => claimed.get(page)?.querySelector("iframe")?.contentWindow);
-	let tab: Promise<string> | undefined;
-
-	// Where a page goes or fetches: a relative address from the editor's site, as from Playwright's baseURL, and one at
-	// localhost whose port a run's own server answers, that port's address in this tab (D-29).
-	const reached = async (given: string): Promise<string> => {
-		const url = new URL(given, site());
-
-		if (!LOCALHOST.test(url.hostname)) {
-			return url.href;
-		}
-
-		tab ??= requestOnce(hub, "virtual.tab", undefined, { "timeoutMs": 10_000 }) as Promise<string>;
-
-		const port = Number(url.port === ""
-			? "80"
-			: url.port);
-
-		return serving(hub, `virtual.request.${await tab}.${String(port)}`)
-			? new URL(virtualUrl(new URL(site()).pathname, await tab, port) + url.pathname.slice(1) + url.search + url.hash, site()).href
-			: url.href;
-	};
 
 	serve(hub, "playwright.run", async (args) => {
 		const { call, "args": given = [], "page": asking = "" } = args as PlaywrightCall;

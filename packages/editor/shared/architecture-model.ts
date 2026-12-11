@@ -547,6 +547,11 @@ export const subjects: SubjectFamily[] = [
 		"to": ["shell"]
 	},
 	{
+		"pattern": "preview.open",
+		"from": ["workbench"],
+		"to": ["shell"]
+	},
+	{
 		"pattern": "preview.ready",
 		"from": ["workbench"],
 		"to": ["shell", "workbench"]

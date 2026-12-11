@@ -40,6 +40,7 @@ import { nodeModulesProvider } from "./node-modules-provider";
 import { createNodeRunner } from "./node-runner";
 import { installPaneViews } from "./pane-views";
 import { installPreviewGate } from "./preview-gate";
+import { installPreviewOpen } from "./preview-open";
 import { installPreviewSessions } from "./preview-session";
 import { announceWorkspaceSettings, followProjectSwitches, openProject, OVERRIDABLE_DEFAULTS, serveOrigin } from "./project";
 import { installRunningStatus } from "./running-status";
@@ -301,6 +302,7 @@ function maybeBoot(): void {
 				installWaysInUsed(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
 				installPreviewSessions(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
+				installPreviewOpen(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
 
 				setTerminalProcessFactory((fire, cwd) => createBashProcess(api as typeof import("vscode"), nodeRunner, workbenchHub, fire, cwd));
 				serveTerminalState(nodeRunner, workbenchHub);
