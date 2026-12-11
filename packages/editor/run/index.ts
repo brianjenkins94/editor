@@ -14,7 +14,6 @@ import { testId } from "@brianjenkins94/util/silo/evidence";
 import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
-import { runCommand } from "../workbench/terminal";
 import { EVAL_DIR, evaluated } from "../workbench/terminal/commands/node/node";
 import { syncVersions } from "../workbench/versions";
 import { runInSession, sharedBuffer } from "./session";
@@ -187,6 +186,9 @@ function flagsOf(args: string[]): Flags & { "rest": string[] } | undefined {
 // its arguments. Another command runs as the terminal runs it (D-46).
 async function spawned({ "spawn": { command, args, cwd, env = {} } }: Spawning, vscode: typeof vscodeApi, hub: Hub, stopped: Promise<void>): Promise<Spawned> {
 	if (command !== "node") {
+		// (the terminal's module, loaded as a program first starts a command: it's Vite's, which this module's tests aren't)
+		const { runCommand } = await import("../workbench/terminal");
+
 		return runCommand(vscode, hub, command, args, { "cwd": cwd, "env": env });
 	}
 
