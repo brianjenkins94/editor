@@ -1,7 +1,7 @@
 import { isEntry } from "@brianjenkins94/util/env";
 
 export interface BashSession {
-	"exec": (commandLine: string, options: { "cwd": string; "env": Record<string, string>; "signal"?: AbortSignal }) => Promise<{ "stdout": string; "stderr": string; "exitCode": number; "env": Record<string, string> }>;
+	"exec": (commandLine: string, options: { "cwd": string; "env": Record<string, string>; "signal"?: AbortSignal; "stdin"?: string }) => Promise<{ "stdout": string; "stderr": string; "exitCode": number; "env": Record<string, string> }>;
 }
 
 export interface SessionState {
