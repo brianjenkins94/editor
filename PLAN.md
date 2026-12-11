@@ -121,9 +121,6 @@ What can go, or is written twice:
 Smaller things that were asked for or found along the way, each done when something reaches it:
 
 - **This file's place.** CLAUDE.md's *Layout* lists what the top level holds, and `PLAN.md` isn't on it.
-- **The queue's scripts need a machine.** `api/scripts/queue.ts`, `audit.ts` and `maintenance.ts` spawn wrangler
-  (`scripts/wrangler.ts`), so they can't run in the editor, and repeat the endpoints' SQL. Calling the API's
-  `/admin/queue`, as the Queue page does, needs neither, but a script has no admin's sign-in to call it with.
 
 ## Decisions due
 

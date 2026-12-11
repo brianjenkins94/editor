@@ -1,0 +1,10 @@
+{
+  "title": "The queue's scripts stay in the terminal",
+  "features": [
+    "F-31"
+  ],
+  "context": "packages/api's scripts/queue.ts, audit.ts and maintenance.ts spawn wrangler (scripts/wrangler.ts) to run SQL against D1, so they can't run in the editor, and they repeat the SQL the /admin/queue endpoints have. Calling those endpoints instead needs a token issued to the admin app, which only its sign-in page gives.",
+  "decision": "The scripts stay as they are, run in a terminal with wrangler signed in or a CLOUDFLARE_API_TOKEN. In the editor, the admin app's Queue page does what they do.",
+  "consequences": "The scripts' SQL and the endpoints' can drift apart, and a change to the queue is made in both.",
+  "alternatives": "A device sign-in, where the script prints a link and a code and you approve it on the admin app's sign-in; or D1's HTTP API by fetch, with the Cloudflare token handed to the run."
+}
