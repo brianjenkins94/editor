@@ -1,0 +1,13 @@
+{
+  "title": "A component's elements manifest is checked against it",
+  "features": [
+    "F-24"
+  ],
+  "answers": [
+    "F-24#elements-manifest-current"
+  ],
+  "context": "Each published theme component ships a custom-elements.json describing its elements, which editors read for completions. At pre-cut the theme's derive check, test/web-awesome.mjs, with scripts/web-awesome.mjs, failed when that file drifted from the component's definition. Neither is back.",
+  "decision": "The check comes back: the theme's test fails when a component's custom-elements.json and its definition differ.",
+  "consequences": "Until it's back, a component's manifest can drift from its code unnoticed.",
+  "alternatives": "Write the manifest from the code as the component builds, so there's nothing to check; or leave it until a drift is seen."
+}
