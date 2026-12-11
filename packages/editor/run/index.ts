@@ -184,12 +184,12 @@ function flagsOf(args: string[]): Flags & { "rest": string[] } | undefined {
 // after another, as the terminal's `node --test` runs them, and it exits 1 if one did; finding them, from a glob or
 // none named, isn't yet. Code given with -e or -p runs as a file, as the terminal's node -e runs it, and what follows is
 // its arguments. Another command runs as the terminal runs it (D-46).
-async function spawned({ "spawn": { command, args, cwd, env = {} } }: Spawning, vscode: typeof vscodeApi, hub: Hub, stopped: Promise<void>): Promise<Spawned> {
+async function spawned({ "spawn": { command, args, cwd, env = {}, input } }: Spawning, vscode: typeof vscodeApi, hub: Hub, stopped: Promise<void>): Promise<Spawned> {
 	if (command !== "node") {
 		// (the terminal's module, loaded as a program first starts a command: it's Vite's, which this module's tests aren't)
 		const { runCommand } = await import("../workbench/terminal");
 
-		return runCommand(vscode, hub, command, args, { "cwd": cwd, "env": env });
+		return runCommand(vscode, hub, command, args, { "cwd": cwd, "env": env, "input": input });
 	}
 
 	const flags = flagsOf(args);

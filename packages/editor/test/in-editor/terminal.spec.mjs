@@ -43,6 +43,8 @@ const FILES = {
 	"reads.mjs": "console.log(\"ready\");\nprocess.stdin.setEncoding(\"utf8\");\nprocess.stdin.once(\"data\", (data) => {\n\tconsole.log(\"got: \" + data.trim());\n\tprocess.exit(0);\n});\n",
 	// (a program's test making the remote it pushes to, with the terminal's git: D-46)
 	"remote.mjs": "import { execFileSync } from \"node:child_process\";\nimport { readFileSync } from \"node:fs\";\n\nexecFileSync(\"git\", [\"-c\", \"core.autocrlf=false\", \"init\", \"--quiet\", \"--bare\", \"--initial-branch=main\", \"/tmp/remote.git\"]);\nconsole.log(\"remote at \" + readFileSync(\"/tmp/remote.git/HEAD\", \"utf8\").trim());\n",
+	// (one started without waiting, given its input, as git-push.ts's test answers a push with git http-backend)
+	"piped.mjs": "import { spawn } from \"node:child_process\";\n\nconst child = spawn(\"cat\");\nlet heard = \"\";\n\nchild.stdout.on(\"data\", (chunk) => {\n\theard += chunk;\n});\nchild.on(\"close\", (code) => console.log(\"cat said \" + heard.trim() + \", \" + code));\nchild.stdin.end(\"piped\");\n",
 	"serve.mjs": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => response.end(\"served\")).listen(4321, () => console.log(\"listening\"));\n"
 };
 
@@ -190,4 +192,12 @@ test("a program's git is the terminal's: what it starts makes a repository where
 
 	await input.pressSequentially("node remote.mjs\n");
 	await expect(output).toContainText("remote at ref: refs/heads/main", { "timeout": 60_000 });
+});
+
+test("a program's child started without waiting is given what the program writes it, and says what it printed and how it exited", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node piped.mjs\n");
+	await expect(output).toContainText("cat said piped, 0", { "timeout": 60_000 });
 });

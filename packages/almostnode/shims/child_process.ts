@@ -1,13 +1,15 @@
 // The editor's: no process can be started in the editor, so each way to start one fails as Node's does when the system
 // can't, with ENOSYS, but for what the spawner the runtime is given runs: the editor's run worker runs node, and the rest
-// as its terminal does, in just-bash (D-46). A spawner runs a command to its end, so only the synchronous ways reach it.
+// as its terminal does, in just-bash (D-46). A spawner runs a command to its end, so spawn's child runs once its input is
+// in, and exec and execFile don't reach it yet.
 import { EventEmitter } from "node:events";
+import { Readable, Writable } from "./stream";
 
 // What a child came to, as the spawner says: its exit and what it printed, or why it couldn't be started, with Node's
 // code for that (ENOENT: there's no such command).
 export interface Spawned { "status": number | null; "stdout": string; "stderr": string; "error"?: string; "code"?: string }
 
-export interface SpawnOptions { "cwd"?: string; "env"?: Record<string, string | undefined>; "encoding"?: BufferEncoding | "buffer"; "stdio"?: unknown }
+export interface SpawnOptions { "cwd"?: string; "env"?: Record<string, string | undefined>; "encoding"?: BufferEncoding | "buffer"; "stdio"?: unknown; "input"?: string }
 
 // What runs a command to its end, or undefined for one it can't start.
 export type Spawner = (command: string, args: string[], options: SpawnOptions) => Spawned | undefined;
@@ -24,18 +26,24 @@ export function setSpawner(given: Spawner | undefined, spawning: Parent = () => 
 	parent = spawning;
 }
 
-// A synchronous spawn's arguments, as Node takes them: its arguments and options each optional.
-function synchronous(command: string, rest: unknown[]): { "spawned": Spawned; "args": string[]; "options": SpawnOptions } {
-	const args = Array.isArray(rest[0])
-		? rest[0] as string[]
-		: [];
-	const options = (Array.isArray(rest[0])
-		? rest[1]
-		: rest[0]) as SpawnOptions | undefined ?? {};
+// A spawn's arguments, as Node takes them: its arguments and options each optional.
+function given(rest: unknown[]): { "args": string[]; "options": SpawnOptions } {
+	return {
+		"args": Array.isArray(rest[0])
+			? rest[0]
+			: [],
+		"options": (Array.isArray(rest[0])
+			? rest[1]
+			: rest[0]) ?? {}
+	};
+}
+
+// What the spawner says the command came to, or why it couldn't be started.
+function started(syscall: string, command: string, args: string[], options: SpawnOptions): Spawned {
 	const spawned = spawner?.(command, args, options);
 
 	if (spawned === undefined) {
-		throw enosys("spawnSync");
+		throw enosys(syscall);
 	}
 
 	if (spawned.error !== undefined) {
@@ -44,7 +52,17 @@ function synchronous(command: string, rest: unknown[]): { "spawned": Spawned; "a
 			: { "code": spawned.code });
 	}
 
-	return { "spawned": spawned, "args": args, "options": options };
+	return spawned;
+}
+
+function synchronous(command: string, rest: unknown[]): { "spawned": Spawned; "args": string[]; "options": SpawnOptions } {
+	const { args, options } = given(rest);
+
+	return {
+		"spawned": started("spawnSync", command, args, options),
+		"args": args,
+		"options": options
+	};
 }
 
 // What it printed, as the options ask for it: a string with an encoding, else a Buffer.
@@ -64,7 +82,12 @@ function enosys(syscall: string): NodeJS.ErrnoException {
 	return error;
 }
 
-export class ChildProcess extends EventEmitter {}
+export class ChildProcess extends EventEmitter {
+	public stdin: Writable | null = null;
+	public stdout: Readable | null = null;
+	public stderr: Readable | null = null;
+	public exitCode: number | null = null;
+}
 
 export function exec(_command: string, ...args: unknown[]): ChildProcess {
 	const callback = args.findLast((arg) => typeof arg === "function") as ((error: Error) => void) | undefined;
@@ -85,10 +108,62 @@ export function execFile(_file: string, ...args: unknown[]): ChildProcess {
 	return exec(_file, ...args);
 }
 
-export function spawn(_command: string, ..._args: unknown[]): ChildProcess {
+// A child that runs once what's written to its stdin ends, or, with nothing written, on the turn after it's started. Then
+// it prints, exits and closes, as Node's does, or, if it can't be started, says why.
+export function spawn(command: string, ...rest: unknown[]): ChildProcess {
+	const { args, options } = given(rest);
 	const child = new ChildProcess();
+	const stdin = new Writable();
+	let ran = false;
 
-	queueMicrotask(() => child.emit("error", enosys("spawn")));
+	child.stdin = stdin;
+
+	if (options.stdio !== "inherit") {
+		child.stdout = new Readable();
+		child.stderr = new Readable();
+	}
+
+	function run() {
+		if (ran) {
+			return;
+		}
+
+		ran = true;
+
+		let spawned: Spawned;
+
+		try {
+			spawned = started("spawn", command, args, {
+				...options,
+				"input": stdin.getBufferAsString()
+			});
+		} catch (error) {
+			child.emit("error", error);
+
+			return;
+		}
+
+		if (child.stdout === null) {
+			parent().stdout.write(spawned.stdout);
+			parent().stderr.write(spawned.stderr);
+		} else {
+			child.stdout.push(spawned.stdout);
+			child.stdout.push(null);
+			child.stderr.push(spawned.stderr);
+			child.stderr.push(null);
+		}
+
+		child.exitCode = spawned.status;
+		child.emit("exit", spawned.status, null);
+		setTimeout(() => child.emit("close", spawned.status, null), 0);
+	}
+
+	stdin.on("finish", run);
+	setTimeout(function() {
+		if (stdin.getBuffer().length === 0) {
+			run();
+		}
+	}, 0);
 
 	return child;
 }

@@ -66,7 +66,7 @@ const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
 
 // A command a program starts, run as the terminal runs it, over the same files and catalog, with no terminal to show it
 // in (D-46). One that neither the catalog nor just-bash has isn't there, as a machine without it says (ENOENT).
-export async function runCommand(api: VscodeApi, hub: Hub, command: string, args: string[], { cwd, env }: { "cwd": string; "env": Record<string, string | undefined> }): Promise<Spawned> {
+export async function runCommand(api: VscodeApi, hub: Hub, command: string, args: string[], { cwd, env, input }: { "cwd": string; "env": Record<string, string | undefined>; "input"?: string }): Promise<Spawned> {
 	const module = await import("just-bash/browser");
 
 	if (!COMMANDS.some((each) => each.name === command) && !module.getCommandNames().includes(command)) {
@@ -105,7 +105,8 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 
 	const result = await session.exec([command, ...args].map(quoted).join(" "), {
 		"cwd": cwd,
-		"env": Object.fromEntries(Object.entries({ ...env, "PWD": cwd }).filter(([, value]) => value !== undefined))
+		"env": Object.fromEntries(Object.entries({ ...env, "PWD": cwd }).filter(([, value]) => value !== undefined)),
+		"stdin": input
 	});
 
 	return { "status": result.exitCode, "stdout": result.stdout, "stderr": result.stderr };

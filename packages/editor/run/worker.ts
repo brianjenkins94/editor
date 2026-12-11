@@ -66,10 +66,10 @@ export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pa
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
 export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | Spawning | Ended;
 
-// A command as the program starts it, node or another: its name, arguments, directory and environment, and where the
-// workbench writes what it came to (Spawned, as JSON after its length), then sets the first word, which this worker waits
-// on.
-export interface Spawning { "spawn": { "command": string; "args": string[]; "cwd": string; "env"?: Record<string, string | undefined> }; "reply": SharedArrayBuffer }
+// A command as the program starts it, node or another: its name, arguments, directory, environment and input, and where
+// the workbench writes what it came to (Spawned, as JSON after its length), then sets the first word, which this worker
+// waits on.
+export interface Spawning { "spawn": { "command": string; "args": string[]; "cwd": string; "env"?: Record<string, string | undefined>; "input"?: string }; "reply": SharedArrayBuffer }
 
 // (the most a child's answer can hold: what it printed)
 const ANSWER_BYTES = 64 * 1024 * 1024;
@@ -575,7 +575,8 @@ addEventListener("message", async function(event: MessageEvent) {
 				"command": name,
 				"args": spawned,
 				"cwd": options.cwd ?? packages.getProcess().cwd(),
-				"env": options.env ?? env
+				"env": options.env ?? env,
+				"input": options.input
 			},
 			"reply": reply
 		});

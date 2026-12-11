@@ -2272,12 +2272,12 @@ if (isEntry(import.meta)) {
 			}
 		};
 
-		childProcessShim.setSpawner((command, args) => (command === "node"
+		childProcessShim.setSpawner((command, args, options) => (command === "node"
 			? {
 					"status": args[0] === "fails.js"
 						? 2
 						: 0,
-					"stdout": "ran " + args.join(" ") + "\n",
+					"stdout": "ran " + args.join(" ") + (options.input ?? "") + "\n",
 					"stderr": ""
 				}
 			: undefined), () => ({ "stdout": stream, "stderr": stream }));
@@ -2292,6 +2292,20 @@ if (isEntry(import.meta)) {
 			// (one that inherits the program's output prints there, as silo's tests do)
 			children.spawnSync("node", ["tests.js"], { "stdio": "inherit" });
 			assert.equal(inherited, "ran tests.js\n");
+
+			// (one started without waiting runs once its input ends, then prints and closes, as git-push.ts's http-backend
+			// does)
+			const child = children.spawn("node", ["echo.js"]);
+			let printed = "";
+
+			child.stdout.on("data", function(chunk) {
+				printed += String(chunk);
+			});
+			child.stdin.end(" given");
+			assert.equal(await new Promise(function(resolve) {
+				child.on("close", resolve);
+			}), 0);
+			assert.equal(printed, "ran echo.js given\n");
 			assert.throws(() => children.execFileSync("git", ["status"]), { "code": "ENOSYS" });
 		} finally {
 			childProcessShim.setSpawner(undefined);
