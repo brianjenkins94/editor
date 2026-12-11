@@ -17,18 +17,78 @@ export interface Way {
 }
 
 interface Recognizer {
-	"find": (file: string, source: ts.SourceFile) => Way[];
+	"find": (model: Model, file: string, text: string) => Way[];
 }
 
-const recognizers: Recognizer[] = [];
+const REGISTERS = [
+	"registerCommand",
+	"registerTextEditorCommand"
+];
+
+// A command an extension's package.json contributes is declared, and registering it uses it: its id is each string in
+// the first argument (a ternary's both), or a string const of the file's that it names.
+const commands: Recognizer = {
+	"find": function(model, file, text) {
+		if (path.posix.basename(file) === "package.json") {
+			const contributed: { "command": string }[] = JSON.parse(text)["contributes"]?.["commands"] ?? [];
+
+			return contributed.map((command) => ({ "key": "command|" + command.command, "file": file, "side": "declared" }));
+		}
+
+		if (!isCode(model, file) || !REGISTERS.some((name) => text.includes(name))) {
+			return [];
+		}
+
+		const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+		const consts = new Map<string, string>();
+
+		for (const statement of source.statements) {
+			if (ts.isVariableStatement(statement)) {
+				for (const declaration of statement.declarationList.declarations) {
+					if (ts.isIdentifier(declaration.name) && declaration.initializer !== undefined && ts.isStringLiteralLike(declaration.initializer)) {
+						consts.set(declaration.name.text, declaration.initializer.text);
+					}
+				}
+			}
+		}
+
+		const ids: string[] = [];
+
+		(function visit(node: ts.Node) {
+			if (ts.isCallExpression(node) && node.arguments.length > 0) {
+				const callee = ts.isPropertyAccessExpression(node.expression)
+					? node.expression.name.text
+					: node.expression.getText(source);
+
+				if (REGISTERS.includes(callee)) {
+					(function strings(argument: ts.Node) {
+						if (ts.isStringLiteralLike(argument)) {
+							ids.push(argument.text);
+						} else if (ts.isIdentifier(argument) && consts.has(argument.text)) {
+							ids.push(consts.get(argument.text));
+						} else {
+							ts.forEachChild(argument, strings);
+						}
+					})(node.arguments[0]);
+				}
+			}
+
+			ts.forEachChild(node, visit);
+		})(source);
+
+		return ids.map((id) => ({ "key": "command|" + id, "file": file, "side": "used" }));
+	}
+};
+
+const recognizers: Recognizer[] = [commands];
 
 export function waysIn(model: Model, repo: string, parent: Logger = log): Way[] {
 	using span = parent.span("silo.check.ways", { "repo": repo });
 
-	return model.tracked.filter((file) => isCode(model, file)).flatMap(function(file) {
-		const source = ts.createSourceFile(file, fs.readFileSync(path.join(repo, file)), ts.ScriptTarget.Latest, true);
+	return model.tracked.filter((file) => isCode(model, file) || path.posix.basename(file) === "package.json").flatMap(function(file) {
+		const text = fs.readFileSync(path.join(repo, file));
 
-		return recognizers.flatMap((recognizer) => recognizer.find(file, source));
+		return recognizers.flatMap((recognizer) => recognizer.find(model, file, text));
 	});
 }
 
@@ -115,16 +175,23 @@ if (isEntry(import.meta)) {
 			"why": "Search and replace across open files and the workspace.",
 			"owns": ["src/find/"]
 		},
-		"src/find/extension.ts": "export {};\n",
+		"src/find/package.json": {
+			"name": "find",
+			"contributes": {
+				"commands": [
+					{ "command": "editor.find", "title": "Find" },
+					{ "command": "editor.findNext", "title": "Find Next" },
+					{ "command": "editor.replace", "title": "Replace" }
+				]
+			}
+		},
+		"src/find/extension.ts": "const FIND = \"editor.find\";\n\nexport function activate(vscode, forward) {\n\tvscode.commands.registerCommand(FIND, () => undefined);\n\tvscode.commands.registerCommand(forward ? \"editor.findNext\" : \"editor.findPrevious\", () => undefined);\n}\n",
 		"src/tabs.ts": "export {};\n"
 	};
 
+	// (a command contributed and never registered is a dead end)
 	await withRepo(findAndReplace, async function(repo) {
-		assert.deepEqual(unworded(deadEnds(await load(repo), [
-			{ "key": "command|editor.find", "file": "src/find/package.json", "side": "declared" },
-			{ "key": "command|editor.find", "file": "src/find/extension.ts", "side": "used" },
-			{ "key": "command|editor.replace", "file": "src/find/package.json", "side": "declared" }
-		])), [
+		assert.deepEqual(unworded(check(await load(repo), repo)), [
 			{
 				"rule": "dead end",
 				"key": "dead end:command|editor.replace",
@@ -148,7 +215,7 @@ if (isEntry(import.meta)) {
 			"owns": ["src/find/", "npm:ignore"]
 		},
 		"src/find/package.json": {
-			"name": "find",
+			...findAndReplace["src/find/package.json"],
 			"dependencies": { "ignore": "latest", "left-pad": "latest" }
 		},
 		".silo/baseline.json": {
