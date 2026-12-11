@@ -99,13 +99,6 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **What a call reaches when the code doesn't say**, found by a background run in tsval, the canary (D-37).
 - `exceptions.ts`, which shows the kept effects a run decided outside the policy (F-64).
 
-### 11. Refine what's back
-
-What can go, or is written twice:
-
-- **The extension hosts' reports.** The workbench installs monaco's probes again (D-43), and Check the Architecture
-  names each context they report until `shared/architecture-model.ts` declares it.
-
 ### 12. Releasing
 
 - **editor-contrib**: `contrib/` (15 files) is a starting point for plugging an interpreter and a code renderer into the

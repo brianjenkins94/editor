@@ -101,6 +101,23 @@ export const nodes: NodeSpec[] = [
 		"observedBy": "root's topology",
 		"condition": "npm run debug-mcp"
 	},
+	{
+		"id": "exthost:LocalProcess:0",
+		"description": "The extension host that shares the workbench's realm: the bridge extension, which needs the page.",
+		"observedBy": "monaco-vscode-api's RPC probe (D-43)"
+	},
+	{
+		"id": "exthost:LocalWebWorker:0",
+		"description": "The web worker extension host: VS Code's built-in extensions and the editor's margin, history, insights and capabilities, and the workers they start, TypeScript's servers among them.",
+		"observedBy": "monaco-vscode-api's RPC probe, and the probe it loads into that worker (D-43)",
+		"condition": "once a web extension activates"
+	},
+	{
+		"id": "exthost-iframe",
+		"description": "The iframe VS Code starts the web worker extension host from, which hands the workbench the host's RPC port.",
+		"observedBy": "monaco-vscode-api's handshake probe (D-43)",
+		"condition": "once a web extension activates"
+	},
 	{ "id": "idb", "description": "IndexedDB: VS Code's user data, logs and storage; the workspace's write-back; BABLR's parses; the sign-in's key.", "observedBy": "the IDBObjectStore probe" },
 	{ "id": "zenfs", "description": "The workspace: a zen-fs SingleBuffer store in a SharedArrayBuffer the workbench creates and Run File's worker mounts too, at /workspace.", "observedBy": "each realm's /workspace mount" },
 	{ "id": "net:origin", "description": "The app's own server, the dev server or Pages.", "observedBy": "the service worker's fetch probe" },
@@ -746,6 +763,46 @@ export const channels: ChannelSpec[] = [
 		"transport": "IDBObjectStore (workspace-fs)",
 		"reason": "storage",
 		"description": "Writes, flushed and restored at boot."
+	},
+	{
+		"a": "workbench",
+		"b": "exthost:LocalProcess:0",
+		"protocol": "VS Code's extension host RPC",
+		"transport": "plain calls",
+		"reason": "in-realm",
+		"description": "MainThread and ExtHost proxy calls, by name, to the host in the workbench's realm."
+	},
+	{
+		"a": "workbench",
+		"b": "exthost:LocalWebWorker:0",
+		"protocol": "VS Code's extension host RPC",
+		"transport": "MessagePort",
+		"reason": "platform",
+		"description": "MainThread and ExtHost proxy calls, by name, to the web worker extension host."
+	},
+	{
+		"a": "exthost-iframe",
+		"b": "workbench",
+		"protocol": "VS Code's web worker host handshake",
+		"transport": "window.postMessage",
+		"reason": "platform",
+		"description": "The host's bootstrap, its NLS, the probe's port and the RPC port handed over."
+	},
+	{
+		"a": "exthost:LocalWebWorker:0",
+		"b": "sw",
+		"protocol": "HTTP",
+		"transport": "fetch, through the service worker",
+		"reason": "platform",
+		"description": "Extensions' files, tarballs for the dependency baseline, and what extensions fetch."
+	},
+	{
+		"a": "exthost:LocalWebWorker:0",
+		"b": "ext:*-language-features/*",
+		"protocol": "worker defined",
+		"transport": "Worker.postMessage",
+		"reason": "platform",
+		"description": "The workers built-in extensions start: TypeScript's syntax and semantic servers, the JSON language server."
 	}
 ];
 

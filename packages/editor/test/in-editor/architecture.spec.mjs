@@ -37,6 +37,10 @@ test("after a file runs, Check the Architecture finds nothing it doesn't allow, 
 	await expect(checked).toContainText(/run\s⇄\szenfs:.*program\s·\sread/u);
 	await expect(checked).toContainText(/run\s⇄\szenfs:.*runtime\s·\s/u);
 
+	// (the web worker extension host's handshake, which only monaco's probes report, D-43)
+	await filter.fill("exthost-iframe");
+	await expect(checked).toContainText(/RPC\sMessagePort\shandoff/u);
+
 	await filter.fill("allow");
 	await expect(checked).toContainText("Nothing the architecture doesn't allow", { "timeout": 15_000 });
 });

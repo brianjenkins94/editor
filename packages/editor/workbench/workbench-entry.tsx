@@ -2,8 +2,9 @@
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
 import type { LocalKind, Registered } from "./extensions";
 import { failureText } from "@brianjenkins94/editor-api/failures";
+import { classifyUrl, identifyWorker } from "@brianjenkins94/editor-api/probes";
 import { createHub, createRpcClient } from "@brianjenkins94/hub";
-import { boot, ExtensionHostKind, onWorkbenchActivity, registerExtension, registerFileSystemOverlay, setTerminalProcessFactory } from "@brianjenkins94/monaco-vscode-api/main";
+import { boot, ExtensionHostKind, installMonacoProbes, onWorkbenchActivity, registerExtension, registerFileSystemOverlay, setTerminalProcessFactory } from "@brianjenkins94/monaco-vscode-api/main";
 import { isCancellation, observe } from "@brianjenkins94/observability";
 import bridgeExtension from "bridge:extension";
 import capabilitiesExtension from "capabilities:extension";
@@ -84,6 +85,13 @@ workbenchHub.link(windowClientTransport(paneId, host));
 
 const { "log": paneLog, architecture } = observe(workbenchHub, { "network": NETWORK_PROBES });
 const architectureSeen = architectureStore(workbenchHub);
+
+// (what no hub carries, D-43: the workers the workbench starts, each extension host's calls and the workers it starts,
+// and webviews; they patch VS Code's own classes, so they go in before boot makes any)
+installMonacoProbes(architecture, {
+	"identifyWorker": identifyWorker,
+	"classifyUrl": classifyUrl
+});
 
 window.addEventListener("error", (event) => {
 	if (!event.message.includes("ResizeObserver loop")) {
