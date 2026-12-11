@@ -17,7 +17,7 @@ import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
 
 import { URL_UNDER_TEST } from "./architecture-harness.mjs";
 
-/** What's built that runs in a realm of its own, by its path in dist/: the module workers the workbench starts (BABLR's,
+/** What's built that runs in a realm of its own, by its path in dist/: the module workers the workbench starts (BABLR's, ESLint's,
  *  Run File's and Run Spec's: `new Worker(new URL("./worker.ts", import.meta.url))`, built to assets/worker-<hash>.js, or
  *  to assets/<folder>-worker.js while the dev server watches its build), found from the workbench's entry and what it imports, since dist/ keeps an earlier build's beside this one's; the classic
  *  workers an extension starts beside its bundle (extensions/<name>/<file>.js, not its bundle `extension-<hash>.js`); and
@@ -90,13 +90,18 @@ after(async () => {
 
 test("the entries are found", () => {
 	const sources = WORKERS.map(sourceOf);
-	const said = "the workbench starts BABLR's, Run File's and Run Spec's workers: " + WORKERS.join(", ");
+	const said = "the workbench starts BABLR's, ESLint's, Run File's and Run Spec's workers: " + WORKERS.join(", ");
 
-	assert.equal(WORKERS.length, 3, said);
+	assert.equal(WORKERS.length, 4, said);
 
 	// (a worker is named only where its statements are counted, which CI's build isn't unless dispatched)
 	if (sources.every((source) => source !== undefined)) {
-		assert.deepEqual(sources.toSorted(), ["bablr/worker.ts", "run/worker.ts", "spec/worker.ts"], said);
+		assert.deepEqual(sources.toSorted(), [
+			"bablr/worker.ts",
+			"eslint/worker.ts",
+			"run/worker.ts",
+			"spec/worker.ts"
+		], said);
 	}
 
 	assert.ok(ENTRIES.includes("extensions/capabilities/packages.js"), "the dependency baseline's worker is beside its extension: " + EXTENSIONS.join(", "));

@@ -15,6 +15,7 @@ import marginExtension from "margin:extension";
 import { render } from "preact";
 import { bablrExtension, installBablr } from "../bablr";
 import { debuggerExtension, installDebugger } from "../debugger";
+import { installEslint } from "../eslint";
 import { installRunFile, runFileExtension } from "../run";
 import { installLiveRuns } from "../run/live";
 import { NETWORK_PROBES } from "../shared/architecture";
@@ -310,6 +311,7 @@ function maybeBoot(): void {
 
 				installRunSpec(await own.spec, workbenchHub, bablr, nodeRunner.runs, paneLog);
 				installRunFile(await own.runFile, (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
+				installEslint(api as typeof import("vscode"), (await mounting)?.buffer, paneLog);
 				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(await own.debugger, (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
