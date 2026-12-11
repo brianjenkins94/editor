@@ -1,0 +1,5 @@
+{
+  "title": "almostnode closer to Node",
+  "why": "What almostnode does that Node doesn't, each fixed when a run needs it. stream's pipeline and finished call back without waiting, its constructors drop their options, and there's no zlib stream (readable-stream@4, Node's own code, as assert is, with zlib over pako). Error.captureStackTrace is trusted to exist, and Firefox's sets a string, so depd, and express with it, would fail there. TypeScript's CommonJS emit runs an import after the statements above it, and __importDefault lacks its check for a default. AsyncLocalStorage's store doesn't carry through timers, queueMicrotask or nextTick. net.connect to another host says it connected, then nothing answers, where refusing with EHOSTUNREACH would say why.",
+  "parent": "F-41"
+}

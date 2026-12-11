@@ -1,0 +1,5 @@
+{
+  "title": "A session's summary, by feature",
+  "why": "Each Claude Code session leaves a short summary of what it did and what it left undone, joined to the features whose files it edited, so a feature's sessions can be looked up months later: its why says only what's true now, and a commit is one line. The features come from the files a session edited, by backlog's ownersOf, as the reader's hover finds them (packages/debug-mcp/src/reader/keywords.ts), and Haiku writes the summary on the person's subscription (claude -p, never an API key), as it does the timeline. Where it's kept is F-77's question where-are-timelines-kept: in .silo/, committed, anyone who can read the repository reads it. It's worth building once someone asks what happened with a feature and the records and git don't say.",
+  "parent": "F-77"
+}

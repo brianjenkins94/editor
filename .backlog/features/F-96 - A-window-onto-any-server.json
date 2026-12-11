@@ -1,0 +1,5 @@
+{
+  "title": "A window onto any server",
+  "why": "A preview window opens onto any port a run serves, and has an address bar to go anywhere on it, as a browser opens a server on localhost. Only vite opens a window today (F-54). An agent's preview tools (F-97) ask the same commands (README.md, Agent tools).",
+  "parent": "F-23"
+}

@@ -1,0 +1,5 @@
+{
+  "title": "Debug Console, Watch and conditions",
+  "why": "The debugger answers what VS Code asks of it beyond stepping: evaluate, for the Debug Console, Watch and hover; a breakpoint's condition; and setExceptionBreakpoints, to stop where the program throws. Each fails or is ignored today (packages/editor/debugger/index.ts).",
+  "parent": "F-47"
+}

@@ -1,0 +1,8 @@
+{
+  "title": "An agent drives a preview",
+  "why": "An agent's tools open a preview window, go to an address, click, type and take a screenshot, as a person does in the window (F-96), so an agent can start servers and use their pages. They run on Playwright's engine (F-22), so a tool's click acts as a spec's does. previews_cdp, through chobitsu, evaluates code and reads the page but can't drive it.",
+  "parent": "F-23",
+  "needs": [
+    "F-96"
+  ]
+}

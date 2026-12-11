@@ -1,0 +1,5 @@
+{
+  "title": "Packages resolved as npm resolves them",
+  "why": "A package's dependencies resolve as npm's would. packages/editor/workbench/versions.ts differs in three ways: a negated os, as [\"!win32\"], is taken as another platform's and the package skipped; a peer is resolved as a dependency, and a package whose peer the shared copy doesn't satisfy gets a copy of its own, so two Reacts can load; and a nested copy's own dependencies lose to its parent's.",
+  "parent": "F-48"
+}

@@ -1,0 +1,5 @@
+{
+  "title": "A server's cookies reach its page",
+  "why": "A cookie a run's server sets reaches its page and goes back with the page's requests to that server, so a sign-in flow works. The service worker answers a page with a Response it makes (coi-serviceworker.js), and under the Fetch spec that Response's headers drop Set-Cookie, so a server's cookie never reaches its page; that's read from the spec, not yet tried. The service worker would keep a jar for each server. Every server's pages share the editor's origin, its localStorage, IndexedDB and document.cookie, where on a machine each port is its own origin: kept apart by port only if something needs it.",
+  "parent": "F-23"
+}

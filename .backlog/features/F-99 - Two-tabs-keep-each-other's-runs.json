@@ -1,0 +1,5 @@
+{
+  "title": "Two tabs keep each other's runs",
+  "why": "Two tabs that each keep runs both keep them. Each appends its run to .silo/runs/<person>.jsonl in its own copy of the workspace and saves the file whole (packages/editor/workbench/runs.ts), so the tab that saves last drops the other's runs. That's not yet been tried.",
+  "parent": "F-40"
+}
