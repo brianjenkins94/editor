@@ -454,6 +454,17 @@ function pathOfFileUrl(url: string): string {
 		: "/" + path;
 }
 
+// What a cache didn't find, forgotten, so it's looked for again.
+function forgetMisses(...caches: Map<string, unknown>[]): void {
+	for (const cache of caches) {
+		for (const [key, value] of cache) {
+			if (value === null) {
+				cache.delete(key);
+			}
+		}
+	}
+}
+
 // What a resolved module is as a URL, as import.meta.resolve gives it: a file's file: URL, a built-in's node: one.
 function urlOf(resolved: string): string {
 	if (resolved.startsWith("/")) {
@@ -988,6 +999,21 @@ function createRequire(
 
 	const { "resolution": resolutionCache, "packageJson": packageJsonCache, "nodeModules": nodeModulesCache } = resolverCaches.get(moduleCache);
 
+	// Whether there's a file or folder at a path, its miss's exception kept without a stack: a resolution tries a dozen
+	// paths for each module, and the editor's disk (ZenFS) answers each miss with an exception that captures three, about
+	// 30 µs. ESLint's config took 2 minutes to load in the editor, three quarters of it in those.
+	const exists = (path: string): boolean => {
+		const { stackTraceLimit } = Error;
+
+		Error.stackTraceLimit = 0;
+
+		try {
+			return vfs.existsSync(path);
+		} finally {
+			Error.stackTraceLimit = stackTraceLimit;
+		}
+	};
+
 	const getParsedPackageJson = (pkgPath: string): PackageJson | null => {
 		if (packageJsonCache.has(pkgPath)) {
 			return packageJsonCache.get(pkgPath);
@@ -1010,7 +1036,7 @@ function createRequire(
 	// Helper to try resolving a path with extensions
 	const tryResolveFile = (basePath: string): string | null => {
 		// Try exact path first
-		if (vfs.existsSync(basePath)) {
+		if (exists(basePath)) {
 			const stats = vfs.statSync(basePath);
 
 			if (stats.isFile()) {
@@ -1021,7 +1047,7 @@ function createRequire(
 			for (const index of ["index.js", "index.ts", "index.json"]) {
 				const indexPath = pathShim.join(basePath, index);
 
-				if (vfs.existsSync(indexPath)) {
+				if (exists(indexPath)) {
 					return indexPath;
 				}
 			}
@@ -1033,7 +1059,7 @@ function createRequire(
 		for (const ext of extensions) {
 			const withExt = basePath + ext;
 
-			if (vfs.existsSync(withExt)) {
+			if (exists(withExt)) {
 				return withExt;
 			}
 		}
@@ -1202,7 +1228,7 @@ function createRequire(
 					if (resolved && resolved.length > 0) {
 						const fullPath = pathShim.join(searchDir, resolved[0]);
 
-						if (vfs.existsSync(fullPath)) {
+						if (exists(fullPath)) {
 							return fullPath;
 						}
 					}
@@ -1224,7 +1250,7 @@ function createRequire(
 			: pathShim.resolve(fromDir, id);
 
 		// Try exact path
-		if (vfs.existsSync(resolved)) {
+		if (exists(resolved)) {
 			const stats = vfs.statSync(resolved);
 
 			if (stats.isFile()) {
@@ -1250,7 +1276,7 @@ function createRequire(
 			for (const index of ["index.js", "index.ts", "index.json"]) {
 				const indexPath = pathShim.join(resolved, index);
 
-				if (vfs.existsSync(indexPath)) {
+				if (exists(indexPath)) {
 					resolutionCache.set(cacheKey, indexPath);
 
 					return indexPath;
@@ -1264,7 +1290,7 @@ function createRequire(
 		for (const ext of extensions) {
 			const withExt = resolved + ext;
 
-			if (vfs.existsSync(withExt)) {
+			if (exists(withExt)) {
 				resolutionCache.set(cacheKey, withExt);
 
 				return withExt;
@@ -1332,9 +1358,11 @@ function createRequire(
 			? parts[0] + "/" + parts[1]
 			: parts[0];
 
+		// (an install only adds files, so what was found stays found, and only what wasn't is looked for again: a run in a
+		// fresh workspace installs each package as it first requires it, and with every resolution forgotten at each,
+		// ESLint's config took 2 minutes to load in the editor)
 		if (!installed && options.install?.(name, fromDir) === true) {
-			packageJsonCache.clear();
-			nodeModulesCache.clear();
+			forgetMisses(resolutionCache, packageJsonCache, nodeModulesCache);
 
 			return resolveModule(id, fromDir, true);
 		}
