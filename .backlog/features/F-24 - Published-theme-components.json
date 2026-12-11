@@ -1,6 +1,6 @@
 {
   "title": "Published theme components",
-  "why": "The theme's composed components publish as packages of their own: <app-window>, the movable window every preview opens in, and vscode-theme, Web Awesome with VS Code's look. Each works installed from its tarball outside this repository, with Web Awesome and without it, and its types refuse what it doesn't take. The example consumer is that page, checked on the tarballs CI packs, so cd never publishes a component that fails there.",
+  "why": "The theme's composed components publish as packages of their own: <app-window>, the movable window every preview opens in, and vscode-theme, Web Awesome with VS Code's look. Each works installed from its tarball outside this repository, with Web Awesome and without it, and its types refuse what it doesn't take. The example consumer is that page, checked on the tarballs CI packs, so cd never publishes a component that fails there. A component's custom-elements.json, and what the components need from Web Awesome (packages/theme/src/web-awesome.ts), are written from Web Awesome and the components' code by packages/theme/scripts/web-awesome.mjs, and the theme's test fails when either is stale (D-38).",
   "owns": [
     "components/app-window/",
     "components/vscode-theme/",
