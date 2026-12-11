@@ -3,6 +3,7 @@ import type { ArchitectureStore } from "@brianjenkins94/observability";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { ObservedChannel, ObservedTopology, Violation } from "../shared/architecture-model";
+import type { OwnExtension } from "./extensions";
 import { serve } from "@brianjenkins94/hub";
 import { checkConformance } from "../shared/architecture-model";
 
@@ -34,6 +35,19 @@ function sayViolation(violation: Violation): string {
 		// No default
 	}
 }
+
+export const architectureCheckExtension: OwnExtension = {
+	"name": "architecture-check",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.architecture.check",
+				"title": "Check the Architecture",
+				"category": "Editor"
+			}
+		]
+	}
+};
 
 export function installArchitectureCheck(vscode: typeof vscodeApi, hub: Hub, store: ArchitectureStore, parent: Logger): void {
 	const output = vscode.window.createOutputChannel("Architecture");

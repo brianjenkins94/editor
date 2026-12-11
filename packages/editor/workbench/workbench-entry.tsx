@@ -13,26 +13,26 @@ import historyExtension from "history:extension";
 import insightsExtension from "insights:extension";
 import marginExtension from "margin:extension";
 import { render } from "preact";
-import { installBablr } from "../bablr";
-import { installDebugger } from "../debugger";
-import { installRunFile } from "../run";
+import { bablrExtension, installBablr } from "../bablr";
+import { debuggerExtension, installDebugger } from "../debugger";
+import { installRunFile, runFileExtension } from "../run";
 import { installLiveRuns } from "../run/live";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { nameEditorsWorkers } from "../shared/coverage";
 import { reportWorkbenchMetrics } from "../shared/editor-metrics";
 import { windowClientTransport } from "../shared/pane-link";
-import { installRunSpec } from "../spec";
-import { installArchitectureCheck } from "./architecture-check";
+import { installRunSpec, specExtension } from "../spec";
+import { architectureCheckExtension, installArchitectureCheck } from "./architecture-check";
 import { architectureStore } from "./architecture-store";
 import { backlogReader } from "./backlog";
 import { wireWorkbenchHub } from "./bridge-link";
 import { installCapabilityConfirm } from "./capability-confirm";
 import { installCodeReach } from "./code-reach";
-import { installDecisions } from "./decisions";
-import { loadContributedExtensions, registerExtensionFolder } from "./extensions";
-import { installFeaturesView } from "./features-view";
-import { installFsTrace } from "./fs-trace";
-import { installGitHistory } from "./git-history";
+import { decisionsExtension, installDecisions } from "./decisions";
+import { loadContributedExtensions, ownApi, registerExtensionFolder } from "./extensions";
+import { featuresViewExtension, installFeaturesView } from "./features-view";
+import { fsTraceExtension, installFsTrace } from "./fs-trace";
+import { gitHistoryExtension, installGitHistory } from "./git-history";
 import { installGitPush } from "./git-push";
 import { commitPart, installGitReview } from "./git-review";
 import { installGitService } from "./git-service";
@@ -40,17 +40,17 @@ import { nodeModulesProvider } from "./node-modules-provider";
 import { createNodeRunner } from "./node-runner";
 import { installPaneViews } from "./pane-views";
 import { installPreviewGate } from "./preview-gate";
-import { installPreviewOpen } from "./preview-open";
-import { installPreviewSessions } from "./preview-session";
+import { installPreviewOpen, previewOpenExtension } from "./preview-open";
+import { installPreviewSessions, previewSessionExtension } from "./preview-session";
 import { announceWorkspaceSettings, followProjectSwitches, openProject, OVERRIDABLE_DEFAULTS, serveOrigin } from "./project";
 import { installRunningStatus } from "./running-status";
-import { installTasks } from "./tasks";
+import { installTasks, tasksExtension } from "./tasks";
 import { createBashProcess, serveTerminals } from "./terminal";
 import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { watchVersions } from "./versions";
 import { installWaysInUsed } from "./ways-in";
-import { installWorkView } from "./work-view";
+import { installWorkView, workViewExtension } from "./work-view";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
 import { holdFiles, installWorkspaceFs } from "./workspace-fs";
@@ -272,6 +272,22 @@ function maybeBoot(): void {
 			});
 
 			const bridgeExt = builtIn(bridgeExtension, ExtensionHostKind.LocalProcess);
+			// (each workbench module's own extension, for what it declares: D-48)
+			const own = {
+				"bablr": ownApi(bablrExtension),
+				"spec": ownApi(specExtension),
+				"runFile": ownApi(runFileExtension),
+				"debugger": ownApi(debuggerExtension),
+				"previewSession": ownApi(previewSessionExtension),
+				"previewOpen": ownApi(previewOpenExtension),
+				"tasks": ownApi(tasksExtension),
+				"featuresView": ownApi(featuresViewExtension),
+				"workView": ownApi(workViewExtension),
+				"decisions": ownApi(decisionsExtension),
+				"architectureCheck": ownApi(architectureCheckExtension),
+				"fsTrace": ownApi(fsTraceExtension),
+				"gitHistory": ownApi(gitHistoryExtension)
+			};
 
 			bridgeExt.setAsDefaultApi().catch((error: unknown) => {
 				bootSpan.error("setAsDefaultApi failed", {
@@ -285,38 +301,38 @@ function maybeBoot(): void {
 				installGitReview(workbenchHub, git);
 				const remote = installGitPush(workbenchHub, paneLog);
 
-				installGitHistory(api as typeof import("vscode"), workbenchHub, remote);
+				installGitHistory(await own.gitHistory, workbenchHub, remote);
 				installPaneViews(api as typeof import("vscode"));
-				const bablr = installBablr(api as typeof import("vscode"), workbenchHub, paneLog);
+				const bablr = installBablr(await own.bablr, workbenchHub, paneLog);
 
 				const previewEffects = installPreviewGate(api as typeof import("vscode"), workbenchHub, paneLog);
 				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, previewEffects, paneLog);
 
-				installRunSpec(api as typeof import("vscode"), workbenchHub, bablr, nodeRunner.runs, paneLog);
-				installRunFile(api as typeof import("vscode"), (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
+				installRunSpec(await own.spec, workbenchHub, bablr, nodeRunner.runs, paneLog);
+				installRunFile(await own.runFile, (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
 				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);
 				watchVersions(api as typeof import("vscode"));
-				installDebugger(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
+				installDebugger(await own.debugger, (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
 				installLiveRuns(api as typeof import("vscode"), paneLog);
 				installCapabilityConfirm(api as typeof import("vscode"), paneLog);
 				installWaysInUsed(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
-				installPreviewSessions(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
-				installPreviewOpen(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
+				installPreviewSessions(await own.previewSession, nodeRunner, workbenchHub, paneLog);
+				installPreviewOpen(await own.previewOpen, nodeRunner, workbenchHub, paneLog);
 
 				setTerminalProcessFactory((fire, cwd) => createBashProcess(api as typeof import("vscode"), nodeRunner, workbenchHub, fire, cwd));
 				serveTerminals(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
-				installTasks(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
+				installTasks(await own.tasks, nodeRunner, workbenchHub, paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
 				const backlog = backlogReader(api as typeof import("vscode"), paneLog);
 
-				installFeaturesView(api as typeof import("vscode"), backlog, installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog), paneLog);
-				installWorkView(api as typeof import("vscode"), workbenchHub, backlog);
-				installDecisions(api as typeof import("vscode"), workbenchHub, backlog);
-				installFsTrace(workbenchHub, api as typeof import("vscode"), paneLog);
-				installArchitectureCheck(api as typeof import("vscode"), workbenchHub, architectureSeen, paneLog);
+				installFeaturesView(await own.featuresView, backlog, installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog), paneLog);
+				installWorkView(await own.workView, workbenchHub, backlog);
+				installDecisions(await own.decisions, workbenchHub, backlog);
+				installFsTrace(workbenchHub, await own.fsTrace, paneLog);
+				installArchitectureCheck(await own.architectureCheck, workbenchHub, architectureSeen, paneLog);
 				reportWorkbenchMetrics(workbenchHub, (await mounting)?.buffer, architectureSeen);
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {
 					publishColors?.();

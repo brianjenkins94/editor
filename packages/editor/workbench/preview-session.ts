@@ -1,6 +1,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { OwnExtension } from "./extensions";
 import type { NodeRunner } from "./node-runner";
 
 interface Request { "seq": number; "command": string }
@@ -76,6 +77,19 @@ function adapterOf(vscode: typeof vscodeApi, runner: NodeRunner, hub: Hub, servi
 		}
 	});
 }
+
+export const previewSessionExtension: OwnExtension = {
+	"name": "preview-session",
+	"contributes": {
+		"debuggers": [
+			{
+				"type": "preview",
+				"label": "Preview",
+				"hiddenWhen": "true"
+			}
+		]
+	}
+};
 
 export function installPreviewSessions(vscode: typeof vscodeApi, runner: NodeRunner, hub: Hub, log: Logger): void {
 	vscode.debug.registerDebugAdapterDescriptorFactory("preview", {

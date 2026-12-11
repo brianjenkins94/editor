@@ -5,6 +5,7 @@ import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { Answer } from "../run/paused";
 import type { Ended, Paused } from "../run/worker";
+import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
 import { isEntry } from "@brianjenkins94/util/env";
 import { installDecide } from "../capabilities/decide";
@@ -502,6 +503,72 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 		}
 	});
 }
+
+export const debuggerExtension: OwnExtension = {
+	"name": "debugger",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.debug.skipWaits",
+				"title": "Skip Waits",
+				"category": "Debug",
+				"icon": "$(rocket)",
+				"enablement": "debugType == tsval"
+			},
+			{
+				"command": "editor.debug.waitRealTime",
+				"title": "Wait in Real Time",
+				"category": "Debug",
+				"icon": "$(watch)",
+				"enablement": "debugType == tsval"
+			}
+		],
+		"debuggers": [
+			{
+				"type": "tsval",
+				"label": "Run",
+				"languages": [
+					"typescript",
+					"javascript"
+				],
+				"configurationAttributes": {
+					"launch": {
+						"properties": {
+							"program": {
+								"type": "string",
+								"description": "The file to run.",
+								// eslint-disable-next-line no-template-curly-in-string -- VS Code's variable, for it to substitute
+								"default": "${file}"
+							}
+						}
+					}
+				}
+			}
+		],
+		"breakpoints": [
+			{
+				"language": "typescript"
+			},
+			{
+				"language": "javascript"
+			}
+		],
+		"menus": {
+			"debug/toolBar": [
+				{
+					"command": "editor.debug.skipWaits",
+					"when": "debugType == tsval && !editor.skipWaits",
+					"group": "navigation@10"
+				},
+				{
+					"command": "editor.debug.waitRealTime",
+					"when": "debugType == tsval && editor.skipWaits",
+					"group": "navigation@10"
+				}
+			]
+		}
+	}
+};
 
 // F5 runs the open file under the debugger, in Run File's worker (D-3): a session of the debug type tsval, whose adapter
 // runs in the workbench.

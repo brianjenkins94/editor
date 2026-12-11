@@ -30,6 +30,29 @@ export function registerExtensionFolder<Kind extends LocalKind>(manifest: Manife
 	return extension as Registered<Kind>;
 }
 
+export interface OwnExtension { "name": string; "contributes": NonNullable<Manifest["contributes"]> }
+
+// A workbench module declares its commands, debuggers and tasks in an extension of its own, and answers them with that
+// extension's API: VS Code lets only the extension that declares a debugger answer it (D-48). Its code is empty: an
+// extension without any is one VS Code deduces the kind of from what it declares, and a debugger makes it a
+// workspace extension, disabled here, where only web ones run. Code makes it a web extension, as the bridge is.
+export async function ownApi(extension: OwnExtension): Promise<typeof vscodeApi> {
+	const registered = registerExtension({
+		"name": extension.name,
+		"publisher": "brianjenkins94",
+		"version": "0.0.1",
+		"engines": {
+			"vscode": "*"
+		},
+		"browser": "extension.js",
+		"contributes": extension.contributes
+	}, ExtensionHostKind.LocalProcess);
+
+	registered.registerFileUrl("./extension.js", "data:text/javascript,");
+
+	return registered.getApi();
+}
+
 function folderOf(given: string): URL | undefined {
 	try {
 		const url = new URL(given, location.href);

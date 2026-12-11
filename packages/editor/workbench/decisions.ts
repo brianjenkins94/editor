@@ -2,6 +2,7 @@ import type { Model } from "@brianjenkins94/backlog";
 import type { Hub } from "@brianjenkins94/hub";
 import type * as vscodeApi from "vscode";
 import type { BacklogReader } from "./backlog";
+import type { OwnExtension } from "./extensions";
 import * as path from "node:path";
 import { covers, ownersOf } from "@brianjenkins94/backlog/ownership";
 import { serve } from "@brianjenkins94/hub";
@@ -167,6 +168,19 @@ export function markdownOf(decided: Decided): string {
 		""
 	].join("\n");
 }
+
+export const decisionsExtension: OwnExtension = {
+	"name": "decisions",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.decisions.show",
+				"title": "What's Been Decided About…",
+				"category": "Backlog"
+			}
+		]
+	}
+};
 
 // Backlog: What's Been Decided About… (F-69), and `decisions.for` for an agent's decisions_for.
 export function installDecisions(vscode: typeof vscodeApi, hub: Hub, reader: BacklogReader): void {

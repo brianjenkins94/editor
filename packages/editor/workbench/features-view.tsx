@@ -3,6 +3,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { JSX } from "preact";
 import type * as vscodeApi from "vscode";
 import type { Backlog, BacklogReader } from "./backlog";
+import type { OwnExtension } from "./extensions";
 import type { Needed, Ran, TestsNeeded } from "./tests-needed";
 import { testsOf } from "@brianjenkins94/backlog";
 import { registerCustomView, ViewContainerLocation } from "@brianjenkins94/monaco-vscode-api/main";
@@ -249,6 +250,19 @@ function Features({ reader, running, onRun, onOpen, needs }: Props): JSX.Element
 		</div>
 	);
 }
+
+export const featuresViewExtension: OwnExtension = {
+	"name": "features-view",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.features.show",
+				"title": "Show Features",
+				"category": "Backlog"
+			}
+		]
+	}
+};
 
 // Backlog: Show Features (F-68): what the change since the last commit needs (F-70), then each feature's state, what it's
 // under and needs, and its tests. A Run runs its tests as Run File does, one file after another.

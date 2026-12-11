@@ -1,6 +1,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { OwnExtension } from "./extensions";
 import type { NodeRunner } from "./node-runner";
 import { serve } from "@brianjenkins94/hub";
 import { createBashProcess } from "./terminal";
@@ -9,6 +10,31 @@ import { commandExecuted, FINISHED } from "./terminal/integration";
 const EXECUTED = commandExecuted();
 
 interface Script { "name": string; "folder": string; "line": string }
+
+export const tasksExtension: OwnExtension = {
+	"name": "tasks",
+	"contributes": {
+		"taskDefinitions": [
+			{
+				"type": "run",
+				"required": [
+					"script",
+					"folder"
+				],
+				"properties": {
+					"script": {
+						"type": "string",
+						"description": "The package.json script."
+					},
+					"folder": {
+						"type": "string",
+						"description": "The folder its package.json is in."
+					}
+				}
+			}
+		]
+	}
+};
 
 export function installTasks(vscode: typeof vscodeApi, runner: NodeRunner, hub: Hub, log: Logger): void {
 	const scripts = async (): Promise<Script[]> => {

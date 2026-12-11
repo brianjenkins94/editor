@@ -4,6 +4,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { JSX } from "preact";
 import type * as vscodeApi from "vscode";
 import type { Backlog, BacklogReader } from "./backlog";
+import type { OwnExtension } from "./extensions";
 import { summaryLine, work } from "@brianjenkins94/backlog";
 import { serve } from "@brianjenkins94/hub";
 import { registerCustomView, ViewContainerLocation } from "@brianjenkins94/monaco-vscode-api/main";
@@ -195,6 +196,19 @@ function Work({ reader, onOpen }: { "reader": BacklogReader; "onOpen": (id: stri
 		</div>
 	);
 }
+
+export const workViewExtension: OwnExtension = {
+	"name": "work-view",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.work.show",
+				"title": "Show Work",
+				"category": "Backlog"
+			}
+		]
+	}
+};
 
 // Backlog: Show Work (F-68): the work `backlog check` prints, by feature, read again as the records and runs change.
 export function installWorkView(vscode: typeof vscodeApi, hub: Hub, reader: BacklogReader): void {

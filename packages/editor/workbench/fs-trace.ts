@@ -2,6 +2,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Call } from "../shared/fs-boundaries";
+import type { OwnExtension } from "./extensions";
 import { serve } from "@brianjenkins94/hub";
 import { traceCalls } from "../shared/fs-boundaries";
 
@@ -27,6 +28,19 @@ function lineOf(call: Call): string {
 
 	return `${time} ${call.boundary} ${call.operation} ${call.caller} ${call.path ?? ""} ${call.ms.toFixed(1)} ms${call.bytes > 0 ? ` ${String(call.bytes)} B` : ""}`;
 }
+
+export const fsTraceExtension: OwnExtension = {
+	"name": "fs-trace",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.fs.trace",
+				"title": "Trace File Calls…",
+				"category": "Editor"
+			}
+		]
+	}
+};
 
 export function installFsTrace(hub: Hub, vscode: typeof vscodeApi, log: Logger): void {
 	const output = vscode.window.createOutputChannel("File Calls");

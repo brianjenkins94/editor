@@ -3,6 +3,7 @@ import type { SpanRef } from "@brianjenkins94/editor-api/spans";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { OwnExtension } from "../workbench/extensions";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { createRpcClient, portTransport, serve } from "@brianjenkins94/hub";
 import { createPool, roomFor } from "@brianjenkins94/pool";
@@ -46,6 +47,19 @@ interface Checked {
 	"cancelled"?: true;
 	"unparsable": { "file": string; "lines": number; "why": string }[];
 }
+
+export const bablrExtension: OwnExtension = {
+	"name": "bablr",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.bablr.check",
+				"title": "Check Which Files Parse…",
+				"category": "BABLR"
+			}
+		]
+	}
+};
 
 export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): Bablr {
 	const diagnostics = vscode.languages.createDiagnosticCollection("BABLR");

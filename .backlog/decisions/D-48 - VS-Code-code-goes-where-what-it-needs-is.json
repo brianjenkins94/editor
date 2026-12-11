@@ -1,0 +1,22 @@
+{
+  "title": "VS Code code goes where what it needs is",
+  "features": [
+    "F-19",
+    "F-20"
+  ],
+  "context": "The editor runs VS Code code in two places. A worker extension is a folder in packages/editor/extensions/ with a package.json, run in VS Code's web-worker extension host, and reaches the editor only over the hub: capabilities, history, insights and margin. A workbench module is code in the page, in workbench/, run/, debugger/, spec/, bablr/ or capabilities/, handed a vscode API by workbench-entry.tsx. Until now every module used the bridge's API and declared its commands, debuggers and tasks in the bridge's package.json, which only F-20 owns: 17 commits since the cut changed it, for about 12 features. VS Code also lets only the extension that declares a debugger register its adapter (extHostDebugService's definesDebugType), so a debugger declared anywhere but the bridge couldn't be answered from the bridge's API.",
+  "decision": [
+    "Code that only needs VS Code's API, or that VS Code takes only from an extension (a tsserver plugin, a pane view), is a worker extension, off the page's thread.",
+    "Code that needs what only the page has (the workspace's SharedArrayBuffer, the node runner, the git service, the workbench hub) is a workbench module.",
+    "A workbench module that declares something exports an OwnExtension beside its install function, its name and contributes, and workbench-entry.tsx registers it with ownApi (workbench/extensions.ts) and hands the module that extension's API. The bridge declares only its own code's commands.",
+    "Heavy work in a workbench module runs in a worker of its own, as BABLR's parses and Run File's runs do, since the module itself runs on the page's thread."
+  ],
+  "consequences": [
+    "A palette entry, debugger or task is owned by the feature that owns the code answering it, and leaves with it.",
+    "An extension from outside reaches a workbench module only through what the bridge exports, as the run contract (F-84) will."
+  ],
+  "alternatives": [
+    "Every declaration in the bridge's package.json, as before: one file every feature edits, and debuggers that must be the bridge's.",
+    "Each module a folder extension of its own, as pre-cut's were: a build and a package.json each, for code that runs in the page anyway."
+  ]
+}

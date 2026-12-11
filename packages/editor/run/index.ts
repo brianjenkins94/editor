@@ -4,6 +4,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Spawned } from "almostnode/runtime";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
+import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
 import type { Answer } from "./paused";
 import type { Ended, Paused, Said, Skipping, Spawning, Started, Typed } from "./worker";
@@ -503,6 +504,19 @@ function lastLines(lines: string[]): { "output": string[]; "outputLeftOut"?: num
 			: {}
 	};
 }
+
+export const runFileExtension: OwnExtension = {
+	"name": "run-file",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.run.file",
+				"title": "Run File",
+				"category": "Editor"
+			}
+		]
+	}
+};
 
 // A run is a debug session (D-15), its output in Run File's channel. It's listed with what else is running while it runs,
 // so the status bar's list shows it, and stops it as Cancel does. Run File runs the file open in the editor, or one by

@@ -103,7 +103,7 @@ export const nodes: NodeSpec[] = [
 	},
 	{
 		"id": "exthost:LocalProcess:0",
-		"description": "The extension host that shares the workbench's realm: the bridge extension, which needs the page.",
+		"description": "The extension host that shares the workbench's realm: the bridge extension, which needs the page, and each workbench module's own (D-48).",
 		"observedBy": "monaco-vscode-api's RPC probe (D-43)"
 	},
 	{

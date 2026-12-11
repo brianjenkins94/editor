@@ -1,8 +1,22 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { OwnExtension } from "./extensions";
 import type { NodeRunner } from "./node-runner";
 import { log } from "@brianjenkins94/util/logger";
+
+export const previewOpenExtension: OwnExtension = {
+	"name": "preview-open",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.preview.open",
+				"title": "Open a Window onto a Port…",
+				"category": "Preview"
+			}
+		]
+	}
+};
 
 // Preview: Open a Window onto a Port…, a port a run serves picked from them, or another typed: the shell opens the window
 // (F-96). Given a port, as an agent's tool gives one, it opens that one.

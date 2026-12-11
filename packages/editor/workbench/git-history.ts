@@ -1,6 +1,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { HttpClient } from "isomorphic-git";
 import type * as vscodeApi from "vscode";
+import type { OwnExtension } from "./extensions";
 import { serve } from "@brianjenkins94/hub";
 import { blameOf } from "../shared/git-hunks";
 import * as engine from "./git-engine";
@@ -16,6 +17,19 @@ interface BlameRun { "from": number; "to": number; "commit": string; "boundary"?
 function labelOf(run: BlameRun): string {
 	return run.commit === "working" ? "working" : `${run.commit} ${run.date?.slice(0, 10) ?? ""} ${run.author ?? ""}${run.boundary === true ? " (or older)" : ""}`.trimEnd();
 }
+
+export const gitHistoryExtension: OwnExtension = {
+	"name": "git-history",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.git.blame",
+				"title": "Show Blame for This File",
+				"category": "Git"
+			}
+		]
+	}
+};
 
 export function installGitHistory(vscode: typeof vscodeApi, hub: Hub, remote?: HttpClient): void {
 	const readWorking = async (path: string): Promise<string> => new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.file(DIR + "/" + path)));

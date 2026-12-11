@@ -2,6 +2,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
+import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { portTransport, requestOnce } from "@brianjenkins94/hub";
@@ -26,6 +27,24 @@ export function helpersUrl(): string {
 export function builtinUrl(name: string): string {
 	return new URL(`spec/node/${name}.js`, location.href).href;
 }
+
+export const specExtension: OwnExtension = {
+	"name": "spec",
+	"contributes": {
+		"commands": [
+			{
+				"command": "editor.spec.run",
+				"title": "Run Spec",
+				"category": "Test"
+			},
+			{
+				"command": "editor.spec.runAll",
+				"title": "Run All Specs",
+				"category": "Test"
+			}
+		]
+	}
+};
 
 export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, runs: RunRegistry, parent: Logger): void {
 	vscode.commands.registerCommand("editor.spec.run", async () => {
