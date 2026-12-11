@@ -2,6 +2,7 @@
   "title": "Worker pool",
   "why": "Background work, like BABLR's parses and a package's slices, runs on as many workers as the machine has room for, not a fixed number (D-40). A pool (packages/pool) starts with one and never takes more than the cores less two. It learns each kind of job's pace, its best time per unit of its size, and after each round, as many jobs as ran at once, it runs one fewer at once if they ran more than half again slower than that, or one more if jobs are waiting and they didn't. So it grows on a machine with room, and settles near what a busy one can take. A worker that failed is retired, and the next job that needs one starts another, numbered past every one before it.",
   "owns": [
-    "packages/pool/"
+    "packages/pool/",
+    "npm:@brianjenkins94/pool"
   ]
 }

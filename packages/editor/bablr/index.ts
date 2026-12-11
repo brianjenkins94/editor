@@ -5,6 +5,7 @@ import type { SpanRef } from "@brianjenkins94/util/silo/annotations";
 import type * as vscodeApi from "vscode";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { createRpcClient, portTransport, serve } from "@brianjenkins94/hub";
+import { createPool, roomFor } from "@brianjenkins94/pool";
 import { blobText, status } from "../workbench/git-engine";
 
 const DIR = "/workspace";
@@ -16,8 +17,9 @@ const MOST_OTHERS = 50;
 
 const MOST_WHY = 300;
 
-// (each a whole parser, so no more than four, and two cores left for the rest of the editor)
-const MOST_WORKERS = Math.max(1, Math.min(4, navigator.hardwareConcurrency - 2));
+// (each a whole parser, held in memory, so no more than four, however much room the machine has: the pool decides how
+// many of those run at once, D-40)
+const MOST_WORKERS = Math.min(4, roomFor());
 
 interface Parse { "parsed": boolean; "why"?: string }
 
@@ -47,8 +49,6 @@ interface Checked {
 
 export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): Bablr {
 	const diagnostics = vscode.languages.createDiagnosticCollection("BABLR");
-	// (each worker by its number, with how many asks it has ahead)
-	const started = new Map<number, { "ask": <T>(name: string, args: unknown, signal?: AbortSignal) => Promise<T>; "waiting": () => number }>();
 
 	const warn = (uri: vscodeApi.Uri, why: string): void => {
 		const warning = new vscode.Diagnostic(new vscode.Range(0, 0, 0, 0), `BABLR can't parse this file, so nothing can be attached to its code (notes, runtime evidence): ${why.slice(0, MOST_WHY)}`, vscode.DiagnosticSeverity.Warning);
@@ -71,77 +71,54 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 		}
 	});
 
-	function spawn(number: number): NonNullable<ReturnType<typeof started.get>> {
-		const spawned = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module", "name": String(number) });
+	// A first keep of a run parses each file it ran, so they're parsed side by side, as many at once as the machine
+	// takes (F-78).
+	const pool = createPool({ "spawn": spawn, "most": MOST_WORKERS });
+
+	// A worker of the pool's, asked by its number (worker.ts serves bablr.<number>.<name>).
+	function spawn(number: number) {
+		const spawned = new Worker(new URL("./worker.ts", import.meta.url), {
+			"type": "module",
+			"name": String(number)
+		});
 		const dead = new AbortController();
 		const rpc = createRpcClient(hub);
-		let tail: Promise<unknown> = Promise.resolve();
-		let waiting = 0;
-
 		const unlink = hub.link(portTransport(spawned));
+		const one = {
+			"number": number,
+			"request": async <T>(name: string, args: unknown, signal?: AbortSignal): Promise<T> => rpc.request(`bablr.${String(number)}.${name}`, args, {
+				"timeoutMs": Infinity,
+				"waitForResponderMs": 60_000,
+				"signal": signal === undefined
+					? dead.signal
+					: AbortSignal.any([signal, dead.signal])
+			}) as Promise<T>
+		};
 
-		// (a worker that failed goes, unlinked and stopped, and the next ask starts another in its place)
+		// (a worker that failed is retired, unlinked and stopped, and the next ask starts another in its place)
 		watchWorker(spawned, "bablr-worker", (message) => {
 			dead.abort(new Error("BABLR's worker failed: " + message));
-			started.delete(number);
+			pool.retire(one);
 			unlink();
 			spawned.terminate();
 		});
 
-		const one = {
-			"ask": async <T>(name: string, args: unknown, signal?: AbortSignal): Promise<T> => log.span("editor.bablr.ask", {
-				"op": name,
-				"worker": number,
-				"bytes": sourceBytes(args),
-				"ahead": waiting
-			}, async () => {
-				const combined = signal === undefined
-					? dead.signal
-					: AbortSignal.any([signal, dead.signal]);
-				const run = tail.then(async () => rpc.request(`bablr.${String(number)}.${name}`, args, { "timeoutMs": Infinity, "waitForResponderMs": 60_000, "signal": combined }) as Promise<T>);
-
-				tail = run.catch(() => undefined);
-				waiting += 1;
-
-				try {
-					return await run;
-				} finally {
-					waiting -= 1;
-				}
-			}),
-			"waiting": () => waiting
-		};
-
-		started.set(number, one);
-
 		return one;
 	}
 
-	// An idle worker, or another started while every one is busy, up to MOST_WORKERS; past that, the least busy. A first
-	// keep of a run parses each file it ran, so they're parsed side by side.
-	const worker = (): NonNullable<ReturnType<typeof started.get>> => {
-		const pool = [...started.values()];
-		const idle = pool.find((each) => each.waiting() === 0);
+	const ask = async <T>(name: string, args: unknown, signal?: AbortSignal): Promise<T> => pool.run(name, sourceBytes(args), async (one) => log.span("editor.bablr.ask", {
+		"op": name,
+		"worker": one.number,
+		"bytes": sourceBytes(args),
+		"limit": pool.limit()
+	}, async () => {
+		signal?.throwIfAborted();
 
-		if (idle !== undefined) {
-			return idle;
-		}
-
-		if (pool.length < MOST_WORKERS) {
-			let number = 1;
-
-			while (started.has(number)) {
-				number += 1;
-			}
-
-			return spawn(number);
-		}
-
-		return pool.toSorted((one, other) => one.waiting() - other.waiting())[0];
-	};
+		return one.request<T>(name, args, signal);
+	}));
 
 	const parsing = async (text: string, signal?: AbortSignal): Promise<Parse> => {
-		const { why } = await worker().ask<{ "why"?: string }>("parse", { "source": text }, signal);
+		const { why } = await ask<{ "why"?: string }>("parse", { "source": text }, signal);
 
 		return why === undefined
 			? { "parsed": true }
@@ -279,7 +256,7 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 	};
 
 	const answering = async (file: string | undefined, name: string, args: unknown, take: (answer: Record<string, unknown[]>) => unknown): Promise<unknown> => {
-		const answer = await worker().ask<Record<string, unknown[]> & { "unparsable"?: string }>(name, args);
+		const answer = await ask<Record<string, unknown[]> & { "unparsable"?: string }>(name, args);
 
 		if (file !== undefined) {
 			told(file, answer.unparsable);
@@ -345,7 +322,7 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 			return first;
 		}
 
-		const again = await worker().ask<{ "resolutions"?: { "status": string }[] }>("resolve", {
+		const again = await ask<{ "resolutions"?: { "status": string }[] }>("resolve", {
 			...asked,
 			"refs": lost.map(({ ref }) => ref),
 			"baselines": baselines,
@@ -377,7 +354,7 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 			return known;
 		}
 
-		const answer = await worker().ask<ChangeVerdict | { "verdict": "unparsable" }>("verdict", {
+		const answer = await ask<ChangeVerdict | { "verdict": "unparsable" }>("verdict", {
 			"contents": [before, after]
 		});
 		const verdict = answer.verdict === "unparsable"
@@ -426,6 +403,6 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 	});
 
 	return {
-		"refer": async (source, file, ranges) => worker().ask("refer", { "source": source, "file": file, "ranges": ranges })
+		"refer": async (source, file, ranges) => ask("refer", { "source": source, "file": file, "ranges": ranges })
 	};
 }
