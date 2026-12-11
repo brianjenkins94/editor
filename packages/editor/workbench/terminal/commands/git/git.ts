@@ -1,11 +1,14 @@
 import type { Juvy } from "@brianjenkins94/util/juvy";
+import type { ResolvedCommandContext } from "just-bash/browser";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
 import { requestOnce } from "@brianjenkins94/hub";
 import { fs as zenfs } from "@zenfs/core";
 import { findRoot, add as gitAdd, init, listFiles, version } from "isomorphic-git";
 import * as engine from "../../../git-engine";
 import { unifiedDiff } from "../../../git-service";
-import { httpBackend, toBytes } from "./http-backend";
+import { fromBytes, toBytes } from "../../bytes";
+import { absolute, cloneFrom, commitHere, pullFastForward, pushTo, repositoryOf, revParse, showBlob } from "./elsewhere";
+import { httpBackend } from "./http-backend";
 
 type Result = CommandResult;
 
@@ -22,25 +25,72 @@ const ANYWHERE = new Set([
 	"init",
 	"ls-files",
 	"add",
-	"http-backend"
+	"http-backend",
+	"clone",
+	"rev-parse",
+	"show"
 ]);
 
-// A path, as the directory it's given in resolves it.
-function absolute(cwd: string, path: string): string {
-	const parts: string[] = [];
-
-	for (const part of (path.startsWith("/")
-		? path
-		: `${cwd}/${path}`).split("/")) {
-		if (part === "..") {
-			parts.pop();
-		} else if (part !== "" && part !== ".") {
-			parts.push(part);
-		}
-	}
-
-	return "/" + parts.join("/");
+// What a command is run with, as git reads its GIT_* variables.
+function environment(ctx: ResolvedCommandContext): Record<string, string> {
+	return {
+		...Object.fromEntries(ctx.env),
+		...ctx.exportedEnv
+	};
 }
+
+// commit, pull and push in a repository other than the workspace's, whose remote is a repository at a path (D-46).
+const ELSEWHERE: Record<string, Handler> = {
+	"commit": async (config, ctx) => {
+		const message = config.get("message") as string;
+
+		if (message === "") {
+			return fail("git: commit needs a message here (-m \"…\") — there's no editor to write one in");
+		}
+
+		if (config.get("all") === true || config.get("amend") === true) {
+			throw new Error("Not yet implemented.");
+		}
+
+		const { oid, branch } = await commitHere(await findRoot({ "fs": zenfs, "filepath": ctx.cwd }), message, environment(ctx));
+
+		return ok(config.get("quiet") === true
+			? ""
+			: `[${branch} ${oid.slice(0, 7)}] ${message.split("\n")[0]}\n`);
+	},
+	"pull": async (config, ctx) => {
+		if (config.get("ffOnly") !== true) {
+			throw new Error("Not yet implemented.");
+		}
+
+		const branch = config.get("branch") as string;
+
+		await pullFastForward(await findRoot({ "fs": zenfs, "filepath": ctx.cwd }), config.get("remote") as string, branch === ""
+			? undefined
+			: branch);
+
+		return ok("");
+	},
+	"push": async (config, ctx) => {
+		const remote = config.get("remote") as string;
+		const branch = config.get("branch") as string;
+		const pushed = await pushTo(await findRoot({ "fs": zenfs, "filepath": ctx.cwd }), remote, branch === ""
+			? undefined
+			: branch, config.get("force") === true);
+
+		if (!pushed.ok) {
+			return fail(`To ${remote}\n ! [rejected]        ${pushed.ref} -> ${pushed.ref} (${pushed.error ?? "refused"})\nerror: failed to push some refs to '${remote}'`);
+		}
+
+		return {
+			"stdout": "",
+			"stderr": config.get("quiet") === true
+				? ""
+				: `To ${remote}\n   ${pushed.ref} -> ${pushed.ref}\n`,
+			"exitCode": 0
+		};
+	}
+};
 
 function inRepo(cwd: string, path: string): string | undefined {
 	const resolved = absolute(cwd, path);
@@ -231,12 +281,16 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 			return fail(`fatal: -c ${setting} isn't here: this git takes core.autocrlf=false, which is how it already leaves line endings`, 129);
 		}
 
-		if (!ANYWHERE.has(name) && inRepo(here.cwd, ".") === undefined) {
+		const elsewhere = !ANYWHERE.has(name) && inRepo(here.cwd, ".") === undefined;
+
+		if (elsewhere && ELSEWHERE[name] === undefined) {
 			return fail(`fatal: git ${name} works in the workspace's repository, at '${ROOT}', and not yet elsewhere`, 128);
 		}
 
 		try {
-			return await handler(config, here, leading);
+			return await (elsewhere
+				? ELSEWHERE[name]
+				: handler)(config, here, leading);
 		} catch (error) {
 			return fail(`fatal: ${error instanceof Error
 				? error.message
@@ -269,11 +323,37 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 		},
 		// eslint-disable-next-line ts/naming-convention -- git's name for it
 		"ls-files": async (_config, ctx) => lsFiles(ctx.cwd),
+		// (stdin is a string, a byte a character, that just-bash types opaque)
 		// eslint-disable-next-line ts/naming-convention -- git's name for it
-		"http-backend": async (_config, ctx) => httpBackend({
-			...Object.fromEntries(ctx.env),
-			...ctx.exportedEnv
-		}, toBytes(String(ctx.stdin))),
+		"http-backend": async (_config, ctx) => httpBackend(environment(ctx), toBytes(ctx.stdin as unknown as string)),
+		"clone": async (config, ctx) => {
+			const repository = config.get("repository") as string;
+
+			if (repository.includes(":")) {
+				return fail(`fatal: git clone here takes a repository at a path, not '${repository}': the top bar's GitHub button loads one from GitHub`, 128);
+			}
+
+			const path = absolute(ctx.cwd, repository);
+			const directory = config.get("directory") as string || path.split("/").at(-1).replace(/\.git$/u, "");
+
+			await cloneFrom(path, absolute(ctx.cwd, directory));
+
+			return {
+				"stdout": "",
+				"stderr": config.get("quiet") === true
+					? ""
+					: `Cloning into '${directory}'...\n`,
+				"exitCode": 0
+			};
+		},
+		// eslint-disable-next-line ts/naming-convention -- git's name for it
+		"rev-parse": async (config, ctx, leading) => ok(await revParse(await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), config.get("rev") as string) + "\n"),
+		"show": async (config, ctx, leading) => ({
+			"stdout": fromBytes(await showBlob(await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), config.get("object") as string)),
+			"stderr": "",
+			"exitCode": 0,
+			"stdoutKind": "bytes"
+		}),
 		"status": async (config) => status(config),
 		"diff": async (config, ctx) => diff(config, ctx.cwd),
 		"log": async (config) => log(config),

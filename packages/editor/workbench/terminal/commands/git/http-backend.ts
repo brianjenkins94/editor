@@ -1,7 +1,8 @@
 import type { CommandResult } from "../../catalog";
-import { isEntry } from "@brianjenkins94/util/env";
 import { fs } from "@zenfs/core";
 import { currentBranch, deleteRef, indexPack, listBranches, packObjects, readCommit, readTree, resolveRef, writeRef } from "isomorphic-git";
+import { remoteHttp } from "../../../../shared/git-remote";
+import { fromBytes, toBytes } from "../../bytes";
 
 const ZERO = "0".repeat(40);
 const encoder = new TextEncoder();
@@ -70,21 +71,6 @@ function lines(body: Uint8Array): { "lines": string[]; "rest": Uint8Array } {
 		"lines": read,
 		"rest": body.subarray(at)
 	};
-}
-
-// (bytes as just-bash carries them: a character each)
-export function toBytes(text: string): Uint8Array {
-	return Uint8Array.from(text, (character) => character.charCodeAt(0));
-}
-
-function fromBytes(bytes: Uint8Array): string {
-	let text = "";
-
-	for (let at = 0; at < bytes.length; at += 8192) {
-		text += String.fromCharCode(...bytes.subarray(at, at + 8192));
-	}
-
-	return text;
 }
 
 function answered(headers: Record<string, string>, body: Uint8Array): CommandResult {
@@ -285,95 +271,28 @@ export async function httpBackend(env: Record<string, string>, stdin: Uint8Array
 	}
 }
 
-if (isEntry(import.meta)) {
-	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
-	const git = await import("isomorphic-git");
-	const { remoteHttp } = await import("../../../../shared/git-remote");
+// (where a repository at a path is reached: its path, after this)
+export const LOCAL = "http://local";
 
-	const REMOTE = "http://localhost/someone/repo.git";
-	const author = { "name": "test", "email": "test@localhost" };
-	const http = remoteHttp(async function({ url, method, body }) {
-		const { pathname, search } = new URL(url);
-		const { stdout } = await httpBackend({
-			"GIT_PROJECT_ROOT": "/remote",
-			"PATH_INFO": pathname.replace(/^\/someone/u, ""),
-			"QUERY_STRING": search.slice(1),
-			"REQUEST_METHOD": method
-		}, body ?? new Uint8Array());
-		const split = stdout.indexOf("\r\n\r\n");
-		const headers = Object.fromEntries(stdout.slice(0, split).split("\r\n").map((line) => line.split(/:\s*/u) as [string, string]));
+// isomorphic-git's way to a repository at a path, as real git reaches a local remote: each request answered by
+// httpBackend, here.
+export const localHttp = remoteHttp(async function({ url, method, body }) {
+	const { pathname, search } = new URL(url);
+	const { stdout } = await httpBackend({
+		"PATH_INFO": decodeURIComponent(pathname),
+		"QUERY_STRING": search.slice(1),
+		"REQUEST_METHOD": method
+	}, body ?? new Uint8Array());
+	const split = stdout.indexOf("\r\n\r\n");
+	const headers = Object.fromEntries(stdout.slice(0, split).split("\r\n").map((line) => line.split(/:\s*/u) as [string, string]));
 
-		return {
-			"status": Number((headers["Status"] ?? "200").split(" ")[0]),
-			"statusText": "",
-			"headers": Object.fromEntries(Object.entries(headers).map(([name, value]) => [
-				name.toLowerCase(),
-				value
-			])),
-			"body": toBytes(stdout.slice(split + 4))
-		};
-	});
-	const committed = async (dir: string, file: string, text: string) => {
-		await fs.promises.writeFile(`${dir}/${file}`, text);
-		await git.add({ "fs": fs, "dir": dir, "filepath": file });
-
-		return git.commit({
-			"fs": fs,
-			"dir": dir,
-			"message": file,
-			"author": author
-		});
+	return {
+		"status": Number((headers["Status"] ?? "200").split(" ")[0]),
+		"statusText": "",
+		"headers": Object.fromEntries(Object.entries(headers).map(([name, value]) => [
+			name.toLowerCase(),
+			value
+		])),
+		"body": toBytes(stdout.slice(split + 4))
 	};
-
-	await git.init({
-		"fs": fs,
-		"gitdir": "/remote/repo.git",
-		"bare": true,
-		"defaultBranch": "main"
-	});
-	await git.init({ "fs": fs, "dir": "/local", "defaultBranch": "main" });
-
-	// A push to an empty repository makes its branch, and a clone of it has what was pushed.
-	const first = await committed("/local", "a.txt", "one\n");
-
-	assert.equal((await git.push({
-		"fs": fs,
-		"http": http,
-		"dir": "/local",
-		"url": REMOTE,
-		"ref": "main"
-	})).ok, true);
-	assert.equal(await git.resolveRef({ "fs": fs, "gitdir": "/remote/repo.git", "ref": "main" }), first);
-	await git.clone({
-		"fs": fs,
-		"http": http,
-		"dir": "/copy",
-		"url": REMOTE
-	});
-	assert.equal(await fs.promises.readFile("/copy/a.txt", "utf8"), "one\n");
-
-	// A push on top of it moves the branch, and a fetch brings only what the clone doesn't have.
-	const second = await committed("/local", "b.txt", "two\n");
-
-	assert.equal((await git.push({
-		"fs": fs,
-		"http": http,
-		"dir": "/local",
-		"url": REMOTE,
-		"ref": "main"
-	})).ok, true);
-	assert.equal((await git.fetch({
-		"fs": fs,
-		"http": http,
-		"dir": "/copy",
-		"url": REMOTE,
-		"ref": "main",
-		"singleBranch": true
-	})).fetchHead, second);
-	assert.equal((await git.readBlob({
-		"fs": fs,
-		"dir": "/copy",
-		"oid": second,
-		"filepath": "b.txt"
-	})).blob.length, 4);
-}
+});

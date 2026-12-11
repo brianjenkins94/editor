@@ -7,8 +7,8 @@ const PATHS = {
 	"doc": "Paths (files or folders); none: all."
 } as const;
 
-const NOT_HERE = "isn't here: this git has init, ls-files, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
-const NO_HISTORY_EDITS = "isn't here: nothing in this git rewrites history, and git pull is what merges. It has init, ls-files, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
+const NOT_HERE = "isn't here: this git has init, clone, ls-files, rev-parse, show, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
+const NO_HISTORY_EDITS = "isn't here: nothing in this git rewrites history, and git pull is what merges. It has init, clone, ls-files, rev-parse, show, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
 
 export default {
 	"name": "git",
@@ -20,8 +20,6 @@ export default {
 		"stash": "isn't here: to put work aside, commit it on a branch (git switch -c <name>).",
 		"rm": "isn't here: delete the file, and it's a change like any other.",
 		"mv": "isn't here: rename the file, and it's a change like any other.",
-		"clone": "isn't here: the top bar's GitHub button loads a repository.",
-		"show": "isn't here: git log says what's been committed.",
 		"blame": "isn't here: git log says what's been committed.",
 		"remote": NOT_HERE,
 		"tag": NOT_HERE,
@@ -29,9 +27,10 @@ export default {
 	},
 	"leading": {
 		"-C": "directory",
-		"-c": "config"
+		"-c": "config",
+		"--git-dir": "gitdir"
 	},
-	"summary": "git: init, ls-files, add and http-backend anywhere; status, diff, log, restore, commit, branch, switch, fetch, pull, merge --abort and push in the workspace's repository.",
+	"summary": "git: init, clone, ls-files, add, rev-parse, show and http-backend anywhere, and commit, pull --ff-only and push between repositories at a path; status, diff, log, restore, branch, switch, fetch, merge --abort, and pull and push with GitHub, in the workspace's repository.",
 	"subcommands": {
 		"init": {
 			"summary": "Make a repository: an empty one in the folder, or a bare one (--bare) that a clone pushes to.",
@@ -57,8 +56,53 @@ export default {
 				}
 			}
 		},
+		"clone": {
+			"summary": "Copy a repository at a path into a folder (the repository's name, here), its remote origin.",
+			"options": {
+				"quiet": {
+					"format": Boolean,
+					"default": false,
+					"short": "q",
+					"doc": "Say nothing."
+				},
+				"repository": {
+					"format": String,
+					"default": "",
+					"positional": true,
+					"doc": "Its path."
+				},
+				"directory": {
+					"format": String,
+					"default": "",
+					"positional": true,
+					"doc": "Where."
+				}
+			}
+		},
 		"ls-files": {
 			"summary": "The files the repository tracks here, by their paths from here."
+		},
+		"rev-parse": {
+			"summary": "The commit a branch or HEAD is at.",
+			"options": {
+				"rev": {
+					"format": String,
+					"default": "HEAD",
+					"positional": true,
+					"doc": "Which."
+				}
+			}
+		},
+		"show": {
+			"summary": "A file as a commit has it: <rev>:<path>.",
+			"options": {
+				"object": {
+					"format": String,
+					"default": "",
+					"positional": true,
+					"doc": "Which, as <rev>:<path>."
+				}
+			}
 		},
 		"http-backend": {
 			"summary": "Answer one request for a repository under GIT_PROJECT_ROOT, as a web server's git does: a push, a fetch or a clone."
@@ -134,7 +178,13 @@ export default {
 					"short": "a",
 					"doc": "Stage what's tracked first."
 				},
-				"amend": { "format": Boolean, "default": false, "doc": "Not here yet." }
+				"amend": { "format": Boolean, "default": false, "doc": "Not here yet." },
+				"quiet": {
+					"format": Boolean,
+					"default": false,
+					"short": "q",
+					"doc": "Say nothing."
+				}
 			}
 		},
 		"branch": {
@@ -206,8 +256,15 @@ export default {
 			}
 		},
 		"pull": {
-			"summary": "Bring a branch (the current one) up to the GitHub repository's: a fast-forward, or a merge when each has moved on (your changes committed first); a conflict's files have both sides marked, and the commit that settles them is the merge.",
+			"summary": "Bring a branch (the current one) up to the GitHub repository's: a fast-forward, or a merge when each has moved on (your changes committed first); a conflict's files have both sides marked, and the commit that settles them is the merge. Outside the workspace, from a repository at a path, only a fast-forward (--ff-only).",
 			"options": {
+				"ffOnly": { "format": Boolean, "default": false, "doc": "Only a fast-forward." },
+				"quiet": {
+					"format": Boolean,
+					"default": false,
+					"short": "q",
+					"doc": "Say nothing."
+				},
 				"remote": {
 					"format": String,
 					"default": "origin",
@@ -242,6 +299,12 @@ export default {
 					"default": false,
 					"short": "u",
 					"doc": "Accepted: the branch is pushed as itself."
+				},
+				"quiet": {
+					"format": Boolean,
+					"default": false,
+					"short": "q",
+					"doc": "Say nothing."
 				},
 				"remote": {
 					"format": String,

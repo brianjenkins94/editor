@@ -8,6 +8,7 @@ import type { CommandFactory, CommandHost } from "./catalog";
 import type { BashSession, SessionState } from "./session";
 import { serve } from "@brianjenkins94/hub";
 import { sharedStores } from "../../run/stores";
+import { fromBytes } from "./bytes";
 import { COMMANDS, STREAMING } from "./catalog";
 import { createWorkspaceTerminalFs } from "./fs";
 import { commandExecuted, commandFinished, commandLine, commandStart, promptStart, workingDirectory } from "./integration";
@@ -98,12 +99,18 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 		"session": async () => Promise.resolve(session)
 	};
 
+	const fs = createWorkspaceTerminalFs(api);
+	// (where what it prints is written: a redirect writes it as the bytes it is, a pack as a pack and text as UTF-8, which
+	// exec's result doesn't say)
+	const printed = `/tmp/.spawned-${crypto.randomUUID()}`;
+
 	session = new module.Bash({
-		"fs": createWorkspaceTerminalFs(api),
+		"fs": fs,
 		"customCommands": catalogCommands(host)
 	});
+	await fs.mkdir("/tmp", { "recursive": true });
 
-	const result = await session.exec([command, ...args].map(quoted).join(" "), {
+	const result = await session.exec(`${[command, ...args].map(quoted).join(" ")} > ${quoted(printed)}`, {
 		"cwd": cwd,
 		"env": Object.fromEntries(Object.entries({ ...env, "PWD": cwd }).filter(([, value]) => value !== undefined)),
 		...input === undefined
@@ -111,13 +118,15 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 			: { "stdin": input, "stdinKind": "bytes" }
 	});
 
+	const stdout = await fs.readFileBuffer(printed).catch(() => new Uint8Array());
+
+	await fs.rm(printed, { "force": true });
+
 	return {
 		"status": result.exitCode,
-		"stdout": result.stdout,
+		"stdout": fromBytes(stdout),
 		"stderr": result.stderr,
-		...result.stdoutKind === "bytes"
-			? { "stdoutKind": "bytes" }
-			: {}
+		"stdoutKind": "bytes"
 	};
 }
 
