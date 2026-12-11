@@ -13,6 +13,8 @@ let nextDirectory = 2 ** 20;
 // where the file is JSON, where Node fails with ENOTDIR, which WASI answers as "not found". rolldown looks for a
 // tsconfig.json under its entry so.
 // SOURCE: https://github.com/zen-fs/core/issues/331
+// TODO: @zenfs/core 3.0.0 fixes it, and this goes once that's installed: the week's cooldown lets it in on 2026-12-17.
+// 3.0 is a major: umount is async (run/stores.ts, shell/git-clone.ts take umountSync), and ino is a bigint.
 function throughFile(path: string): boolean {
 	const parts = path.split("/");
 
