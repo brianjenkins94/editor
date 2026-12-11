@@ -1,0 +1,16 @@
+{
+  "title": "A program's commands are the terminal's",
+  "features": [
+    "F-51",
+    "F-41"
+  ],
+  "context": "A program that starts a process gets ENOSYS from almostnode's child_process, but for node, which runs in Run File's worker (D-13). The terminal already has the commands a person types, git, npm, npx, pnpm, vite and tsx among them, run by just-bash over the catalog. A program's tests start some of the same: git-push.ts makes its remote with git init, git clone and git push, and examples/consumer/outside.ts runs npm, tsc and vite.",
+  "decision": "A command a program starts runs as the terminal runs it: the workbench runs the line in just-bash, over the catalog's commands, in the directory and environment it was started with, while the program's worker waits. node stays a run of its own. A command the catalog doesn't have yet, or a subcommand or option it doesn't, fails as it does at the terminal.",
+  "consequences": [
+    "One git, one npm and one vite: what's built for a program's test works at the terminal, and the other way round.",
+    "The catalog's git reaches past the workspace's repository: a folder named by -C, --git-dir or as init's and clone's argument."
+  ],
+  "alternatives": [
+    "A table of commands in almostnode's child_process shim, as upstream ran commands in just-bash: a second git, built apart from the terminal's."
+  ]
+}
