@@ -1,0 +1,13 @@
+{
+  "title": "Signing in moves local evidence to your name",
+  "features": [
+    "F-40"
+  ],
+  "answers": [
+    "F-40#not-signed-in"
+  ],
+  "context": "A run kept before its person signs in is kept as `local` (packages/editor/workbench/runs.ts), and signing in only names the runs after it. Two people who each keep runs before signing in, then push, write the same .silo/evidence/local/ folder, and a merge folds one's evidence into the other's.",
+  "decision": "Signing in moves what's kept as `local`, the runs in .silo/runs/local.jsonl and the folder .silo/evidence/local/, to the name signing in gives (D-6), so nothing is pushed as `local`.",
+  "consequences": "What a person ran before signing in counts as theirs. Until the move is built, `local` is still what's committed, as the evidence of this repository's scripted runs is.",
+  "alternatives": "Keep nothing committed until a person signs in, their runs staying in .silo/local; or leave `local` shared, and two people's evidence merged."
+}
