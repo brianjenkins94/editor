@@ -14,6 +14,7 @@ import { testId } from "@brianjenkins94/util/silo/evidence";
 import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
 import { readText, startRun } from "../workbench/runs";
+import { runCommand } from "../workbench/terminal";
 import { EVAL_DIR, evaluated } from "../workbench/terminal/commands/node/node";
 import { syncVersions } from "../workbench/versions";
 import { runInSession, sharedBuffer } from "./session";
@@ -183,8 +184,12 @@ function flagsOf(args: string[]): Flags & { "rest": string[] } | undefined {
 // program that ran it, and what it came to, its output kept to answer with. With --test, each file named is a run, one
 // after another, as the terminal's `node --test` runs them, and it exits 1 if one did; finding them, from a glob or
 // none named, isn't yet. Code given with -e or -p runs as a file, as the terminal's node -e runs it, and what follows is
-// its arguments.
-async function spawned({ "spawn": { args, cwd } }: Spawning, vscode: typeof vscodeApi, stopped: Promise<void>): Promise<Spawned> {
+// its arguments. Another command runs as the terminal runs it (D-46).
+async function spawned({ "spawn": { command, args, cwd, env = {} } }: Spawning, vscode: typeof vscodeApi, hub: Hub, stopped: Promise<void>): Promise<Spawned> {
+	if (command !== "node") {
+		return runCommand(vscode, hub, command, args, { "cwd": cwd, "env": env });
+	}
+
 	const flags = flagsOf(args);
 
 	if (flags === undefined || (flags.rest.length === 0 && flags.code === undefined) || (flags.test && flags.rest.some((file) => /[*?]/u.test(file)))) {
@@ -295,7 +300,7 @@ function heard(said: Said, running: Running, vscode: typeof vscodeApi, ended: (e
 	} else if ("listening" in said) {
 		running.listening?.(said.listening);
 	} else if ("spawn" in said) {
-		void spawned(said, vscode, running.stopped).then(function(came) {
+		void spawned(said, vscode, running.hub, running.stopped).then(function(came) {
 			answer(said.reply, came);
 		});
 	} else {

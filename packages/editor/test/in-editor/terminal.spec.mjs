@@ -12,18 +12,27 @@ const FILES = {
 	// (the writes fails.mjs and both.mjs make, allowed, so the run doesn't stop to ask: D-16)
 	".silo/policy.json": JSON.stringify({
 		"version": 1,
-		"rules": ["/workspace/wrote.txt", "/tmp/both.txt"].map((path) => ({
-			"when": {
-				"logicalType_id": "all",
-				"predicates": [
-					{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
-					{ "target_id": "resource", "operator_id": "is", "argument": path }
+		"rules": [
+			...["/workspace/wrote.txt", "/tmp/both.txt"].map((path) => ({
+				"when": {
+					"logicalType_id": "all",
+					"predicates": [
+						{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
+						{ "target_id": "resource", "operator_id": "is", "argument": path }
+					]
+				},
+				"then": [
+					{ "action_id": "allow" }
 				]
-			},
-			"then": [
-				{ "action_id": "allow" }
-			]
-		}))
+			})),
+			// (and the git remote.mjs starts)
+			{
+				"when": { "logicalType_id": "all", "predicates": [{ "target_id": "capability", "operator_id": "is", "argument": "exec" }] },
+				"then": [
+					{ "action_id": "allow" }
+				]
+			}
+		]
 	}),
 	// (a package's tests, as this repository's are run: npm's script starts tsx, which starts node on each file)
 	"sums/package.json": JSON.stringify({ "name": "sums", "type": "module", "scripts": { "test": "tsx run.ts" } }),
@@ -32,6 +41,8 @@ const FILES = {
 	// (a program lasts while a timer it set is to fire, as Node's process does)
 	"wait.js": "console.log(\"waiting\");\nsetTimeout(function poll() {\n\tsetTimeout(poll, 1000);\n}, 1000);\n",
 	"reads.mjs": "console.log(\"ready\");\nprocess.stdin.setEncoding(\"utf8\");\nprocess.stdin.once(\"data\", (data) => {\n\tconsole.log(\"got: \" + data.trim());\n\tprocess.exit(0);\n});\n",
+	// (a program's test making the remote it pushes to, with the terminal's git: D-46)
+	"remote.mjs": "import { execFileSync } from \"node:child_process\";\nimport { readFileSync } from \"node:fs\";\n\nexecFileSync(\"git\", [\"-c\", \"core.autocrlf=false\", \"init\", \"--quiet\", \"--bare\", \"--initial-branch=main\", \"/tmp/remote.git\"]);\nconsole.log(\"remote at \" + readFileSync(\"/tmp/remote.git/HEAD\", \"utf8\").trim());\n",
 	"serve.mjs": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => response.end(\"served\")).listen(4321, () => console.log(\"listening\"));\n"
 };
 
@@ -171,4 +182,12 @@ test("the shell and the programs it runs share /tmp", async ({ page }) => {
 	await input.pressSequentially("echo shell > /tmp/both.txt && cat /tmp/both.txt && node both.mjs && paste -sd- /tmp/both.txt\n");
 	await expect(output).toContainText("read shell", { "timeout": 60_000 });
 	await expect(output).toContainText("shell-program", { "timeout": 15_000 });
+});
+
+test("a program's git is the terminal's: what it starts makes a repository where it says", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node remote.mjs\n");
+	await expect(output).toContainText("remote at ref: refs/heads/main", { "timeout": 60_000 });
 });

@@ -66,9 +66,10 @@ export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pa
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
 export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | Spawning | Ended;
 
-// node, as the program runs it: its arguments and directory, and where the workbench writes what it came to (Spawned,
-// as JSON after its length), then sets the first word, which this worker waits on.
-export interface Spawning { "spawn": { "args": string[]; "cwd": string }; "reply": SharedArrayBuffer }
+// A command as the program starts it, node or another: its name, arguments, directory and environment, and where the
+// workbench writes what it came to (Spawned, as JSON after its length), then sets the first word, which this worker waits
+// on.
+export interface Spawning { "spawn": { "command": string; "args": string[]; "cwd": string; "env"?: Record<string, string | undefined> }; "reply": SharedArrayBuffer }
 
 // (the most a child's answer can hold: what it printed)
 const ANSWER_BYTES = 64 * 1024 * 1024;
@@ -556,15 +557,13 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// node, as the program runs it on a file, is a run of its own, which the workbench starts while this one waits, as
-	// node-test.test.mjs runs node on the tests it wrote. Anything else can't be started.
+	// node-test.test.mjs runs node on the tests it wrote. Another command runs as the terminal runs it, in the environment
+	// it's started with, while this one waits too (D-46).
 	setSpawner(function(command, spawned, options) {
-		if (command !== "node" && !command.endsWith("/node")) {
-			return undefined;
-		}
-
+		const name = command.split("/").at(-1);
 		const { env } = packages.getProcess();
 
-		if (Object.entries(options.env ?? {}).some(([name, value]) => value !== undefined && value !== env[name])) {
+		if (name === "node" && Object.entries(options.env ?? {}).some(([key, value]) => value !== undefined && value !== env[key])) {
 			throw new Error("Not yet implemented.");
 		}
 
@@ -573,8 +572,10 @@ addEventListener("message", async function(event: MessageEvent) {
 
 		say({
 			"spawn": {
+				"command": name,
 				"args": spawned,
-				"cwd": options.cwd ?? packages.getProcess().cwd()
+				"cwd": options.cwd ?? packages.getProcess().cwd(),
+				"env": options.env ?? env
 			},
 			"reply": reply
 		});

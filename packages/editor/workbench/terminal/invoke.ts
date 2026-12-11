@@ -5,8 +5,25 @@ import { juvy } from "@brianjenkins94/util/juvy";
 import { command, run, subcommands } from "@brianjenkins94/util/juvy/cli";
 import { defineCommand } from "just-bash/browser";
 
+// The options before a subcommand that the command declares, each with the argument after it, and what follows them.
+function lifted(definition: CommandDefinition, given: string[]): { "leading": Record<string, string[]>; "args": string[] } {
+	const leading: Record<string, string[]> = {};
+	let at = 0;
+
+	while (definition.leading?.[given[at]] !== undefined && at + 1 < given.length) {
+		(leading[definition.leading[given[at]]] ??= []).push(given[at + 1]);
+		at += 2;
+	}
+
+	return {
+		"leading": leading,
+		"args": given.slice(at)
+	};
+}
+
 export function toCommand(definition: CommandDefinition, implementation?: Implementation): Command {
-	return defineCommand(definition.name, async (args, ctx) => {
+	return defineCommand(definition.name, async (given, ctx) => {
+		const { leading, args } = lifted(definition, given);
 		const instead = definition.subcommandsNotHere?.[args[0] ?? ""];
 
 		if (definition.notHere !== undefined || instead !== undefined) {
@@ -37,7 +54,7 @@ export function toCommand(definition: CommandDefinition, implementation?: Implem
 				? {}
 				: { "aliases": aliases },
 			"config": juvy(options ?? {}, { "stopEarly": stopEarly === true }),
-			"handler": async (config) => { result = await handler(config, ctx); }
+			"handler": async (config) => { result = await handler(config, ctx, leading); }
 		});
 		const app = definition.subcommands === undefined
 			? leaf(definition.name, definition.summary, definition.options, definition.stopEarly, implementation as Handler)

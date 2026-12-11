@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { Hub } from "@brianjenkins94/hub";
 import type { TerminalProcess } from "@brianjenkins94/monaco-vscode-api/main";
+import type { Spawned } from "almostnode/runtime";
 
 import type { NodeOutput, NodeRunner } from "../node-runner";
 import type { CommandFactory, CommandHost } from "./catalog";
@@ -49,6 +50,65 @@ function longestCommonPrefix(items: string[]): string {
 	}
 
 	return prefix;
+}
+
+// The catalog's commands, as just-bash loads them: each made for the host it runs for when a line first reaches it.
+function catalogCommands(host: CommandHost) {
+	return COMMANDS.map((command) => ({
+		"name": command.name,
+		"load": async () => toCommand(command, command.notHere === undefined
+			? (await implementations[`./commands/${command.name}/${command.name}.ts`]())(host)
+			: undefined)
+	}));
+}
+
+const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
+
+// A command a program starts, run as the terminal runs it, over the same files and catalog, with no terminal to show it
+// in (D-46). One that neither the catalog nor just-bash has isn't there, as a machine without it says (ENOENT).
+export async function runCommand(api: VscodeApi, hub: Hub, command: string, args: string[], { cwd, env }: { "cwd": string; "env": Record<string, string | undefined> }): Promise<Spawned> {
+	const module = await import("just-bash/browser");
+
+	if (!COMMANDS.some((each) => each.name === command) && !module.getCommandNames().includes(command)) {
+		return {
+			"status": null,
+			"stdout": "",
+			"stderr": "",
+			"error": `spawnSync ${command} ENOENT`,
+			"code": "ENOENT"
+		};
+	}
+
+	sharedStores();
+
+	let session: BashSession | undefined;
+	const host: CommandHost = {
+		"history": {
+			"lines": () => [],
+			"clear": () => undefined
+		},
+		"api": api,
+		// (a program's node is a run of its own, D-13, so nothing here runs one)
+		"runner": undefined,
+		"hub": hub,
+		"writeLive": () => undefined,
+		"typing": () => undefined,
+		"captured": () => true,
+		"terminal": 0,
+		"session": async () => Promise.resolve(session)
+	};
+
+	session = new module.Bash({
+		"fs": createWorkspaceTerminalFs(api),
+		"customCommands": catalogCommands(host)
+	});
+
+	const result = await session.exec([command, ...args].map(quoted).join(" "), {
+		"cwd": cwd,
+		"env": Object.fromEntries(Object.entries({ ...env, "PWD": cwd }).filter(([, value]) => value !== undefined))
+	});
+
+	return { "status": result.exitCode, "stdout": result.stdout, "stderr": result.stderr };
 }
 
 let terminalsOpened = 0;
@@ -121,12 +181,7 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 				"session": getSession
 			};
 			const theirs = new Set(module.getCommandNames());
-			const commands = COMMANDS.map((command) => ({
-				"name": command.name,
-				"load": async () => toCommand(command, command.notHere === undefined
-					? (await implementations[`./commands/${command.name}/${command.name}.ts`]())(host)
-					: undefined)
-			}));
+			const commands = catalogCommands(host);
 
 			completions = [
 				...new Set([

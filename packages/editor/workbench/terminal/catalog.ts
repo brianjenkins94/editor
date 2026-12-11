@@ -14,6 +14,9 @@ export interface CommandDefinition {
 	"streaming"?: boolean;
 	"notHere"?: string;
 	"subcommandsNotHere"?: Record<string, string>;
+	// (options before a subcommand, each taking the argument after it, by what they're handed to the handler as: git's -C
+	// and -c)
+	"leading"?: Record<string, string>;
 }
 
 export interface SubcommandDefinition {
@@ -38,7 +41,7 @@ export interface CommandHost {
 
 export interface CommandResult { "stdout": string; "stderr": string; "exitCode": number }
 
-export type Handler = (config: Juvy, ctx: ResolvedCommandContext) => Promise<CommandResult>;
+export type Handler = (config: Juvy, ctx: ResolvedCommandContext, leading: Record<string, string[]>) => Promise<CommandResult>;
 
 export type Implementation = Handler | Record<string, Handler>;
 

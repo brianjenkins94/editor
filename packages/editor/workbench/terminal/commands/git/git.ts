@@ -1,7 +1,8 @@
 import type { Juvy } from "@brianjenkins94/util/juvy";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
 import { requestOnce } from "@brianjenkins94/hub";
-import { version } from "isomorphic-git";
+import { fs as zenfs } from "@zenfs/core";
+import { findRoot, add as gitAdd, init, listFiles, version } from "isomorphic-git";
 import * as engine from "../../../git-engine";
 import { unifiedDiff } from "../../../git-service";
 
@@ -11,7 +12,14 @@ const ROOT = "/workspace";
 const ok = (stdout: string): Result => ({ "stdout": stdout, "stderr": "", "exitCode": 0 });
 const fail = (stderr: string, exitCode = 1): Result => ({ "stdout": "", "stderr": stderr + "\n", "exitCode": exitCode });
 
-function inRepo(cwd: string, path: string): string | undefined {
+// What -c sets that this git takes: the line endings it already leaves alone.
+const SETTINGS = new Set(["core.autocrlf=false"]);
+
+// What works in a repository other than the workspace's, as a program's tests make one (D-46).
+const ANYWHERE = new Set(["version", "init", "ls-files", "add"]);
+
+// A path, as the directory it's given in resolves it.
+function absolute(cwd: string, path: string): string {
 	const parts: string[] = [];
 
 	for (const part of (path.startsWith("/")
@@ -24,15 +32,29 @@ function inRepo(cwd: string, path: string): string | undefined {
 		}
 	}
 
-	const absolute = "/" + parts.join("/");
+	return "/" + parts.join("/");
+}
 
-	if (absolute === ROOT) {
+function inRepo(cwd: string, path: string): string | undefined {
+	const resolved = absolute(cwd, path);
+
+	if (resolved === ROOT) {
 		return "";
 	}
 
-	return absolute.startsWith(ROOT + "/")
-		? absolute.slice(ROOT.length + 1)
+	return resolved.startsWith(ROOT + "/")
+		? resolved.slice(ROOT.length + 1)
 		: undefined;
+}
+
+// The files a repository tracks under the directory, by their paths from it, as git ls-files lists them.
+async function lsFiles(cwd: string): Promise<Result> {
+	const dir = await findRoot({ "fs": zenfs, "filepath": cwd });
+	const under = cwd === dir
+		? ""
+		: cwd.slice(dir.length + 1) + "/";
+
+	return ok((await listFiles({ "fs": zenfs, "dir": dir })).filter((file) => file.startsWith(under)).map((file) => file.slice(under.length) + "\n").join(""));
 }
 
 const under = (file: string, path: string): boolean => path === "" || file === path || file.startsWith(path + "/");
@@ -189,9 +211,25 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 		return { "stdout": "", "stderr": `Switched to ${create ? "a new " : ""}branch '${name}'\n`, "exitCode": 0 };
 	};
 
-	const guarded = (handler: Handler): Handler => async (config, ctx) => {
+	// (each run where -C says, with what -c sets taken or refused; outside the workspace's repository, only what works
+	// anywhere)
+	const guarded = (name: string, handler: Handler): Handler => async (config, ctx, leading = {}) => {
+		const setting = (leading["config"] ?? []).find((each) => !SETTINGS.has(each));
+		const here = {
+			...ctx,
+			"cwd": (leading["directory"] ?? []).reduce(absolute, ctx.cwd)
+		};
+
+		if (setting !== undefined) {
+			return fail(`fatal: -c ${setting} isn't here: this git takes core.autocrlf=false, which is how it already leaves line endings`, 129);
+		}
+
+		if (!ANYWHERE.has(name) && inRepo(here.cwd, ".") === undefined) {
+			return fail(`fatal: git ${name} works in the workspace's repository, at '${ROOT}', and not yet elsewhere`, 128);
+		}
+
 		try {
-			return await handler(config, ctx);
+			return await handler(config, here, leading);
 		} catch (error) {
 			return fail(`fatal: ${error instanceof Error
 				? error.message
@@ -201,10 +239,51 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 
 	return Object.fromEntries(Object.entries({
 		"version": () => Promise.resolve(ok(`git version isomorphic-git ${version()}\n`)),
+		"init": async (config, ctx) => {
+			const folder = absolute(ctx.cwd, config.get("directory") as string);
+			const bare = config.get("bare") === true;
+			const branch = config.get("initialBranch") as string;
+
+			await init({
+				"fs": zenfs,
+				...bare
+					? { "gitdir": folder, "bare": true }
+					: { "dir": folder },
+				...branch === ""
+					? {}
+					: { "defaultBranch": branch }
+			});
+
+			return ok(config.get("quiet") === true
+				? ""
+				: `Initialized empty Git repository in ${bare
+					? folder
+					: folder + "/.git"}/\n`);
+		},
+		// eslint-disable-next-line ts/naming-convention -- git's name for it
+		"ls-files": async (_config, ctx) => lsFiles(ctx.cwd),
 		"status": async (config) => status(config),
 		"diff": async (config, ctx) => diff(config, ctx.cwd),
 		"log": async (config) => log(config),
 		"add": async (config, ctx) => {
+			if (inRepo(ctx.cwd, ".") === undefined) {
+				const dir = await findRoot({ "fs": zenfs, "filepath": ctx.cwd });
+
+				for (const path of config.get("all") === true
+					? [dir]
+					: config.get("paths") as string[]) {
+					await gitAdd({
+						"fs": zenfs,
+						"dir": dir,
+						"filepath": absolute(ctx.cwd, path) === dir
+							? "."
+							: absolute(ctx.cwd, path).slice(dir.length + 1)
+					});
+				}
+
+				return ok("");
+			}
+
 			const paths = config.get("all") === true
 				? ["/workspace"]
 				: config.get("paths") as string[];
@@ -396,6 +475,6 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 		}
 	} satisfies Record<string, Handler>).map(([name, handler]) => [
 		name,
-		guarded(handler)
+		guarded(name, handler)
 	]));
 }

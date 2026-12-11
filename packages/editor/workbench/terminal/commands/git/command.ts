@@ -7,8 +7,8 @@ const PATHS = {
 	"doc": "Paths (files or folders); none: all."
 } as const;
 
-const NOT_HERE = "isn't here: this git has status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
-const NO_HISTORY_EDITS = "isn't here: nothing in this git rewrites history, and git pull is what merges. It has status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
+const NOT_HERE = "isn't here: this git has init, ls-files, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
+const NO_HISTORY_EDITS = "isn't here: nothing in this git rewrites history, and git pull is what merges. It has init, ls-files, status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort and push.";
 
 export default {
 	"name": "git",
@@ -25,11 +25,41 @@ export default {
 		"blame": "isn't here: git log says what's been committed.",
 		"remote": NOT_HERE,
 		"tag": NOT_HERE,
-		"config": NOT_HERE,
-		"init": NOT_HERE
+		"config": NOT_HERE
 	},
-	"summary": "The workspace's git: status, diff, log, add, restore, commit, branch, switch, fetch, pull, merge --abort, push.",
+	"leading": {
+		"-C": "directory",
+		"-c": "config"
+	},
+	"summary": "git: init, ls-files and add anywhere; status, diff, log, restore, commit, branch, switch, fetch, pull, merge --abort and push in the workspace's repository.",
 	"subcommands": {
+		"init": {
+			"summary": "Make a repository: an empty one in the folder, or a bare one (--bare) that a clone pushes to.",
+			"options": {
+				"quiet": {
+					"format": Boolean,
+					"default": false,
+					"short": "q",
+					"doc": "Say nothing."
+				},
+				"bare": { "format": Boolean, "default": false, "doc": "No working tree: the repository is the folder." },
+				"initialBranch": {
+					"format": String,
+					"default": "",
+					"short": "b",
+					"doc": "The first branch's name."
+				},
+				"directory": {
+					"format": String,
+					"default": ".",
+					"positional": true,
+					"doc": "Where (default: here)."
+				}
+			}
+		},
+		"ls-files": {
+			"summary": "The files the repository tracks here, by their paths from here."
+		},
 		"status": {
 			"summary": "What's changed: staged, not staged, untracked.",
 			"options": {

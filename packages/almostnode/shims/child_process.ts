@@ -1,10 +1,11 @@
 // The editor's: no process can be started in the editor, so each way to start one fails as Node's does when the system
-// can't, with ENOSYS, but for what the spawner the runtime is given runs, as the editor's run worker runs node. Upstream
-// ran commands in just-bash, which the editor doesn't carry.
+// can't, with ENOSYS, but for what the spawner the runtime is given runs: the editor's run worker runs node, and the rest
+// as its terminal does, in just-bash (D-46). A spawner runs a command to its end, so only the synchronous ways reach it.
 import { EventEmitter } from "node:events";
 
-// What a child came to, as the spawner says: its exit and what it printed, or why it couldn't be started.
-export interface Spawned { "status": number | null; "stdout": string; "stderr": string; "error"?: string }
+// What a child came to, as the spawner says: its exit and what it printed, or why it couldn't be started, with Node's
+// code for that (ENOENT: there's no such command).
+export interface Spawned { "status": number | null; "stdout": string; "stderr": string; "error"?: string; "code"?: string }
 
 export interface SpawnOptions { "cwd"?: string; "env"?: Record<string, string | undefined>; "encoding"?: BufferEncoding | "buffer"; "stdio"?: unknown }
 
@@ -38,7 +39,9 @@ function synchronous(command: string, rest: unknown[]): { "spawned": Spawned; "a
 	}
 
 	if (spawned.error !== undefined) {
-		throw new Error(spawned.error);
+		throw Object.assign(new Error(spawned.error), spawned.code === undefined
+			? {}
+			: { "code": spawned.code });
 	}
 
 	return { "spawned": spawned, "args": args, "options": options };
