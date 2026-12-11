@@ -7,7 +7,7 @@ import type { Bablr } from "../bablr";
 import type { RunRegistry } from "../workbench/running";
 import type { Answer } from "./paused";
 import type { Ended, Paused, Said, Skipping, Spawning, Started, Typed } from "./worker";
-import { failureText } from "@brianjenkins94/editor-api/failures";
+import { failureText, watchWorker } from "@brianjenkins94/editor-api/failures";
 import { portTransport, serve } from "@brianjenkins94/hub";
 import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
@@ -349,8 +349,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		worker.addEventListener("message", function(event: MessageEvent) {
 			heard(event.data as Said, running, vscode, resolve);
 		});
-		worker.addEventListener("error", (event) => {
-			reject(new Error(event.message));
+		// (a module that couldn't load says so, where its error event's message is empty)
+		watchWorker(worker, "run-worker", function(message) {
+			reject(new Error(message));
 		});
 		void running.stopped.then(() => {
 			resolve(undefined);

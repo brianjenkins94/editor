@@ -3,6 +3,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RunRegistry } from "../workbench/running";
+import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { portTransport, requestOnce } from "@brianjenkins94/hub";
 import { virtualUrl } from "../shared/virtual-path";
 import { startRun } from "../workbench/runs";
@@ -197,8 +198,9 @@ async function runSpec(path: string, hub: Hub, parent: Logger, stopped?: Promise
 				resolve(results);
 			}
 		});
-		worker.addEventListener("error", (event) => {
-			reject(new Error(event.message));
+		// (a module that couldn't load says so, where its error event's message is empty)
+		watchWorker(worker, "spec-worker", function(message) {
+			reject(new Error(message));
 		});
 		worker.postMessage({
 			"url": url,
