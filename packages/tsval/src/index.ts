@@ -14,7 +14,8 @@ export { timers } from "./timers";
 // `imports` are files run before the program, as Node's --import runs them, in its machine, so they share its modules.
 // `lasts` is what the host still has the program waiting on once its module has run, as Node waits on what reads stdin.
 // `told` is told each value as it's made (D-14).
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "skipping"?: (skip: (skips: boolean) => void) => void }
+// `ticks` runs Node's nextTick queue: called as each timer's callback returns, before the jobs it queued, as Node runs it.
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -26,6 +27,7 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"], options["effects"]);
 
 	machine.told = options["told"];
+	machine.ticks = options["ticks"];
 	// (Skip Waits, switched by the host as the run goes)
 	options["skipping"]?.(function(skips) {
 		machine.skipWaits(skips);
@@ -1632,6 +1634,49 @@ if (isEntry(import.meta)) {
 			time.now
 		]);
 		assert.deepEqual(logged[1], logged[0]);
+
+		// A timer's ticks run as its callback returns, before the jobs it queued, as Node runs its nextTick queue: an
+		// immediate's too.
+		const ticked: (() => void)[] = [];
+
+		logged.length = 0;
+		assert.equal((await run(await program("ticks.ts", [
+			"const order: string[] = [];",
+			"await new Promise((resolve) => {",
+			"\tsetTimeout(() => {",
+			"\t\tPromise.resolve().then(() => { order.push(\"timer's job\"); });",
+			"\t\tnextTick(() => { order.push(\"timer's tick\"); });",
+			"\t\tsetImmediate(() => {",
+			"\t\t\tPromise.resolve().then(() => { order.push(\"immediate's job\"); }).then(resolve);",
+			"\t\t\tnextTick(() => { order.push(\"immediate's tick\"); });",
+			"\t\t});",
+			"\t}, 1);",
+			"});",
+			"console.log(order);"
+		]), {
+			"globals": {
+				"console": console,
+				...(await import("./timers")).timers,
+				"nextTick": function(callback: () => void) {
+					ticked.push(callback);
+				}
+			},
+			"ticks": function() {
+				for (const callback of ticked.splice(0)) {
+					callback();
+				}
+			}
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[
+				[
+					"timer's tick",
+					"timer's job",
+					"immediate's tick",
+					"immediate's job"
+				]
+			]
+		]);
 
 		// A built-in reached through call, apply or bind is the machine's too: the run's clock, and a promise's `then`,
 		// whose job runs in the machine's queue, in its turn.

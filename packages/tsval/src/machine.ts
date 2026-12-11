@@ -279,6 +279,8 @@ export class Machine {
 	public readonly sites = new Map<ts.Node, Omit<Value, "start" | "end">>();
 	// (what the host is told of each value as it's made, D-14)
 	public told?: Tell;
+	// (Node's nextTick queue, run as a timer's callback returns, RunOptions' ticks)
+	public ticks?: () => void;
 	public readonly arms = new Map<ts.Node, [number, number]>();
 	public readonly purity = new Map<ts.Node, Omit<Purity, "start" | "end">>();
 	// (the host's functions that are effects, by what to call them, as its console's)
@@ -1460,7 +1462,13 @@ export class Machine {
 		}
 
 		this.clock = Math.max(this.clock, timer.due);
-		Promise.resolve().then(() => Reflect.apply(timer.callback, undefined, timer.values)).then(() => {
+		Promise.resolve().then(() => {
+			const returned = Reflect.apply(timer.callback, undefined, timer.values);
+
+			this.ticks?.();
+
+			return returned;
+		}).then(() => {
 			if (this.epoch !== epoch) {
 				return;
 			}

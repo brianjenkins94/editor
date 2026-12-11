@@ -45,6 +45,8 @@ const FILES = {
 	"remote.mjs": "import { execFileSync } from \"node:child_process\";\nimport { readFileSync } from \"node:fs\";\n\nexecFileSync(\"git\", [\"-c\", \"core.autocrlf=false\", \"init\", \"--quiet\", \"--bare\", \"--initial-branch=main\", \"/tmp/remote.git\"]);\nconsole.log(\"remote at \" + readFileSync(\"/tmp/remote.git/HEAD\", \"utf8\").trim());\n",
 	// (one started without waiting, given its input, as git-push.ts's test answers a push with git http-backend)
 	"piped.mjs": "import { spawn } from \"node:child_process\";\n\nconst child = spawn(\"cat\");\nlet heard = \"\";\n\nchild.stdout.on(\"data\", (chunk) => {\n\theard += chunk;\n});\nchild.on(\"close\", (code) => console.log(\"cat said \" + heard.trim() + \", \" + code));\nchild.stdin.end(\"piped\");\n",
+	// (a server's framework counts on Node's order: a callback's ticks before the promise jobs it queued)
+	"ticks.mjs": "const order = [];\n\nsetTimeout(() => {\n\tPromise.resolve().then(() => order.push(\"job\"));\n\tprocess.nextTick(() => order.push(\"tick\"));\n\tsetImmediate(() => {\n\t\tPromise.resolve().then(() => order.push(\"job\"));\n\t\tprocess.nextTick(() => order.push(\"tick\"));\n\t\tsetTimeout(() => console.log(\"in order: \" + order.join(\" \")), 5);\n\t});\n}, 1);\n",
 	"serve.mjs": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => response.end(\"served\")).listen(4321, () => console.log(\"listening\"));\n"
 };
 
@@ -200,4 +202,12 @@ test("a program's child started without waiting is given what the program writes
 
 	await input.pressSequentially("node piped.mjs\n");
 	await expect(output).toContainText("cat said piped, 0", { "timeout": 60_000 });
+});
+
+test("a program's ticks run before the promise jobs its timer and immediate queued, as Node runs them", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node ticks.mjs\n");
+	await expect(output).toContainText("in order: tick job tick job", { "timeout": 60_000 });
 });

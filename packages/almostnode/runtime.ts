@@ -40,7 +40,7 @@ import * as moduleShim from "./shims/module";
 import * as netShim from "./shims/net";
 import * as osShim from "./shims/os";
 import * as perfHooksShim from "./shims/perf_hooks";
-import { createProcess } from "./shims/process";
+import { createProcess, runTicks } from "./shims/process";
 import * as readlineShim from "./shims/readline";
 import streamShim, { consumers as streamConsumers, promises as streamPromises } from "./shims/stream";
 import * as tlsShim from "./shims/tls";
@@ -441,10 +441,10 @@ function createTimersModule() {
 	return {
 		"setTimeout": globalThis.setTimeout,
 		"setInterval": globalThis.setInterval,
-		"setImmediate": (fn: () => void) => setTimeout(fn, 0),
+		"setImmediate": globalThis.setImmediate ?? immediate,
 		"clearTimeout": globalThis.clearTimeout,
 		"clearInterval": globalThis.clearInterval,
-		"clearImmediate": globalThis.clearTimeout
+		"clearImmediate": globalThis.clearImmediate ?? clearImmediate
 	};
 }
 
@@ -738,12 +738,12 @@ const builtinModules: Record<string, unknown> = {
 	"path/win32": pathShim.win32,
   // timers subpaths
 	"timers/promises": {
-		"setTimeout": (ms: number) => new Promise((resolve) => {
-			setTimeout(resolve, ms);
+		"setTimeout": (ms: number, value?: unknown) => new Promise((resolve) => {
+			setTimeout(resolve, ms, value);
 		}),
 		"setInterval": globalThis.setInterval,
 		"setImmediate": (value?: unknown) => new Promise((resolve) => {
-			setTimeout(resolve, 0, value);
+			(globalThis.setImmediate ?? immediate)(resolve, value);
 		}),
 		"scheduler": {
 			"wait": (ms: number) => new Promise((resolve) => {
@@ -1743,16 +1743,6 @@ function setupStackTracePolyfill(): void {
 // The page's globals, for the Node.js ones that are polyfilled onto it
 const pageGlobals = globalThis as unknown as Record<string, unknown>;
 
-// Polyfill setImmediate/clearImmediate (Node.js globals not available in browsers)
-function setupImmediatePolyfill(): void {
-	if (typeof globalThis.setImmediate === "undefined") {
-		pageGlobals["setImmediate"] = (fn: (...args: unknown[]) => void, ...args: unknown[]) => setTimeout(fn, 0, ...args);
-		pageGlobals["clearImmediate"] = (id: number) => {
-			clearTimeout(id);
-		};
-	}
-}
-
 // The timers set and still to fire that haven't been unref'd, which Node's process lasts on, and what waits for the last.
 const refed = new Set<object>();
 let drained: PromiseWithResolvers<void> | undefined;
@@ -1763,6 +1753,80 @@ function unrefed(timer: object): void {
 	if (refed.size === 0) {
 		drained?.resolve();
 		drained = undefined;
+	}
+}
+
+// Node's setImmediate where there's none, as in a browser: a message posted to itself, which runs on the host's next turn,
+// where a setTimeout of 0 is held back 4 ms once nested. It runs its ticks as it returns, as Node's does, and keeps the
+// process going until it runs or is cleared.
+const immediates = new Map<number, { "handle": object; "run": () => void }>();
+let posted: MessagePort | undefined;
+let immediated = 0;
+
+function immediate(callback: (...values: unknown[]) => void, ...values: unknown[]) {
+	immediated += 1;
+
+	const id = immediated;
+	const handle = {
+		"ref": function() {
+			if (immediates.has(id)) {
+				refed.add(handle);
+			}
+
+			return handle;
+		},
+		"unref": function() {
+			unrefed(handle);
+
+			return handle;
+		},
+		"hasRef": () => refed.has(handle),
+		[Symbol.toPrimitive]: () => id
+	};
+
+	immediates.set(id, {
+		"handle": handle,
+		"run": function() {
+			unrefed(handle);
+			Reflect.apply(callback, undefined, values);
+			runTicks();
+		}
+	});
+	refed.add(handle);
+
+	if (posted === undefined) {
+		const channel = new MessageChannel();
+
+		channel.port1.onmessage = function({ data }) {
+			const each = immediates.get(data);
+
+			immediates.delete(data);
+			each?.run();
+		};
+
+		// (Node's port keeps its process going while it listens: the immediates waiting do instead)
+		(channel.port1 as unknown as { "unref"?: () => void }).unref?.();
+		posted = channel.port2;
+	}
+
+	posted.postMessage(id);
+
+	return handle;
+}
+
+function clearImmediate(handle: unknown): void {
+	const each = immediates.get(Number(handle));
+
+	if (each !== undefined) {
+		immediates.delete(Number(handle));
+		unrefed(each.handle);
+	}
+}
+
+function setupImmediatePolyfill(): void {
+	if (typeof globalThis.setImmediate === "undefined") {
+		pageGlobals["setImmediate"] = immediate;
+		pageGlobals["clearImmediate"] = clearImmediate;
 	}
 }
 
@@ -1833,6 +1897,7 @@ function setupTimerPolyfill(): void {
 			}
 
 			Reflect.apply(callback, undefined, args);
+			runTicks();
 		}, delay, ...values);
 		live.set(numberOf(timer._id), timer);
 		refed.add(timer);
@@ -1980,6 +2045,7 @@ export type { Spawned } from "./shims/child_process";
 export { setSpawner } from "./shims/child_process";
 export type { Send } from "./shims/http";
 export { clientWith, loopback, loopbackWebSocket, sendRequest, setServerCloseCallback, setServerListenCallback } from "./shims/http";
+export { runTicks } from "./shims/process";
 export type { Said, Thread, ThreadOptions } from "./shims/worker_threads";
 export { becomeThread, MessagePort, setThreads } from "./shims/worker_threads";
 
@@ -2444,6 +2510,34 @@ if (isEntry(import.meta)) {
 		});
 
 		assert.deepEqual(hosted.requireFrom(`${folder}/main.js`)("writer"), [`${folder}/node_modules/writer`, `${folder}/node_modules/writer`]);
+
+		// A timer's ticks run as its callback returns, before the promise jobs it queued, as Node's do, and an immediate's
+		// where there's no setImmediate. timers/promises' setTimeout settles with the value it's given.
+		const ordered: string[] = [];
+		const { nextTick } = createProcess();
+		// (Node's loop, which doesn't wait on the immediate's port, kept going until it's run)
+		const holding = globalThis.setInterval(() => undefined, 1000);
+
+		await new Promise<void>(function(resolve) {
+			setTimeout(function() {
+				void Promise.resolve().then(() => ordered.push("timer's job"));
+				nextTick(() => ordered.push("timer's tick"));
+				immediate(function() {
+					void Promise.resolve().then(() => ordered.push("immediate's job")).then(() => {
+						resolve();
+					});
+					nextTick(() => ordered.push("immediate's tick"));
+				});
+			}, 1);
+		});
+		globalThis.clearInterval(holding);
+		assert.deepEqual(ordered, [
+			"timer's tick",
+			"timer's job",
+			"immediate's tick",
+			"immediate's job"
+		]);
+		assert.equal(await (hosted.requireFrom(`${folder}/main.js`)("timers/promises") as typeof import("node:timers/promises")).setTimeout(1, "late"), "late");
 	} finally {
 		await files.rm(folder, { "recursive": true, "force": true });
 	}

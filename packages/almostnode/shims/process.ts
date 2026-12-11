@@ -216,6 +216,17 @@ function createProcessStream(
 	return stream;
 }
 
+// Node's nextTick queue, one for the worker as Node has one for its process: what the host called in the program runs its
+// ticks as it returns, before the promise jobs it queued (runTicks). A tick queued where nothing runs them, in a promise
+// job, runs as a microtask instead, so it runs after what's queued already where Node's would run after every job.
+const ticks: (() => void)[] = [];
+
+export function runTicks(): void {
+	while (ticks.length > 0) {
+		ticks.shift()();
+	}
+}
+
 export function createProcess(options?: {
 	"cwd"?: string;
 	"env"?: ProcessEnv;
@@ -285,9 +296,13 @@ export function createProcess(options?: {
 		},
 
 		"nextTick": function(callback, ...args) {
-			queueMicrotask(() => {
+			ticks.push(function() {
 				callback(...args);
 			});
+
+			if (ticks.length === 1) {
+				queueMicrotask(runTicks);
+			}
 		},
 
 		"stdout": createProcessStream(true, (data: string) => {
