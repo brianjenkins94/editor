@@ -1,0 +1,5 @@
+{
+  "title": "A run's DevTools endpoint",
+  "why": "A run that Chrome DevTools can attach to, as Node's --inspect gives. At pre-cut it was extensions/tsval/worker/devtools.ts.",
+  "parent": "F-47"
+}

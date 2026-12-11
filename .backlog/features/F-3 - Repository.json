@@ -1,10 +1,9 @@
 {
   "title": "Repository",
-  "why": "What every package here shares: what the editor is for and what it holds to (README.md), how it's installed, type-checked and linted, what git ignores, how its author likes to work (CLAUDE.md), and what's still open in bringing the editor back, in the order it's due (PLAN.md).",
+  "why": "What every package here shares: what the editor is for and what it holds to (README.md), how it's installed, type-checked and linted, what git ignores, how its author likes to work (CLAUDE.md).",
   "owns": [
     ".gitignore",
     "CLAUDE.md",
-    "PLAN.md",
     "README.md",
     "eslint.config.js",
     "npm:@brianjenkins94/util",

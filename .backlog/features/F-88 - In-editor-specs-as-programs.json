@@ -1,0 +1,5 @@
+{
+  "title": "In-editor specs as programs",
+  "why": "An in-editor spec runs from the terminal or Run File, as any program does. Each imports ./editor.mjs, which Run Spec supplies as it serves a spec, so it runs only under Run Spec. At pre-cut, extensions/tsval/playwright.js and vite.js were playwright and vite as a program has them; nothing run in the editor imports either yet.",
+  "parent": "F-25"
+}

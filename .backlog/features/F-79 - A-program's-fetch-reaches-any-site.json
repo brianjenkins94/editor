@@ -1,0 +1,5 @@
+{
+  "title": "A program's fetch reaches any site",
+  "why": "A program's fetch, and a package's, gets what Node's would: a site that doesn't let other origins read it answers, and a Response keeps its Set-Cookie header. Today it's the run worker's fetch, so such a site's answer can't be read and Set-Cookie is dropped. Nothing carries a request past that yet: almostnode's http shim sends through a CORS proxy only when one is set (localStorage's __corsProxyUrl), and the API proxies GitHub alone (F-31). It's built when a run needs such a site.",
+  "parent": "F-41"
+}

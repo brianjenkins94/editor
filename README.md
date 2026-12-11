@@ -15,7 +15,7 @@ keeping every run, and showing what each run did beside the code that did it.
   written, a site fetched (F-58, F-63, F-65).
 - **It's a static site.** Any host serves it, and it opens on a GitHub repository (F-5, F-32).
 
-[PLAN.md](PLAN.md) is the order it comes back in.
+What isn't back yet is an idea in `.backlog/`, a feature with no code, built when a run reaches it (D-47).
 
 ## What it isn't
 

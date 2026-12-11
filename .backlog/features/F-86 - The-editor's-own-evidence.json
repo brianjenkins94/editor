@@ -1,0 +1,5 @@
+{
+  "title": "The editor's own evidence",
+  "why": "Evidence from the editor's own code as it runs, kept as a program's is. At pre-cut it was editor-api's documents.ts, workbench/evidence.ts and shell/own-evidence.ts. build/coverage.ts counts which statements ran, but not pre-cut's full level, which kept values too, through previews/editor-evidence.ts.",
+  "parent": "F-46"
+}

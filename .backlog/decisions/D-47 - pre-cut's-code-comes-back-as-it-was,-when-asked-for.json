@@ -1,0 +1,16 @@
+{
+  "title": "pre-cut's code comes back as it was, when asked for",
+  "features": [
+    "F-3"
+  ],
+  "context": "The editor was cut back to a core and is brought back from pre-cut (a983b615, checked out beside it as ../editor-reference). What isn't back yet is a feature with no code, an idea, each built when a run reaches it or someone asks for it.",
+  "decision": [
+    "Record first: the feature is in backlog, with its why, parent, needs and the paths it will own, before any file comes over. backlog check holds it (own.unowned, link.broken, link.cycle).",
+    "Whole files, and the tests D-18 asks for: a file comes over as it was, except the composition roots (build.ts, dev.ts, workbench-entry.tsx), which take back only the feature's part. Its record's why gets its tests (D-18), or an untested reason naming what holds it.",
+    "Only what's needed: a file comes over when its feature names it or something already back imports it. An import brings back a file, never a feature: a feature comes back only when someone asks for it.",
+    "Nothing vendored: third-party code comes from npm as published. The VS Code build and almostnode's fork (F-41) are the two exceptions.",
+    "Needs match imports: the commit lists the other records' files it imports, and needs names their records. Review holds it, since backlog doesn't compare the two."
+  ],
+  "consequences": "What pre-cut had that no idea brings back is in git, at pre-cut, and comes back only when someone asks for it.",
+  "alternatives": "Bringing pre-cut back in one piece: the code that no run reaches would come back with it, and the core it was cut to would be lost."
+}

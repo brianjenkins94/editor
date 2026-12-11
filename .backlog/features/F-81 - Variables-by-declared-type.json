@@ -1,0 +1,5 @@
+{
+  "title": "Variables by declared type",
+  "why": "The debugger's Variables show a value by the type the program declared for it. They show it as JavaScript sees it until a run needs more.",
+  "parent": "F-47"
+}

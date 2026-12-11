@@ -10,7 +10,7 @@
   ],
   "consequences": [
     "Saving a program that writes files changes nothing on the disk: what it writes, it writes when you run it.",
-    "A value read from a skipped call is undefined in a live run, so a line after it can show a value a run of your own wouldn't, unless a rule gives the call one. At pre-cut a pin gave such a call what it returned when it last ran for real (PLAN step 9's live runs, margin/pin.ts)."
+    "A value read from a skipped call is undefined in a live run, so a line after it can show a value a run of your own wouldn't, unless a rule gives the call one. At pre-cut a pin gave such a call what it returned when it last ran for real (margin/pin.ts, F-91)."
   ],
   "alternatives": [
     "Make what the policy allows, writes too: a save would write files with nobody looking.",

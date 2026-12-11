@@ -14,7 +14,7 @@
   "questions": [
     {
       "id": "packages",
-      "text": "Only the program's own calls are gated: a package it imports runs in almostnode, whose fs and fetch aren't wrapped, so a package's write or request isn't asked about, nor is what the program asks through node:http or a WebSocket. At pre-cut, almostnode's fs called the gate before each method (`beforeFs`), and a package's calls were decided by its baseline, what it's known to do (PLAN step 9's dependency baseline). Gate a package's calls that way again when the baseline comes back, or ask about each as the program's are?"
+      "text": "Only the program's own calls are gated: a package it imports runs in almostnode, whose fs and fetch aren't wrapped, so a package's write or request isn't asked about, nor is what the program asks through node:http or a WebSocket. At pre-cut, almostnode's fs called the gate before each method (`beforeFs`), and a package's calls were decided by its baseline, what it's known to do (F-62's dependency baseline). Gate a package's calls that way again when the baseline comes back, or ask about each as the program's are?"
     },
     {
       "id": "net-exec",

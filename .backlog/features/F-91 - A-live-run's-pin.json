@@ -1,0 +1,5 @@
+{
+  "title": "A live run's pin",
+  "why": "A live run gives a skipped call what it returned when it last ran for real, so the lines after it show what a run of your own would (D-17). At pre-cut it was extensions/margin/pin.ts. A live run starts on save only (D-42).",
+  "parent": "F-59"
+}

@@ -1,0 +1,5 @@
+{
+  "title": "The canary",
+  "why": "What a call reaches when the code doesn't say, found by a background run in tsval and shown on the call (D-37). It's built once tsval runs a module on its own.",
+  "parent": "F-61"
+}

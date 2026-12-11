@@ -1,0 +1,8 @@
+{
+  "title": "editor-contrib",
+  "why": "A starting point for plugging an interpreter and a code renderer into the editor as a VS Code web extension: pre-cut's contrib/ (15 files). It comes back in examples/, and needs the run contract (F-84). contrib.yml carries it to editor-contrib, and cd.yml, production.yml and architecture.yml install it again.",
+  "parent": "F-74",
+  "needs": [
+    "F-84"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "title": "Rules in the code",
+  "why": "A rule placed on a line sets a variable: at a debugger's stop, as pre-cut's extensions/margin/placed.ts and extensions/bridge/placed-rules.ts did, or on every run, as extensions/margin/mock.ts did. Both need tsval to set a variable.",
+  "parent": "F-63"
+}

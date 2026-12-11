@@ -1,0 +1,5 @@
+{
+  "title": "Run contract",
+  "why": "What a run tells the editor, whichever debugger runs it: its live values, coverage and stops (D-14), and what another interpreter plugs into Run. At pre-cut it was editor-api's runtime.ts (939 lines), runtime-vfs.ts, values.ts, debugger.ts, recorded.ts and effects.ts, which the bridge gave other extensions through extensions/bridge/hub.ts. editor-contrib (F-95) needs it.",
+  "parent": "F-47"
+}

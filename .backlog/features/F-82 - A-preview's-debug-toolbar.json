@@ -1,0 +1,5 @@
+{
+  "title": "A preview's debug toolbar",
+  "why": "The debugger's toolbar in a preview window's title bar, for the page's code. At pre-cut it was the tsval extension's stepping debugger, extensions/tsval/debug-adapter.ts and debug-protocol.ts, with the editor's side in extensions/bridge/debug-control.ts, debug-events.ts and debug-toolbar.ts, and workbench/debug-bridge.ts and readiness.ts. F-47's debugger runs in Run File's worker instead; these come back when a page's code needs stepping.",
+  "parent": "F-47"
+}

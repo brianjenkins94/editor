@@ -1,0 +1,5 @@
+{
+  "title": "Evidence kept in seconds",
+  "why": "A run's evidence is kept seconds after the run ends. Keeping it places each file's lines with a BABLR parse (workbench/runs.ts, keepEvidence), about 19 ms a line in Node (D-9): 2.0 s for run/live.ts's 103. A three-line program in this repository runs 72 files, the editor's own among them, so its evidence lands minutes after it ends, until each file is parsed once (the parses are kept in IndexedDB by blob). Run File answers first, so only the evidence waits. Up to four workers parse side by side: five files of 300 lines are kept 20 s after their run, 25 s with one worker, and 8 s of that is a worker starting. What's left is upstream's: in a profile of the parse, @bablr/btree's treeFromValues is 13% and agast-helpers' freezeRecord 10%, which gives each array the null prototype btree checks for. Skipping that prototype saves 5 to 10%.",
+  "parent": "F-46"
+}

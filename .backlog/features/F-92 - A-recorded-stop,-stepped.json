@@ -1,0 +1,8 @@
+{
+  "title": "A recorded stop, stepped",
+  "why": "A lightbulb on a recorded stop's line, and Step a Recorded Stop, which runs the recorded call again in the debugger, stopped there, on what it read in the page. It needs a page's values (F-87) and replay: pre-cut's extensions/tsval/replay-run.ts and editor-api's recorded.ts.",
+  "parent": "F-60",
+  "needs": [
+    "F-87"
+  ]
+}
