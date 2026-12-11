@@ -7,6 +7,7 @@ import type { Spawned } from "almostnode/runtime";
 import type { Gate } from "../capabilities/gate";
 import type { RealmAnswer } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
+import type { Wanted } from "./install";
 import type { Answer } from "./paused";
 import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
@@ -64,12 +65,15 @@ export interface Started {
 export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" | "capability"; "back": true | string; "ask"?: AskEvent }
 
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
-export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | Spawning | Ended;
+export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | Spawning | Fetching | Ended;
 
 // A command as the program starts it, node or another: its name, arguments, directory, environment and input, and where
 // the workbench writes what it came to (Spawned, as JSON after its length), then sets the first word, which this worker
 // waits on.
 export interface Spawning { "spawn": { "command": string; "args": string[]; "cwd": string; "env"?: Record<string, string | undefined>; "input"?: string }; "reply": SharedArrayBuffer }
+
+// (a package's tree, fetched into the store by the workbench while the run waits on `done`)
+export interface Fetching { "fetch": Wanted[]; "done": SharedArrayBuffer }
 
 // (the most a child's answer can hold: what it printed)
 const ANSWER_BYTES = 64 * 1024 * 1024;
@@ -494,7 +498,12 @@ addEventListener("message", async function(event: MessageEvent) {
 		"onExit": function(code) {
 			throw new Halt(`Process exited with code ${code}`);
 		},
-		"install": installer("/workspace", "/store", new Int32Array(synced)),
+		"install": installer("/workspace", "/store", new Int32Array(synced), function(wanted) {
+			const done = new SharedArrayBuffer(4);
+
+			say({ "fetch": wanted, "done": done });
+			Atomics.wait(new Int32Array(done), 0, 0);
+		}),
 		"compiled": compiledIn("/store"),
 		// (a package's fs, child_process and fetch are its own, decided by its baseline, D-36)
 		"required": (id, from, loaded) => packageModule(id, from, loaded),

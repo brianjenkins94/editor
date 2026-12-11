@@ -47,13 +47,17 @@ function fetchSync(url: string): Uint8Array {
 	return new Uint8Array(request.response as ArrayBuffer);
 }
 
-// A package's version, unpacked into the store the first time a run requires it. (one stopped as it unpacks leaves no
-// `.unpacked`, so the next unpacks it again)
+// A package's version, unpacked into the store the first time a run requires it, from its tarball where the run's
+// tree fetched it. (one stopped as it unpacks leaves no `.unpacked`, so the next unpacks it again)
 function stored(store: string, name: string, version: string, tarball?: string): string {
 	const dir = `${store}/${name}@${version}`;
 
 	if (!fs.existsSync(`${dir}/.unpacked`)) {
-		for (const [path, bytes] of unpack(fetchSync(tarballUrl(name, version, tarball)))) {
+		const fetched = `${dir}.tgz`;
+
+		for (const [path, bytes] of unpack(fs.existsSync(fetched)
+			? fs.readFileSync(fetched)
+			: fetchSync(tarballUrl(name, version, tarball)))) {
 			const file = `${dir}/${path}`;
 
 			fs.mkdirSync(file.slice(0, file.lastIndexOf("/")), { "recursive": true });
@@ -61,9 +65,55 @@ function stored(store: string, name: string, version: string, tarball?: string):
 		}
 
 		fs.writeFileSync(`${dir}/.unpacked`, "");
+		fs.rmSync(fetched, { "force": true });
 	}
 
 	return dir;
+}
+
+// A package the run's tree fetches, as the store keeps it.
+export interface Wanted { "name": string; "version": string; "tarball"?: string }
+
+// What a package needs from npm, as far as the pins go: it, what it depends on and what it nests, at the versions it's
+// linked with, less what the store has. (a dependency the pins don't foresee is fetched alone, as its require reaches it)
+function treeOf(packages: Record<string, Resolved>, store: string, name: string): Wanted[] {
+	const wanted = new Map<string, Wanted>();
+
+	(function visit(each: string, nested?: string): void {
+		const pinned = packages[each];
+
+		if (pinned?.platform === true || (nested === undefined && (pinned === undefined || pinned.link !== undefined))) {
+			return;
+		}
+
+		const want: Wanted = nested === undefined
+			? {
+					"name": pinned.alias ?? each,
+					"version": pinned.version,
+					...pinned.tarball === undefined
+						? {}
+						: { "tarball": pinned.tarball }
+				}
+			: { "name": each, "version": nested };
+		const key = `${want.name}@${want.version}`;
+
+		if (wanted.has(key)) {
+			return;
+		}
+
+		wanted.set(key, want);
+
+		for (const dependency of new Set([
+			...pinned?.dependencies ?? [],
+			...Object.keys(pinned?.nested ?? {})
+		])) {
+			visit(dependency, pinned?.nested?.[dependency]);
+		}
+	})(name);
+
+	return [
+		...wanted.values()
+	].filter((want) => !fs.existsSync(`${store}/${want.name}@${want.version}/.unpacked`) && !fs.existsSync(`${store}/${want.name}@${want.version}.tgz`));
 }
 
 function linkTo(at: string, target: string): void {
@@ -109,8 +159,9 @@ export function compiledIn(store: string): Compiled {
 // A package a run requires that nothing in node_modules has, at the version .silo/versions.json pins, with the versions
 // of its own that it pins nested under it: from the store the session's runs share (D-7), fetched into it the first
 // time. The pins are read at the first such require, once `synced` says the workspace's package.json files are
-// resolved, so a program that requires nothing from npm doesn't wait for them.
-export function installer(root: string, store: string, synced?: Int32Array): (name: string) => boolean {
+// resolved, so a program that requires nothing from npm doesn't wait for them. A run that can wait on its host has the
+// package's tree fetched at once with `fetchAll`, as each fetched alone would wait on the last: eslint's config needs 108.
+export function installer(root: string, store: string, synced?: Int32Array, fetchAll?: (wanted: Wanted[]) => void): (name: string) => boolean {
 	let packages: Record<string, Resolved> | undefined;
 
 	return function(name) {
@@ -131,6 +182,14 @@ export function installer(root: string, store: string, synced?: Int32Array): (na
 		// skips one for another platform: vite nests rolldown's 13, about 20 MB apiece, which would fill the store)
 		if (pinned === undefined || pinned.link !== undefined || pinned.platform === true) {
 			return first;
+		}
+
+		const tree = fetchAll === undefined
+			? []
+			: treeOf(packages, store, name);
+
+		if (tree.length > 1) {
+			fetchAll(tree);
 		}
 
 		const dir = stored(store, pinned.alias ?? name, pinned.version, pinned.tarball);
@@ -242,6 +301,51 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(fetched, []);
 		compiledIn(store).set("/node_modules/left-pad/index.js|1x2y", "module.exports = 1;");
 		assert.equal(compiledIn(store).get("/node_modules/left-pad/index.js|1x2y"), "module.exports = 1;");
+
+		// A run that can wait on its host has a package's tree fetched at once, as its first require reaches it: what it
+		// depends on and nests, at the versions it's linked with, but not what the store has or what's built for a
+		// platform. Each is unpacked from what was fetched.
+		await fs.promises.writeFile(`${root}/.silo/local/versions.json`, JSON.stringify({
+			"packages": {
+				"eslint": {
+					"version": "9.0.0",
+					"range": "^9",
+					"dependencies": ["ajv", "left-pad", "@rolldown/binding-linux-x64-gnu"],
+					"nested": { "ajv": "6.12.6" }
+				},
+				"ajv": {
+					"version": "8.17.1",
+					"range": "^8",
+					"dependencies": ["uri-js"]
+				},
+				"uri-js": { "version": "4.4.1", "range": "^4" },
+				"left-pad": { "version": "1.3.0", "range": "^1" },
+				"@rolldown/binding-linux-x64-gnu": { "version": "1.4.0", "range": "1.4.0", "platform": true }
+			}
+		}));
+
+		const asked: Wanted[][] = [];
+		const tree = installer(root, store, undefined, function(wanted) {
+			asked.push(wanted);
+
+			for (const want of wanted) {
+				fs.writeFileSync(`${store}/${want.name}@${want.version}.tgz`, tarballOf({
+					"package.json": JSON.stringify({ "name": want.name, "version": want.version })
+				}));
+			}
+		});
+
+		assert.equal(tree("eslint"), true);
+		assert.deepEqual(asked, [
+			[
+				{ "name": "eslint", "version": "9.0.0" },
+				{ "name": "ajv", "version": "6.12.6" },
+				{ "name": "uri-js", "version": "4.4.1" }
+			]
+		]);
+		assert.equal(version(`${MEMORY}/eslint/node_modules/ajv`), "6.12.6");
+		assert.equal(fs.existsSync(`${store}/eslint@9.0.0.tgz`), false);
+		assert.deepEqual(fetched, []);
 	} finally {
 		await fs.promises.rm(root, { "recursive": true, "force": true });
 		await fs.promises.rm(MEMORY, { "recursive": true, "force": true });

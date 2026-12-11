@@ -18,7 +18,7 @@ import { readText, startRun } from "../workbench/runs";
 import { EVAL_DIR, evaluated } from "../workbench/terminal/commands/node/node";
 import { syncVersions } from "../workbench/versions";
 import { runInSession, sharedBuffer } from "./session";
-import { renewIfFull, sharedStores } from "./stores";
+import { fetchFor, renewIfFull, sharedStores } from "./stores";
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
 // A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
@@ -306,6 +306,8 @@ function heard(said: Said, running: Running, vscode: typeof vscodeApi, ended: (e
 		void spawned(said, vscode, running.hub, running.stopped).then(function(came) {
 			answer(said.reply, came);
 		});
+	} else if ("fetch" in said) {
+		fetchFor(said);
 	} else {
 		ended(said);
 	}
