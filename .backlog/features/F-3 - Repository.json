@@ -1,8 +1,9 @@
 {
   "title": "Repository",
-  "why": "What every package here shares: what the editor is for and what it holds to (README.md), how it's installed, type-checked and linted, what git ignores, how its author likes to work (CLAUDE.md).",
+  "why": "What every package here shares: what the editor is for and what it holds to (README.md), how it's installed, type-checked and linted, what git ignores, how VS Code saves its files (.vscode/), how its author likes to work (CLAUDE.md, lib's copy).",
   "owns": [
     ".gitignore",
+    ".vscode/",
     "CLAUDE.md",
     "README.md",
     "eslint.config.js",

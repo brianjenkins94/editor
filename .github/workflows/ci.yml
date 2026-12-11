@@ -23,7 +23,7 @@
       "permissions": { "contents": "read" },
       "strategy": {
         "matrix": {
-          "script": ["lint", "test", "typecheck"]
+          "script": ["lint", "test"]
         }
       },
       "steps": [

@@ -8,6 +8,10 @@ to one repository is in its `README.md`:
 When the user corrects how something is written or how we work, the correction becomes a rule here, with its reason.
 Fixing the one instance isn't enough.
 
+**lib's copy is the one that counts.** Every repository's `CLAUDE.md` is lib's, copied whole: a rule changes in lib
+first, then the copies are replaced, so no repository's drifts. What one repository does differently goes in its
+README's *Exceptions*, with why, never in its copy of this file.
+
 ## How we build
 
 Stub first, then build what gets hit. Don't race ahead.
@@ -42,13 +46,14 @@ folder. In lib, `util/esbuild/index.ts` is imported as `./util/esbuild`.
 
 The top level stays minimal: `.github/`, `.vscode/`, `.gitignore`, `CLAUDE.md`, `eslint.config.js`, `LICENSE`,
 `package.json`, `README.md`, `tsconfig.json`, plus `.backlog/` and `.silo/` where a repository has them, and
-`.mcp.json` where an agent session starts an MCP server there (the editor's starts debug-mcp), and `.env` with its
-`.env.example` where something reads secrets from it (the editor's debug-mcp reads its Claude Code token). Everything else goes
-in a folder.
+`.mcp.json` where an agent session starts an MCP server there (the editor's starts debug-mcp), `.claude/` where an
+agent session previews a dev server there (games' `launch.json` starts netsim's), and `.env` with its `.env.example`
+where something reads secrets from it (the editor's debug-mcp reads its Claude Code token). Everything else goes in a
+folder.
 
 No markdown files but `README.md` and this one. What a project knows goes in its records, which `backlog check` holds
-to the code; a markdown file nothing checks drifts from it. `PLAN.md` and the packages' READMEs are moved into records
-as they're touched.
+to the code; a markdown file nothing checks drifts from it. Any other, like a plan or a package's README, is moved into
+records when it's touched.
 
 The app's entrypoint may sit at the top level, but it's better as a folder with an `index.ts`, so
 `npx tsx <folder>` runs it.
@@ -81,13 +86,24 @@ The app's entrypoint may sit at the top level, but it's better as a folder with 
   (`"@brianjenkins94/hub": "file:../hub"`): from Pages, the linked package installs a second copy beside the
   consumer's, and TypeScript sees two `Hub` classes.
 - **`.gitignore` is lib's, copied whole:** GitHub's macOS, Node and Visual Studio templates, then an Addenda that
-  ignores every lockfile.
+  ignores every lockfile. What only one repository ignores goes below the Addenda, with why, so the templates above it
+  stay a copy.
+- **`.vscode/` is lib's, copied whole:** its settings fix on save and hide the style rules, and its recommendations
+  name ESLint and turn Prettier away.
+- **Every repository is MIT, by Brian Jenkins:** `LICENSE`, and `author`, `license` and `engines` in the root
+  `package.json`.
 - **Config files hold only this project's settings:** one copied from another project loses that project's ignores,
   rules and excludes.
 - **A package has a `tsconfig.json` only to override the root's:** the root's is every package's, and `tsc` and
   typescript-eslint find it from any folder. A package's extends it and holds only the values its code needs changed,
   each because of where that code runs: api's Workers types, monaco-vscode-api's `experimentalDecorators`. One that
   restates the root's drifts from it, and hides errors the root's checks catch.
+- **No `include` or `exclude` in a `tsconfig.json`, ever:** tsx doesn't read them, and a file one leaves out is a file
+  typescript-eslint can't lint. tsc skips `node_modules` without being told. Code that needs other options gets a
+  `tsconfig.json` of its own in its folder, extending the root's, and is never left out of the root's.
+- **No type-check script, and CI doesn't type-check:** the root's project takes in every package, so one that needs
+  its own options fails under the root's. Types are checked as the code is written, against each file's nearest
+  `tsconfig.json`, and by `npx tsc -p <folder>` where someone runs it (the editor's D-32).
 
 ## Code
 

@@ -6,8 +6,8 @@
   "answers": [
     "F-3#type-check"
   ],
-  "context": "CI's lint job runs ESLint only, so nothing fails when the code stops type-checking. `npx tsc --noEmit -p .` reports no errors, with api, admin and site left out of the root tsconfig.json.",
-  "decision": "CI runs ESLint, not the compiler. Types are checked as the code is written, in the editor, and by `npx tsc --noEmit -p .` where someone runs it.",
+  "context": "CI's lint job runs ESLint only, so nothing fails when the code stops type-checking. A tsconfig.json has no include or exclude (CLAUDE.md, Setup), so the root's takes in every package, and admin, api and site, which pass under their own tsconfig.json, don't pass under the root's options.",
+  "decision": "CI runs ESLint, not the compiler. Types are checked as the code is written, in the editor, against each file's nearest tsconfig.json, and by `npx tsc -p <folder>` where someone runs it.",
   "consequences": "A change that breaks the types passes CI, and is seen where the code is next opened or checked by hand.",
-  "alternatives": "A CI job running `tsc --noEmit -p .` as it stands, or with api, admin and site brought in and their errors fixed first."
+  "alternatives": "A CI job running `tsc -p .`, with admin, api and site made to pass under the root's options first; api's and site's Workers types clash with the root's DOM types. Leaving them out of the root's project takes an exclude, which CLAUDE.md rules out."
 }

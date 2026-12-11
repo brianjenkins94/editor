@@ -46,6 +46,7 @@ Each is a choice between two good things. Where two conflict, the one higher up 
 
 Where this repository departs from CLAUDE.md, and why.
 
+- **It's unlicensed for now:** no `LICENSE`, and no `license` in `package.json`, until its author picks one.
 - **almostnode takes `node:fs` whole,** not util/fs. It's a program's own `fs`, so it needs all of Node's API and a
   file's raw bytes, which util/fs leaves out. Its import says so, past `ts/no-restricted-imports`.
 - **silo is split between lib and `packages/silo`.** lib runs its install itself, and lib's `util/mcp/tool` keeps a run

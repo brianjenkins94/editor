@@ -3,6 +3,5 @@
   "compilerOptions": {
     "lib": ["esnext"],
     "types": ["@cloudflare/workers-types", "node"]
-  },
-  "exclude": ["node_modules", "dist"]
+  }
 }

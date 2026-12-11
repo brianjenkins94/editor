@@ -8,6 +8,5 @@
     "lib": ["dom", "dom.iterable", "esnext"],
     "types": ["vite/client"],
     "skipLibCheck": false
-  },
-  "include": ["src"]
+  }
 }
