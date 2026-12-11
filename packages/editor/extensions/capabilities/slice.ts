@@ -170,7 +170,7 @@ export async function sliceCaps(rolldown: Rolldown, name: string, files: Readonl
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
-	const { rolldown } = await import("rolldown") as unknown as { "rolldown": Rolldown };
+	const { rolldown } = await import("@rolldown/browser") as unknown as { "rolldown": Rolldown };
 
 	// A modular package with no side effects, as node-fetch says it has: each member reaches only its own module's
 	// capability, a module whose top-level code builds on a built-in is left out when nothing of it is imported, and a
