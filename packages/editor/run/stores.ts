@@ -6,7 +6,9 @@ import { Store, tarKey } from "./store";
 
 type Stores = Pick<Started, "store" | "tmp">;
 
-const STORE_BYTES = 256 * 1024 * 1024;
+// (a lint with this repository's ESLint config fills about 380 MB of it: 162 MB of tarballs, 98 MB of compiled code
+// and 117 MB of the files it read)
+const STORE_BYTES = 512 * 1024 * 1024;
 const TMP_BYTES = 64 * 1024 * 1024;
 const LEAST_ROOM = 0.5;
 

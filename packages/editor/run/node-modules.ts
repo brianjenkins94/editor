@@ -19,10 +19,14 @@ function missing(path: string): Error {
 
 const readOnly = () => failed("EROFS", 30, "A run's node_modules only reads.");
 
-// A run's node_modules, which only reads: each package placed in it is the files of its tar in the store, read where
-// they are, so a stat is a lookup and a read is a copy.
+// A package's file's bytes, by its path in the package, asked for as it's first read.
+export type Contents = (path: string) => Uint8Array;
+
+// A run's node_modules, which only reads: each package placed in it is a list of its files, whose bytes are asked for
+// as each is first read, so a stat is a lookup and a read is a copy.
 export class NodeModules extends IndexFS {
 	private readonly "files" = new Map<string, Uint8Array>();
+	private readonly "unread" = new Map<string, [Contents, string]>();
 
 	public constructor() {
 		super(0x6E6F646D, "node_modules");
@@ -30,25 +34,26 @@ export class NodeModules extends IndexFS {
 		this.index.set("/", this.inodeOf(constants.S_IFDIR | 0o755, 0));
 	}
 
-	// A package's files, by their paths in it, at a path here: what was there is replaced.
-	public place(at: string, files: Map<string, Uint8Array>): void {
+	// A package's files, by their paths in it, with their sizes, at a path here: what was there is replaced.
+	public place(at: string, files: Map<string, number>, contents: Contents): void {
 		if (this.index.has(at)) {
 			for (const path of [
 				...this.index.keys()
 			].filter((each) => each === at || each.startsWith(at + "/"))) {
 				this.index.delete(path);
 				this.files.delete(path);
+				this.unread.delete(path);
 			}
 		}
 
 		this.directory(at);
 
-		for (const [path, bytes] of files) {
+		for (const [path, size] of files) {
 			const file = `${at}/${path}`;
 
 			this.directory(file.slice(0, file.lastIndexOf("/")));
-			this.index.set(file, this.inodeOf(constants.S_IFREG | 0o644, bytes.length));
-			this.files.set(file, bytes);
+			this.index.set(file, this.inodeOf(constants.S_IFREG | 0o644, size));
+			this.unread.set(file, [contents, path]);
 		}
 	}
 
@@ -63,6 +68,13 @@ export class NodeModules extends IndexFS {
 	}
 
 	public override readSync(path: string, buffer: Uint8Array, start: number, end: number): number {
+		if (this.unread.has(path)) {
+			const [contents, inPackage] = this.unread.get(path);
+
+			this.files.set(path, contents(inPackage));
+			this.unread.delete(path);
+		}
+
 		const bytes = this.files.get(path);
 
 		if (bytes === undefined) {
@@ -139,12 +151,22 @@ if (isEntry(import.meta)) {
 
 	const modules = new NodeModules();
 	const text = (value: string) => new TextEncoder().encode(value);
+	const asked: string[] = [];
+
+	// (a package's files placed as their sizes, each file's bytes given as it's asked for)
+	function place(at: string, files: Map<string, Uint8Array>) {
+		modules.place(at, new Map([...files].map(([path, bytes]) => [path, bytes.length])), function(path) {
+			asked.push(`${at}/${path}`);
+
+			return files.get(path);
+		});
+	}
 
 	vfs.mount("/node_modules", modules);
 
 	try {
 		// A package placed is read as files are, and its folders listed.
-		modules.place("/ms", new Map([
+		place("/ms", new Map([
 			[
 				"package.json",
 				text("{\"version\":\"2.1.3\"}")
@@ -154,7 +176,7 @@ if (isEntry(import.meta)) {
 				text("module.exports = 1;")
 			]
 		]));
-		modules.place("/eslint/node_modules/ajv", new Map([
+		place("/eslint/node_modules/ajv", new Map([
 			[
 				"package.json",
 				text("{\"version\":\"6.12.6\"}")
@@ -165,9 +187,14 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(fs.readdirSync("/node_modules").sort(), ["eslint", "ms"]);
 		assert.equal(JSON.parse(fs.readFileSync("/node_modules/eslint/node_modules/ajv/package.json", "utf8")).version, "6.12.6");
 		assert.equal(fs.existsSync("/node_modules/ms/index.js"), false);
+		assert.equal(fs.statSync("/node_modules/ms/lib/index.js").size, 19);
+
+		// Only what's read is asked for, and only once.
+		assert.equal(fs.readFileSync("/node_modules/ms/lib/index.js", "utf8"), "module.exports = 1;");
+		assert.deepEqual(asked.sort(), ["/eslint/node_modules/ajv/package.json", "/ms/lib/index.js"]);
 
 		// Placed again, it's replaced whole, and nothing else can be written.
-		modules.place("/ms", new Map([
+		place("/ms", new Map([
 			[
 				"package.json",
 				text("{\"version\":\"2.1.2\"}")

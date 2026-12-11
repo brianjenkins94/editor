@@ -87,6 +87,38 @@ function stored(store: Store, name: string, version: string, tarball?: string): 
 	return filesOf.get(tgz);
 }
 
+// A package's version, as the paths of its files and their sizes, and each file's bytes as it's first read: kept in the
+// store as a realm first unpacks it and reads them, so a run after it unpacks nothing it read. ESLint's config places
+// 386 packages, 661 MB unzipped, of which a lint reads 117 MB: unpacking took 2.8 s of every lint.
+function mount(modules: NodeModules, at: string, store: Store, name: string, version: string, tarball?: string): void {
+	const listKey = `files:${name}@${version}`;
+	let listed = store.getText(listKey);
+
+	if (listed === undefined) {
+		listed = [
+			...stored(store, name, version, tarball)
+		].map(([path, bytes]) => `${path}\t${String(bytes.length)}`).join("\n");
+		store.putText(listKey, listed);
+	}
+
+	modules.place(at, new Map(listed.split("\n").filter((line) => line !== "").map(function(line) {
+		const tab = line.lastIndexOf("\t");
+
+		return [
+			line.slice(0, tab),
+			Number(line.slice(tab + 1))
+		];
+	})), function(path) {
+		const fileKey = `file:${name}@${version}/${path}`;
+
+		if (!store.has(fileKey)) {
+			store.put(fileKey, stored(store, name, version, tarball).get(path));
+		}
+
+		return store.get(fileKey);
+	});
+}
+
 // A package the run's tree fetches, as the store keeps it.
 export interface Wanted { "name": string; "version": string; "tarball"?: string }
 
@@ -186,10 +218,10 @@ export function installer(root: string, store: Store, synced?: Int32Array, fetch
 
 		const modules = nodeModules();
 
-		modules.place(`/${name}`, stored(store, pinned.alias ?? name, pinned.version, pinned.tarball));
+		mount(modules, `/${name}`, store, pinned.alias ?? name, pinned.version, pinned.tarball);
 
 		for (const [inner, version] of Object.entries(pinned.nested ?? {}).filter(([each]) => packages[each]?.platform !== true)) {
-			modules.place(`/${name}/node_modules/${inner}`, stored(store, inner, version));
+			mount(modules, `/${name}/node_modules/${inner}`, store, inner, version);
 		}
 
 		placed.set(name, pinned.version);
@@ -293,6 +325,19 @@ if (isEntry(import.meta)) {
 		fetched.length = 0;
 		assert.equal(installer(root, store)("left-pad"), true);
 		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
+		assert.deepEqual(fetched, []);
+
+		// It needs no tarball for what an earlier run listed and read: a store with only those holds all it reads.
+		const read = new Store(new SharedArrayBuffer(1024 * 1024));
+
+		for (const key of ["files:left-pad@1.3.0", "file:left-pad@1.3.0/package.json"]) {
+			read.put(key, store.get(key));
+		}
+
+		vfs.umountSync(MEMORY);
+		assert.equal(installer(root, read)("left-pad"), true);
+		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
+		assert.equal(read.has(tarKey("left-pad", "1.3.0")), false);
 		assert.deepEqual(fetched, []);
 		compiledIn(store).set("/node_modules/left-pad/index.js|1x2y", "module.exports = 1;");
 		assert.equal(compiledIn(store).get("/node_modules/left-pad/index.js|1x2y"), "module.exports = 1;");
