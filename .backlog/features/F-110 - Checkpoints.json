@@ -1,0 +1,5 @@
+{
+  "title": "Checkpoints",
+  "why": "Save Checkpoint keeps the workspace's uncommitted changes, .silo/ aside, and Restore Checkpoint puts them back, so an attempt is undone without a commit. The last 10 are kept, in memory. At pre-cut it was workbench/checkpoints.ts (editor.workspace.checkpoint, editor.workspace.restoreCheckpoint), with the agent tools workspace_checkpoint and workspace_restore.",
+  "parent": "F-28"
+}

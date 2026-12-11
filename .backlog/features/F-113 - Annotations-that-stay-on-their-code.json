@@ -1,0 +1,8 @@
+{
+  "title": "Annotations that stay on their code",
+  "why": "What the Margin shows beside the code can show as annotations in it instead, and they stay on their code through edits, on BABLR's spans. Switch Between Beside the Code and Annotations picks which. At pre-cut it was editor-api's annotations.ts and extensions/bridge/annotations.ts (editor.annotations.classify, refer, resolve and spans).",
+  "parent": "F-57",
+  "needs": [
+    "F-49"
+  ]
+}

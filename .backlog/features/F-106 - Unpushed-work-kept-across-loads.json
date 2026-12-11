@@ -1,0 +1,5 @@
+{
+  "title": "Unpushed work kept across loads",
+  "why": "Loading a repository keeps what wasn't pushed and restores it, so loading it again loses nothing. At pre-cut it was workbench/unpushed-work.ts and unpushed.ts (git.unpushed), wired in workbench/project.ts.",
+  "parent": "F-34"
+}

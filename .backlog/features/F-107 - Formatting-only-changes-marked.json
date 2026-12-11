@@ -1,0 +1,8 @@
+{
+  "title": "Formatting-only changes marked",
+  "why": "A changed file whose change is only whitespace or comments gets a ≈ badge in the changes panel, by BABLR's verdict, so a reformat isn't read as a change. At pre-cut it was extensions/cosmetic/ (cosmetic.list).",
+  "parent": "F-29",
+  "needs": [
+    "F-49"
+  ]
+}

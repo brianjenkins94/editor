@@ -1,0 +1,5 @@
+{
+  "title": "Refactoring for agents",
+  "why": "An agent finds a symbol's references, renames it, and moves a file with its importers updated, as a person does with Find All References, Rename Symbol and a move in the Explorer. At pre-cut it was workbench/code-refactor.ts (code.references, code.rename, code.move), with the agent tools code_references, code_rename and code_move.",
+  "parent": "F-39"
+}

@@ -1,0 +1,8 @@
+{
+  "title": "How a commit did in CI",
+  "why": "How GitHub's workflows ran on a commit, with its failed jobs and the errors in their logs, read through the API's proxy (F-31), so a failure is read in the editor. At pre-cut it was workbench/ci-status.ts, ci-outcomes.ts and shell/ci.ts (editor.ci.show), with the agent tool ci_status.",
+  "parent": "F-32",
+  "needs": [
+    "F-31"
+  ]
+}

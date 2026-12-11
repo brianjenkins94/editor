@@ -1,0 +1,5 @@
+{
+  "title": "Edits since the last commit",
+  "why": "Under each file in the changes panel are the edits made to it since the last commit, in the order they were made. At pre-cut it was workbench/edit-history.ts (history.chunks). It was asked for in November 2026, with unpushed work kept across loads (F-106).",
+  "parent": "F-29"
+}

@@ -1,0 +1,8 @@
+{
+  "title": "Source Control view",
+  "why": "VS Code's own Source Control view shows the editor's git: what changed, and a commit from it. At pre-cut it was extensions/source-control/ (sourceControl.commit, sourceControl.refresh).",
+  "parent": "F-27",
+  "needs": [
+    "F-28"
+  ]
+}

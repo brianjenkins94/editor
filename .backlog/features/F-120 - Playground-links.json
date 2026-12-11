@@ -1,0 +1,8 @@
+{
+  "title": "Playground links",
+  "why": "Share as a Link puts a workspace's files in a link, compressed as a TypeScript Playground link is, and opening the link opens them in an instance of their own (F-14). At pre-cut it was shared/playground-link.ts and shell/playground.tsx.",
+  "parent": "F-13",
+  "needs": [
+    "F-14"
+  ]
+}

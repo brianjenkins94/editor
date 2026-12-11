@@ -1,0 +1,5 @@
+{
+  "title": "The starter workspace",
+  "why": "A new workspace opens with an app to run, a React app served by Vite with a second app beside it, so a first run has something to run. At pre-cut it was demo/ (10 files).",
+  "parent": "F-15"
+}

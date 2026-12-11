@@ -1,0 +1,5 @@
+{
+  "title": "Reset the editor",
+  "why": "A button in the shell resets the editor: it says what goes (the workspace and its git, settings, caches, the service worker), counts what isn't pushed, which would be lost, and can sign out too. At pre-cut it was shell/reset-popover.tsx.",
+  "parent": "F-14"
+}

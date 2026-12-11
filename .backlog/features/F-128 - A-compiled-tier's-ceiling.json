@@ -1,0 +1,5 @@
+{
+  "title": "A compiled tier's ceiling",
+  "why": "How fast tsval could run if it compiled the AST to closures once, rather than walking it: a feasibility prototype, not a second engine. At pre-cut it was packages/tsval/bench/compile-ceiling.ts.",
+  "parent": "F-44"
+}

@@ -1,0 +1,8 @@
+{
+  "title": "A change's problems",
+  "why": "Each row of the changes panel counts the TypeScript and ESLint problems its change made and fixed, against HEAD, so what a change breaks shows before it's committed. At pre-cut it was extensions/change-problems/, workbench/code-problems.ts and shell/change-problems.tsx, with the agent tool code_problems.",
+  "parent": "F-29",
+  "needs": [
+    "F-28"
+  ]
+}

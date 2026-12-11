@@ -1,0 +1,8 @@
+{
+  "title": "Notes on code",
+  "why": "A note sits beside its code in the Margin and follows it through edits, moves and reformats, on BABLR's spans. A note whose code went waits in Problems. At pre-cut it was extensions/notes/ (notes.add, notes.place, notes.fromComment, notes.dismiss) and editor-api's anchors.ts, with the agent tool notes_add.",
+  "parent": "F-57",
+  "needs": [
+    "F-49"
+  ]
+}

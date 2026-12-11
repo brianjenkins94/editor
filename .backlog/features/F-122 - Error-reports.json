@@ -1,0 +1,5 @@
+{
+  "title": "Error reports",
+  "why": "An error in the editor is sent to the API, which groups it and queues a new group (README.md, The queue), and the person is shown an id to quote. The API takes reports; the editor sends none yet. At pre-cut it was shell/reporting.ts and shell/error-notice.tsx.",
+  "parent": "F-31"
+}

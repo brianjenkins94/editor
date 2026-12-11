@@ -1,0 +1,8 @@
+{
+  "title": "What a file's tests notice broken",
+  "why": "Each statement a test runs is skipped in turn, and the test run again, to see whether it notices. A test that notices none is shown in Problems as a drop candidate, for a person to decide. At pre-cut it was workbench/test-notice.ts (editor.tests.notice), kept in .silo/local/notice, and build/selection-replay.ts, with the agent tool runs_notice.",
+  "parent": "F-70",
+  "needs": [
+    "F-45"
+  ]
+}

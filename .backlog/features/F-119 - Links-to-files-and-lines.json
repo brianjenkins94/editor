@@ -1,0 +1,5 @@
+{
+  "title": "Links to files and lines",
+  "why": "Copy Link to Selection copies the editor's address with #/<path>:<line>:<column>-<line>:<column>, and opening that address opens the file there. At pre-cut it was workbench/file-links.ts and shared/file-link.ts (editor.files.copyLink).",
+  "parent": "F-15"
+}

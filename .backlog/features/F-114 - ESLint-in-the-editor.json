@@ -1,0 +1,8 @@
+{
+  "title": "ESLint in the editor",
+  "why": "ESLint runs in the editor, in a worker, with its problems in Problems and its fixes on save, as CLAUDE.md's Setup takes for granted. At pre-cut, extensions/eslint/ was the web version of the ESLint extension, running real ESLint under almostnode, built by build/eslint-toolchain.ts and eslint-toolchain-trace.mjs.",
+  "parent": "F-19",
+  "needs": [
+    "F-41"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "title": "How fast a program runs here",
+  "why": "A bench times the same programs natively, in tsval and under the debugger, so what running in the editor costs is a number. At pre-cut it was packages/editor/bench/running.ts.",
+  "parent": "F-45"
+}

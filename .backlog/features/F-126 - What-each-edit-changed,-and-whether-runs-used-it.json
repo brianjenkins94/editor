@@ -1,0 +1,5 @@
+{
+  "title": "What each edit changed, and whether runs used it",
+  "why": "The History output says, as you edit, what each edit changed in the program and whether kept runs exercised it, and a test's run vouches for the files it reached. At pre-cut it was extensions/history/runs-say.ts and vouches.ts (Show What Changed).",
+  "parent": "F-67"
+}

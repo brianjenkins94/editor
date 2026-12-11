@@ -1,0 +1,5 @@
+{
+  "title": "An agent sees the editor",
+  "why": "An agent reads what a person sees: the editor's state, Problems and notifications, and what a VS Code component logs while it works (Trace a VS Code Component). README.md's Agent tools names editor_state and editor_problems as tools that read what's on screen. At pre-cut it was workbench/editor-state.ts (editor.state, problems.list, notifications.list, editor.trace, editor.trace.show), with the agent tools editor_state, editor_problems, editor_notifications and editor_trace.",
+  "parent": "F-39"
+}

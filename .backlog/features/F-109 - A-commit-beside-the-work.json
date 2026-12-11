@@ -1,0 +1,8 @@
+{
+  "title": "A commit beside the work",
+  "why": "A branch, tag or commit opens read-only at .refs/<name>/, beside the workspace, so code as it was is read and searched with the editor's own tools. git_show gives one file at a revision today. Its stripped form needs BABLR's spans. At pre-cut it was workbench/git-refs.ts (editor.git.openRef, editor.git.closeRefs), with the agent tool git_open.",
+  "parent": "F-28",
+  "needs": [
+    "F-49"
+  ]
+}

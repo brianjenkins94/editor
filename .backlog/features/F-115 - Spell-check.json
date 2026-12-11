@@ -1,0 +1,8 @@
+{
+  "title": "Spell check",
+  "why": "Spelling is checked as you type, by the real cspell engine as a language server under almostnode. At pre-cut it was extensions/cspell/.",
+  "parent": "F-19",
+  "needs": [
+    "F-41"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "title": "A test's history",
+  "why": "Each test's streaks, typical time, whether it's got slower, contention and coverage, read from the kept runs. At pre-cut it was part of workbench/test-runs.ts, with the agent tool runs_history.",
+  "parent": "F-70"
+}
