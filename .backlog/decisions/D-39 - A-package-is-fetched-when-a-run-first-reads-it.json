@@ -1,0 +1,13 @@
+{
+  "title": "A package is fetched when a run first reads it",
+  "features": [
+    "F-48"
+  ],
+  "answers": [
+    "F-48#read-not-required"
+  ],
+  "context": "A run fetches a package when it first requires it (F-48). A package a run only reads from disk isn't fetched: build/bablr.ts finds @bablr/agast-helpers by walking up to a node_modules, as a bundler's resolver does, so build.ts under Run File stops at \"Unable to find @bablr/agast-helpers from bablr-language-ts.\"",
+  "decision": "A run's first read under /node_modules/<name>/ of a package the lockfile pins fetches it, as a require does, in ZenFS, where a package's reads are seen too.",
+  "consequences": "A build that finds its packages on disk runs in the editor. A read of a package nothing pins still finds nothing.",
+  "alternatives": "Run such a build in a terminal until the editor builds itself."
+}
