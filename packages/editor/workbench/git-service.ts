@@ -6,6 +6,7 @@ import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
 import * as engine from "./git-engine";
+import { moveLocal } from "./runs";
 
 const DIR = "/workspace";
 
@@ -215,8 +216,9 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 			const who = await shell.request("git.identity", undefined, { "timeoutMs": 30_000 }) as { "name": string; "email": string } | null ?? undefined;
 
 			if (who !== undefined) {
-				await engine.recordIdentity(who).catch((error: unknown) => {
-					log.warn("couldn't write who you are to the workspace's git config", {
+				// (what was kept as `local` before signing in is theirs now, D-35)
+				await engine.recordIdentity(who).then(async () => moveLocal(DIR, log)).catch((error: unknown) => {
+					log.warn("couldn't write who you are to the workspace's git config, or move what was kept as local to your name", {
 						"error": error instanceof Error
 							? error.message
 							: String(error)

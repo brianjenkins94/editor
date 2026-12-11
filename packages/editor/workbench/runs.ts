@@ -5,7 +5,7 @@ import type { Bablr } from "../bablr";
 import type { ProfiledTime } from "./profile-times";
 import { isEntry } from "@brianjenkins94/util/env";
 import { envelopeLine, evidencePath, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseSamples, parseStable, reachedBy, reachersPath, reachersText, reachKey, samplesText, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
-import { runsPath, samplesPath } from "@brianjenkins94/util/silo/layout";
+import { reachersPathFor, runsPath, samplesPath } from "@brianjenkins94/util/silo/layout";
 import { fs } from "@zenfs/core";
 import { blobOid } from "../shared/blob-oid";
 
@@ -233,14 +233,17 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 		const unparsed: Record<string, string> = {};
 		const run = { "id": envelope.id, "at": envelope.endedAt };
 		// (each file's spans asked at once, so BABLR's workers parse them side by side; kept one after another)
-		const placing = new Map([...files].map((file) => [file, spansOf(bablr, file, readText(`${root}/${file}`), [
-			...new Set(tests.flatMap((test) => test.ran[file] ?? []))
-		], [
-			...observed?.[file]?.values ?? [],
-			...observed?.[file]?.branches ?? [],
-			...observed?.[file]?.purity ?? [],
-			...profiled?.[file] ?? []
-		])]));
+		const placing = new Map([...files].map((file) => [
+			file,
+			spansOf(bablr, file, readText(`${root}/${file}`), [
+				...new Set(tests.flatMap((test) => test.ran[file] ?? []))
+			], [
+				...observed?.[file]?.values ?? [],
+				...observed?.[file]?.branches ?? [],
+				...observed?.[file]?.purity ?? [],
+				...profiled?.[file] ?? []
+			])
+		]));
 
 		// (one that fails throws where it's kept, not as each before it is)
 		for (const asked of placing.values()) {
@@ -398,6 +401,70 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 	};
 }
 
+// (a user's evidence folder: where their environments' reachers are listed)
+function evidenceOf(user: string): string {
+	const listed = reachersPathFor(user, "-");
+
+	return listed.slice(0, listed.lastIndexOf("/"));
+}
+
+async function filesUnder(dir: string): Promise<string[]> {
+	const entries = await fs.promises.readdir(dir, { "withFileTypes": true }).catch(() => []);
+	const found = await Promise.all(entries.map(async (entry) => (entry.isDirectory()
+		? filesUnder(`${dir}/${entry.name}`)
+		: [`${dir}/${entry.name}`])));
+
+	return found.flat();
+}
+
+// (lines a file doesn't have yet, appended, as git's union merge folds two people's .jsonl)
+async function fold(path: string, added: string[]): Promise<void> {
+	const known = new Set(readText(path).split("\n"));
+	const fresh = added.filter((line) => line !== "" && !known.has(line));
+
+	if (fresh.length > 0) {
+		await fs.promises.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
+		await fs.promises.appendFile(path, fresh.join("\n") + "\n");
+	}
+}
+
+// What was kept as `local`, before its person signed in, moved to the name signing in gives (D-35): each run made
+// theirs, and the evidence folded into theirs. It waits on a keep going on, as a keep waits on the one before.
+export async function moveLocal(root: string, parent: Logger): Promise<void> {
+	const moving = keeping.catch(() => undefined).then(async function() {
+		using span = parent.span("editor.workbench.runs.move");
+		const user = userSlug(readText(`${root}/.git/config`));
+
+		if (user === undefined || user === "local") {
+			return;
+		}
+
+		const runs = `${root}/${runsPath("local")}`;
+		const moved = readText(runs).split("\n").filter((line) => line !== "").map((line) => envelopeLine({
+			...JSON.parse(line) as RunEnvelope,
+			"user": user
+		}).trimEnd());
+
+		await fold(`${root}/${runsPath(user)}`, moved);
+		await fs.promises.rm(runs, { "force": true });
+
+		const from = `${root}/${evidenceOf("local")}`;
+		const to = `${root}/${evidenceOf(user)}`;
+		const files = await filesUnder(from);
+
+		for (const file of files) {
+			await fold(to + file.slice(from.length), readText(file).split("\n"));
+		}
+
+		await fs.promises.rm(from, { "recursive": true, "force": true });
+		span.end({ "runs": moved.length, "files": files.length });
+	});
+
+	keeping = moving;
+
+	return moving;
+}
+
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { log } = await import("@brianjenkins94/util/logger");
@@ -524,6 +591,35 @@ if (isEntry(import.meta)) {
 		await used.keep({ "exit": 0 });
 		assert.deepEqual(lines(readText(`${root}/${runsPath(user, "local")}`)).map((line) => (JSON.parse(line) as RunEnvelope).id), [used.id, used.id]);
 		assert.equal(lines(readText(`${root}/${runsPath(user)}`)).length, 3);
+
+		// What was kept before its person signed in is kept as `local`, and is theirs once they sign in (D-35).
+		await fs.promises.rm(`${root}/.git/config`);
+
+		const before = await startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
+			"exit": 0,
+			"tests": [
+				{ "id": "math.test.ts > adds", "outcome": "pass" }
+			],
+			"reach": {
+				"tests": [
+					reaching("adds", {
+						"math.ts": [1]
+					})
+				],
+				"replaced": () => false
+			}
+		});
+
+		assert.equal(before.user, "local");
+		assert.equal(fs.existsSync(`${root}/${evidencePath("local", before.environment, "math.ts")}`), true);
+
+		await write(`${root}/.git/config`, "[user]\n\tname = Ann\n\temail = ann@example.com\n");
+		await moveLocal(root, log);
+
+		assert.equal(fs.existsSync(`${root}/${runsPath("local")}`), false);
+		assert.deepEqual(lines(readText(`${root}/${runsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope).filter((run) => run.id === before.id).map((run) => run.user), [user]);
+		assert.equal(fs.existsSync(`${root}/${evidencePath("local", before.environment, "math.ts")}`), false);
+		assert.ok(parseReachers(readText(`${root}/${reachersPath(user, before.environment)}`)).some((reacher) => reacher.at === before.endedAt));
 	} finally {
 		await fs.promises.rm(root, { "recursive": true, "force": true });
 	}
