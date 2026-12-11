@@ -5,6 +5,7 @@ import { fs as zenfs } from "@zenfs/core";
 import { findRoot, add as gitAdd, init, listFiles, version } from "isomorphic-git";
 import * as engine from "../../../git-engine";
 import { unifiedDiff } from "../../../git-service";
+import { httpBackend, toBytes } from "./http-backend";
 
 type Result = CommandResult;
 
@@ -16,7 +17,13 @@ const fail = (stderr: string, exitCode = 1): Result => ({ "stdout": "", "stderr"
 const SETTINGS = new Set(["core.autocrlf=false"]);
 
 // What works in a repository other than the workspace's, as a program's tests make one (D-46).
-const ANYWHERE = new Set(["version", "init", "ls-files", "add"]);
+const ANYWHERE = new Set([
+	"version",
+	"init",
+	"ls-files",
+	"add",
+	"http-backend"
+]);
 
 // A path, as the directory it's given in resolves it.
 function absolute(cwd: string, path: string): string {
@@ -262,6 +269,11 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 		},
 		// eslint-disable-next-line ts/naming-convention -- git's name for it
 		"ls-files": async (_config, ctx) => lsFiles(ctx.cwd),
+		// eslint-disable-next-line ts/naming-convention -- git's name for it
+		"http-backend": async (_config, ctx) => httpBackend({
+			...Object.fromEntries(ctx.env),
+			...ctx.exportedEnv
+		}, toBytes(String(ctx.stdin))),
 		"status": async (config) => status(config),
 		"diff": async (config, ctx) => diff(config, ctx.cwd),
 		"log": async (config) => log(config),

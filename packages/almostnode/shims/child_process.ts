@@ -7,7 +7,8 @@ import { Readable, Writable } from "./stream";
 
 // What a child came to, as the spawner says: its exit and what it printed, or why it couldn't be started, with Node's
 // code for that (ENOENT: there's no such command).
-export interface Spawned { "status": number | null; "stdout": string; "stderr": string; "error"?: string; "code"?: string }
+// stdout is bytes, a character each, where the spawner says so.
+export interface Spawned { "status": number | null; "stdout": string; "stderr": string; "error"?: string; "code"?: string; "stdoutKind"?: "bytes" }
 
 export interface SpawnOptions { "cwd"?: string; "env"?: Record<string, string | undefined>; "encoding"?: BufferEncoding | "buffer"; "stdio"?: unknown; "input"?: string }
 
@@ -135,7 +136,7 @@ export function spawn(command: string, ...rest: unknown[]): ChildProcess {
 		try {
 			spawned = started("spawn", command, args, {
 				...options,
-				"input": stdin.getBufferAsString()
+				"input": stdin.getBufferAsString("latin1")
 			});
 		} catch (error) {
 			child.emit("error", error);
@@ -147,7 +148,9 @@ export function spawn(command: string, ...rest: unknown[]): ChildProcess {
 			parent().stdout.write(spawned.stdout);
 			parent().stderr.write(spawned.stderr);
 		} else {
-			child.stdout.push(spawned.stdout);
+			child.stdout.push(Buffer.from(spawned.stdout, spawned.stdoutKind === "bytes"
+				? "latin1"
+				: "utf8"));
 			child.stdout.push(null);
 			child.stderr.push(spawned.stderr);
 			child.stderr.push(null);

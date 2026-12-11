@@ -31,7 +31,7 @@ export default {
 		"-C": "directory",
 		"-c": "config"
 	},
-	"summary": "git: init, ls-files and add anywhere; status, diff, log, restore, commit, branch, switch, fetch, pull, merge --abort and push in the workspace's repository.",
+	"summary": "git: init, ls-files, add and http-backend anywhere; status, diff, log, restore, commit, branch, switch, fetch, pull, merge --abort and push in the workspace's repository.",
 	"subcommands": {
 		"init": {
 			"summary": "Make a repository: an empty one in the folder, or a bare one (--bare) that a clone pushes to.",
@@ -59,6 +59,9 @@ export default {
 		},
 		"ls-files": {
 			"summary": "The files the repository tracks here, by their paths from here."
+		},
+		"http-backend": {
+			"summary": "Answer one request for a repository under GIT_PROJECT_ROOT, as a web server's git does: a push, a fetch or a clone."
 		},
 		"status": {
 			"summary": "What's changed: staged, not staged, untracked.",

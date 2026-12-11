@@ -87,6 +87,6 @@ export function toCommand(definition: CommandDefinition, implementation?: Implem
 
 		return result === undefined
 			? { "stdout": stdout, "stderr": stderr, "exitCode": exitCode }
-			: { "stdout": stdout + result.stdout, "stderr": stderr + result.stderr, "exitCode": result.exitCode };
+			: { ...result, "stdout": stdout + result.stdout, "stderr": stderr + result.stderr };
 	});
 }

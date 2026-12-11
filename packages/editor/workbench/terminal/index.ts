@@ -106,10 +106,19 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 	const result = await session.exec([command, ...args].map(quoted).join(" "), {
 		"cwd": cwd,
 		"env": Object.fromEntries(Object.entries({ ...env, "PWD": cwd }).filter(([, value]) => value !== undefined)),
-		"stdin": input
+		...input === undefined
+			? {}
+			: { "stdin": input, "stdinKind": "bytes" }
 	});
 
-	return { "status": result.exitCode, "stdout": result.stdout, "stderr": result.stderr };
+	return {
+		"status": result.exitCode,
+		"stdout": result.stdout,
+		"stderr": result.stderr,
+		...result.stdoutKind === "bytes"
+			? { "stdoutKind": "bytes" }
+			: {}
+	};
 }
 
 let terminalsOpened = 0;

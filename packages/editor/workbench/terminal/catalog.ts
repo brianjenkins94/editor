@@ -39,7 +39,8 @@ export interface CommandHost {
 	"history": { "lines": () => string[]; "clear": () => void };
 }
 
-export interface CommandResult { "stdout": string; "stderr": string; "exitCode": number }
+// (stdout as bytes, a character each, where it isn't text: git http-backend's packs)
+export interface CommandResult { "stdout": string; "stderr": string; "exitCode": number; "stdoutKind"?: "bytes" }
 
 export type Handler = (config: Juvy, ctx: ResolvedCommandContext, leading: Record<string, string[]>) => Promise<CommandResult>;
 
