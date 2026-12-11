@@ -20,7 +20,7 @@
   "questions": [
     {
       "id": "where-are-timelines-kept",
-      "text": "The session reader keeps a session's timeline in debug-mcp's memory, so a restart starts it again from the last five messages. Should it be kept in `.silo/`, a file per session, or in the records of the features the session touched?"
+      "text": "The session reader keeps a session's timeline in debug-mcp's memory, so a restart starts it again from the last five messages. Should it be kept in `.silo/`, a file per session, or in the records of the features the session touched? That turns on whether the session reader is backlog's or silo's, which isn't decided, and it isn't to be built until it is."
     }
   ]
 }
