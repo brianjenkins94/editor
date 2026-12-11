@@ -91,9 +91,8 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 - **Rules in the code**: `extensions/margin/placed.ts` and `extensions/bridge/placed-rules.ts`, which set a variable at
   a stop, for the debugger's stops, and `extensions/margin/mock.ts`'s rule that sets one on every run. Both need tsval to set a
   variable.
-- **Live runs, more often.** Running again on an interval while the file differs from its last run, the `run.liveRuns`
-  settings, and a pin (`extensions/margin/pin.ts`), which gives a skipped call what it returned when it last ran for
-  real.
+- **A live run's pin** (`extensions/margin/pin.ts`), which gives a skipped call what it returned when it last ran for
+  real. A live run starts on save only (D-42).
 - **A recorded stop, stepped.** The lightbulb on the line, and Step a Recorded Stop, which runs a recorded call again in
   the debugger, stopped there, on what it read in the page. It needs a page's values (step 8) and step 4's replay:
   `extensions/tsval/replay-run.ts` and editor-api's `recorded.ts`.

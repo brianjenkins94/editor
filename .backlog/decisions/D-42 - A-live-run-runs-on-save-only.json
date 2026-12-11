@@ -1,0 +1,10 @@
+{
+  "title": "A live run runs on save only",
+  "features": [
+    "F-59"
+  ],
+  "context": "The file you're editing runs again, live, each time you save it, and stops after five seconds (D-33). At pre-cut it also ran on an interval while the file differed from its last run, with the settings run.liveRuns and run.liveRuns.interval. A run reads the file from disk, so an interval only adds a run where it runs the editor's unsaved text.",
+  "decision": "A live run starts on save, and on nothing else: no interval, and no settings for one.",
+  "consequences": "What the Margin shows of a live run is the saved file's. The pin, which gives a skipped call what it returned when it last ran for real, still comes back.",
+  "alternatives": "Run what's in the editor, unsaved edits included, on an interval while it differs from the last run, which needs a run to read the editor's text, not the disk."
+}
