@@ -23,6 +23,8 @@ export function commandFinished(exitCode?: number): string {
 		: ";" + exitCode}${BEL}`;
 }
 
+export const FINISHED = /\u001B\]633;D;(?<code>\d+)\u0007/u;
+
 export const workingDirectory = (cwd: string): string => `${OSC}P;Cwd=${escape(cwd)}${BEL}`;
 
 if (isEntry(import.meta)) {

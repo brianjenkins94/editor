@@ -16,6 +16,20 @@ const terminal: ToolFamily = ({ request }) => [
 			},
 			"handler": async ({ "terminal": number, lines }, { signal }) => ok(request("terminal.state", { "terminal": number, "lines": lines }, signal))
 		})
+	},
+	{
+		"timeoutMs": 1_800_000,
+		"tool": defineTool({
+			"name": "terminal_run",
+			"config": {
+				"description": "Run a line in a terminal, as typing it there and pressing Enter does: in a new terminal, or in one you name, which keeps the cd and exports of the lines before. Its programs run under the capability gate and the policy, as a person's do. Waits for it to finish; giving up on it (a cancel, the timeout) stops it, as Ctrl+C does. Returns { terminal, exitCode, output }, output with ANSI escapes stripped.",
+				"inputSchema": {
+					"line": z.string().describe("The line, as typed: one line, its commands joined with && or ;."),
+					"terminal": z.number().optional().describe("Run it in this terminal (its number, from terminal_output or an earlier terminal_run); default, a new one.")
+				}
+			},
+			"handler": async ({ line, "terminal": number }, { signal }) => ok(request("terminal.run", { "line": line, "terminal": number }, signal))
+		})
 	}
 ];
 

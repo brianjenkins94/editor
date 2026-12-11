@@ -1,17 +1,19 @@
 /// <reference types="vite/client" />
 import type { Hub } from "@brianjenkins94/hub";
 import type { TerminalProcess } from "@brianjenkins94/monaco-vscode-api/main";
+import type { Logger } from "@brianjenkins94/util/logger";
 import type { Spawned } from "almostnode/runtime";
 
 import type { NodeOutput, NodeRunner } from "../node-runner";
 import type { CommandFactory, CommandHost } from "./catalog";
 import type { BashSession, SessionState } from "./session";
 import { serve } from "@brianjenkins94/hub";
+import { log } from "@brianjenkins94/util/logger";
 import { sharedStores } from "../../run/stores";
 import { fromBytes } from "./bytes";
 import { COMMANDS, STREAMING } from "./catalog";
 import { createWorkspaceTerminalFs } from "./fs";
-import { commandExecuted, commandFinished, commandLine, commandStart, promptStart, workingDirectory } from "./integration";
+import { commandExecuted, commandFinished, commandLine, commandStart, FINISHED, promptStart, workingDirectory } from "./integration";
 import { toCommand } from "./invoke";
 import { execInSession, outputCaptured, statementsOf } from "./session";
 
@@ -136,6 +138,13 @@ const TAIL = 8000;
 
 const tails = new Map<number, { "terminal": number; "command"?: string; "open": boolean; "text": string }>();
 
+interface Shell { "input": (data: string) => void; "running": () => boolean; "listen": (listener: (data: string) => void) => () => void }
+
+const shells = new Map<number, Shell>();
+
+// (what waits for the next terminal to open, to run a line in it)
+const opening: ((terminal: number) => void)[] = [];
+
 const ESCAPES = /\u001B(?:\[[^A-Za-z@~]*[A-Za-z@~]|\][^\u0007\u001B]*(?:\u0007|\u001B\\)|[A-Z=>\\^_])/gu;
 
 export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, show: (data: string) => void, cwd0: string): TerminalProcess {
@@ -143,9 +152,14 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 
 	const terminal = terminalsOpened;
 	const tail: { "terminal": number; "open": boolean; "text": string } = { "terminal": terminal, "open": true, "text": "" };
+	const listeners = new Set<(data: string) => void>();
 	const fire = (data: string): void => {
 		tail.text = (tail.text + data.replaceAll(ESCAPES, "").replaceAll("\r\n", "\n")).slice(-TAIL);
 		show(data);
+
+		for (const listener of listeners) {
+			listener(data);
+		}
 	};
 
 	tails.set(terminal, tail);
@@ -633,19 +647,93 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 
 		fire("[1mjust-bash[0m — an in-browser shell on the workspace filesystem\r\n");
 		prompt();
+		opening.shift()?.(terminal);
 	};
+
+	shells.set(terminal, {
+		"input": input,
+		"running": () => running,
+		"listen": function(listener) {
+			listeners.add(listener);
+
+			return () => {
+				listeners.delete(listener);
+			};
+		}
+	});
 
 	return {
 		"start": start,
 		"input": input,
 		"shutdown": () => {
 			tail.open = false;
+			shells.delete(terminal);
 			controller?.abort();
 		}
 	};
 }
 
-export function serveTerminalState(runner: NodeRunner, hub: Hub): void {
+function runIn(shell: Shell, line: string, signal: AbortSignal): Promise<{ "exitCode": number; "output": string }> {
+	return new Promise(function(resolve, reject) {
+		const finishing = new AbortController();
+		let seen = "";
+		const stop = shell.listen(function(data) {
+			seen += data;
+
+			const finished = FINISHED.exec(seen);
+
+			if (finished !== null) {
+				stop();
+				finishing.abort();
+
+				const from = seen.indexOf(commandExecuted()) + commandExecuted().length;
+
+				resolve({
+					"exitCode": Number(finished.groups["code"]),
+					"output": seen.slice(from, finished.index).replaceAll(ESCAPES, "").replaceAll("\r\n", "\n")
+				});
+			}
+		});
+
+		signal.addEventListener("abort", function() {
+			stop();
+			shell.input("\u0003");
+			reject(new Error("The line was stopped.", { "cause": signal.reason }));
+		}, { "once": true, "signal": finishing.signal });
+		shell.input(line + "\r");
+	});
+}
+
+export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, parent: Logger = log): void {
+	serve(hub, "terminal.run", async (args, { signal }) => {
+		const { line, terminal } = args as { "line": string; "terminal"?: number };
+
+		using span = parent.span("editor.workbench.terminal.run", { "op": line });
+
+		if (/[\r\n]/u.test(line)) {
+			throw new Error("A line can't hold a line break: join its commands with && or ;.");
+		}
+
+		const number = terminal ?? await new Promise<number>(function(resolve, reject) {
+			opening.push(resolve);
+			api.commands.executeCommand("workbench.action.terminal.new").then(undefined, reject);
+		});
+		const shell = shells.get(number);
+
+		if (shell === undefined) {
+			throw new Error(`Terminal ${number} isn't open.`);
+		}
+
+		if (shell.running()) {
+			throw new Error(`Terminal ${number} is running something: stop it, or leave out terminal for a new one.`);
+		}
+
+		const { exitCode, output } = await runIn(shell, line, signal);
+
+		span.end({ "terminal": number, "exitCode": exitCode });
+
+		return { "terminal": number, "exitCode": exitCode, "output": output };
+	});
 	serve(hub, "terminal.state", (args) => {
 		const { terminal, lines = 50 } = (args ?? {}) as { "terminal"?: number; "lines"?: number };
 		const runs = runner.runs.list();

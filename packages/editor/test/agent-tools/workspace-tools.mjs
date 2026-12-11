@@ -134,3 +134,14 @@ test("a terminal's output, as it printed it", async () => {
 
 	assert.ok(terminals.every((each) => typeof each.terminal === "number" && Array.isArray(each.runs)));
 });
+
+test("a line run in a terminal, as typing it there does: what it printed and how it exited, and the terminal kept for the next line", async () => {
+	const said = await ask("terminal.run", { "line": "export WHO=agent && echo said-by-an-$WHO" });
+
+	assert.deepEqual([said.exitCode, said.output], [0, "said-by-an-agent"]);
+	assert.deepEqual(await ask("terminal.run", { "line": "echo $WHO && false", "terminal": said.terminal }), {
+		"terminal": said.terminal,
+		"exitCode": 1,
+		"output": "agent"
+	});
+});

@@ -4,9 +4,9 @@ import type * as vscodeApi from "vscode";
 import type { NodeRunner } from "./node-runner";
 import { serve } from "@brianjenkins94/hub";
 import { createBashProcess } from "./terminal";
+import { commandExecuted, FINISHED } from "./terminal/integration";
 
-const EXECUTED = "\u001B]633;C\u0007";
-const FINISHED = /\u001B\]633;D;(?<code>\d+)\u0007/u;
+const EXECUTED = commandExecuted();
 
 interface Script { "name": string; "folder": string; "line": string }
 

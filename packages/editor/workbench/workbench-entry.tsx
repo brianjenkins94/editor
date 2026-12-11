@@ -45,7 +45,7 @@ import { installPreviewSessions } from "./preview-session";
 import { announceWorkspaceSettings, followProjectSwitches, openProject, OVERRIDABLE_DEFAULTS, serveOrigin } from "./project";
 import { installRunningStatus } from "./running-status";
 import { installTasks } from "./tasks";
-import { createBashProcess, serveTerminalState } from "./terminal";
+import { createBashProcess, serveTerminals } from "./terminal";
 import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { watchVersions } from "./versions";
@@ -305,7 +305,7 @@ function maybeBoot(): void {
 				installPreviewOpen(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
 
 				setTerminalProcessFactory((fire, cwd) => createBashProcess(api as typeof import("vscode"), nodeRunner, workbenchHub, fire, cwd));
-				serveTerminalState(nodeRunner, workbenchHub);
+				serveTerminals(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
 				installTasks(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);

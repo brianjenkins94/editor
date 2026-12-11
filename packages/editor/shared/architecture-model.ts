@@ -457,6 +457,11 @@ export const subjects: SubjectFamily[] = [
 		"from": ["root"],
 		"to": ["workbench"]
 	},
+	{
+		"pattern": "terminal.run",
+		"from": ["root"],
+		"to": ["workbench"]
+	},
 	// Running
 	{
 		"pattern": "runs.list",
