@@ -3,17 +3,20 @@ import type { Surface, SurfaceEntry, WsConsumer } from "@brianjenkins94/util/sil
 import type { BaselinePackages, InstalledPackages } from "@brianjenkins94/util/silo/evidence";
 import { failureText, watchWorker } from "@brianjenkins94/editor-api/failures";
 import { keptAt, localOf } from "@brianjenkins94/editor-api/git";
+import { createPool, roomFor } from "@brianjenkins94/pool";
 import { add, consumerOf, surfaceEntries } from "@brianjenkins94/util/silo/detect";
 import { JOIN, joinedBefore, joinsWanted, syncConsumer, syncPackages } from "@brianjenkins94/util/silo/evidence";
 import { baselinePath, checked, LOCAL_DIR, versioned, VERSIONS, versionsPath } from "@brianjenkins94/util/silo/layout";
 import * as vscode from "vscode";
 import { resolvedSince } from "./resolved";
 
-const PARALLEL = 4;
+// (each holds a bundler once it slices, so no more than four, however much room the machine has: the pool decides how
+// many of those run at once, D-40)
+const MOST_WORKERS = 4;
 
 interface BaselineFile { "consumer"?: Record<string, WsConsumer>; "packages"?: BaselinePackages; "join"?: number }
 
-interface Slice { "key": string; "spec": string; "members": string[] }
+export interface Slice { "key": string; "spec": string; "members": string[] }
 
 const RETRIES = 30;
 const RETRY_MS = 2000;
@@ -24,10 +27,13 @@ const CODE = /\.[cm]?[jt]sx?$/u;
 
 interface VersionsFile { "from": string; "packages": Record<string, { "version": string; "tarball"?: string; "platform"?: true; "link"?: string }> }
 
-function packageWorker(context: vscode.ExtensionContext): { "read": (name: string, version: string, tarball: string | undefined, slices: Slice[]) => Promise<{ "caps": string[]; "slices": Record<string, string[] | null> }>; "end": () => void } {
+function packageWorker(context: vscode.ExtensionContext): { "read": (name: string, version: string, tarball: string | undefined, slices: Slice[]) => Promise<{ "caps": string[]; "slices": Record<string, string[] | null> }>; "end": () => void; "failed": () => boolean } {
 	const worker = new Worker(vscode.Uri.joinPath(context.extensionUri, "packages.js").toString(true), { "name": "packages" });
+	// (the worker runs from a blob, so it's told where rolldown is, D-44)
+	const bundler = vscode.Uri.joinPath(context.extensionUri, "rolldown/index.browser.mjs").toString(true);
 	const pending = new Map<number, { "resolve": (answer: { "caps": string[]; "slices": Record<string, string[] | null> }) => void; "reject": (error: Error) => void }>();
 	let next = 0;
+	let failed = false;
 	let markReady: () => void = () => undefined;
 	let markFailed: (error: Error) => void = () => undefined;
 	const ready = new Promise<void>((resolve, reject) => {
@@ -35,6 +41,7 @@ function packageWorker(context: vscode.ExtensionContext): { "read": (name: strin
 		markFailed = reject;
 	});
 	const failAll = (why: string): void => {
+		failed = true;
 		markFailed(new Error(why));
 
 		for (const call of pending.values()) {
@@ -84,14 +91,16 @@ function packageWorker(context: vscode.ExtensionContext): { "read": (name: strin
 					"name": name,
 					"version": version,
 					"tarball": tarball,
-					"slices": slices
+					"slices": slices,
+					"bundler": bundler
 				});
 			});
 		},
 		"end": () => {
 			failAll("the sync ended");
 			worker.terminate();
-		}
+		},
+		"failed": () => failed
 	};
 }
 
@@ -217,32 +226,46 @@ async function readPackages(context: vscode.ExtensionContext, resolved: Versions
 		return { "installed": installed, "unread": unread };
 	}
 
-	const worker = packageWorker(context);
+	// (a package read is one job, and each slice of it another's worth; a worker that failed is retired, F-78)
+	const pool = createPool({
+		"spawn": () => packageWorker(context),
+		"most": Math.min(MOST_WORKERS, roomFor())
+	});
 
 	try {
-		for (let at = 0; at < wanted.length; at += PARALLEL) {
-			await Promise.all(wanted.slice(at, at + PARALLEL).map(async ([name, { version, tarball }]) => {
-				try {
-					const answer = await worker.read(name, version, tarball, slices.get(name) ?? []);
+		await Promise.all(wanted.map(async ([name, { version, tarball }]) => {
+			const asked = slices.get(name) ?? [];
 
-					installed[name] = { "version": version, "caps": answer.caps };
-
-					for (const slice of slices.get(name) ?? []) {
-						const entry = read?.[slice.key.split("\n")[0]]?.[slice.spec];
-
-						if (entry !== undefined) {
-							entry.caps = answer.slices[slice.key] ?? answer.caps;
-						}
+			try {
+				const answer = await pool.run(asked.length > 0
+					? "slice"
+					: "read", 1 + asked.length, async (worker) => worker.read(name, version, tarball, asked).catch((error: unknown) => {
+					if (worker.failed()) {
+						pool.retire(worker);
 					}
-				} catch (error) {
-					unread.push(`${name}@${version} (${error instanceof Error
-						? error.message
-						: String(error)})`);
+
+					throw error;
+				}));
+
+				installed[name] = { "version": version, "caps": answer.caps };
+
+				for (const slice of asked) {
+					const entry = read?.[slice.key.split("\n")[0]]?.[slice.spec];
+
+					if (entry !== undefined) {
+						entry.caps = answer.slices[slice.key] ?? answer.caps;
+					}
 				}
-			}));
-		}
+			} catch (error) {
+				unread.push(`${name}@${version} (${error instanceof Error
+					? error.message
+					: String(error)})`);
+			}
+		}));
 	} finally {
-		worker.end();
+		for (const worker of pool.workers()) {
+			worker.end();
+		}
 	}
 
 	return { "installed": installed, "unread": unread };

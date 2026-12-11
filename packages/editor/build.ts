@@ -107,7 +107,7 @@ async function bundleCode(folder: string, file: string, id: string, format: "cjs
 
 // An extension of the editor's, bundled from its folder, with what else it serves beside its bundle (`more`, given what
 // bundles a file of its folder as an ES module).
-function bundledExtension(name: string, more?: (bundle: (file: string, id: string, format?: "es" | "iife") => Promise<string>) => Promise<Record<string, string>>): Plugin {
+function bundledExtension(name: string, more?: (bundle: (file: string, id: string, format?: "es" | "iife") => Promise<string>) => Promise<Record<string, string | Uint8Array>>): Plugin {
 	const virtual = `${name}:extension`;
 	const resolved = "\0" + virtual;
 	const folder = `extensions/${name}`;

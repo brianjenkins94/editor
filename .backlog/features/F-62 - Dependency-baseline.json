@@ -1,12 +1,14 @@
 {
   "title": "Dependency baseline",
-  "why": "What each dependency's own code can do is kept in `.silo/baseline.json`, made as the project opens and synced as its dependencies and code change, so you see how your dependencies change over time. What a library can do is settled when it's added, trusted on first use: each package's version and capabilities, read from its tarball in a worker (util's packageCaps, packages-worker.ts), and the code's use of each, its imports as TypeScript's server reads them (`_capabilities.surface`, F-61). A new version that can do more keeps what it gained and since which version, and that's warned on the package's line in package.json, or in versions.json for one only a dependency uses, until the policy decides the package's capability (growth.ts). A run doesn't gate a package's calls yet (F-58's packages), so a warning says only what grew. The `silo.baseline` setting turns it off (packages/editor/extensions/capabilities/baseline.ts).",
+  "why": "What each dependency's own code can do is kept in `.silo/baseline.json`, made as the project opens and synced as its dependencies and code change, so you see how your dependencies change over time. What a library can do is settled when it's added, trusted on first use: each package's version and capabilities, read from its tarball in a worker (util's packageCaps, packages-worker.ts), and the code's use of each, its imports as TypeScript's server reads them (`_capabilities.surface`, F-61). A use is joined to its slice, what the members it imports reach, bundled from the tarball by rolldown's browser build beside the worker (slice.ts, D-44), so a member that reaches nothing warns nothing; where a slice can't be built, the whole package's capabilities stand. The tarball workers are a pool (F-78), as many as the machine has room for, up to four, fewer when more makes reads slower (D-40). A new version that can do more keeps what it gained and since which version, and that's warned on the package's line in package.json, or in versions.json for one only a dependency uses, until the policy decides the package's capability (growth.ts). A run doesn't gate a package's calls yet (F-58's packages), so a warning says only what grew. The `silo.baseline` setting turns it off (packages/editor/extensions/capabilities/baseline.ts).",
   "parent": "F-61",
   "owns": [
+    "npm:@rolldown/browser",
     "packages/editor/extensions/capabilities/baseline.ts",
     "packages/editor/extensions/capabilities/growth.ts",
     "packages/editor/extensions/capabilities/packages-worker.ts",
-    "packages/editor/extensions/capabilities/resolved.ts"
+    "packages/editor/extensions/capabilities/resolved.ts",
+    "packages/editor/extensions/capabilities/slice.ts"
   ],
   "needs": [
     "F-48",
@@ -18,5 +20,5 @@
       "text": "The code's use of a package is joined to what the whole package can do, not to what the members it imports can reach: a new import of node-fetch's default warns net on the import line, but so would a member that reaches nothing. What a member reaches is a slice of the package. At pre-cut the worker bundled each slice with rolldown's browser build (util/silo/slice, since dropped from silo as unused); util takes the whole package where no slice could be built, which is what packages-worker.ts answers now. Bring slicing back here, beside the worker that reads the tarballs, once a warning on a member that reaches nothing is seen?"
     }
   ],
-  "untested": "It wires util's syncPackages and syncConsumer, tested in lib, to the tarball worker, TypeScript's server and the workspace's files, none of which runs outside the editor. Checked there: a project with ms opened made its baseline, and an import of node-fetch added after warned net on its line."
+  "untested": "It wires util's syncPackages and syncConsumer, tested in lib, and slice.ts, tested in its own file, to the tarball workers, TypeScript's server and the workspace's files, none of which runs outside the editor. Checked there: a project with ms opened made its baseline, and an import of node-fetch added after warned net on its line; in Chrome, the worker, started from a blob as the extension host starts it, sliced node-fetch's AbortError and isRedirect to nothing and its default to net, and in the desktop app's pane answered those slices null. A sync in the editor that asks for a slice hasn't been watched yet."
 }

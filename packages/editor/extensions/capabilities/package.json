@@ -13,7 +13,8 @@
     "node_modules/capabilities-ts-plugin/capabilities-engine.js",
     "node_modules/capabilities-ts-plugin/index.js",
     "node_modules/capabilities-ts-plugin/package.json",
-    "packages.js"
+    "packages.js",
+    "rolldown/index.browser.mjs"
   ],
   "activationEvents": [
     "onStartupFinished",

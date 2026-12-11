@@ -1,0 +1,19 @@
+{
+  "title": "Rolldown's browser build ships with the editor",
+  "features": [
+    "F-62"
+  ],
+  "context": "A slice of a package is what the members the code imports reach, found by bundling just those members and reading what's left (D-40). That takes a bundler in the browser, in the worker that reads tarballs. Rolldown's browser build, @rolldown/browser, is 17 MB, 13.6 MB of it WebAssembly, and starts workers of its own for its threads. Run File's worker already runs rolldown's wasm32-wasi binding under almostnode, to build with Vite.",
+  "decision": [
+    "The editor's build puts @rolldown/browser beside the package worker, in `extensions/capabilities/rolldown/`, and the worker imports it the first time it's asked for a slice.",
+    "The worker rolldown starts for its threads imports its runtime by name, so the build bundles it; the rest is copied as it's published."
+  ],
+  "consequences": [
+    "The static site is about 15 MB larger, fetched only when a package is first sliced.",
+    "A browser that can't start a worker from a worker, as the desktop app's pane can't, never loads the bundler; the package worker gives up after 30 s, and every slice is the whole package's."
+  ],
+  "alternatives": [
+    "Slice in Run File's worker, with the run's rolldown: nothing more shipped, but slicing would be a run, and take a run's worker from the pool.",
+    "Keep the slicer unwired, and judge whole packages."
+  ]
+}
