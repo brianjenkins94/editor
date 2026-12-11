@@ -1,3 +1,4 @@
+import type { settledReach } from "@brianjenkins94/util/silo/evidence";
 import type { Compiled } from "almostnode/runtime";
 import type { Resolved, VersionsFile } from "../workbench/versions";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -9,16 +10,26 @@ import { tarballUrl } from "../workbench/tarballs";
 // here last.
 const MEMORY = "/node_modules";
 
-export function pinsOf(root: string): Record<string, Resolved> {
-	for (const at of [`${root}/.silo/versions.json`, `${root}/.silo/local/versions.json`]) {
+// (a file silo keeps in .silo/, or in .silo/local/ where it isn't committed)
+function keptJson(root: string, file: string): unknown {
+	for (const at of [`${root}/.silo/${file}`, `${root}/.silo/local/${file}`]) {
 		try {
-			return (JSON.parse(fs.readFileSync(at, "utf8")) as VersionsFile).packages;
+			return JSON.parse(fs.readFileSync(at, "utf8"));
 		} catch {
 			// (not kept there)
 		}
 	}
 
-	return {};
+	return undefined;
+}
+
+export function pinsOf(root: string): Record<string, Resolved> {
+	return (keptJson(root, "versions.json") as VersionsFile | undefined)?.packages ?? {};
+}
+
+// What the dependency baseline knows each package to do (F-62), for the gate to decide a package's calls by (D-36).
+export function baselineOf(root: string): Parameters<typeof settledReach>[0] {
+	return (keptJson(root, "baseline.json") ?? {});
 }
 
 // (almostnode asks synchronously, and a worker may wait on a request)

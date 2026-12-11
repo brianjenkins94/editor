@@ -12,8 +12,9 @@ import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
 import { createHub, portTransport, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
+import { settledReach } from "@brianjenkins94/util/silo/evidence";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs } from "../capabilities/gate";
+import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, packageGate } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
 import { isTestFile } from "../shared/test-selection";
@@ -408,7 +409,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
@@ -465,7 +466,11 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
 		"cwd": cwd,
-		"argv": ["node", path, ...argumentsOf(policy, path, args, live)],
+		"argv": [
+			"node",
+			path,
+			...argumentsOf(policy, path, args, live)
+		],
 		"onConsole": function(method, values) {
 			for (const listener of wranglerHost.console) {
 				listener(method, values);
@@ -490,6 +495,9 @@ addEventListener("message", async function(event: MessageEvent) {
 		},
 		"install": installer("/workspace", "/store", new Int32Array(synced)),
 		"compiled": compiledIn("/store"),
+		// (a package's fs, child_process and fetch are its own, decided by its baseline, D-36)
+		"required": (id, from, loaded) => packageModule(id, from, loaded),
+		"fetchFor": (from) => packageFetch(from),
 		// (the program's and its packages' alike, so a package that requires @playwright/test gets the editor's, not npm's)
 		"modules": {
 			"node:test": "/editor/node-test.js",
@@ -753,6 +761,73 @@ addEventListener("message", async function(event: MessageEvent) {
 		return known;
 	}
 
+	// (a package is the folder in node_modules its module is in, by its name and version, with what its baseline knows it to
+	// do if the baseline is of this version)
+	const baseline = baselineOf("/workspace");
+	const packageGates = new Map<string, { "gate": Gate; "modules": Map<string, unknown>; "fetch"?: typeof fetch }>();
+
+	function packageOf(from: string): { "gate": Gate; "modules": Map<string, unknown>; "fetch"?: typeof fetch } | undefined {
+		const at = from.lastIndexOf("/node_modules/");
+
+		if (at === -1) {
+			return undefined;
+		}
+
+		const [first, second] = from.slice(at + "/node_modules/".length).split("/");
+		const dir = from.slice(0, at) + "/node_modules/" + (first.startsWith("@")
+			? `${first}/${second}`
+			: first);
+		let known = packageGates.get(dir);
+
+		if (known === undefined) {
+			const { name, version } = JSON.parse(fs.readFileSync(`${dir}/package.json`, "utf8")) as { "name": string; "version": string };
+
+			known = {
+				"gate": packageGate(gate, `${name}@${version}`, baseline.packages?.[name]?.version === version
+					? settledReach(baseline, name)
+					: undefined),
+				"modules": new Map()
+			};
+			packageGates.set(dir, known);
+		}
+
+		return known;
+	}
+
+	function packageModule(id: string, from: string, loaded: unknown): unknown {
+		if (id !== "fs" && id !== "fs/promises" && id !== "child_process") {
+			return undefined;
+		}
+
+		const own = packageOf(from);
+
+		if (own === undefined) {
+			return undefined;
+		}
+
+		const known = own.modules.get(id) ?? (id === "child_process"
+			? gatedChildProcess(loaded as Record<string, unknown>, own.gate)
+			: gatedFs(loaded as Record<string, unknown>, cwd, own.gate, id === "fs"
+					? "fs"
+					: "fsPromises", id === "fs/promises"));
+
+		own.modules.set(id, known);
+
+		return known;
+	}
+
+	function packageFetch(from: string): typeof fetch | undefined {
+		const own = packageOf(from);
+
+		if (own === undefined) {
+			return undefined;
+		}
+
+		own.fetch ??= loopback(gatedFetch(fetch, own.gate));
+
+		return own.fetch;
+	}
+
 	function gatedModule(loaded: typeof import("node:module")): typeof import("node:module") {
 		return new Proxy(loaded, {
 			"get": function(target, key) {
@@ -938,7 +1013,12 @@ addEventListener("message", async function(event: MessageEvent) {
 	}
 
 	const result = failed !== undefined
-		? { "ran": {}, "covered": {}, "observed": {}, "error": failed }
+		? {
+				"ran": {},
+				"covered": {},
+				"observed": {},
+				"error": failed
+			}
 		: await run(path, {
 				"imports": preloads,
 				"skipping": function(switches) {

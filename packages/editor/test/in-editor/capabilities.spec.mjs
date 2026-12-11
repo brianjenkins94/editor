@@ -74,7 +74,11 @@ test("A preview's fetch is given what a rule gives, without being made or asked 
 						]
 					},
 					"then": [
-						{ "action_id": "give", "target_id": "result", "argument": { "name": "by a rule" } }
+						{
+							"action_id": "give",
+							"target_id": "result",
+							"argument": { "name": "by a rule" }
+						}
 					]
 				}
 			]
@@ -102,4 +106,30 @@ test("A program is given its arguments on every run, from the line that reads th
 	await expect(workbench.locator(".explorer-folders-view")).toContainText(".silo", { "timeout": 15_000 });
 	await code.press("F5");
 	await expect(workbench.locator(".repl")).toContainText("[\"CA\",\"two words\"]", { "timeout": 30_000 });
+});
+
+test("A package's write goes on where its baseline knows the package to write, and is asked about where it doesn't", async ({ page }) => {
+	const writes = (file) => `const { writeFileSync } = require("fs");\n\nexports.write = () => writeFileSync("${file}", "written");\n`;
+	const workbench = await openEditor(page, {
+		"uses.ts": "import { write as known } from \"known-writer\";\nimport { write as stranger } from \"stranger\";\n\nknown();\nstranger();\n",
+		"node_modules/known-writer/package.json": "{ \"name\": \"known-writer\", \"version\": \"1.0.0\", \"main\": \"index.js\" }\n",
+		"node_modules/known-writer/index.js": writes("by-known.txt"),
+		"node_modules/stranger/package.json": "{ \"name\": \"stranger\", \"version\": \"1.0.0\", \"main\": \"index.js\" }\n",
+		"node_modules/stranger/index.js": writes("by-stranger.txt"),
+		// (kept as written: the baseline isn't synced here, which would read each package from npm)
+		".silo/baseline.json": "{ \"packages\": { \"known-writer\": { \"version\": \"1.0.0\", \"caps\": [\"fs:write\"] }, \"stranger\": { \"version\": \"1.0.0\", \"caps\": [\"fs:read\"] } } }\n",
+		".vscode/settings.json": "{ \"silo.baseline\": false }\n"
+	});
+
+	await openFile(workbench, "uses.ts");
+	await codeOf(workbench).press("F5");
+	const asked = workbench.locator(".pane-item", { "hasText": "by-stranger.txt" }).first();
+
+	await expect(asked).toBeVisible({ "timeout": 60_000 });
+	await expect(workbench.locator(".pane-item", { "hasText": "by-known.txt" })).toHaveCount(0);
+
+	// (allowed, the run ends, and both packages' files are there)
+	await asked.getByText("Allow").first().click();
+	await expect(workbench.locator(".explorer-folders-view")).toContainText("by-known.txt", { "timeout": 30_000 });
+	await expect(workbench.locator(".explorer-folders-view")).toContainText("by-stranger.txt");
 });

@@ -191,7 +191,7 @@ function forImport(code: string, filename: string): string {
 // code, so its own let and const can shadow them. It's evaluated indirectly, in the global scope, so a module sees none
 // of the runtime's variables.
 function moduleFunction(code: string): (...given: unknown[]) => void {
-	const wrapped = `(function($exports, $require, $module, $filename, $dirname, $process, $console, $importMeta, $dynamicImport) {
+	const wrapped = `(function($exports, $require, $module, $filename, $dirname, $process, $console, $importMeta, $dynamicImport, $fetch) {
 var exports = $exports;
 var require = $require;
 var module = $module;
@@ -201,6 +201,7 @@ var process = $process;
 var console = $console;
 var import_meta = $importMeta;
 var __dynamicImport = $dynamicImport;
+var fetch = $fetch;
 var global = globalThis;
 var __asyncGeneratorFunction = (fn) => Object.setPrototypeOf(fn, Object.getPrototypeOf(async function* () {}));
 globalThis.process = $process;
@@ -342,6 +343,11 @@ export interface RuntimeOptions {
 	// The editor's: where a module's code is kept once it's made ready to run, by its path and a hash of its text, so the
 	// runtime of a run after this one doesn't make it again. This runtime's own Map, without.
 	"compiled"?: Compiled;
+	// The editor's: what a module is given for what it requires, by the folder it's in (a package's, where it's one of a
+	// package's), in place of `loaded`: the host's own fs for a package, say. Undefined gives it `loaded`.
+	"required"?: (id: string, from: string, loaded: unknown) => unknown;
+	// The editor's: the fetch a module calls, by the folder it's in. Undefined gives it the realm's.
+	"fetchFor"?: (from: string) => typeof fetch | undefined;
 }
 
 export interface Compiled { "get": (key: string) => string | undefined; "set": (key: string, code: string) => void }
@@ -1233,7 +1239,8 @@ function createRequire(
 				process,
 				consoleWrapper,
 				{ "url": importMetaUrl, "dirname": dirname, "filename": resolvedPath },
-				dynamicImport
+				dynamicImport,
+				options.fetchFor?.(dirname) ?? globalThis.fetch
 			]);
 
 			module.loaded = true;
@@ -1370,7 +1377,7 @@ function createRequire(
 		return chained(id, context).url;
 	};
 
-	const require: RequireFunction = (id: string): unknown => {
+	const required = (id: string): unknown => {
 		if (hooksOf(moduleCache).length === 0) {
 			return unhooked(id);
 		}
@@ -1380,6 +1387,12 @@ function createRequire(
 		return url.startsWith("data:")
 			? loadModule(url).exports
 			: unhooked(url);
+	};
+
+	const require: RequireFunction = (id: string): unknown => {
+		const loaded = required(id);
+
+		return options.required?.(id.replace(/^node:/u, ""), currentDir, loaded) ?? loaded;
 	};
 
 	require.resolve = (id: string): string => {
@@ -2392,6 +2405,21 @@ if (isEntry(import.meta)) {
 
 		assert.equal(finding.requireFrom(`${folder}/finds.js`)(`${folder}/finds.js`), "@bablr/found");
 		assert.deepEqual(asked, ["@bablr/found"]);
+
+		// A package's fs and fetch are the host's, by the folder the package is in, so its calls can be decided as the
+		// program's are (D-36).
+		disk.mkdirSync(`${folder}/node_modules/writer`, { "recursive": true });
+		disk.writeFileSync(`${folder}/node_modules/writer/index.js`, "module.exports = [require(\"node:fs\").whose, fetch.whose];");
+
+		const hosted = new Runtime(undefined, {
+			"cwd": folder,
+			"required": (id, from) => (id === "fs"
+				? { "whose": from }
+				: undefined),
+			"fetchFor": (from) => Object.assign(async () => Promise.reject(new Error("Unable to fetch.")), { "whose": from })
+		});
+
+		assert.deepEqual(hosted.requireFrom(`${folder}/main.js`)("writer"), [`${folder}/node_modules/writer`, `${folder}/node_modules/writer`]);
 	} finally {
 		await files.rm(folder, { "recursive": true, "force": true });
 	}

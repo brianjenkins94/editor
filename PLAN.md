@@ -85,9 +85,8 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 - **A preview's call, given back.** What an allowed preview call returned, recorded, would be given back when nobody's
   watching; nobody watching is a refusal until then, unless a rule gives it a value (F-65).
-- **More of the gate.** A package's calls, and what a program asks through `node:http` or a WebSocket, aren't gated
-  until the dependency baseline is back, which decides them (D-36). almostnode's `shims/fs-capabilities.ts`, the gate's table for its `fs`, comes with a package's
-  calls.
+- **More of the gate.** What a program or a package asks through `node:http` or a WebSocket isn't gated (F-58's
+  net-exec).
 - **Rules in the code**: `extensions/margin/placed.ts` and `extensions/bridge/placed-rules.ts`, which set a variable at
   a stop, for the debugger's stops, and `extensions/margin/mock.ts`'s rule that sets one on every run. Both need tsval to set a
   variable.

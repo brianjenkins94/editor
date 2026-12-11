@@ -2,6 +2,7 @@ import type { AskEvent } from "@brianjenkins94/editor-api";
 import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type { Policy, Subject } from "@brianjenkins94/util/silo/policy";
 import { isEntry } from "@brianjenkins94/util/env";
+import { covers } from "@brianjenkins94/util/silo/evidence";
 import { effectiveDisposition, given, givenResult, isDangerous, ruleFor } from "@brianjenkins94/util/silo/policy";
 
 // Which of fs's methods read and which write, by what each does at its first path: its synchronous ones and those that
@@ -72,8 +73,9 @@ export interface Answered { "verdict": Verdict; "value"?: unknown; "decided": No
 
 // The run's policy, which an answer can change for the rest of the run, and who's asked; `live` for a run after an edit,
 // which nobody's asked about (D-17). What its calls did is counted in `effects`, by capability, what it reached, how it
-// went and what decided it, for the run's record (F-64). `bytes` makes the program's own Buffer of a text given to it.
-export interface Gate { "policy": Policy; "ask": (asked: Asked) => Answered; "live"?: boolean; "effects"?: Map<string, Effect>; "bytes"?: (text: string) => Uint8Array }
+// went and what decided it, for the run's record (F-64). `bytes` makes the program's own Buffer of a text given to it. A
+// package's gate says which package, by `name@version`, and what its baseline knows it to do (D-36).
+export interface Gate { "policy": Policy; "ask": (asked: Asked) => Answered; "live"?: boolean; "effects"?: Map<string, Effect>; "bytes"?: (text: string) => Uint8Array; "package"?: string; "known"?: readonly string[] }
 
 const HOW: Record<Verdict, Effect["how"]> = {
 	"allow": "made",
@@ -135,9 +137,15 @@ export function effectsOf(gate: Pick<Gate, "effects">): Effect[] {
 	];
 }
 
-export function counted(gate: Pick<Gate, "effects">, capability: string, resource: string, { verdict, decided }: Answered): Verdict {
+export function counted(gate: Pick<Gate, "effects" | "package">, capability: string, resource: string, { verdict, decided }: Answered): Verdict {
 	const effects = gate.effects ?? new Map<string, Effect>();
-	const key = JSON.stringify([capability, resource, verdict, decided]);
+	const key = JSON.stringify([
+		capability,
+		resource,
+		verdict,
+		decided,
+		gate.package
+	]);
 	const known = effects.get(key);
 
 	gate.effects = effects;
@@ -147,7 +155,10 @@ export function counted(gate: Pick<Gate, "effects">, capability: string, resourc
 				"resource": resource,
 				"how": HOW[verdict],
 				"calls": 1,
-				"decided": decided
+				"decided": decided,
+				...gate.package === undefined
+					? {}
+					: { "package": gate.package }
 			}
 		: { ...known, "calls": known.calls + 1 });
 
@@ -155,7 +166,8 @@ export function counted(gate: Pick<Gate, "effects">, capability: string, resourc
 }
 
 // How a call goes: as the policy decides it, or, where it asks, as the person answers (D-16). A live run gives what a rule
-// gives, makes a read the policy allows, and skips the rest (D-17).
+// gives, makes a read the policy allows, and skips the rest (D-17). A package's call the policy would ask about goes on
+// unasked where its baseline knows the package to do it (D-36).
 function answerOf(gate: Gate, capability: string, resource: string, callee: string): Answered {
 	const dangerous = isDangerous(capability);
 	const trigger = gate.live === true
@@ -186,6 +198,10 @@ function answerOf(gate: Gate, capability: string, resource: string, callee: stri
 		return { "verdict": disposition, "decided": "policy" };
 	}
 
+	if (gate.known !== undefined && covers(gate.known, capability)) {
+		return { "verdict": "allow", "decided": "baseline" };
+	}
+
 	return gate.ask({
 		"capability": capability,
 		"callee": callee,
@@ -193,6 +209,17 @@ function answerOf(gate: Gate, capability: string, resource: string, callee: stri
 		"resolved": true,
 		"dangerous": dangerous
 	});
+}
+
+// A package's gate: the run's, with the package (`name@version`) and what its baseline knows it to do, undefined where it
+// has none for this version. Its policy, who's asked and what's counted stay the run's, read through to it as they change.
+export function packageGate(gate: Gate, pkg: string, known: readonly string[] | undefined): Gate {
+	gate.effects ??= new Map();
+
+	return Object.create(gate, {
+		"package": { "value": pkg },
+		"known": { "value": known }
+	}) as Gate;
 }
 
 function decidedOf(gate: Gate, capability: string, resource: string, callee: string): Answered {
@@ -546,6 +573,21 @@ if (isEntry(import.meta)) {
 		assert.equal(asked.length, 0);
 		assert.equal(fs.readFileSync(path.join(folder, "out.txt"), "utf8"), "y");
 
+		// A package's write its baseline knows it to do is made unasked, counted as the package's and decided by its baseline;
+		// a package whose baseline doesn't know it to write is asked about (D-36).
+		const writer = gatedFs(fs, folder, packageGate(gate, "writer@1.0.0", ["fs:write"])) as unknown as typeof import("node:fs");
+		const reader = gatedFs(fs, folder, packageGate(gate, "reader@1.0.0", ["fs:read"])) as unknown as typeof import("node:fs");
+
+		asked.length = 0;
+		writer.writeFileSync("package.txt", "p");
+		assert.equal(asked.length, 0);
+		assert.deepEqual(effectsOf(gate).filter((effect) => effect.package !== undefined).map((effect) => [effect.package, effect.capability, effect.decided]), [
+			["writer@1.0.0", "fs:write", "baseline"]
+		]);
+		reader.writeFileSync("package.txt", "q");
+		assert.equal(asked.length, 1);
+		fs.rmSync(path.join(folder, "package.txt"));
+
 		// Given a value, at its stop, it returns that and isn't made.
 		answer = "give";
 		value = "given-folder";
@@ -563,11 +605,19 @@ if (isEntry(import.meta)) {
 					"when": {
 						"logicalType_id": "all",
 						"predicates": [
-							{ "target_id": "resource", "operator_id": "is", "argument": resolved(folder, "rates.json") }
+							{
+								"target_id": "resource",
+								"operator_id": "is",
+								"argument": resolved(folder, "rates.json")
+							}
 						]
 					},
 					"then": [
-						{ "action_id": "give", "target_id": "result", "argument": { "CA": 0.13 } }
+						{
+							"action_id": "give",
+							"target_id": "result",
+							"argument": { "CA": 0.13 }
+						}
 					]
 				}
 			]
@@ -679,7 +729,13 @@ if (isEntry(import.meta)) {
 						]
 					},
 					"then": [
-						{ "action_id": "give", "target_id": "process.argv", "argument": [["CA", "two words"]] }
+						{
+							"action_id": "give",
+							"target_id": "process.argv",
+							"argument": [
+								["CA", "two words"]
+							]
+						}
 					]
 				}
 			]
