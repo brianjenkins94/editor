@@ -48,8 +48,9 @@ Where this repository departs from CLAUDE.md, and why.
 
 - **almostnode takes `node:fs` whole,** not util/fs. It's a program's own `fs`, so it needs all of Node's API and a
   file's raw bytes, which util/fs leaves out. Its import says so, past `ts/no-restricted-imports`.
-- **silo is split between lib and `packages/silo`.** Its install, layout, evidence, paths, runs, select, policy,
-  annotations and `enforce/`'s decide and broker have more than one consumer, so they stay in lib. The rest is here.
+- **silo is split between lib and `packages/silo`.** lib runs its install itself, and lib's `util/mcp/tool` keeps a run
+  ledger and a policy gate on silo's paths, layout, runs, evidence, policy and `enforce/decide`, so those stay in lib,
+  with what evidence imports. The rest is here: the command line, and the span annotations, in editor-api's `spans.ts`.
 
 ## Styling
 

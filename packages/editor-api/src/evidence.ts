@@ -13,10 +13,10 @@
 import type { Observation, Reacher, StableChange, StableObservation } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import { isEntry } from "@brianjenkins94/util/env";
-import { observedRef } from "@brianjenkins94/util/silo/annotations";
 import { parseEvidence, parseReachers, parseSamples, parseStable, stableChanges } from "@brianjenkins94/util/silo/evidence";
 import { LOCAL_DIR, SILO_DIR } from "@brianjenkins94/util/silo/layout";
 import { annotations } from "./annotations";
+import { observedRef } from "./spans";
 
 /** What every run observed at one span, folded: strict counts summed, faded runs summed, the latest report's time. */
 export interface SpanEvidence {

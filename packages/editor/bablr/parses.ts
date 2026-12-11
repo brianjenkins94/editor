@@ -1,4 +1,4 @@
-import type { SpanShape } from "@brianjenkins94/util/silo/annotations";
+import type { SpanShape } from "@brianjenkins94/editor-api/spans";
 import { blobOid } from "../shared/blob-oid";
 
 export interface ParsedNode { "type": string | null; "start": number; "end": number; "id": string; "text": string | null }

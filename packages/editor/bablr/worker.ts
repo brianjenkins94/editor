@@ -1,11 +1,11 @@
 import "./fast-freeze";
 // (A comment, so sorting leaves the freeze first.)
-import type { SpanRef, SpanShape } from "@brianjenkins94/util/silo/annotations";
+import type { SpanRef, SpanShape } from "@brianjenkins94/editor-api/spans";
 import type { Kept, Parse, ParsedNode } from "./parses";
 import { atomsOf, cstSpansAsync, deriveIdentityAsync, follow, pickAnchor, spanAnchors } from "@brianjenkins94/bablr-language-ts";
+import { OBSERVED, PIPELINE, referTo, resolve } from "@brianjenkins94/editor-api/spans";
 import { createHub, portTransport, serve } from "@brianjenkins94/hub";
 import { observe } from "@brianjenkins94/observability";
-import { OBSERVED, PIPELINE, referTo, resolve } from "@brianjenkins94/util/silo/annotations";
 import parseVersion from "editor:bablr-version";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { blobOid } from "../shared/blob-oid";

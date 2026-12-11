@@ -1,7 +1,7 @@
 import type { ChangeVerdict } from "@brianjenkins94/editor-api/git";
+import type { SpanRef } from "@brianjenkins94/editor-api/spans";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
-import type { SpanRef } from "@brianjenkins94/util/silo/annotations";
 import type * as vscodeApi from "vscode";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { createRpcClient, portTransport, serve } from "@brianjenkins94/hub";

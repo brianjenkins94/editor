@@ -13,7 +13,8 @@
     "./git": "./src/git.ts",
     "./lifecycle": "./src/lifecycle.ts",
     "./pane": "./src/pane.ts",
-    "./probes": "./src/probes.ts"
+    "./probes": "./src/probes.ts",
+    "./spans": "./src/spans.ts"
   },
   "license": "MIT",
   "scripts": {

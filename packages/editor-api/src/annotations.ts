@@ -39,11 +39,11 @@
  * TypeScript type and the types seen at run time — lets a match prefer spans of the same type.
  */
 
-import type { Resolution, SpanRef } from "@brianjenkins94/util/silo/annotations";
 import type { ChangeVerdict } from "./git";
+import type { Resolution, SpanRef } from "./spans";
 import { isEntry } from "@brianjenkins94/util/env";
 
-export type { Resolution, SpanRef, Status } from "@brianjenkins94/util/silo/annotations";
+export type { Resolution, SpanRef, Status } from "./spans";
 
 /** A span of a text an annotation can attach to: its id, and its `[start, end)` offsets. */
 export interface Span { "id": string; "start": number; "end": number }

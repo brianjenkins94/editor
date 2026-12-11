@@ -15,7 +15,7 @@
  * range in a text that ran (what a debugger reports). A provider never computes lines from a text that ran itself.
  */
 
-import type { SpanRef } from "@brianjenkins94/util/silo/annotations";
+import type { SpanRef } from "./spans";
 
 /** VS Code's command shape: run on a click — `disabled`, shown but not offered (its `tooltip` says why). */
 export interface PaneCommand { "title": string; "command": string; "arguments"?: unknown[]; "tooltip"?: string; "disabled"?: boolean }
