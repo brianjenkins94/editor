@@ -7,5 +7,19 @@
   "needs": [
     "F-3",
     "F-28"
+  ],
+  "questions": [
+    {
+      "id": "package-home",
+      "text": "tree.outside reads a feature's npm: entries as paths, so a child that owns a package its own code imports is always outside its parent's home: lib's F-7 owns npm:eslint for util/eslint.ts, under F-2 (util/), and is flagged. Is a package left out of the rule, or held to the folder of the manifest that declares it?"
+    },
+    {
+      "id": "alias-needs",
+      "text": "needs.ts derives a need only from a relative import. lib imports its own modules across folders by @brianjenkins94/util/* (tsconfig.json's paths, and lint requires it), so almost none of its needs are derived. Does needs.ts resolve tsconfig paths, or a package's own name, too?"
+    },
+    {
+      "id": "adopting",
+      "text": "Adopting backlog in lib took records written by hand: each ID picked, each file named from its title, and backlog's format called from a script for canonical form. The first check listed 163 unowned paths one by one. Is there a command that makes a record (its next ID, file name and form), and does own.unowned group a folder nothing owns into one line?"
+    }
   ]
 }

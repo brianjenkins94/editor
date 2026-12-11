@@ -9,5 +9,15 @@
     "F-1",
     "F-3",
     "F-28"
+  ],
+  "questions": [
+    {
+      "id": "commented-entry",
+      "text": "silo test --inline runs a file that mentions isEntry even when its block is commented out, and keeps it as a passing test: lib's util/tree.ts and util/playwright/index.ts pass with no assertions, so backlog reads their features as built. Does --inline look for an isEntry block that's code, not a comment?"
+    },
+    {
+      "id": "own-guard",
+      "text": "silo test --inline skips a module whose inline tests run under a guard of its own: lib's util/eslint.ts (ESLint's config loader can't resolve util's alias) and util/silo/install.ts (it runs before anything is installed, so only Node's modules load). Their tests never count, so their features read as having none. How does --inline find a test that can't use isEntry?"
+    }
   ]
 }
