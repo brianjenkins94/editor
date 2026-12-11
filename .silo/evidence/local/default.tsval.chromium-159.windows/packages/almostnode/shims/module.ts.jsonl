@@ -73,3 +73,9 @@
 {"span":"6fd341ebf259f795","key":"bablr1","runs":1,"kind":"value","tags":["object"],"nullish":false}
 {"span":"a4875a1c1c4faca2","key":"bablr1","runs":1,"kind":"value","tags":["array"],"nullish":false}
 {"span":"af94c7224d7cfc8e","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"0670150dff9e6cd8","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["6c1f9fbc"]}
+{"span":"1408e469a107dd13","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["6c1f9fbc"]}
+{"span":"1a6f968498c6894c","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["6c1f9fbc"]}
+{"span":"2ca1ae460160ccd6","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["6c1f9fbc"]}
+{"span":"55ab4ad6fe41a2f5","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["6c1f9fbc"]}
+{"span":"fd4832a02d725e9c","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["6c1f9fbc"]}

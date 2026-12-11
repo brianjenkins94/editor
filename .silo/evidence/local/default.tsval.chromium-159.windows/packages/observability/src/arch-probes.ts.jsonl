@@ -4,3 +4,6 @@
 {"span":"6ba416201cfd6a61","key":"bablr1","runs":1,"kind":"value","tags":["array"],"nullish":false}
 {"span":"a232800e1be4bb75","key":"bablr1","runs":1,"kind":"value","tags":["WeakSet"],"nullish":false}
 {"span":"a8af5134a6456471","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"3e81da14cf064f22","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["d6fa12ff"]}
+{"span":"7694538519d26f0f","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["d6fa12ff"]}
+{"span":"a0af269e532aed7c","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["d6fa12ff"]}

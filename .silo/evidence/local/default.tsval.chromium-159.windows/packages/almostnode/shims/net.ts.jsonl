@@ -123,3 +123,6 @@
 {"span":"d57e8153c79511e1","key":"bablr1","runs":1,"kind":"value","tags":["function","undefined"],"nullish":true}
 {"span":"dc9b000d6f162543","key":"bablr1","runs":1,"kind":"value","tags":["function"],"nullish":false}
 {"span":"ee56fa975d9edd78","key":"bablr1","runs":1,"kind":"value","tags":["number"],"nullish":false}
+{"span":"0daefb1ccca4e5e0","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["3eeb4a04"]}
+{"span":"7392beaa213b56aa","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["3eeb4a04"]}
+{"span":"948c762ee1466927","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["3eeb4a04"]}

@@ -6,3 +6,7 @@
 {"span":"6b31391846b7881b","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
 {"span":"90e6a75e396ea242","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
 {"span":"c232f4f582b32957","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"9f245d40ca02957f","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["4ffdf00c"]}
+{"span":"adaccad7e1806ebd","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["4ffdf00c"]}
+{"span":"bd0776baea19429e","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["4ffdf00c"]}
+{"span":"c8bbe6d0baf675be","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["4ffdf00c"]}

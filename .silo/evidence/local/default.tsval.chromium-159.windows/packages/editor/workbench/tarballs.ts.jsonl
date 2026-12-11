@@ -75,3 +75,7 @@
 {"span":"f80e71e24d74dca2","key":"bablr1","runs":1,"kind":"value","tags":["Uint8Array"],"nullish":false}
 {"span":"fbe52c0d61c81dd4","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
 {"span":"fc56c86a1135c3fb","key":"bablr1","runs":1,"kind":"value","tags":["boolean"],"nullish":false}
+{"span":"485bb3908b5bd9f4","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["266ddba4"]}
+{"span":"996b0214ee5a167c","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["266ddba4"]}
+{"span":"c9729e6cbf3ad975","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["266ddba4"]}
+{"span":"dfbd4dbb118aeb84","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["266ddba4"]}

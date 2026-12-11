@@ -214,3 +214,5 @@
 {"span":"dbcdea39459363d4#cb09982054196920","key":"bablr1","runs":1,"kind":"value","tags":["number"],"nullish":false}
 {"span":"ec499044e850607c","key":"bablr1","runs":1,"kind":"value","tags":["boolean"],"nullish":false}
 {"span":"efe68d1ea10f7ded","key":"bablr1","runs":1,"kind":"value","tags":["RegExp","undefined"],"nullish":true}
+{"span":"836978f08d4f8f19","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["3b1bb45d"]}
+{"span":"8947b9625fffdcf2","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["3b1bb45d"]}

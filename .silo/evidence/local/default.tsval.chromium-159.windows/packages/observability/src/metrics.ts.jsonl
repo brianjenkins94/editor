@@ -352,3 +352,4 @@
 {"span":"f2279a0095d01ff2","key":"bablr1","runs":1,"kind":"value","tags":["object"],"nullish":false}
 {"span":"f5331768afb35763#0a0b16b590e65539","key":"bablr1","runs":1,"kind":"value","tags":["object"],"nullish":false}
 {"span":"f5331768afb35763#a007772a8451bc2e","key":"bablr1","runs":1,"kind":"value","tags":["object"],"nullish":false}
+{"span":"e1fd770db411b32f","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["c1be44ca"]}

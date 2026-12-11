@@ -182,3 +182,10 @@
 {"span":"ea034b9fcd50aec1","key":"bablr1","runs":1,"kind":"value","tags":["array"],"nullish":false}
 {"span":"f1099ee9c8fd223f","key":"bablr1","runs":1,"kind":"value","tags":["function"],"nullish":false}
 {"span":"fda1641a8665af24","key":"bablr1","runs":1,"kind":"value","tags":["array"],"nullish":false}
+{"span":"2a2144fe0289ce8a","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["87104bbd"]}
+{"span":"57805b754744c94b","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["87104bbd"]}
+{"span":"6b7eac4f3131a05a","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["87104bbd"]}
+{"span":"7a1e83538c2f35c4","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["87104bbd"]}
+{"span":"81eb1a844aa412b1","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["87104bbd"]}
+{"span":"db01709cad4495b3","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["87104bbd"]}
+{"span":"f45d1616f0aa9731","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["87104bbd"]}
