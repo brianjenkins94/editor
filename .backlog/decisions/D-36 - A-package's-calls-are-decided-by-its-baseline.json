@@ -1,0 +1,13 @@
+{
+  "title": "A package's calls are decided by its baseline",
+  "features": [
+    "F-58"
+  ],
+  "answers": [
+    "F-58#packages"
+  ],
+  "context": "Only the program's own calls are gated: a package it imports runs in almostnode, whose fs and fetch aren't wrapped, so a package's write or request isn't asked about, nor is what the program asks through node:http or a WebSocket. At pre-cut, almostnode's fs called the gate before each method (`beforeFs`), and a package's calls were decided by its baseline, what it's known to do.",
+  "decision": "A package's calls are gated in almostnode, before each method, and decided by its baseline: what the package is known to do goes on, and anything else is asked about as the program's calls are. It comes back with the dependency baseline (F-62).",
+  "consequences": "Until the baseline is back, a package's calls go out unasked. A package that does what it's known to do asks nothing of the person running it.",
+  "alternatives": "Ask about each of a package's calls, as the program's own are."
+}
