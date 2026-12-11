@@ -1,0 +1,15 @@
+{"span":"ac37a15f5641cbfa","key":"bablr1","runs":1,"kind":"branch","taken":[0]}
+{"span":"d77fd992996ec0ab","key":"bablr1","runs":1,"kind":"branch","taken":[1]}
+{"span":"5596da89ba8ead4a","key":"bablr1","runs":1,"kind":"purity","impure":[]}
+{"span":"ed4835c407a353d6","key":"bablr1","runs":1,"kind":"purity","impure":["unwatched"],"unseen":"stat"}
+{"span":"2157c39673d989d9","key":"bablr1","runs":3,"kind":"reached","ran":true,"by":["12b3f346","2052f71f","3f1a8435","8836665e","b4618609"]}
+{"span":"a743b58e6563f83b","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["8836665e"]}
+{"span":"bbd677a4973927f6","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["8836665e"]}
+{"span":"fcac0f29e1b572d0","key":"bablr1","runs":3,"kind":"reached","ran":true,"by":["12b3f346","2052f71f","3f1a8435","8836665e","b4618609"]}
+{"span":"20ea6ab6c0384a3d","key":"bablr1","runs":3,"kind":"value","tags":["string"],"nullish":false}
+{"span":"4ed1b8fc3fd0714a#217dc0a83dc468aa","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"4ed1b8fc3fd0714a#595c176506557a87","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"6f3fd179e5bd800e","key":"bablr1","runs":3,"kind":"value","tags":["string"],"nullish":false}
+{"span":"a743b58e6563f83b","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"bbd677a4973927f6","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"c7c7060bd71dfc21","key":"bablr1","runs":1,"kind":"value","tags":["function"],"nullish":false}

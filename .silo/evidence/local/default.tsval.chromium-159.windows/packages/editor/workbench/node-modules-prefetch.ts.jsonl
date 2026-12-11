@@ -1,0 +1,10 @@
+{"span":"8610a6cd52659fc5","key":"bablr1","runs":1,"kind":"branch","taken":[0,1]}
+{"span":"b93965134ac2bde4","key":"bablr1","runs":1,"kind":"purity","impure":[]}
+{"span":"1258c09d840a1368","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["8836665e"]}
+{"span":"4535b9f2f6058e43","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["8836665e"]}
+{"span":"58bd833c851e4944","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["8836665e"]}
+{"span":"0276ba7fd21254ac","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"1f68efee326d9726","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"4535b9f2f6058e43","key":"bablr1","runs":1,"kind":"value","tags":["object"],"nullish":false}
+{"span":"7ce243e681a1c5ac","key":"bablr1","runs":1,"kind":"value","tags":["number"],"nullish":false}
+{"span":"ecca5ae35db8365c","key":"bablr1","runs":1,"kind":"value","tags":["array"],"nullish":false}

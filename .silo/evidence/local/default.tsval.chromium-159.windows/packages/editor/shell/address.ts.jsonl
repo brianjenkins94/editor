@@ -1,0 +1,6 @@
+{"span":"2d6b496c27c8c4d8","key":"bablr1","runs":1,"kind":"purity","impure":[]}
+{"span":"546abc275c284ab4","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["39220e06","6582ed8b"]}
+{"span":"9f110a4f8a63f734","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["39220e06","6582ed8b"]}
+{"span":"4e5c4193a8b44182","key":"bablr1","runs":1,"kind":"value","tags":["undefined"],"nullish":true}
+{"span":"9322ba626c8f6d6c","key":"bablr1","runs":1,"kind":"value","tags":["object"],"nullish":false}
+{"span":"d1310d533cbc3671","key":"bablr1","runs":1,"kind":"value","tags":["function"],"nullish":false}

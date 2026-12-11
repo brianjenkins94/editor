@@ -1,0 +1,9 @@
+{"span":"311e83d1aad911d6","key":"bablr1","runs":1,"kind":"branch","taken":[1]}
+{"span":"faaa0de9e0a3c819","key":"bablr1","runs":1,"kind":"branch","taken":[0]}
+{"span":"45d587a9ad513099","key":"bablr1","runs":1,"kind":"purity","impure":[]}
+{"span":"2f9fec5483415808","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["f78e02c4"]}
+{"span":"311e83d1aad911d6","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["f78e02c4"]}
+{"span":"faaa0de9e0a3c819","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["f78e02c4"]}
+{"span":"2f9fec5483415808","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"aa4d927d76db9129","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"bd6e052b2e8dd613","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}

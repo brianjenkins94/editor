@@ -1,0 +1,5 @@
+{"span":"5a06b0a5a2c465a2","key":"bablr1","runs":1,"kind":"branch","taken":[0]}
+{"span":"13fc1a060f69f1e6","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["7c811c93"]}
+{"span":"4a857a37908b5bfd","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["7c811c93"]}
+{"span":"5a06b0a5a2c465a2","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["7c811c93"]}
+{"span":"cf65850d4b689df4","key":"bablr1","runs":1,"kind":"value","tags":["object"],"nullish":false}

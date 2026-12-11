@@ -1,0 +1,7 @@
+{"span":"6bc891dfaef77b7a","key":"bablr1","runs":1,"kind":"purity","impure":[]}
+{"span":"809ee2155b54fc9a","key":"bablr1","runs":1,"kind":"purity","impure":[]}
+{"span":"bc610d79e387c486","key":"bablr1","runs":1,"kind":"reached","ran":true,"by":["0b4a3a86","f78e02c4"]}
+{"span":"0049f844f38b5fbf","key":"bablr1","runs":1,"kind":"value","tags":["object"],"nullish":false}
+{"span":"11a07f81d25b03bc","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
+{"span":"199967da15375672","key":"bablr1","runs":1,"kind":"value","tags":["array"],"nullish":false}
+{"span":"6d6d73fe3daa13a4","key":"bablr1","runs":1,"kind":"value","tags":["string"],"nullish":false}
