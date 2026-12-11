@@ -1,14 +1,32 @@
 import type { settledReach } from "@brianjenkins94/util/silo/evidence";
 import type { Compiled } from "almostnode/runtime";
 import type { Resolved, VersionsFile } from "../workbench/versions";
+import type { Store } from "./store";
 import { isEntry } from "@brianjenkins94/util/env";
-import { fs } from "@zenfs/core";
+import { defaultContext, fs, vfs } from "@zenfs/core";
 import { unpack } from "almostnode/packages";
 import { tarballUrl } from "../workbench/tarballs";
+import { NodeModules } from "./node-modules";
+import { tarKey } from "./store";
 
-// Where a run finds its packages from npm, linked to the store: its own memory, not the workspace (D-7). almostnode looks
+// Where a run finds its packages from npm, read from the store: its own mount, not the workspace (D-7). almostnode looks
 // here last.
 const MEMORY = "/node_modules";
+
+// (the realm's mount there, made as its first package is placed)
+function nodeModules(): NodeModules {
+	const mounted = defaultContext.mounts.get(MEMORY);
+
+	if (mounted instanceof NodeModules) {
+		return mounted;
+	}
+
+	const modules = new NodeModules();
+
+	vfs.mount(MEMORY, modules);
+
+	return modules;
+}
 
 // (a file silo keeps in .silo/, or in .silo/local/ where it isn't committed)
 function keptJson(root: string, file: string): unknown {
@@ -47,28 +65,26 @@ function fetchSync(url: string): Uint8Array {
 	return new Uint8Array(request.response as ArrayBuffer);
 }
 
-// A package's version, unpacked into the store the first time a run requires it, from its tarball where the run's
-// tree fetched it. (one stopped as it unpacks leaves no `.unpacked`, so the next unpacks it again)
-function stored(store: string, name: string, version: string, tarball?: string): string {
-	const dir = `${store}/${name}@${version}`;
+// (each package's files as this realm unpacked them, so one nested under several is unpacked once)
+const filesOf = new WeakMap<Uint8Array, Map<string, Uint8Array>>();
 
-	if (!fs.existsSync(`${dir}/.unpacked`)) {
-		const fetched = `${dir}.tgz`;
+// A package's version, as its files: its tarball in the store, fetched the first time a run requires it, unless the
+// page fetched it with the run's tree, and unpacked in this realm. (kept zipped, a quarter the size: the tree the pins
+// give ESLint's config is about 590 packages, which unzipped would fill the store)
+function stored(store: Store, name: string, version: string, tarball?: string): Map<string, Uint8Array> {
+	const key = tarKey(name, version);
 
-		for (const [path, bytes] of unpack(fs.existsSync(fetched)
-			? fs.readFileSync(fetched)
-			: fetchSync(tarballUrl(name, version, tarball)))) {
-			const file = `${dir}/${path}`;
-
-			fs.mkdirSync(file.slice(0, file.lastIndexOf("/")), { "recursive": true });
-			fs.writeFileSync(file, bytes);
-		}
-
-		fs.writeFileSync(`${dir}/.unpacked`, "");
-		fs.rmSync(fetched, { "force": true });
+	if (!store.has(key)) {
+		store.put(key, fetchSync(tarballUrl(name, version, tarball)));
 	}
 
-	return dir;
+	const tgz = store.get(key);
+
+	if (!filesOf.has(tgz)) {
+		filesOf.set(tgz, unpack(tgz));
+	}
+
+	return filesOf.get(tgz);
 }
 
 // A package the run's tree fetches, as the store keeps it.
@@ -76,7 +92,7 @@ export interface Wanted { "name": string; "version": string; "tarball"?: string 
 
 // What a package needs from npm, as far as the pins go: it, what it depends on and what it nests, at the versions it's
 // linked with, less what the store has. (a dependency the pins don't foresee is fetched alone, as its require reaches it)
-function treeOf(packages: Record<string, Resolved>, store: string, name: string): Wanted[] {
+function treeOf(packages: Record<string, Resolved>, store: Store, name: string): Wanted[] {
 	const wanted = new Map<string, Wanted>();
 
 	(function visit(each: string, nested?: string): void {
@@ -113,45 +129,15 @@ function treeOf(packages: Record<string, Resolved>, store: string, name: string)
 
 	return [
 		...wanted.values()
-	].filter((want) => !fs.existsSync(`${store}/${want.name}@${want.version}/.unpacked`) && !fs.existsSync(`${store}/${want.name}@${want.version}.tgz`));
-}
-
-function linkTo(at: string, target: string): void {
-	try {
-		if (fs.readlinkSync(at) === target) {
-			return;
-		}
-
-		fs.unlinkSync(at);
-	} catch {
-		// (not linked yet)
-	}
-
-	fs.mkdirSync(at.slice(0, at.lastIndexOf("/")), { "recursive": true });
-	fs.symlinkSync(target, at);
+	].filter((want) => !store.has(tarKey(want.name, want.version)));
 }
 
 // A module's code as almostnode makes it ready to run, kept in the store, so a run after this one doesn't make it again.
-export function compiledIn(store: string): Compiled {
-	const at = (key: string): string => `${store}/compiled/${encodeURIComponent(key)}`;
-
+export function compiledIn(store: Store): Compiled {
 	return {
-		"get": function(key) {
-			try {
-				return fs.readFileSync(at(key), "utf8");
-			} catch {
-				return undefined;
-			}
-		},
-		// (whole or not at all, as a run can be stopped as it writes; a full store keeps what it has)
+		"get": (key) => store.getText(`compiled:${key}`),
 		"set": function(key, code) {
-			try {
-				fs.mkdirSync(`${store}/compiled`, { "recursive": true });
-				fs.writeFileSync(`${at(key)}.part`, code);
-				fs.renameSync(`${at(key)}.part`, at(key));
-			} catch {
-				// (kept in this run's memory only)
-			}
+			store.putText(`compiled:${key}`, code);
 		}
 	};
 }
@@ -161,8 +147,10 @@ export function compiledIn(store: string): Compiled {
 // time. The pins are read at the first such require, once `synced` says the workspace's package.json files are
 // resolved, so a program that requires nothing from npm doesn't wait for them. A run that can wait on its host has the
 // package's tree fetched at once with `fetchAll`, as each fetched alone would wait on the last: eslint's config needs 108.
-export function installer(root: string, store: string, synced?: Int32Array, fetchAll?: (wanted: Wanted[]) => void): (name: string) => boolean {
+export function installer(root: string, store: Store, synced?: Int32Array, fetchAll?: (wanted: Wanted[]) => void): (name: string) => boolean {
 	let packages: Record<string, Resolved> | undefined;
+	// (what's placed in node_modules, at which version, so a package asked for again isn't placed again)
+	const placed = new Map<string, string>();
 
 	return function(name) {
 		const first = packages === undefined;
@@ -184,6 +172,10 @@ export function installer(root: string, store: string, synced?: Int32Array, fetc
 			return first;
 		}
 
+		if (placed.get(name) === pinned.version) {
+			return true;
+		}
+
 		const tree = fetchAll === undefined
 			? []
 			: treeOf(packages, store, name);
@@ -192,13 +184,15 @@ export function installer(root: string, store: string, synced?: Int32Array, fetc
 			fetchAll(tree);
 		}
 
-		const dir = stored(store, pinned.alias ?? name, pinned.version, pinned.tarball);
+		const modules = nodeModules();
+
+		modules.place(`/${name}`, stored(store, pinned.alias ?? name, pinned.version, pinned.tarball));
 
 		for (const [inner, version] of Object.entries(pinned.nested ?? {}).filter(([each]) => packages[each]?.platform !== true)) {
-			linkTo(`${dir}/node_modules/${inner}`, stored(store, inner, version));
+			modules.place(`/${name}/node_modules/${inner}`, stored(store, inner, version));
 		}
 
-		linkTo(`${MEMORY}/${name}`, dir);
+		placed.set(name, pinned.version);
 
 		return true;
 	};
@@ -207,6 +201,7 @@ export function installer(root: string, store: string, synced?: Int32Array, fetc
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { tarballOf } = await import("../test/tarball-stand-in");
+	const { Store } = await import("./store");
 
 	const fetched: string[] = [];
 
@@ -233,7 +228,7 @@ if (isEntry(import.meta)) {
 	} as unknown as typeof XMLHttpRequest;
 
 	const root = await fs.promises.mkdtemp("/run-install-");
-	const store = await fs.promises.mkdtemp("/run-store-");
+	const store = new Store(new SharedArrayBuffer(1024 * 1024));
 	const version = (path: string) => (JSON.parse(fs.readFileSync(`${path}/package.json`, "utf8")) as { "version": string }).version;
 
 	try {
@@ -292,9 +287,9 @@ if (isEntry(import.meta)) {
 		assert.equal(later("left-pad"), true);
 		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
 
-		// A run after those, with a memory of its own, finds what they fetched in the session's store, and the code they
-		// made ready to run.
-		await fs.promises.rm(MEMORY, { "recursive": true, "force": true });
+		// A run after those, with a node_modules of its own, finds what they fetched in the session's store, and the code
+		// they made ready to run.
+		vfs.umountSync(MEMORY);
 		fetched.length = 0;
 		assert.equal(installer(root, store)("left-pad"), true);
 		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
@@ -329,7 +324,7 @@ if (isEntry(import.meta)) {
 			asked.push(wanted);
 
 			for (const want of wanted) {
-				fs.writeFileSync(`${store}/${want.name}@${want.version}.tgz`, tarballOf({
+				store.put(tarKey(want.name, want.version), tarballOf({
 					"package.json": JSON.stringify({ "name": want.name, "version": want.version })
 				}));
 			}
@@ -344,11 +339,9 @@ if (isEntry(import.meta)) {
 			]
 		]);
 		assert.equal(version(`${MEMORY}/eslint/node_modules/ajv`), "6.12.6");
-		assert.equal(fs.existsSync(`${store}/eslint@9.0.0.tgz`), false);
 		assert.deepEqual(fetched, []);
 	} finally {
 		await fs.promises.rm(root, { "recursive": true, "force": true });
-		await fs.promises.rm(MEMORY, { "recursive": true, "force": true });
-		await fs.promises.rm(store, { "recursive": true, "force": true });
+		vfs.umountSync(MEMORY);
 	}
 }

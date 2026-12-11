@@ -55,12 +55,11 @@ addEventListener("message", async function(event: MessageEvent) {
 		"mounts": {
 			"/": InMemory,
 			"/workspace": { "backend": SingleBuffer, "buffer": buffer },
-			"/store": { "backend": SingleBuffer, "buffer": store },
 			"/tmp": { "backend": SingleBuffer, "buffer": tmp }
 		}
 	});
 
-	const [{ becomeThread, MessagePort, Runtime }, { installer }] = await Promise.all([import("almostnode/runtime"), import("./install")]);
+	const [{ becomeThread, MessagePort, Runtime }, { installer }, { Store }] = await Promise.all([import("almostnode/runtime"), import("./install"), import("./store")]);
 	const port = new MessagePort(function(value, transfer) {
 		say({ "message": value }, transfer);
 	});
@@ -90,7 +89,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"cwd": cwd,
 		"env": env,
 		// (a package the thread needs is installed as the run installs one, its link in the thread's own memory)
-		"install": installer("/workspace", "/store", new Int32Array(synced)),
+		"install": installer("/workspace", new Store(store), new Int32Array(synced)),
 		"onConsole": function(method, values) {
 			const { format } = packages.requireFrom(cwd + "/[console]")("util") as typeof import("node:util");
 

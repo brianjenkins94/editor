@@ -35,7 +35,7 @@ import * as httpShim from "./shims/http";
 import * as http2Shim from "./shims/http2";
 import * as httpsShim from "./shims/https";
 import * as inspectorShim from "./shims/inspector";
-import { installingDisk, setInstall } from "./shims/installs";
+import { installed, installingDisk, setInstall } from "./shims/installs";
 import * as moduleShim from "./shims/module";
 import * as netShim from "./shims/net";
 import * as osShim from "./shims/os";
@@ -1001,7 +1001,7 @@ function createRequire(
 
 	// Whether there's a file or folder at a path, its miss's exception kept without a stack: a resolution tries a dozen
 	// paths for each module, and the editor's disk (ZenFS) answers each miss with an exception that captures three, about
-	// 30 µs. ESLint's config took 2 minutes to load in the editor, three quarters of it in those.
+	// 30 µs, and ESLint's config loads 3,264 modules.
 	const exists = (path: string): boolean => {
 		const { stackTraceLimit } = Error;
 
@@ -1249,8 +1249,9 @@ function createRequire(
 			? id
 			: pathShim.resolve(fromDir, id);
 
-		// Try exact path
-		if (exists(resolved)) {
+		// Try exact path (one named by its path under a node_modules is installed as one required is, D-39: a run's thread is
+		// started on a file of a package the run installed, which the thread hasn't yet)
+		if (exists(resolved) || (id.startsWith("/") && installed(resolved) && exists(resolved))) {
 			const stats = vfs.statSync(resolved);
 
 			if (stats.isFile()) {
@@ -1359,8 +1360,8 @@ function createRequire(
 			: parts[0];
 
 		// (an install only adds files, so what was found stays found, and only what wasn't is looked for again: a run in a
-		// fresh workspace installs each package as it first requires it, and with every resolution forgotten at each,
-		// ESLint's config took 2 minutes to load in the editor)
+		// fresh workspace installs each package as it first requires it, and ESLint's config would resolve its 3,264 modules
+		// again at each of its 248)
 		if (!installed && options.install?.(name, fromDir) === true) {
 			forgetMisses(resolutionCache, packageJsonCache, nodeModulesCache);
 
@@ -1582,7 +1583,8 @@ function createRequire(
 						process,
 						fromDir,
 						moduleCache,
-						options
+						options,
+						processedCodeCache
 					);
 
 					newRequire.cache = moduleCache;
@@ -2588,6 +2590,17 @@ if (isEntry(import.meta)) {
 
 		assert.equal(tsupMade.own, true);
 		assert.match(tsupMade.missing, /Cannot find module 'nothing-has-this'/u);
+
+		// What such a require loads is kept with the code made ready to run, as what the program requires is, so a run
+		// after this one doesn't make it again: ESLint's plugins load 512 modules so.
+		const compiled = new Map<string, string>();
+
+		const caching = new Runtime(undefined, { "cwd": folder, "compiled": compiled });
+
+		caching.requireFrom(`${folder}/program.js`)(`${folder}/tsup-require.js`);
+		const kept = [...compiled.keys()].some((key) => key.startsWith(`${folder}/node_modules/tsup-made/index.js|`));
+
+		assert.equal(kept, true);
 
 		// An ES module may await at its top level, as util's ESLint preset does, and a module that imports it runs once
 		// it has settled, as ESLint's import() of a config that imports the preset does.

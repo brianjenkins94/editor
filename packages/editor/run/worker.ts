@@ -351,7 +351,6 @@ addEventListener("message", async function(event: MessageEvent) {
 		"mounts": {
 			"/": InMemory,
 			"/workspace": { "backend": SingleBuffer, "buffer": buffer },
-			"/store": { "backend": SingleBuffer, "buffer": store },
 			"/tmp": { "backend": SingleBuffer, "buffer": tmp }
 		}
 	});
@@ -414,7 +413,13 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }] = await Promise.all([
+		import("@brianjenkins94/tsval"),
+		import("almostnode/runtime"),
+		import("./install"),
+		import("./store")
+	]);
+	const shared = new Store(store);
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
@@ -498,13 +503,13 @@ addEventListener("message", async function(event: MessageEvent) {
 		"onExit": function(code) {
 			throw new Halt(`Process exited with code ${code}`);
 		},
-		"install": installer("/workspace", "/store", new Int32Array(synced), function(wanted) {
+		"install": installer("/workspace", shared, new Int32Array(synced), function(wanted) {
 			const done = new SharedArrayBuffer(4);
 
 			say({ "fetch": wanted, "done": done });
 			Atomics.wait(new Int32Array(done), 0, 0);
 		}),
-		"compiled": compiledIn("/store"),
+		"compiled": compiledIn(shared),
 		// (a package's fs, child_process and fetch are its own, decided by its baseline, D-36)
 		"required": (id, from, loaded) => packageModule(id, from, loaded),
 		"globalsFor": (from) => packageGlobals(from),
@@ -1156,12 +1161,12 @@ addEventListener("message", async function(event: MessageEvent) {
 		"counted": counted,
 		"versions": versions,
 		"effects": effectsOf(gate),
-		// (what's left of the session's store and /tmp, the less of the two, as a fraction)
-		"room": Math.min(...["/store", "/tmp"].map(function(mount) {
-			const { freeSpace, totalSpace } = (defaultContext.mounts.get(mount) as unknown as { "usage": () => { "freeSpace": number; "totalSpace": number } }).usage();
+		// (what's left of the session's /tmp, as a fraction: the store says itself when it's full)
+		"room": (function() {
+			const { freeSpace, totalSpace } = (defaultContext.mounts.get("/tmp") as unknown as { "usage": () => { "freeSpace": number; "totalSpace": number } }).usage();
 
 			return freeSpace / totalSpace;
-		})),
+		})(),
 		...testing
 			? { "tests": tests }
 			: {}

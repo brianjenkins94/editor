@@ -26,21 +26,21 @@ async function load({ buffer, store, tmp, synced }: Begun): Promise<ESLint> {
 		"mounts": {
 			"/": InMemory,
 			"/workspace": { "backend": SingleBuffer, "buffer": buffer },
-			"/store": { "backend": SingleBuffer, "buffer": store },
 			"/tmp": { "backend": SingleBuffer, "buffer": tmp }
 		}
 	});
 
-	const [{ Runtime }, { compiledIn, installer }] = await Promise.all([import("almostnode/runtime"), import("../run/install")]);
+	const [{ Runtime }, { compiledIn, installer }, { Store }] = await Promise.all([import("almostnode/runtime"), import("../run/install"), import("../run/store")]);
+	const shared = new Store(store);
 	const packages = new Runtime(undefined, {
 		"cwd": "/workspace",
-		"install": installer("/workspace", "/store", new Int32Array(synced), function(wanted) {
+		"install": installer("/workspace", shared, new Int32Array(synced), function(wanted) {
 			const done = new SharedArrayBuffer(4);
 
 			say({ "fetch": wanted, "done": done });
 			Atomics.wait(new Int32Array(done), 0, 0);
 		}),
-		"compiled": compiledIn("/store")
+		"compiled": compiledIn(shared)
 	});
 	const eslint = packages.requireFrom("/workspace/[eslint]")("eslint") as typeof import("eslint");
 
