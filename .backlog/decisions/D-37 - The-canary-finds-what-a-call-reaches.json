@@ -1,0 +1,13 @@
+{
+  "title": "The canary finds what a call reaches",
+  "features": [
+    "F-61"
+  ],
+  "answers": [
+    "F-61#unresolved"
+  ],
+  "context": "A call whose resource the code doesn't spell out (a path in a variable) says it needs a run to know. At pre-cut the plugin ran the module in the background in tsval, bounded by a step budget (the canary, extensions/tsval/canary.ts), and showed what it reached.",
+  "decision": "The canary comes back: a module with such a call runs in tsval in the background, bounded by a step budget, and what each call reached is shown on it. It's built once tsval runs a module on its own.",
+  "consequences": "What a call reaches is shown without the person running the file, at the cost of a background run per module that has one. A run that ends at its budget shows only what it reached by then.",
+  "alternatives": "Show what the file's last kept run reached, from its effects, running nothing new."
+}
