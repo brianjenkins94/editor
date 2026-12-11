@@ -128,5 +128,4 @@ Each lives where the project keeps it; this only says when it's due.
 
 | Decision | Where | Due at |
 | --- | --- | --- |
-| Where a waiting commit is pushed | F-35 `push-later` | when a run hits it |
 | Let `untested` count as built, or keep this order | backlog | before the order here stops helping |
