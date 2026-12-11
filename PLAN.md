@@ -105,9 +105,8 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 What can go, or is written twice:
 
-- **The extension hosts' reports.** The workbench no longer installs monaco's probes, so the hosts don't report to the
-  architecture plane. If they come back, Check the Architecture names each as a context it doesn't know, until
-  `shared/architecture-model.ts` declares it.
+- **The extension hosts' reports.** The workbench installs monaco's probes again (D-43), and Check the Architecture
+  names each context they report until `shared/architecture-model.ts` declares it.
 
 ### 12. Releasing
 

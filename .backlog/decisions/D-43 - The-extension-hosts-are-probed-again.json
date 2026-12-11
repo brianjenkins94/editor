@@ -1,0 +1,10 @@
+{
+  "title": "The extension hosts are probed again",
+  "features": [
+    "F-71"
+  ],
+  "context": "components/monaco-vscode-api/architecture/probes.ts and probe.worker.ts patch VS Code's internals to report traffic no hub carries: each Worker the workbench creates, each main-thread and extension-host RPC call by name, the web-worker extension host's handshake and the workers it spawns (tsserver, language servers), and webviews' messages. The workbench doesn't install them, so Check the Architecture sees only the hub's traffic.",
+  "decision": "The workbench installs the probes before boot again, and shared/architecture-model.ts declares each extension host and worker they report as a context.",
+  "consequences": "Check the Architecture sees what the extension hosts and their workers say. The probes patch internals, so each monaco-vscode-api bump is checked against them.",
+  "alternatives": "Leave them uninstalled, keeping the code for when a host's traffic needs debugging, or delete it."
+}
