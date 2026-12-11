@@ -39,17 +39,19 @@ export function becomeThread(port: MessagePort, data: unknown, id: number): void
 export class Worker extends EventEmitter {
 	public threadId: number;
 	public resourceLimits = {};
-	private readonly thread: Thread;
+	private readonly thread: Thread | undefined;
 
 	public constructor(filename: string | URL, options: { "workerData"?: unknown } = {}) {
 		super();
-
-		if (threads === undefined) {
-			throw Object.assign(new Error("Unable to start a thread: nothing can be started here."), { "code": "ENOSYS" });
-		}
-
 		started += 1;
 		this.threadId = started;
+
+		// Without a host, the thread never starts, and what's sent to it says so: a module that makes one as it loads and
+		// may never use it loads, as eslint-plugin-jsonc's synckit worker for one rule does.
+		if (threads === undefined) {
+			return;
+		}
+
 		this.thread = threads(filename instanceof URL
 			? decodeURIComponent(filename.pathname)
 			: filename, { "workerData": options.workerData, "threadId": this.threadId });
@@ -67,11 +69,15 @@ export class Worker extends EventEmitter {
 	}
 
 	public postMessage(value: unknown, transferList?: Transferable[]): void {
+		if (this.thread === undefined) {
+			throw Object.assign(new Error("Unable to start a thread: nothing can be started here."), { "code": "ENOSYS" });
+		}
+
 		this.thread.postMessage(value, transferList);
 	}
 
 	public terminate(): Promise<number> {
-		this.thread.terminate();
+		this.thread?.terminate();
 		this.emit("exit", 1);
 
 		return Promise.resolve(1);

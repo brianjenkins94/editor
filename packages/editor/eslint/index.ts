@@ -1,0 +1,190 @@
+import type { Logger } from "@brianjenkins94/util/logger";
+import type * as vscodeApi from "vscode";
+import type { Begun, Linting, Message, Said } from "./worker";
+import { watchWorker } from "@brianjenkins94/editor-api/failures";
+import { log } from "@brianjenkins94/util/logger";
+import { fetchFor, sharedStores } from "../run/stores";
+import { syncVersions } from "../workbench/versions";
+
+const LANGUAGES = new Set([
+	"javascript",
+	"javascriptreact",
+	"typescript",
+	"typescriptreact"
+]);
+
+// (a file being typed in is linted once it's left alone this long)
+const SETTLE_MS = 300;
+
+interface Linter { "worker": Worker; "lint": (file: string, text: string) => Promise<Message[]> }
+
+// ESLint's worker, started as a file is first linted, once the workspace's packages are pinned: ESLint and its config's
+// plugins are fetched as the worker first requires them (F-48). One that failed is let go, so the next lint starts
+// another, as a package.json that now asks for eslint is pinned.
+function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Linter {
+	let started: Linter | undefined;
+
+	return function() {
+		if (started !== undefined) {
+			return started;
+		}
+
+		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module", "name": "eslint" });
+		const pending = new Map<number, { "resolve": (messages: Message[]) => void; "reject": (error: Error) => void }>();
+		const { store, tmp } = sharedStores();
+		const synced = new SharedArrayBuffer(4);
+		let next = 0;
+
+		void syncVersions(vscode).finally(function() {
+			Atomics.store(new Int32Array(synced), 0, 1);
+			Atomics.notify(new Int32Array(synced), 0);
+		});
+
+		function failed(error: Error): void {
+			if (started?.worker === worker) {
+				started = undefined;
+			}
+
+			worker.terminate();
+
+			for (const call of pending.values()) {
+				call.reject(error);
+			}
+
+			pending.clear();
+		}
+
+		watchWorker(worker, "eslint-worker", function(message) {
+			failed(new Error("ESLint's worker failed: " + message));
+		});
+		worker.addEventListener("message", function(event: MessageEvent) {
+			const said = event.data as Said;
+
+			if ("fetch" in said) {
+				fetchFor(said);
+
+				return;
+			}
+
+			const call = pending.get(said.id);
+
+			pending.delete(said.id);
+
+			if ("error" in said) {
+				call?.reject(new Error(said.error));
+			} else {
+				call?.resolve(said.messages);
+			}
+		});
+		worker.postMessage({
+			"buffer": buffer,
+			"store": store,
+			"tmp": tmp,
+			"synced": synced
+		} satisfies Begun);
+
+		const one: Linter = {
+			"worker": worker,
+			"lint": async function(file, text) {
+				next += 1;
+
+				const id = next;
+				const { promise, resolve, reject } = Promise.withResolvers<Message[]>();
+
+				pending.set(id, { "resolve": resolve, "reject": reject });
+				worker.postMessage({ "id": id, "file": file, "text": text } satisfies Linting);
+
+				return promise.catch(function(error: unknown) {
+					// (ESLint that couldn't load is loaded again for the next file)
+					failed(error as Error);
+
+					throw error;
+				});
+			}
+		};
+
+		started = one;
+
+		return one;
+	};
+}
+
+function diagnosticOf(vscode: typeof vscodeApi, message: Message): vscodeApi.Diagnostic {
+	const start = new vscode.Position(Math.max(message.line - 1, 0), Math.max(message.column - 1, 0));
+	const end = message.endLine === undefined || message.endColumn === undefined
+		? start
+		: new vscode.Position(message.endLine - 1, message.endColumn - 1);
+	const diagnostic = new vscode.Diagnostic(new vscode.Range(start, end), message.message, message.severity === 2
+		? vscode.DiagnosticSeverity.Error
+		: vscode.DiagnosticSeverity.Warning);
+
+	diagnostic.source = "eslint";
+
+	if (message.ruleId !== null) {
+		diagnostic.code = message.ruleId;
+	}
+
+	return diagnostic;
+}
+
+// ESLint lints each JavaScript or TypeScript file of the workspace as it's opened and as it's typed in, and what it
+// finds is in Problems (F-114). It runs in a worker of its own, which keeps ESLint and its config loaded, so only the
+// first file waits on them (D-48).
+export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger = log): void {
+	if (buffer === undefined) {
+		return;
+	}
+
+	const problems = vscode.languages.createDiagnosticCollection("eslint");
+	const worker = starter(buffer, vscode);
+	const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+	async function lint(document: vscodeApi.TextDocument): Promise<void> {
+		if (!LANGUAGES.has(document.languageId) || vscode.workspace.getWorkspaceFolder(document.uri) === undefined) {
+			return;
+		}
+
+		using span = parent.span("editor.eslint.lint", { "path": document.uri.path });
+		const { version } = document;
+
+		try {
+			const messages = await worker().lint(document.uri.path, document.getText());
+
+			span.end({ "count": messages.length });
+
+			if (!document.isClosed && document.version === version) {
+				problems.set(document.uri, messages.map((message) => diagnosticOf(vscode, message)));
+			}
+		} catch (error) {
+			span.error("ESLint couldn't lint the file", { "error": (error as Error).message });
+		}
+	}
+
+	function settle(document: vscodeApi.TextDocument, ms: number): void {
+		const key = document.uri.toString();
+
+		clearTimeout(timers.get(key));
+		timers.set(key, setTimeout(function() {
+			timers.delete(key);
+			void lint(document);
+		}, ms));
+	}
+
+	for (const document of vscode.workspace.textDocuments) {
+		settle(document, 0);
+	}
+
+	vscode.workspace.onDidOpenTextDocument(function(document) {
+		settle(document, 0);
+	});
+	vscode.workspace.onDidChangeTextDocument(function(event) {
+		if (event.contentChanges.length > 0) {
+			settle(event.document, SETTLE_MS);
+		}
+	});
+	vscode.workspace.onDidCloseTextDocument(function(document) {
+		clearTimeout(timers.get(document.uri.toString()));
+		timers.delete(document.uri.toString());
+		problems.delete(document.uri);
+	});
+}

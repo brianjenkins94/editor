@@ -1,0 +1,23 @@
+// ESLint, as a person has it: the workspace's eslint and config lint a file as it's opened, and what they find is in
+// Problems. Runs in the editor: Run Spec.
+import { expect, test } from "@playwright/test";
+
+import { openEditor, openFile, problems } from "./editor.mjs";
+
+test("ESLint lints a file as it's opened, with the workspace's config, and what it finds is in Problems", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"package.json": JSON.stringify({
+			"name": "linted",
+			"type": "module",
+			"devDependencies": { "eslint": "^9" }
+		}, undefined, 2) + "\n",
+		"eslint.config.js": "export default [{ \"rules\": { \"no-unused-vars\": \"error\" } }];\n",
+		"unused.js": "const unused = 1;\n"
+	});
+
+	await openFile(workbench, "unused.js");
+
+	const rows = await problems(workbench);
+
+	await expect(rows.filter({ "hasText": "no-unused-vars" })).toHaveCount(1, { "timeout": 240_000 });
+});

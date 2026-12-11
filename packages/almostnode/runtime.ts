@@ -140,6 +140,20 @@ const ownRequire: ts.TransformerFactory<ts.SourceFile> = (context) => function(s
 	return ts.visitNode(sourceFile, visit) as ts.SourceFile;
 };
 
+// import() is the wrapper's `__dynamicImport`, which waits for a module still settling: TypeScript's CommonJS emit makes
+// it a require, which can't, as ESLint's import() of its config is.
+const dynamicImports: ts.TransformerFactory<ts.SourceFile> = (context) => function(sourceFile) {
+	const visit = (node: ts.Node): ts.Node => {
+		if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+			return ts.factory.createCallExpression(ts.factory.createIdentifier("__dynamicImport"), undefined, ts.visitNodes(node.arguments, visit, ts.isExpression).slice(0, 1));
+		}
+
+		return ts.visitEachChild(node, visit, context);
+	};
+
+	return ts.visitNode(sourceFile, visit) as ts.SourceFile;
+};
+
 // (an async generator function or method, as TypeScript reads one)
 function isAsyncGenerator(node: ts.Node): node is ts.FunctionExpression | ts.FunctionDeclaration {
 	return (ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) && node.asteriskToken !== undefined && (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Async) !== 0;
@@ -186,8 +200,57 @@ const asyncGeneratorFunctions: ts.TransformerFactory<ts.SourceFile> = (context) 
 // functions, CommonJS too, has them as TypeScript writes them for ES2016, generators stepped through then, so an
 // AsyncLocalStorage store carries across their awaits (D-23); the syntax after ES2016 goes down with them, its class
 // fields defined as the language defines them.
+function isEsModule(code: string, filename: string): boolean {
+	return !filename.endsWith(".cjs") && (/\.[cm]?tsx?$/u.test(filename) || (/\b(?:import|export)\b/u.test(code) && !isScript(code)));
+}
+
+// What an ES module needs settled before its code runs, as Node links one: what it imports statically, in order, and
+// whether it awaits at its top level itself. (an import of types only is no import: TypeScript's emit drops it)
+interface Linked { "imports": string[]; "awaits": boolean }
+
+function linkedOf(code: string, filename: string): Linked {
+	const source = ts.createSourceFile(filename.replace(/\.m([jt]sx?)$/u, ".$1"), code, ts.ScriptTarget.Latest);
+	const imports: string[] = [];
+	let awaits = false;
+
+	for (const statement of source.statements) {
+		const from = (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) || (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
+			? statement.moduleSpecifier
+			: undefined;
+
+		if (from !== undefined && ts.isStringLiteral(from)) {
+			imports.push(from.text);
+		}
+	}
+
+	(function visit(node: ts.Node): void {
+		if (awaits || ts.isFunctionLike(node)) {
+			return;
+		}
+
+		if (ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier !== undefined)) {
+			awaits = true;
+
+			return;
+		}
+
+		ts.forEachChild(node, visit);
+	})(source);
+
+	return { "imports": imports, "awaits": awaits };
+}
+
+// (kept with a module's compiled code, so code from the store says it too)
+const LINKED = "// almostnode:linked ";
+
+function linkedIn(code: string): Linked | undefined {
+	return code.startsWith(LINKED)
+		? JSON.parse(code.slice(LINKED.length, code.indexOf("\n"))) as Linked
+		: undefined;
+}
+
 function forImport(code: string, filename: string): string {
-	const esModule = !filename.endsWith(".cjs") && (/\.[cm]?tsx?$/u.test(filename) || (/\b(?:import|export)\b/u.test(code) && !isScript(code)));
+	const esModule = isEsModule(code, filename);
 	const awaits = /\basync\b/u.test(code);
 
 	if (!esModule && !awaits) {
@@ -217,6 +280,7 @@ function forImport(code: string, filename: string): string {
 			"before": [
 				dropEntry,
 				superAlone,
+				dynamicImports,
 				...esModule
 					? [ownRequire]
 					: [],
@@ -231,7 +295,7 @@ function forImport(code: string, filename: string): string {
 // A module's code as a function of what a module is given: an outer function sets them up, and an inner one runs the
 // code, so its own let and const can shadow them. It's evaluated indirectly, in the global scope, so a module sees none
 // of the runtime's variables.
-function moduleFunction(code: string): (...given: unknown[]) => void {
+function moduleFunction(code: string, awaits = false): (...given: unknown[]) => unknown {
 	const wrapped = `(function($exports, $require, $module, $filename, $dirname, $process, $console, $importMeta, $dynamicImport, $fetch, $WebSocket) {
 var exports = $exports;
 var require = $require;
@@ -248,13 +312,13 @@ var global = globalThis;
 var __asyncGeneratorFunction = (fn) => Object.setPrototypeOf(fn, Object.getPrototypeOf(async function* () {}));
 globalThis.process = $process;
 global.process = $process;
-return (function() {
+return (${awaits ? "async " : ""}function() {
 ${code}
 }).call(this);
 })`;
 
 	// eslint-disable-next-line no-eval -- running a module's code is the runtime's job
-	return (0, eval)(wrapped) as (...given: unknown[]) => void;
+	return (0, eval)(wrapped) as (...given: unknown[]) => unknown;
 }
 
 /**
@@ -293,7 +357,8 @@ function walkAst(node: unknown, callback: (node: acorn.AnyNode) => void): void {
 }
 
 // What TypeScript's CommonJS emit leaves of a module's ES syntax: import.meta, which becomes the wrapper's import_meta,
-// and import(), its __dynamicImport. (code acorn can't parse is left as it is)
+// and import() in code TypeScript leaves as it is (dynamicImports rewrites it where TypeScript compiles), its
+// __dynamicImport. (code acorn can't parse is left as it is)
 function afterEmit(code: string): string {
 	if (!code.includes("import")) {
 		return code;
@@ -336,9 +401,13 @@ function afterEmit(code: string): string {
  * Returns a function that wraps require() in a Promise
  */
 function createDynamicImport(moduleRequire: RequireFunction): (specifier: string) => Promise<unknown> {
-	// eslint-disable-next-line ts/require-await -- a module that fails to load rejects, as import() does
-	return async (specifier: string): Promise<unknown> => {
+	return async (given: string | URL): Promise<unknown> => {
+		// (a URL as its href, as import() takes one, as ESLint imports its formatter)
+		const specifier = String(given);
 		const mod = moduleRequire(specifier);
+
+		// (one still settling, as a module that awaits at its top level is, is imported once it has)
+		await settlingOf(moduleRequire, specifier);
 
       // If the module has a default export or is already ESM-like, return as-is
 		if (mod && typeof mod === "object" && ("default" in (mod) || "__esModule" in (mod))) {
@@ -356,6 +425,75 @@ function createDynamicImport(moduleRequire: RequireFunction): (specifier: string
 	};
 }
 
+// A module's code as the runtime runs it: TypeScript's CommonJS emit of an ES module, with what it links first.
+function compiledOf(rawCode: string, filename: string): string {
+	// (a shebang line isn't JavaScript)
+	const code = rawCode.startsWith("#!")
+		? rawCode.slice(rawCode.indexOf("\n") + 1)
+		: rawCode;
+	const linked = isEsModule(code, filename)
+		? linkedOf(code, filename)
+		: undefined;
+	const emitted = filename.endsWith(".cjs")
+		? forImport(code, filename)
+		: afterEmit(forImport(code, filename));
+	// (what it imports that its emit still requires: TypeScript drops an import whose names are only types)
+	const imports = linked?.imports.filter((specifier) => emitted.includes(`require(${JSON.stringify(specifier)})`) || emitted.includes(`require('${specifier}')`)) ?? [];
+
+	return imports.length > 0 || linked?.awaits === true
+		? LINKED + JSON.stringify({ "imports": imports, "awaits": linked.awaits } satisfies Linked) + "\n" + emitted
+		: emitted;
+}
+
+// A file: URL's path, however many slashes it's written with, a drive's kept.
+function pathOfFileUrl(url: string): string {
+	const path = decodeURIComponent(url.slice("file:".length).replace(/^\/+/u, ""));
+
+	return /^[A-Za-z]:\//u.test(path)
+		? path
+		: "/" + path;
+}
+
+// What a resolved module is as a URL, as import.meta.resolve gives it: a file's file: URL, a built-in's node: one.
+function urlOf(resolved: string): string {
+	if (resolved.startsWith("/")) {
+		return `file://${resolved}`;
+	}
+
+	return resolved.startsWith("data:")
+		? resolved
+		: `node:${resolved}`;
+}
+
+// A module's code, run once what it links has settled. An ES module's imports load first, in order, as Node links one.
+// One still settling holds this one's code back until it has, and a module that awaits at its top level settles as its
+// code ends: its importers, and an import() of it, wait for it. A require of it doesn't, where Node's throws
+// ERR_REQUIRE_ASYNC_MODULE.
+function evaluate(module: Module, run: () => unknown, linked: Linked | undefined, moduleRequire: RequireFunction, failed: () => void): void {
+	const settling = (linked?.imports ?? []).map(function(specifier) {
+		moduleRequire(specifier);
+
+		return settlingOf(moduleRequire, specifier);
+	}).filter((each) => each !== undefined);
+
+	if (settling.length === 0 && linked?.awaits !== true) {
+		run();
+		module.loaded = true;
+
+		return;
+	}
+
+	module.settling = (async function() {
+		for (const each of settling) {
+			await each;
+		}
+
+		await run();
+		module.loaded = true;
+	})();
+	module.settling.catch(failed);
+}
+
 export interface Module {
 	"id": string;
 	"filename": string;
@@ -363,6 +501,17 @@ export interface Module {
 	"loaded": boolean;
 	"children": Module[];
 	"paths": string[];
+	// (an ES module that awaits at its top level, or imports one that does, until its code has run)
+	"settling"?: Promise<void>;
+}
+
+// What a module a require loaded is still settling, if it is. (a built-in, or one a hook answers, isn't)
+function settlingOf(moduleRequire: RequireFunction, specifier: string): Promise<void> | undefined {
+	try {
+		return moduleRequire.cache[moduleRequire.resolve(specifier)]?.settling;
+	} catch {
+		return undefined;
+	}
 }
 
 export interface RuntimeOptions {
@@ -810,6 +959,13 @@ function isBuiltin(id: string): boolean {
 	return builtinModules[id] !== undefined || OWN_BUILT_INS.has(id);
 }
 
+interface ResolverCaches { "resolution": Map<string, string | null>; "packageJson": Map<string, PackageJson | null>; "nodeModules": Map<string, string | null> }
+
+// What a runtime's modules have resolved, shared by them all, as Node's is, keyed by their module cache: a module with
+// its own would walk the same node_modules again, and each path a walk tries and doesn't find is an exception in ZenFS.
+// ESLint's config loads about 2,000 modules, and with a cache of each module's own took over 10 minutes in the editor.
+const resolverCaches = new WeakMap<Record<string, Module>, ResolverCaches>();
+
 /**
  * Create a require function for a specific module context
  */
@@ -822,11 +978,15 @@ function createRequire(
 	options: RuntimeOptions,
 	processedCodeCache?: Compiled
 ): RequireFunction {
-  // Module resolution cache for faster repeated imports
-	const resolutionCache = new Map<string, string | null>();
+	if (!resolverCaches.has(moduleCache)) {
+		resolverCaches.set(moduleCache, {
+			"resolution": new Map(),
+			"packageJson": new Map(),
+			"nodeModules": new Map()
+		});
+	}
 
-  // Package.json parsing cache
-	const packageJsonCache = new Map<string, PackageJson | null>();
+	const { "resolution": resolutionCache, "packageJson": packageJsonCache, "nodeModules": nodeModulesCache } = resolverCaches.get(moduleCache);
 
 	const getParsedPackageJson = (pkgPath: string): PackageJson | null => {
 		if (packageJsonCache.has(pkgPath)) {
@@ -858,7 +1018,7 @@ function createRequire(
 			}
 
 			// Directory - look for index.js (the editor's: or index.ts)
-			for (const index of ["index.js", "index.ts"]) {
+			for (const index of ["index.js", "index.ts", "index.json"]) {
 				const indexPath = pathShim.join(basePath, index);
 
 				if (vfs.existsSync(indexPath)) {
@@ -955,8 +1115,8 @@ function createRequire(
 		}
 
 		// (then main, as Node's require takes it, and only without one the module field an ES-module-only package names, as
-		// estree-walker's)
-		main ||= pkg.main || pkg.module || "index.js";
+		// estree-walker's. Without any, its index, a .js or a .json one, as spdx-license-ids has)
+		main ||= pkg.main || pkg.module || "index";
 
 		const mainPath = pathShim.join(pkgRoot, main);
 
@@ -964,7 +1124,7 @@ function createRequire(
 	};
 
 	// Helper to resolve from a node_modules directory
-	const tryResolveFromNodeModules = (nodeModulesDir: string, moduleId: string): string | null => {
+	const resolveInNodeModules = (nodeModulesDir: string, moduleId: string): string | null => {
 		// Determine the package name and root
 		const parts = moduleId.split("/");
 		const pkgName = parts[0].startsWith("@") && parts.length > 1
@@ -1014,6 +1174,17 @@ function createRequire(
 		}
 
 		return null;
+	};
+
+	// (what a node_modules has of an id, found once: every module below it walks up through it)
+	const tryResolveFromNodeModules = (nodeModulesDir: string, moduleId: string): string | null => {
+		const key = `${nodeModulesDir}|${moduleId}`;
+
+		if (!nodeModulesCache.has(key)) {
+			nodeModulesCache.set(key, resolveInNodeModules(nodeModulesDir, moduleId));
+		}
+
+		return nodeModulesCache.get(key);
 	};
 
 	// Package imports: #something resolves via nearest package.json "imports" field
@@ -1076,7 +1247,7 @@ function createRequire(
 			}
 
 			// Directory - look for index.js (the editor's: or index.ts)
-			for (const index of ["index.js", "index.ts"]) {
+			for (const index of ["index.js", "index.ts", "index.json"]) {
 				const indexPath = pathShim.join(resolved, index);
 
 				if (vfs.existsSync(indexPath)) {
@@ -1102,6 +1273,16 @@ function createRequire(
 
 		resolutionCache.set(cacheKey, null);
 		throw new Error(`Cannot find module '${id}' from '${fromDir}'`);
+	};
+
+	// A package's file from a folder, in its node_modules or one above it, up to the root, as Node walks: a folder that's
+	// its own parent, as "." is, ends it.
+	const resolveUp = (id: string, searchDir: string): string | null => {
+		const parent = pathShim.dirname(searchDir);
+
+		return tryResolveFromNodeModules(pathShim.join(searchDir, "node_modules"), id) ?? (parent === searchDir
+			? null
+			: resolveUp(id, parent));
 	};
 
 	const resolveModule = (id: string, fromDir: string, installed = false): string => {
@@ -1136,29 +1317,13 @@ function createRequire(
 			return resolvePath(id, fromDir, cacheKey);
 		}
 
-		// Node modules resolution
-		let searchDir = fromDir;
+		// (the root's node_modules last, which a relative folder's walk doesn't reach)
+		const resolved = resolveUp(id, fromDir) ?? tryResolveFromNodeModules("/node_modules", id);
 
-		while (searchDir !== "/") {
-			const nodeModulesDir = pathShim.join(searchDir, "node_modules");
-			const resolved = tryResolveFromNodeModules(nodeModulesDir, id);
+		if (resolved) {
+			resolutionCache.set(cacheKey, resolved);
 
-			if (resolved) {
-				resolutionCache.set(cacheKey, resolved);
-
-				return resolved;
-			}
-
-			searchDir = pathShim.dirname(searchDir);
-		}
-
-		// Try root node_modules as last resort
-		const rootResolved = tryResolveFromNodeModules("/node_modules", id);
-
-		if (rootResolved) {
-			resolutionCache.set(cacheKey, rootResolved);
-
-			return rootResolved;
+			return resolved;
 		}
 
 		// (nothing installed it: the host's to install, then resolved again, its package.json read afresh)
@@ -1169,6 +1334,7 @@ function createRequire(
 
 		if (!installed && options.install?.(name, fromDir) === true) {
 			packageJsonCache.clear();
+			nodeModulesCache.clear();
 
 			return resolveModule(id, fromDir, true);
 		}
@@ -1232,20 +1398,7 @@ function createRequire(
 		let code = processedCodeCache?.get(codeCacheKey);
 
 		if (!code) {
-			code = rawCode;
-
-      // Strip shebang line if present (e.g. #!/usr/bin/env node)
-			if (code.startsWith("#!")) {
-				code = code.slice(code.indexOf("\n") + 1);
-			}
-
-			code = forImport(code, resolvedPath);
-
-			if (!resolvedPath.endsWith(".cjs")) {
-				code = afterEmit(code);
-			}
-
-      // Cache the processed code
+			code = compiledOf(rawCode, resolvedPath);
 			processedCodeCache?.set(codeCacheKey, code);
 		}
 
@@ -1268,11 +1421,12 @@ function createRequire(
     // Execute module code
 		try {
 			const importMetaUrl = "file://" + resolvedPath;
+			const linked = linkedIn(code);
 
 			let fn;
 
 			try {
-				fn = moduleFunction(code);
+				fn = moduleFunction(code, linked?.awaits === true);
 			} catch (evalError) {
 				const msg = evalError instanceof Error
 					? evalError.message
@@ -1290,7 +1444,7 @@ function createRequire(
 			};
 
 			// (its this is its exports, as Node's is)
-			Reflect.apply(fn, module.exports, [
+			const run = () => Reflect.apply(fn, module.exports, [
 				module.exports,
 				moduleRequire,
 				module,
@@ -1298,13 +1452,24 @@ function createRequire(
 				dirname,
 				process,
 				consoleWrapper,
-				{ "url": importMetaUrl, "dirname": dirname, "filename": resolvedPath },
+				{
+					"url": importMetaUrl,
+					"dirname": dirname,
+					"filename": resolvedPath,
+					// (what a specifier names from here, as a URL, as Node's: a package's file, a built-in's node: one)
+					"resolve": (specifier: string) => urlOf(moduleRequire.resolve(specifier))
+				},
 				dynamicImport,
 				globals.fetch,
 				globals.WebSocket
 			]);
 
-			module.loaded = true;
+			evaluate(module, run, linked, moduleRequire, function() {
+				// (one that failed loads again as it's next imported, as a module that throws as it loads does)
+				if (moduleCache[resolvedPath] === module) {
+					delete moduleCache[resolvedPath];
+				}
+			});
 		} catch (error) {
       // Remove from cache on error
 			delete moduleCache[resolvedPath];
@@ -1372,17 +1537,13 @@ function createRequire(
 						}
 					};
 				},
-				"createRequire": (filenameOrUrl: string) => {
-          // Convert file:// URL to path
-					let fromPath = filenameOrUrl;
-
-					if (filenameOrUrl.startsWith("file://")) {
-						fromPath = filenameOrUrl.slice(7); // Remove 'file://'
-            // Handle Windows-style file:///C:/ URLs (though unlikely in our env)
-						if (fromPath.startsWith("/") && fromPath[2] === ":") {
-							fromPath = fromPath.slice(1);
-						}
-					}
+				"createRequire": (given: string | URL) => {
+					// (a URL as its href, as Node takes one, and a file: URL's path, however many slashes it's written with:
+					// tsup's shim writes `file:${__filename}`, which a URL parser may give as file://node_modules/…)
+					const filenameOrUrl = String(given);
+					const fromPath = filenameOrUrl.startsWith("file:")
+						? pathOfFileUrl(filenameOrUrl)
+						: filenameOrUrl;
 
           // Get directory from the path
 					const fromDir = pathShim.dirname(fromPath);
@@ -2376,6 +2537,52 @@ if (isEntry(import.meta)) {
 			"export const own = require(\"./node_modules/util/util.js\").own;"
 		].join("\n"));
 		assert.equal((program(`${folder}/own-require.mjs`) as { "own"?: boolean }).own, true);
+
+		// A CommonJS module may make a require from its file: URL as tsup's shim writes it, `file:${__filename}`, as
+		// eslint-plugin-unused-imports does, and the packages it requires are found. One made from a relative path ends
+		// its walk at ".", and what it can't find is an error, not a walk that never ends.
+		disk.mkdirSync(`${folder}/node_modules/tsup-made`, { "recursive": true });
+		disk.writeFileSync(`${folder}/node_modules/tsup-made/package.json`, JSON.stringify({ "name": "tsup-made", "main": "index.js" }));
+		disk.writeFileSync(`${folder}/node_modules/tsup-made/index.js`, "exports.own = true;");
+		disk.writeFileSync(`${folder}/tsup-require.js`, [
+			"const { createRequire } = require(\"node:module\");",
+			"",
+			`exports.own = createRequire(\`file:\${__filename}\`)("tsup-made").own && createRequire(new URL(\`file://\${__filename}\`))("tsup-made").own;`,
+			"",
+			"try {",
+			"\tcreateRequire(\"relative/made.js\")(\"nothing-has-this\");",
+			"} catch (error) {",
+			"\texports.missing = error.message;",
+			"}"
+		].join("\n"));
+
+		const tsupMade = program(`${folder}/tsup-require.js`) as { "own"?: boolean; "missing"?: string };
+
+		assert.equal(tsupMade.own, true);
+		assert.match(tsupMade.missing, /Cannot find module 'nothing-has-this'/u);
+
+		// An ES module may await at its top level, as util's ESLint preset does, and a module that imports it runs once
+		// it has settled, as ESLint's import() of a config that imports the preset does.
+		disk.writeFileSync(`${folder}/preset.mjs`, "export default await new Promise((resolve) => setTimeout(() => resolve([\"preset\"]), 10));\n");
+		disk.writeFileSync(`${folder}/settled.config.mjs`, "import preset from \"./preset.mjs\";\n\nexport default [...preset, \"own\"];\n");
+		disk.writeFileSync(`${folder}/imports-config.js`, "module.exports = (async () => (await import(\"./settled.config.mjs\")).default)();\n");
+		assert.deepEqual(await (program(`${folder}/imports-config.js`) as Promise<string[]>), ["preset", "own"]);
+
+		// A package with no main is its index, a JSON one too, as spdx-license-ids is.
+		disk.mkdirSync(`${folder}/node_modules/ids-only`, { "recursive": true });
+		disk.writeFileSync(`${folder}/node_modules/ids-only/package.json`, JSON.stringify({ "name": "ids-only" }));
+		disk.writeFileSync(`${folder}/node_modules/ids-only/index.json`, JSON.stringify(["MIT"]));
+		disk.writeFileSync(`${folder}/ids.js`, "module.exports = require(\"ids-only\");\n");
+		assert.deepEqual(program(`${folder}/ids.js`), ["MIT"]);
+
+		// import.meta.resolve says what a specifier names from the module, as a URL, as antfu's ESLint config asks.
+		disk.writeFileSync(`${folder}/resolves.mjs`, "export const ids = import.meta.resolve(\"ids-only\");\nexport const fs = import.meta.resolve(\"node:fs\");\n");
+		assert.deepEqual({
+			...program(`${folder}/resolves.mjs`) as object
+		}, {
+			"ids": `file://${folder}/node_modules/ids-only/index.json`,
+			"fs": "node:fs"
+		});
 
 		// A module loads once, however many others a program loads after it: its state is the one every require shares.
 		disk.mkdirSync(`${folder}/many`);
