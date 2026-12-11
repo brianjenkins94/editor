@@ -2,16 +2,18 @@ import { isEntry } from "@brianjenkins94/util/env";
 
 // Workers that run as many jobs side by side as the machine has room for (D-40). The pool learns each kind of job's
 // pace, its best time per unit of size, and after each round, as many jobs as run at once, it runs one fewer at once if
-// they ran slower than that by more than SLOWER, or one more if jobs are waiting and they didn't.
+// they ran slower than that by more than SLOWER, or one more if jobs are waiting and they didn't. A worker that failed
+// is retired, and the next job that needs one starts another, numbered past every one before it.
 
 export interface PoolOptions<W> {
-	// (a worker, by its number from 1)
+	// (a worker, by its number from 1, never one again)
 	"spawn": (number: number) => W;
 	"most"?: number;
 }
 
 export interface Pool<W> {
 	"run": <T>(kind: string, size: number, job: (worker: W) => Promise<T>) => Promise<T>;
+	"retire": (worker: W) => void;
 	"limit": () => number;
 	"workers": () => W[];
 }
@@ -32,6 +34,8 @@ export function createPool<W>({ spawn, most = roomFor() }: PoolOptions<W>): Pool
 	const idle: W[] = [];
 	const waiting: (() => void)[] = [];
 	const best = new Map<string, number>();
+	const retired = new Set<W>();
+	let spawned = 0;
 	let limit = 1;
 	let running = 0;
 	// (the round so far: each job's time against its kind's best)
@@ -57,7 +61,9 @@ export function createPool<W>({ spawn, most = roomFor() }: PoolOptions<W>): Pool
 			return idle.pop();
 		}
 
-		const worker = spawn(all.length + 1);
+		spawned += 1;
+
+		const worker = spawn(spawned);
 
 		all.push(worker);
 
@@ -94,10 +100,27 @@ export function createPool<W>({ spawn, most = roomFor() }: PoolOptions<W>): Pool
 			try {
 				return await job(worker);
 			} finally {
-				paced(kind, size, performance.now() - started);
 				running -= 1;
-				idle.push(worker);
+
+				if (retired.has(worker)) {
+					retired.delete(worker);
+				} else {
+					paced(kind, size, performance.now() - started);
+					idle.push(worker);
+				}
+
 				wake();
+			}
+		},
+		"retire": function(worker) {
+			if (all.includes(worker)) {
+				all.splice(all.indexOf(worker), 1);
+				retired.add(worker);
+			}
+
+			if (idle.includes(worker)) {
+				idle.splice(idle.indexOf(worker), 1);
+				retired.delete(worker);
 			}
 		},
 		"limit": () => limit,
@@ -144,5 +167,24 @@ if (isEntry(import.meta)) {
 		const { pool } = await busy(3, 12, 240);
 
 		assert.ok(pool.limit() >= 2 && pool.limit() <= 5, `settled at ${String(pool.limit())}, not near 3`);
+	}
+
+	// a worker that failed is retired, during its job or after it, and the next job starts another
+	{
+		const pool = createPool({
+			"spawn": (number) => ({ "number": number })
+		});
+
+		await pool.run("parse", 1, async function(worker) {
+			await Promise.resolve();
+			pool.retire(worker);
+		});
+
+		const second = await pool.run("parse", 1, (worker) => Promise.resolve(worker));
+
+		pool.retire(second);
+
+		assert.equal((await pool.run("parse", 1, (worker) => Promise.resolve(worker))).number, 3);
+		assert.equal(pool.workers().length, 1);
 	}
 }
