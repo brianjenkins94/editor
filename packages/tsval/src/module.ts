@@ -160,7 +160,10 @@ export function bindCommonJs(module: Module, scope: Scope, machine: Machine): vo
 
 	scope.bindings.set("module", exported);
 	scope.bindings.set("exports", exported.exports);
-	scope.bindings.set("require", (specifier: string) => machine.required(specifier, from));
+	const require = (specifier: string): unknown => machine.required(specifier, from);
+
+	require.resolve = (specifier: string): string => machine.located(specifier, from);
+	scope.bindings.set("require", require);
 	scope.bindings.set("__filename", module.meta.filename);
 	scope.bindings.set("__dirname", module.meta.dirname);
 }

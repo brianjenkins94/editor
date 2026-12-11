@@ -1,4 +1,4 @@
-import type { Covered, Load, Observed, Purity, Resolve, Statement, Tell, Time } from "./machine";
+import type { Covered, Load, Locate, Observed, Purity, Resolve, Statement, Tell, Time } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -15,7 +15,7 @@ export { timers } from "./timers";
 // `lasts` is what the host still has the program waiting on once its module has run, as Node waits on what reads stdin.
 // `told` is told each value as it's made (D-14).
 // `ticks` runs Node's nextTick queue: called as each timer's callback returns, before the jobs it queued, as Node runs it.
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "statement"?: Statement; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -28,6 +28,7 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 
 	machine.told = options["told"];
 	machine.ticks = options["ticks"];
+	machine.locate = options["locate"];
 	// (Skip Waits, switched by the host as the run goes)
 	options["skipping"]?.(function(skips) {
 		machine.skipWaits(skips);
@@ -2010,6 +2011,18 @@ if (isEntry(import.meta)) {
 				at("legacy.cjs"),
 				path.posix.dirname(at("legacy.cjs"))
 			]
+		]);
+
+		// require.resolve asks the host where a specifier is, as require asks it to load one: a package's bin is found so.
+		logged.length = 0;
+		assert.equal((await run(await program("located.cjs", [
+			"console.log(require.resolve(\"eslint/package.json\"));"
+		]), {
+			"globals": { "console": console },
+			"locate": (specifier, from) => `${specifier} from ${path.posix.basename(from)}`
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["eslint/package.json from located.cjs"]
 		]);
 
 		// As backlog's repo.ts makes a repository, runs a test in it and removes it however the test ends: a finally runs as

@@ -1133,7 +1133,8 @@ addEventListener("message", async function(event: MessageEvent) {
 
 					return gatedOf(specifier, packages.requireFrom(from)(specifier));
 				},
-				"resolve": own
+				"resolve": own,
+				"locate": (specifier, from) => packages.requireFrom(from).resolve(specifier)
 			});
 
 	const counted = evidence?.ran() ?? {};

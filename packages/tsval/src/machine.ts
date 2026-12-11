@@ -26,6 +26,9 @@ export type Load = (specifier: string, from: string) => unknown;
 // undefined for a package the host loads: the host's, as it's the host that finds packages (D-7).
 export type Resolve = (specifier: string, from: string) => string | undefined;
 
+// Where a specifier resolves from a file, as require.resolve answers: the host's to say, as loading is.
+export type Locate = (specifier: string, from: string) => string;
+
 // A statement keeps what it holds while its body runs, like a loop's iterator, on its frame, so a return that leaves it
 // drops it with the frame.
 // A pattern or parameter frame holds what it binds, as `value`.
@@ -281,6 +284,8 @@ export class Machine {
 	public told?: Tell;
 	// (Node's nextTick queue, run as a timer's callback returns, RunOptions' ticks)
 	public ticks?: () => void;
+
+	public locate?: Locate;
 	public readonly arms = new Map<ts.Node, [number, number]>();
 	public readonly purity = new Map<ts.Node, Omit<Purity, "start" | "end">>();
 	// (the host's functions that are effects, by what to call them, as its console's)
@@ -766,6 +771,14 @@ export class Machine {
 		this.hold(loaded);
 
 		return loaded;
+	}
+
+	public located(specifier: string, from: string): string {
+		if (this.locate === undefined) {
+			throw new Error(`Resolving ${specifier} takes a host's locate, and this run has none.`);
+		}
+
+		return this.locate(specifier, from);
 	}
 
 	// (TypeScript names a source file with forward slashes, so every path here is one)

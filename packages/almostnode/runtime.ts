@@ -106,6 +106,40 @@ const superAlone: ts.TransformerFactory<ts.SourceFile> = (context) => function(s
 	return ts.visitNode(sourceFile, visit) as ts.SourceFile;
 };
 
+// An ES module's own require, as @humanwhocodes/module-importer makes one with createRequire, renamed: the requires
+// TypeScript writes for the module's imports are the wrapper's, not a const they'd reach before it's set.
+const ownRequire: ts.TransformerFactory<ts.SourceFile> = (context) => function(sourceFile) {
+	const declared = sourceFile.statements.some((statement) => (ts.isVariableStatement(statement) && statement.declarationList.declarations.some((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === "require")) || (ts.isFunctionDeclaration(statement) && statement.name?.text === "require"));
+
+	if (!declared) {
+		return sourceFile;
+	}
+
+	const renamed = (): ts.Identifier => ts.factory.createIdentifier("require$own");
+	const visit = (node: ts.Node): ts.Node => {
+		if (ts.isIdentifier(node)) {
+			return node.text === "require"
+				? renamed()
+				: node;
+		}
+
+		if (ts.isShorthandPropertyAssignment(node) && node.name.text === "require") {
+			return ts.factory.createPropertyAssignment("require", renamed());
+		}
+
+		// (a property's name isn't the binding)
+		const name = ts.isPropertyAccessExpression(node) || ts.isPropertyAssignment(node) || ts.isMethodDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)
+			? node.name
+			: undefined;
+
+		return ts.visitEachChild(node, (child) => (child === name
+			? child
+			: visit(child)), context);
+	};
+
+	return ts.visitNode(sourceFile, visit) as ts.SourceFile;
+};
+
 // (an async generator function or method, as TypeScript reads one)
 function isAsyncGenerator(node: ts.Node): node is ts.FunctionExpression | ts.FunctionDeclaration {
 	return (ts.isFunctionExpression(node) || ts.isFunctionDeclaration(node)) && node.asteriskToken !== undefined && (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Async) !== 0;
@@ -180,9 +214,16 @@ function forImport(code: string, filename: string): string {
 			"esModuleInterop": true
 		},
 		"transformers": {
-			"before": awaits
-				? [dropEntry, superAlone, asyncGeneratorFunctions]
-				: [dropEntry, superAlone]
+			"before": [
+				dropEntry,
+				superAlone,
+				...esModule
+					? [ownRequire]
+					: [],
+				...awaits
+					? [asyncGeneratorFunctions]
+					: []
+			]
 		}
 	}).outputText;
 }
@@ -1019,6 +1060,19 @@ function createRequire(
 				resolutionCache.set(cacheKey, resolved);
 
 				return resolved;
+			}
+
+			// (a folder is its package.json's entry, as Node's require takes one: eslint-plugin-eslint-comments requires the
+			// eslint it found loaded so)
+			const pkg = getParsedPackageJson(pathShim.join(resolved, "package.json"));
+			const main = pkg === null
+				? null
+				: tryResolveMain(pkg, resolved);
+
+			if (main !== null) {
+				resolutionCache.set(cacheKey, main);
+
+				return main;
 			}
 
 			// Directory - look for index.js (the editor's: or index.ts)
@@ -2309,6 +2363,19 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/node_modules/util/package.json`, JSON.stringify({ "name": "util", "main": "util.js" }));
 		disk.writeFileSync(`${folder}/node_modules/util/util.js`, "module.exports = { \"own\": true };");
 		assert.deepEqual([(program("util/") as { "own"?: boolean }).own, (program("util") as { "own"?: boolean }).own], [true, undefined]);
+
+		// So is a package's folder by its path, as eslint-plugin-eslint-comments requires the eslint it found loaded.
+		assert.equal((program(`${folder}/node_modules/util/`) as { "own"?: boolean }).own, true);
+
+		// An ES module may make a require of its own, as @humanwhocodes/module-importer does, and its imports still load.
+		disk.writeFileSync(`${folder}/own-require.mjs`, [
+			"import { createRequire } from \"node:module\";",
+			"",
+			"const require = createRequire(import.meta.url);",
+			"",
+			"export const own = require(\"./node_modules/util/util.js\").own;"
+		].join("\n"));
+		assert.equal((program(`${folder}/own-require.mjs`) as { "own"?: boolean }).own, true);
 
 		// A module loads once, however many others a program loads after it: its state is the one every require shares.
 		disk.mkdirSync(`${folder}/many`);

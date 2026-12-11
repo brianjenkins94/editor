@@ -1,5 +1,6 @@
 import type { ResolvedCommandContext } from "just-bash/browser";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
+import { EVAL_DIR } from "../node/node";
 
 const VERSION = "10.0.0";
 
@@ -34,6 +35,8 @@ export function quote(word: string): string {
 		: `'${word.replaceAll("'", "'\\''")}'`;
 }
 
+const isResult = (value: unknown): value is CommandResult => typeof value === "object" && value !== null && "exitCode" in value;
+
 export async function exec(name: string, getSession: CommandHost["session"], words: string[], ctx: ResolvedCommandContext): Promise<CommandResult> {
 	const [command, ...args] = words[0] === "--"
 		? words.slice(1)
@@ -45,11 +48,83 @@ export async function exec(name: string, getSession: CommandHost["session"], wor
 
 	const bare = command.replace(/@.*$/u, "");
 
-	if (!(ctx.getRegisteredCommands?.() ?? []).includes(bare)) {
-		return { "stdout": "", "stderr": `${name}: can't run ${command} here — packages aren't installed locally, so only this shell's own commands run (Tab lists them).\n`, "exitCode": 127 };
+	if ((ctx.getRegisteredCommands?.() ?? []).includes(bare)) {
+		return inShell(getSession, [bare, ...args].map(quote).join(" "), ctx);
 	}
 
-	return inShell(getSession, [bare, ...args].map(quote).join(" "), ctx);
+	const shim = `${EVAL_DIR}/${bare}-${crypto.randomUUID().slice(0, 8)}.cjs`;
+
+	await ctx.fs.mkdir(EVAL_DIR, { "recursive": true });
+	const packages = (await dependenciesOf(ctx)).filter((each) => each !== bare);
+
+	await ctx.fs.writeFile(shim, binShim(name, bare, [bare, ...packages]));
+
+	try {
+		return await inShell(getSession, ["node", shim, ...args].map(quote).join(" "), ctx);
+	} finally {
+		await ctx.fs.rm(shim, { "force": true }).catch(() => undefined);
+	}
+}
+
+// A package's command, as npm's node_modules/.bin links it: the first of these packages whose package.json names it in
+// its bin, run as node runs that file. A package from npm is fetched as the run first looks for it (F-48).
+function binShim(name: string, bin: string, packages: string[]): string {
+	return [
+		"const path = require(\"node:path\");",
+		"",
+		"let found = false;",
+		"",
+		`for (const each of ${JSON.stringify(packages)}) {`,
+		"\tlet manifest;",
+		"",
+		"\ttry {",
+		"\t\tmanifest = require.resolve(each + \"/package.json\");",
+		"\t} catch {",
+		"\t\tcontinue;",
+		"\t}",
+		"",
+		"\tconst declared = require(manifest).bin;",
+		`\tconst file = typeof declared === "string" ? (each.split("/").pop() === ${JSON.stringify(bin)} ? declared : undefined) : declared?.[${JSON.stringify(bin)}];`,
+		"",
+		"\tif (file !== undefined && !found) {",
+		"\t\tfound = true;",
+		"\t\tprocess.argv[1] = path.join(path.dirname(manifest), file);",
+		"\t\trequire(process.argv[1]);",
+		"\t}",
+		"}",
+		"",
+		"if (!found) {",
+		`\tconsole.error(${JSON.stringify(`${name}: no package here has a ${bin} command: it's run from a package this folder's package.json, or one above it, depends on.`)});`,
+		"\tprocess.exitCode = 127;",
+		"}",
+		""
+	].join("\n");
+}
+
+// The packages whose commands npm's node_modules/.bin would hold here: what the package.json files from the working
+// directory up to the workspace's depend on.
+async function dependenciesOf(ctx: ResolvedCommandContext): Promise<string[]> {
+	const found = new Set<string>();
+
+	for (let dir = ctx.cwd.replace(/\/$/u, ""); dir.startsWith("/workspace"); dir = dir.slice(0, dir.lastIndexOf("/"))) {
+		const text = await ctx.fs.readFile(`${dir}/package.json`).catch((): undefined => undefined);
+		const pkg = text === undefined
+			? undefined
+			: parsed("npx", text);
+
+		if (pkg !== undefined && !isResult(pkg)) {
+			const declared = [
+				...Object.keys(pkg.dependencies ?? {}),
+				...Object.keys(pkg.devDependencies ?? {})
+			];
+
+			for (const each of declared) {
+				found.add(each);
+			}
+		}
+	}
+
+	return [...found];
 }
 
 async function manifestOf(name: string, ctx: ResolvedCommandContext): Promise<{ "path": string; "text": string } | CommandResult> {
@@ -77,8 +152,6 @@ function parsed(name: string, text: string): PackageJson | CommandResult {
 		return { "stdout": "", "stderr": `${name} error: package.json is not valid JSON\n`, "exitCode": 1 };
 	}
 }
-
-const isResult = (value: unknown): value is CommandResult => typeof value === "object" && value !== null && "exitCode" in value;
 
 async function runScript(name: string, getSession: CommandHost["session"], script: string, args: string[], ctx: ResolvedCommandContext): Promise<CommandResult> {
 	const manifest = await manifestOf(name, ctx);
