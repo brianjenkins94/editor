@@ -514,6 +514,68 @@ export function gatedFetch(real: typeof fetch, gate: Gate): typeof fetch {
 	};
 }
 
+// (a socket the gate didn't connect: denied, it fails as one that can't connect does; given a value, it receives it as
+// one message; skipped, it never opens)
+class Unconnected extends EventTarget {
+	public readonly url: string;
+	public readyState: number = WebSocket.CONNECTING;
+	public onopen: ((event: Event) => void) | null = null;
+	public onmessage: ((event: MessageEvent) => void) | null = null;
+	public onerror: ((event: Event) => void) | null = null;
+	public onclose: ((event: CloseEvent) => void) | null = null;
+
+	public constructor(url: string, verdict: Verdict, value: unknown) {
+		super();
+		this.url = url;
+		setTimeout(() => {
+			if (verdict === "deny") {
+				this.readyState = WebSocket.CLOSED;
+				this.said(new Event("error"));
+				this.said(new CloseEvent("close", { "code": 1006 }));
+			} else if (verdict === "give") {
+				this.readyState = WebSocket.OPEN;
+				this.said(new Event("open"));
+				this.said(new MessageEvent("message", {
+					"data": typeof value === "string"
+						? value
+						: JSON.stringify(value)
+				}));
+			}
+		});
+	}
+
+	// (as a browser's: refused while it connects, and after, nothing's on the other end)
+	public send(): void {
+		if (this.readyState === WebSocket.CONNECTING) {
+			throw new DOMException("Still in CONNECTING state.", "InvalidStateError");
+		}
+	}
+
+	public close(): void {
+		this.readyState = WebSocket.CLOSED;
+	}
+
+	private said(event: Event): void {
+		this.dispatchEvent(event);
+		(this[`on${event.type}` as "onopen"])?.(event);
+	}
+}
+
+// A program's or a package's WebSocket, the capability net reaching its address, decided as it's made (D-45).
+export function gatedWebSocket(real: typeof WebSocket, gate: Gate): typeof WebSocket {
+	return new Proxy(real, {
+		"construct": function(target, [url, protocols]: [string | URL, (string | string[])?]) {
+			const address = String(url);
+			const answered = answerOf(gate, "net", address, "WebSocket");
+			const verdict = counted(gate, "net", keptAs(address), answered);
+
+			return verdict === "allow"
+				? Reflect.construct(target, [url, protocols])
+				: new Unconnected(address, verdict, answered.value);
+		}
+	});
+}
+
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const fs = (await import("node:fs")).default as unknown as Record<string, unknown> & typeof import("node:fs");
@@ -587,6 +649,36 @@ if (isEntry(import.meta)) {
 		reader.writeFileSync("package.txt", "q");
 		assert.equal(asked.length, 1);
 		fs.rmSync(path.join(folder, "package.txt"));
+
+		// A WebSocket is net reaching its address: asked about, and denied, it fails with an error and a close, as one that
+		// can't connect does; allowed, it connects (D-45).
+		const connected: string[] = [];
+		const Sockets = gatedWebSocket(class {
+			public constructor(url: string) {
+				connected.push(url);
+			}
+		} as unknown as typeof WebSocket, gate);
+
+		asked.length = 0;
+		answer = "deny";
+
+		const refused = new Sockets("wss://asked.example/feed");
+		const events = await new Promise<string[]>(function(resolve) {
+			const seen: string[] = [];
+
+			refused.onerror = () => seen.push("error");
+			refused.onclose = function() {
+				seen.push("close");
+				resolve(seen);
+			};
+		});
+
+		assert.deepEqual(events, ["error", "close"]);
+		assert.equal(asked[0].capability, "net");
+		assert.deepEqual(connected, []);
+		answer = "allow";
+		assert.ok(new Sockets("wss://asked.example/feed"));
+		assert.deepEqual(connected, ["wss://asked.example/feed"]);
 
 		// Given a value, at its stop, it returns that and isn't made.
 		answer = "give";

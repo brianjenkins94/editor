@@ -191,7 +191,7 @@ function forImport(code: string, filename: string): string {
 // code, so its own let and const can shadow them. It's evaluated indirectly, in the global scope, so a module sees none
 // of the runtime's variables.
 function moduleFunction(code: string): (...given: unknown[]) => void {
-	const wrapped = `(function($exports, $require, $module, $filename, $dirname, $process, $console, $importMeta, $dynamicImport, $fetch) {
+	const wrapped = `(function($exports, $require, $module, $filename, $dirname, $process, $console, $importMeta, $dynamicImport, $fetch, $WebSocket) {
 var exports = $exports;
 var require = $require;
 var module = $module;
@@ -202,6 +202,7 @@ var console = $console;
 var import_meta = $importMeta;
 var __dynamicImport = $dynamicImport;
 var fetch = $fetch;
+var WebSocket = $WebSocket;
 var global = globalThis;
 var __asyncGeneratorFunction = (fn) => Object.setPrototypeOf(fn, Object.getPrototypeOf(async function* () {}));
 globalThis.process = $process;
@@ -346,8 +347,8 @@ export interface RuntimeOptions {
 	// The editor's: what a module is given for what it requires, by the folder it's in (a package's, where it's one of a
 	// package's), in place of `loaded`: the host's own fs for a package, say. Undefined gives it `loaded`.
 	"required"?: (id: string, from: string, loaded: unknown) => unknown;
-	// The editor's: the fetch a module calls, by the folder it's in. Undefined gives it the realm's.
-	"fetchFor"?: (from: string) => typeof fetch | undefined;
+	// The editor's: the fetch and the WebSocket a module calls, by the folder it's in. What's undefined is the realm's.
+	"globalsFor"?: (from: string) => Partial<Pick<typeof globalThis, "fetch" | "WebSocket">> | undefined;
 }
 
 export interface Compiled { "get": (key: string) => string | undefined; "set": (key: string, code: string) => void }
@@ -1228,6 +1229,11 @@ function createRequire(
 
       // Create dynamic import function for this module context
 			const dynamicImport = createDynamicImport(moduleRequire);
+			const globals = {
+				"fetch": globalThis.fetch,
+				"WebSocket": globalThis.WebSocket,
+				...options.globalsFor?.(dirname)
+			};
 
 			// (its this is its exports, as Node's is)
 			Reflect.apply(fn, module.exports, [
@@ -1240,7 +1246,8 @@ function createRequire(
 				consoleWrapper,
 				{ "url": importMetaUrl, "dirname": dirname, "filename": resolvedPath },
 				dynamicImport,
-				options.fetchFor?.(dirname) ?? globalThis.fetch
+				globals.fetch,
+				globals.WebSocket
 			]);
 
 			module.loaded = true;
@@ -2417,7 +2424,9 @@ if (isEntry(import.meta)) {
 			"required": (id, from) => (id === "fs"
 				? { "whose": from }
 				: undefined),
-			"fetchFor": (from) => Object.assign(async () => Promise.reject(new Error("Unable to fetch.")), { "whose": from })
+			"globalsFor": (from) => ({
+				"fetch": Object.assign(async () => Promise.reject(new Error("Unable to fetch.")), { "whose": from })
+			})
 		});
 
 		assert.deepEqual(hosted.requireFrom(`${folder}/main.js`)("writer"), [`${folder}/node_modules/writer`, `${folder}/node_modules/writer`]);

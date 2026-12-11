@@ -14,7 +14,7 @@ import { createHub, portTransport, requestOnce, serve } from "@brianjenkins94/hu
 import { createArchReporter } from "@brianjenkins94/observability";
 import { settledReach } from "@brianjenkins94/util/silo/evidence";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, packageGate } from "../capabilities/gate";
+import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
 import { isTestFile } from "../shared/test-selection";
@@ -497,7 +497,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"compiled": compiledIn("/store"),
 		// (a package's fs, child_process and fetch are its own, decided by its baseline, D-36)
 		"required": (id, from, loaded) => packageModule(id, from, loaded),
-		"fetchFor": (from) => packageFetch(from),
+		"globalsFor": (from) => packageGlobals(from),
 		// (the program's and its packages' alike, so a package that requires @playwright/test gets the editor's, not npm's)
 		"modules": {
 			"node:test": "/editor/node-test.js",
@@ -772,9 +772,9 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (a package is the folder in node_modules its module is in, by its name and version, with what its baseline knows it to
 	// do if the baseline is of this version)
 	const baseline = baselineOf("/workspace");
-	const packageGates = new Map<string, { "gate": Gate; "modules": Map<string, unknown>; "fetch"?: typeof fetch }>();
+	const packageGates = new Map<string, { "gate": Gate; "modules": Map<string, unknown>; "globals"?: Pick<typeof globalThis, "fetch" | "WebSocket"> }>();
 
-	function packageOf(from: string): { "gate": Gate; "modules": Map<string, unknown>; "fetch"?: typeof fetch } | undefined {
+	function packageOf(from: string): { "gate": Gate; "modules": Map<string, unknown>; "globals"?: Pick<typeof globalThis, "fetch" | "WebSocket"> } | undefined {
 		const at = from.lastIndexOf("/node_modules/");
 
 		if (at === -1) {
@@ -847,16 +847,19 @@ addEventListener("message", async function(event: MessageEvent) {
 		return known;
 	}
 
-	function packageFetch(from: string): typeof fetch | undefined {
+	function packageGlobals(from: string): Pick<typeof globalThis, "fetch" | "WebSocket"> | undefined {
 		const own = packageOf(from);
 
 		if (own === undefined) {
 			return undefined;
 		}
 
-		own.fetch ??= loopback(gatedFetch(fetch, own.gate));
+		own.globals ??= {
+			"fetch": loopback(gatedFetch(fetch, own.gate)),
+			"WebSocket": loopbackWebSocket(gatedWebSocket(WebSocket, own.gate))
+		};
 
-		return own.fetch;
+		return own.globals;
 	}
 
 	function gatedModule(loaded: typeof import("node:module")): typeof import("node:module") {
@@ -1099,7 +1102,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					"BroadcastChannel": ProcessChannel,
 					"__editorWrangler": wranglerHost,
 					"fetch": loopback(gatedFetch(fetch, gate)),
-					"WebSocket": WebSocket,
+					"WebSocket": loopbackWebSocket(gatedWebSocket(WebSocket, gate)),
 					"console": {
 						"log": log,
 						"info": log,

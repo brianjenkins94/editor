@@ -141,3 +141,11 @@ test("A request through node:https stops its run and asks, as a fetch does", asy
 	await codeOf(workbench).press("F5");
 	await expect(workbench.locator(".pane-item", { "hasText": "https://asked.example/user" }).first()).toBeVisible({ "timeout": 60_000 });
 });
+
+test("A program's WebSocket stops its run and asks before it connects", async ({ page }) => {
+	const workbench = await openEditor(page, { "listens.ts": "const socket = new WebSocket(\"wss://asked.example/feed\");\n\nsocket.onmessage = (event) => console.log(\"heard \" + String(event.data));\n" });
+
+	await openFile(workbench, "listens.ts");
+	await codeOf(workbench).press("F5");
+	await expect(workbench.locator(".pane-item", { "hasText": "wss://asked.example/feed" }).first()).toBeVisible({ "timeout": 60_000 });
+});
