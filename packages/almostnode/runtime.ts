@@ -35,6 +35,7 @@ import * as httpShim from "./shims/http";
 import * as http2Shim from "./shims/http2";
 import * as httpsShim from "./shims/https";
 import * as inspectorShim from "./shims/inspector";
+import { installingDisk, setInstall } from "./shims/installs";
 import * as moduleShim from "./shims/module";
 import * as netShim from "./shims/net";
 import * as osShim from "./shims/os";
@@ -1885,7 +1886,10 @@ export class Runtime {
 			"onExit": options.onExit
 		});
 		// Create fs shim with cwd getter for relative path resolution
-		this.fsShim = createFsShim(vfs, () => this.process.cwd());
+		// (on the disk, a package the program looks for under a node_modules is installed as one required is, D-39)
+		this.fsShim = createFsShim(vfs === disk as unknown
+			? installingDisk(disk) as unknown as VirtualFS
+			: vfs, () => this.process.cwd());
 
 		// The editor's: given no VirtualFS, what the shim lacks of Node's fs is the disk's own, as fs.promises.mkdtemp.
 		// WARN: a relative path given one of those is the disk's, not the program's cwd: ZenFS's is `/`.
@@ -1896,9 +1900,9 @@ export class Runtime {
 
 		this.options = options;
 
-		// (a package a WebAssembly module looks for by its path is installed as one required is)
+		// (a package a program or a WebAssembly module looks for by its path is installed as one required is)
 		if (options.install !== undefined) {
-			wasiShim.setInstall(options.install);
+			setInstall(options.install);
 		}
 
 		// The editor's: process.getBuiltinModule (Node 22.3), a built-in by its name as require gives it, and undefined for
@@ -2364,6 +2368,30 @@ if (isEntry(import.meta)) {
 		await timersSet();
 		assert.equal(timersSet(), undefined);
 		assert.equal(await slept, "slept");
+
+		// A package a program looks for on disk, walking up to a node_modules as a bundler's resolver does, is installed as
+		// it first looks, as one required is (D-39).
+		const asked: string[] = [];
+
+		disk.writeFileSync(`${folder}/finds.js`, [
+			"const fs = require(\"fs\");",
+			"const manifest = __dirname + \"/node_modules/@bablr/found/package.json\";",
+			"module.exports = fs.existsSync(manifest) && JSON.parse(fs.readFileSync(manifest, \"utf8\")).name;"
+		].join("\n"));
+
+		const finding = new Runtime(undefined, {
+			"cwd": folder,
+			"install": function(name) {
+				asked.push(name);
+				disk.mkdirSync(`${folder}/node_modules/${name}`, { "recursive": true });
+				disk.writeFileSync(`${folder}/node_modules/${name}/package.json`, JSON.stringify({ "name": name }));
+
+				return true;
+			}
+		});
+
+		assert.equal(finding.requireFrom(`${folder}/finds.js`)(`${folder}/finds.js`), "@bablr/found");
+		assert.deepEqual(asked, ["@bablr/found"]);
 	} finally {
 		await files.rm(folder, { "recursive": true, "force": true });
 	}
