@@ -1971,7 +1971,8 @@ export type { IRuntimeOptions } from "./runtime-interface";
 
 export type { Spawned } from "./shims/child_process";
 export { setSpawner } from "./shims/child_process";
-export { loopback, loopbackWebSocket, setServerCloseCallback, setServerListenCallback } from "./shims/http";
+export type { Send } from "./shims/http";
+export { clientWith, loopback, loopbackWebSocket, sendRequest, setServerCloseCallback, setServerListenCallback } from "./shims/http";
 export type { Said, Thread, ThreadOptions } from "./shims/worker_threads";
 export { becomeThread, MessagePort, setThreads } from "./shims/worker_threads";
 

@@ -85,8 +85,7 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
 
 - **A preview's call, given back.** What an allowed preview call returned, recorded, would be given back when nobody's
   watching; nobody watching is a refusal until then, unless a rule gives it a value (F-65).
-- **More of the gate.** What a program or a package asks through `node:http`, `node:https` or a WebSocket, gated
-  where it's made, as fs is (D-45).
+- **More of the gate.** A WebSocket, the program's or a package's, gated where it's made, as a request is (D-45).
 - **Rules in the code**: `extensions/margin/placed.ts` and `extensions/bridge/placed-rules.ts`, which set a variable at
   a stop, for the debugger's stops, and `extensions/margin/mock.ts`'s rule that sets one on every run. Both need tsval to set a
   variable.

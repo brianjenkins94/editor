@@ -133,3 +133,11 @@ test("A package's write goes on where its baseline knows the package to write, a
 	await expect(workbench.locator(".explorer-folders-view")).toContainText("by-known.txt", { "timeout": 30_000 });
 	await expect(workbench.locator(".explorer-folders-view")).toContainText("by-stranger.txt");
 });
+
+test("A request through node:https stops its run and asks, as a fetch does", async ({ page }) => {
+	const workbench = await openEditor(page, { "gets.ts": "import { get } from \"node:https\";\n\nget(\"https://asked.example/user\", (response) => console.log(\"status \" + String(response.statusCode)));\n" });
+
+	await openFile(workbench, "gets.ts");
+	await codeOf(workbench).press("F5");
+	await expect(workbench.locator(".pane-item", { "hasText": "https://asked.example/user" }).first()).toBeVisible({ "timeout": 60_000 });
+});

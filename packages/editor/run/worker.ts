@@ -409,7 +409,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { loopback, loopbackWebSocket, Runtime, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
+	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }] = await Promise.all([import("@brianjenkins94/tsval"), import("almostnode/runtime"), import("./install")]);
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
@@ -748,6 +748,14 @@ addEventListener("message", async function(event: MessageEvent) {
 			return known;
 		}
 
+		if (name === "http" || name === "https") {
+			const known = gated.get(name) ?? gatedHttp(loaded, name, gate);
+
+			gated.set(name, known);
+
+			return known;
+		}
+
 		if (name !== "fs" && name !== "fs/promises") {
 			return loaded;
 		}
@@ -794,8 +802,35 @@ addEventListener("message", async function(event: MessageEvent) {
 		return known;
 	}
 
+	// (node:http and node:https as the shim has them, a request sent through the gate: a server of the run's own answers
+	// first, as the program's fetch's does, D-45)
+	function gatedHttp(loaded: unknown, protocol: "http" | "https", by: Gate): unknown {
+		const wrapped = {
+			...loaded as object,
+			...clientWith(loopback(gatedFetch(sendRequest as typeof fetch, by)), protocol)
+		};
+
+		return (loaded as { "default"?: unknown }).default === undefined
+			? wrapped
+			: { ...wrapped, "default": wrapped };
+	}
+
+	function packageOwn(id: string, loaded: unknown, by: Gate): unknown {
+		if (id === "http" || id === "https") {
+			return gatedHttp(loaded, id, by);
+		}
+
+		if (id === "child_process") {
+			return gatedChildProcess(loaded as Record<string, unknown>, by);
+		}
+
+		return gatedFs(loaded as Record<string, unknown>, cwd, by, id === "fs"
+			? "fs"
+			: "fsPromises", id === "fs/promises");
+	}
+
 	function packageModule(id: string, from: string, loaded: unknown): unknown {
-		if (id !== "fs" && id !== "fs/promises" && id !== "child_process") {
+		if (id !== "fs" && id !== "fs/promises" && id !== "child_process" && id !== "http" && id !== "https") {
 			return undefined;
 		}
 
@@ -805,11 +840,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			return undefined;
 		}
 
-		const known = own.modules.get(id) ?? (id === "child_process"
-			? gatedChildProcess(loaded as Record<string, unknown>, own.gate)
-			: gatedFs(loaded as Record<string, unknown>, cwd, own.gate, id === "fs"
-					? "fs"
-					: "fsPromises", id === "fs/promises"));
+		const known = own.modules.get(id) ?? packageOwn(id, loaded, own.gate);
 
 		own.modules.set(id, known);
 

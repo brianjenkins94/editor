@@ -5,6 +5,7 @@
 
 import type { AddressInfo } from "./net";
 import { EventEmitter } from "node:events";
+import { isEntry } from "@brianjenkins94/util/env";
 import { createHash } from "./crypto";
 import { Server as NetServer, Socket } from "./net";
 import { Buffer, Readable, Writable } from "./stream";
@@ -694,6 +695,18 @@ function upgradeSocket(written: (data: Uint8Array) => void): UpgradeSocket {
 /**
  * HTTP Client Request - makes real HTTP requests using fetch()
  */
+// What a client request is sent with: the address it's for, and how. The editor's gate wraps it, so it sees the address
+// before a CORS proxy does (D-45).
+export type Send = (url: string, init: RequestInit) => Promise<Response>;
+
+export async function sendRequest(url: string, init: RequestInit): Promise<Response> {
+	const corsProxy = getCorsProxy();
+
+	return fetch(corsProxy
+		? corsProxy + encodeURIComponent(url)
+		: url, init);
+}
+
 export class ClientRequest extends Writable {
 	public method: string;
 	public path: string;
@@ -706,11 +719,13 @@ export class ClientRequest extends Writable {
 	private _timeout: number | null = null;
 	private _timeoutId: ReturnType<typeof setTimeout> | null = null;
 	private _requestEnded = false;
+	private readonly _send: Send;
 
-	public constructor(options: RequestOptions, protocol: "http" | "https" = "http") {
+	public constructor(options: RequestOptions, protocol: "http" | "https" = "http", send: Send = sendRequest) {
 		super();
 		this._options = options;
 		this._protocol = protocol;
+		this._send = send;
 		this.method = options.method || "GET";
 		this.path = options.path || "/";
 		this.headers = {};
@@ -830,12 +845,6 @@ export class ClientRequest extends Writable {
 				return;
 			}
 
-      // Use CORS proxy if configured
-			const corsProxy = getCorsProxy();
-			const fetchUrl = corsProxy
-				? corsProxy + encodeURIComponent(url)
-				: url;
-
       // Build fetch options
 			const fetchOptions: RequestInit = {
 				"method": this.method,
@@ -860,7 +869,7 @@ export class ClientRequest extends Writable {
 			}
 
       // Make the request
-			const response = await fetch(fetchUrl, fetchOptions);
+			const response = await this._send(url, fetchOptions);
 
       // Clear timeout
 			if (this._timeoutId) {
@@ -1128,6 +1137,33 @@ export function get(
 	req.end();
 
 	return req;
+}
+
+// A module's request and get, sending with `send`: the editor's gated one, for what a program or a package asks.
+export function clientWith(send: Send, protocol: "http" | "https"): { "request": typeof request; "get": typeof get } {
+	function made(urlOrOptions: string | URL | RequestOptions, optionsOrCallback: RequestOptions | ((res: IncomingMessage) => void) | undefined, callback: ((res: IncomingMessage) => void) | undefined, method?: string): ClientRequest {
+		const { options, "callback": cb } = parseRequestArgs(urlOrOptions, optionsOrCallback, callback);
+		const req = new ClientRequest(method === undefined
+			? options
+			: { ...options, "method": method }, protocol, send);
+
+		if (cb) {
+			req.once("response", cb);
+		}
+
+		return req;
+	}
+
+	return {
+		"request": (urlOrOptions, optionsOrCallback?, callback?) => made(urlOrOptions, optionsOrCallback, callback),
+		"get": function(urlOrOptions, optionsOrCallback?, callback?) {
+			const req = made(urlOrOptions, optionsOrCallback, callback, "GET");
+
+			req.end();
+
+			return req;
+		}
+	};
 }
 
 /**
@@ -1693,3 +1729,31 @@ export default {
 	"_parseWsFrame": _parseWsFrame,
 	"_createWsFrame": _createWsFrame
 };
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// A request made through a module's own client is sent with what it's given, at its own address, and answers with
+	// what that sends back (D-45).
+	const sent: string[] = [];
+	const { get } = clientWith(async function(url) {
+		sent.push(url);
+
+		return Promise.resolve(new Response("answered", { "status": 200 }));
+	}, "https");
+	const body = await new Promise<string>(function(resolve) {
+		get("https://asked.example/user", function(response) {
+			let text = "";
+
+			response.on("data", function(chunk) {
+				text += new TextDecoder().decode(chunk as Uint8Array);
+			});
+			response.on("end", function() {
+				resolve(text);
+			});
+		});
+	});
+
+	assert.deepEqual(sent, ["https://asked.example/user"]);
+	assert.equal(body, "answered");
+}
