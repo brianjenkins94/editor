@@ -1,6 +1,6 @@
 import type { Wanted } from "./install";
 import type { Fetching, Started } from "./worker";
-import { fs, mounts, resolveMountConfigSync, SingleBuffer, vfs } from "@zenfs/core";
+import { defaultContext, fs, resolveMountConfigSync, SingleBuffer, vfs } from "@zenfs/core";
 import { tarball } from "../workbench/tarballs";
 
 type Stores = Pick<Started, "store" | "tmp">;
@@ -25,8 +25,8 @@ export function sharedStores(): Stores {
 			["/store", shared.store],
 			["/tmp", shared.tmp]
 		] as const) {
-			if (mounts.has(mount)) {
-				vfs.umount(mount);
+			if (defaultContext.mounts.has(mount)) {
+				vfs.umountSync(mount);
 			}
 
 			vfs.mount(mount, resolveMountConfigSync({ "backend": SingleBuffer, "buffer": buffer }));

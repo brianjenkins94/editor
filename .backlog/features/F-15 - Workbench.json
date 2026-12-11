@@ -1,11 +1,12 @@
 {
   "title": "Workbench",
-  "why": "VS Code runs in the browser as the editor's workbench, in a frame of its own beside the app frame, over a workspace the browser keeps.",
+  "why": "VS Code runs in the browser as the editor's workbench, in a frame of its own beside the app frame, over a workspace the browser keeps. Its file system is ZenFS 3, where a path through a file is ENOTDIR as in Node, where 2.9 answered EIO and TypeScript gave up on a project. utilium is pinned only for ZenFS 3, whose range needs a release younger than the week CI waits for anything not pinned exactly; once utilium 3.14 is a week old, on 2026-12-15, the pin can go.",
   "owns": [
     "npm:@pkgjs/parseargs",
     "npm:@types/vscode",
     "npm:@zenfs/core",
     "npm:@zenfs/dom",
+    "npm:utilium",
     "packages/editor/build/package-types.ts",
     "packages/editor/build/snapshot.ts",
     "packages/editor/build/vite.ts",

@@ -84,6 +84,6 @@ export async function cloneRepo(owner: string, repo: string, signedIn: boolean):
 
 		return { "branch": (await currentBranch({ "fs": fs, "dir": dir })) || "main", "files": files };
 	} finally {
-		fs.umount(MOUNT);
+		await fs.umount(MOUNT);
 	}
 }

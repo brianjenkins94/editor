@@ -2,13 +2,13 @@
   "title": "ESLint in the editor",
   "why": "ESLint runs in the editor as the workspace installs it, with the workspace's own config: a JavaScript or TypeScript file is linted as it's opened, and as it's typed in once it's left alone 300 ms, and what ESLint finds is in Problems (eslint.spec.mjs). It runs under almostnode, as npx eslint would, in a worker of its own (D-48), which keeps ESLint and its config loaded, so only the first file waits on them. ESLint and its plugins are fetched as the worker first requires them, each with what it depends on (F-48), and a worker that failed, as one with no eslint to require does, is let go, so the next lint starts another. A config with one rule lints in about 18 s, eslint fetched; this repository's, about 2,000 modules, took about 2 minutes to load in the editor's terminal, where npx eslint in Node lints a file in 16 s. Its fixes on save aren't yet: settings-defaults.jsonc asks for source.fixAll.eslint, and nothing answers it.",
   "parent": "F-19",
-  "needs": [
-    "F-41",
-    "F-48"
-  ],
   "owns": [
     "packages/editor/eslint/",
     "packages/editor/test/in-editor/eslint.spec.mjs"
+  ],
+  "needs": [
+    "F-41",
+    "F-48"
   ],
   "untested": "It runs only in the editor, in a worker the workbench starts over the workspace it mounts, so nothing in Node can start it. What holds it is eslint.spec.mjs, run by Run Spec and kept with its run."
 }
