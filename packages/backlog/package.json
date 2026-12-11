@@ -3,6 +3,9 @@
   "description": "What's been decided about a codebase's features, checked against the repository and silo's test runs.",
   "license": "MIT",
   "type": "module",
+  "bin": {
+    "backlog": "./cli.js"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./cli": "./cli/index.ts",

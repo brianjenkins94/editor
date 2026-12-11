@@ -3,6 +3,9 @@
   "description": "What a program's runs and code say about it, derived, never kept by hand.",
   "license": "MIT",
   "type": "module",
+  "bin": {
+    "silo": "./cli.js"
+  },
   "exports": {
     "./cli": "./cli/index.ts"
   },
