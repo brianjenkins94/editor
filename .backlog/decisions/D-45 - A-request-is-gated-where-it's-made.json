@@ -1,0 +1,18 @@
+{
+  "title": "A request is gated where it's made",
+  "features": [
+    "F-58"
+  ],
+  "answers": [
+    "F-58#net-exec"
+  ],
+  "context": "The gate decides a program's fs, child_process and fetch where the program calls them, through the modules it imports, and a package's through the same modules almostnode gives it, by its baseline (D-36). A request made through node:http or node:https, or a WebSocket, isn't gated: almostnode's http shim sends it with the worker's own fetch.",
+  "decision": "node:http, node:https and WebSocket are wrapped as fs is: the program's through what it imports or reaches globally, a package's through what almostnode gives it. Each request is the capability net reaching its address, asked about on the program's line, and a package's decided by its baseline.",
+  "consequences": [
+    "One table of what's gated, by module, for the program and its packages alike.",
+    "almostnode's http shim stays ungated itself, so a module given the shim another way than by requiring it isn't gated."
+  ],
+  "alternatives": [
+    "Gate once inside almostnode's http shim, where it sends the request, told who's calling."
+  ]
+}
