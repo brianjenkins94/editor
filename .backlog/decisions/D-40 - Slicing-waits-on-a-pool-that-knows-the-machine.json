@@ -1,0 +1,22 @@
+{
+  "title": "Slicing waits on a pool that knows the machine",
+  "features": [
+    "F-62"
+  ],
+  "answers": [
+    "F-62#slices"
+  ],
+  "context": "The code's use of a package is joined to what the whole package can do, not to what the members it imports reach. Slicing a package by member means bundling each slice, again as the code changes, and how much that costs isn't known. BABLR's workers are a pool of their own, sized by a fixed rule (at most four, two cores left over: packages/editor/bablr/index.ts).",
+  "decision": [
+    "Slicing comes back on a worker pool of its own package, which work like it shares: it takes as many workers as the machine has room for, knows how long a job of each kind should take, and runs fewer side by side when doing more makes jobs slower than that.",
+    "BABLR's workers move to it."
+  ],
+  "consequences": [
+    "Background work grows with the machine, and backs off on a busy one, instead of a fixed number of workers.",
+    "Until the pool is built, a package's use is the whole package's, and importing one member that reaches nothing still warns."
+  ],
+  "alternatives": [
+    "Bring slicing back now, on a fixed number of workers, or wait for a warning on a member that reaches nothing.",
+    "Judge only whole packages."
+  ]
+}

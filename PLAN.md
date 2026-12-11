@@ -98,7 +98,8 @@ F-47 is rebuilt stub first (D-5), in Run File's worker. What it can't do yet:
   the debugger, stopped there, on what it read in the page. It needs a page's values (step 8) and step 4's replay:
   `extensions/tsval/replay-run.ts` and editor-api's `recorded.ts`.
 - **What a call reaches when the code doesn't say**, found by a background run in tsval, the canary (D-37).
-- **A package's slices**, so the code's use joins to part of a package, not all of it (F-62's question); and
+- **A package's slices**, so the code's use joins to part of a package, not all of it, on a worker pool that knows
+  what the machine can take (D-40); and
   `exceptions.ts`, which shows the kept effects a run decided outside the policy (F-64).
 
 ### 11. Refine what's back
