@@ -80,6 +80,8 @@ export function reportLines(model: Model, report: Report, parent: Logger = log):
 			feature + " " + model.features[feature].title,
 			...found.map((finding) => "  " + lineOf(finding.problem))
 		]),
+		// (each question no decision answers, as it was asked, so it's seen where the count is)
+		...Object.entries(report.features).flatMap(([feature, entry]) => entry.questions.map((key) => "decide: " + key + " " + model.features[feature]["questions"].find((question) => feature + "#" + question.id === key).text)),
 		summaryLine(report, span)
 	];
 }
@@ -103,9 +105,18 @@ if (isEntry(import.meta)) {
 	const unanswered = Object.fromEntries(Object.entries(findAndReplace).filter(([file]) => !file.startsWith(".backlog/decisions/")));
 
 	await withRepo(unanswered, async function(repo) {
-		assert.deepEqual(work(check(await load(repo))), [
+		const model = await load(repo);
+		const report = check(model);
+
+		assert.deepEqual(work(report), [
 			{ "part": "decide", "feature": "F-1", "question": "F-1#undo-scope" },
 			{ "part": "planned", "feature": "F-2", "ready": true }
+		]);
+
+		// (an open question is printed as it was asked, before the count)
+		assert.deepEqual(reportLines(model, report).slice(-2), [
+			"decide: F-1#undo-scope " + model.features["F-1"]["questions"][0].text,
+			"Work: 1 to decide, 0 regressed, 1 planned (0 under way), 0 findings; 0 parked"
 		]);
 	});
 

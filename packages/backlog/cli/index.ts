@@ -11,7 +11,7 @@ export const app = subcommands({
 	"commands": [
 		command({
 			"name": "check",
-			"description": "Print the errors, then the findings by feature, then the work summary. Exits 1 with errors, or when it could not run.",
+			"description": "Print the errors, then the findings by feature, then each question to decide, then the work summary. Exits 1 with errors, or when it could not run.",
 			"config": juvy({
 				"json": { "format": Boolean, "default": false, "doc": "Print the report as JSON." },
 				"runs": { "format": Array, "default": [], "doc": "The run files this CI job wrote. Their outcomes are current, and only they can fail test.regressed." }
