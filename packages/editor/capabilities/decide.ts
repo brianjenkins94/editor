@@ -124,7 +124,6 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 
 		const policy = policyOf(root);
 
-		asks.delete(session.id);
 		span.info("decided", { "capability": ask.capability, "verdict": verdict, "lasts": lasts });
 		await session.customRequest("decide", {
 			"verdict": verdict,
@@ -142,6 +141,10 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 					},
 			"decided": decidedOf(verdict, lasts)
 		} satisfies DecideRequest);
+		// (once the run has it: one it couldn't take is still asked, and the run's next ask isn't this one)
+		if (asks.get(session.id) === ask) {
+			asks.delete(session.id);
+		}
 	});
 	vscode.debug.onDidStartDebugSession(function(session) {
 		sessions.set(session.id, session);

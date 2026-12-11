@@ -377,8 +377,9 @@ const REQUESTS: Record<string, Handler> = {
 			throw new Error("The program isn't stopped at a call, so there's nothing to decide.");
 		}
 
-		goOn(session);
+		// (first, so an answer too long to hand the run leaves it stopped, to be answered again)
 		decide(session.control, verdict, { "policy": policy, "value": value }, decided);
+		goOn(session);
 		session.then(function() {
 			session.event("continued", { "threadId": 1, "allThreadsContinued": true });
 		});
