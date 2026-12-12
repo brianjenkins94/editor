@@ -75,7 +75,8 @@ export interface Answered { "verdict": Verdict; "value"?: unknown; "decided": No
 // which nobody's asked about (D-17). What its calls did is counted in `effects`, by capability, what it reached, how it
 // went and what decided it, for the run's record (F-64). `bytes` makes the program's own Buffer of a text given to it. A
 // package's gate says which package, by `name@version`, and what its baseline knows it to do (D-36).
-export interface Gate { "policy": Policy; "ask": (asked: Asked) => Answered; "live"?: boolean; "effects"?: Map<string, Effect>; "bytes"?: (text: string) => Uint8Array; "package"?: string; "known"?: readonly string[] }
+// (`tmp`: the run's temporary folder, os.tmpdir(), where a write is made unasked)
+export interface Gate { "policy": Policy; "ask": (asked: Asked) => Answered; "live"?: boolean; "tmp"?: string; "effects"?: Map<string, Effect>; "bytes"?: (text: string) => Uint8Array; "package"?: string; "known"?: readonly string[] }
 
 const HOW: Record<Verdict, Effect["how"]> = {
 	"allow": "made",
@@ -167,7 +168,8 @@ export function counted(gate: Pick<Gate, "effects" | "package">, capability: str
 
 // How a call goes: as the policy decides it, or, where it asks, as the person answers (D-16). A live run gives what a rule
 // gives, makes a read the policy allows, and skips the rest (D-17). A package's call the policy would ask about goes on
-// unasked where its baseline knows the package to do it (D-36).
+// unasked where its baseline knows the package to do it (D-36). A write to the run's temporary folder goes on unasked too,
+// as a tool's cache there does, ESLint's jiti's: nothing outside the session's runs sees that folder.
 function answerOf(gate: Gate, capability: string, resource: string, callee: string): Answered {
 	const dangerous = isDangerous(capability);
 	const trigger = gate.live === true
@@ -196,6 +198,10 @@ function answerOf(gate: Gate, capability: string, resource: string, callee: stri
 
 	if (disposition !== "review") {
 		return { "verdict": disposition, "decided": "policy" };
+	}
+
+	if (capability === "fs:write" && gate.tmp !== undefined && (resource === gate.tmp || resource.startsWith(gate.tmp + "/"))) {
+		return { "verdict": "allow", "decided": "policy" };
 	}
 
 	if (gate.known !== undefined && covers(gate.known, capability)) {
@@ -649,6 +655,25 @@ if (isEntry(import.meta)) {
 		reader.writeFileSync("package.txt", "q");
 		assert.equal(asked.length, 1);
 		fs.rmSync(path.join(folder, "package.txt"));
+
+		// A write under the run's temporary folder is made unasked, as a tool's cache is, unless a rule denies it.
+		const temporary = {
+			...gate,
+			"policy": EMPTY_POLICY,
+			"tmp": resolved(folder, "tmp")
+		};
+		const caching = gatedFs(fs, folder, temporary) as unknown as typeof import("node:fs");
+
+		asked.length = 0;
+		caching.mkdirSync("tmp/cache", { "recursive": true });
+		caching.writeFileSync("tmp/cache/config.mjs", "c");
+		assert.equal(asked.length, 0);
+		assert.equal(fs.readFileSync(path.join(folder, "tmp/cache/config.mjs"), "utf8"), "c");
+		temporary.policy = withRule(EMPTY_POLICY, "fs:write", resolved(folder, "tmp/cache/config.mjs"), "deny");
+		assert.throws(() => {
+			caching.writeFileSync("tmp/cache/config.mjs", "d");
+		}, { "code": "EACCES" });
+		fs.rmSync(path.join(folder, "tmp"), { "recursive": true });
 
 		// A WebSocket is net reaching its address: asked about, and denied, it fails with an error and a close, as one that
 		// can't connect does; allowed, it connects (D-45).

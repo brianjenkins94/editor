@@ -732,6 +732,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const gate: Gate = {
 		"policy": policy,
 		"live": live,
+		"tmp": "/tmp",
 		"bytes": (text) => (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer.from(text),
 		"ask": function(asked) {
 			if (at === undefined) {
