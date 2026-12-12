@@ -27,6 +27,17 @@ test("F5 runs the open file, and what it logs is the Debug Console's", async ({ 
 	await expect(console).toContainText("two");
 });
 
+test("F5 gives the program the variables in its folder's .env, with no launch configuration", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		".env": "# what the program reads\nGREETING=hello\nQUOTED=\"two words\"\n",
+		"env.ts": "console.log(\"greeting \" + process.env.GREETING + \", quoted \" + process.env.QUOTED);\n"
+	});
+
+	await openFile(workbench, "env.ts");
+	await codeOf(workbench).press("F5");
+	await expect(workbench.locator(".repl")).toContainText("greeting hello, quoted two words", { "timeout": 30_000 });
+});
+
 test("F5 stops at a breakpoint, before its line runs, and goes on when continued", async ({ page }) => {
 	const workbench = await openEditor(page, { "two.ts": "console.log(\"one\");\nconsole.log(\"two\");\n" });
 	const code = codeOf(workbench);

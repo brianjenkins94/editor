@@ -26,6 +26,7 @@ import playwrightTest from "../spec/playwright-test.js?raw";
 import playwright from "../spec/playwright.js?raw";
 import { Request, Response } from "./fetch";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
+import { parseEnv } from "./env";
 import { batchValues } from "./values";
 import wrangler from "./wrangler.ts?raw";
 
@@ -371,7 +372,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		return;
 	}
 
-	const { path, args = [], imports = [], execArgv = [], "env": environment, cwd, buffer, breakpoints, control, hub, policy, live, synced, store, tmp } = event.data as Started;
+	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, hub, policy, live, synced, store, tmp } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -497,6 +498,16 @@ addEventListener("message", async function(event: MessageEvent) {
 			unserved = undefined;
 		}
 	});
+
+	// Its process.env is the .env in the folder it starts in, as Bun loads one with no flag, so a run needs nothing set up to
+	// have it, under what the shell that started it exports.
+	const dotenv = `${cwd}/.env`;
+	const environment = {
+		...fs.existsSync(dotenv)
+			? parseEnv(fs.readFileSync(dotenv, "utf8"))
+			: {},
+		...exported
+	};
 
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
