@@ -55,6 +55,22 @@ import * as zlibShim from "./shims/zlib";
 import { uint8ToBase64, uint8ToHex } from "./utils/binary-encoding";
 import { simpleHash } from "./utils/hash";
 
+// ajv 6's Ajv, reporting every error unless it's told not to.
+function everyError(Ajv: object): object {
+	const reporting = (options: unknown) => ({ "allErrors": true, ...options as object });
+
+	return new Proxy(Ajv, {
+		"construct": (target, [options, ...rest], newTarget) => Reflect.construct(target as new (...args: unknown[]) => object, [
+			reporting(options),
+			...rest
+		], newTarget),
+		"apply": (target, self, [options, ...rest]) => Reflect.apply(target as (...args: unknown[]) => unknown, self, [
+			reporting(options),
+			...rest
+		])
+	});
+}
+
 // JavaScript that parses as a function's body is CommonJS, as Node takes a file with no import or export statement:
 // TypeScript's own, 9 MB, says import throughout, and parsing it takes 90 ms where transpiling it took 2 s.
 function isScript(code: string): boolean {
@@ -416,9 +432,10 @@ function createDynamicImport(moduleRequire: RequireFunction): (specifier: string
 
       // For CommonJS modules, wrap in an object with default export
       // This matches how dynamic import() handles CJS modules
+		// (and what's set on a function it exports, as jiti's createJiti is, named as Node names it)
 		return {
 			"default": mod,
-			...(mod && typeof mod === "object"
+			...(mod !== null && (typeof mod === "object" || typeof mod === "function")
 				? mod
 				: {})
 		};
@@ -1514,6 +1531,13 @@ function createRequire(
 					delete moduleCache[resolvedPath];
 				}
 			});
+
+			// WORKAROUND: ajv 6 nests each check in the one before it unless it's to report every error, and a schema of
+			// many properties then nests deeper than V8 can compile: @eslint/css's use-baseline, of 580, throws "Maximum call
+			// stack size exceeded" in a Chromium 159 worker as ESLint checks a config. So it reports every error here.
+			if (resolvedPath.endsWith("/node_modules/ajv/lib/ajv.js")) {
+				module.exports = everyError(module.exports as object);
+			}
 		} catch (error) {
       // Remove from cache on error
 			delete moduleCache[resolvedPath];
@@ -2623,6 +2647,51 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/settled.config.mjs`, "import preset from \"./preset.mjs\";\n\nexport default [...preset, \"own\"];\n");
 		disk.writeFileSync(`${folder}/imports-config.js`, "module.exports = (async () => (await import(\"./settled.config.mjs\")).default)();\n");
 		assert.deepEqual(await (program(`${folder}/imports-config.js`) as Promise<string[]>), ["preset", "own"]);
+
+		// import() of a module that exports a function names what's set on it, as Node's does: jiti's createJiti, which
+		// ESLint imports to load a TypeScript config.
+		disk.writeFileSync(`${folder}/made.js`, "function make() {}\n\nmodule.exports = make;\nmodule.exports.createMade = make;\n");
+		disk.writeFileSync(`${folder}/imports-made.js`, "module.exports = (async () => typeof (await import(\"./made.js\")).createMade)();\n");
+		assert.equal(await (program(`${folder}/imports-made.js`) as Promise<string>), "function");
+
+		// A recursive readdir lists what's in the folders below too, as the editor's ESLint config reads Web Awesome's
+		// stylesheets for the classes they declare.
+		disk.mkdirSync(`${folder}/styles/utilities`, { "recursive": true });
+		disk.writeFileSync(`${folder}/styles/utilities/gap.css`, ".wa-gap-xs {}\n");
+		disk.writeFileSync(`${folder}/lists.js`, "module.exports = require(\"fs\").readdirSync(__dirname + \"/styles\", { recursive: true }).sort();\n");
+		assert.deepEqual(program(`${folder}/lists.js`), ["utilities", "utilities/gap.css"]);
+
+		// ajv 6 compiles a schema of 1,000 properties, as it must @eslint/css's use-baseline's 580 for ESLint to check a
+		// config in a browser's worker. (ESLint's ajv, with what it requires.)
+		const { createRequire } = await import("node:module");
+
+		function copyPackage(from: string, name: string) {
+			const manifest = createRequire(from).resolve(`${name}/package.json`);
+
+			if (!disk.existsSync(`${folder}/node_modules/${name}`)) {
+				disk.cpSync(path.dirname(manifest), `${folder}/node_modules/${name}`, { "recursive": true });
+
+				for (const dependency of Object.keys((JSON.parse(disk.readFileSync(manifest, "utf8")) as { "dependencies"?: object }).dependencies ?? {})) {
+					copyPackage(manifest, dependency);
+				}
+			}
+		}
+
+		copyPackage(createRequire(import.meta.url).resolve("eslint/package.json"), "ajv");
+		disk.writeFileSync(`${folder}/many.js`, [
+			"const Ajv = require(\"ajv\");",
+			"const properties = Object.fromEntries(Array.from({ length: 1000 }, (_, index) => [\"p\" + index, { type: \"string\" }]));",
+			"const validate = new Ajv().compile({ type: \"object\", properties });",
+			"module.exports = [validate({ p1: \"a\" }), validate({ p1: 1 })];"
+		].join("\n"));
+		assert.deepEqual(program(`${folder}/many.js`), [true, false]);
+
+		// jiti runs a TypeScript module, as ESLint loads a TypeScript config through it without its
+		// unstable_native_nodejs_ts_config flag.
+		copyPackage(import.meta.url, "jiti");
+		disk.writeFileSync(`${folder}/tiny.ts`, "const one: number = 1;\n\nexport default { one };\n");
+		disk.writeFileSync(`${folder}/jitis.js`, "module.exports = require(\"jiti\").createJiti(__filename).import(\"./tiny.ts\", { default: true });\n");
+		assert.deepEqual(await (program(`${folder}/jitis.js`) as Promise<object>), { "one": 1 });
 
 		// A package with no main is its index, a JSON one too, as spdx-license-ids is.
 		disk.mkdirSync(`${folder}/node_modules/ids-only`, { "recursive": true });

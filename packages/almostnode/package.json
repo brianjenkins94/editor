@@ -52,6 +52,7 @@
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@types/node": "^25.0.10",
     "@types/pako": "^2.0.4",
+    "jiti": "latest",
     "tsx": "latest",
     "typescript": "^6",
     "unenv": "2.0.0-rc.25",

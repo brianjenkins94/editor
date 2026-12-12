@@ -208,7 +208,31 @@ export function stripTypeScriptTypes(code: string): string {
 	}).outputText;
 }
 
-export const Module = {
+// The node_modules folders a module in `from` looks in, nearest first, as Node's are: jiti gives each module it runs
+// these.
+export function _nodeModulePaths(from: string): string[] {
+	const parts = from.split("/").filter((part) => part !== "");
+	const paths = parts.map((_, index) => parts.slice(0, parts.length - index)).filter((folder) => folder.at(-1) !== "node_modules").map((folder) => `/${folder.join("/")}/node_modules`);
+
+	return [...paths, "/node_modules"];
+}
+
+// A module's record, as Node's Module makes one: jiti makes one for each module it runs. (The runtime keeps its own.)
+function ModuleRecord(id = "", parent?: unknown) {
+	this.id = id;
+	this.path = id.includes("/")
+		? id.slice(0, id.lastIndexOf("/")) || "/"
+		: ".";
+	this.exports = {};
+	this.filename = null;
+	this.loaded = false;
+	this.children = [];
+	this.paths = [];
+	this.parent = parent;
+}
+
+export const Module = Object.assign(ModuleRecord, {
+	"_nodeModulePaths": _nodeModulePaths,
 	"createRequire": createRequire,
 	"builtinModules": builtinModules,
 	"isBuiltin": isBuiltin,
@@ -220,7 +244,7 @@ export const Module = {
 	"syncBuiltinESMExports": syncBuiltinESMExports,
 	"stripTypeScriptTypes": stripTypeScriptTypes,
 	"SourceMap": SourceMap
-};
+});
 
 export default Module;
 

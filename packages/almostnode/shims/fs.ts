@@ -275,6 +275,29 @@ function settle<T>(work: () => T): Promise<T> {
 	});
 }
 
+// A folder's entries, and with `recursive` the entries of the folders below, by their paths from it, folder by folder
+// as Node lists them.
+function entriesOf(vfs: VirtualFS, path: string, recursive: boolean): string[] {
+	const entries = vfs.readdirSync(path);
+
+	if (!recursive) {
+		return entries;
+	}
+
+	const folder = path.endsWith("/")
+		? path
+		: path + "/";
+
+	// (what's pushed is walked too: an array's iterator reads its length at each step)
+	for (const entry of entries) {
+		if (vfs.statSync(folder + entry).isDirectory()) {
+			entries.push(...vfs.readdirSync(folder + entry).map((name) => `${entry}/${name}`));
+		}
+	}
+
+	return entries;
+}
+
 export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
   // Helper to resolve paths with cwd
 	const resolvePath = (pathLike: unknown) => toPath(pathLike, getCwd);
@@ -454,16 +477,23 @@ export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
 			vfs.mkdirSync(path, options);
 		},
 
-		"readdirSync": function(pathLike: unknown, options?: { "withFileTypes"?: boolean; "encoding"?: string } | string): string[] | Dirent[] {
+		"readdirSync": function(pathLike: unknown, options?: { "withFileTypes"?: boolean; "encoding"?: string; "recursive"?: boolean } | string): string[] | Dirent[] {
 			const path = resolvePath(pathLike);
 
 			trackCall("readdirSync", path);
-			const entries = vfs.readdirSync(path);
 
       // Handle withFileTypes option - returns Dirent objects instead of strings
 			const opts = typeof options === "string"
 				? { "encoding": options }
 				: options;
+
+			const recursive = typeof options === "object" && options.recursive === true;
+
+			if (opts?.withFileTypes && recursive) {
+				throw new Error("Not yet implemented.");
+			}
+
+			const entries = entriesOf(vfs, path, recursive);
 
 			if (opts?.withFileTypes) {
 				const dirents: Dirent[] = entries.map((name) => {
