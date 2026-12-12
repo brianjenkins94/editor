@@ -17,6 +17,7 @@ const FS_SYNC: Record<string, "read" | "write"> = {
 	"realpathSync": "read",
 	"accessSync": "read",
 	"createReadStream": "read",
+	"openSync": "read",
 	"copyFileSync": "read",
 	"cpSync": "read",
 	"writeFileSync": "write",
@@ -28,7 +29,9 @@ const FS_SYNC: Record<string, "read" | "write"> = {
 	"renameSync": "write",
 	"createWriteStream": "write",
 	"truncateSync": "write",
-	"mkdtempSync": "write"
+	"mkdtempSync": "write",
+	"symlinkSync": "write",
+	"linkSync": "write"
 };
 
 const FS_ASYNC: Record<string, "read" | "write"> = {
@@ -39,6 +42,7 @@ const FS_ASYNC: Record<string, "read" | "write"> = {
 	"realpath": "read",
 	"access": "read",
 	"readlink": "read",
+	"open": "read",
 	"copyFile": "read",
 	"cp": "read",
 	"writeFile": "write",
@@ -50,8 +54,23 @@ const FS_ASYNC: Record<string, "read" | "write"> = {
 	"rename": "write",
 	"truncate": "write",
 	"mkdtemp": "write",
-	"symlink": "write"
+	"symlink": "write",
+	"link": "write"
 };
+
+// (a link is made at its second path, to its first)
+const LINKS = new Set([
+	"symlinkSync",
+	"linkSync",
+	"symlink",
+	"link"
+]);
+
+// (a file opened writes as its flags say: a read by default)
+const OPENS = new Set([
+	"openSync",
+	"open"
+]);
 
 const LANDS = new Set([
 	"copyFileSync",
@@ -297,7 +316,44 @@ const STREAMS = new Set([
 // isn't, as if it did nothing, one given a value returns it, a read's as the file's contents, and one denied fails as a
 // refused call does. `promises` for fs.promises, whose methods
 // settle instead; the callback API's call their callback.
-export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, callee = "fs", promises = false): Record<string, unknown> {
+// Whether a file opened with these flags is written: named, as "w", "a" or "r+", or numbered, from fs.constants.
+function opensToWrite(flags: unknown, constants: Record<string, number> | undefined): boolean {
+	if (typeof flags === "number") {
+		if (constants === undefined) {
+			throw new Error("Not yet implemented.");
+		}
+
+		return (flags & (constants["O_WRONLY"] | constants["O_RDWR"] | constants["O_APPEND"] | constants["O_CREAT"] | constants["O_TRUNC"])) !== 0;
+	}
+
+	return typeof flags === "string" && /[wa+]/u.test(flags);
+}
+
+// Where a write lands: the file a link on its way leads to, so a write through a link is decided as the file it reaches.
+// (a file not made yet lands in its folder, wherever that leads)
+function landed(realpath: ((path: string) => string) | undefined, path: string): string {
+	if (realpath === undefined) {
+		return path;
+	}
+
+	try {
+		return realpath(path);
+	} catch {
+		const slash = path.lastIndexOf("/");
+
+		return slash <= 0
+			? path
+			: landed(realpath, path.slice(0, slash)) + path.slice(slash);
+	}
+}
+
+// (`real`: the fs whose realpathSync finds where a write lands, and whose constants number an open's flags: fs.promises,
+// gated as fs's, has neither)
+export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, callee = "fs", promises = false, real = fs): Record<string, unknown> {
+	const realpath = typeof real["realpathSync"] === "function"
+		? (path: string): string => (real["realpathSync"] as (path: string) => string).call(real, path)
+		: undefined;
+	const constants = real["constants"] as Record<string, number> | undefined;
 	const gated: Record<string, unknown> = { ...fs };
 	const table = promises
 		? FS_ASYNC
@@ -310,10 +366,17 @@ export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, ca
 		const real = fs[method] as (...args: unknown[]) => unknown;
 
 		gated[method] = function(...args: unknown[]) {
-			const path = resolved(cwd, args[0]);
-			const at = decidedOf(gate, "fs:" + op, path, `${callee}.${method}`);
+			const path = resolved(cwd, args[LINKS.has(method)
+				? 1
+				: 0]);
+			const how = OPENS.has(method) && opensToWrite(args[1], constants)
+				? "write"
+				: op;
+			const at = decidedOf(gate, "fs:" + how, how === "write"
+				? landed(realpath, path)
+				: path, `${callee}.${method}`);
 			const { verdict, value } = LANDS.has(method) && at.verdict === "allow"
-				? decidedOf(gate, "fs:write", resolved(cwd, args[1]), `${callee}.${method}`)
+				? decidedOf(gate, "fs:write", landed(realpath, resolved(cwd, args[1])), `${callee}.${method}`)
 				: at;
 
 			if (verdict === "allow") {
@@ -358,7 +421,7 @@ export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, ca
 	}
 
 	if (!promises && typeof fs["promises"] === "object") {
-		gated["promises"] = gatedFs(fs["promises"] as Record<string, unknown>, cwd, gate, callee + ".promises", true);
+		gated["promises"] = gatedFs(fs["promises"] as Record<string, unknown>, cwd, gate, callee + ".promises", true, real);
 	}
 
 	if ("default" in fs) {
@@ -656,25 +719,6 @@ if (isEntry(import.meta)) {
 		assert.equal(asked.length, 1);
 		fs.rmSync(path.join(folder, "package.txt"));
 
-		// A write under the run's temporary folder is made unasked, as a tool's cache is, unless a rule denies it.
-		const temporary = {
-			...gate,
-			"policy": EMPTY_POLICY,
-			"tmp": resolved(folder, "tmp")
-		};
-		const caching = gatedFs(fs, folder, temporary) as unknown as typeof import("node:fs");
-
-		asked.length = 0;
-		caching.mkdirSync("tmp/cache", { "recursive": true });
-		caching.writeFileSync("tmp/cache/config.mjs", "c");
-		assert.equal(asked.length, 0);
-		assert.equal(fs.readFileSync(path.join(folder, "tmp/cache/config.mjs"), "utf8"), "c");
-		temporary.policy = withRule(EMPTY_POLICY, "fs:write", resolved(folder, "tmp/cache/config.mjs"), "deny");
-		assert.throws(() => {
-			caching.writeFileSync("tmp/cache/config.mjs", "d");
-		}, { "code": "EACCES" });
-		fs.rmSync(path.join(folder, "tmp"), { "recursive": true });
-
 		// A WebSocket is net reaching its address: asked about, and denied, it fails with an error and a close, as one that
 		// can't connect does; allowed, it connects (D-45).
 		const connected: string[] = [];
@@ -872,4 +916,67 @@ if (isEntry(import.meta)) {
 		process.chdir(was);
 		fs.rmSync(folder, { "recursive": true, "force": true });
 	}
+
+	// On a run's mounts, as the worker has them: the workspace, and the temporary folder beside it.
+	const zen = await import("@zenfs/core");
+
+	await zen.configure({
+		"mounts": {
+			"/workspace": zen.InMemory,
+			"/tmp": zen.InMemory
+		}
+	});
+
+	const mounted = zen.fs as unknown as Record<string, unknown> & typeof import("node:fs");
+	const run: Gate = {
+		"policy": EMPTY_POLICY,
+		"ask": gate.ask,
+		"tmp": "/tmp"
+	};
+	const program = gatedFs(mounted, "/workspace", run) as unknown as typeof import("node:fs");
+	const unchanged = (): void => {
+		assert.equal(mounted.readFileSync("/workspace/index.ts", "utf8"), "original");
+	};
+
+	mounted.writeFileSync("/workspace/index.ts", "original");
+	answer = "deny";
+
+	// A write under the temporary folder is made unasked, as a tool's cache is, unless a rule denies it.
+	asked.length = 0;
+	program.mkdirSync("/tmp/cache", { "recursive": true });
+	program.writeFileSync("/tmp/cache/config.mjs", "c");
+	assert.deepEqual(asked, []);
+	run.policy = withRule(EMPTY_POLICY, "fs:write", "/tmp/cache/config.mjs", "deny");
+	assert.throws(() => {
+		program.writeFileSync("/tmp/cache/config.mjs", "d");
+	}, { "code": "EACCES" });
+	run.policy = EMPTY_POLICY;
+
+	// A write is decided where it lands: through a link there, a workspace file is asked about as itself.
+	program.symlinkSync("/workspace/index.ts", "/tmp/link");
+	assert.throws(() => {
+		program.writeFileSync("/tmp/link", "through the link");
+	}, { "code": "EACCES" });
+	assert.equal(asked.at(-1)?.resource, "/workspace/index.ts");
+	unchanged();
+
+	// A link is a write where it's made.
+	asked.length = 0;
+	assert.throws(() => {
+		program.symlinkSync("/tmp/cache/config.mjs", "/workspace/link.mjs");
+	}, { "code": "EACCES" });
+	await assert.rejects(program.promises.symlink("/tmp/cache/config.mjs", "/workspace/link.mjs"), { "code": "EACCES" });
+	assert.deepEqual(asked.map((each) => each.resource), ["/workspace/link.mjs", "/workspace/link.mjs"]);
+
+	// A file opened to write is a write, by its flags, named or numbered; opened to read, it's a read.
+	asked.length = 0;
+	assert.throws(() => program.openSync("/workspace/index.ts", "w"), { "code": "EACCES" });
+	assert.throws(() => program.openSync("/workspace/index.ts", "r+"), { "code": "EACCES" });
+	assert.throws(() => program.openSync("/workspace/index.ts", mounted.constants.O_WRONLY), { "code": "EACCES" });
+	await assert.rejects(program.promises.open("/workspace/index.ts", "a"), { "code": "EACCES" });
+	assert.equal(asked.length, 4);
+	unchanged();
+	program.closeSync(program.openSync("/workspace/index.ts", "r"));
+	program.closeSync(program.openSync("/workspace/index.ts"));
+	assert.equal(asked.length, 4);
 }
