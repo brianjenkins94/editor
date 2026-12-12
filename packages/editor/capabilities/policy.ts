@@ -26,7 +26,8 @@ function mineIn(root: string): string {
 
 function written(file: string, policy: Policy): void {
 	fs.mkdirSync(file.slice(0, file.lastIndexOf("/")), { "recursive": true });
-	fs.writeFileSync(file, JSON.stringify(policy, undefined, "\t") + "\n");
+	// (as JSON's written here, and linted: two spaces)
+	fs.writeFileSync(file, JSON.stringify(policy, undefined, 2) + "\n");
 }
 
 // The policy a run's calls are decided by (F-58): the person's own rules, then the shared ones (.silo/policy.json), the
