@@ -77,7 +77,16 @@ test("what node writes is the workspace's, and it ends with the exit code it set
 	await input.pressSequentially("node fails.mjs; echo \"exited $?\"\n");
 	await expect(output).toContainText("exited 2", { "timeout": 60_000 });
 	await expect(output).toContainText(/it failed: \{ "?code"?: 2 \}/u);
-	await expect(workbench.getByRole("treeitem", { "name": "wrote.txt", "exact": true })).toBeVisible({ "timeout": 15_000 });
+
+	// (wrote.txt sorts last, below the rows that fit, and comes in as the Explorer refreshes: End goes to it once it's
+	// there, as a person scrolls to it)
+	const wrote = workbench.getByRole("treeitem", { "name": "wrote.txt", "exact": true });
+
+	for (const until = Date.now() + 15_000; !await wrote.isVisible() && Date.now() < until;) {
+		await workbench.getByRole("tree", { "name": "Files Explorer" }).press("End");
+	}
+
+	await expect(wrote).toBeVisible();
 });
 
 test("npm test runs a package's tests, what they print and their exit code its own", async ({ page }) => {
