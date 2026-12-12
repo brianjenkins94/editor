@@ -9,6 +9,7 @@
     "npm:almostnode",
     "npm:assert",
     "npm:brotli-wasm",
+    "npm:jiti",
     "npm:pako",
     "npm:resolve.exports",
     "packages/almostnode/"

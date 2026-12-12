@@ -1,0 +1,5 @@
+{
+  "title": "Needs resolve tsconfig paths",
+  "why": "A need is derived from an import tsconfig.json's paths resolve, as from a relative one: lib imports its own modules as @brianjenkins94/util/*, which its paths turn into ./util/*, so `import { isEntry } from \"@brianjenkins94/util/env\"` is a need on env's feature. Today needs.ts derives a need only from a relative import, so almost none of lib's are. A package importing itself by its own name isn't resolved: nothing does that, and lib's util is named util. It's built when backlog's command line is next worked on.",
+  "parent": "F-1"
+}

@@ -1,0 +1,5 @@
+{
+  "title": "A package sits where its manifest is",
+  "why": "A feature's npm: entry is placed at the folder of the package.json that declares it, and tree.outside checks it there as it checks a file: lib's F-7 owns npm:eslint, which util/package.json declares, so it sits in util/, inside its parent F-2, and isn't flagged. A package only the root declares sits at the root, so a feature under a subfolder that owns it is still flagged, as the root, not that folder, brought it in. Today ownership.ts's outside reads an npm: entry as a path, which is never inside a parent's folder. It's built when backlog's command line is next worked on.",
+  "parent": "F-1"
+}
