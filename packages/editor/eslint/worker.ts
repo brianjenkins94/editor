@@ -44,7 +44,11 @@ async function load({ buffer, store, tmp, synced }: Begun): Promise<ESLint> {
 	});
 	const eslint = packages.requireFrom("/workspace/[eslint]")("eslint") as typeof import("eslint");
 
-	return new eslint.ESLint({ "cwd": "/workspace" });
+	// (a .ts config imported as the runtime compiles it, not through jiti)
+	return new eslint.ESLint({
+		"cwd": "/workspace",
+		"flags": ["unstable_native_nodejs_ts_config"]
+	});
 }
 
 let eslint: Promise<ESLint> | undefined;
