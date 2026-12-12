@@ -1,5 +1,6 @@
 import type { ResolvedCommandContext } from "just-bash/browser";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
+import { pipedIn } from "../../bytes";
 import { EVAL_DIR } from "../node/node";
 
 const VERSION = "10.0.0";
@@ -17,13 +18,18 @@ function parseSpec(spec: string): { "name": string; "version": string } {
 
 export async function inShell(getSession: CommandHost["session"], line: string, ctx: ResolvedCommandContext, env: Record<string, string> = {}): Promise<CommandResult> {
 	const session = await getSession();
+	const piped = pipedIn(ctx);
 	const result = await session.exec(line, {
 		"cwd": ctx.cwd,
 		"env": {
 			...ctx.exportedEnv ?? Object.fromEntries(ctx.env),
 			...env
 		},
-		"signal": ctx.signal
+		"signal": ctx.signal,
+		// (what's piped to npx is piped to the command it runs)
+		...piped === undefined
+			? {}
+			: { "stdin": piped, "stdinKind": "bytes" }
 	});
 
 	return { "stdout": result.stdout, "stderr": result.stderr, "exitCode": result.exitCode };

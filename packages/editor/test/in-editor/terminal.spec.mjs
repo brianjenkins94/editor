@@ -40,6 +40,8 @@ const FILES = {
 	"sums/sum.test.ts": `import assert from "node:assert";\nimport { test } from "node:test";\n\ntest("adds", () => assert.equal(1 + 1, 2));\ntest("subtracts", () => assert.equal(1 - 1, 1));\n`,
 	// (a program lasts while a timer it set is to fire, as Node's process does)
 	"wait.js": "console.log(\"waiting\");\nsetTimeout(function poll() {\n\tsetTimeout(poll, 1000);\n}, 1000);\n",
+	// (read with read(), as ESLint reads --stdin: what it read says once its stdin ends)
+	"drains.mjs": "let read = \"\";\n\nprocess.stdin.on(\"readable\", () => {\n\tfor (let chunk = process.stdin.read(); chunk !== null; chunk = process.stdin.read()) {\n\t\tread += chunk;\n\t}\n}).on(\"end\", () => console.log(\"drained: \" + read.trim()));\n",
 	"reads.mjs": "console.log(\"ready\");\nprocess.stdin.setEncoding(\"utf8\");\nprocess.stdin.once(\"data\", (data) => {\n\tconsole.log(\"got: \" + data.trim());\n\tprocess.exit(0);\n});\n",
 	// (a program's test making the remote it pushes to, with the terminal's git: D-46)
 	"remote.mjs": "import { execFileSync } from \"node:child_process\";\nimport { readFileSync } from \"node:fs\";\n\nexecFileSync(\"git\", [\"-c\", \"core.autocrlf=false\", \"init\", \"--quiet\", \"--bare\", \"--initial-branch=main\", \"/tmp/remote.git\"]);\nconsole.log(\"remote at \" + readFileSync(\"/tmp/remote.git/HEAD\", \"utf8\").trim());\n",
@@ -189,6 +191,14 @@ test("what's typed in a terminal goes to the program it runs, not to another ter
 	await runCommand(workbench, "Terminal: Focus Previous Terminal");
 	await workbench.locator(".xterm-helper-textarea:focus").pressSequentially("one\n");
 	await expect(workbench.locator(".xterm-rows").filter({ "visible": true })).toContainText("got: one", { "timeout": 15_000 });
+});
+
+test("what's piped to a program is its stdin, which ends as the pipe does", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("echo one two | node drains.mjs\n");
+	await expect(output).toContainText("drained: one two", { "timeout": 60_000 });
 });
 
 test("the shell and the programs it runs share /tmp", async ({ page }) => {

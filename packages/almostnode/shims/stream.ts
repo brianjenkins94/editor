@@ -19,6 +19,7 @@ export class Readable extends EventEmitter {
 	private _ended = false;
 	private _flowing = false;
 	private _endEmitted = false;
+	private "encoding": BufferEncoding | undefined;
 
 	public constructor() {
 		super();
@@ -74,6 +75,14 @@ export class Readable extends EventEmitter {
 			});
 		}
 
+		// (one read with read() hears what was pushed before it listened, and the end once it has read it all, as ESLint
+		// reads its stdin)
+		if (event === "readable") {
+			queueMicrotask(() => {
+				this.readableNow();
+			});
+		}
+
 		return this;
 	}
 
@@ -94,12 +103,21 @@ export class Readable extends EventEmitter {
 				queueMicrotask(() => this.emit("end"));
 			}
 
+			this.readableSoon();
+
 			return false;
 		}
 
 		const buffer = typeof chunk === "string"
 			? Buffer.from(chunk)
 			: chunk;
+
+		// (one flowing with nothing waiting hears it as it's pushed, as Node's does)
+		if (this._flowing && this._buffer.length === 0) {
+			this.emit("data", this.given(buffer));
+
+			return true;
+		}
 
 		this._buffer.push(buffer);
 
@@ -109,10 +127,12 @@ export class Readable extends EventEmitter {
 			});
 		}
 
+		this.readableSoon();
+
 		return true;
 	}
 
-	public read(size?: number): Buffer | null {
+	public read(size?: number): Buffer | string | null {
 		if (this._buffer.length === 0) {
 			return null;
 		}
@@ -122,7 +142,7 @@ export class Readable extends EventEmitter {
 
 			this._buffer = [];
 
-			return result;
+			return this.given(result);
 		}
 
     // Read specific size
@@ -143,7 +163,7 @@ export class Readable extends EventEmitter {
 		}
 
 		return chunks.length > 0
-			? Buffer.concat(chunks)
+			? this.given(Buffer.concat(chunks))
 			: null;
 	}
 
@@ -239,8 +259,10 @@ export class Readable extends EventEmitter {
 		}
 	}
 
-	public setEncoding(encoding: string): this {
-    // Simplified - just store encoding for reference
+	// (what it gives is then a string, as Node's is, as a program that trims its stdin reads it)
+	public setEncoding(encoding: BufferEncoding): this {
+		this.encoding = encoding;
+
 		return this;
 	}
 
@@ -257,12 +279,41 @@ export class Readable extends EventEmitter {
 		return this;
 	}
 
+	private given(bytes: Uint8Array): Buffer | string {
+		return this.encoding === undefined
+			? bytes as Buffer
+			: Buffer.from(bytes).toString(this.encoding);
+	}
+
+	private readableSoon(): void {
+		if (!this._flowing && this.listenerCount("readable") > 0) {
+			queueMicrotask(() => {
+				this.readableNow();
+			});
+		}
+	}
+
+	private readableNow(): void {
+		if (this._flowing || this._endEmitted) {
+			return;
+		}
+
+		if (this._buffer.length > 0 || this._ended) {
+			this.emit("readable");
+		}
+
+		if (this._ended && this._buffer.length === 0 && !this._endEmitted) {
+			this._endEmitted = true;
+			this.emit("end");
+		}
+	}
+
 	// eslint-disable-next-line ts/naming-convention -- underscored as Node's own stream internals are, so a subclass's own names don't collide with it
 	private _flushBuffer(): void {
 		while (this._buffer.length > 0 && this._flowing) {
 			const data = this._buffer.shift();
 
-			this.emit("data", data);
+			this.emit("data", this.given(data));
 		}
 
 		// Emit 'end' after buffer is flushed if stream has ended
@@ -737,6 +788,34 @@ if (isEntry(import.meta)) {
 	});
 
 	assert.equal(ended, "ended");
+
+	// One with an encoding gives strings, as a program that trims what it reads expects.
+	const encoded = new Readable();
+
+	encoded.setEncoding("utf8");
+	encoded.push("one\n");
+	assert.equal(encoded.read(), "one\n");
+
+	// One read with read(), as ESLint reads its stdin, has what was pushed before it listened and after, then its end.
+	const stdin = new Readable();
+
+	stdin.push("var x = 1;");
+
+	const text = await new Promise<string>(function(resolve) {
+		let content = "";
+
+		stdin.on("readable", function() {
+			for (let chunk = stdin.read(); chunk !== null; chunk = stdin.read()) {
+				content += String(chunk);
+			}
+		}).on("end", () => {
+			resolve(content);
+		});
+		stdin.push(" export const y = x;");
+		stdin.push(null);
+	});
+
+	assert.equal(text, "var x = 1; export const y = x;");
 
 	// stream/consumers reads a Node stream and a web one as Node's does.
 	const node = await import("node:stream/consumers");

@@ -4,6 +4,7 @@ import type { CommandHost, Handler } from "../../catalog";
 
 import { lifecycleOfSource } from "@brianjenkins94/editor-api/lifecycle";
 import { isTestFile } from "../../../../shared/test-selection";
+import { pipedIn, toBytes } from "../../bytes";
 
 function resolvePosix(base: string, path: string): string {
 	const combined = path.startsWith("/")
@@ -194,6 +195,18 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 			return found;
 		}
 
+		// (what's piped to node is the program's stdin, ended as the pipe is, in place of what's typed in the terminal)
+		function stdinOf(typed: typeof typing): typeof typing {
+			const piped = pipedIn(ctx);
+
+			return piped === undefined
+				? typed
+				: function(type) {
+					type?.(new TextDecoder().decode(toBytes(piped)));
+					type?.(null);
+				};
+		}
+
 		async function runFile(target: string, programArgs: string[], title: string): Promise<{ "stdout": string; "stderr": string; "exitCode": number }> {
 			const env = ctx.exportedEnv ?? Object.fromEntries(ctx.env);
 			const file = resolvePosix(ctx.cwd, target);
@@ -247,7 +260,7 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 						? invocation.imports ?? []
 						: []).flatMap((each) => ["--import", each]),
 					"onListening": listening,
-					"typing": typing
+					"typing": stdinOf(typing)
 				}));
 			} catch (error) {
 				run.end(1);

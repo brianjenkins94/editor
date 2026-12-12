@@ -342,9 +342,33 @@ addEventListener("message", function(event: MessageEvent) {
 	}
 });
 
+// What's typed to the program, kept until its stdin is there: a pipe's input is sent as the run starts, before this
+// worker has mounted what the program reads.
+const typedEarly: Typed["typed"][] = [];
+let type: ((typed: Typed["typed"]) => void) | undefined;
+
+addEventListener("message", function(event: MessageEvent) {
+	const { typed } = event.data as Partial<Typed>;
+
+	if (typed === undefined) {
+		return;
+	}
+
+	if (type === undefined) {
+		typedEarly.push(typed);
+	} else {
+		type(typed);
+	}
+});
+
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
 // workbench mounts, the same buffer mounted here.
 addEventListener("message", async function(event: MessageEvent) {
+	// (on the message that starts it, which may come after what's typed: that and what's skipped are heard above)
+	if (!("path" in (event.data as object))) {
+		return;
+	}
+
 	const { path, args = [], imports = [], execArgv = [], cwd, buffer, breakpoints, control, hub, policy, live, synced, store, tmp } = event.data as Started;
 
 	await configure({
@@ -935,30 +959,20 @@ addEventListener("message", async function(event: MessageEvent) {
 		});
 	}
 
-	let exited: number | undefined;
-
-	packages.getProcess().once("exit", function(code) {
-		exited = Number(code);
-	});
-
 	// A program that reads its stdin runs on, as Node's does, until it's ended, the program stops reading it, or exits.
 	const { stdin } = packages.getProcess();
 	const reading = () => stdin.listenerCount("data") + stdin.listenerCount("readable") > 0;
 	const { "promise": closed, "resolve": close, "reject": fail } = Promise.withResolvers<void>();
+	let exited: number | undefined;
 
-	addEventListener("message", function(typing: MessageEvent) {
-		const { typed } = typing.data as Partial<Typed>;
+	packages.getProcess().once("exit", function(code) {
+		exited = Number(code);
+		close();
+	});
 
-		if (typed === undefined) {
-			return;
-		}
-
+	type = function(typed) {
 		try {
-			if (typed === null) {
-				stdin.emit("end");
-			} else {
-				stdin.emit("data", typed);
-			}
+			stdin.push(typed);
 		} catch (error) {
 			// (almostnode's process.exit throws to stop the program, which ends it with its code)
 			if (exited === undefined) {
@@ -971,7 +985,11 @@ addEventListener("message", async function(event: MessageEvent) {
 		if (typed === null || exited !== undefined || !reading()) {
 			close();
 		}
-	});
+	};
+
+	for (const typed of typedEarly.splice(0)) {
+		type(typed);
+	}
 
 	// (almostnode finds what an import names; one that's a file of the workspace's own, as a package of this repository
 	// is, linked into node_modules, runs in tsval as the program does, D-7)
@@ -1182,4 +1200,4 @@ addEventListener("message", async function(event: MessageEvent) {
 	reporter.flush();
 	await requestOnce(linked, "run.ending", undefined, { "timeoutMs": 10_000 }).catch(() => undefined);
 	say(end);
-}, { "once": true });
+});

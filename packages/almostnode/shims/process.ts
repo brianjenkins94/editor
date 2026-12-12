@@ -5,6 +5,7 @@
  */
 
 import { EventEmitter } from "node:events";
+import { Readable } from "./stream";
 
 // eslint-disable-next-line ts/no-explicit-any -- a listener takes whatever its event passes, so its parameters can be any type
 export type EventListener = (...args: any[]) => void;
@@ -39,11 +40,6 @@ interface ProcessWritableStream extends ProcessStream {
 	"end"?: (data?: string, callback?: () => void) => void;
 }
 
-interface ProcessReadableStream extends ProcessStream {
-	"read"?: (size?: number) => string | Buffer | null;
-	"setRawMode"?: (mode: boolean) => ProcessReadableStream;
-}
-
 export interface Process {
 	"env": ProcessEnv;
 	"exitCode"?: number | string;
@@ -64,7 +60,7 @@ export interface Process {
 	"nextTick": (callback: (...args: unknown[]) => void, ...args: unknown[]) => void;
 	"stdout": ProcessWritableStream;
 	"stderr": ProcessWritableStream;
-	"stdin": ProcessReadableStream;
+	"stdin": Readable & { "isTTY": boolean; "setRawMode": (mode: boolean) => Readable };
 	"hrtime": {
 		(time?: [number, number]): [number, number];
 		"bigint": () => bigint;
@@ -96,13 +92,10 @@ export interface Process {
 }
 
 // Helper to create a stream-like object with EventEmitter methods
-function createProcessStream(
-	isWritable: boolean,
-	writeImpl?: (data: string) => boolean
-): ProcessWritableStream | ProcessReadableStream {
+function createProcessStream(writeImpl: (data: string) => boolean): ProcessWritableStream {
 	const emitter = new EventEmitter();
 
-	const stream: ProcessWritableStream & ProcessReadableStream = {
+	const stream: ProcessWritableStream = {
 		"isTTY": false,
 
 		"on": function(event: string, listener: EventListener) {
@@ -177,31 +170,7 @@ function createProcessStream(
 		"setEncoding": function(_encoding: string) {
 			return stream;
 		},
-    // Default write implementation (no-op for readable streams)
-		"write": function(_data: string | Buffer, _encoding?: string, callback?: () => void) {
-			if (callback) {
-				queueMicrotask(callback);
-			}
-
-			return true;
-		},
-		"end": function(_data?: string, callback?: () => void) {
-			if (callback) {
-				queueMicrotask(callback);
-			}
-		},
-    // Default read implementation (for stdin)
-		"read": function() {
-			return null;
-		},
-		"setRawMode": function(_mode: boolean) {
-			return stream;
-		}
-	};
-
-  // Override write for actual writable streams
-	if (isWritable && writeImpl) {
-		stream.write = (data: string | Buffer, _encoding?: string, callback?: () => void) => {
+		"write": function(data: string | Buffer, _encoding?: string, callback?: () => void) {
 			const result = writeImpl(typeof data === "string"
 				? data
 				: data.toString());
@@ -211,8 +180,13 @@ function createProcessStream(
 			}
 
 			return result;
-		};
-	}
+		},
+		"end": function(_data?: string, callback?: () => void) {
+			if (callback) {
+				queueMicrotask(callback);
+			}
+		}
+	};
 
 	return stream;
 }
@@ -309,7 +283,7 @@ export function createProcess(options?: {
 			}
 		},
 
-		"stdout": createProcessStream(true, (data: string) => {
+		"stdout": createProcessStream((data: string) => {
 			if (options?.onStdout) {
 				options.onStdout(data);
 			} else {
@@ -317,9 +291,9 @@ export function createProcess(options?: {
 			}
 
 			return true;
-		}) as ProcessWritableStream,
+		}),
 
-		"stderr": createProcessStream(true, (data: string) => {
+		"stderr": createProcessStream((data: string) => {
 			if (options?.onStderr) {
 				options.onStderr(data);
 			} else {
@@ -327,9 +301,15 @@ export function createProcess(options?: {
 			}
 
 			return true;
-		}) as ProcessWritableStream,
+		}),
 
-		"stdin": createProcessStream(false),
+		// (a stream, as Node's is: what the host pushes waits for the program to read it, and its end comes once it has)
+		"stdin": Object.assign(new Readable(), {
+			"isTTY": false,
+			"setRawMode": function() {
+				return proc.stdin;
+			}
+		}),
 
 		"hrtime": Object.assign(
 			function hrtime(time?: [number, number]): [number, number] {
