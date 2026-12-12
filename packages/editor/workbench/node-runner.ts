@@ -24,6 +24,7 @@ export interface NodeRunHooks {
 	"typing"?: Typing;
 	"noDebug"?: boolean;
 	"runtimeArgs"?: string[];
+	"env"?: Record<string, string>;
 }
 
 // What the terminal's commands call to run a program: in Run File's worker (D-13).
@@ -78,6 +79,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 					"args": hooks.args,
 					"cwd": cwd,
 					"imports": imports,
+					"env": hooks.env,
 					"typing": function(type) {
 						hooks.typing?.(type);
 					},

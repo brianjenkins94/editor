@@ -256,6 +256,7 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 					"onOutput": output,
 					"signal": controller.signal,
 					"args": programArgs,
+					"env": env,
 					"runtimeArgs": ("imports" in invocation
 						? invocation.imports ?? []
 						: []).flatMap((each) => ["--import", each]),

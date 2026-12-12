@@ -6,7 +6,7 @@ import type { Ended } from "./worker";
 // run, where its output goes, its stdin, what stops it, its arguments, directory and imports. An agent's run isn't the
 // person's to step: their breakpoints don't stop it, and it shows no debug toolbar.
 // Its `run`, when the starter lists it (the run registry's), is the id the run is kept under.
-export interface Launched { "title": string; "run"?: string; "running": Pick<Running, "args" | "cwd" | "imports" | "execArgv" | "typing" | "log" | "write" | "listening" | "stopped">; "agent"?: true }
+export interface Launched { "title": string; "run"?: string; "running": Pick<Running, "args" | "cwd" | "imports" | "execArgv" | "env" | "typing" | "log" | "write" | "listening" | "stopped">; "agent"?: true }
 
 const launches = new Map<string, Launched & { "ended": PromiseWithResolvers<Ended | undefined> }>();
 

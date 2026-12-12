@@ -30,6 +30,7 @@ export interface Running {
 	"cwd"?: string;
 	"imports"?: string[];
 	"execArgv"?: string[];
+	"env"?: Record<string, string>;
 	"typing"?: (type: (typed: Typed["typed"]) => void) => void;
 	"skipping"?: (skip: (skips: boolean) => void) => void;
 	"hub": Hub;
@@ -364,6 +365,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"args": running.args,
 			"imports": running.imports,
 			"execArgv": running.execArgv,
+			"env": running.env,
 			"cwd": running.cwd ?? cwd,
 			"buffer": buffer,
 			"breakpoints": running.breakpoints,

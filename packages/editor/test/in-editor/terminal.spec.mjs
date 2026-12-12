@@ -8,6 +8,7 @@ const FILES = {
 	...READABLE_TERMINAL,
 	"hello.txt": "hello from the file\n",
 	"args.js": "console.log(process.argv.slice(2).join(\" \"));\n",
+	"env.js": "console.log(\"greeting \" + process.env.GREETING + \", one \" + process.env.ONE);\n",
 	"fails.mjs": "import { writeFileSync } from \"node:fs\";\n\nwriteFileSync(\"wrote.txt\", \"wrote\\n\");\nconsole.error(\"it failed:\", { \"code\": 2 });\nprocess.exitCode = 2;\n",
 	// (the writes fails.mjs and both.mjs make, allowed, so the run doesn't stop to ask: D-16)
 	".silo/policy.json": JSON.stringify({
@@ -168,6 +169,15 @@ test("node runs a file with its arguments until it ends or Ctrl-C stops it, and 
 
 	await second.input.pressSequentially(`kill ${id} && ps\n`);
 	await expect(second.output).toContainText("nothing is running", { "timeout": 15_000 });
+});
+
+test("node gives a program the shell's exported variables, and those set on its line", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("export GREETING=hello\n");
+	await input.pressSequentially("ONE=1 node env.js\n");
+	await expect(output).toContainText("greeting hello, one 1", { "timeout": 60_000 });
 });
 
 test("a server node starts is a service at its port, as ps lists it", async ({ page }) => {

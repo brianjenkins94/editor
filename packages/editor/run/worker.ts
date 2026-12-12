@@ -43,6 +43,8 @@ export interface Started {
 	"args"?: string[];
 	"imports"?: string[];
 	"execArgv"?: string[];
+	// (what the shell that started it exports, as a process started from one has)
+	"env"?: Record<string, string>;
 	"cwd": string;
 	"buffer": SharedArrayBuffer;
 	"breakpoints": Record<string, number[]>;
@@ -369,7 +371,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		return;
 	}
 
-	const { path, args = [], imports = [], execArgv = [], cwd, buffer, breakpoints, control, hub, policy, live, synced, store, tmp } = event.data as Started;
+	const { path, args = [], imports = [], execArgv = [], "env": environment, cwd, buffer, breakpoints, control, hub, policy, live, synced, store, tmp } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -500,6 +502,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
 	const packages = new Runtime(undefined, {
 		"cwd": cwd,
+		"env": environment,
 		"argv": [
 			"node",
 			path,
