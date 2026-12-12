@@ -16,7 +16,10 @@ const LANGUAGES = new Set([
 // (a file being typed in is linted once it's left alone this long)
 const SETTLE_MS = 300;
 
-interface Linter { "worker": Worker; "lint": (file: string, text: string) => Promise<Message[]> }
+// What a lint found, and the fixed text when it was asked to fix and fixed any.
+interface Linted { "messages": Message[]; "output"?: string }
+
+interface Linter { "worker": Worker; "lint": (file: string, text: string, fix?: boolean) => Promise<Linted> }
 
 // ESLint's worker, started as a file is first linted, once the workspace's packages are pinned: ESLint and its config's
 // plugins are fetched as the worker first requires them (F-48). One that failed is let go, so the next lint starts
@@ -30,7 +33,7 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 		}
 
 		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module", "name": "eslint" });
-		const pending = new Map<number, { "resolve": (messages: Message[]) => void; "reject": (error: Error) => void }>();
+		const pending = new Map<number, { "resolve": (linted: Linted) => void; "reject": (error: Error) => void }>();
 		const { store, tmp } = sharedStores();
 		const synced = new SharedArrayBuffer(4);
 		let next = 0;
@@ -73,7 +76,7 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 			if ("error" in said) {
 				call?.reject(new Error(said.error));
 			} else {
-				call?.resolve(said.messages);
+				call?.resolve({ "messages": said.messages, "output": said.output });
 			}
 		});
 		worker.postMessage({
@@ -85,14 +88,19 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 
 		const one: Linter = {
 			"worker": worker,
-			"lint": async function(file, text) {
+			"lint": async function(file, text, fix = false) {
 				next += 1;
 
 				const id = next;
-				const { promise, resolve, reject } = Promise.withResolvers<Message[]>();
+				const { promise, resolve, reject } = Promise.withResolvers<Linted>();
 
 				pending.set(id, { "resolve": resolve, "reject": reject });
-				worker.postMessage({ "id": id, "file": file, "text": text } satisfies Linting);
+				worker.postMessage({
+					"id": id,
+					"file": file,
+					"text": text,
+					"fix": fix
+				} satisfies Linting);
 
 				return promise.catch(function(error: unknown) {
 					// (ESLint that couldn't load is loaded again for the next file)
@@ -148,7 +156,7 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		const { version } = document;
 
 		try {
-			const messages = await worker().lint(document.uri.path, document.getText());
+			const { messages } = await worker().lint(document.uri.path, document.getText());
 
 			span.end({ "count": messages.length });
 
@@ -186,5 +194,35 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		clearTimeout(timers.get(document.uri.toString()));
 		timers.delete(document.uri.toString());
 		problems.delete(document.uri);
+	});
+
+	// What ESLint can fix, fixed as the file is saved: settings-defaults.jsonc asks for source.fixAll.eslint on save, as
+	// the vscode-eslint extension has it. Only when asked for by that kind, so a light bulb doesn't lint the file again.
+	const fixAll = vscode.CodeActionKind.SourceFixAll.append("eslint");
+
+	vscode.languages.registerCodeActionsProvider([...LANGUAGES].map((language) => ({ "language": language })), {
+		"provideCodeActions": async function(document, _range, context) {
+			if (context.only?.contains(fixAll) !== true || vscode.workspace.getWorkspaceFolder(document.uri) === undefined) {
+				return [];
+			}
+
+			using span = parent.span("editor.eslint.fix", { "path": document.uri.path });
+			const { output } = await worker().lint(document.uri.path, document.getText(), true);
+
+			span.end({ "fixed": output !== undefined });
+
+			if (output === undefined) {
+				return [];
+			}
+
+			const action = new vscode.CodeAction("Fix all ESLint problems", fixAll);
+
+			action.edit = new vscode.WorkspaceEdit();
+			action.edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), output);
+
+			return [action];
+		}
+	}, {
+		"providedCodeActionKinds": [fixAll]
 	});
 }

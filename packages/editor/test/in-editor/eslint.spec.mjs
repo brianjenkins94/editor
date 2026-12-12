@@ -2,7 +2,7 @@
 // Problems. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { openEditor, openFile, problems } from "./editor.mjs";
+import { openEditor, openFile, problems, retype } from "./editor.mjs";
 
 test("ESLint lints a file as it's opened, with the workspace's config, and what it finds is in Problems", async ({ page }) => {
 	const workbench = await openEditor(page, {
@@ -20,4 +20,25 @@ test("ESLint lints a file as it's opened, with the workspace's config, and what 
 	const rows = await problems(workbench);
 
 	await expect(rows.filter({ "hasText": "no-unused-vars" })).toHaveCount(1, { "timeout": 240_000 });
+});
+
+test("What ESLint can fix in a file is fixed as it's saved", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"package.json": JSON.stringify({
+			"name": "fixed",
+			"type": "module",
+			"devDependencies": { "eslint": "^9" }
+		}, undefined, 2) + "\n",
+		"eslint.config.js": "export default [{ \"rules\": { \"no-var\": \"error\" } }];\n",
+		"fixed.js": "var fixed = 1;\n"
+	});
+
+	await openFile(workbench, "fixed.js");
+
+	// (ESLint loaded, so the save doesn't wait on it)
+	await expect((await problems(workbench)).filter({ "hasText": "no-var" })).toHaveCount(1, { "timeout": 240_000 });
+
+	await retype(workbench, "var again = 2;");
+
+	await expect(workbench.locator(".editor-instance .view-lines").first()).toContainText("let again = 2;", { "timeout": 30_000 });
 });
