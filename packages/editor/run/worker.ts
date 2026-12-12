@@ -24,9 +24,9 @@ import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
 import playwright from "../spec/playwright.js?raw";
+import { parseEnv } from "./env";
 import { Request, Response } from "./fetch";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
-import { parseEnv } from "./env";
 import { batchValues } from "./values";
 import wrangler from "./wrangler.ts?raw";
 
@@ -614,10 +614,6 @@ addEventListener("message", async function(event: MessageEvent) {
 	setSpawner(function(command, spawned, options) {
 		const name = command.split("/").at(-1);
 		const { env } = packages.getProcess();
-
-		if (name === "node" && Object.entries(options.env ?? {}).some(([key, value]) => value !== undefined && value !== env[key])) {
-			throw new Error("Not yet implemented.");
-		}
 
 		const reply = new SharedArrayBuffer(8, { "maxByteLength": ANSWER_BYTES });
 		const words = new Int32Array(reply, 0, 2);

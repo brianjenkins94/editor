@@ -232,6 +232,8 @@ async function spawned({ "spawn": { command, args, cwd, env = {}, input } }: Spa
 					"args": given,
 					"imports": flags.imports,
 					"execArgv": flags.execArgv,
+					// (what it was given, as Node's child_process passes it: a variable set to undefined is left out)
+					"env": Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined)),
 					"cwd": cwd,
 					"log": function(line) {
 						printed.out += line + "\n";
