@@ -374,8 +374,10 @@ function walkAst(node: unknown, callback: (node: acorn.AnyNode) => void): void {
 
 // What TypeScript's CommonJS emit leaves of a module's ES syntax: import.meta, which becomes the wrapper's import_meta,
 // and import() in code TypeScript leaves as it is (dynamicImports rewrites it where TypeScript compiles), its
-// __dynamicImport. (code acorn can't parse is left as it is)
-function afterEmit(code: string): string {
+// __dynamicImport. A .cjs file is parsed as a script, as it may be sloppy code a module can't be, and has no
+// import.meta, but its import() is the wrapper's too: jiti's lib/jiti.cjs imports what a TypeScript config imports. (code
+// acorn can't parse is left as it is)
+function afterEmit(code: string, filename: string): string {
 	if (!code.includes("import")) {
 		return code;
 	}
@@ -383,7 +385,12 @@ function afterEmit(code: string): string {
 	let ast: acorn.Program;
 
 	try {
-		ast = acorn.parse(code, { "ecmaVersion": "latest", "sourceType": "module" });
+		ast = acorn.parse(code, {
+			"ecmaVersion": "latest",
+			"sourceType": filename.endsWith(".cjs")
+				? "script"
+				: "module"
+		});
 	} catch {
 		return code;
 	}
@@ -451,9 +458,7 @@ function compiledOf(rawCode: string, filename: string): string {
 	const linked = isEsModule(code, filename)
 		? linkedOf(code, filename)
 		: undefined;
-	const emitted = filename.endsWith(".cjs")
-		? forImport(code, filename)
-		: afterEmit(forImport(code, filename));
+	const emitted = afterEmit(forImport(code, filename), filename);
 	// (what it imports that its emit still requires: TypeScript drops an import whose names are only types)
 	const imports = linked?.imports.filter((specifier) => emitted.includes(`require(${JSON.stringify(specifier)})`) || emitted.includes(`require('${specifier}')`)) ?? [];
 
@@ -2653,6 +2658,9 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/made.js`, "function make() {}\n\nmodule.exports = make;\nmodule.exports.createMade = make;\n");
 		disk.writeFileSync(`${folder}/imports-made.js`, "module.exports = (async () => typeof (await import(\"./made.js\")).createMade)();\n");
 		assert.equal(await (program(`${folder}/imports-made.js`) as Promise<string>), "function");
+		// A .cjs file's import() is the runtime's too, as jiti's lib/jiti.cjs imports node:fs for a TypeScript config.
+		disk.writeFileSync(`${folder}/imports-made.cjs`, "module.exports = import(\"./made.js\").then((made) => typeof made.createMade);\n");
+		assert.equal(await (program(`${folder}/imports-made.cjs`) as Promise<string>), "function");
 
 		// A recursive readdir lists what's in the folders below too, as the editor's ESLint config reads Web Awesome's
 		// stylesheets for the classes they declare.

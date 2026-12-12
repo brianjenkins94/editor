@@ -134,6 +134,29 @@ test("A package's write goes on where its baseline knows the package to write, a
 	await expect(workbench.locator(".explorer-folders-view")).toContainText("by-stranger.txt");
 });
 
+test("A package's write made once the program's own code has run is asked about where the program last was, its file opened", async ({ page }) => {
+	// (as ESLint's jiti asks to write its cache from a config load npx's program only started)
+	const workbench = await openEditor(page, {
+		"starts.ts": "import { later } from \"later-writer\";\n\nlater();\n",
+		"node_modules/later-writer/package.json": "{ \"name\": \"later-writer\", \"version\": \"1.0.0\", \"main\": \"index.js\" }\n",
+		"node_modules/later-writer/index.js": "const { writeFileSync } = require(\"fs\");\n\nexports.later = () => setTimeout(() => writeFileSync(\"by-later.txt\", \"written\"), 10);\n",
+		".silo/baseline.json": "{ \"packages\": { \"later-writer\": { \"version\": \"1.0.0\", \"caps\": [\"fs:read\"] } } }\n",
+		// (READABLE_TERMINAL's setting too)
+		".vscode/settings.json": "{ \"silo.baseline\": false, \"terminal.integrated.gpuAcceleration\": \"off\" }\n"
+	});
+
+	// (from the terminal, as npx runs ESLint: no file is open for the question to be on until the stop opens one)
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node starts.ts\n");
+	await expect(output).toContainText("node starts.ts");
+	const asked = workbench.locator(".pane-item", { "hasText": "by-later.txt" }).first();
+
+	await expect(asked).toBeVisible({ "timeout": 120_000 });
+	await asked.getByText("Allow").first().click();
+	await expect(workbench.locator(".explorer-folders-view")).toContainText("by-later.txt", { "timeout": 30_000 });
+});
+
 test("A request through node:https stops its run and asks, as a fetch does", async ({ page }) => {
 	const workbench = await openEditor(page, { "gets.ts": "import { get } from \"node:https\";\n\nget(\"https://asked.example/user\", (response) => console.log(\"status \" + String(response.statusCode)));\n" });
 

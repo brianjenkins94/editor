@@ -728,7 +728,18 @@ addEventListener("message", async function(event: MessageEvent) {
 				return { "verdict": "deny", "decided": "policy" };
 			}
 
-			const calls = at.here.calls();
+			// (a call a package makes once the program's own code has run, from its timer or a promise it settles, as ESLint's
+			// jiti writes its cache under npx, has none of the program's calls under it: it stops where the program last was,
+			// so there's a file to open and ask on)
+			const made = at.here.calls();
+			const calls = made.length > 0
+				? made
+				: [
+						{
+							"file": at.file,
+							"line": at.line
+						}
+					];
 
 			Atomics.store(word, 0, WAITING);
 			values.flush();
