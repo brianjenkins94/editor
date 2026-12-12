@@ -19,6 +19,10 @@
     {
       "id": "net-exec",
       "text": "Is a program's network gated where the program calls it, as its fs is, or in almostnode, where a package's calls are seen too?"
+    },
+    {
+      "id": "tmp-writes",
+      "text": "A tool's cache in os.tmpdir() asks before each file it writes: ESLint's jiti asks 6 times on lib's first lint, once per cached file, and always on one doesn't answer the next, since each is its own resource (Rule… can cover the folder). Is a write under os.tmpdir() made without asking, as it reaches nothing outside the session's runs, or is it asked about as any write is, the person deciding (README's second tenet)?"
     }
   ]
 }
