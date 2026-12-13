@@ -16,7 +16,8 @@ test("an agent reads what the notification center says, as a formatter the setti
 			"[javascript]": { "editor.defaultFormatter": "nobody.absent", "editor.formatOnSave": true }
 		}, undefined, 2) + "\n"
 	}, 30_000);
-	// (saved through the editor, so format on save looks for the formatter)
+	// (made, then saved through the editor, so format on save looks for the formatter: a new file is only written)
+	await session.request("files.write", { "path": "formatted.js", "content": "console.log(\"made\");\n" }, 30_000);
 	await session.request("files.write", { "path": "formatted.js", "content": "console.log(\"formatted\");\n" }, 30_000);
 
 	let said = [];
