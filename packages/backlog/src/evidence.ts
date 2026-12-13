@@ -3,16 +3,13 @@ import type { RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Model } from "./load";
 import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
-import { covers, ownersOf } from "./ownership";
+import { covers } from "./ownership";
 
 export function testsOf(model: Model, feature: string, parent: Logger = log): string[] {
 	using span = parent.span("backlog.evidence.tests", { "feature": feature });
 
-	const known = knownTests(model).ids;
 	const entries = model.features[feature]["tests"] ?? [];
-	const claims = Object.values(model.features).flatMap((each) => each["tests"] ?? []);
-
-	const owned = known.filter((id) => !claims.some((claim) => claimed(claim, id)) && ownersOf(model, fileOf(id)).includes(feature));
+	const owned = unclaimedTests(model).filter(({ owners }) => owners.includes(feature)).map(({ id }) => id);
 
 	return [
 		...new Set([
@@ -37,9 +34,18 @@ function isTestId(entry: string) {
 }
 
 function claimed(entry: string, id: string) {
-	return isTestId(entry)
-		? new RegExp("^" + entry.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("\\*", ".*") + "$", "u").test(id)
-		: covers(entry, fileOf(id));
+	return matcherOf(entry)(id);
+}
+
+// (an entry's pattern made once, where it's matched against every test)
+function matcherOf(entry: string): (id: string) => boolean {
+	if (!isTestId(entry)) {
+		return (id) => covers(entry, fileOf(id));
+	}
+
+	const pattern = new RegExp("^" + entry.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replaceAll("\\*", ".*") + "$", "u");
+
+	return (id) => pattern.test(id);
 }
 
 function fileOf(id: string) {
@@ -66,6 +72,26 @@ function knownTests(model: Model) {
 	}
 
 	return known;
+}
+
+// (the tests no feature claims, each with the features that own its file: found once a model, as each feature's tests are
+// asked for by four checks)
+const unclaimedByModel = new WeakMap<Model, { "id": string; "owners": string[] }[]>();
+
+function unclaimedTests(model: Model) {
+	let unclaimed = unclaimedByModel.get(model);
+
+	if (unclaimed === undefined) {
+		const claims = Object.values(model.features).flatMap((each) => each["tests"] ?? []).map((claim) => matcherOf(claim));
+
+		unclaimed = knownTests(model).ids.filter((id) => !claims.some((matches) => matches(id))).map((id) => ({
+			"id": id,
+			"owners": ownersOf(model, fileOf(id))
+		}));
+		unclaimedByModel.set(model, unclaimed);
+	}
+
+	return unclaimed;
 }
 
 export function hasPassed(model: Model, test: string): boolean {
