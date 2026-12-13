@@ -418,6 +418,11 @@ export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, ca
 
 			return result;
 		};
+
+		// (realpath's native one, as Node's has, decided as the other: Vite takes fs.realpathSync.native off Windows)
+		if (typeof (real as { "native"?: unknown }).native === "function") {
+			Object.assign(gated[method] as object, { "native": gated[method] });
+		}
 	}
 
 	if (!promises && typeof fs["promises"] === "object") {
@@ -699,6 +704,7 @@ if (isEntry(import.meta)) {
 		// A read is made without asking, and a write the policy allows is too.
 		asked.length = 0;
 		assert.equal(gated.readFileSync("out.txt", "utf8"), "x");
+		assert.equal(gated.realpathSync.native("out.txt"), fs.realpathSync.native(path.join(folder, "out.txt")));
 		gate.policy = withRule(EMPTY_POLICY, "fs:write", asked[0]?.resource ?? resolved(folder, "out.txt"), "allow");
 		gated.writeFileSync("out.txt", "y");
 		assert.equal(asked.length, 0);
