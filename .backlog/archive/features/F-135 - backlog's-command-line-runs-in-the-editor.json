@@ -1,5 +1,6 @@
 {
   "title": "backlog's command line runs in the editor",
   "why": "`backlog check` runs in the editor's terminal as it does on a machine, so records are checked where they're written. Today `npx tsx packages/backlog/cli check` there stops at its first `git ls-files`, asking whether the program may start git, since no rule in the repository's policy says. It's built when records are next checked in the editor.",
-  "parent": "F-1"
+  "parent": "F-1",
+  "went": "Built: git's reads start unasked by the editor's own rules, in F-58, and a relative cwd runs from the program's own, in F-51. Its speed is F-138."
 }

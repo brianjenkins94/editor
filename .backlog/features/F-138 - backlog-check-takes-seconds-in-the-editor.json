@@ -1,0 +1,5 @@
+{
+  "title": "backlog check takes seconds in the editor",
+  "why": "Records are checked in the editor as quickly as on a machine, so a check is run after each change rather than put off. Today `npx tsx packages/backlog/cli check` takes 1,765 s in the editor's terminal (backlog.check.check, 2026-12-13) against 5.6 s on Node, and its count differs: 1 regressed there, 0 on Node, as it reads the editor's own kept runs too. It's built when a check in the editor is next waited on.",
+  "parent": "F-1"
+}
