@@ -117,6 +117,11 @@ export function createHash(algorithm: string): Hash {
 	return new Hash(algorithm);
 }
 
+// A digest in one call, as Node's crypto.hash makes it, in hex unless it's told otherwise: Vite names its files so.
+export function hash(algorithm: string, data: string | Buffer | Uint8Array, outputEncoding = "hex"): string | Buffer {
+	return createHash(algorithm).update(data).digest(outputEncoding);
+}
+
 // ============================================================================
 // HMAC functions
 // ============================================================================
@@ -1077,6 +1082,7 @@ export default {
 	"randomInt": randomInt,
 	"getRandomValues": getRandomValues,
 	"createHash": createHash,
+	"hash": hash,
 	"createHmac": createHmac,
 	"createSign": createSign,
 	"createVerify": createVerify,
@@ -1120,6 +1126,7 @@ if (isEntry(import.meta)) {
 	for (const algorithm of ["sha1", "sha256", "sha384", "sha512", "md5"]) {
 		for (const text of ["", "abc", "blob 6\0hello\n", "x".repeat(1000)]) {
 			assert.equal(createHash(algorithm).update(text).digest("hex"), node.createHash(algorithm).update(text).digest("hex"), `${algorithm} of ${JSON.stringify(text.slice(0, 12))}`);
+			assert.equal(hash(algorithm, text), node.hash(algorithm, text), `${algorithm} in one call of ${JSON.stringify(text.slice(0, 12))}`);
 			assert.equal(createHmac(algorithm, "key").update(text).digest("hex"), node.createHmac(algorithm, "key").update(text).digest("hex"), `${algorithm} HMAC of ${JSON.stringify(text.slice(0, 12))}`);
 		}
 	}

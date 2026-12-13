@@ -90,7 +90,8 @@ export default {
 					"default": "HEAD",
 					"positional": true,
 					"doc": "Which."
-				}
+				},
+				"short": { "format": Boolean, "default": false, "doc": "Its first 7 characters, as a build stamps its release." }
 			}
 		},
 		"show": {

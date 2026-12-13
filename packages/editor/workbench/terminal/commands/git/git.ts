@@ -347,7 +347,7 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 			};
 		},
 		// eslint-disable-next-line ts/naming-convention -- git's name for it
-		"rev-parse": async (config, ctx, leading) => ok(await revParse(await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), config.get("rev") as string) + "\n"),
+		"rev-parse": async (config, ctx, leading) => ok((await revParse(await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), config.get("rev") as string)).slice(0, config.get("short") === true ? 7 : undefined) + "\n"),
 		"show": async (config, ctx, leading) => ({
 			"stdout": fromBytes(await showBlob(await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), config.get("object") as string)),
 			"stderr": "",
