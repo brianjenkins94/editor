@@ -1,5 +1,11 @@
 {
   "title": "The editor runs the change it holds",
   "why": "A change to the editor made in the editor is tried there before it's pushed: the editor serves itself from its workspace. Today the editor on localhost is Vite serving the machine's checkout, so a change made in a workspace loaded from GitHub reaches the running editor only once it's pushed and pulled into that checkout. It's built when the editor is developed only in the editor.",
-  "parent": "F-6"
+  "parent": "F-6",
+  "questions": [
+    {
+      "id": "how",
+      "text": "packages/editor's `npm run dev` in the editor's terminal now gets as far as Vite's own plugins: vite's nested rolldown binding reaches its threads (run/install.ts), and the program's fs keeps realpathSync.native (capabilities/gate.ts). The next run crashed the tab, out of memory, about 90 s in: Vite, rolldown's WebAssembly with a worker and an almostnode runtime for each of its threads, and the editor's esbuild pre-build, all in the editor's own tab. Keep going this way, finding what takes the memory, the threads first, at the risk of the tab crashing again on each try; or serve the editor from its workspace another way, its own build (build.ts) run in the editor and its output served by the service worker, without Vite's dev server?"
+    }
+  ]
 }
