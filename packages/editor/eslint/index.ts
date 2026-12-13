@@ -30,7 +30,8 @@ export const eslintExtension: OwnExtension = {
 // What a lint found, and the fixed text when it was asked to fix and fixed any.
 interface Linted { "messages": Message[]; "output"?: string }
 
-interface Linter { "worker": Worker; "lint": (file: string, text: string, fix?: boolean) => Promise<Linted> }
+// (`loaded` once ESLint has answered: until then, it's loading the workspace's config and plugins)
+interface Linter { "worker": Worker; "lint": (file: string, text: string, fix?: boolean) => Promise<Linted>; "loaded": () => boolean }
 
 // ESLint's worker, started as a file is first linted, once the workspace's packages are pinned: ESLint and its config's
 // plugins are fetched as the worker first requires them (F-48). One that failed is let go, so the next lint starts
@@ -48,6 +49,7 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 		const { store, tmp } = sharedStores();
 		const synced = new SharedArrayBuffer(4);
 		let next = 0;
+		let loaded = false;
 
 		void syncVersions(vscode).finally(function() {
 			Atomics.store(new Int32Array(synced), 0, 1);
@@ -87,6 +89,7 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 			if ("error" in said) {
 				call?.reject(new Error(said.error));
 			} else {
+				loaded = true;
 				call?.resolve({ "messages": said.messages, "output": said.output });
 			}
 		});
@@ -99,6 +102,7 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 
 		const one: Linter = {
 			"worker": worker,
+			"loaded": () => loaded,
 			"lint": async function(file, text, fix = false) {
 				next += 1;
 
@@ -215,9 +219,19 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 
 		using span = parent.span("editor.eslint.fix", { "path": document.uri.path, "as": as });
 		const { version } = document;
-		// (a save waits for the fix as long as one takes once ESLint is loaded; one that loads it, 63 s for this repository
-		// on a fresh page, goes on loading, and the file is saved as it is)
-		const fixing = worker().lint(document.uri.path, document.getText(), true);
+		const linter = worker();
+
+		// A save while ESLint loads, 63 s for this repository on a fresh page, is made as the file is, at once: one kept
+		// waiting even a moment spans the extensions that register their code actions as a page starts, and VS Code drops a
+		// save whose code actions' providers changed while it asked them.
+		if (!linter.loaded()) {
+			span.end({ "fixed": false, "loading": true });
+
+			return [];
+		}
+
+		// (and one whose fix takes longer than one does once ESLint is loaded is made as the file is too)
+		const fixing = linter.lint(document.uri.path, document.getText(), true);
 
 		// (one that fails after the save went on fails unseen, as the next lint loads ESLint again)
 		fixing.catch(() => undefined);

@@ -70,9 +70,8 @@ test("A save before ESLint has loaded is made as the file is, while ESLint goes 
 	await openFile(workbench, "early.js");
 	await codeOf(workbench).press("ControlOrMeta+a");
 	await codeOf(workbench).pressSequentially("var early = 0;");
-	// (saved once what's typed is in, as a person saves: text that lands while a save's fix is asked for cancels the save)
-	await expect(workbench.locator(".editor-instance .view-lines").first()).toContainText("var early = 0;");
 	await codeOf(workbench).press("ControlOrMeta+s");
 
 	await expect(workbench.locator(".tab.dirty")).toHaveCount(0, { "timeout": 10_000 });
+	await expect(workbench.locator(".editor-instance .view-lines").first()).toContainText("var early = 0;");
 });
