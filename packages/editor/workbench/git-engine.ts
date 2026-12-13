@@ -865,7 +865,7 @@ export async function commitAll(message: string, leaveOut?: (path: string) => bo
 		throw new Error("nothing to commit");
 	}
 
-	return committed(message, staged, span);
+	return await committed(message, staged, span);
 }
 
 export interface CommitFile {
@@ -910,7 +910,7 @@ export async function commitSelection(message: string, files: CommitFile[], pare
 		}
 	}
 
-	return committed(message, files.map(({ path }) => path), span);
+	return await committed(message, files.map(({ path }) => path), span);
 }
 
 export async function headCommit(): Promise<string | undefined> {
