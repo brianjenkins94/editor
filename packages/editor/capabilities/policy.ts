@@ -1,5 +1,6 @@
 import type { Disposition, Policy, Rule } from "@brianjenkins94/util/silo/policy";
 import type * as vscodeApi from "vscode";
+import { isEntry } from "@brianjenkins94/util/env";
 import { userSlug } from "@brianjenkins94/util/silo/evidence";
 import { policyPath, userPolicyPath } from "@brianjenkins94/util/silo/layout";
 import { EMPTY_POLICY, parsePolicy, withRule } from "@brianjenkins94/util/silo/policy";
@@ -30,8 +31,53 @@ function written(file: string, policy: Policy): void {
 	fs.writeFileSync(file, JSON.stringify(policy, undefined, 2) + "\n");
 }
 
-// The policy a run's calls are decided by (F-58): the person's own rules, then the shared ones (.silo/policy.json), the
-// first that decides a call deciding it.
+// git's commands that only read the repository, started unasked: backlog check lists what git tracks. One that writes
+// (commit, reset, push) still asks, as git changes files and reaches remotes past the gate's own fs and net, and so does
+// one given --output, which writes a file.
+const GIT_READS = [
+	"ls-files",
+	"status",
+	"log",
+	"diff",
+	"show",
+	"rev-parse",
+	"blame"
+];
+
+// The editor's own rules, under the person's and the shared, so either file decides first.
+export const DEFAULTS: Rule[] = [
+	{
+		"when": {
+			"logicalType_id": "all",
+			"predicates": [
+				{ "target_id": "capability", "operator_id": "is", "argument": "exec" },
+				{
+					"logicalType_id": "any",
+					"predicates": [
+						{
+							"target_id": "resource",
+							"operator_id": "is_any_of",
+							"argument": GIT_READS.map((command) => `git ${command}`)
+						},
+						...GIT_READS.map((command) => ({ "target_id": "resource", "operator_id": "starts_with", "argument": `git ${command} ` }))
+					]
+				},
+				{
+					"logicalType_id": "none",
+					"predicates": [
+						{ "target_id": "resource", "operator_id": "contains", "argument": "--output" }
+					]
+				}
+			]
+		},
+		"then": [
+			{ "action_id": "allow" }
+		]
+	}
+];
+
+// The policy a run's calls are decided by (F-58): the person's own rules, then the shared ones (.silo/policy.json), then
+// the editor's, the first that decides a call deciding it.
 export function policyOf(root: string): Policy {
 	const shared = policyIn(`${root}/${policyPath()}`);
 
@@ -39,7 +85,8 @@ export function policyOf(root: string): Policy {
 		"version": shared.version,
 		"rules": [
 			...policyIn(mineIn(root)).rules,
-			...shared.rules
+			...shared.rules,
+			...DEFAULTS
 		]
 	};
 }
@@ -51,11 +98,13 @@ export function keepAlways(root: string, capability: string, resource: string, d
 	written(file, withRule(policyIn(file), capability, resource, disposition, new Date().toISOString()));
 }
 
-export interface PolicyFiles { "mine": { "file": string; "rules": Rule[] }; "shared": { "file": string; "rules": Rule[] } }
+export interface PolicyFiles { "mine": { "file": string; "rules": Rule[] }; "shared": { "file": string; "rules": Rule[] }; "defaults": Rule[] }
 
-// The policy files apart, each with its path in the workspace, for saying whose rule decides a call (F-63).
+// The policy files apart, each with its path in the workspace, for saying whose rule decides a call (F-63), and the
+// editor's rules under them.
 export function policyFiles(root: string): PolicyFiles {
 	return {
+		"defaults": DEFAULTS,
 		"mine": {
 			"file": mine(root),
 			"rules": policyIn(mineIn(root)).rules
@@ -113,4 +162,26 @@ export function installPolicy(vscode: typeof vscodeApi): void {
 	vscode.commands.registerCommand("editor.capability.replaceRule", function(file: string, previous: Rule | undefined, rule: Rule | undefined) {
 		replaceRule(rootOf(file), previous ?? undefined, rule ?? undefined);
 	});
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { effectiveDisposition } = await import("@brianjenkins94/util/silo/policy");
+
+	// A workspace with no policy files of its own: git's reads go on unasked, and the rest of git stops and asks.
+	const decided = (line: string) => effectiveDisposition(policyOf("/nowhere"), "exec", line, true);
+
+	assert.deepEqual([
+		"git ls-files",
+		"git log --oneline -1",
+		"git push origin main",
+		"git diff --output=out.patch",
+		"git ls-filesystem"
+	].map(decided), [
+		"allow",
+		"allow",
+		"review",
+		"review",
+		"review"
+	]);
 }

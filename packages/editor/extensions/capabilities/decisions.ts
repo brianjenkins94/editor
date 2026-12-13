@@ -9,20 +9,22 @@ import { describeRule } from "./rules";
 
 export const POLICY_FILES = "**/.silo/{policy.json,policy/*.json}";
 
-// The policy files apart, as the workbench reads them (`editor.capability.policyFiles`): the person's own, and the shared.
-export interface PolicyFiles { "mine": { "file": string; "rules": Rule[] }; "shared": { "file": string; "rules": Rule[] } }
+// The policy files apart, as the workbench reads them (`editor.capability.policyFiles`): the person's own, and the shared,
+// with the editor's rules under them.
+export interface PolicyFiles { "mine": { "file": string; "rules": Rule[] }; "shared": { "file": string; "rules": Rule[] }; "defaults": Rule[] }
 
 export interface Decision { "effective": Effective | "give"; "rule"?: Rule; "whose"?: "mine" | "shared" }
 
-// How a run of yours decides a call (F-58), and by whose rule: the person's own first, then the shared; with none, a
-// dangerous call stops and asks.
+// How a run of yours decides a call (F-58), and by whose rule: the person's own first, then the shared; then the editor's,
+// said as a default; with none, a dangerous call stops and asks.
 export function decisionOf(files: PolicyFiles, { capability, resource = "" }: Pick<Finding, "capability" | "resource">): Decision {
 	const subject = { "capability": capability, "resource": resource, "trigger": "you" };
 	const policy = {
 		...EMPTY_POLICY,
 		"rules": [
 			...files.mine.rules,
-			...files.shared.rules
+			...files.shared.rules,
+			...files.defaults
 		]
 	};
 	const ruleIn = (whose: "mine" | "shared"): Rule | undefined => ruleFor({ ...EMPTY_POLICY, "rules": files[whose].rules }, subject, DECIDING);
