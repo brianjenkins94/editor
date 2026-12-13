@@ -14,7 +14,9 @@ export function registerExtensionFolder<Kind extends LocalKind>(manifest: Manife
 		throw new TypeError("its package.json names no `browser` entry (a web extension's)");
 	}
 
-	const files = Array.isArray(manifest.files) ? manifest.files : [];
+	const files = Array.isArray(manifest.files)
+		? manifest.files
+		: [];
 	const odd = files.find((file) => typeof file !== "string" || file === "" || file.endsWith("/") || /[*?]/u.test(file));
 
 	if (odd !== undefined) {
@@ -30,16 +32,18 @@ export function registerExtensionFolder<Kind extends LocalKind>(manifest: Manife
 	return extension as Registered<Kind>;
 }
 
-export interface OwnExtension { "name": string; "contributes": NonNullable<Manifest["contributes"]> }
+// `publisher`, where the module stands in for an extension a workspace's settings name, as ESLint's is vscode-eslint.
+export interface OwnExtension { "name": string; "publisher"?: string; "contributes": NonNullable<Manifest["contributes"]> }
 
 // A workbench module declares its commands, debuggers and tasks in an extension of its own, and answers them with that
-// extension's API: VS Code lets only the extension that declares a debugger answer it (D-48). Its code is empty: an
-// extension without any is one VS Code deduces the kind of from what it declares, and a debugger makes it a
-// workspace extension, disabled here, where only web ones run. Code makes it a web extension, as the bridge is.
+// extension's API: VS Code lets only the extension that declares a debugger answer it (D-48), and takes a formatter
+// by its extension's id. Its code is empty: an extension without any is one VS Code deduces the kind of from what it
+// declares, and a debugger makes it a workspace extension, disabled here, where only web ones run. Code makes it a web
+// extension, as the bridge is.
 export async function ownApi(extension: OwnExtension): Promise<typeof vscodeApi> {
 	const registered = registerExtension({
 		"name": extension.name,
-		"publisher": "brianjenkins94",
+		"publisher": extension.publisher ?? "brianjenkins94",
 		"version": "0.0.1",
 		"engines": {
 			"vscode": "*"
@@ -62,7 +66,11 @@ function folderOf(given: string): URL | undefined {
 			return undefined;
 		}
 
-		return url.pathname.endsWith("/package.json") ? new URL(".", url) : new URL(url.pathname.endsWith("/") ? url.href : url.href + "/");
+		return url.pathname.endsWith("/package.json")
+			? new URL(".", url)
+			: new URL(url.pathname.endsWith("/")
+					? url.href
+					: url.href + "/");
 	} catch {
 		return undefined;
 	}
@@ -94,9 +102,13 @@ async function siteExtensions(): Promise<string[]> {
 
 	try {
 		const response = await fetch(new URL("extensions.json", root));
-		const listed = response.ok ? await response.json() as unknown : undefined;
+		const listed = response.ok
+			? await response.json() as unknown
+			: undefined;
 
-		return Array.isArray(listed) ? listed.filter((each): each is string => typeof each === "string").map((each) => new URL(each, root).href) : [];
+		return Array.isArray(listed)
+			? listed.filter((each): each is string => typeof each === "string").map((each) => new URL(each, root).href)
+			: [];
 	} catch {
 		return [];
 	}
@@ -109,7 +121,9 @@ function loadedBefore(): string[] {
 	try {
 		const loaded = JSON.parse(localStorage.getItem(LOADED_KEY) ?? "[]") as unknown;
 
-		return Array.isArray(loaded) ? loaded.filter((each): each is string => typeof each === "string") : [];
+		return Array.isArray(loaded)
+			? loaded.filter((each): each is string => typeof each === "string")
+			: [];
 	} catch {
 		return [];
 	}
@@ -132,7 +146,10 @@ async function allowed(vscode: typeof vscodeApi, base: URL): Promise<boolean> {
 		return false;
 	}
 
-	localStorage.setItem(LOADED_KEY, JSON.stringify([...loadedBefore(), base.href]));
+	localStorage.setItem(LOADED_KEY, JSON.stringify([
+		...loadedBefore(),
+		base.href
+	]));
 
 	return true;
 }
@@ -140,7 +157,10 @@ async function allowed(vscode: typeof vscodeApi, base: URL): Promise<boolean> {
 export async function loadContributedExtensions(vscode: typeof vscodeApi, log: { "error": (message: string, fields?: Record<string, unknown>) => void }): Promise<void> {
 	const site = await siteExtensions();
 
-	for (const given of new Set([...site, ...new URLSearchParams(location.search).getAll("extension")])) {
+	for (const given of new Set([
+		...site,
+		...new URLSearchParams(location.search).getAll("extension")
+	])) {
 		const base = folderOf(given);
 
 		if (base === undefined) {
@@ -156,8 +176,13 @@ export async function loadContributedExtensions(vscode: typeof vscodeApi, log: {
 				await registerExtensionFolder(await response.json() as Manifest, base, ExtensionHostKind.LocalWebWorker).whenReady();
 				followChanges(base);
 			} catch (error) {
-				log.error("contributed extension failed to load", { "url": base.href, "error": String(error) });
-				void vscode.window.showErrorMessage(`Couldn't load the extension at ${base.href}: ${error instanceof Error ? error.message : String(error)}`);
+				log.error("contributed extension failed to load", {
+					"url": base.href,
+					"error": String(error)
+				});
+				void vscode.window.showErrorMessage(`Couldn't load the extension at ${base.href}: ${error instanceof Error
+					? error.message
+					: String(error)}`);
 			}
 		}
 	}

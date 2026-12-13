@@ -1,5 +1,6 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { OwnExtension } from "../workbench/extensions";
 import type { Begun, Linting, Message, Said } from "./worker";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { log } from "@brianjenkins94/util/logger";
@@ -15,6 +16,14 @@ const LANGUAGES = new Set([
 
 // (a file being typed in is linted once it's left alone this long)
 const SETTLE_MS = 300;
+
+// ESLint here is the vscode-eslint extension, by its id, so a workspace's settings that name it as the formatter, as
+// lib's .vscode/settings.json does, have one.
+export const eslintExtension: OwnExtension = {
+	"name": "vscode-eslint",
+	"publisher": "dbaeumer",
+	"contributes": {}
+};
 
 // What a lint found, and the fixed text when it was asked to fix and fixed any.
 interface Linted { "messages": Message[]; "output"?: string }
@@ -196,33 +205,60 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		problems.delete(document.uri);
 	});
 
+	// The edit that fixes what ESLint can fix in the document: none when there's nothing to.
+	async function fixed(document: vscodeApi.TextDocument, as: string): Promise<vscodeApi.TextEdit[]> {
+		if (vscode.workspace.getWorkspaceFolder(document.uri) === undefined) {
+			return [];
+		}
+
+		using span = parent.span("editor.eslint.fix", { "path": document.uri.path, "as": as });
+		const { version } = document;
+		const { output } = await worker().lint(document.uri.path, document.getText(), true);
+
+		span.end({ "fixed": output !== undefined, "stale": document.version !== version });
+
+		// (an edit made while ESLint fixed the text it was given would be lost under the whole new text)
+		return output === undefined || document.version !== version
+			? []
+			: [
+					vscode.TextEdit.replace(new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), output)
+				];
+	}
+
+	const selector = [...LANGUAGES].map((language) => ({ "language": language }));
+
 	// What ESLint can fix, fixed as the file is saved: settings-defaults.jsonc asks for source.fixAll.eslint on save, as
 	// the vscode-eslint extension has it. Only when asked for by that kind, so a light bulb doesn't lint the file again.
 	const fixAll = vscode.CodeActionKind.SourceFixAll.append("eslint");
 
-	vscode.languages.registerCodeActionsProvider([...LANGUAGES].map((language) => ({ "language": language })), {
+	vscode.languages.registerCodeActionsProvider(selector, {
 		"provideCodeActions": async function(document, _range, context) {
-			if (context.only?.contains(fixAll) !== true || vscode.workspace.getWorkspaceFolder(document.uri) === undefined) {
+			if (context.only?.contains(fixAll) !== true) {
 				return [];
 			}
 
-			using span = parent.span("editor.eslint.fix", { "path": document.uri.path });
-			const { output } = await worker().lint(document.uri.path, document.getText(), true);
+			const edits = await fixed(document, "fixAll");
 
-			span.end({ "fixed": output !== undefined });
-
-			if (output === undefined) {
+			if (edits.length === 0) {
 				return [];
 			}
 
 			const action = new vscode.CodeAction("Fix all ESLint problems", fixAll);
 
 			action.edit = new vscode.WorkspaceEdit();
-			action.edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), output);
+			action.edit.set(document.uri, edits);
 
 			return [action];
 		}
 	}, {
 		"providedCodeActionKinds": [fixAll]
+	});
+
+	// Formatting is fixing, as vscode-eslint's formatter is: a workspace's settings that make it the formatter, with
+	// formatOnSave, have the same fixes the fix-all makes.
+	vscode.languages.registerDocumentFormattingEditProvider(selector, {
+		"provideDocumentFormattingEdits": async function(document) {
+			return fixed(document, "format");
+		}
 	});
 }
