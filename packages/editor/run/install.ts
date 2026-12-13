@@ -179,12 +179,12 @@ export function compiledIn(store: Store): Compiled {
 // time. The pins are read at the first such require, once `synced` says the workspace's package.json files are
 // resolved, so a program that requires nothing from npm doesn't wait for them. A run that can wait on its host has the
 // package's tree fetched at once with `fetchAll`, as each fetched alone would wait on the last: eslint's config needs 108.
-export function installer(root: string, store: Store, synced?: Int32Array, fetchAll?: (wanted: Wanted[]) => void): (name: string) => boolean {
+export function installer(root: string, store: Store, synced?: Int32Array, fetchAll?: (wanted: Wanted[]) => void): (name: string, fromDir?: string) => boolean {
 	let packages: Record<string, Resolved> | undefined;
 	// (what's placed in node_modules, at which version, so a package asked for again isn't placed again)
 	const placed = new Map<string, string>();
 
-	return function(name) {
+	return function install(name, fromDir = "/") {
 		const first = packages === undefined;
 
 		if (first) {
@@ -193,6 +193,14 @@ export function installer(root: string, store: Store, synced?: Int32Array, fetch
 			}
 
 			packages = pinsOf(root);
+		}
+
+		// (one a package nests, asked for from inside that package, is placed with it: a thread started on a file of vite's
+		// own rolldown binding hasn't required vite, and the version pinned at the top isn't the one vite nests)
+		const outer = /\/node_modules\/((?:@[^/]+\/)?[^/]+)$/u.exec(fromDir)?.[1];
+
+		if (outer !== undefined && outer !== name && packages[outer]?.nested?.[name] !== undefined) {
+			return install(outer);
 		}
 
 		const pinned = packages[name];
@@ -275,10 +283,11 @@ if (isEntry(import.meta)) {
 				},
 				"@brianjenkins94/hub": { "version": "1.0.0", "range": "file:packages/hub", "link": "packages/hub" },
 				"@rolldown/binding-linux-x64-gnu": { "version": "1.4.0", "range": "1.4.0", "platform": true },
+				"@rolldown/binding-wasm32-wasi": { "version": "1.4.0", "range": "1.4.0" },
 				"vite": {
 					"version": "8.4.1",
 					"range": "^8",
-					"nested": { "@rolldown/binding-linux-x64-gnu": "1.3.4" }
+					"nested": { "@rolldown/binding-linux-x64-gnu": "1.3.4", "@rolldown/binding-wasm32-wasi": "1.3.4" }
 				}
 			}
 		}));
@@ -302,8 +311,13 @@ if (isEntry(import.meta)) {
 		assert.equal(install("left-pad"), false);
 		assert.equal(install("@rolldown/binding-linux-x64-gnu"), false);
 		assert.equal(fetched.length, 3);
+
+		// One a package nests, asked for from inside it, as a thread started on a file of vite's own rolldown binding asks,
+		// is placed with the package that nests it, at the version it nests, not the one pinned at the top.
+		assert.equal(install("@rolldown/binding-wasm32-wasi", "/node_modules/vite"), true);
+		assert.equal(version(`${MEMORY}/vite/node_modules/@rolldown/binding-wasm32-wasi`), "1.3.4");
 		assert.equal(install("vite"), true);
-		assert.deepEqual(fetched.slice(3), ["https://registry.npmjs.org/vite/-/vite-8.4.1.tgz"]);
+		assert.deepEqual(fetched.slice(3), ["https://registry.npmjs.org/vite/-/vite-8.4.1.tgz", "https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.3.4.tgz"]);
 
 		// The pins are read as a run first requires a package, once the workspace's package.json files are resolved, so
 		// one written after the run started counts.
