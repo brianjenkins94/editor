@@ -254,8 +254,8 @@ async function readText(path: string): Promise<string | undefined> {
 
 const SEEDS = [`${SILO_DIR}/.gitignore`, `${SILO_DIR}/.gitattributes`];
 
-async function stageSiloSeeds(): Promise<void> {
-	if (!(await status()).staged.some(({ path }) => path.startsWith(`${SILO_DIR}/`) && !SEEDS.includes(path))) {
+async function stageSiloSeeds(staged: readonly string[]): Promise<void> {
+	if (!staged.some((path) => path.startsWith(`${SILO_DIR}/`) && !SEEDS.includes(path))) {
 		return;
 	}
 
@@ -303,14 +303,46 @@ async function keepExecutables(): Promise<void> {
 	}
 }
 
-async function committed(message: string, parent: Logger = log): Promise<Committed> {
+// What the index holds that HEAD doesn't, read from the two alone: no file in the workspace is read, so it takes as long
+// as the repository's trees do, not its working tree.
+async function stagedPaths(): Promise<string[]> {
+	if (await resolveRef({ "fs": fs, "dir": DIR, "ref": "HEAD" }).catch(() => undefined) === undefined) {
+		return (await status()).staged.map(({ path }) => path);
+	}
+
+	const staged: string[] = [];
+
+	await walk({
+		"fs": fs,
+		"dir": DIR,
+		"trees": [
+			TREE({ "ref": "HEAD" }),
+			STAGE()
+		],
+		"map": async (path, [head, stage]) => {
+			if (await head?.type() === "tree" || await stage?.type() === "tree") {
+				return true;
+			}
+
+			if (await head?.oid() !== await stage?.oid() || await head?.mode() !== await stage?.mode()) {
+				staged.push(path);
+			}
+
+			return true;
+		}
+	});
+
+	return staged;
+}
+
+async function committed(message: string, staged: readonly string[], parent: Logger = log): Promise<Committed> {
 	const author = await parent.span("editor.workbench.git-engine.author", {}, async () => authorOf().catch(() => undefined));
 
 	if (author !== undefined) {
 		await parent.span("editor.workbench.git-engine.identity", {}, async () => recordIdentity(author).catch(() => { /* the commit's author is what matters here */ }));
 	}
 
-	await parent.span("editor.workbench.git-engine.seeds", {}, async () => stageSiloSeeds());
+	await parent.span("editor.workbench.git-engine.seeds", {}, async () => stageSiloSeeds(staged));
 	await parent.span("editor.workbench.git-engine.modes", {}, async () => keepExecutables());
 
 	const merging = await mergingIn();
@@ -334,7 +366,7 @@ async function committed(message: string, parent: Logger = log): Promise<Committ
 }
 
 export async function commitIndex(message: string): Promise<Committed> {
-	return committed(message);
+	return committed(message, await stagedPaths());
 }
 
 export interface LogEntry { "oid": string; "message": string; "author": { "name": string; "email": string; "timestamp": number; "timezoneOffset": number } }
@@ -827,11 +859,13 @@ export async function commitAll(message: string, leaveOut?: (path: string) => bo
 
 	await span.span("editor.workbench.git-engine.stage", {}, async () => stageAll(leaveOut));
 
-	if ((await span.span("editor.workbench.git-engine.status", {}, async () => status())).staged.length === 0) {
+	const staged = await span.span("editor.workbench.git-engine.staged", {}, async () => stagedPaths());
+
+	if (staged.length === 0) {
 		throw new Error("nothing to commit");
 	}
 
-	return committed(message, span);
+	return committed(message, staged, span);
 }
 
 export interface CommitFile {
@@ -842,13 +876,11 @@ export interface CommitFile {
 
 export async function commitSelection(message: string, files: CommitFile[], parent: Logger = log): Promise<Committed> {
 	using span = parent.span("editor.workbench.git-engine.commit", { "files": files.length });
-	const { staged, unstaged } = await span.span("editor.workbench.git-engine.status", {}, async () => status());
+	const staged = await span.span("editor.workbench.git-engine.staged", {}, async () => stagedPaths());
 
-	await span.span("editor.workbench.git-engine.reset", { "changes": staged.length + unstaged.length }, async () => {
-		for (const path of new Set([
-			...staged,
-			...unstaged
-		].map((change) => change.path))) {
+	// (only what the index holds differently from HEAD: resetting the rest changes nothing, and a path at a time is 50 ms)
+	await span.span("editor.workbench.git-engine.reset", { "staged": staged.length }, async () => {
+		for (const path of staged) {
 			try {
 				await resetIndex({ "fs": fs, "dir": DIR, "filepath": path });
 			} catch { /* nothing to reset */ }
@@ -878,7 +910,7 @@ export async function commitSelection(message: string, files: CommitFile[], pare
 		}
 	}
 
-	return committed(message, span);
+	return committed(message, files.map(({ path }) => path), span);
 }
 
 export async function headCommit(): Promise<string | undefined> {
@@ -1066,4 +1098,27 @@ if (isEntry(import.meta)) {
 	});
 	await during;
 	assert.deepEqual(JSON.parse(said(await status([]))), { "staged": [], "unstaged": [] });
+
+	// a commit of some files is of those alone: what else was staged or changed stays out of it, and stays changed
+	await fresh();
+	await fs.promises.writeFile(`${DIR}/a.txt`, "a\n");
+	await fs.promises.writeFile(`${DIR}/b.txt`, "b\n");
+	await add({ "fs": fs, "dir": DIR, "filepath": "." });
+	await commit({
+		"fs": fs,
+		"dir": DIR,
+		"message": "first",
+		"author": who
+	});
+	await fs.promises.writeFile(`${DIR}/a.txt`, "a, edited\n");
+	await fs.promises.writeFile(`${DIR}/b.txt`, "b, edited\n");
+	await fs.promises.writeFile(`${DIR}/c.txt`, "c\n");
+	await add({ "fs": fs, "dir": DIR, "filepath": "b.txt" });
+
+	const { oid } = await commitSelection("a alone", [{ "path": "a.txt" }]);
+	const committedAs = async (path: string): Promise<string> => new TextDecoder().decode((await readBlob({ "fs": fs, "dir": DIR, "oid": oid, "filepath": path })).blob);
+
+	assert.equal(await committedAs("a.txt"), "a, edited\n");
+	assert.equal(await committedAs("b.txt"), "b\n");
+	assert.equal(said(await status()), said({ "staged": [], "unstaged": [{ "path": "b.txt", "status": "M" }, { "path": "c.txt", "status": "A" }] }));
 }
