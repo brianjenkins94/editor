@@ -2,7 +2,7 @@
 // Problems. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { openEditor, openFile, problems, retype } from "./editor.mjs";
+import { openEditor, openFile, problems, retype, runCommand } from "./editor.mjs";
 
 test("ESLint lints a file as it's opened, with the workspace's config, and what it finds is in Problems", async ({ page }) => {
 	const workbench = await openEditor(page, {
@@ -49,5 +49,8 @@ test("What ESLint can fix in a file is fixed as it's saved, with ESLint as the f
 	await retype(workbench, "var again = 2;");
 
 	await expect(workbench.locator(".editor-instance .view-lines").first()).toContainText("let again = 2;", { "timeout": 30_000 });
-	await expect(workbench.locator(".notification-list-item", { "hasText": "not available" })).toHaveCount(0);
+	// (a formatter that isn't there is said in the notification center, without a toast)
+	await runCommand(workbench, "Notifications: Show Notifications");
+	await expect(workbench.locator(".notifications-center")).toBeVisible({ "timeout": 10_000 });
+	await expect(workbench.locator(".notifications-center .notification-list-item", { "hasText": "not available" })).toHaveCount(0);
 });
