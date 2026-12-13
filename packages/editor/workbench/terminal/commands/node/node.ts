@@ -195,6 +195,33 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 			return found;
 		}
 
+		// (a folder runs its index, as tsx runs it)
+		async function entryOf(path: string): Promise<string> {
+			const stat = await ctx.fs.stat(path).catch(() => undefined);
+
+			if (stat?.isDirectory !== true) {
+				return path;
+			}
+
+			for (const extension of [
+				".ts",
+				".tsx",
+				".mts",
+				".cts",
+				".js",
+				".mjs",
+				".cjs"
+			]) {
+				const index = `${path}/index${extension}`;
+
+				if (await ctx.fs.stat(index).then(() => true, () => false)) {
+					return index;
+				}
+			}
+
+			return path;
+		}
+
 		// (what's piped to node is the program's stdin, ended as the pipe is, in place of what's typed in the terminal)
 		function stdinOf(typed: typeof typing): typeof typing {
 			const piped = pipedIn(ctx);
@@ -209,7 +236,7 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 
 		async function runFile(target: string, programArgs: string[], title: string): Promise<{ "stdout": string; "stderr": string; "exitCode": number }> {
 			const env = ctx.exportedEnv ?? Object.fromEntries(ctx.env);
-			const file = resolvePosix(ctx.cwd, target);
+			const file = await entryOf(resolvePosix(ctx.cwd, target));
 			const controller = new AbortController();
 
 			if (ctx.signal !== undefined) {

@@ -8,6 +8,8 @@ const FILES = {
 	...READABLE_TERMINAL,
 	"hello.txt": "hello from the file\n",
 	"args.js": "console.log(process.argv.slice(2).join(\" \"));\n",
+	// (an app's entrypoint, as CLAUDE.md lays one out: a folder, run by its index)
+	"greets/index.ts": "const name: string = process.argv[2];\n\nconsole.log(`greets ${name}`);\n",
 	"env.js": "console.log(\"greeting \" + process.env.GREETING + \", one \" + process.env.ONE + \", two \" + process.env.TWO);\n",
 	// (what env.js reads from the folder it runs in, unless the shell says otherwise)
 	".env": "GREETING=from the file\nTWO=2\n",
@@ -32,7 +34,12 @@ const FILES = {
 			})),
 			// (and the git remote.mjs starts)
 			{
-				"when": { "logicalType_id": "all", "predicates": [{ "target_id": "capability", "operator_id": "is", "argument": "exec" }] },
+				"when": {
+					"logicalType_id": "all",
+					"predicates": [
+						{ "target_id": "capability", "operator_id": "is", "argument": "exec" }
+					]
+				},
 				"then": [
 					{ "action_id": "allow" }
 				]
@@ -40,7 +47,11 @@ const FILES = {
 		]
 	}),
 	// (a package's tests, as this repository's are run: npm's script starts tsx, which starts node on each file)
-	"sums/package.json": JSON.stringify({ "name": "sums", "type": "module", "scripts": { "test": "tsx run.ts" } }),
+	"sums/package.json": JSON.stringify({
+		"name": "sums",
+		"type": "module",
+		"scripts": { "test": "tsx run.ts" }
+	}),
 	"sums/run.ts": `import { spawnSync } from "node:child_process";\n\nconst { status }: { "status": number } = spawnSync("node", ["--import", "tsx", "--test", "--test-force-exit", "sum.test.ts"], { "stdio": "inherit" });\n\nprocess.exitCode = status;\n`,
 	"sums/sum.test.ts": `import assert from "node:assert";\nimport { test } from "node:test";\n\ntest("adds", () => assert.equal(1 + 1, 2));\ntest("subtracts", () => assert.equal(1 - 1, 1));\n`,
 	// (a program lasts while a timer it set is to fire, as Node's process does)
@@ -173,6 +184,14 @@ test("node runs a file with its arguments until it ends or Ctrl-C stops it, and 
 
 	await second.input.pressSequentially(`kill ${id} && ps\n`);
 	await expect(second.output).toContainText("nothing is running", { "timeout": 15_000 });
+});
+
+test("tsx runs a folder by its index", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("npx tsx greets someone\n");
+	await expect(output).toContainText("greets someone", { "timeout": 60_000 });
 });
 
 test("node gives a program its folder's .env, and over it the shell's exported variables and those set on its line, and a node the program starts the environment it's given", async ({ page }) => {
