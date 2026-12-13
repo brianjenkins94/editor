@@ -1,5 +1,11 @@
 {
   "title": "The editor runs the change it holds",
-  "why": "A change to the editor made in the editor is tried there before it's pushed: the editor serves itself from its workspace. Today the editor on localhost is Vite serving the machine's checkout, so a change made in a workspace loaded from GitHub reaches the running editor only once it's pushed and pulled into that checkout. It's built when the editor is developed only in the editor. It's served as the machine's checkout is, by packages/editor's `npm run dev` in the editor's terminal, Vite's dev server with the editor's own plugins, not by a build of its own: one way to serve a package, the editor included (README, Tenets 5). That run gets as far as Vite's plugins, as vite's nested rolldown binding reaches its threads (run/install.ts) and the program's fs keeps realpathSync.native (capabilities/gate.ts), and then runs the tab out of memory, about 90 s in.",
-  "parent": "F-6"
+  "why": "A change to the editor made in the editor is tried there before it's pushed: the editor serves itself from its workspace. Today the editor on localhost is Vite serving the machine's checkout, so a change made in a workspace loaded from GitHub reaches the running editor only once it's pushed and pulled into that checkout. It's built when the editor is developed only in the editor. It's served as the machine's checkout is, by packages/editor's `npm run dev` in the editor's terminal, Vite's dev server with the editor's own plugins, not by a build of its own: one way to serve a package, the editor included (README, Tenets 5). That run gets as far as Vite's plugins, as vite's nested rolldown binding reaches its threads (run/install.ts) and the program's fs keeps realpathSync.native (capabilities/gate.ts), and then runs out of room: its pre-build (build.ts's preBuild) writes dist/, about 157 MB a build, 80 MB of it source maps, into the workspace's store, which holds 128 MB in all (shared/workspace-bytes.ts). An earlier run ran the tab out of memory, about 90 s in.",
+  "parent": "F-6",
+  "questions": [
+    {
+      "id": "output",
+      "text": "Where does the editor's own build put what it writes, when it's built in the editor? The workspace's store is one 128 MB buffer, shared by every realm and kept across reloads, and one build writes about 157 MB. A bigger workspace store keeps dist/ where the checkout has it, but every page reserves it and keeps what's built; /tmp, made bigger, is shared and isn't kept, but the build would write somewhere the checkout's doesn't; or a store of its own for what git ignores and a run writes, shared and not kept, mounted where the checkout has it."
+    }
+  ]
 }
