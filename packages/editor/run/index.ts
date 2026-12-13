@@ -640,10 +640,10 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 		const uri = await workspaceFile(vscode, path);
 
 		const lines: string[] = [];
-		const asked = Promise.withResolvers<{ "asking": AskEvent }>();
+		const asked = Promise.withResolvers<{ "asking": AskEvent; "session": string }>();
 		const listening = vscode.debug.onDidReceiveDebugSessionCustomEvent(function({ session, event, body }) {
 			if (event === "ask" && session.configuration["program"] === uri.path) {
-				asked.resolve({ "asking": body as AskEvent });
+				asked.resolve({ "asking": body as AskEvent, "session": session.id });
 			}
 		});
 		const wait = typeof timeoutMs === "number" && timeoutMs > 0
@@ -674,6 +674,7 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 						"callee": callee,
 						"resource": resource,
 						"line": line + 1,
+						"session": answer.session,
 						"answer": "in the Margin, on its line"
 					}
 				};

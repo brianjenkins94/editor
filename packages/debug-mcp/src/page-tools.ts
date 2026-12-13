@@ -17,6 +17,7 @@ import type { DebugMcp } from "./server";
 import { defineTool, fail, ok, removeTool, toolNames, updateTool } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
 import { PAGE_TOOL, PAGE_TOOL_NAME, PAGE_TOOLS, PAGE_TOOLS_CHANGED } from "../../observability/src/page-tools";
+import { judged } from "./asks";
 import { callTab } from "./forward";
 
 const REFRESH_MS = 200;
@@ -31,7 +32,9 @@ function shapeOf(schema: Record<string, unknown>): Record<string, z.ZodType> {
 	try {
 		const parsed = z.fromJSONSchema(schema);
 
-		return parsed instanceof z.ZodObject ? parsed.shape : {};
+		return parsed instanceof z.ZodObject
+			? parsed.shape
+			: {};
 	} catch {
 		return {};
 	}
@@ -76,13 +79,18 @@ export function syncPageTools(server: McpServer, debugMcp: DebugMcp): PageToolSy
 
 			missed ||= answer === undefined;
 
-			for (const spec of Array.isArray(served) ? served : []) {
+			for (const spec of Array.isArray(served)
+				? served
+				: []) {
 				if (typeof spec?.name === "string" && PAGE_TOOL_NAME.test(spec.name) && !reserved.has(spec.name)) {
 					if (!specs.has(spec.name)) {
 						specs.set(spec.name, spec);
 					}
 
-					serving.set(spec.name, [...serving.get(spec.name) ?? [], tab]);
+					serving.set(spec.name, [
+						...serving.get(spec.name) ?? [],
+						tab
+					]);
 				}
 			}
 		}
@@ -98,7 +106,12 @@ export function syncPageTools(server: McpServer, debugMcp: DebugMcp): PageToolSy
 		// a complete read takes away a tool no tab serves any more.
 		if (missed) {
 			for (const [name, tabs] of serving) {
-				servedBy.set(name, [...new Set([...servedBy.get(name) ?? [], ...tabs])]);
+				servedBy.set(name, [
+					...new Set([
+						...servedBy.get(name) ?? [],
+						...tabs
+					])
+				]);
 			}
 		} else {
 			servedBy.clear();
@@ -107,7 +120,9 @@ export function syncPageTools(server: McpServer, debugMcp: DebugMcp): PageToolSy
 				servedBy.set(name, tabs);
 			}
 
-			for (const name of [...registered.keys()]) {
+			for (const name of [
+				...registered.keys()
+			]) {
 				if (!specs.has(name)) {
 					removeTool(server, name);
 					registered.delete(name);
@@ -128,22 +143,36 @@ export function syncPageTools(server: McpServer, debugMcp: DebugMcp): PageToolSy
 				"config": {
 					"title": name,
 					"description": `${String(spec.description)} (Served by a connected page; pass \`tab\` when several serve it.)`,
-					"inputSchema": { ...shapeOf(spec.inputSchema ?? {}), "tab": z.string().optional().describe("The tab serving this tool (from tabs_list). Omit for the editor tab, or when only one tab serves it.") }
+					"inputSchema": {
+						...shapeOf(spec.inputSchema ?? {}),
+						"tab": z.string().optional().describe("The tab serving this tool (from tabs_list). Omit for the editor tab, or when only one tab serves it.")
+					}
 				},
 				"handler": async (args) => {
 					const { tab, "_approved": _, ...rest } = (args ?? {}) as Record<string, unknown> & { "tab"?: string };
 					const tabs = servedBy.get(name) ?? [];
 					// The call's own timeout, else the tool's, else ours — and a moment more, so a tool that times out its own
 					// work says so itself.
-					const timeoutMs = (typeof rest["timeoutMs"] === "number" ? rest["timeoutMs"] : spec.timeoutMs ?? CALL_MS) + GRACE_MS;
+					const timeoutMs = (typeof rest["timeoutMs"] === "number"
+						? rest["timeoutMs"]
+						: spec.timeoutMs ?? CALL_MS) + GRACE_MS;
+
+					const serving = tab ?? (tabs.length === 1
+						? tabs[0]
+						: undefined);
 
 					try {
-						const answer = await callTab(debugMcp, PAGE_TOOL + "." + name, tab ?? (tabs.length === 1 ? tabs[0] : undefined), rest, timeoutMs);
+						const answer = await callTab(debugMcp, PAGE_TOOL + "." + name, serving, rest, timeoutMs);
 
-						// A tool written with util/mcp (the editor's) answers with its own ToolResult; any other answer is the value.
-						return isToolResult(answer) ? answer : await ok(answer);
+						// A tool written with util/mcp (the editor's) answers with its own ToolResult; any other answer is the value. A
+						// run's question in it is put to BERNARD and JUDICIAL, and JUDICIAL's answer is given as debug_decide gives one.
+						return await judged(isToolResult(answer)
+							? answer
+							: await ok(answer), name, async (choice, session) => callTab(debugMcp, PAGE_TOOL + ".debug_decide", serving, { "choice": choice, "session": session }, CALL_MS));
 					} catch (error) {
-						return fail(error instanceof Error ? error.message : String(error));
+						return fail(error instanceof Error
+							? error.message
+							: String(error));
 					}
 				}
 			}));

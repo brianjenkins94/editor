@@ -346,3 +346,60 @@ test("a tab that goes away mid-call fails the call then, rather than at its time
 	assert.ok(Date.now() - started < 10_000, `failed in ${String(Date.now() - started)}ms, not at its 10-minute timeout`);
 	await toolsWhen((names) => !names.includes("never_answers"));
 });
+
+test("a run's question is JUDICIAL's to answer where the person set one, and a call on BERNARD's list stays theirs", async () => {
+	const decided: unknown[] = [];
+	const asking = (resource: string): Record<string, unknown> => ({
+		"asking": {
+			"capability": "exec",
+			"callee": "child_process.execSync",
+			"resource": resource,
+			"session": "run-1"
+		}
+	});
+
+	await connectTab(tabHub("t9", [
+		{
+			"name": "script_run",
+			"description": "Runs a file.",
+			"inputSchema": {
+				"type": "object",
+				"properties": {
+					"line": { "type": "string" }
+				}
+			},
+			"handler": (args) => asking(String(args["line"]))
+		},
+		{
+			"name": "debug_decide",
+			"description": "Answers a call a run stopped at.",
+			"inputSchema": { "type": "object" },
+			"handler": (args) => {
+				decided.push(args);
+
+				return { "ended": true };
+			}
+		}
+	]));
+	await toolsWhen((names) => names.includes("script_run"));
+
+	process.env["JUDICIAL"] = "deny";
+
+	try {
+		const denied = (await call("script_run", { "line": "git push origin main", "tab": "t9" })).value as Record<string, unknown>;
+
+		assert.deepEqual(denied["judicial"], { "scope": "exec:git", "behavior": "deny", "message": "JUDICIAL=deny" });
+		assert.deepEqual(decided, [
+			{ "choice": "deny", "session": "run-1" }
+		]);
+
+		const kept = (await call("script_run", { "line": "rm -rf build", "tab": "t9" })).value as { "asking": Record<string, unknown> };
+
+		assert.match(String(kept.asking["bernard"]), /exec:rm/u);
+		assert.equal(decided.length, 1);
+	} finally {
+		delete process.env["JUDICIAL"];
+	}
+
+	assert.deepEqual((await call("script_run", { "line": "git push origin main", "tab": "t9" })).value, asking("git push origin main"));
+});
