@@ -3,7 +3,7 @@ import type { RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Model } from "./load";
 import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
-import { covers } from "./ownership";
+import { covers, ownersOf } from "./ownership";
 
 export function testsOf(model: Model, feature: string, parent: Logger = log): string[] {
 	using span = parent.span("backlog.evidence.tests", { "feature": feature });
