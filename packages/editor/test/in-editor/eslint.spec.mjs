@@ -22,12 +22,20 @@ test("ESLint lints a file as it's opened, with the workspace's config, and what 
 	await expect(rows.filter({ "hasText": "no-unused-vars" })).toHaveCount(1, { "timeout": 240_000 });
 });
 
-test("What ESLint can fix in a file is fixed as it's saved", async ({ page }) => {
+// (with the settings lib's .vscode has, which name vscode-eslint as the formatter: ESLint here is that extension)
+test("What ESLint can fix in a file is fixed as it's saved, with ESLint as the formatter", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		"package.json": JSON.stringify({
 			"name": "fixed",
 			"type": "module",
 			"devDependencies": { "eslint": "^9" }
+		}, undefined, 2) + "\n",
+		".vscode/settings.json": JSON.stringify({
+			"[javascript]": {
+				"editor.codeActionsOnSave": { "source.fixAll.eslint": "explicit" },
+				"editor.defaultFormatter": "dbaeumer.vscode-eslint",
+				"editor.formatOnSave": true
+			}
 		}, undefined, 2) + "\n",
 		"eslint.config.js": "export default [{ \"rules\": { \"no-var\": \"error\" } }];\n",
 		"fixed.js": "var fixed = 1;\n"
@@ -41,4 +49,5 @@ test("What ESLint can fix in a file is fixed as it's saved", async ({ page }) =>
 	await retype(workbench, "var again = 2;");
 
 	await expect(workbench.locator(".editor-instance .view-lines").first()).toContainText("let again = 2;", { "timeout": 30_000 });
+	await expect(workbench.locator(".notification-list-item", { "hasText": "not available" })).toHaveCount(0);
 });
