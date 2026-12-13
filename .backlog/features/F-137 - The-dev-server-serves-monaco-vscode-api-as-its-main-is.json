@@ -1,0 +1,5 @@
+{
+  "title": "The dev server serves monaco-vscode-api as its main is",
+  "why": "A change to components/monaco-vscode-api/main.ts reaches the editor the dev server serves, as a change to the editor's own modules does. Today the dev server reads the component's dist, which only its `npm run build` makes (8 s), so the editor's workbench, built against main.ts's exports, stopped starting once notifications_list's commit was pulled: workbench.js threw \"The requested module './main.js' does not provide an export named 'notifications'\" until the component was built again. It's built when main.ts is next changed.",
+  "parent": "F-18"
+}
