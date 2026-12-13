@@ -728,11 +728,48 @@ export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, par
 			throw new Error(`Terminal ${number} is running something: stop it, or leave out terminal for a new one.`);
 		}
 
-		const { exitCode, output } = await runIn(shell, line, signal);
+		// (or until a run the line started stops at a call the policy hasn't decided: it waits in the Margin for a person,
+		// as script_run's does, and the answer says what it asks)
+		const asked = Promise.withResolvers<AskEvent>();
+		const listening = api.debug.onDidReceiveDebugSessionCustomEvent(function({ session, event, body }) {
+			const run = runner.runs.list().find((each) => each.id === session.configuration["__run"]);
 
-		span.end({ "terminal": number, "exitCode": exitCode });
+			if (event === "ask" && run !== undefined && "terminal" in run.origin && run.origin.terminal === number) {
+				asked.resolve(body as AskEvent);
+			}
+		});
 
-		return { "terminal": number, "exitCode": exitCode, "output": output };
+		try {
+			const answer = await Promise.race([
+				runIn(shell, line, signal),
+				asked.promise.then((ask) => ({ "asking": ask }))
+			]);
+
+			if ("asking" in answer) {
+				const { capability, callee, resource, "line": at, file } = answer.asking;
+
+				span.end({ "terminal": number, "asking": capability });
+
+				return {
+					"terminal": number,
+					"output": tails.get(number)?.text.split("\n").slice(-50).join("\n").replaceAll(ESCAPES, ""),
+					"asking": {
+						"capability": capability,
+						"callee": callee,
+						"resource": resource,
+						"file": file,
+						"line": at + 1,
+						"answer": "in the Margin, on its line"
+					}
+				};
+			}
+
+			span.end({ "terminal": number, "exitCode": answer.exitCode });
+
+			return { "terminal": number, "exitCode": answer.exitCode, "output": answer.output };
+		} finally {
+			listening.dispose();
+		}
 	});
 	serve(hub, "terminal.state", (args) => {
 		const { terminal, lines = 50 } = (args ?? {}) as { "terminal"?: number; "lines"?: number };

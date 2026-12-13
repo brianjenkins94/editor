@@ -48,7 +48,9 @@ export async function runInSession(vscode: typeof vscodeApi, file: string, launc
 		"name": `${launched.title} ${vscode.workspace.asRelativePath(file, false)}`,
 		"program": file,
 		"internalConsoleOptions": "neverOpen",
-		"__launch": id
+		"__launch": id,
+		// (and the run it's kept under, so what it asks is matched to where it was started: the terminal's line, say)
+		"__run": launched.run
 	}, {
 		"noDebug": options["noDebug"] === true,
 		"suppressDebugView": options["quiet"] === true || launched.agent === true,

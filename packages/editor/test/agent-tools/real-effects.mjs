@@ -48,6 +48,19 @@ test("writes", () => {
 	assert.equal(await ask("runs.stop", { "id": waiting.id }), true);
 });
 
+test("a line in the terminal whose program asks says what it asks, rather than waiting on it", async () => {
+	await session.request("files.write", { "path": "terminal-writes.mjs", "content": "import { writeFileSync } from \"node:fs\";\n\nwriteFileSync(\"/workspace/terminal-wrote.txt\", \"written\");\n" }, 30_000);
+
+	const ran = await session.request("terminal.run", { "line": "node terminal-writes.mjs" }, 120_000);
+
+	assert.deepEqual([ran.asking?.capability, ran.asking?.resource, ran.asking?.line], ["fs:write", "/workspace/terminal-wrote.txt", 3], JSON.stringify(ran).slice(0, 1500));
+
+	const waiting = (await ask("runs.list", {})).find((run) => run.title === "node terminal-writes.mjs" && run.state === "running");
+
+	assert.ok(waiting !== undefined, "its run waits for the answer");
+	assert.equal(await ask("runs.stop", { "id": waiting.id }), true);
+});
+
 test("a write through fs reached another way, process.getBuiltinModule or a require of the program's own, asks too", async () => {
 	const ways = {
 		"builtin-writes.test.mjs": "const { writeFileSync } = process.getBuiltinModule(\"node:fs\");",

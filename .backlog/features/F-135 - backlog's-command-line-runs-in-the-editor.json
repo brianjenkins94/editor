@@ -1,5 +1,5 @@
 {
   "title": "backlog's command line runs in the editor",
-  "why": "`backlog check` runs in the editor's terminal as it does on a machine, so records are checked where they're written. Today `npx tsx packages/backlog/cli/index.ts check` there exits 1 with \"juvy is not a function\", before it reads a record. It's built when records are next checked in the editor.",
+  "why": "`backlog check` runs in the editor's terminal as it does on a machine, so records are checked where they're written. Today `npx tsx packages/backlog/cli check` there stops at its first `git ls-files`, asking whether the program may start git, since no rule in the repository's policy says. It's built when records are next checked in the editor.",
   "parent": "F-1"
 }
