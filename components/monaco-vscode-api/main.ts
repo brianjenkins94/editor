@@ -10,7 +10,7 @@ import {
 	IStorageService,
 	LogLevel
 } from "@codingame/monaco-vscode-api";
-import { ICommandService, IExtensionService, ILogService, IViewsService } from "@codingame/monaco-vscode-api/services";
+import { ICommandService, IExtensionService, ILogService, INotificationService, IViewsService } from "@codingame/monaco-vscode-api/services";
 import { URI } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri";
 import { StorageScope, StorageTarget } from "@codingame/monaco-vscode-api/vscode/vs/platform/storage/common/storage";
 import getAuthenticationServiceOverride from "@codingame/monaco-vscode-authentication-service-override";

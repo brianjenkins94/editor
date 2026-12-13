@@ -38,6 +38,14 @@ test("files: written, read numbered, edited (by text, or by lines), replaced acr
 		"all": true
 	})).replaced, 2);
 
+	// Two edits to a file at once, as an agent sends them, each made on the text the other left.
+	await ask("files.write", { "path": "both.txt", "content": "one\ntwo\n" });
+	await Promise.all([
+		ask("files.edit", { "path": "both.txt", "old": "one", "new": "first one" }),
+		ask("files.edit", { "path": "both.txt", "old": "two", "new": "second two" })
+	]);
+	assert.equal((await ask("files.read", { "path": "both.txt" })).content, "1\tfirst one\n2\tsecond two\n3\t");
+
 	// Across files, all or nothing: a preview changes nothing; one edit that doesn't hold, and none is made.
 	const edits = [
 		{ "path": "tools/one.txt", "old": "BETA", "new": "beta" },

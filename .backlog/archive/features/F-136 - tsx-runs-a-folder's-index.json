@@ -1,0 +1,6 @@
+{
+  "title": "tsx runs a folder's index",
+  "why": "The terminal's tsx runs a folder as tsx does, by its index.ts, so `npx tsx <folder>` runs an app's entrypoint (CLAUDE.md, *Layout*). Today tsx is the terminal's node, which opens the path as a file: `npx tsx packages/backlog/cli` fails with EISDIR. It's built when a folder is next run that way.",
+  "parent": "F-51",
+  "went": "Built: the terminal's node and tsx run a folder by its index, in F-51."
+}

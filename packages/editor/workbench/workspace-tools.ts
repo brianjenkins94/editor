@@ -104,6 +104,18 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		await saveDocument(document, relative(uri));
 	};
 
+	// (a file's writes and edits, one at a time, each on the text the one before left: two at once each found its place in
+	// the same text, and the fix-on-save one's save applied put back the text from before the other)
+	const turns = new Map<string, Promise<unknown>>();
+	const inTurn = <T>(handler: (args: unknown) => Promise<T>) => function(args: unknown): Promise<T> {
+		const key = uriOf((args as { "path"?: unknown } | undefined)?.path).path;
+		const turn = (turns.get(key) ?? Promise.resolve()).then(() => handler(args));
+
+		turns.set(key, turn.catch(() => undefined));
+
+		return turn;
+	};
+
 	// (what the notification center holds, as a person reads it there)
 	serve(hub, "notifications.list", () => notifications());
 
@@ -134,7 +146,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		};
 	});
 
-	serve(hub, "files.write", async (args) => {
+	serve(hub, "files.write", inTurn(async (args) => {
 		const { path, content } = (args ?? {}) as { "path"?: unknown; "content"?: unknown };
 		const uri = uriOf(path);
 
@@ -166,7 +178,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			"created": false,
 			"lines": content.split("\n").length
 		};
-	});
+	}));
 
 	serve(hub, "files.delete", async (args) => {
 		const { path } = (args ?? {}) as { "path"?: unknown };
@@ -190,7 +202,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		return { "path": at, "folder": stat.type === vscode.FileType.Directory };
 	});
 
-	serve(hub, "files.edit", async (args) => {
+	serve(hub, "files.edit", inTurn(async (args) => {
 		const { path, old, "new": replacement, all, lines } = (args ?? {}) as { "path"?: unknown; "old"?: unknown; "new"?: unknown; "all"?: unknown; "lines"?: unknown };
 		const uri = uriOf(path);
 
@@ -259,7 +271,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			"path": relative(uri),
 			"replaced": at.length
 		};
-	});
+	}));
 
 	serve(hub, "files.replace", async (args) => {
 		const { edits, preview } = (args ?? {}) as { "edits"?: unknown; "preview"?: unknown };
