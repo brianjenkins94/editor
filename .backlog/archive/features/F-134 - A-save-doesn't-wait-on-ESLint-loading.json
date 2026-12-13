@@ -1,6 +1,0 @@
-{
-  "title": "A save doesn't wait on ESLint loading",
-  "why": "The first save of a session is as quick as the rest. Today it waits on ESLint's fix-all, and the first fix loads ESLint with the workspace's config, fetching its packages on a fresh page: about 75 s for this repository, with \"Running Code Actions and Formatters\" in the status bar, and the agent tool files_edit gives up after 16 s though its edit is made. It's built when a first save next waits that long.",
-  "parent": "F-114",
-  "went": "Built: a save waits 2 s for its fix, in F-114."
-}
