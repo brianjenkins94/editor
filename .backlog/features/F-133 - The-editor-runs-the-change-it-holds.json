@@ -1,0 +1,5 @@
+{
+  "title": "The editor runs the change it holds",
+  "why": "A change to the editor made in the editor is tried there before it's pushed: the editor serves itself from its workspace. Today the editor on localhost is Vite serving the machine's checkout, so a change made in a workspace loaded from GitHub reaches the running editor only once it's pushed and pulled into that checkout. It's built when the editor is developed only in the editor.",
+  "parent": "F-6"
+}
