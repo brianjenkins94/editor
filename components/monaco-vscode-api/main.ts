@@ -11,8 +11,8 @@ import {
 	LogLevel
 } from "@codingame/monaco-vscode-api";
 import { ICommandService, IExtensionService, ILogService, IViewsService } from "@codingame/monaco-vscode-api/services";
-import { StorageScope, StorageTarget } from "@codingame/monaco-vscode-api/vscode/vs/platform/storage/common/storage";
 import { URI } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri";
+import { StorageScope, StorageTarget } from "@codingame/monaco-vscode-api/vscode/vs/platform/storage/common/storage";
 import getAuthenticationServiceOverride from "@codingame/monaco-vscode-authentication-service-override";
 import getConfigurationServiceOverride, { initUserConfiguration } from "@codingame/monaco-vscode-configuration-service-override";
 import getDebugServiceOverride from "@codingame/monaco-vscode-debug-service-override";
@@ -81,12 +81,12 @@ import getRelauncherServiceOverride from "@codingame/monaco-vscode-relauncher-se
 // import getSpeechServiceOverride from "@codingame/monaco-vscode-speech-service-override";
 // perf-trim: NPS surveys — dropped from the initial bundle.
 // import getSurveyServiceOverride from "@codingame/monaco-vscode-survey-service-override";
+import getMeteredConnectionServiceOverride from "@codingame/monaco-vscode-metered-connection-service-override";
 import getTaskServiceOverride from "@codingame/monaco-vscode-task-service-override";
 import getTelemetryServiceOverride from "@codingame/monaco-vscode-telemetry-service-override";
 import getTimelineServiceOverride from "@codingame/monaco-vscode-timeline-service-override";
 import getTreeSitterServiceOverride from "@codingame/monaco-vscode-treesitter-service-override";
 import getUpdateServiceOverride from "@codingame/monaco-vscode-update-service-override";
-import getMeteredConnectionServiceOverride from "@codingame/monaco-vscode-metered-connection-service-override";
 // AI/chat disabled (MCP = Model Context Protocol, AI tooling):
 // import getMcpServiceOverride from '@codingame/monaco-vscode-mcp-service-override'
 import type { EnvironmentOverride } from "@codingame/monaco-vscode-api/workbench";
@@ -154,10 +154,9 @@ import "@codingame/monaco-vscode-vb-default-extension";
 import "@codingame/monaco-vscode-xml-default-extension";
 import "@codingame/monaco-vscode-yaml-default-extension";
 
-// The editor registers the default terminal's process factory (just-bash on the workspace fs). See terminal.ts.
-export { setTerminalProcessFactory } from "./terminal-backend";
+export type { MonacoProbeOptions, WorkerIdentity } from "./architecture/probes";
 
-export type { TerminalProcess, TerminalProcessFactory } from "./terminal-backend";
+export { installMonacoProbes } from "./architecture/probes";
 
 /** A file seeded into the workbench's in-memory workspace. */
 export interface WorkbenchFile {
@@ -425,7 +424,6 @@ export async function boot(options: BootOptions): Promise<void> {
 		}
 	}
 
-	// eslint-disable-next-line ts/no-unsafe-enum-assignment -- the files override's provider declares the platform's file enums from its own copy of them: the same values, a distinct type
 	registerFileSystemOverlay(1, fileSystemProvider);
 
 	// Set configuration before initializing the service so it's directly available (especially
@@ -438,7 +436,12 @@ export async function boot(options: BootOptions): Promise<void> {
 	const constructOptions: IWorkbenchConstructionOptions = {
 		// trusted → disable the workspace-trust feature entirely (no prompt).
 		"enableWorkspaceTrust": !trusted,
-		"windowIndicator": { "label": productName, "tooltip": "", "command": "", ...windowIndicator },
+		"windowIndicator": {
+			"label": productName,
+			"tooltip": "",
+			"command": "",
+			...windowIndicator
+		},
 		"workspaceProvider": {
 			"trusted": trusted,
 			"open": async function() {
@@ -470,7 +473,12 @@ export async function boot(options: BootOptions): Promise<void> {
 				"viewColumn": index + 1
 			})),
 			"layout": openEditors.length > 0
-				? { "editors": { "orientation": GroupOrientation.HORIZONTAL, "groups": openEditors.map(() => ({ "size": 1 })) } }
+				? {
+						"editors": {
+							"orientation": GroupOrientation.HORIZONTAL,
+							"groups": openEditors.map(() => ({ "size": 1 }))
+						}
+					}
 				: undefined,
 			"force": true
 		},
@@ -494,7 +502,9 @@ export async function boot(options: BootOptions): Promise<void> {
 	// The two layouts are alternative service sets, and each is loaded only when chosen: a layout's module has import
 	// side effects (the views one builds its own hidden set of parts), so loading the views one under the full workbench
 	// creates a second editor part and the workbench's fails to restore ("group (1) has already a widget").
-	const views = layout === "views" ? await import("@codingame/monaco-vscode-views-service-override") : undefined;
+	const views = layout === "views"
+		? await import("@codingame/monaco-vscode-views-service-override")
+		: undefined;
 	const layoutServices = views === undefined
 		? (await import("@codingame/monaco-vscode-workbench-service-override")).default(undefined, undefined)
 		: views.default({ "openEditorFallback": (await import("./demo/src/features/editor")).openNewCodeEditor });
@@ -504,11 +514,14 @@ export async function boot(options: BootOptions): Promise<void> {
 			...commonServices,
 			...layoutServices,
 			...getQuickAccessServiceOverride(views === undefined
-				? { "isKeybindingConfigurationVisible": () => true, "shouldUseGlobalPicker": () => true }
+				? {
+						"isKeybindingConfigurationVisible": () => true,
+						"shouldUseGlobalPicker": () => true
+					}
 				: {
-					"isKeybindingConfigurationVisible": views.isEditorPartVisible,
-					"shouldUseGlobalPicker": (_editor, isStandalone) => !isStandalone && views.isEditorPartVisible()
-				})
+						"isKeybindingConfigurationVisible": views.isEditorPartVisible,
+						"shouldUseGlobalPicker": (_editor, isStandalone) => !isStandalone && views.isEditorPartVisible()
+					})
 		},
 		container,
 		constructOptions,
@@ -522,19 +535,20 @@ export async function boot(options: BootOptions): Promise<void> {
 	// file: searches (findFiles, the search view) honour their include and exclude globs (workspace-search.ts).
 	await registerWorkspaceSearch();
 
-
 	setUnexpectedErrorHandler((error) => {
-		console.info("Unexpected error", error instanceof Error ? (error.stack ?? error.message) : error);
+		console.info("Unexpected error", error instanceof Error
+			? (error.stack ?? error.message)
+			: error);
 	});
 
 	const attached = views !== undefined && parts !== undefined
 		? [
-			{ "part": views.Parts.SIDEBAR_PART, "element": parts.sidebar, "onDidElementChange": views.onDidChangeSideBarPosition },
-			{ "part": views.Parts.PANEL_PART, "element": parts.panel, "onDidElementChange": undefined },
-			{ "part": views.Parts.EDITOR_PART, "element": parts.editors, "onDidElementChange": undefined },
-			{ "part": views.Parts.STATUSBAR_PART, "element": parts.statusbar, "onDidElementChange": undefined },
-			{ "part": views.Parts.AUXILIARYBAR_PART, "element": parts.auxbar, "onDidElementChange": views.onDidChangeSideBarPosition }
-		]
+				{ "part": views.Parts.SIDEBAR_PART, "element": parts.sidebar, "onDidElementChange": views.onDidChangeSideBarPosition },
+				{ "part": views.Parts.PANEL_PART, "element": parts.panel, "onDidElementChange": undefined },
+				{ "part": views.Parts.EDITOR_PART, "element": parts.editors, "onDidElementChange": undefined },
+				{ "part": views.Parts.STATUSBAR_PART, "element": parts.statusbar, "onDidElementChange": undefined },
+				{ "part": views.Parts.AUXILIARYBAR_PART, "element": parts.auxbar, "onDidElementChange": views.onDidChangeSideBarPosition }
+			]
 		: [];
 
 	for (const config of attached) {
@@ -596,7 +610,9 @@ function shown(value: unknown): string {
 	}
 
 	try {
-		return value instanceof Error ? value.message : JSON.stringify(value) ?? String(value);
+		return value instanceof Error
+			? value.message
+			: JSON.stringify(value) ?? String(value);
 	} catch {
 		return String(value);
 	}
@@ -679,7 +695,11 @@ export async function extensionContributions(key: string): Promise<{ "extension"
 	return extensions.extensions.flatMap((extension) => {
 		const value = (extension.contributes as Record<string, unknown> | undefined)?.[key];
 
-		return value === undefined ? [] : [{ "extension": extension.identifier.value, "value": value }];
+		return value === undefined
+			? []
+			: [
+					{ "extension": extension.identifier.value, "value": value }
+				];
 	});
 }
 
@@ -719,9 +739,11 @@ export async function onCommandRun(listener: (id: string) => () => void): Promis
 	// WORKAROUND: VS Code's onDidExecuteCommand fires once a command's handler is called, not once what it returns has
 	// settled, so a command's finish is found by wrapping the call. The service is made when first used, behind a proxy
 	// that keeps each method it hands out: the kept one goes, so the next call reads the wrapper.
-	delete (commands as Partial<typeof commands>).executeCommand;
+	delete (commands).executeCommand;
 	commands.executeCommand = async function<R>(id: string, ...args: unknown[]): Promise<R | undefined> {
-		const finished = NOISY.test(id) ? undefined : listener(id);
+		const finished = NOISY.test(id)
+			? undefined
+			: listener(id);
 
 		try {
 			return await original.call(commands, id, ...args) as R | undefined;
@@ -737,6 +759,31 @@ export async function onCommandRun(listener: (id: string) => () => void): Promis
 	};
 }
 
+export interface Notification { "severity": "info" | "warning" | "error"; "message": string; "source"?: string; "actions": string[] }
+
+const SEVERITIES = ["info", "info", "warning", "error"] as const;
+
+// What the notification center holds, newest first, as a person reads it there: what each says, from where, and its
+// buttons. (the service's model is the center's, which VS Code's interface doesn't name)
+export async function notifications(): Promise<Notification[]> {
+	const { model } = await getService(INotificationService) as unknown as { "model": { "notifications": { "severity": number; "message": { "raw": string }; "source"?: string | { "label": string }; "actions"?: { "primary"?: { "label": string }[] } }[] } };
+
+	return model.notifications.map(function({ severity, message, source, actions }) {
+		const from = typeof source === "string"
+			? source
+			: source?.label;
+
+		return {
+			"severity": SEVERITIES[severity] ?? "info",
+			"message": message.raw,
+			...from === undefined
+				? {}
+				: { "source": from },
+			"actions": (actions?.primary ?? []).map((action) => action.label)
+		};
+	});
+}
+
 /** Call `listener` as extensions are registered and go (one loaded from outside, later than the built-in ones). */
 export async function onExtensionsChanged(listener: () => void): Promise<{ "dispose": () => void }> {
 	return (await getService(IExtensionService)).onDidChangeExtensions(listener);
@@ -745,8 +792,29 @@ export async function onExtensionsChanged(listener: () => void): Promise<{ "disp
 // Re-exported so the consumer (games) can register its own extension(s) and set the default API:
 //   registerExtension({ name, publisher, version, engines }, ExtensionHostKind.LocalProcess).setAsDefaultApi()
 export { ExtensionHostKind, registerExtension, registerFileSystemOverlay };
-export type { RegisterLocalExtensionResult, RegisterLocalProcessExtensionResult } from "@codingame/monaco-vscode-api/extensions";
+// The architecture reports: probes for the channels monaco-vscode-api opens (workers, extension host RPC, webviews) —
+// they patch VSCode internals, so they must come from THIS bundle.
+export type { ArchNodeSpec, ArchSink, NodeState, TrafficKind } from "./architecture/protocol";
 
+// Custom views re-exported so a consumer can render arbitrary DOM into a view (renderBody) placed in the
+// sidebar / panel / auxiliary bar (ViewContainerLocation) — real DOM, not a sandboxed webview iframe, so it
+// composites everywhere. (silo's review burndown; mirrors the @codingame demo's customView feature.)
+// From the modules both layouts share (each layout's override re-exports these), so importing them loads neither.
+// The pane beside an editor: what extensions' pane views draw in, level with the code (pane.ts; the workbench's pane-views.ts).
+export type { PaneEntry, PaneMark, PaneRender, PaneRunBall, PaneView } from "./pane";
+
+export { renderMarkdown, rollPaneBall, showPane, showPaneRuns, showPaneViews } from "./pane";
+
+// The editor registers the default terminal's process factory (just-bash on the workspace fs). See terminal.ts.
+export { setTerminalProcessFactory } from "./terminal-backend";
+export type { TerminalProcess, TerminalProcessFactory } from "./terminal-backend";
+export type { RegisterLocalExtensionResult, RegisterLocalProcessExtensionResult } from "@codingame/monaco-vscode-api/extensions";
+export { registerCustomView, viewContainerRegistry } from "@codingame/monaco-vscode-api/service-override/tools/views";
+// The workbench's URI class — the file service's own (monaco's `Uri` is the same class, declared apart) — for providers
+// that announce changes to paths they weren't handed a URI for.
+export { URI as Uri } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri";
+
+export { ViewContainerLocation } from "@codingame/monaco-vscode-api/vscode/vs/workbench/common/views";
 // Filesystem primitives re-exported so consumers can build + register custom overlay providers
 // (e.g. games' CDN-backed node_modules resolver) without depending on @codingame packages directly.
 export {
@@ -757,28 +825,8 @@ export {
 	FileSystemProviderErrorCode,
 	FileType
 } from "@codingame/monaco-vscode-files-service-override";
-
-// The workbench's URI class — the file service's own (monaco's `Uri` is the same class, declared apart) — for providers
-// that announce changes to paths they weren't handed a URI for.
-export { URI as Uri } from "@codingame/monaco-vscode-api/vscode/vs/base/common/uri";
-
 export type {
 	IFileChange,
 	IFileSystemProviderWithFileReadWriteCapability,
 	IStat
 } from "@codingame/monaco-vscode-files-service-override";
-// Custom views re-exported so a consumer can render arbitrary DOM into a view (renderBody) placed in the
-// sidebar / panel / auxiliary bar (ViewContainerLocation) — real DOM, not a sandboxed webview iframe, so it
-// composites everywhere. (silo's review burndown; mirrors the @codingame demo's customView feature.)
-// From the modules both layouts share (each layout's override re-exports these), so importing them loads neither.
-// The pane beside an editor: what extensions' pane views draw in, level with the code (pane.ts; the workbench's pane-views.ts).
-export type { PaneEntry, PaneMark, PaneRender, PaneRunBall, PaneView } from "./pane";
-export { renderMarkdown, rollPaneBall, showPane, showPaneRuns, showPaneViews } from "./pane";
-export { registerCustomView, viewContainerRegistry } from "@codingame/monaco-vscode-api/service-override/tools/views";
-export { ViewContainerLocation } from "@codingame/monaco-vscode-api/vscode/vs/workbench/common/views";
-
-// The architecture reports: probes for the channels monaco-vscode-api opens (workers, extension host RPC, webviews) —
-// they patch VSCode internals, so they must come from THIS bundle.
-export type { ArchNodeSpec, ArchSink, NodeState, TrafficKind } from "./architecture/protocol";
-export type { MonacoProbeOptions, WorkerIdentity } from "./architecture/probes";
-export { installMonacoProbes } from "./architecture/probes";

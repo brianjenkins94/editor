@@ -1,5 +1,0 @@
-{
-  "title": "An agent reads the workbench's notifications",
-  "why": "An agent reads the notifications a person reads in the notification center: what each says, and its actions. Today page_query and page_eval reach the shell and its named frames, and VS Code's workbench is a frame without a name inside the shell's, so reading \"Extension 'dbaeumer.vscode-eslint' is configured as formatter but not available\" took page_eval walking window.top's frames and clicking the bell. It's built when an agent next needs to read one.",
-  "parent": "F-39"
-}
