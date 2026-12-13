@@ -730,23 +730,23 @@ export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, par
 
 		// (or until a run the line started stops at a call the policy hasn't decided: it waits in the Margin for a person,
 		// as script_run's does, and the answer says what it asks)
-		const asked = Promise.withResolvers<AskEvent & { "session": string }>();
+		const asked = Promise.withResolvers<{ "asking": AskEvent; "session": string }>();
 		const listening = api.debug.onDidReceiveDebugSessionCustomEvent(function({ session, event, body }) {
 			const run = runner.runs.list().find((each) => each.id === session.configuration["__run"]);
 
 			if (event === "ask" && run !== undefined && "terminal" in run.origin && run.origin.terminal === number) {
-				asked.resolve({ ...body as AskEvent, "session": session.id });
+				asked.resolve({ "asking": body as AskEvent, "session": session.id });
 			}
 		});
 
 		try {
 			const answer = await Promise.race([
 				runIn(shell, line, signal),
-				asked.promise.then((ask) => ({ "asking": ask }))
+				asked.promise
 			]);
 
 			if ("asking" in answer) {
-				const { capability, callee, resource, "line": at, file, session } = answer.asking;
+				const { capability, callee, resource, "line": at, file } = answer.asking;
 
 				span.end({ "terminal": number, "asking": capability });
 
@@ -759,7 +759,7 @@ export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, par
 						"resource": resource,
 						"file": file,
 						"line": at + 1,
-						"session": session,
+						"session": answer.session,
 						"answer": "in the Margin, on its line"
 					}
 				};
