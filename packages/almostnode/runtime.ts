@@ -224,6 +224,14 @@ function isEsModule(code: string, filename: string): boolean {
 // whether it awaits at its top level itself. (an import of types only is no import: TypeScript's emit drops it)
 interface Linked { "imports": string[]; "awaits": boolean }
 
+// A module's `if (isEntry(import.meta)) { … }`, its inline tests.
+function isEntryBlock(statement: ts.Statement): boolean {
+	return ts.isIfStatement(statement)
+		&& ts.isCallExpression(statement.expression)
+		&& ts.isIdentifier(statement.expression.expression)
+		&& statement.expression.expression.text === "isEntry";
+}
+
 function linkedOf(code: string, filename: string): Linked {
 	const source = ts.createSourceFile(filename.replace(/\.m([jt]sx?)$/u, ".$1"), code, ts.ScriptTarget.Latest);
 	const imports: string[] = [];
@@ -239,7 +247,8 @@ function linkedOf(code: string, filename: string): Linked {
 		}
 	}
 
-	(function visit(node: ts.Node): void {
+	// (but not in its isEntry block, which drops out: an imported module is never the entry)
+	function visit(node: ts.Node): void {
 		if (awaits || ts.isFunctionLike(node)) {
 			return;
 		}
@@ -251,13 +260,20 @@ function linkedOf(code: string, filename: string): Linked {
 		}
 
 		ts.forEachChild(node, visit);
-	})(source);
+	}
+
+	for (const statement of source.statements.filter((each) => !isEntryBlock(each))) {
+		visit(statement);
+	}
 
 	return { "imports": imports, "awaits": awaits };
 }
 
 // (kept with a module's compiled code, so code from the store says it too)
 const LINKED = "// almostnode:linked ";
+
+// How compiledOf compiles: raised when what it makes of a file changes, so the store compiles the file again.
+const COMPILED = 2;
 
 function linkedIn(code: string): Linked | undefined {
 	return code.startsWith(LINKED)
@@ -273,12 +289,7 @@ function forImport(code: string, filename: string): string {
 		return code;
 	}
 
-	const dropEntry: ts.TransformerFactory<ts.SourceFile> = () => (sourceFile) => ts.factory.updateSourceFile(sourceFile, sourceFile.statements.filter((statement) => !(
-		ts.isIfStatement(statement)
-		&& ts.isCallExpression(statement.expression)
-		&& ts.isIdentifier(statement.expression.expression)
-		&& statement.expression.expression.text === "isEntry"
-	)));
+	const dropEntry: ts.TransformerFactory<ts.SourceFile> = () => (sourceFile) => ts.factory.updateSourceFile(sourceFile, sourceFile.statements.filter((statement) => !isEntryBlock(statement)));
 
 	return ts.transpileModule(code, {
 		// (under a .mjs or .mts name, TypeScript keeps the module's ES syntax)
@@ -955,7 +966,7 @@ const builtinModules: Record<string, unknown> = {
 	},
   // util/types is accessed as a subpath
 	"util/types": utilShim.types,
-	"assert/strict": (assertShim as typeof import("node:assert")).strict,
+	"assert/strict": (assertShim).strict,
   // path subpaths (our path shim is already POSIX-based)
 	"path/posix": pathShim,
 	"path/win32": pathShim.win32,
@@ -1458,9 +1469,9 @@ function createRequire(
 			? currentDir
 			: pathShim.dirname(resolvedPath);
 
-    // Check processed code cache (useful for HMR when module cache is cleared but code hasn't changed)
-    // Use a simple hash of the content for cache key to handle content changes
-		const codeCacheKey = `${resolvedPath}|${simpleHash(rawCode)}`;
+		// (by the file and its text, and how compiledOf compiles it: a store that keeps compiled code across sessions has
+		// code a change to compiledOf would compile otherwise)
+		const codeCacheKey = `${resolvedPath}|${simpleHash(rawCode)}|${COMPILED}`;
 		let code = processedCodeCache?.get(codeCacheKey);
 
 		if (!code) {
@@ -2247,7 +2258,7 @@ export class Runtime {
 
 	// The editor's: with no VirtualFS, the runtime reads the disk through node:fs, with all of Node's API and raw bytes,
 	// as a program's own fs does. In the editor, node:fs is the workspace's ZenFS.
-	public constructor(vfs: VirtualFS = disk as unknown as VirtualFS, options: RuntimeOptions = {}) {
+	public constructor(vfs: VirtualFS = disk, options: RuntimeOptions = {}) {
 		this.vfs = vfs;
 		this.processedCodeCache = options.compiled ?? new Map<string, string>();
 		// Create process first so we can get cwd for fs shim
@@ -2262,7 +2273,7 @@ export class Runtime {
 		// Create fs shim with cwd getter for relative path resolution
 		// (on the disk, a package the program looks for under a node_modules is installed as one required is, D-39)
 		this.fsShim = createFsShim(vfs === disk as unknown
-			? installingDisk(disk) as unknown as VirtualFS
+			? installingDisk(disk)
 			: vfs, () => this.process.cwd());
 
 		// The editor's: given no VirtualFS, what the shim lacks of Node's fs is the disk's own, as fs.promises.mkdtemp.
@@ -2387,6 +2398,19 @@ if (isEntry(import.meta)) {
 		const said = program("said") as { "word": string; "twice": string };
 
 		assert.deepEqual([said.word, said.twice], ["said", "said said"]);
+
+		// One whose isEntry block awaits, as util's env does, doesn't await at its top level, so what imports it is all
+		// there as a require returns it, as backlog's command line takes juvy.
+		disk.writeFileSync(`${folder}/node_modules/said/tested.mjs`, [
+			"export const word = \"tested\";",
+			"function isEntry() { return true; }",
+			"if (isEntry(import.meta)) { await Promise.resolve(); }"
+		].join("\n"));
+		disk.writeFileSync(`${folder}/node_modules/said/importer.mjs`, [
+			"import { word } from \"./tested.mjs\";",
+			"export const heard = word;"
+		].join("\n"));
+		assert.equal((program("said/importer.mjs") as { "heard": string }).heard, "tested");
 
 		// So does one named .mjs. It sees none of the runtime's own variables, only what a module is given, and vm's
 		// runInThisContext runs in the global scope, as Node's does.
