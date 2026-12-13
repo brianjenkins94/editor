@@ -15,7 +15,7 @@ import { createHub, portTransport, requestOnce, serve } from "@brianjenkins94/hu
 import { createArchReporter } from "@brianjenkins94/observability";
 import { settledReach } from "@brianjenkins94/util/silo/evidence";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
-import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate } from "../capabilities/gate";
+import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate, resolved } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
 import { isTestFile } from "../shared/test-selection";
@@ -476,7 +476,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					return {};
 				}
 
-				const answer = await server.handleRequest(method, url, headers, body as never);
+				const answer = await server.handleRequest(method, url, headers, body);
 
 				return {
 					"status": answer.statusCode,
@@ -622,7 +622,8 @@ addEventListener("message", async function(event: MessageEvent) {
 			"spawn": {
 				"command": name,
 				"args": spawned,
-				"cwd": options.cwd ?? packages.getProcess().cwd(),
+				// (a relative cwd from the program's own, as Node takes it: backlog's root is ".")
+				"cwd": resolved(packages.getProcess().cwd(), options.cwd ?? ".").replace(/(?<=.)\/$/u, ""),
 				"env": options.env ?? env,
 				"input": options.input
 			},

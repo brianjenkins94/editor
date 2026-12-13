@@ -60,6 +60,7 @@ const FILES = {
 	"drains.mjs": "let read = \"\";\n\nprocess.stdin.on(\"readable\", () => {\n\tfor (let chunk = process.stdin.read(); chunk !== null; chunk = process.stdin.read()) {\n\t\tread += chunk;\n\t}\n}).on(\"end\", () => console.log(\"drained: \" + read.trim()));\n",
 	"reads.mjs": "console.log(\"ready\");\nprocess.stdin.setEncoding(\"utf8\");\nprocess.stdin.once(\"data\", (data) => {\n\tconsole.log(\"got: \" + data.trim());\n\tprocess.exit(0);\n});\n",
 	// (a program's test making the remote it pushes to, with the terminal's git: D-46)
+	"places.mjs": "import { execFileSync } from \"node:child_process\";\n\nconsole.log(\"ran in \" + execFileSync(\"pwd\", { \"cwd\": \"greets\", \"encoding\": \"utf8\" }).trim());\n",
 	"remote.mjs": "import { execFileSync } from \"node:child_process\";\nimport { readFileSync } from \"node:fs\";\n\nexecFileSync(\"git\", [\"-c\", \"core.autocrlf=false\", \"init\", \"--quiet\", \"--bare\", \"--initial-branch=main\", \"/tmp/remote.git\"]);\nconsole.log(\"remote at \" + readFileSync(\"/tmp/remote.git/HEAD\", \"utf8\").trim());\n",
 	// (one started without waiting, given its input, as git-push.ts's test answers a push with git http-backend)
 	"piped.mjs": "import { spawn } from \"node:child_process\";\n\nconst child = spawn(\"cat\");\nlet heard = \"\";\n\nchild.stdout.on(\"data\", (chunk) => {\n\theard += chunk;\n});\nchild.on(\"close\", (code) => console.log(\"cat said \" + heard.trim() + \", \" + code));\nchild.stdin.end(\"piped\");\n",
@@ -265,6 +266,14 @@ test("a program's git is the terminal's: what it starts makes a repository where
 
 	await input.pressSequentially("node remote.mjs\n");
 	await expect(output).toContainText("remote at ref: refs/heads/main", { "timeout": 60_000 });
+});
+
+test("a command a program starts in a relative folder runs there, from the program's own", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node places.mjs\n");
+	await expect(output).toContainText("ran in /workspace/greets", { "timeout": 60_000 });
 });
 
 test("a program's child started without waiting is given what the program writes it, and says what it printed and how it exited", async ({ page }) => {
