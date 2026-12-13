@@ -94,18 +94,39 @@ function unclaimedTests(model: Model) {
 	return unclaimed;
 }
 
+// (the tests that have passed, and each test's latest outcome, found once a model and once a set of runs: a check asks of
+// every test, and runs don't change once they're loaded)
+const passedByModel = new WeakMap<Model, Set<string>>();
+
 export function hasPassed(model: Model, test: string): boolean {
-	return model.runs.some(function(run) {
-		return (run["tests"] ?? []).some((ran) => ran.outcome === "pass" && ran.id === test);
-	});
+	let passed = passedByModel.get(model);
+
+	if (passed === undefined) {
+		passed = new Set(model.runs.flatMap((run) => (run["tests"] ?? []).filter((ran) => ran.outcome === "pass").map((ran) => ran.id)));
+		passedByModel.set(model, passed);
+	}
+
+	return passed.has(test);
 }
 
-export function latestOutcome(runs: RunEnvelope[], test: string) {
-	const outcomes = runs.flatMap(function(run) {
-		return (run["tests"] ?? []).filter((ran) => ran.id === test && ran.outcome !== "todo").map((ran) => ({ "at": run.endedAt, "outcome": ran.outcome }));
-	});
+type Outcome = NonNullable<RunEnvelope["tests"]>[number]["outcome"];
 
-	return outcomes.toSorted((earlier, later) => earlier.at.localeCompare(later.at)).at(-1)?.outcome;
+const latestByRuns = new WeakMap<RunEnvelope[], Map<string, Outcome>>();
+
+export function latestOutcome(runs: RunEnvelope[], test: string) {
+	let latest = latestByRuns.get(runs);
+
+	if (latest === undefined) {
+		const outcomes = runs.flatMap(function(run) {
+			return (run["tests"] ?? []).filter((ran) => ran.outcome !== "todo").map((ran) => ({ "id": ran.id, "at": run.endedAt, "outcome": ran.outcome }));
+		});
+
+		// (in the order they ended, so a test's last is its latest)
+		latest = new Map(outcomes.toSorted((earlier, later) => earlier.at.localeCompare(later.at)).map(({ id, outcome }) => [id, outcome]));
+		latestByRuns.set(runs, latest);
+	}
+
+	return latest.get(test);
 }
 
 export function currentOutcome(model: Model, test: string) {

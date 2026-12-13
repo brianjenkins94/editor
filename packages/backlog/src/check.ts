@@ -38,7 +38,28 @@ export interface Report {
 	"features": Record<string, FeatureReport>;
 }
 
+// (each feature's state found once a model: a check asks it of each feature, and again of each feature another needs)
+const statesByModel = new WeakMap<Model, Map<string, State>>();
+
 export function stateOf(model: Model, feature: string, parent: Logger = log): State {
+	let states = statesByModel.get(model);
+
+	if (states === undefined) {
+		states = new Map();
+		statesByModel.set(model, states);
+	}
+
+	let state = states.get(feature);
+
+	if (state === undefined) {
+		state = stateIn(model, feature, parent);
+		states.set(feature, state);
+	}
+
+	return state;
+}
+
+function stateIn(model: Model, feature: string, parent: Logger): State {
 	const tests = testsOf(model, feature, parent);
 
 	if (tests.length === 0 && filesOwnedBy(model, model.features[feature]).length === 0) {

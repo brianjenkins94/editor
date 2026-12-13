@@ -30,8 +30,26 @@ function nearest(model: Pick<Model, "features">, owners: string[]) {
 	return owners.filter((owner) => !owners.some((other) => other !== owner && ancestry(model, other).includes(owner)));
 }
 
+// (each path's owners found once a model: a check asks of every file again and again, and a model doesn't change once
+// it's loaded)
+const ownersByModel = new WeakMap<object, Map<string, string[]>>();
+
 export function ownersOf(model: Pick<Model, "features">, path: string): string[] {
-	return nearest(model, Object.keys(model.features).filter((feature) => (model.features[feature]["owns"] ?? []).some((entry) => covers(entry, path))));
+	let owners = ownersByModel.get(model);
+
+	if (owners === undefined) {
+		owners = new Map();
+		ownersByModel.set(model, owners);
+	}
+
+	let found = owners.get(path);
+
+	if (found === undefined) {
+		found = nearest(model, Object.keys(model.features).filter((feature) => (model.features[feature]["owns"] ?? []).some((entry) => covers(entry, path))));
+		owners.set(path, found);
+	}
+
+	return found;
 }
 
 function owned(model: Model, parent: Logger) {
