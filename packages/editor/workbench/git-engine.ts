@@ -1,10 +1,12 @@
+import type { Logger } from "@brianjenkins94/util/logger";
 import type { HttpClient } from "isomorphic-git";
 // eslint-disable-next-line node/prefer-global/buffer -- the browser has NO global Buffer; this import IS the polyfill we assign to globalThis below (isomorphic-git needs it)
 import { Buffer } from "node:buffer";
 import { isEntry } from "@brianjenkins94/util/env";
+import { log } from "@brianjenkins94/util/logger";
 import { LOCAL_DIR, SILO_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs as zenfs } from "@zenfs/core";
-import { add, branch, checkout, commit, currentBranch, deleteRef, Errors, expandOid, getConfig, fetch as gitFetch, push as gitPush, init, isDescendent, listBranches, log, merge, readBlob, readCommit, readTree, remove, resetIndex, resolveRef, setConfig, STAGE, statusMatrix, TREE, updateIndex, walk, writeBlob, writeRef } from "isomorphic-git";
+import { add, branch, checkout, commit, currentBranch, deleteRef, Errors, expandOid, getConfig, fetch as gitFetch, log as gitLog, push as gitPush, init, isDescendent, listBranches, merge, readBlob, readCommit, readTree, remove, resetIndex, resolveRef, setConfig, STAGE, statusMatrix, TREE, updateIndex, walk, writeBlob, writeRef } from "isomorphic-git";
 import { callerFs } from "../shared/fs-caller";
 
 const fs = callerFs(zenfs, "git");
@@ -301,18 +303,18 @@ async function keepExecutables(): Promise<void> {
 	}
 }
 
-async function committed(message: string): Promise<Committed> {
-	const author = await authorOf().catch(() => undefined);
+async function committed(message: string, parent: Logger = log): Promise<Committed> {
+	const author = await parent.span("editor.workbench.git-engine.author", {}, async () => authorOf().catch(() => undefined));
 
 	if (author !== undefined) {
-		await recordIdentity(author).catch(() => { /* the commit's author is what matters here */ });
+		await parent.span("editor.workbench.git-engine.identity", {}, async () => recordIdentity(author).catch(() => { /* the commit's author is what matters here */ }));
 	}
 
-	await stageSiloSeeds();
-	await keepExecutables();
+	await parent.span("editor.workbench.git-engine.seeds", {}, async () => stageSiloSeeds());
+	await parent.span("editor.workbench.git-engine.modes", {}, async () => keepExecutables());
 
 	const merging = await mergingIn();
-	const oid = await commit({
+	const oid = await parent.span("editor.workbench.git-engine.write", {}, async () => commit({
 		"fs": fs,
 		"dir": DIR,
 		"message": message,
@@ -322,7 +324,7 @@ async function committed(message: string): Promise<Committed> {
 			: {
 					"parent": [await resolveRef({ "fs": fs, "dir": DIR, "ref": "HEAD" }), merging]
 				}
-	});
+	}));
 
 	if (merging !== undefined) {
 		await fs.promises.unlink(MERGE_HEAD).catch(() => undefined);
@@ -339,7 +341,7 @@ export interface LogEntry { "oid": string; "message": string; "author": { "name"
 
 export async function history(depth?: number, path?: string): Promise<LogEntry[]> {
 	try {
-		return (await log({
+		return (await gitLog({
 			"fs": fs,
 			"dir": DIR,
 			...depth === undefined
@@ -420,7 +422,7 @@ export async function waiting(): Promise<number | undefined> {
 		return undefined;
 	}
 
-	const commits = await log({
+	const commits = await gitLog({
 		"fs": fs,
 		"dir": DIR,
 		"ref": branchName,
@@ -529,7 +531,7 @@ async function behindBy(tip: string): Promise<number> {
 		return 0;
 	}
 
-	const theirs = await log({
+	const theirs = await gitLog({
 		"fs": fs,
 		"dir": DIR,
 		"ref": tip,
@@ -820,14 +822,16 @@ export async function abortMerge(): Promise<void> {
 	await fs.promises.unlink(MERGE_HEAD).catch(() => undefined);
 }
 
-export async function commitAll(message: string, leaveOut?: (path: string) => boolean): Promise<Committed> {
-	await stageAll(leaveOut);
+export async function commitAll(message: string, leaveOut?: (path: string) => boolean, parent: Logger = log): Promise<Committed> {
+	using span = parent.span("editor.workbench.git-engine.commit");
 
-	if ((await status()).staged.length === 0) {
+	await span.span("editor.workbench.git-engine.stage", {}, async () => stageAll(leaveOut));
+
+	if ((await span.span("editor.workbench.git-engine.status", {}, async () => status())).staged.length === 0) {
 		throw new Error("nothing to commit");
 	}
 
-	return committed(message);
+	return committed(message, span);
 }
 
 export interface CommitFile {
@@ -836,17 +840,20 @@ export interface CommitFile {
 	"deleted"?: boolean;
 }
 
-export async function commitSelection(message: string, files: CommitFile[]): Promise<Committed> {
-	const { staged, unstaged } = await status();
+export async function commitSelection(message: string, files: CommitFile[], parent: Logger = log): Promise<Committed> {
+	using span = parent.span("editor.workbench.git-engine.commit", { "files": files.length });
+	const { staged, unstaged } = await span.span("editor.workbench.git-engine.status", {}, async () => status());
 
-	for (const path of new Set([
-		...staged,
-		...unstaged
-	].map((change) => change.path))) {
-		try {
-			await resetIndex({ "fs": fs, "dir": DIR, "filepath": path });
-		} catch { /* nothing to reset */ }
-	}
+	await span.span("editor.workbench.git-engine.reset", { "changes": staged.length + unstaged.length }, async () => {
+		for (const path of new Set([
+			...staged,
+			...unstaged
+		].map((change) => change.path))) {
+			try {
+				await resetIndex({ "fs": fs, "dir": DIR, "filepath": path });
+			} catch { /* nothing to reset */ }
+		}
+	});
 
 	for (const file of files) {
 		if (file.deleted === true) {
@@ -871,7 +878,7 @@ export async function commitSelection(message: string, files: CommitFile[]): Pro
 		}
 	}
 
-	return committed(message);
+	return committed(message, span);
 }
 
 export async function headCommit(): Promise<string | undefined> {

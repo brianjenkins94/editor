@@ -184,12 +184,12 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 		if (request?.files === undefined) {
 			const unoffered = new Set((await status({ "whole": true })).files.filter((change) => change.offered === false).map((change) => change.path));
 
-			made = await engine.commitAll(message, (path) => unoffered.has(path));
+			made = await engine.commitAll(message, (path) => unoffered.has(path), log);
 		} else {
 			const changes = new Map((await status({ "whole": true })).files.map((change) => [change.path, change]));
 			const picked = await Promise.all(request.files.map(async (pick) => toCommit(pick, changes)));
 
-			made = await engine.commitSelection(message, picked.filter((each) => each !== undefined));
+			made = await engine.commitSelection(message, picked.filter((each) => each !== undefined), log);
 		}
 
 		changes += 1;
