@@ -1,5 +1,0 @@
-{
-  "title": "A commit is made in seconds",
-  "why": "Committing a few files takes seconds, and a commit's work runs in spans, so a slow one shows where its time went. Today the agent tool git_commit, for three files, took 15 minutes (git.commit served 925 s on 2026-12-12) and gave no answer within its 10. A commit's steps run in spans, editor.workbench.git-engine's commit and those under it (packages/editor/workbench/git-engine.ts), so a slow one says which step it was. Before they did, meanwhile the editor was keeping a lint run's evidence, BABLR parsing a file at a time for it, 61 s to 143 s each (editor.bablr.parses.parse, 33 KB to 97 KB). It's built when a commit is next that slow.",
-  "parent": "F-28"
-}

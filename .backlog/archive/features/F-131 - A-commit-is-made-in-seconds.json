@@ -1,0 +1,6 @@
+{
+  "title": "A commit is made in seconds",
+  "why": "Committing a few files takes seconds, and a commit's work runs in spans, so a slow one shows where its time went. Today the agent tool git_commit, for three files, took 15 minutes (git.commit served 925 s on 2026-12-12) and gave no answer within its 10, with no span of its own to say where the time went. It's built when a commit is next that slow.",
+  "parent": "F-28",
+  "went": "Built: a commit resets only what's staged, read from HEAD and the index, and its steps run in spans, in F-28. One that took 75 s to 111 s, 69 s of it resetting 1,410 paths a path at a time, takes 10 s."
+}
