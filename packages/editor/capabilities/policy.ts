@@ -45,7 +45,7 @@ const GIT_READS = [
 ];
 
 // The editor's own rules, under the person's and the shared, so either file decides first.
-export const DEFAULTS: Rule[] = [
+const DEFAULTS: Rule[] = [
 	{
 		"when": {
 			"logicalType_id": "all",
