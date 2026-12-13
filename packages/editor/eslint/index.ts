@@ -16,6 +16,8 @@ const LANGUAGES = new Set([
 
 // (a file being typed in is linted once it's left alone this long)
 const SETTLE_MS = 300;
+// How long a save waits for ESLint's fix: one takes 50 ms to 900 ms once ESLint is loaded.
+const FIX_WAIT_MS = 2000;
 
 // ESLint here is the vscode-eslint extension, by its id, so a workspace's settings that name it as the formatter, as
 // lib's .vscode/settings.json does, have one.
@@ -213,9 +215,23 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 
 		using span = parent.span("editor.eslint.fix", { "path": document.uri.path, "as": as });
 		const { version } = document;
-		const { output } = await worker().lint(document.uri.path, document.getText(), true);
+		// (a save waits for the fix as long as one takes once ESLint is loaded; one that loads it, 75 s for this repository
+		// on a fresh page, goes on loading, and the file is saved as it is)
+		const fixing = worker().lint(document.uri.path, document.getText(), true);
 
-		span.end({ "fixed": output !== undefined, "stale": document.version !== version });
+		// (one that fails after the save went on fails unseen, as the next lint loads ESLint again)
+		fixing.catch(() => undefined);
+
+		const { output, waited } = await Promise.race<{ "output"?: string; "waited"?: true }>([
+			fixing,
+			new Promise(function(resolve) {
+				setTimeout(function() {
+					resolve({ "waited": true });
+				}, FIX_WAIT_MS);
+			})
+		]);
+
+		span.end({ "fixed": output !== undefined, "stale": document.version !== version, "waited": waited === true });
 
 		// (an edit made while ESLint fixed the text it was given would be lost under the whole new text)
 		return output === undefined || document.version !== version

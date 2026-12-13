@@ -2,7 +2,7 @@
 // Problems. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { openEditor, openFile, problems, retype, runCommand } from "./editor.mjs";
+import { codeOf, openEditor, openFile, problems, retype, runCommand } from "./editor.mjs";
 
 test("ESLint lints a file as it's opened, with the workspace's config, and what it finds is in Problems", async ({ page }) => {
 	const workbench = await openEditor(page, {
@@ -42,6 +42,12 @@ test("What ESLint can fix in a file is fixed as it's saved, with ESLint as the f
 	});
 
 	await openFile(workbench, "fixed.js");
+
+	// A save before ESLint has loaded goes on without its fix, as quick as the rest, while ESLint goes on loading.
+	await codeOf(workbench).press("ControlOrMeta+a");
+	await codeOf(workbench).pressSequentially("var early = 0;");
+	await codeOf(workbench).press("ControlOrMeta+s");
+	await expect(workbench.locator(".tab.dirty")).toHaveCount(0, { "timeout": 10_000 });
 
 	// (ESLint loaded, so the save doesn't wait on it)
 	await expect((await problems(workbench)).filter({ "hasText": "no-var" })).toHaveCount(1, { "timeout": 240_000 });
