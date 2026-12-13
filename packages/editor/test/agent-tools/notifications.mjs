@@ -12,19 +12,20 @@ const { ask } = session;
 test("an agent reads what the notification center says, as a formatter the settings name that isn't there", async () => {
 	await session.request("files.write", {
 		"path": ".vscode/settings.json",
-		"content": JSON.stringify({ "[javascript]": { "editor.defaultFormatter": "nobody.absent", "editor.formatOnSave": true } }, undefined, 2) + "\n"
+		"content": JSON.stringify({
+			"[javascript]": { "editor.defaultFormatter": "nobody.absent", "editor.formatOnSave": true }
+		}, undefined, 2) + "\n"
 	}, 30_000);
 	// (saved through the editor, so format on save looks for the formatter)
 	await session.request("files.write", { "path": "formatted.js", "content": "console.log(\"formatted\");\n" }, 30_000);
 
 	let said = [];
 
-	for (const until = Date.now() + 30_000; Date.now() < until; await new Promise((resolve) => setTimeout(resolve, 500))) {
+	for (const until = Date.now() + 30_000; Date.now() < until && !said.some((each) => each.message.includes("nobody.absent"));) {
+		await new Promise(function(resolve) {
+			setTimeout(resolve, 500);
+		});
 		said = await ask("notifications.list", {});
-
-		if (said.some((each) => each.message.includes("nobody.absent"))) {
-			break;
-		}
 	}
 
 	const absent = said.find((each) => each.message.includes("nobody.absent"));
