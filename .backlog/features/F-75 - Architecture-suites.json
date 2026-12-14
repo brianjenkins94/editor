@@ -15,5 +15,11 @@
     "F-15",
     "F-36"
   ],
-  "untested": "It is tests: the suites are themselves what runs, so what holds them is architecture.yml's runs in CI, on each change to the editor and weekly, each shard failing when a suite does."
+  "untested": "It is tests: the suites are themselves what runs, so what holds them is architecture.yml's runs in CI, on each change to the editor and weekly, each shard failing when a suite does.",
+  "questions": [
+    {
+      "id": "fixed-buffers",
+      "text": "The workbench's memory budget is 300 MB, and at idle it measures 946 MB, red since 2026-12-11 (architecture run 49214459596): Chrome counts three shared buffers whole against the realm that made them, used or not. They're the workspace's 512 MB (WORKSPACE_BYTES, raised from 128 MB for F-133's build), and the runs' 256 MB store and 64 MB /tmp, made as ESLint first lints an opened file. None can be smaller at idle: ZenFS fixes a buffer's size as it formats it, and one lint fills about 215 MB of the store. Does the budget rise to about 1000 MB, holding the buffers and the rest together, or do the buffers count on a line of their own, so 300 MB keeps holding the workbench's own memory?"
+    }
+  ]
 }
