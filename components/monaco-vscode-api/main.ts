@@ -89,6 +89,7 @@ import getTreeSitterServiceOverride from "@codingame/monaco-vscode-treesitter-se
 import getUpdateServiceOverride from "@codingame/monaco-vscode-update-service-override";
 // AI/chat disabled (MCP = Model Context Protocol, AI tooling):
 // import getMcpServiceOverride from '@codingame/monaco-vscode-mcp-service-override'
+import type { FileSystemProviderCapabilities } from "@codingame/monaco-vscode-api/vscode/vs/platform/files/common/files";
 import type { EnvironmentOverride } from "@codingame/monaco-vscode-api/workbench";
 import { ExtensionHostKind, registerExtension } from "@codingame/monaco-vscode-api/extensions";
 import { setUnexpectedErrorHandler } from "@codingame/monaco-vscode-api/monaco";
@@ -382,6 +383,11 @@ const commonServices: IEditorOverrideServices = {
 	// ...getAssignmentServiceOverride()
 };
 
+// (the files service's provider declares its capabilities a number, though they're the enum the overlay takes)
+class OverlayProvider extends RegisteredFileSystemProvider {
+	declare public capabilities: FileSystemProviderCapabilities;
+}
+
 /**
  * Boot the VS Code workbench into consumer-provided containers.
  *
@@ -410,7 +416,7 @@ export async function boot(options: BootOptions): Promise<void> {
 
 	await createIndexedDBProviders();
 
-	const fileSystemProvider = new RegisteredFileSystemProvider(false);
+	const fileSystemProvider = new OverlayProvider(false);
 
 	for (const file of files) {
 		const uri = URI.file(file.path);

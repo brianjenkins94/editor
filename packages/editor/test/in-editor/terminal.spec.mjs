@@ -9,7 +9,7 @@ const FILES = {
 	"hello.txt": "hello from the file\n",
 	"args.js": "console.log(process.argv.slice(2).join(\" \"));\n",
 	// (an app's entrypoint, as CLAUDE.md lays one out: a folder, run by its index)
-	"greets/index.ts": "const name: string = process.argv[2];\n\nconsole.log(`greets ${name}`);\n",
+	"greets/index.ts": `const name: string = process.argv[2];\n\nconsole.log(\`greets \${name}\`);\n`,
 	"env.js": "console.log(\"greeting \" + process.env.GREETING + \", one \" + process.env.ONE + \", two \" + process.env.TWO);\n",
 	// (what env.js reads from the folder it runs in, unless the shell says otherwise)
 	".env": "GREETING=from the file\nTWO=2\n",

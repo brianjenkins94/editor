@@ -8,7 +8,7 @@
 import type { FsShim } from "./shims/fs";
 import type { Process } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
-import type { VirtualFS } from "./virtual-fs";
+import type { Files } from "./virtual-fs";
 import bufferShim from "node:buffer";
 import eventsShim from "node:events";
 // eslint-disable-next-line ts/no-restricted-imports -- a program's fs: it needs all of Node's API and raw bytes, which util/fs leaves out
@@ -1014,7 +1014,7 @@ const resolverCaches = new WeakMap<Record<string, Module>, ResolverCaches>();
  * Create a require function for a specific module context
  */
 function createRequire(
-	vfs: VirtualFS,
+	vfs: Files,
 	fsShim: FsShim,
 	process: Process,
 	currentDir: string,
@@ -2248,7 +2248,7 @@ function fillIn(target: object, from: object): void {
  * Runtime class for executing code in virtual environment
  */
 export class Runtime {
-	private readonly vfs: VirtualFS;
+	private readonly vfs: Files;
 	private readonly fsShim: FsShim;
 	private readonly process: Process;
 	private readonly moduleCache: Record<string, Module> = {};
@@ -2258,7 +2258,7 @@ export class Runtime {
 
 	// The editor's: with no VirtualFS, the runtime reads the disk through node:fs, with all of Node's API and raw bytes,
 	// as a program's own fs does. In the editor, node:fs is the workspace's ZenFS.
-	public constructor(vfs: VirtualFS = disk, options: RuntimeOptions = {}) {
+	public constructor(vfs: Files = disk, options: RuntimeOptions = {}) {
 		this.vfs = vfs;
 		this.processedCodeCache = options.compiled ?? new Map<string, string>();
 		// Create process first so we can get cwd for fs shim

@@ -3,7 +3,7 @@
  * Wraps VirtualFS to provide Node.js compatible API
  */
 
-import type { FSWatcher, Stats, VirtualFS, WatchEventType, WatchListener } from "../virtual-fs";
+import type { Files, FSWatcher, Stats, WatchEventType, WatchListener } from "../virtual-fs";
 import { uint8ToBase64, uint8ToHex } from "../utils/binary-encoding";
 import { createNodeError } from "../virtual-fs";
 
@@ -277,7 +277,7 @@ function settle<T>(work: () => T): Promise<T> {
 
 // A folder's entries, and with `recursive` the entries of the folders below, by their paths from it, folder by folder
 // as Node lists them.
-function entriesOf(vfs: VirtualFS, path: string, recursive: boolean): string[] {
+function entriesOf(vfs: Files, path: string, recursive: boolean): string[] {
 	const entries = vfs.readdirSync(path);
 
 	if (!recursive) {
@@ -298,7 +298,7 @@ function entriesOf(vfs: VirtualFS, path: string, recursive: boolean): string[] {
 	return entries;
 }
 
-export function createFsShim(vfs: VirtualFS, getCwd?: () => string): FsShim {
+export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
   // Helper to resolve paths with cwd
 	const resolvePath = (pathLike: unknown) => toPath(pathLike, getCwd);
 	const constants: FsConstants = {

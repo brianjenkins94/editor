@@ -163,6 +163,9 @@ function callWatcher(entry: WatcherEntry, eventType: WatchEventType, filename: s
 	}
 }
 
+// What a runtime reads files through: a VirtualFS, or the disk (node:fs), which has each of its methods.
+export type Files = { [Method in keyof VirtualFS]: VirtualFS[Method] };
+
 export class VirtualFS {
 	private readonly root: FSNode;
 	private readonly encoder = new TextEncoder();
