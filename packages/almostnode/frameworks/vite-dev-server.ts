@@ -270,7 +270,7 @@ export class ViteDevServer extends DevServer {
 		method: string,
 		url: string,
 		headers: Record<string, string>,
-		body?: Buffer
+		body?: Uint8Array
 	): Promise<ResponseData> {
     // Parse URL
 		const urlObj = new URL(url, "http://localhost");

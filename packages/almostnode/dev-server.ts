@@ -225,7 +225,7 @@ export abstract class DevServer {
 		method: string,
 		url: string,
 		headers: Record<string, string>,
-		body?: Buffer
+		body?: Uint8Array
 	): Promise<ResponseData>;
 }
 
