@@ -10,5 +10,11 @@
     "F-41",
     "F-48"
   ],
-  "untested": "It runs only in the editor, in a worker the workbench starts over the workspace it mounts, so nothing in Node can start it. What holds it is eslint.spec.mjs, run by Run Spec and kept with its run."
+  "untested": "It runs only in the editor, in a worker the workbench starts over the workspace it mounts, so nothing in Node can start it. What holds it is eslint.spec.mjs, run by Run Spec and kept with its run.",
+  "questions": [
+    {
+      "id": "typed-rules",
+      "text": "The worker holds about 700 MB of its own once it has linted this repository: 489 MB of heap and 205 MB of buffers, by Runtime.getHeapUsage. Most is typescript-eslint's TypeScript program over the root tsconfig.json, which takes in every package: antfu's config turns on its project service for 48 type-aware rules. VS Code's TypeScript server holds a second program over the same files, 484 MB. In Node, the same config lints one file with 1,317 MB of heap, and with the project service and those rules off, 180 MB. So bundling ESLint into the editor wouldn't shrink it. Should the editor's ESLint leave the 48 type-aware rules to npx eslint and CI, so their findings show only there, or keep them at the cost of a second program?"
+    }
+  ]
 }
