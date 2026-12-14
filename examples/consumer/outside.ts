@@ -73,6 +73,8 @@ async function buildOutside(directory: string, parent: Logger = log) {
 		"type": "module",
 		"dependencies": dependencies,
 		"devDependencies": {
+			// (vite's types reference Node's, which tsc checks in vite.config.ts)
+			"@types/node": devDependencies["@types/node"],
 			"typescript": devDependencies["typescript"],
 			"vite": devDependencies["vite"]
 		}
