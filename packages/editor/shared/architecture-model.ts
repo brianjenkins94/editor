@@ -462,6 +462,11 @@ export const subjects: SubjectFamily[] = [
 		"from": ["root"],
 		"to": ["workbench"]
 	},
+	{
+		"pattern": "notifications.list",
+		"from": ["root"],
+		"to": ["workbench"]
+	},
 	// Running
 	{
 		"pattern": "runs.list",
