@@ -10,5 +10,11 @@
     "F-41",
     "F-48"
   ],
-  "untested": "It runs only in the editor, in a worker the workbench starts over the workspace it mounts, so nothing in Node can start it. What holds it is eslint.spec.mjs, run by Run Spec and kept with its run."
+  "untested": "It runs only in the editor, in a worker the workbench starts over the workspace it mounts, so nothing in Node can start it. What holds it is eslint.spec.mjs, run by Run Spec and kept with its run.",
+  "questions": [
+    {
+      "id": "bundled-config",
+      "text": "The editor is opinionated: it lints with its author's config, lib's util/eslint, built on antfu's. ESLint bundled into the editor with that config fetches nothing, lints any repository (CI's empty workspace too) and leaves the run store to runs. What does a workspace's own eslint.config.js do then: ignored, loaded in the editor's place, or layered after it, so a repository writes only what it wants different?"
+    }
+  ]
 }
