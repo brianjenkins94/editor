@@ -111,6 +111,31 @@ export default mergeConfig(defaults, {
 			}
 		},
 		{
+			// A log file's writes, one at a time. Upstream's FileLogger appends by reading the whole file and writing it
+			// back, and an extension's log channel, while shown, flushes it after every record past its throttle: two
+			// flushes read the same content, and the one that writes last drops the other's records. A file that shrinks
+			// that way restarts the Output's reading of it, and its filter then hides the wrong lines (the Editor Log's
+			// spec, F-20). Fails loudly if upstream's shape changes (then check whether it serializes them itself).
+			"name": "log-flushes-one-at-a-time",
+			"enforce": "pre",
+			"transform": function(code, id) {
+				if (!id.endsWith("/vs/platform/log/common/fileLog.js")) {
+					return null;
+				}
+
+				const anchor = /\n(\s*)async flush\(\) \{/u;
+
+				if (!anchor.test(code)) {
+					throw new Error("log-flushes-one-at-a-time: FileLogger's flush not found in " + id);
+				}
+
+				return {
+					"code": code.replace(anchor, "\n$1flush() {\n$1    this.flushed = (this.flushed ?? Promise.resolve()).then(() => this.flushNow(), () => this.flushNow());\n$1    return this.flushed;\n$1}\n$1async flushNow() {"),
+					"map": null
+				};
+			}
+		},
+		{
 			// VS Code's webview service worker controls the workbench's frames (it's served from the same folder), and it
 			// holds a request to another `localhost:<port>` for a webview port mapping. A worker's request has no webview to
 			// ask — upstream skips the error for it but still waits on the never-sent ask, so the request takes its 30s
