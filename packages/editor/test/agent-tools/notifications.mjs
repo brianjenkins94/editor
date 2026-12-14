@@ -16,13 +16,15 @@ test("an agent reads what the notification center says, as a formatter the setti
 			"[javascript]": { "editor.defaultFormatter": "nobody.absent", "editor.formatOnSave": true }
 		}, undefined, 2) + "\n"
 	}, 30_000);
-	// (made, then saved through the editor, so format on save looks for the formatter: a new file is only written)
+	// (made, then saved through the editor, so format on save looks for the formatter: a new file is only written. Saved
+	// again until it says so: VS Code only looks once it has read the settings again and JavaScript's formatter is
+	// registered, and a save before then formats, or does nothing, and says nothing)
 	await session.request("files.write", { "path": "formatted.js", "content": "console.log(\"made\");\n" }, 30_000);
-	await session.request("files.write", { "path": "formatted.js", "content": "console.log(\"formatted\");\n" }, 30_000);
 
 	let said = [];
 
-	for (const until = Date.now() + 30_000; Date.now() < until && !said.some((each) => each.message.includes("nobody.absent"));) {
+	for (let saves = 1, until = Date.now() + 30_000; Date.now() < until && !said.some((each) => each.message.includes("nobody.absent")); saves += 1) {
+		await session.request("files.write", { "path": "formatted.js", "content": `console.log("formatted ${saves}");\n` }, 30_000);
 		await new Promise(function(resolve) {
 			setTimeout(resolve, 500);
 		});
