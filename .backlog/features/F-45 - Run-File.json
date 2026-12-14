@@ -26,6 +26,10 @@
     {
       "id": "spawn-commands",
       "text": "A program's spawn of node is a run of its own, gated as any run is. Another command can't be started (ENOSYS), though the terminal has its own of many: git (isomorphic-git), npm. The editor's git-push.ts test spawns real git. Should a program's spawn of a command the terminal has run the terminal's? It would then act outside the program's run, past its gate (F-58): git push with the person's token, say. Or does each such command need a gate of its own first?"
+    },
+    {
+      "id": "fetch-what-runs-need",
+      "text": "A run that first requires a package has its whole tree from the pins fetched and unpacked at once: its dependencies, optional ones and peers that aren't optional (run/install.ts's treeOf, from workbench/versions.ts). Linting build.ts with the repository's config fetches 494 packages and loads 227 (measured 2026-12-13, natively, by name); 157 of the others come through @brianjenkins94/util, whose 27 peers are `*` and none optional, so its ESLint config brings googleapis (236 MB unzipped), the MCP SDK, express, playwright and vite. Of the 811 MB unpacked, ESLint loads 98 MB. Is a package fetched only as a require reaches it, with what earlier runs of the same program required fetched at once from what they kept, as packages stay on disk now; and are util's peers made optional, so a consumer declares the one its helper needs, as npm would then install?"
     }
   ]
 }
