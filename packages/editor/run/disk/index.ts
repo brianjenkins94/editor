@@ -1,7 +1,7 @@
 import type { Wanted } from "../install";
 
 // (the channel's words: who holds it, where the ask is, and the answer's chunk and whole lengths; then its bytes)
-export const LOCK = 0;
+const LOCK = 0;
 export const STATE = 1;
 export const LENGTH = 2;
 export const TOTAL = 3;
@@ -9,7 +9,7 @@ export const DATA = 16;
 export const CHUNK = 8 * 1024 * 1024;
 export const CHANNEL_BYTES = DATA + CHUNK;
 
-export const IDLE = 0;
+const IDLE = 0;
 export const ASKED = 1;
 export const ANSWERED = 2;
 
