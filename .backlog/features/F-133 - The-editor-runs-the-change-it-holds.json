@@ -5,7 +5,7 @@
   "questions": [
     {
       "id": "room",
-      "text": "The packages a realm unpacks are kept whole and unzipped as long as the tab lasts, in the page and in each worker that installs: 1.6 GB once a TypeScript file is open. Are they kept only while they're read, a few at a time, so the tab has room for the editor's build; or is the build run in a process of its own, or F-133 left until a tab has the room?"
+      "text": "The packages a realm unpacks are kept whole and unzipped as long as the tab lasts, in the page and in each worker that installs: 1.6 GB once a TypeScript file is open. Do they move to disk: unpacked once into OPFS as the page fetches them, read there by the page, which reads asynchronously, and by a worker's require, which can't wait, through a worker that holds OPFS's synchronous handles and copies a file's bytes to it on request (ZenFS's IndexedDB and WebAccess backends answer a synchronous read from a copy of everything in memory, so they don't save it); or are they kept in memory only while they're read, a few at a time?"
     }
   ]
 }
