@@ -45,7 +45,9 @@ function packagesReader(): typeof reader {
 
 function ask(told: { "list": Wanted[] } | { "prefetch": Wanted[] } | { "read": Wanted & { "path": string } }): Promise<Answer> {
 	const { worker, waiting } = packagesReader();
-	const id = reader.next++;
+	const id = reader.next;
+
+	reader.next += 1;
 
 	return new Promise(function(resolve) {
 		waiting.set(id, resolve);

@@ -203,10 +203,11 @@ addEventListener("message", function(event: MessageEvent) {
 				postMessage({ "id": told.id, "listings": await Promise.all(told.list.map(async (want) => listed(want).catch(() => undefined))) } satisfies Answer);
 			} else if ("prefetch" in told) {
 				const names = await required;
-
-				postMessage({ "id": told.id, "listings": await Promise.all(told.prefetch.map(async (want) => (names.has(want.name)
+				const listings = await Promise.all(told.prefetch.map(async (want) => (names.has(want.name)
 					? listed(want).catch(() => undefined)
-					: undefined))) } satisfies Answer);
+					: undefined)));
+
+				postMessage({ "id": told.id, "listings": listings } satisfies Answer);
 			} else {
 				const { bytes } = await readSome(told.read, told.read.path);
 

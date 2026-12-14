@@ -472,7 +472,7 @@ export function syncVersions(vscode: typeof vscodeApi, root = "/workspace"): Pro
 			: {}).filter(([name, each]) => (roots[name] ?? local[name]?.range) === undefined || (roots[name] ?? local[name]?.range) === each.range);
 		const known = Object.fromEntries(before?.format === FORMAT
 			? kept
-			: kept.map(([name, { "dependencies": _, "nested": __, ...each }]) => [name, each]));
+			: kept.map(([name, { "dependencies": _, "nested": _nested, ...each }]) => [name, each]));
 		const locked = lock?.packages === undefined
 			? undefined
 			: lockedVersions(lock);
