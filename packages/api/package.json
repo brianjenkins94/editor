@@ -11,7 +11,9 @@
     "@noble/hashes": "latest",
     "@simplewebauthn/server": "latest",
     "hono": "latest",
-    "jose": "latest"
+    "http-proxy-3": "latest",
+    "jose": "latest",
+    "object-scan": "latest"
   },
   "devDependencies": {
     "@awesome.me/webawesome": "latest",

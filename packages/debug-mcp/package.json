@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",
+    "ajv": "latest",
     "compromise": "latest",
     "mdast-util-from-markdown": "latest",
     "mdast-util-gfm-table": "latest",
