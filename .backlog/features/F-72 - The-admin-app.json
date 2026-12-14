@@ -4,6 +4,7 @@
   "parent": "F-31",
   "owns": [
     "npm:@jridgewell/trace-mapping",
+    "npm:jsonc-parser",
     "packages/admin/"
   ],
   "needs": [

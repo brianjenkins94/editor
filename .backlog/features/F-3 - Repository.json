@@ -10,6 +10,7 @@
     "npm:@brianjenkins94/util",
     "npm:@tsconfig/node-lts",
     "npm:@types/node",
+    "npm:cmd-ts",
     "npm:tsx",
     "npm:typescript",
     "package.json",

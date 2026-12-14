@@ -7,7 +7,9 @@
     "npm:@simplewebauthn/server",
     "npm:esbuild",
     "npm:hono",
+    "npm:http-proxy-3",
     "npm:jose",
+    "npm:object-scan",
     "npm:wrangler",
     "packages/api/"
   ],

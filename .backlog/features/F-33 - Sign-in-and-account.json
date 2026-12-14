@@ -4,6 +4,7 @@
   "parent": "F-32",
   "owns": [
     "npm:account",
+    "npm:oauth4webapi",
     "npm:uqr",
     "packages/account/",
     "packages/editor/shell/account-dialog.tsx",
