@@ -1,0 +1,23 @@
+{
+  "title": "The editor lints with its own config",
+  "features": [
+    "F-114"
+  ],
+  "answers": [
+    "F-114#bundled-config"
+  ],
+  "context": "The editor lints as the workspace installs ESLint, with the workspace's config: a repository with no eslint.config.js, or none installed, as CI's empty workspace has, isn't linted, and this repository's first lint on a fresh page fetches 248 packages and waits 63 s. The editor is opinionated, and its opinions are its author's: lib's util/eslint, built on antfu's config. What's wanted is less config, and linting that works out of the box.",
+  "decision": [
+    "ESLint and util/eslint are bundled into the editor, and every JavaScript or TypeScript file is linted with util/eslint's config, type-aware rules included, whether the workspace has a config or not.",
+    "A workspace's eslint.config.js, where it has one, comes after the editor's, so what it sets wins: a repository writes only what it wants different. Its import of @brianjenkins94/util/eslint is answered by the bundle; anything else it imports is fetched as the worker first requires it (F-48)."
+  ],
+  "consequences": [
+    "Any repository is linted, with nothing fetched for the editor's own config, and CI's lint coverage no longer depends on a repository being open.",
+    "util/eslint is the one the editor was built with, not the workspace's install.",
+    "A config written as a whole, as this repository's is, repeats util/eslint after the editor's: the same rules twice, to the same effect, until it keeps only what it adds."
+  ],
+  "alternatives": [
+    "The workspace's install and config, as before: nothing linted without them, and a cold first lint.",
+    "The editor's config only, the workspace's never read: no way for a repository to differ."
+  ]
+}
