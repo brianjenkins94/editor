@@ -1,126 +1,83 @@
 import type { IncomingHttpHeaders } from "node:http";
-import type { AddressInfo } from "node:net";
 import type { Copy, Row } from "../src/audit-copies";
-import type { Grants, Sending } from "./helpers";
+import type { Sending } from "./helpers";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
+import { test } from "node:test";
 import { compare, copyKey, parseKey } from "../src/audit-copies";
 import { keyed } from "../src/behavior";
 import { BROWSER } from "./browser";
-import { granted, keyHolder } from "./helpers";
-import { apiWorker } from "./worker";
+import { granted, keyHolder, standIn, testApi } from "./helpers";
 
 // The GitHub proxy in workerd (README.md, "The proxy"): a signed-in browser's calls go through with the sign-in's GitHub
 // token, refreshed when it's close to expiring; anything the editor doesn't call is refused; sizes are capped.
-
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"GITHUB_CLIENT_SECRET": `client-secret-${crypto.randomUUID()}`
-};
 
 // GitHub, as the proxy sees it: every request kept, refreshes answered as `refresh` says.
 const seen: { "method": string; "url": string; "headers": IncomingHttpHeaders; "body": string }[] = [];
 let refresh: "ok" | "refused" = "ok";
 let refreshes = 0;
 const issued = new Set<string>();
-const mock = createServer((request, response) => {
-	let body = "";
-
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		seen.push({
-			"method": request.method ?? "",
-			"url": request.url ?? "",
-			"headers": request.headers,
-			"body": body
-		});
-
-		if (request.url === "/login/oauth/access_token") {
-			refreshes += 1;
-
-			const next = {
-				"access_token": `ghu_refreshed_${crypto.randomUUID()}`,
-				"refresh_token": `ghr_${crypto.randomUUID()}`,
-				"expires_in": 28800,
-				"refresh_token_expires_in": 15897600
-			};
-
-			issued.add(next.access_token).add(next.refresh_token);
-			// Slow enough that concurrent requests would overlap, were they not held.
-			setTimeout(() => response.end(JSON.stringify(refresh === "ok"
-				? next
-				: { "error": "bad_refresh_token" })), 100);
-
-			return;
-		}
-
-		// (a job's log is a redirect to GitHub's storage, another host, by a signed URL. The harness's network follows a
-		// redirect itself, whatever the Worker asked, so what's checked is what reaches the storage either way)
-		if (/^\/repos\/octo\/hello\/actions\/jobs\/\d+\/logs$/u.test(request.url ?? "")) {
-			response.writeHead(302, { "location": `http://localhost:${(mock.address() as AddressInfo).port}/storage/job.txt?sig=signed` }).end();
-
-			return;
-		}
-
-		if (request.url?.startsWith("/storage/")) {
-			response.setHeader("content-type", "text/plain");
-			response.end("2026-10-30T00:00:00.0000000Z the job's log\n");
-
-			return;
-		}
-
-		if (request.url?.startsWith("/repos/octo/hello/git/trees/")) {
-			response.setHeader("link", `<http://${request.headers.host}/repos/octo/hello/git/trees/main?page=2>; rel="next"`);
-		}
-
-		response.setHeader("content-type", request.url?.includes(".git/")
-			? "application/x-git-upload-pack-advertisement"
-			: "application/json");
-		response.setHeader("x-ratelimit-remaining", "4999");
-		response.setHeader("set-cookie", "github=secret");
-		response.end(request.url?.includes(".git/")
-			? "001e# service=git-upload-pack\n"
-			: JSON.stringify({ "ok": true, "url": request.url }));
+const githubOrigin = await standIn(function(request, response, body) {
+	seen.push({
+		"method": request.method ?? "",
+		"url": request.url ?? "",
+		"headers": request.headers,
+		"body": body
 	});
-});
 
-await new Promise<void>((resolve) => {
-	mock.listen(0, "127.0.0.1", resolve);
-});
+	if (request.url === "/login/oauth/access_token") {
+		refreshes += 1;
 
-const githubOrigin = `http://127.0.0.1:${(mock.address() as AddressInfo).port}`;
-const server = apiWorker({
-	"secrets": secrets,
+		const next = {
+			"access_token": `ghu_refreshed_${crypto.randomUUID()}`,
+			"refresh_token": `ghr_${crypto.randomUUID()}`,
+			"expires_in": 28800,
+			"refresh_token_expires_in": 15897600
+		};
+
+		issued.add(next.access_token).add(next.refresh_token);
+		// Slow enough that concurrent requests would overlap, were they not held.
+		setTimeout(() => response.end(JSON.stringify(refresh === "ok"
+			? next
+			: { "error": "bad_refresh_token" })), 100);
+
+		return;
+	}
+
+	// (a job's log is a redirect to GitHub's storage, another host, by a signed URL. The harness's network follows a
+	// redirect itself, whatever the Worker asked, so what's checked is what reaches the storage either way)
+	if (/^\/repos\/octo\/hello\/actions\/jobs\/\d+\/logs$/u.test(request.url ?? "")) {
+		response.writeHead(302, { "location": `http://localhost:${new URL(githubOrigin).port}/storage/job.txt?sig=signed` }).end();
+
+		return;
+	}
+
+	if (request.url?.startsWith("/storage/")) {
+		response.setHeader("content-type", "text/plain");
+		response.end("2026-10-30T00:00:00.0000000Z the job's log\n");
+
+		return;
+	}
+
+	if (request.url?.startsWith("/repos/octo/hello/git/trees/")) {
+		response.setHeader("link", `<http://${request.headers.host}/repos/octo/hello/git/trees/main?page=2>; rel="next"`);
+	}
+
+	response.setHeader("content-type", request.url?.includes(".git/")
+		? "application/x-git-upload-pack-advertisement"
+		: "application/json");
+	response.setHeader("x-ratelimit-remaining", "4999");
+	response.setHeader("set-cookie", "github=secret");
+	response.end(request.url?.includes(".git/")
+		? "001e# service=git-upload-pack\n"
+		: JSON.stringify({ "ok": true, "url": request.url }));
+});
+const api = await testApi({
+	"secrets": { "GITHUB_CLIENT_SECRET": `client-secret-${crypto.randomUUID()}` },
 	"vars": { "GITHUB_ORIGIN": githubOrigin, "GITHUB_API": githubOrigin }
 });
-const worker = server.getWorker();
-let base: URL;
-let env: Grants & { "DB": D1Database; "AUDIT_COPIES": R2Bucket };
+const { server, secrets } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-	mock.close();
-});
-
-const at = (path: string): string => new URL(path, base).href;
+const at = (path: string): string => new URL(path, api.base).href;
 
 // A request from an IP of its own (TEST-NET-2), so the functional tests never meet the per-IP rate limits.
 const anyIp = (): string => `198.51.100.${Math.floor(Math.random() * 254) + 1}`;
@@ -141,7 +98,7 @@ type Answer = Awaited<ReturnType<typeof server.fetch>>;
 // A signed-in browser: a key, a sign-in begun with these GitHub tokens, and its access token redeemed.
 async function signedIn(github: { "accessToken": string; "expiresAt": number }) {
 	const holder = await keyHolder(server, at);
-	const signed = await granted(env, holder, { "githubId": 7, "github": github });
+	const signed = await granted(api.env, holder, { "githubId": 7, "github": github });
 
 	issued.add(signed.githubToken).add(signed.githubRefreshToken);
 
@@ -175,7 +132,7 @@ test("a query passes through, and pagination links point back at the proxy", asy
 	const response = await session.call("GET", "/github/api/repos/octo/hello/git/trees/main?recursive=1");
 
 	assert.equal(lastTo("/repos/octo/hello/git/trees/")?.url, "/repos/octo/hello/git/trees/main?recursive=1");
-	assert.equal(response.headers.get("link"), `<${base.origin}/github/api/repos/octo/hello/git/trees/main?page=2>; rel="next"`);
+	assert.equal(response.headers.get("link"), `<${api.base.origin}/github/api/repos/octo/hello/git/trees/main?page=2>; rel="next"`);
 });
 
 test("a commit is a push: the Git Data API's writes are refused, and none reaches GitHub", async () => {
@@ -218,7 +175,7 @@ test("CI's reads go through: a commit's runs, a run's jobs, and a job's log, its
 	assert.equal(await log.text(), "2026-10-30T00:00:00.0000000Z the job's log\n");
 	assert.equal(lastTo("/repos/octo/hello/actions/jobs/42/logs")?.headers.authorization, `Bearer ${github.accessToken}`, "the log's own call has the token");
 	assert.equal(lastTo("/storage/")?.url, "/storage/job.txt?sig=signed", "the redirect, followed");
-	assert.equal(lastTo("/storage/")?.headers.host, `localhost:${(mock.address() as AddressInfo).port}`);
+	assert.equal(lastTo("/storage/")?.headers.host, `localhost:${new URL(githubOrigin).port}`);
 	assert.equal(lastTo("/storage/")?.headers.authorization, undefined, "and the storage gets nothing of the sign-in's");
 	assert.equal((await session.call("POST", "/github/api/repos/octo/hello/actions/runs/7/cancel")).status, 403, "only reads: no cancelling, rerunning or anything else");
 });
@@ -246,7 +203,7 @@ test("anything the editor doesn't call is refused, and audited with its method a
 			assert.equal((await session.call(method, path)).status, 403, `${method} ${path}`);
 		}
 
-		const details = (await env.DB.prepare("SELECT detail FROM audit WHERE grant_id = ? AND event = 'proxy_denied' ORDER BY id").bind(session.grantId).all<{ "detail": string }>()).results.map((row) => row.detail);
+		const details = (await api.env.DB.prepare("SELECT detail FROM audit WHERE grant_id = ? AND event = 'proxy_denied' ORDER BY id").bind(session.grantId).all<{ "detail": string }>()).results.map((row) => row.detail);
 
 		const expected = await Promise.all(batch.map(async ([method, path]) => {
 			const [, base = "", rest = ""] = /^\/github\/(api|git)(.*)$/u.exec(path) ?? [];
@@ -269,7 +226,7 @@ test("a sign-in that keeps asking for what the editor never does is ended", asyn
 
 	assert.equal((await session.call("GET", "/github/api/user")).status, 401, "the sign-in is over");
 
-	const events = (await env.DB.prepare("SELECT event, reason FROM audit WHERE grant_id = ? AND event IN ('proxy_abuse', 'grant_revoked') ORDER BY id").bind(session.grantId).all<{ "event": string; "reason": string | null }>()).results;
+	const events = (await api.env.DB.prepare("SELECT event, reason FROM audit WHERE grant_id = ? AND event IN ('proxy_abuse', 'grant_revoked') ORDER BY id").bind(session.grantId).all<{ "event": string; "reason": string | null }>()).results;
 
 	assert.deepEqual(events, [
 		{ "event": "proxy_abuse", "reason": "5 refused calls in 10 minutes" },
@@ -340,7 +297,7 @@ test("a refresh GitHub refuses ends the sign-in", async () => {
 		assert.equal((await session.call("GET", "/github/api/user")).status, 401);
 		assert.equal((await session.call("GET", "/me")).status, 401);
 
-		const events = (await env.DB.prepare("SELECT event FROM audit WHERE grant_id = ? ORDER BY id").bind(session.grantId).all<{ "event": string }>()).results.map((row) => row.event);
+		const events = (await api.env.DB.prepare("SELECT event FROM audit WHERE grant_id = ? ORDER BY id").bind(session.grantId).all<{ "event": string }>()).results.map((row) => row.event);
 
 		assert.deepEqual(events.slice(-3), ["github_refresh_refused", "grant_revoked", "auth_refused"]);
 	} finally {
@@ -394,12 +351,12 @@ test("no GitHub token or client secret reaches the logs", async () => {
 
 // D1's audit rows, and the bucket's copies as `npm run audit -- --verify` reads them.
 async function ledger(): Promise<{ "rows": Row[]; "copies": Map<number, Copy> }> {
-	const rows = (await env.DB.prepare("SELECT id, at, event, user_id, grant_id, country, ip_hash, reason, detail, trace_id FROM audit ORDER BY id").all<Row>()).results;
+	const rows = (await api.env.DB.prepare("SELECT id, at, event, user_id, grant_id, country, ip_hash, reason, detail, trace_id FROM audit ORDER BY id").all<Row>()).results;
 	const copies = new Map<number, Copy>();
 
-	for (const { key } of (await env.AUDIT_COPIES.list({ "limit": 1000 })).objects) {
+	for (const { key } of (await api.env.AUDIT_COPIES.list({ "limit": 1000 })).objects) {
 		const parsed = parseKey(key);
-		const body = await (await env.AUDIT_COPIES.get(key))?.json() as Row;
+		const body = await (await api.env.AUDIT_COPIES.get(key))?.json() as Row;
 
 		if (parsed !== undefined) {
 			const entry = copies.get(parsed.id) ?? { "row": body };
@@ -431,39 +388,39 @@ test("every audit row has its write-once copy, the same; a proxied call's copy h
 	// The Worker's own binding can't replace a copy: `if-none-match: *` refuses an existing key.
 	const first = rows[0];
 
-	assert.equal(await env.AUDIT_COPIES.put(copyKey(first.event, first.id), "{}", {
+	assert.equal(await api.env.AUDIT_COPIES.put(copyKey(first.event, first.id), "{}", {
 		"onlyIf": new Headers({ "if-none-match": "*" })
 	}), null);
-	assert.equal((await (await env.AUDIT_COPIES.get(copyKey(first.event, first.id)))?.json() as Row).id, first.id);
+	assert.equal((await (await api.env.AUDIT_COPIES.get(copyKey(first.event, first.id)))?.json() as Row).id, first.id);
 });
 
 test("verifying finds a row edited, a row deleted, and a row that was never copied", async () => {
 	const { rows } = await ledger();
 	const [edited, deleted] = rows as [Row, Row];
 
-	await env.DB.batch([
-		env.DB.prepare("UPDATE audit SET detail = 'nothing to see' WHERE id = ?").bind(edited.id),
-		env.DB.prepare("DELETE FROM audit WHERE id = ?").bind(deleted.id),
-		env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_denied', 'written around the Worker')").bind(Date.now())
+	await api.env.DB.batch([
+		api.env.DB.prepare("UPDATE audit SET detail = 'nothing to see' WHERE id = ?").bind(edited.id),
+		api.env.DB.prepare("DELETE FROM audit WHERE id = ?").bind(deleted.id),
+		api.env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_denied', 'written around the Worker')").bind(Date.now())
 	]);
 
 	const found = compare(...Object.values(await ledger()) as [Row[], Map<number, Copy>]).findings.map((finding) => `${finding.kind} ${finding.id}`);
-	const last = (await env.DB.prepare("SELECT MAX(id) AS id FROM audit").first<{ "id": number }>())?.id;
+	const last = (await api.env.DB.prepare("SELECT MAX(id) AS id FROM audit").first<{ "id": number }>())?.id;
 
 	assert.deepEqual(found, [`edited ${edited.id}`, `deleted ${deleted.id}`, `not copied ${last}`].sort((a, b) => Number(a.split(" ").pop()) - Number(b.split(" ").pop())));
 });
 
 test("the Worker never replaces a copy: one already at its next id stays as it was", async () => {
-	const next = ((await env.DB.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'audit'").first<{ "seq": number }>())?.seq ?? 0) + 1;
+	const next = ((await api.env.DB.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'audit'").first<{ "seq": number }>())?.seq ?? 0) + 1;
 	const planted = copyKey("auth_refused", next);
 
-	await env.AUDIT_COPIES.put(planted, JSON.stringify({ "planted": true }));
+	await api.env.AUDIT_COPIES.put(planted, JSON.stringify({ "planted": true }));
 	await fetchFrom(at("/me"), {
 		"headers": { "authorization": "DPoP not-a-token" }
 	});
 
-	const written = await env.DB.prepare("SELECT id, event FROM audit WHERE id = ?").bind(next).first<{ "id": number; "event": string }>();
+	const written = await api.env.DB.prepare("SELECT id, event FROM audit WHERE id = ?").bind(next).first<{ "id": number; "event": string }>();
 
 	assert.equal(written?.event, "auth_refused", "the refusal took that id");
-	assert.deepEqual(await (await env.AUDIT_COPIES.get(planted))?.json(), { "planted": true });
+	assert.deepEqual(await (await api.env.AUDIT_COPIES.get(planted))?.json(), { "planted": true });
 });

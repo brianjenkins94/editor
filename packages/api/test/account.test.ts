@@ -1,79 +1,34 @@
-import type { AddressInfo } from "node:net";
-import type { Grants } from "./helpers";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
-import { granted, keyHolder } from "./helpers";
-import { apiWorker } from "./worker";
+import { test } from "node:test";
+import { granted, keyHolder, standIn, testApi } from "./helpers";
 
 // Your sessions and your account (src/account.ts), in workerd: listing and ending your own sign-ins (never anyone
 // else's), signing out everywhere, and deleting the account — at GitHub too, and leaving nothing that points at you.
 
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-
 // GitHub: what it was asked to revoke.
 const revoked: { "url": string; "authorization": string; "body": string }[] = [];
-const mock = createServer((request, response) => {
-	let body = "";
+const github = await standIn(function(request, response, body) {
+	if (request.method === "DELETE") {
+		revoked.push({ "url": request.url ?? "", "authorization": request.headers.authorization ?? "", "body": body });
+		response.statusCode = 204;
+		response.end();
 
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		if (request.method === "DELETE") {
-			revoked.push({ "url": request.url ?? "", "authorization": request.headers.authorization ?? "", "body": body });
-			response.statusCode = 204;
-			response.end();
+		return;
+	}
 
-			return;
-		}
-
-		response.end("{}");
-	});
+	response.end("{}");
 });
-
-await new Promise<void>((resolve) => {
-	mock.listen(0, "127.0.0.1", resolve);
-});
-
-const github = `http://127.0.0.1:${(mock.address() as AddressInfo).port}`;
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"GITHUB_CLIENT_SECRET": "client secret for the tests"
-};
-const server = apiWorker({
-	"secrets": secrets,
+const api = await testApi({
 	"vars": { "GITHUB_ORIGIN": github, "GITHUB_API": github }
 });
-const worker = server.getWorker();
-let base: URL;
-let env: Grants & { "DB": D1Database };
+const { server, worker, secrets } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-	mock.close();
-});
-
-const at = (path: string): string => new URL(path, base).href;
+const at = (path: string): string => new URL(path, api.base).href;
 
 // A browser signed in as GitHub user `githubId`, with its own key: requests to the API as it, and what it holds.
 async function signIn(githubId: number, label: string) {
 	const holder = await keyHolder(server, at);
-	const signedIn = await granted(env, holder, { "githubId": githubId, "label": label });
+	const signedIn = await granted(api.env, holder, { "githubId": githubId, "label": label });
 
 	return {
 		...signedIn,
@@ -126,7 +81,7 @@ test("ending one of your other sessions: it's over (GitHub's token too), and thi
 		]
 	]);
 
-	const reason = await env.DB.prepare("SELECT reason FROM audit WHERE grant_id = ? AND event = 'grant_revoked'").bind(phone.grantId).first<{ "reason": string }>();
+	const reason = await api.env.DB.prepare("SELECT reason FROM audit WHERE grant_id = ? AND event = 'grant_revoked'").bind(phone.grantId).first<{ "reason": string }>();
 
 	assert.equal(reason?.reason, "signed out from another session");
 });
@@ -139,7 +94,7 @@ test("someone else's session can't be ended — a 404, recorded — and theirs l
 	assert.equal((await mine.call("POST", "/sessions/not-a-grant/revoke")).status, 404);
 	assert.equal((await theirs.call("GET", "/me")).status, 200);
 
-	const refused = (await env.DB.prepare("SELECT reason FROM audit WHERE grant_id = ? AND event = 'auth_refused'").bind(mine.grantId).all<{ "reason": string }>()).results.map((row) => row.reason);
+	const refused = (await api.env.DB.prepare("SELECT reason FROM audit WHERE grant_id = ? AND event = 'auth_refused'").bind(mine.grantId).all<{ "reason": string }>()).results.map((row) => row.reason);
 
 	assert.deepEqual(refused, ["not one of your sessions", "not one of your sessions"]);
 });
@@ -156,7 +111,7 @@ test("signing out everywhere ends every one of your sessions, this one included 
 	assert.equal((await someoneElse.call("GET", "/me")).status, 200);
 });
 
-const userOf = async (grantId: string): Promise<string> => (await env.DB.prepare("SELECT user_id FROM grants WHERE id = ?").bind(grantId).first<{ "user_id": string }>())?.user_id;
+const userOf = async (grantId: string): Promise<string> => (await api.env.DB.prepare("SELECT user_id FROM grants WHERE id = ?").bind(grantId).first<{ "user_id": string }>())?.user_id;
 
 test("deleting the account is soft: GitHub's authorization revoked and every session ended at once, the account kept for 30 days", async () => {
 	const me = user();
@@ -180,10 +135,10 @@ test("deleting the account is soft: GitHub's authorization revoked and every ses
 	});
 
 	// Marked, not gone: the user and their sign-ins (each ended), and the audit log still says whose rows are whose.
-	assert.equal(typeof (await env.DB.prepare("SELECT deleted_at FROM users WHERE id = ?").bind(userId).first<{ "deleted_at": number | null }>())?.deleted_at, "number");
-	assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM grants WHERE user_id = ? AND revoked_at IS NOT NULL").bind(userId).first<{ "n": number }>())?.n, 2);
-	assert.ok(((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE user_id = ?").bind(userId).first<{ "n": number }>())?.n ?? 0) > 0);
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'account_deleted' AND user_id = ?").bind(userId).first<{ "reason": string }>())?.reason, "GitHub authorization revoked");
+	assert.equal(typeof (await api.env.DB.prepare("SELECT deleted_at FROM users WHERE id = ?").bind(userId).first<{ "deleted_at": number | null }>())?.deleted_at, "number");
+	assert.equal((await api.env.DB.prepare("SELECT COUNT(*) AS n FROM grants WHERE user_id = ? AND revoked_at IS NOT NULL").bind(userId).first<{ "n": number }>())?.n, 2);
+	assert.ok(((await api.env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE user_id = ?").bind(userId).first<{ "n": number }>())?.n ?? 0) > 0);
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'account_deleted' AND user_id = ?").bind(userId).first<{ "reason": string }>())?.reason, "GitHub authorization revoked");
 
 	// Every session is over at once, its Grant's state kept (revoked) until the purge.
 	for (const session of [laptop, phone]) {
@@ -206,8 +161,8 @@ test("signing in again within the 30 days restores the account: the same user, r
 	const again = await signIn(me, "Chrome on macOS");
 
 	assert.equal(await userOf(again.grantId), userId, "the same account, not a new one");
-	assert.equal((await env.DB.prepare("SELECT deleted_at FROM users WHERE id = ?").bind(userId).first<{ "deleted_at": number | null }>())?.deleted_at, null);
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'account_restored' AND user_id = ?").bind(userId).first<{ "reason": string }>())?.reason, "signed in within the grace period");
+	assert.equal((await api.env.DB.prepare("SELECT deleted_at FROM users WHERE id = ?").bind(userId).first<{ "deleted_at": number | null }>())?.deleted_at, null);
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'account_restored' AND user_id = ?").bind(userId).first<{ "reason": string }>())?.reason, "signed in within the grace period");
 	assert.equal((await again.call("GET", "/me")).status, 200);
 });
 
@@ -219,17 +174,17 @@ test("after 30 days the daily cron purges it: storage erased, rows deleted, noth
 
 	await laptop.call("POST", "/account/delete", { "confirm": "delete" });
 	await worker.scheduled({ "cron": "17 3 * * *" });
-	assert.ok(await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first() !== null, "not before its 30 days");
+	assert.ok(await api.env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first() !== null, "not before its 30 days");
 
-	await env.DB.prepare("UPDATE users SET deleted_at = ? WHERE id = ?").bind(Date.now() - 31 * 86_400_000, userId).run();
+	await api.env.DB.prepare("UPDATE users SET deleted_at = ? WHERE id = ?").bind(Date.now() - 31 * 86_400_000, userId).run();
 	await worker.scheduled({ "cron": "17 3 * * *" });
 
-	assert.equal(await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first(), null);
-	assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM grants WHERE user_id = ?").bind(userId).first<{ "n": number }>())?.n, 0);
-	assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE user_id = ?").bind(userId).first<{ "n": number }>())?.n, 0);
-	assert.ok(((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE grant_id = ?").bind(laptop.grantId).first<{ "n": number }>())?.n ?? 0) > 0, "what happened is still recorded");
+	assert.equal(await api.env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(userId).first(), null);
+	assert.equal((await api.env.DB.prepare("SELECT COUNT(*) AS n FROM grants WHERE user_id = ?").bind(userId).first<{ "n": number }>())?.n, 0);
+	assert.equal((await api.env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE user_id = ?").bind(userId).first<{ "n": number }>())?.n, 0);
+	assert.ok(((await api.env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE grant_id = ?").bind(laptop.grantId).first<{ "n": number }>())?.n ?? 0) > 0, "what happened is still recorded");
 	assert.deepEqual(await (await worker.getDurableObjectStorage("GRANTS", { "id": laptop.grantId })).exec("SELECT * FROM state"), []);
 	assert.equal((await laptop.call("GET", "/me")).status, 401, "a token still held meets a sign-in that's over");
-	assert.ok((await env.DB.prepare("SELECT 1 FROM audit WHERE event = 'account_purged' AND detail = '1 sign-in(s) erased'").first()) !== null);
+	assert.ok((await api.env.DB.prepare("SELECT 1 FROM audit WHERE event = 'account_purged' AND detail = '1 sign-in(s) erased'").first()) !== null);
 	assert.equal((await kept.call("GET", "/me")).status, 200, "nobody else's");
 });

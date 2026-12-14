@@ -1,10 +1,8 @@
-import type { AddressInfo } from "node:net";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { apiWorker } from "./worker";
+import { standIn, testApi } from "./helpers";
 
 // C1 in workerd (README.md, "Sign-in methods"): the admin app pushes its request (PAR, with DPoP and our nonce), the browser opens the
 // attempt (its cookie) and reaches our sign-in page, chooses GitHub, and GitHub's callback finishes the attempt in that
@@ -12,58 +10,25 @@ import { apiWorker } from "./worker";
 
 const OWNER = 9398474;
 const APP = "http://localhost:5174/";
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"GITHUB_CLIENT_SECRET": "client secret for the tests"
-};
-const mock = createServer((request, response) => {
-	request.resume().on("end", () => {
-		response.setHeader("content-type", "application/json");
-		response.end(request.url === "/login/oauth/access_token"
-			? JSON.stringify({
-					"access_token": `ghu_${crypto.randomUUID()}`,
-					"refresh_token": `ghr_${crypto.randomUUID()}`,
-					"expires_in": 28800,
-					"refresh_token_expires_in": 15897600
-				})
-			: request.url === "/user"
-				? JSON.stringify({ "id": OWNER, "login": "brianjenkins94" })
-				: "{}");
-	});
+const githubOrigin = await standIn(function(request, response, body) {
+	response.setHeader("content-type", "application/json");
+	response.end(request.url === "/login/oauth/access_token"
+		? JSON.stringify({
+				"access_token": `ghu_${crypto.randomUUID()}`,
+				"refresh_token": `ghr_${crypto.randomUUID()}`,
+				"expires_in": 28800,
+				"refresh_token_expires_in": 15897600
+			})
+		: request.url === "/user"
+			? JSON.stringify({ "id": OWNER, "login": "brianjenkins94" })
+			: "{}");
 });
-
-await new Promise<void>((resolve) => {
-	mock.listen(0, "127.0.0.1", resolve);
-});
-
-const githubOrigin = `http://127.0.0.1:${(mock.address() as AddressInfo).port}`;
-const server = apiWorker({
-	"secrets": secrets,
+const api = await testApi({
 	"vars": { "GITHUB_ORIGIN": githubOrigin, "GITHUB_API": githubOrigin }
 });
-const worker = server.getWorker();
-let base: URL;
+const { server, worker } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-});
-
-after(async () => {
-	await server.close();
-	mock.close();
-});
-
-const at = (path: string): string => new URL(path, base).href;
+const at = (path: string): string => new URL(path, api.base).href;
 
 type Answer = Awaited<ReturnType<typeof server.fetch>>;
 
@@ -152,9 +117,7 @@ async function opened(client: App): Promise<{ "cookie": string; "requestUri": st
 }
 
 async function refusals(): Promise<string[]> {
-	const env = await worker.getEnv() as { "DB": D1Database };
-
-	return (await env.DB.prepare("SELECT reason FROM audit WHERE event = 'sign_in_refused' ORDER BY id").all<{ "reason": string }>()).results.map((row) => row.reason);
+	return (await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'sign_in_refused' ORDER BY id").all<{ "reason": string }>()).results.map((row) => row.reason);
 }
 
 test("PAR: the request is pushed with a DPoP proof and our nonce, and comes back as a request_uri", async () => {
@@ -269,7 +232,7 @@ test("signing in with GitHub through an attempt: a code for the admin app, redee
 
 	assert.equal(`${landing.origin}${landing.pathname}`, APP);
 	assert.equal(landing.searchParams.get("state"), client.state);
-	assert.equal(landing.searchParams.get("iss"), base.origin);
+	assert.equal(landing.searchParams.get("iss"), api.base.origin);
 	assert.match(returned.headers.get("set-cookie") ?? "", /^__Host-signin=; Max-Age=0/u, "the cookie goes");
 
 	const tokens = await post(client, "/token", {

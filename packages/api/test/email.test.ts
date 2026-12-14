@@ -1,78 +1,36 @@
-import type { AddressInfo } from "node:net";
 import type { Answer, App } from "./helpers";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
+import { test } from "node:test";
 import { recorded } from "../harness/state";
-import { someone, testBrowser } from "./helpers";
-import { apiWorker } from "./worker";
+import { NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
 
 // C2 in workerd (README.md, C2): the admin app pushes its request, the browser opens the attempt, asks for a code
 // by email (sent to an outbox of the test's own), and types it or follows the link, in that same browser; a match finds
 // or makes the address's user and starts the sign-in, with a code the app redeems.
 
 const APP = "http://localhost:5174/";
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"CODE_KEY": "code key for the tests"
-};
 
 // What the Worker emailed, newest last.
 const outbox: { "to": string; "subject": string; "text": string; "html": string; "from": { "email": string } }[] = [];
-const mail = createServer((request, response) => {
-	let body = "";
-
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		outbox.push(JSON.parse(body) as typeof outbox[number]);
-		response.statusCode = 202;
-		response.end();
-	});
+const mailAt = await standIn(function(request, response, body) {
+	outbox.push(JSON.parse(body) as typeof outbox[number]);
+	response.statusCode = 202;
+	response.end();
 });
-
-await new Promise<void>((resolve) => {
-	mail.listen(0, "127.0.0.1", resolve);
+const api = await testApi({
+	"vars": { "EMAIL_OUTBOX": `${mailAt}/`, "GITHUB_ORIGIN": NOWHERE, "GITHUB_API": NOWHERE }
 });
+const { server, worker } = api;
 
-const server = apiWorker({
-	"secrets": secrets,
-	"vars": { "EMAIL_OUTBOX": `http://127.0.0.1:${(mail.address() as AddressInfo).port}/`, "GITHUB_ORIGIN": "http://127.0.0.1:9", "GITHUB_API": "http://127.0.0.1:9" }
-});
-const worker = server.getWorker();
-let base: URL;
-let env: { "DB": D1Database };
+const at = (path: string): string => new URL(path, api.base).href;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-	mail.close();
-});
-
-const at = (path: string): string => new URL(path, base).href;
-
-const { browse, form, app, codeFor } = testBrowser(server, () => base, { "outbox": outbox });
+const { browse, form, app, codeFor } = testBrowser(server, () => api.base, { "outbox": outbox });
 
 // The admin app: it pushes its request, and a browser opens it (the cookie).
 const started = async (): Promise<App> => app("admin");
 
 async function refusals(): Promise<string[]> {
-	return (await env.DB.prepare("SELECT reason FROM audit WHERE event = 'sign_in_refused' ORDER BY id").all<{ "reason": string }>()).results.map((row) => row.reason);
+	return (await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'sign_in_refused' ORDER BY id").all<{ "reason": string }>()).results.map((row) => row.reason);
 }
 
 test("the sign-in page offers email where email can be sent", async () => {
@@ -115,10 +73,10 @@ test("signing in by email: a code sent, typed in the same browser, and the app's
 	assert.equal(landing.searchParams.get("state"), browser.state);
 	assert.equal(typeof await browser.redeem(landing.searchParams.get("code")), "string");
 
-	const user = await env.DB.prepare("SELECT e.user_id, e.subject, e.verified_at, (SELECT COUNT(*) FROM identities i WHERE i.user_id = e.user_id) AS identities FROM identities e WHERE e.provider = 'email' AND e.subject = ?").bind(address).first<{ "user_id": string; "subject": string; "verified_at": number | null; "identities": number }>();
+	const user = await api.env.DB.prepare("SELECT e.user_id, e.subject, e.verified_at, (SELECT COUNT(*) FROM identities i WHERE i.user_id = e.user_id) AS identities FROM identities e WHERE e.provider = 'email' AND e.subject = ?").bind(address).first<{ "user_id": string; "subject": string; "verified_at": number | null; "identities": number }>();
 
 	assert.deepEqual([user?.identities, user?.subject, typeof user?.verified_at], [1, address, "number"], "by email alone: one identity, the address");
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "email");
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "email");
 	assert.equal((await form("/auth/email/verify", browser.cookie, { "code": code })).status, 401, "spent: the attempt is over");
 });
 
@@ -132,16 +90,16 @@ test("the same address, whatever its case, is the same user; kept as first typed
 			"code": codeFor(typed)
 		});
 
-		return (await env.DB.prepare("SELECT user_id FROM identities WHERE provider = 'email' AND lower(subject) = lower(?)").bind(typed).first<{ "user_id": string }>())?.user_id;
+		return (await api.env.DB.prepare("SELECT user_id FROM identities WHERE provider = 'email' AND lower(subject) = lower(?)").bind(typed).first<{ "user_id": string }>())?.user_id;
 	};
 
 	const first = await signIn(address);
 
 	// A minute later, as far as the address's limit can tell (one a minute, whatever its case).
-	await env.DB.prepare("UPDATE audit SET at = at - 61000 WHERE event = 'email_code_sent'").run();
+	await api.env.DB.prepare("UPDATE audit SET at = at - 61000 WHERE event = 'email_code_sent'").run();
 
 	assert.equal(await signIn(address.toUpperCase()), first);
-	assert.deepEqual((await env.DB.prepare("SELECT subject FROM identities WHERE user_id = ? AND provider = 'email'").bind(first).all<{ "subject": string }>()).results, [
+	assert.deepEqual((await api.env.DB.prepare("SELECT subject FROM identities WHERE user_id = ? AND provider = 'email'").bind(first).all<{ "subject": string }>()).results, [
 		{ "subject": address }
 	]);
 });
@@ -213,16 +171,16 @@ test("what a code leaves stored: its HMAC in the attempt, the address's hash in 
 test("the smoke test signs in by email with our own address, the code read back from our inbox, then ends the sign-in", async () => {
 	await worker.scheduled({ "cron": "17 3 * * *" });
 
-	const passed = await env.DB.prepare("SELECT reason FROM audit WHERE event = 'smoke_test_passed' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>();
-	const delivered = await env.DB.prepare("SELECT sender, subject FROM inbox WHERE address = 'smoke-test@unusuallygood.dev' ORDER BY id DESC LIMIT 1").first<{ "sender": string; "subject": string }>();
-	const user = await env.DB.prepare("SELECT user_id FROM identities WHERE provider = 'email' AND subject = 'smoke-test@unusuallygood.dev'").first<{ "user_id": string }>();
-	const live = await env.DB.prepare("SELECT COUNT(*) AS count FROM grants WHERE user_id = ? AND revoked_at IS NULL").bind(user?.user_id ?? "").first<{ "count": number }>();
+	const passed = await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'smoke_test_passed' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>();
+	const delivered = await api.env.DB.prepare("SELECT sender, subject FROM inbox WHERE address = 'smoke-test@unusuallygood.dev' ORDER BY id DESC LIMIT 1").first<{ "sender": string; "subject": string }>();
+	const user = await api.env.DB.prepare("SELECT user_id FROM identities WHERE provider = 'email' AND subject = 'smoke-test@unusuallygood.dev'").first<{ "user_id": string }>();
+	const live = await api.env.DB.prepare("SELECT COUNT(*) AS count FROM grants WHERE user_id = ? AND revoked_at IS NULL").bind(user?.user_id ?? "").first<{ "count": number }>();
 
 	assert.match(passed?.reason ?? "", /^email back in \d+ s$/u);
 	assert.equal(delivered?.sender, "no-reply@unusuallygood.dev");
 	assert.match(delivered?.subject ?? "", /^Your sign-in code: [A-Z2-9]{4}-[A-Z2-9]{4}$/u);
 	assert.equal(live?.count, 0, "its sign-in ended");
-	assert.equal(await env.DB.prepare("SELECT 1 FROM audit WHERE event = 'smoke_test_failed'").first(), null);
+	assert.equal(await api.env.DB.prepare("SELECT 1 FROM audit WHERE event = 'smoke_test_failed'").first(), null);
 });
 
 test("our inbox takes mail for our own addresses only, and keeps who, the subject and the size, never the body", async () => {
@@ -232,12 +190,12 @@ test("our inbox takes mail for our own addresses only, and keeps who, the subjec
 		"body": raw(to)
 	});
 	const ours = await deliver("smoke-test@unusuallygood.dev");
-	const kept = await env.DB.prepare("SELECT sender, subject, size FROM inbox WHERE sender = 'someone@example.com' ORDER BY id DESC LIMIT 1").first<{ "sender": string; "subject": string; "size": number }>();
+	const kept = await api.env.DB.prepare("SELECT sender, subject, size FROM inbox WHERE sender = 'someone@example.com' ORDER BY id DESC LIMIT 1").first<{ "sender": string; "subject": string; "size": number }>();
 
 	assert.ok(ours.status < 400, `delivered: ${ours.status}`);
 	assert.deepEqual([kept?.subject, (kept?.size ?? 0) > 0], ["hello", true]);
 	assert.equal(JSON.stringify(kept).includes("the body"), false);
 
 	await deliver("anyone-else@unusuallygood.dev");
-	assert.equal(await env.DB.prepare("SELECT 1 FROM inbox WHERE address = 'anyone-else@unusuallygood.dev'").first(), null, "not ours: rejected");
+	assert.equal(await api.env.DB.prepare("SELECT 1 FROM inbox WHERE address = 'anyone-else@unusuallygood.dev'").first(), null, "not ours: rejected");
 });

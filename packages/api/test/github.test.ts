@@ -1,29 +1,14 @@
-import type { AddressInfo } from "node:net";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
 import { seal } from "@brianjenkins94/util/auth/seal";
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { BROWSER } from "./browser";
-import { apiWorker } from "./worker";
+import { standIn, testApi } from "./helpers";
 
 // Signing in through GitHub, in workerd, against a GitHub of the test's own: /auth/github/start, GitHub's authorize page
 // (skipped: the test is the user saying yes), /auth/github/callback, then the app redeeming our code at /token.
 
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"GITHUB_CLIENT_SECRET": `client-secret-${crypto.randomUUID()}`
-};
 const APP = "http://localhost:5173/";
 
 // GitHub: the token exchange and /user, answering as `github.next` says, and keeping what it was sent.
@@ -33,62 +18,39 @@ const github = {
 	"next": { "exchange": "ok" as "ok" | "refused", "id": 4242 as unknown },
 	"issued": new Set<string>()
 };
-const mock = createServer((request, response) => {
-	let body = "";
+const githubOrigin = await standIn(function(request, response, body) {
+	response.setHeader("content-type", "application/json");
 
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		response.setHeader("content-type", "application/json");
+	if (request.url === "/login/oauth/access_token") {
+		github.exchanges.push(new URLSearchParams(body));
 
-		if (request.url === "/login/oauth/access_token") {
-			github.exchanges.push(new URLSearchParams(body));
+		const token = {
+			"access_token": `ghu_${crypto.randomUUID()}`,
+			"refresh_token": `ghr_${crypto.randomUUID()}`,
+			"expires_in": 28800,
+			"refresh_token_expires_in": 15897600,
+			"token_type": "bearer"
+		};
 
-			const token = {
-				"access_token": `ghu_${crypto.randomUUID()}`,
-				"refresh_token": `ghr_${crypto.randomUUID()}`,
-				"expires_in": 28800,
-				"refresh_token_expires_in": 15897600,
-				"token_type": "bearer"
-			};
-
-			github.issued.add(token.access_token).add(token.refresh_token);
-			response.end(JSON.stringify(github.next.exchange === "ok"
-				? token
-				: { "error": "bad_verification_code" }));
-		} else if (request.url === "/user") {
-			github.userAuthorizations.push(request.headers.authorization ?? "");
-			response.end(JSON.stringify({ "id": github.next.id, "login": "octocat", "email": "octocat@example.com" }));
-		} else {
-			response.statusCode = 404;
-			response.end("{}");
-		}
-	});
+		github.issued.add(token.access_token).add(token.refresh_token);
+		response.end(JSON.stringify(github.next.exchange === "ok"
+			? token
+			: { "error": "bad_verification_code" }));
+	} else if (request.url === "/user") {
+		github.userAuthorizations.push(request.headers.authorization ?? "");
+		response.end(JSON.stringify({ "id": github.next.id, "login": "octocat", "email": "octocat@example.com" }));
+	} else {
+		response.statusCode = 404;
+		response.end("{}");
+	}
 });
-
-await new Promise<void>((resolve) => {
-	mock.listen(0, "127.0.0.1", resolve);
-});
-
-const githubOrigin = `http://127.0.0.1:${(mock.address() as AddressInfo).port}`;
-const server = apiWorker({
-	"secrets": secrets,
+const api = await testApi({
+	"secrets": { "GITHUB_CLIENT_SECRET": `client-secret-${crypto.randomUUID()}` },
 	"vars": { "GITHUB_ORIGIN": githubOrigin, "GITHUB_API": githubOrigin }
 });
-const worker = server.getWorker();
-let base: URL;
+const { server, worker, secrets } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-});
-
-after(async () => {
-	await server.close();
-	mock.close();
-});
-
-const at = (path: string): string => new URL(path, base).href;
+const at = (path: string): string => new URL(path, api.base).href;
 
 // A request from an IP of its own (TEST-NET-2), so the functional tests never meet the per-IP rate limits.
 const anyIp = (): string => `198.51.100.${Math.floor(Math.random() * 254) + 1}`;
@@ -164,9 +126,10 @@ async function redeem(client: App, code: string): Promise<{ "status": number; "b
 	for (;;) {
 		const response = await fetchFrom(at("/token"), {
 			"method": "POST",
-			"headers": { "content-type": "application/x-www-form-urlencoded","dpop": await client.proof("POST", at("/token"), nonce === undefined
-					? {}
-					: { "nonce": nonce }) },
+			"headers": { "content-type": "application/x-www-form-urlencoded",
+"dpop": await client.proof("POST", at("/token"), nonce === undefined
+				? {}
+				: { "nonce": nonce }) },
 			"body": new URLSearchParams({
 				"grant_type": "authorization_code",
 				"code": code,
@@ -255,18 +218,17 @@ test("a sign-in end to end: GitHub's code exchanged with our secret and verifier
 	// Where the browser lands: the app's page, its state, our issuer, and a code of ours.
 	assert.equal(`${landing.origin}${landing.pathname}`, APP);
 	assert.equal(landing.searchParams.get("state"), client.state);
-	assert.equal(landing.searchParams.get("iss"), base.origin);
+	assert.equal(landing.searchParams.get("iss"), api.base.origin);
 
 	const redeemed = await redeem(client, landing.searchParams.get("code"));
 
 	assert.equal(redeemed.status, 200);
 	assert.equal(redeemed.body["token_type"], "DPoP");
 
-	const env = await worker.getEnv() as { "DB": D1Database };
-	const user = await env.DB.prepare("SELECT grants.user_id AS id, CAST(identities.subject AS INTEGER) AS github_id FROM grants JOIN identities ON identities.user_id = grants.user_id AND identities.provider = 'github' WHERE grants.id = ?").bind((landing.searchParams.get("code")).split(".")[0]).first<{ "id": string; "github_id": number }>();
+	const user = await api.env.DB.prepare("SELECT grants.user_id AS id, CAST(identities.subject AS INTEGER) AS github_id FROM grants JOIN identities ON identities.user_id = grants.user_id AND identities.provider = 'github' WHERE grants.id = ?").bind((landing.searchParams.get("code")).split(".")[0]).first<{ "id": string; "github_id": number }>();
 
 	assert.equal(user?.github_id, 4242);
-	assert.equal(JSON.stringify(await env.DB.prepare("SELECT * FROM users").all()).includes("octocat"), false, "no login or email kept");
+	assert.equal(JSON.stringify(await api.env.DB.prepare("SELECT * FROM users").all()).includes("octocat"), false, "no login or email kept");
 });
 
 test("our code is bound to the app that started: another key can't redeem it", async () => {
@@ -343,7 +305,7 @@ test("a GitHub /user without a numeric id is a server_error, and starts no grant
 test("the metadata a client discovers us by", async () => {
 	const metadata = await (await fetchFrom(at("/.well-known/oauth-authorization-server"))).json() as Record<string, unknown>;
 
-	assert.equal(metadata["issuer"], base.origin);
+	assert.equal(metadata["issuer"], api.base.origin);
 	assert.equal(metadata["authorization_endpoint"], at("/auth/github/start"));
 	assert.equal(metadata["token_endpoint"], at("/token"));
 	assert.deepEqual(metadata["code_challenge_methods_supported"], ["S256"]);

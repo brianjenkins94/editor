@@ -1,11 +1,7 @@
-import type { AddressInfo } from "node:net";
 import type { Answer } from "./helpers";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
-import { someone, testBrowser } from "./helpers";
-import { apiWorker } from "./worker";
+import { test } from "node:test";
+import { gitHubAndOutbox, NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
 
 // The narrower switches (README.md, O8) in workerd: the owner pauses one part of the API from the admin app (new
 // accounts, emailed codes, the GitHub proxy); that part refuses, saying so, while the rest carries on; every flip is
@@ -14,90 +10,29 @@ import { apiWorker } from "./worker";
 const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
 const VIEWER = 64174526; // VIEWERS
 const ALERT_EMAIL = "owner@example.com";
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"CODE_KEY": "code key for the tests",
-	"GITHUB_CLIENT_SECRET": "client secret for the tests",
-	"ALERT_EMAIL": ALERT_EMAIL
-};
-
 const github = { "id": 4242 };
 const outbox: { "to": string; "subject": string; "text": string }[] = [];
-const stand = createServer((request, response) => {
-	let body = "";
-
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		response.setHeader("content-type", "application/json");
-
-		if (request.url === "/login/oauth/access_token") {
-			response.end(JSON.stringify({
-				"access_token": `ghu_${crypto.randomUUID()}`,
-				"refresh_token": `ghr_${crypto.randomUUID()}`,
-				"expires_in": 28800,
-				"refresh_token_expires_in": 15897600
-			}));
-		} else if (request.url === "/user") {
-			response.end(JSON.stringify({ "id": github.id, "login": "octocat" }));
-		} else if (request.url === "/outbox") {
-			outbox.push(JSON.parse(body) as typeof outbox[number]);
-			response.statusCode = 202;
-			response.end();
-		} else {
-			response.statusCode = 404;
-			response.end("{}");
-		}
-	});
-});
-
-await new Promise<void>((resolve) => {
-	stand.listen(0, "127.0.0.1", resolve);
-});
-
-const standIn = `http://127.0.0.1:${(stand.address() as AddressInfo).port}`;
-const server = apiWorker({
-	"secrets": secrets,
+const outside = await standIn(gitHubAndOutbox(github, outbox));
+const api = await testApi({
+	"secrets": { "ALERT_EMAIL": ALERT_EMAIL },
 	"vars": {
-		"EMAIL_OUTBOX": `${standIn}/outbox`,
-		"GITHUB_ORIGIN": standIn,
-		"GITHUB_API": standIn,
-		"CLOUDFLARE_API": "http://127.0.0.1:9"
+		"EMAIL_OUTBOX": `${outside}/outbox`,
+		"GITHUB_ORIGIN": outside,
+		"GITHUB_API": outside,
+		"CLOUDFLARE_API": NOWHERE
 	}
 });
-const worker = server.getWorker();
-let base: URL;
-let env: { "DB": D1Database };
+const { server } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-	stand.close();
-});
-
-const { at, browse, app, form, byEmail, byGitHub, codeFor } = testBrowser(server, () => base, {
+const { at, browse, app, form, byEmail, byGitHub, codeFor } = testBrowser(server, () => api.base, {
 	"outbox": outbox,
 	"github": github,
-	"db": () => env.DB
+	"db": () => api.env.DB
 });
 
 const toOwner = (): typeof outbox => outbox.filter((message) => message.to === ALERT_EMAIL);
 
-const flips = async (): Promise<string[][]> => (await env.DB.prepare("SELECT event, reason FROM audit WHERE event IN ('switch_paused', 'switch_resumed') ORDER BY id").all<{ "event": string; "reason": string }>()).results.map((row) => [row.event, row.reason]);
+const flips = async (): Promise<string[][]> => (await api.env.DB.prepare("SELECT event, reason FROM audit WHERE event IN ('switch_paused', 'switch_resumed') ORDER BY id").all<{ "event": string; "reason": string }>()).results.map((row) => [row.event, row.reason]);
 
 async function flip(owner: Awaited<ReturnType<typeof byGitHub>>, name: string, turn: "pause" | "resume", reason?: string): Promise<Answer> {
 	return owner.call("POST", "/admin/switches", {
@@ -165,7 +100,7 @@ test("new accounts paused: a first sign-in by email or GitHub is refused, after 
 
 	assert.equal(verified.status, 503);
 	assert.equal((await verified.json() as { "reason": string }).reason, "New accounts are paused for now. If you already have one, sign in with it.");
-	assert.equal(await env.DB.prepare("SELECT 1 FROM identities WHERE subject = ?").bind(stranger).first(), null, "no account made");
+	assert.equal(await api.env.DB.prepare("SELECT 1 FROM identities WHERE subject = ?").bind(stranger).first(), null, "no account made");
 
 	// A new GitHub user: back to the app with temporarily_unavailable.
 	const byNewGitHub = await app("editor");
@@ -179,7 +114,7 @@ test("new accounts paused: a first sign-in by email or GitHub is refused, after 
 	})}`, { "cookie": byNewGitHub.cookie })).headers.get("location"));
 
 	assert.equal(landing.searchParams.get("error"), "temporarily_unavailable");
-	assert.equal(await env.DB.prepare("SELECT 1 FROM identities WHERE provider = 'github' AND subject = '777001'").first(), null);
+	assert.equal(await api.env.DB.prepare("SELECT 1 FROM identities WHERE provider = 'github' AND subject = '777001'").first(), null);
 
 	// Known people: as usual.
 	await byEmail(known);

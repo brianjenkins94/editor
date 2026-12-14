@@ -1,10 +1,6 @@
-import type { AddressInfo } from "node:net";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
-import { someone, testBrowser } from "./helpers";
-import { apiWorker } from "./worker";
+import { test } from "node:test";
+import { gitHubAndOutbox, NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
 
 // The kill switch (README.md, O1) in workerd: the owner turns it on from the admin app; then the API is "Down for
 // maintenance" to everyone but the owner's way back in; every flip is audited and emailed to the owner, a break-glass
@@ -13,90 +9,29 @@ import { apiWorker } from "./worker";
 const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
 const VIEWER = 64174526; // VIEWERS
 const ALERT_EMAIL = "owner@example.com";
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"CODE_KEY": "code key for the tests",
-	"GITHUB_CLIENT_SECRET": "client secret for the tests",
-	"ALERT_EMAIL": ALERT_EMAIL
-};
-
 const github = { "id": 4242 };
 const outbox: { "to": string; "subject": string; "text": string }[] = [];
-const stand = createServer((request, response) => {
-	let body = "";
-
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		response.setHeader("content-type", "application/json");
-
-		if (request.url === "/login/oauth/access_token") {
-			response.end(JSON.stringify({
-				"access_token": `ghu_${crypto.randomUUID()}`,
-				"refresh_token": `ghr_${crypto.randomUUID()}`,
-				"expires_in": 28800,
-				"refresh_token_expires_in": 15897600
-			}));
-		} else if (request.url === "/user") {
-			response.end(JSON.stringify({ "id": github.id, "login": "octocat" }));
-		} else if (request.url === "/outbox") {
-			outbox.push(JSON.parse(body) as typeof outbox[number]);
-			response.statusCode = 202;
-			response.end();
-		} else {
-			response.statusCode = 404;
-			response.end("{}");
-		}
-	});
-});
-
-await new Promise<void>((resolve) => {
-	stand.listen(0, "127.0.0.1", resolve);
-});
-
-const standIn = `http://127.0.0.1:${(stand.address() as AddressInfo).port}`;
-const server = apiWorker({
-	"secrets": secrets,
+const outside = await standIn(gitHubAndOutbox(github, outbox));
+const api = await testApi({
+	"secrets": { "ALERT_EMAIL": ALERT_EMAIL },
 	"vars": {
-		"EMAIL_OUTBOX": `${standIn}/outbox`,
-		"GITHUB_ORIGIN": standIn,
-		"GITHUB_API": standIn,
-		"CLOUDFLARE_API": "http://127.0.0.1:9"
+		"EMAIL_OUTBOX": `${outside}/outbox`,
+		"GITHUB_ORIGIN": outside,
+		"GITHUB_API": outside,
+		"CLOUDFLARE_API": NOWHERE
 	}
 });
-const worker = server.getWorker();
-let base: URL;
-let env: { "DB": D1Database };
+const { server } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-	stand.close();
-});
-
-const { at, browse, app, byEmail, byGitHub } = testBrowser(server, () => base, {
+const { at, browse, app, byEmail, byGitHub } = testBrowser(server, () => api.base, {
 	"outbox": outbox,
 	"github": github,
-	"db": () => env.DB
+	"db": () => api.env.DB
 });
 
 const toOwner = (): typeof outbox => outbox.filter((message) => message.to === ALERT_EMAIL);
 
-const flips = async (): Promise<{ "event": string; "reason": string; "detail": string }[]> => (await env.DB.prepare("SELECT event, reason, detail FROM audit WHERE event IN ('maintenance_on', 'maintenance_off') ORDER BY id").all<{ "event": string; "reason": string; "detail": string }>()).results;
+const flips = async (): Promise<{ "event": string; "reason": string; "detail": string }[]> => (await api.env.DB.prepare("SELECT event, reason, detail FROM audit WHERE event IN ('maintenance_on', 'maintenance_off') ORDER BY id").all<{ "event": string; "reason": string; "detail": string }>()).results;
 
 test("the owner turns it on: the API is down for everyone else, the owner's way back in stays open; off, all is as before", async () => {
 	const owner = await byGitHub(OWNER, "admin");
@@ -160,7 +95,7 @@ test("a break-glass flip, made straight in D1, is noticed by the next request: d
 	const before = toOwner().length;
 	const editor = await byEmail(someone());
 
-	await env.DB.prepare("INSERT INTO switches (name, paused, reason, by, at, noticed) VALUES ('maintenance', 1, 'break glass test', 'break glass', ?, 0) ON CONFLICT (name) DO UPDATE SET paused = excluded.paused, reason = excluded.reason, by = excluded.by, at = excluded.at, noticed = 0").bind(Date.now()).run();
+	await api.env.DB.prepare("INSERT INTO switches (name, paused, reason, by, at, noticed) VALUES ('maintenance', 1, 'break glass test', 'break glass', ?, 0) ON CONFLICT (name) DO UPDATE SET paused = excluded.paused, reason = excluded.reason, by = excluded.by, at = excluded.at, noticed = 0").bind(Date.now()).run();
 
 	// An isolate reads the switch at most every 10 seconds.
 	await new Promise((resolve) => {
@@ -172,7 +107,7 @@ test("a break-glass flip, made straight in D1, is noticed by the next request: d
 	assert.deepEqual((await flips()).at(-1), { "event": "maintenance_on", "reason": "break glass test", "detail": "by break glass" });
 	assert.equal(toOwner().length, before + 1, "noticed once, however many requests read it");
 
-	await env.DB.prepare("INSERT INTO switches (name, paused, reason, by, at, noticed) VALUES ('maintenance', 0, NULL, 'break glass', ?, 0) ON CONFLICT (name) DO UPDATE SET paused = excluded.paused, reason = excluded.reason, by = excluded.by, at = excluded.at, noticed = 0").bind(Date.now()).run();
+	await api.env.DB.prepare("INSERT INTO switches (name, paused, reason, by, at, noticed) VALUES ('maintenance', 0, NULL, 'break glass', ?, 0) ON CONFLICT (name) DO UPDATE SET paused = excluded.paused, reason = excluded.reason, by = excluded.by, at = excluded.at, noticed = 0").bind(Date.now()).run();
 	await new Promise((resolve) => {
 		setTimeout(resolve, 10_500);
 	});
@@ -197,7 +132,7 @@ test("every alert to the owner is logged, with whether it was sent; the Mail pag
 });
 
 test("past five alerts in fifteen minutes, the rest are held: logged for the Mail page, not emailed; the fifth says so", async () => {
-	await env.DB.prepare("DELETE FROM alerts").run();
+	await api.env.DB.prepare("DELETE FROM alerts").run();
 
 	const owner = await byGitHub(OWNER, "admin");
 	const before = toOwner().length;

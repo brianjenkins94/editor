@@ -1,76 +1,32 @@
-import type { AddressInfo } from "node:net";
-import type { Grants, KeyHolder } from "./helpers";
+import type { KeyHolder } from "./helpers";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
+import { test } from "node:test";
 import { keyed } from "../src/behavior";
-import { granted, keyHolder } from "./helpers";
-import { apiWorker } from "./worker";
+import { granted, keyHolder, standIn, testApi } from "./helpers";
 
 // Detecting abuse (README.md, "Hardening"): the rate limits, the alert someone gets at once when a sign-in is used the
 // way only a thief or a script would use it (deduplicated, and never quoting a secret), and every proxied write recorded.
 
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-
 // GitHub and the alert webhook, both: alerts kept, GitHub answering whatever it's asked.
 const alerts: { "headers": Record<string, unknown>; "body": string }[] = [];
-const mock = createServer((request, response) => {
-	let body = "";
+const origin = await standIn(function(request, response, body) {
+	if (request.url === "/alerts") {
+		alerts.push({ "headers": request.headers, "body": body });
+	}
 
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		if (request.url === "/alerts") {
-			alerts.push({ "headers": request.headers, "body": body });
-		}
-
-		response.setHeader("content-type", "application/json");
-		// A slow answer, so requests to it overlap.
-		setTimeout(() => response.end("{\"ok\":true}"), request.url?.includes("/slow") === true
-			? 300
-			: 0);
-	});
+	response.setHeader("content-type", "application/json");
+	// A slow answer, so requests to it overlap.
+	setTimeout(() => response.end("{\"ok\":true}"), request.url?.includes("/slow") === true
+		? 300
+		: 0);
 });
-
-await new Promise<void>((resolve) => {
-	mock.listen(0, "127.0.0.1", resolve);
-});
-
-const origin = `http://127.0.0.1:${(mock.address() as AddressInfo).port}`;
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"GITHUB_CLIENT_SECRET": "client secret for the tests",
-	"ALERT_WEBHOOK": `${origin}/alerts`
-};
-const server = apiWorker({
-	"secrets": secrets,
+const api = await testApi({
+	"secrets": { "ALERT_WEBHOOK": `${origin}/alerts` },
 	"vars": { "GITHUB_ORIGIN": origin, "GITHUB_API": origin }
 });
-const worker = server.getWorker();
-let base: URL;
-let env: Grants & { "DB": D1Database };
+const { server, worker, secrets } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-	mock.close();
-});
-
-const at = (path: string): string => new URL(path, base).href;
+const at = (path: string): string => new URL(path, api.base).href;
 
 type Answer = Awaited<ReturnType<typeof server.fetch>>;
 
@@ -86,13 +42,13 @@ const key = async (): Promise<KeyHolder> => keyHolder(server, at);
 
 // A sign-in (as GitHub's callback starts one) redeemed by `holder`: its tokens and grant.
 async function signedIn(holder: KeyHolder) {
-	return granted(env, holder, {
+	return granted(api.env, holder, {
 		"githubId": Math.floor(Math.random() * 1e9)
 	});
 }
 
 async function rows(event: string): Promise<{ "reason": string | null; "detail": string | null; "trace_id": string | null; "ip_hash": string | null }[]> {
-	return (await env.DB.prepare("SELECT reason, detail, trace_id, ip_hash FROM audit WHERE event = ? ORDER BY id").bind(event).all<{ "reason": string | null; "detail": string | null; "trace_id": string | null; "ip_hash": string | null }>()).results;
+	return (await api.env.DB.prepare("SELECT reason, detail, trace_id, ip_hash FROM audit WHERE event = ? ORDER BY id").bind(event).all<{ "reason": string | null; "detail": string | null; "trace_id": string | null; "ip_hash": string | null }>()).results;
 }
 
 test("sign-in is limited per IP: 20 a minute, then a 429 that's recorded — and another IP is unaffected", async () => {
@@ -122,7 +78,7 @@ test("sign-in is limited per IP: 20 a minute, then a 429 that's recorded — and
 });
 
 test("the token endpoint is limited per grant, whatever IPs the requests come from", async () => {
-	const grant = `${env.GRANTS.newUniqueId().toString()}.secret`;
+	const grant = `${api.env.GRANTS.newUniqueId().toString()}.secret`;
 	const statuses: number[] = [];
 
 	// Until the first 429 (a minute boundary can delay it), each request from another IP.
@@ -189,7 +145,7 @@ test("every call through the proxy is recorded — reads and writes, as template
 	await (await holder.send("GET", "/github/api/repos/octo/hello/git/trees/main?recursive=1", { "accessToken": accessToken })).text();
 	await (await holder.send("GET", "/github/git/octo/hello.git/info/refs?service=git-upload-pack", { "accessToken": accessToken })).text();
 
-	const calls = (await env.DB.prepare("SELECT detail, reason FROM audit WHERE grant_id = ? AND event = 'proxy_call' ORDER BY id").bind(grantId).all<{ "detail": string; "reason": string }>()).results;
+	const calls = (await api.env.DB.prepare("SELECT detail, reason FROM audit WHERE grant_id = ? AND event = 'proxy_call' ORDER BY id").bind(grantId).all<{ "detail": string; "reason": string }>()).results;
 
 	// "Was it octo/hello?" is answered by hashing it the same way; the log itself doesn't say (README.md, "Behavior").
 	const hashed = async (values: string): Promise<string> => keyed({ "AUDIT_KEY": secrets.AUDIT_KEY } as Parameters<typeof keyed>[0], "values", values);
@@ -227,21 +183,21 @@ test("retention: routine rows go after 90 days, refusals and alerts after a year
 	const day = 86_400_000;
 	const now = Date.now();
 
-	await env.DB.batch([
-		env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_call', 'retention: old routine')").bind(now - 91 * day),
-		env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_call', 'retention: recent routine')").bind(now - 89 * day),
-		env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_denied', 'retention: old suspicious')").bind(now - 200 * day),
-		env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_denied', 'retention: ancient suspicious')").bind(now - 366 * day)
+	await api.env.DB.batch([
+		api.env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_call', 'retention: old routine')").bind(now - 91 * day),
+		api.env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_call', 'retention: recent routine')").bind(now - 89 * day),
+		api.env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_denied', 'retention: old suspicious')").bind(now - 200 * day),
+		api.env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'proxy_denied', 'retention: ancient suspicious')").bind(now - 366 * day)
 	]);
 	await worker.scheduled({ "cron": "17 3 * * *" });
 
-	const kept = (await env.DB.prepare("SELECT reason FROM audit WHERE reason LIKE 'retention:%' ORDER BY id").all<{ "reason": string }>()).results.map((row) => row.reason);
+	const kept = (await api.env.DB.prepare("SELECT reason FROM audit WHERE reason LIKE 'retention:%' ORDER BY id").all<{ "reason": string }>()).results.map((row) => row.reason);
 
 	assert.deepEqual(kept, ["retention: recent routine", "retention: old suspicious"]);
 });
 
 test("refusals at the token endpoint, and oversized requests, are recorded with why", async () => {
-	const unknown = `${env.GRANTS.newUniqueId().toString()}.secret`;
+	const unknown = `${api.env.GRANTS.newUniqueId().toString()}.secret`;
 	const owner = await key();
 	const { refreshToken, grantId } = await signedIn(owner);
 
@@ -270,7 +226,7 @@ test("refusals at the token endpoint, and oversized requests, are recorded with 
 	const refused = (await rows("auth_refused")).filter((row) => row.detail === "POST /token").map((row) => row.reason);
 
 	assert.deepEqual(refused.slice(-2), ["no such grant", "missing, or more than one"], "an unknown grant, then a refresh with no proof");
-	assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE grant_id = ? AND event = 'auth_refused'").bind(grantId).first<{ "n": number }>())?.n, 1, "the second names its grant");
+	assert.equal((await api.env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE grant_id = ? AND event = 'auth_refused'").bind(grantId).first<{ "n": number }>())?.n, 1, "the second names its grant");
 	assert.deepEqual((await rows("oversized")).map((row) => [row.reason, row.detail]), [
 		["header too large", "GET /me"],
 		["body too large", "POST /token"]
@@ -287,7 +243,7 @@ test("at most 8 proxied requests in flight per sign-in; the slots come back when
 		429,
 		429
 	]);
-	assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE grant_id = ? AND event = 'rate_limited' AND reason = 'PROXY_CONCURRENCY'").bind(grantId).first<{ "n": number }>())?.n, 2);
+	assert.equal((await api.env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE grant_id = ? AND event = 'rate_limited' AND reason = 'PROXY_CONCURRENCY'").bind(grantId).first<{ "n": number }>())?.n, 2);
 
 	const again = await Promise.all(Array.from({ "length": 8 }, async () => (await holder.send("GET", "/github/api/repos/octo/slow", { "accessToken": accessToken })).status));
 

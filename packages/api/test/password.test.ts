@@ -1,108 +1,63 @@
-import type { AddressInfo } from "node:net";
 import type { Answer, App } from "./helpers";
 import assert from "node:assert/strict";
 import * as nodeCrypto from "node:crypto";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import { hotp, stepAt, unbase32 } from "@brianjenkins94/util/auth/totp";
-import { base64url, exportJWK, generateKeyPair } from "jose";
 import { hashPassword, verifyPassword } from "../src/password-hash";
-import { someone, testBrowser } from "./helpers";
-import { apiWorker } from "./worker";
+import { NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
 
 // C3 in workerd (README.md, C3): someone who signed in by email sets a password from their account (a code to
 // their email first, then the password, checked against known breaches by a stand-in of Have I Been Pwned), then signs
 // in with it, as the admin app and a browser would.
 
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"CODE_KEY": "code key for the tests",
-	"TOTP_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32)))
-};
-
 // A password the breach stand-in knows: in 42 breaches.
 const BREACHED = "password1234";
 let pwnedDown = false;
 const outbox: { "to": string; "subject": string }[] = [];
-const stand = createServer((request, response) => {
-	let body = "";
-
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		// Have I Been Pwned's range API: suffixes of the SHA-1s that start with the prefix asked for, with counts.
-		if (request.url?.startsWith("/range/") === true) {
-			if (pwnedDown) {
-				response.statusCode = 503;
-				response.end();
-
-				return;
-			}
-
-			const digest = nodeCrypto.createHash("sha1").update(BREACHED).digest("hex").toUpperCase();
-
-			response.end(request.url.slice("/range/".length) === digest.slice(0, 5)
-				? `${digest.slice(5)}:42\r\n0018A45C4D1DEF81644B54AB7F969B88D65:0`
-				: "0018A45C4D1DEF81644B54AB7F969B88D65:0");
+const outside = await standIn(function(request, response, body) {
+	// Have I Been Pwned's range API: suffixes of the SHA-1s that start with the prefix asked for, with counts.
+	if (request.url?.startsWith("/range/") === true) {
+		if (pwnedDown) {
+			response.statusCode = 503;
+			response.end();
 
 			return;
 		}
 
-		outbox.push(JSON.parse(body) as typeof outbox[number]);
-		response.statusCode = 202;
-		response.end();
-	});
-});
+		const digest = nodeCrypto.createHash("sha1").update(BREACHED).digest("hex").toUpperCase();
 
-await new Promise<void>((resolve) => {
-	stand.listen(0, "127.0.0.1", resolve);
-});
+		response.end(request.url.slice("/range/".length) === digest.slice(0, 5)
+			? `${digest.slice(5)}:42\r\n0018A45C4D1DEF81644B54AB7F969B88D65:0`
+			: "0018A45C4D1DEF81644B54AB7F969B88D65:0");
 
-const standIn = `http://127.0.0.1:${(stand.address() as AddressInfo).port}`;
-const server = apiWorker({
-	"secrets": secrets,
+		return;
+	}
+
+	outbox.push(JSON.parse(body) as typeof outbox[number]);
+	response.statusCode = 202;
+	response.end();
+});
+const api = await testApi({
 	"vars": {
-		"EMAIL_OUTBOX": `${standIn}/outbox`,
-		"PWNED_API": standIn,
-		"GITHUB_ORIGIN": "http://127.0.0.1:9",
-		"GITHUB_API": "http://127.0.0.1:9",
-		"CLOUDFLARE_API": "http://127.0.0.1:9"
+		"EMAIL_OUTBOX": `${outside}/outbox`,
+		"PWNED_API": outside,
+		"GITHUB_ORIGIN": NOWHERE,
+		"GITHUB_API": NOWHERE,
+		"CLOUDFLARE_API": NOWHERE
 	}
 });
-const worker = server.getWorker();
-let base: URL;
-let env: { "DB": D1Database };
+const { server, signing } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-	stand.close();
-});
-
-const { at, browse, form, app, byEmail, codeFor, aMinuteLater } = testBrowser(server, () => base, {
+const { at, browse, form, app, byEmail, codeFor, aMinuteLater } = testBrowser(server, () => api.base, {
 	"outbox": outbox,
-	"db": () => env.DB
+	"db": () => api.env.DB
 });
 
 // Signed in to the admin app by an emailed code (or in `signedIn`, the editor say): a new account for `address`.
 const signedInByEmail = async (address: string, signedIn?: App): Promise<App> => byEmail(address, signedIn ?? "admin");
 
 async function refusals(): Promise<string[]> {
-	return (await env.DB.prepare("SELECT reason FROM audit WHERE event IN ('sign_in_refused', 'auth_refused') ORDER BY id").all<{ "reason": string }>()).results.map((row) => row.reason);
+	return (await api.env.DB.prepare("SELECT reason FROM audit WHERE event IN ('sign_in_refused', 'auth_refused') ORDER BY id").all<{ "reason": string }>()).results.map((row) => row.reason);
 }
 
 // Set `password` on the signed-in account: a code to its email, then the code and the password.
@@ -178,7 +133,7 @@ test("an email account sets a password (a code to its email first), then signs i
 	assert.equal((await setPassword(signedIn, address, "plum orchard at dusk 42")).status, 200);
 	assert.match(outbox.at(-1)?.subject ?? "", /^Your code to set a password: /u);
 	assert.equal(typeof (await (await signedIn.call("GET", "/admin/account")).json() as { "password": { "setAt": number } }).password.setAt, "number");
-	assert.ok(await env.DB.prepare("SELECT 1 FROM audit WHERE event = 'password_set'").first());
+	assert.ok(await api.env.DB.prepare("SELECT 1 FROM audit WHERE event = 'password_set'").first());
 
 	const browser = await app();
 
@@ -201,9 +156,9 @@ test("an email account sets a password (a code to its email first), then signs i
 
 	assert.equal(signIn.status, 200);
 	assert.match(await browser.redeem(new URL(location).searchParams.get("code")), /^ey/u);
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "password");
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "password");
 
-	const stored = JSON.stringify(await env.DB.prepare("SELECT * FROM passwords").all());
+	const stored = JSON.stringify(await api.env.DB.prepare("SELECT * FROM passwords").all());
 
 	assert.equal(stored.includes("plum orchard"), false, "only its hash");
 });
@@ -288,12 +243,12 @@ async function reset(address: string, password: string, end: boolean): Promise<{
 	assert.equal((await form("/auth/reset", browser.cookie, { "address": address })).status, 200);
 	await aMinuteLater();
 
-	return { "browser": browser, "response": await form("/auth/reset/password", browser.cookie, {
-		"address": address,
-		"code": codeFor(address),
-		"password": password,
-		"end": end ? "true" : ""
-	}) };
+	return { "browser": browser,"response": await form("/auth/reset/password", browser.cookie, {
+			"address": address,
+			"code": codeFor(address),
+			"password": password,
+			"end": end ? "true" : ""
+		}) };
 }
 
 test("a forgotten password is reset from the sign-in page: a code to the email, a new password, every sign-in ended if asked; then signing in again", async () => {
@@ -309,7 +264,7 @@ test("a forgotten password is reset from the sign-in page: a code to the email, 
 	assert.deepEqual(await response.json(), { "reset": true, "ended": 1 });
 	assert.equal((await signedIn.call("GET", "/admin/account")).status, 401, "the sign-in that was open is over");
 	assert.equal((await form("/auth/password", browser.cookie, { "address": address, "password": "second passphrase of many" })).status, 401, "the reset's attempt is spent: no session from it");
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'password_reset' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "every sign-in ended (1)");
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'password_reset' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "every sign-in ended (1)");
 
 	const again = await app();
 
@@ -343,7 +298,7 @@ test("a reset keeps other sign-ins when not asked to end them; a reset code work
 
 	assert.deepEqual(await kept.json(), { "reset": true, "ended": 0 });
 	assert.equal((await signedIn.call("GET", "/admin/account")).status, 200, "kept");
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'password_reset' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "other sign-ins kept");
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'password_reset' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "other sign-ins kept");
 });
 
 test("there's nothing to reset for an account without a password, or no account", async () => {
@@ -399,9 +354,9 @@ async function firstFactorByEmail(address: string): Promise<{ "browser": App; "a
 	await aMinuteLater();
 	await form("/auth/email", browser.cookie, { "address": address });
 
-	return { "browser": browser, "answer": await (await form("/auth/email/verify", browser.cookie, {
-		"code": codeFor(address)
-	})).json() as Record<string, unknown> };
+	return { "browser": browser,"answer": await (await form("/auth/email/verify", browser.cookie, {
+			"code": codeFor(address)
+		})).json() as Record<string, unknown> };
 }
 
 test("setting up two-factor: the app's QR code, a code to confirm, ten recovery codes shown once; the account says so", async () => {
@@ -410,9 +365,9 @@ test("setting up two-factor: the app's QR code, a code to confirm, ten recovery 
 	const account = await (await signedIn.call("GET", "/admin/account")).json() as { "mfa": { "recoveryLeft": number } };
 
 	assert.equal(account.mfa.recoveryLeft, 10);
-	assert.ok(await env.DB.prepare("SELECT 1 FROM audit WHERE event = 'mfa_enrolled'").first());
+	assert.ok(await api.env.DB.prepare("SELECT 1 FROM audit WHERE event = 'mfa_enrolled'").first());
 
-	const stored = JSON.stringify((await env.DB.prepare("SELECT * FROM totp").all()).results);
+	const stored = JSON.stringify((await api.env.DB.prepare("SELECT * FROM totp").all()).results);
 
 	assert.equal(/"secret":"[A-Z2-7]{32}"/u.test(stored), false, "the secret is sealed");
 });
@@ -449,7 +404,7 @@ test("signing in with two-factor on: the emailed code, then the app's code (each
 
 	assert.equal(second.status, 200);
 	assert.match(await browser.redeem(new URL(location).searchParams.get("code")), /^ey/u);
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "email+totp");
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "email+totp");
 });
 
 test("a recovery code signs in once; the second step needs a first; a password sign-in asks for it too", async () => {
@@ -461,7 +416,7 @@ test("a recovery code signs in once; the second step needs a first; a password s
 	assert.equal((await form("/auth/second", first.browser.cookie, {
 		"code": (recovery[0]).toLowerCase()
 	})).status, 200);
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "email+recovery");
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "email+recovery");
 
 	const again = await firstFactorByEmail(address);
 
@@ -501,7 +456,7 @@ test("with two-factor on, a reset needs it too; turning it off needs it, and a r
 		"second": recovery[1]
 	})).status, 200);
 
-	await env.DB.prepare("UPDATE grants SET created_at = created_at - 3600000").run();
+	await api.env.DB.prepare("UPDATE grants SET created_at = created_at - 3600000").run();
 	assert.equal((await signedIn.call("POST", "/admin/account/mfa/off", { "code": await codeNow(1) })).status, 403, "a sign-in more than 10 minutes old");
 });
 
@@ -511,7 +466,7 @@ test("turning two-factor off, with a code from the app: sign-ins don't ask for i
 
 	assert.equal((await signedIn.call("POST", "/admin/account/mfa/off", { "code": "123" })).status, 400);
 	assert.equal((await signedIn.call("POST", "/admin/account/mfa/off", { "code": await codeNow(1) })).status, 200);
-	assert.ok(await env.DB.prepare("SELECT 1 FROM audit WHERE event = 'mfa_removed'").first());
+	assert.ok(await api.env.DB.prepare("SELECT 1 FROM audit WHERE event = 'mfa_removed'").first());
 	assert.ok("location" in (await firstFactorByEmail(address)).answer, "straight in");
 });
 
@@ -552,7 +507,7 @@ test("two-factor by email: on with an emailed code; then a password sign-in asks
 
 	assert.equal(second.status, 200);
 	assert.ok("location" in (await second.json() as Record<string, unknown>));
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "password+email");
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "password+email");
 });
 
 test("two-factor by email isn't asked after an emailed sign-in code (the inbox is proven already); off with an emailed code", async () => {
@@ -563,7 +518,7 @@ test("two-factor by email isn't asked after an emailed sign-in code (the inbox i
 	assert.ok("location" in (await firstFactorByEmail(address)).answer, "straight in");
 	assert.equal((await emailMfa(signedIn, address, "off")).status, 200);
 	assert.equal((await (await signedIn.call("GET", "/admin/account")).json() as { "emailMfa": unknown }).emailMfa, null);
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'mfa_removed' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "email");
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'mfa_removed' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "email");
 });
 
 test("with both an authenticator app and email on, the app is what's asked for", async () => {

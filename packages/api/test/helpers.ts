@@ -1,13 +1,19 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import type { createTestHarness } from "wrangler";
+import type { Bindings } from "../src/env";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { after, before } from "node:test";
 import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { BROWSER } from "./browser";
+import { apiWorker } from "./worker";
 
-// What the tests that sign in through the API's own pages share: a browser (from an IP of its own each request, so the
-// per-IP limits never meet), an app (its DPoP key, PKCE, the pushed request, the access token once it has one), and
-// the shortcuts to a signed-in app by email or GitHub. Each test file keeps its own harness, secrets and stand-ins
-// (GitHub's, the outbox, Have I Been Pwned), and hands them here.
+// What the API's tests share: the Worker as each starts it (testApi), with the keys every test gives it, and stand-ins
+// for what it reaches out to, each file answering its own (GitHub's, the outbox, Have I Been Pwned); then a browser (from
+// an IP of its own each request, so the per-IP limits never meet), an app (its DPoP key, PKCE, the pushed request, the
+// access token once it has one), and the shortcuts to a signed-in app by email or GitHub.
 
 type Harness = ReturnType<typeof createTestHarness>;
 
@@ -20,6 +26,99 @@ export type Client = keyof typeof PAGES;
 
 // A new address, nobody's yet.
 export const someone = (): string => `someone-${crypto.randomUUID().slice(0, 8)}@example.com`;
+
+// Where nothing answers, for what a test's Worker should never reach.
+export const NOWHERE = "http://127.0.0.1:9";
+
+// A stand-in for something the Worker reaches out to, at a port of its own: `answer` is given each request once its
+// body is read. It closes after the file's tests.
+export async function standIn(answer: (request: IncomingMessage, response: ServerResponse, body: string) => void): Promise<string> {
+	const stand = createServer((request, response) => {
+		let body = "";
+
+		request.on("data", (chunk) => {
+			body += chunk;
+		}).on("end", () => {
+			answer(request, response, body);
+		});
+	});
+
+	await new Promise<void>((resolve) => {
+		stand.listen(0, "127.0.0.1", resolve);
+	});
+	after(() => {
+		stand.close();
+	});
+
+	return `http://127.0.0.1:${(stand.address() as AddressInfo).port}`;
+}
+
+// GitHub's token exchange and /user, signing in as `github.id`, and the outbox, which keeps what the Worker emailed: the
+// stand-in most files need.
+export function gitHubAndOutbox(github: { "id": number }, outbox: unknown[]) {
+	return function(request: IncomingMessage, response: ServerResponse, body: string) {
+		response.setHeader("content-type", "application/json");
+
+		if (request.url === "/login/oauth/access_token") {
+			response.end(JSON.stringify({
+				"access_token": `ghu_${crypto.randomUUID()}`,
+				"refresh_token": `ghr_${crypto.randomUUID()}`,
+				"expires_in": 28800,
+				"refresh_token_expires_in": 15897600
+			}));
+		} else if (request.url === "/user") {
+			response.end(JSON.stringify({ "id": github.id, "login": "octocat" }));
+		} else if (request.url === "/outbox") {
+			outbox.push(JSON.parse(body));
+			response.statusCode = 202;
+			response.end();
+		} else {
+			response.statusCode = 404;
+			response.end("{}");
+		}
+	};
+}
+
+// The API in workerd for a file's tests: its keys made for the file (`secrets` over them), its D1 migrated before the
+// tests and the Worker closed after. `base` and `env` are there once the tests start.
+export async function testApi({ secrets = {}, vars }: { "secrets"?: Record<string, string>; "vars": Record<string, string> }) {
+	const signing = {
+		...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
+		"alg": "ES256",
+		"kid": "test"
+	};
+	const keys = {
+		"SIGNING_JWK": JSON.stringify(signing),
+		"NONCE_KEY": "nonce key for the tests",
+		"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
+		"AUDIT_KEY": "audit key for the tests",
+		"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
+		"CODE_KEY": "code key for the tests",
+		"TOTP_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
+		"GITHUB_CLIENT_SECRET": "client secret for the tests",
+		...secrets
+	};
+	const server = apiWorker({ "secrets": keys, "vars": vars });
+	const api = {
+		"signing": signing,
+		"secrets": keys,
+		"server": server,
+		"worker": server.getWorker(),
+		"base": undefined as URL,
+		"env": undefined as Bindings & Grants
+	};
+
+	before(async () => {
+		({ "url": api.base } = await server.listen());
+		await api.worker.applyD1Migrations("DB");
+		api.env = await api.worker.getEnv() as Bindings & Grants;
+	});
+	after(async () => {
+		await server.close();
+	});
+
+	return api;
+}
 
 // The code in the latest email to `address` (in its subject).
 export function codeFor(outbox: { "to": string; "subject": string }[], address: string): string {

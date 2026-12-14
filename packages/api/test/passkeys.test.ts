@@ -1,12 +1,8 @@
-import type { AddressInfo } from "node:net";
 import type { Answer, App, Client } from "./helpers";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
-import { base64url, exportJWK, generateKeyPair } from "jose";
-import { PAGES, someone, testBrowser } from "./helpers";
-import { apiWorker } from "./worker";
+import { gitHubAndOutbox, NOWHERE, PAGES, someone, standIn, testApi, testBrowser } from "./helpers";
 
 // Passkeys (README.md, "Passkeys") in workerd, with a software authenticator of the test's own (a P-256 key, and the
 // bytes a device would send): added from the account through our passkey page, then signing in with one; bound to our
@@ -14,85 +10,23 @@ import { apiWorker } from "./worker";
 
 const EDITOR = PAGES.editor;
 const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"CODE_KEY": "code key for the tests",
-	"TOTP_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"GITHUB_CLIENT_SECRET": "client secret for the tests"
-};
-
 const github = { "id": 4242 };
 const outbox: { "to": string; "subject": string }[] = [];
-const stand = createServer((request, response) => {
-	let body = "";
-
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		response.setHeader("content-type", "application/json");
-
-		if (request.url === "/login/oauth/access_token") {
-			response.end(JSON.stringify({
-				"access_token": `ghu_${crypto.randomUUID()}`,
-				"refresh_token": `ghr_${crypto.randomUUID()}`,
-				"expires_in": 28800,
-				"refresh_token_expires_in": 15897600
-			}));
-		} else if (request.url === "/user") {
-			response.end(JSON.stringify({ "id": github.id, "login": "octocat" }));
-		} else if (request.url === "/outbox") {
-			outbox.push(JSON.parse(body) as typeof outbox[number]);
-			response.statusCode = 202;
-			response.end();
-		} else {
-			response.statusCode = 404;
-			response.end("{}");
-		}
-	});
-});
-
-await new Promise<void>((resolve) => {
-	stand.listen(0, "127.0.0.1", resolve);
-});
-
-const standIn = `http://127.0.0.1:${(stand.address() as AddressInfo).port}`;
-const server = apiWorker({
-	"secrets": secrets,
+const outside = await standIn(gitHubAndOutbox(github, outbox));
+const api = await testApi({
 	"vars": {
-		"EMAIL_OUTBOX": `${standIn}/outbox`,
-		"GITHUB_ORIGIN": standIn,
-		"GITHUB_API": standIn,
-		"CLOUDFLARE_API": "http://127.0.0.1:9"
+		"EMAIL_OUTBOX": `${outside}/outbox`,
+		"GITHUB_ORIGIN": outside,
+		"GITHUB_API": outside,
+		"CLOUDFLARE_API": NOWHERE
 	}
 });
-const worker = server.getWorker();
-let base: URL;
-let env: { "DB": D1Database };
+const { server } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-	stand.close();
-});
-
-const { at, form, app, byEmail, byGitHub } = testBrowser(server, () => base, {
+const { at, form, app, byEmail, byGitHub } = testBrowser(server, () => api.base, {
 	"outbox": outbox,
 	"github": github,
-	"db": () => env.DB
+	"db": () => api.env.DB
 });
 
 // ── A software authenticator ───────────────────────────────────────────────────────────────────────────────────────
@@ -266,8 +200,8 @@ test("a passkey is added from the account, made on our own page, finished by the
 
 	assert.equal(answer.status, 200);
 	assert.equal(await userOf(again), await userOf(editor));
-	assert.equal((await env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "passkey");
-	assert.equal(typeof (await env.DB.prepare("SELECT last_used_at FROM passkeys WHERE id = ?").bind(key.id).first<{ "last_used_at": number | null }>())?.last_used_at, "number");
+	assert.equal((await api.env.DB.prepare("SELECT reason FROM audit WHERE event = 'login' ORDER BY id DESC LIMIT 1").first<{ "reason": string }>())?.reason, "passkey");
+	assert.equal(typeof (await api.env.DB.prepare("SELECT last_used_at FROM passkeys WHERE id = ?").bind(key.id).first<{ "last_used_at": number | null }>())?.last_used_at, "number");
 });
 
 test("adding one: only the sign-in that asked finishes it, once; the page's ticket works once; a passkey for another origin is refused", async () => {

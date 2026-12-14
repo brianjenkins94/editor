@@ -1,11 +1,7 @@
-import type { AddressInfo } from "node:net";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
+import { test } from "node:test";
 import { SURGE } from "../src/errors";
-import { someone, testBrowser } from "./helpers";
-import { apiWorker } from "./worker";
+import { gitHubAndOutbox, NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
 
 // Errors (README.md, O4) in workerd: a request that fails answers with an id the person can quote; the error is
 // recorded under it, grouped, redacted, with its route, release and sign-in; the owner hears of a new group and of a
@@ -14,86 +10,25 @@ import { apiWorker } from "./worker";
 const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
 const VIEWER = 64174526; // VIEWERS
 const ALERT_EMAIL = "owner@example.com";
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"CODE_KEY": "code key for the tests",
-	"GITHUB_CLIENT_SECRET": "client secret for the tests",
-	"ALERT_EMAIL": ALERT_EMAIL
-};
-
 const github = { "id": 4242 };
 const outbox: { "to": string; "subject": string; "text": string }[] = [];
-const stand = createServer((request, response) => {
-	let body = "";
-
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		response.setHeader("content-type", "application/json");
-
-		if (request.url === "/login/oauth/access_token") {
-			response.end(JSON.stringify({
-				"access_token": `ghu_${crypto.randomUUID()}`,
-				"refresh_token": `ghr_${crypto.randomUUID()}`,
-				"expires_in": 28800,
-				"refresh_token_expires_in": 15897600
-			}));
-		} else if (request.url === "/user") {
-			response.end(JSON.stringify({ "id": github.id, "login": "octocat" }));
-		} else if (request.url === "/outbox") {
-			outbox.push(JSON.parse(body) as typeof outbox[number]);
-			response.statusCode = 202;
-			response.end();
-		} else {
-			response.statusCode = 404;
-			response.end("{}");
-		}
-	});
-});
-
-await new Promise<void>((resolve) => {
-	stand.listen(0, "127.0.0.1", resolve);
-});
-
-const standIn = `http://127.0.0.1:${(stand.address() as AddressInfo).port}`;
-const server = apiWorker({
-	"secrets": secrets,
+const outside = await standIn(gitHubAndOutbox(github, outbox));
+const api = await testApi({
+	"secrets": { "ALERT_EMAIL": ALERT_EMAIL },
 	"vars": {
-		"EMAIL_OUTBOX": `${standIn}/outbox`,
-		"GITHUB_ORIGIN": standIn,
-		"GITHUB_API": standIn,
-		"CLOUDFLARE_API": "http://127.0.0.1:9",
+		"EMAIL_OUTBOX": `${outside}/outbox`,
+		"GITHUB_ORIGIN": outside,
+		"GITHUB_API": outside,
+		"CLOUDFLARE_API": NOWHERE,
 		"RELEASE": "abc1234"
 	}
 });
-const worker = server.getWorker();
-let base: URL;
-let env: { "DB": D1Database };
+const { server } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-	stand.close();
-});
-
-const { byEmail, byGitHub } = testBrowser(server, () => base, {
+const { byEmail, byGitHub } = testBrowser(server, () => api.base, {
 	"outbox": outbox,
 	"github": github,
-	"db": () => env.DB
+	"db": () => api.env.DB
 });
 
 const toOwner = (): string[] => outbox.filter((message) => message.to === ALERT_EMAIL).map((message) => message.subject.replace(/^\[unusually good local\] /u, ""));
@@ -103,7 +38,7 @@ test("a failing request answers with an id; the error is recorded under it, grou
 	const me = (await (await editor.call("GET", "/account")).json() as { "user": string }).user;
 
 	// A table the account page reads, gone: the request fails as a bug would.
-	await env.DB.prepare("ALTER TABLE passkeys RENAME TO passkeys_away").run();
+	await api.env.DB.prepare("ALTER TABLE passkeys RENAME TO passkeys_away").run();
 
 	try {
 		const failed = await editor.call("GET", "/account");
@@ -117,7 +52,7 @@ test("a failing request answers with an id; the error is recorded under it, grou
 
 		assert.notEqual(again.id, answer.id, "an id per occurrence");
 
-		const occurrence = await env.DB.prepare("SELECT o.route, o.release, o.user_id, o.grant_id, o.message, e.count, e.source FROM error_occurrences o JOIN errors e ON e.fingerprint = o.fingerprint WHERE o.id = ?").bind(answer.id).first<{ "route": string; "release": string; "user_id": string; "grant_id": string | null; "message": string; "count": number; "source": string }>();
+		const occurrence = await api.env.DB.prepare("SELECT o.route, o.release, o.user_id, o.grant_id, o.message, e.count, e.source FROM error_occurrences o JOIN errors e ON e.fingerprint = o.fingerprint WHERE o.id = ?").bind(answer.id).first<{ "route": string; "release": string; "user_id": string; "grant_id": string | null; "message": string; "count": number; "source": string }>();
 
 		assert.deepEqual([
 			occurrence?.route,
@@ -162,7 +97,7 @@ test("a failing request answers with an id; the error is recorded under it, grou
 		await editor.call("GET", "/account");
 		assert.equal(toOwner().filter((subject) => subject.startsWith("Error surging")).length, 1, "once, as it's reached");
 	} finally {
-		await env.DB.prepare("ALTER TABLE passkeys_away RENAME TO passkeys").run();
+		await api.env.DB.prepare("ALTER TABLE passkeys_away RENAME TO passkeys").run();
 	}
 
 	const owner = await byGitHub(OWNER, "admin");

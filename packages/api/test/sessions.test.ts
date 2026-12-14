@@ -1,48 +1,23 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { BROWSER } from "./browser";
-import { apiWorker } from "./worker";
+import { NOWHERE, testApi } from "./helpers";
 
 // A3 in workerd: a sign-in as A0's GitHub callback will start it (Grant.begin), then everything the browser does with
 // it — /token, /me, refresh, /revoke — with DPoP proofs from a key of the test's own, as the shell's will be.
 
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests"
-};
 // GitHub nowhere: revoking a grant also revokes its token at GitHub, best effort, and these tests have no GitHub.
-const server = apiWorker({
-	"secrets": secrets,
-	"vars": { "GITHUB_ORIGIN": "http://127.0.0.1:9", "GITHUB_API": "http://127.0.0.1:9" }
+const api = await testApi({
+	"vars": { "GITHUB_ORIGIN": NOWHERE, "GITHUB_API": NOWHERE }
 });
-const worker = server.getWorker();
-let base: URL;
-// The Worker's bindings, as the GitHub callback has them: the Grant namespace and D1.
-let env: { "GRANTS": { "newUniqueId": () => DurableObjectId; "idFromString": (id: string) => DurableObjectId; "get": (id: DurableObjectId) => { "begin": (options: unknown) => Promise<{ "code": string }>; "abandon": () => Promise<void> } }; "DB": D1Database };
+const { server, worker, signing } = api;
 
 // Every secret value the flow handles, for the redaction test at the end.
 const handled = new Set<string>();
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-});
-
-const at = (path: string): string => new URL(path, base).href;
+const at = (path: string): string => new URL(path, api.base).href;
 
 // A request from an IP of its own (TEST-NET-2), so the functional tests never meet the per-IP rate limits.
 const anyIp = (): string => `198.51.100.${Math.floor(Math.random() * 254) + 1}`;
@@ -133,14 +108,14 @@ async function send(client: Browser, method: string, path: string, { form, acces
 async function signIn(client: Browser, githubId: number): Promise<{ "code": string; "verifier": string; "grantId": string }> {
 	const verifier = base64url.encode(crypto.getRandomValues(new Uint8Array(32)));
 	const challenge = await s256(verifier);
-	const id = env.GRANTS.newUniqueId();
+	const id = api.env.GRANTS.newUniqueId();
 	const github = {
 		"accessToken": `ghu_${crypto.randomUUID()}`,
 		"refreshToken": `ghr_${crypto.randomUUID()}`,
 		"expiresAt": Date.now() + 28_800_000,
 		"refreshExpiresAt": Date.now() + 15_897_600_000
 	};
-	const { code } = await env.GRANTS.get(id).begin({
+	const { code } = await api.env.GRANTS.get(id).begin({
 		"githubId": githubId,
 		"github": github,
 		"codeChallenge": challenge,
@@ -193,7 +168,7 @@ async function tokens(response: Answer): Promise<Tokens> {
 }
 
 async function audit(grantId: string): Promise<string[]> {
-	return (await env.DB.prepare("SELECT event FROM audit WHERE grant_id = ? ORDER BY id").bind(grantId).all<{ "event": string }>()).results.map((row) => row.event);
+	return (await api.env.DB.prepare("SELECT event FROM audit WHERE grant_id = ? ORDER BY id").bind(grantId).all<{ "event": string }>()).results.map((row) => row.event);
 }
 
 test("a sign-in: the code for DPoP-bound tokens, /me, then a refresh", async () => {
@@ -205,7 +180,7 @@ test("a sign-in: the code for DPoP-bound tokens, /me, then a refresh", async () 
 	assert.equal(first.expires_in, 300);
 
 	const me = await send(client, "GET", "/me", { "accessToken": first.access_token });
-	const user = await env.DB.prepare("SELECT users.id FROM users JOIN grants ON grants.user_id = users.id WHERE grants.id = ?").bind(grantId).first<{ "id": string }>();
+	const user = await api.env.DB.prepare("SELECT users.id FROM users JOIN grants ON grants.user_id = users.id WHERE grants.id = ?").bind(grantId).first<{ "id": string }>();
 
 	assert.equal(me.status, 200);
 	assert.deepEqual(await me.json(), { "user": user?.id });
@@ -221,7 +196,7 @@ test("the same GitHub user signing in again is the same user, with another grant
 	const client = await browser();
 	const one = await signIn(client, 102);
 	const two = await signIn(client, 102);
-	const users = await env.DB.prepare("SELECT DISTINCT user_id FROM grants WHERE id IN (?, ?)").bind(one.grantId, two.grantId).all();
+	const users = await api.env.DB.prepare("SELECT DISTINCT user_id FROM grants WHERE id IN (?, ?)").bind(one.grantId, two.grantId).all();
 
 	assert.notEqual(one.grantId, two.grantId);
 	assert.equal(users.results.length, 1);
@@ -268,13 +243,13 @@ test("a refresh token used twice revokes the sign-in", async () => {
 	]);
 
 	// Every row says why, and joins to its request's trace.
-	const refused = await env.DB.prepare("SELECT reason, detail, trace_id FROM audit WHERE grant_id = ? AND event = 'auth_refused'").bind(grantId).first<{ "reason": string; "detail": string; "trace_id": string }>();
+	const refused = await api.env.DB.prepare("SELECT reason, detail, trace_id FROM audit WHERE grant_id = ? AND event = 'auth_refused'").bind(grantId).first<{ "reason": string; "detail": string; "trace_id": string }>();
 
 	assert.deepEqual({
 		...refused,
 		"trace_id": /^[0-9a-f]{32}$/u.test(refused?.trace_id ?? "")
 	}, { "reason": "grant revoked", "detail": "GET /me", "trace_id": true });
-	assert.notEqual((await env.DB.prepare("SELECT revoked_at FROM grants WHERE id = ?").bind(grantId).first<{ "revoked_at": number | null }>())?.revoked_at, null);
+	assert.notEqual((await api.env.DB.prepare("SELECT revoked_at FROM grants WHERE id = ?").bind(grantId).first<{ "revoked_at": number | null }>())?.revoked_at, null);
 });
 
 test("a refresh token with another key's proof is refused, and the sign-in lives on", async () => {
@@ -322,8 +297,8 @@ test("/me refuses without the token, with Bearer, with another key's proof, with
 		"grant": "x"
 	})
 		.setProtectedHeader({ "typ": "at+jwt", "alg": "ES256", "kid": "test" })
-		.setIssuer(base.origin)
-		.setAudience(base.origin)
+		.setIssuer(api.base.origin)
+		.setAudience(api.base.origin)
 		.setSubject("someone")
 		.setIssuedAt()
 		.setExpirationTime("5m")
@@ -349,7 +324,7 @@ test("/revoke ends a sign-in", async () => {
 
 test("a code for a grant that doesn't exist is refused without creating one", async () => {
 	const before = (await worker.listDurableObjectIds("GRANTS")).length;
-	const forged = `${env.GRANTS.newUniqueId().toString()}.secret`;
+	const forged = `${api.env.GRANTS.newUniqueId().toString()}.secret`;
 
 	assert.deepEqual(await (await redeem(await browser(), forged, "verifier")).json(), { "error": "invalid_grant" });
 	assert.equal((await worker.listDurableObjectIds("GRANTS")).length, before);
@@ -380,7 +355,7 @@ test("a sign-in never redeemed ends when its code would have: GitHub's tokens wi
 	const abandoned = await signIn(client, 110);
 	const storage = await worker.getDurableObjectStorage("GRANTS", { "id": abandoned.grantId });
 
-	await env.GRANTS.get(env.GRANTS.idFromString(abandoned.grantId)).abandon();
+	await api.env.GRANTS.get(api.env.GRANTS.idFromString(abandoned.grantId)).abandon();
 	assert.deepEqual(await storage.exec("SELECT github FROM state"), [
 		{ "github": null }
 	]);
@@ -391,7 +366,7 @@ test("a sign-in never redeemed ends when its code would have: GitHub's tokens wi
 	const finished = await signIn(client, 110);
 	const issued = await tokens(await redeem(client, finished.code, finished.verifier));
 
-	await env.GRANTS.get(env.GRANTS.idFromString(finished.grantId)).abandon();
+	await api.env.GRANTS.get(api.env.GRANTS.idFromString(finished.grantId)).abandon();
 	assert.equal((await send(client, "GET", "/me", { "accessToken": issued.access_token })).status, 200);
 });
 
@@ -412,9 +387,9 @@ test("the audit log keeps an IP only as a hash", async () => {
 	});
 	await tokens(await redeem(client, code, verifier)).catch(() => undefined);
 
-	const rows = (await env.DB.prepare("SELECT ip_hash FROM audit WHERE grant_id = ? AND ip_hash IS NOT NULL").bind(grantId).all<{ "ip_hash": string }>()).results;
+	const rows = (await api.env.DB.prepare("SELECT ip_hash FROM audit WHERE grant_id = ? AND ip_hash IS NOT NULL").bind(grantId).all<{ "ip_hash": string }>()).results;
 
-	assert.equal(JSON.stringify(await env.DB.prepare("SELECT * FROM audit").all()).includes("203.0.113.7"), false);
+	assert.equal(JSON.stringify(await api.env.DB.prepare("SELECT * FROM audit").all()).includes("203.0.113.7"), false);
 	assert.equal(rows.every((row) => /^[\w-]{22}$/u.test(row.ip_hash)), true);
 });
 

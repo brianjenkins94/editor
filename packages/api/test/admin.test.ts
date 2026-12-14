@@ -1,48 +1,21 @@
-import type { Grants, KeyHolder } from "./helpers";
+import type { KeyHolder } from "./helpers";
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
+import { test } from "node:test";
 import { keyed } from "../src/behavior";
 import { PERMISSIONS } from "../src/rbac";
-import { begun, granted, keyHolder } from "./helpers";
-import { apiWorker } from "./worker";
+import { begun, granted, keyHolder, NOWHERE, testApi } from "./helpers";
 
 // B1 in workerd (README.md, "Admin app"): the admin client, the Grant remembering its client, /admin/* for admin tokens
 // only, and roles from OWNERS. Sign-ins start as the GitHub callback starts them (Grant.begin), for either client.
 
 const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
 const VIEWER = 64174526; // VIEWERS
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32)))
-};
-const server = apiWorker({
-	"secrets": secrets,
-	"vars": { "GITHUB_ORIGIN": "http://127.0.0.1:9", "GITHUB_API": "http://127.0.0.1:9", "CLOUDFLARE_API": "http://127.0.0.1:9" }
+const api = await testApi({
+	"vars": { "GITHUB_ORIGIN": NOWHERE, "GITHUB_API": NOWHERE, "CLOUDFLARE_API": NOWHERE }
 });
-const worker = server.getWorker();
-let base: URL;
-let env: Grants & { "DB": D1Database };
+const { server, secrets } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-});
-
-const at = (path: string): string => new URL(path, base).href;
+const at = (path: string): string => new URL(path, api.base).href;
 
 type Answer = Awaited<ReturnType<typeof server.fetch>>;
 
@@ -50,15 +23,15 @@ type Answer = Awaited<ReturnType<typeof server.fetch>>;
 const browser = async (): Promise<KeyHolder> => keyHolder(server, at);
 
 // A sign-in for GitHub user `githubId`, begun for `client` (undefined: as grants that predate clients were).
-const begin = async (holder: KeyHolder, githubId: number, client: string | undefined) => begun(env, holder, { "githubId": githubId, "client": client });
+const begin = async (holder: KeyHolder, githubId: number, client: string | undefined) => begun(api.env, holder, { "githubId": githubId, "client": client });
 
 // Signed in for `client`: its tokens.
-const signedIn = async (holder: KeyHolder, githubId: number, client: string) => granted(env, holder, { "githubId": githubId, "client": client });
+const signedIn = async (holder: KeyHolder, githubId: number, client: string) => granted(api.env, holder, { "githubId": githubId, "client": client });
 
 const someone = (): number => 1_000_000 + Math.floor(Math.random() * 1e9);
 
 async function refusals(grantId: string): Promise<string[]> {
-	return (await env.DB.prepare("SELECT reason FROM audit WHERE grant_id = ? AND event IN ('auth_refused', 'token_rejected') ORDER BY id").bind(grantId).all<{ "reason": string }>()).results.map((row) => row.reason);
+	return (await api.env.DB.prepare("SELECT reason FROM audit WHERE grant_id = ? AND event IN ('auth_refused', 'token_rejected') ORDER BY id").bind(grantId).all<{ "reason": string }>()).results.map((row) => row.reason);
 }
 
 test("/admin/me: the owner, signed in to the admin app, is the owner with every permission", async () => {
@@ -176,7 +149,7 @@ test("every admin request that's answered is recorded: admin_access, with what i
 
 	await holder.send("GET", "/admin/me", { "accessToken": accessToken });
 
-	const rows = (await env.DB.prepare("SELECT detail FROM audit WHERE grant_id = ? AND event = 'admin_access'").bind(grantId).all<{ "detail": string }>()).results;
+	const rows = (await api.env.DB.prepare("SELECT detail FROM audit WHERE grant_id = ? AND event = 'admin_access'").bind(grantId).all<{ "detail": string }>()).results;
 
 	assert.deepEqual(rows, [
 		{ "detail": "GET /admin/me" }
@@ -237,7 +210,7 @@ test("/admin/users and /admin/users/:id: who's signed up, their sign-ins with th
 	assert.equal((await holder.send("GET", "/admin/users/nobody", { "accessToken": accessToken })).status, 404);
 
 	// Looking was itself recorded, with whose data.
-	const looked = (await env.DB.prepare("SELECT detail FROM audit WHERE grant_id = ? AND event = 'admin_access'").bind(grantId).all<{ "detail": string }>()).results.map((row) => row.detail);
+	const looked = (await api.env.DB.prepare("SELECT detail FROM audit WHERE grant_id = ? AND event = 'admin_access'").bind(grantId).all<{ "detail": string }>()).results.map((row) => row.detail);
 
 	assert.ok(looked.includes(`GET /admin/users/${listed.id}`));
 });
@@ -247,7 +220,7 @@ test("/admin/sessions: live sign-ins, with whose they are; an ended one isn't li
 	const { accessToken, grantId } = await signedIn(holder, OWNER, "admin");
 	const { "grantId": ended } = await signedIn(await browser(), someone(), "editor");
 
-	await env.DB.prepare("UPDATE grants SET revoked_at = ? WHERE id = ?").bind(Date.now(), ended).run();
+	await api.env.DB.prepare("UPDATE grants SET revoked_at = ? WHERE id = ?").bind(Date.now(), ended).run();
 
 	const { sessions } = await (await holder.send("GET", "/admin/sessions", { "accessToken": accessToken })).json() as { "sessions": { "id": string; "client": string; "githubId": number }[] };
 	const mine = sessions.find((session) => session.id === grantId);
@@ -294,7 +267,7 @@ test("ending a sign-in needs sessions:revoke: 403, recorded, and the sign-in car
 		"form": { "confirm": "revoke" }
 	})).status, 403);
 	assert.deepEqual(await refusals(grantId), ["lacks sessions:revoke"]);
-	assert.equal((await env.DB.prepare("SELECT revoked_at FROM grants WHERE id = ?").bind(target).first<{ "revoked_at": number | null }>())?.revoked_at, null);
+	assert.equal((await api.env.DB.prepare("SELECT revoked_at FROM grants WHERE id = ?").bind(target).first<{ "revoked_at": number | null }>())?.revoked_at, null);
 });
 
 test("an admin ends someone's sign-in: only with confirm=revoke; its tokens stop at once; both sides recorded", async () => {
@@ -313,9 +286,9 @@ test("an admin ends someone's sign-in: only with confirm=revoke; its tokens stop
 		"form": { "grant_type": "refresh_token", "refresh_token": refreshToken, "client_id": "editor" }
 	})).status, 400, "and their refresh token");
 
-	const userId = (await env.DB.prepare("SELECT user_id FROM grants WHERE id = ?").bind(target).first<{ "user_id": string }>())?.user_id;
-	const ended = await env.DB.prepare("SELECT user_id, reason FROM audit WHERE grant_id = ? AND event = 'grant_revoked'").bind(target).first<{ "user_id": string; "reason": string }>();
-	const by = await env.DB.prepare("SELECT user_id, detail FROM audit WHERE grant_id = ? AND event = 'admin_revoked'").bind(grantId).first<{ "user_id": string; "detail": string }>();
+	const userId = (await api.env.DB.prepare("SELECT user_id FROM grants WHERE id = ?").bind(target).first<{ "user_id": string }>())?.user_id;
+	const ended = await api.env.DB.prepare("SELECT user_id, reason FROM audit WHERE grant_id = ? AND event = 'grant_revoked'").bind(target).first<{ "user_id": string; "reason": string }>();
+	const by = await api.env.DB.prepare("SELECT user_id, detail FROM audit WHERE grant_id = ? AND event = 'admin_revoked'").bind(grantId).first<{ "user_id": string; "detail": string }>();
 
 	assert.deepEqual(ended, { "user_id": userId, "reason": "ended by an admin" });
 	assert.equal(by?.detail, `sign-in ${target} of user ${userId}`);
@@ -342,9 +315,9 @@ test("/admin/audit?repo=: the proxy's calls about one repository, found by hashi
 	const tag = async (repository: string): Promise<string> => `repo#${await keyed({ "AUDIT_KEY": secrets.AUDIT_KEY } as Parameters<typeof keyed>[0], "values", repository)}`;
 	const marker = crypto.randomUUID();
 
-	await env.DB.batch([
-		env.DB.prepare("INSERT INTO audit (at, event, reason, detail) VALUES (?, 'proxy_call', ?, ?)").bind(Date.now(), marker, `GET /repos/:owner/:repo ${await tag("octo/hello")}`),
-		env.DB.prepare("INSERT INTO audit (at, event, reason, detail) VALUES (?, 'proxy_call', ?, ?)").bind(Date.now(), marker, `GET /repos/:owner/:repo ${await tag("octo/other")}`)
+	await api.env.DB.batch([
+		api.env.DB.prepare("INSERT INTO audit (at, event, reason, detail) VALUES (?, 'proxy_call', ?, ?)").bind(Date.now(), marker, `GET /repos/:owner/:repo ${await tag("octo/hello")}`),
+		api.env.DB.prepare("INSERT INTO audit (at, event, reason, detail) VALUES (?, 'proxy_call', ?, ?)").bind(Date.now(), marker, `GET /repos/:owner/:repo ${await tag("octo/other")}`)
 	]);
 
 	const { rows } = await (await holder.send("GET", "/admin/audit?repo=Octo/Hello&event=proxy_call", { "accessToken": accessToken })).json() as { "rows": { "reason": string; "detail": string }[] };
@@ -366,12 +339,12 @@ test("/admin/unusual: sign-ins by their mean surprise, most first, with their mo
 	};
 
 	// Means of 100 and 101 bits a step: above anything real, so these two lead whatever else the tests have scored.
-	await env.DB.batch([
-		env.DB.prepare("INSERT INTO scores (grant_id, steps, bits, top, updated_at) VALUES (?, 10, 1000, '[]', ?)").bind(calm.grantId, Date.now()),
-		env.DB.prepare("INSERT INTO scores (grant_id, steps, bits, top, updated_at) VALUES (?, 10, 1010, ?, ?)").bind(odd.grantId, JSON.stringify([step]), Date.now()),
-		env.DB.prepare("INSERT INTO scores (grant_id, steps, bits, top, updated_at) VALUES (?, 2, 9000, '[]', ?)").bind(brief.grantId, Date.now()),
-		env.DB.prepare("INSERT INTO audit (at, event, grant_id, detail) VALUES (?, 'probe', ?, 'GET #x')").bind(Date.now(), odd.grantId),
-		env.DB.prepare("INSERT INTO audit (at, event, grant_id, detail) VALUES (?, 'probe', ?, 'GET #y')").bind(Date.now(), odd.grantId)
+	await api.env.DB.batch([
+		api.env.DB.prepare("INSERT INTO scores (grant_id, steps, bits, top, updated_at) VALUES (?, 10, 1000, '[]', ?)").bind(calm.grantId, Date.now()),
+		api.env.DB.prepare("INSERT INTO scores (grant_id, steps, bits, top, updated_at) VALUES (?, 10, 1010, ?, ?)").bind(odd.grantId, JSON.stringify([step]), Date.now()),
+		api.env.DB.prepare("INSERT INTO scores (grant_id, steps, bits, top, updated_at) VALUES (?, 2, 9000, '[]', ?)").bind(brief.grantId, Date.now()),
+		api.env.DB.prepare("INSERT INTO audit (at, event, grant_id, detail) VALUES (?, 'probe', ?, 'GET #x')").bind(Date.now(), odd.grantId),
+		api.env.DB.prepare("INSERT INTO audit (at, event, grant_id, detail) VALUES (?, 'probe', ?, 'GET #y')").bind(Date.now(), odd.grantId)
 	]);
 
 	const read = async (query: string): Promise<{ "id": string; "score": { "mean": number; "steps": number; "top": unknown[] }; "flags": Record<string, number>; "githubId": number; "client": string }[]> => (await (await holder.send("GET", `/admin/unusual${query}`, { "accessToken": accessToken })).json() as { "sessions": { "id": string; "score": { "mean": number; "steps": number; "top": unknown[] }; "flags": Record<string, number>; "githubId": number; "client": string }[] }).sessions;
@@ -433,10 +406,10 @@ test("/admin/mail: by day, codes sent, sign-ins by email and refusals, and the r
 	const { accessToken } = await signedIn(holder, OWNER, "admin");
 	const now = Date.now();
 
-	await env.DB.batch([
-		env.DB.prepare("INSERT INTO audit (at, event, detail) VALUES (?, 'email_code_sent', 'hash'), (?, 'email_code_sent', 'hash')").bind(now, now),
-		env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'login', 'email'), (?, 'login', 'github')").bind(now, now),
-		env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'sign_in_refused', 'email: code wrong'), (?, 'sign_in_refused', 'email: code wrong'), (?, 'sign_in_refused', 'email: not sent: E_RECIPIENT_SUPPRESSED'), (?, 'sign_in_refused', 'request_uri expired')").bind(now, now, now, now)
+	await api.env.DB.batch([
+		api.env.DB.prepare("INSERT INTO audit (at, event, detail) VALUES (?, 'email_code_sent', 'hash'), (?, 'email_code_sent', 'hash')").bind(now, now),
+		api.env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'login', 'email'), (?, 'login', 'github')").bind(now, now),
+		api.env.DB.prepare("INSERT INTO audit (at, event, reason) VALUES (?, 'sign_in_refused', 'email: code wrong'), (?, 'sign_in_refused', 'email: code wrong'), (?, 'sign_in_refused', 'email: not sent: E_RECIPIENT_SUPPRESSED'), (?, 'sign_in_refused', 'request_uri expired')").bind(now, now, now, now)
 	]);
 
 	const mail = await (await holder.send("GET", "/admin/mail?days=3", { "accessToken": accessToken })).json() as { "window": { "days": number }; "days": { "day": string; "sent": number; "signedIn": number; "refused": number }[]; "refusals": { "reason": string; "count": number }[]; "cloudflare": { "error"?: string } };
@@ -481,5 +454,5 @@ test("a viewer reads everything an owner can, and changes or sends nothing", asy
 	})).status, 403);
 	assert.equal((await holder.send("POST", "/admin/mail/smoke", { "accessToken": accessToken, "form": {} })).status, 403);
 	assert.deepEqual((await refusals(grantId)).slice(-2), ["lacks sessions:revoke", "lacks mail:test"]);
-	assert.equal((await env.DB.prepare("SELECT revoked_at FROM grants WHERE id = ?").bind(someoneElse).first<{ "revoked_at": number | null }>())?.revoked_at, null, "nothing ended");
+	assert.equal((await api.env.DB.prepare("SELECT revoked_at FROM grants WHERE id = ?").bind(someoneElse).first<{ "revoked_at": number | null }>())?.revoked_at, null, "nothing ended");
 });

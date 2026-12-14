@@ -1,10 +1,6 @@
-import type { AddressInfo } from "node:net";
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
-import { after, before, beforeEach, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
-import { testBrowser } from "./helpers";
-import { apiWorker } from "./worker";
+import { beforeEach, test } from "node:test";
+import { standIn, testApi, testBrowser } from "./helpers";
 
 // The cost guard (README.md, O2) in workerd, against a stand-in for Cloudflare's GraphQL Analytics that reports
 // whatever usage the test says: the hourly check prices it, emails the owner past half the budget (once a day), turns
@@ -12,134 +8,94 @@ import { apiWorker } from "./worker";
 
 const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
 const ALERT_EMAIL = "owner@example.com";
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"GITHUB_CLIENT_SECRET": "client secret for the tests",
-	"ANALYTICS_TOKEN": "analytics token for the tests",
-	"ALERT_EMAIL": ALERT_EMAIL
-};
 
 // What the analytics stand-in reports for the last 24 hours: D1 rows written (a dollar a million beyond the plan), or
 // that it can't be read.
 const analytics = { "rowsWritten": 0, "down": false };
 const github = { "id": 4242 };
 const outbox: { "to": string; "subject": string; "text": string }[] = [];
-const stand = createServer((request, response) => {
-	let body = "";
+const outside = await standIn(function(request, response, body) {
+	response.setHeader("content-type", "application/json");
 
-	request.on("data", (chunk) => {
-		body += chunk;
-	}).on("end", () => {
-		response.setHeader("content-type", "application/json");
-
-		if (request.url === "/client/v4/graphql") {
-			if (analytics.down) {
-				response.statusCode = 503;
-				response.end("{}");
-
-				return;
-			}
-
-			const today = new Date().toISOString().slice(0, 10);
-
-			response.end(JSON.stringify({
-				"data": {
-					"viewer": {
-						"accounts": [
-							{
-								"workers": [
-									{
-										"sum": { "requests": 1000, "cpuTimeUs": 2_000_000 },
-										"dimensions": { "date": today }
-									}
-								],
-								"d1": [
-									{
-										"sum": { "rowsRead": 5000, "rowsWritten": analytics.rowsWritten },
-										"dimensions": { "date": today }
-									}
-								],
-								"objects": [],
-								"periodic": [],
-								"r2": [
-									{
-										"sum": { "requests": 10 },
-										"dimensions": { "date": today, "actionType": "PutObject" }
-									},
-									{
-										"sum": { "requests": 3 },
-										"dimensions": { "date": today, "actionType": "DeleteObject" }
-									}
-								],
-								"email": []
-							}
-						]
-					}
-				},
-				"errors": null
-			}));
-		} else if (request.url === "/login/oauth/access_token") {
-			response.end(JSON.stringify({
-				"access_token": `ghu_${crypto.randomUUID()}`,
-				"refresh_token": `ghr_${crypto.randomUUID()}`,
-				"expires_in": 28800,
-				"refresh_token_expires_in": 15897600
-			}));
-		} else if (request.url === "/user") {
-			response.end(JSON.stringify({ "id": github.id, "login": "octocat" }));
-		} else if (request.url === "/outbox") {
-			outbox.push(JSON.parse(body) as typeof outbox[number]);
-			response.statusCode = 202;
-			response.end();
-		} else {
-			response.statusCode = 404;
+	if (request.url === "/client/v4/graphql") {
+		if (analytics.down) {
+			response.statusCode = 503;
 			response.end("{}");
+
+			return;
 		}
-	});
-});
 
-await new Promise<void>((resolve) => {
-	stand.listen(0, "127.0.0.1", resolve);
-});
+		const today = new Date().toISOString().slice(0, 10);
 
-const standIn = `http://127.0.0.1:${(stand.address() as AddressInfo).port}`;
-const server = apiWorker({
-	"secrets": secrets,
-	"vars": {
-		"EMAIL_OUTBOX": `${standIn}/outbox`,
-		"GITHUB_ORIGIN": standIn,
-		"GITHUB_API": standIn,
-		"CLOUDFLARE_API": standIn
+		response.end(JSON.stringify({
+			"data": {
+				"viewer": {
+					"accounts": [
+						{
+							"workers": [
+								{
+									"sum": { "requests": 1000, "cpuTimeUs": 2_000_000 },
+									"dimensions": { "date": today }
+								}
+							],
+							"d1": [
+								{
+									"sum": { "rowsRead": 5000, "rowsWritten": analytics.rowsWritten },
+									"dimensions": { "date": today }
+								}
+							],
+							"objects": [],
+							"periodic": [],
+							"r2": [
+								{
+									"sum": { "requests": 10 },
+									"dimensions": { "date": today, "actionType": "PutObject" }
+								},
+								{
+									"sum": { "requests": 3 },
+									"dimensions": { "date": today, "actionType": "DeleteObject" }
+								}
+							],
+							"email": []
+						}
+					]
+				}
+			},
+			"errors": null
+		}));
+	} else if (request.url === "/login/oauth/access_token") {
+		response.end(JSON.stringify({
+			"access_token": `ghu_${crypto.randomUUID()}`,
+			"refresh_token": `ghr_${crypto.randomUUID()}`,
+			"expires_in": 28800,
+			"refresh_token_expires_in": 15897600
+		}));
+	} else if (request.url === "/user") {
+		response.end(JSON.stringify({ "id": github.id, "login": "octocat" }));
+	} else if (request.url === "/outbox") {
+		outbox.push(JSON.parse(body) as typeof outbox[number]);
+		response.statusCode = 202;
+		response.end();
+	} else {
+		response.statusCode = 404;
+		response.end("{}");
 	}
 });
-const worker = server.getWorker();
-let base: URL;
-let env: { "DB": D1Database };
-
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
+const api = await testApi({
+	"secrets": { "ANALYTICS_TOKEN": "analytics token for the tests", "ALERT_EMAIL": ALERT_EMAIL },
+	"vars": {
+		"EMAIL_OUTBOX": `${outside}/outbox`,
+		"GITHUB_ORIGIN": outside,
+		"GITHUB_API": outside,
+		"CLOUDFLARE_API": outside
+	}
 });
+const { server } = api;
 
-after(async () => {
-	await server.close();
-	stand.close();
-});
-
-const { at, browse, byGitHub } = testBrowser(server, () => base, {
+const { at, browse, byGitHub } = testBrowser(server, () => api.base, {
 	"outbox": outbox,
 	"github": github,
-	"db": () => env.DB
+	"db": () => api.env.DB
 });
 
 // The hourly cron, now.
@@ -149,17 +105,17 @@ async function hourly(): Promise<void> {
 
 const toOwner = (): string[] => outbox.filter((message) => message.to === ALERT_EMAIL).map((message) => message.subject.replace(/^\[unusually good local\] /u, ""));
 
-const events = async (): Promise<string[]> => (await env.DB.prepare("SELECT event FROM audit WHERE event LIKE 'spend_%' OR event LIKE 'maintenance_%' ORDER BY id").all<{ "event": string }>()).results.map((row) => row.event);
+const events = async (): Promise<string[]> => (await api.env.DB.prepare("SELECT event FROM audit WHERE event LIKE 'spend_%' OR event LIKE 'maintenance_%' ORDER BY id").all<{ "event": string }>()).results.map((row) => row.event);
 
 const switchedOn = async (): Promise<boolean> => (await (await browse(at("/status"))).json() as { "maintenance": boolean }).maintenance;
 
 beforeEach(async () => {
 	analytics.down = false;
 	outbox.length = 0;
-	await env.DB.batch([
-		env.DB.prepare("DELETE FROM audit WHERE event LIKE 'spend_%' OR event LIKE 'maintenance_%'"),
-		env.DB.prepare("DELETE FROM alerts"),
-		env.DB.prepare("DELETE FROM switches WHERE name = 'maintenance'")
+	await api.env.DB.batch([
+		api.env.DB.prepare("DELETE FROM audit WHERE event LIKE 'spend_%' OR event LIKE 'maintenance_%'"),
+		api.env.DB.prepare("DELETE FROM alerts"),
+		api.env.DB.prepare("DELETE FROM switches WHERE name = 'maintenance'")
 	]);
 });
 
@@ -210,5 +166,5 @@ test("when it can't read the analytics three hours running, the owner is told th
 	await hourly();
 	assert.equal(toOwner().length, 1, "once");
 	// The row itself: the previous test's "on" may still be cached in this isolate for up to 10 seconds.
-	assert.equal((await env.DB.prepare("SELECT paused FROM switches WHERE name = 'maintenance'").first<{ "paused": number }>())?.paused ?? 0, 0, "blind isn't a trip");
+	assert.equal((await api.env.DB.prepare("SELECT paused FROM switches WHERE name = 'maintenance'").first<{ "paused": number }>())?.paused ?? 0, 0, "blind isn't a trip");
 });

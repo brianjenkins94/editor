@@ -1,55 +1,28 @@
 import type { KeyHolder, Sending } from "./helpers";
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
-import { base64url, exportJWK, generateKeyPair } from "jose";
+import { test } from "node:test";
 import { START } from "../src/behavior";
 import { BROWSER } from "./browser";
-import { granted, keyHolder } from "./helpers";
-import { apiWorker } from "./worker";
+import { granted, keyHolder, NOWHERE, testApi } from "./helpers";
 
 // B7 (README.md, "Behavior"): actions as templates, probes, and a sign-in's client fingerprint, in workerd. Sign-ins start as the
 // GitHub callback starts them (Grant.begin).
 
-const signing = {
-	...await exportJWK((await generateKeyPair("ES256", { "extractable": true })).privateKey),
-	"alg": "ES256",
-	"kid": "test"
-};
-const secrets = {
-	"SIGNING_JWK": JSON.stringify(signing),
-	"NONCE_KEY": "nonce key for the tests",
-	"TOKEN_KEK": base64url.encode(crypto.getRandomValues(new Uint8Array(32))),
-	"AUDIT_KEY": "audit key for the tests",
-	"STATE_KEY": base64url.encode(crypto.getRandomValues(new Uint8Array(32)))
-};
-const server = apiWorker({
-	"secrets": secrets,
-	"vars": { "GITHUB_ORIGIN": "http://127.0.0.1:9", "GITHUB_API": "http://127.0.0.1:9" }
+const api = await testApi({
+	"vars": { "GITHUB_ORIGIN": NOWHERE, "GITHUB_API": NOWHERE }
 });
-const worker = server.getWorker();
-let base: URL;
-let env: { "GRANTS": { "newUniqueId": () => DurableObjectId; "idFromString": (id: string) => DurableObjectId; "get": (id: DurableObjectId) => { "begin": (options: unknown) => Promise<{ "code": string }>; "flush": () => Promise<number> } }; "DB": D1Database };
+const { server, worker } = api;
 
-before(async () => {
-	({ "url": base } = await server.listen());
-	await worker.applyD1Migrations("DB");
-	env = await worker.getEnv() as typeof env;
-});
-
-after(async () => {
-	await server.close();
-});
-
-const at = (path: string): string => new URL(path, base).href;
+const at = (path: string): string => new URL(path, api.base).href;
 
 // A client with a DPoP key of its own, sending `headers` (a browser's by default) unless a request says otherwise.
 const client = async (headers?: Record<string, string>): Promise<KeyHolder> => keyHolder(server, at, headers);
 
 // Signed in for `as`, as GitHub user `githubId`: its tokens.
-const signedIn = async (holder: KeyHolder, as = "editor", githubId = 1_000_000 + Math.floor(Math.random() * 1e9)) => granted(env, holder, { "githubId": githubId, "client": as });
+const signedIn = async (holder: KeyHolder, as = "editor", githubId = 1_000_000 + Math.floor(Math.random() * 1e9)) => granted(api.env, holder, { "githubId": githubId, "client": as });
 
 async function rows(grantId: string, event: string): Promise<{ "reason": string | null; "detail": string | null }[]> {
-	return (await env.DB.prepare("SELECT reason, detail FROM audit WHERE grant_id = ? AND event = ? ORDER BY id").bind(grantId, event).all<{ "reason": string | null; "detail": string | null }>()).results;
+	return (await api.env.DB.prepare("SELECT reason, detail FROM audit WHERE grant_id = ? AND event = ? ORDER BY id").bind(grantId, event).all<{ "reason": string | null; "detail": string | null }>()).results;
 }
 
 const CHROME_142 = BROWSER["user-agent"]?.replace("Chrome/141", "Chrome/142");
@@ -76,7 +49,7 @@ test("a route the router has is never a probe, even when it answers 404; nor is 
 	assert.equal((await holder.send("POST", `/sessions/${"0".repeat(64)}/revoke`, { "accessToken": accessToken })).status, 404, "the route's own 404: not one of yours");
 	assert.equal((await server.fetch(at("/wp-login.php"))).status, 404, "the web's background noise");
 	assert.deepEqual(await rows(grantId, "probe"), []);
-	assert.equal(await env.DB.prepare("SELECT 1 FROM audit WHERE event = 'probe' AND grant_id IS NULL").first(), null);
+	assert.equal(await api.env.DB.prepare("SELECT 1 FROM audit WHERE event = 'probe' AND grant_id IS NULL").first(), null);
 });
 
 test("probes count with the proxy's refusals: a few end the sign-in", async () => {
@@ -157,11 +130,11 @@ test("a refresh takes what's tolerated into how the client is known: the browser
 
 // ── The likely next action (B8) ────────────────────────────────────────────────────────────────────────────────────
 
-const flush = async (grantId: string): Promise<number> => env.GRANTS.get(env.GRANTS.idFromString(grantId)).flush();
+const flush = async (grantId: string): Promise<number> => api.env.GRANTS.get(api.env.GRANTS.idFromString(grantId)).flush();
 
 // A sign-in's score as the model has it: transitions scored, and their mean surprise in bits.
 async function score(grantId: string): Promise<{ "steps": number; "mean": number; "top": { "from": string; "to": string; "bits": number }[] }> {
-	const row = await env.DB.prepare("SELECT steps, bits, top FROM scores WHERE grant_id = ?").bind(grantId).first<{ "steps": number; "bits": number; "top": string }>();
+	const row = await api.env.DB.prepare("SELECT steps, bits, top FROM scores WHERE grant_id = ?").bind(grantId).first<{ "steps": number; "bits": number; "top": string }>();
 
 	return {
 		"steps": row?.steps ?? 0,
@@ -174,7 +147,7 @@ async function score(grantId: string): Promise<{ "steps": number; "mean": number
 
 // Every action as though first seen long ago: the tests' model is days old, not minutes, so nothing is "new".
 async function settle(): Promise<void> {
-	await env.DB.prepare("UPDATE actions SET first_seen = 0").run();
+	await api.env.DB.prepare("UPDATE actions SET first_seen = 0").run();
 }
 
 test("a sign-in's steps are kept in its Grant and flushed into the model: our routes, the admin's, and the proxy's, by template", async () => {
@@ -191,7 +164,7 @@ test("a sign-in's steps are kept in its Grant and flushed into the model: our ro
 	await flush(grantId);
 	await flush(owner.grantId);
 
-	const transitions = (await env.DB.prepare("SELECT from_action, to_action FROM transitions").all<{ "from_action": string; "to_action": string }>()).results.map((row) => `${row.from_action} → ${row.to_action}`);
+	const transitions = (await api.env.DB.prepare("SELECT from_action, to_action FROM transitions").all<{ "from_action": string; "to_action": string }>()).results.map((row) => `${row.from_action} → ${row.to_action}`);
 
 	for (const expected of [
 		`${START} → POST /token`,
@@ -257,13 +230,13 @@ test("a sign-in doing what the editor does scores lower than one jumping about, 
 });
 
 test("the daily cron fades the model's counts, and drops what's faded to nothing", async () => {
-	await env.DB.batch([
-		env.DB.prepare("INSERT INTO transitions (from_action, to_action, gap, count) VALUES ('decay: a', 'decay: b', 0, 1)"),
-		env.DB.prepare("INSERT INTO transitions (from_action, to_action, gap, count) VALUES ('decay: a', 'decay: c', 0, 0.04)")
+	await api.env.DB.batch([
+		api.env.DB.prepare("INSERT INTO transitions (from_action, to_action, gap, count) VALUES ('decay: a', 'decay: b', 0, 1)"),
+		api.env.DB.prepare("INSERT INTO transitions (from_action, to_action, gap, count) VALUES ('decay: a', 'decay: c', 0, 0.04)")
 	]);
 	await worker.scheduled({ "cron": "17 3 * * *" });
 
-	const left = (await env.DB.prepare("SELECT to_action, count FROM transitions WHERE from_action = 'decay: a'").all<{ "to_action": string; "count": number }>()).results;
+	const left = (await api.env.DB.prepare("SELECT to_action, count FROM transitions WHERE from_action = 'decay: a'").all<{ "to_action": string; "count": number }>()).results;
 
 	assert.deepEqual(left.map((row) => row.to_action), ["decay: b"]);
 	assert.ok(Math.abs((left[0]?.count ?? 0) - 0.97) < 1e-9);
