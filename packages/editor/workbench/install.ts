@@ -47,22 +47,52 @@ async function link(vscode: typeof vscodeApi, path: string, target: string): Pro
 	return true;
 }
 
+function holds(path: string, bytes: Uint8Array): boolean {
+	try {
+		const held = fs.readFileSync(path);
+
+		return held.length === bytes.length && held.every((byte, at) => byte === bytes[at]);
+	} catch {
+		return false;
+	}
+}
+
+// A tarball published elsewhere is fetched once a session, as its URL names its newest and its version doesn't change
+// with it: util's from Pages is always 0.1.0. It's written only where it changed, and the one there is kept when it
+// can't be fetched.
 async function unpackAt(vscode: typeof vscodeApi, path: string, name: string, each: Resolved): Promise<boolean> {
 	const url = each.tarball ?? "";
 	const present = lstat(path)?.isSymbolicLink() === true
 		? undefined
 		: manifestAt(`${path}/package.json`);
 
-	if (present !== undefined && (present.version === each.version || unpackedFrom.get(path) === url)) {
+	if (present !== undefined && unpackedFrom.get(path) === url) {
 		return false;
 	}
 
 	const { unpack } = await import("almostnode/packages");
-	const files = unpack(await tarball(name, each.version, url));
+	let fetched: Uint8Array;
+
+	try {
+		fetched = await tarball(name, each.version, url);
+	} catch (error) {
+		if (present !== undefined) {
+			return false;
+		}
+
+		throw error;
+	}
+
+	const files = unpack(fetched);
+
+	unpackedFrom.set(path, url);
+
+	if (present !== undefined && [...files].every(([file, bytes]) => holds(`${path}/${file}`, bytes))) {
+		return false;
+	}
 
 	await clear(vscode, path);
 	await Promise.all([...files].map(async ([file, bytes]) => vscode.workspace.fs.writeFile(vscode.Uri.file(`${path}/${file}`), bytes)));
-	unpackedFrom.set(path, url);
 
 	return true;
 }
