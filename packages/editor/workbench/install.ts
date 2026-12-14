@@ -1,12 +1,11 @@
 import type * as vscodeApi from "vscode";
+import type { Manifest } from "./tarballs";
 import type { Resolved } from "./versions";
 import { fs as store } from "@zenfs/core";
 import { callerFs } from "../shared/fs-caller";
-import { installsLocally, tarball } from "./tarballs";
+import { installedWith, installsLocally, tarball } from "./tarballs";
 
 const fs = callerFs(store, "install");
-
-interface Manifest { "version"?: string; "dependencies"?: Record<string, string>; "peerDependencies"?: Record<string, string>; "optionalDependencies"?: Record<string, string> }
 
 const unpackedFrom = new Map<string, string>();
 
@@ -86,11 +85,7 @@ export async function install(vscode: typeof vscodeApi, root: string, packages: 
 			}
 
 			const manifest = manifestAt(`${path}/package.json`) ?? {};
-			const ranges = {
-				...manifest.peerDependencies,
-				...manifest.optionalDependencies,
-				...manifest.dependencies
-			};
+			const ranges = installedWith(manifest);
 
 			installed[name] = {
 				...each,

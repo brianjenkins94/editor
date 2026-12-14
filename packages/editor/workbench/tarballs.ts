@@ -12,6 +12,18 @@ export const tarballUrl = (name: string, version: string, resolved?: string): st
 // (one from npm is fetched when a run first requires it: what's linked, or published elsewhere, is put in node_modules)
 export const installsLocally = (each: Resolved): boolean => each.link !== undefined || (each.tarball !== undefined && !each.tarball.startsWith("https://registry.npmjs.org/"));
 
+// What's installed with a package, as npm installs it: its dependencies, optional ones and the peers it doesn't mark
+// optional. (util's are all optional, so its consumers declare the ones they need, and googleapis isn't pinned for all)
+export interface Manifest { "version"?: string; "dependencies"?: Record<string, string>; "peerDependencies"?: Record<string, string>; "peerDependenciesMeta"?: Record<string, { "optional"?: boolean }>; "optionalDependencies"?: Record<string, string>; "os"?: unknown; "cpu"?: unknown }
+
+export function installedWith(manifest: Manifest): Record<string, string> {
+	return {
+		...Object.fromEntries(Object.entries(manifest.peerDependencies ?? {}).filter(([peer]) => manifest.peerDependenciesMeta?.[peer]?.optional !== true)),
+		...manifest.optionalDependencies,
+		...manifest.dependencies
+	};
+}
+
 export function tarball(name: string, version: string, resolved?: string): Promise<Uint8Array> {
 	const url = tarballUrl(name, version, resolved);
 

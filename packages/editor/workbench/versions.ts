@@ -1,4 +1,5 @@
 import type * as vscodeApi from "vscode";
+import type { Manifest } from "./tarballs";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { keptAt, REFS_DIR } from "@brianjenkins94/editor-api/git";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -7,7 +8,7 @@ import { SILO_DIR, versionsPath } from "@brianjenkins94/util/silo/layout";
 import semver from "semver";
 import { splitPackage } from "./node-modules-prefetch";
 import { markReady } from "./readiness";
-import { installsLocally, tarballUrl } from "./tarballs";
+import { installedWith, installsLocally, tarballUrl } from "./tarballs";
 
 const MIN_AGE_DAYS = 7;
 
@@ -101,7 +102,7 @@ function linkedFolder(dir: string, range: string): string {
 
 export interface VersionsFile { "resolvedAt": string; "minAgeDays": number; "from": "package-lock.json" | "package.json"; "format"?: number; "packages": Record<string, Resolved> }
 
-const FORMAT = 3;
+const FORMAT = 4;
 
 export interface Published { "version": string; "at": string; "latest"?: boolean }
 
@@ -176,15 +177,10 @@ async function manifestOf(name: string, version: string): Promise<{ "dependencie
 		throw new Error(`registry: ${response.status} for ${name}@${version}`);
 	}
 
-	const manifest = await response.json() as Partial<Record<"dependencies" | "peerDependencies" | "optionalDependencies", Record<string, string>>> & { "peerDependenciesMeta"?: Record<string, { "optional"?: boolean }>; "os"?: unknown; "cpu"?: unknown };
-	const peers = Object.fromEntries(Object.entries(manifest.peerDependencies ?? {}).filter(([peer]) => manifest.peerDependenciesMeta?.[peer]?.optional !== true));
+	const manifest = await response.json() as Manifest;
 
 	return {
-		"dependencies": {
-			...peers,
-			...manifest.optionalDependencies,
-			...manifest.dependencies
-		},
+		"dependencies": installedWith(manifest),
 		"platform": isPlatform(manifest)
 	};
 }
@@ -293,13 +289,36 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 				...dependencies,
 				...ranges.get(parent)
 			});
+			resolved[parent] = {
+				...resolved[parent],
+				"dependencies": [
+					...new Set([
+						...resolved[parent].dependencies ?? [],
+						...Object.keys(dependencies)
+					])
+				].toSorted()
+			};
 			queue.push(...Object.entries(dependencies));
 		}
 
 		await drain();
 	}
 
-	return Object.fromEntries(Object.entries(resolved).toSorted(([one], [other]) => one.localeCompare(other)));
+	// (only what the roots reach is kept: a pin nothing depends on any more, as util's peers once it made them optional,
+	// is dropped, so a run's look for it finds nothing rather than fetching it)
+	const reached = new Set<string>();
+	const reaching = Object.keys(roots);
+
+	while (reaching.length > 0) {
+		const name = reaching.pop();
+
+		if (!reached.has(name) && resolved[name] !== undefined) {
+			reached.add(name);
+			reaching.push(...resolved[name].dependencies ?? [], ...Object.keys(resolved[name].nested ?? {}));
+		}
+	}
+
+	return Object.fromEntries(Object.entries(resolved).filter(([name]) => reached.has(name)).toSorted(([one], [other]) => one.localeCompare(other)));
 }
 
 // Nests a version under each package whose range the one kept by its name doesn't satisfy, and says what each it nested
@@ -453,7 +472,7 @@ export function syncVersions(vscode: typeof vscodeApi, root = "/workspace"): Pro
 			: {}).filter(([name, each]) => (roots[name] ?? local[name]?.range) === undefined || (roots[name] ?? local[name]?.range) === each.range);
 		const known = Object.fromEntries(before?.format === FORMAT
 			? kept
-			: kept.map(([name, { "dependencies": _, ...each }]) => [name, each]));
+			: kept.map(([name, { "dependencies": _, "nested": __, ...each }]) => [name, each]));
 		const locked = lock?.packages === undefined
 			? undefined
 			: lockedVersions(lock);
@@ -485,17 +504,26 @@ export function syncVersions(vscode: typeof vscodeApi, root = "/workspace"): Pro
 		}
 
 		const theirs = Object.fromEntries(Object.entries(wants).filter(([name]) => !(name in (locked ?? roots))));
+		// (what the workspace installs itself is a root too, and with a lockfile, all it locks)
+		const ours = Object.fromEntries(Object.entries({
+			...locked,
+			...installed
+		}).map(([name, each]) => [name, each.range ?? each.version]));
 		const packages = locked === undefined
 			? await resolveVersions({
 					...theirs,
-					...roots
+					...roots,
+					...ours
 				}, {
 					"known": {
 						...known,
 						...installed
 					}
 				})
-			: await resolveVersions(theirs, {
+			: await resolveVersions({
+					...theirs,
+					...ours
+				}, {
 					"known": {
 						...locked,
 						...installed
@@ -705,6 +733,15 @@ if (isEntry(import.meta)) {
 		"dependencies": []
 	});
 	assert.ok(!fetched.some((url) => url.includes("typescript-7")));
+
+	// A pin kept from before that nothing reaches any more is dropped, as util's peers were once it made them optional.
+	const dropped = await resolveVersions({ "ms": "^2" }, {
+		"known": {
+			"left-pad": { "version": "1.0.0", "range": "^1", "dependencies": [] }
+		}
+	});
+
+	assert.deepEqual(Object.keys(dropped), ["ms"]);
 
 	// A range the version kept by its name doesn't satisfy gets its own, nested under the package that asked. What that
 	// version depends on is resolved too, as npm installs it: as eslint's ajv 6 needs uri-js, which nothing else asks for,
