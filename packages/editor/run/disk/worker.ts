@@ -32,72 +32,132 @@ const mounted = (async function() {
 	} as Parameters<typeof configure>[0]);
 })();
 
-// The names of the packages a realm has placed, which a run required, kept for every session after: a run's tree is
-// fetched ahead of its requires only where an earlier run required it, so a dependency nothing requires, like the
-// googleapis util's ESLint config brings in, is never fetched.
-const required = (async function() {
+// The names of the packages whose code a realm has read, kept for every session after. Only theirs is fetched whole:
+// ahead of a run's requires, where an earlier run read it, and as it's listed. Another is listed from jsDelivr and its
+// files fetched one at a time while they're what TypeScript reads, its package.json and declarations, as a lint's
+// typed rules look into every package the workspace declares: wrangler's 9 MB or sql.js' 30 MB aren't fetched for that.
+const ran = (async function() {
 	await mounted;
 
 	try {
-		return new Set((await fs.promises.readFile(`${AT}/required`, "utf8")).split("\n").filter((name) => name !== ""));
+		return new Set((await fs.promises.readFile(`${AT}/ran`, "utf8")).split("\n").filter((name) => name !== ""));
 	} catch {
 		return new Set<string>();
 	}
 })();
 
-async function requiredBy(name: string): Promise<void> {
-	const names = await required;
+async function runs(name: string): Promise<void> {
+	const names = await ran;
 
 	if (!names.has(name)) {
 		names.add(name);
-		await fs.promises.appendFile(`${AT}/required`, name + "\n");
+		await fs.promises.appendFile(`${AT}/ran`, name + "\n");
 	}
 }
 
+// (what TypeScript reads of a package: none of it runs)
+const declares = (path: string): boolean => /(?:^|\/)package\.json$|\.d\.[cm]?ts$/u.test(path);
+
+// (a tarball from somewhere other than npm isn't on jsDelivr)
+const fromNpm = (want: Wanted): boolean => want.tarball === undefined || want.tarball.startsWith("https://registry.npmjs.org/");
+
 const listings = new Map<string, Promise<string>>();
+const wholes = new Map<string, Promise<string>>();
 const places = new Map<string, Map<string, [number, number]>>();
 
-// A package's version as its unzipped tarball, `<name>@<version>.tar`, and where each file is in it,
-// `<name>@<version>.files`, written last, so a listing on disk means its tarball is whole there. A version's tarball
-// never changes, so what's on disk is kept for every session after.
-function listed({ name, version, "tarball": resolved }: Wanted): Promise<string> {
-	const key = keyOf(name, version);
-
-	if (!listings.has(key)) {
-		listings.set(key, (async function() {
-			await mounted;
-
-			try {
-				return await fs.promises.readFile(`${AT}/${key}.files`, "utf8");
-			} catch {
-				// (not unpacked yet)
-			}
-
-			const files = unpack(await tarball(name, version, resolved));
-			const first = files.values().next().value as Uint8Array | undefined;
-			const listing = [...files].map(([path, bytes]) => `${path}\t${bytes.byteOffset}\t${bytes.length}`).join("\n");
-
-			await fs.promises.writeFile(`${AT}/${key}.tar`, first === undefined
-				? new Uint8Array()
-				: new Uint8Array(first.buffer));
-			await fs.promises.writeFile(`${AT}/${key}.files`, listing);
-
-			return listing;
-		})().catch(function(error: unknown) {
-			listings.delete(key);
+function once(promises: Map<string, Promise<string>>, key: string, make: () => Promise<string>): Promise<string> {
+	if (!promises.has(key)) {
+		promises.set(key, make().catch(function(error: unknown) {
+			promises.delete(key);
 
 			throw error;
 		}));
 	}
 
-	return listings.get(key);
+	return promises.get(key);
+}
+
+// A package's version as its unzipped tarball, `<name>@<version>.tar`, and where each file is in it,
+// `<name>@<version>.files`, written last, so a listing on disk means its tarball is whole there. A version's tarball
+// never changes, so what's on disk is kept for every session after.
+function whole({ name, version, "tarball": resolved }: Wanted): Promise<string> {
+	const key = keyOf(name, version);
+
+	return once(wholes, key, async function() {
+		await mounted;
+
+		try {
+			return await fs.promises.readFile(`${AT}/${key}.files`, "utf8");
+		} catch {
+			// (not unpacked yet)
+		}
+
+		const files = unpack(await tarball(name, version, resolved));
+		const first = files.values().next().value as Uint8Array | undefined;
+		const listing = [...files].map(([path, bytes]) => `${path}\t${bytes.byteOffset}\t${bytes.length}`).join("\n");
+
+		await fs.promises.writeFile(`${AT}/${key}.tar`, first === undefined
+			? new Uint8Array()
+			: new Uint8Array(first.buffer));
+		await fs.promises.writeFile(`${AT}/${key}.files`, listing);
+		places.delete(key);
+
+		return listing;
+	});
+}
+
+// A package's files and their sizes, `path\toffset\tsize` lines: whole, where it's on disk or its code has run, else
+// jsDelivr's list of them, `<name>@<version>.list`, with no offset (-1), as none is in a tarball here.
+function listed(want: Wanted): Promise<string> {
+	const key = keyOf(want.name, want.version);
+
+	return once(listings, key, async function() {
+		await mounted;
+
+		if ((await ran).has(want.name) || !fromNpm(want)) {
+			return whole(want);
+		}
+
+		for (const file of [`${key}.files`, `${key}.list`]) {
+			try {
+				return await fs.promises.readFile(`${AT}/${file}`, "utf8");
+			} catch {
+				// (not here)
+			}
+		}
+
+		try {
+			const response = await fetch(`https://data.jsdelivr.com/v1/packages/npm/${want.name}@${want.version}?structure=flat`);
+
+			if (!response.ok) {
+				throw new Error(`jsDelivr: ${response.status} for ${want.name}@${want.version}.`);
+			}
+
+			const { files } = await response.json() as { "files": { "name": string; "size": number }[] };
+			const listing = files.map((file) => `${file.name.slice(1)}\t-1\t${file.size}`).join("\n");
+
+			await fs.promises.writeFile(`${AT}/${key}.list`, listing);
+
+			return listing;
+		} catch {
+			return whole(want);
+		}
+	});
 }
 
 async function placeOf(want: Wanted, path: string): Promise<[number, number]> {
 	const key = keyOf(want.name, want.version);
 
 	if (!places.has(key)) {
-		places.set(key, new Map((await listed(want)).split("\n").filter((line) => line !== "").map(function(line) {
+		let listing: string;
+
+		try {
+			listing = await fs.promises.readFile(`${AT}/${key}.files`, "utf8");
+		} catch {
+			listing = await listed(want);
+		}
+
+		places.set(key, new Map(listing.split("\n").filter((line) => line !== "").map(function(line) {
 			const fields = line.split("\t");
 
 			return [
@@ -119,9 +179,46 @@ async function placeOf(want: Wanted, path: string): Promise<[number, number]> {
 	return place;
 }
 
-// (at most `most` bytes of a file, from `from` on, and how long it is)
+// (a file of a package that isn't whole here, what TypeScript reads, fetched alone and kept beside it)
+async function declaration(want: Wanted, path: string, size: number): Promise<Uint8Array> {
+	const at = `${AT}/${keyOf(want.name, want.version)}/${path}`;
+
+	try {
+		return new Uint8Array(await fs.promises.readFile(at));
+	} catch {
+		// (not fetched yet)
+	}
+
+	const response = await fetch(`https://cdn.jsdelivr.net/npm/${want.name}@${want.version}/${encodeURI(path)}`);
+	const bytes = new Uint8Array(await response.arrayBuffer());
+
+	if (!response.ok || bytes.length !== size) {
+		throw new Error(`jsDelivr: ${response.status} for ${want.name}@${want.version}/${path}.`);
+	}
+
+	await fs.promises.mkdir(at.slice(0, at.lastIndexOf("/")), { "recursive": true });
+	await fs.promises.writeFile(at, bytes);
+
+	return bytes;
+}
+
+// (at most `most` bytes of a file, from `from` on, and how long it is: a file that runs makes its package whole first)
 async function readSome(want: Wanted, path: string, from = 0, most = Infinity): Promise<{ "total": number; "bytes": Uint8Array }> {
-	const [offset, size] = await placeOf(want, path);
+	let [offset, size] = await placeOf(want, path);
+
+	if (offset < 0 && declares(path)) {
+		return {
+			"total": size,
+			"bytes": (await declaration(want, path, size)).subarray(from, from + Math.min(most, size))
+		};
+	}
+
+	if (offset < 0) {
+		void runs(want.name);
+		await whole(want);
+		[offset, size] = await placeOf(want, path);
+	}
+
 	const bytes = new Uint8Array(Math.max(0, Math.min(most, size - from)));
 	const handle = await fs.promises.open(`${AT}/${keyOf(want.name, want.version)}.tar`, "r");
 
@@ -129,6 +226,10 @@ async function readSome(want: Wanted, path: string, from = 0, most = Infinity): 
 		await handle.read(bytes, 0, bytes.length, offset + from);
 	} finally {
 		await handle.close();
+	}
+
+	if (!declares(path)) {
+		void runs(want.name);
 	}
 
 	return { "total": size, "bytes": bytes };
@@ -158,15 +259,11 @@ async function serve(channel: SharedArrayBuffer): Promise<void> {
 			let answer: { "total": number; "bytes": Uint8Array };
 
 			if (asked.path === undefined) {
-				const whole = encoder.encode(await listed(asked));
-
-				if (asked.from === 0) {
-					void requiredBy(asked.name);
-				}
+				const listing = encoder.encode(await listed(asked));
 
 				answer = {
-					"total": whole.length,
-					"bytes": whole.subarray(asked.from, asked.from + CHUNK)
+					"total": listing.length,
+					"bytes": listing.subarray(asked.from, asked.from + CHUNK)
 				};
 			} else {
 				answer = await readSome(asked, asked.path, asked.from, CHUNK);
@@ -202,9 +299,9 @@ addEventListener("message", function(event: MessageEvent) {
 			if ("list" in told) {
 				postMessage({ "id": told.id, "listings": await Promise.all(told.list.map(async (want) => listed(want).catch(() => undefined))) } satisfies Answer);
 			} else if ("prefetch" in told) {
-				const names = await required;
+				const names = await ran;
 				const listings = await Promise.all(told.prefetch.map(async (want) => (names.has(want.name)
-					? listed(want).catch(() => undefined)
+					? whole(want).catch(() => undefined)
 					: undefined)));
 
 				postMessage({ "id": told.id, "listings": listings } satisfies Answer);
