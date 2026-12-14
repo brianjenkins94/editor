@@ -46,7 +46,7 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 
 		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module", "name": "eslint" });
 		const pending = new Map<number, { "resolve": (linted: Linted) => void; "reject": (error: Error) => void }>();
-		const { store, tmp } = sharedStores();
+		const { store, disk, tmp } = sharedStores();
 		const synced = new SharedArrayBuffer(4);
 		let next = 0;
 		let loaded = false;
@@ -96,6 +96,7 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 		worker.postMessage({
 			"buffer": buffer,
 			"store": store,
+			"disk": disk,
 			"tmp": tmp,
 			"synced": synced
 		} satisfies Begun);

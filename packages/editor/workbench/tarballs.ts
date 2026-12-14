@@ -4,7 +4,8 @@ import { logger } from "@brianjenkins94/util/logger";
 
 const log = logger({ "source": "workbench" });
 
-const fetched = new Map<string, Promise<Uint8Array>>();
+// (each tarball being fetched, so those asking for it at once share one fetch: it's kept on disk, unpacked, not here)
+const fetching = new Map<string, Promise<Uint8Array>>();
 
 export const tarballUrl = (name: string, version: string, resolved?: string): string => resolved ?? `https://registry.npmjs.org/${name}/-/${name.slice(name.lastIndexOf("/") + 1)}-${version}.tgz`;
 
@@ -14,8 +15,8 @@ export const installsLocally = (each: Resolved): boolean => each.link !== undefi
 export function tarball(name: string, version: string, resolved?: string): Promise<Uint8Array> {
 	const url = tarballUrl(name, version, resolved);
 
-	if (!fetched.has(url)) {
-		fetched.set(url, log.span("editor.workbench.tarballs.fetch", { "name": name, "version": version }, async (span) => {
+	if (!fetching.has(url)) {
+		fetching.set(url, log.span("editor.workbench.tarballs.fetch", { "name": name, "version": version }, async (span) => {
 			const response = await fetch(url);
 
 			if (!response.ok) {
@@ -27,14 +28,12 @@ export function tarball(name: string, version: string, resolved?: string): Promi
 			span.end({ "bytes": bytes.length });
 
 			return bytes;
-		}).catch((error: unknown) => {
-			fetched.delete(url);
-
-			throw error;
+		}).finally(() => {
+			fetching.delete(url);
 		}));
 	}
 
-	return fetched.get(url);
+	return fetching.get(url);
 }
 
 if (isEntry(import.meta)) {
@@ -54,12 +53,11 @@ if (isEntry(import.meta)) {
 
 	const text = async (bytes: Promise<Uint8Array>) => new TextDecoder().decode(await bytes);
 
-	// A tarball is fetched once per version, however many ask for it, and at once.
+	// A tarball is fetched once for all who ask for it at once, from npm unless it's published elsewhere.
 	assert.deepEqual(await Promise.all([
 		text(tarball("ms", "2.1.3")),
 		text(tarball("ms", "2.1.3"))
 	]), ["https://registry.npmjs.org/ms/-/ms-2.1.3.tgz", "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"]);
-	assert.equal(await text(tarball("ms", "2.1.3")), "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz");
 	assert.equal(await text(tarball("@scope/name", "1.0.0")), "https://registry.npmjs.org/@scope/name/-/name-1.0.0.tgz");
 	assert.equal(await text(tarball("ms", "2.1.2")), "https://registry.npmjs.org/ms/-/ms-2.1.2.tgz");
 	assert.equal(fetched.length, 3);

@@ -1,13 +1,14 @@
 import type { IFileSystemProviderWithFileReadWriteCapability, IStat } from "@brianjenkins94/monaco-vscode-api/main";
+import type { Wanted } from "../run/install";
 import { FileSystemProviderCapabilities, FileType } from "@brianjenkins94/monaco-vscode-api/main";
+import { packageFile, packageListings } from "../run/stores";
 import { splitPackage } from "./node-modules-prefetch";
 import { createChangeEvent, notFound, readOnly } from "./provider-base";
-import { tarball } from "./tarballs";
 import { aliases, pinned } from "./versions";
 
-interface Unpacked { "files": Map<string, Uint8Array>; "folders": Map<string, Map<string, FileType>> }
+interface Unpacked { "want": Wanted; "files": Map<string, number>; "folders": Map<string, Map<string, FileType>> }
 
-type Found = { "file": Uint8Array } | { "folder": [string, FileType][] } | undefined;
+type Found = { "file": number; "want": Wanted; "path": string } | { "folder": [string, FileType][] } | undefined;
 
 const FOLDER: IStat = {
 	"type": FileType.Directory,
@@ -16,9 +17,10 @@ const FOLDER: IStat = {
 	"size": 0
 };
 
-// (a package's files by their paths in it, and each folder's entries, the package's own folder as "")
-function unpacked(entries: Iterable<[string, Uint8Array]>): Unpacked {
-	const files = new Map<string, Uint8Array>();
+// (a package's files' sizes by their paths in it, and each folder's entries, the package's own folder as "": its
+// listing on disk, `path\toffset\tsize` lines)
+function unpacked(want: Wanted, listing: string): Unpacked {
+	const files = new Map<string, number>();
 	const folders = new Map<string, Map<string, FileType>>([
 		[
 			"",
@@ -26,11 +28,13 @@ function unpacked(entries: Iterable<[string, Uint8Array]>): Unpacked {
 		]
 	]);
 
-	for (const [path, data] of entries) {
+	for (const line of listing.split("\n").filter((each) => each !== "")) {
+		const fields = line.split("\t");
+		const path = fields.slice(0, -2).join("\t");
 		let child = path;
 		let type = FileType.File;
 
-		files.set(path, data);
+		files.set(path, Number(fields.at(-1)));
 
 		for (;;) {
 			const at = child.includes("/")
@@ -52,12 +56,13 @@ function unpacked(entries: Iterable<[string, Uint8Array]>): Unpacked {
 		}
 	}
 
-	return { "files": files, "folders": folders };
+	return { "want": want, "files": files, "folders": folders };
 }
 
-// A package from npm as the workspace's node_modules would hold it in a clone: its files, read from the tarball of the
-// version .silo/versions.json pins, beneath the workspace's own files and never written there (D-7). TypeScript reads a
-// package's package.json and declarations here, so an import of one checks as it does in a clone.
+// A package from npm as the workspace's node_modules would hold it in a clone: its files, read from the version
+// .silo/versions.json pins as runs' packages are, unpacked on disk (run/disk), beneath the workspace's own files and
+// never written there (D-7). TypeScript reads a package's package.json and declarations here, so an import of one checks
+// as it does in a clone. Only a package's listing is kept: its files are read from disk as they're asked for.
 export function nodeModulesProvider(workspaceFolder: string): IFileSystemProviderWithFileReadWriteCapability {
 	const root = workspaceFolder + "/node_modules";
 	const packages = new Map<string, Promise<Unpacked | undefined>>();
@@ -73,14 +78,17 @@ export function nodeModulesProvider(workspaceFolder: string): IFileSystemProvide
 		const key = name + "@" + version;
 
 		if (!packages.has(key)) {
-			packages.set(key, Promise.all([
-				import("almostnode/packages"),
-				tarball(aliases[name] ?? name, version)
-			]).then(([{ unpack }, bytes]) => unpacked(unpack(bytes))).catch(function() {
-				// (asked again next time: the network may be back)
-				packages.delete(key);
+			const want = { "name": aliases[name] ?? name, "version": version };
 
-				return undefined;
+			packages.set(key, packageListings([want]).then(function([listing]) {
+				if (listing === undefined) {
+					// (asked again next time: the network may be back)
+					packages.delete(key);
+
+					return undefined;
+				}
+
+				return unpacked(want, listing);
 			}));
 		}
 
@@ -122,7 +130,7 @@ export function nodeModulesProvider(workspaceFolder: string): IFileSystemProvide
 		const file = unpacking?.files.get(sub);
 
 		if (file !== undefined) {
-			return { "file": file };
+			return { "file": file, "want": unpacking.want, "path": sub };
 		}
 
 		const folder = unpacking?.folders.get(sub);
@@ -155,7 +163,7 @@ export function nodeModulesProvider(workspaceFolder: string): IFileSystemProvide
 						"type": FileType.File,
 						"ctime": 0,
 						"mtime": 0,
-						"size": found.file.length
+						"size": found.file
 					}
 				: FOLDER;
 		},
@@ -166,7 +174,7 @@ export function nodeModulesProvider(workspaceFolder: string): IFileSystemProvide
 				throw notFound();
 			}
 
-			return found.file;
+			return packageFile(found.want, found.path);
 		},
 		"readdir": async function(resource) {
 			const found = await find(resource.path);

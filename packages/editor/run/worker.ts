@@ -57,6 +57,7 @@ export interface Started {
 	"synced": SharedArrayBuffer;
 	// (what the session's runs share: its packages from npm and the code almostnode made ready to run, D-7)
 	"store": SharedArrayBuffer;
+	"disk": SharedArrayBuffer;
 	// (os.tmpdir(), which the session's runs share, as a machine's processes do, so node run on a file a test wrote there
 	// finds it)
 	"tmp": SharedArrayBuffer;
@@ -372,7 +373,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		return;
 	}
 
-	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, hub, policy, live, synced, store, tmp } = event.data as Started;
+	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, hub, policy, live, synced, store, disk, tmp } = event.data as Started;
 
 	await configure({
 		"mounts": {
@@ -440,11 +441,12 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }] = await Promise.all([
+	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
 		import("./install"),
-		import("./store")
+		import("./store"),
+		import("./disk")
 	]);
 	const shared = new Store(store);
 
@@ -541,7 +543,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"onExit": function(code) {
 			throw new Halt(`Process exited with code ${code}`);
 		},
-		"install": installer("/workspace", shared, new Int32Array(synced), function(wanted) {
+		"install": installer("/workspace", shared, new Disk(disk), new Int32Array(synced), function(wanted) {
 			const done = new SharedArrayBuffer(4);
 
 			say({ "fetch": wanted, "done": done });
@@ -578,6 +580,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			"env": Object.fromEntries(Object.entries(packages.getProcess().env)),
 			"buffer": buffer,
 			"store": store,
+			"disk": disk,
 			"tmp": tmp,
 			"synced": synced
 		} satisfies Begun);

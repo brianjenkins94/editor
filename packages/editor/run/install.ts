@@ -1,13 +1,11 @@
 import type { settledReach } from "@brianjenkins94/util/silo/evidence";
 import type { Compiled } from "almostnode/runtime";
 import type { Resolved, VersionsFile } from "../workbench/versions";
+import type { Packages } from "./disk";
 import type { Store } from "./store";
 import { isEntry } from "@brianjenkins94/util/env";
 import { defaultContext, fs, vfs } from "@zenfs/core";
-import { unpack } from "almostnode/packages";
-import { tarballUrl } from "../workbench/tarballs";
 import { NodeModules } from "./node-modules";
-import { tarKey } from "./store";
 
 // Where a run finds its packages from npm, read from the store: its own mount, not the workspace (D-7). almostnode looks
 // here last.
@@ -50,69 +48,32 @@ export function baselineOf(root: string): Parameters<typeof settledReach>[0] {
 	return (keptJson(root, "baseline.json") ?? {});
 }
 
-// (almostnode asks synchronously, and a worker may wait on a request)
-function fetchSync(url: string): Uint8Array {
-	const request = new XMLHttpRequest();
+const listKey = ({ name, version }: Wanted): string => `files:${name}@${version}`;
 
-	request.open("GET", url, false);
-	request.responseType = "arraybuffer";
-	request.send();
-
-	if (request.status !== 200) {
-		throw new Error(`${url} answered ${request.status}.`);
-	}
-
-	return new Uint8Array(request.response as ArrayBuffer);
-}
-
-// (each package's files as this realm unpacked them, so one nested under several is unpacked once)
-const filesOf = new WeakMap<Uint8Array, Map<string, Uint8Array>>();
-
-// A package's version, as its files: its tarball in the store, fetched the first time a run requires it, unless the
-// page fetched it with the run's tree, and unpacked in this realm. (kept zipped, a quarter the size: the tree the pins
-// give ESLint's config is about 590 packages, which unzipped would fill the store)
-function stored(store: Store, name: string, version: string, tarball?: string): Map<string, Uint8Array> {
-	const key = tarKey(name, version);
-
-	if (!store.has(key)) {
-		store.put(key, fetchSync(tarballUrl(name, version, tarball)));
-	}
-
-	const tgz = store.get(key);
-
-	if (!filesOf.has(tgz)) {
-		filesOf.set(tgz, unpack(tgz));
-	}
-
-	return filesOf.get(tgz);
-}
-
-// A package's version, as the paths of its files and their sizes, and each file's bytes as it's first read: kept in the
-// store as a realm first unpacks it and reads them, so a run after it unpacks nothing it read. ESLint's config places
-// 386 packages, 661 MB unzipped, of which a lint reads 117 MB: unpacking took 2.8 s of every lint.
-function mount(modules: NodeModules, at: string, store: Store, name: string, version: string, tarball?: string): void {
-	const listKey = `files:${name}@${version}`;
-	let listed = store.getText(listKey);
+// A package's version, as the paths of its files and their sizes, and each file's bytes as it's first read: from disk,
+// where it's unpacked once (./disk), and kept in the store as a realm first lists and reads them, so a run after it
+// asks the disk for nothing it read. No realm keeps a package whole: ESLint's config places 386 packages, 661 MB
+// unzipped, of which a lint reads 117 MB.
+function mount(modules: NodeModules, at: string, store: Store, disk: Packages, want: Wanted): void {
+	let listed = store.getText(listKey(want));
 
 	if (listed === undefined) {
-		listed = [
-			...stored(store, name, version, tarball)
-		].map(([path, bytes]) => `${path}\t${String(bytes.length)}`).join("\n");
-		store.putText(listKey, listed);
+		listed = disk.listing(want);
+		store.putText(listKey(want), listed);
 	}
 
 	modules.place(at, new Map(listed.split("\n").filter((line) => line !== "").map(function(line) {
-		const tab = line.lastIndexOf("\t");
+		const fields = line.split("\t");
 
 		return [
-			line.slice(0, tab),
-			Number(line.slice(tab + 1))
+			fields.slice(0, -2).join("\t"),
+			Number(fields.at(-1))
 		];
 	})), function(path) {
-		const fileKey = `file:${name}@${version}/${path}`;
+		const fileKey = `file:${want.name}@${want.version}/${path}`;
 
 		if (!store.has(fileKey)) {
-			store.put(fileKey, stored(store, name, version, tarball).get(path));
+			store.put(fileKey, disk.read(want, path));
 		}
 
 		return store.get(fileKey);
@@ -161,7 +122,7 @@ function treeOf(packages: Record<string, Resolved>, store: Store, name: string):
 
 	return [
 		...wanted.values()
-	].filter((want) => !store.has(tarKey(want.name, want.version)));
+	].filter((want) => !store.has(listKey(want)));
 }
 
 // A module's code as almostnode makes it ready to run, kept in the store, so a run after this one doesn't make it again.
@@ -175,11 +136,12 @@ export function compiledIn(store: Store): Compiled {
 }
 
 // A package a run requires that nothing in node_modules has, at the version .silo/versions.json pins, with the versions
-// of its own that it pins nested under it: from the store the session's runs share (D-7), fetched into it the first
-// time. The pins are read at the first such require, once `synced` says the workspace's package.json files are
-// resolved, so a program that requires nothing from npm doesn't wait for them. A run that can wait on its host has the
-// package's tree fetched at once with `fetchAll`, as each fetched alone would wait on the last: eslint's config needs 108.
-export function installer(root: string, store: Store, synced?: Int32Array, fetchAll?: (wanted: Wanted[]) => void): (name: string, fromDir?: string) => boolean {
+// of its own that it pins nested under it: from the store the session's runs share (D-7), read into it from disk the
+// first time, unpacked there as the disk is first asked for it. The pins are read at the first such require, once
+// `synced` says the workspace's package.json files are resolved, so a program that requires nothing from npm doesn't
+// wait for them. A run that can wait on its host has the package's tree unpacked at once with `fetchAll`, as each
+// fetched alone would wait on the last: eslint's config needs 108.
+export function installer(root: string, store: Store, disk: Packages, synced?: Int32Array, fetchAll?: (wanted: Wanted[]) => void): (name: string, fromDir?: string) => boolean {
 	let packages: Record<string, Resolved> | undefined;
 	// (what's placed in node_modules, at which version, so a package asked for again isn't placed again)
 	const placed = new Map<string, string>();
@@ -226,10 +188,10 @@ export function installer(root: string, store: Store, synced?: Int32Array, fetch
 
 		const modules = nodeModules();
 
-		mount(modules, `/${name}`, store, pinned.alias ?? name, pinned.version, pinned.tarball);
+		mount(modules, `/${name}`, store, disk, { "name": pinned.alias ?? name, "version": pinned.version, "tarball": pinned.tarball });
 
 		for (const [inner, version] of Object.entries(pinned.nested ?? {}).filter(([each]) => packages[each]?.platform !== true)) {
-			mount(modules, `/${name}/node_modules/${inner}`, store, inner, version);
+			mount(modules, `/${name}/node_modules/${inner}`, store, disk, { "name": inner, "version": version });
 		}
 
 		placed.set(name, pinned.version);
@@ -243,29 +205,29 @@ if (isEntry(import.meta)) {
 	const { tarballOf } = await import("../test/tarball-stand-in");
 	const { Store } = await import("./store");
 
+	const { unpack } = await import("almostnode/packages");
+
 	const fetched: string[] = [];
+	const read: string[] = [];
 
-	// (the network, asked synchronously: a package's tarball holds its name and version)
-	globalThis.XMLHttpRequest = class {
-		public "status" = 0;
-		public "response": ArrayBuffer;
-		public "responseType" = "";
-		public "url" = "";
+	// (the disk, as its reader answers: a package's tarball holds its name and version, and each ask is counted)
+	const filesOf = ({ name, version }: Wanted) => unpack(tarballOf({
+		"package.json": JSON.stringify({ "name": name, "version": version })
+	}));
+	const disk: Packages = {
+		"listing": function(want) {
+			fetched.push(`${want.name}@${want.version}`);
 
-		public open(_: string, url: string) {
-			this.url = url;
+			return [
+				...filesOf(want)
+			].map(([path, bytes]) => `${path}\t${bytes.byteOffset}\t${bytes.length}`).join("\n");
+		},
+		"read": function(want, path) {
+			read.push(`${want.name}@${want.version}/${path}`);
+
+			return filesOf(want).get(path);
 		}
-
-		public send() {
-			const [, name, version] = /^https:\/\/registry\.npmjs\.org\/(.+)\/-\/.+-(\d[^/]*)\.tgz$/u.exec(this.url);
-
-			fetched.push(this.url);
-			this.status = 200;
-			this.response = tarballOf({
-				"package.json": JSON.stringify({ "name": name, "version": version })
-			}).buffer;
-		}
-	} as unknown as typeof XMLHttpRequest;
+	};
 
 	const root = await fs.promises.mkdtemp("/run-install-");
 	const store = new Store(new SharedArrayBuffer(1024 * 1024));
@@ -292,21 +254,21 @@ if (isEntry(import.meta)) {
 			}
 		}));
 
-		const install = installer(root, store);
+		const install = installer(root, store, disk);
 
-		// Nothing is fetched until a run requires it.
+		// Nothing is asked of the disk until a run requires it.
 		assert.deepEqual(fetched, []);
 
-		// A package from npm, required, is fetched at its pinned version, not into the workspace, with the versions it
-		// pins of its own nested under it.
+		// A package from npm, required, is listed at its pinned version, not into the workspace, with the versions it pins
+		// of its own nested under it.
 		assert.equal(install("ms"), true);
 		assert.equal(version(`${MEMORY}/ms`), "2.1.3");
 		assert.equal(fs.existsSync(`${root}/node_modules/ms`), false);
 		assert.equal(install("isomorphic-git"), true);
 		assert.equal(version(`${MEMORY}/isomorphic-git/node_modules/ignore`), "5.3.2");
-		assert.deepEqual(fetched, ["https://registry.npmjs.org/ms/-/ms-2.1.3.tgz", "https://registry.npmjs.org/isomorphic-git/-/isomorphic-git-1.30.0.tgz", "https://registry.npmjs.org/ignore/-/ignore-5.3.2.tgz"]);
+		assert.deepEqual(fetched, ["ms@2.1.3", "isomorphic-git@1.30.0", "ignore@5.3.2"]);
 
-		// One that's linked is the workspace's, and neither one nothing pins nor one built for a platform is fetched.
+		// One that's linked is the workspace's, and neither one nothing pins nor one built for a platform is asked for.
 		assert.equal(install("@brianjenkins94/hub"), false);
 		assert.equal(install("left-pad"), false);
 		assert.equal(install("@rolldown/binding-linux-x64-gnu"), false);
@@ -317,12 +279,12 @@ if (isEntry(import.meta)) {
 		assert.equal(install("@rolldown/binding-wasm32-wasi", "/node_modules/vite"), true);
 		assert.equal(version(`${MEMORY}/vite/node_modules/@rolldown/binding-wasm32-wasi`), "1.3.4");
 		assert.equal(install("vite"), true);
-		assert.deepEqual(fetched.slice(3), ["https://registry.npmjs.org/vite/-/vite-8.4.1.tgz", "https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.3.4.tgz"]);
+		assert.deepEqual(fetched.slice(3), ["vite@8.4.1", "@rolldown/binding-wasm32-wasi@1.3.4"]);
 
 		// The pins are read as a run first requires a package, once the workspace's package.json files are resolved, so
 		// one written after the run started counts.
 		const synced = new Int32Array(new SharedArrayBuffer(4));
-		const later = installer(root, store, synced);
+		const later = installer(root, store, disk, synced);
 
 		await fs.promises.writeFile(`${root}/.silo/local/versions.json`, JSON.stringify({
 			"packages": {
@@ -333,32 +295,20 @@ if (isEntry(import.meta)) {
 		assert.equal(later("left-pad"), true);
 		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
 
-		// A run after those, with a node_modules of its own, finds what they fetched in the session's store, and the code
-		// they made ready to run.
+		// A run after those, with a node_modules of its own, finds what they listed and read in the session's store, and
+		// the code they made ready to run, and asks the disk for none of it.
 		vfs.umountSync(MEMORY);
 		fetched.length = 0;
-		assert.equal(installer(root, store)("left-pad"), true);
+		read.length = 0;
+		assert.equal(installer(root, store, disk)("left-pad"), true);
 		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
-		assert.deepEqual(fetched, []);
-
-		// It needs no tarball for what an earlier run listed and read: a store with only those holds all it reads.
-		const read = new Store(new SharedArrayBuffer(1024 * 1024));
-
-		for (const key of ["files:left-pad@1.3.0", "file:left-pad@1.3.0/package.json"]) {
-			read.put(key, store.get(key));
-		}
-
-		vfs.umountSync(MEMORY);
-		assert.equal(installer(root, read)("left-pad"), true);
-		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
-		assert.equal(read.has(tarKey("left-pad", "1.3.0")), false);
-		assert.deepEqual(fetched, []);
+		assert.deepEqual([fetched, read], [[], []]);
 		compiledIn(store).set("/node_modules/left-pad/index.js|1x2y", "module.exports = 1;");
 		assert.equal(compiledIn(store).get("/node_modules/left-pad/index.js|1x2y"), "module.exports = 1;");
 
-		// A run that can wait on its host has a package's tree fetched at once, as its first require reaches it: what it
+		// A run that can wait on its host has a package's tree unpacked at once, as its first require reaches it: what it
 		// depends on and nests, at the versions it's linked with, but not what the store has or what's built for a
-		// platform. Each is unpacked from what was fetched.
+		// platform.
 		await fs.promises.writeFile(`${root}/.silo/local/versions.json`, JSON.stringify({
 			"packages": {
 				"eslint": {
@@ -379,14 +329,8 @@ if (isEntry(import.meta)) {
 		}));
 
 		const asked: Wanted[][] = [];
-		const tree = installer(root, store, undefined, function(wanted) {
+		const tree = installer(root, store, disk, undefined, function(wanted) {
 			asked.push(wanted);
-
-			for (const want of wanted) {
-				store.put(tarKey(want.name, want.version), tarballOf({
-					"package.json": JSON.stringify({ "name": want.name, "version": want.version })
-				}));
-			}
 		});
 
 		assert.equal(tree("eslint"), true);
@@ -398,7 +342,6 @@ if (isEntry(import.meta)) {
 			]
 		]);
 		assert.equal(version(`${MEMORY}/eslint/node_modules/ajv`), "6.12.6");
-		assert.deepEqual(fetched, []);
 	} finally {
 		await fs.promises.rm(root, { "recursive": true, "force": true });
 		vfs.umountSync(MEMORY);

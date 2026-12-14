@@ -377,6 +377,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"live": running.live,
 			"synced": synced,
 			"store": mine.store,
+			"disk": mine.disk,
 			"tmp": mine.tmp
 		} satisfies Started, [port]);
 

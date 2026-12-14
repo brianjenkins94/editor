@@ -4,7 +4,7 @@ import { configure, InMemory, SingleBuffer } from "@zenfs/core";
 
 // What ESLint's worker starts with: the workspace, the store the session's runs share (D-7), and the word that says
 // the workspace's packages are pinned.
-export interface Begun { "buffer": SharedArrayBuffer; "store": SharedArrayBuffer; "tmp": SharedArrayBuffer; "synced": SharedArrayBuffer }
+export interface Begun { "buffer": SharedArrayBuffer; "store": SharedArrayBuffer; "disk": SharedArrayBuffer; "tmp": SharedArrayBuffer; "synced": SharedArrayBuffer }
 
 // A file to lint, as it's open in the editor; `fix`, to have its text with what ESLint can fix fixed.
 export interface Linting { "id": number; "file": string; "text": string; "fix"?: boolean }
@@ -21,7 +21,7 @@ function say(said: Said): void {
 }
 
 // ESLint as the workspace installs it, in almostnode, loaded once.
-async function load({ buffer, store, tmp, synced }: Begun): Promise<typeof import("eslint")> {
+async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<typeof import("eslint")> {
 	await configure({
 		"mounts": {
 			"/": InMemory,
@@ -30,11 +30,11 @@ async function load({ buffer, store, tmp, synced }: Begun): Promise<typeof impor
 		}
 	});
 
-	const [{ Runtime }, { compiledIn, installer }, { Store }] = await Promise.all([import("almostnode/runtime"), import("../run/install"), import("../run/store")]);
+	const [{ Runtime }, { compiledIn, installer }, { Store }, { Disk }] = await Promise.all([import("almostnode/runtime"), import("../run/install"), import("../run/store"), import("../run/disk")]);
 	const shared = new Store(store);
 	const packages = new Runtime(undefined, {
 		"cwd": "/workspace",
-		"install": installer("/workspace", shared, new Int32Array(synced), function(wanted) {
+		"install": installer("/workspace", shared, new Disk(disk), new Int32Array(synced), function(wanted) {
 			const done = new SharedArrayBuffer(4);
 
 			say({ "fetch": wanted, "done": done });

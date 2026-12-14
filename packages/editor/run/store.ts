@@ -8,9 +8,6 @@ const HEADER = 16;
 // (a record's words: its size, whether it's written whole, then its key's length and its bytes')
 const RECORD = 16;
 
-// What the store keeps a package's version under, as its tarball.
-export const tarKey = (name: string, version: string): string => `tar:${name}@${version}`;
-
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
