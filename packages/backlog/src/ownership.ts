@@ -108,8 +108,13 @@ function shared(folder: string, other: string) {
 	return folderOf(folder.slice(0, length));
 }
 
+// (a package, npm:eslint, is in no folder: neither the parent's home nor outside it)
+function isPackage(entry: string) {
+	return entry.startsWith("npm:");
+}
+
 function homeOf(model: Model, owns: string[]) {
-	const folders = owns.filter((entry) => !isTestFile(model, entry)).map(folderOf);
+	const folders = owns.filter((entry) => !isTestFile(model, entry) && !isPackage(entry)).map(folderOf);
 
 	return folders.reduce(shared, folders[0] ?? "");
 }
@@ -120,7 +125,7 @@ export function outside(model: Model, parent: Logger = log): Problem[] {
 	return Object.entries(model.features).filter(([, feature]) => feature["parent"] !== undefined).flatMap(function([id, feature]) {
 		const home = homeOf(model, model.features[feature["parent"]]?.["owns"] ?? []);
 
-		return (feature["owns"] ?? []).filter((entry) => !entry.startsWith(home)).map(function(entry) {
+		return (feature["owns"] ?? []).filter((entry) => !isPackage(entry) && !entry.startsWith(home)).map(function(entry) {
 			return {
 				"rule": "tree.outside",
 				"key": "tree.outside:" + id + ":" + entry,
@@ -247,11 +252,16 @@ if (isEntry(import.meta)) {
 		]);
 	});
 
+	// (a package either owns is in no folder: F-1's doesn't move its home, and F-2's isn't outside it)
 	const strayed = {
 		...nested,
+		".backlog/features/F-1 - Find-and-replace.json": {
+			...nested[".backlog/features/F-1 - Find-and-replace.json"],
+			"owns": [...nested[".backlog/features/F-1 - Find-and-replace.json"]["owns"], "npm:escape-string-regexp"]
+		},
 		".backlog/features/F-2 - Replace-in-selection.json": {
 			...nested[".backlog/features/F-2 - Replace-in-selection.json"],
-			"owns": ["src/find/selection.ts", "src/tabs.ts"]
+			"owns": ["src/find/selection.ts", "src/tabs.ts", "npm:ignore"]
 		}
 	};
 
