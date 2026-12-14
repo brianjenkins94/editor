@@ -123,7 +123,9 @@ function refreshed(read: () => Promise<number | undefined>, everyMs: number): Ga
 	return () => latest;
 }
 
-export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuffer | undefined, store?: ArchitectureStore, documents?: Gauge): () => void {
+// (Chrome counts a shared buffer whole against the realm that made it, used or not: the workbench's, its workspace and
+// the runs' stores, are `workbench buffers`, and `workbench` is the rest, F-75)
+export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuffer | undefined, store?: ArchitectureStore, buffers: () => SharedArrayBuffer[] = () => [], documents?: Gauge): () => void {
 	const metrics = reportMetrics(hub);
 	let handled = 0;
 	let since = performance.now();
@@ -134,19 +136,32 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 	});
 
 	let realms: { "at": number; "realms": RealmMemory[] } | undefined;
+	let buffersMB = 0;
 
-	metrics.gauge("memory", memoryGauge({
+	const memory = memoryGauge({
 		"everyMs": 10000,
 		"name": (url, scope) => realmName(url, scope, store === undefined
 			? undefined
 			: workerNames(store)),
 		"measured": (measurement) => {
+			buffersMB = [
+				workspaceBuffer,
+				...buffers()
+			].reduce((sum, buffer) => sum + (buffer?.byteLength ?? 0), 0) / 1048576;
 			realms = {
 				"at": Date.now(),
 				"realms": realmsOf(measurement)
 			};
 		}
-	}));
+	});
+
+	metrics.gauge("memory", () => {
+		const latest = memory() as Record<string, number> | undefined;
+
+		return latest?.["workbench"] === undefined
+			? latest
+			: { ...latest, "workbench": latest["workbench"] - buffersMB, "workbench buffers": buffersMB };
+	});
 
 	const unserve = serve(hub, "devtools.realms", () => realms ?? thisWindow() ?? null);
 

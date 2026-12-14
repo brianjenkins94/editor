@@ -97,6 +97,13 @@ export function sharedStores(): Stores {
 	return shared;
 }
 
+// The buffers the stores hold now, none made for them: the memory gauge counts them on a line of their own.
+export function storeBuffers(): SharedArrayBuffer[] {
+	return shared === undefined
+		? []
+		: [shared.store, shared.tmp];
+}
+
 // They're made again once an append to the store didn't fit, or a run leaves less than half of /tmp or ran out of it
 // (ENOSPC), unless another run has made them again already: what the store kept is read from disk again as runs need
 // it, which beats a run that can't install one.

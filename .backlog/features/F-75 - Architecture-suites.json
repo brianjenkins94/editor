@@ -1,6 +1,6 @@
 {
   "title": "Architecture suites",
-  "why": "The editor runs in CI as a browser runs it, so a change that breaks its wiring, or an upstream monaco-vscode-api release, fails before it ships. In headless Chromium against the dev server: every module the editor starts loads in a realm of its own, every in-editor spec passes, the workbench answers what agents' tools ask of it, and boot, a typed hover, a 1000-file load and each realm's memory stay within performance-budgets.json, with a warning on a rise since the last green run. CI runs them in architecture.yml, its own workflow, so they don't hold back the release.",
+  "why": "The editor runs in CI as a browser runs it, so a change that breaks its wiring, or an upstream monaco-vscode-api release, fails before it ships. In headless Chromium against the dev server: every module the editor starts loads in a realm of its own, every in-editor spec passes, the workbench answers what agents' tools ask of it, and boot, a typed hover, a 1000-file load and each realm's memory stay within performance-budgets.json (the workbench's shared buffers, its workspace and the runs' stores, on a line of their own: Chrome counts a buffer whole, used or not, so with them the workbench's line would hide what else it holds), with a warning on a rise since the last green run. CI runs them in architecture.yml, its own workflow, so they don't hold back the release.",
   "owns": [
     "packages/editor/test/agent-tools/",
     "packages/editor/test/architecture-harness.mjs",
@@ -15,11 +15,5 @@
     "F-15",
     "F-36"
   ],
-  "untested": "It is tests: the suites are themselves what runs, so what holds them is architecture.yml's runs in CI, on each change to the editor and weekly, each shard failing when a suite does.",
-  "questions": [
-    {
-      "id": "fixed-buffers",
-      "text": "The workbench's memory budget is 300 MB, and at idle it measures 946 MB, red since 2026-12-11 (architecture run 49214459596): Chrome counts three shared buffers whole against the realm that made them, used or not. They're the workspace's 512 MB (WORKSPACE_BYTES, raised from 128 MB for F-133's build), and the runs' 256 MB store and 64 MB /tmp, made as ESLint first lints an opened file. None can be smaller at idle: ZenFS fixes a buffer's size as it formats it, and one lint fills about 215 MB of the store. Does the budget rise to about 1000 MB, holding the buffers and the rest together, or do the buffers count on a line of their own, so 300 MB keeps holding the workbench's own memory?"
-    }
-  ]
+  "untested": "It is tests: the suites are themselves what runs, so what holds them is architecture.yml's runs in CI, on each change to the editor and weekly, each shard failing when a suite does."
 }

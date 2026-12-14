@@ -18,6 +18,7 @@ import { debuggerExtension, installDebugger } from "../debugger";
 import { eslintExtension, installEslint } from "../eslint";
 import { installRunFile, runFileExtension } from "../run";
 import { installLiveRuns } from "../run/live";
+import { storeBuffers } from "../run/stores";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { nameEditorsWorkers } from "../shared/coverage";
 import { reportWorkbenchMetrics } from "../shared/editor-metrics";
@@ -336,7 +337,7 @@ function maybeBoot(): void {
 				installDecisions(await own.decisions, workbenchHub, backlog);
 				installFsTrace(workbenchHub, await own.fsTrace, paneLog);
 				installArchitectureCheck(await own.architectureCheck, workbenchHub, architectureSeen, paneLog);
-				reportWorkbenchMetrics(workbenchHub, (await mounting)?.buffer, architectureSeen);
+				reportWorkbenchMetrics(workbenchHub, (await mounting)?.buffer, architectureSeen, storeBuffers);
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {
 					publishColors?.();
 				});
