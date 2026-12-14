@@ -43,7 +43,7 @@ function packagesReader(): typeof reader {
 	return reader;
 }
 
-function ask(told: { "list": Wanted[] } | { "read": Wanted & { "path": string } }): Promise<Answer> {
+function ask(told: { "list": Wanted[] } | { "prefetch": Wanted[] } | { "read": Wanted & { "path": string } }): Promise<Answer> {
 	const { worker, waiting } = packagesReader();
 	const id = reader.next++;
 
@@ -104,10 +104,10 @@ export function renewIfFull(used: Stores, { room = 1, error }: { "room"?: number
 	}
 }
 
-// A worker's ask for a package's tree, unpacked onto disk at once, and the worker woken as it's done, one that failed
-// too: it asks for what isn't there itself.
+// A worker's ask for a package's tree, what of it earlier runs required unpacked onto disk at once, and the worker woken
+// as it's done, one that failed too: it asks for what isn't there itself, as a require reaches it.
 export function fetchFor({ fetch, done }: Fetching): void {
-	void packageListings(fetch).finally(function() {
+	void ask({ "prefetch": fetch }).finally(function() {
 		const word = new Int32Array(done);
 
 		Atomics.store(word, 0, 1);

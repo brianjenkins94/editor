@@ -140,7 +140,8 @@ export function compiledIn(store: Store): Compiled {
 // first time, unpacked there as the disk is first asked for it. The pins are read at the first such require, once
 // `synced` says the workspace's package.json files are resolved, so a program that requires nothing from npm doesn't
 // wait for them. A run that can wait on its host has the package's tree unpacked at once with `fetchAll`, as each
-// fetched alone would wait on the last: eslint's config needs 108.
+// fetched alone would wait on the last: of it, what earlier runs required, so what none did is fetched only as a
+// require reaches it.
 export function installer(root: string, store: Store, disk: Packages, synced?: Int32Array, fetchAll?: (wanted: Wanted[]) => void): (name: string, fromDir?: string) => boolean {
 	let packages: Record<string, Resolved> | undefined;
 	// (what's placed in node_modules, at which version, so a package asked for again isn't placed again)

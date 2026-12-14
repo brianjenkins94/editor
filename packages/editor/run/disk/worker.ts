@@ -1,14 +1,14 @@
-import type { Wanted } from "../install";
 import type { Asked } from ".";
+import type { Wanted } from "../install";
 import { configure, fs } from "@zenfs/core";
 import { WebAccess } from "@zenfs/dom";
 import { unpack } from "almostnode/packages";
-import { tarball } from "../../workbench/tarballs";
 import { ANSWERED, ASKED, CHUNK, DATA, keyOf, LENGTH, STATE, TOTAL } from ".";
+import { tarball } from "../../workbench/tarballs";
 
-// What the page tells the reader: a realm's channel to serve, the packages a run's tree needs, or a file the workbench
-// reads.
-export type Told = { "serve": SharedArrayBuffer } | { "id": number; "list": Wanted[] } | { "id": number; "read": Wanted & { "path": string } };
+// What the page tells the reader: a realm's channel to serve, packages to list, a run's tree to fetch ahead of its
+// requires, or a file the workbench reads.
+export type Told = { "serve": SharedArrayBuffer } | { "id": number; "list": Wanted[] } | { "id": number; "prefetch": Wanted[] } | { "id": number; "read": Wanted & { "path": string } };
 
 export type Answer = { "id": number; "listings": (string | undefined)[] } | { "id": number; "bytes": Uint8Array } | { "id": number; "error": string };
 
@@ -31,6 +31,28 @@ const mounted = (async function() {
 		}
 	} as Parameters<typeof configure>[0]);
 })();
+
+// The names of the packages a realm has placed, which a run required, kept for every session after: a run's tree is
+// fetched ahead of its requires only where an earlier run required it, so a dependency nothing requires, like the
+// googleapis util's ESLint config brings in, is never fetched.
+const required = (async function() {
+	await mounted;
+
+	try {
+		return new Set((await fs.promises.readFile(`${AT}/required`, "utf8")).split("\n").filter((name) => name !== ""));
+	} catch {
+		return new Set<string>();
+	}
+})();
+
+async function requiredBy(name: string): Promise<void> {
+	const names = await required;
+
+	if (!names.has(name)) {
+		names.add(name);
+		await fs.promises.appendFile(`${AT}/required`, name + "\n");
+	}
+}
 
 const listings = new Map<string, Promise<string>>();
 const places = new Map<string, Map<string, [number, number]>>();
@@ -80,7 +102,10 @@ async function placeOf(want: Wanted, path: string): Promise<[number, number]> {
 
 			return [
 				fields.slice(0, -2).join("\t"),
-				[Number(fields.at(-2)), Number(fields.at(-1))]
+				[
+					Number(fields.at(-2)),
+					Number(fields.at(-1))
+				]
 			];
 		})));
 	}
@@ -135,7 +160,14 @@ async function serve(channel: SharedArrayBuffer): Promise<void> {
 			if (asked.path === undefined) {
 				const whole = encoder.encode(await listed(asked));
 
-				answer = { "total": whole.length, "bytes": whole.subarray(asked.from, asked.from + CHUNK) };
+				if (asked.from === 0) {
+					void requiredBy(asked.name);
+				}
+
+				answer = {
+					"total": whole.length,
+					"bytes": whole.subarray(asked.from, asked.from + CHUNK)
+				};
 			} else {
 				answer = await readSome(asked, asked.path, asked.from, CHUNK);
 			}
@@ -169,13 +201,22 @@ addEventListener("message", function(event: MessageEvent) {
 		try {
 			if ("list" in told) {
 				postMessage({ "id": told.id, "listings": await Promise.all(told.list.map(async (want) => listed(want).catch(() => undefined))) } satisfies Answer);
+			} else if ("prefetch" in told) {
+				const names = await required;
+
+				postMessage({ "id": told.id, "listings": await Promise.all(told.prefetch.map(async (want) => (names.has(want.name)
+					? listed(want).catch(() => undefined)
+					: undefined))) } satisfies Answer);
 			} else {
 				const { bytes } = await readSome(told.read, told.read.path);
 
 				postMessage({ "id": told.id, "bytes": bytes } satisfies Answer, [bytes.buffer]);
 			}
 		} catch (error) {
-			postMessage({ "id": told.id, "error": String((error as Error)?.message ?? error) } satisfies Answer);
+			postMessage({
+				"id": told.id,
+				"error": String((error as Error)?.message ?? error)
+			} satisfies Answer);
 		}
 	})();
 });
