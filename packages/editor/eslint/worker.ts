@@ -1,5 +1,7 @@
-import type { ESLint } from "eslint";
+import type { ESLint, Linter } from "eslint";
 import type { Wanted } from "../run/install";
+import * as path from "node:path";
+import * as fs from "@brianjenkins94/util/fs";
 import { configure, InMemory, SingleBuffer } from "@zenfs/core";
 
 // What ESLint's worker starts with: the workspace, the store the session's runs share (D-7), and the word that says
@@ -20,8 +22,23 @@ function say(said: Said): void {
 	postMessage(said);
 }
 
-// ESLint as the workspace installs it, in almostnode, loaded once.
-async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<typeof import("eslint")> {
+// What the editor's build bundles (build/eslint.ts): ESLint, and the config every file is linted with, util/eslint's.
+interface Bundled { "ESLint": typeof ESLint; "config": Linter.Config[] }
+
+// Where ESLint looks for a config, from the workspace's root, in its order.
+const CONFIG_FILES = [
+	"eslint.config.js",
+	"eslint.config.mjs",
+	"eslint.config.cjs",
+	"eslint.config.ts",
+	"eslint.config.mts",
+	"eslint.config.cts"
+];
+
+// The bundle, run here, with Node's built-ins from almostnode, and the files it reads beside it written where it looks
+// for them. Then the workspace's own config, in almostnode: its import of util/eslint is the bundle's config, and what
+// else it imports is installed as a program's is (F-48). Loaded once.
+async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<Bundled> {
 	await configure({
 		"mounts": {
 			"/": InMemory,
@@ -37,7 +54,7 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<typeof
 		import("../run/disk")
 	]);
 	const shared = new Store(store);
-	const packages = new Runtime({
+	const runtime = new Runtime({
 		"cwd": "/workspace",
 		"install": installer("/workspace", shared, new Disk(disk), new Int32Array(synced), function(wanted) {
 			const done = new SharedArrayBuffer(4);
@@ -45,24 +62,60 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<typeof
 			say({ "fetch": wanted, "done": done });
 			Atomics.wait(new Int32Array(done), 0, 0);
 		}),
-		"compiled": compiledIn(shared)
+		"compiled": compiledIn(shared),
+		"modules": { "@brianjenkins94/util/eslint": "/eslint/config.cjs" }
+	});
+	const site = new URL("../eslint/", location.href);
+	const files = await (await fetch(new URL("files.json", site))).json() as Record<string, string>;
+
+	for (const [file, text] of Object.entries(files)) {
+		fs.mkdirSync(path.dirname(`/eslint/${file}`), { "recursive": true });
+		fs.writeFileSync(`/eslint/${file}`, text);
+	}
+
+	Object.assign(globalThis, {
+		"__nodeBuiltin": runtime.requireFrom("/eslint/bundle.mjs"),
+		"__bundleBase": "file:///eslint/bundle.mjs"
 	});
 
-	return packages.requireFrom("/workspace/[eslint]")("eslint") as typeof import("eslint");
+	const bundled = await import(/* @vite-ignore */ new URL("bundle.mjs", site).href) as Bundled;
+
+	// (the bundle's config, as a module almostnode has; and an import of the workspace's, which waits for one that awaits)
+	Object.assign(globalThis, { "__bundledConfig": bundled.config });
+	fs.writeFileSync("/eslint/config.cjs", "module.exports = globalThis.__bundledConfig;\n");
+	fs.writeFileSync("/eslint/import.cjs", "module.exports = (file) => import(file);\n");
+
+	const file = CONFIG_FILES.map((name) => `/workspace/${name}`).find((path) => fs.existsSync(path));
+
+	if (file === undefined) {
+		return bundled;
+	}
+
+	const imported = await (runtime.requireFrom("/eslint/import.cjs")("/eslint/import.cjs") as (file: string) => Promise<{ "default": Linter.Config | Linter.Config[] }>)(file);
+
+	return {
+		"ESLint": bundled.ESLint,
+		"config": [
+			...bundled.config,
+			...[imported.default].flat()
+		]
+	};
 }
 
-// One ESLint that only lints, whose messages are the text's as it is, and one made when a fix is first asked for: its
-// config is found from the workspace's root, as npx eslint finds it, and kept with what it loaded for every file after.
-// (a .ts config imported as the runtime compiles it, not through jiti)
-async function made(loaded: Promise<typeof import("eslint")>, fix: boolean): Promise<ESLint> {
-	return new (await loaded).ESLint({
+// One ESLint that only lints, whose messages are the text's as it is, and one made when a fix is first asked for: the
+// editor's config, then the workspace's, so the workspace's wins where they differ (D-49).
+async function made(loaded: Promise<Bundled>, fix: boolean): Promise<ESLint> {
+	const { ESLint, config } = await loaded;
+
+	return new ESLint({
 		"cwd": "/workspace",
-		"flags": ["unstable_native_nodejs_ts_config"],
+		"overrideConfigFile": true,
+		"overrideConfig": config,
 		"fix": fix
 	});
 }
 
-let loaded: Promise<typeof import("eslint")> | undefined;
+let loaded: Promise<Bundled> | undefined;
 let linting: Promise<ESLint> | undefined;
 let fixing: Promise<ESLint> | undefined;
 

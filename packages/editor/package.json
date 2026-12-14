@@ -52,6 +52,8 @@
     "@types/vscode": "latest",
     "almostnode": "file:../almostnode",
     "cmd-ts": "latest",
+    "esbuild": "latest",
+    "eslint": "latest",
     "playwright": "latest",
     "tsx": "latest",
     "typescript": "^6",

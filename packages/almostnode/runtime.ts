@@ -998,6 +998,12 @@ const OWN_BUILT_INS = new Set([
 	"util"
 ]);
 
+// A module that isn't there, as Node says it: by its code, which a package's optional require looks for (eslint-plugin-es-x's,
+// of typescript), to tell a module that's absent from one that failed to load.
+function notFound(message: string): Error {
+	return Object.assign(new Error(message), { "code": "MODULE_NOT_FOUND" });
+}
+
 function isBuiltin(id: string): boolean {
 	return builtinModules[id] !== undefined || OWN_BUILT_INS.has(id);
 }
@@ -1287,7 +1293,7 @@ function createRequire(
 			searchDir = pathShim.dirname(searchDir);
 		}
 
-		throw new Error(`Cannot find module '${id}'`);
+		throw notFound(`Cannot find module '${id}'`);
 	};
 
 	// Relative and absolute paths
@@ -1346,7 +1352,7 @@ function createRequire(
 		}
 
 		resolutionCache.set(cacheKey, null);
-		throw new Error(`Cannot find module '${id}' from '${fromDir}'`);
+		throw notFound(`Cannot find module '${id}' from '${fromDir}'`);
 	};
 
 	// A package's file from a folder, in its node_modules or one above it, up to the root, as Node walks: a folder that's
@@ -1380,7 +1386,7 @@ function createRequire(
 
 		if (cached !== undefined) {
 			if (cached === null) {
-				throw new Error(`Cannot find module '${id}'`);
+				throw notFound(`Cannot find module '${id}'`);
 			}
 
 			return cached;
@@ -1416,7 +1422,7 @@ function createRequire(
 		}
 
 		resolutionCache.set(cacheKey, null);
-		throw new Error(`Cannot find module '${id}'`);
+		throw notFound(`Cannot find module '${id}'`);
 	};
 
 	const loadModule = (resolvedPath: string): Module => {
@@ -2644,13 +2650,15 @@ if (isEntry(import.meta)) {
 			"\tcreateRequire(\"relative/made.js\")(\"nothing-has-this\");",
 			"} catch (error) {",
 			"\texports.missing = error.message;",
+			"\texports.code = error.code;",
 			"}"
 		].join("\n"));
 
-		const tsupMade = program(`${folder}/tsup-require.js`) as { "own"?: boolean; "missing"?: string };
+		const tsupMade = program(`${folder}/tsup-require.js`) as { "own"?: boolean; "missing"?: string; "code"?: string };
 
 		assert.equal(tsupMade.own, true);
 		assert.match(tsupMade.missing, /Cannot find module 'nothing-has-this'/u);
+		assert.equal(tsupMade.code, "MODULE_NOT_FOUND");
 
 		// What such a require loads is kept with the code made ready to run, as what the program requires is, so a run
 		// after this one doesn't make it again: ESLint's plugins load 512 modules so.

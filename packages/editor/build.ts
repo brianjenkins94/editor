@@ -13,6 +13,7 @@ import { bablr } from "./build/bablr";
 import { capabilitiesFiles } from "./build/capabilities";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage } from "./build/coverage";
+import { eslintBundle } from "./build/eslint";
 import { historyFiles } from "./build/history";
 import { inlineTests } from "./build/inline-tests";
 import { editorTypesPlugin } from "./build/package-types";
@@ -126,6 +127,7 @@ function bundledExtension(name: string, more?: (bundle: (file: string, id: strin
 			const watch = (file: string): void => {
 				this.addWatchFile(file);
 			};
+
 			const watched: Plugin = {
 				"name": "watched",
 				"moduleParsed": function({ id }) {
@@ -217,6 +219,8 @@ const NODE_POLYFILLS = [
 // Watched, the workbench is built again as a file it reaches changes, and a worker keeps one name, so an edit to Run
 // File's worker or to tsval reaches the next run in a page already open.
 export async function preBuild(watch = false): Promise<void> {
+	await eslintBundle(path.join(root, "dist", "eslint"));
+
 	const built = await buildPackage(root, {
 		"customLogger": logger,
 		"base": "./",
