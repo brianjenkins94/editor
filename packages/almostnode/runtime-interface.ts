@@ -7,16 +7,3 @@ export interface IRuntimeOptions {
 	"env"?: Record<string, string>;
 	"onConsole"?: (method: string, args: unknown[]) => void;
 }
-
-/**
- * VFS snapshot for transferring to worker
- */
-export interface VFSSnapshot {
-	"files": VFSFileEntry[];
-}
-
-export interface VFSFileEntry {
-	"path": string;
-	"type": "file" | "directory";
-	"content"?: string; // base64 encoded for binary files
-}

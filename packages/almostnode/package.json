@@ -28,7 +28,6 @@
   },
   "main": "./index.ts",
   "exports": {
-    ".": "./index.ts",
     "./runtime": "./runtime.ts",
     "./instrument": "./frameworks/instrument.ts",
     "./packages": "./packages.ts",

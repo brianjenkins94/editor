@@ -66,7 +66,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const tab = await rpc.request("virtual.tab") as string;
 			const base = location.pathname.slice(0, location.pathname.indexOf("/__vscode__/") + 1);
 			const address = virtualUrl(base, tab, port);
-			const server = new ViteDevServer(undefined, {
+			const server = new ViteDevServer({
 				"root": folder,
 				"compile": async function(code, filePath) {
 					const { "code": output, version } = await compiled(code, filePath.slice(workspace.length + 1), tag, breakpoints.get(filePath));
@@ -140,7 +140,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				}
 
 				using answering = span.span("editor.workbench.dev-server.answer", { "method": method, "path": url });
-				const response = await server.handleRequest(method, url, headers, body as never);
+				const response = await server.handleRequest(method, url, headers, body);
 
 				answering.end({ "status": response.statusCode });
 

@@ -30,9 +30,14 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<typeof
 		}
 	});
 
-	const [{ Runtime }, { compiledIn, installer }, { Store }, { Disk }] = await Promise.all([import("almostnode/runtime"), import("../run/install"), import("../run/store"), import("../run/disk")]);
+	const [{ Runtime }, { compiledIn, installer }, { Store }, { Disk }] = await Promise.all([
+		import("almostnode/runtime"),
+		import("../run/install"),
+		import("../run/store"),
+		import("../run/disk")
+	]);
 	const shared = new Store(store);
-	const packages = new Runtime(undefined, {
+	const packages = new Runtime({
 		"cwd": "/workspace",
 		"install": installer("/workspace", shared, new Disk(disk), new Int32Array(synced), function(wanted) {
 			const done = new SharedArrayBuffer(4);

@@ -3,7 +3,6 @@
  * This is a framework-agnostic base that can be extended for Vite, Next.js, etc.
  */
 
-import type { VirtualFS } from "./virtual-fs";
 // eslint-disable-next-line ts/no-restricted-imports -- the disk as the runtime reads it: a page's files, raw bytes and all
 import * as disk from "node:fs";
 import { Buffer } from "./shims/stream";
@@ -69,12 +68,11 @@ const MIME_TYPES: Record<string, string> = {
  * Extend this to create Vite, Next.js, etc. implementations.
  */
 export abstract class DevServer {
-	protected vfs: VirtualFS;
+	// The editor's: it serves from the disk, as the runtime reads it.
+	protected readonly vfs = disk;
 	protected root: string;
 
-	// The editor's: with no VirtualFS, it serves from the disk, as the runtime reads it.
-	public constructor(vfs: VirtualFS | undefined, options: DevServerOptions) {
-		this.vfs = vfs ?? disk as unknown as VirtualFS;
+	public constructor(options: DevServerOptions) {
 		this.root = options.root || "/";
 	}
 

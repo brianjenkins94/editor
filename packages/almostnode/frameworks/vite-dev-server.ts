@@ -1,10 +1,9 @@
 /**
  * ViteDevServer - Vite-compatible dev server for browser environment
- * Serves files from VirtualFS with JSX/TypeScript transformation
+ * Serves files from the disk with JSX/TypeScript transformation
  */
 
 import type { DevServerOptions, HMRUpdate, ResponseData } from "../dev-server";
-import type { VirtualFS } from "../virtual-fs";
 import { REACT_CDN, REACT_DOM_CDN, REACT_REFRESH_CDN } from "../config/cdn";
 import { DevServer } from "../dev-server";
 import { Buffer } from "../shims/stream";
@@ -238,8 +237,8 @@ export class ViteDevServer extends DevServer {
 	private readonly imports: ViteDevServerOptions["imports"];
 	private readonly locate: ViteDevServerOptions["locate"];
 
-	public constructor(vfs: VirtualFS | undefined, options: ViteDevServerOptions) {
-		super(vfs, options);
+	public constructor(options: ViteDevServerOptions) {
+		super(options);
 		this.compile = options.compile;
 		this.imports = options.imports;
 		this.locate = options.locate;

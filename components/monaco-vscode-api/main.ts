@@ -210,7 +210,7 @@ export interface BootOptions {
 	/** Product name shown in the title bar / window indicator. Default: "monaco-vscode-api". */
 	"productName"?: string;
 	/** Called when a document is saved, with its path and new contents — lets the consumer
-	 *  forward edits elsewhere (e.g. into an almostnode box's VirtualFS for a live preview). */
+	 *  forward edits elsewhere (e.g. into a live preview's server). */
 	"onSave"?: (path: string, contents: string) => void;
 }
 

@@ -1,13 +1,72 @@
 /**
  * Node.js fs module shim
- * Wraps VirtualFS to provide Node.js compatible API
+ * Node's fs over the disk's, with paths resolved against the program's cwd
  */
 
-import type { Files, FSWatcher, Stats, WatchEventType, WatchListener } from "../virtual-fs";
+import type * as disk from "node:fs";
 import { uint8ToBase64, uint8ToHex } from "../utils/binary-encoding";
-import { createNodeError } from "../virtual-fs";
 
-export type { FSWatcher, Stats, WatchEventType, WatchListener };
+// What a runtime reads files through: the disk, as node:fs has it.
+export type Files = typeof disk;
+
+export interface Stats {
+	"isFile": () => boolean;
+	"isDirectory": () => boolean;
+	"isSymbolicLink": () => boolean;
+	"isBlockDevice": () => boolean;
+	"isCharacterDevice": () => boolean;
+	"isFIFO": () => boolean;
+	"isSocket": () => boolean;
+	"size": number;
+	"mode": number;
+	"mtime": Date;
+	"atime": Date;
+	"ctime": Date;
+	"birthtime": Date;
+	"mtimeMs": number;
+	"atimeMs": number;
+	"ctimeMs": number;
+	"birthtimeMs": number;
+	"nlink": number;
+	"uid": number;
+	"gid": number;
+	"dev": number;
+	"ino": number;
+	"rdev": number;
+	"blksize": number;
+	"blocks": number;
+}
+
+export type WatchEventType = "change" | "rename";
+
+export type WatchListener = (eventType: WatchEventType, filename: string | null) => void;
+
+export interface FSWatcher {
+	"close": () => void;
+	"ref": () => this;
+	"unref": () => this;
+}
+
+interface NodeError extends Error {
+	"code": string;
+	"errno": number;
+	"syscall": string;
+	"path"?: string;
+}
+
+// An error as Node's fs throws one, with its code, errno and syscall.
+function createNodeError(code: "ENOENT" | "EISDIR", syscall: string, path: string): NodeError {
+	const [errno, message] = code === "ENOENT"
+		? [-2, "no such file or directory"]
+		: [-21, "is a directory"];
+
+	return Object.assign(new Error(`${code}: ${message}, ${syscall} '${path}'`), {
+		"code": code,
+		"errno": errno,
+		"syscall": syscall,
+		"path": path
+	});
+}
 
 const _decoder = new TextDecoder();
 const _encoder = new TextEncoder();
@@ -843,7 +902,11 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 			optionsOrListener?: { "persistent"?: boolean; "recursive"?: boolean } | WatchListener,
 			listener?: WatchListener
 		): FSWatcher {
-			return vfs.watch(resolvePath(pathLike), optionsOrListener, listener);
+			const path = resolvePath(pathLike);
+
+			return typeof optionsOrListener === "function"
+				? vfs.watch(path, optionsOrListener)
+				: vfs.watch(path, optionsOrListener, listener);
 		},
 
 		"readFile": function(
@@ -853,7 +916,11 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 		): void {
 			const path = resolvePath(pathLike);
 
-			vfs.readFile(path, optionsOrCallback, callback);
+			if (typeof optionsOrCallback === "function") {
+				vfs.readFile(path, optionsOrCallback);
+			} else {
+				vfs.readFile(path, optionsOrCallback as disk.ObjectEncodingOptions, callback);
+			}
 		},
 
 		"stat": function(pathLike: unknown, callback: (err: Error | null, stats?: Stats) => void): void {
@@ -918,7 +985,13 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 			modeOrCallback?: number | ((err: Error | null) => void),
 			callback?: (err: Error | null) => void
 		): void {
-			vfs.access(resolvePath(pathLike), modeOrCallback, callback);
+			const path = resolvePath(pathLike);
+
+			if (typeof modeOrCallback === "function") {
+				vfs.access(path, modeOrCallback);
+			} else {
+				vfs.access(path, modeOrCallback, callback);
+			}
 		},
 
 		"createReadStream": function(pathLike: unknown): unknown {

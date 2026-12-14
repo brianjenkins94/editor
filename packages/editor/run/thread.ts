@@ -91,7 +91,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		});
 	}
 
-	const packages = new Runtime(undefined, {
+	const packages = new Runtime({
 		"cwd": cwd,
 		"env": env,
 		// (a package the thread needs is installed as the run installs one, its link in the thread's own memory)

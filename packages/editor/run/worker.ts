@@ -513,7 +513,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	// A package or built-in the program imports runs in almostnode, not stepped, reading the workspace as the program does.
 	// (started as Node starts a file, so a module asked whether it's the entry, by util's isEntry, is: its inline tests run)
-	const packages = new Runtime(undefined, {
+	const packages = new Runtime({
 		"cwd": cwd,
 		"env": environment,
 		"argv": [

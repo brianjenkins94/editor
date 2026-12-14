@@ -5,10 +5,9 @@
  * using esbuild-wasm. This runtime just executes the pre-transformed CJS code.
  */
 
-import type { FsShim } from "./shims/fs";
+import type { Files, FsShim } from "./shims/fs";
 import type { Process } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
-import type { Files } from "./virtual-fs";
 import bufferShim from "node:buffer";
 import eventsShim from "node:events";
 // eslint-disable-next-line ts/no-restricted-imports -- a program's fs: it needs all of Node's API and raw bytes, which util/fs leaves out
@@ -2248,7 +2247,6 @@ function fillIn(target: object, from: object): void {
  * Runtime class for executing code in virtual environment
  */
 export class Runtime {
-	private readonly vfs: Files;
 	private readonly fsShim: FsShim;
 	private readonly process: Process;
 	private readonly moduleCache: Record<string, Module> = {};
@@ -2256,10 +2254,9 @@ export class Runtime {
 	/** Cache for pre-processed code (after ESM transform) before eval */
 	private readonly processedCodeCache: Compiled;
 
-	// The editor's: with no VirtualFS, the runtime reads the disk through node:fs, with all of Node's API and raw bytes,
-	// as a program's own fs does. In the editor, node:fs is the workspace's ZenFS.
-	public constructor(vfs: Files = disk, options: RuntimeOptions = {}) {
-		this.vfs = vfs;
+	// The editor's: the runtime reads the disk through node:fs, with all of Node's API and raw bytes, as a program's own
+	// fs does. In the editor, node:fs is the workspace's ZenFS.
+	public constructor(options: RuntimeOptions = {}) {
 		this.processedCodeCache = options.compiled ?? new Map<string, string>();
 		// Create process first so we can get cwd for fs shim
 		this.process = createProcess({
@@ -2272,16 +2269,12 @@ export class Runtime {
 		});
 		// Create fs shim with cwd getter for relative path resolution
 		// (on the disk, a package the program looks for under a node_modules is installed as one required is, D-39)
-		this.fsShim = createFsShim(vfs === disk as unknown
-			? installingDisk(disk)
-			: vfs, () => this.process.cwd());
+		this.fsShim = createFsShim(installingDisk(disk), () => this.process.cwd());
 
-		// The editor's: given no VirtualFS, what the shim lacks of Node's fs is the disk's own, as fs.promises.mkdtemp.
+		// The editor's: what the shim lacks of Node's fs is the disk's own, as fs.promises.mkdtemp.
 		// WARN: a relative path given one of those is the disk's, not the program's cwd: ZenFS's is `/`.
-		if (vfs === disk as unknown) {
-			fillIn(this.fsShim, disk);
-			fillIn(this.fsShim.promises, disk.promises);
-		}
+		fillIn(this.fsShim, disk);
+		fillIn(this.fsShim.promises, disk.promises);
 
 		this.options = options;
 
@@ -2316,7 +2309,7 @@ export class Runtime {
 	// `modules`, it loads each module into those, apart from the program's, as workerd gives a Worker modules of its own.
 	public requireFrom(from: string, modules: Record<string, Module> = this.moduleCache): RequireFunction {
 		const require = createRequire(
-			this.vfs,
+			disk,
 			this.fsShim,
 			this.process,
 			pathShim.dirname(from),
@@ -2367,12 +2360,12 @@ if (isEntry(import.meta)) {
 		].join("\n"));
 
 		// A file of the folder's, loaded as Run File loads a program's packages.
-		const load = (name: string, argv?: string[]) => new Runtime(undefined, {
+		const load = (name: string, argv?: string[]) => new Runtime({
 			"cwd": folder,
 			"argv": argv
 		}).requireFrom(`${folder}/${name}`)(`${folder}/${name}`);
 
-		// A package given no VirtualFS reads the disk's bytes as they are, and can delete what it wrote.
+		// A package reads the disk's bytes as they are, and can delete what it wrote.
 		assert.deepEqual(load("package.js"), {
 			"bytes": [0x89, 0x50, 0xFF, 0x00],
 			"gone": true
@@ -2390,7 +2383,7 @@ if (isEntry(import.meta)) {
 			"if (isEntry(import.meta)) { throw new Error(\"An imported module ran its inline tests.\"); }"
 		].join("\n"));
 
-		const program = new Runtime(undefined, {
+		const program = new Runtime({
 			"cwd": folder,
 			"argv": ["node", `${folder}/program.js`]
 		}).requireFrom(`${folder}/program.js`);
@@ -2470,7 +2463,7 @@ if (isEntry(import.meta)) {
 
 		// Required into modules of its own, a package is loaded apart from the program's, as the editor's wrangler loads a
 		// Worker.
-		const apart = new Runtime(undefined, { "cwd": folder }).requireFrom(`${folder}/program.js`, {});
+		const apart = new Runtime({ "cwd": folder }).requireFrom(`${folder}/program.js`, {});
 
 		assert.notEqual(apart("said"), program("said"));
 		assert.equal(program("said"), program("said"));
@@ -2663,7 +2656,7 @@ if (isEntry(import.meta)) {
 		// after this one doesn't make it again: ESLint's plugins load 512 modules so.
 		const compiled = new Map<string, string>();
 
-		const caching = new Runtime(undefined, { "cwd": folder, "compiled": compiled });
+		const caching = new Runtime({ "cwd": folder, "compiled": compiled });
 
 		caching.requireFrom(`${folder}/program.js`)(`${folder}/tsup-require.js`);
 		const kept = Array.from(compiled.keys()).some((key) => key.startsWith(`${folder}/node_modules/tsup-made/index.js|`));
@@ -2749,7 +2742,7 @@ if (isEntry(import.meta)) {
 			disk.writeFileSync(`${folder}/many/${String(index)}.json`, "{}");
 		}
 
-		const many = new Runtime(undefined, { "cwd": folder }).requireFrom(`${folder}/program.js`);
+		const many = new Runtime({ "cwd": folder }).requireFrom(`${folder}/program.js`);
 		const counter = many("./many/counter.js");
 
 		for (let index = 0; index < 2001; index += 1) {
@@ -2911,7 +2904,7 @@ if (isEntry(import.meta)) {
 			"module.exports = fs.existsSync(manifest) && JSON.parse(fs.readFileSync(manifest, \"utf8\")).name;"
 		].join("\n"));
 
-		const finding = new Runtime(undefined, {
+		const finding = new Runtime({
 			"cwd": folder,
 			"install": function(name) {
 				asked.push(name);
@@ -2930,7 +2923,7 @@ if (isEntry(import.meta)) {
 		disk.mkdirSync(`${folder}/node_modules/writer`, { "recursive": true });
 		disk.writeFileSync(`${folder}/node_modules/writer/index.js`, "module.exports = [require(\"node:fs\").whose, fetch.whose];");
 
-		const hosted = new Runtime(undefined, {
+		const hosted = new Runtime({
 			"cwd": folder,
 			"required": (id, from) => (id === "fs"
 				? { "whose": from }
