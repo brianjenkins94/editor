@@ -148,9 +148,27 @@ export const nodes: NodeSpec[] = [
 	},
 	{
 		"id": "net:cdn.jsdelivr.net",
-		"description": "A preview's DevTools: chobitsu and Chrome's DevTools frontend.",
+		"description": "A preview's DevTools: chobitsu and Chrome's DevTools frontend; and the files of a package a run reads (run/disk/worker.ts).",
 		"observedBy": "the service worker's fetch probe",
-		"condition": "while a preview's DevTools is open"
+		"condition": "while a preview's DevTools is open, or a run reads a package's files"
+	},
+	{
+		"id": "net:data.jsdelivr.com",
+		"description": "Which files a package has, for a run that reads them (run/disk/worker.ts).",
+		"observedBy": "the service worker's fetch probe",
+		"condition": "when a run reads a package's files"
+	},
+	{
+		"id": "net:www.schemastore.org",
+		"description": "The JSON extension's schemas for files it knows by name, such as tsconfig.json.",
+		"observedBy": "the service worker's fetch probe",
+		"condition": "when such a JSON file is opened"
+	},
+	{
+		"id": "net:json.schemastore.org",
+		"description": "The JSON extension's schemas for files it knows by name, such as tsconfig.json.",
+		"observedBy": "the service worker's fetch probe",
+		"condition": "when such a JSON file is opened"
 	},
 	{ "id": "net:ka-f.fontawesome.com", "description": "Web Awesome's default icon library, for the shell's wa-icon elements. Whether a run reaches it is the browser cache's.", "observedBy": "the service worker's fetch probe" },
 	{ "id": "net:open-vsx.org", "description": "The extension gallery.", "observedBy": "the service worker's fetch probe" },
