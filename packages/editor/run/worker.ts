@@ -441,12 +441,14 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }] = await Promise.all([
+	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
 		import("./install"),
 		import("./store"),
-		import("./disk")
+		import("./disk"),
+		import("almostnode/instrument"),
+		import("../shared/evidence-runtime")
 	]);
 	const shared = new Store(store);
 
@@ -553,6 +555,20 @@ addEventListener("message", async function(event: MessageEvent) {
 		// (a package's fs, child_process and fetch are its own, decided by its baseline, D-36)
 		"required": (id, from, loaded) => packageModule(id, from, loaded),
 		"globalsFor": (from) => packageGlobals(from),
+		// A module of the workspace's that runs here and not in tsval, as the Worker's main and what it imports (D-25), counts
+		// what it runs as the editor's own do, so the run keeps its lines too (F-42).
+		"counting": function(filename) {
+			if (!filename.startsWith("/workspace/") || filename.includes("/node_modules/") || !/\.[cm]?[jt]sx?$/u.test(filename)) {
+				return undefined;
+			}
+
+			const sites = instrument();
+
+			return {
+				"before": sites.before,
+				"prelude": (version) => preludeOf(filename.slice("/workspace/".length), version, sites.sites())
+			};
+		},
 		// (the program's and its packages' alike, so a package that requires @playwright/test gets the editor's, not npm's)
 		"modules": {
 			"node:test": "/editor/node-test.js",

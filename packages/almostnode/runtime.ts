@@ -280,11 +280,11 @@ function linkedIn(code: string): Linked | undefined {
 		: undefined;
 }
 
-function forImport(code: string, filename: string): string {
+function forImport(code: string, filename: string, counting?: Counter["before"]): string {
 	const esModule = isEsModule(code, filename);
 	const awaits = /\basync\b/u.test(code);
 
-	if (!esModule && !awaits) {
+	if (!esModule && !awaits && counting === undefined) {
 		return code;
 	}
 
@@ -305,6 +305,9 @@ function forImport(code: string, filename: string): string {
 		"transformers": {
 			"before": [
 				dropEntry,
+				...counting === undefined
+					? []
+					: [counting],
 				superAlone,
 				dynamicImports,
 				...esModule
@@ -459,8 +462,49 @@ function createDynamicImport(moduleRequire: RequireFunction): (specifier: string
 	};
 }
 
-// A module's code as the runtime runs it: TypeScript's CommonJS emit of an ES module, with what it links first.
-function compiledOf(rawCode: string, filename: string): string {
+// A text's git blob id, as `git hash-object` names it.
+function blobOidOf(text: string): string {
+	const body = new TextEncoder().encode(text);
+	const header = new TextEncoder().encode(`blob ${body.length}\0`);
+	const bytes = new Uint8Array(header.length + body.length);
+
+	bytes.set(header);
+	bytes.set(body, header.length);
+
+	return cryptoShim.createHash("sha1").update(bytes).digest("hex") as string;
+}
+
+// A module's code compiled, or as it was compiled before, kept by the file and its text, how compiledOf compiles it, and
+// whether it's counted: a store that keeps compiled code across sessions has code a change to compiledOf would compile
+// otherwise.
+function compiledFor(path: string, text: string, options: RuntimeOptions, cache: Compiled | undefined): string {
+	// (a data: URL is no file of the host's to count)
+	const counter = path.startsWith("data:")
+		? undefined
+		: options.counting?.(path);
+	const key = `${path}|${simpleHash(text)}|${COMPILED}${counter === undefined
+		? ""
+		: "|counted"}`;
+	let code = cache?.get(key);
+
+	if (!code) {
+		code = compiledOf(text, path, counter);
+		cache?.set(key, code);
+	}
+
+	return code;
+}
+
+// A counted module's lines go in front of its code, after its "use strict", which is a directive only where it's first.
+function countedFrom(emitted: string, prelude: string): string {
+	const strict = /^(["'])use strict\1;?\n/u.exec(emitted)?.[0] ?? "";
+
+	return strict + prelude + "\n" + emitted.slice(strict.length);
+}
+
+// A module's code as the runtime runs it: TypeScript's CommonJS emit of an ES module, with what it links first, and with
+// a counter on each statement where the host counts it.
+function compiledOf(rawCode: string, filename: string, counter?: Counter): string {
 	// (a shebang line isn't JavaScript)
 	const code = rawCode.startsWith("#!")
 		? rawCode.slice(rawCode.indexOf("\n") + 1)
@@ -468,7 +512,10 @@ function compiledOf(rawCode: string, filename: string): string {
 	const linked = isEsModule(code, filename)
 		? linkedOf(code, filename)
 		: undefined;
-	const emitted = afterEmit(forImport(code, filename), filename);
+	const compiled = afterEmit(forImport(code, filename, counter?.before), filename);
+	const emitted = counter === undefined
+		? compiled
+		: countedFrom(compiled, counter.prelude(blobOidOf(rawCode)));
 	// (what it imports that its emit still requires: TypeScript drops an import whose names are only types)
 	const imports = linked?.imports.filter((specifier) => emitted.includes(`require(${JSON.stringify(specifier)})`) || emitted.includes(`require('${specifier}')`)) ?? [];
 
@@ -582,7 +629,14 @@ export interface RuntimeOptions {
 	"required"?: (id: string, from: string, loaded: unknown) => unknown;
 	// The editor's: the fetch and the WebSocket a module calls, by the folder it's in. What's undefined is the realm's.
 	"globalsFor"?: (from: string) => Partial<Pick<typeof globalThis, "fetch" | "WebSocket">> | undefined;
+	// The editor's: what counts a module's statements as it runs, for a file it asks that of, so a run keeps what the
+	// workspace's modules ran where they ran here and not in tsval (F-42).
+	"counting"?: (filename: string) => Counter | undefined;
 }
+
+// A transformer that puts a counter on each statement, and the lines in front of the compiled module that count them,
+// given its text's git blob id.
+export interface Counter { "before": ts.TransformerFactory<ts.SourceFile>; "prelude": (version: string) => string }
 
 export interface Compiled { "get": (key: string) => string | undefined; "set": (key: string, code: string) => void }
 
@@ -1474,15 +1528,7 @@ function createRequire(
 			? currentDir
 			: pathShim.dirname(resolvedPath);
 
-		// (by the file and its text, and how compiledOf compiles it: a store that keeps compiled code across sessions has
-		// code a change to compiledOf would compile otherwise)
-		const codeCacheKey = `${resolvedPath}|${simpleHash(rawCode)}|${COMPILED}`;
-		let code = processedCodeCache?.get(codeCacheKey);
-
-		if (!code) {
-			code = compiledOf(rawCode, resolvedPath);
-			processedCodeCache?.set(codeCacheKey, code);
-		}
+		const code = compiledFor(resolvedPath, rawCode, options, processedCodeCache);
 
     // Create require for this module
 		const moduleRequire = createRequire(
