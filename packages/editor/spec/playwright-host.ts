@@ -3,6 +3,9 @@ import type { Fetched, Outcome, Routed } from "@brianjenkins94/playwright";
 import { createRpcClient } from "@brianjenkins94/hub";
 import { Page, expect as playwrightExpect } from "@brianjenkins94/playwright";
 
+// A counter the instrumenter writes before a statement (almostnode/instrument): always a statement of its own.
+const COUNTER = /\b__ev\.s\(\d+\);?/gu;
+
 // What playwright-test.js finds as `__editorPlaywright`: a page per test, each op run in its preview window by the shell
 // (`playwright.run`), and `expect`. `released` is told as a test's page is done with, before its window closes.
 export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
@@ -22,7 +25,8 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 					await emulated;
 					await playwrightCall(id, "goto", url);
 				},
-				"evaluate": async (source, arg) => playwrightCall(id, "evaluate", source, arg),
+				// (a function goes to the page as its text, and a counted spec's has counters in it that only the spec's module has)
+				"evaluate": async (source, arg) => playwrightCall(id, "evaluate", source.replaceAll(COUNTER, ""), arg),
 				"errors": async () => playwrightCall(id, "errors") as Promise<string[]>,
 				"close": async () => playwright.release(page, false),
 				"url": async () => playwrightCall(id, "url") as Promise<string>,

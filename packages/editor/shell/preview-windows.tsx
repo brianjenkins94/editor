@@ -399,6 +399,14 @@ function install(hub: Hub): void {
 
 	const claimed = new Map<string, HTMLElement>();
 	const openedForPage = new Set<HTMLElement>();
+	// (the last failed test's window, left open to look at: each holds a whole editor, so only one is, F-25)
+	let leftOpen: HTMLElement | undefined;
+	const closeOpened = (element: HTMLElement) => {
+		undock.get(element)?.();
+		element.remove();
+		used.splice(used.indexOf(element) >>> 0, 1);
+		servers.get(NO_SERVER)?.windows.delete(element);
+	};
 
 	const windowOf = (page: string, opening: boolean): HTMLElement | undefined => {
 		const known = claimed.get(page);
@@ -468,11 +476,16 @@ function install(hub: Hub): void {
 			schemes.delete(asking);
 			claimed.delete(asking);
 
-			if (element !== undefined && openedForPage.delete(element) && given[0] !== true) {
-				undock.get(element)?.();
-				element.remove();
-				used.splice(used.indexOf(element) >>> 0, 1);
-				servers.get(NO_SERVER)?.windows.delete(element);
+			if (element !== undefined && openedForPage.delete(element)) {
+				if (given[0] !== true) {
+					closeOpened(element);
+				} else {
+					if (leftOpen?.isConnected === true) {
+						closeOpened(leftOpen);
+					}
+
+					leftOpen = element;
+				}
 			}
 
 			return undefined;
