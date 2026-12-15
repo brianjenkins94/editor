@@ -42,6 +42,10 @@ export default mergeConfig(defaults, {
 			}
 		}
 	},
+	// VS Code turns text into bytes with a global Buffer where it finds one, and TextEncoder where it doesn't. A browser has
+	// none, but the page has a polyfill there, for isomorphic-git, which writes a byte at a time into an array: a run's
+	// messages to the extension hosts held the editor still for seconds (F-133). So VS Code sees what the browser has.
+	"define": { "Buffer": "undefined" },
 	"worker": { "plugins": counted },
 	"plugins": [
 		...counted(),
