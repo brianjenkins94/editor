@@ -18,6 +18,18 @@
     {
       "id": "reach-by",
       "text": "backlog credits a feature with the code its tests and ways in ran, so it needs to know which test reached which code. Today that is .silo/reach/<user>.json: each test, with the lines of each file it ran (D-6). Evidence is kept on BABLR spans, not lines, and its reached observation says how often a span ran, not which test ran it. Moving reach into evidence (F-86) needs both. Three ways. A: each reached observation also keeps the tests and ways in that reached its span, committed, and backlog maps spans to lines by parsing each file with BABLR, keeping each parse in .silo/local/ by the text's blob as the editor's worker does, so only a changed file is parsed again (a first check of this repository is about 23 minutes in Node). B: evidence keeps reached for what the editor shows, and the tests' reach stays in .silo/reach/, so backlog needs no parse. C: reached observations keep lines with each test, so no parse either, but a line moves whenever code above it changes, and the evidence files change with it in git. Which?"
+    },
+    {
+      "id": "compaction",
+      "text": "Evidence is committed per person and environment (D-6): 11 MB in 606 files under .silo/evidence/, and 2.8 MB of runs, in a repository whose whole pack is 16.6 MB. Nothing compacts it. An environment is keyed by its engine's version (util's environmentKey), so Chrome 158 and 159 on one machine are two folders. The editor as it's used appends a whole envelope to runs/<user>.jsonl every 10 minutes, though a reader keeps only each id's last line. An environment's list of tests and ways in keeps one for every program Run File has run: 8,252 lines, 441 KB, for tsval on Chrome 159. The editor's workspace holds 1,473 uncommitted changes under .silo/ that wait on this. What's compacted, and when: as a run is kept, before a commit, or both?"
+    },
+    {
+      "id": "layout",
+      "text": "Each file's evidence is a file of its own, .silo/evidence/<user>/<env>/<path>.jsonl, beside <env>.jsonl, which lists the environment's tests and ways in (D-6, D-10). So the repository's tree is copied under every person and environment: 858 files in the editor's workspace for one person in four environments. What layout instead?"
+    },
+    {
+      "id": "pre-commit",
+      "text": "A commit of everything in the editor takes .silo/ as it is (workbench/git-engine.ts's stageAll): nothing runs first, and a commit of only some files leaves .silo/ out. What has to run before evidence is committed (compacting, dropping what no longer matches the code, folding environments, checking it parses), and does a commit of some files take the evidence that goes with them?"
     }
   ],
   "untested": "Time isn't taken in yet. Values, branches and purity are what tsval observes, which its tests check, folded by lib's util/silo/evidence, which has its own tests for how it's kept and faded; the editor only maps their offsets to spans, as it does a run's lines."
