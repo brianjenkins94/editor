@@ -82,6 +82,15 @@ export interface LivePlace { "line": number; "at"?: [number, number] }
  *  every value of the file so far, in place of those told before (a preview's recorded stops, each report all its hits). */
 export interface ValuesEvent extends LiveBatch { "file": string; "source"?: string; "replace"?: boolean }
 
+/** A `values` event posted to the Margin itself, on the channel it named with POST_VALUES, not as a custom event (D-14). */
+export interface PostedValues { "session": string; "live": boolean; "event": ValuesEvent }
+
+/** The command the Margin gives the page its channel's name with. */
+export const POST_VALUES = "editor.debug.postValues";
+
+/** On an event that followed values posted apart from it: how many of the session's `values` went before it. */
+export interface AfterValues { "after"?: number }
+
 /** One statement's coverage: its range and how often it ran. */
 export interface StatementCoverage {
 	/** [line, character]. */
@@ -168,7 +177,7 @@ export interface EffectsEvent { "effects": Effect[] }
 export interface RunEnd { "kind": "crashed" | "stopped"; "line": number; "at"?: [number, number]; "message"?: string }
 
 /** The `ended` event, once a file the run told values of (or ended short in): its values go, and its end is marked. */
-export interface EndedEvent { "file": string; "source"?: string; "end"?: RunEnd }
+export interface EndedEvent extends AfterValues { "file": string; "source"?: string; "end"?: RunEnd }
 
 /** A variable a rule sets, and to what. */
 export interface PlaceSet { "name": string; "value": unknown }
@@ -181,7 +190,7 @@ export interface RulePlace { "line": number; "sets": PlaceSet[] }
  *  not just the argument as written); `dangerous` when the capability is (a write, a command). Answered — by the
  *  editor's `decide`, or the run resumed some other way — once the session tells `values` again, `ended`, or another
  *  `ask`: so a debugger tells a stop's values before its `ask`, not after. */
-export interface AskEvent { "file": string; "source"?: string; "line": number; "at"?: [number, number]; "capability": string; "callee": string; "resource": string; "resolved": boolean; "dangerous": boolean }
+export interface AskEvent extends AfterValues { "file": string; "source"?: string; "line": number; "at"?: [number, number]; "capability": string; "callee": string; "resource": string; "resolved": boolean; "dangerous": boolean }
 
 /** The `recorded` event: what an allowed call returned, for a rule to give back. */
 export interface RecordedEvent { "capability": string; "resource": string; "value": unknown; "request"?: string }

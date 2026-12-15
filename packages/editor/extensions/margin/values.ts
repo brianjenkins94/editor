@@ -2,12 +2,14 @@ import type { CoverageEvent, EffectsEvent, EndedEvent, LiveCall, LivePlace, Live
 import type { Range } from "@brianjenkins94/editor-api/anchors";
 import type { PaneAction, PaneAt, PaneCell, PaneContent, PaneItem, PaneMark, PanePath, PaneRun } from "@brianjenkins94/editor-api/pane";
 import type { Logger } from "@brianjenkins94/util/logger";
+import type { ordered } from "./posted";
 import type { Row } from "./rows";
 import type { RunTrace } from "./traces";
 import { Anchors } from "@brianjenkins94/editor-api/anchors";
 import { annotations } from "@brianjenkins94/editor-api/annotations";
 import * as vscode from "vscode";
 import { blobOid } from "../../shared/blob-oid";
+import { listenForValues } from "./posted";
 import { rowsOf } from "./rows";
 import { keepRun, keptRuns } from "./runs";
 import { declarationsHolding, inputOf, spanAround, traceKey } from "./traces";
@@ -456,7 +458,7 @@ async function traceOf(uri: string, run: Session, inputs: string[], executed: [[
 	};
 }
 
-export function installValues(context: vscode.ExtensionContext, log: Logger | undefined, redraw: (uri: string) => void, answered: (session: string) => void): void {
+export function installValues(context: vscode.ExtensionContext, log: Logger | undefined, redraw: (uri: string) => void, answered: (session: string) => void, order: ReturnType<typeof ordered>): void {
 	const uriOf = (path: string): string => vscode.Uri.file(path).toString();
 	const pending = new Set<string>();
 	let scheduled = false;
@@ -710,14 +712,22 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 				});
 			}
 		}),
+		listenForValues(vscode, function(session, live, event) {
+			valuesCame(session, live, event);
+			order.came(session);
+		}),
 		vscode.debug.onDidReceiveDebugSessionCustomEvent(({ session, event, body }) => {
 			const live = session.configuration["__live"] === true;
 
 			if (event === "values") {
 				valuesCame(session.id, live, body as ValuesEvent);
 			} else if (event === "ended") {
+				const ended = body as EndedEvent;
+
 				told.add(session.id);
-				endedCame(session.id, live, body as EndedEvent);
+				order.once(session.id, ended.after, () => {
+					endedCame(session.id, live, ended);
+				});
 			} else if (event === "effects") {
 				inputsOf.set(session.id, (body as EffectsEvent).effects.filter((effect) => effect.how === "made" || effect.how === "given").map((effect) => inputOf(effect.capability, effect.resource)));
 			} else if (event === "coverage") {
@@ -737,17 +747,19 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 			const { program } = session.configuration;
 			const live = session.configuration["__live"] === true;
 
-			if (!told.delete(session.id) && typeof program === "string" && !live) {
-				endedCame(session.id, false, { "file": program });
-			}
-
-			for (const key of going.keys()) {
-				if (key.startsWith(`${session.id} `)) {
-					going.delete(key);
+			order.ended(session.id, () => {
+				if (!told.delete(session.id) && typeof program === "string" && !live) {
+					endedCame(session.id, false, { "file": program });
 				}
-			}
 
-			void keeping(session.id);
+				for (const key of going.keys()) {
+					if (key.startsWith(`${session.id} `)) {
+						going.delete(key);
+					}
+				}
+
+				void keeping(session.id);
+			});
 		})
 	);
 }

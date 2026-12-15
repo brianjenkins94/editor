@@ -4,6 +4,7 @@ import type { Rule } from "@brianjenkins94/util/silo/policy";
 import { refreshPane } from "@brianjenkins94/editor-api/pane";
 import * as vscode from "vscode";
 import { installCoverage } from "./coverage";
+import { ordered } from "./posted";
 import { endMarks, installValues, runsShown, valueItems, valuesState } from "./values";
 
 const VIEW = "margin";
@@ -98,7 +99,9 @@ export function activate(context: vscode.ExtensionContext): void {
 		}
 	};
 
-	installValues(context, undefined, redraw, clear);
+	const order = ordered();
+
+	installValues(context, undefined, redraw, clear, order);
 
 	context.subscriptions.push(
 		vscode.commands.registerCommand("margin.paneView", (uri: unknown): PaneContent | undefined => {
@@ -159,9 +162,11 @@ export function activate(context: vscode.ExtensionContext): void {
 				const ask = body as AskEvent;
 				const uri = vscode.Uri.file(ask.file).toString();
 
-				clear(session.id);
-				asks.set(uri, { "session": session.id, "ask": ask });
-				redraw(uri);
+				order.once(session.id, ask.after, function() {
+					clear(session.id);
+					asks.set(uri, { "session": session.id, "ask": ask });
+					redraw(uri);
+				});
 			}
 		}),
 		// (a run that goes on without an answer, or ends, takes its question with it)

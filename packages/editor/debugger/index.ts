@@ -1,4 +1,4 @@
-import type { CoverageEvent, DecideRequest, RunEnd } from "@brianjenkins94/editor-api";
+import type { AfterValues, CoverageEvent, DecideRequest, PostedValues, RunEnd, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
@@ -7,6 +7,7 @@ import type { Answer } from "../run/paused";
 import type { Ended, Paused } from "../run/worker";
 import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
+import { POST_VALUES } from "@brianjenkins94/editor-api";
 import { isEntry } from "@brianjenkins94/util/env";
 import { installDecide } from "../capabilities/decide";
 import { installPolicy } from "../capabilities/policy";
@@ -47,11 +48,23 @@ interface Session {
 	"answered"?: (answer: Answer) => void;
 	// (the files the run told values of, each with the line of its last, and whether the Margin's been told how it ended)
 	"told": Map<string, number>;
+	// (sends a values event, to the Margin itself once it's listening, else as the session's: D-14; and how many it has)
+	"values": (event: ValuesEvent) => void;
+	"posted"?: number;
 	"ended"?: true;
 }
 
 // Where a run ended short, in which file.
 type EndIn = RunEnd & { "file": string };
+
+// (the Margin's channel, once it has named it)
+let margin: BroadcastChannel | undefined;
+
+function afterValues(session: Session): AfterValues {
+	return session.posted === undefined
+		? {}
+		: { "after": session.posted };
+}
 
 // How the run ended, for the Margin, once (the run contract's `ended`): each file it told values of, and the program, the
 // one it ended short in with where. First, what its calls reached (`effects`), which the Margin keeps its trace by, and how
@@ -91,6 +104,7 @@ function tellEnded(session: Session, result: Ended | undefined): void {
 
 		session.event("ended", {
 			"file": file,
+			...afterValues(session),
 			...kind === undefined
 				? {}
 				: {
@@ -240,7 +254,7 @@ const REQUESTS: Record<string, Handler> = {
 
 					session.told.delete(event.file);
 					session.told.set(event.file, line ?? session.told.get(event.file) ?? 0);
-					session.event("values", event);
+					session.values(event);
 				},
 				"log": launched?.running.log ?? function(line) {
 					session.event("output", { "category": "stdout", "output": line + "\n" });
@@ -259,7 +273,10 @@ const REQUESTS: Record<string, Handler> = {
 					session.event("stopped", { "reason": at.reason, "threadId": 1 });
 
 					if (at.ask !== undefined) {
-						session.event("ask", at.ask);
+						session.event("ask", {
+							...at.ask,
+							...afterValues(session)
+						});
 					}
 				},
 				"answered": function(answer) {
@@ -420,10 +437,12 @@ const REQUESTS: Record<string, Handler> = {
 };
 
 // A session's adapter: VS Code hands it the session's requests, and it answers each and says what happened.
-function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, runs: RunRegistry, span: Span): vscodeApi.DebugAdapter {
+function adapterOf(vscode: typeof vscodeApi, { id, configuration }: vscodeApi.DebugSession, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, runs: RunRegistry, span: Span): vscodeApi.DebugAdapter {
 	const sent = new vscode.EventEmitter<vscodeApi.DebugProtocolMessage>();
 	let seq = 0;
 	let next: (() => void)[] = [];
+	// (one way for all a session's values, so they come in order)
+	const channel = margin;
 
 	function send(message: Record<string, unknown>): void {
 		seq += 1;
@@ -463,6 +482,16 @@ function adapterOf(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefin
 		"told": new Map(),
 		"event": function(event, body) {
 			send({ "type": "event", "event": event, "body": body });
+		},
+		"values": function(event) {
+			if (channel === undefined) {
+				session.event("values", event);
+
+				return;
+			}
+
+			channel.postMessage({ "session": id, "live": configuration["__live"] === true, "event": event } satisfies PostedValues);
+			session.posted = (session.posted ?? 0) + 1;
 		},
 		"then": function(each) {
 			next.push(each);
@@ -596,6 +625,9 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 		});
 	}
 
+	vscode.commands.registerCommand(POST_VALUES, function(name: string) {
+		margin = new BroadcastChannel(name);
+	});
 	vscode.debug.onDidStartDebugSession(function() {
 		void vscode.commands.executeCommand("setContext", "editor.skipWaits", false);
 	});
@@ -624,7 +656,7 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 	});
 	vscode.debug.registerDebugAdapterDescriptorFactory("tsval", {
 		"createDebugAdapterDescriptor": function(session) {
-			return new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, buffer, hub, bablr, runs, parent.span("editor.debugger.session", { "name": session.name })));
+			return new vscode.DebugAdapterInlineImplementation(adapterOf(vscode, session, buffer, hub, bablr, runs, parent.span("editor.debugger.session", { "name": session.name })));
 		}
 	});
 }

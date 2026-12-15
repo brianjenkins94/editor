@@ -740,6 +740,22 @@ export const channels: ChannelSpec[] = [
 		"description": "The user-data filesystem announcing its changes to the editor's other tabs."
 	},
 	{
+		"a": "workbench",
+		"b": "channel:editor.values.*",
+		"protocol": "a run's values, as the run contract's values events (D-14)",
+		"transport": "BroadcastChannel",
+		"reason": "bulk data",
+		"description": "Each tsval session's values, posted to the Margin in its extension host, copied once where VS Code's debug protocol writes them as JSON three times."
+	},
+	{
+		"a": "exthost:LocalWebWorker:0",
+		"b": "channel:editor.values.*",
+		"protocol": "a run's values, as the run contract's values events (D-14)",
+		"transport": "BroadcastChannel",
+		"reason": "bulk data",
+		"description": "The Margin's own channel, opened as it activates and named to the page with editor.debug.postValues."
+	},
+	{
 		"a": "*",
 		"b": "channel:editor.coverage",
 		"protocol": "the evidence runtime's asks and answers (shared/evidence-runtime.ts)",
