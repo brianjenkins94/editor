@@ -20,6 +20,7 @@ export interface PreviewProfiled {
 export interface ProfiledWindow { "key": string; "port": number; "page": Window }
 
 export const PROFILE_MS = 5000;
+export const CAN_PROFILE = "Profiler" in globalThis;
 const SAMPLE_MS = 10;
 
 type ProfilerConstructor = new (options: { "sampleInterval": number; "maxBufferSize": number }) => { "stop": () => Promise<ProfilerTrace> };
@@ -28,7 +29,7 @@ async function capture(page: Window, durationMs: number): Promise<Pick<PreviewPr
 	const { Profiler } = page as Window & Partial<Record<"Profiler", ProfilerConstructor>>;
 
 	if (Profiler === undefined) {
-		throw new Error("this browser has no JS Self-Profiling (Profiler): Chromium's has it");
+		throw new Error("this browser has no JS Self-Profiling (Profiler): Chrome's and Edge's have it, Brave's doesn't");
 	}
 
 	const duration = Math.min(Math.max(durationMs, 100), 60_000);

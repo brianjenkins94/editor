@@ -40,6 +40,15 @@ test("a preview window's Profile button keeps where its page's time went with th
 	const shown = previewWindows(page);
 
 	await expect(shown.frameLocator("iframe[title^='Preview']").locator("#app")).toHaveText("busy", { "timeout": 90_000 });
+
+	// (a browser without the profiler, as Brave is, has the button say so, and there's nothing more to profile)
+	if (!await page.evaluate(() => "Profiler" in window)) {
+		await expect(shown.locator("[aria-label='Profile its page']")).toBeDisabled();
+		await expect(shown.locator("[aria-label='Profile its page']")).toHaveAttribute("title", /This browser can't profile a page/u);
+
+		return;
+	}
+
 	await shown.locator("[aria-label='Profile its page']").click();
 
 	// While it samples, the button says so.

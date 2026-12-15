@@ -14,7 +14,7 @@ import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { Icon } from "./icon";
 import { askInWindow } from "./preview-ask";
 import { installPreviewCdp, openDevtoolsPanel } from "./preview-devtools";
-import { createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
+import { CAN_PROFILE, createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
 import { installPreviewRoutes } from "./preview-routes";
 import "theme/components/button";
 import "theme/components/input";
@@ -48,7 +48,9 @@ const LOCALHOST = /^(?:localhost|127\.0\.0\.1|\[::1\])$/u;
 function WindowActions({ restart, another, profile, devtools }: { "restart"?: () => void; "another": () => void; "profile": () => Promise<unknown>; "devtools": () => boolean }) {
 	const [docked, setDocked] = useState(false);
 	const [profiling, setProfiling] = useState(false);
-	const title = `Profile its page for ${String(PROFILE_MS / 1000)} seconds`;
+	const title = CAN_PROFILE
+		? `Profile its page for ${String(PROFILE_MS / 1000)} seconds`
+		: "This browser can't profile a page: it has no JS Self-Profiling (Chrome and Edge do, Brave doesn't)";
 
 	return (
 		<>
@@ -62,6 +64,7 @@ function WindowActions({ restart, another, profile, devtools }: { "restart"?: ()
 				title={profiling ? "Profiling its page…" : title}
 				aria-label={profiling ? "Profiling its page" : "Profile its page"}
 				loading={profiling}
+				disabled={!CAN_PROFILE}
 				onClick={() => {
 					setProfiling(true);
 					void profile().catch(() => undefined).finally(() => { setProfiling(false); });

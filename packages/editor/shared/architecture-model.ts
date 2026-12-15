@@ -159,6 +159,12 @@ export const nodes: NodeSpec[] = [
 		"condition": "when a run reads a package's files"
 	},
 	{
+		"id": "net:lighter.codehike.org",
+		"description": "The grammars and themes the Changes panel colours a diff with (shell/git-codehike.tsx).",
+		"observedBy": "the service worker's fetch probe",
+		"condition": "when a diff is shown"
+	},
+	{
 		"id": "net:www.schemastore.org",
 		"description": "The JSON extension's schemas for files it knows by name, such as tsconfig.json.",
 		"observedBy": "the service worker's fetch probe",
