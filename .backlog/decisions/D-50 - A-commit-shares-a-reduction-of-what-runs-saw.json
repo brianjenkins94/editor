@@ -26,7 +26,7 @@
     "Every `silo test` in Node is profiled, but in CI. Each function's time goes by its name, not its span, with what it called outside the repository counted as its own. Brave's come later, through DevTools."
   ],
   "consequences": [
-    "The workspace's evidence goes from 742 files and 11.7 MB to 35 and 2.3 MB with none of its 416,337 links from a test to a statement lost, and its runs from 3.4 MB to 504 KB, in 1.2 s.",
+    "The workspace's evidence goes from 742 files and 11.7 MB to 35 and 2.3 MB with none of its 412,166 links from a test to a statement lost, and its runs from 3.4 MB to 504 KB. It takes 1 s in Node and 8 s in the editor, in a hidden tab.",
     "Evidence reaches others at a commit, not as each run ends, and only this machine has every count and every run.",
     "A function's name lasts through an edit to it, so a slowdown the edit caused shows, which a span's id wouldn't let it. A rename starts its times again, and callbacks with no name count as the function they're in.",
     "Naming by span would also have BABLR parse each file profiled, 7 to 19 s each in Node. Profiling adds about a tenth to a test run: 1.4 s to the 13.4 s of backlog's.",
