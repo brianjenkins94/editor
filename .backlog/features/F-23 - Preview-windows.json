@@ -14,5 +14,11 @@
     "F-22",
     "F-24",
     "F-26"
+  ],
+  "questions": [
+    {
+      "id": "own-address",
+      "text": "A page in a preview window is at a path of the editor's own site, so its location.origin is the editor's and not http://localhost:<port>, and a link or redirect it follows to another localhost port leaves the tab for the machine (D-29 sends only a driven goto and a fetch to the run's server). The admin app signs in that way: to the API on 8787, and back to location.origin (packages/admin/src/session.ts). So its pages, 15 files no kept run reaches, can't be opened signed in in the editor; only Node's test/workbench/admin.mjs does. Should each server get an address of its own, as <port>.localhost here and a wildcard domain where the editor is hosted, which GitHub Pages can't give? Or should the editor carry such a redirect to the run's server and tell the app its address there?"
+    }
   ]
 }
