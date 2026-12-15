@@ -351,10 +351,15 @@ test("into open shadow roots, as Playwright goes: selectors crossing them, roles
 	await same((where) => where.getByPlaceholder("Hint"), 1);
 	await same((where) => where.locator("#plain"), ["Save"], texts);
 
-	// An action on what's inside one, not covered by its own host.
-	await ours.getByRole("button", { "name": "Inner" }).click();
-	await ours.locator("#plain").click();
-	assert.deepEqual(await page.evaluate(() => globalThis.clicked.slice(-2)), ["BUTTON", "X-BUTTON"]);
+	// An action on what's inside one, not covered by its own host: on the same element a real click lands on.
+	for (const where of [page, ours]) {
+		await where.getByRole("button", { "name": "Inner" }).click();
+		await where.locator("#plain").click();
+	}
+
+	const landed = await page.evaluate(() => globalThis.clicked);
+
+	assert.deepEqual(landed.slice(2), landed.slice(0, 2));
 	await ours.getByRole("textbox", { "name": "Named" }).fill("changed");
 	await expect(ours.getByRole("textbox", { "name": "Named" })).toHaveValue("changed");
 });
@@ -421,6 +426,35 @@ test("a click on a button whose icon is slotted into it, the icon what's under t
 
 	assert.equal(await clicks(async () => page.locator("x-iconed button").click({ "timeout": 2000 })), 1);
 	assert.equal(await clicks(async () => ours.locator("x-iconed button").click({ "timeout": 2000 })), 1);
+	await fresh();
+});
+
+test("a click on a button whose label is its host's own text: heard by the button in the shadow root, as Web Awesome's submits its form, on either side", async () => {
+	const clicks = async (click) => {
+		await page.setContent("<x-labelled>Send</x-labelled>");
+		await page.addScriptTag({ "content": ENGINE });
+		await page.evaluate(() => {
+			if (customElements.get("x-labelled") === undefined) {
+				customElements.define("x-labelled", class extends HTMLElement {
+					constructor() {
+						super();
+						this.attachShadow({ "mode": "open" }).innerHTML = "<button><slot name=start></slot><slot></slot></button>";
+					}
+				});
+			}
+
+			globalThis.clicked = 0;
+			document.querySelector("x-labelled").shadowRoot.querySelector("button").addEventListener("click", () => {
+				globalThis.clicked += 1;
+			});
+		});
+		await click();
+
+		return page.evaluate(() => globalThis.clicked);
+	};
+
+	assert.equal(await clicks(async () => page.locator("x-labelled").click({ "timeout": 2000 })), 1);
+	assert.equal(await clicks(async () => ours.locator("x-labelled").click({ "timeout": 2000 })), 1);
 	await fresh();
 });
 

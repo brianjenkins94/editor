@@ -744,7 +744,25 @@ function hitAt(element: Element): Element | null {
 		hit = inside;
 	}
 
-	return hit;
+	return slotOfText(hit, x, y) ?? hit;
+}
+
+/** The slot drawing the text at a point, when `host` has it as its own text: where the browser sends a pointer's events,
+ *  so a button in the shadow root around the slot hears them, though it answers the point with the host. */
+function slotOfText(host: Element | null, x: number, y: number): Element | undefined {
+	const slots = host?.shadowRoot?.querySelectorAll("slot") ?? [];
+
+	return Array.from(slots).find((slot) => slot.assignedNodes().some((node) => {
+		if (node.nodeType !== 3) {
+			return false;
+		}
+
+		const range = (node.ownerDocument as Document).createRange();
+
+		range.selectNode(node);
+
+		return Array.from(range.getClientRects()).some((box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom);
+	}));
 }
 
 /** Whether `found` is `element` or in it — through the slot it's assigned to, as the browser draws it and Playwright goes:
