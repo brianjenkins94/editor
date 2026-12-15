@@ -1,4 +1,5 @@
 import type { SpecResult } from ".";
+import type { RealmAnswer } from "../shared/coverage";
 import type { Hub } from "@brianjenkins94/hub";
 import { createHub, portTransport } from "@brianjenkins94/hub";
 import { askRealms, linesRan, versionsOf, watchRealms } from "../shared/coverage";
@@ -13,6 +14,31 @@ async function ranSince(before: string[]) {
 	const fresh = started.realms().filter((realm) => !before.includes(realm));
 
 	return fresh.length > 0 ? await askRealms({ "ask": "ran", "realms": fresh }) : [];
+}
+
+// (this worker's own realm, where the spec's file runs, served counted: serve.ts; there once a counted module has loaded)
+interface Own { "realm": string; "mark": (id: string) => void; "since": (id: string) => RealmAnswer["ran"] | undefined; "versions": (ran: RealmAnswer["ran"]) => RealmAnswer["versions"] }
+
+function own() {
+	return (globalThis as { "__evidence"?: Own }).__evidence;
+}
+
+// What this realm ran since the mark, as its answer: the spec's own lines, and the helpers' it called.
+function ranHere(mark: string): RealmAnswer[] {
+	const realm = own();
+	const ran = realm?.since(mark);
+
+	if (ran === undefined) {
+		return [];
+	}
+
+	const answer = {
+		"realm": realm.realm,
+		"ran": ran,
+		"versions": realm.versions(ran)
+	};
+
+	return [answer];
 }
 
 addEventListener("message", (event: MessageEvent) => {
@@ -44,7 +70,15 @@ async function runSpecFile(url: string, runner: string, helpers: string, builtin
 			if (kind === "start") {
 				ran = undefined;
 				before = started.realms();
+				own()?.mark(titles ?? "");
 			} else if (kind === "end") {
+				const here = ranHere(titles ?? "");
+
+				if (here.length > 0) {
+					ran = linesRan(here, ran);
+					versions = versionsOf(here, versions);
+				}
+
 				results.push({ "titles": JSON.parse(titles!) as string[], "outcome": outcome!, ...error === undefined ? {} : { "error": error }, ...ran === undefined ? {} : { "ran": ran, "versions": versions } });
 				ran = undefined;
 			} else if (kind === "done") {
