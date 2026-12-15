@@ -1,0 +1,213 @@
+{"program":"packages/admin/deployment.ts","runs":3,"clean":3,"mean":150,"median":131,"sd":32.9}
+{"program":"packages/admin/deployment.ts","test":"packages/admin/deployment.ts#","runs":3,"mean":149,"median":130,"sd":33.3}
+{"program":"packages/almostnode/runtime.ts","runs":7,"clean":7,"mean":994,"median":661,"sd":471}
+{"program":"packages/almostnode/runtime.ts","test":"packages/almostnode/runtime.ts#","runs":7,"mean":993,"median":660,"sd":471}
+{"program":"packages/almostnode/shims/crypto.ts","runs":3,"clean":3,"mean":284,"median":349,"sd":102}
+{"program":"packages/almostnode/shims/crypto.ts","test":"packages/almostnode/shims/crypto.ts#","runs":3,"mean":283,"median":348,"sd":102}
+{"program":"packages/backlog/src/check.ts","runs":14,"clean":14,"mean":2940,"median":2800,"sd":379}
+{"program":"packages/backlog/src/check.ts","test":"packages/backlog/src/check.ts#","runs":14,"mean":2940,"median":2800,"sd":379}
+{"program":"packages/backlog/src/decisions.ts","runs":14,"clean":14,"mean":301,"median":300,"sd":14.4}
+{"program":"packages/backlog/src/decisions.ts","test":"packages/backlog/src/decisions.ts#","runs":14,"mean":301,"median":300,"sd":14.3}
+{"program":"packages/backlog/src/evidence.ts","runs":14,"clean":14,"mean":712,"median":639,"sd":128}
+{"program":"packages/backlog/src/evidence.ts","test":"packages/backlog/src/evidence.ts#","runs":14,"mean":712,"median":639,"sd":128}
+{"program":"packages/backlog/src/links.ts","runs":14,"clean":14,"mean":1390,"median":1430,"sd":242}
+{"program":"packages/backlog/src/links.ts","test":"packages/backlog/src/links.ts#","runs":14,"mean":1390,"median":1430,"sd":242}
+{"program":"packages/backlog/src/load.ts","runs":14,"clean":14,"mean":736,"median":610,"sd":257}
+{"program":"packages/backlog/src/load.ts","test":"packages/backlog/src/load.ts#","runs":14,"mean":735,"median":610,"sd":256}
+{"program":"packages/backlog/src/ownership.ts","runs":14,"clean":14,"mean":1840,"median":1850,"sd":78.4}
+{"program":"packages/backlog/src/ownership.ts","test":"packages/backlog/src/ownership.ts#","runs":14,"mean":1840,"median":1850,"sd":78.5}
+{"program":"packages/backlog/src/records.ts","runs":14,"clean":14,"mean":1270,"median":1260,"sd":65.1}
+{"program":"packages/backlog/src/records.ts","test":"packages/backlog/src/records.ts#","runs":14,"mean":1270,"median":1260,"sd":65.3}
+{"program":"packages/backlog/src/work.ts","runs":15,"clean":15,"mean":904,"median":884,"sd":130}
+{"program":"packages/backlog/src/work.ts","test":"packages/backlog/src/work.ts#","runs":15,"mean":904,"median":885,"sd":130}
+{"program":"packages/debug-mcp/src/store.ts","runs":3,"clean":3,"mean":126,"median":125,"sd":4.09}
+{"program":"packages/debug-mcp/src/store.ts","test":"packages/debug-mcp/src/store.ts#","runs":3,"mean":126,"median":125,"sd":4.25}
+{"program":"packages/debug-mcp/test/agent.test.ts","runs":3,"clean":3,"mean":14200,"median":13900,"sd":1260}
+{"program":"packages/debug-mcp/test/agent.test.ts","test":"packages/debug-mcp/test/agent.test.ts#a hook's report of a tool around the editor is a span, from a program and never a page","runs":3,"mean":31.9,"median":33.9,"sd":3.93}
+{"program":"packages/debug-mcp/test/agent.test.ts","test":"packages/debug-mcp/test/agent.test.ts#an editor tool's call is a span on the agent source, a failed one an error","runs":3,"mean":15.5,"median":15.9,"sd":1.57}
+{"program":"packages/debug-mcp/test/agent.test.ts","test":"packages/debug-mcp/test/agent.test.ts#each tool's use is counted, through the editor and around it, kept across a restart, and asked for as agent.tools","runs":3,"mean":21.7,"median":22.4,"sd":2.41}
+{"program":"packages/debug-mcp/test/agent.test.ts","test":"packages/debug-mcp/test/agent.test.ts#what the use says about the tools: bypasses, candidates, workarounds, friction and oversize, each only past its bar","runs":3,"mean":1.81,"median":1.81,"sd":0.0147}
+{"program":"packages/debug-mcp/test/capture.test.ts","runs":3,"clean":3,"mean":12900,"median":12900,"sd":761}
+{"program":"packages/debug-mcp/test/capture.test.ts","test":"packages/debug-mcp/test/capture.test.ts#capture is off until asked for, then a channel's recent traffic shows what it carried","runs":3,"mean":1300,"median":929,"sd":533}
+{"program":"packages/debug-mcp/test/cdp-memory-realms.test.ts","runs":3,"clean":3,"mean":11200,"median":11100,"sd":598}
+{"program":"packages/debug-mcp/test/cdp-memory-realms.test.ts","test":"packages/debug-mcp/test/cdp-memory-realms.test.ts#a realm is named by what it is: the page, a worker by its name or script, a frame by its address","runs":3,"mean":10.6,"median":10.7,"sd":2.45}
+{"program":"packages/debug-mcp/test/cdp-memory-realms.test.ts","test":"packages/debug-mcp/test/cdp-memory-realms.test.ts#with no endpoint and no gauge reading memory, metrics_query says why there's none","runs":3,"mean":1960,"median":369,"sd":2280}
+{"program":"packages/debug-mcp/test/cdp-memory.test.ts","runs":3,"clean":3,"mean":2700,"median":2240,"sd":1960}
+{"program":"packages/debug-mcp/test/cdp-memory.test.ts","test":"packages/debug-mcp/test/cdp-memory.test.ts#with a DevTools endpoint, each realm of a linked tab's page is read: its heap and its backing stores","runs":3,"mean":10300,"median":10300,"sd":87.8}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","runs":3,"clean":3,"mean":4210,"median":2890,"sd":4630}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","test":"packages/debug-mcp/test/page-tools.test.ts#a call is forwarded to the page and answers with the tool's result","runs":3,"mean":6.97,"median":6.42,"sd":0.947}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","test":"packages/debug-mcp/test/page-tools.test.ts#a call waits as long as the tool says (or the call), and the page hears when it gives up","runs":3,"mean":2110,"median":2110,"sd":6.8}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","test":"packages/debug-mcp/test/page-tools.test.ts#a connected tab's tools become MCP tools, with their input schema plus `tab`","runs":3,"mean":510,"median":512,"sd":8.64}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","test":"packages/debug-mcp/test/page-tools.test.ts#a read that misses a tab leaves its tools alone — only a tab that's gone takes its tools with it","runs":3,"mean":3910,"median":3910,"sd":2.43}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","test":"packages/debug-mcp/test/page-tools.test.ts#a tab that goes away mid-call fails the call then, rather than at its timeout","runs":3,"mean":2450,"median":2460,"sd":2.82}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","test":"packages/debug-mcp/test/page-tools.test.ts#a tab that's slow to answer the first time still gets its tools registered — debug-mcp looks again","runs":3,"mean":2870,"median":2870,"sd":5.03}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","test":"packages/debug-mcp/test/page-tools.test.ts#a tool a tab adds later is registered live","runs":3,"mean":427,"median":426,"sd":1.14}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","test":"packages/debug-mcp/test/page-tools.test.ts#a tool no connected tab serves any more is removed from the list","runs":3,"mean":437,"median":437,"sd":1.15}
+{"program":"packages/debug-mcp/test/page-tools.test.ts","test":"packages/debug-mcp/test/page-tools.test.ts#with several tabs connected, a tool both serve needs a tab; a tool only one serves goes to it","runs":3,"mean":168,"median":170,"sd":6.18}
+{"program":"packages/debug-mcp/test/preview-tabs.test.ts","runs":3,"clean":3,"mean":975,"median":58,"sd":1330}
+{"program":"packages/debug-mcp/test/preview-tabs.test.ts","test":"packages/debug-mcp/test/preview-tabs.test.ts#a query for the app's tab returns the app's records — its window's scope — not the editor tab's around it","runs":3,"mean":111,"median":111,"sd":0.434}
+{"program":"packages/debug-mcp/test/preview-tabs.test.ts","test":"packages/debug-mcp/test/preview-tabs.test.ts#a tool only the app serves needs no tab; the editor tab stays the default for the rest","runs":3,"mean":443,"median":556,"sd":160}
+{"program":"packages/debug-mcp/test/preview-tabs.test.ts","test":"packages/debug-mcp/test/preview-tabs.test.ts#the app is a tab of its own (marked a preview), riding its editor tab's link","runs":3,"mean":348,"median":256,"sd":136}
+{"program":"packages/debug-mcp/test/preview-tabs.test.ts","test":"packages/debug-mcp/test/preview-tabs.test.ts#the app's logs arrive over its editor tab's link, filed under that tab","runs":3,"mean":109,"median":109,"sd":0.287}
+{"program":"packages/debug-mcp/test/sessions.test.ts","runs":3,"clean":3,"mean":975,"median":59,"sd":1330}
+{"program":"packages/debug-mcp/test/sessions.test.ts","test":"packages/debug-mcp/test/sessions.test.ts#a port another program holds is said in the session's instructions","runs":3,"mean":5.13,"median":4.67,"sd":0.853}
+{"program":"packages/debug-mcp/test/sessions.test.ts","test":"packages/debug-mcp/test/sessions.test.ts#a session whose port is taken relays to the debug-mcp there, and takes the port when it goes","runs":3,"mean":28.5,"median":29.1,"sd":1.29}
+{"program":"packages/debug-mcp/test/sessions.test.ts","test":"packages/debug-mcp/test/sessions.test.ts#another session's MCP is served over HTTP, from this machine only","runs":3,"mean":85.6,"median":83.6,"sd":3.41}
+{"program":"packages/debug-mcp/test/tabs-list.test.ts","runs":5,"clean":5,"mean":3400,"median":190,"sd":4830}
+{"program":"packages/debug-mcp/test/tabs-list.test.ts","test":"packages/debug-mcp/test/tabs-list.test.ts#a linked tab that doesn't answer in time (its page busy) is listed as silent, not left out","runs":5,"mean":5010,"median":5010,"sd":5.11}
+{"program":"packages/debug-mcp/test/tabs-list.test.ts","test":"packages/debug-mcp/test/tabs-list.test.ts#a tab that went says how: its page said it was going (a reload, a close), or its link dropped without a word (a crash)","runs":5,"mean":5180,"median":5180,"sd":9.2}
+{"program":"packages/debug-mcp/test/tabs-list.test.ts","test":"packages/debug-mcp/test/tabs-list.test.ts#tabs_list names each tab linked, and tree_state shows each tab's contexts apart, or one tab's","runs":5,"mean":3020,"median":5330,"sd":2540}
+{"program":"packages/debug-mcp/test/tabs-list.test.ts","test":"packages/debug-mcp/test/tabs-list.test.ts#tabs_list says when a page is newer than this debug-mcp, and what to do","runs":5,"mean":169,"median":173,"sd":7.55}
+{"program":"packages/debug-mcp/test/tabs.test.ts","runs":3,"clean":3,"mean":29.5,"median":18,"sd":18.1}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#architecture_state shows one tab's contexts, never the two merged, and asks which when several are connected","runs":3,"mean":608,"median":784,"sd":277}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#each record names the tab it came from, and logs_query can take one tab's","runs":3,"mean":993,"median":1350,"sd":467}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#logs_wait with a tab waits for that tab's record, not the other's","runs":3,"mean":108,"median":108,"sd":0.835}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#metrics_query summarizes one tab's metrics plane, two tabs' same-named sources kept apart","runs":3,"mean":269,"median":269,"sd":1.93}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#once a tab goes, its architecture goes with it, and the one left needs no `tab`","runs":3,"mean":486,"median":574,"sd":140}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#spans_query keeps two tabs' same-id spans apart, and takes one tab's","runs":3,"mean":2.46,"median":2.35,"sd":0.173}
+{"program":"packages/editor/capabilities/gate.ts","runs":5,"clean":5,"mean":334,"median":298,"sd":91.4}
+{"program":"packages/editor/capabilities/gate.ts","test":"packages/editor/capabilities/gate.ts#","runs":5,"mean":333,"median":297,"sd":91.8}
+{"program":"packages/editor/extensions/history/cost.ts","runs":3,"clean":3,"mean":141,"median":154,"sd":34.7}
+{"program":"packages/editor/extensions/history/cost.ts","test":"packages/editor/extensions/history/cost.ts#","runs":3,"mean":140,"median":154,"sd":35}
+{"program":"packages/editor/extensions/insights/suggestions.ts","runs":3,"clean":3,"mean":110,"median":110,"sd":0.453}
+{"program":"packages/editor/extensions/insights/suggestions.ts","test":"packages/editor/extensions/insights/suggestions.ts#","runs":3,"mean":109,"median":109,"sd":0.668}
+{"program":"packages/editor/test/node-test.test.mjs","runs":7,"clean":6,"mean":1100,"median":169,"sd":1510}
+{"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#a test's timeout fails it as node's does when it hasn't settled in time; one that settles in time passes","runs":6,"mean":107,"median":105,"sd":6.85}
+{"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#mock: fn, method and timers do as node's do — the same tests pass under both","runs":7,"mean":113,"median":109,"sd":6.83}
+{"program":"packages/editor/test/page-tools.test.mjs","runs":4,"clean":4,"mean":49.8,"median":43,"sd":20.8}
+{"program":"packages/editor/test/page-tools.test.mjs","test":"packages/editor/test/page-tools.test.mjs#the editor's tools are listed while its tab is connected, each named <family>_<verb>","runs":4,"mean":501,"median":501,"sd":6.18}
+{"program":"packages/editor/workbench/git-service.ts","runs":3,"clean":3,"mean":637,"median":633,"sd":15.2}
+{"program":"packages/editor/workbench/git-service.ts","test":"packages/editor/workbench/git-service.ts#","runs":3,"mean":636,"median":632,"sd":15.2}
+{"program":"packages/editor/workbench/runs.ts","runs":4,"clean":4,"mean":376,"median":345,"sd":42.1}
+{"program":"packages/editor/workbench/runs.ts","test":"packages/editor/workbench/runs.ts#","runs":4,"mean":376,"median":345,"sd":41.6}
+{"program":"packages/editor/workbench/versions.ts","runs":3,"clean":3,"mean":396,"median":400,"sd":16.4}
+{"program":"packages/editor/workbench/versions.ts","test":"packages/editor/workbench/versions.ts#","runs":3,"mean":396,"median":400,"sd":16.4}
+{"program":"packages/observability/src/arch-store.ts","runs":4,"clean":4,"mean":2700,"median":2680,"sd":34.7}
+{"program":"packages/observability/src/arch-store.ts","test":"packages/observability/src/arch-store.ts#","runs":4,"mean":2700,"median":2680,"sd":34.8}
+{"program":"packages/observability/src/flows.ts","runs":3,"clean":3,"mean":103,"median":103,"sd":2.39}
+{"program":"packages/observability/src/flows.ts","test":"packages/observability/src/flows.ts#","runs":3,"mean":103,"median":103,"sd":2.6}
+{"program":"packages/observability/src/index.ts","runs":4,"clean":4,"mean":917,"median":1100,"sd":281}
+{"program":"packages/observability/src/index.ts","test":"packages/observability/src/index.ts#","runs":4,"mean":917,"median":1100,"sd":282}
+{"program":"packages/observability/src/log-subject.ts","runs":4,"clean":4,"mean":101,"median":100,"sd":1.92}
+{"program":"packages/observability/src/log-subject.ts","test":"packages/observability/src/log-subject.ts#","runs":4,"mean":101,"median":100,"sd":1.88}
+{"program":"packages/observability/src/metrics.ts","runs":4,"clean":4,"mean":265,"median":238,"sd":47.4}
+{"program":"packages/observability/src/metrics.ts","test":"packages/observability/src/metrics.ts#","runs":4,"mean":265,"median":238,"sd":47.3}
+{"program":"packages/observability/src/page-tools.ts","runs":4,"clean":4,"mean":223,"median":215,"sd":10.2}
+{"program":"packages/observability/src/page-tools.ts","test":"packages/observability/src/page-tools.ts#","runs":4,"mean":223,"median":215,"sd":10.2}
+{"program":"packages/playwright/src/expect.ts","runs":4,"clean":4,"mean":118,"median":110,"sd":22.5}
+{"program":"packages/playwright/src/expect.ts","test":"packages/playwright/src/expect.ts#","runs":4,"mean":117,"median":109,"sd":22.7}
+{"program":"packages/playwright/test/engine.test.mjs","runs":5,"clean":4,"mean":2790,"median":3290,"sd":1130}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#a click on a button whose icon is slotted into it, the icon what's under the pointer: not covered, on either side","runs":4,"mean":53.5,"median":49.9,"sd":5.52}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#a click on a checkbox drawn over its input, in a shadow root's label: what's under the pointer clicked, so it's checked, on either side","runs":4,"mean":59.6,"median":54.1,"sd":9.46}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#a frame driven as a page keeps its focus when another takes it, and is told focus moving within it","runs":4,"mean":81.9,"median":81.3,"sd":2.7}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#actions: fill, check, select, click, press Enter submits","runs":4,"mean":36.2,"median":35,"sd":4.98}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#expect: waits until it holds, and .not","runs":4,"mean":696,"median":696,"sd":2.68}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: alt text","runs":4,"mean":3.14,"median":2.7,"sd":0.953}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: chained role in test id","runs":4,"mean":3.14,"median":2.97,"sd":0.777}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: css","runs":4,"mean":491,"median":577,"sd":149}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: css, chained","runs":4,"mean":6.14,"median":6.11,"sd":1.24}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, has","runs":4,"mean":3.13,"median":3.36,"sd":0.475}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, hasNotText","runs":4,"mean":2.63,"median":2.41,"sd":0.465}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, hasText","runs":4,"mean":3.06,"median":3.16,"sd":0.535}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, visible","runs":4,"mean":2.93,"median":3.11,"sd":0.589}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: first","runs":4,"mean":3.79,"median":3.41,"sd":1.24}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label","runs":4,"mean":4.86,"median":4.02,"sd":1.66}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, aria-label","runs":4,"mean":4.61,"median":3.91,"sd":2.43}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, checkbox","runs":4,"mean":4.01,"median":4.67,"sd":1.29}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, wrapping","runs":4,"mean":5.02,"median":3.39,"sd":2.29}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: last","runs":4,"mean":3.52,"median":2.81,"sd":1.5}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: locator with hasText","runs":4,"mean":3.25,"median":2.63,"sd":1.01}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: nth, first, last","runs":4,"mean":3.83,"median":3.66,"sd":0.55}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: placeholder","runs":4,"mean":3.34,"median":3.06,"sd":0.893}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role banner, main, contentinfo","runs":4,"mean":3.62,"median":3.49,"sd":1.22}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button","runs":4,"mean":7.08,"median":6.73,"sd":1.34}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, aria-label","runs":4,"mean":4.64,"median":4.2,"sd":1.5}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, default submit","runs":4,"mean":4.58,"median":4.02,"sd":1.08}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, disabled","runs":4,"mean":6.21,"median":5.67,"sd":1.76}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, exact name","runs":4,"mean":5.38,"median":5.35,"sd":1.37}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, expanded false","runs":4,"mean":5.05,"median":3.56,"sd":2.92}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, include hidden","runs":4,"mean":5.27,"median":5.71,"sd":0.682}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, input value","runs":4,"mean":6.08,"median":4.65,"sd":2.82}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, labelledby","runs":4,"mean":5.24,"median":3.92,"sd":2.48}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, name","runs":4,"mean":7.61,"median":7.6,"sd":2.01}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, name regex","runs":4,"mean":6.54,"median":5,"sd":2.33}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, pressed","runs":4,"mean":3.96,"median":3.49,"sd":0.905}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role cell","runs":4,"mean":3.55,"median":3.1,"sd":1.27}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role checkbox","runs":4,"mean":4.37,"median":3.89,"sd":1.93}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role checkbox, checked","runs":4,"mean":4.33,"median":3.17,"sd":2}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role checkbox, name","runs":4,"mean":3.9,"median":3.79,"sd":1.05}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role columnheader","runs":4,"mean":4.24,"median":3.31,"sd":1.81}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role combobox","runs":4,"mean":3.42,"median":2.99,"sd":1.12}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role dialog","runs":4,"mean":4.98,"median":4.38,"sd":2.21}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role form","runs":4,"mean":3.39,"median":3.92,"sd":0.872}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role group, legend","runs":4,"mean":4.32,"median":3.17,"sd":2.22}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading","runs":4,"mean":4.71,"median":4.25,"sd":1.51}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading, level 2","runs":4,"mean":9.2,"median":2.9,"sd":10.6}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading, level 4","runs":4,"mean":4.34,"median":2.7,"sd":2.25}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role img","runs":4,"mean":3.78,"median":3.65,"sd":1.32}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role img, name","runs":4,"mean":3.25,"median":3.33,"sd":0.874}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role link","runs":4,"mean":6.18,"median":4.75,"sd":3.49}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role link, name","runs":4,"mean":4.46,"median":4.25,"sd":0.83}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role list, listitem","runs":4,"mean":3.69,"median":2.73,"sd":1.05}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role listbox","runs":4,"mean":3.98,"median":3.09,"sd":1.78}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role navigation","runs":4,"mean":3.72,"median":3.75,"sd":1.02}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role option, selected","runs":4,"mean":3.8,"median":3.15,"sd":1.33}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role progressbar","runs":4,"mean":4.39,"median":4.82,"sd":1.67}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role radio, name","runs":4,"mean":3.66,"median":3.49,"sd":1.2}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role region","runs":4,"mean":4.25,"median":4.21,"sd":1.34}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role rowheader","runs":4,"mean":3.84,"median":4.06,"sd":1.35}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role searchbox","runs":4,"mean":4.52,"median":3.88,"sd":2.06}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role table, caption","runs":4,"mean":4.43,"median":4.48,"sd":1.73}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role textbox","runs":4,"mean":4.54,"median":3.1,"sd":2.72}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role textbox, label","runs":4,"mean":6.22,"median":3.83,"sd":4.68}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role textbox, placeholder name","runs":4,"mean":6.73,"median":3.11,"sd":4.08}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: test id","runs":4,"mean":2.93,"median":3.08,"sd":0.526}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text","runs":4,"mean":6.91,"median":6.36,"sd":2.64}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, across children","runs":4,"mean":5.77,"median":4.94,"sd":2.83}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, case-insensitive","runs":4,"mean":4.9,"median":4.65,"sd":1.73}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, exact","runs":4,"mean":4.62,"median":4.87,"sd":1.56}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, exact miss","runs":4,"mean":5.35,"median":5.25,"sd":2.17}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, input value","runs":4,"mean":4.19,"median":3.39,"sd":1.09}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, regex","runs":4,"mean":3.97,"median":3.93,"sd":0.954}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, whitespace","runs":4,"mean":3.87,"median":3.3,"sd":0.974}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: title","runs":4,"mean":3.15,"median":2.81,"sd":1.27}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#into frames, as Playwright goes: what's in one, and in one in it, and not what's outside","runs":4,"mean":325,"median":324,"sd":6.49}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#into open shadow roots, as Playwright goes: selectors crossing them, roles, names, text and actions","runs":4,"mean":60.7,"median":61,"sd":2.79}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#keys, as real ones send them: each key's code and legacy keyCode, punctuation's not its character's","runs":4,"mean":117,"median":118,"sd":14.1}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#states, as Playwright reads them","runs":4,"mean":44.3,"median":41.8,"sd":3.52}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#toHaveCSS: a property's computed value, a custom property's too, as the browser computes it","runs":4,"mean":249,"median":248,"sd":1.97}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#typing into an EditContext, as real keys do: the same events, the same text","runs":4,"mean":21.2,"median":21.1,"sd":1.74}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#waiting: an action waits for its element; strictness and covering are said","runs":4,"mean":967,"median":967,"sd":2.8}
+{"program":"packages/playwright/test/request.test.mjs","runs":5,"clean":4,"mean":45.4,"median":50,"sd":18.4}
+{"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#a GET, its query given as params, and a header of its own","runs":4,"mean":396,"median":441,"sd":112}
+{"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#a POST of an object is JSON, of a string as it is, each with its content-type","runs":4,"mean":15.8,"median":17.5,"sd":2.75}
+{"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#its body as bytes, as they were, and as JSON","runs":4,"mean":7.23,"median":6.39,"sd":2.44}
+{"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#not ok: said, or thrown with failOnStatusCode","runs":4,"mean":11.7,"median":12.7,"sd":2.86}
+{"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#put, patch, delete and head, by their methods; fetch's method its option, GET without one","runs":4,"mean":38.4,"median":39.3,"sd":5.56}
+{"program":"packages/playwright/test/route.test.mjs","runs":5,"clean":4,"mean":45.4,"median":50,"sd":18.6}
+{"program":"packages/playwright/test/route.test.mjs","test":"packages/playwright/test/route.test.mjs#a route's glob or RegExp matches what Playwright's matches","runs":4,"mean":1310,"median":1040,"sd":556}
+{"program":"packages/playwright/test/route.test.mjs","test":"packages/playwright/test/route.test.mjs#the newest route answers first; fallback hands it to the one before; times runs out; a throw aborts","runs":4,"mean":1.31,"median":1.26,"sd":0.167}
+{"program":"packages/playwright/test/route.test.mjs","test":"packages/playwright/test/route.test.mjs#what a handler reads of the request, and continue, abort and fulfill's own headers and bytes","runs":4,"mean":0.547,"median":0.473,"sd":0.109}
+{"program":"packages/silo/src/check.ts","runs":14,"clean":14,"mean":1360,"median":1350,"sd":211}
+{"program":"packages/silo/src/check.ts","test":"packages/silo/src/check.ts#","runs":14,"mean":1360,"median":1350,"sd":211}
+{"program":"packages/silo/src/cost.ts","runs":6,"clean":6,"mean":97.2,"median":99,"sd":3.81}
+{"program":"packages/silo/src/cost.ts","test":"packages/silo/src/cost.ts#","runs":6,"mean":97.1,"median":98.7,"sd":4.11}
+{"program":"packages/silo/src/history.ts","runs":6,"clean":4,"mean":894,"median":865,"sd":104}
+{"program":"packages/silo/src/history.ts","test":"packages/silo/src/history.ts#","runs":4,"mean":909,"median":865,"sd":109}
+{"program":"packages/silo/src/ledger.ts","runs":6,"clean":6,"mean":128,"median":126,"sd":5.52}
+{"program":"packages/silo/src/ledger.ts","test":"packages/silo/src/ledger.ts#","runs":6,"mean":128,"median":127,"sd":5.24}
+{"program":"packages/silo/src/test.ts","runs":16,"clean":16,"mean":643,"median":641,"sd":30.5}
+{"program":"packages/silo/src/test.ts","test":"packages/silo/src/test.ts#","runs":16,"mean":642,"median":640,"sd":30.8}
+{"program":"packages/silo/src/typescript.ts","runs":6,"clean":4,"mean":1720,"median":2160,"sd":804}
+{"program":"packages/silo/src/typescript.ts","test":"packages/silo/src/typescript.ts#","runs":4,"mean":2180,"median":2160,"sd":40.5}
+{"program":"packages/silo/src/work.ts","runs":6,"clean":6,"mean":106,"median":107,"sd":4.86}
+{"program":"packages/silo/src/work.ts","test":"packages/silo/src/work.ts#","runs":6,"mean":106,"median":107,"sd":4.91}
+{"program":"packages/site/src/gate.ts","runs":3,"clean":3,"mean":907,"median":930,"sd":127}
+{"program":"packages/site/src/gate.ts","test":"packages/site/src/gate.ts#","runs":3,"mean":906,"median":929,"sd":127}
+{"program":"packages/site/src/tarballs.ts","runs":3,"clean":3,"mean":139,"median":119,"sd":32.5}
+{"program":"packages/site/src/tarballs.ts","test":"packages/site/src/tarballs.ts#","runs":3,"mean":139,"median":119,"sd":32.6}
+{"program":"packages/theme/test/budget.mjs","runs":5,"clean":5,"mean":48.7,"median":62,"sd":15.9}
+{"program":"packages/theme/test/budget.mjs","test":"packages/theme/test/budget.mjs#stitchesDeclarations is held to its budget","runs":4,"mean":0.526,"median":0.536,"sd":0.0248}
+{"program":"packages/theme/test/budget.mjs","test":"packages/theme/test/budget.mjs#webawesomeDisables is held to its budget","runs":4,"mean":0.0808,"median":0.076,"sd":0.0061}
+{"program":"packages/tsval/src/index.ts","runs":16,"clean":16,"mean":1200,"median":1030,"sd":591}
+{"program":"packages/tsval/src/index.ts","test":"packages/tsval/src/index.ts#","runs":16,"mean":1200,"median":1030,"sd":591}
