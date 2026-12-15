@@ -28,6 +28,7 @@ import { parseEnv } from "./env";
 import { Request, Response } from "./fetch";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
+import vite from "./vite.ts?raw";
 import wrangler from "./wrangler.ts?raw";
 
 const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran"]; "versions": (ran: RealmAnswer["ran"]) => RealmAnswer["versions"]; "quiet": () => void } }).__evidence;
@@ -391,6 +392,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	fs.writeFileSync("/editor/playwright.js", playwright);
 	// (wrangler and cloudflare:workers: the API's Worker, run in this worker, D-25)
 	fs.writeFileSync("/editor/wrangler.ts", wrangler);
+	// (vite, as a vite.config.ts imports it: F-54)
+	fs.writeFileSync("/editor/vite.ts", vite);
 
 	const linked = createHub({ "id": "run" });
 
@@ -575,6 +578,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			"@playwright/test": "/editor/playwright-test.js",
 			"playwright": "/editor/playwright.js",
 			"playwright-core": "/editor/playwright.js",
+			"vite": "/editor/vite.ts",
 			"wrangler": "/editor/wrangler.ts",
 			"cloudflare:workers": "/editor/wrangler.ts"
 		}

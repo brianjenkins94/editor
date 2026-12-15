@@ -3,6 +3,7 @@ import type { RealmAnswer } from "../shared/coverage";
 import type { Hub } from "@brianjenkins94/hub";
 import { createHub, portTransport } from "@brianjenkins94/hub";
 import { askRealms, linesRan, versionsOf, watchRealms } from "../shared/coverage";
+import { serveFolder } from "./dev-server";
 import { editorPlaywright } from "./playwright-host";
 
 const specHub = createHub({ "id": "spec" });
@@ -60,6 +61,7 @@ async function runSpecFile(url: string, runner: string, helpers: string, builtin
 	let versions: Record<string, string> = {};
 
 	Object.assign(globalThis, {
+		"__editorServe": async (folder: string) => serveFolder(hub, folder),
 		"__editorPlaywright": editorPlaywright(hub, async () => {
 			const answers = await ranSince(before);
 

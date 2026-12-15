@@ -306,9 +306,10 @@ class Repository {
 /**
  * The API and its GitHub, for one person signed in. `repositories`: "owner/repo" → { files, message }, each made a
  * repository of one commit. Returns its routes' handler, each repository (`repository("ann/app")`), what the sign-in pushed
- * and started with (`seen`), and every call (`asked`).
+ * and started with (`seen`), and every call (`asked`). `answers`: what else it answers, by `METHOD /path`, each a value or
+ * what makes one of the request's form and address.
  */
-export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositories = {} } = {}) {
+export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositories = {}, answers = {} } = {}) {
 	const kept = new Map(Object.entries(repositories).map(([name, { files, message }]) => {
 		const repository = new Repository();
 
@@ -327,6 +328,12 @@ export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositori
 
 		asked.push(`${request.method()} ${path}`);
 
+		const answer = answers[`${request.method()} ${path}`];
+
+		if (answer !== undefined) {
+			return json(typeof answer === "function" ? answer(new URLSearchParams(request.postData() ?? ""), url) : answer);
+		}
+
 		if (path === "/auth/par") {
 			seen.pushed = new URLSearchParams(request.postData() ?? "");
 			seen.proof = request.headers()["dpop"];
@@ -337,7 +344,7 @@ export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositori
 		if (path === "/auth/start") {
 			seen.started = url.searchParams;
 
-			return route.fulfill({ "status": 302, "headers": { "location": `${url.origin}/?${new URLSearchParams({ "code": "stand-in", "state": seen.pushed?.get("state") ?? "", "iss": api })}` } });
+			return route.fulfill({ "status": 302, "headers": { "location": `${seen.pushed?.get("redirect_uri") ?? `${url.origin}/`}?${new URLSearchParams({ "code": "stand-in", "state": seen.pushed?.get("state") ?? "", "iss": api })}` } });
 		}
 
 		if (path === "/token") {

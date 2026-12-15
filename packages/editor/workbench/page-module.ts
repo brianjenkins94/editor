@@ -1,3 +1,4 @@
+import type { Node, SourceFile, TransformerFactory } from "typescript";
 import { blobOid } from "../shared/blob-oid";
 import { preludeOf } from "../shared/evidence-runtime";
 
@@ -10,18 +11,56 @@ function shifted(code: string, lines: number): string {
 	});
 }
 
+// What a page's own server makes of its modules: the runtime its JSX calls, and the address of an import its import map
+// can't find.
+export interface PageOptions { "jsx"?: string; "resolve"?: (specifier: string) => Promise<string | undefined> }
+
+// (a module's imports, each that's found elsewhere written as where that is)
+async function readdressed(ts: typeof import("typescript"), code: string, resolve: PageOptions["resolve"]): Promise<TransformerFactory<SourceFile> | undefined> {
+	const found = new Map<string, string>();
+
+	for (const { fileName } of resolve === undefined
+		? []
+		: ts.preProcessFile(code, true, true).importedFiles) {
+		const at = await resolve(fileName);
+
+		if (at !== undefined) {
+			found.set(fileName, at);
+		}
+	}
+
+	if (found.size === 0) {
+		return undefined;
+	}
+
+	return (context) => function(file) {
+		function imported(node: Node): boolean {
+			const { parent } = ts.getOriginalNode(node);
+
+			return parent !== undefined && (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent) || (ts.isCallExpression(parent) && parent.expression.kind === ts.SyntaxKind.ImportKeyword));
+		}
+
+		return ts.visitNode(file, function visit(node: Node): Node {
+			return ts.isStringLiteral(node) && found.has(node.text) && imported(node)
+				? context.factory.createStringLiteral(found.get(node.text))
+				: ts.visitEachChild(node, visit, context);
+		}) as SourceFile;
+	};
+}
+
 // A module of the workspace's as its page loads it: TypeScript's emit, with a counter on each statement (F-41's
 // `preview`: coverage), named by its path in the workspace, and counted in a realm whose name starts with `tag`. Each
 // of `stops`' lines (1-based) keeps what was in scope each time it ran (F-60).
-export async function compiled(code: string, name: string, tag: string, stops: number[] = []): Promise<{ "code": string; "version": string }> {
+export async function compiled(code: string, name: string, tag: string, stops: number[] = [], { jsx = "react", resolve }: PageOptions = {}): Promise<{ "code": string; "version": string }> {
 	const [{ "default": ts }, { instrument }] = await Promise.all([import("typescript"), import("almostnode/instrument")]);
 	const version = await blobOid(code);
 	const sites = instrument(new Set(stops));
+	const addressed = await readdressed(ts, code, resolve);
 	const output = ts.transpileModule(code, {
 		"fileName": name,
 		"compilerOptions": {
 			"jsx": ts.JsxEmit.ReactJSX,
-			"jsxImportSource": "react",
+			"jsxImportSource": jsx,
 			"module": ts.ModuleKind.ESNext,
 			"target": ts.ScriptTarget.ESNext,
 			"inlineSourceMap": true,
@@ -30,7 +69,10 @@ export async function compiled(code: string, name: string, tag: string, stops: n
 			"useDefineForClassFields": true
 		},
 		"transformers": {
-			"before": [sites.before]
+			"before": [sites.before],
+			"after": addressed === undefined
+				? []
+				: [addressed]
 		}
 	}).outputText;
 

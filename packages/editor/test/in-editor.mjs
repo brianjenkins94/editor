@@ -10,7 +10,7 @@
  *   node --test --test-global-setup=test/architecture-harness.mjs test/in-editor.mjs
  */
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import { after, before, test } from "node:test";
@@ -25,9 +25,22 @@ const [SHARD, SHARDS] = (process.env.IN_EDITOR_SHARD || "1/1").split("/").map(Nu
  *  what one leaves the next (IN_EDITOR_SESSIONS=1). */
 const SPECS = fs.readdirSync(FOLDER).filter((file) => file.endsWith(".spec.mjs") && (process.env.IN_EDITOR_ONLY ?? "").split(",").some((part) => file.includes(part))).filter((_, index) => index % SHARDS === SHARD - 1);
 
-/** A session with every spec written into its workspace. */
+/** What a spec serves from its workspace as the repository has it (admin.spec): the admin app, the packages it's linked to,
+ *  and the configs its architecture page is drawn from. */
+const SERVED = ["packages/account", "packages/admin", "packages/theme", "packages/api/wrangler.jsonc", "packages/site"];
+const REPOSITORY = new URL("../../../", import.meta.url);
+
+/** A session with every spec written into its workspace, and what they serve. */
 async function sessionWithSpecs() {
 	const session = await startSession();
+	const served = execFileSync("git", ["ls-files", ...SERVED], { "cwd": REPOSITORY, "encoding": "utf8" }).split("\n").filter((file) => /\.(?:css|html|js|json|jsonc|ts|tsx)$|_redirects$/u.test(file));
+
+	for (const file of served) {
+		await session.request("files.write", {
+			"path": file,
+			"content": fs.readFileSync(new URL(file, REPOSITORY), "utf8")
+		}, 30_000);
+	}
 
 	for (const file of fs.readdirSync(FOLDER)) {
 		await session.request("files.write", {

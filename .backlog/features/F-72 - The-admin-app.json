@@ -1,11 +1,12 @@
 {
   "title": "The admin app",
-  "why": "At admin.unusuallygood.dev, whoever the API's roles allow looks after the editor's people and the API: users and their sign-ins, each sign-in's timeline, the audit log and whether it's been tampered with, errors with their stacks mapped through the release's source maps, mail, the maintenance switches, the queue, traffic and cost, unusual sign-ins, and the API's architecture. It signs in as its own OAuth client, `admin`, through the API's sign-in page, and a page shows only what the person's role permits (packages/api/src/rbac.ts). GitHub logins are looked up as they're shown, never stored.",
+  "why": "At admin.unusuallygood.dev, whoever the API's roles allow looks after the editor's people and the API: users and their sign-ins, each sign-in's timeline, the audit log and whether it's been tampered with, errors with their stacks mapped through the release's source maps, mail, the maintenance switches, the queue, traffic and cost, unusual sign-ins, and the API's architecture. It signs in as its own OAuth client, `admin`, through the API's sign-in page, and a page shows only what the person's role permits (packages/api/src/rbac.ts). GitHub logins are looked up as they're shown, never stored. It runs in the editor too, by its `npm run dev`, signed in to an API of a test's own (`?api=/__test-api`, on localhost only), which is how admin.spec holds each page to what the API answers.",
   "parent": "F-31",
   "owns": [
     "npm:@jridgewell/trace-mapping",
     "npm:jsonc-parser",
-    "packages/admin/"
+    "packages/admin/",
+    "packages/editor/test/in-editor/admin.spec.mjs"
   ],
   "needs": [
     "F-10",

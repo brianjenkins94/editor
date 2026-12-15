@@ -5,14 +5,37 @@
  */
 import { createClient } from "@brianjenkins94/util/auth/client";
 
-/** The API: production's for the production app; locally, the harness's (`npm run harness` in packages/api), unless
- *  VITE_API says otherwise (the dev deployment, say). */
-export const API = location.hostname === "admin.unusuallygood.dev" ? "https://api.unusuallygood.dev" : (import.meta.env["VITE_API"] as string | undefined) ?? "http://localhost:8787";
+const TEST_API = "/__test-api";
+
+// Whether a test has the API: `?api=/__test-api` on localhost, kept for the tab past the sign-in's round trip, as the
+// editor's own does (packages/editor/shell/session.ts).
+function underTest(): boolean {
+	if (location.hostname !== "localhost") {
+		return false;
+	}
+
+	if (new URLSearchParams(location.search).get("api") === TEST_API) {
+		sessionStorage.setItem("admin:api", TEST_API);
+	}
+
+	return sessionStorage.getItem("admin:api") === TEST_API;
+}
+
+function apiAddress(): string {
+	if (location.hostname === "admin.unusuallygood.dev") {
+		return "https://api.unusuallygood.dev";
+	}
+
+	// (the harness's, `npm run harness` in packages/api, unless VITE_API says otherwise: the dev deployment, say)
+	return underTest() ? `${location.origin}${TEST_API}` : (import.meta.env["VITE_API"] as string | undefined) ?? "http://localhost:8787";
+}
+
+export const API = apiAddress();
 
 /** Dispatched when the session ends under the app (revoked, or refused a refresh): it shows the sign-in again. */
 export const SIGNED_OUT = "admin:signedOut";
 
-export const session = createClient({ "api": API, "clientId": "admin", "redirectUri": () => `${location.origin}/`, "par": true, "tokensKey": "admin:session", "pendingKey": "admin:signIn", "database": "admin-session", "signedOutEvent": SIGNED_OUT });
+export const session = createClient({ "api": API, "clientId": "admin", "redirectUri": () => new URL(".", location.href).href, "par": true, "tokensKey": "admin:session", "pendingKey": "admin:signIn", "database": "admin-session", "signedOutEvent": SIGNED_OUT });
 
 /** A read from the admin API. */
 export const get = async <T>(path: string): Promise<T> => session.json<T>(`/admin${path}`);

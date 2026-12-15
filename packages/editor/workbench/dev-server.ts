@@ -14,13 +14,18 @@ import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { importsOf, packageAt } from "./page-imports";
 import { compiled } from "./page-module";
+import { createPageResolver, jsxSourceOf } from "./page-resolve";
 import { breakpointsOf, onStops, stopsValues } from "./page-stops";
 import { profileTimes } from "./profile-times";
 import { startRun } from "./runs";
 import { inlineSourceMap } from "./sourcemap";
+import { syncVersions } from "./versions";
 
 // (what changes under a served folder that its page doesn't load)
 const UNWATCHED = /\/(?:\.git|node_modules|\.silo)(?:\/|$)/u;
+
+// What Vite's dev server gives a module as import.meta.env.
+const ENV = `import.meta.env = ${JSON.stringify({ "MODE": "development", "BASE_URL": "/", "DEV": true, "PROD": false, "SSR": false })}; `;
 
 interface Asked { "method"?: string; "url"?: string; "headers"?: Record<string, string>; "body"?: Uint8Array }
 
@@ -38,6 +43,10 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 		"startDevServer": async function(port, root) {
 			using span = parent.span("editor.workbench.dev-server.start", { "port": port, "path": root });
 			const { ViteDevServer } = await import("almostnode/vite");
+
+			// (as a run waits: a page imports from what the workspace has installed, and one missing leaves it blank)
+			await syncVersions(vscode);
+
 			const folder = root.replace(/\/+$/u, "");
 			const workspace = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(folder + "/index.html"))?.uri.path ?? folder;
 			const entry = (folder + "/index.html").slice(workspace.length + 1);
@@ -66,10 +75,17 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const tab = await rpc.request("virtual.tab") as string;
 			const base = location.pathname.slice(0, location.pathname.indexOf("/__vscode__/") + 1);
 			const address = virtualUrl(base, tab, port);
+			const jsx = await jsxSourceOf(folder);
+			// (the import map the page was last given, made as it's served: what its modules' imports are looked up in)
+			let imports: Record<string, string> | undefined;
+			const resolver = createPageResolver(vscode, folder, address, () => (imports ??= importsOf(workspace, folder, address)), function(text) {
+				span.info("vite.config", { "said": text });
+			});
 			const server = new ViteDevServer({
 				"root": folder,
+				"react": jsx === "react",
 				"compile": async function(code, filePath) {
-					const { "code": output, version } = await compiled(code, filePath.slice(workspace.length + 1), tag, breakpoints.get(filePath));
+					const { "code": output, version } = await compiled(code, filePath.slice(workspace.length + 1), tag, breakpoints.get(filePath), { "jsx": jsx, "resolve": resolver.resolve });
 					const map = inlineSourceMap(output);
 
 					if (map !== undefined) {
@@ -82,10 +98,15 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 
 					sources.set(filePath.slice(workspace.length + 1), { "version": version, "source": code });
 
-					return output;
+					// (on the module's first line, so its source map's lines hold)
+					return code.includes("import.meta.env")
+						? ENV + output
+						: output;
 				},
 				"imports": function() {
-					return importsOf(workspace, folder, address);
+					imports = importsOf(workspace, folder, address);
+
+					return imports;
 				},
 				"locate": function(pathname) {
 					const found = packageAt(workspace, pathname);
@@ -140,6 +161,17 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				}
 
 				using answering = span.span("editor.workbench.dev-server.answer", { "method": method, "path": url });
+				const made = await resolver.load(new URL(url, "http://localhost").pathname);
+
+				if (made !== undefined) {
+					return {
+						"status": 200,
+						"statusText": "OK",
+						"headers": { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-cache" },
+						"body": new TextEncoder().encode(made)
+					};
+				}
+
 				const response = await server.handleRequest(method, url, headers, body);
 
 				answering.end({ "status": response.statusCode });

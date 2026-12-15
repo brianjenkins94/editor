@@ -140,6 +140,10 @@ export async function retype(workbench, text) {
 	await expect(workbench.locator(".tab.dirty")).toHaveCount(0, { "timeout": 30_000 });
 }
 
+/** A package of this workspace's, served by its `npm run dev` in the editor running the spec (dev-server.ts), not one of
+ *  its own: its address, and `stop`. What its page runs is the workspace's code, so a test's run reaches it. */
+export const serveFolder = async (folder) => globalThis.__editorServe(folder);
+
 /** A page of a dev server: it puts `said` in `#app`, in TypeScript, so running at all says it was compiled. */
 export const devApp = (folder, said) => ({
 	...READABLE_TERMINAL,

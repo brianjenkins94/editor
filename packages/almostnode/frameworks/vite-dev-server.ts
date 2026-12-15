@@ -34,6 +34,10 @@ export interface ViteDevServerOptions extends DevServerOptions {
 	// The editor's: compiles a module to what the page loads, in place of esbuild, as instrumented to count what it runs.
 	"compile": (code: string, filePath: string) => Promise<string>;
 
+	// The editor's: whether the page's JSX is React's, whose components React Refresh updates in place. Another's (Preact's)
+	// aren't its to update, so a change to one reloads the page.
+	"react"?: boolean;
+
 	// The editor's: where a page's bare imports load from, in its import map, past React's defaults.
 	"imports"?: () => Record<string, string>;
 	// The editor's: the file an address outside the root's folder is, as a package's the page imports.
@@ -234,12 +238,14 @@ export class ViteDevServer extends DevServer {
 	private hmrTargetWindow: Window | null = null;
 	private readonly transformCache = new Map<string, { "code": string; "hash": string }>();
 	private readonly compile: ViteDevServerOptions["compile"];
+	private readonly react: boolean;
 	private readonly imports: ViteDevServerOptions["imports"];
 	private readonly locate: ViteDevServerOptions["locate"];
 
 	public constructor(options: ViteDevServerOptions) {
 		super(options);
 		this.compile = options.compile;
+		this.react = options.react ?? true;
 		this.imports = options.imports;
 		this.locate = options.locate;
 	}
@@ -476,7 +482,7 @@ export class ViteDevServer extends DevServer {
 	private async compiled(content: string, filePath: string, urlPath: string): Promise<string> {
 		const code = await this.compile(content, filePath);
 
-		return /.(?:jsx|tsx)$/u.test(urlPath)
+		return this.react && /.(?:jsx|tsx)$/u.test(urlPath)
 			? addReactRefresh(code, urlPath)
 			: code;
 	}
