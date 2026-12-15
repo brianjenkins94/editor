@@ -180,9 +180,25 @@ export function execSync(_command: string, ..._args: unknown[]): never {
 }
 
 // What the child printed to stdout; what it printed to stderr goes to this process's, as Node's does unless stdio says
-// otherwise. One that exits other than 0 throws, with its exit and what it printed.
-export function execFileSync(file: string, ...rest: unknown[]): Buffer | string {
+// otherwise. One that exits other than 0 throws, with its exit and what it printed. With stdio "inherit", all it printed
+// is this process's, and it comes to null.
+export function execFileSync(file: string, ...rest: unknown[]): Buffer | string | null {
 	const { spawned, args, options } = synchronous(file, rest);
+
+	if (options.stdio === "inherit") {
+		parent().stdout.write(spawned.stdout);
+		parent().stderr.write(spawned.stderr);
+
+		if (spawned.status !== 0) {
+			throw Object.assign(new Error(`Command failed: ${[file, ...args].join(" ")}`), {
+				"status": spawned.status,
+				"stdout": null,
+				"stderr": null
+			});
+		}
+
+		return null;
+	}
 
 	if (options.stdio !== undefined) {
 		throw new Error("Not yet implemented.");
