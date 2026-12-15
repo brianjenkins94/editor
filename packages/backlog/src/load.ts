@@ -6,9 +6,9 @@ import * as path from "node:path";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
-import { parseReachers, parseRuns, parseStable } from "@brianjenkins94/util/silo/evidence";
-import { SILO_DIR } from "@brianjenkins94/util/silo/layout";
+import { parseRuns } from "@brianjenkins94/util/silo/evidence";
 import { siloPaths } from "@brianjenkins94/util/silo/paths";
+import { loadLocal, loadShared } from "@brianjenkins94/util/silo/reduce";
 import { loadRuns } from "@brianjenkins94/util/silo/runs";
 import { filesOf } from "./git";
 
@@ -30,6 +30,9 @@ export interface RecordFile {
 // What each test and way in reached, as its latest run in anyone's evidence had it (D-10): each file's statements, by
 // span, each with the tests that reached it (indices into `tests`).
 export interface Reach { "tests": { "file": string; "name": string }[]; "files": Record<string, Record<string, number[]>> }
+
+// (what one source keeps of reach, whole or as it's shared)
+interface Reached { "reachers": Reacher[]; "files": Record<string, { "kind": string; "span": string; "by"?: string[] }[]> }
 
 export interface Model {
 	"repo": string;
@@ -95,26 +98,18 @@ function packagesOf(repo, tracked: string[]) {
 	].toSorted().map((name) => "npm:" + name);
 }
 
-// Everyone's reach as one: each environment lists its tests and ways in beside its folder (.silo/evidence/<user>/<env>.jsonl),
-// and a test counts as its latest run, in whichever, had it.
+// Everyone's reach as one: what each person shares (.silo/evidence/<user>/<runtime>/) and what this machine has kept since,
+// where a test or way in counts as its latest run, in whichever, had it.
 function reachOf(repo): Reach | undefined {
-	const evidence = path.join(repo, SILO_DIR, "evidence");
+	const latest = new Map<string, { "reacher": Reacher; "files": Reached["files"] }>();
 
-	if (!fs.existsSync(evidence)) {
-		return undefined;
-	}
-
-	const latest = new Map<string, { "reacher": Reacher; "folder": string }>();
-
-	for (const user of fs.readdirSync(evidence).map((name) => path.join(evidence, name)).filter((folder) => fs.statSync(folder).isDirectory())) {
-		for (const listed of fs.readdirSync(user).filter((name) => name.endsWith(".jsonl"))) {
-			for (const reacher of parseReachers(fs.readFileSync(path.join(user, listed)))) {
-				if ((latest.get(reacher.key)?.reacher.at ?? "") < reacher.at) {
-					latest.set(reacher.key, {
-						"reacher": reacher,
-						"folder": path.join(user, listed.slice(0, -".jsonl".length))
-					});
-				}
+	for (const { reachers, files } of [
+		...loadShared(repo),
+		...loadLocal(repo)
+	] as Reached[]) {
+		for (const reacher of reachers) {
+			if ((latest.get(reacher.key)?.reacher.at ?? "") < reacher.at) {
+				latest.set(reacher.key, { "reacher": reacher, "files": files });
 			}
 		}
 	}
@@ -127,32 +122,18 @@ function reachOf(repo): Reach | undefined {
 		...latest.values()
 	].toSorted((one, other) => one.reacher.file.localeCompare(other.reacher.file) || one.reacher.name.localeCompare(other.reacher.name));
 	const files: Reach["files"] = {};
-	// (each file kept, with the tests that reached it, by key: read once, whoever reached it)
-	const reached = new Map<string, { "file": string; "tests": Map<string, number> }>();
 
-	chosen.forEach(function({ reacher, folder }, index) {
-		for (const file of reacher.files) {
-			const kept = path.join(folder, file + ".jsonl");
+	for (const [kept, tests] of Map.groupBy(chosen.map((each, index) => ({ ...each, "index": index })), (each) => each.files)) {
+		const indices = new Map(tests.map(({ reacher, index }) => [reacher.key, index]));
 
-			if (!reached.has(kept)) {
-				reached.set(kept, { "file": file, "tests": new Map() });
-			}
+		for (const file of new Set(tests.flatMap(({ reacher }) => reacher.files))) {
+			for (const line of (kept[file] ?? []).filter((each) => each.kind === "reached")) {
+				const by = (line.by ?? []).filter((key) => indices.has(key)).map((key) => indices.get(key));
 
-			reached.get(kept).tests.set(reacher.key, index);
-		}
-	});
-
-	for (const [kept, { file, tests }] of reached) {
-		const lines = fs.existsSync(kept)
-			? parseStable(fs.readFileSync(kept))
-			: [];
-
-		for (const line of lines.filter((each) => each.kind === "reached")) {
-			const by = (line.by ?? []).filter((key) => tests.has(key)).map((key) => tests.get(key));
-
-			if (by.length > 0) {
-				files[file] ??= {};
-				files[file][line.span] = (files[file][line.span] ?? []).concat(by).toSorted((one, other) => one - other);
+				if (by.length > 0) {
+					files[file] ??= {};
+					files[file][line.span] = (files[file][line.span] ?? []).concat(by).toSorted((one, other) => one - other);
+				}
 			}
 		}
 	}
@@ -246,8 +227,9 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(model.problems, []);
 	});
 
-	// Each person keeps their own reach, and a test counts as its latest run had it, whoever ran it and wherever.
-	const { reachKey, reachersText, stableText } = await import("@brianjenkins94/util/silo/evidence");
+	// A test counts as its latest run had it, whoever ran it and wherever: ada's as this machine keeps it, grace's as she
+	// shared it.
+	const { reachKey, reachersText } = await import("@brianjenkins94/util/silo/evidence");
 	const finds = {
 		"key": reachKey("src/find.test.ts", "Find › finds"),
 		"file": "src/find.test.ts",
@@ -260,30 +242,36 @@ if (isEntry(import.meta)) {
 		"name": "Find › replaces",
 		"files": ["src/find.ts"]
 	};
-	const reached = (spans: Record<string, string[]>) => stableText(Object.entries(spans).map(([span, by]) => ({
+	const reached = (spans: Record<string, string[]>) => runLines(...Object.entries(spans).map(([span, by]) => ({
 		"span": span,
-		"key": "bablr1",
-		"runs": 1,
 		"kind": "reached",
-		"ran": true,
+		"lastAt": "2026-12-04T10:00:00.000Z",
 		"by": by
 	})));
 
 	await withRepo({
 		...findAndReplace,
-		".silo/evidence/ada/default.preview.chromium-142.windows.jsonl": reachersText([
+		".silo/local/evidence/ada/default.preview.chromium-142.windows.jsonl": reachersText([
 			{ ...finds, "at": "2026-12-04T10:00:00.000Z" },
 			{ ...replaces, "at": "2026-12-04T10:00:00.000Z" }
 		]),
-		".silo/evidence/ada/default.preview.chromium-142.windows/src/find.ts.jsonl": reached({
+		".silo/local/evidence/ada/default.preview.chromium-142.windows/src/find.ts.jsonl": reached({
 			"s1": [finds.key],
 			"s2": [replaces.key]
 		}),
-		".silo/evidence/grace/default.preview.chromium-143.macos.jsonl": reachersText([
-			{ ...finds, "at": "2026-12-04T11:00:00.000Z" }
-		]),
-		".silo/evidence/grace/default.preview.chromium-143.macos/src/find.ts.jsonl": reached({
-			"s3": [finds.key]
+		".silo/evidence/grace/default.preview.chromium.macos/src.jsonl": runLines({
+			"key": finds.key,
+			"file": finds.file,
+			"name": finds.name,
+			"at": "2026-12-04T11:00:00.000Z"
+		}, {
+			"group": "g1",
+			"by": [finds.key]
+		}, {
+			"file": "src/find.ts",
+			"group": "g1",
+			"runs": 1,
+			"spans": ["s3"]
 		})
 	}, async function(repo) {
 		assert.deepEqual((await load(repo)).reach, {
@@ -321,8 +309,8 @@ if (isEntry(import.meta)) {
 
 		await withRepo({
 			...findAndReplace,
-			".silo/evidence/ada/default.node.jsonl": reachersText(reachers),
-			...Object.fromEntries(many[0].files.map((file) => [".silo/evidence/ada/default.node/" + file + ".jsonl", spans]))
+			".silo/local/evidence/ada/default.node.node-24.windows.jsonl": reachersText(reachers),
+			...Object.fromEntries(many[0].files.map((file) => [".silo/local/evidence/ada/default.node.node-24.windows/" + file + ".jsonl", spans]))
 		}, async function(repo) {
 			const started = performance.now();
 			const { reach } = await load(repo);

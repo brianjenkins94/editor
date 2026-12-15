@@ -736,6 +736,17 @@ export async function startSession(options = {}) {
  * `options`). What's returned stands for the session as its tests use it — `session.request(…)`, `session.page` — once
  * it's started, with `ask` (a request, 30 s) and `runTests` (test files run as runs_tests runs them) beside it.
  */
+/** The lines of every JSONL file `session`'s workspace has at `pattern` (what silo keeps: .silo/local/raw/*.jsonl). */
+export async function linesAt(session, pattern) {
+	const lines = [];
+
+	for (const file of (await session.request("files.glob", { "pattern": pattern }, 30_000)).files) {
+		lines.push(...(await session.request("files.read", { "path": file, "whole": true }, 30_000)).content.split("\n").map((line) => line.slice(line.indexOf("\t") + 1)).filter((line) => line.startsWith("{")).map((line) => JSON.parse(line)));
+	}
+
+	return lines;
+}
+
 export function sharedSession(name, options) {
 	let session;
 

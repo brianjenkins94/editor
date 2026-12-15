@@ -68,7 +68,7 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 	// Another, from the changes panel: committing there pushes too, in one step, and says so.
 	await retype(workbench, "export const answer = 44;\n");
 	await changesPanel(page);
-	// (its own row: the evidence the editor keeps of it, .silo/evidence/…/src/index.ts.jsonl, is a change too)
+	// (its own row: what the last commit of everything shared of its runs may be listed too)
 	await expect(page.locator(".gp-file", { "hasText": /(^|\s)src\/index\.ts/u })).toBeVisible({ "timeout": 60_000 });
 	await expect(page.locator(".gp-commit wa-button")).toContainText("and push");
 	await page.locator(".gp-commit wa-textarea textarea").fill("Once more");

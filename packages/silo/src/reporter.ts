@@ -1,6 +1,9 @@
 import type { RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { TestEvent } from "node:test/reporters";
 
+// (where this is, and its published copy where that is: node --test is given it by its place)
+export const REPORTER = import.meta.url;
+
 export interface Reported {
 	"file": string;
 	"titles": string[];

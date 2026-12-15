@@ -6,11 +6,14 @@ import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import { FILE_HEADERS_ONLY, formatPatch, structuredPatch } from "diff";
 import * as engine from "./git-engine";
-import { moveLocal } from "./runs";
+import { moveLocal, shareRuns } from "./runs";
 
 const DIR = "/workspace";
 
 const MOST_EDITS = 5000;
+
+// (how long a commit waits, in all, to learn what code its changed files have: a parse nothing has held yet takes seconds)
+const SPANS_MS = 20_000;
 
 export function unifiedDiff(path: string, before: string, after: string): string {
 	if (before === after) {
@@ -170,6 +173,31 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 		return part(pick, whole, file);
 	};
 
+	// What a file's code is now, of the files changed since the last commit: what's kept of code they no longer have isn't
+	// shared (util's silo/reduce). The rest have what they had, as has one not parsed in time.
+	const spansNow = async (): Promise<(path: string) => Promise<ReadonlySet<string> | undefined>> => {
+		const changed = new Set((await status({ "whole": true })).files.map((change) => change.path));
+
+		const late = new Promise<undefined>(function(resolve) {
+			AbortSignal.timeout(SPANS_MS).addEventListener("abort", () => { resolve(undefined); });
+		});
+
+		return async (path) => {
+			if (!changed.has(path)) {
+				return undefined;
+			}
+
+			const answer = await Promise.race([
+				vscode.commands.executeCommand<{ "value"?: { "id": string }[] } | undefined>("editor.annotations.spans", await readWorking(path)),
+				late
+			]);
+
+			return answer?.value === undefined
+				? undefined
+				: new Set(answer.value.map((span) => span.id));
+		};
+	};
+
 	const commit = async (request: { "message"?: string; "files"?: CommitPick[] } | null): Promise<engine.Committed> => {
 		const message = request?.message?.trim();
 
@@ -182,6 +210,17 @@ export function installGitService(vscode: typeof vscodeApi, hub: Hub, log: Logge
 		changes += 1;
 
 		if (request?.files === undefined) {
+			// (a commit of some files leaves what runs saw out: it's of the whole working tree. One whose runs can't be
+			// reduced is made without what they saw, which stays on this machine for the next)
+			await shareRuns(DIR, await spansNow(), log).catch(function(error: unknown) {
+				log.error("what runs saw isn't in this commit", {
+					"error": error instanceof Error
+						? error.message
+						: String(error)
+				});
+			});
+			changes += 1;
+
 			const unoffered = new Set((await status({ "whole": true })).files.filter((change) => change.offered === false).map((change) => change.path));
 
 			made = await engine.commitAll(message, (path) => unoffered.has(path), log);

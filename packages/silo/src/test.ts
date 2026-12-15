@@ -3,12 +3,13 @@ import type { RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Reported } from "./reporter";
 import { spawnSync } from "node:child_process";
 import * as path from "node:path";
-import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { findRoot } from "@brianjenkins94/util/silo/paths";
+import { profiled } from "./profile";
+import { REPORTER } from "./reporter";
 import { repoPath, runEntry } from "./runs";
 
 export async function matched(globs: string, cwd: string, parent: Logger = log): Promise<string[]> {
@@ -34,14 +35,14 @@ export async function runTests(files: string[], runner: string, cwd: string, par
 	try {
 		const destination = path.join(folder, "reported.jsonl");
 
-		const { error, status } = spawnSync(command, [
+		const { error, status } = await profiled(files.map((file) => path.resolve(cwd, file)), findRoot(cwd), (env) => spawnSync(command, [
 			...args,
 			"--test-reporter=spec",
 			"--test-reporter-destination=stdout",
-			"--test-reporter=" + url.pathToFileURL(path.join(import.meta.dirname, "reporter.ts")).href,
+			"--test-reporter=" + REPORTER,
 			"--test-reporter-destination=" + destination,
 			...files
-		], { "cwd": cwd, "stdio": "inherit" });
+		], { "cwd": cwd, "env": env, "stdio": "inherit" }), span);
 
 		// (a runner that can't be started is an error, not a failing run)
 		if (error !== undefined) {
@@ -66,17 +67,18 @@ export async function runTests(files: string[], runner: string, cwd: string, par
 	}
 }
 
-export function runInline(files: string[], runner: string, cwd: string, parent: Logger = log): { "status": number; "runs": RunEnvelope[] } {
+export async function runInline(files: string[], runner: string, cwd: string, parent: Logger = log): Promise<{ "status": number; "runs": RunEnvelope[] }> {
 	using span = parent.span("silo.test.inline", { "runner": runner });
 
 	const [command, ...args] = runner.split(" ");
 	const root = findRoot(cwd);
 
-	const runs = files.filter((file) => fs.readFileSync(path.join(cwd, file)).includes("isEntry(import.meta)")).map(function(file) {
+	const tested = files.filter((file) => fs.readFileSync(path.join(cwd, file)).includes("isEntry(import.meta)"));
+	const runs = await profiled(tested.map((file) => path.resolve(cwd, file)), root, (env) => tested.map(function(file) {
 		const entry = repoPath(root, path.resolve(cwd, file));
 		const startedAt = new Date().toISOString();
 		const started = performance.now();
-		const { error, status } = spawnSync(command, [...args, file], { "cwd": cwd, "stdio": "inherit" });
+		const { error, status } = spawnSync(command, [...args, file], { "cwd": cwd, "env": env, "stdio": "inherit" });
 
 		if (error !== undefined) {
 			throw error;
@@ -91,7 +93,7 @@ export function runInline(files: string[], runner: string, cwd: string, parent: 
 				"ms": performance.now() - started
 			}
 		]);
-	});
+	}), span);
 
 	return {
 		"status": runs.some((run) => run.exit !== 0)
@@ -119,7 +121,7 @@ if (isEntry(import.meta)) {
 			"src/untested.ts"
 		]);
 
-		const inline = runInline(["src/fails.ts", "src/passes.ts", "src/untested.ts"], "node", repo);
+		const inline = await runInline(["src/fails.ts", "src/passes.ts", "src/untested.ts"], "node", repo);
 
 		assert.equal(inline.status, 1);
 		assert.deepEqual(inline.runs.map((run) => run.tests.map((test) => [test.id, test.outcome])), [
@@ -133,7 +135,7 @@ if (isEntry(import.meta)) {
 
 		// A runner that can't be started is an error, not a failing test: Node says it isn't there, and the editor, where
 		// nothing but node can be spawned, says it can't start one, and a test that never ran isn't reported as failed.
-		assert.throws(() => runInline(["src/passes.ts"], "silo-no-such-runner", repo), { "code": /^(?:ENOENT|ENOSYS)$/u });
+		await assert.rejects(async () => runInline(["src/passes.ts"], "silo-no-such-runner", repo), { "code": /^(?:ENOENT|ENOSYS)$/u });
 
 		const tested = await runTests(["test/sum.test.mjs"], "node --test", repo);
 

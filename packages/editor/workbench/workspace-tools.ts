@@ -21,7 +21,11 @@ const EXCLUDE = "{**/node_modules/**,**/.git/**}";
 
 const EXCLUDE_REFS = `{**/node_modules/**,**/.git/**,${REFS_DIR}/**}`;
 
-function excludeFor(pattern: string): string | undefined {
+function excludeFor(pattern: string): string | null | undefined {
+	if (pattern.includes(".silo/local")) {
+		return null;
+	}
+
 	if (/node_modules|\.git\//u.test(pattern)) {
 		return undefined;
 	}

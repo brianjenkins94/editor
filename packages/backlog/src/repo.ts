@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import * as fs from "@brianjenkins94/util/fs";
-import { reachersText, reachKey, stableText } from "@brianjenkins94/util/silo/evidence";
+import { reachKey } from "@brianjenkins94/util/silo/evidence";
 import { initRepo } from "./git";
 
 export const findAndReplace = {
@@ -112,31 +112,24 @@ export function runLines(...runs: unknown[]) {
 	return runs.map((each) => JSON.stringify(each) + "\n").join("");
 }
 
-// Evidence that a test or way in reached so many statements of each file, kept as the editor keeps it (D-10).
+// Evidence that a test or way in reached so many statements of each file, as a commit shares it (util's silo/reduce).
 export function reachedBy(files: Record<string, number>, ran = { "file": "src/tabs.test.ts", "name": "Tabs › opens a file beside" }) {
-	const ENV = ".silo/evidence/ada/default.preview.chromium-142.windows";
 	const key = reachKey(ran.file, ran.name);
 
 	return {
-		[ENV + ".jsonl"]: reachersText([
-			{
-				...ran,
-				"key": key,
-				"at": "2026-12-03T10:00:00.000Z",
-				"files": Object.keys(files)
-			}
-		]),
-		...Object.fromEntries(Object.entries(files).map(([file, count]) => [
-			`${ENV}/${file}.jsonl`,
-			stableText(Array.from({ "length": count }, (_, index) => ({
-				"span": file + String(index),
-				"key": "bablr1",
-				"runs": 1,
-				"kind": "reached",
-				"ran": true,
-				"by": [key]
-			})))
-		]))
+		".silo/evidence/ada/default.preview.chromium.windows/src.jsonl": runLines({
+			"key": key,
+			...ran,
+			"at": "2026-12-03T10:00:00.000Z"
+		}, {
+			"group": "g1",
+			"by": [key]
+		}, ...Object.entries(files).map(([file, count]) => ({
+			"file": file,
+			"group": "g1",
+			"runs": 1,
+			"spans": Array.from({ "length": count }, (_, index) => file + String(index))
+		})))
 	};
 }
 

@@ -38,9 +38,11 @@ test("a run of test files stopped from outside (runs_stop) stops whole, as Ctrl+
 
 	// (and it's kept under the id it was listed under: one run, one id, F-40)
 	await session.eventually("the run kept under its listed id", async () => {
-		const found = await ask("files.grep", { "pattern": hanging.id, "glob": ".silo/runs" });
+		const found = await ask("files.grep", { "pattern": hanging.id, "glob": ".silo/local/raw" });
 
-		return JSON.stringify(found).includes(hanging.id) ? found : undefined;
+		return JSON.stringify(found).includes(hanging.id)
+			? found
+			: undefined;
 	}, 60_000);
 });
 

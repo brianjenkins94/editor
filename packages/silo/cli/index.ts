@@ -4,6 +4,8 @@ import { juvy } from "@brianjenkins94/util/juvy";
 import { command, run, subcommands } from "@brianjenkins94/util/juvy/cli";
 import { log, print } from "@brianjenkins94/util/logger";
 import { findRoot } from "@brianjenkins94/util/silo/paths";
+import { reduce } from "@brianjenkins94/util/silo/reduce";
+import { gitUser } from "@brianjenkins94/util/silo/runs";
 import { check } from "../src/check";
 import { keep } from "../src/runs";
 import { matched, runInline, runTests } from "../src/test";
@@ -49,7 +51,7 @@ export const app = subcommands({
 		}),
 		command({
 			"name": "test",
-			"description": "Run the tests a change needs, and keep each file's run in .silo/runs/. Exits 1 when a test fails.",
+			"description": "Run the tests a change needs, and keep each file's run, and in Node where its time went, in .silo/local/. Exits 1 when a test fails.",
 			"config": juvy({
 				"files": { "format": String, "default": "", "doc": "The test files the runner would run: globs from the working folder, comma-separated." },
 				"run": { "format": String, "default": "", "doc": "The runner's command. The files selected and silo's reporter are added." },
@@ -69,12 +71,25 @@ export const app = subcommands({
 				const files = await matched(config.get("files"), cwd, span);
 
 				const { status, runs } = config.get("inline") === true
-					? runInline(files, config.get("run"), cwd, span)
+					? await runInline(files, config.get("run"), cwd, span)
 					: await runTests(files, config.get("run"), cwd, span);
 
 				process.exitCode = status;
 
 				await keep(runs, config.get("out"), cwd, span);
+			}
+		}),
+		command({
+			"name": "reduce",
+			"description": "Write what a commit shares of your runs on this machine, .silo/runs/ and .silo/evidence/, as the editor does before a commit of everything.",
+			"config": juvy({}),
+			"handler": async function() {
+				using span = log.span("silo.cli.reduce");
+
+				const root = findRoot(".");
+				const { files, runs, of } = await reduce(root, gitUser(root) ?? "local", undefined, span);
+
+				print(`${files} files of evidence and ${runs} of ${of} runs to share.`);
 			}
 		})
 	]

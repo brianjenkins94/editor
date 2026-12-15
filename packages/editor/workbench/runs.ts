@@ -1,11 +1,13 @@
 import type { Observed } from "@brianjenkins94/tsval";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Environment, Observation, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
+import type { Present, Shared } from "@brianjenkins94/util/silo/reduce";
 import type { Bablr } from "../bablr";
 import type { ProfiledTime } from "./profile-times";
 import { isEntry } from "@brianjenkins94/util/env";
-import { envelopeLine, evidencePath, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseSamples, parseStable, reachedBy, reachersPath, reachersText, reachKey, samplesText, stableOf, stableText, userSlug } from "@brianjenkins94/util/silo/evidence";
-import { reachersPathFor, runsPath, samplesPath } from "@brianjenkins94/util/silo/layout";
+import { envelopeLine, environmentKey, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseRuns, parseSamples, reachedBy, reachersText, reachKey, samplesText, userSlug } from "@brianjenkins94/util/silo/evidence";
+import { LOCAL_DIR, localReachersPathFor, rawRunsPath, runsPath, runtimeOf, samplesPath, sharedEvidenceDir, SILO_DIR } from "@brianjenkins94/util/silo/layout";
+import { parseShared, reduce } from "@brianjenkins94/util/silo/reduce";
 import { fs } from "@zenfs/core";
 import { blobOid } from "../shared/blob-oid";
 
@@ -175,22 +177,24 @@ async function spansOf(bablr: Bablr, file: string, source: string, lines: number
 	};
 }
 
-// A file's evidence, folded: from this machine's counts, or what's committed where it has none.
-async function keepFile(root: string, envelope: RunEnvelope, file: string, fold: (known: Observation[]) => Observation[]): Promise<Observation[]> {
+// What a person's commits have shared of their evidence in an environment, whatever its browser's version.
+function sharedOf(root: string, envelope: RunEnvelope): Shared {
+	const folder = `${root}/${sharedEvidenceDir(envelope.user, runtimeOf(environmentKey(envelope.environment)))}`;
+
+	return parseShared(fs.existsSync(folder)
+		? fs.readdirSync(folder).map((name) => readText(`${folder}/${name}`))
+		: []);
+}
+
+// A file's evidence, folded: from this machine's counts, or what's shared where it has none.
+async function keepFile(root: string, envelope: RunEnvelope, file: string, shared: () => Shared, fold: (known: Observation[]) => Observation[]): Promise<Observation[]> {
 	const local = `${root}/${localEvidencePath(envelope.user, envelope.environment, file)}`;
-	const committed = `${root}/${evidencePath(envelope.user, envelope.environment, file)}`;
 	const counted = readText(local);
-	const shared = readText(committed);
 	const folded = fold(counted === ""
-		? fromStable(parseStable(shared))
+		? fromStable(shared().files[file] ?? [])
 		: parseEvidence(counted));
-	const stable = stableText(stableOf(folded), shared);
 
 	await write(local, evidenceText(folded, counted));
-
-	if (stable !== shared) {
-		await write(committed, stable);
-	}
 
 	return folded;
 }
@@ -213,8 +217,18 @@ async function keepSamples(root: string, file: string, folded: Observation[], re
 function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], observed: Ended["observed"], profiled: Ended["profiled"], parent: Logger): Promise<Record<string, string>> {
 	const kept = keeping.catch(() => undefined).then(async function() {
 		using span = parent.span("editor.workbench.runs.evidence", { "tests": tests.length });
-		const listed = `${root}/${reachersPath(envelope.user, envelope.environment)}`;
-		const before = parseReachers(readText(listed));
+		const listed = `${root}/${localReachersPathFor(envelope.user, environmentKey(envelope.environment))}`;
+		let read: Shared | undefined;
+
+		function shared(): Shared {
+			read ??= sharedOf(root, envelope);
+
+			return read;
+		}
+
+		const before = fs.existsSync(listed)
+			? parseReachers(readText(listed))
+			: shared().reachers;
 		const now = tests.map((test) => ({
 			"key": reachKey(test.file, test.name),
 			"file": test.file,
@@ -294,7 +308,7 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 				: [
 						{ ...each, "span": sites[values.length + branches.length + purity.length + index] }
 					]));
-			const folded = await keepFile(root, envelope, file, function(known) {
+			const folded = await keepFile(root, envelope, file, shared, function(known) {
 				const reachedNow = reachedBy(counts.length > 0
 					? foldReached(known, counts, run)
 					: known, going, reached);
@@ -344,9 +358,10 @@ function keptHere(root: string, ended: Ended) {
 	};
 }
 
-// Every run of the editor's starts here, said once what it is, and is kept as silo keeps a run: its envelope in
-// .silo/runs, and what it ran in its user's evidence (D-10). One that ends is kept once, as it ends; one that lasts is
-// kept again as it goes, under the same id, in .silo/local/runs.
+// Every run of the editor's starts here, said once what it is, and is kept on this machine as silo keeps a run: its
+// envelope in .silo/local/raw, and what it ran in its user's evidence (D-10), until a commit shares what they add
+// (shareRuns). One that ends is kept once, as it ends; one that lasts is kept again as it goes, under the same id, in
+// .silo/local/runs.
 export function startRun(root: string, started: Started, bablr: Bablr, parent: Logger, id: string = crypto.randomUUID()): Run {
 	const startedAt = new Date().toISOString();
 
@@ -379,10 +394,9 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 					? {}
 					: { "effects": ended.effects }
 			};
-			const scope = started.lasts === true
-				? "local"
-				: undefined;
-			const kept = `${root}/${runsPath(user, scope)}`;
+			const kept = `${root}/${started.lasts === true
+				? runsPath(user, "local")
+				: rawRunsPath(user)}`;
 			const unparsed = ended.reach === undefined
 				? {}
 				: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, ended.observed, ended.profiled, span);
@@ -401,13 +415,6 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 	};
 }
 
-// (a user's evidence folder: where their environments' reachers are listed)
-function evidenceOf(user: string): string {
-	const listed = reachersPathFor(user, "-");
-
-	return listed.slice(0, listed.lastIndexOf("/"));
-}
-
 async function filesUnder(dir: string): Promise<string[]> {
 	const entries = await fs.promises.readdir(dir, { "withFileTypes": true }).catch(() => []);
 	const found = await Promise.all(entries.map(async (entry) => (entry.isDirectory()
@@ -415,6 +422,20 @@ async function filesUnder(dir: string): Promise<string[]> {
 		: [`${dir}/${entry.name}`])));
 
 	return found.flat();
+}
+
+// What a commit of everything shares of this machine's runs, theirs whose git config it is (util's silo/reduce): what's
+// kept of code that's gone goes (`present`). It waits on a keep going on, as a keep waits on the one before.
+export async function shareRuns(root: string, present: Present, parent: Logger): Promise<void> {
+	const sharing = keeping.catch(() => undefined).then(async function() {
+		using span = parent.span("editor.workbench.runs.share");
+
+		span.end(await reduce(root, userSlug(readText(`${root}/.git/config`)) ?? "local", present, span));
+	});
+
+	keeping = sharing;
+
+	return sharing;
 }
 
 // (lines a file doesn't have yet, appended, as git's union merge folds two people's .jsonl)
@@ -439,24 +460,33 @@ export async function moveLocal(root: string, parent: Logger): Promise<void> {
 			return;
 		}
 
-		const runs = `${root}/${runsPath("local")}`;
-		const moved = readText(runs).split("\n").filter((line) => line !== "").map((line) => envelopeLine({
-			...JSON.parse(line) as RunEnvelope,
+		// (what a commit has shared as `local` as well as this machine's own)
+		const runs = [
+			rawRunsPath("local"),
+			runsPath("local")
+		].map((file) => `${root}/${file}`);
+		const moved = parseRuns(runs.map(readText).join("\n")).map((run) => envelopeLine({
+			...run,
 			"user": user
 		}).trimEnd());
 
-		await fold(`${root}/${runsPath(user)}`, moved);
-		await fs.promises.rm(runs, { "force": true });
+		await fold(`${root}/${rawRunsPath(user)}`, moved);
 
-		const from = `${root}/${evidenceOf("local")}`;
-		const to = `${root}/${evidenceOf(user)}`;
-		const files = await filesUnder(from);
+		const files: string[] = [];
 
-		for (const file of files) {
-			await fold(to + file.slice(from.length), readText(file).split("\n"));
+		for (const evidence of [`${root}/${LOCAL_DIR}/evidence`, `${root}/${SILO_DIR}/evidence`]) {
+			for (const file of await filesUnder(`${evidence}/local`)) {
+				await fold(`${evidence}/${user}${file.slice(`${evidence}/local`.length)}`, readText(file).split("\n"));
+				files.push(file);
+			}
+
+			await fs.promises.rm(`${evidence}/local`, { "recursive": true, "force": true });
 		}
 
-		await fs.promises.rm(from, { "recursive": true, "force": true });
+		for (const file of runs) {
+			await fs.promises.rm(file, { "force": true });
+		}
+
 		span.end({ "runs": moved.length, "files": files.length });
 	});
 
@@ -484,7 +514,7 @@ if (isEntry(import.meta)) {
 		const user = userSlug(readText(`${root}/.git/config`));
 		const reaching = (name: string, ran: Record<string, number[]>) => ({ "file": "math.test.ts", "name": name, "ran": ran });
 
-		// A run that ends is kept as it ends: its envelope in .silo/runs, each file it ran by its blob oid, and what each
+		// A run that ends is kept as it ends, on this machine: its envelope, each file it ran by its blob oid, and what each
 		// test reached in its user's evidence, on the statements of each file.
 		const tested = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log);
 		const adds = tested.keep({
@@ -519,7 +549,7 @@ if (isEntry(import.meta)) {
 			}
 		});
 		const [envelope, stopped] = await Promise.all([adds, times]);
-		const kept = lines(readText(`${root}/${runsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope);
+		const kept = lines(readText(`${root}/${rawRunsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope);
 
 		assert.deepEqual(kept.map((each) => each.id).toSorted(), [envelope.id, stopped.id].toSorted());
 		assert.deepEqual([
@@ -557,7 +587,7 @@ if (isEntry(import.meta)) {
 		});
 		assert.deepEqual(Object.keys(reached("packages/tsval/src/index.ts")), ["code:export const held = true;"]);
 		assert.equal(fs.existsSync(`${root}/${localEvidencePath(user, envelope.environment, "packages/almostnode/runtime.ts")}`), false);
-		assert.deepEqual(parseReachers(readText(`${root}/${reachersPath(user, envelope.environment)}`)).map((reacher) => reacher.name).toSorted(), ["adds", "times"]);
+		assert.deepEqual(parseReachers(readText(`${root}/${localReachersPathFor(user, environmentKey(envelope.environment))}`)).map((reacher) => reacher.name).toSorted(), ["adds", "times"]);
 
 		// A test run again replaces what it reached before.
 		await startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
@@ -590,7 +620,7 @@ if (isEntry(import.meta)) {
 		await used.keep({ "exit": 0 });
 		await used.keep({ "exit": 0 });
 		assert.deepEqual(lines(readText(`${root}/${runsPath(user, "local")}`)).map((line) => (JSON.parse(line) as RunEnvelope).id), [used.id, used.id]);
-		assert.equal(lines(readText(`${root}/${runsPath(user)}`)).length, 3);
+		assert.equal(lines(readText(`${root}/${rawRunsPath(user)}`)).length, 3);
 
 		// What was kept before its person signed in is kept as `local`, and is theirs once they sign in (D-35).
 		await fs.promises.rm(`${root}/.git/config`);
@@ -611,15 +641,58 @@ if (isEntry(import.meta)) {
 		});
 
 		assert.equal(before.user, "local");
-		assert.equal(fs.existsSync(`${root}/${evidencePath("local", before.environment, "math.ts")}`), true);
+		assert.equal(fs.existsSync(`${root}/${localEvidencePath("local", before.environment, "math.ts")}`), true);
 
 		await write(`${root}/.git/config`, "[user]\n\tname = Ann\n\temail = ann@example.com\n");
 		await moveLocal(root, log);
 
-		assert.equal(fs.existsSync(`${root}/${runsPath("local")}`), false);
-		assert.deepEqual(lines(readText(`${root}/${runsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope).filter((run) => run.id === before.id).map((run) => run.user), [user]);
-		assert.equal(fs.existsSync(`${root}/${evidencePath("local", before.environment, "math.ts")}`), false);
-		assert.ok(parseReachers(readText(`${root}/${reachersPath(user, before.environment)}`)).some((reacher) => reacher.at === before.endedAt));
+		assert.equal(fs.existsSync(`${root}/${rawRunsPath("local")}`), false);
+		assert.deepEqual(lines(readText(`${root}/${rawRunsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope).filter((run) => run.id === before.id).map((run) => run.user), [user]);
+		assert.equal(fs.existsSync(`${root}/${localEvidencePath("local", before.environment, "math.ts")}`), false);
+		assert.ok(parseReachers(readText(`${root}/${localReachersPathFor(user, environmentKey(before.environment))}`)).some((reacher) => reacher.at === before.endedAt));
+
+		// A machine with nothing of its own starts from what's shared: a run there of one test keeps what the others reached.
+		// (shared as `local`, it's theirs too once they sign in)
+		await fs.promises.rm(`${root}/.silo`, { "recursive": true });
+		await write(`${root}/${sharedEvidenceDir("local", runtimeOf(environmentKey(before.environment)))}/root.jsonl`, [
+			{
+				"key": reachKey("math.test.ts", "times"),
+				"file": "math.test.ts",
+				"name": "times",
+				"at": "2026-12-01T00:00:00.000Z"
+			},
+			{
+				"group": "g1",
+				"by": [
+					reachKey("math.test.ts", "times")
+				]
+			},
+			{
+				"file": "math.ts",
+				"group": "g1",
+				"runs": 3,
+				"spans": ["code:return one * other;"]
+			}
+		].map((line) => JSON.stringify(line) + "\n").join(""));
+		await moveLocal(root, log);
+		assert.equal(fs.existsSync(`${root}/${SILO_DIR}/evidence/local`), false);
+		await startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
+			"exit": 0,
+			"reach": {
+				"tests": [
+					reaching("adds", {
+						"math.ts": [5]
+					})
+				],
+				"replaced": () => false
+			}
+		});
+		assert.deepEqual(reached("math.ts"), {
+			"code:return one * other;": [
+				reachKey("math.test.ts", "adds"),
+				reachKey("math.test.ts", "times")
+			].toSorted()
+		});
 	} finally {
 		await fs.promises.rm(root, { "recursive": true, "force": true });
 	}

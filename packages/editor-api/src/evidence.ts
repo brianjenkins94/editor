@@ -1,8 +1,8 @@
 /**
  * The runtime evidence kept for a file, as the insights surfaces show it (RUNTIME-EVIDENCE.md): this machine's runs,
- * every count (`.silo/local/evidence/<user>/<environment>/<file>.jsonl`), and every other user's and environment's as
- * committed (`.silo/evidence/…`, what was seen: util's `stableOf`), folded together — `coarse` where any of it is a
- * committed line, which says what ran and how, and on how many runs at least, not how often — and this machine's
+ * every count (`.silo/local/evidence/<user>/<environment>/<file>.jsonl`), and every other user's and runtime's as
+ * a commit shared it (`.silo/evidence/<user>/<runtime>/`, what was seen: util's silo/reduce), folded together — `coarse`
+ * where any of it is shared, which says what ran and how, and on how many runs at least, not how often — and this machine's
  * samples of the values themselves (`.silo/local/samples/<file>.jsonl`). Read where the layout puts them, rather than searched
  * for, and again when they change.
  *
@@ -11,10 +11,12 @@
  * than being looked for. A file BABLR's grammar doesn't take yet has none.
  */
 import type { Observation, Reacher, StableChange, StableObservation } from "@brianjenkins94/util/silo/evidence";
+import type { Shared } from "@brianjenkins94/util/silo/reduce";
 import type * as vscodeApi from "vscode";
 import { isEntry } from "@brianjenkins94/util/env";
-import { parseEvidence, parseReachers, parseSamples, parseStable, stableChanges } from "@brianjenkins94/util/silo/evidence";
-import { LOCAL_DIR, SILO_DIR } from "@brianjenkins94/util/silo/layout";
+import { parseEvidence, parseReachers, parseSamples, stableChanges, stableOf } from "@brianjenkins94/util/silo/evidence";
+import { LOCAL_DIR, runtimeOf, SILO_DIR } from "@brianjenkins94/util/silo/layout";
+import { parseShared } from "@brianjenkins94/util/silo/reduce";
 import { annotations } from "./annotations";
 import { observedRef } from "./spans";
 
@@ -46,6 +48,8 @@ export interface PlacedChange { "start": number; "end": number; "type"?: string;
 // A test is named by its titles; what else reaches code, by its facet: Run File's `run|<entry>`, a way in's `command|<id>`.
 const isTestReacher = (name: string): boolean => !/^[a-z][a-z ]*\|/u.test(name);
 
+const SETTLE_MS = 100;
+
 export interface EvidenceStore {
 	/** The evidence placed in `document` as it is now; undefined when it was edited while being placed, or BABLR can't
 	 *  parse it as it is (mid-edit, often) — keep what's drawn: a newer look follows. Empty when there's none, or no
@@ -55,11 +59,10 @@ export interface EvidenceStore {
 	"placedIn": (file: string, text: string) => Promise<Placed[]>;
 	/** Every file with evidence, workspace-relative. */
 	"files": () => Promise<string[]>;
-	// Each test's latest reacher: what its latest run reached, in whichever environment's list (`.silo/evidence/<user>/<environment>.jsonl`).
+	// Each test's latest reacher: what its latest run reached, shared or on this machine.
 	"tests": () => Promise<Reacher[]>;
-	/** The evidence diff: what runs did in `document` that they hadn't by the last commit — each partition's committed
-	 *  lines at HEAD against the working tree's — placed in it as it is now. Undefined as `placed` is; empty outside a
-	 *  repository, or with nothing changed. */
+	/** The evidence diff: what this machine's runs did in `document` that isn't shared yet, so not by the last commit of
+	 *  everything — placed in it as it is now. Undefined as `placed` is; empty with nothing shared, or nothing new. */
 	"changes": (document: vscodeApi.TextDocument) => Promise<PlacedChange[] | undefined>;
 	/** A file's evidence (or samples) changed: the workspace-relative path. */
 	"onDidChange": vscodeApi.Event<string>;
@@ -286,6 +289,29 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 	/** Each document's placed evidence, for the version it was placed in: the surfaces on one store share one placing. */
 	const placings = new Map<string, { "version": number; "placed": Promise<Placed[] | undefined> }>();
 	const changed = new vscode.EventEmitter<string>();
+	const names = async (uri: vscodeApi.Uri): Promise<string[]> => Promise.resolve(vscode.workspace.fs.readDirectory(uri)).then((entries) => entries.filter(([name, type]) => type === vscode.FileType.File && name.endsWith(".jsonl")).map(([name]) => name), () => []);
+	let sharing: Promise<({ "user": string; "runtime": string } & Shared)[]> | undefined;
+
+	// What everyone has shared, by whose and in which runtime: read once, and again when it changes (a commit, a pull).
+	async function sharedByAll() {
+		sharing ??= (async function() {
+			const evidence = vscode.Uri.joinPath(root, `${SILO_DIR}/evidence`);
+			const partitions = (await Promise.all((await folders(evidence)).map(async (user) => (await folders(vscode.Uri.joinPath(evidence, user))).map((runtime) => ({ "user": user, "runtime": runtime }))))).flat();
+
+			return Promise.all(partitions.map(async function({ user, runtime }) {
+				const folder = vscode.Uri.joinPath(evidence, user, runtime);
+				const texts = await Promise.all((await names(folder)).map(async (name) => text(vscode.Uri.joinPath(folder, name))));
+
+				return {
+					"user": user,
+					"runtime": runtime,
+					...parseShared(texts)
+				};
+			}));
+		})();
+
+		return sharing;
+	}
 
 	const evidenceOf = (file: string): Promise<Map<string, SpanEvidence>> => {
 		let known = byFile.get(file);
@@ -293,9 +319,8 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 		if (known === undefined) {
 			known = (async () => {
 				const bySpan = new Map<string, SpanEvidence>();
-				const evidence = vscode.Uri.joinPath(root, `${SILO_DIR}/evidence`);
 				const local = vscode.Uri.joinPath(root, `${LOCAL_DIR}/evidence`);
-				/** The partitions this machine has every count of: their committed lines say less of the same runs. */
+				/** The partitions this machine has every count of: what's shared of them says less of the same runs. */
 				const counted = new Set<string>();
 
 				for (const user of await folders(local)) {
@@ -303,7 +328,7 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 						const observations = parseEvidence(await text(vscode.Uri.joinPath(local, user, environment, `${file}.jsonl`)));
 
 						if (observations.length > 0) {
-							counted.add(`${user}/${environment}`);
+							counted.add(`${user}/${runtimeOf(environment)}`);
 						}
 
 						for (const observation of observations) {
@@ -312,20 +337,9 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 					}
 				}
 
-				for (const user of await folders(evidence)) {
-					for (const environment of await folders(vscode.Uri.joinPath(evidence, user))) {
-						const committed = counted.has(`${user}/${environment}`)
-							? ""
-							: await text(vscode.Uri.joinPath(evidence, user, environment, `${file}.jsonl`));
-
-						// (an earlier silo committed every count: its lines fold as they did)
-						for (const observation of parseEvidence(committed)) {
-							bySpan.set(observation.span, fold(bySpan.get(observation.span) ?? {}, observation));
-						}
-
-						for (const stable of parseStable(committed)) {
-							bySpan.set(stable.span, foldStable(bySpan.get(stable.span) ?? {}, stable));
-						}
+				for (const { files } of (await sharedByAll()).filter(({ user, runtime }) => !counted.has(`${user}/${runtime}`))) {
+					for (const stable of files[file] ?? []) {
+						bySpan.set(stable.span, foldStable(bySpan.get(stable.span) ?? {}, stable));
 					}
 				}
 
@@ -415,20 +429,12 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 
 	const changesIn = async (document: vscodeApi.TextDocument): Promise<PlacedChange[] | undefined> => {
 		const file = vscode.workspace.asRelativePath(document.uri, false);
-		const evidence = vscode.Uri.joinPath(root, `${SILO_DIR}/evidence`);
+		const local = vscode.Uri.joinPath(root, `${LOCAL_DIR}/evidence`);
 		const changes: StableChange[] = [];
 
-		for (const user of await folders(evidence)) {
-			for (const environment of await folders(vscode.Uri.joinPath(evidence, user))) {
-				const path = `${SILO_DIR}/evidence/${user}/${environment}/${file}.jsonl`;
-				const working = await text(vscode.Uri.joinPath(evidence, user, environment, `${file}.jsonl`));
-				const head = working === ""
-					? ""
-					: await Promise.resolve(vscode.commands.executeCommand<{ "head"?: string } | undefined>("editor.git.file", path)).then((answer) => answer?.head ?? "", () => "");
-
-				if (head !== "" && head !== working) {
-					changes.push(...stableChanges(parseStable(head), parseStable(working)));
-				}
+		for (const { user, runtime, files } of await sharedByAll()) {
+			for (const environment of (await folders(vscode.Uri.joinPath(local, user))).filter((each) => files[file] !== undefined && runtimeOf(each) === runtime)) {
+				changes.push(...stableChanges(files[file], stableOf(parseEvidence(await text(vscode.Uri.joinPath(local, user, environment, `${file}.jsonl`))))));
 			}
 		}
 
@@ -477,9 +483,33 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 	};
 
 	const watchers = [`**/${SILO_DIR}/evidence/**/*.jsonl`, `**/${LOCAL_DIR}/evidence/**/*.jsonl`, `**/${LOCAL_DIR}/samples/**/*.jsonl`].map((glob) => vscode.workspace.createFileSystemWatcher(glob));
+	let settling: ReturnType<typeof setTimeout> | undefined;
+
+	// (a commit writes a package's after another's, so they're read again once they've settled, and every file they say
+	// something of may have changed)
+	function reshare(): void {
+		sharing = undefined;
+		byFile.clear();
+		placings.clear();
+		clearTimeout(settling);
+		settling = setTimeout(function() {
+			void sharedByAll().then(function(all) {
+				for (const file of new Set(all.flatMap(({ files }) => Object.keys(files)))) {
+					changed.fire(file);
+				}
+			});
+		}, SETTLE_MS);
+	}
+
 	const onChange = (uri: vscodeApi.Uri): void => {
-		// `.silo/[local/]evidence/<user>/<environment>/<file>.jsonl` or `.silo/local/samples/<file>.jsonl` → <file>
-		const file = /\/\.silo\/(?:(?:local\/)?evidence\/[^/]+\/[^/]+|local\/samples)\/(.+)\.jsonl$/u.exec(uri.path)?.[1];
+		if (uri.path.includes(`/${SILO_DIR}/evidence/`)) {
+			reshare();
+
+			return;
+		}
+
+		// `.silo/local/evidence/<user>/<environment>/<file>.jsonl` or `.silo/local/samples/<file>.jsonl` → <file>
+		const file = /\/\.silo\/local\/(?:evidence\/[^/]+\/[^/]+|samples)\/(.+)\.jsonl$/u.exec(uri.path)?.[1];
 
 		if (file !== undefined) {
 			byFile.delete(file);
@@ -511,16 +541,19 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 		},
 		"placedIn": async (file, text) => await placeIn(file, text) ?? [],
 		"tests": async function() {
-			const evidence = vscode.Uri.joinPath(root, `${SILO_DIR}/evidence`);
+			const local = vscode.Uri.joinPath(root, `${LOCAL_DIR}/evidence`);
 			const latest = new Map<string, Reacher>();
+			const lists = (await sharedByAll()).map(({ reachers }) => reachers);
 
-			for (const user of await folders(evidence)) {
-				const listed = await Promise.resolve(vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(evidence, user))).catch(() => [] as [string, vscodeApi.FileType][]);
+			for (const user of await folders(local)) {
+				for (const name of await names(vscode.Uri.joinPath(local, user))) {
+					lists.push(parseReachers(await text(vscode.Uri.joinPath(local, user, name))));
+				}
+			}
 
-				for (const [name] of listed.filter(([each, type]) => type === vscode.FileType.File && each.endsWith(".jsonl"))) {
-					for (const reacher of parseReachers(await text(vscode.Uri.joinPath(evidence, user, name))).filter((each) => isTestReacher(each.name) && (latest.get(each.key)?.at ?? "") < each.at)) {
-						latest.set(reacher.key, reacher);
-					}
+			for (const reacher of lists.flat().filter((each) => isTestReacher(each.name))) {
+				if ((latest.get(reacher.key)?.at ?? "") < reacher.at) {
+					latest.set(reacher.key, reacher);
 				}
 			}
 
@@ -530,17 +563,13 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 		},
 		"changes": changesIn,
 		"files": async () => {
-			const found = new Set<string>();
+			const found = new Set((await sharedByAll()).flatMap(({ files }) => Object.keys(files)));
+			const local = vscode.Uri.joinPath(root, `${LOCAL_DIR}/evidence`);
 
-			for (const evidence of [
-				vscode.Uri.joinPath(root, `${SILO_DIR}/evidence`),
-				vscode.Uri.joinPath(root, `${LOCAL_DIR}/evidence`)
-			]) {
-				for (const user of await folders(evidence)) {
-					for (const environment of await folders(vscode.Uri.joinPath(evidence, user))) {
-						for (const file of await evidenceFiles(vscode.Uri.joinPath(evidence, user, environment))) {
-							found.add(file);
-						}
+			for (const user of await folders(local)) {
+				for (const environment of await folders(vscode.Uri.joinPath(local, user))) {
+					for (const file of await evidenceFiles(vscode.Uri.joinPath(local, user, environment))) {
+						found.add(file);
 					}
 				}
 			}
@@ -686,7 +715,7 @@ if (isEntry(import.meta)) {
 			};
 			const { vscode, write } = await standIn((span) => spans[span]);
 
-			write("/workspace/.silo/evidence/ann/node-24/src/a.ts.jsonl", line({
+			write("/workspace/.silo/local/evidence/ann/node-24/src/a.ts.jsonl", line({
 				"kind": "reached",
 				"span": "s1",
 				"ever": 3,
@@ -709,7 +738,7 @@ if (isEntry(import.meta)) {
 				"runs": 1,
 				"lastAt": "2026-11-01"
 			}));
-			write("/workspace/.silo/evidence/bo/browser/src/a.ts.jsonl", line({
+			write("/workspace/.silo/local/evidence/bo/browser/src/a.ts.jsonl", line({
 				"kind": "reached",
 				"span": "s1",
 				"ever": 1,
@@ -742,7 +771,7 @@ if (isEntry(import.meta)) {
 				"runs": 1,
 				"lastAt": "2026-11-02"
 			}));
-			write("/workspace/.silo/evidence/bo/node-24/src/a.ts.jsonl", line({
+			write("/workspace/.silo/local/evidence/bo/node-24/src/a.ts.jsonl", line({
 				"kind": "time",
 				"span": "s4",
 				"w": 1,
@@ -811,7 +840,7 @@ if (isEntry(import.meta)) {
 			let parsable = true;
 			const { vscode, write } = await standIn((span) => (parsable ? spans[span] : "unparsable"));
 
-			write("/workspace/.silo/evidence/ann/node-24/src/a.ts.jsonl", ["s1", "s2", "s3"].map((span) => line({
+			write("/workspace/.silo/local/evidence/ann/node-24/src/a.ts.jsonl", ["s1", "s2", "s3"].map((span) => line({
 				"kind": "reached",
 				"span": span,
 				"ever": 1,
@@ -858,29 +887,27 @@ if (isEntry(import.meta)) {
 			write("/workspace/.silo/local/evidence/me/laptop/src/a.ts.jsonl", full("branch", "b", {
 				"arms": [0, 4]
 			}) + full("reached", "s", {}));
-			write("/workspace/.silo/evidence/me/laptop/src/a.ts.jsonl", line({
+			write("/workspace/.silo/evidence/me/laptop/src.jsonl", line({
+				"file": "src/a.ts",
 				"span": "b",
-				"key": "bablr1",
 				"runs": 3,
 				"kind": "branch",
 				"taken": [1]
 			}) + line({
-				"span": "s",
-				"key": "bablr1",
+				"file": "src/a.ts",
 				"runs": 3,
-				"kind": "reached",
-				"ran": true
+				"spans": ["s"]
 			}));
-			// Someone else's: committed lines only.
-			write("/workspace/.silo/evidence/bo/ci/src/a.ts.jsonl", line({
+			// Someone else's: what they shared only.
+			write("/workspace/.silo/evidence/bo/ci/src.jsonl", line({
+				"file": "src/a.ts",
 				"span": "b",
-				"key": "bablr1",
 				"runs": 10,
 				"kind": "branch",
 				"taken": [0, 1]
 			}) + line({
+				"file": "src/a.ts",
 				"span": "v",
-				"key": "bablr1",
 				"runs": 3,
 				"kind": "value",
 				"tags": ["string"],
@@ -913,34 +940,31 @@ if (isEntry(import.meta)) {
 		{
 			const { vscode, write } = await standIn(() => at(0, 4));
 
-			write("/workspace/.silo/evidence/bo/ci/src/a.ts.jsonl", line({
+			write("/workspace/.silo/evidence/bo/ci/src.jsonl", line({
+				"file": "src/a.ts",
 				"span": "v",
-				"key": "bablr1",
 				"runs": 30,
 				"claim": "neverNullish",
 				"kind": "value",
 				"tags": ["string"],
 				"nullish": false
 			}) + line({
-				"span": "s",
-				"key": "bablr1",
+				"file": "src/a.ts",
 				"runs": 30,
 				"claim": "neverRan",
-				"kind": "reached",
-				"ran": false
+				"ran": false,
+				"spans": ["s"]
 			}) + line({
+				"file": "src/a.ts",
 				"span": "b",
-				"key": "bablr1",
 				"runs": 30,
 				"kind": "branch",
 				"taken": [1]
 			}));
-			write("/workspace/.silo/evidence/cy/laptop/src/a.ts.jsonl", line({
-				"span": "s",
-				"key": "bablr1",
+			write("/workspace/.silo/evidence/cy/laptop/src.jsonl", line({
+				"file": "src/a.ts",
 				"runs": 3,
-				"kind": "reached",
-				"ran": true
+				"spans": ["s"]
 			}));
 
 			const placed = await evidenceStore(vscode, []).placedIn("src/a.ts", "text");
@@ -969,7 +993,7 @@ if (isEntry(import.meta)) {
 		// every file with evidence, at any depth and once whoever ran it; a change to one is said, and it's read again
 		{
 			const { vscode, write, fire } = await standIn(() => at(0, 4));
-			const changed = "/workspace/.silo/evidence/ann/node-24/src/a.ts.jsonl";
+			const changed = "/workspace/.silo/local/evidence/ann/node/src/a.ts.jsonl";
 
 			write(changed, line({
 				"kind": "reached",
@@ -978,9 +1002,9 @@ if (isEntry(import.meta)) {
 				"runs": 1,
 				"lastAt": "2026-11-01"
 			}));
-			write("/workspace/.silo/evidence/bo/browser/src/a.ts.jsonl", "");
-			write("/workspace/.silo/evidence/bo/browser/src/deep/b.ts.jsonl", "");
-			write("/workspace/.silo/evidence/bo/browser/notes.txt", "");
+			write("/workspace/.silo/local/evidence/bo/browser/src/a.ts.jsonl", "");
+			write("/workspace/.silo/local/evidence/bo/browser/src/deep/b.ts.jsonl", "");
+			write("/workspace/.silo/local/evidence/bo/browser/notes.txt", "");
 
 			const store = evidenceStore(vscode, []);
 			const said: string[] = [];
@@ -996,11 +1020,57 @@ if (isEntry(import.meta)) {
 				"runs": 2,
 				"lastAt": "2026-11-05"
 			}));
-			fire("**/.silo/evidence/**/*.jsonl", "change", changed);
+			fire("**/.silo/local/evidence/**/*.jsonl", "change", changed);
 			fire("**/.silo/local/samples/**/*.jsonl", "create", "/workspace/.silo/local/samples/src/c.ts.jsonl");
-			fire("**/.silo/evidence/**/*.jsonl", "delete", "/workspace/.silo/somewhere-else.jsonl");
+			fire("**/.silo/local/evidence/**/*.jsonl", "delete", "/workspace/.silo/somewhere-else.jsonl");
 			assert.deepEqual(said, ["src/a.ts", "src/c.ts"]);
 			assert.equal((await store.placedIn("src/a.ts", "text"))[0].evidence.reached.ever, 5);
+
+			// What's shared comes in with a pull: each file it says something of, its tests, and what this machine's runs did
+			// there that it doesn't have yet.
+			const pulled = "/workspace/.silo/evidence/ann/node/src.jsonl";
+
+			write(pulled, line({
+				"key": "k1",
+				"file": "src/c.test.ts",
+				"name": "closes",
+				"at": "2026-11-02"
+			}) + line({
+				"group": "g1",
+				"by": ["k1"]
+			}) + line({
+				"file": "src/c.ts",
+				"group": "g1",
+				"runs": 1,
+				"spans": ["s1"]
+			}) + line({
+				"file": "src/a.ts",
+				"runs": 1,
+				"ran": false,
+				"spans": ["s1"]
+			}));
+			said.length = 0;
+
+			const heard = new Promise(function(resolve) {
+				store.onDidChange(resolve);
+			});
+
+			fire("**/.silo/evidence/**/*.jsonl", "create", pulled);
+			await heard;
+			assert.deepEqual(said.toSorted(), ["src/a.ts", "src/c.ts"]);
+			assert.deepEqual((await store.tests()).map(({ name, files }) => [name, files]), [
+				[
+					"closes",
+					["src/c.ts"]
+				]
+			]);
+			assert.deepEqual((await store.changes({
+				"uri": vscode.Uri.file("/workspace/src/a.ts"),
+				"version": 1,
+				"getText": () => "text"
+			} as unknown as vscodeApi.TextDocument)).map(({ change }) => change), [
+				{ "span": "s1", "kind": "reached", "ran": true }
+			]);
 		}
 	} finally {
 		for (const root of roots) {

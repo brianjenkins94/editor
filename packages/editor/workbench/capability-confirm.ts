@@ -124,7 +124,12 @@ export function dependenciesOf(consumer: Record<string, WsConsumer> | undefined)
 
 // (every run kept here: every user's shared ones, and this machine's own)
 function runsIn(root: string): RunEnvelope[] {
-	return [`${root}/.silo/runs`, `${root}/.silo/local/runs`].filter((folder) => fs.existsSync(folder)).flatMap((folder) => fs.readdirSync(folder).filter((name) => name.endsWith(".jsonl")).flatMap((name) => parseRuns(readText(`${folder}/${name}`))));
+	const runs = [`${root}/.silo/runs`, `${root}/.silo/local/runs`, `${root}/.silo/local/raw`].filter((folder) => fs.existsSync(folder)).flatMap((folder) => fs.readdirSync(folder).filter((name) => name.endsWith(".jsonl")).flatMap((name) => parseRuns(readText(`${folder}/${name}`))));
+
+	// (one shared since is still here as it ended: the same run)
+	return [
+		...new Map(runs.map((run) => [run.id, run])).values()
+	];
 }
 
 function policyFilesIn(root: string): string[] {
@@ -252,7 +257,7 @@ export function installCapabilityConfirm(vscode: typeof vscodeApi, parent: Logge
 		"providedCodeActionKinds": [vscode.CodeActionKind.QuickFix]
 	});
 
-	for (const pattern of ["**/.silo/{runs,local/runs}/*.jsonl", "**/.silo/{policy.json,policy/*.json}"]) {
+	for (const pattern of ["**/.silo/{runs,local/raw,local/runs}/*.jsonl", "**/.silo/{policy.json,policy/*.json}"]) {
 		const watcher = vscode.workspace.createFileSystemWatcher(pattern);
 
 		watcher.onDidCreate(recheck);

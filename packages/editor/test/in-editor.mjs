@@ -15,7 +15,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import { after, before, test } from "node:test";
 
-import { startSession } from "./architecture-harness.mjs";
+import { linesAt, startSession } from "./architecture-harness.mjs";
 
 const FOLDER = new URL("in-editor/", import.meta.url);
 /** IN_EDITOR_SHARD=<i>/<n>: every n-th spec from the i-th, for CI's shards, each on a runner of its own — one at a time,
@@ -27,7 +27,13 @@ const SPECS = fs.readdirSync(FOLDER).filter((file) => file.endsWith(".spec.mjs")
 
 /** What a spec serves from its workspace as the repository has it (admin.spec): the admin app, the packages it's linked to,
  *  and the configs its architecture page is drawn from. */
-const SERVED = ["packages/account", "packages/admin", "packages/theme", "packages/api/wrangler.jsonc", "packages/site"];
+const SERVED = [
+	"packages/account",
+	"packages/admin",
+	"packages/theme",
+	"packages/api/wrangler.jsonc",
+	"packages/site"
+];
 const REPOSITORY = new URL("../../../", import.meta.url);
 
 /** A session with every spec written into its workspace, and what they serve. */
@@ -63,15 +69,9 @@ const SESSIONS = Number(process.env.IN_EDITOR_SESSIONS ?? (process.env.CI === un
 	? 2
 	: 1));
 
-/** Every run `session`'s editor has kept (.silo/runs), each envelope as it was written. */
+/** Every run `session`'s editor has kept (.silo/local/raw), each envelope as it was written. */
 async function keptRuns(session) {
-	const envelopes = [];
-
-	for (const file of (await session.request("files.glob", { "pattern": ".silo/runs/*.jsonl" }, 30_000)).files) {
-		envelopes.push(...(await session.request("files.read", { "path": file, "whole": true }, 30_000)).content.split("\n").map((line) => line.slice(line.indexOf("\t") + 1)).filter((line) => line.startsWith("{")).map((line) => JSON.parse(line)));
-	}
-
-	return envelopes;
+	return linesAt(session, ".silo/local/raw/*.jsonl");
 }
 
 /** A spec, run to its end by Run Spec in `session`'s editor: opened, Run Spec run on it, and its run read as it's kept. */

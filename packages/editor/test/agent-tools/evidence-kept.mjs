@@ -1,17 +1,17 @@
 /**
- * What a run observed, kept in git: .silo/runs and .silo/evidence.
+ * What a run observed: kept on this machine, and shared, reduced, by a commit of everything (util's silo/reduce).
  *
  *   node --test --test-global-setup=test/architecture-harness.mjs test/agent-tools/evidence-kept.mjs
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { sharedSession } from "../architecture-harness.mjs";
+import { linesAt, sharedSession } from "../architecture-harness.mjs";
 
 const session = sharedSession("evidence-kept");
 const { ask } = session;
 
-test("what a run observed is kept in git: its envelope in .silo/runs, what each statement and value was seen to do in .silo/evidence, and the counts on this machine", async () => {
+test("what a run observed is kept on this machine, every count, and a commit of everything shares it as what was seen, of the code still there", async () => {
 	await ask("files.write", { "path": "observed.mjs", "content": "function play(world, score) {\n\tworld.onWin?.();\n\n\treturn score > 10 ? \"won\" : \"lost\";\n}\n\nconst world = { \"onWin\": () => undefined };\n\nconsole.log(play(world, 12), play(world, 3));\n" });
 
 	// (as script_run runs it: Run File, by its path)
@@ -24,17 +24,11 @@ test("what a run observed is kept in git: its envelope in .silo/runs, what each 
 
 	// (written as the run ends: its evidence first, the envelope last)
 	const runs = await session.eventually("the run's envelope", async () => {
-		const found = (await ask("files.glob", { "pattern": ".silo/runs/*.jsonl" })).files;
+		const lines = (await linesAt(session, ".silo/local/raw/*.jsonl")).filter((run) => run.entry === "observed.mjs");
 
-		for (const file of found) {
-			const lines = (await ask("files.read", { "path": file })).content.split("\n").map((line) => line.slice(line.indexOf("\t") + 1)).filter((line) => line.includes("observed.mjs"));
-
-			if (lines.length > 0) {
-				return lines.map((line) => JSON.parse(line));
-			}
-		}
-
-		return undefined;
+		return lines.length > 0
+			? lines
+			: undefined;
 	}, 60_000);
 	const [envelope] = runs;
 
@@ -46,15 +40,24 @@ test("what a run observed is kept in git: its envelope in .silo/runs, what each 
 	], ["run", "observed.mjs", 0, "tsval"]);
 	assert.match(envelope.files["observed.mjs"], /^[\da-f]{40}$/u);
 
-	const [evidenceFile] = (await ask("files.glob", { "pattern": `.silo/evidence/${envelope.user}/**/observed.mjs.jsonl` })).files;
-	const linesOf = async (file) => (await ask("files.read", { "path": file })).content.split("\n").map((line) => line.slice(line.indexOf("\t") + 1)).filter((line) => line.startsWith("{")).map((line) => JSON.parse(line));
-	const committed = await linesOf(evidenceFile);
-	// (this machine's, beside it under .silo/local, which isn't searched: git doesn't see it)
-	const counted = await linesOf(evidenceFile.replace(".silo/evidence/", ".silo/local/evidence/"));
+	const counted = await linesAt(session, `.silo/local/evidence/${envelope.user}/**/observed.mjs.jsonl`);
 
-	assert.ok(committed.some(({ kind, tags, nullish }) => kind === "value" && tags?.join() === "string" && nullish === false), "committed: play's result was a string, never nullish");
-	assert.ok(committed.some(({ kind, ran }) => kind === "reached" && ran === true), "and the statements that ran");
-	assert.ok(committed.every(({ lastAt, w }) => lastAt === undefined && w === undefined), "no counts or times in git");
-	assert.ok(counted.some(({ kind, seen, tags }) => kind === "value" && seen === 2 && tags?.string === 2), "on this machine: play's result, a string both times it was reached");
+	assert.ok(counted.some(({ kind, seen, tags }) => kind === "value" && seen === 2 && tags?.string === 2), "play's result, a string both times it was reached");
+
+	const sharedOf = async () => (await linesAt(session, `.silo/evidence/${envelope.user}/**/*.jsonl`)).filter(({ file }) => file === "observed.mjs");
+
+	assert.deepEqual(await sharedOf(), [], "nothing's shared until a commit");
+
+	// (a statement taken out since it ran, whose evidence goes with it)
+	await ask("files.edit", { "path": "observed.mjs", "old": "\tworld.onWin?.();\n\n", "new": "" });
+	await session.request("git.commit", { "message": "Everything" }, 120_000);
+
+	const shared = await sharedOf();
+	const reached = shared.filter(({ spans }) => spans !== undefined).flatMap(({ spans }) => spans);
+
+	assert.ok(reached.length > 0 && reached.length < counted.filter(({ kind }) => kind === "reached").length, `the statements that ran and are still there: ${JSON.stringify(shared)}`);
+	assert.ok(shared.some(({ kind, tags, nullish }) => kind === "value" && tags?.join() === "string" && nullish === false), "play's result was a string, never nullish");
+	assert.ok(shared.every(({ lastAt, w }) => lastAt === undefined && w === undefined), "no counts or times in git");
+	assert.ok((await linesAt(session, ".silo/runs/*.jsonl")).some((run) => run.entry === "observed.mjs"), "and its run");
 	await ask("files.delete", { "path": "observed.mjs" });
 });

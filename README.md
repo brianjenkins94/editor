@@ -110,6 +110,6 @@ Vite prints where it's listening; `PORT` picks the port. `npm run build` there w
 - `examples/`: what uses the published packages as someone outside this repository would. Nothing here is published.
 - `.backlog/`: what's been decided. Features (`F-*`) say what each part is for and own its files; decisions (`D-*`)
   say why. `backlog check` holds them to the code (F-1).
-- `.silo/`: what happened and what was seen. Each person's runs are appended in `runs/`, and what they observed is in
-  `evidence/` (D-6). Policy is the exception: a person decides it, so it's stored (F-58).
+- `.silo/`: what happened and what was seen. Each person's `runs/` and what they observed, `evidence/`, are what a
+  commit of everything shares of `local/`, where this machine keeps them all (D-6, D-50). Policy is the exception: a person decides it, so it's stored (F-58).
 - [CLAUDE.md](CLAUDE.md): how the author works and writes.

@@ -1,0 +1,42 @@
+{
+  "title": "A commit shares a reduction of what runs saw",
+  "features": [
+    "F-2",
+    "F-40",
+    "F-43",
+    "F-46"
+  ],
+  "answers": [
+    "F-46#compaction",
+    "F-46#layout",
+    "F-46#pre-commit",
+    "F-46#profiles"
+  ],
+  "context": [
+    "Every run wrote to the committed tree as it ended: a file of evidence for each file of code, person and environment, the browser's version included, and a line for each run (D-6, D-10). On 2026-12-15 the editor's workspace held 11.7 MB of evidence in 742 files and 3.4 MB of 843 runs, with every run as heavy as the newest.",
+    "Coverage matters most, and older runs less. Profiles are to be kept too, and no evidence held a time: no two runs' are the same, so one can't be committed as it is.",
+    "What a profile says takes many of them: of 85 functions sampled over 24 profiles of packages/backlog/src/check.ts in Node, 61 were in one or two."
+  ],
+  "decision": [
+    "What runs saw is kept raw on the machine that ran them, in .silo/local/, and a commit of everything writes its reduction (util's silo/reduce) to .silo/evidence/ and .silo/runs/ first, then commits it with the rest. A commit of some files leaves it out, as what runs saw is of the whole working tree. `silo reduce` does it for a commit made in a terminal.",
+    "Coverage is whole: every test and way in that reached a statement, each list of them written once and named by the statements it reached. What's kept of files that are gone and of code a changed file no longer has is dropped, and what's written is read back before it's kept.",
+    "A run's record is shared if it alone reached some statement, or is the latest of its program or test. The rest are a line of statistics for each program.",
+    "A measurement is its count, mean, median and standard deviation over its newest 20 readings, each weighing half as much every 5 runs after it, and is written again only once its median moves more than a standard deviation.",
+    "What's shared is .silo/evidence/<user>/<runtime>/<package>.jsonl, beside groups.jsonl (the lists), runs.jsonl (who's in them) and measured.jsonl (the measurements). A runtime is an environment whatever its browser's version, the newer's evidence winning. A line is read by its shape, not its file, so git's union merge of two people's is read as both.",
+    "Every `silo test` in Node is profiled, but in CI. Each function's time goes by its name, not its span, with what it called outside the repository counted as its own. Brave's come later, through DevTools."
+  ],
+  "consequences": [
+    "The workspace's evidence goes from 742 files and 11.7 MB to 35 and 2.3 MB with none of its 416,337 links from a test to a statement lost, and its runs from 3.4 MB to 504 KB, in 1.2 s.",
+    "Evidence reaches others at a commit, not as each run ends, and only this machine has every count and every run.",
+    "A function's name lasts through an edit to it, so a slowdown the edit caused shows, which a span's id wouldn't let it. A rename starts its times again, and callbacks with no name count as the function they're in.",
+    "Naming by span would also have BABLR parse each file profiled, 7 to 19 s each in Node. Profiling adds about a tenth to a test run: 1.4 s to the 13.4 s of backlog's.",
+    "A commit parses the changed files that have evidence, for up to 20 s; one not parsed by then keeps what it had. If the reduction fails, the commit is made without it and the log says why.",
+    "D-6 and D-10 hold but for where what they keep is, and D-35 moves both what's shared and what's on the machine."
+  ],
+  "alternatives": [
+    "One file a person and runtime, 6 files: 152 KB of git for four days' runs to 149 KB, and one line changed is a diff of one huge file.",
+    "One file a source file, as before, with lists written once: 561 files and 182 KB.",
+    "Times rounded to two digits: 12 more profiles changed 466 of 744 lines, to none when a measurement is rewritten only as its median moves.",
+    "DevTools' profiles as well from the start: they need debug-mcp connected, where Node's need nothing."
+  ]
+}

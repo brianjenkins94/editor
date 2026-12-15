@@ -65,7 +65,7 @@ export function backlogReader(vscode: typeof vscodeApi, log: Logger): BacklogRea
 		return reading;
 	}
 
-	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(root), "{.backlog/**,.silo/runs/**}"));
+	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(root), "{.backlog/**,.silo/runs/**,.silo/local/raw/**}"));
 	let settling: ReturnType<typeof setTimeout> | undefined;
 
 	function changed(): void {

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { sharedSession } from "../architecture-harness.mjs";
+import { linesAt, sharedSession } from "../architecture-harness.mjs";
 
 const session = sharedSession("preview-evidence");
 const { ask } = session;
@@ -72,33 +72,22 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 	await ask("runs.stop", { "id": server.id });
 
 	// (its realms asked what they ran before its window closes, and the run kept as it ends)
-	const linesOf = async (file) => (await ask("files.read", { "path": file })).content.split("\n").map((line) => line.slice(line.indexOf("\t") + 1)).filter((line) => line.startsWith("{")).map((line) => JSON.parse(line));
 	const observations = await session.eventually("the preview's evidence", async () => {
-		const [file] = (await ask("files.glob", { "pattern": ".silo/evidence/**/evpreview/src/main.ts.jsonl" })).files;
+		const lines = await linesAt(session, ".silo/local/evidence/**/evpreview/src/main.ts.jsonl");
 
-		// (the counts: this machine's, beside it under .silo/local, which isn't searched)
-		return file === undefined
+		return lines.length === 0
 			? undefined
-			: linesOf(file.replace(".silo/evidence/", ".silo/local/evidence/"));
+			: lines;
 	}, 60_000).catch(async (error) => {
 		const after = (await ask("runs.list")).find(({ id }) => id === server.id);
-		const envelopes = [];
+		const envelopes = (await linesAt(session, ".silo/local/raw/*.jsonl")).filter((envelope) => JSON.stringify(envelope).includes("evpreview"));
 
-		for (const file of (await ask("files.glob", { "pattern": ".silo/runs/*.jsonl" })).files) {
-			envelopes.push(...(await ask("files.read", { "path": file })).content.split("\n").filter((line) => line.includes("evpreview")));
-		}
-
-		throw new Error(`${error.message}: the page counted ${JSON.stringify(counted)}; its server's run, after: ${JSON.stringify(after)}; its envelopes: ${JSON.stringify(envelopes)}; evidence kept: ${JSON.stringify((await ask("files.glob", { "pattern": ".silo/evidence/**" })).files)}`, { "cause": error });
+		throw new Error(`${error.message}: the page counted ${JSON.stringify(counted)}; its server's run, after: ${JSON.stringify(after)}; its envelopes: ${JSON.stringify(envelopes)}; evidence kept: ${JSON.stringify((await ask("files.glob", { "pattern": ".silo/local/evidence/**" })).files)}`, { "cause": error });
 	});
 
 	assert.ok(observations.some(({ kind, w }) => kind === "reached" && w >= 1), JSON.stringify(observations));
 
-	const kept = [];
-
-	for (const file of (await ask("files.glob", { "pattern": ".silo/runs/*.jsonl" })).files) {
-		kept.push(...await linesOf(file));
-	}
-
+	const kept = await linesAt(session, ".silo/local/raw/*.jsonl");
 	const run = kept.find((envelope) => envelope.title === "vite evpreview/index.html");
 
 	assert.deepEqual([
@@ -118,16 +107,11 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 		}
 	]);
 
-	const [committedFile] = (await ask("files.glob", { "pattern": ".silo/evidence/**/evpreview/src/main.ts.jsonl" })).files;
-	const committed = await linesOf(committedFile);
-
-	assert.ok(committed.some(({ kind, ran }) => kind === "reached" && ran === true), "committed: the statements its page ran");
-	assert.ok(committed.every(({ lastAt, w }) => lastAt === undefined && w === undefined), "no counts or times in git");
-
-	const plain = (await ask("files.glob", { "pattern": ".silo/evidence/**/evpreview/**/*.js.jsonl" })).files;
+	// (a page's plain JavaScript as its modules, and nothing of what Vite serves beside them)
+	const plain = (await ask("files.glob", { "pattern": ".silo/local/evidence/**/evpreview/**/*.js.jsonl" })).files;
 
 	assert.deepEqual(plain.map((file) => file.slice(file.indexOf("evpreview/"))), ["evpreview/src/said.js.jsonl"]);
-	assert.ok((await linesOf(plain[0])).some(({ kind, ran }) => kind === "reached" && ran === true), "what the page ran of its plain JavaScript");
+	assert.ok((await linesAt(session, plain[0])).some(({ kind, w }) => kind === "reached" && w >= 1), "what the page ran of its plain JavaScript");
 	await ask("files.delete", { "path": "evpreview" });
 	await ask("files.delete", { "path": ".silo/policy.json" });
 });
