@@ -58,20 +58,22 @@ function WindowActions({ restart, another, profile, devtools }: { "restart"?: ()
 
 			<wa-button appearance="plain" size="small" title="Another window onto this server" aria-label="Another window onto this server" onClick={another}><Icon node={AppWindow} /></wa-button>
 
-			<wa-button
-				appearance="plain"
-				size="small"
-				title={profiling ? "Profiling its page…" : title}
-				aria-label={profiling ? "Profiling its page" : "Profile its page"}
-				loading={profiling}
-				disabled={!CAN_PROFILE}
-				onClick={() => {
-					setProfiling(true);
-					void profile().catch(() => undefined).finally(() => { setProfiling(false); });
-				}}
-			>
-				<Icon node={Gauge} />
-			</wa-button>
+			{/* (the title is around the button: a disabled one's own never shows) */}
+			<span title={profiling ? "Profiling its page…" : title}>
+				<wa-button
+					appearance="plain"
+					size="small"
+					aria-label={profiling ? "Profiling its page" : "Profile its page"}
+					loading={profiling}
+					disabled={!CAN_PROFILE}
+					onClick={() => {
+						setProfiling(true);
+						void profile().catch(() => undefined).finally(() => { setProfiling(false); });
+					}}
+				>
+					<Icon node={Gauge} />
+				</wa-button>
+			</span>
 
 			<wa-button appearance={docked ? "filled" : "plain"} size="small" title={docked ? "Close DevTools" : "DevTools"} aria-label={docked ? "Close DevTools" : "DevTools"} onClick={() => { setDocked(devtools()); }}><Icon node={Bug} /></wa-button>
 		</>

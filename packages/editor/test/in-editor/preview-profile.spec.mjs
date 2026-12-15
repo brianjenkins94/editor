@@ -43,8 +43,7 @@ test("a preview window's Profile button keeps where its page's time went with th
 
 	// (a browser without the profiler, as Brave is, has the button say so, and there's nothing more to profile)
 	if (!await page.evaluate(() => "Profiler" in window)) {
-		await expect(shown.locator("[aria-label='Profile its page']")).toBeDisabled();
-		await expect(shown.locator("[aria-label='Profile its page']")).toHaveAttribute("title", /This browser can't profile a page/u);
+		await expect(shown.locator("[title^='This browser can\\'t profile a page'] > [aria-label='Profile its page']")).toHaveAttribute("disabled");
 
 		return;
 	}
