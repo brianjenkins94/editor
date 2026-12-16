@@ -11,12 +11,16 @@
 {"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#once a tab goes, its architecture goes with it, and the one left needs no `tab`","runs":3,"mean":593,"median":590,"sd":5.92}
 {"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#spans_query keeps two tabs' same-id spans apart, and takes one tab's","runs":3,"mean":3.97,"median":3.71,"sd":0.383}
 {"program":"packages/debug-mcp/zz-goto.tmp.mjs","runs":6,"clean":6,"mean":2310,"median":2260,"sd":1210}
+{"program":"packages/editor/run/values.ts","runs":3,"clean":3,"mean":2650,"median":2820,"sd":337}
+{"program":"packages/editor/run/values.ts","test":"packages/editor/run/values.ts#","runs":3,"mean":2650,"median":2810,"sd":337}
+{"program":"packages/editor/shared/shared-mount.ts","runs":3,"clean":1,"mean":4220,"median":5070,"sd":2110}
 {"program":"packages/editor/test/node-test.test.mjs","runs":6,"clean":2,"mean":11400,"median":11400,"sd":1870}
 {"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#a hook that fails fails the process, as node's does, though no test ran","runs":6,"mean":1830,"median":1870,"sd":82.6}
 {"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#a test's timeout fails it as node's does when it hasn't settled in time; one that settles in time passes","runs":6,"mean":960,"median":984,"sd":38.2}
 {"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#mock: fn, method and timers do as node's do — the same tests pass under both","runs":6,"mean":2370,"median":2160,"sd":496}
 {"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#reporters: a module --test-reporter names is given the events node's gives it, suites, subtests, skips and todos too","runs":3,"mean":2210,"median":2040,"sd":233}
 {"program":"packages/editor/workbench/restore.ts","runs":3,"clean":2,"mean":1680,"median":1110,"sd":1090}
+{"program":"packages/editor/workbench/restore.ts","test":"packages/editor/workbench/restore.ts#","runs":3,"mean":952,"median":894,"sd":99.5}
 {"program":"packages/playwright/test/engine.test.mjs","runs":3,"clean":0,"mean":10000,"median":10800,"sd":1190}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#a click on a button whose icon is slotted into it, the icon what's under the pointer: not covered, on either side","runs":3,"mean":58.1,"median":57.5,"sd":13.8}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#a click on a button whose label is its host's own text: heard by the button in the shadow root, as Web Awesome's submits its form, on either side","runs":3,"mean":64.2,"median":53.3,"sd":14}
