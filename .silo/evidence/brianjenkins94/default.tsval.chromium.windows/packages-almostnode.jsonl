@@ -262,7 +262,7 @@
 {"file":"packages/almostnode/runtime.ts","group":"67c8b886","runs":30,"spans":["0ce504cf92d08c47","5f02763ef045dca7","66bab0538c659227","6785155b809368da","d474bc6223ce7b20"]}
 {"file":"packages/almostnode/runtime.ts","group":"6df1cd29","runs":3,"spans":["613cc1197f0f2885#3cbb504cb5e77017"]}
 {"file":"packages/almostnode/runtime.ts","group":"7153c4fd","runs":30,"spans":["ecef9779c4c1eadb"]}
-{"file":"packages/almostnode/runtime.ts","group":"7215fced","runs":1,"spans":["739a35b92ce20f79"]}
+{"file":"packages/almostnode/runtime.ts","group":"7215fced","runs":3,"spans":["739a35b92ce20f79"]}
 {"file":"packages/almostnode/runtime.ts","group":"72d69867","runs":1,"spans":["16729319233f7485","37708efa493fa627","a45243a7773dd8a0#014bfa6ab98dd02b","bb0794e9af11ed9d","c14bf0b2cc542a35","f01a7c9d1071dfa3","fdf3dd4b1a0a1c88#014bfa6ab98dd02b"]}
 {"file":"packages/almostnode/runtime.ts","group":"73c98b4e","runs":10,"spans":["8ab63345acb28e26#7826c80dfff3797d","fd81c42c13454623#4381ad1a35faada9"]}
 {"file":"packages/almostnode/runtime.ts","group":"772ea38a","runs":30,"spans":["4103f98ff86bad3d","c1cedb13ea87f4f0"]}
@@ -322,12 +322,12 @@
 {"file":"packages/almostnode/runtime.ts","group":"ec9e55d9","runs":10,"spans":["6309c5e516ad2821"]}
 {"file":"packages/almostnode/runtime.ts","group":"ec9fe572","runs":10,"spans":["57d3eadec5987d63","ed9bd7647ce4ade9"]}
 {"file":"packages/almostnode/runtime.ts","group":"edf8b24e","runs":10,"spans":["2395ee01b7eeaf53","85b64ae3834900f1#004467458a5e1f1a","a67ad58a2cd50531#004467458a5e1f1a"]}
-{"file":"packages/almostnode/runtime.ts","group":"eebfbb32","runs":3,"spans":["8dd2587e7672e04b"]}
+{"file":"packages/almostnode/runtime.ts","group":"eebfbb32","runs":10,"spans":["8dd2587e7672e04b"]}
 {"file":"packages/almostnode/runtime.ts","group":"f4c78a0a","runs":30,"spans":["1f466b311d5d3503#e8d855e80027d12c","2935a1662610d70c","2b0953d7cf6f2036","40f92e3ff15d9683#e8d855e80027d12c"]}
 {"file":"packages/almostnode/runtime.ts","group":"f56e993a","runs":30,"spans":["02320028df95c1a1#3dd50878b73f3d20","85b64ae3834900f1#3dd50878b73f3d20","a67ad58a2cd50531#15e26aca8f6df2d7","b726fbace8814a45"]}
 {"file":"packages/almostnode/runtime.ts","group":"f57b4e6e","runs":1,"spans":["9db2648936e100fb"]}
 {"file":"packages/almostnode/runtime.ts","group":"f951c16e","runs":30,"spans":["5f8d0ed489a7f7e8#2ee3601d8ec14680","6ed9f7f7e527f52c","b2714f6b35c4a9ca","db53aa6f5a42da88"]}
-{"file":"packages/almostnode/runtime.ts","group":"f9eb84f9","runs":10,"spans":["76895f59bd7a8ecf","b4b7a424e608cc12"]}
+{"file":"packages/almostnode/runtime.ts","group":"f9eb84f9","runs":30,"spans":["76895f59bd7a8ecf","b4b7a424e608cc12"]}
 {"file":"packages/almostnode/runtime.ts","group":"fbf3cbe0","runs":30,"spans":["5bd28641aa21679b"]}
 {"file":"packages/almostnode/runtime.ts","group":"fc0a397e","runs":3,"spans":["0d19bba54f068dce","adbb8a39e1f8f55d","c385fa90eba9b6f5"]}
 {"file":"packages/almostnode/runtime.ts","group":"fd172a40","runs":10,"spans":["0d1bc64f45412ae5","0f54aa43dc1ac898","13c5125833afe179","173f4bfc46f62beb","19514fbdfd318b89","2059306f35bb57f3","2f9c72e864d8bd19","3eb1d2003fe4b56c","41dbcb848aed6284","45de7b1ea0b69468","4d0775ed8d35902b","6afc50db1dfb4989","6bb99029adb98296","6f28fa4c929eb2af","82c374af797ebcbd","861d4b2446fb1a3f","8ca683e760f99d91","ee5febaf7c9da9ef","f52b6765d1c97bcf","f91c3323e1ec4036","fecafbc0eed14fdc"]}
@@ -380,7 +380,7 @@
 {"file":"packages/almostnode/shims/domain.ts","group":"1dde7d01","runs":30,"spans":["3fb1759eb48bbf64","e4f57c5ab0f7f526"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"0c623b84","runs":1,"spans":["49df73002e8c18a7#fec69ee96683510f","5c08626793f295c5","a0d8c0cab5b06c6d#72ae45f2662a43f5"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"10bd4e95","runs":30,"spans":["49e6ef78c7a7f63b#0ddcc4b497230c7a"]}
-{"file":"packages/almostnode/shims/fs.ts","group":"12bc170e","runs":10,"spans":["7a0fad9d1a16764f#4dba1abd1af14a89","7e63ba692fd70a8e#79ad33f4403ed361"]}
+{"file":"packages/almostnode/shims/fs.ts","group":"12bc170e","runs":30,"spans":["7a0fad9d1a16764f#4dba1abd1af14a89","7e63ba692fd70a8e#79ad33f4403ed361"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"145b75d1","runs":10,"spans":["8785880b351d4460","d3e0868886496a6c"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"1db7a84a","runs":1,"spans":["471367ffbdeca507","49df73002e8c18a7#ebfb50f65932d4b8","648d586ee7204be1","6be33113b478eef2#658d44c8e9f0eccc","75a3f6ec3628c4e6","7f4c9435d30552a0","8465ee8f8ad3aab9#3aff4565ef9d130a","a0d8c0cab5b06c6d#89c6c68001725d70","a64f9b2decc9554b","accfeb757401140a","b2512b6f44b3066a"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"349db81d","runs":10,"spans":["065d9faa314b2eb5","4e1b47640195b185","f712974af74db588"]}
@@ -401,7 +401,7 @@
 {"file":"packages/almostnode/shims/fs.ts","group":"8ca7490c","runs":10,"spans":["a0d8c0cab5b06c6d#960c58359b0f1b0b","d0513a3e545ac7db"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"977a34bc","runs":30,"spans":["0ce20b0408749a10","10ea1653799a5772","19d30bf762a11a30","2030ea2498c43da8","22232eab5df365aa","c2e3a68df4a137e3","f414bf1bfc10679e"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"9eedc605","runs":3,"spans":["17fdf09096758071","38f080299bc1f574"]}
-{"file":"packages/almostnode/shims/fs.ts","group":"9f07810c","runs":10,"spans":["dd2ca072c81f8bda#3378a80bff7554e0"]}
+{"file":"packages/almostnode/shims/fs.ts","group":"9f07810c","runs":30,"spans":["dd2ca072c81f8bda#3378a80bff7554e0"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"a26eeabe","runs":10,"spans":["279251e1f72f90d0","5a4aa545da7399b2","6a620204db2317ac","8bb6f1fd6d98ab81","dce0b1a4e0b17db5"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"a87411c3","runs":30,"spans":["16458b1ab0381e89#bdd33b908e2a8d6a","17ed003d8dae1f7b","593608cdd3f3d2f7","5eab308a2bb71420","d3559c333adbe774"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"aaf5732e","runs":1,"spans":["0fac19d6cd689f5e","16458b1ab0381e89#d14802ae7ee3b179","8465ee8f8ad3aab9#92af3d8078cc19b6","9ca9de75dbb78f66","a0d8c0cab5b06c6d#92af3d8078cc19b6","a8ca7b136681d025"]}
@@ -419,7 +419,7 @@
 {"file":"packages/almostnode/shims/fs.ts","group":"ee19e4f2","runs":30,"spans":["8d60f29376150ef4"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"f2a5d22b","runs":30,"spans":["e10ad750722a83cf"]}
 {"file":"packages/almostnode/shims/fs.ts","group":"f3036608","runs":30,"spans":["01a6e710dc8cce14","04d5f4edd9b937e7","346185f1679be02a","35b781e9c4e848a6","4cda090dbd52d786","5fb23747776e0e1f","78ca6c4b22693b0b"]}
-{"file":"packages/almostnode/shims/http.ts","group":"05f36c29","runs":3,"spans":["2e23f73871dcadc4","5a5516744b4e7b3c","7228286a99d484ef","e99f1e796271e700","fe1fd6ac0f0c08bd"]}
+{"file":"packages/almostnode/shims/http.ts","group":"05f36c29","runs":3,"spans":["5a5516744b4e7b3c","7228286a99d484ef","fe1fd6ac0f0c08bd"]}
 {"file":"packages/almostnode/shims/http.ts","group":"07f7f363","runs":3,"spans":["02320028df95c1a1#02f7d2e20e8bfd68","02320028df95c1a1#4daef47153777393","02320028df95c1a1#b5d4863ca0f89938","07c01f6bbe3109ac","0aae6b7f92eaa56c","17950993821a079f","2141a85f7896ec54","2783185f14b1433f","2cd9a6e2ed7d5167","3b752324716a0398","40b7637ea69035f8","4f48749b7e2f7602","5ea6096dd0806eca#ea1f25f7571270d1","5fa530ef14f4ab54","5fd3520abf5c1096","68fdbe090516b144#02f7d2e20e8bfd68","68fdbe090516b144#595048183f97b226","68fdbe090516b144#ea1f25f7571270d1","6a332441649dd814","6cb27c786a6909dd","6cb2de556ddd9514","6ee2b852a6bc10b9","72a9c836c5c61eab","781afd21bda96d23","78993dcd36188401#3d3a306c6bf45f37","78993dcd36188401#7afe99135ab0e968","78dc81809a926aac","7c8e7bcbd5885eb5#49192698a8b9791f","7c8e7bcbd5885eb5#d6ea39b22648ab7e","80215ec51cc6987f","8d9319386c6ea96a#0aae6b7f92eaa56c","8fb25077a6804afb","8ff60f6e58c7f801","a4a3e548a9b978a6#e8519ebc1425d8d4","a4a3e548a9b978a6#fac628d750e5294f","ad40848ede15bc38#b71d4bc720d99ea1","d19f256995065e49","d2b3e70b26f49074","d5ded66696cc7a1a#9bd58eab1d85e5f9","dfc176a146f9def8","e1eb8a6530b5ac5d","e84a819d58ebcc0b","f74ca311f3b56db1","ff730be5fbd75274"]}
 {"file":"packages/almostnode/shims/http.ts","group":"1cfa5e94","runs":3,"spans":["02320028df95c1a1#175a19f91d6ebeb4"]}
 {"file":"packages/almostnode/shims/http.ts","group":"1eed2abb","runs":10,"spans":["8f624a730ba5adea"]}
@@ -427,6 +427,7 @@
 {"file":"packages/almostnode/shims/http.ts","group":"22b29fe0","runs":30,"spans":["03d27efb1fcf983e","1f5456347f407705","9b291e7b00072e2d","bbc6857db2c0afdd","e1bb5ebf6c7f3f47","e8eafa0a80dee2db"]}
 {"file":"packages/almostnode/shims/http.ts","group":"267224ff","runs":3,"spans":["11ee6692b991f232","377596cdd608f491","68285b540d137e75","70fe08e83e04c527#10a69a873e05e519","8fcdc016385b5f3d"]}
 {"file":"packages/almostnode/shims/http.ts","group":"2775efa6","runs":30,"spans":["91286e124742be85"]}
+{"file":"packages/almostnode/shims/http.ts","group":"27994192","runs":3,"spans":["2e23f73871dcadc4","e99f1e796271e700"]}
 {"file":"packages/almostnode/shims/http.ts","group":"2ba99cea","runs":10,"spans":["9d4ca348fabf8b66"]}
 {"file":"packages/almostnode/shims/http.ts","group":"3a71b475","runs":10,"spans":["96056962c8fc9559","c5e5cc0715e7699c"]}
 {"file":"packages/almostnode/shims/http.ts","group":"3b0bec2b","runs":3,"spans":["1d156d48de1a1cb2"]}
@@ -525,12 +526,13 @@
 {"file":"packages/almostnode/shims/process.ts","group":"d921a2ec","runs":10,"spans":["443b388eda1c2f45","6de1f1296af73f00","9d921053059c7a26","baa79855db2e5b4a"]}
 {"file":"packages/almostnode/shims/readline.ts","group":"0b96b0eb","runs":30,"spans":["512d80ff566030ce","5e88b13efcba24e3"]}
 {"file":"packages/almostnode/shims/stream.ts","group":"2db2b579","runs":10,"spans":["511ddd28ce9ffcab","7d3bb2bc6cf11f58","88653dbd8b056348#d6859869c6e10870","b39d3eacc210c85f"]}
+{"file":"packages/almostnode/shims/stream.ts","group":"30b107c0","runs":10,"spans":["9d7bbe43453eb020"]}
 {"file":"packages/almostnode/shims/stream.ts","group":"40cb9441","runs":30,"spans":["1a70d65ff9de7c52","1fbf253b23dc186a#8a09ad9ced3178e6","3de74079769b6426#5e5b50012b9c0781","55b51d44fdb6c68c","6444a3bf0f496c86","6b4e01ae9ef02b18","a12396dd5d47bea5","aa55758ba141c0c6","c739df33b3bbdd7f"]}
 {"file":"packages/almostnode/shims/stream.ts","group":"45a35765","runs":30,"spans":["4189b128cac0123d","64d3e343ed25010f","6628050e43ce2715#8b67ca2f499621d8","85153faf92bc331a","86636bffd367084b#0f0aff27d5d613d5","bc9156a61f9d9661#7068efb1032912e1","f2e44339ed610eb1"]}
 {"file":"packages/almostnode/shims/stream.ts","group":"4d60099a","runs":10,"spans":["06446fba8e1245f2#8b67ca2f499621d8","1d35b8e1b43e178c#d6859869c6e10870","81eb4b20813ef766","c4565a5675ea49ad#8b67ca2f499621d8"]}
 {"file":"packages/almostnode/shims/stream.ts","group":"688604ad","runs":30,"spans":["120a5519476d42e3#a49852158e0ec91c","1b8ce99d4883ad7a#10b5daa24a1f8026","708036bb639cba8e#e0a53e367a7bbe69","bffa16defa3eec2b#09a3ce709975650e","c8ee2e55e2531dc8","e55c52f14792e8f1"]}
 {"file":"packages/almostnode/shims/stream.ts","group":"706f1de9","runs":30,"spans":["0bc88d818316f6aa","1d35b8e1b43e178c#e0a53e367a7bbe69","4d0c9924d7c721d7"]}
-{"file":"packages/almostnode/shims/stream.ts","group":"826b3d54","runs":10,"spans":["120a5519476d42e3#43076c7c0aac6145","4ae67c4b9150fd47","9d7bbe43453eb020"]}
+{"file":"packages/almostnode/shims/stream.ts","group":"826b3d54","runs":10,"spans":["120a5519476d42e3#43076c7c0aac6145","4ae67c4b9150fd47"]}
 {"file":"packages/almostnode/shims/stream.ts","group":"98922653","runs":10,"spans":["2cd74f5244b14616","88653dbd8b056348#817d12f6af2a5e5e"]}
 {"file":"packages/almostnode/shims/stream.ts","group":"a1b0b099","runs":3,"spans":["1d116bfb0f2e69af","86636bffd367084b#b11c35ffd5f1e983"]}
 {"file":"packages/almostnode/shims/stream.ts","group":"bf6e769d","runs":10,"spans":["74b363ae15ef8824","7fa732bab5c58940","86636bffd367084b#58111fcfe855007f","bf96266aca295d07","d51b6cdcc3ca9185","fba8559bff02b0cd#5e5b50012b9c0781","fba8559bff02b0cd#7068efb1032912e1"]}

@@ -1,5 +1,5 @@
 {"file":"packages/theme/src/chrome.js","group":"0c0430a8","runs":30,"spans":["68130fe099bcde9e","fee6542d72d3ff35"]}
-{"file":"packages/theme/src/component.ts","group":"62c0e336","runs":10,"spans":["0529aaec5de6a2dc","0b1fc038a724506d","1cb695819a6f171f","3c9e5e60aa4ee4d7","4a7deb1b0370bc9d","7e2f3017634e189a","8c0815a78ae399f2","8fea32219e74c459","90c3041235c20e77","9bdb54377797d662","9f323b0846749c0b","b73e4f5fcfb24417","b81f5c4b32e73fdb","c4f9773a1fc95dab","c81e510742ea1dd7","d74d5ad9e3b32709","d887c3568fd7a787","e13428dd065f3d64","ee35edcf7405594d"]}
+{"file":"packages/theme/src/component.ts","group":"62c0e336","runs":30,"spans":["0529aaec5de6a2dc","0b1fc038a724506d","1cb695819a6f171f","3c9e5e60aa4ee4d7","4a7deb1b0370bc9d","7e2f3017634e189a","8c0815a78ae399f2","8fea32219e74c459","90c3041235c20e77","9bdb54377797d662","9f323b0846749c0b","b73e4f5fcfb24417","b81f5c4b32e73fdb","c4f9773a1fc95dab","c81e510742ea1dd7","d74d5ad9e3b32709","d887c3568fd7a787","e13428dd065f3d64","ee35edcf7405594d"]}
 {"file":"packages/theme/src/component.ts","group":"9715a4ba","runs":30,"spans":["3ba645734ba86f33","9e82f97c5ea5628c","c94f16da5bce85d9"]}
 {"file":"packages/theme/src/documents.js","group":"9715a4ba","runs":30,"spans":["6152c00e96bf6cc3"]}
 {"file":"packages/theme/src/popups.js","group":"0c0430a8","runs":30,"spans":["be017d21aed2e7dd","d225104863172490"]}
