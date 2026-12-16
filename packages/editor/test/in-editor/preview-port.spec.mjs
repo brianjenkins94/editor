@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { openEditor, openFile, openTerminal, previewWindows, READABLE_TERMINAL, retype, runCommand } from "./editor.mjs";
 
-test("a window opens onto a port a run serves, and its address bar goes to another of its pages", async ({ page }) => {
+test("a window opens onto a port a run serves, its address bar goes to another of its pages, and it does again once the editor has reloaded", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,
 		"serve.mjs": [
@@ -36,6 +36,21 @@ test("a window opens onto a port a run serves, and its address bar goes to anoth
 	await address.press("Enter");
 	await expect(shown.frameLocator("iframe").locator("body")).toHaveText("the about page", { "timeout": 30_000 });
 	await expect(address).toHaveValue("localhost:4321/about");
+
+	// (the whole of it, in its frame: its runs go with it, and so do their windows)
+	await page.evaluate(() => {
+		document.querySelector("iframe[title=editor]").contentWindow.location.reload();
+	});
+	await expect(shown).toHaveCount(0, { "timeout": 60_000 });
+
+	const again = await openTerminal(workbench);
+
+	await again.input.pressSequentially("node serve.mjs\n");
+	await expect(again.output).toContainText("listening", { "timeout": 60_000 });
+	await runCommand(workbench, "Preview: Open a Window onto a Port");
+	await expect(workbench.locator(".quick-input-list .monaco-list-row", { "hasText": ":4321" })).toBeVisible({ "timeout": 15_000 });
+	await workbench.locator(".quick-input-widget input").first().press("Enter");
+	await expect(shown.frameLocator("iframe").locator("body")).toHaveText("the home page", { "timeout": 30_000 });
 });
 
 test("a package's dev script opens a window onto what it serves, a file outside its folder too, and it closes as the run ends", async ({ page }) => {

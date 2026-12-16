@@ -45,16 +45,19 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 	const waiting = new Map<string, (held: Routed[] | undefined) => void>();
 	const pending = new Map<string, (answer: RouteAnswer) => void>();
 	const ownedBy = new Map<string, string>();
-	let tab: Promise<string> | undefined;
+	let tab: string | undefined;
 
-	// (the service worker asks a tab's routes as `playwright.route.<tab>`, as it asks its gate: served before it's told)
+	// (the service worker asks a tab's routes as `playwright.route.<tab>`, as it asks its gate: served before it's told, and
+	// again for the tab an editor that reloaded is)
 	const tell = async (): Promise<void> => {
-		tab ??= (rpc.request("virtual.tab", undefined, { "timeoutMs": 10_000 }) as Promise<string>).then((name) => {
-			serve(hub, `playwright.route.${name}`, hold);
+		const now = await rpc.request("virtual.tab", undefined, { "timeoutMs": 10_000 }) as string;
 
-			return name;
-		});
-		hub.publish("playwright.routes", { "tab": await tab, "routing": matchesOf.size > 0 });
+		if (now !== tab) {
+			tab = now;
+			serve(hub, `playwright.route.${now}`, hold);
+		}
+
+		hub.publish("playwright.routes", { "tab": now, "routing": matchesOf.size > 0 });
 	};
 
 	// (a service worker the browser restarted is a new one, told nothing: while there are routes, it's told as it links,

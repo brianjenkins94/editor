@@ -134,7 +134,7 @@ function framesUnder(root: Window): Window[] {
 	];
 }
 
-function install(hub: Hub): void {
+function install(hub: Hub, editor: HTMLIFrameElement): void {
 	const servers = new Map<number, Server>();
 	const used: HTMLElement[] = [];
 	const undock = new WeakMap<HTMLElement, () => void>();
@@ -161,11 +161,10 @@ function install(hub: Hub): void {
 		used.push(element);
 	};
 
-	let tab: Promise<string> | undefined;
-
 	// Where a page goes or fetches: a relative address from the editor's site, as from Playwright's baseURL, and one at
 	// localhost whose port a run's own server answers, that port's address in this tab (D-29). The editor's site can be at
-	// localhost, on a port a run's server has in this tab too: its own addresses, a relative one and a port's, stay.
+	// localhost, on a port a run's server has in this tab too: its own addresses, a relative one and a port's, stay. (the tab is
+	// asked for each time: an editor that reloads in its frame is another)
 	const reached = async (given: string, withinMs = 0): Promise<string> => {
 		const url = new URL(given, site());
 
@@ -173,13 +172,13 @@ function install(hub: Hub): void {
 			return url.href;
 		}
 
-		tab ??= requestOnce(hub, "virtual.tab", undefined, { "timeoutMs": 10_000 }) as Promise<string>;
+		const tab = await requestOnce(hub, "virtual.tab", undefined, { "timeoutMs": 10_000 }) as string;
 
 		const port = Number(url.port === ""
 			? "80"
 			: url.port);
 
-		const route = `virtual.request.${await tab}.${String(port)}`;
+		const route = `virtual.request.${tab}.${String(port)}`;
 
 		for (const until = Date.now() + withinMs; !serving(hub, route) && Date.now() < until;) {
 			await new Promise((resolve) => {
@@ -188,7 +187,7 @@ function install(hub: Hub): void {
 		}
 
 		return serving(hub, route)
-			? new URL(virtualUrl(new URL(site()).pathname, await tab, port) + url.pathname.slice(1) + url.search + url.hash, site()).href
+			? new URL(virtualUrl(new URL(site()).pathname, tab, port) + url.pathname.slice(1) + url.search + url.hash, site()).href
 			: url.href;
 	};
 
@@ -380,8 +379,7 @@ function install(hub: Hub): void {
 			: askInWindow(shown, ask);
 	});
 
-	hub.subscribe("preview.close", (data) => {
-		const { port } = data as { "port": number };
+	const closeServer = (port: number): void => {
 		const server = servers.get(port);
 
 		if (server !== undefined) {
@@ -394,6 +392,19 @@ function install(hub: Hub): void {
 			}
 
 			servers.delete(port);
+		}
+	};
+
+	hub.subscribe("preview.close", (data) => {
+		closeServer((data as { "port": number }).port);
+	});
+
+	// (the editor's runs, and their servers, go as it reloads, with nobody left to say so)
+	editor.addEventListener("load", function() {
+		for (const port of servers.keys()) {
+			if (port !== NO_SERVER) {
+				closeServer(port);
+			}
 		}
 	});
 
@@ -556,7 +567,7 @@ function install(hub: Hub): void {
 }
 
 export const previewWindows: ShellFeature = {
-	"start": ({ hub }) => {
-		install(hub);
+	"start": ({ hub, editor }) => {
+		install(hub, editor);
 	}
 };

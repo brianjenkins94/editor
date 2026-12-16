@@ -8,6 +8,8 @@ import { useEffect, useState } from "preact/hooks";
 export interface ShellContext {
 	"hub": Hub;
 	"rpc": ReturnType<typeof createRpcClient>;
+	// The frame the editor runs in, which reloads under the shell.
+	"editor": HTMLIFrameElement;
 }
 
 export interface ShellFeature {

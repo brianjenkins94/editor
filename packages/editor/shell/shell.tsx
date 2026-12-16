@@ -133,7 +133,8 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 
 		const context: ShellContext = {
 			"hub": shellHub,
-			"rpc": createRpcClient(shellHub)
+			"rpc": createRpcClient(shellHub),
+			"editor": appFrame
 		};
 
 		for (const feature of FEATURES) {
