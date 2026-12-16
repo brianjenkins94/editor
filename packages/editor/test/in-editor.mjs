@@ -25,28 +25,24 @@ const [SHARD, SHARDS] = (process.env.IN_EDITOR_SHARD || "1/1").split("/").map(Nu
  *  what one leaves the next (IN_EDITOR_SESSIONS=1). */
 const SPECS = fs.readdirSync(FOLDER).filter((file) => file.endsWith(".spec.mjs") && (process.env.IN_EDITOR_ONLY ?? "").split(",").some((part) => file.includes(part))).filter((_, index) => index % SHARDS === SHARD - 1);
 
-/** What a spec serves from its workspace as the repository has it (admin.spec): the admin app, the packages it's linked to,
- *  and the configs its architecture page is drawn from. */
-const SERVED = [
-	"packages/account",
-	"packages/admin",
-	"packages/theme",
-	"packages/api/wrangler.jsonc",
-	"packages/site"
-];
+/** What a spec serves from its workspace as the repository has it: for admin.spec the admin app, the packages it's linked to,
+ *  and the configs its architecture page is drawn from. There only while that spec runs: the editor parses and lints what its
+ *  workspace holds, and fetches its packages, in the renderer every spec shares (with these 101 files there, architecture.spec
+ *  took 69 and 78 s; without, 18 and 20: 2026-12-15). */
+const SERVED = {
+	"admin.spec.mjs": [
+		"packages/account",
+		"packages/admin",
+		"packages/theme",
+		"packages/api/wrangler.jsonc",
+		"packages/site"
+	]
+};
 const REPOSITORY = new URL("../../../", import.meta.url);
 
-/** A session with every spec written into its workspace, and what they serve. */
+/** A session with every spec written into its workspace. */
 async function sessionWithSpecs() {
 	const session = await startSession();
-	const served = execFileSync("git", ["ls-files", ...SERVED], { "cwd": REPOSITORY, "encoding": "utf8" }).split("\n").filter((file) => /\.(?:css|html|js|json|jsonc|ts|tsx)$|_redirects$/u.test(file));
-
-	for (const file of served) {
-		await session.request("files.write", {
-			"path": file,
-			"content": fs.readFileSync(new URL(file, REPOSITORY), "utf8")
-		}, 30_000);
-	}
 
 	for (const file of fs.readdirSync(FOLDER)) {
 		await session.request("files.write", {
@@ -72,6 +68,35 @@ const SESSIONS = Number(process.env.IN_EDITOR_SESSIONS ?? (process.env.CI === un
 /** Every run `session`'s editor has kept (.silo/local/raw), each envelope as it was written. */
 async function keptRuns(session) {
 	return linesAt(session, ".silo/local/raw/*.jsonl");
+}
+
+/** What `spec` serves, written into `session`'s workspace. */
+async function serve(session, spec) {
+	const served = execFileSync("git", ["ls-files", ...SERVED[spec]], { "cwd": REPOSITORY, "encoding": "utf8" }).split("\n").filter((file) => /\.(?:css|html|js|json|jsonc|ts|tsx)$|_redirects$/u.test(file));
+
+	for (const file of served) {
+		await session.request("files.write", {
+			"path": file,
+			"content": fs.readFileSync(new URL(file, REPOSITORY), "utf8")
+		}, 30_000);
+	}
+}
+
+/** A spec's run, with what it serves there only meanwhile. */
+async function ranServed(session, spec) {
+	if (SERVED[spec] === undefined) {
+		return ran(session, spec);
+	}
+
+	await serve(session, spec);
+
+	try {
+		return await ran(session, spec);
+	} finally {
+		for (const path of SERVED[spec]) {
+			await session.request("files.delete", { "path": path }, 30_000).catch(() => undefined);
+		}
+	}
 }
 
 /** A spec, run to its end by Run Spec in `session`'s editor: opened, Run Spec run on it, and its run read as it's kept. */
@@ -248,7 +273,7 @@ function runs() {
 
 								taken += 1;
 
-								const file = await ran(session, spec).catch((error) => ({
+								const file = await ranServed(session, spec).catch((error) => ({
 									"tests": [],
 									"error": String(error)
 								}));
@@ -308,7 +333,7 @@ for (const spec of SPECS) {
 		}
 
 		const file = COUNTING
-			? await ran(counting.session, spec)
+			? await ranServed(counting.session, spec)
 			: await runs().get(spec).promise;
 
 		if (COUNTING && failed(file)) {

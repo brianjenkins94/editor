@@ -46,10 +46,14 @@ test("A program's fetch stops its run before it's made, as the code says it will
 	await openFile(workbench, "asks.ts");
 	await problems(workbench);
 
+	const filter = workbench.locator(".part.panel .viewpane-filter input").first();
 	const problem = (text) => workbench.locator(".markers-panel .monaco-list-row", { "hasText": text }).first();
 
+	// (each filtered to: the panel draws only the rows it has room for, and the file's errors go above its warnings)
+	await filter.fill("net: fetch");
 	await expect(problem("net: fetch → https://asked.example/user")).toContainText("asks", { "timeout": 60_000 });
-	await expect(problem("exec: execFileSync → git push")).toContainText("asks");
+	await filter.fill("exec: execFileSync");
+	await expect(problem("exec: execFileSync → git push")).toContainText("asks", { "timeout": 15_000 });
 
 	await codeOf(workbench).press("F5");
 	await asked.getByText("Give…").click({ "timeout": 30_000 });
