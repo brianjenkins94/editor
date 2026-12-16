@@ -166,7 +166,7 @@ function install(hub: Hub): void {
 	// Where a page goes or fetches: a relative address from the editor's site, as from Playwright's baseURL, and one at
 	// localhost whose port a run's own server answers, that port's address in this tab (D-29). The editor's site can be at
 	// localhost, on a port a run's server has in this tab too: its own addresses, a relative one and a port's, stay.
-	const reached = async (given: string): Promise<string> => {
+	const reached = async (given: string, withinMs = 0): Promise<string> => {
 		const url = new URL(given, site());
 
 		if (!LOCALHOST.test(url.hostname) || !URL.canParse(given) || parseVirtual(url.pathname) !== undefined) {
@@ -179,7 +179,15 @@ function install(hub: Hub): void {
 			? "80"
 			: url.port);
 
-		return serving(hub, `virtual.request.${await tab}.${String(port)}`)
+		const route = `virtual.request.${await tab}.${String(port)}`;
+
+		for (const until = Date.now() + withinMs; !serving(hub, route) && Date.now() < until;) {
+			await new Promise((resolve) => {
+				setTimeout(resolve, 100);
+			});
+		}
+
+		return serving(hub, route)
 			? new URL(virtualUrl(new URL(site()).pathname, await tab, port) + url.pathname.slice(1) + url.search + url.hash, site()).href
 			: url.href;
 	};
@@ -322,9 +330,10 @@ function install(hub: Hub): void {
 	});
 
 	// A window onto any port a run serves, as a browser opens one on localhost: another, where it has one already. (its
-	// windows closing don't stop the server, as a browser's tab closing doesn't)
+	// windows closing don't stop the server, as a browser's tab closing doesn't; a run says it's listening a moment before its
+	// server answers here)
 	hub.subscribe("preview.open", (data) => {
-		const { port } = data as { "port": number };
+		const { port, run = false } = data as { "port": number; "run"?: boolean };
 
 		if (servers.has(port)) {
 			open(port);
@@ -332,7 +341,9 @@ function install(hub: Hub): void {
 			return;
 		}
 
-		void reached(`http://localhost:${String(port)}/`).then((url) => {
+		void reached(`http://localhost:${String(port)}/`, run
+			? 10_000
+			: 0).then((url) => {
 			servers.set(port, {
 				"url": url,
 				"windows": new Set(),

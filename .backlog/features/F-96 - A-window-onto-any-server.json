@@ -1,6 +1,6 @@
 {
   "title": "A window onto any server",
-  "why": "Preview: Open a Window onto a Port… opens a preview window (F-23) onto a port a run serves, picked from the runs serving one, or another typed, as a browser opens a server on localhost (preview-port.spec.mjs). Each window onto a server has an address bar: it shows where the page is, as localhost:4321/about, and goes where it's told, a path of the window's server, another port at localhost, or another site. Its windows closing don't stop the server, as a browser's tab closing doesn't; vite's do (F-54). Given a port, the command opens that one without asking, as an agent's preview tools (F-97) will ask it (README.md, Agent tools).",
+  "why": "Preview: Open a Window onto a Port… opens a preview window (F-23) onto a port a run serves, picked from the runs serving one, or another typed, as a browser opens a server on localhost (preview-port.spec.mjs). A package's `dev` script that listens opens one itself, as `vite` does, and it closes as the script's run ends. Each window onto a server has an address bar: it shows where the page is, as localhost:4321/about, and goes where it's told, a path of the window's server, another port at localhost, or another site. Its windows closing don't stop the server, as a browser's tab closing doesn't; vite's do (F-54). Given a port, the command opens that one without asking, as an agent's preview tools (F-97) will ask it (README.md, Agent tools).",
   "parent": "F-52",
   "owns": [
     "packages/editor/workbench/preview-open.ts",

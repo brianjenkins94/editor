@@ -1,0 +1,14 @@
+{
+  "title": "An unbuilt monaco-vscode-api is the published one",
+  "features": [
+    "F-18",
+    "F-133"
+  ],
+  "context": "packages/editor's `npm run dev` serves VS Code from components/monaco-vscode-api/dist, which isn't in git: install.sh clones VS Code's demo app and installs a couple of hundred packages, and Vite bundles them. A clone in the editor can't do that, where nothing is spawned, so the editor it served stopped at a 404 for main.js.",
+  "decision": "The dev server and the build read the component's dist where it's been built, and where it hasn't, the package cd publishes from it (packages/editor/build/vite.ts). packages/editor declares that package as a dev dependency, at its tarball's address on Pages, as it declares util, so it's installed as any other is, in the editor and out.",
+  "consequences": "An editor served in the editor runs the VS Code last published, and a change to components/monaco-vscode-api/main.ts isn't seen there until it's published (F-137). The workbench is built against main.ts as it is in the workspace, so one that uses an export not yet published doesn't start. The tarball is 20 MB, 86 MB unpacked, fetched once a version.",
+  "alternatives": [
+    "Building the component in the editor: its install clones and installs far more than the editor holds, for a file that changes a few times a month.",
+    "The running editor lending the copy it's made of, at its own /__vscode__/: no download, and always the version it runs, but a program would have to be told which editor runs it and ask its site for each file, and the dev server would work one way there and another on a machine."
+  ]
+}

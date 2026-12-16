@@ -46,6 +46,7 @@
     "zod": "latest"
   },
   "devDependencies": {
+    "@brianjenkins94/monaco-vscode-api": "https://brianjenkins94.github.io/editor/components/monaco-vscode-api@latest.tgz",
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",

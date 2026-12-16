@@ -86,9 +86,6 @@ export interface Process {
   // IPC support (used by child_process.fork)
 	"send"?: (message: unknown, callback?: (error: Error | null) => void) => boolean;
 	"connected"?: boolean;
-  // Internal debug counter
-	// eslint-disable-next-line ts/naming-convention -- a property on the process object packages see, underscored as internal
-	"_cwdCallCount"?: number;
 }
 
 // Helper to create a stream-like object with EventEmitter methods
@@ -226,16 +223,6 @@ export function createProcess(options?: {
 		"env": env,
 
 		"cwd": function() {
-      // Debug: Log cwd calls (limited to first 5)
-			if (!proc._cwdCallCount) {
-				proc._cwdCallCount = 0;
-			}
-
-			proc._cwdCallCount += 1;
-			if (proc._cwdCallCount <= 5 || proc._cwdCallCount % 100 === 0) {
-				console.log(`[process] cwd() called (${proc._cwdCallCount}x), returning:`, currentDir);
-			}
-
 			return currentDir;
 		},
 

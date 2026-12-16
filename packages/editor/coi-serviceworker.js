@@ -60,7 +60,7 @@ async function passThrough(request, unprobed = false) {
 const WORKSPACE_ROOT = "/workspace/";                 // requests here resolve deps against node_modules → CDN
 const NODE_MODULES = "/workspace/node_modules/";      // where bare specifiers resolve; CDN-fallback on a miss
 const CDN = "https://unpkg.com";                      // node_modules miss → fetched here, served same-origin
-// /workspace/ (WORKSPACE_ROOT) is recognised under ANY deploy-base prefix — on GitHub Pages the SW is scoped to /editor/.
+// /workspace/ (WORKSPACE_ROOT) is under the site's root, whatever its prefix: on GitHub Pages the SW is scoped to /editor/.
 
 // Split a node_modules-relative path ("<pkg>/<sub>" or "<pkg>") into package + subpath, honouring scopes.
 function splitPackage(rel) {
@@ -585,12 +585,11 @@ function answererOf(event) {
 		return { "preview": virtual, "answer": () => handleVirtualRequest(request, virtual.tab, virtual.port, (virtual.rest || "/") + requestUrl.search) };
 	}
 
-	// Module resolver: <base>/workspace/… (store + node_modules CDN fallback). Strip any base prefix so the
-	// logical /workspace/… path keys the store and reconstructs the CDN URL.
-	const wsIndex = pathname.indexOf(WORKSPACE_ROOT);
-
-	if (wsIndex !== -1) {
-		return { "answer": () => serveWorkspace(request, requestUrl, pathname.slice(wsIndex)) };
+	// Module resolver: <site>/workspace/… (node_modules CDN fallback), its logical /workspace/… path what the CDN URL is made
+	// from. Only at the site's root: a server in a preview has addresses of its own with /workspace/ in them, as Vite's
+	// /@fs/workspace/… is.
+	if (pathname.startsWith(SITE.pathname + WORKSPACE_ROOT.slice(1))) {
+		return { "answer": () => serveWorkspace(request, requestUrl, pathname.slice(SITE.pathname.length - 1)) };
 	}
 
 	// A test's API (shell/session.ts: ?api=/__test-api on a localhost editor): nothing serves it but a test's routes.

@@ -154,9 +154,19 @@ export class ServerResponse extends Writable {
 			throw new Error("Cannot set headers after they are sent");
 		}
 
-		this._headers.set(name.toLowerCase(), String(value));
+		this._headers.set(name.toLowerCase(), Array.isArray(value)
+			? value.map(String)
+			: String(value));
 
 		return this;
+	}
+
+	public appendHeader(name: string, value: string | string[]): this {
+		const before = this.getHeader(name);
+
+		return this.setHeader(name, before === undefined
+			? value
+			: [before, value].flat());
 	}
 
 	public getHeader(name: string): string | string[] | undefined {

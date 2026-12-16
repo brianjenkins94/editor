@@ -83,8 +83,13 @@ const CONTENT_TYPES: Record<string, string> = {
 	".svg": "image/svg+xml"
 };
 
+// The component as it's built here, or where nobody has, as in a clone in the editor, as it's published (D-53).
 function componentDistDirectory(): string {
-	return url.fileURLToPath(new URL("../../../components/monaco-vscode-api/dist", import.meta.url));
+	const built = url.fileURLToPath(new URL("../../../components/monaco-vscode-api/dist", import.meta.url));
+
+	return fs.existsSync(path.join(built, "main.js"))
+		? built
+		: path.dirname(url.fileURLToPath(import.meta.resolve("@brianjenkins94/monaco-vscode-api/main")));
 }
 
 export function vscodePlugin(): Plugin {

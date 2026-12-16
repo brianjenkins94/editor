@@ -333,7 +333,7 @@ var __filename = $filename;
 var __dirname = $dirname;
 var process = $process;
 var console = $console;
-var import_meta = $importMeta;
+var __importMeta = $importMeta;
 var __dynamicImport = $dynamicImport;
 var fetch = $fetch;
 var WebSocket = $WebSocket;
@@ -341,6 +341,7 @@ var global = globalThis;
 var __asyncGeneratorFunction = (fn) => Object.setPrototypeOf(fn, Object.getPrototypeOf(async function* () {}));
 globalThis.process = $process;
 global.process = $process;
+globalThis.console = $console;
 return (${awaits ? "async " : ""}function() {
 ${code}
 }).call(this);
@@ -385,7 +386,7 @@ function walkAst(node: unknown, callback: (node: acorn.AnyNode) => void): void {
 	}
 }
 
-// What TypeScript's CommonJS emit leaves of a module's ES syntax: import.meta, which becomes the wrapper's import_meta,
+// What TypeScript's CommonJS emit leaves of a module's ES syntax: import.meta, which becomes the wrapper's __importMeta,
 // and import() in code TypeScript leaves as it is (dynamicImports rewrites it where TypeScript compiles), its
 // __dynamicImport. A .cjs file is parsed as a script, as it may be sloppy code a module can't be, and has no
 // import.meta, but its import() is the wrapper's too: jiti's lib/jiti.cjs imports what a TypeScript config imports. (code
@@ -412,7 +413,7 @@ function afterEmit(code: string, filename: string): string {
 
 	walkAst(ast, (node) => {
 		if (node.type === "MetaProperty" && node.meta?.name === "import" && node.property?.name === "meta") {
-			replacements.push([node.start, node.end, "import_meta"]);
+			replacements.push([node.start, node.end, "__importMeta"]);
 		}
 
 		if (node.type === "ImportExpression") {
@@ -1777,6 +1778,9 @@ function createRequire(
 	return require;
 }
 
+// (the host's own, as a module finds the run's at globalThis.console, as Vite's logger looks for it)
+const hostConsole = console;
+
 /**
  * Create a console wrapper that can capture output
  */
@@ -1785,47 +1789,62 @@ function createConsoleWrapper(
 ): Console {
 	const wrapper = {
 		"log": (...args: unknown[]) => {
-			console.log(...args);
+			hostConsole.log(...args);
 			onConsole?.("log", args);
 		},
 		"error": (...args: unknown[]) => {
-			console.error(...args);
+			hostConsole.error(...args);
 			onConsole?.("error", args);
 		},
 		"warn": (...args: unknown[]) => {
-			console.warn(...args);
+			hostConsole.warn(...args);
 			onConsole?.("warn", args);
 		},
 		"info": (...args: unknown[]) => {
-			console.info(...args);
+			hostConsole.info(...args);
 			onConsole?.("info", args);
 		},
 		"debug": (...args: unknown[]) => {
-			console.debug(...args);
+			hostConsole.debug(...args);
 			onConsole?.("debug", args);
 		},
 		"trace": (...args: unknown[]) => {
-			console.trace(...args);
+			hostConsole.trace(...args);
 			onConsole?.("trace", args);
 		},
 		"dir": (obj: unknown) => {
-			console.dir(obj);
+			hostConsole.dir(obj);
 			onConsole?.("dir", [obj]);
 		},
-		"time": console.time.bind(console),
-		"timeEnd": console.timeEnd.bind(console),
-		"timeLog": console.timeLog.bind(console),
-		"assert": console.assert.bind(console),
-		"clear": console.clear.bind(console),
-		"count": console.count.bind(console),
-		"countReset": console.countReset.bind(console),
-		"group": console.group.bind(console),
-		"groupCollapsed": console.groupCollapsed.bind(console),
-		"groupEnd": console.groupEnd.bind(console),
-		"table": console.table.bind(console)
+		"time": hostConsole.time.bind(hostConsole),
+		"timeEnd": hostConsole.timeEnd.bind(hostConsole),
+		"timeLog": hostConsole.timeLog.bind(hostConsole),
+		"assert": hostConsole.assert.bind(hostConsole),
+		"clear": hostConsole.clear.bind(hostConsole),
+		"count": hostConsole.count.bind(hostConsole),
+		"countReset": hostConsole.countReset.bind(hostConsole),
+		"group": hostConsole.group.bind(hostConsole),
+		"groupCollapsed": hostConsole.groupCollapsed.bind(hostConsole),
+		"groupEnd": hostConsole.groupEnd.bind(hostConsole),
+		"table": hostConsole.table.bind(hostConsole)
 	};
 
 	return wrapper as unknown as Console;
+}
+
+// A function's source says what its file does, not the wrapper's names for import.meta and import(): Vite writes what
+// preloads a page's chunks from its own function's source.
+function setupFunctionSource(): void {
+	const { "toString": sourceOf } = Function.prototype;
+
+	if (Object.hasOwn(sourceOf, "__patched")) {
+		return;
+	}
+
+	// eslint-disable-next-line no-extend-native -- It gives back what V8's does for the file's own source.
+	Function.prototype.toString = Object.assign(function(this: unknown) {
+		return (sourceOf.call(this) as string).replace(/\b__importMeta\b/gu, "import.meta").replace(/\b__dynamicImport\b/gu, "import");
+	}, { "__patched": true });
 }
 
 /**
@@ -2355,6 +2374,8 @@ export class Runtime {
 		// Polyfill TextDecoder to handle base64/base64url/hex gracefully
 		// (Some CLI tools incorrectly try to use TextDecoder for these)
 		setupTextDecoderPolyfill();
+
+		setupFunctionSource();
 	}
 
   // The editor's: what `require` gives the file at `from`, as tsval asks for a program's package imports. Given
@@ -2559,6 +2580,18 @@ if (isEntry(import.meta)) {
 			[1, 2]
 		]);
 
+		// A function's source is as its file has it, as Vite writes a page's preloader from its own, and globalThis.console
+		// is the run's, as Vite's logger takes it.
+		disk.writeFileSync(`${folder}/sourced.mjs`, [
+			"export const source = (function() { return [import.meta.url, () => import(\"./served.js\")]; }).toString();",
+			"export const same = globalThis.console === console;"
+		].join("\n"));
+
+		const sourced = load("sourced.mjs") as { "source": string; "same": boolean };
+
+		assert.match(sourced.source, /import\.meta\.url.*import\("\.\/served\.js"\)/su);
+		assert.equal(sourced.same, true);
+
 		// Node's legacy and subpath built-ins, as graceful-fs in playwright-core requires constants and stream/promises, and
 		// net its defaults, and miniflare dns/promises and stream/web, and a server closes its connections, as debug-mcp's
 		// tests close theirs, and buffer tells UTF-8 from what isn't, as ws checks a long text frame.
@@ -2587,7 +2620,7 @@ if (isEntry(import.meta)) {
 			"const server = require(\"http\").createServer(function(request, response) {",
 			"\tlet body = \"\";",
 			"\trequest.on(\"data\", (chunk) => { body += chunk; });",
-			"\trequest.on(\"end\", () => { response.writeHead(201, { \"x-served\": \"yes\" }); response.end(request.method + \" \" + request.url + \" \" + body); });",
+			"\trequest.on(\"end\", () => { response.writeHead(201, { \"x-served\": \"yes\" }).appendHeader(\"x-served\", \"again\"); response.end(request.method + \" \" + request.url + \" \" + body); });",
 			"});",
 			"module.exports = new Promise((resolve) => { server.listen(39617, () => resolve(server)); });"
 		].join("\n"));
@@ -2604,7 +2637,7 @@ if (isEntry(import.meta)) {
 				answer.status,
 				answer.headers.get("x-served"),
 				await answer.text()
-			], [201, "yes", "POST /tools?list {}"]);
+			], [201, "yes, again", "POST /tools?list {}"]);
 			assert.equal(await (await httpShim.loopback(async () => Promise.resolve(new Response("elsewhere")))("http://localhost:39618/")).text(), "elsewhere");
 		} finally {
 			served.close();

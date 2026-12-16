@@ -267,7 +267,13 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 			}, () => {
 				controller.abort();
 			});
+			// (the port its window is onto)
+			let shown: number | undefined;
 			const ended = (exitCode: number): { "stdout": string; "stderr": string; "exitCode": number } => {
+				if (shown !== undefined) {
+					runner.closeWindow(shown);
+				}
+
 				run.end(exitCode, controller.signal.aborted);
 
 				return result(exitCode);
@@ -275,6 +281,12 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 
 			const listening = (port: number): void => {
 				run.update({ "kind": "service", "port": port });
+
+				// (a package's dev script opens a window onto what it serves, as `vite` does, F-54)
+				if (event === "dev" && shown === undefined) {
+					shown = port;
+					runner.openWindow(port);
+				}
 			};
 
 			try {

@@ -1,6 +1,6 @@
 {
   "title": "Editor instances",
-  "why": "Two editors in one browser stay apart: ?instance=<name> gives a tab its own storage and databases, and a reset clears one instance's stores without touching another's. A reset takes only the editor's stores, since on GitHub Pages the origin is shared, and keeps the sign-in unless it signs out too; the real editor's reset takes its instances with it.",
+  "why": "Two editors in one browser stay apart: ?instance=<name> gives a tab its own storage and databases, and a reset clears one instance's stores without touching another's. An editor a run serves (F-133) is an instance too, without being given a name: its address in a preview window says it's a whole editor and not the shell's own frame, and its port names it, so what it keeps outlives a reload (shared/instance.ts's test). A reset takes only the editor's stores, since on GitHub Pages the origin is shared, and keeps the sign-in unless it signs out too; the real editor's reset takes its instances with it.",
   "parent": "F-12",
   "owns": [
     "packages/editor/shared/instance.ts",

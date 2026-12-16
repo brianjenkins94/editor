@@ -1,4 +1,5 @@
 import { isEntry } from "@brianjenkins94/util/env";
+import { parseVirtual } from "./virtual-path";
 
 const PREFIX = "instance:";
 
@@ -12,23 +13,45 @@ function ownName(instance: string, name: string): string | undefined {
 
 export const anyInstance = (name: string): boolean => name.startsWith(PREFIX);
 
+// The port a run serves an editor on, as packages/editor's `npm run dev` does in the editor, where the frame is that
+// editor's own page: a frame of its at the same address isn't.
+function servedOn(frame: Window): number | undefined {
+	const at = parseVirtual(frame.location.pathname);
+
+	return at === undefined || (frame.parent !== frame && parseVirtual(frame.parent.location.pathname)?.prefix === at.prefix)
+		? undefined
+		: at.port;
+}
+
+// (a served editor's is its port's, so what it keeps outlives a reload, within the editor it's served in)
+function nameOf(frame: Window): string | undefined {
+	const given = new URLSearchParams(frame.location.search).get("instance") ?? signingInto(frame);
+
+	if (given !== null && given !== "" && given !== undefined) {
+		return given;
+	}
+
+	const port = servedOn(frame);
+	const outer = frame.parent === frame
+		? undefined
+		: nameOf(frame.parent);
+
+	if (port === undefined) {
+		return outer;
+	}
+
+	return outer === undefined
+		? `served-${String(port)}`
+		: `${outer}-served-${String(port)}`;
+}
+
 function named(): string | undefined {
 	if (typeof window === "undefined") {
 		return undefined;
 	}
 
 	try {
-		for (let frame: Window = window; ; frame = frame.parent) {
-			const name = new URLSearchParams(frame.location.search).get("instance") ?? signingInto(frame);
-
-			if (name !== null && name !== "" && name !== undefined) {
-				return name;
-			}
-
-			if (frame.parent === frame) {
-				return undefined;
-			}
-		}
+		return nameOf(window);
 	} catch {
 		return undefined;
 	}
@@ -61,7 +84,7 @@ const landing = typeof window === "undefined"
 	: signingInto(window);
 
 export function isEditorTop(): boolean {
-	return window.parent === window || new URLSearchParams(location.search).get("instance") !== null || landing !== undefined;
+	return window.parent === window || new URLSearchParams(location.search).get("instance") !== null || landing !== undefined || servedOn(window) !== undefined;
 }
 
 export function ownKeys(): string[] {
@@ -149,6 +172,19 @@ if (instance !== undefined) {
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// An editor a run serves is one of its own, in a window of the editor that runs it: its page is, and its frames are in it.
+	const framed = (pathname: string, parent?: Window, search = ""): Window => {
+		const frame = { "location": { "pathname": pathname, "search": search } } as Window;
+
+		return Object.assign(frame, { "parent": parent ?? frame });
+	};
+	const outer = framed("/brianjenkins94/editor");
+	const served = framed("/__virtual__/a6adb591/5173/", outer);
+	const within = framed("/__virtual__/a6adb591/5173/__vscode__/host.html", framed("/__virtual__/a6adb591/5173/", served));
+
+	assert.deepEqual([outer, served, within, framed("/__virtual__/a6adb591/5173/", framed("/", undefined, "?instance=test-1"))].map(nameOf), [undefined, "served-5173", "served-5173", "test-1-served-5173"]);
+	assert.deepEqual([outer, served, within].map(servedOn), [undefined, 5173, undefined]);
 
 	// An origin's IndexedDB and a Storage, as their prototypes are: `this` is the store.
 	function origin() {
