@@ -1,0 +1,14 @@
+{
+  "title": "A preview's socket reaches a run's server on a channel",
+  "features": [
+    "F-96",
+    "F-133"
+  ],
+  "context": "A preview's page reaches a run's server by fetches the service worker sends over the hub. A service worker isn't asked about a WebSocket, so one to the page's own address went to the editor's host, and one to localhost to the machine, and Vite's page never heard of an edit.",
+  "decision": "The WebSocket a preview's page is given (shared/socket-gate.ts) asks the service worker where it goes. One to a run's server goes on a BroadcastChannel of that server's, `editor.sockets.<tab>.<port>`, and the run's worker opens it on the server as its own loopback does (run/sockets.ts). The run holds a lock of the same name while it serves. The page waits for that lock, so it hears the server go even where the run was stopped and could say nothing.",
+  "consequences": "The page stays off the hub. The server takes the socket in its upgrade event, as any client's, without an Origin header. A socket to a port nothing serves any more fails at once. Sending a Blob isn't built.",
+  "alternatives": [
+    "Through the service worker, as a request is: a browser stops an idle service worker, and the socket would go with it.",
+    "The page linked to the hub: it would hear and say anything the editor does."
+  ]
+}

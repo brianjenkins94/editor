@@ -20,9 +20,14 @@ export class Readable extends EventEmitter {
 	private _flowing = false;
 	private _endEmitted = false;
 	private "encoding": BufferEncoding | undefined;
+	private _asked = false;
+	private readonly _atOnce: number;
 
-	public constructor() {
+	public constructor(options: { "highWaterMark"?: number; "objectMode"?: boolean } = {}) {
 		super();
+		this._atOnce = options.highWaterMark ?? (options.objectMode === true
+			? 16
+			: 65536);
 	}
 
 	/**
@@ -92,6 +97,8 @@ export class Readable extends EventEmitter {
 	}
 
 	public push(chunk: Uint8Array | string | null): boolean {
+		this._asked = false;
+
 		if (chunk === null) {
 			this._ended = true;
 			this.readableEnded = true;
@@ -111,6 +118,10 @@ export class Readable extends EventEmitter {
 		const buffer = typeof chunk === "string"
 			? Buffer.from(chunk)
 			: chunk;
+
+		queueMicrotask(() => {
+			this.ask();
+		});
 
 		// (one flowing with nothing waiting hears it as it's pushed, as Node's does)
 		if (this._flowing && this._buffer.length === 0) {
@@ -174,6 +185,7 @@ export class Readable extends EventEmitter {
 
 		queueMicrotask(() => {
 			this._flushBuffer();
+			this.ask();
 		});
 
 		return this;
@@ -277,6 +289,17 @@ export class Readable extends EventEmitter {
 		this.emit("close");
 
 		return this;
+	}
+
+	// A subclass's _read is asked for more while what it gives is heard, and not again until it has pushed, as Node's is:
+	// readdirp lists a folder so, for the watcher in Vite.
+	private ask(): void {
+		const read = Reflect.get(this, "_read") as ((size: number) => void) | undefined;
+
+		if (read !== undefined && this._flowing && !this._ended && !this._asked) {
+			this._asked = true;
+			read.call(this, this._atOnce);
+		}
 	}
 
 	private given(bytes: Uint8Array): Buffer | string {
@@ -788,6 +811,24 @@ if (isEntry(import.meta)) {
 	});
 
 	assert.equal(ended, "ended");
+
+	// A subclass's _read gives what's heard, a piece each time it's asked, as readdirp's does for Vite's watcher.
+	class Names extends Readable {
+		private readonly names = ["a.js", "b.js", "c.js"];
+
+		public async _read(): Promise<void> {
+			await Promise.resolve();
+			this.push((this.names.shift() ?? null) as string | null);
+		}
+	}
+
+	const names: string[] = [];
+
+	for await (const name of new Names({ "objectMode": true })) {
+		names.push(String(name));
+	}
+
+	assert.deepEqual(names, ["a.js", "b.js", "c.js"]);
 
 	// One with an encoding gives strings, as a program that trims what it reads expects.
 	const encoded = new Readable();

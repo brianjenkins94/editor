@@ -26,7 +26,7 @@ import { createHub, createRpcClient, portTransport, serving } from "@brianjenkin
 import { observe } from "@brianjenkins94/observability";
 import { NETWORK_PROBES } from "./shared/architecture";
 import { installSocketGate } from "./shared/socket-gate";
-import { parseVirtual } from "./shared/virtual-path";
+import { parseVirtual, socketsOf } from "./shared/virtual-path";
 
 // The SW is a first-class hub node. Its otherwise-invisible lifecycle (CDN fallbacks, dev-server relays,
 // errors) is recorded through a source-scoped logger whose records — timed SPANS included — ride the hub to
@@ -315,6 +315,26 @@ async function decideCall(tab, port, capability, resource) {
 	}
 }
 
+const LOCAL = /^(?:localhost|127\.0\.0\.1|\[::1\])$/u;
+
+// Where a socket of a preview's page goes: to the editor's own address, the page's server, as its other absolute addresses
+// do; to localhost, the server of the tab's run on that port, as its fetches do, or the machine's; anywhere else is asked
+// about.
+async function socketTo(preview, resource) {
+	const url = new URL(resource);
+	const at = url.host === globalThis.location.host
+		? { "port": preview.port, "rest": url.pathname, ...parseVirtual(url.pathname) }
+		: { "port": Number(url.port || "80"), "rest": url.pathname };
+
+	if (url.host === globalThis.location.host || (LOCAL.test(url.hostname) && serving(swHub, `virtual.request.${preview.tab}.${String(at.port)}`))) {
+		return { "served": { "channel": socketsOf(preview.tab, at.port), "path": (at.rest || "/") + url.search } };
+	}
+
+	return LOCAL.test(url.hostname) || url.hostname === globalThis.location.hostname
+		? { "allow": true }
+		: { "allow": (await decideCall(preview.tab, preview.port, "net.ws", resource)).allow === true };
+}
+
 // A fetch or an XHR a preview's page makes outside its own server. (What it loads, its scripts and images and packages, isn't
 // asked about: it's the page being what it is.)
 async function gatedFetch(event, request) {
@@ -336,7 +356,7 @@ async function gatedFetch(event, request) {
 	const url = new URL(request.url);
 	const port = Number(url.port || "80");
 
-	if (/^(?:localhost|127\.0\.0\.1|\[::1\])$/u.test(url.hostname) && serving(swHub, `virtual.request.${preview.tab}.${String(port)}`)) {
+	if (LOCAL.test(url.hostname) && serving(swHub, `virtual.request.${preview.tab}.${String(port)}`)) {
 		return handleVirtualRequest(request, preview.tab, port, url.pathname + url.search);
 	}
 
@@ -578,7 +598,7 @@ function answererOf(event) {
 
 	// A preview's page, asking about a socket (shared/socket-gate.ts).
 	if (virtual !== undefined && virtual.rest === SOCKET_GATE && request.method === "POST") {
-		return { "answer": () => request.json().then(({ capability, resource }) => decideCall(virtual.tab, virtual.port, capability, resource)).then((answer) => new Response(JSON.stringify({ "allow": answer.allow === true }), { "headers": { "content-type": "application/json" } })) };
+		return { "answer": () => request.json().then(async ({ capability, resource }) => Response.json(capability === "net.ws" ? await socketTo(virtual, resource) : { "allow": (await decideCall(virtual.tab, virtual.port, capability, resource)).allow === true })) };
 	}
 
 	if (virtual !== undefined) {

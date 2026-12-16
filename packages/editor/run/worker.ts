@@ -15,13 +15,14 @@ import { createHub, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import { settledReach } from "@brianjenkins94/util/silo/evidence";
 import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
+import { emitChange } from "@zenfs/core/vfs/watchers";
 import { version as esbuildVersion } from "esbuild-wasm/package.json";
 import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate, resolved } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
 import { sharedMount } from "../shared/shared-mount";
 import { isTestFile } from "../shared/test-selection";
-import { watchWorkspaceStore } from "../shared/workspace-changes";
+import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
@@ -30,6 +31,7 @@ import { parseEnv } from "./env";
 import esbuild from "./esbuild.ts?raw";
 import { Request, Response } from "./fetch";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
+import { serveSockets } from "./sockets";
 import { batchValues } from "./values";
 import vite from "./vite.ts?raw";
 import wrangler from "./wrangler.ts?raw";
@@ -490,6 +492,15 @@ addEventListener("message", async function(event: MessageEvent) {
 		});
 	}
 
+	// What the editor or another run changes is told to what watches here, as ZenFS tells what this run changes itself.
+	linked.subscribe(WORKSPACE_CHANGED, function(changes) {
+		for (const { path, type } of changes as WorkspaceChange[]) {
+			emitChange(defaultContext, type === "changed"
+				? "change"
+				: "rename", path);
+		}
+	});
+
 	// What the editor's wrangler is handed (D-25): sql.js for its D1, its wasm where this worker's bundle keeps it; a
 	// Worker's main required into modules of its own, as workerd loads it; and each console call a package makes, as
 	// workerd's logs are its Worker's console. The program sees it too, as wrangler's own test runs as one.
@@ -530,7 +541,10 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
 	globalThis.fetch = loopback(fetch);
-	globalThis.WebSocket = loopbackWebSocket(WebSocket);
+
+	const Loopback = loopbackWebSocket(WebSocket);
+
+	globalThis.WebSocket = Loopback;
 
 	// A server of the run's own answers its port's address in this tab too, as a dev server's does, so a preview window
 	// reaches it: a launched browser's page going to it, and what that page fetches from it (D-29).
@@ -547,7 +561,8 @@ addEventListener("message", async function(event: MessageEvent) {
 				return () => undefined;
 			}
 
-			return serve(linked, `virtual.request.${tab}.${String(port)}`, async function(asked) {
+			const unserveSockets = serveSockets(Loopback, tab, port);
+			const unserve = serve(linked, `virtual.request.${tab}.${String(port)}`, async function(asked) {
 				const { method, url, headers = {}, body } = asked as { "method"?: string; "url"?: string; "headers"?: Record<string, string>; "body"?: Uint8Array };
 
 				// (a step of a streamed body, or a cancel, which nothing answered here has)
@@ -564,6 +579,11 @@ addEventListener("message", async function(event: MessageEvent) {
 					"body": new Uint8Array(answer.body)
 				};
 			});
+
+			return function() {
+				unserveSockets();
+				unserve();
+			};
 		}));
 	});
 	setServerCloseCallback(function(port) {

@@ -444,7 +444,7 @@ export const subjects: SubjectFamily[] = [
 	{
 		"pattern": "workspace.changed",
 		"from": ["workbench", "run"],
-		"to": ["workbench"]
+		"to": ["run", "workbench"]
 	},
 	{
 		"pattern": "files.*",
@@ -781,6 +781,14 @@ export const channels: ChannelSpec[] = [
 		"transport": "BroadcastChannel",
 		"reason": "isolation",
 		"description": "What instrumented code ran, asked of every realm it runs in: a preview's page too, which is kept off the hub."
+	},
+	{
+		"a": "run",
+		"b": "channel:editor.sockets.*",
+		"protocol": "a page's sockets to a run's server (shared/socket-gate.ts)",
+		"transport": "BroadcastChannel",
+		"reason": "isolation",
+		"description": "Each WebSocket a preview's page opens to a server a run serves: the page is kept off the hub. The run holds a lock of the same name while it serves, so the page hears it go."
 	},
 	{
 		"a": "shell",

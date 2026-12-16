@@ -1,8 +1,93 @@
+// What a page's socket and the run's server it reaches say, on the server's channel (run/sockets.ts).
+export type FromPage = { "id": string } & ({ "open": string; "protocols": string[] } | { "send": string | ArrayBuffer | ArrayBufferView<ArrayBuffer> } | { "close": [code?: number, reason?: string] });
+export type ToPage = { "to": string } & ({ "opened": string } | { "data": string | ArrayBuffer } | { "closed": CloseEventInit });
+
+// What the service worker answers a call with: whether it's let through, or the channel and the path that reach the
+// run's server it's to.
+export interface Answered { "allow"?: boolean; "served"?: { "channel": string; "path": string } }
+
+// (its source goes in a preview's page, so it holds all it uses)
 export function installSocketGate(endpoint: string): void {
-	const decided = async (capability: string, resource: string): Promise<boolean> => fetch(endpoint, { "method": "POST", "body": JSON.stringify({ "capability": capability, "resource": resource }) }).then(async (response) => response.json()).then((answer: { "allow"?: boolean }) => answer.allow === true, () => false);
-	const local = (url: URL): boolean => ["localhost", "127.0.0.1", "[::1]", location.hostname].includes(url.hostname);
+	const decided = async (capability: string, resource: string): Promise<Answered> => fetch(endpoint, { "method": "POST", "body": JSON.stringify({ "capability": capability, "resource": resource }) }).then(async (response) => response.json() as Promise<Answered>).catch(() => ({}));
 	const Real = globalThis.WebSocket;
 	const EVENTS = ["open", "message", "error", "close"] as const;
+
+	// A socket to a server of the tab's runs, which no socket of the browser's reaches.
+	class ServedSocket extends EventTarget {
+		public readyState = 0;
+		public protocol = "";
+		public readonly extensions = "";
+		public readonly bufferedAmount = 0;
+		public binaryType: BinaryType = "blob";
+		private readonly id = crypto.randomUUID();
+		private readonly channel: BroadcastChannel;
+
+		public constructor({ channel, path }: Answered["served"], protocols: string[]) {
+			super();
+			this.channel = new BroadcastChannel(channel);
+			this.channel.onmessage = ({ data }: MessageEvent<ToPage>) => {
+				if (data.to !== this.id) {
+					return;
+				}
+
+				if ("opened" in data) {
+					this.readyState = 1;
+					this.protocol = data.opened;
+					this.dispatchEvent(new Event("open"));
+				} else if ("data" in data) {
+					this.dispatchEvent(new MessageEvent("message", {
+						"data": typeof data.data !== "string" && this.binaryType === "blob"
+							? new Blob([data.data])
+							: data.data
+					}));
+				} else if ("closed" in data) {
+					this.end(data.closed);
+				}
+			};
+			addEventListener("pagehide", () => {
+				this.close();
+			}, { "once": true });
+			this.say({ "open": path, "protocols": protocols });
+			// (granted at once where nothing serves it, else when its server or its run is gone)
+			void navigator.locks.request(channel, { "mode": "shared" }, () => {
+				this.end({ "code": 1006, "wasClean": false });
+			});
+		}
+
+		public send(data: Parameters<WebSocket["send"]>[0]): void {
+			if (data instanceof Blob) {
+				throw new Error("Sending a Blob over a WebSocket is not yet implemented.");
+			}
+
+			this.say({ "send": data });
+		}
+
+		public close(...asked: [code?: number, reason?: string]): void {
+			if (this.readyState < 2) {
+				this.readyState = 2;
+				this.say({ "close": asked });
+			}
+		}
+
+		private say(message: FromPage extends infer Each ? Each extends { "id": string } ? Omit<Each, "id"> : never : never): void {
+			this.channel.postMessage({ ...message, "id": this.id });
+		}
+
+		private end(how: CloseEventInit): void {
+			if (this.readyState === 3) {
+				return;
+			}
+
+			this.readyState = 3;
+			this.channel.close();
+
+			if (how.wasClean !== true) {
+				this.dispatchEvent(new Event("error"));
+			}
+
+			this.dispatchEvent(new CloseEvent("close", how));
+		}
+	}
 
 	class GatedSocket extends EventTarget {
 		public static readonly CONNECTING = 0;
@@ -19,7 +104,7 @@ export function installSocketGate(endpoint: string): void {
 		public onmessage: ((event: Event) => void) | null = null;
 		public onerror: ((event: Event) => void) | null = null;
 		public onclose: ((event: Event) => void) | null = null;
-		private real: WebSocket | undefined;
+		private real: WebSocket | ServedSocket | undefined;
 		private refused = false;
 		private closedEarly = false;
 		private type: BinaryType = "blob";
@@ -28,12 +113,12 @@ export function installSocketGate(endpoint: string): void {
 		public constructor(url: string, protocols?: string | string[]) {
 			super();
 			this.url = url;
-			void decided("net.ws", url).then((allow) => {
+			void decided("net.ws", url).then(({ allow, served }) => {
 				if (this.closedEarly) {
 					return;
 				}
 
-				if (!allow) {
+				if (served === undefined && allow !== true) {
 					this.refused = true;
 					this.tell(new Event("error"));
 					this.tell(new CloseEvent("close", { "code": 1006, "reason": "refused by the policy", "wasClean": false }));
@@ -41,13 +126,15 @@ export function installSocketGate(endpoint: string): void {
 					return;
 				}
 
-				const real = new Real(url, protocols);
+				const real = served === undefined
+					? new Real(url, protocols)
+					: new ServedSocket(served, [protocols ?? []].flat());
 
 				real.binaryType = this.type;
 				this.real = real;
 
 				for (const name of EVENTS) {
-					real.addEventListener(name, (event) => {
+					real.addEventListener(name, (event: Event) => {
 						if (name === "open") {
 							for (const data of this.kept.splice(0)) {
 								real.send(data);
@@ -111,10 +198,8 @@ export function installSocketGate(endpoint: string): void {
 	}
 
 	globalThis.WebSocket = new Proxy(Real, {
-		construct(target, [url, protocols]: [string | URL, (string | string[])?]) {
-			const asked = new URL(url, location.href);
-
-			return local(asked) ? Reflect.construct(target, [asked, protocols]) as WebSocket : new GatedSocket(asked.href, protocols);
+		construct(_target, [url, protocols]: [string | URL, (string | string[])?]) {
+			return new GatedSocket(new URL(url, location.href).href.replace(/^http/u, "ws"), protocols);
 		}
 	});
 
@@ -125,7 +210,7 @@ export function installSocketGate(endpoint: string): void {
 			const real = proto[name]!;
 
 			proto[name] = async function(this: RTCPeerConnection, ...args: unknown[]): Promise<unknown> {
-				if (!await decided("net.webrtc", "")) {
+				if ((await decided("net.webrtc", "")).allow !== true) {
 					throw new DOMException("refused by the policy", "NotAllowedError");
 				}
 

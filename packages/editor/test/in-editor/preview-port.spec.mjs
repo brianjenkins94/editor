@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { openEditor, openTerminal, previewWindows, READABLE_TERMINAL, runCommand } from "./editor.mjs";
+import { openEditor, openFile, openTerminal, previewWindows, READABLE_TERMINAL, retype, runCommand } from "./editor.mjs";
 
 test("a window opens onto a port a run serves, and its address bar goes to another of its pages", async ({ page }) => {
 	const workbench = await openEditor(page, {
@@ -69,4 +69,56 @@ test("a package's dev script opens a window onto what it serves, a file outside 
 
 	await input.press("Control+c");
 	await expect(shown).toHaveCount(0, { "timeout": 30_000 });
+});
+
+test("a server hears of an edit, and tells its page over a socket, which hears the server go", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"said.txt": "as it was",
+		"serve.mjs": [
+			"import { createHash } from \"node:crypto\";",
+			"import { readFileSync, watch } from \"node:fs\";",
+			"import { createServer } from \"node:http\";",
+			"",
+			"const server = createServer((request, response) => {",
+			"\tresponse.writeHead(200, { \"content-type\": \"text/html\" });",
+			// eslint-disable-next-line webawesome/no-html-in-strings -- it's the page a program in the test serves
+			"\tresponse.end(\"<body><script>const socket = new WebSocket(new URL('/feed', location.href)); socket.onmessage = (event) => { document.body.textContent = event.data; }; socket.onclose = () => { document.body.textContent = 'the server went'; };</script></body>\");",
+			"});",
+			"",
+			"server.on(\"upgrade\", (request, socket) => {",
+			"\tconst accept = createHash(\"sha1\").update(request.headers[\"sec-websocket-key\"] + \"258EAFA5-E914-47DA-95CA-C5AB0DC85B11\").digest(\"base64\");",
+			"\tconst say = () => {",
+			"\t\tconst said = Buffer.from(request.url + \" \" + readFileSync(\"said.txt\", \"utf8\"));",
+			"",
+			"\t\tsocket.write(Buffer.concat([Buffer.from([0x81, said.length]), said]));",
+			"\t};",
+			"",
+			"\tsocket.write(\"HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: \" + accept + \"\\r\\n\\r\\n\");",
+			"\tsay();",
+			"\twatch(\"said.txt\", say);",
+			"});",
+			"server.listen(4323, () => console.log(\"listening\"));",
+			""
+		].join("\n"),
+		"package.json": JSON.stringify({ "name": "feed", "type": "module" })
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node serve.mjs\n");
+	await expect(output).toContainText("listening", { "timeout": 60_000 });
+	await runCommand(workbench, "Preview: Open a Window onto a Port");
+	await expect(workbench.locator(".quick-input-list .monaco-list-row", { "hasText": ":4323" })).toBeVisible({ "timeout": 15_000 });
+	await workbench.locator(".quick-input-widget input").first().press("Enter");
+
+	const served = previewWindows(page).frameLocator("iframe").locator("body");
+
+	await expect(served).toHaveText("/feed as it was", { "timeout": 30_000 });
+
+	await openFile(workbench, "said.txt");
+	await retype(workbench, "as it is now");
+	await expect(served).toHaveText("/feed as it is now", { "timeout": 15_000 });
+
+	await input.press("Control+c");
+	await expect(served).toHaveText("the server went", { "timeout": 30_000 });
 });
