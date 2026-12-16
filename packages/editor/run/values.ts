@@ -7,6 +7,8 @@ import { shown } from "./paused";
 // is counted as dropped)
 const BATCH = 500;
 const KEPT = 20_000;
+// (how much of a value's text is told: a build's are whole source files, which filled the workspace as they were kept)
+const LONGEST = 500;
 // (how long after a value it's sent, if nothing's sent it sooner: a program waiting, on its input or a timer, runs nothing
 // that would)
 const SOON = 100;
@@ -15,6 +17,14 @@ const SOON = 100;
 const { "setTimeout": workerSetTimeout, "clearTimeout": workerClearTimeout } = globalThis;
 
 export interface Values { "told": (told: Told) => void; "flush": () => void }
+
+function textOf(value: unknown): string {
+	const text = shown(value);
+
+	return text.length > LONGEST
+		? `${text.slice(0, LONGEST)}… (${String(text.length)} characters)`
+		: text;
+}
 
 interface Telling { "values": LiveValue[]; "calls": LiveCall[]; "told": number; "dropped": number; "reported": number; "sent": boolean }
 
@@ -94,7 +104,7 @@ export function batchValues(send: (event: ValuesEvent) => void, read: (file: str
 				"name": name,
 				"value": kind === "branch"
 					? String(Number(value))
-					: shown(value),
+					: textOf(value),
 				"kind": kind,
 				"call": call?.id ?? 0,
 				"turns": turns,
@@ -180,4 +190,19 @@ if (isEntry(import.meta)) {
 		hostSetTimeout(resolve, SOON * 2);
 	});
 	assert.deepEqual(sent.flatMap((event) => event.values.map((value) => value.value)), ["1"]);
+
+	// A long value is told cut short, with how long it is, so a run that handles whole files keeps none of them.
+	sent.length = 0;
+	later.told({
+		"file": "/src/total.ts",
+		"start": 4,
+		"end": 9,
+		"line": 1,
+		"name": "source",
+		"kind": "bind",
+		"value": "x".repeat(40_000),
+		"turns": []
+	});
+	later.flush();
+	assert.equal(sent[0].values[0].value, `"${"x".repeat(LONGEST - 1)}… (40002 characters)`);
 }

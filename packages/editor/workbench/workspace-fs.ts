@@ -14,6 +14,7 @@ import { WORKSPACE_BYTES } from "../shared/workspace-bytes";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { OVERRIDABLE_DEFAULTS } from "./project";
 import { createChangeEvent, notFound, readOnly } from "./provider-base";
+import { restorePersisted } from "./restore";
 import { statCache } from "./stat-cache";
 
 const FILE_PERMISSION_READONLY = 1 as unknown as NonNullable<IStat["permissions"]>;
@@ -36,8 +37,6 @@ const PERSIST_DB = "workspace-fs";
 const PERSIST_STORE = "files";
 const FLUSH_MS = 500;
 
-
-const RETIRED = new Set(["/workspace/ata-ambient.d.ts"]);
 
 function ensureParent(path: string): void {
 	const dir = path.slice(0, path.lastIndexOf("/"));
@@ -146,46 +145,6 @@ function seedFiles(files: WorkbenchFile[], readonlyPaths: Set<string>): Set<stri
 	return seeded;
 }
 
-function restorePersisted(persisted: [string, Uint8Array | null][], folders: Set<string>, mkdir: (path: string) => void, create: (path: string, contents: Uint8Array) => void): { "restored": number; "tombstoned": number; "retired": string[] } {
-	const made = new Set(folders);
-	let restored = 0;
-	let tombstoned = 0;
-	const retired: string[] = [];
-
-	for (const [path, contents] of persisted) {
-		if (RETIRED.has(path)) {
-			retired.push(path);
-		} else if (contents === null) {
-			try {
-				fs.rmSync(path, { "recursive": true, "force": true });
-				tombstoned += 1;
-			} catch { /* a file stands where its folder was: already gone */ }
-
-			for (const folder of made) {
-				if (folder === path || folder.startsWith(path + "/")) {
-					made.delete(folder);
-				}
-			}
-		} else {
-			const missing: string[] = [];
-
-			for (let dir = path.slice(0, path.lastIndexOf("/")); dir !== "" && !made.has(dir); dir = dir.slice(0, dir.lastIndexOf("/"))) {
-				missing.push(dir);
-			}
-
-			for (const dir of missing.reverse()) {
-				mkdir(dir);
-				made.add(dir);
-			}
-
-			create(path, contents);
-			restored += 1;
-		}
-	}
-
-	return { "restored": restored, "tombstoned": tombstoned, "retired": retired };
-}
-
 const HELD_RETRY_MS = 5;
 const HELD_FOR_MS = 2000;
 
@@ -285,6 +244,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 	let tombstoned = 0;
 
 	let retired: string[] = [];
+	let leftOut: string[];
 
 	if (db !== undefined) {
 		const persisted = await persistLoadAll(db);
@@ -332,9 +292,15 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 
 		const span = log.span("editor.workbench.workspace-fs.restore", { "count": persisted.length });
 
-		({ restored, tombstoned, retired } = restorePersisted(persisted, folders, mkdir, create));
-		span.end({ "restored": restored, "tombstoned": tombstoned, "folders": made });
+		({ restored, tombstoned, retired, leftOut } = restorePersisted(persisted, folders, mkdir, create, buffer?.byteLength));
+		span.end({ "restored": restored, "tombstoned": tombstoned, "folders": made, "leftOut": leftOut.length });
 		caller = undefined;
+
+		if (leftOut.length > 0) {
+			unsaved?.(`The workspace is more than the editor can open at once (${String(WORKSPACE_BYTES / 1024 / 1024)} MB), so its largest files aren't here: ${leftOut.slice(0, 3).map(relative).join(", ")}${leftOut.length > 3
+				? ` and ${String(leftOut.length - 3)} more`
+				: ""}. They're still kept in this browser: delete a folder you don't need, a build's output say, and reload.`);
+		}
 	}
 
 	const dirty = new Set<string>();
