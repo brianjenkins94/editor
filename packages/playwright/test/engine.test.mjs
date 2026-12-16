@@ -483,58 +483,134 @@ test("a click on a checkbox drawn over its input, in a shadow root's label: what
 	await fresh();
 });
 
-test("a frame driven as a page keeps its focus when another takes it, and is told focus moving within it", async () => {
-	await page.setContent("<iframe id=a srcdoc='<input id=one><input id=two>'></iframe><iframe id=b srcdoc='<input id=other>'></iframe>");
-	await page.addScriptTag({ "content": ENGINE });
+// Two frames driven as pages, in the page this runs in: what the first is told as focus moves in it, and as the other
+// takes it and it comes back.
+async function focusMoved() {
+	document.body.innerHTML = "<iframe id=a srcdoc='<input id=one><input id=two>'></iframe><iframe id=b srcdoc='<input id=other>'></iframe>";
 
-	const told = await page.evaluate(async () => {
-		const [frameA, frameB] = ["a", "b"].map((id) => document.getElementById(id));
+	const [frameA, frameB] = await Promise.all(["a", "b"].map((id) => new Promise((resolve) => {
+		const frame = document.getElementById(id);
 
-		await new Promise((resolve) => {
-			setTimeout(resolve, 50);
+		frame.addEventListener("load", () => {
+			resolve(frame);
 		});
-
-		const run = (frame, id) => globalThis.__engine.run(frame.contentDocument, {
-			"action": "focus",
-			"args": [],
-			"steps": [
-				{ "kind": "css", "selector": `#${id}` }
-			]
-		});
-		const lost = [];
-
-		frameA.contentDocument.getElementById("one").addEventListener("blur", () => {
-			lost.push("one");
-		});
-		run(frameA, "one");
-		run(frameB, "other");
-
-		await new Promise((resolve) => {
-			setTimeout(resolve, 0);
-		});
-
-		const whileAway = [...lost];
-		const stayed = frameA.contentDocument.activeElement.id;
-
-		run(frameA, "two");
-		await new Promise((resolve) => {
-			setTimeout(resolve, 0);
-		});
-
-		return {
-			"whileAway": whileAway,
-			"stayed": stayed,
-			"after": lost,
-			"hasFocus": frameA.contentDocument.hasFocus()
-		};
+	})));
+	const settled = () => new Promise((resolve) => {
+		setTimeout(resolve, 0);
 	});
+	const run = (frame, action, id) => globalThis.__engine.run(frame.contentDocument, {
+		"action": action,
+		"args": [],
+		"steps": [
+			{ "kind": "css", "selector": `#${id}` }
+		]
+	});
+	const active = () => frameA.contentDocument.activeElement.id;
+	const heard = [];
 
-	assert.equal(told.stayed, "one", "what it had focused, it still has");
+	for (const type of ["focus", "focusin", "blur", "focusout"]) {
+		for (const id of ["one", "two"]) {
+			frameA.contentDocument.getElementById(id).addEventListener(type, ({ relatedTarget }) => {
+				heard.push([type, id, ...relatedTarget === null ? [] : [relatedTarget.id]].join(" "));
+			});
+		}
+	}
 
-	assert.deepEqual(told.whileAway, [], "another frame taking focus isn't focus leaving, to this one");
-	assert.deepEqual(told.after, ["one"], "focus moving within it is");
-	assert.equal(told.hasFocus, true);
+	run(frameA, "focus", "one");
+	run(frameA, "focus", "two");
+	await settled();
+
+	const within = heard.splice(0);
+
+	run(frameB, "focus", "other");
+	await settled();
+
+	const whileAway = heard.splice(0);
+	const stayed = active();
+
+	run(frameA, "focus", "one");
+	await settled();
+
+	const back = heard.splice(0).sort();
+
+	run(frameA, "blur", "one");
+	await settled();
+
+	return { within, whileAway, stayed, back, "blurred": heard, "left": active(), "hasFocus": frameA.contentDocument.hasFocus() };
+}
+
+const FOCUS_MOVED = {
+	"within": ["focus one", "focusin one", "blur one two", "focusout one two", "focus two one", "focusin two one"],
+	// (another frame taking focus isn't focus leaving, to this one: what it had focused, it still has)
+	"whileAway": [],
+	"stayed": "two",
+	"blurred": ["blur one", "focusout one"],
+	"left": "",
+	"hasFocus": true
+};
+
+// (what it's told on coming back, in any order: what took the focus is told first where the browser sends it)
+function backTold({ back, ...told }) {
+	assert.deepEqual(told, FOCUS_MOVED);
+	assert.deepEqual(back.map((each) => each.split(" ").slice(0, 2).join(" ")), ["blur two", "focus one", "focusin one", "focusout two"]);
+}
+
+test("a frame driven as a page keeps its focus when another takes it, and is told focus moving within it", async () => {
+	await page.setContent("");
+	await page.addScriptTag({ "content": ENGINE });
+	backTold(await page.evaluate(focusMoved));
 	await fresh();
+});
+
+test("in a window nobody is in, as a background tab's, the same", async (context) => {
+	if (browser.newBrowserCDPSession === undefined) {
+		context.skip("In the editor, the test before this one is in such a window whenever the tab is.");
+
+		return;
+	}
+
+	// (a page Playwright opens is always focused, so this one is opened past it. It's given the focus a moment after it
+	// opens, and loses it minimized)
+	const cdp = await browser.newBrowserCDPSession();
+	const { browserContextId } = await cdp.send("Target.createBrowserContext");
+	const { targetId } = await cdp.send("Target.createTarget", { "url": "about:blank", "browserContextId": browserContextId });
+	const { sessionId } = await cdp.send("Target.attachToTarget", { "targetId": targetId, "flatten": false });
+	const evaluate = async (expression) => {
+		const answer = new Promise((resolve) => {
+			cdp.once("Target.receivedMessageFromTarget", ({ message }) => {
+				resolve(JSON.parse(message));
+			});
+		});
+
+		await cdp.send("Target.sendMessageToTarget", {
+			"sessionId": sessionId,
+			"message": JSON.stringify({
+				"id": 1,
+				"method": "Runtime.evaluate",
+				"params": { "expression": expression, "awaitPromise": true, "returnByValue": true }
+			})
+		});
+
+		const { "result": { result, exceptionDetails } } = await answer;
+
+		assert.equal(exceptionDetails, undefined);
+
+		return result.value;
+	};
+	const focused = async (wanted) => evaluate(`new Promise(function poll(resolve) {
+		document.hasFocus() === ${String(wanted)} ? resolve() : setTimeout(poll, 20, resolve);
+	})`);
+
+	await focused(true);
+
+	const { windowId } = await cdp.send("Browser.getWindowForTarget", { "targetId": targetId });
+
+	await cdp.send("Browser.setWindowBounds", { "windowId": windowId, "bounds": { "windowState": "minimized" } });
+	await focused(false);
+	await evaluate(ENGINE);
+	backTold(await evaluate(`(${String(focusMoved)})()`));
+	assert.equal(await evaluate("document.hasFocus()"), false);
+	await cdp.send("Target.disposeBrowserContext", { "browserContextId": browserContextId });
 });
 
 test("keys, as real ones send them: each key's code and legacy keyCode, punctuation's not its character's", async () => {

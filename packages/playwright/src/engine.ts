@@ -947,7 +947,10 @@ const toldAfterAll = new WeakSet<Event>();
  *  of one window, and only one frame can really have it, so without this a second test's click closes the first's command
  *  palette. A frame losing focus to another blurs its element just as focus moving within it does, and only then its window,
  *  so a blur is held to the end of the task: if the frame no longer has focus it's dropped, and the frame goes on saying it
- *  has focus and what its active element was. Otherwise it's told, a moment late. */
+ *  has focus and what its active element was. Otherwise it's told, a moment late.
+ *
+ *  And a window nobody is in, as a background tab's, moves focus without an event, where Playwright's page is sent them:
+ *  what the browser leaves unsent there is sent here. */
 function keepFocus(document: Document): void {
 	const view = document.defaultView as (Window & typeof globalThis) | null;
 
@@ -962,12 +965,13 @@ function keepFocus(document: Document): void {
 		?? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(view.Document.prototype) as object, "activeElement");
 	const really = (): Element | null => (descriptor?.get?.call(document) as Element | null | undefined) ?? null;
 	let kept: Element | null = null;
+	// (the body is what a document that lost its focus says. Anything else is newer than what it kept: a dialog opening
+	// moves focus with no call to hear, and no event in a window nobody is in)
+	const isNowhere = (element: Element | null): boolean => element === null || element === document.body;
+	const active = (): Element | null => (!reallyHasFocus() && isNowhere(really()) && kept?.isConnected === true ? kept : really());
 
 	document.hasFocus = () => true;
-	Object.defineProperty(document, "activeElement", {
-		"configurable": true,
-		"get": () => (reallyHasFocus() || kept === null || !kept.isConnected ? really() : kept)
-	});
+	Object.defineProperty(document, "activeElement", { "configurable": true, "get": active });
 	/** Whether what it kept was blurred, and it wasn't told: coming back to something else, it's told then. */
 	let owed = false;
 
@@ -1021,6 +1025,64 @@ function keepFocus(document: Document): void {
 
 	view.addEventListener("blur", hold, true);
 	view.addEventListener("focusout", hold, true);
+
+	const send = (target: Element, types: string[], relatedTarget: Element | null): void => {
+		for (const type of types) {
+			const event = new view.FocusEvent(type, { "relatedTarget": relatedTarget, "bubbles": type === "focusin" || type === "focusout", "composed": true });
+
+			toldAfterAll.add(event);
+			target.dispatchEvent(event);
+		}
+	};
+
+	const focusing = (focus: HTMLElement["focus"]): HTMLElement["focus"] => function(this: HTMLElement, options) {
+		const before = innermost(active());
+
+		focus.call(this, options);
+
+		const after = innermost(really());
+
+		if (reallyHasFocus() || after === null || isNowhere(after) || after === before) {
+			return;
+		}
+
+		const from = isNowhere(before) ? null : before;
+
+		owed = false;
+
+		if (from !== null) {
+			send(from, ["blur", "focusout"], after);
+		}
+
+		// (unless hearing that moved it again, which has been sent)
+		if (innermost(really()) === after) {
+			send(after, ["focus", "focusin"], from);
+		}
+	};
+
+	const blurring = (blur: HTMLElement["blur"]): HTMLElement["blur"] => function(this: HTMLElement) {
+		const before = innermost(active());
+
+		blur.call(this);
+
+		if (!reallyHasFocus() && before === this) {
+			owed = false;
+			kept = null;
+			send(this, ["blur", "focusout"], null);
+		}
+	};
+
+	for (const prototype of [view.HTMLElement.prototype, view.SVGElement.prototype]) {
+		prototype.focus = focusing(prototype.focus);
+		prototype.blur = blurring(prototype.blur);
+	}
+}
+
+/** What has the focus in `element`'s shadow roots, or itself. */
+function innermost(element: Element | null): Element | null {
+	const inner = element?.shadowRoot?.activeElement ?? null;
+
+	return inner === null ? element : innermost(inner);
 }
 
 /** Answer `op` once in `document` (see the header). */
