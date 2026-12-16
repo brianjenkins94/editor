@@ -243,7 +243,7 @@ export function createProcess(options?: {
 		// unstable_native_nodejs_ts_config, without jiti)
 		"features": { "typescript": "transform" },
 
-		"argv": options?.argv ?? ["node", "/index.js"],
+		"argv": [...options?.argv ?? ["node", "/index.js"]],
 		"argv0": "node",
 		"execPath": "/usr/local/bin/node",
 		"execArgv": [],

@@ -1,6 +1,7 @@
 import type { ResolvedCommandContext } from "just-bash/browser";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
 import { pipedIn } from "../../bytes";
+import { withPackages } from "../../session";
 import { EVAL_DIR } from "../node/node";
 
 const VERSION = "10.0.0";
@@ -95,7 +96,7 @@ function binShim(name: string, bin: string, packages: string[]): string {
 		"\tif (file !== undefined && !found) {",
 		"\t\tfound = true;",
 		"\t\tprocess.argv[1] = path.join(path.dirname(manifest), file);",
-		"\t\trequire(process.argv[1]);",
+		"\t\timport(process.argv[1]);",
 		"\t}",
 		"}",
 		"",
@@ -200,9 +201,9 @@ async function runScript(name: string, getSession: CommandHost["session"], scrip
 		? args.slice(1)
 		: args;
 
-	return inShell(getSession, passed.length > 0
+	return inShell(getSession, withPackages(passed.length > 0
 		? `${command} ${passed.map(quote).join(" ")}`
-		: command, ctx, { "npm_lifecycle_event": script });
+		: command), ctx, { "npm_lifecycle_event": script });
 }
 
 async function installed(name: string, api: CommandHost["api"]): Promise<CommandResult> {

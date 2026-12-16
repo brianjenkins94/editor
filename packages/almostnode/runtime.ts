@@ -176,7 +176,8 @@ function isAsyncGenerator(node: ts.Node): node is ts.FunctionExpression | ts.Fun
 
 // An async generator function compiled down is a plain function, so each is given the prototype a native one has, by
 // the module function's `__asyncGeneratorFunction`: code that reads %AsyncIteratorPrototype% off one, as Node's streams
-// do (@zenfs/streams' readable.js), finds it. A declaration is given it where its scope starts, as it's hoisted there.
+// do (@zenfs/streams' readable.js), finds it. A declaration is given it where its scope starts, as it's hoisted there, and
+// a default export with no name where it's exported.
 const asyncGeneratorFunctions: ts.TransformerFactory<ts.SourceFile> = (context) => function(sourceFile) {
 	const given = (expression: ts.Expression) => ts.factory.createCallExpression(ts.factory.createIdentifier("__asyncGeneratorFunction"), undefined, [expression]);
 
@@ -192,6 +193,12 @@ const asyncGeneratorFunctions: ts.TransformerFactory<ts.SourceFile> = (context) 
 	const visit = (node: ts.Node): ts.Node => {
 		if (ts.isFunctionExpression(node) && isAsyncGenerator(node)) {
 			return given(ts.visitEachChild(node, visit, context));
+		}
+
+		if (ts.isFunctionDeclaration(node) && isAsyncGenerator(node) && node.name === undefined) {
+			const { asteriskToken, typeParameters, parameters, type, body } = ts.visitEachChild(node, visit, context);
+
+			return ts.factory.createExportDefault(given(ts.factory.createFunctionExpression([ts.factory.createModifier(ts.SyntaxKind.AsyncKeyword)], asteriskToken, undefined, typeParameters, parameters, type, body)));
 		}
 
 		const visited = ts.visitEachChild(node, visit, context);
@@ -231,7 +238,7 @@ function isEntryBlock(statement: ts.Statement): boolean {
 		&& statement.expression.expression.text === "isEntry";
 }
 
-function linkedOf(code: string, filename: string): Linked {
+function linkedOf(code: string, filename: string, entry = false): Linked {
 	const source = ts.createSourceFile(filename.replace(/\.m([jt]sx?)$/u, ".$1"), code, ts.ScriptTarget.Latest);
 	const imports: string[] = [];
 	let awaits = false;
@@ -261,7 +268,7 @@ function linkedOf(code: string, filename: string): Linked {
 		ts.forEachChild(node, visit);
 	}
 
-	for (const statement of source.statements.filter((each) => !isEntryBlock(each))) {
+	for (const statement of source.statements.filter((each) => entry || !isEntryBlock(each))) {
 		visit(statement);
 	}
 
@@ -272,7 +279,7 @@ function linkedOf(code: string, filename: string): Linked {
 const LINKED = "// almostnode:linked ";
 
 // How compiledOf compiles: raised when what it makes of a file changes, so the store compiles the file again.
-const COMPILED = 2;
+const COMPILED = 3;
 
 function linkedIn(code: string): Linked | undefined {
 	return code.startsWith(LINKED)
@@ -280,7 +287,7 @@ function linkedIn(code: string): Linked | undefined {
 		: undefined;
 }
 
-function forImport(code: string, filename: string, counting?: Counter["before"]): string {
+function forImport(code: string, filename: string, counting?: Counter["before"], entry = false): string {
 	const esModule = isEsModule(code, filename);
 	const awaits = /\basync\b/u.test(code);
 
@@ -304,7 +311,9 @@ function forImport(code: string, filename: string, counting?: Counter["before"])
 		},
 		"transformers": {
 			"before": [
-				dropEntry,
+				...entry
+					? []
+					: [dropEntry],
 				...counting === undefined
 					? []
 					: [counting],
@@ -477,19 +486,21 @@ function blobOidOf(text: string): string {
 
 // A module's code compiled, or as it was compiled before, kept by the file and its text, how compiledOf compiles it, and
 // whether it's counted: a store that keeps compiled code across sessions has code a change to compiledOf would compile
-// otherwise.
-function compiledFor(path: string, text: string, options: RuntimeOptions, cache: Compiled | undefined): string {
+// otherwise. One that's the program (`entry`) keeps its isEntry block.
+function compiledFor(path: string, text: string, options: RuntimeOptions, cache: Compiled | undefined, entry: boolean): string {
 	// (a data: URL is no file of the host's to count)
 	const counter = path.startsWith("data:")
 		? undefined
 		: options.counting?.(path);
 	const key = `${path}|${simpleHash(text)}|${COMPILED}${counter === undefined
 		? ""
-		: "|counted"}`;
+		: "|counted"}${entry
+		? "|entry"
+		: ""}`;
 	let code = cache?.get(key);
 
 	if (!code) {
-		code = compiledOf(text, path, counter);
+		code = compiledOf(text, path, counter, entry);
 		cache?.set(key, code);
 	}
 
@@ -505,15 +516,15 @@ function countedFrom(emitted: string, prelude: string): string {
 
 // A module's code as the runtime runs it: TypeScript's CommonJS emit of an ES module, with what it links first, and with
 // a counter on each statement where the host counts it.
-function compiledOf(rawCode: string, filename: string, counter?: Counter): string {
+function compiledOf(rawCode: string, filename: string, counter?: Counter, entry = false): string {
 	// (a shebang line isn't JavaScript)
 	const code = rawCode.startsWith("#!")
 		? rawCode.slice(rawCode.indexOf("\n") + 1)
 		: rawCode;
 	const linked = isEsModule(code, filename)
-		? linkedOf(code, filename)
+		? linkedOf(code, filename, entry)
 		: undefined;
-	const compiled = afterEmit(forImport(code, filename, counter?.before), filename);
+	const compiled = afterEmit(forImport(code, filename, counter?.before, entry), filename);
 	const emitted = counter === undefined
 		? compiled
 		: countedFrom(compiled, counter.prelude(blobOidOf(rawCode)));
@@ -1529,7 +1540,10 @@ function createRequire(
 			? currentDir
 			: pathShim.dirname(resolvedPath);
 
-		const code = compiledFor(resolvedPath, rawCode, options, processedCodeCache);
+		// (a program that says another file is what was started, as npx's does of a package's command, hands over to it: it's
+		// the entry. The file that was started is the program itself, and imported back it isn't)
+		const entry = resolvedPath === process.argv[1] && resolvedPath !== options.argv?.[1];
+		const code = compiledFor(resolvedPath, rawCode, options, processedCodeCache, entry);
 
     // Create require for this module
 		const moduleRequire = createRequire(
@@ -2465,6 +2479,18 @@ if (isEntry(import.meta)) {
 
 		assert.deepEqual([said.word, said.twice], ["said", "said said"]);
 
+		// But a package's command, started as npx starts one, by a program that says the command's file is what was
+		// started, is the entry: what it does is its isEntry block, as util-lint's is. Imported by another, it isn't.
+		disk.writeFileSync(`${folder}/node_modules/said/command.js`, [
+			"import { isEntry } from \"./entry.js\";",
+			"export const did = [];",
+			"if (isEntry(import.meta)) { did.push(await Promise.resolve(\"ran\")); }"
+		].join("\n"));
+		disk.writeFileSync(`${folder}/node_modules/said/entry.js`, "export const isEntry = (meta) => meta.url === \"file://\" + process.argv[1];");
+		disk.writeFileSync(`${folder}/npx.cjs`, `process.argv[1] = ${JSON.stringify(`${folder}/node_modules/said/command.js`)};\nmodule.exports = import(process.argv[1]);`);
+		assert.deepEqual((await (load("npx.cjs", ["node", `${folder}/npx.cjs`]) as Promise<{ "did": string[] }>)).did, ["ran"]);
+		assert.deepEqual((program("said/command.js") as { "did": string[] }).did, []);
+
 		// One whose isEntry block awaits, as util's env does, doesn't await at its top level, so what imports it is all
 		// there as a require returns it, as backlog's command line takes juvy.
 		disk.writeFileSync(`${folder}/node_modules/said/tested.mjs`, [
@@ -2579,6 +2605,14 @@ if (isEntry(import.meta)) {
 			"function",
 			[1, 2]
 		]);
+
+		// One exported as default with no name is an async generator function too, as node:test takes a reporter's.
+		disk.writeFileSync(`${folder}/reporter.mjs`, "export default async function* (source) { for await (const each of source) { yield each * 2; } }");
+
+		const reporter = (load("reporter.mjs") as { "default": (source: number[]) => AsyncGenerator<number> }).default;
+
+		assert.equal(reporter.constructor.name, "AsyncGeneratorFunction");
+		assert.deepEqual(await Array.fromAsync(reporter([1, 2])), [2, 4]);
 
 		// A function's source is as its file has it, as Vite writes a page's preloader from its own, and globalThis.console
 		// is the run's, as Vite's logger takes it.

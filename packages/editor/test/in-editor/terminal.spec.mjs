@@ -117,13 +117,15 @@ test("npm test runs a package's tests, what they print and their exit code its o
 	await expect(output).toContainText("✖ subtracts");
 });
 
-// npx runs a package's command as npm's node_modules/.bin holds it: tsc is typescript's, which the folder depends on.
-test("npx runs a dependency's command, its package fetched from npm", async ({ page }) => {
+// npx runs a package's command as npm's node_modules/.bin holds it, and a script has it by its name: tsc is typescript's,
+// which the folder depends on.
+test("npx and a script run a dependency's command, its package fetched from npm", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,
 		"package.json": JSON.stringify({
 			"name": "checks",
 			"type": "module",
+			"scripts": { "version": "echo is && tsc --version" },
 			"devDependencies": { "typescript": "^6" }
 		}, undefined, 2) + "\n"
 	});
@@ -131,6 +133,9 @@ test("npx runs a dependency's command, its package fetched from npm", async ({ p
 
 	await input.pressSequentially("npx tsc --version\n");
 	await expect(output).toContainText("Version 6.", { "timeout": 240_000 });
+
+	await input.pressSequentially("npm run version | tr 'V' 'v'\n");
+	await expect(output).toContainText(/is\s*version 6\./u, { "timeout": 60_000 });
 });
 
 test("code opens a file in the editor, history says what's been run, and what isn't here says what to do instead", async ({ page }) => {
