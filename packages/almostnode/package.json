@@ -35,7 +35,7 @@
   },
   "sideEffects": false,
   "scripts": {
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"runtime.ts,shims/crypto.ts,shims/module.ts\" --run \"node --import tsx\""
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"runtime.ts,shims/crypto.ts,shims/http.ts,shims/module.ts,shims/net.ts,shims/stream.ts,shims/util.ts\" --run \"node --import tsx\""
   },
   "dependencies": {
     "@noble/curves": "latest",

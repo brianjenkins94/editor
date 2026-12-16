@@ -1203,18 +1203,24 @@ export function _createClientRequest(
 export type ServerRegistryCallback = (port: number, server: Server) => void;
 
 const serverRegistry = new Map<number, Server>();
+// The ports a server here had and let go: nothing listens there now, so a connection to one is refused, as Node's is.
+const freed = new Set<number>();
 let onServerListenCallback: ServerRegistryCallback | null = null;
 let onServerCloseCallback: ((port: number) => void) | null = null;
 
 export function _registerServer(port: number, server: Server): void {
 	serverRegistry.set(port, server);
+	freed.delete(port);
 	if (onServerListenCallback) {
 		onServerListenCallback(port, server);
 	}
 }
 
 export function _unregisterServer(port: number): void {
-	serverRegistry.delete(port);
+	if (serverRegistry.delete(port)) {
+		freed.add(port);
+	}
+
 	if (onServerCloseCallback) {
 		onServerCloseCallback(port);
 	}
@@ -1231,22 +1237,34 @@ export function getAllServers(): Map<number, Server> {
 // (statuses whose Response can't have a body)
 const NO_BODY = new Set([101, 204, 205, 304]);
 
-// The server listening here at the URL's localhost port, if there is one.
-function localServer(url: URL): Server | undefined {
+// The URL's port, if it's localhost's.
+function localPort(url: URL): number | undefined {
 	return /^(?:localhost|127\.0\.0\.1|\[::1\])$/u.test(url.hostname)
-		? serverRegistry.get(Number(url.port === ""
+		? Number(url.port === ""
 				? "80"
-				: url.port))
+				: url.port)
 		: undefined;
 }
 
-// A fetch that a server listening here at localhost answers, as Node's loopback reaches it, and that gives the rest to
-// `elsewhere`.
+// A fetch that a server listening here at localhost answers, as Node's loopback reaches it, that's refused at a port one
+// here let go, and that gives the rest to `elsewhere`.
 export function loopback(elsewhere: typeof fetch): typeof fetch {
 	return async function(input, init) {
 		const request = new Request(input, init);
 		const url = new URL(request.url);
-		const server = localServer(url);
+		const port = localPort(url);
+		const server = serverRegistry.get(port);
+
+		if (freed.has(port)) {
+			throw new TypeError("fetch failed", {
+				"cause": Object.assign(new Error(`connect ECONNREFUSED 127.0.0.1:${String(port)}`), {
+					"code": "ECONNREFUSED",
+					"syscall": "connect",
+					"address": "127.0.0.1",
+					"port": port
+				})
+			});
+		}
 
 		if (server === undefined) {
 			return elsewhere(request);
@@ -1272,7 +1290,7 @@ export function loopback(elsewhere: typeof fetch): typeof fetch {
 }
 
 // A WebSocket that a server listening here at localhost answers through its `upgrade` event, as Node's loopback reaches
-// it, and that gives the rest to `Elsewhere`.
+// it, that's refused at a port one here let go, and that gives the rest to `Elsewhere`.
 export function loopbackWebSocket(Elsewhere: typeof WebSocket): typeof WebSocket {
 	const [CONNECTING, OPEN, CLOSING, CLOSED] = [0, 1, 2, 3];
 
@@ -1309,9 +1327,10 @@ export function loopbackWebSocket(Elsewhere: typeof WebSocket): typeof WebSocket
 			super();
 
 			const target = new URL(url);
-			const server = localServer(target);
+			const port = localPort(target);
+			const server = serverRegistry.get(port);
 
-			if (server === undefined) {
+			if (server === undefined && !freed.has(port)) {
 				// eslint-disable-next-line no-constructor-return -- What `new WebSocket` makes for anywhere else is the host's own.
 				return new Elsewhere(url, protocols) as unknown as LoopbackWebSocket;
 			}
@@ -1350,7 +1369,7 @@ export function loopbackWebSocket(Elsewhere: typeof WebSocket): typeof WebSocket
 			const request = IncomingMessage.fromRequest("GET", target.pathname + target.search, headers);
 
 			later(() => {
-				if (server.listenerCount("upgrade") === 0) {
+				if (server === undefined || server.listenerCount("upgrade") === 0) {
 					this.#fail();
 
 					return;
@@ -1766,4 +1785,29 @@ if (isEntry(import.meta)) {
 
 	assert.deepEqual(sent, ["https://asked.example/user"]);
 	assert.equal(body, "answered");
+
+	// A port a server here let go refuses a fetch and a WebSocket, as Node's does: debug-mcp's relay takes the port then.
+	const server = createServer(function(_request, response) {
+		response.end("here");
+	});
+
+	await new Promise<void>(function(resolve) {
+		server.listen(0, resolve);
+	});
+
+	const { port } = server.address();
+	const address = `localhost:${String(port)}`;
+	const fetchHere = loopback(async () => Promise.reject(new Error("It was sent elsewhere.")));
+
+	assert.equal(await (await fetchHere(`http://${address}/`)).text(), "here");
+	server.close();
+	await assert.rejects(fetchHere(`http://${address}/`), function(error: Error) {
+		return (error.cause as { "code": string }).code === "ECONNREFUSED";
+	});
+
+	const closed = await new Promise<CloseEvent>(function(resolve) {
+		new (loopbackWebSocket(undefined))(`ws://${address}`).onclose = resolve;
+	});
+
+	assert.equal(closed.code, 1006);
 }
