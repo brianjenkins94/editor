@@ -1,25 +1,127 @@
 {"program":"packages/admin/deployment.ts","runs":3,"clean":3,"mean":150,"median":131,"sd":32.9}
 {"program":"packages/admin/deployment.ts","test":"packages/admin/deployment.ts#","runs":3,"mean":149,"median":130,"sd":33.3}
-{"program":"packages/almostnode/runtime.ts","runs":7,"clean":7,"mean":994,"median":661,"sd":471}
-{"program":"packages/almostnode/runtime.ts","test":"packages/almostnode/runtime.ts#","runs":7,"mean":993,"median":660,"sd":471}
-{"program":"packages/almostnode/shims/crypto.ts","runs":3,"clean":3,"mean":284,"median":349,"sd":102}
-{"program":"packages/almostnode/shims/crypto.ts","test":"packages/almostnode/shims/crypto.ts#","runs":3,"mean":283,"median":348,"sd":102}
-{"program":"packages/backlog/src/check.ts","runs":14,"clean":14,"mean":2940,"median":2800,"sd":379}
-{"program":"packages/backlog/src/check.ts","test":"packages/backlog/src/check.ts#","runs":14,"mean":2940,"median":2800,"sd":379}
-{"program":"packages/backlog/src/decisions.ts","runs":14,"clean":14,"mean":301,"median":300,"sd":14.4}
-{"program":"packages/backlog/src/decisions.ts","test":"packages/backlog/src/decisions.ts#","runs":14,"mean":301,"median":300,"sd":14.3}
-{"program":"packages/backlog/src/evidence.ts","runs":14,"clean":14,"mean":712,"median":639,"sd":128}
-{"program":"packages/backlog/src/evidence.ts","test":"packages/backlog/src/evidence.ts#","runs":14,"mean":712,"median":639,"sd":128}
-{"program":"packages/backlog/src/links.ts","runs":14,"clean":14,"mean":1390,"median":1430,"sd":242}
-{"program":"packages/backlog/src/links.ts","test":"packages/backlog/src/links.ts#","runs":14,"mean":1390,"median":1430,"sd":242}
-{"program":"packages/backlog/src/load.ts","runs":14,"clean":14,"mean":736,"median":610,"sd":257}
-{"program":"packages/backlog/src/load.ts","test":"packages/backlog/src/load.ts#","runs":14,"mean":735,"median":610,"sd":256}
+{"program":"packages/almostnode/runtime.ts","runs":20,"clean":15,"mean":3460,"median":3270,"sd":1990}
+{"program":"packages/almostnode/runtime.ts","test":"packages/almostnode/runtime.ts#","runs":15,"mean":3500,"median":2190,"sd":2040}
+{"program":"packages/almostnode/shims/crypto.ts","runs":20,"clean":20,"mean":425,"median":392,"sd":69.3}
+{"program":"packages/almostnode/shims/crypto.ts","test":"packages/almostnode/shims/crypto.ts#","runs":20,"mean":425,"median":391,"sd":69.2}
+{"program":"packages/almostnode/shims/module.ts","runs":20,"clean":20,"mean":638,"median":617,"sd":89}
+{"program":"packages/almostnode/shims/module.ts","test":"packages/almostnode/shims/module.ts#","runs":20,"mean":638,"median":617,"sd":89.3}
+{"program":"packages/backlog/src/check.ts","runs":19,"clean":19,"mean":3470,"median":3710,"sd":560}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/check.ts","function":"(module)","runs":5,"mean":4.89,"median":5.24,"sd":1.45}
+{"program":"packages/backlog/src/check.ts","test":"packages/backlog/src/check.ts#","runs":19,"mean":3470,"median":3710,"sd":560}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/check.ts","function":"check","runs":5,"mean":3.13,"median":3.17,"sd":1.36}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/evidence.ts","function":"claimedTests","runs":5,"mean":2.49,"median":3.1,"sd":1.23}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/evidence.ts","function":"latestOutcome","runs":5,"mean":6.65,"median":6.43,"sd":1.26}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/evidence.ts","function":"testsOf","runs":5,"mean":2.54,"median":3.15,"sd":1.52}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/exports.ts","function":"namesIn","runs":5,"mean":0.853,"median":1.13,"sd":0.728}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/exports.ts","function":"unusedExports","runs":5,"mean":5.5,"median":4.78,"sd":1.3}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/git.ts","function":"(module)","runs":5,"mean":0.983,"median":1.58,"sd":0.797}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/git.ts","function":"filesOf","runs":5,"mean":1.57,"median":1.56,"sd":1.46}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":3360,"median":3420,"sd":130}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/links.ts","function":"misplaced","runs":5,"mean":0.812,"median":1.56,"sd":0.787}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/load.ts","function":"(module)","runs":5,"mean":2.15,"median":1.58,"sd":0.753}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":46.7,"median":47.3,"sd":4.79}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":29.3,"median":30.1,"sd":3.26}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/load.ts","function":"reachOf","runs":5,"mean":2.24,"median":1.58,"sd":1.58}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/needs.ts","function":"importedNeeds","runs":5,"mean":1.51,"median":1.58,"sd":0.941}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/needs.ts","function":"importsOf","runs":5,"mean":3.51,"median":3.98,"sd":1.24}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/ownership.ts","function":"(module)","runs":5,"mean":1.74,"median":1.56,"sd":0.992}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/records.ts","function":"format","runs":5,"mean":2.14,"median":1.56,"sd":0.756}
+{"program":"packages/backlog/src/check.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":10.4,"median":12.1,"sd":5.06}
+{"program":"packages/backlog/src/check.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":7.38,"median":14,"sd":7.15}
+{"program":"packages/backlog/src/decisions.ts","runs":19,"clean":19,"mean":375,"median":425,"sd":69.5}
+{"program":"packages/backlog/src/decisions.ts","file":"packages/backlog/src/decisions.ts","function":"(module)","runs":5,"mean":42.2,"median":41.5,"sd":1.21}
+{"program":"packages/backlog/src/decisions.ts","test":"packages/backlog/src/decisions.ts#","runs":19,"mean":375,"median":425,"sd":69.6}
+{"program":"packages/backlog/src/decisions.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":173,"median":181,"sd":9.54}
+{"program":"packages/backlog/src/decisions.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":2.64,"median":3.18,"sd":0.872}
+{"program":"packages/backlog/src/decisions.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":5.67,"median":4.78,"sd":2.09}
+{"program":"packages/backlog/src/decisions.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":2.39,"median":2.11,"sd":1.5}
+{"program":"packages/backlog/src/decisions.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":8.05,"median":14.4,"sd":7.82}
+{"program":"packages/backlog/src/evidence.ts","runs":19,"clean":19,"mean":895,"median":1030,"sd":192}
+{"program":"packages/backlog/src/evidence.ts","file":"packages/backlog/src/evidence.ts","function":"(module)","runs":5,"mean":43.2,"median":43.3,"sd":1.48}
+{"program":"packages/backlog/src/evidence.ts","test":"packages/backlog/src/evidence.ts#","runs":19,"mean":895,"median":1030,"sd":192}
+{"program":"packages/backlog/src/evidence.ts","file":"packages/backlog/src/evidence.ts","function":"testsOf","runs":5,"mean":1.08,"median":1.58,"sd":1.16}
+{"program":"packages/backlog/src/evidence.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":734,"median":740,"sd":16.9}
+{"program":"packages/backlog/src/evidence.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":10.2,"median":9.48,"sd":1.2}
+{"program":"packages/backlog/src/evidence.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":11.9,"median":12.3,"sd":2.66}
+{"program":"packages/backlog/src/evidence.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":2.39,"median":1.15,"sd":2.27}
+{"program":"packages/backlog/src/evidence.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":8.12,"median":14.5,"sd":7.91}
+{"program":"packages/backlog/src/exports.ts","runs":6,"clean":6,"mean":454,"median":468,"sd":44.9}
+{"program":"packages/backlog/src/exports.ts","file":"packages/backlog/src/exports.ts","function":"(module)","runs":5,"mean":38.2,"median":36.3,"sd":2.27}
+{"program":"packages/backlog/src/exports.ts","test":"packages/backlog/src/exports.ts#","runs":6,"mean":454,"median":468,"sd":45}
+{"program":"packages/backlog/src/exports.ts","file":"packages/backlog/src/exports.ts","function":"namesIn","runs":5,"mean":1.14,"median":1.57,"sd":0.641}
+{"program":"packages/backlog/src/exports.ts","file":"packages/backlog/src/exports.ts","function":"unusedExports","runs":5,"mean":1.09,"median":1.57,"sd":1.12}
+{"program":"packages/backlog/src/exports.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":180,"median":179,"sd":11.5}
+{"program":"packages/backlog/src/exports.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":2.8,"median":3.13,"sd":0.651}
+{"program":"packages/backlog/src/exports.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":3.88,"median":4.58,"sd":1.65}
+{"program":"packages/backlog/src/exports.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":2.8,"median":3.09,"sd":1.9}
+{"program":"packages/backlog/src/exports.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":7.51,"median":14,"sd":7.29}
+{"program":"packages/backlog/src/links.ts","runs":19,"clean":19,"mean":1600,"median":1710,"sd":256}
+{"program":"packages/backlog/src/links.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":1400,"median":1420,"sd":44.5}
+{"program":"packages/backlog/src/links.ts","file":"packages/backlog/src/links.ts","function":"(module)","runs":5,"mean":41.9,"median":41.8,"sd":1.28}
+{"program":"packages/backlog/src/links.ts","test":"packages/backlog/src/links.ts#","runs":19,"mean":1600,"median":1710,"sd":256}
+{"program":"packages/backlog/src/links.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":21.8,"median":22.2,"sd":2}
+{"program":"packages/backlog/src/links.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":14.1,"median":14.3,"sd":1.32}
+{"program":"packages/backlog/src/links.ts","file":"packages/backlog/src/load.ts","function":"reachOf","runs":5,"mean":4.2,"median":4.37,"sd":1.08}
+{"program":"packages/backlog/src/links.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":3.72,"median":6.13,"sd":2.84}
+{"program":"packages/backlog/src/links.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":7.42,"median":14.1,"sd":7.19}
+{"program":"packages/backlog/src/load.ts","runs":19,"clean":19,"mean":1140,"median":1450,"sd":412}
+{"program":"packages/backlog/src/load.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":1060,"median":1060,"sd":23}
+{"program":"packages/backlog/src/load.ts","file":"packages/backlog/src/load.ts","function":"(module)","runs":5,"mean":11.4,"median":12,"sd":1.25}
+{"program":"packages/backlog/src/load.ts","test":"packages/backlog/src/load.ts#","runs":19,"mean":1140,"median":1450,"sd":412}
+{"program":"packages/backlog/src/load.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":14.4,"median":14.3,"sd":1.3}
+{"program":"packages/backlog/src/load.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":12.8,"median":12.4,"sd":3.04}
+{"program":"packages/backlog/src/load.ts","file":"packages/backlog/src/load.ts","function":"reachOf","runs":5,"mean":42.2,"median":41.9,"sd":1.99}
+{"program":"packages/backlog/src/load.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":5.7,"median":6,"sd":2.13}
+{"program":"packages/backlog/src/load.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":7.65,"median":14.2,"sd":7.43}
+{"program":"packages/backlog/src/needs.ts","runs":6,"clean":6,"mean":456,"median":468,"sd":42.2}
+{"program":"packages/backlog/src/needs.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":190,"median":190,"sd":4.32}
+{"program":"packages/backlog/src/needs.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":3.18,"median":3.19,"sd":0.0277}
+{"program":"packages/backlog/src/needs.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":4.93,"median":4.74,"sd":0.571}
+{"program":"packages/backlog/src/needs.ts","file":"packages/backlog/src/needs.ts","function":"(module)","runs":5,"mean":39.7,"median":39.2,"sd":2.29}
+{"program":"packages/backlog/src/needs.ts","test":"packages/backlog/src/needs.ts#","runs":6,"mean":456,"median":468,"sd":42.4}
+{"program":"packages/backlog/src/needs.ts","file":"packages/backlog/src/needs.ts","function":"importsOf","runs":5,"mean":2.23,"median":1.91,"sd":0.657}
+{"program":"packages/backlog/src/needs.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":1.23,"median":1.49,"sd":1.3}
+{"program":"packages/backlog/src/needs.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":7.71,"median":14.5,"sd":7.47}
 {"program":"packages/backlog/src/ownership.ts","runs":14,"clean":14,"mean":1840,"median":1850,"sd":78.4}
+{"program":"packages/backlog/src/ownership.ts","file":"packages/backlog/src/git.ts","function":"isomorphicGit","runs":5,"mean":1.14,"median":1.54,"sd":0.677}
+{"program":"packages/backlog/src/ownership.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":1540,"median":1550,"sd":17}
+{"program":"packages/backlog/src/ownership.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":21.6,"median":22.2,"sd":1.62}
+{"program":"packages/backlog/src/ownership.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":14.1,"median":15.4,"sd":2.16}
+{"program":"packages/backlog/src/ownership.ts","file":"packages/backlog/src/ownership.ts","function":"(module)","runs":5,"mean":42.8,"median":42.5,"sd":2.33}
 {"program":"packages/backlog/src/ownership.ts","test":"packages/backlog/src/ownership.ts#","runs":14,"mean":1840,"median":1850,"sd":78.5}
-{"program":"packages/backlog/src/records.ts","runs":14,"clean":14,"mean":1270,"median":1260,"sd":65.1}
-{"program":"packages/backlog/src/records.ts","test":"packages/backlog/src/records.ts#","runs":14,"mean":1270,"median":1260,"sd":65.3}
-{"program":"packages/backlog/src/work.ts","runs":15,"clean":15,"mean":904,"median":884,"sd":130}
-{"program":"packages/backlog/src/work.ts","test":"packages/backlog/src/work.ts#","runs":15,"mean":904,"median":885,"sd":130}
+{"program":"packages/backlog/src/ownership.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":3.81,"median":4.62,"sd":1.56}
+{"program":"packages/backlog/src/ownership.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":7.87,"median":14.7,"sd":7.64}
+{"program":"packages/backlog/src/records.ts","runs":19,"clean":19,"mean":1420,"median":1520,"sd":146}
+{"program":"packages/backlog/src/records.ts","file":"packages/backlog/src/git.ts","function":"filesOf","runs":5,"mean":1.43,"median":1.56,"sd":1.33}
+{"program":"packages/backlog/src/records.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":1200,"median":1200,"sd":23.9}
+{"program":"packages/backlog/src/records.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":19.2,"median":18.8,"sd":2.12}
+{"program":"packages/backlog/src/records.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":12.7,"median":12.7,"sd":2.16}
+{"program":"packages/backlog/src/records.ts","file":"packages/backlog/src/records.ts","function":"(module)","runs":5,"mean":6.37,"median":7.55,"sd":1.84}
+{"program":"packages/backlog/src/records.ts","test":"packages/backlog/src/records.ts#","runs":19,"mean":1420,"median":1520,"sd":146}
+{"program":"packages/backlog/src/records.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":4.74,"median":4.64,"sd":1.51}
+{"program":"packages/backlog/src/records.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":7.65,"median":14.3,"sd":7.41}
+{"program":"packages/backlog/src/unreached.ts","runs":6,"clean":6,"mean":645,"median":644,"sd":18.5}
+{"program":"packages/backlog/src/unreached.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":353,"median":350,"sd":15.4}
+{"program":"packages/backlog/src/unreached.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":4.41,"median":4.72,"sd":0.61}
+{"program":"packages/backlog/src/unreached.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":6.68,"median":6.42,"sd":1.02}
+{"program":"packages/backlog/src/unreached.ts","file":"packages/backlog/src/load.ts","function":"reachOf","runs":5,"mean":2.65,"median":3.16,"sd":0.764}
+{"program":"packages/backlog/src/unreached.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":2.5,"median":3.09,"sd":0.761}
+{"program":"packages/backlog/src/unreached.ts","file":"packages/backlog/src/unreached.ts","function":"(module)","runs":5,"mean":41.3,"median":40.6,"sd":1.55}
+{"program":"packages/backlog/src/unreached.ts","test":"packages/backlog/src/unreached.ts#","runs":6,"mean":645,"median":644,"sd":18.4}
+{"program":"packages/backlog/src/unreached.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":7.56,"median":14.2,"sd":7.33}
+{"program":"packages/backlog/src/work.ts","runs":20,"clean":20,"mean":1100,"median":1210,"sd":204}
+{"program":"packages/backlog/src/work.ts","file":"packages/backlog/src/check.ts","function":"check","runs":5,"mean":1.61,"median":1.59,"sd":0.0832}
+{"program":"packages/backlog/src/work.ts","file":"packages/backlog/src/evidence.ts","function":"testsOf","runs":5,"mean":1.3,"median":1.62,"sd":1.3}
+{"program":"packages/backlog/src/work.ts","file":"packages/backlog/src/git.ts","function":"isomorphicGit","runs":5,"mean":2.18,"median":3.03,"sd":1.18}
+{"program":"packages/backlog/src/work.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":5,"mean":905,"median":904,"sd":43.2}
+{"program":"packages/backlog/src/work.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":5,"mean":17,"median":15.7,"sd":1.8}
+{"program":"packages/backlog/src/work.ts","file":"packages/backlog/src/load.ts","function":"load","runs":5,"mean":10.7,"median":11,"sd":1.86}
+{"program":"packages/backlog/src/work.ts","file":"packages/backlog/src/needs.ts","function":"importedNeeds","runs":5,"mean":1.06,"median":1.5,"sd":0.726}
+{"program":"packages/backlog/src/work.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":5,"mean":2.58,"median":1.58,"sd":1.36}
+{"program":"packages/backlog/src/work.ts","file":"packages/backlog/src/work.ts","function":"(module)","runs":5,"mean":69,"median":67.7,"sd":2.29}
+{"program":"packages/backlog/src/work.ts","test":"packages/backlog/src/work.ts#","runs":20,"mean":1100,"median":1210,"sd":204}
+{"program":"packages/backlog/src/work.ts","file":"packages/silo/src/profile/preload.ts","function":"profile","runs":5,"mean":7.76,"median":14.2,"sd":7.54}
 {"program":"packages/debug-mcp/src/store.ts","runs":3,"clean":3,"mean":126,"median":125,"sd":4.09}
 {"program":"packages/debug-mcp/src/store.ts","test":"packages/debug-mcp/src/store.ts#","runs":3,"mean":126,"median":125,"sd":4.25}
 {"program":"packages/debug-mcp/test/agent.test.ts","runs":3,"clean":3,"mean":14200,"median":13900,"sd":1260}
@@ -65,23 +167,331 @@
 {"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#metrics_query summarizes one tab's metrics plane, two tabs' same-named sources kept apart","runs":3,"mean":269,"median":269,"sd":1.93}
 {"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#once a tab goes, its architecture goes with it, and the one left needs no `tab`","runs":3,"mean":486,"median":574,"sd":140}
 {"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#spans_query keeps two tabs' same-id spans apart, and takes one tab's","runs":3,"mean":2.46,"median":2.35,"sd":0.173}
-{"program":"packages/editor/capabilities/gate.ts","runs":5,"clean":5,"mean":334,"median":298,"sd":91.4}
-{"program":"packages/editor/capabilities/gate.ts","test":"packages/editor/capabilities/gate.ts#","runs":5,"mean":333,"median":297,"sd":91.8}
-{"program":"packages/editor/extensions/history/cost.ts","runs":3,"clean":3,"mean":141,"median":154,"sd":34.7}
-{"program":"packages/editor/extensions/history/cost.ts","test":"packages/editor/extensions/history/cost.ts#","runs":3,"mean":140,"median":154,"sd":35}
-{"program":"packages/editor/extensions/insights/suggestions.ts","runs":3,"clean":3,"mean":110,"median":110,"sd":0.453}
-{"program":"packages/editor/extensions/insights/suggestions.ts","test":"packages/editor/extensions/insights/suggestions.ts#","runs":3,"mean":109,"median":109,"sd":0.668}
-{"program":"packages/editor/test/node-test.test.mjs","runs":7,"clean":6,"mean":1100,"median":169,"sd":1510}
-{"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#a test's timeout fails it as node's does when it hasn't settled in time; one that settles in time passes","runs":6,"mean":107,"median":105,"sd":6.85}
-{"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#mock: fn, method and timers do as node's do — the same tests pass under both","runs":7,"mean":113,"median":109,"sd":6.83}
-{"program":"packages/editor/test/page-tools.test.mjs","runs":4,"clean":4,"mean":49.8,"median":43,"sd":20.8}
-{"program":"packages/editor/test/page-tools.test.mjs","test":"packages/editor/test/page-tools.test.mjs#the editor's tools are listed while its tab is connected, each named <family>_<verb>","runs":4,"mean":501,"median":501,"sd":6.18}
-{"program":"packages/editor/workbench/git-service.ts","runs":3,"clean":3,"mean":637,"median":633,"sd":15.2}
-{"program":"packages/editor/workbench/git-service.ts","test":"packages/editor/workbench/git-service.ts#","runs":3,"mean":636,"median":632,"sd":15.2}
-{"program":"packages/editor/workbench/runs.ts","runs":4,"clean":4,"mean":376,"median":345,"sd":42.1}
-{"program":"packages/editor/workbench/runs.ts","test":"packages/editor/workbench/runs.ts#","runs":4,"mean":376,"median":345,"sd":41.6}
-{"program":"packages/editor/workbench/versions.ts","runs":3,"clean":3,"mean":396,"median":400,"sd":16.4}
-{"program":"packages/editor/workbench/versions.ts","test":"packages/editor/workbench/versions.ts#","runs":3,"mean":396,"median":400,"sd":16.4}
+{"program":"packages/editor-api/src/anchors.ts","runs":3,"clean":3,"mean":171,"median":169,"sd":49.8}
+{"program":"packages/editor-api/src/anchors.ts","test":"packages/editor-api/src/anchors.ts#","runs":3,"mean":170,"median":168,"sd":50}
+{"program":"packages/editor-api/src/annotations.ts","runs":3,"clean":3,"mean":135,"median":97,"sd":50.7}
+{"program":"packages/editor-api/src/annotations.ts","test":"packages/editor-api/src/annotations.ts#","runs":3,"mean":135,"median":97.3,"sd":50.4}
+{"program":"packages/editor-api/src/cpuprofile.ts","runs":3,"clean":3,"mean":169,"median":173,"sd":52.3}
+{"program":"packages/editor-api/src/cpuprofile.ts","test":"packages/editor-api/src/cpuprofile.ts#","runs":3,"mean":169,"median":174,"sd":52.2}
+{"program":"packages/editor-api/src/evidence.ts","runs":3,"clean":3,"mean":261,"median":170,"sd":121}
+{"program":"packages/editor-api/src/evidence.ts","test":"packages/editor-api/src/evidence.ts#","runs":3,"mean":261,"median":170,"sd":121}
+{"program":"packages/editor-api/src/lifecycle.ts","runs":3,"clean":3,"mean":138,"median":101,"sd":51.2}
+{"program":"packages/editor-api/src/lifecycle.ts","test":"packages/editor-api/src/lifecycle.ts#","runs":3,"mean":138,"median":101,"sd":51}
+{"program":"packages/editor/build/coverage.ts","runs":13,"clean":13,"mean":3060,"median":3190,"sd":152}
+{"program":"packages/editor/build/coverage.ts","file":"packages/almostnode/frameworks/instrument.ts","function":"instrument.before.counter","runs":4,"mean":1.25,"median":1.54,"sd":0.624}
+{"program":"packages/editor/build/coverage.ts","file":"packages/almostnode/frameworks/instrument.ts","function":"instrument.before.visit","runs":4,"mean":0.855,"median":1.6,"sd":0.798}
+{"program":"packages/editor/build/coverage.ts","file":"packages/editor/build/coverage.ts","function":"(module)","runs":4,"mean":7.37,"median":6.3,"sd":1.51}
+{"program":"packages/editor/build/coverage.ts","test":"packages/editor/build/coverage.ts#","runs":13,"mean":3050,"median":3190,"sd":152}
+{"program":"packages/editor/build/coverage.ts","file":"packages/editor/build/coverage.ts","function":"counted","runs":4,"mean":41,"median":40.5,"sd":3.12}
+{"program":"packages/editor/build/coverage.ts","file":"packages/editor/shared/blob-oid.ts","function":"blobOid","runs":4,"mean":3.47,"median":3.16,"sd":1.42}
+{"program":"packages/editor/build/coverage.ts","file":"packages/editor/shared/evidence-runtime.ts","function":"(module)","runs":4,"mean":1.58,"median":1.56,"sd":1.05}
+{"program":"packages/editor/build/inline-tests.ts","runs":13,"clean":13,"mean":924,"median":984,"sd":181}
+{"program":"packages/editor/build/inline-tests.ts","file":"packages/editor/build/inline-tests.ts","function":"(module)","runs":4,"mean":311,"median":251,"sd":106}
+{"program":"packages/editor/build/inline-tests.ts","test":"packages/editor/build/inline-tests.ts#","runs":13,"mean":924,"median":984,"sd":181}
+{"program":"packages/editor/build/inline-tests.ts","file":"packages/editor/build/inline-tests.ts","function":"withoutInlineTests","runs":4,"mean":6.15,"median":6.28,"sd":0.303}
+{"program":"packages/editor/capabilities/gate.ts","runs":16,"clean":16,"mean":491,"median":483,"sd":192}
+{"program":"packages/editor/capabilities/gate.ts","file":"packages/editor/capabilities/gate.ts","function":"(module)","runs":4,"mean":213,"median":214,"sd":7.42}
+{"program":"packages/editor/capabilities/gate.ts","test":"packages/editor/capabilities/gate.ts#","runs":16,"mean":491,"median":483,"sd":192}
+{"program":"packages/editor/capabilities/gate.ts","file":"packages/editor/capabilities/gate.ts","function":"answerOf","runs":4,"mean":2.81,"median":3.14,"sd":0.663}
+{"program":"packages/editor/capabilities/gate.ts","file":"packages/editor/capabilities/gate.ts","function":"gatedFetch","runs":4,"mean":1.94,"median":1.62,"sd":0.659}
+{"program":"packages/editor/capabilities/gate.ts","file":"packages/editor/capabilities/gate.ts","function":"gatedFs","runs":4,"mean":6.94,"median":6,"sd":1.66}
+{"program":"packages/editor/capabilities/gate.ts","file":"packages/editor/capabilities/gate.ts","function":"givenBy","runs":4,"mean":1.59,"median":1.56,"sd":0.0673}
+{"program":"packages/editor/capabilities/gate.ts","file":"packages/editor/capabilities/gate.ts","function":"unchanged","runs":4,"mean":1.44,"median":1.56,"sd":1.43}
+{"program":"packages/editor/capabilities/gate.ts","file":"packages/editor/capabilities/gate.ts","function":"Unconnected","runs":4,"mean":15.4,"median":14.8,"sd":0.913}
+{"program":"packages/editor/capabilities/policy.ts","runs":4,"clean":4,"mean":611,"median":609,"sd":5.05}
+{"program":"packages/editor/capabilities/policy.ts","file":"packages/editor/capabilities/policy.ts","function":"(module)","runs":4,"mean":2.38,"median":1.66,"sd":0.878}
+{"program":"packages/editor/capabilities/policy.ts","test":"packages/editor/capabilities/policy.ts#","runs":4,"mean":611,"median":609,"sd":5.18}
+{"program":"packages/editor/capabilities/policy.ts","file":"packages/editor/capabilities/policy.ts","function":"decided","runs":4,"mean":4.46,"median":4.71,"sd":0.647}
+{"program":"packages/editor/capabilities/policy.ts","file":"packages/editor/shared/blob-oid.ts","function":"(module)","runs":4,"mean":1.18,"median":1.61,"sd":0.706}
+{"program":"packages/editor/capabilities/policy.ts","file":"packages/editor/workbench/runs.ts","function":"readText","runs":4,"mean":3.1,"median":3.21,"sd":1.07}
+{"program":"packages/editor/debugger/index.ts","runs":12,"clean":12,"mean":628,"median":690,"sd":101}
+{"program":"packages/editor/debugger/index.ts","file":"packages/editor/debugger/index.ts","function":"(module)","runs":4,"mean":1.05,"median":1.32,"sd":1.23}
+{"program":"packages/editor/debugger/index.ts","test":"packages/editor/debugger/index.ts#","runs":12,"mean":627,"median":690,"sd":101}
+{"program":"packages/editor/extensions/capabilities/reach.ts","runs":13,"clean":13,"mean":882,"median":989,"sd":127}
+{"program":"packages/editor/extensions/capabilities/reach.ts","file":"packages/editor/extensions/capabilities/reach.ts","function":"(module)","runs":4,"mean":210,"median":210,"sd":4.62}
+{"program":"packages/editor/extensions/capabilities/reach.ts","test":"packages/editor/extensions/capabilities/reach.ts#","runs":13,"mean":883,"median":989,"sd":127}
+{"program":"packages/editor/extensions/capabilities/reach.ts","file":"packages/editor/extensions/capabilities/reach.ts","function":"declaredByLib","runs":4,"mean":67.6,"median":67.8,"sd":1.9}
+{"program":"packages/editor/extensions/capabilities/reach.ts","file":"packages/editor/extensions/capabilities/reach.ts","function":"reach","runs":4,"mean":8.63,"median":8.59,"sd":0.757}
+{"program":"packages/editor/extensions/capabilities/reach.ts","file":"packages/editor/extensions/capabilities/reach.ts","function":"typed","runs":4,"mean":193,"median":192,"sd":2.21}
+{"program":"packages/editor/extensions/capabilities/rules.ts","runs":13,"clean":13,"mean":313,"median":364,"sd":60.9}
+{"program":"packages/editor/extensions/capabilities/rules.ts","file":"packages/editor/extensions/capabilities/rules.ts","function":"(module)","runs":4,"mean":10.8,"median":9.52,"sd":1.28}
+{"program":"packages/editor/extensions/capabilities/rules.ts","test":"packages/editor/extensions/capabilities/rules.ts#","runs":13,"mean":313,"median":364,"sd":61}
+{"program":"packages/editor/extensions/capabilities/slice.ts","runs":11,"clean":11,"mean":839,"median":905,"sd":141}
+{"program":"packages/editor/extensions/capabilities/slice.ts","file":"packages/editor/extensions/capabilities/slice.ts","function":"(module)","runs":4,"mean":51.4,"median":44.4,"sd":16.4}
+{"program":"packages/editor/extensions/capabilities/slice.ts","test":"packages/editor/extensions/capabilities/slice.ts#","runs":11,"mean":839,"median":905,"sd":141}
+{"program":"packages/editor/extensions/capabilities/slice.ts","file":"packages/editor/extensions/capabilities/slice.ts","function":"sliceCaps","runs":4,"mean":2.79,"median":1.94,"sd":1.61}
+{"program":"packages/editor/extensions/capabilities/typed.ts","runs":13,"clean":13,"mean":947,"median":1070,"sd":145}
+{"program":"packages/editor/extensions/capabilities/typed.ts","file":"packages/editor/extensions/capabilities/typed.ts","function":"(module)","runs":4,"mean":521,"median":519,"sd":5.69}
+{"program":"packages/editor/extensions/capabilities/typed.ts","test":"packages/editor/extensions/capabilities/typed.ts#","runs":13,"mean":947,"median":1070,"sd":146}
+{"program":"packages/editor/extensions/capabilities/typed.ts","file":"packages/editor/extensions/capabilities/typed.ts","function":"nodeAt.visit","runs":4,"mean":0.37,"median":0.294,"sd":0.134}
+{"program":"packages/editor/extensions/capabilities/typed.ts","file":"packages/editor/extensions/capabilities/typed.ts","function":"observedType","runs":4,"mean":24.2,"median":24.6,"sd":0.963}
+{"program":"packages/editor/extensions/capabilities/typed.ts","file":"packages/editor/extensions/capabilities/typed.ts","function":"statementsOf.typeOf","runs":4,"mean":5.91,"median":5.64,"sd":0.463}
+{"program":"packages/editor/extensions/capabilities/typed.ts","file":"packages/editor/extensions/capabilities/typed.ts","function":"typeAtStart","runs":4,"mean":1.79,"median":1.62,"sd":0.346}
+{"program":"packages/editor/extensions/capabilities/typed.ts","file":"packages/editor/extensions/capabilities/typed.ts","function":"typesAt","runs":4,"mean":3.45,"median":3.17,"sd":0.572}
+{"program":"packages/editor/extensions/command-tap.ts","runs":13,"clean":13,"mean":2280,"median":2310,"sd":50.6}
+{"program":"packages/editor/extensions/command-tap.ts","file":"packages/editor/extensions/command-tap.ts","function":"(module)","runs":4,"mean":1.95,"median":1.59,"sd":0.618}
+{"program":"packages/editor/extensions/command-tap.ts","test":"packages/editor/extensions/command-tap.ts#","runs":13,"mean":2280,"median":2310,"sd":50.5}
+{"program":"packages/editor/extensions/history/cost.ts","runs":14,"clean":14,"mean":162,"median":173,"sd":50.5}
+{"program":"packages/editor/extensions/history/cost.ts","file":"packages/editor/extensions/history/cost.ts","function":"(module)","runs":4,"mean":2.44,"median":3.12,"sd":0.851}
+{"program":"packages/editor/extensions/history/cost.ts","test":"packages/editor/extensions/history/cost.ts#","runs":14,"mean":162,"median":173,"sd":50.6}
+{"program":"packages/editor/extensions/insights/suggestions.ts","runs":14,"clean":14,"mean":172,"median":183,"sd":55.6}
+{"program":"packages/editor/extensions/insights/suggestions.ts","file":"packages/editor/extensions/insights/suggestions.ts","function":"(module)","runs":4,"mean":1.52,"median":1.57,"sd":1.2}
+{"program":"packages/editor/extensions/insights/suggestions.ts","test":"packages/editor/extensions/insights/suggestions.ts#","runs":14,"mean":172,"median":182,"sd":55.6}
+{"program":"packages/editor/extensions/insights/suggestions.ts","file":"packages/editor/extensions/insights/suggestions.ts","function":"runs","runs":4,"mean":10.8,"median":11,"sd":1.03}
+{"program":"packages/editor/extensions/insights/suggestions.ts","file":"packages/editor/extensions/insights/suggestions.ts","function":"suggestions","runs":4,"mean":0.842,"median":1.54,"sd":0.786}
+{"program":"packages/editor/extensions/margin/posted.ts","runs":4,"clean":4,"mean":208,"median":202,"sd":12.5}
+{"program":"packages/editor/extensions/margin/posted.ts","file":"packages/editor/extensions/margin/posted.ts","function":"(module)","runs":4,"mean":1.53,"median":1.59,"sd":0.0748}
+{"program":"packages/editor/extensions/margin/posted.ts","test":"packages/editor/extensions/margin/posted.ts#","runs":4,"mean":208,"median":203,"sd":12.2}
+{"program":"packages/editor/extensions/margin/rows.ts","runs":12,"clean":12,"mean":197,"median":239,"sd":49.6}
+{"program":"packages/editor/extensions/margin/rows.ts","file":"packages/editor/extensions/margin/rows.ts","function":"(module)","runs":4,"mean":5.46,"median":5.71,"sd":0.285}
+{"program":"packages/editor/extensions/margin/rows.ts","test":"packages/editor/extensions/margin/rows.ts#","runs":12,"mean":197,"median":238,"sd":49.4}
+{"program":"packages/editor/extensions/margin/rows.ts","file":"packages/editor/extensions/margin/rows.ts","function":"cellOf","runs":4,"mean":3.84,"median":3.97,"sd":0.416}
+{"program":"packages/editor/extensions/margin/rows.ts","file":"packages/editor/extensions/margin/rows.ts","function":"drawn","runs":4,"mean":1.48,"median":1.57,"sd":0.574}
+{"program":"packages/editor/extensions/margin/rows.ts","file":"packages/editor/extensions/margin/rows.ts","function":"homed","runs":4,"mean":3.25,"median":2.99,"sd":0.858}
+{"program":"packages/editor/extensions/margin/rows.ts","file":"packages/editor/extensions/margin/rows.ts","function":"rowOfLine","runs":4,"mean":3.17,"median":2.39,"sd":1.6}
+{"program":"packages/editor/extensions/margin/rows.ts","file":"packages/editor/extensions/margin/rows.ts","function":"rowsOf","runs":4,"mean":8.13,"median":7.95,"sd":1.76}
+{"program":"packages/editor/extensions/margin/traces.ts","runs":12,"clean":12,"mean":163,"median":204,"sd":50.7}
+{"program":"packages/editor/extensions/margin/traces.ts","test":"packages/editor/extensions/margin/traces.ts#","runs":12,"mean":163,"median":204,"sd":50.5}
+{"program":"packages/editor/run/host/level.ts","runs":3,"clean":3,"mean":480,"median":483,"sd":13.1}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/run/host/level.ts","function":"(module)","runs":3,"mean":11.8,"median":12.5,"sd":2.06}
+{"program":"packages/editor/run/host/level.ts","test":"packages/editor/run/host/level.ts#","runs":3,"mean":480,"median":484,"sd":12.9}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/run/host/level.ts","function":"clear","runs":3,"mean":1.57,"median":1.56,"sd":1.16}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/run/host/level.ts","function":"copies","runs":3,"mean":5.63,"median":5.91,"sd":1.28}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/run/host/level.ts","function":"copies.\"settle\".listed","runs":3,"mean":1.75,"median":1.67,"sd":1.28}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/run/host/level.ts","function":"copies.side","runs":3,"mean":3.83,"median":3.56,"sd":1.32}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/run/host/level.ts","function":"entriesUnder","runs":3,"mean":3.04,"median":4.83,"sd":2.38}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/run/host/level.ts","function":"read","runs":3,"mean":7.16,"median":6.97,"sd":2.16}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/run/host/level.ts","function":"remove","runs":3,"mean":1.68,"median":1.65,"sd":1.24}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/run/host/level.ts","function":"write","runs":3,"mean":4.65,"median":4.58,"sd":1.3}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/shared/workspace-changes.ts","function":"watchWorkspaceStore.watchedTouch","runs":3,"mean":1.17,"median":1.6,"sd":0.829}
+{"program":"packages/editor/run/host/level.ts","file":"packages/editor/shared/workspace-changes.ts","function":"watchWorkspaceStore.wrap.watched","runs":3,"mean":4.05,"median":4.7,"sd":2.52}
+{"program":"packages/editor/run/install.ts","runs":13,"clean":13,"mean":403,"median":473,"sd":95.3}
+{"program":"packages/editor/run/install.ts","file":"packages/almostnode/packages.ts","function":"unpack","runs":4,"mean":2.51,"median":3.15,"sd":0.803}
+{"program":"packages/editor/run/install.ts","file":"packages/editor/run/install.ts","function":"(module)","runs":4,"mean":14.1,"median":12.8,"sd":1.64}
+{"program":"packages/editor/run/install.ts","test":"packages/editor/run/install.ts#","runs":13,"mean":403,"median":473,"sd":95}
+{"program":"packages/editor/run/install.ts","file":"packages/editor/run/install.ts","function":"installer","runs":4,"mean":1.61,"median":1.51,"sd":1.04}
+{"program":"packages/editor/run/install.ts","file":"packages/editor/run/install.ts","function":"keptJson","runs":4,"mean":1.6,"median":1.6,"sd":0.0644}
+{"program":"packages/editor/run/install.ts","file":"packages/editor/run/install.ts","function":"version","runs":4,"mean":2.06,"median":1.59,"sd":0.758}
+{"program":"packages/editor/run/install.ts","file":"packages/editor/run/node-modules.ts","function":"NodeModules.statSync","runs":4,"mean":0.82,"median":1.57,"sd":0.813}
+{"program":"packages/editor/run/install.ts","file":"packages/editor/test/tarball-stand-in.ts","function":"tarballOf","runs":4,"mean":1.55,"median":1.67,"sd":1.11}
+{"program":"packages/editor/run/node-modules.ts","runs":10,"clean":10,"mean":373,"median":432,"sd":89.6}
+{"program":"packages/editor/run/node-modules.ts","file":"packages/editor/run/node-modules.ts","function":"(module)","runs":4,"mean":8.53,"median":9.42,"sd":1.36}
+{"program":"packages/editor/run/node-modules.ts","test":"packages/editor/run/node-modules.ts#","runs":10,"mean":373,"median":432,"sd":89.7}
+{"program":"packages/editor/run/store.ts","runs":10,"clean":10,"mean":161,"median":201,"sd":54.5}
+{"program":"packages/editor/run/store.ts","file":"packages/editor/run/store.ts","function":"(module)","runs":4,"mean":2.92,"median":2.35,"sd":1.08}
+{"program":"packages/editor/run/store.ts","test":"packages/editor/run/store.ts#","runs":10,"mean":161,"median":201,"sd":54.5}
+{"program":"packages/editor/shared/architecture-model.ts","runs":13,"clean":13,"mean":267,"median":313,"sd":92.6}
+{"program":"packages/editor/shared/architecture-model.ts","file":"packages/editor/shared/architecture-model.ts","function":"(module)","runs":4,"mean":94.7,"median":112,"sd":28.1}
+{"program":"packages/editor/shared/architecture-model.ts","test":"packages/editor/shared/architecture-model.ts#","runs":13,"mean":267,"median":312,"sd":92.8}
+{"program":"packages/editor/shared/architecture-model.ts","file":"packages/editor/shared/architecture-model.ts","function":"valueOf","runs":4,"mean":1.15,"median":1.57,"sd":0.693}
+{"program":"packages/editor/shared/architecture-model.ts","file":"packages/hub/src/index.ts","function":"matches","runs":4,"mean":1.3,"median":1.57,"sd":1.27}
+{"program":"packages/editor/shared/editor-metrics.ts","runs":13,"clean":13,"mean":194,"median":242,"sd":62.8}
+{"program":"packages/editor/shared/editor-metrics.ts","test":"packages/editor/shared/editor-metrics.ts#","runs":13,"mean":193,"median":242,"sd":62.7}
+{"program":"packages/editor/shared/editor-metrics.ts","file":"packages/editor/shared/fs-boundaries.ts","function":"(module)","runs":4,"mean":0.777,"median":1.52,"sd":0.77}
+{"program":"packages/editor/shared/fs-boundaries.ts","runs":13,"clean":13,"mean":156,"median":199,"sd":54.4}
+{"program":"packages/editor/shared/fs-boundaries.ts","file":"packages/editor/shared/fs-boundaries.ts","function":"(module)","runs":4,"mean":1.1,"median":1.55,"sd":0.73}
+{"program":"packages/editor/shared/fs-boundaries.ts","test":"packages/editor/shared/fs-boundaries.ts#","runs":13,"mean":156,"median":199,"sd":54.2}
+{"program":"packages/editor/shared/fs-boundaries.ts","file":"packages/editor/shared/fs-boundaries.ts","function":"timeCall","runs":4,"mean":1.63,"median":1.62,"sd":0.0379}
+{"program":"packages/editor/shared/git-hunks.ts","runs":13,"clean":13,"mean":1260,"median":1300,"sd":56.2}
+{"program":"packages/editor/shared/git-hunks.ts","file":"packages/editor/shared/git-hunks.ts","function":"(module)","runs":4,"mean":2.84,"median":2.92,"sd":1.37}
+{"program":"packages/editor/shared/git-hunks.ts","test":"packages/editor/shared/git-hunks.ts#","runs":13,"mean":1260,"median":1300,"sd":56.4}
+{"program":"packages/editor/shared/git-hunks.ts","file":"packages/editor/shared/git-hunks.ts","function":"alignedRows","runs":4,"mean":1.78,"median":2.14,"sd":0.832}
+{"program":"packages/editor/shared/git-hunks.ts","file":"packages/editor/shared/git-hunks.ts","function":"blameOf","runs":4,"mean":1.27,"median":1.36,"sd":0.282}
+{"program":"packages/editor/shared/git-hunks.ts","file":"packages/editor/shared/git-hunks.ts","function":"lineDiff","runs":4,"mean":1030,"median":1030,"sd":4.41}
+{"program":"packages/editor/shared/hidden-timers.ts","runs":13,"clean":13,"mean":473,"median":495,"sd":36.9}
+{"program":"packages/editor/shared/hidden-timers.ts","file":"packages/editor/shared/hidden-timers.ts","function":"(module)","runs":4,"mean":2.59,"median":3.25,"sd":0.951}
+{"program":"packages/editor/shared/hidden-timers.ts","test":"packages/editor/shared/hidden-timers.ts#","runs":13,"mean":473,"median":495,"sd":36.9}
+{"program":"packages/editor/shared/hidden-timers.ts","file":"packages/editor/shared/hidden-timers.ts","function":"ClockWorker.constructor.post","runs":4,"mean":0.874,"median":1.55,"sd":0.818}
+{"program":"packages/editor/shared/instance.ts","runs":13,"clean":13,"mean":166,"median":205,"sd":49.5}
+{"program":"packages/editor/shared/instance.ts","file":"packages/editor/shared/instance.ts","function":"(module)","runs":4,"mean":8.16,"median":7.92,"sd":0.69}
+{"program":"packages/editor/shared/instance.ts","test":"packages/editor/shared/instance.ts#","runs":13,"mean":166,"median":206,"sd":49.7}
+{"program":"packages/editor/shared/shared-mount.ts","runs":3,"clean":3,"mean":607,"median":604,"sd":20.8}
+{"program":"packages/editor/shared/shared-mount.ts","file":"packages/editor/shared/shared-mount.ts","function":"(module)","runs":3,"mean":10.6,"median":11.1,"sd":0.901}
+{"program":"packages/editor/shared/shared-mount.ts","test":"packages/editor/shared/shared-mount.ts#","runs":3,"mean":607,"median":604,"sd":20.8}
+{"program":"packages/editor/shared/shared-mount.ts","file":"packages/editor/shared/shared-mount.ts","function":"sharedMount","runs":3,"mean":3.89,"median":3.16,"sd":1.15}
+{"program":"packages/editor/shared/test-selection.ts","runs":13,"clean":13,"mean":161,"median":200,"sd":52.5}
+{"program":"packages/editor/shared/test-selection.ts","file":"packages/editor/shared/test-selection.ts","function":"(module)","runs":4,"mean":2.19,"median":3.13,"sd":1.54}
+{"program":"packages/editor/shared/test-selection.ts","test":"packages/editor/shared/test-selection.ts#","runs":13,"mean":161,"median":200,"sd":52.4}
+{"program":"packages/editor/shell/commit.tsx","runs":13,"clean":13,"mean":254,"median":292,"sd":58.9}
+{"program":"packages/editor/shell/commit.tsx","file":"packages/editor/shell/commit.tsx","function":"(module)","runs":4,"mean":2.14,"median":3.07,"sd":1.24}
+{"program":"packages/editor/shell/commit.tsx","test":"packages/editor/shell/commit.tsx#","runs":13,"mean":254,"median":293,"sd":58.8}
+{"program":"packages/editor/shell/commit.tsx","file":"packages/editor/shell/commit.tsx","function":"commitAndPush","runs":4,"mean":2.85,"median":3.15,"sd":0.492}
+{"program":"packages/editor/shell/commit.tsx","file":"packages/theme/src/stitches.ts","function":"(module)","runs":4,"mean":1.53,"median":1.55,"sd":0.0305}
+{"program":"packages/editor/shell/feature.ts","runs":13,"clean":13,"mean":159,"median":203,"sd":53.4}
+{"program":"packages/editor/shell/feature.ts","file":"packages/editor/shell/feature.ts","function":"(module)","runs":4,"mean":1.11,"median":1.58,"sd":0.731}
+{"program":"packages/editor/shell/feature.ts","test":"packages/editor/shell/feature.ts#","runs":13,"mean":159,"median":204,"sd":53.4}
+{"program":"packages/editor/shell/git-push.ts","runs":13,"clean":13,"mean":194,"median":225,"sd":57.1}
+{"program":"packages/editor/shell/git-push.ts","file":"packages/editor/shared/instance.ts","function":"(module)","runs":4,"mean":0.834,"median":1.56,"sd":0.778}
+{"program":"packages/editor/shell/git-push.ts","test":"packages/editor/shell/git-push.ts#","runs":13,"mean":194,"median":225,"sd":57.2}
+{"program":"packages/editor/shell/reset.ts","runs":13,"clean":13,"mean":162,"median":210,"sd":55.5}
+{"program":"packages/editor/shell/reset.ts","file":"packages/editor/shell/reset.ts","function":"(module)","runs":4,"mean":1.71,"median":1.63,"sd":0.209}
+{"program":"packages/editor/shell/reset.ts","test":"packages/editor/shell/reset.ts#","runs":13,"mean":162,"median":210,"sd":55.6}
+{"program":"packages/editor/test/node-test.test.mjs","runs":17,"clean":16,"mean":2480,"median":2110,"sd":1330}
+{"program":"packages/editor/test/node-test.test.mjs","file":"packages/editor/test/node-test.test.mjs","function":"(module)","runs":3,"mean":2.36,"median":2.52,"sd":0.664}
+{"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#@playwright/test's setTimeout fails a test that hasn't settled in time, set in it or before it; a test with none waits","runs":11,"mean":232,"median":218,"sd":29.3}
+{"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#a hook that fails fails the process, as node's does, though no test ran","runs":11,"mean":159,"median":129,"sd":37.2}
+{"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#a test's timeout fails it as node's does when it hasn't settled in time; one that settles in time passes","runs":16,"mean":135,"median":130,"sd":22.6}
+{"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#mock: fn, method and timers do as node's do — the same tests pass under both","runs":17,"mean":153,"median":127,"sd":41.4}
+{"program":"packages/editor/test/node-test.test.mjs","test":"packages/editor/test/node-test.test.mjs#reporters: a module --test-reporter names is given the events node's gives it, suites, subtests, skips and todos too","runs":11,"mean":161,"median":141,"sd":35.4}
+{"program":"packages/editor/test/node-test.test.mjs","file":"packages/editor/test/node-test.test.mjs","function":"ran","runs":3,"mean":997,"median":993,"sd":30}
+{"program":"packages/editor/test/page-tools.test.mjs","runs":14,"clean":14,"mean":90.3,"median":47,"sd":56}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/debug-mcp/src/mcp.ts","function":"createMcpServer","runs":3,"mean":1.71,"median":1.52,"sd":0.358}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/debug-mcp/src/page-tools.ts","function":"shapeOf","runs":3,"mean":4.51,"median":3.25,"sd":1.61}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/debug-mcp/src/page-tools.ts","function":"syncPageTools.refresh","runs":3,"mean":3.96,"median":4.69,"sd":1.91}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/debug-mcp/src/reader/marks.ts","function":"(module)","runs":3,"mean":8.01,"median":7.87,"sd":1.44}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/debug-mcp/src/server.ts","function":"createDebugMcp","runs":3,"mean":3.59,"median":4.71,"sd":1.78}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/debug-mcp/src/server.ts","function":"createDebugMcp.\"close\"","runs":3,"mean":1.07,"median":1.57,"sd":0.753}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/debug-mcp/src/testing.ts","function":"connectTestClient","runs":3,"mean":3.39,"median":3.2,"sd":0.609}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/editor/app/tools/files/tools.ts","function":"files","runs":3,"mean":0.925,"median":1.45,"sd":0.725}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/editor/app/tools/page-tools.ts","function":"toPageTools","runs":3,"mean":3.1,"median":3.09,"sd":0.0188}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/editor/test/page-tools.test.mjs","function":"(module)","runs":3,"mean":20.5,"median":20.4,"sd":3}
+{"program":"packages/editor/test/page-tools.test.mjs","test":"packages/editor/test/page-tools.test.mjs#a tool asks the request the editor answers: files_read the tab's tree, and its answer comes back","runs":12,"mean":8.43,"median":8.67,"sd":0.905}
+{"program":"packages/editor/test/page-tools.test.mjs","test":"packages/editor/test/page-tools.test.mjs#the editor's tools are listed while its tab is connected, each named <family>_<verb>","runs":14,"mean":497,"median":499,"sd":9.83}
+{"program":"packages/editor/test/page-tools.test.mjs","test":"packages/editor/test/page-tools.test.mjs#work_list asks what Backlog: Show Work reads, and its answer comes back","runs":12,"mean":1.94,"median":1.41,"sd":1.11}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/hub/src/index.ts","function":"Hub.route","runs":3,"mean":1.41,"median":0.475,"sd":1.49}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/hub/src/index.ts","function":"Hub.subscribe","runs":3,"mean":8.77,"median":9.03,"sd":0.46}
+{"program":"packages/editor/test/page-tools.test.mjs","file":"packages/hub/src/index.ts","function":"websocketTransport.\"send\"","runs":3,"mean":7.87,"median":6.87,"sd":2.31}
+{"program":"packages/editor/workbench/capability-confirm.ts","runs":13,"clean":13,"mean":525,"median":597,"sd":103}
+{"program":"packages/editor/workbench/capability-confirm.ts","file":"packages/editor/workbench/capability-confirm.ts","function":"(module)","runs":4,"mean":1.88,"median":1.58,"sd":1.33}
+{"program":"packages/editor/workbench/capability-confirm.ts","test":"packages/editor/workbench/capability-confirm.ts#","runs":13,"mean":525,"median":597,"sd":103}
+{"program":"packages/editor/workbench/capability-confirm.ts","file":"packages/editor/workbench/capability-confirm.ts","function":"holdsOf","runs":4,"mean":1.61,"median":1.58,"sd":0.0359}
+{"program":"packages/editor/workbench/capability-confirm.ts","file":"packages/editor/workbench/capability-confirm.ts","function":"unconfirmed","runs":4,"mean":2.09,"median":1.6,"sd":0.788}
+{"program":"packages/editor/workbench/decisions.ts","runs":13,"clean":13,"mean":438,"median":477,"sd":69.9}
+{"program":"packages/editor/workbench/decisions.ts","file":"packages/backlog/src/git.ts","function":"spawned","runs":4,"mean":182,"median":180,"sd":9.45}
+{"program":"packages/editor/workbench/decisions.ts","file":"packages/backlog/src/load.ts","function":"filesIn","runs":4,"mean":2.8,"median":3.21,"sd":0.668}
+{"program":"packages/editor/workbench/decisions.ts","file":"packages/backlog/src/load.ts","function":"load","runs":4,"mean":4.38,"median":4.67,"sd":1.17}
+{"program":"packages/editor/workbench/decisions.ts","file":"packages/backlog/src/repo.ts","function":"withRepo","runs":4,"mean":1.95,"median":3.13,"sd":1.33}
+{"program":"packages/editor/workbench/decisions.ts","file":"packages/editor/workbench/decisions.ts","function":"(module)","runs":4,"mean":66.1,"median":67.9,"sd":2.71}
+{"program":"packages/editor/workbench/decisions.ts","test":"packages/editor/workbench/decisions.ts#","runs":13,"mean":438,"median":477,"sd":69.6}
+{"program":"packages/editor/workbench/decisions.ts","file":"packages/editor/workbench/decisions.ts","function":"docLines","runs":4,"mean":1.54,"median":1.56,"sd":1.1}
+{"program":"packages/editor/workbench/git-engine.ts","runs":13,"clean":13,"mean":679,"median":789,"sd":144}
+{"program":"packages/editor/workbench/git-engine.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.\"get\"","runs":4,"mean":159,"median":156,"sd":11.6}
+{"program":"packages/editor/workbench/git-engine.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.named.\"get\"","runs":4,"mean":1.33,"median":1.61,"sd":0.938}
+{"program":"packages/editor/workbench/git-engine.ts","file":"packages/editor/workbench/git-engine.ts","function":"(module)","runs":4,"mean":2.46,"median":3.06,"sd":0.782}
+{"program":"packages/editor/workbench/git-engine.ts","test":"packages/editor/workbench/git-engine.ts#","runs":13,"mean":678,"median":789,"sd":144}
+{"program":"packages/editor/workbench/git-engine.ts","file":"packages/editor/workbench/git-engine.ts","function":"commitSelection","runs":4,"mean":2.1,"median":1.66,"sd":0.723}
+{"program":"packages/editor/workbench/git-engine.ts","file":"packages/editor/workbench/git-engine.ts","function":"ensureRepo","runs":4,"mean":1.17,"median":1.61,"sd":0.716}
+{"program":"packages/editor/workbench/git-engine.ts","file":"packages/editor/workbench/git-engine.ts","function":"readingIgnoresOnce","runs":4,"mean":1.48,"median":1.62,"sd":1.07}
+{"program":"packages/editor/workbench/git-engine.ts","file":"packages/editor/workbench/git-engine.ts","function":"sorted","runs":4,"mean":1.1,"median":1.53,"sd":0.624}
+{"program":"packages/editor/workbench/git-push.ts","runs":13,"clean":13,"mean":4840,"median":4930,"sd":275}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/shared/fs-caller.ts","function":"(module)","runs":4,"mean":0.778,"median":1.53,"sd":0.771}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.\"get\"","runs":4,"mean":171,"median":173,"sd":2.78}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.named.\"get\"","runs":4,"mean":1.66,"median":1.62,"sd":1.06}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-engine.ts","function":"commitAll","runs":4,"mean":3.05,"median":3.11,"sd":0.116}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-engine.ts","function":"committed","runs":4,"mean":2.69,"median":3.1,"sd":1.57}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-engine.ts","function":"ensureRepo","runs":4,"mean":0.806,"median":1.58,"sd":0.798}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-engine.ts","function":"readingIgnoresOnce","runs":4,"mean":1.94,"median":3.18,"sd":2.01}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-engine.ts","function":"saw","runs":4,"mean":1.8,"median":1.65,"sd":1.34}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-engine.ts","function":"status","runs":4,"mean":2.08,"median":1.64,"sd":1.24}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-push.ts","function":"(module)","runs":4,"mean":8.25,"median":8.06,"sd":0.669}
+{"program":"packages/editor/workbench/git-push.ts","test":"packages/editor/workbench/git-push.ts#","runs":13,"mean":4840,"median":4930,"sd":275}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-push.ts","function":"backend","runs":4,"mean":96.2,"median":93.1,"sd":8.04}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-push.ts","function":"fresh","runs":4,"mean":2.7,"median":3.12,"sd":0.637}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/editor/workbench/git-push.ts","function":"git","runs":4,"mean":2160,"median":2170,"sd":51.3}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/hub/src/index.ts","function":"Hub.subscribe","runs":4,"mean":4.38,"median":4.23,"sd":0.461}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/hub/src/index.ts","function":"isSubject","runs":4,"mean":0.832,"median":1.55,"sd":0.776}
+{"program":"packages/editor/workbench/git-push.ts","file":"packages/hub/src/index.ts","function":"registeringFunction","runs":4,"mean":0.5,"median":0.627,"sd":0.588}
+{"program":"packages/editor/workbench/git-service.ts","runs":14,"clean":14,"mean":736,"median":681,"sd":114}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/shared/fs-caller.ts","function":"(module)","runs":4,"mean":1.33,"median":0.541,"sd":1.24}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.\"get\"","runs":4,"mean":135,"median":131,"sd":10.1}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/git-engine.ts","function":"commitSelection","runs":4,"mean":0.796,"median":1.57,"sd":0.789}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/git-engine.ts","function":"ensureRepo","runs":4,"mean":0.799,"median":1.57,"sd":0.791}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/git-engine.ts","function":"stampOf","runs":4,"mean":2.07,"median":1.64,"sd":1.75}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/git-service.ts","function":"(module)","runs":4,"mean":2.36,"median":3.13,"sd":0.806}
+{"program":"packages/editor/workbench/git-service.ts","test":"packages/editor/workbench/git-service.ts#","runs":14,"mean":736,"median":680,"sd":114}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/git-service.ts","function":"installed","runs":4,"mean":1.29,"median":1.57,"sd":0.81}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/git-service.ts","function":"installGitService.spansNow","runs":4,"mean":0.821,"median":1.62,"sd":0.813}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/git-service.ts","function":"installGitService.walk","runs":4,"mean":3.46,"median":4.75,"sd":2.08}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/git-service.ts","function":"unifiedDiff","runs":4,"mean":1.3,"median":1.58,"sd":0.652}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/runs.ts","function":"moveLocal","runs":4,"mean":1.82,"median":2.78,"sd":1.23}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/editor/workbench/runs.ts","function":"shareRuns","runs":4,"mean":2.33,"median":1.64,"sd":1.35}
+{"program":"packages/editor/workbench/git-service.ts","file":"packages/hub/src/index.ts","function":"Hub.subscribe","runs":4,"mean":4.68,"median":4.6,"sd":0.675}
+{"program":"packages/editor/workbench/page-imports.ts","runs":12,"clean":12,"mean":395,"median":461,"sd":79.1}
+{"program":"packages/editor/workbench/page-imports.ts","file":"packages/editor/run/install.ts","function":"(module)","runs":4,"mean":0.738,"median":1.39,"sd":0.733}
+{"program":"packages/editor/workbench/page-imports.ts","file":"packages/editor/run/install.ts","function":"keptJson","runs":4,"mean":1.53,"median":1.59,"sd":1.09}
+{"program":"packages/editor/workbench/page-imports.ts","file":"packages/editor/workbench/page-imports.ts","function":"(module)","runs":4,"mean":2.86,"median":3.17,"sd":0.648}
+{"program":"packages/editor/workbench/page-imports.ts","test":"packages/editor/workbench/page-imports.ts#","runs":12,"mean":395,"median":462,"sd":79.1}
+{"program":"packages/editor/workbench/page-stops.ts","runs":13,"clean":13,"mean":1170,"median":1290,"sd":140}
+{"program":"packages/editor/workbench/page-stops.ts","file":"packages/almostnode/frameworks/instrument.ts","function":"instrument.before.stopBefore","runs":4,"mean":1.17,"median":1.58,"sd":0.704}
+{"program":"packages/editor/workbench/page-stops.ts","file":"packages/editor/shared/blob-oid.ts","function":"blobOid","runs":4,"mean":3.18,"median":3.24,"sd":0.172}
+{"program":"packages/editor/workbench/page-stops.ts","file":"packages/editor/shared/evidence-runtime.ts","function":"(module)","runs":4,"mean":1.58,"median":1.58,"sd":0.0281}
+{"program":"packages/editor/workbench/page-stops.ts","file":"packages/editor/workbench/page-module.ts","function":"compiled","runs":4,"mean":439,"median":436,"sd":7.88}
+{"program":"packages/editor/workbench/page-stops.ts","file":"packages/editor/workbench/page-stops.ts","function":"(module)","runs":4,"mean":18.5,"median":12.6,"sd":11.7}
+{"program":"packages/editor/workbench/page-stops.ts","test":"packages/editor/workbench/page-stops.ts#","runs":13,"mean":1170,"median":1290,"sd":140}
+{"program":"packages/editor/workbench/preview-gate.ts","runs":13,"clean":13,"mean":533,"median":630,"sd":104}
+{"program":"packages/editor/workbench/preview-gate.ts","file":"packages/editor/workbench/preview-gate.ts","function":"(module)","runs":4,"mean":3.62,"median":3.29,"sd":0.682}
+{"program":"packages/editor/workbench/preview-gate.ts","test":"packages/editor/workbench/preview-gate.ts#","runs":13,"mean":533,"median":630,"sd":104}
+{"program":"packages/editor/workbench/preview-gate.ts","file":"packages/editor/workbench/preview-gate.ts","function":"allows","runs":4,"mean":0.853,"median":1.57,"sd":0.796}
+{"program":"packages/editor/workbench/preview-gate.ts","file":"packages/editor/workbench/preview-gate.ts","function":"previewDecider.\"decide\"","runs":4,"mean":1.22,"median":1.59,"sd":0.67}
+{"program":"packages/editor/workbench/preview-gate.ts","file":"packages/hub/src/index.ts","function":"(module)","runs":4,"mean":1.04,"median":1.49,"sd":0.653}
+{"program":"packages/editor/workbench/project.ts","runs":13,"clean":13,"mean":460,"median":530,"sd":86.6}
+{"program":"packages/editor/workbench/project.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.\"get\"","runs":4,"mean":3.74,"median":3.19,"sd":1.23}
+{"program":"packages/editor/workbench/project.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.named.\"get\"","runs":4,"mean":6.55,"median":6.75,"sd":1.57}
+{"program":"packages/editor/workbench/project.ts","file":"packages/editor/workbench/project.ts","function":"\"delete\"","runs":4,"mean":2.29,"median":1.59,"sd":0.719}
+{"program":"packages/editor/workbench/project.ts","file":"packages/editor/workbench/project.ts","function":"\"readDirectory\"","runs":4,"mean":1.57,"median":0.927,"sd":1.3}
+{"program":"packages/editor/workbench/project.ts","file":"packages/editor/workbench/project.ts","function":"\"writeFile\"","runs":4,"mean":1.21,"median":1.64,"sd":0.728}
+{"program":"packages/editor/workbench/project.ts","file":"packages/editor/workbench/project.ts","function":"(module)","runs":4,"mean":4.54,"median":4.63,"sd":1.11}
+{"program":"packages/editor/workbench/project.ts","test":"packages/editor/workbench/project.ts#","runs":13,"mean":460,"median":530,"sd":86.5}
+{"program":"packages/editor/workbench/project.ts","file":"packages/hub/src/index.ts","function":"Hub.subscribe","runs":4,"mean":4.48,"median":4.87,"sd":0.489}
+{"program":"packages/editor/workbench/runs.ts","runs":15,"clean":14,"mean":443,"median":425,"sd":94.5}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/shared/blob-oid.ts","function":"(module)","runs":4,"mean":0.873,"median":1.62,"sd":0.815}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/shared/blob-oid.ts","function":"blobOid","runs":4,"mean":1.16,"median":1.07,"sd":0.141}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/workbench/runs.ts","function":"(module)","runs":4,"mean":8.6,"median":8.05,"sd":2.55}
+{"program":"packages/editor/workbench/runs.ts","test":"packages/editor/workbench/runs.ts#","runs":14,"mean":429,"median":366,"sd":95.4}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/workbench/runs.ts","function":"engineOf","runs":4,"mean":0.862,"median":1.6,"sd":0.805}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/workbench/runs.ts","function":"filesOf","runs":4,"mean":4.16,"median":3.71,"sd":2.06}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/workbench/runs.ts","function":"keepEvidence","runs":4,"mean":2.76,"median":1.61,"sd":1.36}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/workbench/runs.ts","function":"readText","runs":4,"mean":9.47,"median":7.87,"sd":3.26}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/workbench/runs.ts","function":"sharedOf","runs":4,"mean":1.43,"median":1.59,"sd":0.902}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/workbench/runs.ts","function":"startRun.keep","runs":4,"mean":1.31,"median":1.58,"sd":1.28}
+{"program":"packages/editor/workbench/runs.ts","file":"packages/editor/workbench/runs.ts","function":"write","runs":4,"mean":2.42,"median":1.97,"sd":0.714}
+{"program":"packages/editor/workbench/tarballs.ts","runs":13,"clean":13,"mean":178,"median":219,"sd":55.3}
+{"program":"packages/editor/workbench/tarballs.ts","file":"packages/editor/workbench/tarballs.ts","function":"(module)","runs":4,"mean":17.7,"median":17.7,"sd":1.88}
+{"program":"packages/editor/workbench/tarballs.ts","test":"packages/editor/workbench/tarballs.ts#","runs":13,"mean":178,"median":218,"sd":55.3}
+{"program":"packages/editor/workbench/tarballs.ts","file":"packages/editor/workbench/tarballs.ts","function":"tarball","runs":4,"mean":3.3,"median":3.19,"sd":1.12}
+{"program":"packages/editor/workbench/terminal/fs.ts","runs":13,"clean":13,"mean":580,"median":628,"sd":86.9}
+{"program":"packages/editor/workbench/terminal/fs.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.\"get\"","runs":4,"mean":2.89,"median":1.57,"sd":1.57}
+{"program":"packages/editor/workbench/terminal/fs.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.named.\"get\"","runs":4,"mean":1.62,"median":1.58,"sd":1.11}
+{"program":"packages/editor/workbench/terminal/fs.ts","file":"packages/editor/test/vscode-stand-in.ts","function":"named","runs":4,"mean":1.17,"median":1.58,"sd":0.701}
+{"program":"packages/editor/workbench/terminal/fs.ts","file":"packages/editor/test/vscode-stand-in.ts","function":"vscodeStandIn.\"stat\"","runs":4,"mean":1.8,"median":1.58,"sd":1.66}
+{"program":"packages/editor/workbench/terminal/fs.ts","file":"packages/editor/workbench/terminal/fs.ts","function":"(module)","runs":4,"mean":77.1,"median":74.5,"sd":4.2}
+{"program":"packages/editor/workbench/terminal/fs.ts","test":"packages/editor/workbench/terminal/fs.ts#","runs":13,"mean":580,"median":627,"sd":87}
+{"program":"packages/editor/workbench/terminal/integration.ts","runs":13,"clean":13,"mean":159,"median":199,"sd":48.3}
+{"program":"packages/editor/workbench/terminal/integration.ts","file":"packages/editor/workbench/terminal/integration.ts","function":"(module)","runs":4,"mean":1.61,"median":1.59,"sd":0.0683}
+{"program":"packages/editor/workbench/terminal/integration.ts","test":"packages/editor/workbench/terminal/integration.ts#","runs":13,"mean":159,"median":199,"sd":48.5}
+{"program":"packages/editor/workbench/terminal/session.ts","runs":13,"clean":13,"mean":686,"median":691,"sd":170}
+{"program":"packages/editor/workbench/terminal/session.ts","file":"packages/editor/workbench/terminal/session.ts","function":"(module)","runs":4,"mean":190,"median":216,"sd":61.5}
+{"program":"packages/editor/workbench/terminal/session.ts","test":"packages/editor/workbench/terminal/session.ts#","runs":13,"mean":686,"median":691,"sd":170}
+{"program":"packages/editor/workbench/terminal/session.ts","file":"packages/editor/workbench/terminal/session.ts","function":"execInSession","runs":4,"mean":5.87,"median":6.24,"sd":0.747}
+{"program":"packages/editor/workbench/terminal/session.ts","file":"packages/editor/workbench/terminal/session.ts","function":"session","runs":4,"mean":14.2,"median":14.1,"sd":0.186}
+{"program":"packages/editor/workbench/tests-needed.ts","runs":13,"clean":13,"mean":265,"median":321,"sd":64.4}
+{"program":"packages/editor/workbench/tests-needed.ts","test":"packages/editor/workbench/tests-needed.ts#","runs":13,"mean":265,"median":321,"sd":64.4}
+{"program":"packages/editor/workbench/versions.ts","runs":14,"clean":14,"mean":490,"median":466,"sd":104}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/almostnode/packages.ts","function":"unpack","runs":4,"mean":1.61,"median":1.62,"sd":0.024}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/editor/shared/fs-caller.ts","function":"callerFs.named.\"get\"","runs":4,"mean":4.26,"median":4.24,"sd":0.791}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/editor/test/tarball-stand-in.ts","function":"tarballOf","runs":4,"mean":0.792,"median":1.55,"sd":0.784}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/editor/test/vscode-stand-in.ts","function":"vscodeStandIn.\"stat\"","runs":4,"mean":0.782,"median":0.914,"sd":0.224}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/editor/workbench/install.ts","function":"unpackAt","runs":4,"mean":6.93,"median":6.4,"sd":1.11}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/editor/workbench/tarballs.ts","function":"tarball","runs":4,"mean":1.78,"median":1.72,"sd":1.11}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/editor/workbench/versions.ts","function":"(module)","runs":4,"mean":236,"median":230,"sd":11.1}
+{"program":"packages/editor/workbench/versions.ts","test":"packages/editor/workbench/versions.ts#","runs":14,"mean":489,"median":466,"sd":104}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/editor/workbench/versions.ts","function":"choose.pick","runs":4,"mean":3.04,"median":3.13,"sd":0.153}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/editor/workbench/versions.ts","function":"installOwn","runs":4,"mean":11,"median":4.76,"sd":12}
+{"program":"packages/editor/workbench/versions.ts","file":"packages/editor/workbench/versions.ts","function":"unsatisfied","runs":4,"mean":0.852,"median":1.59,"sd":0.795}
+{"program":"packages/editor/workbench/ways-in/used.ts","runs":13,"clean":13,"mean":2170,"median":2270,"sd":274}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/almostnode/frameworks/instrument.ts","function":"instrument.before.counter","runs":4,"mean":1.11,"median":1.58,"sd":0.733}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/almostnode/frameworks/instrument.ts","function":"instrument.before.visit","runs":4,"mean":1.3,"median":1.57,"sd":1.34}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/build/coverage.ts","function":"counted","runs":4,"mean":36.1,"median":34.9,"sd":1.34}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/shared/blob-oid.ts","function":"blobOid","runs":4,"mean":2.45,"median":3.08,"sd":0.793}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/shared/evidence-runtime.ts","function":"(module)","runs":4,"mean":1.71,"median":1.66,"sd":1.15}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/workbench/runs.ts","function":"filesOf","runs":4,"mean":1.02,"median":1.3,"sd":0.334}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/workbench/runs.ts","function":"keepEvidence","runs":4,"mean":0.747,"median":0.858,"sd":0.822}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/workbench/runs.ts","function":"readText","runs":4,"mean":5.1,"median":4.77,"sd":1.59}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/workbench/runs.ts","function":"startRun","runs":4,"mean":1.24,"median":1.61,"sd":0.677}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/workbench/ways-in/used.ts","function":"(module)","runs":4,"mean":412,"median":410,"sd":8.24}
+{"program":"packages/editor/workbench/ways-in/used.ts","test":"packages/editor/workbench/ways-in/used.ts#","runs":13,"mean":2170,"median":2270,"sd":274}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/workbench/ways-in/used.ts","function":"realmIn","runs":4,"mean":2.23,"median":1.53,"sd":1.18}
+{"program":"packages/editor/workbench/ways-in/used.ts","file":"packages/editor/workbench/ways-in/used.ts","function":"waysIn.\"keep\"","runs":4,"mean":2.13,"median":1.69,"sd":0.743}
 {"program":"packages/observability/src/arch-store.ts","runs":4,"clean":4,"mean":2700,"median":2680,"sd":34.7}
 {"program":"packages/observability/src/arch-store.ts","test":"packages/observability/src/arch-store.ts#","runs":4,"mean":2700,"median":2680,"sd":34.8}
 {"program":"packages/observability/src/flows.ts","runs":3,"clean":3,"mean":103,"median":103,"sd":2.39}
@@ -104,7 +514,7 @@
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#expect: waits until it holds, and .not","runs":4,"mean":696,"median":696,"sd":2.68}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: alt text","runs":4,"mean":3.14,"median":2.7,"sd":0.953}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: chained role in test id","runs":4,"mean":3.14,"median":2.97,"sd":0.777}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: css","runs":4,"mean":491,"median":577,"sd":149}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: css","runs":6,"mean":396,"median":277,"sd":158}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: css, chained","runs":4,"mean":6.14,"median":6.11,"sd":1.24}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, has","runs":4,"mean":3.13,"median":3.36,"sd":0.475}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, hasNotText","runs":4,"mean":2.63,"median":2.41,"sd":0.465}
@@ -113,25 +523,25 @@
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: first","runs":4,"mean":3.79,"median":3.41,"sd":1.24}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label","runs":4,"mean":4.86,"median":4.02,"sd":1.66}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, aria-label","runs":4,"mean":4.61,"median":3.91,"sd":2.43}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, checkbox","runs":4,"mean":4.01,"median":4.67,"sd":1.29}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, checkbox","runs":6,"mean":3.29,"median":2.33,"sd":1.28}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, wrapping","runs":4,"mean":5.02,"median":3.39,"sd":2.29}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: last","runs":4,"mean":3.52,"median":2.81,"sd":1.5}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: locator with hasText","runs":4,"mean":3.25,"median":2.63,"sd":1.01}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: nth, first, last","runs":4,"mean":3.83,"median":3.66,"sd":0.55}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: placeholder","runs":4,"mean":3.34,"median":3.06,"sd":0.893}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role banner, main, contentinfo","runs":4,"mean":3.62,"median":3.49,"sd":1.22}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button","runs":4,"mean":7.08,"median":6.73,"sd":1.34}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role banner, main, contentinfo","runs":6,"mean":3,"median":2.22,"sd":1.17}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button","runs":6,"mean":7.77,"median":8.51,"sd":1.29}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, aria-label","runs":4,"mean":4.64,"median":4.2,"sd":1.5}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, default submit","runs":4,"mean":4.58,"median":4.02,"sd":1.08}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, default submit","runs":6,"mean":6.16,"median":6.25,"sd":2.45}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, disabled","runs":4,"mean":6.21,"median":5.67,"sd":1.76}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, exact name","runs":4,"mean":5.38,"median":5.35,"sd":1.37}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, expanded false","runs":4,"mean":5.05,"median":3.56,"sd":2.92}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, include hidden","runs":4,"mean":5.27,"median":5.71,"sd":0.682}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, input value","runs":4,"mean":6.08,"median":4.65,"sd":2.82}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, input value","runs":6,"mean":7.07,"median":8.28,"sd":2.42}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, labelledby","runs":4,"mean":5.24,"median":3.92,"sd":2.48}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, name","runs":4,"mean":7.61,"median":7.6,"sd":2.01}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, name regex","runs":4,"mean":6.54,"median":5,"sd":2.33}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, pressed","runs":4,"mean":3.96,"median":3.49,"sd":0.905}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, name regex","runs":6,"mean":7.53,"median":8.51,"sd":2.6}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, pressed","runs":6,"mean":4.55,"median":4.86,"sd":1.01}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role cell","runs":4,"mean":3.55,"median":3.1,"sd":1.27}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role checkbox","runs":4,"mean":4.37,"median":3.89,"sd":1.93}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role checkbox, checked","runs":4,"mean":4.33,"median":3.17,"sd":2}
@@ -139,25 +549,25 @@
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role columnheader","runs":4,"mean":4.24,"median":3.31,"sd":1.81}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role combobox","runs":4,"mean":3.42,"median":2.99,"sd":1.12}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role dialog","runs":4,"mean":4.98,"median":4.38,"sd":2.21}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role form","runs":4,"mean":3.39,"median":3.92,"sd":0.872}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role form","runs":6,"mean":2.96,"median":2.47,"sd":0.83}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role group, legend","runs":4,"mean":4.32,"median":3.17,"sd":2.22}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading","runs":4,"mean":4.71,"median":4.25,"sd":1.51}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading, level 2","runs":4,"mean":9.2,"median":2.9,"sd":10.6}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading, level 4","runs":4,"mean":4.34,"median":2.7,"sd":2.25}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role img","runs":4,"mean":3.78,"median":3.65,"sd":1.32}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role img, name","runs":4,"mean":3.25,"median":3.33,"sd":0.874}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role img","runs":6,"mean":3.11,"median":2.24,"sd":1.26}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role img, name","runs":6,"mean":2.83,"median":2.33,"sd":0.821}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role link","runs":4,"mean":6.18,"median":4.75,"sd":3.49}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role link, name","runs":4,"mean":4.46,"median":4.25,"sd":0.83}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role list, listitem","runs":4,"mean":3.69,"median":2.73,"sd":1.05}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role listbox","runs":4,"mean":3.98,"median":3.09,"sd":1.78}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role navigation","runs":4,"mean":3.72,"median":3.75,"sd":1.02}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role navigation","runs":6,"mean":3.25,"median":2.7,"sd":0.945}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role option, selected","runs":4,"mean":3.8,"median":3.15,"sd":1.33}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role progressbar","runs":4,"mean":4.39,"median":4.82,"sd":1.67}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role progressbar","runs":6,"mean":3.47,"median":2.26,"sd":1.65}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role radio, name","runs":4,"mean":3.66,"median":3.49,"sd":1.2}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role region","runs":4,"mean":4.25,"median":4.21,"sd":1.34}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role rowheader","runs":4,"mean":3.84,"median":4.06,"sd":1.35}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role rowheader","runs":6,"mean":3.14,"median":2.25,"sd":1.3}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role searchbox","runs":4,"mean":4.52,"median":3.88,"sd":2.06}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role table, caption","runs":4,"mean":4.43,"median":4.48,"sd":1.73}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role table, caption","runs":6,"mean":3.51,"median":2.35,"sd":1.68}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role textbox","runs":4,"mean":4.54,"median":3.1,"sd":2.72}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role textbox, label","runs":4,"mean":6.22,"median":3.83,"sd":4.68}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role textbox, placeholder name","runs":4,"mean":6.73,"median":3.11,"sd":4.08}
@@ -165,22 +575,22 @@
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text","runs":4,"mean":6.91,"median":6.36,"sd":2.64}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, across children","runs":4,"mean":5.77,"median":4.94,"sd":2.83}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, case-insensitive","runs":4,"mean":4.9,"median":4.65,"sd":1.73}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, exact","runs":4,"mean":4.62,"median":4.87,"sd":1.56}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, exact miss","runs":4,"mean":5.35,"median":5.25,"sd":2.17}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, exact","runs":6,"mean":3.75,"median":2.62,"sd":1.55}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, exact miss","runs":6,"mean":4.31,"median":2.93,"sd":2.04}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, input value","runs":4,"mean":4.19,"median":3.39,"sd":1.09}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, regex","runs":4,"mean":3.97,"median":3.93,"sd":0.954}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, regex","runs":6,"mean":3.48,"median":2.89,"sd":0.917}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, whitespace","runs":4,"mean":3.87,"median":3.3,"sd":0.974}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: title","runs":4,"mean":3.15,"median":2.81,"sd":1.27}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#into frames, as Playwright goes: what's in one, and in one in it, and not what's outside","runs":4,"mean":325,"median":324,"sd":6.49}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#into open shadow roots, as Playwright goes: selectors crossing them, roles, names, text and actions","runs":4,"mean":60.7,"median":61,"sd":2.79}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#keys, as real ones send them: each key's code and legacy keyCode, punctuation's not its character's","runs":4,"mean":117,"median":118,"sd":14.1}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#states, as Playwright reads them","runs":4,"mean":44.3,"median":41.8,"sd":3.52}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#states, as Playwright reads them","runs":6,"mean":45.4,"median":45.4,"sd":3.05}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#toHaveCSS: a property's computed value, a custom property's too, as the browser computes it","runs":4,"mean":249,"median":248,"sd":1.97}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#typing into an EditContext, as real keys do: the same events, the same text","runs":4,"mean":21.2,"median":21.1,"sd":1.74}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#waiting: an action waits for its element; strictness and covering are said","runs":4,"mean":967,"median":967,"sd":2.8}
 {"program":"packages/playwright/test/request.test.mjs","runs":5,"clean":4,"mean":45.4,"median":50,"sd":18.4}
-{"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#a GET, its query given as params, and a header of its own","runs":4,"mean":396,"median":441,"sd":112}
-{"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#a POST of an object is JSON, of a string as it is, each with its content-type","runs":4,"mean":15.8,"median":17.5,"sd":2.75}
+{"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#a GET, its query given as params, and a header of its own","runs":6,"mean":334,"median":258,"sd":110}
+{"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#a POST of an object is JSON, of a string as it is, each with its content-type","runs":6,"mean":14.3,"median":14.7,"sd":3.11}
 {"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#its body as bytes, as they were, and as JSON","runs":4,"mean":7.23,"median":6.39,"sd":2.44}
 {"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#not ok: said, or thrown with failOnStatusCode","runs":4,"mean":11.7,"median":12.7,"sd":2.86}
 {"program":"packages/playwright/test/request.test.mjs","test":"packages/playwright/test/request.test.mjs#put, patch, delete and head, by their methods; fetch's method its option, GET without one","runs":4,"mean":38.4,"median":39.3,"sd":5.56}
