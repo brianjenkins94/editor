@@ -125,6 +125,8 @@ async function filesOf(root: string, entry: string, tests: Reached[], versions: 
 
 // The keep before this one, so two of this browser's keeps never read the same evidence and lose one's tests.
 let keeping: Promise<unknown> = Promise.resolve();
+// (each run being kept, until its envelope is too, which comes after what it saw)
+const ending = new Set<Promise<unknown>>();
 
 async function write(path: string, text: string) {
 	await fs.promises.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
@@ -365,52 +367,64 @@ function keptHere(root: string, ended: Ended) {
 export function startRun(root: string, started: Started, bablr: Bablr, parent: Logger, id: string = crypto.randomUUID()): Run {
 	const startedAt = new Date().toISOString();
 
+	const keep = async (ended: Ended): Promise<RunEnvelope> => {
+		using span = parent.span("editor.workbench.runs.keep", { "entry": started.entry });
+		const user = userSlug(readText(`${root}/.git/config`)) ?? "local";
+		const endedAt = new Date().toISOString();
+		const here = keptHere(root, ended);
+		const envelope: RunEnvelope = {
+			"type": "run",
+			"id": id,
+			"title": started.title,
+			"entry": started.entry,
+			"cwd": "",
+			"startedAt": startedAt,
+			"endedAt": endedAt,
+			"exit": ended.exit,
+			...ended.stopped === undefined
+				? {}
+				: { "stopped": ended.stopped },
+			"user": user,
+			"environment": environment(started.runtime),
+			"files": await filesOf(root, started.entry, here.tests, here.versions),
+			...ended.tests === undefined
+				? {}
+				: { "tests": ended.tests },
+			...ended.effects === undefined || ended.effects.length === 0
+				? {}
+				: { "effects": ended.effects }
+		};
+		const kept = `${root}/${started.lasts === true
+			? runsPath(user, "local")
+			: rawRunsPath(user)}`;
+		const unparsed = ended.reach === undefined
+			? {}
+			: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, ended.observed, ended.profiled, span);
+
+		if (Object.keys(unparsed).length > 0) {
+			envelope.unparsed = unparsed;
+		}
+
+		await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
+		await fs.promises.appendFile(kept, envelopeLine(envelope));
+
+		span.end({ "kept": kept, "files": Object.keys(envelope.files).length });
+
+		return envelope;
+	};
+
 	return {
 		"id": id,
 		"keep": async function(ended) {
-			using span = parent.span("editor.workbench.runs.keep", { "entry": started.entry });
-			const user = userSlug(readText(`${root}/.git/config`)) ?? "local";
-			const endedAt = new Date().toISOString();
-			const here = keptHere(root, ended);
-			const envelope: RunEnvelope = {
-				"type": "run",
-				"id": id,
-				"title": started.title,
-				"entry": started.entry,
-				"cwd": "",
-				"startedAt": startedAt,
-				"endedAt": endedAt,
-				"exit": ended.exit,
-				...ended.stopped === undefined
-					? {}
-					: { "stopped": ended.stopped },
-				"user": user,
-				"environment": environment(started.runtime),
-				"files": await filesOf(root, started.entry, here.tests, here.versions),
-				...ended.tests === undefined
-					? {}
-					: { "tests": ended.tests },
-				...ended.effects === undefined || ended.effects.length === 0
-					? {}
-					: { "effects": ended.effects }
-			};
-			const kept = `${root}/${started.lasts === true
-				? runsPath(user, "local")
-				: rawRunsPath(user)}`;
-			const unparsed = ended.reach === undefined
-				? {}
-				: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, ended.observed, ended.profiled, span);
+			const kept = keep(ended);
 
-			if (Object.keys(unparsed).length > 0) {
-				envelope.unparsed = unparsed;
+			ending.add(kept);
+
+			try {
+				return await kept;
+			} finally {
+				ending.delete(kept);
 			}
-
-			await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
-			await fs.promises.appendFile(kept, envelopeLine(envelope));
-
-			span.end({ "kept": kept, "files": Object.keys(envelope.files).length });
-
-			return envelope;
 		}
 	};
 }
@@ -425,8 +439,10 @@ async function filesUnder(dir: string): Promise<string[]> {
 }
 
 // What a commit of everything shares of this machine's runs, theirs whose git config it is (util's silo/reduce): what's
-// kept of code that's gone goes (`present`). It waits on a keep going on, as a keep waits on the one before.
+// kept of code that's gone goes (`present`). It waits on the runs being kept, so one that has just ended is in it.
 export async function shareRuns(root: string, present: Present, parent: Logger): Promise<void> {
+	await Promise.allSettled(ending);
+
 	const sharing = keeping.catch(() => undefined).then(async function() {
 		using span = parent.span("editor.workbench.runs.share");
 
@@ -621,6 +637,28 @@ if (isEntry(import.meta)) {
 		await used.keep({ "exit": 0 });
 		assert.deepEqual(lines(readText(`${root}/${runsPath(user, "local")}`)).map((line) => (JSON.parse(line) as RunEnvelope).id), [used.id, used.id]);
 		assert.equal(lines(readText(`${root}/${rawRunsPath(user)}`)).length, 3);
+
+		// A commit made as a run ends waits for it to be kept. (its envelope, which is what's reduced: in Node the reduction
+		// itself reads the disk, not this test's files)
+		const ends = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log);
+		const ended = ends.keep({
+			"exit": 0,
+			"tests": [
+				{ "id": "math.test.ts > adds", "outcome": "pass" }
+			],
+			"reach": {
+				"tests": [
+					reaching("adds", {
+						"math.ts": [1]
+					})
+				],
+				"replaced": (test) => test.name === "adds"
+			}
+		});
+
+		await shareRuns(root, async () => undefined, log);
+		assert.ok(parseRuns(readText(`${root}/${rawRunsPath(user)}`)).some((run) => run.id === ends.id));
+		await ended;
 
 		// What was kept before its person signed in is kept as `local`, and is theirs once they sign in (D-35).
 		await fs.promises.rm(`${root}/.git/config`);
