@@ -2,6 +2,7 @@ import type { Answer, Told } from "./disk/worker";
 import type { Wanted } from "./install";
 import type { Fetching, Started } from "./worker";
 import { defaultContext, resolveMountConfigSync, SingleBuffer, vfs } from "@zenfs/core";
+import { watchWorkspaceStore } from "../shared/workspace-changes";
 import { CHANNEL_BYTES } from "./disk";
 import { Store } from "./store";
 
@@ -91,7 +92,10 @@ export function sharedStores(): Stores {
 			vfs.umountSync("/tmp");
 		}
 
-		vfs.mount("/tmp", resolveMountConfigSync({ "backend": SingleBuffer, "buffer": shared.tmp }));
+		const mounted = resolveMountConfigSync({ "backend": SingleBuffer, "buffer": shared.tmp });
+
+		watchWorkspaceStore(mounted, "/tmp", () => undefined);
+		vfs.mount("/tmp", mounted);
 	}
 
 	return shared;
@@ -107,10 +111,20 @@ export function storeBuffers(): SharedArrayBuffer[] {
 // They're made again once an append to the store didn't fit, or a run leaves less than half of /tmp or ran out of it
 // (ENOSPC), unless another run has made them again already: what the store kept is read from disk again as runs need
 // it, which beats a run that can't install one.
-export function renewIfFull(used: Stores, { room = 1, error }: { "room"?: number; "error"?: string } = {}): void {
-	if ((room < LEAST_ROOM || error?.includes("ENOSPC") === true || new Store(used.store).full) && shared === used) {
+export function renewIfFull(used: Stores, { room = 1, error }: { "room"?: number; "error"?: string } = {}): boolean {
+	const full = (room < LEAST_ROOM || error?.includes("ENOSPC") === true || new Store(used.store).full) && shared === used;
+
+	if (full) {
 		shared = undefined;
 	}
+
+	return full;
+}
+
+// The page's own, made again as the run host's were (D-51), so its /tmp is as empty as theirs.
+export function renew(): void {
+	shared = undefined;
+	sharedStores();
 }
 
 // A worker's ask for a package's tree, what of it earlier runs required unpacked onto disk at once, and the worker woken

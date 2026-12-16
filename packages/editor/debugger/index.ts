@@ -43,6 +43,7 @@ interface Session {
 	// asks what it sees, with its argument; where it stopped, while it's stopped; and what's waiting on an answer)
 	"breakpoints": Record<string, number[]>;
 	"control": Int32Array;
+	"tell"?: () => void;
 	"paused"?: Paused;
 	"asking": Promise<unknown>;
 	"answered"?: (answer: Answer) => void;
@@ -136,6 +137,12 @@ function endOf(session: Session, result: Ended | undefined): EndIn | undefined {
 	return { "kind": "stopped", "file": where?.file ?? session.program, "line": where?.line ?? 0 };
 }
 
+// (the words are the page's: the run is told them as they change, D-51)
+function put(session: Session, word: number): void {
+	session.control[0] = word;
+	session.tell?.();
+}
+
 const WENT_ON = "The program went on before it answered.";
 
 // What the stopped program's worker answers, one question at a time: it reads the word as it wakes. A question asked at
@@ -156,9 +163,8 @@ function ask(session: Session, question: number, argument = 0): Promise<Answer> 
 		}
 
 		session.answered = resolve;
-		Atomics.store(session.control, 1, argument);
-		Atomics.store(session.control, 0, question);
-		Atomics.notify(session.control, 0);
+		session.control[1] = argument;
+		put(session, question);
 	}));
 
 	session.asking = asked;
@@ -182,8 +188,7 @@ function goOn(session: Session): void {
 // The stopped program goes on, as Continue or a step says: its worker reads the word as it wakes.
 function resume(session: Session, how: number): void {
 	goOn(session);
-	Atomics.store(session.control, 0, how);
-	Atomics.notify(session.control, 0);
+	put(session, how);
 }
 
 // The debug protocol counts lines from 1, as the editor shows them; tsval from 0, as TypeScript does.
@@ -266,7 +271,10 @@ const REQUESTS: Record<string, Handler> = {
 				"breakpoints": launched?.agent === true
 					? {}
 					: session.breakpoints,
-				"control": session.control.buffer as SharedArrayBuffer,
+				"control": session.control,
+				"controlling": function(tell) {
+					session.tell = tell;
+				},
 				// (a call's stop asks too, after the values made before it: D-16)
 				"paused": function(at) {
 					session.paused = at;
@@ -397,6 +405,7 @@ const REQUESTS: Record<string, Handler> = {
 
 		// (first, so an answer too long to hand the run leaves it stopped, to be answered again)
 		decide(session.control, verdict, { "policy": policy, "value": value }, decided);
+		session.tell?.();
 		goOn(session);
 		session.then(function() {
 			session.event("continued", { "threadId": 1, "allThreadsContinued": true });
@@ -416,7 +425,7 @@ const REQUESTS: Record<string, Handler> = {
 	},
 	// (asked while it runs: it stops as its next statement starts)
 	"pause": function(session) {
-		Atomics.store(session.control, 0, PAUSE);
+		put(session, PAUSE);
 
 		return undefined;
 	},
@@ -477,7 +486,7 @@ function adapterOf(vscode: typeof vscodeApi, { id, configuration }: vscodeApi.De
 		"runs": runs,
 		"span": span,
 		"breakpoints": {},
-		"control": new Int32Array(new SharedArrayBuffer(CONTROL_BYTES)),
+		"control": new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT),
 		"asking": Promise.resolve(),
 		"told": new Map(),
 		"event": function(event, body) {
@@ -666,11 +675,11 @@ if (isEntry(import.meta)) {
 
 	const stop: Paused = { "calls": [], "reason": "breakpoint", "back": true };
 	const session = {
-		"control": new Int32Array(new SharedArrayBuffer(CONTROL_BYTES)),
+		"control": new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT),
 		"asking": Promise.resolve(),
 		"paused": stop
 	} as Session;
-	const word = () => Atomics.load(session.control, 0);
+	const word = () => session.control[0];
 
 	// The Variables view asks a stopped program what it sees, and it's continued before it answers: that question, and the
 	// one waiting behind it, fail, and the second is never put to the running program.

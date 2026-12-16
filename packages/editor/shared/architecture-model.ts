@@ -83,7 +83,7 @@ export const nodes: NodeSpec[] = [
 	{
 		"id": "run",
 		"hub": true,
-		"description": "Run File's worker: a program under tsval, its packages under almostnode, the workspace's buffer mounted at /workspace. The debugger steps it here too.",
+		"description": "Run File's worker: a program under tsval, its packages under almostnode, in the run host's process, on its copy of the workspace (D-51). The debugger steps it here too.",
 		"observedBy": "its hub reporter and its /workspace mount",
 		"condition": "while a file runs"
 	},
@@ -503,11 +503,6 @@ export const subjects: SubjectFamily[] = [
 		"to": ["workbench"]
 	},
 	{
-		"pattern": "run.ending",
-		"from": ["run"],
-		"to": ["workbench"]
-	},
-	{
 		"pattern": "run.file",
 		"from": ["root", "workbench"],
 		"to": ["workbench"]
@@ -797,6 +792,14 @@ export const channels: ChannelSpec[] = [
 	},
 	{
 		"a": "workbench",
+		"b": "lock:editor.run-host*",
+		"protocol": "Web Locks",
+		"transport": "navigator.locks",
+		"reason": "platform",
+		"description": "Held by the run host while it lives, and granted to the page once its process is gone (D-51)."
+	},
+	{
+		"a": "workbench",
 		"b": "zenfs",
 		"protocol": "zen-fs",
 		"transport": "SharedArrayBuffer (owner)",
@@ -809,7 +812,7 @@ export const channels: ChannelSpec[] = [
 		"protocol": "zen-fs",
 		"transport": "SharedArrayBuffer",
 		"reason": "shared memory",
-		"description": "A program's reads and writes, the same bytes the workbench's mount has."
+		"description": "A program's reads and writes, on the run host's copy of the workspace, kept level with the workbench's (D-51)."
 	},
 	{
 		"a": "zenfs",

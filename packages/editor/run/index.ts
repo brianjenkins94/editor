@@ -6,19 +6,26 @@ import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
+import type { Hosted } from "./host";
+import type { ToPage } from "./host/serve";
 import type { Answer } from "./paused";
-import type { Ended, Paused, Said, Skipping, Spawning, Started, Typed } from "./worker";
-import { failureText, watchWorker } from "@brianjenkins94/editor-api/failures";
-import { portTransport, serve } from "@brianjenkins94/hub";
+import type { Ended, Paused, Spawning, Started, Typed } from "./worker";
+import { failureText } from "@brianjenkins94/editor-api/failures";
+import { serve } from "@brianjenkins94/hub";
 import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
+import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { readText, startRun } from "../workbench/runs";
 import { EVAL_DIR, evaluated } from "../workbench/terminal/commands/node/node";
 import { syncVersions } from "../workbench/versions";
+import { runHost } from "./host";
+import { unspawned } from "./host/serve";
+import { told } from "./paused";
 import { runInSession, sharedBuffer } from "./session";
-import { fetchFor, renewIfFull, sharedStores } from "./stores";
+
+type RunSaid = Extract<ToPage, { "said": unknown }>["said"];
 
 // What a run does with the program's log, and what stops it: Run File's notification's Cancel, or the debugger's stop.
 // A terminal's run also has the program's arguments and imports, the directory it's run in (else the workspace's), and
@@ -38,7 +45,9 @@ export interface Running {
 	"write"?: (stream: "out" | "err", data: string) => void;
 	"stopped": Promise<void>;
 	"breakpoints": Started["breakpoints"];
-	"control": SharedArrayBuffer;
+	// (the debugger's words, and what hands it what tells the run they changed)
+	"control": Int32Array;
+	"controlling": (tell: () => void) => void;
 	"paused": (at: Paused) => void;
 	"answered": (answer: Answer) => void;
 	"values": (event: ValuesEvent) => void;
@@ -82,26 +91,6 @@ export async function workspaceFile(vscode: typeof vscodeApi, path: string): Pro
 	});
 
 	return uri;
-}
-
-// (the hub, as a port a worker links its own to)
-function portTo(hub: Hub): { "port": MessagePort; "unlink": () => void } {
-	const channel = new MessageChannel();
-
-	return {
-		"port": channel.port2,
-		"unlink": hub.link(portTransport(channel.port1))
-	};
-}
-
-// (node that couldn't be run, and why)
-function unspawned(error: string): Spawned {
-	return {
-		"status": null,
-		"stdout": "",
-		"stderr": "",
-		"error": error
-	};
 }
 
 // Node's flags before the file that take a value, as `--import x` or `--import=x`.
@@ -186,7 +175,7 @@ function flagsOf(args: string[]): Flags & { "rest": string[] } | undefined {
 // after another, as the terminal's `node --test` runs them, and it exits 1 if one did; finding them, from a glob or
 // none named, isn't yet. Code given with -e or -p runs as a file, as the terminal's node -e runs it, and what follows is
 // its arguments. Another command runs as the terminal runs it (D-46).
-async function spawned({ "spawn": { command, args, cwd, env = {}, input } }: Spawning, vscode: typeof vscodeApi, hub: Hub, stopped: Promise<void>): Promise<Spawned> {
+async function spawned({ command, args, cwd, env = {}, input }: Spawning["spawn"], vscode: typeof vscodeApi, hub: Hub, stopped: Promise<void>): Promise<Spawned> {
 	if (command !== "node") {
 		// (the terminal's module, loaded as a program first starts a command: it's Vite's, which this module's tests aren't)
 		const { runCommand } = await import("../workbench/terminal");
@@ -269,26 +258,9 @@ async function spawned({ "spawn": { command, args, cwd, env = {}, input } }: Spa
 	}
 }
 
-// (the answer, where the worker that's waiting on it reads it)
-function answer(buffer: SharedArrayBuffer, said: Spawned): void {
-	let bytes = new TextEncoder().encode(JSON.stringify(said));
-
-	if (8 + bytes.length > buffer.maxByteLength) {
-		bytes = new TextEncoder().encode(JSON.stringify(unspawned("What node printed is more than a run can be answered with.")));
-	}
-
-	const words = new Int32Array(buffer, 0, 2);
-
-	buffer.grow(8 + bytes.length);
-	new Uint8Array(buffer, 8).set(bytes);
-	words[1] = bytes.length;
-	Atomics.store(words, 0, 1);
-	Atomics.notify(words, 0);
-}
-
 // What the worker says, to where it goes: the program's output, the debugger's stops and values, node it runs, and how
 // it ended.
-function heard(said: Said, running: Running, vscode: typeof vscodeApi, ended: (ended: Ended) => void): void {
+function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted: Hosted, hubHeard: (message: unknown) => void, ended: (ended: Ended) => void): void {
 	if ("log" in said) {
 		running.log(said.log);
 	} else if ("write" in said) {
@@ -306,11 +278,11 @@ function heard(said: Said, running: Running, vscode: typeof vscodeApi, ended: (e
 	} else if ("listening" in said) {
 		running.listening?.(said.listening);
 	} else if ("spawn" in said) {
-		void spawned(said, vscode, running.hub, running.stopped).then(function(came) {
-			answer(said.reply, came);
+		void spawned(said.spawn, vscode, running.hub, running.stopped).then(function(came) {
+			hosted.say({ "reply": said.reply, "came": came });
 		});
-	} else if ("fetch" in said) {
-		fetchFor(said);
+	} else if ("hub" in said) {
+		hubHeard(said.hub);
 	} else {
 		ended(said);
 	}
@@ -333,62 +305,69 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	try {
 		// (the worker reads the pins as the program first requires a package that isn't there, and waits there until
 		// they're resolved, so a package.json just written is pinned first)
-		const synced = new SharedArrayBuffer(4);
-		const mine = sharedStores();
-
-		void syncVersions(vscode).finally(function() {
-			Atomics.store(new Int32Array(synced), 0, 1);
-			Atomics.notify(new Int32Array(synced), 0);
-		});
-
-		const worker = new Worker(new URL("./worker.ts", import.meta.url), { "type": "module" });
-		const { port, unlink } = portTo(running.hub);
-
-		running.typing?.(function(typed) {
-			worker.postMessage({ "typed": typed } satisfies Typed);
-		});
-		running.skipping?.(function(skips) {
-			worker.postMessage({ "skipWaits": skips } satisfies Skipping);
+		const synced = syncVersions(vscode);
+		const host = await runHost(buffer, function(changes) {
+			running.hub.publish(WORKSPACE_CHANGED, changes);
 		});
 		const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
+		let hubHeard: ((message: unknown) => void) | undefined;
 
-		worker.addEventListener("message", function(event: MessageEvent) {
-			heard(event.data as Said, running, vscode, resolve);
-		});
-		// (a module that couldn't load says so, where its error event's message is empty)
-		watchWorker(worker, "run-worker", function(message) {
-			reject(new Error(message));
-		});
 		void running.stopped.then(() => {
 			resolve(undefined);
 		});
-		worker.postMessage({
+
+		const hosted = host.start({
 			"path": uri.path,
 			"args": running.args,
 			"imports": running.imports,
 			"execArgv": running.execArgv,
 			"env": running.env,
 			"cwd": running.cwd ?? cwd,
-			"buffer": buffer,
 			"breakpoints": running.breakpoints,
-			"control": running.control,
-			"hub": port,
+			"control": told(running.control),
 			"policy": policyOf(cwd),
-			"live": running.live,
-			"synced": synced,
-			"store": mine.store,
-			"disk": mine.disk,
-			"tmp": mine.tmp
-		} satisfies Started, [port]);
+			"live": running.live
+		}, function(message) {
+			if ("failed" in message) {
+				reject(new Error(message.failed));
+			} else {
+				heard(message.said, running, vscode, hosted, (said) => { hubHeard?.(said); }, resolve);
+			}
+		});
+		const unlink = running.hub.link({
+			"send": function(message) {
+				hosted.say({ "hub": message });
+			},
+			"listen": function(hears) {
+				hubHeard = hears;
+
+				return function() {
+					hubHeard = undefined;
+				};
+			}
+		});
+
+		running.typing?.(function(typed) {
+			hosted.say({ "typed": typed });
+		});
+		running.skipping?.(function(skips) {
+			hosted.say({ "skipWaits": skips });
+		});
+		running.controlling(function() {
+			hosted.say({
+				"control": told(running.control)
+			});
+		});
+		void synced.finally(function() {
+			hosted.say({ "synced": true });
+		});
 
 		try {
 			result = await ended;
 		} finally {
-			worker.terminate();
+			hosted.stop();
 			unlink();
 		}
-
-		renewIfFull(mine, result);
 	} catch (error) {
 		await run?.keep({ "exit": 1 });
 
@@ -627,9 +606,6 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 			void vscode.window.showErrorMessage(failureText(error));
 		});
 	});
-
-	// (a run's worker asks as it ends, to know what it sent before has been heard)
-	serve(hub, "run.ending", () => undefined);
 
 	serve(hub, "run.file", async function(args) {
 		const { path, timeoutMs } = (args ?? {}) as { "path"?: unknown; "timeoutMs"?: unknown };

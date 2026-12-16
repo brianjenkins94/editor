@@ -3,6 +3,7 @@ import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { inlineTests } from "./inline-tests";
+import { RUN_HOST, RUN_HOST_ISOLATION } from "./vite";
 
 export async function buildServiceWorker(root: string, logger: Logger): Promise<void> {
 	const { buildPackage } = await import("@brianjenkins94/util/vite/build");
@@ -55,6 +56,8 @@ export function staticHostPlugin(): Plugin {
 					"  Cross-Origin-Embedder-Policy: credentialless",
 					"  Content-Security-Policy: frame-ancestors 'self'",
 					"  X-Content-Type-Options: nosniff",
+					`/__vscode__/${RUN_HOST}`,
+					`  Document-Isolation-Policy: ${RUN_HOST_ISOLATION}`,
 					""
 				].join("\n")
 			});

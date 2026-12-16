@@ -279,6 +279,7 @@ export async function preBuild(watch = false): Promise<void> {
 			"rollupOptions": {
 				"input": {
 					"workbench": "workbench/workbench-entry.tsx",
+					"run-host": "run/host/frame.ts",
 					"spec/runner": "spec/runner.ts",
 					"spec/editor": "spec/editor.mjs",
 					...Object.fromEntries(SPEC_BUILTINS.map((name) => [`spec/node/${name}`, `../almostnode/shims/${name}.ts`]))

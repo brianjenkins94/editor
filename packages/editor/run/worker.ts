@@ -11,7 +11,7 @@ import type { Wanted } from "./install";
 import type { Answer } from "./paused";
 import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
-import { createHub, portTransport, requestOnce, serve } from "@brianjenkins94/hub";
+import { createHub, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import { settledReach } from "@brianjenkins94/util/silo/evidence";
 import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
@@ -19,7 +19,7 @@ import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWe
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
 import { isTestFile } from "../shared/test-selection";
-import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
+import { watchWorkspaceStore } from "../shared/workspace-changes";
 import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
@@ -36,8 +36,11 @@ const evidence = (globalThis as { "__evidence"?: { "ran": () => RealmAnswer["ran
 // (all this worker counts is its run's, and goes with it: a spec or a command running meanwhile mustn't take it as theirs)
 evidence?.quiet();
 
+// (whoever started it knows then that it loaded: what it says after is on its port)
+postMessage({ "loaded": true });
+
 // What the run starts with: the file, its arguments, what's imported before it (Node's --import) and Node's other
-// arguments it was given (as `--test-reporter`, which node:test reads), the workspace's buffer, the hub's port, and for
+// arguments it was given (as `--test-reporter`, which node:test reads), the workspace's buffer, its port, and for
 // the debugger, its breakpoints (lines from 0, by file), the word it continues the program with, and the policy its
 // calls are decided by (F-58), as a live run's if it's one (D-17).
 export interface Started {
@@ -51,7 +54,8 @@ export interface Started {
 	"buffer": SharedArrayBuffer;
 	"breakpoints": Record<string, number[]>;
 	"control": SharedArrayBuffer;
-	"hub": MessagePort;
+	// (what the run says, and what's said to it after this)
+	"port": MessagePort;
 	"policy": Policy;
 	"live"?: boolean;
 	// (0 until the workspace's package.json files are resolved, then 1)
@@ -70,7 +74,7 @@ export interface Started {
 export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" | "capability"; "back": true | string; "ask"?: AskEvent }
 
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
-export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | Spawning | Fetching | Ended;
+export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | { "wrote": WorkspaceChange[] } | { "thread": MessagePort } | { "hub": unknown } | Spawning | Fetching | Ended;
 
 // A command as the program starts it, node or another: its name, arguments, directory, environment and input, and where
 // the workbench writes what it came to (Spawned, as JSON after its length), then sets the first word, which this worker
@@ -142,8 +146,11 @@ function exitCodeOf(process: { "exitCode"?: number | string | null }): number | 
 		: Number(process.exitCode);
 }
 
-function say(said: Said): void {
-	postMessage(said);
+// (set by the message that starts it, before anything is said)
+let port: MessagePort | undefined;
+
+function say(said: Said, transfer: Transferable[] = []): void {
+	port.postMessage(said, transfer);
 }
 
 // What a package replaces on this worker's global object for the program, as node:test's mock.timers replaces the timers
@@ -338,43 +345,41 @@ function valuesSaid(): Values {
 let skipWaits = false;
 let skip: ((skips: boolean) => void) | undefined;
 
-addEventListener("message", function(event: MessageEvent) {
-	const { "skipWaits": skips } = event.data as Partial<Skipping>;
-
-	if (skips !== undefined) {
-		skipWaits = skips;
-		skip?.(skips);
-	}
-});
-
 // What's typed to the program, kept until its stdin is there: a pipe's input is sent as the run starts, before this
 // worker has mounted what the program reads.
 const typedEarly: Typed["typed"][] = [];
 let type: ((typed: Typed["typed"]) => void) | undefined;
 
-addEventListener("message", function(event: MessageEvent) {
-	const { typed } = event.data as Partial<Typed>;
+// What's said on the hub to the run, kept until the run's own is linked.
+const hubEarly: unknown[] = [];
+let hubHeard: ((message: unknown) => void) | undefined;
 
-	if (typed === undefined) {
-		return;
-	}
+function told(event: MessageEvent) {
+	const message = event.data as Skipping | Typed | { "hub": unknown };
 
-	if (type === undefined) {
-		typedEarly.push(typed);
+	if ("skipWaits" in message) {
+		skipWaits = message.skipWaits;
+		skip?.(message.skipWaits);
+	} else if ("typed" in message) {
+		if (type === undefined) {
+			typedEarly.push(message.typed);
+		} else {
+			type(message.typed);
+		}
+	} else if (hubHeard === undefined) {
+		hubEarly.push(message.hub);
 	} else {
-		type(typed);
+		hubHeard(message.hub);
 	}
-});
+}
 
-// The program runs here, in a worker of its own, so one that doesn't end can be stopped. It reads the workspace the
-// workbench mounts, the same buffer mounted here.
+// The program runs here, in a worker of its own, so one that doesn't end can be stopped, on the run host's copy of the
+// workspace (D-51).
 addEventListener("message", async function(event: MessageEvent) {
-	// (on the message that starts it, which may come after what's typed: that and what's skipped are heard above)
-	if (!("path" in (event.data as object))) {
-		return;
-	}
+	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, live, synced, store, disk, tmp } = event.data as Started;
 
-	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, hub, policy, live, synced, store, disk, tmp } = event.data as Started;
+	port = (event.data as Started).port;
+	port.onmessage = told;
 
 	await configure({
 		"mounts": {
@@ -397,7 +402,22 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	const linked = createHub({ "id": "run" });
 
-	const { ready } = linked.link(portTransport(hub));
+	const { ready } = linked.link({
+		"send": function(message) {
+			say({ "hub": message });
+		},
+		"listen": function(heard) {
+			hubHeard = heard;
+
+			for (const message of hubEarly.splice(0)) {
+				heard(message);
+			}
+
+			return function() {
+				hubHeard = undefined;
+			};
+		}
+	});
 
 	// What the program reads and writes in the workspace, reported as the workbench's is (F-71). Not observe(): it would
 	// tap the program's console.
@@ -405,20 +425,14 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	// (the program's own calls, named under the gate, and the rest what tsval and almostnode read to run it)
 	observeStores(reporter, defaultContext.mounts.get("/workspace"), true, () => fsCaller() ?? "runtime");
-	// What the program writes is the workspace's, as the workbench's own writes are: saved, and shown (F-17). (said as
-	// the program goes, and the rest as it ends, before the workbench ends this worker)
-	let wrote: WorkspaceChange[] = [];
-
-	function tellWrites() {
-		if (wrote.length > 0) {
-			linked.publish(WORKSPACE_CHANGED, wrote);
-			wrote = [];
-		}
+	// What the program writes is the workspace's, as the workbench's own writes are: saved, and shown (F-17). (each
+	// as it's made, so what a program that's stopped wrote is told too: the two copies would differ for good, D-51)
+	for (const folder of ["/workspace", "/tmp"]) {
+		watchWorkspaceStore(defaultContext.mounts.get(folder), folder, () => undefined, undefined, function(changes) {
+			say({ "wrote": changes });
+		});
 	}
 
-	watchWorkspaceStore(defaultContext.mounts.get("/workspace"), "/workspace", tellWrites, undefined, function(changes) {
-		wrote.push(...changes);
-	});
 	// What the editor's wrangler is handed (D-25): sql.js for its D1, its wasm where this worker's bundle keeps it; a
 	// Worker's main required into modules of its own, as workerd loads it; and each console call a package makes, as
 	// workerd's logs are its Worker's console. The program sees it too, as wrangler's own test runs as one.
@@ -578,7 +592,10 @@ addEventListener("message", async function(event: MessageEvent) {
 			"@playwright/test": "/editor/playwright-test.js",
 			"playwright": "/editor/playwright.js",
 			"playwright-core": "/editor/playwright.js",
-			"vite": "/editor/vite.ts",
+			// (only where the dev server runs a config for what its plugins give: a program that runs Vite gets Vite)
+			...environment["EDITOR_VITE_IMPORT"] === undefined
+				? {}
+				: { "vite": "/editor/vite.ts" },
 			"wrangler": "/editor/wrangler.ts",
 			"cloudflare:workers": "/editor/wrangler.ts"
 		}
@@ -591,6 +608,9 @@ addEventListener("message", async function(event: MessageEvent) {
 	// package's link in /node_modules is in this worker's memory, which the thread hasn't)
 	setThreads(function(filename, options) {
 		const thread = new Worker(new URL("./thread.ts", import.meta.url), { "type": "module" });
+		const writes = new MessageChannel();
+
+		say({ "thread": writes.port1 }, [writes.port1]);
 
 		thread.postMessage({
 			"filename": fs.realpathSync(filename),
@@ -602,8 +622,9 @@ addEventListener("message", async function(event: MessageEvent) {
 			"store": store,
 			"disk": disk,
 			"tmp": tmp,
-			"synced": synced
-		} satisfies Begun);
+			"synced": synced,
+			"writes": writes.port2
+		} satisfies Begun, [writes.port2]);
 
 		return {
 			"postMessage": function(value, transfer = []) {
@@ -1239,11 +1260,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	const end = endOf(ended, result, exited, at, exitCodeOf(packages.getProcess()));
 
 	values.flush();
-	// (the workbench unlinks the hub as the run says it ended, and what this worker says can pass what's still on the hub's
-	// port: so the workbench answers on the port first, when it's heard everything before)
+	// (the workbench unlinks the hub as the run says it ended)
 	await ready;
-	tellWrites();
 	reporter.flush();
-	await requestOnce(linked, "run.ending", undefined, { "timeoutMs": 10_000 }).catch(() => undefined);
 	say(end);
 });

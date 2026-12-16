@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { Said } from "almostnode/runtime";
-import { configure, InMemory, SingleBuffer } from "@zenfs/core";
+import { configure, defaultContext, InMemory, SingleBuffer } from "@zenfs/core";
+import { watchWorkspaceStore } from "../shared/workspace-changes";
 
 // What a thread starts with: the file its Worker was given, the run's files, and the process it's part of.
 export interface Begun {
@@ -14,6 +15,8 @@ export interface Begun {
 	"disk": SharedArrayBuffer;
 	"tmp": SharedArrayBuffer;
 	"synced": SharedArrayBuffer;
+	// (where what it writes is told, as it's written: a thread may never be idle to tell it later)
+	"writes": MessagePort;
 }
 
 // (what it counts is its run's, as the run's own worker's is: no one asks for it)
@@ -50,7 +53,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	begun = true;
 
-	const { filename, workerData, threadId, cwd, env, buffer, store, disk, tmp, synced } = event.data as Begun;
+	const { filename, workerData, threadId, cwd, env, buffer, store, disk, tmp, synced, writes } = event.data as Begun;
 
 	await configure({
 		"mounts": {
@@ -59,6 +62,12 @@ addEventListener("message", async function(event: MessageEvent) {
 			"/tmp": { "backend": SingleBuffer, "buffer": tmp }
 		}
 	});
+
+	for (const folder of ["/workspace", "/tmp"]) {
+		watchWorkspaceStore(defaultContext.mounts.get(folder), folder, () => undefined, undefined, function(changes) {
+			writes.postMessage(changes);
+		});
+	}
 
 	const [{ becomeThread, MessagePort, Runtime }, { installer }, { Store }, { Disk }] = await Promise.all([
 		import("almostnode/runtime"),

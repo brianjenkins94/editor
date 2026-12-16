@@ -25,6 +25,17 @@ for (const [method, describe] of Object.entries({
 	MUTATIONS[method + "Sync"] = describe;
 }
 
+// What follows the changes of every store watched in this realm, each as it's made.
+const following = new Set<(changes: WorkspaceChange[]) => void>();
+
+export function followChanges(follow: (changes: WorkspaceChange[]) => void): () => void {
+	following.add(follow);
+
+	return function() {
+		following.delete(follow);
+	};
+}
+
 const WATCHED = Symbol.for("workspace.changes.watched");
 
 interface Inode { "size"?: number; "mtimeMs"?: number }
@@ -62,6 +73,10 @@ export function watchWorkspaceStore(store: object, mountPoint: string, onChanges
 		const absolute = changes.map((change) => ({ "path": prefix + (change.path === "/" ? "" : change.path), "type": change.type }));
 
 		onNow?.(absolute);
+
+		for (const follow of following) {
+			follow(absolute);
+		}
 
 		for (const change of absolute) {
 			coalesce(batch, change);

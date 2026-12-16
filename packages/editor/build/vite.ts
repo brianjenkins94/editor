@@ -52,6 +52,12 @@ ${preloads}</head>
 `;
 }
 
+// The run host's document (D-51): its header gives the frame a process of its own, where the browser does that.
+export const RUN_HOST = "run-host.html";
+export const RUN_HOST_ISOLATION = "isolate-and-credentialless";
+
+const RUN_HOST_HTML = "<!DOCTYPE html>\n<title>run host</title>\n<script type=\"module\" src=\"./run-host.js\"></script>\n";
+
 export function workbenchPreloadPlugin(): Plugin {
 	return {
 		"name": "workbench-preload",
@@ -124,6 +130,14 @@ export function vscodePlugin(): Plugin {
 					return;
 				}
 
+				if (relative === RUN_HOST) {
+					res.setHeader("Document-Isolation-Policy", RUN_HOST_ISOLATION);
+					res.setHeader("content-type", "text/html");
+					res.end(RUN_HOST_HTML);
+
+					return;
+				}
+
 				const file = resolveFile(relative);
 
 				if (file !== undefined) {
@@ -139,8 +153,9 @@ export function vscodePlugin(): Plugin {
 
 		"generateBundle": async function() {
 			this.emitFile({ "type": "asset", "fileName": "__vscode__/host.html", "source": hostHtml(componentDist) });
+			this.emitFile({ "type": "asset", "fileName": `__vscode__/${RUN_HOST}`, "source": RUN_HOST_HTML });
 
-			const emitted = new Set(["host.html"]);
+			const emitted = new Set(["host.html", RUN_HOST]);
 
 			for (const root of roots) {
 				await find(root).type("f").exec(async (absolute) => {

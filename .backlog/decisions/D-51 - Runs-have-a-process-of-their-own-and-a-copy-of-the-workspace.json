@@ -1,0 +1,14 @@
+{
+  "title": "Runs have a process of their own and a copy of the workspace",
+  "features": [
+    "F-45",
+    "F-133"
+  ],
+  "answers": [
+    "F-133#workspace"
+  ],
+  "context": "A run's worker was a worker of the workbench's page (D-3), so what a program used was the tab's memory: a build of the editor took the tab to 6.6 to 6.9 GB, and a tab that ran out took the editor and every other run with it. The browser gives a frame served with Document-Isolation-Policy a process of its own, but shared memory doesn't cross to it, and a run read the workspace, was stopped and continued, and waited on what it spawned through shared memory.",
+  "decision": "Runs are started by the run host (packages/editor/run/host/), a hidden frame with a process of its own, which every run of the page shares. The host has its own copy of the workspace and of /tmp, the workspace's taken whole, its memory as it is at one moment, as the first run starts, and both kept level by path: each side tells the other what's now at a path that changed, over one port, before anything else it says, so what a program wrote is in the editor by the time the editor hears the program ended, and what the editor wrote is there before a run starts. The editor's copy is the workspace. Where both changed a path before hearing of the other's, the editor's stands, as if it was saved last. Inside the host nothing changes: its workers and their threads share its memory. The page says everything else to a run as messages, and the host sets the words a run waits on. The host holds a lock (navigator.locks) that the page waits for, so the page hears at once when the host's process is gone, ends its runs as failed, and starts another host for the next run. Where the browser doesn't give the frame a process of its own, the same host code runs in the page on the page's own memory, with nothing to keep level.",
+  "consequences": "A program that runs out of memory takes the other runs with it, but not the editor. There are two copies of the workspace in memory while the page lives on after its first run, and the first run waits for the copy. For a few milliseconds the copies can differ. A write has to be told by path to reach the editor, a thread's too. Preview windows stay in the editor's process, so a page a program serves, and a spec's editors, still count against the tab.",
+  "alternatives": "The workspace in OPFS, which both processes open: one copy and nothing to keep level, but a build asks for about 160,000 stats, so each side would need a cache, and keeping that fresh is the same problem again. The host asking the page for each file: no copy, but each ask takes 0.12 ms more than memory, about 19 s a build, and a busy editor would hold the program up. A window of its own, opened by the person: it needs no header, but the person has to open it and can close it."
+}

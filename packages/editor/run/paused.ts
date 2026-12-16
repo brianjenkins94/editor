@@ -2,7 +2,7 @@ import type { Here, Visible } from "@brianjenkins94/tsval";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { Answered, Verdict } from "../capabilities/gate";
 
-// The word the debugger and the worker of the program it runs share: [0] is what's asked, [1] its argument. What
+// The words the debugger says to the worker of the program it runs: [0] is what's asked, [1] its argument. What
 // resumes the program: Continue, or a step, back as well as forward, or at a call's stop, the answer (D-16). Pause is
 // asked while it runs, and read as each statement starts.
 export const WAITING = 0;
@@ -33,6 +33,11 @@ const WITH_AT = 4 * Int32Array.BYTES_PER_ELEMENT;
 
 export const CONTROL_BYTES = WITH_AT + 64 * 1024;
 
+// The debugger's words as a message to the run's host carries them: the page's memory isn't the run's (D-51).
+export function told(word: Int32Array): Int32Array {
+	return word.slice(0, (WITH_AT / Int32Array.BYTES_PER_ELEMENT) + Math.ceil(word[WITH_LENGTH] / Int32Array.BYTES_PER_ELEMENT));
+}
+
 const VERDICTS: Verdict[] = ["allow", "skip", "deny", "give"];
 
 interface With { "policy"?: Policy; "value"?: unknown }
@@ -51,11 +56,10 @@ export function decide(word: Int32Array, verdict: Verdict, given: With = {}, dec
 	}
 
 	bytes.set(text);
-	Atomics.store(word, WITH_LENGTH, text.length);
-	Atomics.store(word, 1, VERDICTS.indexOf(verdict));
-	Atomics.store(word, DECIDED, DECISIONS.indexOf(decided));
-	Atomics.store(word, 0, DECIDE);
-	Atomics.notify(word, 0);
+	word[WITH_LENGTH] = text.length;
+	word[1] = VERDICTS.indexOf(verdict);
+	word[DECIDED] = DECISIONS.indexOf(decided);
+	word[0] = DECIDE;
 }
 
 // The worker's side: what the debugger said.

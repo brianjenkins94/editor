@@ -88,6 +88,11 @@ function stamp(response) {
 	headers.set("Cross-Origin-Embedder-Policy", COEP);
 	headers.set("Cross-Origin-Opener-Policy", "same-origin");
 
+	// (the run host's document, D-51: a static host that sets no headers of its own leaves this one to set too)
+	if (new URL(response.url || "about:blank").pathname.endsWith("/__vscode__/run-host.html")) {
+		headers.set("Document-Isolation-Policy", "isolate-and-credentialless");
+	}
+
 	return new Response(NULL_BODY.has(response.status) ? null : response.body, { "status": response.status, "statusText": response.statusText, "headers": headers });
 }
 
