@@ -36,6 +36,14 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	// (what a Halt rejects, so the run ends with it, whatever it was waiting on: first, so one that's settled already wins)
 	const halting = machine.halting.promise;
 
+	// (what the program's last timer did may have the host wait on something more, as one that ends a test has the host's
+	// node:test start the next)
+	async function lasting() {
+		do {
+			await options["lasts"]?.();
+		} while (await machine.quiet());
+	}
+
 	try {
 		for (const each of [
 			...options["imports"] ?? [],
@@ -53,12 +61,9 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 
 		await Promise.race([
 			halting,
-			options["lasts"]?.()
+			lasting()
 		]);
-		await Promise.race([
-			halting,
-			machine.quiet()
-		]);
+		machine.ended();
 	} catch (error) {
 		return {
 			"ran": machine.lines(),
@@ -3038,6 +3043,32 @@ if (isEntry(import.meta)) {
 			["got", "one"]
 		]);
 
+		// As the host's node:test runs a program's tests, each on a timer of one or the other: the run lasts until neither
+		// waits on anything.
+		logged.length = 0;
+		let hostWaits: Promise<void> | undefined;
+
+		await run(await program("turns.ts", [
+			"setTimeout(() => later(() => setTimeout(() => later(() => console.log(\"last\")), 5)), 5);"
+		]), {
+			"globals": {
+				"console": console,
+				"setTimeout": setTimeout,
+				"later": function(callback: () => void) {
+					hostWaits = new Promise(function(resolve) {
+						setTimeout(function() {
+							callback();
+							resolve();
+						}, 5);
+					});
+				}
+			},
+			"lasts": () => hostWaits
+		});
+		assert.deepEqual(logged, [
+			["last"]
+		]);
+
 		// As a test waits on a timer: the run lasts until it fires, the clock reads when it was due, and one cleared never
 		// fires.
 		logged.length = 0;
@@ -3064,6 +3095,27 @@ if (isEntry(import.meta)) {
 		});
 		assert.deepEqual(logged, [
 			["fired", 20]
+		]);
+
+		// As @playwright/test clears a test's timeout, none set, while the test is a job still to run: the run lasts on the
+		// timer that job sets.
+		logged.length = 0;
+		await run(await program("cleared.ts", [
+			"setTimeout(function() {",
+			"\tclearTimeout(undefined);",
+			"\tPromise.resolve().then(() => undefined).then(function() {",
+			"\t\tsetTimeout(() => console.log(\"set by a job\"), 10);",
+			"\t});",
+			"}, 0);"
+		]), {
+			"globals": {
+				"console": console,
+				"setTimeout": setTimeout,
+				"clearTimeout": clearTimeout
+			}
+		});
+		assert.deepEqual(logged, [
+			["set by a job"]
 		]);
 
 		// As almostnode's runtime.ts sets a minute's timer and unrefs it: setTimeout gives Node's Timeout, and the run

@@ -1087,8 +1087,8 @@ export class Machine {
 		return this.timers.get(id)?.holds ?? false;
 	}
 
-	// Once no timer that holds the run is set (at once if none is), or one has thrown. Those left never fire.
-	public async quiet(): Promise<void> {
+	// Once no timer that holds the run is set, or one has thrown: whether there was one to wait for.
+	public async quiet(): Promise<boolean> {
 		if (this.untimely !== undefined) {
 			throw this.untimely.error;
 		}
@@ -1098,9 +1098,25 @@ export class Machine {
 			await this.quieted.promise;
 			await this.quiet();
 
-			return;
+			return true;
 		}
 
+		// (a job of the program's still to run may set one, as a promise's does that settles as the last timer goes)
+		await new Promise<void>((resolve) => {
+			soon(resolve, 0);
+		});
+
+		if (this.holding() || this.untimely !== undefined) {
+			await this.quiet();
+
+			return true;
+		}
+
+		return false;
+	}
+
+	// The run is over: the timers left, which didn't hold it, never fire.
+	public ended(): void {
 		for (const id of [
 			...this.timers.keys()
 		]) {
