@@ -306,11 +306,8 @@ export async function relay(client: Transport, connect: () => Promise<Upstream>,
 			}
 
 			try {
-				await to.transport.send(message).finally(() => {
-					if (request !== undefined) {
-						sending.delete(request);
-					}
-				});
+				await to.transport.send(message);
+				sending.delete(request);
 
 				// (once it's sent: asked again of each upstream after this one)
 				if (isInitializeRequest(message)) {
@@ -321,9 +318,9 @@ export async function relay(client: Transport, connect: () => Promise<Upstream>,
 
 				return;
 			} catch (error) {
-				if (request !== undefined) {
-					waiting.delete(request);
-				}
+				// (both at once: a loss heard between the two would refuse what's about to be sent again)
+				sending.delete(request);
+				waiting.delete(request);
 
 				// (not sent, as its upstream is gone: once more, to the next)
 				if (attempt === 1 && !await to.alive()) {
