@@ -8,7 +8,7 @@ import { connectTestClient } from "../src/testing";
 
 // A debug-mcp on a port of its own, and the stand-in tabs a test links to it over real WebSockets.
 export async function standInTabs() {
-	const debugMcp = createDebugMcp({ "port": 0 });
+	const debugMcp = createDebugMcp({ "port": 0, "cdp": false });
 	const port = await debugMcp.whenListening;
 	const { client, call } = await connectTestClient(debugMcp);
 	const sockets = new Map<string, WebSocket>();

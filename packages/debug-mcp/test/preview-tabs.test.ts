@@ -39,7 +39,7 @@ function answersAs(hub: Hub, tab: string, preview: boolean): void {
 }
 
 before(async () => {
-	debugMcp = createDebugMcp({ "port": 0 });
+	debugMcp = createDebugMcp({ "port": 0, "cdp": false });
 
 	const port = await debugMcp.whenListening;
 

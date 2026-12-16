@@ -25,7 +25,7 @@ function fakeTransport(): Transport & { "receive": (message: JSONRPCMessage) => 
 }
 
 test("an editor tool's call is a span on the agent source, a failed one an error", async () => {
-	const debugMcp = createDebugMcp({ "port": 0 });
+	const debugMcp = createDebugMcp({ "port": 0, "cdp": false });
 
 	try {
 		await debugMcp.whenListening;
@@ -87,7 +87,7 @@ test("an editor tool's call is a span on the agent source, a failed one an error
 });
 
 test("a hook's report of a tool around the editor is a span, from a program and never a page", async () => {
-	const debugMcp = createDebugMcp({ "port": 0 });
+	const debugMcp = createDebugMcp({ "port": 0, "cdp": false });
 
 	try {
 		const port = await debugMcp.whenListening;
@@ -140,7 +140,7 @@ test("each tool's use is counted, through the editor and around it, kept across 
 	const path = await import("node:path");
 	const { createRpcClient } = await import("@brianjenkins94/hub");
 	const usageFile = path.join(mkdtempSync(path.join(tmpdir(), "agent-tools-")), "local", "agent-tools.json");
-	const first = createDebugMcp({ "port": 0, "usageFile": usageFile });
+	const first = createDebugMcp({ "port": 0, "cdp": false, "usageFile": usageFile });
 
 	try {
 		const port = await first.whenListening;
@@ -184,7 +184,7 @@ test("each tool's use is counted, through the editor and around it, kept across 
 
 	assert.equal(JSON.parse(readFileSync(usageFile, "utf8")).tools.length, 2, "kept, as it closed");
 
-	const again = createDebugMcp({ "port": 0, "usageFile": usageFile });
+	const again = createDebugMcp({ "port": 0, "cdp": false, "usageFile": usageFile });
 
 	try {
 		await again.whenListening;

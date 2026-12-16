@@ -37,7 +37,7 @@ async function relayedClient(port: number) {
 const names = async (client: Client): Promise<string[]> => (await client.listTools()).tools.map((tool) => tool.name);
 
 test("another session's MCP is served over HTTP, from this machine only", async () => {
-	const debugMcp = createDebugMcp({ "port": 0 });
+	const debugMcp = createDebugMcp({ "port": 0, "cdp": false });
 	const port = await debugMcp.whenListening;
 
 	try {
@@ -70,7 +70,7 @@ test("another machine can't reach it: a connection to this machine's network add
 		return;
 	}
 
-	const debugMcp = createDebugMcp({ "port": 0 });
+	const debugMcp = createDebugMcp({ "port": 0, "cdp": false });
 	const port = await debugMcp.whenListening;
 
 	try {
@@ -81,7 +81,7 @@ test("another machine can't reach it: a connection to this machine's network add
 });
 
 test("a session whose port is taken relays to the debug-mcp there, and takes the port when it goes", async () => {
-	const first = createDebugMcp({ "port": 0 });
+	const first = createDebugMcp({ "port": 0, "cdp": false });
 	const port = await first.whenListening;
 	const second = await relayedClient(port);
 	let changed = 0;

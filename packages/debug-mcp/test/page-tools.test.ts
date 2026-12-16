@@ -73,7 +73,7 @@ async function toolsWhen(predicate: (names: string[]) => boolean): Promise<Await
 }
 
 before(async () => {
-	debugMcp = createDebugMcp({ "port": 0 });
+	debugMcp = createDebugMcp({ "port": 0, "cdp": false });
 	port = await debugMcp.whenListening;
 
 	({ client, call } = await connectTestClient(debugMcp));

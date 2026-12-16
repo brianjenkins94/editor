@@ -20,7 +20,7 @@ let worker: Hub;
 const disposers: (() => void)[] = [];
 
 before(async () => {
-	debugMcp = createDebugMcp({ "port": 0 });
+	debugMcp = createDebugMcp({ "port": 0, "cdp": false });
 
 	const port = await debugMcp.whenListening;
 	const channel = new MessageChannel();
