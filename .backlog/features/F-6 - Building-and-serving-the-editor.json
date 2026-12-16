@@ -4,8 +4,7 @@
   "parent": "F-5",
   "owns": [
     "packages/editor/build.ts",
-    "packages/editor/build/inline-tests.ts",
-    "packages/editor/dev.ts"
+    "packages/editor/build/inline-tests.ts"
   ],
   "needs": [
     "F-3",
