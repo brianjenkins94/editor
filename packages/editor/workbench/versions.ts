@@ -102,7 +102,7 @@ function linkedFolder(dir: string, range: string): string {
 
 export interface VersionsFile { "resolvedAt": string; "minAgeDays": number; "from": "package-lock.json" | "package.json"; "format"?: number; "packages": Record<string, Resolved> }
 
-const FORMAT = 4;
+const FORMAT = 5;
 
 export interface Published { "version": string; "at": string; "latest"?: boolean }
 
@@ -283,8 +283,25 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 	await drain();
 
 	// (and what each version nested depends on, asked for by the package it's nested under, as npm puts it beside it)
-	for (let wanted = await nestUnsatisfied(resolved, ranges, cutoff); wanted.length > 0; wanted = await nestUnsatisfied(resolved, ranges, cutoff)) {
-		for (const { parent, dependencies } of wanted) {
+	// (or under that version, where the package asks for another of its own)
+	const beneath: Beneath[] = [];
+
+	async function nest(): Promise<Nested[]> {
+		const nested = await nestUnsatisfied(resolved, ranges, cutoff);
+
+		return nested.length > 0
+			? nested
+			: nestBeneath(resolved, beneath, cutoff);
+	}
+
+	for (let wanted = await nest(); wanted.length > 0; wanted = await nest()) {
+		for (const { parent, name, dependencies } of wanted) {
+			beneath.push(...Object.entries(dependencies).map(([dependency, range]) => ({
+				"parent": parent,
+				"under": name,
+				"name": dependency,
+				"range": range
+			})));
 			ranges.set(parent, {
 				...dependencies,
 				...ranges.get(parent)
@@ -321,30 +338,68 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 	return Object.fromEntries(Object.entries(resolved).filter(([name]) => reached.has(name)).toSorted(([one], [other]) => one.localeCompare(other)));
 }
 
+// What a version nested under `parent`, at `under`, depends on.
+interface Beneath { "parent": string; "under": string; "name": string; "range": string }
+
+// A version nested under `parent`, by its path in the parent's node_modules, with what it depends on.
+interface Nested { "parent": string; "name": string; "dependencies": Record<string, string> }
+
+// Whether the version of a package found, `version` or the one kept by its name, is one its range doesn't take.
+function unsatisfied(kept: Resolved | undefined, range: string, version = kept?.version): boolean {
+	return kept !== undefined && kept.link === undefined && kept.alias === undefined && resolvable(range) && semver.validRange(range) !== null && !semver.satisfies(version, range, { "includePrerelease": true });
+}
+
 // Nests a version under each package whose range the one kept by its name doesn't satisfy, and says what each it nested
 // depends on.
-async function nestUnsatisfied(resolved: Record<string, Resolved>, ranges: Map<string, Record<string, string>>, cutoff: number): Promise<{ "parent": string; "dependencies": Record<string, string> }[]> {
-	const depending: { "parent": string; "dependencies": Record<string, string> }[] = [];
-	const wanted = [...ranges].flatMap(([parent, dependencies]) => Object.entries(dependencies).filter(([name, range]) => {
-		const kept = resolved[name];
+async function nestUnsatisfied(resolved: Record<string, Resolved>, ranges: Map<string, Record<string, string>>, cutoff: number): Promise<Nested[]> {
+	return nestAll(resolved, [...ranges].flatMap(([parent, dependencies]) => Object.entries(dependencies)
+		.filter(([name, range]) => resolved[parent]?.nested?.[name] === undefined && unsatisfied(resolved[name], range))
+		.map(([name, range]) => ({
+			"parent": parent,
+			"path": name,
+			"name": name,
+			"range": range
+		}))), cutoff);
+}
 
-		return kept !== undefined && resolved[parent]?.nested?.[name] === undefined && kept.link === undefined && kept.alias === undefined && resolvable(range) && semver.validRange(range) !== null && !semver.satisfies(kept.version, range, { "includePrerelease": true });
-	}).map(([name, range]) => ({ "parent": parent, "name": name, "range": range })));
+// Nests a version under each nested one whose range the one it finds doesn't satisfy, as npm does: eslint-plugin-unicorn's
+// own entities isn't the one its parse5 takes.
+async function nestBeneath(resolved: Record<string, Resolved>, beneath: Beneath[], cutoff: number): Promise<Nested[]> {
+	return nestAll(resolved, beneath.filter(function({ parent, under, name, range }) {
+		const nested = resolved[parent]?.nested ?? {};
+		let found: string | undefined;
+
+		// (it looks in its own node_modules, then in that of each it's under)
+		for (let at = under; at !== "" && found === undefined; at = at.slice(0, Math.max(0, at.lastIndexOf("/node_modules/")))) {
+			found = nested[`${at}/node_modules/${name}`];
+		}
+
+		return unsatisfied(resolved[name], range, found ?? nested[name]);
+	}).map(({ parent, under, name, range }) => ({
+		"parent": parent,
+		"path": `${under}/node_modules/${name}`,
+		"name": name,
+		"range": range
+	})), cutoff);
+}
+
+async function nestAll(resolved: Record<string, Resolved>, wanted: { "parent": string; "path": string; "name": string; "range": string }[], cutoff: number): Promise<Nested[]> {
+	const depending: Nested[] = [];
 
 	for (let at = 0; at < wanted.length; at += PARALLEL) {
-		await Promise.all(wanted.slice(at, at + PARALLEL).map(async ({ parent, name, range }) => {
+		await Promise.all(wanted.slice(at, at + PARALLEL).map(async ({ parent, "path": under, name, range }) => {
 			const chosen = choose(await published(name).catch(() => []), range, cutoff);
 
 			if (chosen !== undefined && resolved[parent] !== undefined) {
 				resolved[parent] = {
 					...resolved[parent],
-					"nested": { ...resolved[parent].nested, [name]: chosen.version }
+					"nested": { ...resolved[parent].nested, [under]: chosen.version }
 				};
 
 				const manifest = await manifestOf(name, chosen.version).catch(() => undefined);
 
 				if (manifest !== undefined && Object.keys(manifest.dependencies).length > 0) {
-					depending.push({ "parent": parent, "dependencies": manifest.dependencies });
+					depending.push({ "parent": parent, "name": under, "dependencies": manifest.dependencies });
 				}
 			}
 		}));
@@ -670,6 +725,18 @@ if (isEntry(import.meta)) {
 		],
 		"semver": [
 			at("7.7.3", 90, true)
+		],
+		"eslint-plugin-unicorn": [
+			at("78.0.0", 20, true)
+		],
+		"parse5": [
+			at("7.3.0", 500),
+			at("8.1.1", 30, true)
+		],
+		"entities": [
+			at("7.0.1", 400),
+			at("8.1.0", 60),
+			at("9.0.0", 40, true)
 		]
 	};
 	const MANIFESTS = {
@@ -678,6 +745,12 @@ if (isEntry(import.meta)) {
 		},
 		"ignore/5.3.2": {
 			"dependencies": { "left-pad": "^1", "ms": "2.1.2" }
+		},
+		"eslint-plugin-unicorn/78.0.0": {
+			"dependencies": { "entities": "^8.1.0", "parse5": "^8.0.1" }
+		},
+		"parse5/8.1.1": {
+			"dependencies": { "entities": "^9.0.0" }
 		}
 	};
 	const fetched: string[] = [];
@@ -753,6 +826,16 @@ if (isEntry(import.meta)) {
 	assert.equal(nested["ignore"].nested, undefined);
 	assert.equal(nested["left-pad"].version, "1.0.0");
 	assert.equal(nested["ms"].version, "2.1.3");
+
+	// One it depends on that the package nesting it has another version of is nested under it, by its path there.
+	const deeper = await resolveVersions({ "entities": "^7", "eslint-plugin-unicorn": "^78", "parse5": "^7" });
+
+	assert.equal(deeper["entities"].version, "7.0.1");
+	assert.deepEqual(deeper["eslint-plugin-unicorn"].nested, {
+		"entities": "8.1.0",
+		"parse5": "8.1.1",
+		"parse5/node_modules/entities": "9.0.0"
+	});
 
 	// A workspace's packages: one from Pages is unpacked into node_modules, one of the repository's linked there, and one
 	// from npm only pinned, all kept in .silo/local/versions.json while the repository commits none of its own.

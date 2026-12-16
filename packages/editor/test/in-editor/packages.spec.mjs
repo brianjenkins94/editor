@@ -23,9 +23,63 @@ test("a package with a native binding runs on its WebAssembly one", async ({ pag
 	await expect(output).toContainText("const answer = 42;", { "timeout": 240_000 });
 });
 
+// esbuild, a native binary, is its WebAssembly build in a run (D-52), reading the program's files and a package no run has
+// asked for yet, under its scope's folder: the editor's build/eslint.ts bundles ESLint with it.
+test("a program builds with esbuild", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"package.json": JSON.stringify({
+			"name": "bundles",
+			"type": "module",
+			"dependencies": { "@noble/hashes": "^2" },
+			"devDependencies": { "esbuild": "latest" }
+		}, undefined, 2) + "\n",
+		"answer.ts": "import { bytesToHex } from \"@noble/hashes/utils.js\";\n\nexport const answer: string = bytesToHex(new Uint8Array([6, 7]));\n",
+		"entry.ts": "import { answer } from \"./answer\";\n\nconsole.log(NAMED, answer);\n",
+		"bundle.mjs": [
+			"import { readFileSync } from \"node:fs\";",
+			"import { build } from \"esbuild\";",
+			"",
+			"for (const named of [\"first\", \"second\"]) {",
+			"\tawait build({ \"entryPoints\": [\"entry.ts\"], \"bundle\": true, \"format\": \"esm\", \"define\": { \"NAMED\": JSON.stringify(named) }, \"outfile\": \"dist/\" + named + \"/entry.js\" });",
+			"\tconsole.log(readFileSync(\"dist/\" + named + \"/entry.js\", \"utf8\").match(/function bytesToHex|console\\.log.*/g).join(\" then \"));",
+			"}",
+			""
+		].join("\n"),
+		// (what esbuild writes, allowed, so the run doesn't stop to ask: D-16)
+		".silo/policy.json": JSON.stringify({
+			"version": 1,
+			"rules": [
+				{
+					"when": {
+						"logicalType_id": "all",
+						"predicates": [
+							{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
+							{ "target_id": "resource", "operator_id": "starts_with", "argument": "/workspace/dist" }
+						]
+					},
+					"then": [
+						{ "action_id": "allow" }
+					]
+				}
+			]
+		})
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node bundle.mjs\n");
+	await expect(output).toContainText("function bytesToHex then console.log(\"first\", answer);", { "timeout": 120_000 });
+	await expect(output).toContainText("function bytesToHex then console.log(\"second\", answer);", { "timeout": 30_000 });
+});
+
 test("a package's types check what's imported from it, as in a clone", async ({ page }) => {
 	const workbench = await openEditor(page, {
-		"package.json": JSON.stringify({ "name": "minutes", "type": "module", "dependencies": { "ms": "^2" }, "devDependencies": { "@types/ms": "^2" } }, undefined, 2) + "\n",
+		"package.json": JSON.stringify({
+			"name": "minutes",
+			"type": "module",
+			"dependencies": { "ms": "^2" },
+			"devDependencies": { "@types/ms": "^2" }
+		}, undefined, 2) + "\n",
 		"index.ts": "import ms from \"ms\";\n\nconst minute: string = ms(\"1m\");\n\nconsole.log(minute);\n"
 	});
 
@@ -37,11 +91,18 @@ test("a package's types check what's imported from it, as in a clone", async ({ 
 });
 
 test("types added to the manifest later check what's imported", async ({ page }) => {
-	const manifest = (more) => JSON.stringify({ "name": "minutes", "type": "module", "dependencies": { "ms": "^2" }, ...more });
+	const manifest = (more) => JSON.stringify({
+		"name": "minutes",
+		"type": "module",
+		"dependencies": { "ms": "^2" },
+		...more
+	});
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,
 		"package.json": manifest({}),
-		"typed.json": manifest({ "devDependencies": { "@types/ms": "^2" } }),
+		"typed.json": manifest({
+			"devDependencies": { "@types/ms": "^2" }
+		}),
 		"index.ts": "import ms from \"ms\";\n\nconst minute: string = ms(\"1m\");\n\nconsole.log(minute);\n"
 	});
 	const markers = workbench.locator(".markers-panel");

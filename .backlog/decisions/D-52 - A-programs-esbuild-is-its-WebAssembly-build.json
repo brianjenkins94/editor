@@ -1,0 +1,15 @@
+{
+  "title": "A program's esbuild is its WebAssembly build",
+  "features": [
+    "F-45",
+    "F-133"
+  ],
+  "context": "esbuild is a native binary its package starts and talks to while it works, so a program that imports it fails in the editor: packages/editor's `npm run dev` stopped at ESLint's bundle. esbuild-wasm, the same program built for WebAssembly, has two ways in. Its Node one starts a node and streams to it both ways, and a program's child in the editor is given its input whole and says what it printed once it ends (D-46). Its browser one runs where it's loaded, and reads files through the global fs if there is one.",
+  "decision": "A run's `esbuild` is the editor's (packages/editor/run/esbuild.ts): esbuild-wasm's browser build, on the run's own thread, handed the run's fs, so it reads the workspace and what's installed itself. That build hears and answers through a read and a write of its own that know no other file, so the run's worker sends it only its stdio and the rest to the run's fs (run/worker.ts). It writes what it built as the package esbuild, so its writes are decided as any package's are (D-36). The WebAssembly comes with the editor, loads when a program first builds, and is let go once no build is under way. On a machine, `esbuild` is still the native one, and code that imports it is the same in both.",
+  "consequences": "It's slow: ESLint's bundle takes 51 s and 1.7 GB in Node against the native build's 6 s, byte for byte the same, and 75 s in the editor, 105 s where its packages are still to be fetched. The run's thread does nothing else while it builds. A program gets the editor's version of esbuild, whatever its package.json pins. `build` is there; the rest throw until a program calls them.",
+  "alternatives": [
+    "esbuild-wasm's Node way in: a program's child would have to stream as it runs, which nothing else needs yet.",
+    "esbuild-wasm imported by build/eslint.ts alone: only that file would work in the editor, and it would import one package there and another on a machine.",
+    "rolldown, which already runs in the editor (D-27): ESLint's bundle is made with esbuild's plugins, and a program that imports esbuild itself would still fail."
+  ]
+}

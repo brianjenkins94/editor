@@ -40,7 +40,7 @@ export class Module {
 	public readonly sourceFile: ts.SourceFile;
 	public readonly scope = new Scope();
 	public linked = false;
-	public readonly meta: { "url": string; "filename"?: string; "dirname"?: string };
+	public readonly meta: { "url": string; "filename"?: string; "dirname"?: string; "resolve"?: (specifier: string) => string };
 	private namespaceObject: object | undefined;
 	private exportMap: Map<string, Imported> | undefined;
 

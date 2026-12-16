@@ -48,6 +48,9 @@ export function baselineOf(root: string): Parameters<typeof settledReach>[0] {
 	return (keptJson(root, "baseline.json") ?? {});
 }
 
+// (one nested under another nested is by its path, as parse5/node_modules/entities is)
+const nameOf = (nested: string): string => nested.split("/node_modules/").at(-1);
+
 const listKey = ({ name, version }: Wanted): string => `files:${name}@${version}`;
 
 // A package's version, as the paths of its files and their sizes, and each file's bytes as it's first read: from disk,
@@ -116,7 +119,7 @@ function treeOf(packages: Record<string, Resolved>, store: Store, name: string):
 			...pinned?.dependencies ?? [],
 			...Object.keys(pinned?.nested ?? {})
 		])) {
-			visit(dependency, pinned?.nested?.[dependency]);
+			visit(nameOf(dependency), pinned?.nested?.[dependency]);
 		}
 	})(name);
 
@@ -147,6 +150,10 @@ export function installer(root: string, store: Store, disk: Packages, synced?: I
 	// (what's placed in node_modules, at which version, so a package asked for again isn't placed again)
 	const placed = new Map<string, string>();
 
+	// (a mount isn't in its folder's listing unless it's on a folder there, and esbuild looks for a package only under a
+	// node_modules the listing has: D-52)
+	fs.mkdirSync(MEMORY, { "recursive": true });
+
 	return function install(name, fromDir = "/") {
 		const first = packages === undefined;
 
@@ -156,6 +163,11 @@ export function installer(root: string, store: Store, disk: Packages, synced?: I
 			}
 
 			packages = pinsOf(root);
+
+			// (a scope's folder is there before any of its packages is: esbuild opens it first, and looks no further without it)
+			for (const [name] of Object.entries(packages).filter(([each, { link, platform }]) => each.startsWith("@") && link === undefined && platform !== true)) {
+				nodeModules().directory(`/${name.split("/")[0]}`);
+			}
 		}
 
 		// (one a package nests, asked for from inside that package, is placed with it: a thread started on a file of vite's
@@ -191,8 +203,11 @@ export function installer(root: string, store: Store, disk: Packages, synced?: I
 
 		mount(modules, `/${name}`, store, disk, { "name": pinned.alias ?? name, "version": pinned.version, "tarball": pinned.tarball });
 
-		for (const [inner, version] of Object.entries(pinned.nested ?? {}).filter(([each]) => packages[each]?.platform !== true)) {
-			mount(modules, `/${name}/node_modules/${inner}`, store, disk, { "name": inner, "version": version });
+		for (const [inner, version] of Object.entries(pinned.nested ?? {}).filter(([each]) => packages[nameOf(each)]?.platform !== true)) {
+			mount(modules, `/${name}/node_modules/${inner}`, store, disk, {
+				"name": nameOf(inner),
+				"version": version
+			});
 		}
 
 		placed.set(name, pinned.version);
@@ -242,7 +257,7 @@ if (isEntry(import.meta)) {
 				"isomorphic-git": {
 					"version": "1.30.0",
 					"range": "^1",
-					"nested": { "ignore": "5.3.2" }
+					"nested": { "ignore": "5.3.2", "ignore/node_modules/ms": "2.1.2" }
 				},
 				"@brianjenkins94/hub": { "version": "1.0.0", "range": "file:packages/hub", "link": "packages/hub" },
 				"@rolldown/binding-linux-x64-gnu": { "version": "1.4.0", "range": "1.4.0", "platform": true },
@@ -257,8 +272,9 @@ if (isEntry(import.meta)) {
 
 		const install = installer(root, store, disk);
 
-		// Nothing is asked of the disk until a run requires it.
+		// Nothing is asked of the disk until a run requires it, and node_modules is in the root's listing before it does.
 		assert.deepEqual(fetched, []);
+		assert.equal(fs.readdirSync("/").includes("node_modules"), true);
 
 		// A package from npm, required, is listed at its pinned version, not into the workspace, with the versions it pins
 		// of its own nested under it.
@@ -267,20 +283,29 @@ if (isEntry(import.meta)) {
 		assert.equal(fs.existsSync(`${root}/node_modules/ms`), false);
 		assert.equal(install("isomorphic-git"), true);
 		assert.equal(version(`${MEMORY}/isomorphic-git/node_modules/ignore`), "5.3.2");
-		assert.deepEqual(fetched, ["ms@2.1.3", "isomorphic-git@1.30.0", "ignore@5.3.2"]);
+		assert.equal(version(`${MEMORY}/isomorphic-git/node_modules/ignore/node_modules/ms`), "2.1.2");
+		assert.deepEqual(fetched, [
+			"ms@2.1.3",
+			"isomorphic-git@1.30.0",
+			"ignore@5.3.2",
+			"ms@2.1.2"
+		]);
+
+		// The folder of a scope that's pinned is there before any of its packages is, as a bundler's resolver opens it first.
+		assert.deepEqual(fs.readdirSync(MEMORY).sort(), ["@rolldown", "isomorphic-git", "ms"]);
 
 		// One that's linked is the workspace's, and neither one nothing pins nor one built for a platform is asked for.
 		assert.equal(install("@brianjenkins94/hub"), false);
 		assert.equal(install("left-pad"), false);
 		assert.equal(install("@rolldown/binding-linux-x64-gnu"), false);
-		assert.equal(fetched.length, 3);
+		assert.equal(fetched.length, 4);
 
 		// One a package nests, asked for from inside it, as a thread started on a file of vite's own rolldown binding asks,
 		// is placed with the package that nests it, at the version it nests, not the one pinned at the top.
 		assert.equal(install("@rolldown/binding-wasm32-wasi", "/node_modules/vite"), true);
 		assert.equal(version(`${MEMORY}/vite/node_modules/@rolldown/binding-wasm32-wasi`), "1.3.4");
 		assert.equal(install("vite"), true);
-		assert.deepEqual(fetched.slice(3), ["vite@8.4.1", "@rolldown/binding-wasm32-wasi@1.3.4"]);
+		assert.deepEqual(fetched.slice(4), ["vite@8.4.1", "@rolldown/binding-wasm32-wasi@1.3.4"]);
 
 		// The pins are read as a run first requires a package, once the workspace's package.json files are resolved, so
 		// one written after the run started counts.

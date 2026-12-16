@@ -2025,6 +2025,20 @@ if (isEntry(import.meta)) {
 			["eslint/package.json from located.cjs"]
 		]);
 
+		// import.meta.resolve asks it too, and says it as a URL, as the editor's build/eslint.ts finds TypeScript's folder.
+		logged.length = 0;
+		assert.equal((await run(await program("located.ts", [
+			"console.log(import.meta.resolve(\"typescript/package.json\"), import.meta.resolve(\"node:fs\"));"
+		]), {
+			"globals": { "console": console },
+			"locate": (specifier) => (specifier === "node:fs"
+				? "fs"
+				: at(specifier))
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			[url.pathToFileURL(at("typescript/package.json")).href, "node:fs"]
+		]);
+
 		// As backlog's repo.ts makes a repository, runs a test in it and removes it however the test ends: a finally runs as
 		// its block is left, by a return or a throw, and a catch takes what's thrown, from a call or the host.
 		logged.length = 0;

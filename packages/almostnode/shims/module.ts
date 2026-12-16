@@ -15,6 +15,8 @@ export function createRequire(filename: string): (id: string) => unknown {
 
 export const builtinModules = [
 	"assert",
+	"assert/strict",
+	"async_hooks",
 	"buffer",
 	"child_process",
 	"cluster",
@@ -22,32 +24,48 @@ export const builtinModules = [
 	"constants",
 	"crypto",
 	"dgram",
+	"diagnostics_channel",
 	"dns",
+	"dns/promises",
 	"domain",
 	"events",
 	"fs",
+	"fs/promises",
 	"http",
+	"http2",
 	"https",
+	"inspector",
+	"inspector/promises",
 	"module",
 	"net",
 	"os",
 	"path",
+	"path/posix",
+	"path/win32",
 	"perf_hooks",
 	"process",
 	"punycode",
 	"querystring",
 	"readline",
+	"readline/promises",
 	"repl",
 	"stream",
+	"stream/consumers",
+	"stream/promises",
+	"stream/web",
 	"string_decoder",
 	"sys",
 	"timers",
+	"timers/promises",
 	"tls",
+	"trace_events",
 	"tty",
 	"url",
 	"util",
+	"util/types",
 	"v8",
 	"vm",
+	"wasi",
 	"worker_threads",
 	"zlib"
 ];
@@ -274,6 +292,10 @@ if (isEntry(import.meta)) {
 	for (const [line, column] of positions) {
 		assert.deepEqual(ours.findEntry(line, column), theirs.findEntry(line, column));
 	}
+
+	// Its built-ins are Node's, its subpaths' too: a bundler asks which imports it leaves to whoever runs the bundle. (all but
+	// Node's internals, by an underscore, and those only node: names)
+	assert.deepEqual(builtinModules, node.builtinModules.filter((name) => !name.startsWith("_") && !name.startsWith("node:")).sort());
 
 	// Stripped, TypeScript runs as the JavaScript Node's strips it to.
 	const greet = "export function greet(name: string | null): string {\n\treturn name ?? (\"nobody\" as string);\n}\n";

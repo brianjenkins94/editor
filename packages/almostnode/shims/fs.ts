@@ -88,7 +88,7 @@ export interface FsShim {
 	"realpathSync": (path: PathLike) => string;
 	"accessSync": (path: PathLike, mode?: number) => void;
 	"copyFileSync": (src: PathLike, dest: PathLike) => void;
-	"openSync": (path: string, flags: string | number, mode?: number) => number;
+	"openSync": (path: string, flags?: string | number, mode?: number) => number;
 	"closeSync": (fd: number) => void;
 	"readSync": (fd: number, buffer: Buffer | Uint8Array, offset: number, length: number, position: number | null) => number;
 	"writeSync": (fd: number, buffer: Buffer | Uint8Array | string, offset?: number, length?: number, position?: number | null) => number;
@@ -104,10 +104,14 @@ export interface FsShim {
 	"readdir": (path: string, callback: (err: Error | null, files?: string[]) => void) => void;
 	"realpath": (path: string, callback: (err: Error | null, resolvedPath?: string) => void) => void;
 	"access": ((path: string, callback: (err: Error | null) => void) => void) & ((path: string, mode: number, callback: (err: Error | null) => void) => void);
+	"open": (path: string, flags: string | number, mode: number, callback: (err: Error | null, fd?: number) => void) => void;
+	"close": (fd: number, callback: (err: Error | null) => void) => void;
+	"read": (fd: number, buffer: Buffer | Uint8Array, offset: number, length: number, position: number | null, callback: (err: Error | null, count?: number) => void) => void;
+	"fstat": (fd: number, callback: (err: Error | null, stats?: Stats) => void) => void;
 	"createReadStream": (path: string) => unknown;
 	"createWriteStream": (path: string) => unknown;
 	"promises": FsPromises;
-	"constants": FsConstants;
+	"constants": typeof disk.constants;
 }
 
 export interface FsPromises {
@@ -124,15 +128,6 @@ export interface FsPromises {
 	"realpath": (path: PathLike) => Promise<string>;
 	"copyFile": (src: PathLike, dest: PathLike) => Promise<void>;
 }
-
-/* eslint-disable ts/naming-convention -- Node's own names. */
-export interface FsConstants {
-	"F_OK": number;
-	"R_OK": number;
-	"W_OK": number;
-	"X_OK": number;
-}
-/* eslint-enable ts/naming-convention */
 
 /**
  * Dirent class - represents a directory entry returned by readdirSync with withFileTypes: true
@@ -334,6 +329,13 @@ function settle<T>(work: () => T): Promise<T> {
 	});
 }
 
+// What `work` gives or throws, told to a callback as Node's fs tells one: after the call has returned.
+function called<T>(work: () => T, callback: (error: Error | null, result?: T) => void): void {
+	void settle(work).then(function(result) {
+		callback(null, result);
+	}, callback);
+}
+
 // A folder's entries, and with `recursive` the entries of the folders below, by their paths from it, folder by folder
 // as Node lists them.
 function entriesOf(vfs: Files, path: string, recursive: boolean): string[] {
@@ -360,12 +362,22 @@ function entriesOf(vfs: Files, path: string, recursive: boolean): string[] {
 export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
   // Helper to resolve paths with cwd
 	const resolvePath = (pathLike: unknown) => toPath(pathLike, getCwd);
-	const constants: FsConstants = {
-		"F_OK": 0,
-		"R_OK": 4,
-		"W_OK": 2,
-		"X_OK": 1
-	};
+	const { constants } = vfs;
+
+	// An open's flags as a string, where they're numbers.
+	function flagsOf(flags: string | number): string {
+		if (typeof flags === "string") {
+			return flags;
+		}
+
+		const mode = [constants.O_APPEND, constants.O_TRUNC].findIndex((flag) => (flags & flag) !== 0);
+
+		if ((flags & (constants.O_WRONLY | constants.O_RDWR)) === 0) {
+			return "r";
+		}
+
+		return (["a", "w"][mode] ?? "r") + "+";
+	}
 
 	const promises: FsPromises = {
 		"readFile": function(pathLike: unknown, encodingOrOptions?: string | { "encoding"?: string | null }): Promise<Buffer | string> {
@@ -472,7 +484,7 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 		}
 	} as FsPromises;
 
-	return {
+	const shim = {
 		"readFileSync": function(
 			pathLike: unknown,
 			encodingOrOptions?: string | { "encoding"?: string | null }
@@ -634,11 +646,9 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 			return vfs.statSync(entry.path);
 		},
 
-		"openSync": function(pathLike: unknown, flags: string | number, _mode?: number): number {
+		"openSync": function(pathLike: unknown, flags: string | number = "r", _mode?: number): number {
 			const path = resolvePath(pathLike);
-			const flagStr = typeof flags === "number"
-				? "r"
-				: flags;
+			const flagStr = flagsOf(flags);
 
       // Check if file exists for read modes
 			const exists = vfs.existsSync(path);
@@ -657,7 +667,10 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
       // Get or create content
 			let content: Uint8Array;
 
-			if (exists && !flagStr.includes("w")) {
+			if (isReadMode && vfs.statSync(path).isDirectory()) {
+				// (a folder opens to be read, and has nothing in it: its names are readdir's)
+				content = new Uint8Array(0);
+			} else if (exists && !flagStr.includes("w")) {
 				content = vfs.readFileSync(path);
 			} else {
 				content = new Uint8Array(0);
@@ -1002,9 +1015,38 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 			return vfs.createWriteStream(resolvePath(pathLike));
 		},
 
+		"open": function(
+			pathLike: unknown,
+			flags: string | number | ((err: Error | null, fd?: number) => void),
+			modeOrCallback?: number | ((err: Error | null, fd?: number) => void),
+			callback?: (err: Error | null, fd?: number) => void
+		): void {
+			const [opened, how] = typeof flags === "function"
+				? [flags, undefined]
+				: [callback ?? modeOrCallback as NonNullable<typeof callback>, flags];
+
+			called(() => shim.openSync(pathLike as string, how), opened);
+		},
+
+		"close": function(fd: number, callback: (err: Error | null) => void): void {
+			called(() => {
+				shim.closeSync(fd);
+			}, callback);
+		},
+
+		"read": function(fd: number, buffer: Buffer | Uint8Array, offset: number, length: number, position: number | null, callback: (err: Error | null, count?: number) => void): void {
+			called(() => shim.readSync(fd, buffer, offset, length, position), callback);
+		},
+
+		"fstat": function(fd: number, callback: (err: Error | null, stats?: Stats) => void): void {
+			called(() => shim.fstatSync(fd), callback);
+		},
+
 		"promises": promises,
 		"constants": constants
 	} as FsShim;
+
+	return shim;
 }
 
 export default createFsShim;

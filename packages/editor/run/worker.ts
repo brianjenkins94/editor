@@ -15,6 +15,7 @@ import { createHub, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import { settledReach } from "@brianjenkins94/util/silo/evidence";
 import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
+import { version as esbuildVersion } from "esbuild-wasm/package.json";
 import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate, resolved } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
@@ -26,6 +27,7 @@ import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.js?raw";
 import playwright from "../spec/playwright.js?raw";
 import { parseEnv } from "./env";
+import esbuild from "./esbuild.ts?raw";
 import { Request, Response } from "./fetch";
 import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { batchValues } from "./values";
@@ -374,6 +376,56 @@ function told(event: MessageEvent) {
 	}
 }
 
+const ESBUILD = "/editor/node_modules/esbuild";
+let esbuildStarted: Promise<typeof import("esbuild-wasm/esm/browser")> | undefined;
+
+// esbuild's WebAssembly, on this thread, reading `files`, the run's: it takes the global fs as it starts, and puts its own
+// stdio on it (D-52).
+function esbuildOn(files: typeof import("node:fs")): Promise<typeof import("esbuild-wasm/esm/browser")> {
+	esbuildStarted ??= (async function() {
+		const [browser, { "default": wasmURL }] = await Promise.all([
+			import("esbuild-wasm/esm/browser"),
+			import("esbuild-wasm/esbuild.wasm?url")
+		]);
+
+		const { read, write } = files;
+		const own = { ...files };
+
+		// (it hears and answers over its stdio, read and writeSync of its own that know no other file: what it writes to 1 and
+		// 2 goes to that writeSync, and what it reads from a file to the run's fs)
+		own.write = function(fd: number, bytes: Uint8Array, offset: number, length: number, position: number | null, callback: (error: Error | null, count?: number) => void) {
+			if (fd === 1 || fd === 2) {
+				callback(null, own.writeSync(fd, bytes.subarray(offset, offset + length)));
+			} else {
+				write(fd, bytes, offset, length, position, callback);
+			}
+		} as typeof write;
+		Object.assign(globalThis, { "fs": own });
+		await browser.initialize({ "wasmURL": wasmURL, "worker": false });
+
+		const heard = own.read;
+
+		own.read = function(fd: number, ...rest: [Uint8Array, number, number, number | null, (error: Error | null, count?: number) => void]) {
+			(fd === 0
+				? heard
+				: read)(fd, ...rest);
+		} as typeof read;
+
+		return browser;
+	})();
+
+	return esbuildStarted;
+}
+
+// Its memory, 1.7 GB after a build of ESLint's bundle, is let go: the next build starts it again.
+async function esbuildOff(): Promise<void> {
+	const browser = await esbuildStarted;
+
+	esbuildStarted = undefined;
+	Reflect.deleteProperty(globalThis, "fs");
+	await browser.stop();
+}
+
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped, on the run host's copy of the
 // workspace (D-51).
 addEventListener("message", async function(event: MessageEvent) {
@@ -398,6 +450,10 @@ addEventListener("message", async function(event: MessageEvent) {
 	fs.writeFileSync("/editor/playwright.js", playwright);
 	// (wrangler and cloudflare:workers: the API's Worker, run in this worker, D-25)
 	fs.writeFileSync("/editor/wrangler.ts", wrangler);
+	// (esbuild, in a node_modules of the editor's, so what it does is decided as a package's is: D-52)
+	fs.mkdirSync(ESBUILD, { "recursive": true });
+	fs.writeFileSync(`${ESBUILD}/package.json`, JSON.stringify({ "name": "esbuild", "version": esbuildVersion }));
+	fs.writeFileSync(`${ESBUILD}/index.ts`, esbuild);
 	// (vite, as a vite.config.ts imports it: F-54)
 	fs.writeFileSync("/editor/vite.ts", vite);
 
@@ -454,6 +510,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	Object.assign(globalThis, {
 		"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve()),
 		"__editorWrangler": wranglerHost,
+		"__editorEsbuild": { "version": esbuildVersion, "on": esbuildOn, "off": esbuildOff },
 		"Request": Request,
 		"Response": Response
 	});
@@ -593,6 +650,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			"@playwright/test": "/editor/playwright-test.js",
 			"playwright": "/editor/playwright.js",
 			"playwright-core": "/editor/playwright.js",
+			"esbuild": `${ESBUILD}/index.ts`,
 			// (only where the dev server runs a config for what its plugins give: a program that runs Vite gets Vite)
 			...environment["EDITOR_VITE_IMPORT"] === undefined
 				? {}

@@ -57,6 +57,16 @@ export class NodeModules extends IndexFS {
 		}
 	}
 
+	// A folder, and those it's in.
+	public directory(path: string): void {
+		if (path === "" || this.index.has(path)) {
+			return;
+		}
+
+		this.directory(path.slice(0, path.lastIndexOf("/")) || "/");
+		this.index.set(path, this.inodeOf(constants.S_IFDIR | 0o755, 0));
+	}
+
 	public override statSync(path: string): Inode {
 		const inode = this.index.get(path);
 
@@ -122,15 +132,6 @@ export class NodeModules extends IndexFS {
 		throw readOnly();
 	}
 	/* eslint-enable ts/class-methods-use-this, ts/require-await, ts/naming-convention */
-
-	private directory(path: string): void {
-		if (path === "" || this.index.has(path)) {
-			return;
-		}
-
-		this.directory(path.slice(0, path.lastIndexOf("/")) || "/");
-		this.index.set(path, this.inodeOf(constants.S_IFDIR | 0o755, 0));
-	}
 
 	private inodeOf(mode: number, size: number): Inode {
 		const id = this.index._alloc();

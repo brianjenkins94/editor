@@ -1,6 +1,8 @@
 import type { Closure, Receiver } from "./bindings";
 import type { Capability } from "./promises";
 import type { Wait } from "./timers";
+import * as path from "node:path";
+import * as url from "node:url";
 import ts from "typescript";
 import { ambient, birth, closure, Halt, hoist, Imported, marks, NotYet, notYet, property, Rewind, Scope, thisParameter, UNINITIALIZED } from "./bindings";
 import { CLASSES_HANDLERS } from "./classes";
@@ -784,6 +786,15 @@ export class Machine {
 	// (TypeScript names a source file with forward slashes, so every path here is one)
 	public module(file: string): Module {
 		const module = new Module(file);
+
+		// (a file's URL, or a built-in's node: one)
+		module.meta["resolve"] = (specifier) => {
+			const located = this.located(specifier, file);
+
+			return path.isAbsolute(located)
+				? url.pathToFileURL(located).href
+				: `node:${located.replace(/^node:/u, "")}`;
+		};
 
 		this.modules.set(file, module);
 

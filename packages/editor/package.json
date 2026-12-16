@@ -31,6 +31,7 @@
     "ajv": "latest",
     "codehike": "latest",
     "diff": "latest",
+    "esbuild-wasm": "latest",
     "isomorphic-git": "latest",
     "just-bash": "latest",
     "lucide": "latest",
