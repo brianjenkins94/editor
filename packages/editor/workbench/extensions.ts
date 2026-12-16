@@ -37,10 +37,18 @@ export interface OwnExtension { "name": string; "publisher"?: string; "contribut
 
 // A workbench module declares its commands, debuggers and tasks in an extension of its own, and answers them with that
 // extension's API: VS Code lets only the extension that declares a debugger answer it (D-48), and takes a formatter
-// by its extension's id. Its code is empty: an extension without any is one VS Code deduces the kind of from what it
+// by its extension's id. Its code only waits: an extension without any is one VS Code deduces the kind of from what it
 // declares, and a debugger makes it a workspace extension, disabled here, where only web ones run. Code makes it a web
 // extension, as the bridge is.
-export async function ownApi(extension: OwnExtension): Promise<typeof vscodeApi> {
+//
+// `answered`, where VS Code drops what's asked before the module answers it, as it does F5 between a debugger's being
+// declared and its configuration provider's being there: the extension starts on `startsOn`, and has started, which VS Code
+// waits for, once it resolves.
+export async function ownApi(extension: OwnExtension, { answered, startsOn = [] }: { "answered"?: Promise<void>; "startsOn"?: string[] } = {}): Promise<typeof vscodeApi> {
+	const waited = `editor.answered.${extension.name}`;
+
+	Reflect.set(globalThis, waited, answered);
+
 	const registered = registerExtension({
 		"name": extension.name,
 		"publisher": extension.publisher ?? "brianjenkins94",
@@ -49,10 +57,12 @@ export async function ownApi(extension: OwnExtension): Promise<typeof vscodeApi>
 			"vscode": "*"
 		},
 		"browser": "extension.js",
+		"activationEvents": startsOn,
 		"contributes": extension.contributes
 	}, ExtensionHostKind.LocalProcess);
 
-	registered.registerFileUrl("./extension.js", "data:text/javascript,");
+	// (run in this page, where the promise is)
+	registered.registerFileUrl("./extension.js", `data:text/javascript,${encodeURIComponent(`exports.activate = async () => globalThis[${JSON.stringify(waited)}];`)}`);
 
 	return registered.getApi();
 }

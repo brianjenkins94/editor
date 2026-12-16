@@ -274,12 +274,16 @@ function maybeBoot(): void {
 			});
 
 			const bridgeExt = builtIn(bridgeExtension, ExtensionHostKind.LocalProcess);
+			const debugs = Promise.withResolvers<void>();
 			// (each workbench module's own extension, for what it declares: D-48)
 			const own = {
 				"bablr": ownApi(bablrExtension),
 				"spec": ownApi(specExtension),
 				"runFile": ownApi(runFileExtension),
-				"debugger": ownApi(debuggerExtension),
+				"debugger": ownApi(debuggerExtension, {
+					"answered": debugs.promise,
+					"startsOn": ["onDebug"]
+				}),
 				"previewSession": ownApi(previewSessionExtension),
 				"previewOpen": ownApi(previewOpenExtension),
 				"tasks": ownApi(tasksExtension),
@@ -317,6 +321,7 @@ function maybeBoot(): void {
 				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(await own.debugger, (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
+				debugs.resolve();
 				installLiveRuns(api as typeof import("vscode"), paneLog);
 				installCapabilityConfirm(api as typeof import("vscode"), paneLog);
 				installWaysInUsed(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
@@ -345,6 +350,8 @@ function maybeBoot(): void {
 				bootSpan.info("the bridge's vscode api, for core");
 				await loadContributedExtensions(api as typeof import("vscode"), paneLog);
 			}).catch((error: unknown) => {
+				// (F5 isn't left waiting)
+				debugs.resolve();
 				bootSpan.error("the bridge's setup failed", {
 					"error": errText(error)
 				});

@@ -36,4 +36,6 @@ export function followSystemTheme(vscode: typeof vscodeApi, hub: Hub, publishCol
 	system.addEventListener("change", () => {
 		apply(system.matches);
 	});
+	// (a theme picked while the workbench was still being set up, before this listened)
+	publishColors();
 }
