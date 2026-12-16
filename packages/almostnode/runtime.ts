@@ -93,12 +93,38 @@ function commas(expression: ts.Expression): ts.Expression[] {
 	return [expression];
 }
 
-// A constructor's `super(t), this.stdout = n`, as minified code writes it, as a statement each: TypeScript puts a class's
+// The super() a statement is, or a block of it alone.
+function superCall(statement: ts.Statement | undefined): ts.CallExpression | undefined {
+	const only = statement !== undefined && ts.isBlock(statement) && statement.statements.length === 1
+		? statement.statements[0]
+		: statement;
+
+	return only !== undefined && ts.isExpressionStatement(only) && ts.isCallExpression(only.expression) && only.expression.expression.kind === ts.SyntaxKind.SuperKeyword
+		? only.expression
+		: undefined;
+}
+
+// A constructor's `super(t), this.stdout = n`, as minified code writes it, as a statement each, and a super() in each
+// branch of an if, as ZenFS's SingleBufferStore has, as one whose arguments the condition picks: TypeScript puts a class's
 // fields after a super() statement, and before everything else where it finds none, which throws before super runs.
 const superAlone: ts.TransformerFactory<ts.SourceFile> = (context) => function(sourceFile) {
 	const visit = (node: ts.Node): ts.Node => {
 		if (ts.isConstructorDeclaration(node) && node.body !== undefined) {
 			const statements = node.body.statements.flatMap(function(statement) {
+				const either = ts.isIfStatement(statement)
+					? [superCall(statement.thenStatement), superCall(statement.elseStatement)]
+					: [];
+
+				if (ts.isIfStatement(statement) && either.every((call) => call !== undefined)) {
+					const [met, otherwise] = either.map((call) => ts.factory.createArrayLiteralExpression(call.arguments));
+
+					return [
+						ts.factory.createExpressionStatement(ts.factory.createCallExpression(either[0].expression, undefined, [
+							ts.factory.createSpreadElement(ts.factory.createParenthesizedExpression(ts.factory.createConditionalExpression(statement.expression, undefined, met, undefined, otherwise)))
+						]))
+					];
+				}
+
 				if (!ts.isExpressionStatement(statement)) {
 					return [statement];
 				}
@@ -279,7 +305,7 @@ function linkedOf(code: string, filename: string, entry = false): Linked {
 const LINKED = "// almostnode:linked ";
 
 // How compiledOf compiles: raised when what it makes of a file changes, so the store compiles the file again.
-const COMPILED = 3;
+const COMPILED = 4;
 
 function linkedIn(code: string): Linked | undefined {
 	return code.startsWith(LINKED)
@@ -2570,7 +2596,7 @@ if (isEntry(import.meta)) {
 
 		// A package's AsyncLocalStorage keeps its store across its awaits, as just-bash keeps each command's (D-23): a
 		// CommonJS one's async functions, its class fields defined as the language defines them, after a super() its
-		// minified constructor calls in a comma chain.
+		// minified constructor calls in a comma chain, or one it calls in each branch of an if.
 		disk.mkdirSync(`${folder}/node_modules/stored`);
 		disk.writeFileSync(`${folder}/node_modules/stored/package.json`, JSON.stringify({ "name": "stored", "main": "index.js" }));
 		disk.writeFileSync(`${folder}/node_modules/stored/index.js`, [
@@ -2578,17 +2604,20 @@ if (isEntry(import.meta)) {
 			"const storage = new AsyncLocalStorage();",
 			"class Base { constructor(name) { this.named = name; } }",
 			"class Command extends Base { name = \"cd\"; constructor() { super(\"cd\"), this.kind = \"builtin\"; } }",
+			"class Alias extends Base { kind = \"alias\"; constructor(of) { if (of === undefined) { super(\"none\"); } else super(of); this.of = this.kind; } }",
 			"async function inner() {",
 			"\tawait null;",
 			"\tawait new Promise((resolve) => setTimeout(resolve, 1));",
 			"\treturn storage.getStore();",
 			"}",
-			"module.exports = async () => [await storage.run(\"kept\", async () => [await inner(), { ...new Command() }]), storage.getStore()];"
+			"module.exports = async () => [await storage.run(\"kept\", async () => [await inner(), { ...new Command() }, { ...new Alias() }, { ...new Alias(\"cd\") }]), storage.getStore()];"
 		].join("\n"));
 		assert.deepEqual(await (program("stored") as () => Promise<unknown>)(), [
 			[
 				"kept",
-				{ "named": "cd", "name": "cd", "kind": "builtin" }
+				{ "named": "cd", "name": "cd", "kind": "builtin" },
+				{ "named": "none", "kind": "alias", "of": "alias" },
+				{ "named": "cd", "kind": "alias", "of": "alias" }
 			],
 			undefined
 		]);
