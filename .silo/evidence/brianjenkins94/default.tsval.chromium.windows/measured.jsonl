@@ -1,0 +1,14 @@
+{"program":"packages/api/test/switches.test.ts","runs":3,"clean":2,"mean":11500,"median":14300,"sd":7710}
+{"program":"packages/debug-mcp/test/sessions.test.ts","runs":4,"clean":3,"mean":2580,"median":2520,"sd":73.7}
+{"program":"packages/debug-mcp/test/sessions.test.ts","test":"packages/debug-mcp/test/sessions.test.ts#a port another program holds is said in the session's instructions","runs":4,"mean":11.1,"median":11.1,"sd":2.01}
+{"program":"packages/debug-mcp/test/sessions.test.ts","test":"packages/debug-mcp/test/sessions.test.ts#a session whose port is taken relays to the debug-mcp there, and takes the port when it goes","runs":3,"mean":73.7,"median":74.4,"sd":13}
+{"program":"packages/debug-mcp/test/sessions.test.ts","test":"packages/debug-mcp/test/sessions.test.ts#another session's MCP is served over HTTP, from this machine only","runs":4,"mean":76.8,"median":64.7,"sd":14.9}
+{"program":"packages/debug-mcp/test/tabs.test.ts","runs":3,"clean":3,"mean":6390,"median":6300,"sd":411}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#architecture_state shows one tab's contexts, never the two merged, and asks which when several are connected","runs":3,"mean":814,"median":813,"sd":1.74}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#each record names the tab it came from, and logs_query can take one tab's","runs":3,"mean":1310,"median":1310,"sd":5.91}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#logs_wait with a tab waits for that tab's record, not the other's","runs":3,"mean":119,"median":119,"sd":1.19}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#metrics_query summarizes one tab's metrics plane, two tabs' same-named sources kept apart","runs":3,"mean":412,"median":412,"sd":1.22}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#once a tab goes, its architecture goes with it, and the one left needs no `tab`","runs":3,"mean":593,"median":590,"sd":5.92}
+{"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#spans_query keeps two tabs' same-id spans apart, and takes one tab's","runs":3,"mean":3.97,"median":3.71,"sd":0.383}
+{"program":"packages/debug-mcp/zz-goto.tmp.mjs","runs":6,"clean":6,"mean":2310,"median":2260,"sd":1210}
+{"program":"packages/pool/src/index.ts","runs":3,"clean":2,"mean":10200,"median":5100,"sd":7220}

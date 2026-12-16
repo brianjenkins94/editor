@@ -19,8 +19,8 @@
 {"file":"packages/theme/src/vscode-colors.js","group":"dc65503f","runs":1,"spans":["989be36d71fe2a50"]}
 {"file":"packages/theme/src/vscode-skin.ts","group":"0c0430a8","runs":30,"spans":["0bccd77261c06122"]}
 {"file":"packages/theme/src/vscode-theme.ts","group":"0c0430a8","runs":30,"spans":["0ebb7bb4a7df28ff","154a1a1dd9e577af","1dc187902c746047","2a032264ab7fc27a","2fcd862e444b3a4b","4911f3bbfa8f1c14","5b6fdb61edbcc6ac","5d4114e46e7589d0","73e275654838f4f4","749aeb4b82470074","8aa84484e1f622b8","93398a391ed0e51e","9fb8b5edaab65938","d7e98e2999124ee0","ed1dc3b09d8c59a3#385b3b134f93ef5b"]}
+{"file":"packages/theme/src/vscode-theme.ts","group":"4b6d488d","runs":30,"spans":["bb9a7fe114cb6a3f"]}
 {"file":"packages/theme/src/vscode-theme.ts","group":"9715a4ba","runs":30,"spans":["1a1b9ad3755943c3","1dde05bbe4fbf7f5","2569526790a53103","466bcb5ab405755c","6fa58487361615bd","7bd9429fd5d1ce7e","ed1dc3b09d8c59a3#20d2bbe2d9873da5"]}
-{"file":"packages/theme/src/vscode-theme.ts","group":"afce4aa6","runs":30,"spans":["bb9a7fe114cb6a3f"]}
 {"file":"packages/theme/src/vscode-theme.ts","group":"f074f91a","runs":30,"spans":["436750a3fe7bcb8f","ad3b960d1137dcc0"]}
 {"file":"packages/theme/src/vscode.js","group":"9715a4ba","runs":30,"spans":["0f728f39c55bc8dc","41042da730e8671a","5078afabedd3c0c3","51e08187a26e5d95","878a5733c5105011","a2dc08c578c0c56e","c936eec4cb1c75a1","f14c64c547878534","fee6542d72d3ff35"]}
 {"file":"packages/theme/src/web-awesome.ts","group":"0c0430a8","runs":30,"spans":["17af1aa537cf8df7","59b8fdbe47656da3","5af879b1396aff0f"]}
