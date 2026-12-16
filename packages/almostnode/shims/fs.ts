@@ -218,8 +218,11 @@ function toPath(pathLike: unknown, getCwd?: () => string): string {
 	} else if (pathLike instanceof URL) {
     // Handle file:// URLs
 		if (pathLike.protocol === "file:") {
-      // Remove file:// prefix and decode
-			path = decodeURIComponent(pathLike.pathname);
+			// (what reads as its host is its path's first folder: Chrome gives `file:${__filename}`, as esbuild's output writes
+			// it, as file://node_modules/…)
+			path = decodeURIComponent(pathLike.host === ""
+				? pathLike.pathname
+				: `/${pathLike.host}${pathLike.pathname}`);
 		} else {
 			throw new Error(`Unsupported URL protocol: ${pathLike.protocol}`);
 		}

@@ -1,0 +1,13 @@
+{
+  "title": "lightningcss is its WebAssembly build",
+  "features": [
+    "F-48"
+  ],
+  "context": "lightningcss, which Vite minifies CSS with, loads a native binding the installer skips, and falls back to none: unlike rolldown (D-27) it lists no WebAssembly binding among its dependencies, so a project with CSS failed at its `vite build` in the editor, as packages/editor's own did. Its authors publish the WebAssembly build apart, as lightningcss-wasm, at the same versions and with the same functions.",
+  "decision": "The editor resolves lightningcss as lightningcss-wasm, kept under its own name, as an npm alias would be (workbench/versions.ts). On a machine it is still the native one, and no package.json says anything about it.",
+  "consequences": "What it makes of Web Awesome's utilities.css is byte for byte the native one's, in 17 ms against 0.2 ms. One nested under a package, because its range is not the one kept by its name, is still the native package, and fails.",
+  "alternatives": [
+    "`build.cssMinify` set to esbuild in the editor: every project's Vite config would have to say it, and what it built there would differ from a machine's.",
+    "The editor's own copy, as its esbuild is (D-52): esbuild needed a worker of ours to read files through, and this package runs as it is published."
+  ]
+}

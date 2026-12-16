@@ -5,22 +5,24 @@ import { expect, test } from "@playwright/test";
 import { codeOf, openEditor, openFile, openTerminal, problems, READABLE_TERMINAL } from "./editor.mjs";
 
 // rolldown, which loads a native binding, runs on its WebAssembly one, its threads Web Workers over the workspace's files
-// (D-27): the editor's build.ts and build/inline-tests.ts bundle with it.
+// (D-27): the editor's build.ts and build/inline-tests.ts bundle with it. lightningcss, which Vite minifies CSS with, is
+// its authors' WebAssembly build (D-55).
 test("a package with a native binding runs on its WebAssembly one", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,
 		"package.json": JSON.stringify({
 			"name": "bundles",
 			"type": "module",
-			"dependencies": { "rolldown": "^1" }
+			"dependencies": { "lightningcss": "^1", "rolldown": "^1" }
 		}, undefined, 2) + "\n",
 		"answer.js": "export const answer = 6 * 7;\n",
-		"bundle.mjs": "import { rolldown } from \"rolldown\";\n\nconst bundle = await rolldown({ \"input\": \"answer.js\" });\nconst { output } = await bundle.generate({ \"format\": \"esm\" });\n\nconsole.log(output[0].code);\n"
+		"bundle.mjs": "import { transform } from \"lightningcss\";\nimport { rolldown } from \"rolldown\";\n\nconst bundle = await rolldown({ \"input\": \"answer.js\" });\nconst { output } = await bundle.generate({ \"format\": \"esm\" });\n\nconsole.log(output[0].code);\nconsole.log(String(transform({ \"filename\": \"a.css\", \"code\": Buffer.from(\"a { margin: 0px 0px }\"), \"minify\": true }).code));\n"
 	});
 	const { input, output } = await openTerminal(workbench);
 
 	await input.pressSequentially("node bundle.mjs\n");
 	await expect(output).toContainText("const answer = 42;", { "timeout": 240_000 });
+	await expect(output).toContainText("a{margin:0}", { "timeout": 60_000 });
 });
 
 // esbuild, a native binary, is its WebAssembly build in a run (D-52), reading the program's files and a package no run has

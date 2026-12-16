@@ -102,7 +102,7 @@ function linkedFolder(dir: string, range: string): string {
 
 export interface VersionsFile { "resolvedAt": string; "minAgeDays": number; "from": "package-lock.json" | "package.json"; "format"?: number; "packages": Record<string, Resolved> }
 
-const FORMAT = 5;
+const FORMAT = 6;
 
 export interface Published { "version": string; "at": string; "latest"?: boolean }
 
@@ -170,6 +170,18 @@ function published(name: string): Promise<Published[]> {
 // @rolldown/binding-wasm32-wasi, is built for the editor's own, so a package that falls back to it runs (D-27).
 const isPlatform = (manifest: { "os"?: unknown; "cpu"?: unknown }): boolean => (Array.isArray(manifest.os) && manifest.os.length > 0) || (Array.isArray(manifest.cpu) && manifest.cpu.length > 0 && !manifest.cpu.includes("wasm32"));
 
+// A package whose only builds are native ones, by the package its authors publish its WebAssembly build as, at the same
+// versions: the editor resolves it as that one, as an npm alias would, so vite minifies CSS there (D-55).
+const WASM_BUILDS: Record<string, string> = { "lightningcss": "lightningcss-wasm" };
+
+function wasmBuild(name: string, version: string): Pick<Resolved, "alias" | "tarball"> {
+	const source = WASM_BUILDS[name];
+
+	return source === undefined
+		? {}
+		: { "alias": source, "tarball": tarballUrl(source, version) };
+}
+
 async function manifestOf(name: string, version: string): Promise<{ "dependencies": Record<string, string>; "platform": boolean }> {
 	const response = await fetch(`https://registry.npmjs.org/${name}/${version}`);
 
@@ -196,11 +208,12 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 
 	for (let at = 0; at < unread.length; at += PARALLEL) {
 		await Promise.all(unread.slice(at, at + PARALLEL).map(async ([name, each]) => {
-			const manifest = await manifestOf(each.alias ?? name, each.version).catch(() => undefined);
+			const manifest = await manifestOf(each.alias ?? WASM_BUILDS[name] ?? name, each.version).catch(() => undefined);
 
 			if (manifest !== undefined) {
 				resolved[name] = {
 					...each,
+					...wasmBuild(name, each.version),
 					"dependencies": Object.keys(manifest.dependencies).toSorted(),
 					...manifest.platform
 						? { "platform": true as const }
@@ -242,7 +255,7 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 	async function resolveOne(name: string, range: string): Promise<void> {
 		try {
 			const alias = aliasOf(range);
-			const source = alias?.name ?? name;
+			const source = alias?.name ?? WASM_BUILDS[name] ?? name;
 			const chosen = choose(await published(source), alias?.range ?? range, cutoff);
 
 			if (chosen !== undefined && !(name in resolved)) {
@@ -255,7 +268,7 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 						? { "young": true as const }
 						: {},
 					...alias === undefined
-						? {}
+						? wasmBuild(name, chosen.version)
 						: {
 								"alias": source,
 								"tarball": tarballUrl(source, chosen.version)
@@ -733,6 +746,9 @@ if (isEntry(import.meta)) {
 			at("7.3.0", 500),
 			at("8.1.1", 30, true)
 		],
+		"lightningcss-wasm": [
+			at("1.33.0", 90, true)
+		],
 		"entities": [
 			at("7.0.1", 400),
 			at("8.1.0", 60),
@@ -748,6 +764,9 @@ if (isEntry(import.meta)) {
 		},
 		"eslint-plugin-unicorn/78.0.0": {
 			"dependencies": { "entities": "^8.1.0", "parse5": "^8.0.1" }
+		},
+		"lightningcss-wasm/1.33.0": {
+			"dependencies": { "ms": "^2" }
 		},
 		"parse5/8.1.1": {
 			"dependencies": { "entities": "^9.0.0" }
@@ -806,6 +825,17 @@ if (isEntry(import.meta)) {
 		"dependencies": []
 	});
 	assert.ok(!fetched.some((url) => url.includes("typescript-7")));
+
+	// A package with only native builds resolves as its WebAssembly one, under its own name, as does one pinned before.
+	for (const known of [undefined, { "lightningcss": { "version": "1.33.0", "range": "^1.33.0" } }]) {
+		assert.deepEqual((await resolveVersions({ "lightningcss": "^1.33.0" }, { "known": known }))["lightningcss"], {
+			"version": "1.33.0",
+			"range": "^1.33.0",
+			"alias": "lightningcss-wasm",
+			"tarball": "https://registry.npmjs.org/lightningcss-wasm/-/lightningcss-wasm-1.33.0.tgz",
+			"dependencies": ["ms"]
+		});
+	}
 
 	// A pin kept from before that nothing reaches any more is dropped, as util's peers were once it made them optional.
 	const dropped = await resolveVersions({ "ms": "^2" }, {

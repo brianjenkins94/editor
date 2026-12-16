@@ -1213,10 +1213,11 @@ function createRequire(
 		}
 	};
 
-	// Resolve a package's exports field under one set of conditions
-	const tryResolveExports = (pkg: PackageJson, pkgRoot: string, moduleId: string, conditions: Parameters<typeof resolveExports>[2]): string | null => {
+	// Resolve a package's exports field under one set of conditions, what's asked of it by its path in the package, as an
+	// npm alias' package.json has another name than the folder it's in
+	const tryResolveExports = (pkg: PackageJson, pkgRoot: string, subpath: string, conditions: Parameters<typeof resolveExports>[2]): string | null => {
 		try {
-			const resolved = resolveExports(pkg, moduleId, conditions);
+			const resolved = resolveExports(pkg, subpath, conditions);
 
 			if (resolved && resolved.length > 0) {
 				const [exportPath] = resolved;
@@ -1292,7 +1293,7 @@ function createRequire(
 					{ "require": true },
 					{ "import": true }
 				] as const) {
-					const resolvedFile = tryResolveExports(pkg, pkgRoot, moduleId, conditions);
+					const resolvedFile = tryResolveExports(pkg, pkgRoot, `.${moduleId.slice(pkgName.length)}`, conditions);
 
 					if (resolvedFile) {
 						return resolvedFile;
@@ -2606,6 +2607,21 @@ if (isEntry(import.meta)) {
 			[1, 2]
 		]);
 
+		// A package installed under another name, as an npm alias is, gives what its exports say.
+		disk.mkdirSync(`${folder}/node_modules/renamed`);
+		disk.writeFileSync(`${folder}/node_modules/renamed/package.json`, JSON.stringify({
+			"name": "original",
+			"main": "main.js",
+			"exports": { ".": { "require": "./exported.js" }, "./part": "./inside.js" }
+		}));
+
+		for (const name of ["main", "exported", "inside"]) {
+			disk.writeFileSync(`${folder}/node_modules/renamed/${name}.js`, `module.exports = "${name}";`);
+		}
+
+		assert.equal(program("renamed"), "exported");
+		assert.equal(program("renamed/part"), "inside");
+
 		// One exported as default with no name is an async generator function too, as node:test takes a reporter's.
 		disk.writeFileSync(`${folder}/reporter.mjs`, "export default async function* (source) { for await (const each of source) { yield each * 2; } }");
 
@@ -2747,6 +2763,12 @@ if (isEntry(import.meta)) {
 			"export const own = require(\"./node_modules/util/util.js\").own;"
 		].join("\n"));
 		assert.equal((program(`${folder}/own-require.mjs`) as { "own"?: boolean }).own, true);
+
+		// A file beside a module is read by a URL made from `file:${__filename}` as Chrome gives it, its first folder the
+		// host, as lightningcss-wasm reads its WebAssembly.
+		disk.writeFileSync(`${folder}/beside.js`, "module.exports = require(\"fs\").readFileSync(new URL(\"beside.txt\", \"file:/\" + __filename), \"utf8\");");
+		disk.writeFileSync(`${folder}/beside.txt`, "beside");
+		assert.equal(load("beside.js"), "beside");
 
 		// A CommonJS module may make a require from its file: URL as tsup's shim writes it, `file:${__filename}`, as
 		// eslint-plugin-unused-imports does, and the packages it requires are found. One made from a relative path ends
