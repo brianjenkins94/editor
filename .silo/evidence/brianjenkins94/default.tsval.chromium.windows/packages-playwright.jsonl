@@ -1,6 +1,6 @@
-{"file":"packages/playwright/src/driver.ts","group":"49b15f2d","runs":30,"spans":["cd63ff50844bb829"]}
+{"file":"packages/playwright/src/driver.ts","group":"49b15f2d","runs":100,"spans":["cd63ff50844bb829"]}
 {"file":"packages/playwright/src/driver.ts","span":"381d549874763551","runs":3,"kind":"value","tags":["number"],"nullish":false}
-{"file":"packages/playwright/src/engine.ts","group":"ba0456ff","runs":30,"spans":["009d175ff7ea35ab","0198254e4a5efea1","0fcfecf1076f9f03","186333d7be33a712","241633a9c4f35bec","256bbd6c55700502","3cd2fba45fc04da1","463a8a0011091b16","7310f9b917683263","7dd7ca1465ee9964","81ecc7a6520d1517","9bfbbf3b7a6744a5","d497bf9c094b1b2e","e7c4449d322ff01f","eff7d28c65c4506c"]}
+{"file":"packages/playwright/src/engine.ts","group":"ba0456ff","runs":100,"spans":["009d175ff7ea35ab","0198254e4a5efea1","0fcfecf1076f9f03","186333d7be33a712","241633a9c4f35bec","256bbd6c55700502","3cd2fba45fc04da1","463a8a0011091b16","7310f9b917683263","7dd7ca1465ee9964","81ecc7a6520d1517","9bfbbf3b7a6744a5","d497bf9c094b1b2e","e7c4449d322ff01f","eff7d28c65c4506c"]}
 {"file":"packages/playwright/src/engine.ts","span":"138ee8a3a5c99cac","runs":3,"kind":"purity","impure":[]}
 {"file":"packages/playwright/src/engine.ts","span":"30f94adcab207eba","runs":3,"kind":"value","tags":["Set"],"nullish":false}
 {"file":"packages/playwright/src/engine.ts","span":"3f2599bd6f12a592","runs":3,"kind":"value","tags":["Set"],"nullish":false}
@@ -31,7 +31,7 @@
 {"file":"packages/playwright/src/expect.ts","group":"bc696544","runs":3,"spans":["714a3fa9b0f6847c"]}
 {"file":"packages/playwright/src/expect.ts","group":"d46ff1f7","runs":3,"spans":["777c63b52a7ec1a6"]}
 {"file":"packages/playwright/src/expect.ts","group":"f09206cc","runs":3,"spans":["01e1242d9bc58494","0b19932b095d0bce","2571472febf064c9","43ceca04f589f44d","4ffa55b69772dc05","775fe059e45c8322","7cb3964a26d6a7b3","8348141e74ddc2c8","88653dbd8b056348","af2f04965ed63219","b04e2aa09285f5c4#6f55a310fc5add59","b8f5ee7baacebeaf","c77c5b48db96f110","c9d2ef15e6cb2e16","d715ed7ef664f6ad","da9729e81255ff79","e88a806136c0e015","eaf72a01e2f028d6"]}
-{"file":"packages/playwright/src/expect.ts","group":"f5ec5cd6","runs":30,"spans":["836978f08d4f8f19","8947b9625fffdcf2"]}
+{"file":"packages/playwright/src/expect.ts","group":"f5ec5cd6","runs":100,"spans":["836978f08d4f8f19","8947b9625fffdcf2"]}
 {"file":"packages/playwright/src/expect.ts","span":"00102d707306b113","runs":3,"kind":"branch","taken":[0,1]}
 {"file":"packages/playwright/src/expect.ts","span":"047a0adc735b7485","runs":3,"kind":"branch","taken":[0,1]}
 {"file":"packages/playwright/src/expect.ts","span":"139d0a973f6b323d","runs":3,"kind":"branch","taken":[1]}
@@ -212,7 +212,7 @@
 {"file":"packages/playwright/src/locator.ts","group":"0dfd97f1","runs":3,"spans":["45d83af803571e4e"]}
 {"file":"packages/playwright/src/locator.ts","group":"12a40e25","runs":3,"spans":["c1817b438e10ece0"]}
 {"file":"packages/playwright/src/locator.ts","group":"14d83df0","runs":1,"spans":["53cbe77a138ef137#fa58ed4f59501193","7f24042d1fcf741d#2f16c74ad7e26960"]}
-{"file":"packages/playwright/src/locator.ts","group":"153ed86a","runs":30,"spans":["029f07101702cfa1","f68474e52628c43f"]}
+{"file":"packages/playwright/src/locator.ts","group":"153ed86a","runs":100,"spans":["029f07101702cfa1","f68474e52628c43f"]}
 {"file":"packages/playwright/src/locator.ts","group":"1725cfc9","runs":3,"spans":["c86e22a6aa16d9d0"]}
 {"file":"packages/playwright/src/locator.ts","group":"2b1597ab","runs":3,"spans":["4ff1ae5bcba8a02c"]}
 {"file":"packages/playwright/src/locator.ts","group":"2b65420b","runs":3,"spans":["40bc8d6910c05a12","471298fe68074c04","fab42fca16172cb7"]}
@@ -484,7 +484,7 @@
 {"file":"packages/playwright/src/request.ts","group":"2c42578b","runs":1,"spans":["a247433be2fa8ef8"]}
 {"file":"packages/playwright/src/request.ts","group":"3bed9e7f","runs":1,"spans":["ed42c3324f74d8da"]}
 {"file":"packages/playwright/src/request.ts","group":"615ac6bb","runs":1,"spans":["69aa8e766cc08078","8bc6be2e204ec02b","cbb9c73e9ebdf218"]}
-{"file":"packages/playwright/src/request.ts","group":"6361b2aa","runs":30,"spans":["0e2c217de460357a","5492413e333e029c"]}
+{"file":"packages/playwright/src/request.ts","group":"6361b2aa","runs":100,"spans":["0e2c217de460357a","5492413e333e029c"]}
 {"file":"packages/playwright/src/request.ts","group":"7f89b3e2","runs":10,"spans":["6ee4885d8a7a12e0","9f45eced7f354964"]}
 {"file":"packages/playwright/src/request.ts","group":"9463e8e8","runs":1,"spans":["1039adf40154cbc4","6063d46b444cfb3c","ac7d0d5d6fbd1b38","ada2a17a9c8807ff","ced7c2b914623b86"]}
 {"file":"packages/playwright/src/request.ts","group":"e6ac656d","runs":1,"spans":["115d49127635328b","1ad9353c6bc20124","3b358ca921c3cc65","3e9299db74fb0eb5","428bc94b152fe8df","44fbd80071cc08bc","4563e9b731703d78","68a7ee4479822769","6a4557127a7cbcec","7c9e66340c29f1ea","8127f00fb7f9d77b","84593d5ec8a083f4","adf3ebadd24e2642","b1dbf80704833479","bdccd476dc7e2f72","db1ec1d257311223","e0712d08ba81fe45","e2965db15ff053b7","eac9c6ec1593303e"]}
@@ -597,7 +597,7 @@
 {"file":"packages/playwright/src/route.ts","group":"14d83df0","runs":1,"spans":["0573ce8d6f608627","0cabd3b2502d24e2","3922032dbf6c3a3c","5b7b63b1fa8ab17e","679190d88e87f5be","70eb201c110bb76b","a53b8dbfc787b3e0","c2d6f3152ba15102","eed659724d7f3920","f5718f41ea4f6956"]}
 {"file":"packages/playwright/src/route.ts","group":"31a7e1ad","runs":1,"spans":["250bfaf200bd6c05","34b6ca78b4af1a57","4228a81f1c2cb507","7ab0c88a467fcdbe","8f81ec730fbc747b","976c7d1429c47749","a6f63263456c6cc3","a9396d55749ff559","b28bb67ad2446039","b358da2ad019fb93","dd7941c4653c354a","e8e653650ea27f09"]}
 {"file":"packages/playwright/src/route.ts","group":"36caa579","runs":1,"spans":["49366954e14f2518"]}
-{"file":"packages/playwright/src/route.ts","group":"4f712c12","runs":30,"spans":["1af8b692a7fa2892","5492413e333e029c"]}
+{"file":"packages/playwright/src/route.ts","group":"4f712c12","runs":100,"spans":["1af8b692a7fa2892","5492413e333e029c"]}
 {"file":"packages/playwright/src/route.ts","group":"8aad21bb","runs":1,"spans":["435db383631575aa","68abb80a09a9a6ca","78d5cb9564d86941","8b1d565ec95621f6","b9bff98fcfff8f70","f1433bfe23fe977b","fe7091e2caf966ed"]}
 {"file":"packages/playwright/src/route.ts","group":"be7fa242","runs":1,"spans":["5db7730d21cddb6a"]}
 {"file":"packages/playwright/src/route.ts","group":"e4870b29","runs":1,"spans":["0e468818d328b5a1","1026c664cbaf2bed","115d49127635328b","19a2334808912c3c#62745ee2e0c56da7","19a2334808912c3c#67cb5b5bca077bb4","1d4f5eeeeff225af","1f864a4379a0177a","3c3772282aa19d72","4563e9b731703d78","49c0518562c3b018","58aedc3f313b593c","5c559cae107f1b35","5e7cd8ed0e096a33","6c7ffa0bdeeb9305","6de6ba9f408370a9","77ea38e0ef91d45f","7c5a0b331944df24","7fbcac83257d5b6c","83ce706d487db73d","84593d5ec8a083f4","a4e3775ac94187ec","aaf717d006265b31","c21e8e2197faa777","cc9fd5bd7fb1641e","d1dc12c66fc82533","d748571f98b64df4","db1ec1d257311223","fe3dc93cf636587f","ffcff81918709b9d"]}

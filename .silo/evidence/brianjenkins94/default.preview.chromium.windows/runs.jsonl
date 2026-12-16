@@ -1,13 +1,13 @@
 {"key":"04a5a491","file":"packages/editor/spec/index.ts","name":"command|editor.spec.run","at":"2026-12-15T21:14:28.784Z"}
-{"key":"08e0f77b","file":"packages/editor/workbench/git-push.ts","name":"hub request|git.pull","at":"2026-12-16T13:34:15.154Z"}
-{"key":"08e3f17b","file":"packages/editor/workbench/git-push.ts","name":"hub request|git.push","at":"2026-12-16T17:07:10.325Z"}
+{"key":"08e0f77b","file":"packages/editor/workbench/git-push.ts","name":"hub request|git.pull","at":"2026-12-16T18:11:45.807Z"}
+{"key":"08e3f17b","file":"packages/editor/workbench/git-push.ts","name":"hub request|git.push","at":"2026-12-16T18:11:45.807Z"}
 {"key":"0c6fa874","file":"packages/editor/test/in-editor/eslint.spec.mjs","name":"A workspace's config comes after the editor's, so where they differ the workspace's wins","at":"2026-12-15T19:48:21.599Z"}
 {"key":"0ebdb81e","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a server node starts is a service at its port, as ps lists it","at":"2026-12-15T20:09:00.819Z"}
 {"key":"0edfa42b","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A package's write made once the program's own code has run is asked about where the program last was, its file opened","at":"2026-12-15T19:41:26.785Z"}
 {"key":"0fba12ef","file":"packages/editor/test/in-editor/admin.spec.mjs","name":"the owner signs in, and comes back to the page the app is served at","at":"2026-12-15T19:07:49.276Z"}
 {"key":"16bc4b2b","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"node gives a program its folder's .env, and over it the shell's exported variables and those set on its line, and a node the program starts the environment it's given","at":"2026-12-15T20:09:00.819Z"}
 {"key":"1f4ba588","file":"packages/editor/test/in-editor/workspace-settings.spec.mjs","name":"a workspace's .vscode/settings.json applies as it opens","at":"2026-12-15T20:10:03.696Z"}
-{"key":"2041a6be","file":"packages/editor/workbench/terminal/index.ts","name":"hub request|terminal.run","at":"2026-12-16T17:07:10.325Z"}
+{"key":"2041a6be","file":"packages/editor/workbench/terminal/index.ts","name":"hub request|terminal.run","at":"2026-12-16T20:09:15.626Z"}
 {"key":"2963bfb2","file":"packages/editor/spec/index.ts","name":"command|editor.spec.runAll","at":"2026-12-15T20:16:08.324Z"}
 {"key":"298bfed3","file":"packages/editor/test/in-editor/preview-windows.spec.mjs","name":"a window's Restart starts its server again, in one window","at":"2026-12-15T19:59:07.811Z"}
 {"key":"2d51a42e","file":"packages/editor/test/in-editor/eslint.spec.mjs","name":"A save before ESLint has loaded is made as the file is, while ESLint goes on loading","at":"2026-12-15T19:48:21.599Z"}
@@ -61,10 +61,10 @@
 {"key":"bbc46e08","file":"packages/editor/test/in-editor/instances.spec.mjs","name":"two editors on one origin: neither sees the other's files, and each keeps what it changed","at":"2026-12-15T19:52:00.568Z"}
 {"key":"bd0e8fbf","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a program's git is the terminal's: what it starts makes a repository where it says","at":"2026-12-15T20:09:00.819Z"}
 {"key":"bd5f0fb9","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A call is given a value in its place, once at its stop, then on every run by a rule","at":"2026-12-15T19:41:26.785Z"}
-{"key":"befe06c0","file":"packages/editor/workbench/git-service.ts","name":"hub request|git.status","at":"2026-12-16T17:07:10.325Z"}
+{"key":"befe06c0","file":"packages/editor/workbench/git-service.ts","name":"hub request|git.status","at":"2026-12-16T18:11:45.807Z"}
 {"key":"c28de230","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a line typed at the prompt runs on the workspace's files, pipes and all, and what it says shows, as less shows a file","at":"2026-12-15T20:09:00.819Z"}
-{"key":"c6defd84","file":"packages/editor/workbench/git-service.ts","name":"hub request|git.commit","at":"2026-12-16T17:07:10.325Z"}
-{"key":"c7125e45","file":"packages/editor/extensions/margin/extension.ts","name":"command|margin.paneView","at":"2026-12-16T14:07:10.140Z"}
+{"key":"c6defd84","file":"packages/editor/workbench/git-service.ts","name":"hub request|git.commit","at":"2026-12-16T18:11:45.807Z"}
+{"key":"c7125e45","file":"packages/editor/extensions/margin/extension.ts","name":"command|margin.paneView","at":"2026-12-16T19:19:25.497Z"}
 {"key":"c7e2842b","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a program's ticks run before the promise jobs its timer and immediate queued, as Node runs them","at":"2026-12-15T20:09:00.819Z"}
 {"key":"c848f212","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A request through node:https stops its run and asks, as a fetch does","at":"2026-12-15T19:41:26.785Z"}
 {"key":"cbe5f9b1","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"A run's BroadcastChannel reaches the run's own channels, not the editor's, as Node's reaches only its process's","at":"2026-12-15T19:46:57.217Z"}
@@ -84,6 +84,7 @@
 {"key":"e3bbd188","file":"packages/editor/test/in-editor/bablr.spec.mjs","name":"a folder checked says what BABLR parses, with a file it can't a warning in Problems","at":"2026-12-15T19:37:52.619Z"}
 {"key":"e9fcbbd1","file":"packages/editor/test/in-editor/preview-windows.spec.mjs","name":"past the room for it, the cascade of windows starts again rather than going off the page","at":"2026-12-15T19:59:07.811Z"}
 {"key":"ef5f0e5f","file":"packages/editor/test/in-editor/github.spec.mjs","name":"signed in from the GitHub button, a repository loads, catches up with GitHub, and takes a push","at":"2026-12-15T20:31:54.013Z"}
+{"key":"f01919a3","file":"packages/editor/workbench/workspace-tools.ts","name":"hub request|files.write","at":"2026-12-16T19:19:25.497Z"}
 {"key":"f6f745a9","file":"packages/editor/test/in-editor/eslint.spec.mjs","name":"What ESLint can fix in a file is fixed as it's saved, with ESLint as the formatter","at":"2026-12-15T19:48:21.599Z"}
 {"key":"fa34e80d","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"F5 gives the program the variables in its folder's .env, with no launch configuration","at":"2026-12-15T19:46:57.217Z"}
 {"key":"fb88fcb2","file":"packages/editor/test/in-editor/admin.spec.mjs","name":"the API taken down with a reason, said on every page, and brought back","at":"2026-12-15T19:07:49.276Z"}
