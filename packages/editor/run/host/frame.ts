@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 import type { ToHost, ToPage } from "./serve";
 import { failureText } from "@brianjenkins94/editor-api/failures";
-import { configure, InMemory, SingleBuffer } from "@zenfs/core";
+import { configure, InMemory } from "@zenfs/core";
+import { sharedMount } from "../../shared/shared-mount";
 import { WORKSPACE_BYTES } from "../../shared/workspace-bytes";
 import { sharedStores } from "../stores";
 import { level } from "./level";
@@ -28,7 +29,7 @@ addEventListener("message", function(event: MessageEvent) {
 		await configure({
 			"mounts": {
 				"/": InMemory,
-				"/workspace": { "backend": SingleBuffer, "buffer": buffer }
+				"/workspace": sharedMount(buffer)
 			}
 		});
 		sharedStores();

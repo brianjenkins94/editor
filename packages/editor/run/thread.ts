@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { Said } from "almostnode/runtime";
-import { configure, defaultContext, InMemory, SingleBuffer } from "@zenfs/core";
+import { configure, defaultContext, InMemory } from "@zenfs/core";
+import { sharedMount } from "../shared/shared-mount";
 import { watchWorkspaceStore } from "../shared/workspace-changes";
 
 // What a thread starts with: the file its Worker was given, the run's files, and the process it's part of.
@@ -58,8 +59,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	await configure({
 		"mounts": {
 			"/": InMemory,
-			"/workspace": { "backend": SingleBuffer, "buffer": buffer },
-			"/tmp": { "backend": SingleBuffer, "buffer": tmp }
+			"/workspace": sharedMount(buffer),
+			"/tmp": sharedMount(tmp)
 		}
 	});
 

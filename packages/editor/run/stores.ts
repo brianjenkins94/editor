@@ -1,7 +1,8 @@
 import type { Answer, Told } from "./disk/worker";
 import type { Wanted } from "./install";
 import type { Fetching, Started } from "./worker";
-import { defaultContext, resolveMountConfigSync, SingleBuffer, vfs } from "@zenfs/core";
+import { defaultContext, vfs } from "@zenfs/core";
+import { sharedMount } from "../shared/shared-mount";
 import { watchWorkspaceStore } from "../shared/workspace-changes";
 import { CHANNEL_BYTES } from "./disk";
 import { Store } from "./store";
@@ -92,7 +93,7 @@ export function sharedStores(): Stores {
 			vfs.umountSync("/tmp");
 		}
 
-		const mounted = resolveMountConfigSync({ "backend": SingleBuffer, "buffer": shared.tmp });
+		const mounted = sharedMount(shared.tmp);
 
 		watchWorkspaceStore(mounted, "/tmp", () => undefined);
 		vfs.mount("/tmp", mounted);

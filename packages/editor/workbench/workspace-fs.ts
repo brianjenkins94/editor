@@ -4,11 +4,12 @@ import type { ArchSink } from "@brianjenkins94/observability";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { WorkspaceChange } from "../shared/workspace-changes";
 import { FileChangeType, FileSystemProviderCapabilities, FileType, registerFileSystemOverlay, Uri } from "@brianjenkins94/monaco-vscode-api/main";
-import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
+import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
 
 import { observeStores, ZENFS_NODE } from "../shared/architecture-zenfs";
 import { countCall, timeCall } from "../shared/fs-boundaries";
 import { fsCaller, vscodeCaller } from "../shared/fs-caller";
+import { sharedMount } from "../shared/shared-mount";
 import { WORKSPACE_BYTES } from "../shared/workspace-bytes";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { OVERRIDABLE_DEFAULTS } from "./project";
@@ -243,7 +244,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 	const buffer = shared ? new SharedArrayBuffer(WORKSPACE_BYTES) : undefined;
 
 	if (buffer !== undefined) {
-		await configure({ "mounts": { "/": InMemory, "/workspace": { "backend": SingleBuffer, "buffer": buffer } } });
+		await configure({ "mounts": { "/": InMemory, "/workspace": sharedMount(buffer) } });
 	} else {
 		await configure({ "mounts": { "/": InMemory } });
 	}
@@ -261,7 +262,6 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 
 	const store = defaultContext.mounts.get(buffer !== undefined ? "/workspace" : "/");
 
-	(store as { "attributes"?: Map<string, unknown> } | undefined)?.attributes?.set("no_atime", undefined);
 	observeStores(sink, store, buffer !== undefined, () => caller ?? fsCaller());
 
 	const readonlyPaths = new Set<string>();

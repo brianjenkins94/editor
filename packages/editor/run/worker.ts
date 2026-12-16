@@ -14,10 +14,11 @@ import type { Values } from "./values";
 import { createHub, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import { settledReach } from "@brianjenkins94/util/silo/evidence";
-import { configure, defaultContext, fs, InMemory, SingleBuffer } from "@zenfs/core";
+import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
 import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate, resolved } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
+import { sharedMount } from "../shared/shared-mount";
 import { isTestFile } from "../shared/test-selection";
 import { watchWorkspaceStore } from "../shared/workspace-changes";
 import nodeTest from "../spec/node-test.js?raw";
@@ -384,8 +385,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	await configure({
 		"mounts": {
 			"/": InMemory,
-			"/workspace": { "backend": SingleBuffer, "buffer": buffer },
-			"/tmp": { "backend": SingleBuffer, "buffer": tmp }
+			"/workspace": sharedMount(buffer),
+			"/tmp": sharedMount(tmp)
 		}
 	});
 	// (node:test, as the spec runner has it, F-25: a package's, so its output is the program's)

@@ -2,7 +2,8 @@ import type { ESLint, Linter } from "eslint";
 import type { Wanted } from "../run/install";
 import * as path from "node:path";
 import * as fs from "@brianjenkins94/util/fs";
-import { configure, InMemory, SingleBuffer } from "@zenfs/core";
+import { configure, InMemory } from "@zenfs/core";
+import { sharedMount } from "../shared/shared-mount";
 
 // What ESLint's worker starts with: the workspace, the store the session's runs share (D-7), and the word that says
 // the workspace's packages are pinned.
@@ -42,8 +43,8 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<Bundle
 	await configure({
 		"mounts": {
 			"/": InMemory,
-			"/workspace": { "backend": SingleBuffer, "buffer": buffer },
-			"/tmp": { "backend": SingleBuffer, "buffer": tmp }
+			"/workspace": sharedMount(buffer),
+			"/tmp": sharedMount(tmp)
 		}
 	});
 
