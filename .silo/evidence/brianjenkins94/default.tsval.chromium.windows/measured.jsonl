@@ -16,25 +16,25 @@
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#a click on a button whose label is its host's own text: heard by the button in the shadow root, as Web Awesome's submits its form, on either side","runs":3,"mean":64.2,"median":53.3,"sd":14}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#a click on a checkbox drawn over its input, in a shadow root's label: what's under the pointer clicked, so it's checked, on either side","runs":3,"mean":78.5,"median":57.9,"sd":28}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#actions: fill, check, select, click, press Enter submits","runs":3,"mean":127,"median":129,"sd":22.8}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#expect: waits until it holds, and .not","runs":3,"mean":1530,"median":1540,"sd":179}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#expect: waits until it holds, and .not","runs":4,"mean":1460,"median":1330,"sd":178}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: alt text","runs":3,"mean":8.74,"median":7.98,"sd":3.21}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: chained role in test id","runs":3,"mean":6.9,"median":7.02,"sd":0.19}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: css","runs":3,"mean":16.8,"median":12.3,"sd":11.1}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: css, chained","runs":3,"mean":21.7,"median":8.3,"sd":21.4}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, has","runs":3,"mean":6.29,"median":5.88,"sd":0.665}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, hasNotText","runs":3,"mean":5.56,"median":5.52,"sd":1.03}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, hasNotText","runs":4,"mean":5.87,"median":6.57,"sd":0.979}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, hasText","runs":3,"mean":5.88,"median":5.74,"sd":1.03}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, visible","runs":3,"mean":7.52,"median":7.35,"sd":1.02}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: filter, visible","runs":4,"mean":8.55,"median":8.68,"sd":1.77}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: first","runs":3,"mean":8.91,"median":8.43,"sd":0.632}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label","runs":3,"mean":8.99,"median":10.1,"sd":1.85}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, aria-label","runs":3,"mean":6.13,"median":5.95,"sd":0.305}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, checkbox","runs":3,"mean":7.24,"median":7.85,"sd":0.82}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, wrapping","runs":3,"mean":7.17,"median":7.34,"sd":0.883}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, aria-label","runs":4,"mean":6.52,"median":6.61,"sd":0.645}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, checkbox","runs":4,"mean":6.62,"median":6.19,"sd":1.16}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: label, wrapping","runs":4,"mean":6.6,"median":6.15,"sd":1.13}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: last","runs":3,"mean":70.3,"median":7.62,"sd":99.9}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: locator with hasText","runs":3,"mean":5.04,"median":5.01,"sd":0.766}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: nth, first, last","runs":3,"mean":7.22,"median":7.56,"sd":0.492}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: nth, first, last","runs":4,"mean":6.95,"median":6.52,"sd":0.575}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: placeholder","runs":3,"mean":6.69,"median":6.23,"sd":1.5}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role banner, main, contentinfo","runs":3,"mean":10.9,"median":11.4,"sd":1.56}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role banner, main, contentinfo","runs":4,"mean":10,"median":8.8,"sd":1.88}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button","runs":3,"mean":20.7,"median":12.1,"sd":15.9}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, aria-label","runs":3,"mean":20.2,"median":21.6,"sd":12.7}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role button, default submit","runs":3,"mean":30.9,"median":12.4,"sd":33.6}
@@ -53,17 +53,17 @@
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role checkbox, name","runs":3,"mean":8.55,"median":8.41,"sd":1.34}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role columnheader","runs":3,"mean":6.12,"median":5.78,"sd":2.03}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role combobox","runs":3,"mean":7.7,"median":7.24,"sd":0.943}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role dialog","runs":3,"mean":6.79,"median":6.43,"sd":0.736}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role form","runs":3,"mean":8.69,"median":9.13,"sd":1.24}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role dialog","runs":4,"mean":6.96,"median":7.35,"sd":0.666}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role form","runs":4,"mean":8.43,"median":7.83,"sd":1.1}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role group, legend","runs":3,"mean":6.75,"median":6.45,"sd":1.18}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading","runs":3,"mean":9.39,"median":9.8,"sd":1.45}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading","runs":4,"mean":8.67,"median":7.47,"sd":1.64}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading, level 2","runs":3,"mean":13,"median":11.1,"sd":3.57}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role heading, level 4","runs":3,"mean":9.21,"median":8.13,"sd":1.9}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role img","runs":3,"mean":4.7,"median":5,"sd":1.1}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role img, name","runs":3,"mean":9.94,"median":9.2,"sd":1.31}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role link","runs":3,"mean":9.85,"median":8.74,"sd":3.73}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role link, name","runs":3,"mean":10.1,"median":9.06,"sd":4.16}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role list, listitem","runs":3,"mean":6.72,"median":7.05,"sd":0.723}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role list, listitem","runs":4,"mean":6.3,"median":5.72,"sd":0.872}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role listbox","runs":3,"mean":6.5,"median":6.21,"sd":0.533}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role navigation","runs":3,"mean":8.1,"median":7.26,"sd":1.37}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role option, selected","runs":3,"mean":6.79,"median":6.52,"sd":0.824}
@@ -72,25 +72,25 @@
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role region","runs":3,"mean":6.89,"median":5.66,"sd":2.35}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role rowheader","runs":3,"mean":7.73,"median":7.65,"sd":0.154}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role searchbox","runs":3,"mean":16,"median":6.6,"sd":15.5}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role table, caption","runs":3,"mean":9.87,"median":10.7,"sd":1.88}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role table, caption","runs":4,"mean":8.88,"median":6.95,"sd":2.16}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role textbox","runs":3,"mean":8.78,"median":6.94,"sd":3.36}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role textbox, label","runs":3,"mean":9.51,"median":7.16,"sd":3.8}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: role textbox, placeholder name","runs":3,"mean":307,"median":10.5,"sd":468}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: test id","runs":3,"mean":7.48,"median":7.28,"sd":0.473}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text","runs":3,"mean":9.94,"median":9.95,"sd":0.964}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, across children","runs":3,"mean":12.9,"median":13.1,"sd":1.97}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, case-insensitive","runs":3,"mean":10.4,"median":10.8,"sd":0.685}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, across children","runs":4,"mean":11.2,"median":10.3,"sd":2.95}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, case-insensitive","runs":4,"mean":9.58,"median":9.42,"sd":1.35}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, exact","runs":3,"mean":7.9,"median":7.86,"sd":0.279}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, exact miss","runs":3,"mean":7.75,"median":6.61,"sd":1.93}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, input value","runs":3,"mean":8.34,"median":8.33,"sd":0.146}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, regex","runs":3,"mean":8.05,"median":7.94,"sd":1.12}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, whitespace","runs":3,"mean":8.54,"median":8.45,"sd":1.34}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, regex","runs":4,"mean":7.45,"median":6.66,"sd":1.3}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: text, whitespace","runs":4,"mean":8.1,"median":7.09,"sd":1.31}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#finds as Playwright does: title","runs":3,"mean":9.06,"median":7.63,"sd":3.2}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#into frames, as Playwright goes: what's in one, and in one in it, and not what's outside","runs":3,"mean":422,"median":431,"sd":52.2}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#into open shadow roots, as Playwright goes: selectors crossing them, roles, names, text and actions","runs":3,"mean":304,"median":247,"sd":96.3}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#keys, as real ones send them: each key's code and legacy keyCode, punctuation's not its character's","runs":3,"mean":405,"median":419,"sd":189}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#states, as Playwright reads them","runs":3,"mean":87.2,"median":98.8,"sd":15.9}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#toHaveCSS: a property's computed value, a custom property's too, as the browser computes it","runs":3,"mean":341,"median":274,"sd":108}
-{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#typing into an EditContext, as real keys do: the same events, the same text","runs":3,"mean":34.7,"median":34.9,"sd":2.66}
+{"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#typing into an EditContext, as real keys do: the same events, the same text","runs":4,"mean":37.3,"median":38.1,"sd":4.62}
 {"program":"packages/playwright/test/engine.test.mjs","test":"packages/playwright/test/engine.test.mjs#waiting: an action waits for its element; strictness and covering are said","runs":3,"mean":1990,"median":1810,"sd":245}
 {"program":"packages/pool/src/index.ts","runs":3,"clean":2,"mean":10200,"median":5100,"sd":7220}
