@@ -10,7 +10,8 @@ export interface Thread {
 	"terminate": () => void;
 }
 
-export interface ThreadOptions { "workerData"?: unknown; "threadId": number }
+// (with `eval`, what it's given is its code, not its file)
+export interface ThreadOptions { "workerData"?: unknown; "threadId": number; "eval": boolean }
 
 // What starts a thread, the host's (setThreads): Run File's runs the file in a Web Worker of its own, over the run's
 // files, as rolldown's wasm32-wasi binding runs its threads. Without one, nothing can be started.
@@ -41,7 +42,7 @@ export class Worker extends EventEmitter {
 	public resourceLimits = {};
 	private readonly thread: Thread | undefined;
 
-	public constructor(filename: string | URL, options: { "workerData"?: unknown } = {}) {
+	public constructor(filename: string | URL, options: { "workerData"?: unknown; "eval"?: boolean } = {}) {
 		super();
 		started += 1;
 		this.threadId = started;
@@ -54,7 +55,7 @@ export class Worker extends EventEmitter {
 
 		this.thread = threads(filename instanceof URL
 			? decodeURIComponent(filename.pathname)
-			: filename, { "workerData": options.workerData, "threadId": this.threadId });
+			: filename, { "workerData": options.workerData, "threadId": this.threadId, "eval": options.eval === true });
 		this.thread.listen((said) => {
 			if ("message" in said) {
 				this.emit("message", said.message);

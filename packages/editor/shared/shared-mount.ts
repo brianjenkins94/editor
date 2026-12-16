@@ -28,12 +28,13 @@ if (isEntry(import.meta)) {
 	// keeps one record of a file however many times it's mounted there)
 	const reading = fs.openSync("/host/bundle.mjs", "r");
 	const run = new Worker(`
-		const { workerData } = require("node:worker_threads");
+		const { parentPort, workerData } = require("node:worker_threads");
 
 		import(workerData.zenfs).then(function({ fs, resolveMountConfigSync, SingleBuffer, vfs }) {
 			fs.mkdirSync("/run");
 			vfs.mount("/run", resolveMountConfigSync({ "backend": SingleBuffer, "buffer": workerData.buffer }));
 			fs.writeFileSync("/run/bundle.mjs", "export const bundled = true;");
+			parentPort.postMessage("written");
 		});
 	`, {
 		"eval": true,
@@ -43,7 +44,8 @@ if (isEntry(import.meta)) {
 		}
 	});
 
-	await once(run, "exit");
+	await once(run, "message");
+	await run.terminate();
 	fs.readSync(reading, new Uint8Array(1), 0, 1, 0);
 	fs.closeSync(reading);
 	assert.equal(fs.readFileSync("/host/bundle.mjs", "utf8"), "export const bundled = true;");

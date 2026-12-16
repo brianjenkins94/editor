@@ -1,12 +1,13 @@
 /// <reference types="vite/client" />
 import type { Said } from "almostnode/runtime";
-import { configure, defaultContext, InMemory } from "@zenfs/core";
+import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
 import { sharedMount } from "../shared/shared-mount";
 import { watchWorkspaceStore } from "../shared/workspace-changes";
 
-// What a thread starts with: the file its Worker was given, the run's files, and the process it's part of.
+// What a thread starts with: the file its Worker was given, or its code, the run's files, and the process it's part of.
 export interface Begun {
-	"filename": string;
+	"filename"?: string;
+	"code"?: string;
 	"workerData": unknown;
 	"threadId": number;
 	"cwd": string;
@@ -54,7 +55,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	begun = true;
 
-	const { filename, workerData, threadId, cwd, env, buffer, store, disk, tmp, synced, writes } = event.data as Begun;
+	const { code, filename = "/worker-eval.cjs", workerData, threadId, cwd, env, buffer, store, disk, tmp, synced, writes } = event.data as Begun;
 
 	await configure({
 		"mounts": {
@@ -63,6 +64,11 @@ addEventListener("message", async function(event: MessageEvent) {
 			"/tmp": sharedMount(tmp)
 		}
 	});
+
+	// (code it was given is a file in this thread's own memory, which no one else sees)
+	if (code !== undefined) {
+		fs.writeFileSync(filename, code);
+	}
 
 	for (const folder of ["/workspace", "/tmp"]) {
 		watchWorkspaceStore(defaultContext.mounts.get(folder), folder, () => undefined, undefined, function(changes) {

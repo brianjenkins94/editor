@@ -789,6 +789,16 @@ function makeMutable(mod: Record<string, unknown>): Record<string, unknown> {
 
 const pathShim = path.posix;
 
+// What node:events has beside its class, once and on among them, is listed, as Node lists it: unenv's, the editor's, are
+// static getters, which an import() of the module, made of the names it lists, would leave out.
+for (const name of ["on", "once", "getEventListeners", "getMaxListeners", "setMaxListeners", "addAbortListener", "EventEmitter", "EventEmitterAsyncResource"]) {
+	const had = Object.getOwnPropertyDescriptor(eventsShim, name);
+
+	if (had?.configurable === true) {
+		Object.defineProperty(eventsShim, name, { ...had, "enumerable": true });
+	}
+}
+
 // Node's base64url, on a Buffer without it, as unenv's, the editor's, is. Its base64 reads base64url already, since its
 // decoder takes - and _, so written it's base64 with + and / as - and _, and no padding.
 function withBase64url(BufferClass: typeof Buffer): void {

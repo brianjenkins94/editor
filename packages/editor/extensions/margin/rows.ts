@@ -296,12 +296,20 @@ if (isEntry(import.meta)) {
 	// As many values as a run tells of a file (20,000, run/values.ts) draw at once, however they're made.
 	const TOLD = 20_000;
 
-	function drawn(values: LiveValue[], calls: Map<number, LiveCall>): Row[] {
+	function timed(values: LiveValue[], calls: Map<number, LiveCall>): { "rows": Row[]; "took": number } {
 		const started = performance.now();
 		const rows = rowsOf(values, calls);
-		const took = performance.now() - started;
 
-		assert.ok(took < 1000, `drawn in ${Math.round(took)} ms`);
+		return { "rows": rows, "took": performance.now() - started };
+	}
+
+	// (a run in the editor steps this test, so it's slower than the Margin: there, four times the values may take at most
+	// eight times as long, which one pass over them does and a pass for each doesn't)
+	function drawn(values: LiveValue[], calls: Map<number, LiveCall>): Row[] {
+		const quarter = timed(values.slice(0, values.length / 4), calls);
+		const { rows, took } = timed(values, calls);
+
+		assert.ok(took < 1000 || took < quarter.took * 8, `drawn in ${Math.round(took)} ms, a quarter in ${Math.round(quarter.took)} ms`);
 
 		return rows;
 	}

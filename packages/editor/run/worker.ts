@@ -692,7 +692,9 @@ addEventListener("message", async function(event: MessageEvent) {
 		say({ "thread": writes.port1 }, [writes.port1]);
 
 		thread.postMessage({
-			"filename": fs.realpathSync(filename),
+			...options.eval
+				? { "code": filename }
+				: { "filename": fs.realpathSync(filename) },
 			"workerData": options.workerData,
 			"threadId": options.threadId,
 			"cwd": packages.getProcess().cwd(),
