@@ -16,13 +16,23 @@ test("a package with a native binding runs on its WebAssembly one", async ({ pag
 			"dependencies": { "lightningcss": "^1", "rolldown": "^1" }
 		}, undefined, 2) + "\n",
 		"answer.js": "export const answer = 6 * 7;\n",
-		"bundle.mjs": "import { transform } from \"lightningcss\";\nimport { rolldown } from \"rolldown\";\n\nconst bundle = await rolldown({ \"input\": \"answer.js\" });\nconst { output } = await bundle.generate({ \"format\": \"esm\" });\n\nconsole.log(output[0].code);\nconsole.log(String(transform({ \"filename\": \"a.css\", \"code\": Buffer.from(\"a { margin: 0px 0px }\"), \"minify\": true }).code));\n"
+		// (one short line, as the test's terminal shows few: what's printed before the prompt can be gone as soon as it's there)
+		"bundle.mjs": [
+			"import { transform } from \"lightningcss\";",
+			"import { rolldown } from \"rolldown\";",
+			"",
+			"const bundle = await rolldown({ \"input\": \"answer.js\" });",
+			"const { output } = await bundle.generate({ \"format\": \"esm\" });",
+			"const { code } = transform({ \"filename\": \"a.css\", \"code\": Buffer.from(\"a { margin: 0px 0px }\"), \"minify\": true });",
+			"",
+			"console.log(output[0].code.match(/const answer.*/)[0], String(code));",
+			""
+		].join("\n")
 	});
 	const { input, output } = await openTerminal(workbench);
 
 	await input.pressSequentially("node bundle.mjs\n");
-	await expect(output).toContainText("const answer = 42;", { "timeout": 240_000 });
-	await expect(output).toContainText("a{margin:0}", { "timeout": 60_000 });
+	await expect(output).toContainText("const answer = 42; a{margin:0}", { "timeout": 240_000 });
 });
 
 // esbuild, a native binary, is its WebAssembly build in a run (D-52), reading the program's files and a package no run has
@@ -42,10 +52,14 @@ test("a program builds with esbuild", async ({ page }) => {
 			"import { readFileSync } from \"node:fs\";",
 			"import { build } from \"esbuild\";",
 			"",
+			"const said = [];",
+			"",
 			"for (const named of [\"first\", \"second\"]) {",
 			"\tawait build({ \"entryPoints\": [\"entry.ts\"], \"bundle\": true, \"format\": \"esm\", \"define\": { \"NAMED\": JSON.stringify(named) }, \"outfile\": \"dist/\" + named + \"/entry.js\" });",
-			"\tconsole.log(readFileSync(\"dist/\" + named + \"/entry.js\", \"utf8\").match(/function bytesToHex|console\\.log.*/g).join(\" then \"));",
+			"\tsaid.push(readFileSync(\"dist/\" + named + \"/entry.js\", \"utf8\").match(/function bytesToHex|console\\.log\\(\"\\w+\"/g).join(\" \"));",
 			"}",
+			"",
+			"console.log(said.join(\" \").replace(/function |console\\.log/g, \"\"));",
 			""
 		].join("\n"),
 		// (what esbuild writes, allowed, so the run doesn't stop to ask: D-16)
@@ -70,8 +84,7 @@ test("a program builds with esbuild", async ({ page }) => {
 	const { input, output } = await openTerminal(workbench);
 
 	await input.pressSequentially("node bundle.mjs\n");
-	await expect(output).toContainText("function bytesToHex then console.log(\"first\", answer);", { "timeout": 120_000 });
-	await expect(output).toContainText("function bytesToHex then console.log(\"second\", answer);", { "timeout": 30_000 });
+	await expect(output).toContainText("bytesToHex (\"first\" bytesToHex (\"second\"", { "timeout": 120_000 });
 });
 
 test("a package's types check what's imported from it, as in a clone", async ({ page }) => {

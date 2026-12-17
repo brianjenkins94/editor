@@ -9,6 +9,7 @@
  * own debug-mcp on :7378 is kept out (it may be an older build); `debugMcp: true` starts this checkout's instead.
  */
 import { spawn } from "node:child_process";
+import * as os from "node:os";
 import * as path from "node:path";
 import { after, before } from "node:test";
 import { stripVTControlCharacters } from "node:util";
@@ -366,6 +367,15 @@ export async function startSession(options = {}) {
 	await options.prepare?.(context);
 
 	const page = await context.newPage();
+
+	// A page that crashed, and why: Playwright says only that it did. (the error code is the system's: on Windows
+	// -536870904, 0xE0000008, is out of memory, and on Linux 5 and 6 are a trap and an abort)
+	const targets = await browser.newBrowserCDPSession();
+
+	targets.on("Target.targetCrashed", ({ status, errorCode }) => {
+		console.error(`[page crashed] ${status}, ${String(errorCode)}; ${String(Math.round(os.freemem() / 1048576))} MB of the machine's memory free`);
+	});
+	await targets.send("Target.setDiscoverTargets", { "discover": true });
 
 	// ARCH_CPU_THROTTLE=N: the page's CPU N times slower (Chromium's throttling) — CI's slower runners, here.
 	if (process.env.ARCH_CPU_THROTTLE !== undefined) {
