@@ -280,15 +280,6 @@ function trackCall(method: "statSync" | "readdirSync", path: string): void {
 
 	map.set(path, count);
 
-  // Log at different thresholds to understand the pattern
-	if (count === 10 && path.includes("_generated")) {
-		console.warn(`[fs] ${method} called ${count}x on ${path}`);
-    // Print full stack trace at 10 calls to see the call path
-		const err = new Error("Stack of the repeated calls.");
-
-		console.log(`[fs] Stack at ${count} calls:`, err.stack?.split("\n").slice(1, 10).join("\n"));
-	}
-
 	if (count === 50) {
 		console.warn(`[fs] Potential infinite loop: ${method} called ${count}+ times on ${path}`);
 	}
@@ -362,6 +353,39 @@ function entriesOf(vfs: Files, path: string, recursive: boolean): string[] {
 	return entries;
 }
 
+export interface ReaddirOptions { "withFileTypes"?: boolean; "encoding"?: string | null; "recursive"?: boolean }
+
+// What a readdir gives, whichever way it's asked: synchronously, as a promise or with a callback.
+function listingOf(vfs: Files, path: string, options?: ReaddirOptions | string): string[] | Dirent[] {
+	const { withFileTypes, recursive } = typeof options === "string"
+		? {}
+		: options ?? {};
+
+	if (withFileTypes === true && recursive === true) {
+		throw new Error("Not yet implemented.");
+	}
+
+	const entries = entriesOf(vfs, path, recursive === true);
+
+	if (withFileTypes !== true) {
+		return entries;
+	}
+
+	return entries.map(function(name) {
+		const entryPath = path.endsWith("/")
+			? path + name
+			: path + "/" + name;
+
+		try {
+			const stat = vfs.statSync(entryPath);
+
+			return new Dirent(name, stat.isDirectory(), stat.isFile());
+		} catch {
+			return new Dirent(name, false, true); // Default to file if stat fails
+		}
+	});
+}
+
 export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
   // Helper to resolve paths with cwd
 	const resolvePath = (pathLike: unknown) => toPath(pathLike, getCwd);
@@ -418,37 +442,8 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 		"lstat": function(pathLike: unknown): Promise<Stats> {
 			return this.stat(resolvePath(pathLike));
 		},
-		"readdir": function(pathLike: unknown, options?: { "withFileTypes"?: boolean } | string): Promise<string[] | Dirent[]> {
-			return settle(function(): string[] | Dirent[] {
-				const path = resolvePath(pathLike);
-				const entries = vfs.readdirSync(path);
-				const opts = typeof options === "string"
-					? {}
-					: options;
-
-				if (opts?.withFileTypes) {
-					return entries.map((name) => {
-						const entryPath = path.endsWith("/")
-							? path + name
-							: path + "/" + name;
-						let isDir = false;
-						let isFile: boolean;
-
-						try {
-							const stat = vfs.statSync(entryPath);
-
-							isDir = stat.isDirectory();
-							isFile = stat.isFile();
-						} catch {
-							isFile = true;
-						}
-
-						return new Dirent(name, isDir, isFile);
-					});
-				}
-
-				return entries;
-			});
+		"readdir": function(pathLike: unknown, options?: ReaddirOptions | string): Promise<string[] | Dirent[]> {
+			return settle(() => listingOf(vfs, resolvePath(pathLike), options));
 		},
 		"mkdir": function(pathLike: unknown, options?: { "recursive"?: boolean }): Promise<void> {
 			return settle(function() {
@@ -551,84 +546,20 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 			vfs.mkdirSync(path, options);
 		},
 
-		"readdirSync": function(pathLike: unknown, options?: { "withFileTypes"?: boolean; "encoding"?: string; "recursive"?: boolean } | string): string[] | Dirent[] {
+		"readdirSync": function(pathLike: unknown, options?: ReaddirOptions | string): string[] | Dirent[] {
 			const path = resolvePath(pathLike);
 
 			trackCall("readdirSync", path);
 
-      // Handle withFileTypes option - returns Dirent objects instead of strings
-			const opts = typeof options === "string"
-				? { "encoding": options }
-				: options;
-
-			const recursive = typeof options === "object" && options.recursive === true;
-
-			if (opts?.withFileTypes && recursive) {
-				throw new Error("Not yet implemented.");
-			}
-
-			const entries = entriesOf(vfs, path, recursive);
-
-			if (opts?.withFileTypes) {
-				const dirents: Dirent[] = entries.map((name) => {
-					const entryPath = path.endsWith("/")
-						? path + name
-						: path + "/" + name;
-					let isDir = false;
-					let isFile: boolean;
-
-					try {
-						const stat = vfs.statSync(entryPath);
-
-						isDir = stat.isDirectory();
-						isFile = stat.isFile();
-					} catch {
-						isFile = true; // Default to file if stat fails
-					}
-
-					return new Dirent(name, isDir, isFile);
-				});
-
-        // Debug: Log readdirSync results for _generated
-				if (path.includes("_generated")) {
-					console.log(`[fs] readdirSync(${path}, withFileTypes) -> [${dirents.map((dirent) => dirent.name).join(", ")}]`);
-				}
-
-				return dirents;
-			}
-
-      // Debug: Log readdirSync results for _generated
-			if (path.includes("_generated")) {
-				console.log(`[fs] readdirSync(${path}) -> [${entries.join(", ")}]`);
-			}
-
-			return entries;
+			return listingOf(vfs, path, options);
 		},
 
 		"statSync": function(pathLike: unknown, options?: StatOptions): Stats | undefined {
-			const origPath = typeof pathLike === "string"
-				? pathLike
-				// eslint-disable-next-line ts/no-base-to-string -- It's only logged.
-				: String(pathLike);
 			const path = resolvePath(pathLike);
 
 			trackCall("statSync", path);
-			const result = statOf((at) => vfs.statSync(at), path, options);
 
-			if (result === undefined) {
-				return result;
-			}
-
-      // Debug: Log all statSync calls on _generated paths (show if path was modified)
-			if (path.includes("_generated")) {
-				const wasRemapped = origPath !== path;
-
-				console.log(`[fs] statSync(${origPath}${wasRemapped
-					? " -> " + path
-					: ""}) -> isDir: ${result.isDirectory()}`);
-			}
-
-			return result;
+			return statOf((at) => vfs.statSync(at), path, options);
 		},
 
 		"lstatSync": function(pathLike: unknown, options?: StatOptions): Stats | undefined {
@@ -872,14 +803,7 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 		},
 
 		"unlinkSync": function(pathLike: unknown): void {
-			const path = resolvePath(pathLike);
-
-      // Debug: Log unlink calls on _generated
-			if (path.includes("_generated")) {
-				console.log(`[fs] unlinkSync(${path})`);
-			}
-
-			vfs.unlinkSync(path);
+			vfs.unlinkSync(resolvePath(pathLike));
 		},
 
 		"rmdirSync": function(pathLike: unknown): void {
@@ -949,47 +873,14 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 
 		"readdir": function(
 			pathLike: unknown,
-			optionsOrCallback?: { "withFileTypes"?: boolean } | ((err: Error | null, files?: string[] | Dirent[]) => void),
+			optionsOrCallback: ReaddirOptions | string | ((err: Error | null, files?: string[] | Dirent[]) => void),
 			callback?: (err: Error | null, files?: string[] | Dirent[]) => void
 		): void {
-			const cb = typeof optionsOrCallback === "function"
-				? optionsOrCallback
-				: callback;
-			const opts = typeof optionsOrCallback === "function"
-				? undefined
-				: optionsOrCallback;
-			const path = resolvePath(pathLike);
+			const [listed, options] = typeof optionsOrCallback === "function"
+				? [optionsOrCallback, undefined]
+				: [callback, optionsOrCallback];
 
-			try {
-				const entries = vfs.readdirSync(path);
-
-				if (opts?.withFileTypes) {
-					const dirents: Dirent[] = entries.map((name) => {
-						const entryPath = path.endsWith("/")
-							? path + name
-							: path + "/" + name;
-						let isDir = false;
-						let isFile: boolean;
-
-						try {
-							const stat = vfs.statSync(entryPath);
-
-							isDir = stat.isDirectory();
-							isFile = stat.isFile();
-						} catch {
-							isFile = true;
-						}
-
-						return new Dirent(name, isDir, isFile);
-					});
-
-					cb?.(null, dirents);
-				} else {
-					cb?.(null, entries);
-				}
-			} catch (err) {
-				cb?.(err as Error);
-			}
+			called(() => listingOf(vfs, resolvePath(pathLike), options), listed);
 		},
 
 		"realpath": function(pathLike: unknown, callback: (err: Error | null, resolvedPath?: string) => void): void {

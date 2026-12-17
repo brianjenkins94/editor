@@ -2861,12 +2861,16 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/imports-made.cjs`, "module.exports = import(\"./made.js\").then((made) => typeof made.createMade);\n");
 		assert.equal(await (program(`${folder}/imports-made.cjs`) as Promise<string>), "function");
 
-		// A recursive readdir lists what's in the folders below too, as the editor's ESLint config reads Web Awesome's
-		// stylesheets for the classes they declare.
+		// A recursive readdir lists what's in the folders below too, whichever way it's asked, as the editor's ESLint config
+		// reads Web Awesome's stylesheets for the classes they declare.
 		disk.mkdirSync(`${folder}/styles/utilities`, { "recursive": true });
 		disk.writeFileSync(`${folder}/styles/utilities/gap.css`, ".wa-gap-xs {}\n");
-		disk.writeFileSync(`${folder}/lists.js`, "module.exports = require(\"fs\").readdirSync(__dirname + \"/styles\", { recursive: true }).sort();\n");
-		assert.deepEqual(program(`${folder}/lists.js`), ["utilities", "utilities/gap.css"]);
+		disk.writeFileSync(`${folder}/lists.js`, [
+			"const fs = require(\"fs\");",
+			"const asked = [__dirname + \"/styles\", { recursive: true }];",
+			"module.exports = Promise.all([fs.readdirSync(...asked), fs.promises.readdir(...asked), new Promise((resolve, reject) => fs.readdir(...asked, (error, names) => error ? reject(error) : resolve(names)))]);"
+		].join("\n"));
+		assert.deepEqual(await (program(`${folder}/lists.js`) as Promise<string[][]>), Array.from({ "length": 3 }, () => ["utilities", "utilities/gap.css"]));
 
 		// ajv 6 compiles a schema of 1,000 properties, as it must @eslint/css's use-baseline's 580 for ESLint to check a
 		// config in a browser's worker. (ESLint's ajv, with what it requires.)
