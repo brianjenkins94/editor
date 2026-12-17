@@ -3,6 +3,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 
 import { fs as store } from "@zenfs/core";
 import { callerFs } from "../../shared/fs-caller";
+import { resolvePosix } from "./paths";
 
 const zenfs = callerFs(store, "terminal");
 
@@ -93,25 +94,6 @@ function fromBytes(bytes: Uint8Array, encoding: string): string {
 	return encoding === "base64"
 		? btoa(chars)
 		: chars;
-}
-
-function resolvePosix(base: string, path: string): string {
-	const combined = path.startsWith("/")
-		? path
-		: `${base.endsWith("/")
-			? base.slice(0, -1)
-			: base}/${path}`;
-	const stack: string[] = [];
-
-	for (const part of combined.split("/")) {
-		if (part === "..") {
-			stack.pop();
-		} else if (part !== "" && part !== ".") {
-			stack.push(part);
-		}
-	}
-
-	return `/${stack.join("/")}`;
 }
 
 export function createWorkspaceTerminalFs(api: VscodeApi): IFileSystem {

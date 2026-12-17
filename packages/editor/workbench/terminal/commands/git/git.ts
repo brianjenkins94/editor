@@ -7,7 +7,8 @@ import { findRoot, add as gitAdd, init, listFiles, version } from "isomorphic-gi
 import * as engine from "../../../git-engine";
 import { unifiedDiff } from "../../../git-service";
 import { fromBytes, toBytes } from "../../bytes";
-import { absolute, cloneFrom, commitHere, pullFastForward, pushTo, repositoryOf, revParse, showBlob } from "./elsewhere";
+import { resolvePosix } from "../../paths";
+import { cloneFrom, commitHere, pullFastForward, pushTo, repositoryOf, revParse, showBlob } from "./elsewhere";
 import { httpBackend } from "./http-backend";
 
 type Result = CommandResult;
@@ -93,7 +94,7 @@ const ELSEWHERE: Record<string, Handler> = {
 };
 
 function inRepo(cwd: string, path: string): string | undefined {
-	const resolved = absolute(cwd, path);
+	const resolved = resolvePosix(cwd, path);
 
 	if (resolved === ROOT) {
 		return "";
@@ -274,7 +275,7 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 		const setting = (leading["config"] ?? []).find((each) => !SETTINGS.has(each));
 		const here = {
 			...ctx,
-			"cwd": (leading["directory"] ?? []).reduce(absolute, ctx.cwd)
+			"cwd": (leading["directory"] ?? []).reduce(resolvePosix, ctx.cwd)
 		};
 
 		if (setting !== undefined) {
@@ -301,7 +302,7 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 	return Object.fromEntries(Object.entries({
 		"version": () => Promise.resolve(ok(`git version isomorphic-git ${version()}\n`)),
 		"init": async (config, ctx) => {
-			const folder = absolute(ctx.cwd, config.get("directory") as string);
+			const folder = resolvePosix(ctx.cwd, config.get("directory") as string);
 			const bare = config.get("bare") === true;
 			const branch = config.get("initialBranch") as string;
 
@@ -333,10 +334,10 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 				return fail(`fatal: git clone here takes a repository at a path, not '${repository}': the top bar's GitHub button loads one from GitHub`, 128);
 			}
 
-			const path = absolute(ctx.cwd, repository);
+			const path = resolvePosix(ctx.cwd, repository);
 			const directory = config.get("directory") as string || path.split("/").at(-1).replace(/\.git$/u, "");
 
-			await cloneFrom(path, absolute(ctx.cwd, directory));
+			await cloneFrom(path, resolvePosix(ctx.cwd, directory));
 
 			return {
 				"stdout": "",
@@ -367,9 +368,9 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 					await gitAdd({
 						"fs": zenfs,
 						"dir": dir,
-						"filepath": absolute(ctx.cwd, path) === dir
+						"filepath": resolvePosix(ctx.cwd, path) === dir
 							? "."
-							: absolute(ctx.cwd, path).slice(dir.length + 1)
+							: resolvePosix(ctx.cwd, path).slice(dir.length + 1)
 					});
 				}
 

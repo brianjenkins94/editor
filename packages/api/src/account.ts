@@ -54,7 +54,7 @@ export async function revokeAllEndpoint(context: Context<AppEnv>): Promise<Respo
 }
 
 /** How long a deleted account is kept, restorable by signing in again, before the daily cron purges it. */
-export const GRACE_DAYS = 30;
+const GRACE_DAYS = 30;
 
 const GRACE = GRACE_DAYS * 86_400_000;
 

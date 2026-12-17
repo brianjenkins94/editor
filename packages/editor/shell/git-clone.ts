@@ -1,9 +1,9 @@
 // eslint-disable-next-line node/prefer-global/buffer -- the browser has NO global Buffer; this import IS the polyfill we assign to globalThis below (isomorphic-git needs it)
 import { Buffer } from "node:buffer";
 import { fs, InMemory } from "@zenfs/core";
-import type { HttpClient } from "isomorphic-git";
 import { clone, currentBranch } from "isomorphic-git";
 import http from "isomorphic-git/http/web";
+import { answerOf, remoteHttp } from "../shared/git-remote";
 import { API, dpopFetch } from "./session";
 
 // eslint-disable-next-line ts/naming-convention -- the `Buffer` global isomorphic-git reads
@@ -18,37 +18,17 @@ export interface ClonedRepo {
 	"files": { "path": string; "bytes": Uint8Array }[];
 }
 
-const signedInHttp: HttpClient = {
-	"request": async ({ url, method = "GET", headers = {}, body }) => {
-		const chunks: Uint8Array[] = [];
-
-		for await (const chunk of body ?? []) {
-			chunks.push(chunk);
-		}
-
-		const sent = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
-
-		chunks.reduce((offset, chunk) => {
-			sent.set(chunk, offset);
-
-			return offset + chunk.length;
-		}, 0);
-
-		const response = await dpopFetch(url, { "method": method, "headers": headers, ...sent.length === 0 ? {} : { "body": sent } });
-		const received = new Uint8Array(await response.arrayBuffer());
-
-		return {
-			"url": url,
-			"method": method,
-			"statusCode": response.status,
-			"statusMessage": response.statusText,
-			"headers": Object.fromEntries(response.headers),
-			"body": (async function* () {
-				yield received;
-			})()
-		};
-	}
-};
+const signedInHttp = remoteHttp(async function({ url, method, headers, body }) {
+	return answerOf(await dpopFetch(url, {
+		"method": method,
+		"headers": headers,
+		...body === undefined
+			? {}
+			: {
+					"body": new Uint8Array(body)
+				}
+	}));
+});
 
 export async function cloneRepo(owner: string, repo: string, signedIn: boolean): Promise<ClonedRepo> {
 	const dir = MOUNT + "/" + owner + "-" + repo;

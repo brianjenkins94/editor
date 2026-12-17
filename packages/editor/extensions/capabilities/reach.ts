@@ -140,7 +140,7 @@ function parseShorthand(spec: string): Matcher {
 }
 
 /** Basic shorthand and/or structured matchers → the structured list `findReach` runs against. */
-export function normalize(config: MatcherConfig): Matcher[] {
+function normalize(config: MatcherConfig): Matcher[] {
 	const list = Array.isArray(config)
 		? config
 		: [config];

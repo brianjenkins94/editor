@@ -13,7 +13,6 @@
     "@bablr/agast-helpers": "latest",
     "@bablr/agast-vm-helpers": "latest",
     "@bablr/helpers": "latest",
-    "@bablr/language-en-blank-space": "latest",
     "@bablr/language-en-esnext": "latest",
     "bablr": "latest"
   },

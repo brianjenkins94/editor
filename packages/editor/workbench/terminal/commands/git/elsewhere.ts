@@ -1,6 +1,7 @@
 import { isEntry } from "@brianjenkins94/util/env";
 import { fs } from "@zenfs/core";
 import { clone, commit, currentBranch, fastForward, findRoot, getConfig, push, readBlob, resolveRef, setConfig } from "isomorphic-git";
+import { resolvePosix } from "../../paths";
 import { LOCAL, localHttp } from "./http-backend";
 
 // git in a repository other than the workspace's, as a program's test makes one and pushes between them: a remote is a
@@ -8,29 +9,12 @@ import { LOCAL, localHttp } from "./http-backend";
 
 export type Where = { "dir": string } | { "gitdir": string };
 
-// A path, as the directory it's given in resolves it.
-export function absolute(cwd: string, path: string): string {
-	const parts: string[] = [];
-
-	for (const part of (path.startsWith("/")
-		? path
-		: `${cwd}/${path}`).split("/")) {
-		if (part === "..") {
-			parts.pop();
-		} else if (part !== "" && part !== ".") {
-			parts.push(part);
-		}
-	}
-
-	return "/" + parts.join("/");
-}
-
 // The repository --git-dir names, or the one the directory is in.
 export async function repositoryOf(cwd: string, gitdir?: string): Promise<Where> {
 	return gitdir === undefined
 		? { "dir": await findRoot({ "fs": fs, "filepath": cwd }) }
 		: {
-				"gitdir": absolute(cwd, gitdir)
+				"gitdir": resolvePosix(cwd, gitdir)
 			};
 }
 

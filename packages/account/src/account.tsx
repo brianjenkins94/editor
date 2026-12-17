@@ -46,6 +46,23 @@ async function postWithReason<T>(submit: AccountApi["submit"], path: string, for
 	}
 }
 
+/** Goes to the page `path` answers with, which comes back here: busy until then, or the problem if it doesn't go. */
+async function leaveFor(submit: AccountApi["submit"], path: string, setBusy: (busy: boolean) => void, setProblem: (problem: string | undefined) => void): Promise<void> {
+	setBusy(true);
+	setProblem(undefined);
+
+	const answer = await postWithReason<{ "location": string }>(submit, path, { "return": location.href });
+
+	if (answer.ok && answer.body.location !== undefined) {
+		location.assign(answer.body.location);
+	} else {
+		setBusy(false);
+		setProblem("reason" in answer
+			? answer.reason
+			: undefined);
+	}
+}
+
 /** A way in that's another account's (the API's 409): whose, and whether it holds nothing else, so it can be merged in. */
 interface Taken { "account": string; "mergeable": boolean }
 
@@ -137,18 +154,7 @@ function ConnectGitHub({ onChanged }: { "onChanged": () => void }) {
 			<div>
 				<wa-button
 					loading={busy}
-					onClick={() => {
-						setBusy(true);
-						setProblem(undefined);
-						void postWithReason<{ "location": string }>(api.submit, "/account/github", { "return": location.href }).then((answer) => {
-							if (answer.ok && answer.body.location !== undefined) {
-								location.assign(answer.body.location);
-							} else {
-								setBusy(false);
-								setProblem("reason" in answer ? answer.reason : undefined);
-							}
-						});
-					}}
+					onClick={() => { void leaveFor(api.submit, "/account/github", setBusy, setProblem); }}
 				>
 					Connect GitHub
 				</wa-button>
@@ -226,18 +232,7 @@ function Passkeys({ account, onChanged }: { "account": Account; "onChanged": () 
 			<div>
 				<wa-button
 					loading={busy}
-					onClick={() => {
-						setBusy(true);
-						setProblem(undefined);
-						void postWithReason<{ "location": string }>(api.submit, "/account/passkey", { "return": location.href }).then((answer) => {
-							if (answer.ok && answer.body.location !== undefined) {
-								location.assign(answer.body.location);
-							} else {
-								setBusy(false);
-								setProblem("reason" in answer ? answer.reason : undefined);
-							}
-						});
-					}}
+					onClick={() => { void leaveFor(api.submit, "/account/passkey", setBusy, setProblem); }}
 				>
 					Add a passkey
 				</wa-button>

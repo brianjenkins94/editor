@@ -208,7 +208,7 @@ export function approxSize(value: unknown, depth = 0): number {
  *  number, a UUID, 8+ hex digits, or 12+ lowercase letters and digits with at least one digit (a word isn't). */
 /** The context a hub id is: `<name>#<instance>` — an id an edge gave one of several hubs of one name (each worker a
  *  debugger starts, editor-api's linkRuntime) — is an instance of `<name>`, the rest themselves. */
-export function contextOf(id: string): string {
+function contextOf(id: string): string {
 	const at = id.indexOf("#");
 
 	return at === -1 ? id : id.slice(0, at);

@@ -28,7 +28,7 @@ export interface NetworkProbeOptions extends ProbeOptions {
 const WIRE = "\0hub";
 
 /** Is this a `@brianjenkins94/hub` wire frame (object, or its JSON text over a WebSocket)? */
-export function isHubFrame(data: unknown): boolean {
+function isHubFrame(data: unknown): boolean {
 	if (typeof data === "string") {
 		return data.startsWith("{\"\\u0000hub\"");
 	}

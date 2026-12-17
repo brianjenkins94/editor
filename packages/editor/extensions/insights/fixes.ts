@@ -1,16 +1,8 @@
 import type { EvidenceStore } from "@brianjenkins94/editor-api/evidence";
 import type { Suggestion } from "./suggestions";
 import * as vscode from "vscode";
+import { CODE, CODE_SELECTOR, watchEditors } from "./editors";
 import { suggestions } from "./suggestions";
-
-const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/u;
-
-const CODE_SELECTOR = [
-	"typescript",
-	"typescriptreact",
-	"javascript",
-	"javascriptreact"
-].map((language) => ({ "language": language }));
 
 const PURPLE = { "dark": "#b180d7", "light": "#8250df" };
 const ALPHA = ["99", "cc", "ff"];
@@ -105,8 +97,6 @@ export function registerFixes(context: vscode.ExtensionContext, store: EvidenceS
 		}
 	};
 
-	let typing: ReturnType<typeof setTimeout> | undefined;
-
 	context.subscriptions.push(
 		diagnostics,
 		...Object.values(styles).flat(),
@@ -129,32 +119,10 @@ export function registerFixes(context: vscode.ExtensionContext, store: EvidenceS
 		}, {
 			"providedCodeActionKinds": [vscode.CodeActionKind.QuickFix]
 		}),
-		store.onDidChange((file) => {
-			for (const editor of vscode.window.visibleTextEditors.filter((candidate) => vscode.workspace.asRelativePath(candidate.document.uri, false) === file)) {
-				void check(editor.document);
-			}
-		}),
-		vscode.window.onDidChangeVisibleTextEditors((editors) => {
-			for (const editor of editors) {
-				draw(editor);
-				void check(editor.document);
-			}
-		}),
+		...watchEditors(store, draw, check),
 		vscode.workspace.onDidChangeConfiguration((event) => {
 			if (event.affectsConfiguration("silo.evidence")) {
 				checkOpen();
-			}
-		}),
-		vscode.workspace.onDidChangeTextDocument((event) => {
-			if (event.contentChanges.length > 0) {
-				for (const editor of vscode.window.visibleTextEditors.filter((candidate) => candidate.document === event.document)) {
-					draw(editor);
-				}
-
-				clearTimeout(typing);
-				typing = setTimeout(() => {
-					void check(event.document);
-				}, 400);
 			}
 		}),
 		vscode.workspace.onDidCloseTextDocument((document) => {

@@ -2,6 +2,7 @@ import type { LiveValue, ValuesEvent } from "@brianjenkins94/editor-api";
 import type * as vscodeApi from "vscode";
 import { isEntry } from "@brianjenkins94/util/env";
 import { CHANNEL } from "../shared/coverage";
+import { offsetOf } from "./offset-of";
 
 // A time a page breakpoint's line ran: which time it was, the event the page was handling, and what was in scope, each
 // name with its value as the Margin shows it.
@@ -47,22 +48,6 @@ export function onStops(tag: string, listener: (stops: RecordedStop[]) => void):
 	return function() {
 		channel.close();
 	};
-}
-
-function offsetOf(source: string, line: number, character: number): number {
-	let at = 0;
-
-	for (let each = 0; each < line; each += 1) {
-		const next = source.indexOf("\n", at);
-
-		if (next === -1) {
-			return source.length;
-		}
-
-		at = next + 1;
-	}
-
-	return at + character;
 }
 
 // A file's page breakpoints as the Margin shows them, in place of what it showed of them before: on each one's line,

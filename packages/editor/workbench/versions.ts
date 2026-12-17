@@ -7,7 +7,6 @@ import { logger } from "@brianjenkins94/util/logger";
 import { SILO_DIR, versionsPath } from "@brianjenkins94/util/silo/layout";
 import semver from "semver";
 import { splitPackage } from "./node-modules-prefetch";
-import { markReady } from "./readiness";
 import { installedWith, installsLocally, tarballUrl } from "./tarballs";
 
 const MIN_AGE_DAYS = 7;
@@ -109,7 +108,7 @@ export interface Published { "version": string; "at": string; "latest"?: boolean
 const PARALLEL = 8;
 const RESOLVING = 32;
 
-export function choose(versions: readonly Published[], range: string, cutoff: number): { "version": string; "young": boolean } | undefined {
+function choose(versions: readonly Published[], range: string, cutoff: number): { "version": string; "young": boolean } | undefined {
 	const tagged = versions.find((each) => each.latest === true)?.version;
 	const pick = (pool: readonly Published[]): string | undefined => {
 		const candidates = pool.map((each) => each.version).filter((version) => semver.valid(version) !== null);
@@ -682,10 +681,7 @@ export function watchVersions(vscode: typeof vscodeApi): vscodeApi.Disposable {
 		})
 	];
 
-	void syncVersions(vscode).then(() => {
-		markReady("versions");
-		stale();
-	});
+	void syncVersions(vscode).then(stale);
 
 	return new vscode.Disposable(() => {
 		for (const listener of [...listeners, watcher]) {

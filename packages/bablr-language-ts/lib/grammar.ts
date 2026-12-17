@@ -587,7 +587,7 @@ function *eatSigilType(sigil) {
 	return res;
 }
 
-export class TypeScriptAtrivial extends ESNext.atrivial {
+class TypeScriptAtrivial extends ESNext.atrivial {
 	// `[a, b] = x` / `({ a } = x)`: array and object literals are assignment targets too.
 	public static context = freezeRecord({
 		...super.context,

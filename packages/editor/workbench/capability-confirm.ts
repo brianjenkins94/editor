@@ -30,7 +30,7 @@ const judged = (rule: Rule): boolean => rule.then.some((action) => action.action
 
 // The allow rules no run has used (F-64): once enough runs have been kept since a rule was added, none made or was given
 // a call it covers.
-export function unconfirmed(policy: Policy, runs: RunEnvelope[]): { "rule": Rule; "index": number; "runs": number }[] {
+function unconfirmed(policy: Policy, runs: RunEnvelope[]): { "rule": Rule; "index": number; "runs": number }[] {
 	return policy.rules.flatMap((rule, index) => {
 		if (!judged(rule)) {
 			return [];
@@ -83,7 +83,7 @@ function holdsOf(when: Predicate, then: Rule["then"], capability: string): boole
 }
 
 // What could make a call a rule covers: each file or dependency whose capabilities the rule's could be.
-export function callersOf(rule: Rule, capabilities: Map<string, string[]>): string[] {
+function callersOf(rule: Rule, capabilities: Map<string, string[]>): string[] {
 	return [
 		...capabilities
 	].filter(([, can]) => can.some((capability) => holdsOf(rule.when, rule.then, capability) !== false)).map(([file]) => file).toSorted();

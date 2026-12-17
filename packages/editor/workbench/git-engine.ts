@@ -6,7 +6,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
 import { LOCAL_DIR, SILO_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs as zenfs } from "@zenfs/core";
-import { add, branch, checkout, commit, currentBranch, deleteRef, Errors, expandOid, getConfig, fetch as gitFetch, log as gitLog, push as gitPush, init, isDescendent, listBranches, merge, readBlob, readCommit, readTree, remove, resetIndex, resolveRef, setConfig, STAGE, statusMatrix, TREE, updateIndex, walk, writeBlob, writeRef } from "isomorphic-git";
+import { add, branch, checkout, commit, currentBranch, deleteRef, Errors, expandOid, getConfig, fetch as gitFetch, log as gitLog, push as gitPush, init, isDescendent, listBranches, merge, readBlob, readTree, remove, resetIndex, resolveRef, setConfig, STAGE, statusMatrix, TREE, updateIndex, walk, writeBlob, writeRef } from "isomorphic-git";
 import { callerFs } from "../shared/fs-caller";
 
 const fs = callerFs(zenfs, "git");
@@ -688,7 +688,7 @@ async function writeChanged(changed: { "path": string; "oid"?: string; "mode"?: 
 	}
 }
 
-export async function fastForward(branchName: string, to: string): Promise<Pulled> {
+async function fastForward(branchName: string, to: string): Promise<Pulled> {
 	const from = await resolveRef({ "fs": fs, "dir": DIR, "ref": `refs/heads/${branchName}` });
 	const descends = async (oid: string, ancestor: string): Promise<boolean> => isDescendent({
 		"fs": fs,
@@ -978,16 +978,6 @@ async function oidOf(ref: string): Promise<string> {
 	return /^[\da-f]{4,40}$/u.test(ref)
 		? expandOid({ "fs": fs, "dir": DIR, "oid": ref }).catch(async () => resolveRef({ "fs": fs, "dir": DIR, "ref": ref }))
 		: resolveRef({ "fs": fs, "dir": DIR, "ref": ref });
-}
-
-export async function commitOf(ref: string): Promise<{ "oid": string; "time": number } | undefined> {
-	try {
-		const { oid, "commit": made } = await readCommit({ "fs": fs, "dir": DIR, "oid": await oidOf(ref) });
-
-		return { "oid": oid, "time": made.committer.timestamp * 1000 };
-	} catch {
-		return undefined;
-	}
 }
 
 export async function githubRepo(): Promise<string | undefined> {

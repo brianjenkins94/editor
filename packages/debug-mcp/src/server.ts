@@ -11,6 +11,7 @@ import type { AgentCalls, AgentToolCall } from "./agent";
 import type { Hub, RpcClient } from "@brianjenkins94/hub";
 import type { WebSocket } from "ws";
 
+import type { GoneTab } from "./gone";
 import type { ReaderOptions } from "./reader";
 import type { HubLogRecord } from "./store";
 import { createHub, createRpcClient, serve, websocketTransport } from "@brianjenkins94/hub";
@@ -28,6 +29,7 @@ import { WebSocketServer } from "ws";
 import { agentCalls } from "./agent";
 import { withFindings } from "./agent-audit";
 import { cdpMemory } from "./cdp-memory";
+import { sayGone } from "./gone";
 import { sessionReader } from "./reader";
 import { LOOPBACK, mcpSessions } from "./sessions";
 import { RecordStore } from "./store";
@@ -93,28 +95,6 @@ export interface DebugMcp {
 	/** The other agent sessions served here, relayed over HTTP (sessions.ts): how many are open. */
 	"sessions": () => number;
 	"close": () => Promise<void>;
-}
-
-/** A tab whose link closed: `left` — its page said it was going (a reload, a close, a navigation); `crashed` — it
- *  didn't, and it speaks the protocol that would have (its renderer crashed, or it was closed without running its unload:
- *  Playwright's page.close(), a discarded tab); `unknown` — an
- *  older page, which never says. */
-export interface GoneTab {
-	"tab": string;
-	"url": string;
-	"title": string;
-	"how": "left" | "crashed" | "unknown";
-	/** `Date.now()` as its link closed. */
-	"at": number;
-}
-
-/** What a gone tab's going says, in a sentence — `when` after what it did (" during the call"). */
-export function sayGone(gone: GoneTab, when = ""): string {
-	return gone.how === "left"
-		? `tab ${gone.tab} reloaded or was closed${when} (its page said it was going)`
-		: gone.how === "crashed"
-			? `tab ${gone.tab} crashed${when} (its link dropped without its page saying it was going: its renderer died — out of memory is "Aw, Snap!", error code 5 — or it was closed without running its unload, as Playwright's page.close() and a discarded tab are)`
-			: `tab ${gone.tab} went away${when} (reloaded, closed or crashed)`;
 }
 
 /** How many gone tabs are kept. */

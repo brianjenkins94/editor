@@ -687,7 +687,7 @@ export function resolve(document: Document, steps: Step[]): Element[] {
 // ── acting ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** An element as an error names it: its tag, id and classes, and the start of its text. */
-export function describe(element: Element): string {
+function describe(element: Element): string {
 	const id = element.id === "" ? "" : `#${element.id}`;
 	const classes = [...element.classList].slice(0, 2).map((each) => "." + each).join("");
 	const text = normalized(elementText(element)).slice(0, 40);

@@ -9,17 +9,3 @@ export function splitPackage(rel: string): { "pkg": string; "sub": string } {
 		"sub": parts.slice(count).join("/")
 	};
 }
-
-export function normalized(path: string): string {
-	const parts: string[] = [];
-
-	for (const part of path.split("/")) {
-		if (part === "..") {
-			parts.pop();
-		} else if (part !== "" && part !== ".") {
-			parts.push(part);
-		}
-	}
-
-	return "/" + parts.join("/");
-}

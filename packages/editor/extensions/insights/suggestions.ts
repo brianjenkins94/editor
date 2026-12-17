@@ -25,7 +25,7 @@ function times(count: number): string {
 		: "s"}`;
 }
 
-export function bound(tries: number): string {
+function bound(tries: number): string {
 	return tries < 6
 		? "too few tries yet to say how rare"
 		: `at most 1 in ${Math.floor(tries / 3).toLocaleString("en-US")}, 95% sure`;

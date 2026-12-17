@@ -17,7 +17,7 @@ export interface Hosted { "say": (message: Saying) => void; "stop": () => void }
 interface Host { "start": (started: Starting, heard: Heard) => Hosted }
 
 // What a program wrote, gathered, for a host in the page, whose runs share its memory: there's only to say what changed.
-export function gathered(publish: Writes["changed"]): Writes {
+function gathered(publish: Writes["changed"]): Writes {
 	let wrote: Parameters<Writes["changed"]>[0] = [];
 
 	return {

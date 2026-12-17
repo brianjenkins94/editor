@@ -215,7 +215,7 @@ const hubLinks: [string, string][] = [
 	["workbench", "spec"]
 ];
 
-export const subjects: SubjectFamily[] = [
+const subjects: SubjectFamily[] = [
 	// Observability
 	{
 		"pattern": "$sys.log.>",

@@ -1,9 +1,11 @@
 import type { Feature } from "@brianjenkins94/util/silo/features";
 import type { DeclarationGraph } from "@brianjenkins94/util/silo/graph";
+import type { PlaceItem } from "./place-picker";
 import type { Records, WorkspaceView } from "./workspace";
 import { ownersOf } from "@brianjenkins94/backlog/ownership";
 import * as vscode from "vscode";
 import { priceOf } from "./cost";
+import { placePicker } from "./place-picker";
 
 const NAMED = 100;
 
@@ -180,8 +182,7 @@ export function reachView(context: vscode.ExtensionContext, root: vscode.Uri, vi
 	async function show(way: Feature): Promise<void> {
 		const reach = await reachOf(way);
 
-		type Item = vscode.QuickPickItem & { "place"?: Place };
-		const items: Item[] = [];
+		const items: PlaceItem[] = [];
 		const group = (label: string, places: Place[], count = places.length): void => {
 			if (places.length > 0) {
 				items.push({
@@ -207,16 +208,7 @@ export function reachView(context: vscode.ExtensionContext, root: vscode.Uri, vi
 		group("Tests naming it", reach.tests, reach.counts.tests);
 		group("Docs naming it", reach.docs, reach.counts.docs);
 
-		const pick = vscode.window.createQuickPick<Item>();
-		const open = async (place: Place, preview: boolean): Promise<void> => {
-			const at = new vscode.Position(place.line - 1, 0);
-
-			await vscode.window.showTextDocument(vscode.Uri.joinPath(root, place.file), {
-				"selection": new vscode.Range(at, at),
-				"preview": true,
-				"preserveFocus": preview
-			});
-		};
+		const pick = placePicker(root, items);
 
 		pick.title = `${way.facet} ${way.id}: ${reach.features.length === 0
 			? "no feature owns it"
@@ -231,25 +223,6 @@ export function reachView(context: vscode.ExtensionContext, root: vscode.Uri, vi
 		pick.placeholder = reach.frees.declarations === 0
 			? "Only it reaches nothing: taking it out frees no code"
 			: `Only it reaches ${counted(reach.frees.declarations, "declaration")}, ${counted(reach.frees.lines, "line")}${whole}`;
-		pick.matchOnDescription = true;
-		pick.items = items;
-		pick.onDidChangeActive(([item]) => {
-			if (item?.place !== undefined) {
-				void open(item.place, true);
-			}
-		});
-		pick.onDidAccept(() => {
-			const [item] = pick.selectedItems;
-
-			pick.hide();
-
-			if (item?.place !== undefined) {
-				void open(item.place, false);
-			}
-		});
-		pick.onDidHide(() => {
-			pick.dispose();
-		});
 		pick.show();
 	}
 

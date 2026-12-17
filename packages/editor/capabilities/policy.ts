@@ -102,7 +102,7 @@ export interface PolicyFiles { "mine": { "file": string; "rules": Rule[] }; "sha
 
 // The policy files apart, each with its path in the workspace, for saying whose rule decides a call (F-63), and the
 // editor's rules under them.
-export function policyFiles(root: string): PolicyFiles {
+function policyFiles(root: string): PolicyFiles {
 	return {
 		"defaults": DEFAULTS,
 		"mine": {

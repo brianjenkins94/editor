@@ -5,25 +5,7 @@ import type { CommandHost, Handler } from "../../catalog";
 import { lifecycleOfSource } from "@brianjenkins94/editor-api/lifecycle";
 import { isTestFile } from "../../../../shared/test-selection";
 import { pipedIn, toBytes } from "../../bytes";
-
-function resolvePosix(base: string, path: string): string {
-	const combined = path.startsWith("/")
-		? path
-		: `${base.endsWith("/")
-			? base.slice(0, -1)
-			: base}/${path}`;
-	const stack: string[] = [];
-
-	for (const part of combined.split("/")) {
-		if (part === "..") {
-			stack.pop();
-		} else if (part !== "" && part !== ".") {
-			stack.push(part);
-		}
-	}
-
-	return `/${stack.join("/")}`;
-}
+import { resolvePosix } from "../../paths";
 
 export const EVAL_DIR = "/workspace/.silo/local/node-eval";
 

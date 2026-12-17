@@ -8,7 +8,7 @@ import { argon2id } from "@noble/hashes/argon2.js";
  */
 
 /** Argon2id, OWASP's baseline: memory in KiB, passes, lanes, and the hash's length in bytes. */
-export const ARGON2 = { "memoryCost": 19_456, "timeCost": 2, "parallelism": 1, "hashLength": 32 };
+const ARGON2 = { "memoryCost": 19_456, "timeCost": 2, "parallelism": 1, "hashLength": 32 };
 
 /** What's wrong with a password, by the rules, or nothing. */
 export function passwordProblem(password: string): string | undefined {

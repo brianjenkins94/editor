@@ -5,7 +5,6 @@
     "npm:@bablr/agast-helpers",
     "npm:@bablr/agast-vm-helpers",
     "npm:@bablr/helpers",
-    "npm:@bablr/language-en-blank-space",
     "npm:@bablr/language-en-esnext",
     "npm:@brianjenkins94/bablr-language-ts",
     "npm:bablr",

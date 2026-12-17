@@ -1,8 +1,7 @@
 import type { EvidenceStore, PlacedChange } from "@brianjenkins94/editor-api/evidence";
 import * as vscode from "vscode";
+import { CODE } from "./editors";
 import { branchSite } from "./hover";
-
-const CODE = /\.(?:ts|tsx|js|jsx|mjs|cjs)$/u;
 
 const IMPURE = {
 	"write": "writes outside itself",
@@ -29,7 +28,7 @@ function valueVerb(type: string | undefined): string {
 		: "Was";
 }
 
-export function said({ change, type }: Pick<PlacedChange, "change" | "type">): string {
+function said({ change, type }: Pick<PlacedChange, "change" | "type">): string {
 	switch (change.kind) {
 		case "reached":
 			return "Runs now; it hadn't.";

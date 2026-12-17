@@ -124,7 +124,7 @@ function decidedAbout(root: string, model: Model, target: string): Decided {
 	};
 }
 
-export function markdownOf(decided: Decided): string {
+function markdownOf(decided: Decided): string {
 	const features = decided.features.map((feature) => `- **${feature.id}** ${feature.title}: ${feature.how.join(", ")}${feature.archived === true
 		? ` (removed${feature.went === undefined
 			? ""

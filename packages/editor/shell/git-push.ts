@@ -1,5 +1,6 @@
 import type { RemoteRequest, RemoteResponse } from "../shared/git-remote";
 import { isEntry } from "@brianjenkins94/util/env";
+import { answerOf } from "../shared/git-remote";
 import { API, dpopFetch, viaProxy } from "./session";
 
 const GITHUB = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(\/.*)$/u;
@@ -28,12 +29,7 @@ export async function remote(request: RemoteRequest): Promise<RemoteResponse> {
 				}
 	});
 
-	return {
-		"status": response.status,
-		"statusText": response.statusText,
-		"headers": Object.fromEntries(response.headers),
-		"body": new Uint8Array(await response.arrayBuffer())
-	};
+	return answerOf(response);
 }
 
 let known: Promise<{ "name": string; "email": string }> | undefined;

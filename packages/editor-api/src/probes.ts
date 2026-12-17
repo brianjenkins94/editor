@@ -10,7 +10,7 @@ export const NETWORK_PROBES: NetworkProbeOptions = { "classifyUrl": (url) => cla
 
 /** Node id owning an IndexedDB database, when it isn't the realm that opens it: the workspace's zen-fs, persisting its
  *  shared buffer (`workspace-fs`) and mounting silo's local/ (`silo-local`). */
-export function idbOwner(database: string): string | undefined {
+function idbOwner(database: string): string | undefined {
 	return database === "workspace-fs" || database === "silo-local" ? "zenfs" : undefined;
 }
 

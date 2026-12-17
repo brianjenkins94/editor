@@ -1,11 +1,13 @@
 import type { Placed } from "@brianjenkins94/editor-api/evidence";
 import type { DeclarationGraph } from "@brianjenkins94/util/silo/graph";
 import type { FileAnalysis } from "@brianjenkins94/util/silo/ts-analysis";
+import type { PlaceItem } from "./place-picker";
 import type { Unrun, UnrunKind } from "./unrun-of";
 import type { WorkspaceView } from "./workspace";
 import { ownersOf } from "@brianjenkins94/backlog/ownership";
 import { evidenceStore } from "@brianjenkins94/editor-api/evidence";
 import * as vscode from "vscode";
+import { placePicker } from "./place-picker";
 import { unrunOf } from "./unrun-of";
 
 const GROUPS: [UnrunKind, string][] = [
@@ -88,8 +90,7 @@ export function unrunView(context: vscode.ExtensionContext, root: vscode.Uri, vi
 				: "s"}`
 			: ""}`;
 
-		type Item = vscode.QuickPickItem & { "place"?: Unrun };
-		const items: Item[] = GROUPS.flatMap(([kind, label]): Item[] => {
+		const items = GROUPS.flatMap(([kind, label]): PlaceItem[] => {
 			const these = unrun.filter((each) => each.kind === kind);
 
 			return these.length === 0
@@ -104,23 +105,11 @@ export function unrunView(context: vscode.ExtensionContext, root: vscode.Uri, vi
 						}))
 					];
 		});
-		const open = async (place: Unrun, preview: boolean): Promise<void> => {
-			const at = new vscode.Position(place.line - 1, 0);
-
-			await vscode.window.showTextDocument(vscode.Uri.joinPath(root, place.file), {
-				"selection": new vscode.Range(at, at),
-				"preview": true,
-				"preserveFocus": preview
-			});
-		};
-
-		const pick = vscode.window.createQuickPick<Item>();
+		const pick = placePicker(root, items);
 
 		pick.title = `What nothing ran: ${String(unrun.length)} declarations no test ran`;
 		pick.placeholder = "A declaration, a file or a feature";
-		pick.matchOnDescription = true;
 		pick.matchOnDetail = true;
-		pick.items = items;
 		pick.buttons = [
 			{
 				"iconPath": new vscode.ThemeIcon("list-flat"),
@@ -151,23 +140,6 @@ export function unrunView(context: vscode.ExtensionContext, root: vscode.Uri, vi
 			});
 
 			await vscode.window.showTextDocument(document);
-		});
-		pick.onDidChangeActive(([item]) => {
-			if (item?.place !== undefined) {
-				void open(item.place, true);
-			}
-		});
-		pick.onDidAccept(() => {
-			const [item] = pick.selectedItems;
-
-			pick.hide();
-
-			if (item?.place !== undefined) {
-				void open(item.place, false);
-			}
-		});
-		pick.onDidHide(() => {
-			pick.dispose();
 		});
 		pick.show();
 	}

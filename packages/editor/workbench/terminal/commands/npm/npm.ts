@@ -134,11 +134,17 @@ async function dependenciesOf(ctx: ResolvedCommandContext): Promise<string[]> {
 	return [...found];
 }
 
-async function manifestOf(name: string, ctx: ResolvedCommandContext): Promise<{ "path": string; "text": string } | CommandResult> {
+async function manifestOf(name: string, ctx: ResolvedCommandContext): Promise<{ "path": string; "pkg": PackageJson } | CommandResult> {
 	for (const path of [`${ctx.cwd.replace(/\/$/u, "")}/package.json`, "/workspace/package.json"]) {
-		try {
-			return { "path": path, "text": await ctx.fs.readFile(path) };
-		} catch { /* try the next */ }
+		const text = await ctx.fs.readFile(path).catch((): undefined => undefined);
+
+		if (text !== undefined) {
+			const pkg = parsed(name, text);
+
+			return isResult(pkg)
+				? pkg
+				: { "path": path, "pkg": pkg };
+		}
 	}
 
 	return { "stdout": "", "stderr": `${name} error: no package.json found\n`, "exitCode": 1 };
@@ -167,11 +173,7 @@ async function runScript(name: string, getSession: CommandHost["session"], scrip
 		return manifest;
 	}
 
-	const pkg = parsed(name, manifest.text);
-
-	if (isResult(pkg)) {
-		return pkg;
-	}
+	const { pkg } = manifest;
 
 	const scripts = pkg.scripts ?? {};
 
@@ -222,7 +224,7 @@ async function installed(name: string, api: CommandHost["api"]): Promise<Command
 	return { "stdout": `${linked.join("")}${unpacked.join("")}  ${entries.length} packages pinned in versions.json (.silo/, or .silo/local/ until the repository commits it); the rest load from the CDN as they're used.\n`, "stderr": "", "exitCode": 0 };
 }
 
-export function handlers(name: string, getSession: CommandHost["session"], api?: CommandHost["api"]): Record<string, Handler> {
+function handlers(name: string, getSession: CommandHost["session"], api?: CommandHost["api"]): Record<string, Handler> {
 	const lifecycle = (script: string): Handler => async (config, ctx) => runScript(name, getSession, script, config.get("args") as string[], ctx);
 
 	return {
@@ -241,11 +243,7 @@ export function handlers(name: string, getSession: CommandHost["session"], api?:
 				return manifest;
 			}
 
-			const pkg = parsed(name, manifest.text);
-
-			if (isResult(pkg)) {
-				return pkg;
-			}
+			const { pkg } = manifest;
 
 			const field = config.get("saveDev") === true
 				? "devDependencies"
@@ -275,11 +273,7 @@ export function handlers(name: string, getSession: CommandHost["session"], api?:
 				return manifest;
 			}
 
-			const pkg = parsed(name, manifest.text);
-
-			if (isResult(pkg)) {
-				return pkg;
-			}
+			const { pkg } = manifest;
 
 			const removed = names.filter((dependency) => (["dependencies", "devDependencies"] as const).some((field) => pkg[field]?.[dependency] !== undefined && delete pkg[field][dependency]));
 
@@ -298,11 +292,7 @@ export function handlers(name: string, getSession: CommandHost["session"], api?:
 				return manifest;
 			}
 
-			const pkg = parsed(name, manifest.text);
-
-			if (isResult(pkg)) {
-				return pkg;
-			}
+			const { pkg } = manifest;
 
 			const declared = [
 				...Object.entries(pkg.dependencies ?? {}),

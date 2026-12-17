@@ -27,7 +27,7 @@ const lineOf = (text: string, offset: number): number => text.slice(0, offset).s
 
 // The lines a change touches, from 0, on both sides: what it took away of the last commit's, and what it put in the
 // working tree's. A side with no lines (a pure insertion or removal) is the line it's at.
-export function changedLines(head: string, working: string): [number, number][] {
+function changedLines(head: string, working: string): [number, number][] {
 	return hunksOf("", head, working, alignedRows(head, working)).flatMap((hunk) => [hunk.head, hunk.working].map((side): [number, number] => (side.lines === 0
 		? [
 				Math.max(0, side.start - 1),

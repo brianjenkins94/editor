@@ -77,13 +77,13 @@ export function shapesOf({ nodes }: { "nodes": readonly ParsedNode[] }): SpanSha
 	});
 }
 
-export async function pack(value: unknown): Promise<ArrayBuffer> {
+async function pack(value: unknown): Promise<ArrayBuffer> {
 	return new Response(new Blob([
 		JSON.stringify(value)
 	]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
 }
 
-export async function unpack<T>(bytes: ArrayBuffer): Promise<T> {
+async function unpack<T>(bytes: ArrayBuffer): Promise<T> {
 	return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()) as T;
 }
 

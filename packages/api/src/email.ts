@@ -152,7 +152,7 @@ export async function emailEndpoint(context: Context<AppEnv>): Promise<Response>
 }
 
 /** The user an address belongs to, proven theirs just now: found (whatever its case), or made with it. */
-export async function userOf(env: Bindings, address: string, now: number): Promise<string> {
+async function userOf(env: Bindings, address: string, now: number): Promise<string> {
 	return userWith(env, "email", address, now);
 }
 

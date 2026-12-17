@@ -4,6 +4,15 @@ export interface RemoteRequest { "url": string; "method": string; "headers": Rec
 
 export interface RemoteResponse { "status": number; "statusText": string; "headers": Record<string, string>; "body": Uint8Array }
 
+export async function answerOf(response: Response): Promise<RemoteResponse> {
+	return {
+		"status": response.status,
+		"statusText": response.statusText,
+		"headers": Object.fromEntries(response.headers),
+		"body": new Uint8Array(await response.arrayBuffer())
+	};
+}
+
 export function remoteHttp(send: (request: RemoteRequest) => Promise<RemoteResponse>): HttpClient {
 	return {
 		"request": async ({ url, method = "GET", headers = {}, body }) => {

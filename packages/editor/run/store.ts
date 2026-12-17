@@ -33,11 +33,6 @@ export class Store {
 		return Atomics.load(this.words, FULL) === 1;
 	}
 
-	// What's left, as a fraction.
-	public get room(): number {
-		return Math.max(0, this.buffer.byteLength - Atomics.load(this.words, END)) / this.buffer.byteLength;
-	}
-
 	// (a view of the shared buffer, which a browser's TextDecoder won't read: copy it first)
 	public get(key: string): Uint8Array | undefined {
 		if (!this.found.has(key)) {

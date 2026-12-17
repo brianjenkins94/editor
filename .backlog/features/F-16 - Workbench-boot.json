@@ -8,7 +8,6 @@
     "packages/editor/test/in-editor/color-theme.spec.mjs",
     "packages/editor/test/in-editor/workspace-settings.spec.mjs",
     "packages/editor/workbench/Workbench.tsx",
-    "packages/editor/workbench/readiness.ts",
     "packages/editor/workbench/theme-follow.ts",
     "packages/editor/workbench/workbench-entry.tsx",
     "packages/editor/workbench/workspace.ts"

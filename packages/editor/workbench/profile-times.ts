@@ -1,5 +1,6 @@
 import type { CpuProfile } from "@brianjenkins94/editor-api/cpuprofile";
 import type { SourceMap } from "./sourcemap";
+import { offsetOf } from "./offset-of";
 import { originalPosition } from "./sourcemap";
 
 interface Sampled { "line": number; "column": number; "selfMs": number; "totalMs": number; "callers": Record<string, number>; "callees": Record<string, number> }
@@ -121,22 +122,6 @@ function sampled(profile: CpuProfile): Map<string, Map<string, Sampled>> {
 	});
 
 	return files;
-}
-
-function offsetOf(source: string, line: number, column: number): number {
-	let at = 0;
-
-	for (let each = 0; each < line; each += 1) {
-		const next = source.indexOf("\n", at);
-
-		if (next === -1) {
-			return source.length;
-		}
-
-		at = next + 1;
-	}
-
-	return at + column;
 }
 
 // The functions of the workspace's that a profile sampled, by file: each function the innermost one around where the

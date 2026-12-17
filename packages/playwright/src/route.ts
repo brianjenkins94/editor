@@ -124,7 +124,7 @@ const toBase64 = (bytes: Uint8Array): string => {
 const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (character) => character.codePointAt(0) ?? 0);
 
 /** A held request, as a handler reads it (Playwright's Request). */
-export class Request {
+class Request {
 	private readonly held: Routed;
 
 	public constructor(held: Routed) {
@@ -173,7 +173,7 @@ export interface FulfillOptions {
 }
 
 /** What a handler does with a held request (Playwright's Route): one answer, or `fallback` to the route before. */
-export class Route {
+class Route {
 	private outcome: RouteAnswer | "fallback" | undefined;
 	private settle: (() => void) | undefined;
 	/** Answered, or passed on. */

@@ -8,7 +8,7 @@ export interface Asking { "capability": string; "callee": string; "resource": st
 
 // What a call reaches, as silo names it: `exec:<program>`, `net:<host>`, `fs:write:<path>`. A fetch whose host can't be
 // read is `net:*`, on BERNARD's list.
-export function scopeOf({ capability, resource }: Pick<Asking, "capability" | "resource">): string {
+function scopeOf({ capability, resource }: Pick<Asking, "capability" | "resource">): string {
 	if (capability === "exec") {
 		return "exec:" + resource.trim().split(/\s+/u)[0];
 	}

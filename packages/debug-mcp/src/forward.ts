@@ -6,10 +6,10 @@
 import type { RpcClient } from "@brianjenkins94/hub";
 import type { DebugMcp } from "./server";
 import { rpcCallSubject, RpcError } from "@brianjenkins94/hub";
-import { sayGone } from "./server";
+import { sayGone } from "./gone";
 
 // A tab that isn't connected fails fast instead of waiting out the whole timeout.
-export const RESPONDER_MS = 3000;
+const RESPONDER_MS = 3000;
 /** How often a call checks its tab is still there to answer it. */
 const GONE_MS = 2000;
 
@@ -55,7 +55,7 @@ export async function callTab(debugMcp: DebugMcp, name: string, tab: string | un
 	const target = await resolveTab(debugMcp, tab);
 	const subject = rpcCallSubject(name + "." + target);
 	// A tab that goes away mid-call (reloaded, closed, crashed) never answers: the call fails as it goes, rather than
-	// waiting out a timeout that can be half an hour — saying which, when its link has closed (server.ts' GoneTab).
+	// waiting out a timeout that can be half an hour — saying which, when its link has closed (gone.ts' GoneTab).
 	const gone = new AbortController();
 	const watch = setInterval(() => {
 		if (!debugMcp.hub.interested(subject)) {

@@ -82,7 +82,7 @@ const commands: Recognizer = {
 
 const recognizers: Recognizer[] = [commands];
 
-export function waysIn(model: Model, repo: string, parent: Logger = log): Way[] {
+function waysIn(model: Model, repo: string, parent: Logger = log): Way[] {
 	using span = parent.span("silo.check.ways", { "repo": repo });
 
 	return model.tracked.filter((file) => isCode(model, file) || path.posix.basename(file) === "package.json").flatMap(function(file) {

@@ -27,7 +27,7 @@ export const API = isProduction() ? PRODUCTION.api : testing ? `${location.origi
 
 const PAGES = [`${PRODUCTION.site}/`, "https://brianjenkins94.github.io/editor/", "http://localhost:5173/", "http://editor.localhost:5173/"];
 
-export const SIGNED_OUT = "shell:signedOut";
+const SIGNED_OUT = "shell:signedOut";
 
 const client = createClient({ "api": API, "clientId": "editor", "redirectUri": site, "par": true, "tokensKey": "shell:session", "pendingKey": "shell:signIn", "database": "editor-session", "signedOutEvent": SIGNED_OUT });
 

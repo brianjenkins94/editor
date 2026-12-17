@@ -23,7 +23,7 @@ const isTypeOnly = (head: string): boolean => /^(?:export\s+)?(?:declare\s+)?(?:
 
 const isCallable = (head: string): boolean => /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\b|^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\b|=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*(?::[^=]*)?=>|[\w$]+\s*=>)/u.test(head);
 
-export function callersOf(graph: UnrunInputs["graph"], declared: ReadonlySet<string>): Map<string, Set<string>> {
+function callersOf(graph: UnrunInputs["graph"], declared: ReadonlySet<string>): Map<string, Set<string>> {
 	const users = new Map<string, Set<string>>();
 	const add = (target: string, user: string): void => {
 		if (target !== user) {
@@ -70,7 +70,7 @@ function normalized(path: string): string {
 	return parts.join("/");
 }
 
-export function importsIn(texts: ReadonlyMap<string, string>): Imported[] {
+function importsIn(texts: ReadonlyMap<string, string>): Imported[] {
 	const found: Imported[] = [];
 
 	for (const [file, text] of [...texts].filter(([each]) => !TEST_FILE.test(each) && /\.[cm]?[jt]sx?$/u.test(each))) {

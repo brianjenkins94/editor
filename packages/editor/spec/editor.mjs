@@ -18,12 +18,6 @@ export async function openEditor(page, files, { extension, api } = {}) {
 	return workbench;
 }
 
-/** A feature ledger as a workspace's files: a file a feature, named for it, holding its name (lib util/silo's layout
- *  `featurePath` and ledger `featureText`, which a spec can't import). */
-export function ledger(entries) {
-	return Object.fromEntries(Object.entries(entries).map(([name, entry]) => [`.silo/features/${name.toLowerCase().replaceAll(/[^a-z0-9._-]+/gu, "-").replaceAll(/^-+|-+$/gu, "")}.json`, JSON.stringify({ "$version": 2, "name": name, ...entry }, null, 2) + "\n"]));
-}
-
 /** A command, from the palette, as a person runs one. The palette closes when its window loses focus, as it does to another
  *  spec's editor in the same page (test/in-editor.mjs runs two at once), and an Enter then runs nothing: so it's opened
  *  again until Enter goes to it. So it is when the command isn't listed: an extension's commands are registered a moment
@@ -163,15 +157,3 @@ export async function changesPanel(page) {
 	// (a checkbox clicked where a person does, its box; whether it's checked, its input's)
 	return { "row": (name) => page.locator(".gp-file", { "hasText": name }), "all": page.locator("wa-checkbox[aria-label='Select all changes']"), "allChecked": page.locator("wa-checkbox[aria-label='Select all changes'] input") };
 }
-
-/** Every change committed from the changes panel, with `message`: the panel empty once it's made. */
-export async function commitAll(page, message) {
-	const { allChecked } = await changesPanel(page);
-
-	await expect(page.locator(".gp-file").first()).toBeVisible({ "timeout": 60_000 });
-	await expect(allChecked).toBeChecked();
-	await page.locator(".gp-commit wa-textarea textarea").fill(message);
-	await page.locator(".gp-commit wa-button").click();
-	await expect(page.locator(".gp-file")).toHaveCount(0, { "timeout": 60_000 });
-}
-

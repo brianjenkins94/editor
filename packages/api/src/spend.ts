@@ -71,7 +71,7 @@ interface Answer {
 export type Usage = Record<string, Partial<Record<Meter, number>>>;
 
 /** The account's usage from `since` to `until`, by day and meter; or why it couldn't be read. */
-export async function usage(env: Bindings, since: Date, until: Date): Promise<{ "days": Usage } | { "unreadable": string }> {
+async function usage(env: Bindings, since: Date, until: Date): Promise<{ "days": Usage } | { "unreadable": string }> {
 	if (env.ANALYTICS_TOKEN === undefined || env.ANALYTICS_TOKEN === "") {
 		return { "unreadable": "ANALYTICS_TOKEN isn't set here" };
 	}
@@ -128,7 +128,7 @@ export async function usage(env: Bindings, since: Date, until: Date): Promise<{ 
 }
 
 /** Each meter's amount and cost over a set of days, the most expensive first, and the total. */
-export function priced(days: Usage): { "total": number; "meters": { "meter": Meter; "amount": number; "dollars": number }[] } {
+function priced(days: Usage): { "total": number; "meters": { "meter": Meter; "amount": number; "dollars": number }[] } {
 	const amounts = new Map<Meter, number>();
 
 	for (const day of Object.values(days)) {

@@ -78,7 +78,7 @@ function share(part: number, whole: number): string {
 
 const bar = (part: number, whole: number): string => "█".repeat(Math.max(1, Math.round(part / Math.max(whole, 1) * 10))).padEnd(10, "░");
 
-export function describe(evidence: SpanEvidence, type: string | undefined, declared?: string): string | undefined {
+function describe(evidence: SpanEvidence, type: string | undefined, declared?: string): string | undefined {
 	const { value, branch } = evidence;
 
 	if (value?.coarse === true) {

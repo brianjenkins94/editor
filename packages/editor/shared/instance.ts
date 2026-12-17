@@ -105,7 +105,7 @@ export function seedFiles(search: string): Record<string, string> | undefined {
 	return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(seed), (character) => character.codePointAt(0)))) as Record<string, string>;
 }
 
-export function isolate(name: string, factory: Pick<IDBFactory, "open" | "deleteDatabase" | "databases">, storage: Pick<Storage, "getItem" | "setItem" | "removeItem" | "clear">, entries: (store: Storage) => string[]): void {
+function isolate(name: string, factory: Pick<IDBFactory, "open" | "deleteDatabase" | "databases">, storage: Pick<Storage, "getItem" | "setItem" | "removeItem" | "clear">, entries: (store: Storage) => string[]): void {
 	const { open, deleteDatabase, databases } = factory;
 	const { getItem, setItem, removeItem } = storage;
 

@@ -1,7 +1,7 @@
 import pako from "pako";
 
 // A ustar archive's regular files, by path with the leading `package/` dropped. (a long path is pax's or GNU tar's)
-export function untar(archive: Uint8Array): Map<string, Uint8Array> {
+function untar(archive: Uint8Array): Map<string, Uint8Array> {
 	const files = new Map<string, Uint8Array>();
 	const text = (from: number, length: number): string => {
 		const bytes = archive.subarray(from, from + length);

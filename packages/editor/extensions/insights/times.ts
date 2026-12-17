@@ -1,13 +1,6 @@
 import type { EvidenceStore, Placed } from "@brianjenkins94/editor-api/evidence";
 import * as vscode from "vscode";
-
-const CODE = /\.[cm]?[jt]sx?$/u;
-const CODE_SELECTOR = [
-	"typescript",
-	"typescriptreact",
-	"javascript",
-	"javascriptreact"
-].map((language) => ({ "language": language }));
+import { CODE, CODE_SELECTOR, watchEditors } from "./editors";
 
 const MIN_SHARE = 0.01;
 const TINTED = [0.1, 0.25, 0.5];
@@ -100,8 +93,6 @@ export function registerTimes(context: vscode.ExtensionContext, store: EvidenceS
 		}
 	};
 
-	let typing: ReturnType<typeof setTimeout> | undefined;
-
 	context.subscriptions.push(
 		atEnd,
 		...tints,
@@ -134,29 +125,7 @@ export function registerTimes(context: vscode.ExtensionContext, store: EvidenceS
 				return new vscode.Hover(new vscode.MarkdownString(lines.join("\n\n")));
 			}
 		}),
-		store.onDidChange((file) => {
-			for (const editor of vscode.window.visibleTextEditors.filter((candidate) => vscode.workspace.asRelativePath(candidate.document.uri, false) === file)) {
-				void check(editor.document);
-			}
-		}),
-		vscode.window.onDidChangeVisibleTextEditors((editors) => {
-			for (const editor of editors) {
-				draw(editor);
-				void check(editor.document);
-			}
-		}),
-		vscode.workspace.onDidChangeTextDocument((event) => {
-			if (event.contentChanges.length > 0) {
-				for (const editor of vscode.window.visibleTextEditors.filter((candidate) => candidate.document === event.document)) {
-					draw(editor);
-				}
-
-				clearTimeout(typing);
-				typing = setTimeout(() => {
-					void check(event.document);
-				}, 400);
-			}
-		}),
+		...watchEditors(store, draw, check),
 		vscode.workspace.onDidCloseTextDocument((document) => {
 			byDocument.delete(document.uri.toString());
 		})

@@ -476,7 +476,7 @@ function jsonSafe(value: unknown): unknown {
 }
 
 /** Answer tab discovery (tabs.ts) on `hub` as tab `tab`. Returns an unsubscribe. */
-export function answerTabDiscovery(hub: Hub, tab: string): () => void {
+function answerTabDiscovery(hub: Hub, tab: string): () => void {
 	const unsubscribe = hub.subscribe(TAB_DISCOVER, (data) => {
 		hub.publish(TAB_HERE, {
 			"query": (data as { "query"?: string } | undefined)?.query,
@@ -742,7 +742,7 @@ export function servePageTools(hub: Hub, options: PageToolsOptions = {}): string
 }
 
 /** Where debug-mcp listens unless told otherwise. */
-export const DEBUG_MCP_URL = "ws://localhost:7378";
+const DEBUG_MCP_URL = "ws://localhost:7378";
 
 /**
  * Dev-only: link the page's rootHub to a running `@brianjenkins94/debug-mcp` over a WebSocket, so the whole tree's
