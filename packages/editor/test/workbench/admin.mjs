@@ -58,6 +58,8 @@ before(async () => {
 		serve("npx", ["tsx", "harness/harness.ts"], "api", "harness at", { "HARNESS_STAND_IN": "1" }),
 		serve("npx", [
 			"vite",
+			"--configLoader",
+			"runner",
 			"--port",
 			"5174",
 			"--strictPort"

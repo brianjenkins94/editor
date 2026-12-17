@@ -3,8 +3,8 @@ import { defineConfig } from "vite";
 import { deployment } from "./deployment";
 
 // COVERAGE=1 (the reach record: packages/editor/build/coverage.ts, as the editor's own build counts its modules): the app's
-// modules counted, and the account and theme packages it links, so test/workbench/admin.mjs's tests say what they ran. By
-// URL, so the config's bundle leaves it for Node to load.
+// modules counted, and the account and theme packages it links, so test/workbench/admin.mjs's tests say what they ran. Vite's
+// runner loads the config then (package.json's build), as coverage.ts's imports name no extension and Node refuses those.
 const { coverage } = ["1", "full"].includes(process.env["COVERAGE"] ?? "") ? await import(new URL("../editor/build/coverage.ts", import.meta.url).href) as { "coverage": () => Plugin[] } : { "coverage": (): Plugin[] => [] };
 
 // The admin app (packages/api/README.md, "Admin app"): Preact through esbuild's JSX, as the editor's shell; its own origin, 5174 in dev (the

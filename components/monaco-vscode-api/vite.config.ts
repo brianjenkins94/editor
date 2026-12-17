@@ -9,10 +9,11 @@ import { mergeConfig } from "vite";
 // rather than raw source.
 const WEBVIEW_WORKER = /^webview\/service-worker-[\w-]+\.js$/u;
 
-// COVERAGE=1 (the reach record: packages/editor/build/coverage.ts, as the editor's own build counts its modules): the
-// component's own modules counted, in its workers too, so a test's reach says what of them it ran; not the demo it's built
-// beside (install.sh fetches it, and it isn't the repository's). By URL, so the config's bundle leaves it for Node to load.
-const { coverage } = ["1", "full"].includes(process.env["COVERAGE"] ?? "") ? await import(new URL("../../packages/editor/build/coverage.ts", import.meta.url).href) as { "coverage": () => Plugin[] } : { "coverage": (): Plugin[] => [] };
+// The component's own modules counted, in its workers too, as the editor's are (packages/editor/build/coverage.ts;
+// COVERAGE=0 builds without), so a run's evidence says what of them it ran; not the demo it's built beside (install.sh
+// fetches it, and it isn't the repository's). Vite's runner loads the config (package.json's build), as coverage.ts's
+// imports name no extension and Node refuses those.
+const { coverage } = process.env["COVERAGE"] === "0" ? { "coverage": (): Plugin[] => [] } : await import(new URL("../../packages/editor/build/coverage.ts", import.meta.url).href) as { "coverage": () => Plugin[] };
 const counted = (): Plugin[] => coverage().map((plugin) => ({ ...plugin, "transform": (code: string, id: string) => (id.includes("/demo/") ? undefined : (plugin.transform as (code: string, id: string) => unknown)(code, id)) }) as Plugin);
 
 export default mergeConfig(defaults, {

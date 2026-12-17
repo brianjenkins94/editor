@@ -122,8 +122,8 @@
         { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*" } },
         # The dev server the suites start (dev.ts) needs the monaco-vscode-api component's dist and the built sibling
         # packages; it prebuilds packages/editor itself (whose full build would need the component first anyway).
-        # Dispatched, the monaco-vscode-api component is built counted too (its vite.config.ts), as the editor's own modules
-        # are below, so what a test ran of it is in its reach.
+        # Dispatched, the admin app is built counted too (its vite.config.ts), as the editor's own modules are below, so what
+        # a test ran of it is in its reach. (the monaco-vscode-api component always is)
         {
           "run": "pnpm --recursive --if-present --filter '!./packages/editor' run build",
           "env": { "COVERAGE": "${{ github.event_name == 'workflow_dispatch' && matrix.shard != 'performance' && '1' || '' }}" }

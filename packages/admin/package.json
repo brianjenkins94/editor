@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5174 --strictPort",
-    "build": "vite build",
+    "build": "vite build --configLoader runner",
     "test": "tsx ../silo/cli/index.ts test --inline --files \"deployment.ts\" --run \"node --import tsx\""
   },
   "dependencies": {
