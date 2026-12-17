@@ -2,6 +2,7 @@
 import type { ToHost, ToPage } from "./serve";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { configure, InMemory } from "@zenfs/core";
+import { nameWorkers } from "../../shared/coverage";
 import { sharedMount } from "../../shared/shared-mount";
 import { WORKSPACE_BYTES } from "../../shared/workspace-bytes";
 import { sharedStores } from "../stores";
@@ -11,6 +12,8 @@ import { serveRuns } from "./serve";
 // What the page starts the host with, and a port: the name of the lock it holds while it lives, and what's in the
 // workspace's memory.
 export interface Hosting { "lock": string; "memory": Uint8Array<ArrayBuffer> }
+
+nameWorkers(window);
 
 // The run host in a frame of its own process, with its own copy of the workspace and of /tmp (D-51).
 addEventListener("message", function(event: MessageEvent) {

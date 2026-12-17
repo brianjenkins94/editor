@@ -17,10 +17,15 @@ export function ownEditor(): string {
 		: own.slice(0, own.indexOf(":"));
 }
 
+// What's in the name of a realm that can't look up its frames, a worker or a frame in a process of its own.
+export function editorsName(): string {
+	return `(editor ${ownEditor()})`;
+}
+
 // A worker can't look up its frames, so each one `scope` starts has its editor in its name. (not in its address: a chunk
 // that imports its worker back, as a run's do, would load a second one)
-function nameWorkers(scope: { "Worker": typeof Worker }): void {
-	const editor = `(editor ${ownEditor()})`;
+export function nameWorkers(scope: { "Worker": typeof Worker }): void {
+	const editor = editorsName();
 
 	scope.Worker = new Proxy(scope.Worker, {
 		"construct": (target, [url, options]: [string | URL, WorkerOptions?], newTarget) => Reflect.construct(target, [

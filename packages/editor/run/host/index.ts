@@ -2,6 +2,7 @@ import type { Hosting } from "./frame";
 import type { Level } from "./level";
 import type { Starting, ToHost, ToPage, Writes } from "./serve";
 import { failureText } from "@brianjenkins94/editor-api/failures";
+import { editorsName } from "../../shared/coverage";
 import { followChanges } from "../../shared/workspace-changes";
 import { renew, sharedStores } from "../stores";
 import { level } from "./level";
@@ -59,6 +60,7 @@ async function ownProcess(): Promise<HTMLIFrameElement | undefined> {
 	const frame = document.createElement("iframe");
 
 	frame.hidden = true;
+	frame.name = editorsName();
 	frame.src = new URL("./run-host.html", location.href).href;
 
 	const loaded = new Promise(function(resolve) {

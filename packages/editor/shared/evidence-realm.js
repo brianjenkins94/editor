@@ -42,7 +42,8 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 		}
 	}
 
-	// (a worker's editor is in its name; a window's is found up its frames, each editor's top naming itself)
+	// (a worker's editor is in its name, as is the run host's frame's, which can't reach its page; a window's is found up its
+	// frames, each editor's top naming itself)
 	function editorOf() {
 		try {
 			const told = /\(editor ([^)]+)\)/u.exec(globalThis.name)?.[1];
