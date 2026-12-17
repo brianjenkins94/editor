@@ -1,7 +1,8 @@
+import * as url from "node:url";
 import { isCI } from "@brianjenkins94/util/env";
 import { defaults } from "@brianjenkins94/util/vite/defaults";
 import type { Plugin, Rolldown } from "vite";
-import { mergeConfig } from "vite";
+import { mergeConfig, runnerImport } from "vite";
 
 // Inherits the repo's shared build defaults (esnext, [name].js, cleaned outDir) and bundles
 // main.ts (the customized workbench) + all of its monaco-vscode-api dependencies into a
@@ -11,9 +12,9 @@ const WEBVIEW_WORKER = /^webview\/service-worker-[\w-]+\.js$/u;
 
 // The component's own modules counted, in its workers too, as the editor's are (packages/editor/build/coverage.ts;
 // COVERAGE=0 builds without), so a run's evidence says what of them it ran; not the demo it's built beside (install.sh
-// fetches it, and it isn't the repository's). Vite's runner loads the config (package.json's build), as coverage.ts's
-// imports name no extension and Node refuses those.
-const { coverage } = process.env["COVERAGE"] === "0" ? { "coverage": (): Plugin[] => [] } : await import(new URL("../../packages/editor/build/coverage.ts", import.meta.url).href) as { "coverage": () => Plugin[] };
+// fetches it, and it isn't the repository's). Through Vite's runner, as coverage.ts's imports name no extension and Node
+// refuses those.
+const { coverage } = process.env["COVERAGE"] === "0" ? { "coverage": (): Plugin[] => [] } : (await runnerImport<{ "coverage": () => Plugin[] }>(url.fileURLToPath(new URL("../../packages/editor/build/coverage.ts", import.meta.url)))).module;
 const counted = (): Plugin[] => coverage().map((plugin) => ({ ...plugin, "transform": (code: string, id: string) => (id.includes("/demo/") ? undefined : (plugin.transform as (code: string, id: string) => unknown)(code, id)) }) as Plugin);
 
 export default mergeConfig(defaults, {

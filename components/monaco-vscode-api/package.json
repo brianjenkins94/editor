@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "vite build --configLoader runner",
+    "build": "vite build",
     "preinstall": "chmod 755 ./install.sh && ./install.sh"
   },
   "devDependencies": {
