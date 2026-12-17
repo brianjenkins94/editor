@@ -152,4 +152,8 @@ if (isEntry(import.meta)) {
 	const picked = anchors.find((anchor) => anchor.id === pickAnchor(anchors, line, line + "return {".length));
 
 	assert.equal(returning.slice(picked?.start, picked?.end), "return {\n\t\t\"a\": a\n\t}");
+
+	// What follows a comparison's `<` is tried as a type argument first, and read as the code it is when it isn't one.
+	assert.notEqual(idOf(`wait(left < 10, \`took \${right - left} ms\`);\n`, `wait(left < 10, \`took \${right - left} ms\`)`), undefined);
+	assert.notEqual(idOf("left < (right < total ? 1 : 2);\n", "left < (right < total ? 1 : 2)"), undefined);
 }

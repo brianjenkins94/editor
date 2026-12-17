@@ -209,7 +209,8 @@ const BT = ch(0x60);
 const typeSigilMatcher = mRaw(`/[(\\[{'"\\d<|&${BT}-]|(?:typeof|keyof|readonly|unique|new|abstract|infer|true|false)\\b/`);
 const templateOpenMatcher = mRaw(`openToken*: <* '${BT}' />`);
 const templateCloseMatcher = mRaw(`closeToken*: <* '${BT}' />`);
-const typeInterpolationMatcher = mRaw(`interpolations[]$: <TypeInterpolation '\${' />`);
+const typeInterpolationMatcher = mRaw(`interpolations[]$: <TypeInterpolation />`);
+const typeInterpolationLookahead = mRaw(`'\${'`);
 const typeInterpolationOpenMatcher = mRaw(`openToken*: <* '\${' />`);
 const mappedTypeLookahead = m`/\{[ \t\r\n]*(?:[+-]?readonly[ \t]+)?\[[a-zA-Z_$][a-zA-Z\d_$]*[ \t]+in\b/`;
 const typePredicateLookahead = m`/(?:asserts[ \t]+)?(?:this|[a-zA-Z_$][a-zA-Z\d_$]*)[ \t]+is[ \t]|asserts[ \t]+(?:this\b|[a-zA-Z_$])/`;
@@ -2076,7 +2077,10 @@ export class TypeScriptAtrivial extends ESNext.atrivial {
 
 	public *TypeReference() {
 		yield eat(m`name+$: <_TypeName />`);
-		yield eatMatch(m`typeArguments$: <TypeArguments '<' />`);
+		// (no node literal: it would commit (W6), and the `b < c` of `a < (b < c)` is tried as a type first)
+		if (yield match(m`'<'`)) {
+			yield eat(m`typeArguments$: <TypeArguments />`);
+		}
 	}
 
 	// `A`, `A.B.C`, `import("x").A` — a cover: an Identifier (or an ImportType) that shifts into QualifiedName on `.`
@@ -2291,7 +2295,11 @@ export class TypeScriptAtrivial extends ESNext.atrivial {
 		yield endSpan();
 		yield startSpan("String:Template", BT);
 
-		while ((yield eat(m`quasis[]*: <*StringContent />`)) && (yield eatMatch(typeInterpolationMatcher))) { /* consumed by eatMatch above */ }
+		// (no node literal: it would commit (W6), and a template after `a < 1, ` is tried as a type first)
+		while ((yield eat(m`quasis[]*: <*StringContent />`)) && (yield match(typeInterpolationLookahead))) {
+			yield eat(typeInterpolationMatcher);
+		}
+
 		yield eat(templateCloseMatcher);
 		yield endSpan();
 	}
