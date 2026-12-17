@@ -4,8 +4,18 @@
     "feature": "F"
   },
   "api": [
+    "components/monaco-vscode-api/",
+    "examples/consumer/src/types.ts",
     "packages/almostnode/shims/",
     "packages/bablr-language-ts/lib/record.ts",
+    "packages/editor/extensions/bridge/extension.ts",
+    "packages/editor/extensions/capabilities/extension.ts",
+    "packages/editor/extensions/history/extension.ts",
+    "packages/editor/extensions/insights/extension.ts",
+    "packages/editor/extensions/margin/extension.ts",
+    "packages/editor/run/esbuild.ts",
+    "packages/editor/run/vite.ts",
+    "packages/editor/run/wrangler.ts",
     "packages/editor/shared/evidence-realm.js",
     "packages/editor/test/architecture-harness.mjs"
   ]

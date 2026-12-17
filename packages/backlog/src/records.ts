@@ -49,7 +49,7 @@ function numbersOf(model: Model, kind: Kind) {
 	return model.files.filter((file) => file.kind === kind).map((file) => numberOf(model, kind, file.id));
 }
 
-export function nextId(model: Model, kind: Kind, parent: Logger = log): string {
+function nextId(model: Model, kind: Kind, parent: Logger = log): string {
 	using span = parent.span("backlog.records.next", { "kind": kind });
 
 	return model.config.prefixes[kind] + "-" + (Math.max(0, ...numbersOf(model, kind)) + 1);

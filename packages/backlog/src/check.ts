@@ -41,7 +41,7 @@ export interface Report {
 // (each feature's state found once a model: a check asks it of each feature, and again of each feature another needs)
 const statesByModel = new WeakMap<Model, Map<string, State>>();
 
-export function stateOf(model: Model, feature: string, parent: Logger = log): State {
+function stateOf(model: Model, feature: string, parent: Logger = log): State {
 	let states = statesByModel.get(model);
 
 	if (states === undefined) {

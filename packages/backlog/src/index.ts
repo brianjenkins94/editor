@@ -1,4 +1,4 @@
-export { check, stateOf } from "./check";
+export { check } from "./check";
 export type { FeatureReport, Problem, Report, State } from "./check";
 export { accepted } from "./decisions";
 export { latestOutcome, testsOf } from "./evidence";

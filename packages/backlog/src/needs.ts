@@ -23,6 +23,14 @@ const EXTENSIONS = [
 	"/index.js"
 ];
 
+// The repository's file a path names as an import does, its extension left out or a folder's index.
+export function fileNamed(named: string, tracked: ReadonlySet<string>): string | undefined {
+	return [
+		...EXTENSIONS.map((extension) => named + extension),
+		named.replace(/\.js$/u, ".ts")
+	].find((candidate) => tracked.has(candidate));
+}
+
 const derived = new WeakMap<Model, Map<string, Set<string>>>();
 
 // The repository's files a file imports, as written outside its inline tests, which may reach anything.
@@ -31,14 +39,7 @@ function importsOf(model: Model, file: string, tracked: Set<string>): string[] {
 
 	return [
 		...code.matchAll(IMPORTED)
-	].map(function([, specifier]) {
-		const named = path.posix.join(path.posix.dirname(file), specifier);
-
-		return [
-			...EXTENSIONS.map((extension) => named + extension),
-			named.replace(/\.js$/u, ".ts")
-		].find((candidate) => tracked.has(candidate));
-	}).filter((imported) => imported !== undefined);
+	].map(([, specifier]) => fileNamed(path.posix.join(path.posix.dirname(file), specifier), tracked)).filter((imported) => imported !== undefined);
 }
 
 function isKin(model: Model, feature: string, other: string) {
