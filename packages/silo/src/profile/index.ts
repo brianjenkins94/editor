@@ -63,14 +63,14 @@ async function functionsOf(file: string, text: string): Promise<(line: number, c
 }
 
 // What `run` starts with the environment it's given, profiled in Node, and each function's time kept with its program's last
-// readings (.silo/local/times), for a commit to share as statistics (D-50). Where there's no profiler, as in the editor, and in
-// CI, whose runs nobody shares, it only runs.
-export async function profiled<T>(files: string[], root: string, run: (env: NodeJS.ProcessEnv) => T, parent: Logger = log): Promise<T> {
+// readings (.silo/local/times), for a commit to share as statistics (D-50). Where there's no profiler, as in the editor, it
+// only runs.
+async function profile<T>(files: string[], root: string, run: (env: NodeJS.ProcessEnv) => T, parent: Logger): Promise<T> {
 	using span = parent.span("silo.profile.run", { "files": files.length });
 
 	const inspects = await import("node:inspector").then(({ Session }) => typeof new Session().connect === "function", () => false);
 
-	if (isCI || !inspects) {
+	if (!inspects) {
 		return run(process.env);
 	}
 
@@ -124,6 +124,13 @@ async function keepTimes(entry: string, sampled: Sampled[], root: string, functi
 		: [], now)));
 }
 
+// (CI only runs it: nobody shares its runs)
+export async function profiled<T>(files: string[], root: string, run: (env: NodeJS.ProcessEnv) => T, parent: Logger = log): Promise<T> {
+	return isCI
+		? run(process.env)
+		: profile(files, root, run, parent);
+}
+
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { spawnSync } = await import("node:child_process");
@@ -149,7 +156,7 @@ if (isEntry(import.meta)) {
 				: parseTimed(fs.readFileSync(path.join(repo, found))).filter((each) => Math.max(...each.readings) > 15);
 		};
 
-		const runAll = async () => profiled(files, repo, (env) => files.map((file) => spawnSync(process.execPath, ["--import", tsx, file], { "cwd": repo, "env": env }).status));
+		const runAll = async () => profile(files, repo, (env) => files.map((file) => spawnSync(process.execPath, ["--import", tsx, file], { "cwd": repo, "env": env }).status), log);
 
 		assert.deepEqual(await runAll(), [0, 0]);
 		await fs.writeFile(files[0], "// Tabs.\n\n" + source);
