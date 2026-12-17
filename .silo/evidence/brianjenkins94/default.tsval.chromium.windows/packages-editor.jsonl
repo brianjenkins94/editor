@@ -1946,7 +1946,7 @@
 {"file":"packages/editor/extensions/margin/traces.ts","span":"f994f41e7d42cee4","runs":1,"kind":"value","tags":["undefined"],"nullish":true}
 {"file":"packages/editor/extensions/margin/traces.ts","span":"f9fa6d120db23c87","runs":1,"kind":"value","tags":["array","undefined"],"nullish":true}
 {"file":"packages/editor/extensions/margin/traces.ts","span":"fdfd202f1290886f","runs":1,"kind":"value","tags":["string"],"nullish":false}
-{"file":"packages/editor/run/disk/index.ts","group":"11648a0c","runs":10,"spans":["052ea3a6e1536446","1c38e698792a8ddb","252448d6186c616f","29143512498b6da9","2f723e9582d5b8fc","3d654018ab36aec4","46b8701901df50a3","50de965554b5e4e5","5263360eb880fce1","5447dac90e8fe9f6","5fb1f51c8a023262","72745d7124c3a724","82de6edb667fb9be","84dff7852b04933d","9f7d05c715438fc6","a3b618f11acb28d0","aaf717d006265b31","aea699add138235f","bd0b1ef8eb862383","c81b1fc2e69b6a08","d9c26a1836592c37","e87d211db81ec96a","ee7188addb6b81bf"]}
+{"file":"packages/editor/run/disk/index.ts","group":"11648a0c","runs":30,"spans":["052ea3a6e1536446","1c38e698792a8ddb","252448d6186c616f","29143512498b6da9","2f723e9582d5b8fc","3d654018ab36aec4","46b8701901df50a3","50de965554b5e4e5","5263360eb880fce1","5447dac90e8fe9f6","5fb1f51c8a023262","72745d7124c3a724","82de6edb667fb9be","84dff7852b04933d","9f7d05c715438fc6","a3b618f11acb28d0","aaf717d006265b31","aea699add138235f","bd0b1ef8eb862383","c81b1fc2e69b6a08","d9c26a1836592c37","e87d211db81ec96a","ee7188addb6b81bf"]}
 {"file":"packages/editor/run/disk/index.ts","group":"684b8fac","runs":10,"spans":["b9712db877c89941"]}
 {"file":"packages/editor/run/disk/index.ts","group":"8cd1857d","runs":3,"spans":["4e56446f90b1e70c"]}
 {"file":"packages/editor/run/disk/index.ts","group":"e7487dc8","runs":1,"spans":["f9fb12567ccccea7"]}
@@ -1995,7 +1995,7 @@
 {"file":"packages/editor/run/install.ts","group":"b102d439","runs":30,"spans":["3630e58fe5b76a24","3f82e937aaffd14d","b1d56ae1f81c63d1"]}
 {"file":"packages/editor/run/install.ts","group":"be9ac85b","runs":10,"spans":["b860d88645f1df56"]}
 {"file":"packages/editor/run/install.ts","group":"cfd3c840","runs":30,"spans":["311437bfb176595c"]}
-{"file":"packages/editor/run/install.ts","group":"d49a91e3","runs":10,"spans":["fe0d19236b29d2eb"]}
+{"file":"packages/editor/run/install.ts","group":"d49a91e3","runs":30,"spans":["fe0d19236b29d2eb"]}
 {"file":"packages/editor/run/install.ts","group":"d7190ee3","runs":30,"spans":["02320028df95c1a1#4b77fa833190dc25"]}
 {"file":"packages/editor/run/install.ts","group":"d851c278","runs":30,"spans":["0575d86c1f520e9e"]}
 {"file":"packages/editor/run/install.ts","group":"d95c0527","runs":1,"spans":["0dbe2fd3045f62c4","107ee37193e41ad0","16ccaeaa983ead70","1b96eb5b9ee41b77","1df5c489e7433eda","1e8f8193a9bb9385","246aa9dea5a56e56","266e2973b9a92380#1b23d0d159bf4a1c","266e2973b9a92380#aaaffa1e66716f26","287866d3c03c2e8f","2acbd07db16ca086","32146f8bba40e7d1","32eccc593366a8e1","37665309b973761f","514c4543010f6ea8","52827c14b220224f#1b23d0d159bf4a1c","52827c14b220224f#29f3c44283fee905","53d7b88a6a6f1d36","5b7cecd09f02cf91","637ed675181ffddf","69445714d9b47167","847aebfec66a3022","863457434acabd2b","92ef0cde64835b6f","95d613c9430b272c","97317a061bff79b2","a2b7ea068ce4aaac","a94d67d84db76296","aa6b005743028b20","ab2f28daf9d343f8","b2be98eb49c7a8a1","b6f4a914775a53b2","b984b23d0a29fc2e","c8a287afa30bb38b","ce99904b16d9827e","da7810abc0edf756","da9705c20721d663","df1c60d7209399ae","ea8417300b358371","f59611ec89f2126a","fbac73a3415905e0","fd1d04e7da27d8c6","ff56b51bfb517f8e#075137775dc174d2","ff56b51bfb517f8e#29f3c44283fee905","ff9dc3c186acf63b"]}
@@ -2048,10 +2048,11 @@
 {"file":"packages/editor/run/session.ts","group":"ffeec36d","runs":1,"spans":["e70369e6856b514e"]}
 {"file":"packages/editor/run/session.ts","span":"fc6ab2fc44e0b493","runs":1,"kind":"value","tags":["Map"],"nullish":false}
 {"file":"packages/editor/run/sockets.ts","group":"93e8cca6","runs":10,"spans":["1c084f8c45389c3a","1fd1e66f3ecf8521","762c1992c6ec3787","90be250e839344c2","981f92afc6baa0ec","9e7bd1900c9e33bd","a3a9e8a3508456c6","ac449628dc4d119f","b9aad69eaf1102ae"]}
+{"file":"packages/editor/run/store.ts","group":"1647cdcc","runs":100,"spans":["28fae1efbfbb7bbc","3fc28641dc2ed105","495c68e369951b27","7022acf87dfb19c4","773b48631eacd87f","b4fb48d178727d77","c00be1a9e0d30cea","e887274c669292bb"]}
 {"file":"packages/editor/run/store.ts","group":"38880795","runs":100,"spans":["240d15ea83864f8c","33dcd1507edcd21c","38e3477abdde47c2","4312eff94d0cab7c","4d115c202b233dfb","69758ab81d83041d","addfe330d51a6431","bcf9333b0bfd1bcc","f3fb2d5f066ca88d","f9e44e0fce74c3d7"]}
 {"file":"packages/editor/run/store.ts","group":"540dedf7","runs":30,"spans":["9060ab623b31fc89"]}
 {"file":"packages/editor/run/store.ts","group":"8b0eab25","runs":30,"spans":["12153ad39fbaf6e3","23890fb2236d7f55","325d85f05eb4c4a8","356486f092d73337#e0c488c61f661329","5bee1c554fe2a334","648f66876bcfd1ed","77e4675f9466d352","7f5535e25d62fc7a","82de6edb667fb9be","8b44e0bee77b0d03","be9c51070ccb0f23","bfc11d039cbcfba2","c3a602faab6eb6e1","cb406810b84c43cd"]}
-{"file":"packages/editor/run/store.ts","group":"fc2ddaef","runs":100,"spans":["1326dccc0a5f17d0","28fae1efbfbb7bbc","356486f092d73337#daba409c2ba0bfea","3fc28641dc2ed105","485293fe59ad3dbd","495c68e369951b27","7022acf87dfb19c4","72e49b2b5e017ae2","773b48631eacd87f","88653dbd8b056348","93e9f59af2061fe6","b1b9114a28be3e98","b4fb48d178727d77","c00be1a9e0d30cea","c9d355991e4acea5","dc861db1f18a2b03","e887274c669292bb","eb5a3250e222f836","ef3dd7ad07a7b74e"]}
+{"file":"packages/editor/run/store.ts","group":"fc2ddaef","runs":100,"spans":["1326dccc0a5f17d0","356486f092d73337#daba409c2ba0bfea","485293fe59ad3dbd","72e49b2b5e017ae2","88653dbd8b056348","93e9f59af2061fe6","b1b9114a28be3e98","c9d355991e4acea5","dc861db1f18a2b03","eb5a3250e222f836","ef3dd7ad07a7b74e"]}
 {"file":"packages/editor/run/stores.ts","group":"ffeec36d","runs":1,"spans":["1ab4fae04f404b73","2b5a1cf552e09a3f","84eb2ba615291111","e40147fe8fe5f036"]}
 {"file":"packages/editor/run/stores.ts","span":"3e8c10c98283d826","runs":1,"kind":"value","tags":["number"],"nullish":false}
 {"file":"packages/editor/run/stores.ts","span":"462c949d3054d57e","runs":1,"kind":"value","tags":["number"],"nullish":false}
@@ -2217,7 +2218,7 @@
 {"file":"packages/editor/run/worker.ts","group":"8dd51187","runs":3,"spans":["58b84b040e53ac0d","5c2d21116492bbd6"]}
 {"file":"packages/editor/run/worker.ts","group":"8ff7e94b","runs":30,"spans":["f42b6131d633b8c3"]}
 {"file":"packages/editor/run/worker.ts","group":"902c037a","runs":30,"spans":["9c3a80d066841c3e#26cb8f5d68eee99b"]}
-{"file":"packages/editor/run/worker.ts","group":"917e9c05","runs":10,"spans":["adbd0809d65a4cf9","f0bc8975c7046841"]}
+{"file":"packages/editor/run/worker.ts","group":"917e9c05","runs":30,"spans":["adbd0809d65a4cf9","f0bc8975c7046841"]}
 {"file":"packages/editor/run/worker.ts","group":"923d08dd","runs":30,"spans":["3ea631ac81ffeddd"]}
 {"file":"packages/editor/run/worker.ts","group":"948f4553","runs":1,"spans":["7e535dd5687b5afc"]}
 {"file":"packages/editor/run/worker.ts","group":"94e45719","runs":3,"spans":["04304eb08a248f24","0c82aee1c1360a71","647980951f206bb8","76af1b3dec5676e0","b1af4f6f10dc10be#a60c7ef3862143b0","e873c6cb95986584","ed4fb7a1b5f7f609","fbf6d4bd12a7a0ee#a60c7ef3862143b0"]}
@@ -4852,10 +4853,6 @@
 {"file":"packages/editor/workbench/project.ts","span":"f79ba0906a735c29#2e05247c5a676de5.0","runs":1,"kind":"value","tags":["object"],"nullish":false}
 {"file":"packages/editor/workbench/project.ts","span":"f79ba0906a735c29#cd3d8ab8a7bbb4f3.0","runs":1,"kind":"value","tags":["object"],"nullish":false}
 {"file":"packages/editor/workbench/project.ts","span":"f8e4b68537f183fd","runs":1,"kind":"value","tags":["string"],"nullish":false}
-{"file":"packages/editor/workbench/readiness.ts","group":"c737496c","runs":3,"spans":["2f7431ccd6f9cfbb","3bbca4790b894ada","9a00a3a4f72be62a"]}
-{"file":"packages/editor/workbench/readiness.ts","span":"09a42e03f68fe023","runs":3,"kind":"value","tags":["array"],"nullish":false}
-{"file":"packages/editor/workbench/readiness.ts","span":"a365d68274a185d4","runs":3,"kind":"value","tags":["Set"],"nullish":false}
-{"file":"packages/editor/workbench/readiness.ts","span":"f016e25acd9dff3c","runs":3,"kind":"value","tags":["Map"],"nullish":false}
 {"file":"packages/editor/workbench/restore.ts","group":"25e02b15","runs":3,"spans":["02485ffed1941323","048c492afbff9739","100375017c7c42db","11e06fa998cb94a1","19e1c5729d59979e","1b43ab6b2d2bdde0","1d58770a84490b60","1f869c04a09624a6","1fc0fe45020ea8ab","293c39bd79dadef2","31b22a6b33e3e1ce","324d64f772188300","348a97a8ec19647a","353ec3600637ae53","397843b67301d251","3da4fbdc638ca63b","3db1cfa2f236bc7f","414f790cb868a400","61ec479858980817","6334358d53a54f2e","6c6ab9c1cbd31b92#4c3f21ec476aaa19","6c6ab9c1cbd31b92#5a8e16e6e235acef","71cfce50b20caf2a","773825c3280da4b3","7f91983c2904a800","810057504f51c37c","8814f69b362e0a00","8857d9a47e6a1865","907f41f17cab9018","97af1de37e00054b","9a9afd06ca92b23c","a9cdcead0a1481ad","ab85b06b8992169f","ad85f1ed627ee075","af4f031df7f3834f","b15dc35c26ed515d","b3be9d478698507d#4c3f21ec476aaa19","b3be9d478698507d#8d75bcd1663990bb","b477333da1bbb9d6","b7466a5b5211b027","ba46845da13088b7","bd90a866d6ec336f#4a27d5b0ba4f4d9d","bd90a866d6ec336f#b39215ff24ee795f","c214896d6d5c3ea0","c27080d86f288011","c2c9d5ed7476250a","c42994a237aa926e","c47e4e70e993bcac","c9cb2e46cd38a81a","d3df8fac9482e768","d477ea222540c63c","d8c67acdce29ea5c","e22a2d3b57cd6a3e","f59611ec89f2126a"]}
 {"file":"packages/editor/workbench/restore.ts","span":"1fc0fe45020ea8ab","runs":3,"kind":"branch","taken":[1]}
 {"file":"packages/editor/workbench/restore.ts","span":"348a97a8ec19647a","runs":3,"kind":"branch","taken":[1]}

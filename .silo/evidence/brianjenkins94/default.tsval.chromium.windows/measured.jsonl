@@ -1,4 +1,6 @@
 {"program":"packages/api/test/switches.test.ts","runs":3,"clean":2,"mean":11500,"median":14300,"sd":7710}
+{"program":"packages/bablr-language-ts/lib/anchors.ts","runs":3,"clean":3,"mean":8640,"median":6170,"sd":4930}
+{"program":"packages/bablr-language-ts/lib/anchors.ts","test":"packages/bablr-language-ts/lib/anchors.ts#","runs":3,"mean":8640,"median":6170,"sd":4930}
 {"program":"packages/debug-mcp/test/sessions.test.ts","runs":4,"clean":3,"mean":2580,"median":2520,"sd":73.7}
 {"program":"packages/debug-mcp/test/sessions.test.ts","test":"packages/debug-mcp/test/sessions.test.ts#a port another program holds is said in the session's instructions","runs":4,"mean":11.1,"median":11.1,"sd":2.01}
 {"program":"packages/debug-mcp/test/sessions.test.ts","test":"packages/debug-mcp/test/sessions.test.ts#a session whose port is taken relays to the debug-mcp there, and takes the port when it goes","runs":3,"mean":73.7,"median":74.4,"sd":13}
@@ -11,6 +13,8 @@
 {"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#once a tab goes, its architecture goes with it, and the one left needs no `tab`","runs":3,"mean":593,"median":590,"sd":5.92}
 {"program":"packages/debug-mcp/test/tabs.test.ts","test":"packages/debug-mcp/test/tabs.test.ts#spans_query keeps two tabs' same-id spans apart, and takes one tab's","runs":3,"mean":3.97,"median":3.71,"sd":0.383}
 {"program":"packages/debug-mcp/zz-goto.tmp.mjs","runs":6,"clean":6,"mean":2310,"median":2260,"sd":1210}
+{"program":"packages/editor-api/src/anchors.ts","runs":4,"clean":4,"mean":2680,"median":2300,"sd":2250}
+{"program":"packages/editor-api/src/anchors.ts","test":"packages/editor-api/src/anchors.ts#","runs":4,"mean":2680,"median":2300,"sd":2250}
 {"program":"packages/editor/run/values.ts","runs":3,"clean":3,"mean":2650,"median":2820,"sd":337}
 {"program":"packages/editor/run/values.ts","test":"packages/editor/run/values.ts#","runs":3,"mean":2650,"median":2810,"sd":337}
 {"program":"packages/editor/shared/shared-mount.ts","runs":3,"clean":1,"mean":4220,"median":5070,"sd":2110}

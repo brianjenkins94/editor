@@ -20,7 +20,7 @@
 {"key":"00a3c0be","file":"packages/tsval/src/module.ts","name":"run|packages/editor/workbench/restore.ts","at":"2026-12-16T20:18:58.446Z"}
 {"key":"00ac918f","file":"packages/playwright/src/locator.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"00b380dc","file":"packages/observability/src/index.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
-{"key":"00b3a868","file":"packages/playwright/src/driver.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"00b3a868","file":"packages/playwright/src/driver.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"00b54cc7","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
 {"key":"00be8e6f","file":"packages/editor/capabilities/gate.ts","name":"run|.silo/local/node-eval/a9873600.js","at":"2026-12-16T03:28:00.054Z"}
 {"key":"00cae7c4","file":"packages/almostnode/utils/hash.ts","name":"run|packages/editor/run/values.ts","at":"2026-12-16T20:18:57.420Z"}
@@ -59,7 +59,7 @@
 {"key":"018d0a00","file":"packages/almostnode/shims/util.ts","name":"run|packages/theme/test/web-awesome.mjs","at":"2026-12-16T03:31:03.764Z"}
 {"key":"019e3d8f","file":"packages/almostnode/packages.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-11T01:52:09.310Z"}
 {"key":"01a02303","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
-{"key":"01aa74ea","file":"packages/almostnode/shims/os.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"01aa74ea","file":"packages/almostnode/shims/os.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"01acf679","file":"packages/tsval/src/index.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
 {"key":"01b4202e","file":"packages/almostnode/shims/util.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"01bd9f6a","file":"packages/observability/src/arch.ts","name":"run|packages/bablr-language-ts/lib/grammar.ts","at":"2026-12-16T20:10:22.061Z"}
@@ -82,7 +82,7 @@
 {"key":"02534d76","file":"packages/editor/shared/evidence-realm.js","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"02538c81","file":"packages/almostnode/runtime.ts","name":"run|packages/theme/test/web-awesome.mjs","at":"2026-12-16T03:31:03.764Z"}
 {"key":"025bdbfa","file":"packages/almostnode/shims/process.ts","name":"run|packages/silo/cli/index.ts","at":"2026-12-16T03:29:15.615Z"}
-{"key":"026608a1","file":"packages/tsval/src/classes.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"026608a1","file":"packages/tsval/src/classes.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"026ba81b","file":"packages/almostnode/shims/readline.ts","name":"run|.silo/local/zz-a.cjs","at":"2026-12-16T18:10:26.378Z"}
 {"key":"0272a516","file":"packages/tsval/src/machine.ts","name":"run|.silo/local/node-eval/8eb46ad9.js","at":"2026-12-16T03:27:56.968Z"}
 {"key":"0273b0a7","file":"packages/almostnode/shims/v8.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
@@ -95,7 +95,7 @@
 {"key":"02a6e067","file":"packages/tsval/src/expressions.ts","name":"run|packages/observability/src/arch-store.ts","at":"2026-12-11T01:58:15.869Z"}
 {"key":"02aa4ea7","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"02ae568b","file":"packages/tsval/src/fork.ts","name":"run|packages/api/test/behavior.test.ts","at":"2026-12-16T03:25:28.438Z"}
-{"key":"02b94c22","file":"packages/playwright/src/route.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"02b94c22","file":"packages/playwright/src/route.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"02bcd833","file":"packages/tsval/src/promises.ts","name":"run|packages/editor-api/src/evidence.ts","at":"2026-12-11T01:53:18.609Z"}
 {"key":"02be8c38","file":"packages/tsval/src/fork.ts","name":"run|packages/debug-mcp/test/cdp-memory-realms.test.ts","at":"2026-12-16T13:54:21.606Z"}
 {"key":"02c3fac5","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
@@ -189,7 +189,7 @@
 {"key":"055880d7","file":"packages/editor/run/worker.ts","name":"run|packages/debug-mcp/test/tabs-list.test.ts","at":"2026-12-16T13:30:05.859Z"}
 {"key":"055e5160","file":"packages/observability/src/page-tools.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"0560a8cc","file":"packages/tsval/src/promises.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
-{"key":"05658305","file":"packages/editor/run/disk/index.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"05658305","file":"packages/editor/run/disk/index.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"056882b1","file":"packages/editor/shared/shared-mount.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"05695f0b","file":"packages/editor/run/values.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
 {"key":"056f63c6","file":"packages/tsval/src/machine.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
@@ -204,7 +204,7 @@
 {"key":"05e98c4f","file":"packages/api/src/mfa.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
 {"key":"05ecbc44","file":"packages/tsval/src/operators.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
 {"key":"05efb0fe","file":"packages/tsval/src/statements.ts","name":"run|packages/editor/workbench/versions.ts","at":"2026-12-11T01:57:00.919Z"}
-{"key":"05f5029d","file":"packages/almostnode/shims/util.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"05f5029d","file":"packages/almostnode/shims/util.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"05fdb38c","file":"packages/almostnode/shims/wasi.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
 {"key":"05ff3940","file":"packages/tsval/src/classes.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
 {"key":"060901d4","file":"packages/api/src/session-events.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
@@ -238,7 +238,7 @@
 {"key":"06b5a0da","file":"packages/observability/src/tabs.ts","name":"run|packages/theme/test/budget.mjs","at":"2026-12-16T03:25:06.413Z"}
 {"key":"06bd92a7","file":"packages/almostnode/shims/stream.ts","name":"run|packages/debug-mcp/test/cdp-memory-realms.test.ts","at":"2026-12-16T13:54:21.606Z"}
 {"key":"06be44d2","file":"packages/almostnode/shims/v8.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
-{"key":"06c1c64c","file":"packages/editor/shared/virtual-path.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"06c1c64c","file":"packages/editor/shared/virtual-path.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"06c2f3c4","file":"packages/editor/run/values.ts","name":"run|.silo/local/zz-a.cjs","at":"2026-12-16T18:10:26.378Z"}
 {"key":"06c625f3","file":"packages/observability/src/log-subject.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
 {"key":"06c98f57","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/editor/workbench/git-push.ts","at":"2026-12-11T13:56:31.419Z"}
@@ -321,7 +321,7 @@
 {"key":"090bbefc","file":"packages/tsval/src/expressions.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
 {"key":"090be2a8","file":"packages/hub/src/index.ts","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
 {"key":"091101dc","file":"packages/editor/run/store.ts","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
-{"key":"091a6d12","file":"packages/observability/src/index.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"091a6d12","file":"packages/observability/src/index.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"091b6232","file":"packages/tsval/src/index.ts","name":"run|packages/eslint-plugin-webawesome/test/rules.test.mjs","at":"2026-12-16T03:22:46.527Z"}
 {"key":"091e3e7d","file":"packages/observability/src/index.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"0928eb7c","file":"packages/tsval/src/bindings.ts","name":"run|packages/debug-mcp/test/tabs.test.ts","at":"2026-12-16T13:30:12.587Z"}
@@ -413,7 +413,7 @@
 {"key":"0b8a823b","file":"packages/api/src/proxy.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
 {"key":"0b8de2f2","file":"packages/almostnode/shims/dgram.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
 {"key":"0b91e978","file":"packages/observability/src/page-tools.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
-{"key":"0b94f70f","file":"packages/observability/src/arch-probes.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"0b94f70f","file":"packages/observability/src/arch-probes.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"0b9f4c2d","file":"packages/editor/shell/preview-routes.ts","name":"run|packages/editor/shell/preview-routes.ts","at":"2026-12-11T01:55:03.977Z"}
 {"key":"0ba97d99","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/debug-mcp/test/tabs-list.test.ts","at":"2026-12-16T13:30:05.859Z"}
 {"key":"0baaac6e","file":"packages/almostnode/shims/fs.ts","name":"run|.silo/local/node-eval/47b187ce.js","at":"2026-12-16T03:27:58.710Z"}
@@ -584,7 +584,7 @@
 {"key":"10552f48","file":"packages/almostnode/shims/wasi.ts","name":"run|.silo/local/node-eval/059eeb3e.js","at":"2026-12-16T03:29:42.806Z"}
 {"key":"105c6d7f","file":"packages/tsval/src/module.ts","name":"run|packages/api/test/errors-scrub.test.ts","at":"2026-12-16T03:25:42.683Z"}
 {"key":"10633188","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
-{"key":"1063d171","file":"packages/editor/capabilities/gate.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"1063d171","file":"packages/editor/capabilities/gate.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"106c1d0e","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/api/test/link.test.ts","at":"2026-12-16T03:25:52.034Z"}
 {"key":"1072233c","file":"packages/editor/run/paused.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
 {"key":"107876d4","file":"packages/api/test/proxy.test.ts","name":"a push's two requests go to github.com the same way, the pack as it was sent","at":"2026-12-16T03:26:38.510Z"}
@@ -602,7 +602,7 @@
 {"key":"10a1ecbb","file":"packages/editor/shared/test-selection.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
 {"key":"10b0e42c","file":"packages/observability/src/log-subject.ts","name":"run|.silo/local/node-eval/1d51167f.js","at":"2026-12-16T03:22:02.558Z"}
 {"key":"10b34aee","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
-{"key":"10c62b12","file":"packages/almostnode/utils/hash.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"10c62b12","file":"packages/almostnode/utils/hash.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"10d0b8e2","file":"packages/editor/run/install.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
 {"key":"10f6f4e9","file":"packages/observability/src/page-tools.ts","name":"run|.silo/local/node-eval/tsc-36298777.cjs","at":"2026-12-16T03:29:23.603Z"}
 {"key":"110679fe","file":"packages/editor/workbench/tarballs.ts","name":"run|packages/backlog/src/unreached.ts","at":"2026-12-11T01:52:47.560Z"}
@@ -610,7 +610,7 @@
 {"key":"110f49a3","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/editor/build.ts","at":"2026-12-17T01:03:18.800Z"}
 {"key":"1110b64a","file":"packages/almostnode/shims/readline.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"112106da","file":"packages/api/src/passkeys.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
-{"key":"112ed6bc","file":"packages/tsval/src/statements.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"112ed6bc","file":"packages/tsval/src/statements.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"11401058","file":"packages/observability/src/metrics.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"11458580","file":"packages/editor/shared/virtual-path.ts","name":"run|packages/debug-mcp/test/tabs-list.test.ts","at":"2026-12-16T13:30:05.859Z"}
 {"key":"1148114b","file":"packages/observability/src/tabs.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
@@ -647,7 +647,7 @@
 {"key":"11f3010e","file":"packages/editor/run/store.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"11f36463","file":"packages/tsval/src/fork.ts","name":"run|.silo/local/node-eval/63dca9cc.js","at":"2026-12-16T03:29:50.679Z"}
 {"key":"1202e388","file":"packages/editor/shared/evidence-runtime.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
-{"key":"1205469e","file":"packages/almostnode/shims/fs.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"1205469e","file":"packages/almostnode/shims/fs.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"1206cb1a","file":"packages/tsval/src/module.ts","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
 {"key":"120a8141","file":"packages/tsval/src/module.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"120f57bd","file":"packages/api/src/refusals.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
@@ -777,7 +777,7 @@
 {"key":"154f825c","file":"packages/tsval/src/expressions.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
 {"key":"15520cf3","file":"packages/tsval/src/operators.ts","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
 {"key":"155399cf","file":"packages/tsval/src/purity.ts","name":"run|.silo/local/node-eval/tsc-36298777.cjs","at":"2026-12-16T03:29:23.603Z"}
-{"key":"1554537c","file":"packages/almostnode/utils/hash.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"1554537c","file":"packages/almostnode/utils/hash.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"155e71c1","file":"packages/editor/run/store.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"155efa38","file":"packages/api/test/tripwire.test.ts","name":"the hourly cron seeds the canary: a user, an email identity and a live sign-in, nobody's","at":"2026-12-16T03:27:01.788Z"}
 {"key":"159797a5","file":"packages/almostnode/shims/process.ts","name":"run|packages/api/test/detection.test.ts","at":"2026-12-16T03:25:35.606Z"}
@@ -898,7 +898,7 @@
 {"key":"1903ba3e","file":"packages/tsval/src/statements.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
 {"key":"1905e22f","file":"packages/almostnode/shims/http.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"19077714","file":"packages/almostnode/shims/stream.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
-{"key":"1908a7c1","file":"packages/tsval/src/promises.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"1908a7c1","file":"packages/tsval/src/promises.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"191b5573","file":"packages/eslint-plugin-webawesome/test/rules.test.mjs","name":"css-no-vscode-variables: caught, and what to write instead left","at":"2026-12-16T03:22:46.527Z"}
 {"key":"191b7a52","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"192643d9","file":"packages/almostnode/shims/vm.ts","name":"run|packages/theme/scripts/web-awesome.mjs","at":"2026-12-16T03:31:03.713Z"}
@@ -971,7 +971,7 @@
 {"key":"1b0d719a","file":"packages/almostnode/shims/v8.ts","name":"run|packages/editor/run/values.ts","at":"2026-12-16T20:18:57.420Z"}
 {"key":"1b0ef515","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|.silo/local/zz-lint.mjs","at":"2026-12-16T18:09:49.983Z"}
 {"key":"1b12bd86","file":"packages/api/src/admin.ts","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
-{"key":"1b20b3c9","file":"packages/editor/run/node-modules.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"1b20b3c9","file":"packages/editor/run/node-modules.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"1b3155a5","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
 {"key":"1b3a3b5d","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"1b442fe5","file":"packages/almostnode/shims/dns.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
@@ -1131,7 +1131,7 @@
 {"key":"1f78bfe3","file":"packages/tsval/src/bindings.ts","name":"run|packages/editor/run/fetch.ts","at":"2026-12-11T01:53:55.439Z"}
 {"key":"1f7f5587","file":"packages/tsval/src/timers.ts","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
 {"key":"1f82379c","file":"packages/almostnode/shims/fs.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
-{"key":"1f9bc5bd","file":"packages/almostnode/shims/tty.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"1f9bc5bd","file":"packages/almostnode/shims/tty.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"1f9c6c12","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
 {"key":"1fa02287","file":"packages/almostnode/shims/crypto.ts","name":"run|packages/pool/src/index.ts","at":"2026-12-16T03:29:15.488Z"}
 {"key":"1fa72c97","file":"packages/tsval/src/promises.ts","name":"run|packages/editor/shell/preview-routes.ts","at":"2026-12-11T01:55:03.977Z"}
@@ -1168,7 +1168,7 @@
 {"key":"20cdbf3e","file":"packages/observability/src/index.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"20cece62","file":"packages/tsval/src/generators.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"20d64a40","file":"packages/eslint-plugin-webawesome/test/rules.test.mjs","name":"css-in-js-tokens:surface: caught, and what to write instead left","at":"2026-12-16T03:22:46.527Z"}
-{"key":"20db742a","file":"packages/observability/src/tabs.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"20db742a","file":"packages/observability/src/tabs.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"20e1cb34","file":"packages/observability/src/arch.ts","name":"run|packages/api/test/log.test.ts","at":"2026-12-16T03:25:54.257Z"}
 {"key":"20e68462","file":"packages/almostnode/shims/module.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"20eef7f5","file":"packages/tsval/src/purity.ts","name":"run|.silo/local/node-eval/util-lint-d1692598.cjs","at":"2026-12-16T18:08:02.620Z"}
@@ -1196,13 +1196,13 @@
 {"key":"219ad3b3","file":"packages/almostnode/utils/hash.ts","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
 {"key":"219e701e","file":"packages/almostnode/shims/v8.ts","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
 {"key":"219f9d26","file":"packages/tsval/src/generators.ts","name":"run|packages/api/test/link.test.ts","at":"2026-12-16T03:25:52.034Z"}
-{"key":"21a22e52","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"21a22e52","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"21aa88a2","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"21ac187e","file":"packages/tsval/src/bindings.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
 {"key":"21b42b0f","file":"packages/api/test/detection.test.ts","name":"sign-in is limited per IP: 20 a minute, then a 429 that's recorded — and another IP is unaffected","at":"2026-12-16T03:25:35.606Z"}
 {"key":"21b5248f","file":"packages/api/src/identities.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"21b62324","file":"packages/almostnode/shims/stream.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
-{"key":"21bafed2","file":"packages/tsval/src/module.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"21bafed2","file":"packages/tsval/src/module.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"21c53a76","file":"packages/almostnode/shims/stream.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"21d0eb2c","file":"packages/almostnode/shims/net.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"21d79fc7","file":"packages/almostnode/shims/dns.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
@@ -1383,7 +1383,7 @@
 {"key":"266ddba4","file":"packages/editor/workbench/tarballs.ts","name":"run|packages/editor/workbench/git-push.ts","at":"2026-12-11T13:56:31.419Z"}
 {"key":"266e1b66","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
 {"key":"267bfcf9","file":"packages/editor/run/values.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
-{"key":"267ec699","file":"packages/editor/run/disk/index.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"267ec699","file":"packages/editor/run/disk/index.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"26920e40","file":"packages/almostnode/shims/http.ts","name":"run|packages/theme/test/budget.mjs","at":"2026-12-16T03:25:06.413Z"}
 {"key":"269c81c0","file":"packages/observability/src/arch-probes.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"26a28e4d","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
@@ -1429,7 +1429,7 @@
 {"key":"27e2abde","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
 {"key":"27f13280","file":"packages/almostnode/runtime.ts","name":"run|packages/debug-mcp/src/reader/keywords.ts","at":"2026-12-11T01:53:03.849Z"}
 {"key":"27f2b3bb","file":"packages/editor/run/disk/index.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
-{"key":"2810e00d","file":"packages/editor/shared/test-selection.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"2810e00d","file":"packages/editor/shared/test-selection.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"281af136","file":"packages/playwright/src/driver.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
 {"key":"28232a9a","file":"packages/tsval/src/timers.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"2834ad12","file":"packages/tsval/src/operators.ts","name":"run|packages/almostnode/shims/crypto.ts","at":"2026-12-11T01:51:42.516Z"}
@@ -1520,7 +1520,7 @@
 {"key":"2a8ce02f","file":"packages/playwright/src/expect.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"2a8f3b7d","file":"packages/api/src/account-routes.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"2a95e661","file":"packages/debug-mcp/test/sessions.test.ts","name":"another machine can't reach it: a connection to this machine's network address is dropped","at":"2026-12-16T13:31:06.306Z"}
-{"key":"2a98ea68","file":"packages/editor/run/env.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"2a98ea68","file":"packages/editor/run/env.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"2a99f0bb","file":"packages/api/src/queue.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"2a9e83ac","file":"packages/almostnode/shims/stream.ts","name":"run|packages/editor/run/values.ts","at":"2026-12-16T20:18:57.420Z"}
 {"key":"2a9f42ef","file":"packages/api/src/mail.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
@@ -1588,7 +1588,7 @@
 {"key":"2c42dbf1","file":"packages/editor/run/install.ts","name":"run|packages/debug-mcp/test/tabs.test.ts","at":"2026-12-16T13:30:12.587Z"}
 {"key":"2c4744a8","file":"packages/editor/shared/evidence-realm.js","name":"run|.silo/local/node-eval/52785fe6.mjs","at":"2026-12-16T03:25:54.143Z"}
 {"key":"2c49015a","file":"packages/almostnode/shims/stream.ts","name":"run|packages/editor/workbench/git-push.ts","at":"2026-12-11T13:56:31.419Z"}
-{"key":"2c54eb67","file":"packages/editor/run/node-modules.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"2c54eb67","file":"packages/editor/run/node-modules.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"2c587e60","file":"packages/editor/run/worker.ts","name":"run|packages/editor/shell/git-push.ts","at":"2026-12-11T01:54:59.166Z"}
 {"key":"2c5fd4bb","file":"packages/observability/src/page-tools.ts","name":"run|.silo/local/node-eval/059eeb3e.js","at":"2026-12-16T03:29:42.806Z"}
 {"key":"2c72170c","file":"packages/observability/src/log-subject.ts","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
@@ -1640,7 +1640,7 @@
 {"key":"2dd2ae71","file":"packages/api/test/passkeys.test.ts","name":"adding one: only the sign-in that asked finishes it, once; the page's ticket works once; a passkey for another origin is refused","at":"2026-12-16T03:26:21.719Z"}
 {"key":"2dd7a6cd","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/theme/scripts/web-awesome.mjs","at":"2026-12-16T03:31:03.713Z"}
 {"key":"2dfae135","file":"packages/almostnode/shims/process.ts","name":"run|packages/editor/run/values.ts","at":"2026-12-16T20:18:57.420Z"}
-{"key":"2dff2865","file":"packages/tsval/src/machine.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"2dff2865","file":"packages/tsval/src/machine.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"2e0bcb35","file":"packages/almostnode/shims/cluster.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"2e100f4c","file":"packages/editor/workbench/tarballs.ts","name":"run|packages/editor/workbench/terminal/fs.ts","at":"2026-12-11T01:56:42.683Z"}
 {"key":"2e24a732","file":"packages/editor/capabilities/gate.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
@@ -1683,9 +1683,9 @@
 {"key":"2f109659","file":"packages/api/src/account.ts","name":"run|packages/api/test/link.test.ts","at":"2026-12-16T03:25:52.034Z"}
 {"key":"2f25d334","file":"packages/almostnode/shims/fs.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
 {"key":"2f2aca8b","file":"packages/editor/shared/fs-caller.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
-{"key":"2f38e820","file":"packages/tsval/src/machine.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"2f38e820","file":"packages/tsval/src/machine.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"2f3fb5a6","file":"packages/observability/src/log-subject.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
-{"key":"2f430082","file":"packages/almostnode/shims/http.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"2f430082","file":"packages/almostnode/shims/http.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"2f5fdaaa","file":"packages/observability/src/arch-probes.ts","name":"run|packages/silo/cli/index.ts","at":"2026-12-16T03:29:15.615Z"}
 {"key":"2f6319e8","file":"packages/almostnode/shims/net.ts","name":"run|packages/debug-mcp/test/page-tools.test.ts","at":"2026-12-16T13:54:39.448Z"}
 {"key":"2f6524de","file":"packages/playwright/src/request.ts","name":"run|.silo/local/node-eval/059eeb3e.js","at":"2026-12-16T03:29:42.806Z"}
@@ -1738,7 +1738,7 @@
 {"key":"30c32196","file":"packages/editor/run/fetch.ts","name":"run|.silo/local/node-eval/util-lint-d1692598.cjs","at":"2026-12-16T18:08:02.620Z"}
 {"key":"30d567f8","file":"packages/playwright/src/route.ts","name":"run|packages/api/test/device-label.test.ts","at":"2026-12-16T03:25:36.618Z"}
 {"key":"30d8c854","file":"packages/tsval/src/clock.ts","name":"run|packages/editor/workbench/restore.ts","at":"2026-12-16T20:18:58.446Z"}
-{"key":"30dcbfaa","file":"packages/tsval/src/fork.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"30dcbfaa","file":"packages/tsval/src/fork.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"30e43654","file":"packages/almostnode/shims/os.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"30f52a0f","file":"packages/hub/src/index.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
 {"key":"30f7e709","file":"packages/tsval/src/expressions.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
@@ -1766,7 +1766,7 @@
 {"key":"319ba550","file":"packages/almostnode/shims/http2.ts","name":"run|packages/theme/test/web-awesome.mjs","at":"2026-12-16T03:31:03.764Z"}
 {"key":"319e3782","file":"packages/api/src/signin.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"319e6871","file":"packages/almostnode/runtime.ts","name":"run|packages/debug-mcp/test/cdp-memory-realms.test.ts","at":"2026-12-16T13:54:21.606Z"}
-{"key":"31b98bab","file":"packages/observability/src/arch.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"31b98bab","file":"packages/observability/src/arch.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"31c21a69","file":"packages/almostnode/shims/vm.ts","name":"run|packages/pool/src/index.ts","at":"2026-12-16T03:29:15.488Z"}
 {"key":"31cb2f4b","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
 {"key":"31d754b4","file":"packages/almostnode/shims/process.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
@@ -1777,7 +1777,7 @@
 {"key":"31f23455","file":"packages/almostnode/shims/crypto.ts","name":"run|.silo/local/zz-lint.mjs","at":"2026-12-16T18:09:49.983Z"}
 {"key":"31f5870e","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
 {"key":"31f9b70a","file":"packages/observability/src/tabs.ts","name":"run|packages/debug-mcp/test/cdp-memory-realms.test.ts","at":"2026-12-16T13:54:21.606Z"}
-{"key":"31ff6b04","file":"packages/editor/shared/test-selection.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"31ff6b04","file":"packages/editor/shared/test-selection.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"3201c52f","file":"packages/api/src/limits.ts","name":"run|packages/api/test/behavior.test.ts","at":"2026-12-16T03:25:28.438Z"}
 {"key":"320566a9","file":"packages/almostnode/shims/module.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
 {"key":"320d8e84","file":"packages/editor/capabilities/gate.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
@@ -1817,7 +1817,7 @@
 {"key":"32ce9ca5","file":"packages/editor/run/sockets.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"32d20e58","file":"packages/hub/src/index.ts","name":"run|.silo/local/node-eval/eaf324c9.js","at":"2026-12-16T03:29:59.641Z"}
 {"key":"32e0e6aa","file":"packages/observability/src/index.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
-{"key":"32e27fff","file":"packages/almostnode/shims/wasi.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"32e27fff","file":"packages/almostnode/shims/wasi.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"32e97491","file":"packages/api/src/mail-report.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"32f34b1d","file":"packages/playwright/src/route.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
 {"key":"32f70fbb","file":"packages/almostnode/shims/vm.ts","name":"run|.silo/local/node-eval/06272c0f.js","at":"2026-12-16T18:43:47.568Z"}
@@ -1871,13 +1871,13 @@
 {"key":"349cf000","file":"packages/almostnode/shims/vm.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
 {"key":"349dc286","file":"packages/tsval/src/module.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
 {"key":"34ab005d","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
-{"key":"34ac7a9f","file":"packages/almostnode/shims/http.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"34ac7a9f","file":"packages/almostnode/shims/http.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"34b51059","file":"packages/tsval/src/expressions.ts","name":"run|packages/editor/extensions/command-tap.ts","at":"2026-12-11T01:53:47.429Z"}
 {"key":"34bff790","file":"packages/editor/run/fetch.ts","name":"run|packages/api/test/behavior.test.ts","at":"2026-12-16T03:25:28.438Z"}
 {"key":"34c81095","file":"packages/playwright/test/engine.test.mjs","name":"finds as Playwright does: role button, input value","at":"2026-12-16T18:02:26.943Z"}
 {"key":"34cd9afb","file":"packages/editor/run/install.ts","name":"run|packages/backlog/src/load.ts","at":"2026-12-11T01:52:35.332Z"}
 {"key":"34d02020","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
-{"key":"34e14a14","file":"packages/playwright/src/route.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"34e14a14","file":"packages/playwright/src/route.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"34f30059","file":"packages/observability/src/tabs.ts","name":"run|.silo/local/node-eval/a9873600.js","at":"2026-12-16T03:28:00.054Z"}
 {"key":"34f68e29","file":"packages/almostnode/shims/domain.ts","name":"run|.silo/local/node-eval/util-lint-d1692598.cjs","at":"2026-12-16T18:08:02.620Z"}
 {"key":"34fba8fd","file":"packages/almostnode/shims/v8.ts","name":"run|packages/editor/workbench/git-push.ts","at":"2026-12-11T13:56:31.419Z"}
@@ -1917,7 +1917,7 @@
 {"key":"35fdfe64","file":"packages/api/src/clients.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"36016d9f","file":"packages/almostnode/shims/tls.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"360313e5","file":"packages/editor/run/node-modules.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
-{"key":"360a4215","file":"packages/tsval/src/module.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"360a4215","file":"packages/tsval/src/module.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"361d86f3","file":"packages/playwright/src/locator.ts","name":"run|packages/editor/run/values.ts","at":"2026-12-16T20:18:57.420Z"}
 {"key":"362863c6","file":"packages/almostnode/shims/stream.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
 {"key":"36359265","file":"packages/almostnode/shims/fs.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
@@ -1941,7 +1941,7 @@
 {"key":"36a9a2a6","file":"packages/api/src/tokens.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
 {"key":"36b0571f","file":"packages/tsval/src/statements.ts","name":"run|packages/editor/debugger/index.ts","at":"2026-12-11T01:53:37.009Z"}
 {"key":"36b19d50","file":"packages/playwright/src/locator.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
-{"key":"36b3229b","file":"packages/tsval/src/index.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"36b3229b","file":"packages/tsval/src/index.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"36b8490e","file":"packages/api/src/mfa.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
 {"key":"36be299e","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
 {"key":"36c0cac4","file":"packages/playwright/test/engine.test.mjs","name":"finds as Playwright does: test id","at":"2026-12-16T18:02:26.943Z"}
@@ -1962,7 +1962,7 @@
 {"key":"374b2063","file":"packages/playwright/src/locator.ts","name":"run|packages/theme/test/web-awesome.mjs","at":"2026-12-16T03:31:03.764Z"}
 {"key":"374c9b2e","file":"packages/almostnode/shims/installs.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"374f8cdb","file":"packages/almostnode/shims/http.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
-{"key":"3756adc5","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"3756adc5","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"3767bf1b","file":"packages/tsval/src/classes.ts","name":"run|packages/pool/src/index.ts","at":"2026-12-16T03:29:15.488Z"}
 {"key":"377f1b81","file":"packages/observability/src/arch-store.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
 {"key":"37856e97","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/editor/workbench/restore.ts","at":"2026-12-16T20:18:58.446Z"}
@@ -1970,8 +1970,8 @@
 {"key":"37a5b09d","file":"packages/almostnode/shims/tls.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
 {"key":"37a7fd8c","file":"packages/almostnode/shims/inspector.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"37ac641f","file":"packages/api/src/attempt.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
-{"key":"37b91112","file":"packages/almostnode/shims/util.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
-{"key":"37bb20fc","file":"packages/almostnode/shims/net.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"37b91112","file":"packages/almostnode/shims/util.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
+{"key":"37bb20fc","file":"packages/almostnode/shims/net.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"37bbab2b","file":"packages/api/src/mail.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"37c01ea1","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
 {"key":"37c65cc3","file":"packages/tsval/src/index.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
@@ -1992,7 +1992,7 @@
 {"key":"384cc011","file":"packages/observability/src/arch.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
 {"key":"384d8554","file":"packages/almostnode/shims/cluster.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
 {"key":"3863a14b","file":"packages/editor/run/worker.ts","name":"run|packages/editor/workbench/versions.ts","at":"2026-12-11T01:57:00.919Z"}
-{"key":"38646af7","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"38646af7","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"386b3776","file":"packages/editor/shared/fs-boundaries.ts","name":"run|.silo/local/node-eval/a9873600.js","at":"2026-12-16T03:28:00.054Z"}
 {"key":"386eb2e2","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"3870d0c2","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
@@ -2048,7 +2048,7 @@
 {"key":"39c43879","file":"packages/almostnode/shims/util.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"39cfaa43","file":"packages/api/src/admin.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
 {"key":"39d09b87","file":"packages/api/src/smoke.ts","name":"run|packages/api/test/detection.test.ts","at":"2026-12-16T03:25:35.606Z"}
-{"key":"39d11f54","file":"packages/almostnode/shims/https.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"39d11f54","file":"packages/almostnode/shims/https.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"39d18ba0","file":"packages/almostnode/shims/process.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
 {"key":"39e878d8","file":"packages/editor/run/store.ts","name":"run|packages/debug-mcp/test/tabs.test.ts","at":"2026-12-16T13:30:12.587Z"}
 {"key":"39f7451f","file":"packages/almostnode/shims/readline.ts","name":"run|packages/pool/src/index.ts","at":"2026-12-16T03:29:15.488Z"}
@@ -2096,7 +2096,7 @@
 {"key":"3b1fcabf","file":"packages/tsval/src/timers.ts","name":"run|packages/editor/test/node-test.test.mjs","at":"2026-12-16T19:52:53.685Z"}
 {"key":"3b249324","file":"packages/playwright/src/expect.ts","name":"run|.silo/local/zz-lint.mjs","at":"2026-12-16T18:09:49.983Z"}
 {"key":"3b24b9b8","file":"packages/observability/src/index.ts","name":"run|packages/debug-mcp/test/reader.test.ts","at":"2026-12-16T13:26:34.475Z"}
-{"key":"3b329806","file":"packages/almostnode/shims/domain.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"3b329806","file":"packages/almostnode/shims/domain.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"3b34776f","file":"packages/almostnode/shims/util.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"3b3bb3e8","file":"packages/api/src/index.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"3b4536c6","file":"packages/observability/src/tabs.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
@@ -2105,7 +2105,7 @@
 {"key":"3b7284c6","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/backlog/src/unreached.ts","at":"2026-12-11T01:52:47.560Z"}
 {"key":"3b7b4fc0","file":"packages/observability/src/tabs.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
 {"key":"3b82d9b3","file":"packages/almostnode/utils/hash.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
-{"key":"3b8bc563","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"3b8bc563","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"3b96e325","file":"packages/tsval/src/operators.ts","name":"run|packages/almostnode/runtime.ts","at":"2026-12-11T01:51:40.288Z"}
 {"key":"3bb059f9","file":"packages/tsval/src/promises.ts","name":"run|packages/api/test/errors-scrub.test.ts","at":"2026-12-16T03:25:42.683Z"}
 {"key":"3bb1aff6","file":"packages/api/src/admin.ts","name":"run|packages/api/test/behavior.test.ts","at":"2026-12-16T03:25:28.438Z"}
@@ -2163,7 +2163,7 @@
 {"key":"3d882eeb","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/bablr-language-ts/lib/grammar.ts","at":"2026-12-16T20:10:22.061Z"}
 {"key":"3d918a1a","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/api/test/tripwire-watch.test.ts","at":"2026-12-16T03:26:59.824Z"}
 {"key":"3d938820","file":"packages/api/src/password.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
-{"key":"3da2b71b","file":"packages/almostnode/shims/tls.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"3da2b71b","file":"packages/almostnode/shims/tls.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"3da47687","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
 {"key":"3dadfca8","file":"packages/tsval/src/generators.ts","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
 {"key":"3dc8eb42","file":"packages/api/src/github.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
@@ -2243,11 +2243,11 @@
 {"key":"4021a90b","file":"packages/playwright/src/locator.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"402bc28c","file":"packages/api/src/audit.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"402e354e","file":"packages/api/src/clients.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
-{"key":"402f2535","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"402f2535","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"40318810","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
 {"key":"4033ddbb","file":"packages/tsval/src/clock.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
 {"key":"404073fc","file":"packages/editor/spec/playwright-host.ts","name":"run|.silo/local/zz-lint.mjs","at":"2026-12-16T18:09:49.983Z"}
-{"key":"40484b7a","file":"packages/almostnode/shims/module.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"40484b7a","file":"packages/almostnode/shims/module.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"40540e47","file":"packages/api/src/passkeys.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"405d1a31","file":"packages/hub/src/index.ts","name":"run|packages/silo/cli/index.ts","at":"2026-12-16T03:29:15.615Z"}
 {"key":"405dbcf0","file":"packages/tsval/src/fork.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
@@ -2258,12 +2258,12 @@
 {"key":"408a7a3e","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/api/test/behavior.test.ts","at":"2026-12-16T03:25:28.438Z"}
 {"key":"408aee09","file":"packages/editor/shared/shared-mount.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
 {"key":"409cff77","file":"packages/tsval/src/timers.ts","name":"run|.silo/local/node-eval/63dca9cc.js","at":"2026-12-16T03:29:50.679Z"}
-{"key":"40a154ec","file":"packages/editor/run/env.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"40a154ec","file":"packages/editor/run/env.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"40ae74df","file":"packages/tsval/src/machine.ts","name":"run|packages/hub/src/model.ts","at":"2026-12-11T01:58:11.480Z"}
 {"key":"40d78bfd","file":"packages/observability/src/metrics.ts","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
 {"key":"40d79cf4","file":"packages/api/src/clients.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
 {"key":"40da7eb9","file":"packages/api/test/api.test.ts","name":"security headers are set","at":"2026-12-16T03:25:23.630Z"}
-{"key":"40dc2e4e","file":"packages/editor/spec/playwright-host.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"40dc2e4e","file":"packages/editor/spec/playwright-host.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"40dde223","file":"packages/api/src/audit.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"40ddfa4c","file":"packages/editor/extensions/capabilities/rules.ts","name":"run|packages/editor/extensions/capabilities/rules.ts","at":"2026-12-11T01:53:41.894Z"}
 {"key":"40e4f4b5","file":"packages/almostnode/runtime.ts","name":"run|packages/observability/src/log-subject.ts","at":"2026-12-11T01:58:20.055Z"}
@@ -2300,10 +2300,10 @@
 {"key":"418d5c86","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
 {"key":"41ac83d0","file":"packages/almostnode/shims/http2.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"41af8bb3","file":"packages/almostnode/shims/v8.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
-{"key":"41bb4eba","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"41bb4eba","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"41c6a952","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
 {"key":"41ce6772","file":"packages/tsval/src/promises.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
-{"key":"41d2cda2","file":"packages/observability/src/tabs.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"41d2cda2","file":"packages/observability/src/tabs.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"41f389a9","file":"packages/almostnode/shims/os.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
 {"key":"41fbf109","file":"packages/tsval/src/generators.ts","name":"run|packages/api/test/detection.test.ts","at":"2026-12-16T03:25:35.606Z"}
 {"key":"4204c96a","file":"packages/api/src/refusals.ts","name":"run|packages/api/test/email.test.ts","at":"2026-12-16T03:25:41.782Z"}
@@ -2399,7 +2399,7 @@
 {"key":"44c34299","file":"packages/playwright/src/request.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
 {"key":"44c34567","file":"packages/editor/run/store.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
 {"key":"44c5e9e5","file":"packages/tsval/src/expressions.ts","name":"run|.silo/local/node-eval/tsc-36298777.cjs","at":"2026-12-16T03:29:23.603Z"}
-{"key":"44db6080","file":"packages/editor/spec/playwright-host.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"44db6080","file":"packages/editor/spec/playwright-host.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"44dbf9d9","file":"packages/almostnode/shims/stream.ts","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
 {"key":"44edcd75","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/pool/src/index.ts","at":"2026-12-16T03:29:15.488Z"}
 {"key":"44f2713a","file":"packages/editor/run/disk/index.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
@@ -2413,7 +2413,7 @@
 {"key":"45247ac3","file":"packages/playwright/src/request.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"45301034","file":"packages/tsval/src/bindings.ts","name":"run|packages/editor/shared/shared-mount.ts","at":"2026-12-16T20:18:49.132Z"}
 {"key":"45302fc6","file":"packages/tsval/src/operators.ts","name":"run|packages/editor-api/src/evidence.ts","at":"2026-12-11T01:53:18.609Z"}
-{"key":"453f35dc","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"453f35dc","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"4542ee6c","file":"packages/tsval/src/generators.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
 {"key":"455edb70","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
 {"key":"455ee600","file":"packages/tsval/src/timers.ts","name":"run|packages/api/test/link.test.ts","at":"2026-12-16T03:25:52.034Z"}
@@ -2424,7 +2424,7 @@
 {"key":"4574fd75","file":"packages/observability/src/page-tools.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"4579a1a5","file":"packages/api/src/account.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
 {"key":"4585e9f5","file":"packages/almostnode/shims/http2.ts","name":"run|packages/api/test/email.test.ts","at":"2026-12-16T03:25:41.782Z"}
-{"key":"458c5eeb","file":"packages/almostnode/shims/tty.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"458c5eeb","file":"packages/almostnode/shims/tty.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"458d857f","file":"packages/almostnode/shims/os.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"458db705","file":"packages/playwright/src/locator.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
 {"key":"4593a806","file":"packages/editor/capabilities/gate.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
@@ -2572,7 +2572,7 @@
 {"key":"499036b4","file":"packages/almostnode/shims/https.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"4992d8f6","file":"packages/almostnode/shims/crypto.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
 {"key":"49b85b97","file":"packages/editor/run/fetch.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
-{"key":"49beb23b","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"49beb23b","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"49c82bbe","file":"packages/almostnode/shims/wasi.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"49dcaed3","file":"packages/editor/shared/shared-mount.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
 {"key":"49e6d90c","file":"packages/almostnode/shims/crypto.ts","name":"run|packages/eslint-plugin-webawesome/test/rules.test.mjs","at":"2026-12-16T03:22:46.527Z"}
@@ -2584,7 +2584,7 @@
 {"key":"4a0d3b1f","file":"packages/editor/run/store.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"4a0fc6b7","file":"packages/almostnode/shims/v8.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"4a16b066","file":"packages/api/src/tokens.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
-{"key":"4a187d49","file":"packages/tsval/src/statements.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"4a187d49","file":"packages/tsval/src/statements.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"4a192e22","file":"packages/editor/run/worker.ts","name":"run|packages/backlog/src/evidence.ts","at":"2026-12-11T01:52:23.311Z"}
 {"key":"4a1ab37e","file":"packages/almostnode/runtime.ts","name":"run|packages/admin/vite.config.ts","at":"2026-12-15T19:07:32.947Z"}
 {"key":"4a298414","file":"packages/tsval/src/classes.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
@@ -2645,7 +2645,7 @@
 {"key":"4bcd4752","file":"packages/tsval/src/operators.ts","name":"run|packages/theme/test/budget.mjs","at":"2026-12-16T03:25:06.413Z"}
 {"key":"4bd17ed0","file":"packages/almostnode/shims/domain.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"4bd49f7b","file":"packages/playwright/src/request.ts","name":"run|packages/theme/test/budget.mjs","at":"2026-12-16T03:25:06.413Z"}
-{"key":"4bdb321c","file":"packages/almostnode/shims/os.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"4bdb321c","file":"packages/almostnode/shims/os.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"4bdb7596","file":"packages/playwright/src/driver.ts","name":"run|packages/editor/shared/shared-mount.ts","at":"2026-12-16T20:18:49.132Z"}
 {"key":"4be149c8","file":"packages/playwright/src/engine.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"4be55c8b","file":"packages/observability/src/arch-store.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
@@ -2702,7 +2702,7 @@
 {"key":"4d4e2287","file":"packages/tsval/src/bindings.ts","name":"run|packages/editor/shared/architecture-model.ts","at":"2026-12-11T01:54:17.397Z"}
 {"key":"4d540d1d","file":"packages/playwright/src/engine.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
 {"key":"4d6dfb30","file":"packages/observability/src/index.ts","name":"run|.silo/local/node-eval/44723986.js","at":"2026-12-16T03:30:02.141Z"}
-{"key":"4d6dfcd1","file":"packages/almostnode/shims/vm.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"4d6dfcd1","file":"packages/almostnode/shims/vm.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"4d6f1360","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"4d77a01b","file":"packages/almostnode/shims/stream.ts","name":"run|.silo/local/node-eval/a9873600.js","at":"2026-12-16T03:28:00.054Z"}
 {"key":"4d900750","file":"packages/almostnode/shims/os.ts","name":"run|packages/eslint-plugin-webawesome/test/rules.test.mjs","at":"2026-12-16T03:22:46.527Z"}
@@ -2832,7 +2832,7 @@
 {"key":"508564b3","file":"packages/editor/run/values.ts","name":"run|packages/bablr-language-ts/lib/grammar.ts","at":"2026-12-16T20:10:22.061Z"}
 {"key":"50871e51","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/debug-mcp/src/reader/keywords.ts","at":"2026-12-11T01:53:03.849Z"}
 {"key":"508d62e7","file":"packages/editor/run/worker.ts","name":"run|packages/debug-mcp/test/reader.test.ts","at":"2026-12-16T13:26:34.475Z"}
-{"key":"5095caa7","file":"packages/almostnode/shims/wasi.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"5095caa7","file":"packages/almostnode/shims/wasi.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"50985d82","file":"packages/tsval/src/promises.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"509f2dac","file":"packages/almostnode/shims/tls.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"50a96960","file":"packages/almostnode/shims/vm.ts","name":"run|packages/api/test/errors-scrub.test.ts","at":"2026-12-16T03:25:42.683Z"}
@@ -2857,7 +2857,7 @@
 {"key":"510c19ff","file":"packages/observability/src/arch-store.ts","name":"run|.silo/local/node-eval/47b187ce.js","at":"2026-12-16T03:27:58.710Z"}
 {"key":"51116300","file":"packages/almostnode/shims/http.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"5121ccb9","file":"packages/almostnode/shims/dgram.ts","name":"run|.silo/local/node-eval/52785fe6.mjs","at":"2026-12-16T03:25:54.143Z"}
-{"key":"51270c8c","file":"packages/tsval/src/expressions.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"51270c8c","file":"packages/tsval/src/expressions.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"5131ffa2","file":"packages/api/src/action-codes.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"5132431e","file":"packages/almostnode/shims/http2.ts","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
 {"key":"51393b3a","file":"packages/editor/run/store.ts","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
@@ -2879,7 +2879,7 @@
 {"key":"51cdf193","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/debug-mcp/test/cdp-memory-realms.test.ts","at":"2026-12-16T13:54:21.606Z"}
 {"key":"51cf0a1a","file":"packages/editor/run/node-modules.ts","name":"run|packages/silo/cli/index.ts","at":"2026-12-16T03:29:15.615Z"}
 {"key":"51dfe7e4","file":"packages/tsval/src/generators.ts","name":"run|.silo/local/node-eval/4e595564.js","at":"2026-12-16T03:30:04.186Z"}
-{"key":"51e9e59c","file":"packages/playwright/src/locator.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"51e9e59c","file":"packages/playwright/src/locator.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"51ec6ca3","file":"packages/almostnode/shims/worker_threads.ts","name":"run|examples/consumer/outside.ts","at":"2026-12-11T01:51:11.503Z"}
 {"key":"51f172a0","file":"packages/almostnode/shims/fs.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"51f9e4ef","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
@@ -2914,7 +2914,7 @@
 {"key":"52c825d1","file":"packages/editor/shared/virtual-path.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
 {"key":"52c8ab9b","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/api/test/link.test.ts","at":"2026-12-16T03:25:52.034Z"}
 {"key":"52ce9b2f","file":"packages/almostnode/shims/process.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
-{"key":"52d0403c","file":"packages/observability/src/index.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"52d0403c","file":"packages/observability/src/index.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"52d2b501","file":"packages/api/test/admin.test.ts","name":"/admin/mail: by day, codes sent, sign-ins by email and refusals, and the refusals by reason; Cloudflare's side says why it's missing","at":"2026-12-16T03:25:21.970Z"}
 {"key":"52d3b5e3","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
 {"key":"52dba111","file":"packages/editor/spec/playwright-host.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
@@ -2965,7 +2965,7 @@
 {"key":"53d244a3","file":"packages/api/src/tokens.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
 {"key":"53d2c20c","file":"packages/almostnode/shims/child_process.ts","name":"run|.silo/local/node-eval/tsc-36298777.cjs","at":"2026-12-16T03:29:23.603Z"}
 {"key":"53d3fc0b","file":"packages/tsval/src/promises.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
-{"key":"53d8c66b","file":"packages/almostnode/shims/dgram.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"53d8c66b","file":"packages/almostnode/shims/dgram.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"53e4cad8","file":"packages/api/src/passkeys.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"53f084d8","file":"packages/almostnode/shims/vm.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"5404ffc0","file":"packages/almostnode/shims/util.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
@@ -3036,7 +3036,7 @@
 {"key":"55f0a52c","file":"packages/almostnode/runtime.ts","name":"run|packages/editor/shared/hidden-timers.ts","at":"2026-12-11T01:54:29.703Z"}
 {"key":"55f4f050","file":"packages/almostnode/utils/hash.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
 {"key":"5606d004","file":"packages/observability/src/arch-store.ts","name":"run|packages/debug-mcp/test/tabs.test.ts","at":"2026-12-16T13:30:12.587Z"}
-{"key":"5608c76a","file":"packages/playwright/src/locator.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"5608c76a","file":"packages/playwright/src/locator.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"560b611c","file":"packages/almostnode/shims/net.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"560d475b","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"561248a7","file":"packages/editor/run/store.ts","name":"run|.silo/local/node-eval/util-lint-d1692598.cjs","at":"2026-12-16T18:08:02.620Z"}
@@ -3096,7 +3096,7 @@
 {"key":"574dfab8","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/silo/cli/index.ts","at":"2026-12-16T03:29:15.615Z"}
 {"key":"5751af10","file":"packages/almostnode/shims/dns.ts","name":"run|packages/editor/shared/shared-mount.ts","at":"2026-12-16T20:18:49.132Z"}
 {"key":"57587dd9","file":"packages/almostnode/shims/net.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
-{"key":"57598137","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"57598137","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"575b90bd","file":"packages/editor/run/values.ts","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
 {"key":"5760c041","file":"packages/api/src/limits.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"5767259a","file":"packages/tsval/src/promises.ts","name":"run|packages/theme/test/budget.mjs","at":"2026-12-16T03:25:06.413Z"}
@@ -3171,7 +3171,7 @@
 {"key":"593f1864","file":"packages/almostnode/shims/installs.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
 {"key":"5944f4d3","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|.silo/local/node-eval/059eeb3e.js","at":"2026-12-16T03:29:42.806Z"}
 {"key":"5945344b","file":"packages/observability/src/tabs.ts","name":"run|packages/api/test/detection.test.ts","at":"2026-12-16T03:25:35.606Z"}
-{"key":"594db48d","file":"packages/almostnode/shims/readline.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"594db48d","file":"packages/almostnode/shims/readline.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"595551b1","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/debug-mcp/test/reader.test.ts","at":"2026-12-16T13:26:34.475Z"}
 {"key":"595aa3be","file":"packages/tsval/src/expressions.ts","name":"run|packages/editor/shared/architecture-model.ts","at":"2026-12-11T01:54:17.397Z"}
 {"key":"595daf6a","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
@@ -3242,7 +3242,7 @@
 {"key":"5b597ac9","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"5b5b809d","file":"packages/tsval/src/clock.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
 {"key":"5b671d29","file":"packages/almostnode/shims/http.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
-{"key":"5b6b42a3","file":"packages/editor/run/worker.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"5b6b42a3","file":"packages/editor/run/worker.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"5b6e9a5a","file":"packages/playwright/src/request.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
 {"key":"5b7c4c08","file":"packages/playwright/src/request.ts","name":"run|.silo/local/node-eval/44723986.js","at":"2026-12-16T03:30:02.141Z"}
 {"key":"5b7cf49a","file":"packages/editor/capabilities/gate.ts","name":"run|.silo/local/zz-a.cjs","at":"2026-12-16T18:10:26.378Z"}
@@ -3286,7 +3286,7 @@
 {"key":"5c9cb978","file":"packages/observability/src/arch.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
 {"key":"5ca1b897","file":"packages/almostnode/shims/process.ts","name":"run|packages/editor/shared/shared-mount.ts","at":"2026-12-16T20:18:49.132Z"}
 {"key":"5ca687a5","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
-{"key":"5cab9e9c","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"5cab9e9c","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"5cacfbcd","file":"packages/almostnode/shims/domain.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
 {"key":"5caf25c1","file":"packages/almostnode/packages.ts","name":"run|packages/editor/workbench/terminal/fs.ts","at":"2026-12-11T01:56:42.683Z"}
 {"key":"5caf39fd","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/editor/shared/shared-mount.ts","at":"2026-12-16T20:18:49.132Z"}
@@ -3314,7 +3314,7 @@
 {"key":"5d47a97c","file":"packages/api/src/traffic.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"5d4d9065","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
 {"key":"5d51e788","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/silo/cli/index.ts","at":"2026-12-16T03:29:15.615Z"}
-{"key":"5d649a5e","file":"packages/almostnode/shims/http2.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"5d649a5e","file":"packages/almostnode/shims/http2.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"5d7406ff","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"5d88a07a","file":"packages/api/src/spend.ts","name":"run|packages/api/test/email.test.ts","at":"2026-12-16T03:25:41.782Z"}
 {"key":"5d8fbfd6","file":"packages/api/src/index.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
@@ -3385,7 +3385,7 @@
 {"key":"5f537598","file":"packages/api/test/admin.test.ts","name":"the Grant remembers its client: a code begun for one can't be redeemed by the other, and is spent trying","at":"2026-12-16T03:25:21.970Z"}
 {"key":"5f5fb7db","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/bablr-language-ts/lib/grammar.ts","at":"2026-12-16T20:10:22.061Z"}
 {"key":"5f76a2e4","file":"packages/tsval/src/bindings.ts","name":"run|packages/backlog/src/needs.ts","at":"2026-12-11T01:52:38.054Z"}
-{"key":"5f92fdd8","file":"packages/observability/src/arch.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"5f92fdd8","file":"packages/observability/src/arch.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"5f9cbef5","file":"packages/almostnode/shims/domain.ts","name":"run|packages/theme/test/web-awesome.mjs","at":"2026-12-16T03:31:03.764Z"}
 {"key":"5fa6adb1","file":"packages/editor/shared/virtual-path.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
 {"key":"5faebbd1","file":"packages/almostnode/shims/readline.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
@@ -3429,7 +3429,7 @@
 {"key":"60ef9ec4","file":"packages/editor/run/install.ts","name":"run|packages/editor/capabilities/gate.ts","at":"2026-12-11T01:53:24.422Z"}
 {"key":"60f67d53","file":"packages/tsval/src/bindings.ts","name":"run|packages/debug-mcp/test/tabs-list.test.ts","at":"2026-12-16T13:30:05.859Z"}
 {"key":"60f71746","file":"packages/api/test/sessions.test.ts","name":"/me refuses without the token, with Bearer, with another key's proof, without the token's hash, a replayed proof, or a token we didn't sign","at":"2026-12-16T03:26:48.363Z"}
-{"key":"60f7d795","file":"packages/tsval/src/expressions.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"60f7d795","file":"packages/tsval/src/expressions.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"60f9206c","file":"packages/tsval/src/promises.ts","name":"run|.silo/local/node-eval/8eb46ad9.js","at":"2026-12-16T03:27:56.968Z"}
 {"key":"61113d1c","file":"packages/tsval/src/timers.ts","name":"run|.silo/local/node-eval/8eb46ad9.js","at":"2026-12-16T03:27:56.968Z"}
 {"key":"61166465","file":"packages/api/src/audit-copies.ts","name":"run|packages/api/test/link.test.ts","at":"2026-12-16T03:25:52.034Z"}
@@ -3477,7 +3477,7 @@
 {"key":"620edfd1","file":"packages/api/src/tripwire.ts","name":"run|packages/api/test/link.test.ts","at":"2026-12-16T03:25:52.034Z"}
 {"key":"62157cf8","file":"packages/tsval/src/expressions.ts","name":"run|packages/editor/workbench/tarballs.ts","at":"2026-12-11T01:56:27.775Z"}
 {"key":"62165f3e","file":"packages/playwright/src/locator.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
-{"key":"62207176","file":"packages/almostnode/shims/v8.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"62207176","file":"packages/almostnode/shims/v8.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"62223c7a","file":"packages/tsval/src/expressions.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
 {"key":"623370c0","file":"packages/almostnode/shims/cluster.ts","name":"run|.silo/local/node-eval/1d51167f.js","at":"2026-12-16T03:22:02.558Z"}
 {"key":"6237c16f","file":"packages/editor/capabilities/gate.ts","name":"run|packages/silo/src/test.ts","at":"2026-12-11T01:58:47.788Z"}
@@ -3545,7 +3545,7 @@
 {"key":"64126c07","file":"packages/api/src/github.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"6415e59f","file":"packages/tsval/src/operators.ts","name":"run|packages/api/test/email.test.ts","at":"2026-12-16T03:25:41.782Z"}
 {"key":"6418d278","file":"packages/tsval/src/statements.ts","name":"run|packages/observability/src/arch-store.ts","at":"2026-12-11T01:58:15.869Z"}
-{"key":"64392614","file":"packages/playwright/src/request.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"64392614","file":"packages/playwright/src/request.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"643a6e2d","file":"packages/almostnode/shims/os.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
 {"key":"643d851d","file":"packages/editor/shared/workspace-changes.ts","name":"run|.silo/local/zz-nt.mjs","at":"2026-12-16T18:14:52.954Z"}
 {"key":"644059ef","file":"packages/almostnode/shims/worker_threads.ts","name":"run|.silo/local/node-eval/06272c0f.js","at":"2026-12-16T18:43:47.568Z"}
@@ -3618,7 +3618,7 @@
 {"key":"6630e2ac","file":"packages/playwright/src/request.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"663519ee","file":"packages/almostnode/runtime.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
 {"key":"66375d57","file":"packages/almostnode/shims/wasi.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
-{"key":"664a5212","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"664a5212","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"664fb795","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
 {"key":"66556ef9","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"6658d664","file":"packages/almostnode/shims/zlib.ts","name":"run|.silo/local/node-eval/eaf324c9.js","at":"2026-12-16T03:29:59.641Z"}
@@ -3680,7 +3680,7 @@
 {"key":"67dd63ec","file":"packages/tsval/src/classes.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
 {"key":"67dead50","file":"packages/observability/src/arch-probes.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
 {"key":"67e067be","file":"packages/editor/shared/blob-oid.ts","name":"run|packages/editor/shared/blob-oid.ts","at":"2026-12-11T01:54:20.158Z"}
-{"key":"67e363e8","file":"packages/almostnode/shims/stream.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"67e363e8","file":"packages/almostnode/shims/stream.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"67e8590f","file":"packages/editor/run/worker.ts","name":"run|packages/editor/workbench/tests-needed.ts","at":"2026-12-11T01:56:53.222Z"}
 {"key":"67f2dc22","file":"packages/playwright/src/locator.ts","name":"run|packages/theme/scripts/web-awesome.mjs","at":"2026-12-16T03:31:03.713Z"}
 {"key":"68075c64","file":"packages/observability/src/arch.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
@@ -3836,7 +3836,7 @@
 {"key":"6c68a2c9","file":"packages/almostnode/shims/dns.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"6c6926ca","file":"packages/tsval/src/bindings.ts","name":"run|packages/editor/test/node-test.test.mjs","at":"2026-12-16T19:52:53.685Z"}
 {"key":"6c750d7c","file":"packages/editor/capabilities/gate.ts","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
-{"key":"6c7ba588","file":"packages/editor/run/fetch.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"6c7ba588","file":"packages/editor/run/fetch.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"6c82b364","file":"packages/playwright/test/engine.test.mjs","name":"finds as Playwright does: role button, aria-label","at":"2026-12-16T18:02:26.943Z"}
 {"key":"6c8f50dc","file":"packages/api/src/index.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"6c90deb4","file":"packages/almostnode/shims/vm.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
@@ -3848,7 +3848,7 @@
 {"key":"6cba3a23","file":"packages/api/test/behavior-model.test.ts","name":"the editor's flows name only calls the proxy allows","at":"2026-12-16T03:25:25.616Z"}
 {"key":"6cc125ca","file":"packages/api/test/api.test.ts","name":"an unknown path is a JSON 404","at":"2026-12-16T03:25:23.630Z"}
 {"key":"6cc7ba33","file":"packages/observability/src/log-subject.ts","name":"run|packages/editor/workbench/restore.ts","at":"2026-12-16T20:18:58.446Z"}
-{"key":"6ccbb166","file":"packages/observability/src/arch-store.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"6ccbb166","file":"packages/observability/src/arch-store.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"6ce4394b","file":"packages/almostnode/shims/tty.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"6ce8e7eb","file":"packages/api/src/identities.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
 {"key":"6cef4676","file":"packages/editor/run/worker.ts","name":"run|packages/editor/shell/preview-routes.ts","at":"2026-12-11T01:55:03.977Z"}
@@ -3939,7 +3939,7 @@
 {"key":"6f46ce46","file":"packages/tsval/src/machine.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"6f474563","file":"packages/almostnode/shims/fs.ts","name":"run|packages/debug-mcp/test/cdp-memory-realms.test.ts","at":"2026-12-16T13:54:21.606Z"}
 {"key":"6f52523d","file":"packages/api/src/mail-report.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
-{"key":"6f56db18","file":"packages/editor-api/src/anchors.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"6f56db18","file":"packages/editor-api/src/anchors.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"6f5bd70c","file":"packages/tsval/src/promises.ts","name":"run|.silo/local/node-eval/63dca9cc.js","at":"2026-12-16T03:29:50.679Z"}
 {"key":"6f6545b9","file":"packages/editor/run/install.ts","name":"run|packages/editor/extensions/capabilities/typed.ts","at":"2026-12-11T01:53:44.200Z"}
 {"key":"6f66817e","file":"packages/almostnode/shims/net.ts","name":"run|.silo/local/zz-nt.mjs","at":"2026-12-16T18:14:52.954Z"}
@@ -4083,7 +4083,7 @@
 {"key":"72d85493","file":"packages/editor/capabilities/gate.ts","name":"run|packages/backlog/src/records.ts","at":"2026-12-11T01:52:45.001Z"}
 {"key":"72e31048","file":"packages/api/src/action-codes.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"72e81333","file":"packages/almostnode/shims/http.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
-{"key":"72e858af","file":"packages/almostnode/shims/vm.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"72e858af","file":"packages/almostnode/shims/vm.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"72e8ace5","file":"packages/playwright/src/driver.ts","name":"run|packages/api/test/behavior.test.ts","at":"2026-12-16T03:25:28.438Z"}
 {"key":"72e94621","file":"packages/api/src/admin.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"72ed480c","file":"packages/almostnode/shims/util.ts","name":"run|packages/api/test/log.test.ts","at":"2026-12-16T03:25:54.257Z"}
@@ -4098,7 +4098,7 @@
 {"key":"736e00af","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/editor/test/node-test.test.mjs","at":"2026-12-16T19:52:53.685Z"}
 {"key":"73713b3e","file":"packages/api/src/password.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
 {"key":"7388e8fa","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/editor/test/node-test.test.mjs","at":"2026-12-16T19:52:53.685Z"}
-{"key":"73a092fd","file":"packages/editor/run/worker.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"73a092fd","file":"packages/editor/run/worker.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"73b21ef4","file":"packages/almostnode/runtime.ts","name":"run|packages/theme/test/budget.mjs","at":"2026-12-16T03:25:06.413Z"}
 {"key":"73b75825","file":"packages/playwright/src/route.ts","name":"run|.silo/local/node-eval/1d51167f.js","at":"2026-12-16T03:22:02.558Z"}
 {"key":"73b92481","file":"packages/debug-mcp/test/tabs-list.test.ts","name":"run|packages/debug-mcp/test/tabs-list.test.ts","at":"2026-12-16T13:30:05.859Z"}
@@ -4234,7 +4234,7 @@
 {"key":"776615ca","file":"packages/observability/src/tabs.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
 {"key":"7767aebf","file":"packages/observability/src/arch-store.ts","name":"run|packages/admin/vite.config.ts","at":"2026-12-15T19:07:32.947Z"}
 {"key":"7768ca35","file":"packages/almostnode/shims/tty.ts","name":"run|.silo/local/node-eval/52785fe6.mjs","at":"2026-12-16T03:25:54.143Z"}
-{"key":"776a0700","file":"packages/editor/run/values.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"776a0700","file":"packages/editor/run/values.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"776f844b","file":"packages/almostnode/shims/installs.ts","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
 {"key":"77751c60","file":"packages/almostnode/utils/hash.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"778383d3","file":"packages/observability/src/index.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
@@ -4319,7 +4319,7 @@
 {"key":"7934d688","file":"packages/playwright/src/locator.ts","name":"run|packages/admin/vite.config.ts","at":"2026-12-15T19:07:32.947Z"}
 {"key":"79397ad0","file":"packages/tsval/src/classes.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
 {"key":"793aa77e","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|.silo/local/node-eval/52785fe6.mjs","at":"2026-12-16T03:25:54.143Z"}
-{"key":"793daebc","file":"packages/observability/src/log-subject.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"793daebc","file":"packages/observability/src/log-subject.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"7949a0f2","file":"packages/tsval/src/operators.ts","name":"run|packages/debug-mcp/test/tabs.test.ts","at":"2026-12-16T13:30:12.587Z"}
 {"key":"7950ed4b","file":"packages/almostnode/shims/http2.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
 {"key":"7955beb7","file":"packages/api/src/maintenance.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
@@ -4361,7 +4361,7 @@
 {"key":"7a6f6d11","file":"packages/tsval/src/operators.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
 {"key":"7a72e035","file":"packages/almostnode/runtime.ts","name":"run|packages/playwright/src/expect.ts","at":"2026-12-11T01:58:23.720Z"}
 {"key":"7a75e3bd","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|.silo/local/zz-nt.mjs","at":"2026-12-16T18:14:52.954Z"}
-{"key":"7a7a726e","file":"packages/almostnode/shims/installs.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"7a7a726e","file":"packages/almostnode/shims/installs.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"7a8b85e9","file":"packages/editor/spec/playwright-host.ts","name":"run|packages/editor/build.ts","at":"2026-12-17T01:03:18.800Z"}
 {"key":"7a9a40ba","file":"packages/playwright/src/driver.ts","name":"run|packages/debug-mcp/test/reader.test.ts","at":"2026-12-16T13:26:34.475Z"}
 {"key":"7a9aaec6","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/editor/build.ts","at":"2026-12-17T01:03:18.800Z"}
@@ -4431,7 +4431,7 @@
 {"key":"7c649e21","file":"packages/tsval/src/operators.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
 {"key":"7c66ab0c","file":"packages/tsval/src/index.ts","name":"run|.silo/local/zz-lint.mjs","at":"2026-12-16T18:09:49.983Z"}
 {"key":"7c67e2aa","file":"packages/editor/run/fetch.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
-{"key":"7c6eb42e","file":"packages/editor/run/store.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"7c6eb42e","file":"packages/editor/run/store.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"7c811c93","file":"packages/backlog/cli/index.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
 {"key":"7c85427c","file":"packages/editor/shared/test-selection.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
 {"key":"7c86917e","file":"packages/api/src/password.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
@@ -4462,7 +4462,7 @@
 {"key":"7d243a23","file":"packages/debug-mcp/test/sessions.test.ts","name":"a session whose port is taken relays to the debug-mcp there, and takes the port when it goes","at":"2026-12-16T13:31:06.306Z"}
 {"key":"7d2575ca","file":"packages/almostnode/shims/child_process.ts","name":"run|.silo/local/node-eval/1d51167f.js","at":"2026-12-16T03:22:02.558Z"}
 {"key":"7d3228ef","file":"packages/editor/capabilities/gate.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
-{"key":"7d3d6510","file":"packages/tsval/src/fork.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"7d3d6510","file":"packages/tsval/src/fork.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"7d3fd5e7","file":"packages/editor/run/install.ts","name":"run|.silo/local/node-eval/tsc-36298777.cjs","at":"2026-12-16T03:29:23.603Z"}
 {"key":"7d446877","file":"packages/editor/run/worker.ts","name":"run|packages/backlog/src/links.ts","at":"2026-12-11T01:52:30.434Z"}
 {"key":"7d4e68e5","file":"packages/tsval/src/bindings.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
@@ -4476,7 +4476,7 @@
 {"key":"7d743c2d","file":"packages/almostnode/shims/fs.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
 {"key":"7d7588fc","file":"packages/api/src/github.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
 {"key":"7d8badfc","file":"packages/editor/run/values.ts","name":"run|packages/editor/test/node-test.test.mjs","at":"2026-12-16T19:52:53.685Z"}
-{"key":"7d8be5c0","file":"packages/almostnode/shims/dgram.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"7d8be5c0","file":"packages/almostnode/shims/dgram.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"7d8c746a","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/api/test/device-label.test.ts","at":"2026-12-16T03:25:36.618Z"}
 {"key":"7d93a1dd","file":"packages/tsval/src/purity.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"7d9fc6eb","file":"packages/almostnode/shims/util.ts","name":"run|packages/editor/test/node-test.test.mjs","at":"2026-12-16T19:52:53.685Z"}
@@ -4487,7 +4487,7 @@
 {"key":"7dd37d78","file":"packages/almostnode/shims/fs.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"7df4cb9e","file":"packages/observability/src/metrics.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
 {"key":"7e08da2c","file":"eslint.config.js","name":"run|.silo/local/zz-lint.mjs","at":"2026-12-16T18:09:49.983Z"}
-{"key":"7e0959d3","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"7e0959d3","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"7e1f6e99","file":"packages/api/src/account-routes.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
 {"key":"7e353525","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
 {"key":"7e35da6d","file":"packages/almostnode/shims/tls.ts","name":"run|packages/editor/workbench/git-push.ts","at":"2026-12-11T13:56:31.419Z"}
@@ -4536,7 +4536,7 @@
 {"key":"7f9df836","file":"packages/tsval/src/operators.ts","name":"run|packages/editor/workbench/git-push.ts","at":"2026-12-11T13:56:31.419Z"}
 {"key":"7fa36664","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/api/test/link.test.ts","at":"2026-12-16T03:25:52.034Z"}
 {"key":"7fa48759","file":"packages/almostnode/shims/os.ts","name":"run|packages/editor/test/node-test.test.mjs","at":"2026-12-16T19:52:53.685Z"}
-{"key":"7fad76d7","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"7fad76d7","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"7fba15ca","file":"packages/editor/shared/fs-boundaries.ts","name":"run|.silo/local/node-eval/eaf324c9.js","at":"2026-12-16T03:29:59.641Z"}
 {"key":"7fc0cb53","file":"packages/api/src/action-codes.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
 {"key":"7fcbbcea","file":"packages/tsval/src/expressions.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
@@ -4685,7 +4685,7 @@
 {"key":"840d57a5","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
 {"key":"8414cd5f","file":"packages/tsval/src/module.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"841b65bc","file":"packages/playwright/src/request.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
-{"key":"8421e447","file":"packages/almostnode/shims/stream.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"8421e447","file":"packages/almostnode/shims/stream.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"842756fb","file":"packages/editor/run/paused.ts","name":"run|packages/debug-mcp/test/page-tools.test.ts","at":"2026-12-16T13:54:39.448Z"}
 {"key":"84285acd","file":"packages/playwright/test/engine.test.mjs","name":"a frame driven as a page keeps its focus when another takes it, and is told focus moving within it","at":"2026-12-16T18:02:26.943Z"}
 {"key":"84332ee3","file":"packages/tsval/src/classes.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
@@ -4715,7 +4715,7 @@
 {"key":"84e11488","file":"packages/eslint-plugin-webawesome/test/rules.test.mjs","name":"css-only-in-theme: caught, and what to write instead left","at":"2026-12-16T03:22:46.527Z"}
 {"key":"84e79223","file":"packages/editor/run/install.ts","name":"run|packages/backlog/src/needs.ts","at":"2026-12-11T01:52:38.054Z"}
 {"key":"84f7c177","file":"packages/almostnode/shims/dgram.ts","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
-{"key":"850868e2","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"850868e2","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"8508ea4b","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/silo/cli/index.ts","at":"2026-12-16T03:29:15.615Z"}
 {"key":"85134945","file":"packages/hub/src/index.ts","name":"run|.silo/local/node-eval/47b187ce.js","at":"2026-12-16T03:27:58.710Z"}
 {"key":"85259df5","file":"packages/observability/src/page-tools.ts","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
@@ -4828,7 +4828,7 @@
 {"key":"883cc818","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"883cfd3e","file":"packages/api/src/action-codes.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
 {"key":"8844c109","file":"packages/almostnode/shims/dns.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
-{"key":"88592f7a","file":"packages/tsval/src/timers.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"88592f7a","file":"packages/tsval/src/timers.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"8865354f","file":"packages/tsval/src/statements.ts","name":"run|packages/editor/workbench/tests-needed.ts","at":"2026-12-11T01:56:53.222Z"}
 {"key":"88676db9","file":"packages/almostnode/shims/os.ts","name":"run|examples/consumer/outside.ts","at":"2026-12-11T01:51:11.503Z"}
 {"key":"886d35f2","file":"packages/almostnode/shims/os.ts","name":"run|packages/almostnode/runtime.ts","at":"2026-12-11T01:51:40.288Z"}
@@ -5059,11 +5059,11 @@
 {"key":"8e8b03d0","file":"packages/almostnode/shims/readline.ts","name":"run|packages/api/test/tripwire-watch.test.ts","at":"2026-12-16T03:26:59.824Z"}
 {"key":"8e9080ce","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"8ea718a5","file":"packages/almostnode/shims/https.ts","name":"run|packages/api/test/errors-scrub.test.ts","at":"2026-12-16T03:25:42.683Z"}
-{"key":"8eb8cc2b","file":"packages/tsval/src/clock.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"8eb8cc2b","file":"packages/tsval/src/clock.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"8ebe64d6","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/editor/shared/fs-boundaries.ts","at":"2026-12-11T01:54:23.753Z"}
 {"key":"8ec07d5f","file":"packages/editor/run/paused.ts","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
 {"key":"8ec879f6","file":"packages/api/src/inbox.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
-{"key":"8ecf79e6","file":"packages/playwright/src/engine.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"8ecf79e6","file":"packages/playwright/src/engine.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"8ee401f9","file":"packages/editor/run/disk/index.ts","name":"run|packages/eslint-plugin-webawesome/test/rules.test.mjs","at":"2026-12-16T03:22:46.527Z"}
 {"key":"8ef670ce","file":"packages/playwright/src/locator.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
 {"key":"8ef8fb3f","file":"packages/almostnode/shims/process.ts","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
@@ -5147,7 +5147,7 @@
 {"key":"90e0b223","file":"packages/editor/spec/playwright-host.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
 {"key":"90e33399","file":"packages/tsval/src/purity.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
 {"key":"90e55fea","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
-{"key":"90e83468","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"90e83468","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"90ee0705","file":"packages/almostnode/runtime.ts","name":"run|packages/editor/debugger/index.ts","at":"2026-12-11T01:53:37.009Z"}
 {"key":"90fb4691","file":"packages/almostnode/shims/dgram.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"90fdf663","file":"packages/almostnode/utils/hash.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
@@ -5368,7 +5368,7 @@
 {"key":"971c3d7f","file":"packages/api/src/account.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
 {"key":"97215ed8","file":"packages/editor/run/disk/index.ts","name":"run|packages/editor/shared/shared-mount.ts","at":"2026-12-16T20:18:49.132Z"}
 {"key":"972692a2","file":"packages/api/test/email.test.ts","name":"the smoke test signs in by email with our own address, the code read back from our inbox, then ends the sign-in","at":"2026-12-16T03:25:41.782Z"}
-{"key":"9726e112","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"9726e112","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"97307e02","file":"packages/api/src/behavior.ts","name":"run|packages/api/test/behavior.test.ts","at":"2026-12-16T03:25:28.438Z"}
 {"key":"9745e411","file":"packages/almostnode/shims/domain.ts","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
 {"key":"974ed6bf","file":"packages/observability/src/tabs.ts","name":"run|packages/api/test/device-label.test.ts","at":"2026-12-16T03:25:36.618Z"}
@@ -5389,7 +5389,7 @@
 {"key":"97906165","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|.silo/local/node-eval/44723986.js","at":"2026-12-16T03:30:02.141Z"}
 {"key":"97927109","file":"packages/tsval/src/generators.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
 {"key":"97973343","file":"packages/almostnode/shims/module.ts","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
-{"key":"979a32b6","file":"packages/almostnode/shims/tls.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"979a32b6","file":"packages/almostnode/shims/tls.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"979ef466","file":"packages/almostnode/shims/readline.ts","name":"run|packages/debug-mcp/test/cdp-memory-realms.test.ts","at":"2026-12-16T13:54:21.606Z"}
 {"key":"979f08a6","file":"packages/almostnode/shims/https.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
 {"key":"97b8c32b","file":"packages/tsval/src/bindings.ts","name":"run|packages/editor/extensions/insights/suggestions.ts","at":"2026-12-11T01:53:49.594Z"}
@@ -5481,7 +5481,7 @@
 {"key":"99d361fa","file":"packages/almostnode/shims/module.ts","name":"run|packages/editor/shared/shared-mount.ts","at":"2026-12-16T20:18:49.132Z"}
 {"key":"99d71269","file":"packages/observability/src/page-tools.ts","name":"run|.silo/local/node-eval/06272c0f.js","at":"2026-12-16T18:43:47.568Z"}
 {"key":"99de77b9","file":"packages/observability/src/index.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
-{"key":"99e5012e","file":"packages/editor/shared/virtual-path.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"99e5012e","file":"packages/editor/shared/virtual-path.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"99e5fea2","file":"packages/observability/src/arch.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
 {"key":"99e9cdab","file":"packages/almostnode/shims/os.ts","name":"run|packages/editor/workbench/ways-in/used.ts","at":"2026-12-11T01:57:14.428Z"}
 {"key":"99f29b86","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
@@ -5517,7 +5517,7 @@
 {"key":"9ab12587","file":"packages/api/src/maintenance.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"9ab57f15","file":"packages/tsval/src/index.ts","name":"run|packages/bablr-language-ts/lib/grammar.ts","at":"2026-12-16T20:10:22.061Z"}
 {"key":"9ab8d182","file":"packages/playwright/src/route.ts","name":"run|packages/editor/workbench/git-push.ts","at":"2026-12-11T13:56:31.419Z"}
-{"key":"9ac961ce","file":"packages/tsval/src/generators.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"9ac961ce","file":"packages/tsval/src/generators.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"9ad0d8fd","file":"packages/api/src/signin.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
 {"key":"9afc714b","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
 {"key":"9affa61e","file":"packages/api/src/maintenance.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
@@ -5573,7 +5573,7 @@
 {"key":"9c877d54","file":"packages/editor/run/env.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"9c8a30ca","file":"packages/api/src/identities.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
 {"key":"9c8e7129","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/eslint-plugin-webawesome/test/rules.test.mjs","at":"2026-12-16T03:22:46.527Z"}
-{"key":"9c9bdbb2","file":"packages/observability/src/arch-store.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"9c9bdbb2","file":"packages/observability/src/arch-store.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"9ca53573","file":"packages/almostnode/runtime.ts","name":"run|packages/observability/src/page-tools.ts","at":"2026-12-11T01:58:22.819Z"}
 {"key":"9ca8abb6","file":"packages/tsval/src/bindings.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"9ca8f1c9","file":"packages/playwright/src/engine.ts","name":"run|packages/api/test/device-label.test.ts","at":"2026-12-16T03:25:36.618Z"}
@@ -5651,7 +5651,7 @@
 {"key":"9e79816b","file":"packages/almostnode/shims/tls.ts","name":"run|packages/api/test/tripwire-watch.test.ts","at":"2026-12-16T03:26:59.824Z"}
 {"key":"9e7df618","file":"packages/observability/src/page-tools.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
 {"key":"9e827969","file":"packages/almostnode/shims/installs.ts","name":"run|packages/admin/vite.config.ts","at":"2026-12-15T19:07:32.947Z"}
-{"key":"9e83952f","file":"packages/tsval/src/promises.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"9e83952f","file":"packages/tsval/src/promises.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"9e83c52e","file":"packages/observability/src/page-tools.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
 {"key":"9e975b9c","file":"packages/tsval/src/bindings.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
 {"key":"9ea315fd","file":"packages/tsval/src/statements.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
@@ -5662,7 +5662,7 @@
 {"key":"9ebace4b","file":"packages/tsval/src/operators.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
 {"key":"9ebadac5","file":"packages/almostnode/shims/tty.ts","name":"run|.silo/local/node-eval/059eeb3e.js","at":"2026-12-16T03:29:42.806Z"}
 {"key":"9ec2c7bb","file":"packages/almostnode/shims/os.ts","name":"run|packages/pool/src/index.ts","at":"2026-12-16T03:29:15.488Z"}
-{"key":"9ec339fd","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"9ec339fd","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"9eca01c9","file":"packages/almostnode/shims/installs.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
 {"key":"9ecc6520","file":"packages/api/src/account.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
 {"key":"9ecc8ade","file":"packages/editor/shared/test-selection.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
@@ -5707,7 +5707,7 @@
 {"key":"a00d00f9","file":"packages/observability/src/index.ts","name":"run|packages/debug-mcp/test/tabs.test.ts","at":"2026-12-16T13:30:12.587Z"}
 {"key":"a00f6abb","file":"packages/editor/run/worker.ts","name":"run|packages/site/src/gate.ts","at":"2026-12-11T01:59:57.392Z"}
 {"key":"a010230f","file":"packages/api/test/errors-scrub.test.ts","name":"run|packages/api/test/errors-scrub.test.ts","at":"2026-12-16T03:25:42.683Z"}
-{"key":"a012f4a8","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"a012f4a8","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"a01cdc3a","file":"packages/tsval/src/classes.ts","name":"run|packages/theme/scripts/web-awesome.mjs","at":"2026-12-16T03:31:03.713Z"}
 {"key":"a023fd51","file":"packages/tsval/src/module.ts","name":"run|.silo/local/zz-a.cjs","at":"2026-12-16T18:10:26.378Z"}
 {"key":"a030264f","file":"packages/observability/src/log-subject.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
@@ -5767,7 +5767,7 @@
 {"key":"a1634d47","file":"packages/tsval/src/clock.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
 {"key":"a1729b8b","file":"packages/almostnode/shims/stream.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
 {"key":"a1770628","file":"packages/editor/shared/virtual-path.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
-{"key":"a17d34b2","file":"packages/almostnode/shims/dns.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"a17d34b2","file":"packages/almostnode/shims/dns.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"a1866a7c","file":"packages/api/src/maintenance.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
 {"key":"a188e667","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/theme/test/web-awesome.mjs","at":"2026-12-16T03:31:03.764Z"}
 {"key":"a18c8c91","file":"packages/editor/run/fetch.ts","name":"run|packages/eslint-plugin-webawesome/test/rules.test.mjs","at":"2026-12-16T03:22:46.527Z"}
@@ -5786,7 +5786,7 @@
 {"key":"a1f05f7e","file":"packages/almostnode/shims/net.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"a1f5d5a5","file":"packages/debug-mcp/test/tabs-list.test.ts","name":"tabs_list names each tab linked, and tree_state shows each tab's contexts apart, or one tab's","at":"2026-12-16T13:30:05.859Z"}
 {"key":"a1fb3d82","file":"packages/api/src/behavior.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
-{"key":"a1fb9b18","file":"packages/editor/shared/shared-mount.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"a1fb9b18","file":"packages/editor/shared/shared-mount.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"a20522eb","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/admin/vite.config.ts","at":"2026-12-15T19:07:32.947Z"}
 {"key":"a2067da3","file":"packages/editor/shared/virtual-path.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"a2095c64","file":"packages/tsval/src/machine.ts","name":"run|packages/editor/workbench/restore.ts","at":"2026-12-16T20:18:58.446Z"}
@@ -5918,10 +5918,10 @@
 {"key":"a5c55e66","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/api/test/detection.test.ts","at":"2026-12-16T03:25:35.606Z"}
 {"key":"a5c60e8f","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"a5cf7c0a","file":"packages/almostnode/shims/util.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
-{"key":"a5d13086","file":"packages/tsval/src/clock.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"a5d13086","file":"packages/tsval/src/clock.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"a5d713bd","file":"packages/tsval/src/generators.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"a5d7a774","file":"packages/tsval/src/generators.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
-{"key":"a5d817f4","file":"packages/almostnode/shims/process.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"a5d817f4","file":"packages/almostnode/shims/process.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"a5daaca5","file":"packages/editor/capabilities/gate.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
 {"key":"a5e06882","file":"packages/almostnode/shims/tls.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"a5eb5e19","file":"packages/tsval/src/bindings.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
@@ -5942,7 +5942,7 @@
 {"key":"a66493d3","file":"packages/hub/src/index.ts","name":"run|packages/editor/shared/zz-sm.tmp.ts","at":"2026-12-16T20:16:27.965Z"}
 {"key":"a664e144","file":"packages/tsval/src/bindings.ts","name":"run|packages/almostnode/shims/stream.ts","at":"2026-12-11T01:51:46.253Z"}
 {"key":"a6655100","file":"packages/observability/src/arch-probes.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
-{"key":"a6697774","file":"packages/hub/src/index.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"a6697774","file":"packages/hub/src/index.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"a669ed45","file":"packages/api/src/action-codes.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"a66e0130","file":"packages/observability/src/log-subject.ts","name":"run|packages/api/test/tripwire-watch.test.ts","at":"2026-12-16T03:26:59.824Z"}
 {"key":"a6727cd0","file":"packages/observability/src/metrics.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
@@ -5954,7 +5954,7 @@
 {"key":"a67e0098","file":"packages/playwright/src/driver.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"a684e0bc","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/api/test/device-label.test.ts","at":"2026-12-16T03:25:36.618Z"}
 {"key":"a685d374","file":"packages/playwright/src/request.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
-{"key":"a6865152","file":"packages/editor/run/install.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"a6865152","file":"packages/editor/run/install.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"a68b1244","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/editor/build/static-host.ts","at":"2026-12-16T19:54:09.151Z"}
 {"key":"a68b940b","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/editor/build.ts","at":"2026-12-17T01:03:18.800Z"}
 {"key":"a693a787","file":"packages/observability/src/log-subject.ts","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
@@ -5965,7 +5965,7 @@
 {"key":"a6c0e596","file":"packages/tsval/src/statements.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"a6d69548","file":"packages/editor/shared/test-selection.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"a6d858e7","file":"packages/almostnode/shims/os.ts","name":"run|packages/debug-mcp/test/tabs.test.ts","at":"2026-12-16T13:30:12.587Z"}
-{"key":"a6dd6285","file":"packages/observability/src/metrics.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"a6dd6285","file":"packages/observability/src/metrics.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"a6ef0361","file":"packages/editor/shared/evidence-runtime.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"a6f041c4","file":"packages/api/src/architecture.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"a6f2082e","file":"packages/tsval/src/promises.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
@@ -6040,7 +6040,7 @@
 {"key":"a85f0a2f","file":"packages/tsval/src/statements.ts","name":"run|packages/admin/vite.config.ts","at":"2026-12-15T19:07:32.947Z"}
 {"key":"a85f4307","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
 {"key":"a862bd37","file":"packages/almostnode/shims/vm.ts","name":"run|packages/theme/test/budget.mjs","at":"2026-12-16T03:25:06.413Z"}
-{"key":"a876c9a5","file":"packages/almostnode/shims/dns.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"a876c9a5","file":"packages/almostnode/shims/dns.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"a87e7a1a","file":"packages/almostnode/shims/wasi.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"a886c0da","file":"packages/playwright/src/route.ts","name":"run|packages/editor/workbench/restore.ts","at":"2026-12-16T20:18:58.446Z"}
 {"key":"a889e549","file":"packages/almostnode/shims/fs.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
@@ -6102,7 +6102,7 @@
 {"key":"aa6b16d4","file":"packages/almostnode/shims/util.ts","name":"run|packages/almostnode/shims/util.ts","at":"2026-12-11T01:51:48.650Z"}
 {"key":"aa793ffe","file":"packages/observability/src/index.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
 {"key":"aa896f1f","file":"packages/editor/run/values.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
-{"key":"aa89c1ca","file":"packages/almostnode/shims/installs.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"aa89c1ca","file":"packages/almostnode/shims/installs.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"aa8e391c","file":"packages/almostnode/shims/readline.ts","name":"run|.silo/local/node-eval/tsc-36298777.cjs","at":"2026-12-16T03:29:23.603Z"}
 {"key":"aa95c778","file":"packages/api/src/tripwire.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
 {"key":"aa9d6c59","file":"packages/playwright/src/driver.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
@@ -6121,7 +6121,7 @@
 {"key":"aae92176","file":"packages/api/src/mail.ts","name":"run|packages/api/test/email.test.ts","at":"2026-12-16T03:25:41.782Z"}
 {"key":"aaee0fa0","file":"packages/almostnode/shims/child_process.ts","name":"run|.silo/local/node-eval/a9873600.js","at":"2026-12-16T03:28:00.054Z"}
 {"key":"aaf38d80","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
-{"key":"aaf428b1","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"aaf428b1","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"ab010e68","file":"packages/editor/run/install.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
 {"key":"ab022c0b","file":"packages/editor/spec/playwright-host.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"ab09eecb","file":"packages/almostnode/shims/stream.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
@@ -6151,7 +6151,7 @@
 {"key":"abbfc609","file":"packages/api/test/sessions.test.ts","name":"a sign-in never redeemed ends when its code would have: GitHub's tokens wiped","at":"2026-12-16T03:26:48.363Z"}
 {"key":"abc0582d","file":"packages/api/test/sessions.test.ts","name":"a code for a grant that doesn't exist is refused without creating one","at":"2026-12-16T03:26:48.363Z"}
 {"key":"abc5a054","file":"packages/observability/src/arch-store.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
-{"key":"abcd84e6","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"abcd84e6","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"abed6082","file":"packages/observability/src/index.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"abf0dc5e","file":"packages/almostnode/shims/installs.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
 {"key":"ac1955a8","file":"packages/observability/src/arch-store.ts","name":"run|.silo/local/zz-a.cjs","at":"2026-12-16T18:10:26.378Z"}
@@ -6217,7 +6217,7 @@
 {"key":"ada0e598","file":"packages/editor/run/disk/index.ts","name":"run|packages/api/test/device-label.test.ts","at":"2026-12-16T03:25:36.618Z"}
 {"key":"ada2cc21","file":"packages/editor/run/install.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
 {"key":"adb29cc7","file":"packages/editor/run/worker.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
-{"key":"adbd225b","file":"packages/almostnode/runtime.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"adbd225b","file":"packages/almostnode/runtime.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"adbe9691","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/editor/shared/zz-sm.tmp.ts","at":"2026-12-16T20:16:27.965Z"}
 {"key":"adbf6d2a","file":"packages/editor/run/paused.ts","name":"run|packages/theme/scripts/web-awesome.mjs","at":"2026-12-16T03:31:03.713Z"}
 {"key":"adcf1c87","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
@@ -6379,7 +6379,7 @@
 {"key":"b288cf03","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"b289d54b","file":"packages/almostnode/shims/http2.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
 {"key":"b28d36c3","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
-{"key":"b2a04fe5","file":"packages/playwright/src/expect.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"b2a04fe5","file":"packages/playwright/src/expect.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"b2b45107","file":"packages/editor/shared/test-selection.ts","name":"run|packages/editor/shared/shared-mount.ts","at":"2026-12-16T20:18:49.132Z"}
 {"key":"b2b8c1a2","file":"packages/tsval/src/index.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
 {"key":"b2c92799","file":"packages/almostnode/shims/http.ts","name":"run|.silo/local/node-eval/52785fe6.mjs","at":"2026-12-16T03:25:54.143Z"}
@@ -6508,19 +6508,19 @@
 {"key":"b5eb7936","file":"packages/playwright/src/expect.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"b5ed9e3a","file":"packages/playwright/test/engine.test.mjs","name":"finds as Playwright does: role table, caption","at":"2026-12-16T18:02:26.943Z"}
 {"key":"b5f5505f","file":"packages/tsval/src/classes.ts","name":"run|packages/api/test/log.test.ts","at":"2026-12-16T03:25:54.257Z"}
-{"key":"b5f67a14","file":"packages/tsval/src/index.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"b5f67a14","file":"packages/tsval/src/index.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"b5fc762e","file":"packages/playwright/test/request.test.mjs","name":"not ok: said, or thrown with failOnStatusCode","at":"2026-12-16T03:31:01.418Z"}
 {"key":"b5fdd9a2","file":"packages/eslint-plugin-webawesome/test/rules.test.mjs","name":"every rule the plugin has is here","at":"2026-12-16T03:22:46.527Z"}
 {"key":"b604713a","file":"packages/editor/shared/evidence-runtime.ts","name":"run|.silo/local/node-eval/8eb46ad9.js","at":"2026-12-16T03:27:56.968Z"}
 {"key":"b60960ed","file":"packages/playwright/src/engine.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"b60c92f1","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
 {"key":"b60f6d25","file":"packages/tsval/src/fork.ts","name":"run|.silo/local/node-eval/44723986.js","at":"2026-12-16T03:30:02.141Z"}
-{"key":"b61dba88","file":"packages/hub/src/index.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"b61dba88","file":"packages/hub/src/index.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"b6208002","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/api/test/detection.test.ts","at":"2026-12-16T03:25:35.606Z"}
 {"key":"b620a8cd","file":"packages/tsval/src/timers.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
 {"key":"b620f82a","file":"packages/almostnode/runtime.ts","name":"run|packages/editor/workbench/decisions.ts","at":"2026-12-11T01:55:26.101Z"}
 {"key":"b622c698","file":"packages/almostnode/shims/v8.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
-{"key":"b6272bac","file":"packages/almostnode/shims/domain.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"b6272bac","file":"packages/almostnode/shims/domain.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"b6344d67","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"b634dd74","file":"packages/playwright/test/engine.test.mjs","name":"finds as Playwright does: role button","at":"2026-12-16T18:02:26.943Z"}
 {"key":"b635c054","file":"packages/almostnode/shims/net.ts","name":"run|.silo/local/node-eval/52785fe6.mjs","at":"2026-12-16T03:25:54.143Z"}
@@ -6672,7 +6672,7 @@
 {"key":"ba96f98a","file":"packages/almostnode/shims/installs.ts","name":"run|packages/editor-api/src/evidence.ts","at":"2026-12-11T01:53:18.609Z"}
 {"key":"baba8dba","file":"packages/api/test/password.test.ts","name":"turning two-factor off, with a code from the app: sign-ins don't ask for it any more","at":"2026-12-16T03:26:34.809Z"}
 {"key":"babab95d","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/api/test/email.test.ts","at":"2026-12-16T03:25:41.782Z"}
-{"key":"babff761","file":"packages/tsval/src/operators.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"babff761","file":"packages/tsval/src/operators.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"bad435c7","file":"packages/tsval/src/clock.ts","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
 {"key":"bad60863","file":"packages/tsval/src/timers.ts","name":"run|.silo/local/node-eval/06272c0f.js","at":"2026-12-16T18:43:47.568Z"}
 {"key":"bad72d35","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
@@ -6756,7 +6756,7 @@
 {"key":"bce2354e","file":"packages/editor/capabilities/gate.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"bcfc180b","file":"packages/almostnode/shims/module.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
 {"key":"bcfc4b15","file":"packages/editor-api/src/lifecycle.ts","name":"run|packages/editor-api/src/lifecycle.ts","at":"2026-12-11T01:53:19.591Z"}
-{"key":"bd03598f","file":"packages/editor/run/paused.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"bd03598f","file":"packages/editor/run/paused.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"bd07d1f6","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"bd1c6783","file":"packages/almostnode/shims/fs.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"bd1ef29d","file":"packages/almostnode/runtime.ts","name":"run|.silo/local/node-eval/util-lint-d1692598.cjs","at":"2026-12-16T18:08:02.620Z"}
@@ -6933,7 +6933,7 @@
 {"key":"c1a206ae","file":"packages/almostnode/shims/vm.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"c1aa99b1","file":"packages/almostnode/shims/process.ts","name":"run|packages/api/test/log.test.ts","at":"2026-12-16T03:25:54.257Z"}
 {"key":"c1aac2ed","file":"packages/editor/run/worker.ts","name":"run|packages/almostnode/shims/util.ts","at":"2026-12-11T01:51:48.650Z"}
-{"key":"c1b01cd1","file":"packages/tsval/src/classes.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"c1b01cd1","file":"packages/tsval/src/classes.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"c1b3d410","file":"packages/almostnode/shims/vm.ts","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
 {"key":"c1bcefb3","file":"packages/tsval/src/generators.ts","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
 {"key":"c1bd0121","file":"packages/api/src/audit.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
@@ -6954,7 +6954,7 @@
 {"key":"c20ceec3","file":"packages/hub/src/index.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"c2133f57","file":"packages/api/src/spend.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"c21616dd","file":"packages/playwright/src/expect.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
-{"key":"c21d079c","file":"packages/editor/run/install.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"c21d079c","file":"packages/editor/run/install.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"c21e5b55","file":"packages/playwright/src/route.ts","name":"run|packages/pool/src/index.ts","at":"2026-12-16T03:29:15.488Z"}
 {"key":"c22beafc","file":"packages/almostnode/shims/fs.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"c22d8496","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/theme/scripts/web-awesome.mjs","at":"2026-12-16T03:31:03.713Z"}
@@ -7052,7 +7052,7 @@
 {"key":"c50457b8","file":"packages/debug-mcp/test/capture.test.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"c5079c73","file":"packages/tsval/src/expressions.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"c513e8c7","file":"packages/almostnode/shims/fs.ts","name":"run|packages/backlog/src/records.ts","at":"2026-12-11T01:52:45.001Z"}
-{"key":"c520aec9","file":"packages/almostnode/shims/v8.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"c520aec9","file":"packages/almostnode/shims/v8.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"c524e01f","file":"packages/editor/shared/test-selection.ts","name":"run|packages/debug-mcp/test/page-tools.test.ts","at":"2026-12-16T13:54:39.448Z"}
 {"key":"c524fc47","file":"packages/editor/run/worker.ts","name":"run|packages/editor/build.ts","at":"2026-12-17T01:03:18.800Z"}
 {"key":"c5300fb2","file":"packages/editor/run/node-modules.ts","name":"run|.silo/local/node-eval/06272c0f.js","at":"2026-12-16T18:43:47.568Z"}
@@ -7063,7 +7063,7 @@
 {"key":"c5657b8b","file":"packages/observability/src/arch.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"c5665d2b","file":"packages/tsval/src/generators.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"c56caa09","file":"packages/api/test/github.test.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
-{"key":"c56eeed0","file":"packages/playwright/src/driver.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"c56eeed0","file":"packages/playwright/src/driver.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"c57770f5","file":"packages/tsval/src/expressions.ts","name":"run|.silo/local/node-eval/059eeb3e.js","at":"2026-12-16T03:29:42.806Z"}
 {"key":"c57bfa7e","file":"packages/tsval/src/expressions.ts","name":"run|packages/editor/run/wrangler.ts","at":"2026-12-11T01:54:15.358Z"}
 {"key":"c5986b42","file":"packages/almostnode/packages.ts","name":"run|packages/silo/src/check.ts","at":"2026-12-11T01:58:41.898Z"}
@@ -7116,7 +7116,7 @@
 {"key":"c6ff010a","file":"packages/tsval/src/operators.ts","name":"run|packages/admin/vite.config.ts","at":"2026-12-15T19:07:32.947Z"}
 {"key":"c6ff87a7","file":"packages/playwright/src/route.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
 {"key":"c701c7dc","file":"packages/observability/src/arch-probes.ts","name":"run|.silo/local/zz-a.cjs","at":"2026-12-16T18:10:26.378Z"}
-{"key":"c706eb6a","file":"packages/playwright/src/engine.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"c706eb6a","file":"packages/playwright/src/engine.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"c709e892","file":"packages/editor/run/worker.ts","name":"run|packages/editor/shared/git-hunks.ts","at":"2026-12-11T01:54:28.199Z"}
 {"key":"c70bca22","file":"packages/editor/run/worker.ts","name":"run|packages/hub/src/model.ts","at":"2026-12-11T01:58:11.480Z"}
 {"key":"c70dc73e","file":"packages/editor/workbench/tarballs.ts","name":"run|packages/editor/shared/blob-oid.ts","at":"2026-12-11T01:54:20.158Z"}
@@ -7170,7 +7170,7 @@
 {"key":"c87869cf","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|.silo/local/node-eval/4e595564.js","at":"2026-12-16T03:30:04.186Z"}
 {"key":"c87ad1b3","file":"packages/tsval/src/expressions.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
 {"key":"c87d88a2","file":"packages/almostnode/shims/dns.ts","name":"run|packages/editor/build.ts","at":"2026-12-17T01:03:18.800Z"}
-{"key":"c880aaad","file":"packages/almostnode/shims/readline.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"c880aaad","file":"packages/almostnode/shims/readline.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"c881940f","file":"packages/api/src/log.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"c884936f","file":"packages/api/test/account.test.ts","name":"signing out everywhere ends every one of your sessions, this one included — and nobody else's","at":"2026-12-16T03:25:18.811Z"}
 {"key":"c88cb4fc","file":"packages/eslint-plugin-webawesome/test/rules.test.mjs","name":"prefer-components: caught, and what to write instead left","at":"2026-12-16T03:22:46.527Z"}
@@ -7202,7 +7202,7 @@
 {"key":"c945bee5","file":"packages/hub/src/index.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"c949b405","file":"packages/tsval/src/index.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
 {"key":"c94d17a2","file":"packages/editor/run/paused.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
-{"key":"c94e05af","file":"packages/almostnode/shims/https.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"c94e05af","file":"packages/almostnode/shims/https.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"c94ebcc5","file":"packages/editor/shared/evidence-runtime.ts","name":"run|.silo/local/node-eval/52785fe6.mjs","at":"2026-12-16T03:25:54.143Z"}
 {"key":"c95382b6","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
 {"key":"c961d664","file":"packages/editor/run/store.ts","name":"run|packages/debug-mcp/test/tabs-list.test.ts","at":"2026-12-16T13:30:05.859Z"}
@@ -7222,7 +7222,7 @@
 {"key":"c985afb6","file":"packages/tsval/src/purity.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
 {"key":"c9889eba","file":"packages/api/src/session-events.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
 {"key":"c989bbdd","file":"packages/api/src/session-events.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
-{"key":"c98a5c5a","file":"packages/editor/run/paused.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"c98a5c5a","file":"packages/editor/run/paused.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"c990c2d5","file":"packages/editor/run/fetch.ts","name":"run|.silo/local/node-eval/47b187ce.js","at":"2026-12-16T03:27:58.710Z"}
 {"key":"c9961ce4","file":"packages/almostnode/runtime.ts","name":"run|packages/editor/run/install.ts","at":"2026-12-11T01:54:11.904Z"}
 {"key":"c998ee8f","file":"packages/api/src/tokens.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
@@ -7433,7 +7433,7 @@
 {"key":"cef92023","file":"packages/debug-mcp/test/page-tools.test.ts","name":"a tab that's slow to answer the first time still gets its tools registered — debug-mcp looks again","at":"2026-12-16T13:54:39.448Z"}
 {"key":"cefebebb","file":"packages/almostnode/shims/installs.ts","name":"run|packages/backlog/src/needs.ts","at":"2026-12-11T01:52:38.054Z"}
 {"key":"cf003458","file":"packages/editor/capabilities/gate.ts","name":"run|packages/silo/src/check.ts","at":"2026-12-11T01:58:41.898Z"}
-{"key":"cf01af01","file":"packages/tsval/src/generators.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"cf01af01","file":"packages/tsval/src/generators.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"cf0d0940","file":"packages/tsval/src/machine.ts","name":"run|packages/silo/src/check.ts","at":"2026-12-11T01:58:41.898Z"}
 {"key":"cf195244","file":"packages/editor/shared/shared-mount.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
 {"key":"cf5089fd","file":"packages/almostnode/shims/tty.ts","name":"run|.silo/local/node-eval/a9873600.js","at":"2026-12-16T03:28:00.054Z"}
@@ -7477,7 +7477,7 @@
 {"key":"d0bd8572","file":"packages/editor/workbench/tarballs.ts","name":"run|examples/consumer/outside.ts","at":"2026-12-11T01:51:11.503Z"}
 {"key":"d0cb4ad8","file":"packages/almostnode/utils/binary-encoding.ts","name":"run|.silo/local/node-eval/1d51167f.js","at":"2026-12-16T03:22:02.558Z"}
 {"key":"d0d07a1b","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
-{"key":"d0d1c778","file":"packages/editor/run/fetch.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"d0d1c778","file":"packages/editor/run/fetch.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"d0d41770","file":"packages/tsval/src/machine.ts","name":"run|.silo/local/node-eval/tsc-36298777.cjs","at":"2026-12-16T03:29:23.603Z"}
 {"key":"d0d56768","file":"packages/almostnode/shims/zlib.ts","name":"run|.silo/local/node-eval/52785fe6.mjs","at":"2026-12-16T03:25:54.143Z"}
 {"key":"d0e01132","file":"packages/tsval/src/classes.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
@@ -7543,7 +7543,7 @@
 {"key":"d2e5e6f2","file":"packages/almostnode/shims/module.ts","name":"run|packages/debug-mcp/test/cdp-memory-realms.test.ts","at":"2026-12-16T13:54:21.606Z"}
 {"key":"d2e80297","file":"packages/almostnode/shims/installs.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"d2eec429","file":"packages/api/src/refusals.ts","name":"run|packages/api/test/link.test.ts","at":"2026-12-16T03:25:52.034Z"}
-{"key":"d2efd7b7","file":"packages/tsval/src/purity.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"d2efd7b7","file":"packages/tsval/src/purity.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"d2fddc92","file":"packages/observability/src/index.ts","name":"run|packages/theme/test/budget.mjs","at":"2026-12-16T03:25:06.413Z"}
 {"key":"d302562f","file":"packages/playwright/src/locator.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"d307c1af","file":"packages/observability/src/index.ts","name":"run|.silo/local/node-eval/tsc-36298777.cjs","at":"2026-12-16T03:29:23.603Z"}
@@ -7676,7 +7676,7 @@
 {"key":"d67a3c0e","file":"packages/editor/capabilities/gate.ts","name":"run|.silo/local/node-eval/44723986.js","at":"2026-12-16T03:30:02.141Z"}
 {"key":"d67ab8c9","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/api/test/detection.test.ts","at":"2026-12-16T03:25:35.606Z"}
 {"key":"d68151c7","file":"packages/almostnode/shims/module.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
-{"key":"d6836c40","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"d6836c40","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"d6865ac7","file":"packages/editor/run/worker.ts","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
 {"key":"d686ad93","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"d6886255","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
@@ -7685,7 +7685,7 @@
 {"key":"d69896ed","file":"packages/api/src/maintenance.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
 {"key":"d6a18463","file":"packages/api/src/password-hash.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"d6ad1dd9","file":"packages/tsval/src/statements.ts","name":"run|packages/editor/workbench/page-stops.ts","at":"2026-12-11T01:56:05.002Z"}
-{"key":"d6b6b297","file":"packages/observability/src/page-tools.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"d6b6b297","file":"packages/observability/src/page-tools.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"d6b6b9c1","file":"packages/api/test/password.test.ts","name":"signing in with two-factor on: the emailed code, then the app's code (each step once), and the sign-in says both","at":"2026-12-16T03:26:34.809Z"}
 {"key":"d6b6f89a","file":"packages/editor/run/worker.ts","name":"run|packages/backlog/src/exports.ts","at":"2026-12-11T01:52:26.031Z"}
 {"key":"d6d69bb7","file":"packages/api/src/session-events.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
@@ -7722,7 +7722,7 @@
 {"key":"d7877c49","file":"packages/api/src/tripwire.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
 {"key":"d787fd06","file":"packages/almostnode/shims/domain.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"d78e707a","file":"packages/editor/shared/fs-caller.ts","name":"run|packages/debug-mcp/src/reader/questions.ts","at":"2026-12-11T01:53:13.134Z"}
-{"key":"d7900de9","file":"packages/almostnode/shims/process.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"d7900de9","file":"packages/almostnode/shims/process.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"d799a0a6","file":"packages/observability/src/arch.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"d79a204a","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"d79a4a68","file":"packages/observability/src/log-subject.ts","name":"run|packages/debug-mcp/test/tabs.test.ts","at":"2026-12-16T13:30:12.587Z"}
@@ -7734,7 +7734,7 @@
 {"key":"d7c44e9b","file":"packages/api/test/password.test.ts","name":"with two-factor on, a reset needs it too; turning it off needs it, and a recent sign-in","at":"2026-12-16T03:26:34.809Z"}
 {"key":"d7c6d8ae","file":"packages/api/src/link.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"d7d0ad47","file":"packages/observability/src/arch-store.ts","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
-{"key":"d7d56e23","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"d7d56e23","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"d7d575ec","file":"packages/editor/capabilities/gate.ts","name":"run|packages/api/test/passkeys.test.ts","at":"2026-12-16T03:26:21.719Z"}
 {"key":"d7d7fd47","file":"packages/almostnode/shims/os.ts","name":"run|packages/api/test/device-label.test.ts","at":"2026-12-16T03:25:36.618Z"}
 {"key":"d7d92ba8","file":"packages/tsval/src/generators.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
@@ -7747,7 +7747,7 @@
 {"key":"d7f534eb","file":"packages/almostnode/runtime.ts","name":"run|packages/almostnode/runtime.ts","at":"2026-12-11T01:51:40.288Z"}
 {"key":"d806f078","file":"packages/tsval/src/fork.ts","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
 {"key":"d81671ca","file":"packages/tsval/src/statements.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
-{"key":"d822d109","file":"packages/almostnode/shims/crypto.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"d822d109","file":"packages/almostnode/shims/crypto.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"d82b5b1c","file":"packages/editor/run/install.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"d844e863","file":"packages/editor/capabilities/gate.ts","name":"run|packages/editor/shared/zz-sm.tmp.ts","at":"2026-12-16T20:16:27.965Z"}
 {"key":"d84ec288","file":"packages/editor/run/store.ts","name":"run|packages/eslint-plugin-webawesome/test/rules.test.mjs","at":"2026-12-16T03:22:46.527Z"}
@@ -7796,7 +7796,7 @@
 {"key":"d9807ccb","file":"packages/almostnode/shims/v8.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
 {"key":"d990ce27","file":"packages/almostnode/shims/stream.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
 {"key":"d997d96e","file":"packages/almostnode/utils/hash.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
-{"key":"d99b7c2f","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"d99b7c2f","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"d99fa2e4","file":"packages/almostnode/shims/v8.ts","name":"run|packages/editor/shared/zz-sm.tmp.ts","at":"2026-12-16T20:16:27.965Z"}
 {"key":"d9a0b550","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"d9b372e0","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
@@ -7922,16 +7922,16 @@
 {"key":"dd61ddf2","file":"packages/playwright/src/expect.ts","name":"run|packages/pool/src/index.ts","at":"2026-12-16T03:29:15.488Z"}
 {"key":"dd630f3f","file":"packages/editor/workbench/tarballs.ts","name":"run|packages/editor-api/src/evidence.ts","at":"2026-12-11T01:53:18.609Z"}
 {"key":"dd65b6ba","file":"packages/tsval/src/promises.ts","name":"run|packages/hub/src/index.ts","at":"2026-12-11T01:57:17.528Z"}
-{"key":"dd6b302e","file":"packages/editor/run/store.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"dd6b302e","file":"packages/editor/run/store.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"dd73835e","file":"packages/tsval/src/clock.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
-{"key":"dd8c1ea1","file":"packages/tsval/src/purity.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"dd8c1ea1","file":"packages/tsval/src/purity.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"dd8d1850","file":"packages/editor/run/worker.ts","name":"run|packages/editor-api/src/cpuprofile.ts","at":"2026-12-11T01:53:17.114Z"}
 {"key":"dd998b7f","file":"packages/almostnode/shims/dns.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
 {"key":"dda3fe3f","file":"packages/api/src/session-events.ts","name":"run|packages/api/test/traffic.test.ts","at":"2026-12-16T03:26:58.966Z"}
 {"key":"dda925d4","file":"packages/tsval/src/statements.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
 {"key":"ddb00cb9","file":"packages/editor/run/worker.ts","name":"run|packages/editor/workbench/terminal/session.ts","at":"2026-12-11T01:56:49.714Z"}
 {"key":"ddb9429c","file":"packages/editor/shared/test-selection.ts","name":"run|packages/editor/zz-z.tmp.ts","at":"2026-12-16T19:54:17.304Z"}
-{"key":"ddc08ba1","file":"packages/playwright/src/request.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"ddc08ba1","file":"packages/playwright/src/request.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"ddc40874","file":"packages/api/src/action-codes.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
 {"key":"ddc4b865","file":"packages/tsval/src/classes.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"ddc7fc60","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
@@ -7940,7 +7940,7 @@
 {"key":"dde2f357","file":"packages/tsval/src/classes.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"ddead9d9","file":"packages/tsval/src/module.ts","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
 {"key":"ddf20551","file":"packages/almostnode/shims/wasi.ts","name":"run|.silo/local/node-eval/eaf324c9.js","at":"2026-12-16T03:29:59.641Z"}
-{"key":"ddf451bf","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"ddf451bf","file":"packages/almostnode/shims/async_hooks.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"ddf67e8f","file":"packages/almostnode/shims/installs.ts","name":"run|.silo/local/node-eval/44723986.js","at":"2026-12-16T03:30:02.141Z"}
 {"key":"ddf82b63","file":"packages/almostnode/shims/domain.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"ddf8f468","file":"packages/almostnode/shims/https.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
@@ -7961,7 +7961,7 @@
 {"key":"de79f091","file":"packages/api/src/errors.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"de7b5587","file":"packages/tsval/src/expressions.ts","name":"run|packages/hub/src/index.ts","at":"2026-12-11T01:57:17.528Z"}
 {"key":"de7cc8db","file":"packages/tsval/src/machine.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
-{"key":"de88cb2b","file":"packages/observability/src/arch-probes.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"de88cb2b","file":"packages/observability/src/arch-probes.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"de8f53d9","file":"packages/tsval/src/machine.ts","name":"run|packages/api/test/email.test.ts","at":"2026-12-16T03:25:41.782Z"}
 {"key":"de8f93e0","file":"packages/playwright/src/engine.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
 {"key":"de925528","file":"packages/almostnode/shims/inspector.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
@@ -7998,7 +7998,7 @@
 {"key":"df6aeb28","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
 {"key":"df6cacc2","file":"packages/almostnode/shims/module.ts","name":"run|packages/api/test/proxy.test.ts","at":"2026-12-16T03:26:38.510Z"}
 {"key":"df6cc640","file":"packages/almostnode/shims/installs.ts","name":"run|.silo/local/node-eval/util-lint-fe238164.cjs","at":"2026-12-16T18:07:56.508Z"}
-{"key":"df6dbfa6","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"df6dbfa6","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"df6e390d","file":"packages/almostnode/utils/hash.ts","name":"run|packages/theme/scripts/web-awesome.mjs","at":"2026-12-16T03:31:03.713Z"}
 {"key":"df70c4a2","file":"packages/observability/src/arch.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"df733761","file":"packages/almostnode/shims/fs.ts","name":"run|.silo/local/node-eval/util-lint-d1692598.cjs","at":"2026-12-16T18:08:02.620Z"}
@@ -8075,13 +8075,13 @@
 {"key":"e1b51b70","file":"packages/playwright/test/engine.test.mjs","name":"finds as Playwright does: role button, exact name","at":"2026-12-16T18:02:26.943Z"}
 {"key":"e1bfa9b1","file":"packages/playwright/src/route.ts","name":"run|packages/editor/run/values.ts","at":"2026-12-16T20:18:57.420Z"}
 {"key":"e1c95483","file":"packages/api/src/mail-report.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
-{"key":"e1d44dc2","file":"packages/almostnode/shims/crypto.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"e1d44dc2","file":"packages/almostnode/shims/crypto.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"e1e0a586","file":"packages/almostnode/shims/tls.ts","name":"run|.silo/local/zz-a.cjs","at":"2026-12-16T18:10:26.378Z"}
 {"key":"e1e647bf","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"e1e9774c","file":"packages/almostnode/shims/util.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"e1e9f0bb","file":"packages/api/src/architecture.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
 {"key":"e1f19c07","file":"packages/almostnode/shims/v8.ts","name":"run|.silo/local/zz-nt.mjs","at":"2026-12-16T18:14:52.954Z"}
-{"key":"e1fc8457","file":"packages/bablr-language-ts/lib/anchors.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"e1fc8457","file":"packages/bablr-language-ts/lib/anchors.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"e1ffc028","file":"packages/api/test/behavior.test.ts","name":"probes count with the proxy's refusals: a few end the sign-in","at":"2026-12-16T03:25:28.438Z"}
 {"key":"e2009dcd","file":"packages/editor/workbench/tarballs.ts","name":"run|packages/editor/extensions/margin/traces.ts","at":"2026-12-11T01:53:53.720Z"}
 {"key":"e2033e1e","file":"packages/playwright/src/driver.ts","name":"run|packages/editor/shared/zz-sm.tmp.ts","at":"2026-12-16T20:16:27.965Z"}
@@ -8175,7 +8175,7 @@
 {"key":"e449bff7","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"e458b172","file":"packages/almostnode/shims/http2.ts","name":"run|.silo/local/node-eval/8eb46ad9.js","at":"2026-12-16T03:27:56.968Z"}
 {"key":"e459d96c","file":"packages/editor/run/env.ts","name":"run|packages/backlog/cli/index.ts","at":"2026-12-16T03:29:08.309Z"}
-{"key":"e4688afb","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"e4688afb","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"e469aa1b","file":"packages/editor/run/worker.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"e4724c39","file":"packages/almostnode/shims/dgram.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
 {"key":"e477fbfa","file":"packages/tsval/src/generators.ts","name":"run|packages/debug-mcp/test/page-tools.test.ts","at":"2026-12-16T13:54:39.448Z"}
@@ -8233,7 +8233,7 @@
 {"key":"e5d231c6","file":"packages/editor/run/worker.ts","name":"run|packages/backlog/src/check.ts","at":"2026-12-11T01:52:18.157Z"}
 {"key":"e5daf58a","file":"packages/almostnode/shims/zlib.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"e5dc0756","file":"packages/editor/run/disk/index.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
-{"key":"e5e34e75","file":"packages/editor/run/values.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"e5e34e75","file":"packages/editor/run/values.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"e5f8e3d4","file":"packages/editor/run/env.ts","name":"run|packages/pool/src/index.ts","at":"2026-12-16T03:29:15.488Z"}
 {"key":"e5fb407e","file":"packages/editor/shared/workspace-changes.ts","name":"run|packages/editor/extensions/margin/rows.ts","at":"2026-12-16T20:18:54.464Z"}
 {"key":"e5fc1df7","file":"packages/playwright/src/locator.ts","name":"run|packages/api/test/maintenance.test.ts","at":"2026-12-16T20:10:55.198Z"}
@@ -8242,7 +8242,7 @@
 {"key":"e61110e4","file":"packages/editor/run/store.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"e613b1cc","file":"packages/almostnode/shims/cluster.ts","name":"run|.silo/local/node-eval/8eb46ad9.js","at":"2026-12-16T03:27:56.968Z"}
 {"key":"e61fb71d","file":"packages/almostnode/shims/net.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
-{"key":"e62057c2","file":"packages/tsval/src/bindings.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"e62057c2","file":"packages/tsval/src/bindings.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"e627d714","file":"packages/hub/src/index.ts","name":"run|packages/api/test/email.test.ts","at":"2026-12-16T03:25:41.782Z"}
 {"key":"e63147a8","file":"packages/api/src/spend.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"e635f034","file":"packages/editor/shared/fs-boundaries.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
@@ -8284,13 +8284,13 @@
 {"key":"e72643c6","file":"packages/tsval/src/machine.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
 {"key":"e7294ceb","file":"packages/hub/src/index.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"e72fb6d7","file":"packages/tsval/src/machine.ts","name":"run|packages/api/test/tripwire.test.ts","at":"2026-12-16T03:27:01.788Z"}
-{"key":"e72fcdcb","file":"packages/almostnode/shims/net.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"e72fcdcb","file":"packages/almostnode/shims/net.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"e73677f7","file":"packages/tsval/src/expressions.ts","name":"run|packages/debug-mcp/src/reader/keywords.ts","at":"2026-12-11T01:53:03.849Z"}
 {"key":"e740c96b","file":"packages/api/test/audit-copies.test.ts","name":"a row gone before its time is deleted; gone after it, expired — routine at 90 days, the rest at 365","at":"2026-12-16T20:11:05.930Z"}
 {"key":"e745bf21","file":"packages/tsval/src/bindings.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"e7475475","file":"packages/tsval/src/promises.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"e74b3cab","file":"packages/almostnode/shims/tls.ts","name":"run|packages/api/test/password-rules.test.ts","at":"2026-12-16T03:26:22.995Z"}
-{"key":"e74cb9e2","file":"packages/almostnode/runtime.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"e74cb9e2","file":"packages/almostnode/runtime.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"e74d134e","file":"packages/almostnode/packages.ts","name":"run|packages/editor/workbench/capability-confirm.ts","at":"2026-12-11T01:55:20.691Z"}
 {"key":"e75bcc2f","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
 {"key":"e75ea513","file":"packages/almostnode/shims/process.ts","name":"run|.silo/local/node-eval/util-lint-d1692598.cjs","at":"2026-12-16T18:08:02.620Z"}
@@ -8358,7 +8358,7 @@
 {"key":"e939bdff","file":"packages/almostnode/shims/os.ts","name":"run|.silo/local/zz-nt.mjs","at":"2026-12-16T18:14:52.954Z"}
 {"key":"e93b9694","file":"packages/almostnode/shims/util.ts","name":"run|packages/editor/workbench/restore.ts","at":"2026-12-16T20:18:58.446Z"}
 {"key":"e93d1452","file":"packages/editor/run/fetch.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
-{"key":"e9439e18","file":"packages/observability/src/metrics.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"e9439e18","file":"packages/observability/src/metrics.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"e9473d47","file":"packages/tsval/src/promises.ts","name":"run|packages/editor/workbench/tarballs.ts","at":"2026-12-11T01:56:27.775Z"}
 {"key":"e94eee88","file":"packages/almostnode/shims/domain.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
 {"key":"e9563982","file":"packages/api/src/proxy.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
@@ -8471,7 +8471,7 @@
 {"key":"ecdee5be","file":"packages/tsval/src/timers.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
 {"key":"ece03232","file":"packages/almostnode/shims/crypto.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
 {"key":"ece1959a","file":"packages/almostnode/shims/http.ts","name":"run|packages/silo/cli/index.ts","at":"2026-12-16T03:29:15.615Z"}
-{"key":"ece3d85e","file":"packages/tsval/src/bindings.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"ece3d85e","file":"packages/tsval/src/bindings.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"ece8b636","file":"packages/almostnode/shims/fs.ts","name":"run|packages/editor/shared/zz-sm.tmp.ts","at":"2026-12-16T20:16:27.965Z"}
 {"key":"ecedff58","file":"packages/tsval/src/purity.ts","name":"run|packages/debug-mcp/test/preview-tabs.test.ts","at":"2026-12-16T03:29:13.233Z"}
 {"key":"ecf53358","file":"packages/tsval/src/expressions.ts","name":"run|packages/tsval/src/index.ts","at":"2026-12-11T00:01:55.082Z"}
@@ -8526,7 +8526,7 @@
 {"key":"ee4c5e3b","file":"packages/tsval/src/bindings.ts","name":"run|packages/api/test/tripwire-watch.test.ts","at":"2026-12-16T03:26:59.824Z"}
 {"key":"ee5c38b1","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/debug-mcp/test/page-tools.test.ts","at":"2026-12-16T13:54:39.448Z"}
 {"key":"ee5e9a23","file":"packages/tsval/src/promises.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
-{"key":"ee703052","file":"packages/tsval/src/operators.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"ee703052","file":"packages/tsval/src/operators.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"ee736742","file":"packages/editor/capabilities/gate.ts","name":"run|packages/editor/workbench/git-push.ts","at":"2026-12-11T13:56:31.419Z"}
 {"key":"ee7df268","file":"packages/almostnode/shims/os.ts","name":"run|packages/api/test/password.test.ts","at":"2026-12-16T03:26:34.809Z"}
 {"key":"ee88e427","file":"packages/playwright/src/locator.ts","name":"run|.silo/local/node-eval/eaf324c9.js","at":"2026-12-16T03:29:59.641Z"}
@@ -8554,12 +8554,12 @@
 {"key":"ef52426f","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"ef5534cf","file":"packages/almostnode/shims/util.ts","name":"run|packages/debug-mcp/test/sessions.test.ts","at":"2026-12-16T13:31:06.306Z"}
 {"key":"ef59c379","file":"packages/observability/src/metrics.ts","name":"run|packages/api/test/session-events.test.ts","at":"2026-12-16T03:26:45.906Z"}
-{"key":"ef5cdbaf","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"ef5cdbaf","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"ef640f2e","file":"packages/api/src/password-hash.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
 {"key":"ef734a33","file":"packages/editor/run/worker.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"ef79ee95","file":"packages/almostnode/shims/process.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
 {"key":"ef79fb8e","file":"packages/editor/run/worker.ts","name":"run|packages/editor/workbench/terminal/fs.ts","at":"2026-12-11T01:56:42.683Z"}
-{"key":"ef7bfb4d","file":"packages/observability/src/log-subject.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"ef7bfb4d","file":"packages/observability/src/log-subject.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"ef8131fa","file":"packages/almostnode/shims/os.ts","name":"run|packages/playwright/test/request.test.mjs","at":"2026-12-16T03:31:01.418Z"}
 {"key":"ef87b106","file":"packages/editor/shared/evidence-realm.js","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
 {"key":"ef882a10","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/debug-mcp/test/reader.test.ts","at":"2026-12-16T13:26:34.475Z"}
@@ -8869,7 +8869,7 @@
 {"key":"f866f075","file":"packages/editor/run/install.ts","name":"run|packages/backlog/src/ownership.ts","at":"2026-12-11T01:52:41.902Z"}
 {"key":"f873900e","file":"packages/debug-mcp/test/preview-tabs.test.ts","name":"a query for the app's tab returns the app's records — its window's scope — not the editor tab's around it","at":"2026-12-16T03:29:13.233Z"}
 {"key":"f87425a8","file":"packages/almostnode/shims/net.ts","name":"run|packages/debug-mcp/test/tabs.test.ts","at":"2026-12-16T13:30:12.587Z"}
-{"key":"f877e252","file":"packages/playwright/src/expect.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"f877e252","file":"packages/playwright/src/expect.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"f889814b","file":"packages/almostnode/shims/readline.ts","name":"run|packages/api/test/signin.test.ts","at":"2026-12-16T03:26:50.369Z"}
 {"key":"f89b9666","file":"packages/editor/run/env.ts","name":"run|.silo/local/zz-nt.cjs","at":"2026-12-16T18:16:08.192Z"}
 {"key":"f89fff83","file":"packages/tsval/src/expressions.ts","name":"run|packages/editor/test/node-test.test.mjs","at":"2026-12-16T19:52:53.685Z"}
@@ -8902,7 +8902,7 @@
 {"key":"f945acb8","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/debug-mcp/test/agent.test.ts","at":"2026-12-16T13:54:07.843Z"}
 {"key":"f953f16b","file":"packages/almostnode/utils/hash.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
 {"key":"f955e394","file":"packages/editor/run/env.ts","name":"run|packages/debug-mcp/test/capture.test.ts","at":"2026-12-16T13:54:13.607Z"}
-{"key":"f95b004a","file":"packages/editor/shared/shared-mount.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"f95b004a","file":"packages/editor/shared/shared-mount.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"f95b95d7","file":"packages/api/src/account.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
 {"key":"f963ec58","file":"packages/observability/src/arch-store.ts","name":"run|packages/api/test/timeline.test.ts","at":"2026-12-16T03:26:57.143Z"}
 {"key":"f969e5e6","file":"packages/tsval/src/classes.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
@@ -8916,7 +8916,7 @@
 {"key":"f99ffc38","file":"packages/editor/run/paused.ts","name":"run|packages/debug-mcp/test/cdp-memory-realms.test.ts","at":"2026-12-16T13:54:21.606Z"}
 {"key":"f9a84547","file":"packages/tsval/src/expressions.ts","name":"run|.silo/local/zz-lint.mjs","at":"2026-12-16T18:09:49.983Z"}
 {"key":"f9ad7351","file":"packages/almostnode/shims/cluster.ts","name":"run|.silo/local/node-eval/tsc-36298777.cjs","at":"2026-12-16T03:29:23.603Z"}
-{"key":"f9b10ba1","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"f9b10ba1","file":"packages/almostnode/shims/child_process.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"f9b46be1","file":"packages/editor/shared/evidence-realm.js","name":"run|.silo/local/node-eval/util-lint-3e1ec2d0.cjs","at":"2026-12-16T19:54:03.110Z"}
 {"key":"f9bafdee","file":"packages/tsval/src/expressions.ts","name":"run|packages/api/test/log.test.ts","at":"2026-12-16T03:25:54.257Z"}
 {"key":"f9cb2dd8","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
@@ -8944,13 +8944,13 @@
 {"key":"fa5ce437","file":"packages/almostnode/utils/hash.ts","name":"run|.silo/local/node-eval/util-lint-7bc05606.cjs","at":"2026-12-16T18:14:35.825Z"}
 {"key":"fa5e1b96","file":"packages/almostnode/shims/os.ts","name":"run|packages/admin/vite.config.ts","at":"2026-12-15T19:07:32.947Z"}
 {"key":"fa6bd560","file":"packages/almostnode/shims/util.ts","name":"run|packages/theme/scripts/web-awesome.mjs","at":"2026-12-16T03:31:03.713Z"}
-{"key":"fa6e041a","file":"packages/editor/capabilities/gate.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"fa6e041a","file":"packages/editor/capabilities/gate.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"fa70314d","file":"packages/editor/run/install.ts","name":"run|packages/silo/src/check.ts","at":"2026-12-11T01:58:41.898Z"}
 {"key":"fa71d003","file":"packages/tsval/src/bindings.ts","name":"run|packages/editor/workbench/git-engine.ts","at":"2026-12-11T01:55:34.180Z"}
 {"key":"fa75c695","file":"packages/tsval/src/module.ts","name":"run|.silo/local/node-eval/eaf324c9.js","at":"2026-12-16T03:29:59.641Z"}
 {"key":"fa7a749a","file":"packages/almostnode/shims/installs.ts","name":"run|packages/backlog/src/ownership.ts","at":"2026-12-11T01:52:41.902Z"}
 {"key":"fa8d9b8d","file":"packages/almostnode/utils/hash.ts","name":"run|packages/theme/test/budget.mjs","at":"2026-12-16T03:25:06.413Z"}
-{"key":"fa900b5d","file":"packages/tsval/src/timers.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"fa900b5d","file":"packages/tsval/src/timers.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"fa91f321","file":"packages/api/src/session-events.ts","name":"run|packages/api/test/queue.test.ts","at":"2026-12-16T20:11:01.142Z"}
 {"key":"fa98dd94","file":"packages/editor/shared/shared-mount.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
 {"key":"fa9ad26e","file":"packages/editor/run/install.ts","name":"run|packages/editor/shell/feature.ts","at":"2026-12-11T01:54:57.465Z"}
@@ -8993,7 +8993,7 @@
 {"key":"fb6cf39f","file":"packages/almostnode/shims/crypto.ts","name":"run|.silo/local/node-eval/util-lint-c2ba862d.cjs","at":"2026-12-16T18:09:58.429Z"}
 {"key":"fb6f5dcd","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/api/test/api.test.ts","at":"2026-12-16T03:25:23.630Z"}
 {"key":"fb8c324d","file":"packages/api/src/tries.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
-{"key":"fb921e37","file":"packages/almostnode/shims/http2.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"fb921e37","file":"packages/almostnode/shims/http2.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"fb97555f","file":"packages/almostnode/shims/tty.ts","name":"run|packages/editor/workbench/restore.ts","at":"2026-12-16T20:18:58.446Z"}
 {"key":"fb97c622","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"fb9a4207","file":"packages/editor/run/worker.ts","name":"run|packages/editor/zz-sw.tmp.ts","at":"2026-12-16T19:18:56.232Z"}
@@ -9054,9 +9054,9 @@
 {"key":"fcde40f6","file":"packages/tsval/src/index.ts","name":"run|packages/api/test/sessions.test.ts","at":"2026-12-16T03:26:48.363Z"}
 {"key":"fcfb2a47","file":"packages/almostnode/shims/vm.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"fcfc9da7","file":"packages/api/src/signin.ts","name":"run|packages/api/test/admin.test.ts","at":"2026-12-16T03:25:21.970Z"}
-{"key":"fd004ea1","file":"packages/observability/src/page-tools.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"fd004ea1","file":"packages/observability/src/page-tools.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"fd04f4f5","file":"packages/playwright/src/expect.ts","name":"run|.silo/local/node-eval/63dca9cc.js","at":"2026-12-16T03:29:50.679Z"}
-{"key":"fd15fee3","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-16T20:08:23.991Z"}
+{"key":"fd15fee3","file":"packages/editor/shared/evidence-runtime.ts","name":"run|packages/editor-api/src/anchors.ts","at":"2026-12-17T04:14:46.121Z"}
 {"key":"fd261819","file":"packages/almostnode/shims/perf_hooks.ts","name":"run|packages/api/test/switches.test.ts","at":"2026-12-16T03:26:54.903Z"}
 {"key":"fd2d528f","file":"packages/tsval/src/statements.ts","name":"run|packages/api/test/account.test.ts","at":"2026-12-16T03:25:18.811Z"}
 {"key":"fd2f9c4f","file":"packages/editor/run/sockets.ts","name":"run|packages/debug-mcp/test/reader.test.ts","at":"2026-12-16T13:26:34.475Z"}
@@ -9073,7 +9073,7 @@
 {"key":"fdaebc22","file":"packages/tsval/src/statements.ts","name":"run|packages/editor/shell/commit.tsx","at":"2026-12-11T01:54:55.596Z"}
 {"key":"fdc2202e","file":"packages/tsval/src/index.ts","name":"run|packages/api/test/device-label.test.ts","at":"2026-12-16T03:25:36.618Z"}
 {"key":"fdc2d530","file":"packages/almostnode/utils/hash.ts","name":"run|packages/playwright/test/route.test.mjs","at":"2026-12-16T03:24:52.941Z"}
-{"key":"fdc83803","file":"packages/almostnode/shims/fs.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"fdc83803","file":"packages/almostnode/shims/fs.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"fdc9fe4c","file":"packages/editor/shared/architecture-zenfs.ts","name":"run|packages/editor/extensions/capabilities/slice.ts","at":"2026-12-16T20:08:23.025Z"}
 {"key":"fdca8b46","file":"packages/almostnode/shims/cluster.ts","name":"run|packages/api/test/github.test.ts","at":"2026-12-16T03:25:47.246Z"}
 {"key":"fdcba28c","file":"packages/api/test/behavior-model.test.ts","name":"run|packages/api/test/behavior-model.test.ts","at":"2026-12-16T03:25:25.616Z"}
@@ -9089,7 +9089,7 @@
 {"key":"fe30f00a","file":"packages/almostnode/shims/os.ts","name":"run|packages/silo/src/check.ts","at":"2026-12-11T01:58:41.898Z"}
 {"key":"fe3dfdac","file":"packages/tsval/src/classes.ts","name":"run|packages/playwright/test/engine.test.mjs","at":"2026-12-16T18:02:26.943Z"}
 {"key":"fe3fe652","file":"packages/playwright/test/engine.test.mjs","name":"finds as Playwright does: text, case-insensitive","at":"2026-12-16T18:02:26.943Z"}
-{"key":"fe407794","file":"packages/almostnode/shims/module.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"fe407794","file":"packages/almostnode/shims/module.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"fe4bb62c","file":"packages/almostnode/shims/diagnostics_channel.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"fe4cab20","file":"packages/almostnode/shims/worker_threads.ts","name":"run|packages/editor/test/node-test.test.mjs","at":"2026-12-16T19:52:53.685Z"}
 {"key":"fe59aafc","file":"packages/almostnode/shims/fs.ts","name":"run|.silo/local/node-eval/63dca9cc.js","at":"2026-12-16T03:29:50.679Z"}
@@ -9101,7 +9101,7 @@
 {"key":"fe71a9aa","file":"packages/playwright/src/expect.ts","name":"run|packages/api/test/errors.test.ts","at":"2026-12-16T03:25:45.291Z"}
 {"key":"fe821c62","file":"packages/almostnode/shims/https.ts","name":"run|packages/api/test/audit-copies.test.ts","at":"2026-12-16T20:11:05.930Z"}
 {"key":"fe84d8ce","file":"packages/api/src/attempt.ts","name":"run|packages/api/test/harness.test.ts","at":"2026-12-16T20:11:03.373Z"}
-{"key":"fe8e753e","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-16T20:10:26.987Z"}
+{"key":"fe8e753e","file":"packages/almostnode/shims/zlib.ts","name":"run|packages/bablr-language-ts/lib/anchors.ts","at":"2026-12-17T04:14:52.403Z"}
 {"key":"fe9bb326","file":"packages/almostnode/shims/tls.ts","name":"run|packages/api/test/spend.test.ts","at":"2026-12-16T03:26:52.518Z"}
 {"key":"fe9d1cf8","file":"packages/editor/run/values.ts","name":"run|packages/debug-mcp/zz-goto.tmp.mjs","at":"2026-12-16T13:57:31.255Z"}
 {"key":"fec3c1d6","file":"packages/observability/src/page-tools.ts","name":"run|packages/eslint-plugin-webawesome/test/rules.test.mjs","at":"2026-12-16T03:22:46.527Z"}
