@@ -90,18 +90,10 @@ export async function passwordSignInEndpoint(context: Context<AppEnv>): Promise<
 	const address = typeof form["address"] === "string" ? form["address"] : "";
 	const password = typeof form["password"] === "string" ? form["password"] : "";
 
-	if (address.length > 254 || !ADDRESS.test(address)) {
-		return refuse(context, 400, "address", "not an email address");
-	}
+	const account = await passwordAccount(context, address);
 
-	const account = await context.env.DB.prepare("SELECT e.user_id, p.hash FROM identities e LEFT JOIN passwords p ON p.user_id = e.user_id WHERE e.provider = 'email' AND lower(e.subject) = lower(?)").bind(address).first<{ "user_id": string; "hash": string | null }>();
-
-	if (account === null) {
-		return refuse(context, 400, "no_account", "no account with that email");
-	}
-
-	if (account.hash === null) {
-		return refuse(context, 400, "no_password", "that account has no password: sign in with a code");
+	if (account instanceof Response) {
+		return account;
 	}
 
 	if (!await spendTry(context.env.DB, "passwords", "user_id = ?", [account.user_id], Date.now())) {
