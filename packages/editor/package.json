@@ -42,7 +42,6 @@
     "semver": "latest",
     "sql.js": "latest",
     "theme": "file:../theme",
-    "utilium": "3.14.0",
     "zod": "latest"
   },
   "devDependencies": {

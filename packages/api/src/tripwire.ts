@@ -27,7 +27,7 @@ const SQL = new WeakMap<object, string>();
  *  repo doesn't name them. Once per isolate. */
 let canaryIds: Promise<{ "user": string; "email": string; "grant": string }> | undefined;
 
-export function canary(env: Bindings): Promise<{ "user": string; "email": string; "grant": string }> {
+function canary(env: Bindings): Promise<{ "user": string; "email": string; "grant": string }> {
 	canaryIds ??= (async () => {
 		const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(`${env.AUDIT_KEY}:canary`), { "name": "HMAC", "hash": "SHA-256" }, false, ["sign"]);
 		const hex = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("canary")))].map((byte) => byte.toString(16).padStart(2, "0")).join("");

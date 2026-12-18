@@ -325,7 +325,7 @@ function *argumentList() {
 const paramPropertyModifier = /(?:public|private|protected|readonly|override)\b/;
 const paramPropertyLookahead = mRaw(`/(?:public|private|protected|readonly|override)[ \\t]+(?:public|private|protected|readonly|override|this\\b|#?${identifierPattern}|[[{])/`);
 
-export function *parameterList() {
+function *parameterList() {
 	yield eat(m`openParamsToken*: <* '(' />`);
 	yield startSpan("Bare", ")");
 	let sep = true;
@@ -379,14 +379,14 @@ const memberPrefix = `(?:(?:public|private|protected|static|readonly|abstract|ov
 const classMethodLookahead = mRaw(`/${memberPrefix}\\(/`);
 const classGenericMethodLookahead = mRaw(`/${memberPrefix}\\</`);
 
-export function *classMemberHead() {
+function *classMemberHead() {
 	while (yield match(classModifierLookahead)) {
 		yield eat(m`modifiers[]*: <*Keyword ${classModifier} />`);
 	}
 }
 
 // `name`, `#name`, `'name'`, `0`, `[computed]` (field names follow es2022's ClassMethod/ClassProperty)
-export function *classMemberName() {
+function *classMemberName() {
 	if (yield eatMatch(m`openNameToken*: <* '[' />`)) {
 		yield startSpan("Bare", "]");
 		yield eat(m`name+$: <_Expression />`);

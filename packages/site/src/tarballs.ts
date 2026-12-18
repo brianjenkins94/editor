@@ -76,7 +76,7 @@ async function releasesOf(owner: string, repo: string, env: Env): Promise<Releas
 	return found.filter((release) => !release.draft);
 }
 
-export async function resolve(request: Request, env: Env): Promise<Response> {
+async function resolve(request: Request, env: Env): Promise<Response> {
 	const address = ADDRESS.exec(new URL(request.url).pathname);
 
 	if (address === null) {

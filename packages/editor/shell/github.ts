@@ -193,7 +193,7 @@ export async function connectGitHub(): Promise<GitHub> {
 	return await viaProxy() ? createGitHub(dpopFetch, PROXY) : createGitHub();
 }
 
-export async function actions(request: unknown): Promise<unknown> {
+async function actions(request: unknown): Promise<unknown> {
 	const { repository, commit, branch, run, attempts, job, limit } = (request ?? {}) as { "repository"?: unknown; "commit"?: unknown; "branch"?: unknown; "run"?: unknown; "attempts"?: unknown; "job"?: unknown; "limit"?: unknown };
 	const [owner, repo, ...more] = typeof repository === "string" ? repository.split("/") : [];
 

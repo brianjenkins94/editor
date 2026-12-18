@@ -13,7 +13,7 @@ import ALERT_TEXT from "./owner-alert.txt";
  */
 
 /** Who our email is from. */
-export const FROM = { "email": "no-reply@unusuallygood.dev", "name": "unusually good" };
+const FROM = { "email": "no-reply@unusuallygood.dev", "name": "unusually good" };
 
 export interface Mail { "to": string; "subject": string; "text": string; "html": string }
 

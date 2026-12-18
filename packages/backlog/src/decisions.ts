@@ -4,7 +4,7 @@ import type { Model } from "./load";
 import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
 
-export function acceptedBy(model: Model, key: string, parent: Logger = log): string | undefined {
+function acceptedBy(model: Model, key: string, parent: Logger = log): string | undefined {
 	using span = parent.span("backlog.decisions.accepted", { "key": key });
 
 	return Object.keys(model.decisions).find((id) => (model.decisions[id]["accepts"] ?? []).includes(key));

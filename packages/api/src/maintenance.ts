@@ -156,7 +156,7 @@ export async function setSwitch(env: Bindings, name: Switch, paused: boolean, re
 }
 
 /** The answer while a switch is paused: 503, what the public is told, try again in five minutes. */
-export function paused(context: Context<AppEnv>, name: Switch): Response {
+function paused(context: Context<AppEnv>, name: Switch): Response {
 	context.get("span").info("request refused", { "reason": `paused: ${name}` });
 	context.header("retry-after", "300");
 	context.header("cache-control", "no-store");

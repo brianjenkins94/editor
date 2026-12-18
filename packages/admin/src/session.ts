@@ -30,7 +30,7 @@ function apiAddress(): string {
 	return underTest() ? `${location.origin}${TEST_API}` : (import.meta.env["VITE_API"] as string | undefined) ?? "http://localhost:8787";
 }
 
-export const API = apiAddress();
+const API = apiAddress();
 
 /** Dispatched when the session ends under the app (revoked, or refused a refresh): it shows the sign-in again. */
 export const SIGNED_OUT = "admin:signedOut";
