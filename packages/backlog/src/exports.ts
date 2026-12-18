@@ -21,9 +21,9 @@ function quotedIn(text: string): string[] {
 	];
 }
 
-// The values a file exports (an exported type is a contract, so isn't one), and the words it uses outside its
-// re-exports: a name a file only passes on isn't a use of it.
-function namesIn(text: string): { "exported": string[]; "used": Set<string>; "named": string[]; "passedOn": string[] } {
+// The values a file exports (an exported type is a contract, so isn't one), the words it uses outside its re-exports (a
+// name a file only passes on isn't a use of it), and the words of its re-exports.
+function namesIn(text: string): { "exported": string[]; "used": Set<string>; "named": string[]; "passedOn": string[]; "passes": Set<string> } {
 	const listed = [
 		...text.matchAll(LISTED)
 	].flatMap((match) => match[1].split(",")).map((entry) => entry.trim()).filter((entry) => entry !== "" && !entry.startsWith("type ")).map((entry) => entry.split(/\s+as\s+/u).at(-1));
@@ -39,6 +39,7 @@ function namesIn(text: string): { "exported": string[]; "used": Set<string>; "na
 	return {
 		"named": quotedIn(text),
 		"passedOn": quotedIn(passedOn),
+		"passes": new Set(passedOn.match(/[A-Za-z_$][\w$]*/gu) ?? []),
 		"exported": [
 			...new Set([
 				...declared,
@@ -151,7 +152,8 @@ export function unusedExports(model: Model, parent: Logger = log): Problem[] {
 	}
 
 	const api = model.config["api"] ?? [];
-	const counted = [...names].filter(([file]) => !api.some((entry) => covers(entry, file)));
+	const isApi = (file: string): boolean => api.some((entry) => covers(entry, file));
+	const counted = [...names].filter(([file]) => !isApi(file));
 	const unused = new Map<string, string[]>();
 
 	for (const [file, { exported }] of counted) {
@@ -160,7 +162,8 @@ export function unusedExports(model: Model, parent: Logger = log): Problem[] {
 			: [
 					...importersOf(file)
 				].filter((other) => other !== file);
-		const nobody = exported.filter((name) => !importers.some((other) => names.get(other).used.has(name)));
+		// (a file in the api that passes a name on exports it for programs: that's a use of it)
+		const nobody = exported.filter((name) => !importers.some((other) => names.get(other).used.has(name) || (isApi(other) && names.get(other).passes.has(name))));
 
 		if (nobody.length > 0) {
 			for (const feature of ownersOf(model, file)) {
@@ -190,8 +193,8 @@ if (isEntry(import.meta)) {
 	const { findAndReplace, unworded, withRepo } = await import("./repo");
 
 	// F-2's file exports a function another file calls, one a file calls through the file that passes it on, a constant
-	// only a file that doesn't import it names, a function only re-exported, and a type; F-1's stand-in for a Node module
-	// exports for programs, so it's listed in the api, and its package is imported by name.
+	// only a file that doesn't import it names, a function only re-exported, one F-1's stand-in for a Node module passes on,
+	// and a type; that stand-in exports for programs, so it's listed in the api, and its package is imported by name.
 	const exporting = {
 		...findAndReplace,
 		".backlog/config.json": {
@@ -208,13 +211,14 @@ if (isEntry(import.meta)) {
 				"src/app.ts"
 			]
 		},
-		"src/find/selection.ts": "export function replaceIn() {}\nexport function select() {}\nexport const SPARE = 1;\nexport function helper() {}\nexport interface Range { \"start\": number }\n",
+		"src/find/selection.ts": "export function replaceIn() {}\nexport function select() {}\nexport const SPARE = 1;\nexport function helper() {}\nexport function tidy() {}\nexport interface Range { \"start\": number }\n",
 		"src/find/panel.ts": "import { replaceIn } from \"./selection\";\nexport { helper } from \"./selection\";\n\nreplaceIn();\n",
 		"src/find/index.ts": "export { select } from \"./selection\";\n",
 		"src/pattern/package.json": "{ \"name\": \"pattern\", \"exports\": { \"./*\": \"./src/*.ts\" } }",
 		"src/pattern/src/word.ts": "export const word = /a/u;\n\nconst SPARE = word;\n",
 		"src/app.ts": "import { select } from \"./find\";\nimport { word } from \"pattern/word\";\n\nselect(word);\n",
-		"src/shims/os.ts": "export function cpus() {\n\treturn [];\n}\n"
+		"src/shims/os.ts": "export function cpus() {\n\treturn [];\n}\n",
+		"src/shims/path.ts": "export { tidy as normalize } from \"../find/selection\";\n"
 	};
 
 	await withRepo(exporting, async function(repo) {
@@ -229,6 +233,6 @@ if (isEntry(import.meta)) {
 				"features": ["F-2"]
 			}
 		]);
-		assert.match(problems[0].message, /src\/find\/selection\.ts's SPARE, helper\b/u);
+		assert.match(problems[0].message, /src\/find\/selection\.ts's SPARE, helper\. /u);
 	});
 }
