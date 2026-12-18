@@ -52,6 +52,7 @@
     "@types/semver": "latest",
     "@types/vscode": "latest",
     "almostnode": "file:../almostnode",
+    "assert": "latest",
     "cmd-ts": "latest",
     "esbuild": "latest",
     "eslint": "latest",

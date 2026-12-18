@@ -7,7 +7,6 @@
     "npm:@types/pako",
     "npm:acorn",
     "npm:almostnode",
-    "npm:assert",
     "npm:brotli-wasm",
     "npm:jiti",
     "npm:pako",

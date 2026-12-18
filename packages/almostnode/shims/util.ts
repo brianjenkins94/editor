@@ -2,7 +2,7 @@
  * Node.js util module shim
  * Basic utility functions
  */
-import assertShim from "assert/build/assert.js";
+import assertShim from "node:assert";
 import { parseArgs } from "node:util";
 import { isEntry } from "@brianjenkins94/util/env";
 

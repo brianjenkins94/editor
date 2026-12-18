@@ -8,6 +8,7 @@
 import type { Files, FsShim } from "./shims/fs";
 import type { Process } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
+import assertShim from "node:assert";
 import bufferShim from "node:buffer";
 import eventsShim from "node:events";
 // eslint-disable-next-line ts/no-restricted-imports -- a program's fs: it needs all of Node's API and raw bytes, which util/fs leaves out
@@ -16,8 +17,6 @@ import * as path from "node:path";
 import querystringShim from "node:querystring";
 import * as urlShim from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
-// (unenv's assert fails without a message and compares deeply by JSON: npm's is Node's own code)
-import assertShim from "assert/build/assert.js";
 import * as acorn from "acorn";
 import { resolve as resolveExports, imports as resolveImports } from "resolve.exports";
 import ts from "typescript";
