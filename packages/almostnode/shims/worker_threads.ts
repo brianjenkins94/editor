@@ -102,20 +102,49 @@ export class Worker extends EventEmitter {
 // A port: a thread's parentPort posts what its host gives it to post, and hears what the host emits on it.
 export class MessagePort extends EventEmitter {
 	private readonly post: ((value: unknown, transfer?: Transferable[]) => void) | undefined;
+	// (what came before anything listened, held as Node's port holds it until a listener starts it: D-27)
+	private held: unknown[] | undefined = [];
 
 	public constructor(post?: (value: unknown, transfer?: Transferable[]) => void) {
 		super();
 		this.post = post;
+		this.on("newListener", (name) => {
+			if (name === "message") {
+				this.start();
+			}
+		});
+	}
+
+	public override emit(name: string | symbol, ...values: unknown[]): boolean {
+		if (name === "message" && this.held !== undefined) {
+			this.held.push(values[0]);
+
+			return false;
+		}
+
+		return super.emit(name, ...values);
 	}
 
 	public postMessage(value: unknown, transferList?: Transferable[]): void {
 		this.post?.(value, transferList);
 	}
 
-	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods */
 	public start(): void {
-		// (a port in the editor has no other end, so no messages come to start)
+		const { held } = this;
+
+		if (held === undefined) {
+			return;
+		}
+
+		this.held = undefined;
+		queueMicrotask(() => {
+			for (const value of held) {
+				super.emit("message", value);
+			}
+		});
 	}
+
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods */
 
 	public close(): void {
 		// (a port in the editor has no other end, so there's nothing to close)
