@@ -1,0 +1,15 @@
+{
+  "title": "A repository's own agent tools",
+  "why": "A repository developed in the editor adds tools an agent calls, beside the editor's own: a module in its workspace that exports util/mcp's `defineTool`, which the editor finds and serves among its tab's page tools, so debug-mcp lists it as it lists any page's, and tells the agent (tools/list_changed). Its handler runs where every run does, in the run host, so a call is a kept run, with evidence, and a write it makes stops at the policy, on its line, as any program's does (F-58). A save registers it again. A name debug-mcp or the editor already has is refused, so a repository can't take over theirs.",
+  "parent": "F-36",
+  "questions": [
+    {
+      "id": "found",
+      "text": "Where does the editor find a repository's tools? A folder by convention, `tools/<family>/tools.ts` in any package, as the editor's own `app/tools/` and debug-mcp's `src/tools/` are laid out; or a field in a package's `package.json` naming its module? The convention is the default: it's how both of this repository's sets are found, and declaring one takes nothing but the file."
+    },
+    {
+      "id": "for-a-person",
+      "text": "README's *Agent tools* says a tool lets an agent do what a person already can in the editor. Does a repository's tool get a command too, Tools: <name>… in the Command Palette, asking for its arguments from its input schema and showing what it returns, so a person runs it as the agent does? The default is yes: without one, the tool is a way in only an agent has."
+    }
+  ]
+}
