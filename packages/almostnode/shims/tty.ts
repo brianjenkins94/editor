@@ -3,7 +3,7 @@
  * Provides terminal detection utilities
  */
 
-import { Readable, Writable } from "./stream";
+import { Readable, Writable } from "node:stream";
 
 export class ReadStream extends Readable {
 	public isTTY = false;
@@ -14,12 +14,22 @@ export class ReadStream extends Readable {
 
 		return this;
 	}
+
+	// (no terminal is behind it to ask)
+	public override _read(): void {
+		// (nothing to ask for)
+	}
 }
 
 export class WriteStream extends Writable {
 	public isTTY = false;
 	public columns = 80;
 	public rows = 24;
+
+	// (no terminal is behind it to show what's written, so it's dropped)
+	public override _write(chunk: unknown, encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+		callback();
+	}
 
 	/* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
 	public clearLine(dir: number, callback?: () => void): boolean {

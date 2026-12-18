@@ -18,6 +18,7 @@
     "@tsconfig/node-lts": "latest",
     "@types/node": "latest",
     "assert": "latest",
+    "readable-stream": "latest",
     "tsx": "latest"
   },
   "engines": {

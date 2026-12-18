@@ -10,7 +10,6 @@ import { argon2d, argon2i, argon2id } from "@noble/hashes/argon2.js";
 import { hmac } from "@noble/hashes/hmac.js";
 import { md5, sha1 } from "@noble/hashes/legacy.js";
 import { sha256, sha384, sha512 } from "@noble/hashes/sha2.js";
-import { Buffer } from "./stream";
 
 // ============================================================================
 // Random functions
@@ -852,7 +851,13 @@ function encodeResult(data: Uint8Array, encoding?: string): string | Buffer {
 }
 
 // A digest now, as Node's: Web Crypto's is a promise, and createHash's digest() isn't. (@noble/hashes, audited, plain JavaScript.)
-const HASHES = { "SHA-1": sha1, "SHA-256": sha256, "SHA-384": sha384, "SHA-512": sha512, "MD5": md5 };
+const HASHES = {
+	"SHA-1": sha1,
+	"SHA-256": sha256,
+	"SHA-384": sha384,
+	"SHA-512": sha512,
+	"MD5": md5
+};
 
 function hashOf(algorithm: string): typeof sha1 {
 	const hash = HASHES[algorithm as keyof typeof HASHES] as typeof sha1 | undefined;
@@ -1106,8 +1111,19 @@ if (isEntry(import.meta)) {
 	assert.equal(argon2Sync("argon2id", argon).toString("hex"), Buffer.from(nodeArgon2("argon2id", argon)).toString("hex"));
 
 	// A digest is Node's own, each algorithm's: git's object ids are SHA-1s of their content (F-33's GitHub stands in so).
-	for (const algorithm of ["sha1", "sha256", "sha384", "sha512", "md5"]) {
-		for (const text of ["", "abc", "blob 6\0hello\n", "x".repeat(1000)]) {
+	for (const algorithm of [
+		"sha1",
+		"sha256",
+		"sha384",
+		"sha512",
+		"md5"
+	]) {
+		for (const text of [
+			"",
+			"abc",
+			"blob 6\0hello\n",
+			"x".repeat(1000)
+		]) {
 			assert.equal(createHash(algorithm).update(text).digest("hex"), node.createHash(algorithm).update(text).digest("hex"), `${algorithm} of ${JSON.stringify(text.slice(0, 12))}`);
 			assert.equal(hash(algorithm, text), node.hash(algorithm, text), `${algorithm} in one call of ${JSON.stringify(text.slice(0, 12))}`);
 			assert.equal(createHmac(algorithm, "key").update(text).digest("hex"), node.createHmac(algorithm, "key").update(text).digest("hex"), `${algorithm} HMAC of ${JSON.stringify(text.slice(0, 12))}`);

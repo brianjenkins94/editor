@@ -5,7 +5,7 @@
  */
 
 import { EventEmitter } from "node:events";
-import { Readable } from "./stream";
+import { Readable } from "node:stream";
 
 // eslint-disable-next-line ts/no-explicit-any -- a listener takes whatever its event passes, so its parameters can be any type
 export type EventListener = (...args: any[]) => void;
@@ -243,7 +243,9 @@ export function createProcess(options?: {
 		// unstable_native_nodejs_ts_config, without jiti)
 		"features": { "typescript": "transform" },
 
-		"argv": [...options?.argv ?? ["node", "/index.js"]],
+		"argv": [
+			...options?.argv ?? ["node", "/index.js"]
+		],
 		"argv0": "node",
 		"execPath": "/usr/local/bin/node",
 		"execArgv": [],
@@ -291,7 +293,9 @@ export function createProcess(options?: {
 		}),
 
 		// (a stream, as Node's is: what the host pushes waits for the program to read it, and its end comes once it has)
-		"stdin": Object.assign(new Readable(), {
+		"stdin": Object.assign(new Readable({
+			"read": () => undefined
+		}), {
 			"isTTY": false,
 			"setRawMode": function() {
 				return proc.stdin;

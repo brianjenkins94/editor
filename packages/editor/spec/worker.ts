@@ -60,7 +60,9 @@ async function runSpecFile(url: string, runner: string, helpers: string, builtin
 	let ran: Record<string, number[]> | undefined;
 	let versions: Record<string, string> = {};
 
+	// (Buffer is a global, as in Node)
 	Object.assign(globalThis, {
+		"Buffer": Buffer,
 		"__editorServe": async (folder: string) => serveFolder(hub, folder),
 		"__editorPlaywright": editorPlaywright(hub, async () => {
 			const answers = await ranSince(before);

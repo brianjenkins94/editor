@@ -15,6 +15,7 @@ import eventsShim from "node:events";
 import * as disk from "node:fs";
 import * as path from "node:path";
 import querystringShim from "node:querystring";
+import streamShim from "node:stream";
 import * as urlShim from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as acorn from "acorn";
@@ -40,7 +41,7 @@ import * as osShim from "./shims/os";
 import * as perfHooksShim from "./shims/perf_hooks";
 import { createProcess, runTicks } from "./shims/process";
 import * as readlineShim from "./shims/readline";
-import streamShim, { consumers as streamConsumers, promises as streamPromises } from "./shims/stream";
+import { consumers as streamConsumers } from "./shims/stream";
 import * as tlsShim from "./shims/tls";
 import * as ttyShim from "./shims/tty";
 import * as utilShim from "./shims/util";
@@ -111,7 +112,10 @@ const superAlone: ts.TransformerFactory<ts.SourceFile> = (context) => function(s
 		if (ts.isConstructorDeclaration(node) && node.body !== undefined) {
 			const statements = node.body.statements.flatMap(function(statement) {
 				const either = ts.isIfStatement(statement)
-					? [superCall(statement.thenStatement), superCall(statement.elseStatement)]
+					? [
+							superCall(statement.thenStatement),
+							superCall(statement.elseStatement)
+						]
 					: [];
 
 				if (ts.isIfStatement(statement) && either.every((call) => call !== undefined)) {
@@ -223,7 +227,9 @@ const asyncGeneratorFunctions: ts.TransformerFactory<ts.SourceFile> = (context) 
 		if (ts.isFunctionDeclaration(node) && isAsyncGenerator(node) && node.name === undefined) {
 			const { asteriskToken, typeParameters, parameters, type, body } = ts.visitEachChild(node, visit, context);
 
-			return ts.factory.createExportDefault(given(ts.factory.createFunctionExpression([ts.factory.createModifier(ts.SyntaxKind.AsyncKeyword)], asteriskToken, undefined, typeParameters, parameters, type, body)));
+			return ts.factory.createExportDefault(given(ts.factory.createFunctionExpression([
+				ts.factory.createModifier(ts.SyntaxKind.AsyncKeyword)
+			], asteriskToken, undefined, typeParameters, parameters, type, body)));
 		}
 
 		const visited = ts.visitEachChild(node, visit, context);
@@ -790,7 +796,16 @@ const pathShim = path.posix;
 
 // What node:events has beside its class, once and on among them, is listed, as Node lists it: unenv's, the editor's, are
 // static getters, which an import() of the module, made of the names it lists, would leave out.
-for (const name of ["on", "once", "getEventListeners", "getMaxListeners", "setMaxListeners", "addAbortListener", "EventEmitter", "EventEmitterAsyncResource"]) {
+for (const name of [
+	"on",
+	"once",
+	"getEventListeners",
+	"getMaxListeners",
+	"setMaxListeners",
+	"addAbortListener",
+	"EventEmitter",
+	"EventEmitterAsyncResource"
+]) {
 	const had = Object.getOwnPropertyDescriptor(eventsShim, name);
 
 	if (had?.configurable === true) {
@@ -834,6 +849,11 @@ function withBase64url(BufferClass: typeof Buffer): void {
 }
 
 withBase64url(Buffer);
+
+// (a program reads Buffer as a global, as Node gives it one)
+if (Reflect.get(globalThis, "Buffer") === undefined) {
+	Reflect.set(globalThis, "Buffer", Buffer);
+}
 
 // Node's buffer.resolveObjectURL, which unenv's, the editor's, only stubs: a browser can't read a blob URL back
 // synchronously, so each blob URL.createObjectURL makes here is kept until it's revoked, for it to give.
@@ -921,7 +941,7 @@ const builtinModules: Record<string, unknown> = {
 	"dns": dnsShim,
 	"dns/promises": dnsShim.promises,
 	"stream/consumers": streamConsumers,
-	"stream/promises": streamPromises,
+	"stream/promises": streamShim.promises,
 	"stream/web": webStreams(),
 	"child_process": childProcessShim,
 	"assert": assertShim,
@@ -2650,7 +2670,10 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/node_modules/renamed/package.json`, JSON.stringify({
 			"name": "original",
 			"main": "main.js",
-			"exports": { ".": { "require": "./exported.js" }, "./part": "./inside.js" }
+			"exports": {
+				".": { "require": "./exported.js" },
+				"./part": "./inside.js"
+			}
 		}));
 
 		for (const name of ["main", "exported", "inside"]) {

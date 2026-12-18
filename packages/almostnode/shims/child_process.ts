@@ -3,7 +3,7 @@
 // as its terminal does, in just-bash (D-46). A spawner runs a command to its end, so spawn's child runs once its input is
 // in, and exec and execFile don't reach it yet.
 import { EventEmitter } from "node:events";
-import { Readable, Writable } from "./stream";
+import { Readable, Writable } from "node:stream";
 
 // What a child came to, as the spawner says: its exit and what it printed, or why it couldn't be started, with Node's
 // code for that (ENOENT: there's no such command).
@@ -114,14 +114,25 @@ export function execFile(_file: string, ...args: unknown[]): ChildProcess {
 export function spawn(command: string, ...rest: unknown[]): ChildProcess {
 	const { args, options } = given(rest);
 	const child = new ChildProcess();
-	const stdin = new Writable();
+	const input: Buffer[] = [];
+	const stdin = new Writable({
+		"write": function(chunk: Buffer, encoding, callback) {
+			input.push(chunk);
+			callback();
+		}
+	});
 	let ran = false;
 
 	child.stdin = stdin;
 
+	// (what the child prints is pushed once it has run)
 	if (options.stdio !== "inherit") {
-		child.stdout = new Readable();
-		child.stderr = new Readable();
+		child.stdout = new Readable({
+			"read": () => undefined
+		});
+		child.stderr = new Readable({
+			"read": () => undefined
+		});
 	}
 
 	function run() {
@@ -136,7 +147,7 @@ export function spawn(command: string, ...rest: unknown[]): ChildProcess {
 		try {
 			spawned = started("spawn", command, args, {
 				...options,
-				"input": stdin.getBufferAsString("latin1")
+				"input": Buffer.concat(input).toString("latin1")
 			});
 		} catch (error) {
 			child.emit("error", error);
@@ -163,7 +174,7 @@ export function spawn(command: string, ...rest: unknown[]): ChildProcess {
 
 	stdin.on("finish", run);
 	setTimeout(function() {
-		if (stdin.getBuffer().length === 0) {
+		if (input.length === 0) {
 			run();
 		}
 	}, 0);

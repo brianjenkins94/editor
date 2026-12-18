@@ -6,7 +6,6 @@
 import type { DevServerOptions, HMRUpdate, ResponseData } from "../dev-server";
 import { REACT_CDN, REACT_DOM_CDN, REACT_REFRESH_CDN } from "../config/cdn";
 import { DevServer } from "../dev-server";
-import { Buffer } from "../shims/stream";
 import { simpleHash } from "../utils/hash";
 import { addReactRefresh } from "./code-transforms";
 

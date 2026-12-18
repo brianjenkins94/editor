@@ -5,7 +5,6 @@
 
 // eslint-disable-next-line ts/no-restricted-imports -- the disk as the runtime reads it: a page's files, raw bytes and all
 import * as disk from "node:fs";
-import { Buffer } from "./shims/stream";
 
 export interface DevServerOptions {
 	"root"?: string;

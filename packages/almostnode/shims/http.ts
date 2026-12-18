@@ -5,10 +5,10 @@
 
 import type { AddressInfo } from "./net";
 import { EventEmitter } from "node:events";
+import { Readable, Writable } from "node:stream";
 import { isEntry } from "@brianjenkins94/util/env";
 import { createHash } from "./crypto";
 import { Server as NetServer, Socket } from "./net";
-import { Buffer, Readable, Writable } from "./stream";
 
 // Save the browser's native WebSocket at module load time, BEFORE any CLI bundle
 // can overwrite it (e.g. Convex CLI does `globalThis.WebSocket = bundledWs`).
@@ -55,6 +55,11 @@ export class IncomingMessage extends Readable {
 	public constructor(socket?: Socket) {
 		super();
 		this.socket = socket || new Socket();
+	}
+
+	// (its body is pushed when it comes, by _setBody or the response that carries it)
+	public override _read(): void {
+		// (nothing to ask for)
 	}
 
   // Internal: initialize from raw request

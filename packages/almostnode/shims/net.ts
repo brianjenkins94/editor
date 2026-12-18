@@ -5,8 +5,8 @@
 
 import type { EventListener } from "./process";
 import { EventEmitter } from "node:events";
+import { Duplex } from "node:stream";
 import { isEntry } from "@brianjenkins94/util/env";
-import { Buffer, Duplex } from "./stream";
 
 export interface AddressInfo {
 	"address": string;
@@ -41,11 +41,9 @@ export class Socket extends Duplex {
 	public remotePort?: number;
 	public remoteFamily?: string;
 	public connecting = false;
-	public destroyed = false;
 	public readyState = "closed";
 
 	private _connected = false;
-	private _destroyed = false;
 	private readonly _localAddress = "127.0.0.1";
 	private readonly _localPort = 0;
 
@@ -138,25 +136,20 @@ export class Socket extends Duplex {
 		return this;
 	}
 
-	public override destroy(error?: Error): this {
-		if (this._destroyed) {
-			return this;
-		}
+	// (what the other end sends is pushed as it comes, by _receiveData)
+	public override _read(): void {
+		// (nothing to ask for)
+	}
 
-		this._destroyed = true;
+	// (nothing is at the other end to hear what's written, so it's dropped)
+	public override _write(chunk: unknown, encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+		callback();
+	}
+
+	public override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
 		this._connected = false;
-		this.destroyed = true;
 		this.readyState = "closed";
-
-		if (error) {
-			this.emit("error", error);
-		}
-
-		queueMicrotask(() => {
-			this.emit("close", Boolean(error));
-		});
-
-		return this;
+		callback(error);
 	}
 
   // Internal: simulate receiving data from remote

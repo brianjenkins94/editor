@@ -213,7 +213,8 @@ const NODE_POLYFILLS = [
 	"assert",
 	"os",
 	"events",
-	"querystring"
+	"querystring",
+	"stream"
 ];
 
 // Watched, the workbench is built again as a file it reaches changes, and a worker keeps one name, so an edit to Run
