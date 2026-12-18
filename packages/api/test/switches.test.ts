@@ -1,33 +1,14 @@
 import type { Answer } from "./helpers";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gitHubAndOutbox, NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
+import { ALERT_EMAIL, OWNER, someone, testApiAndBrowser, VIEWER } from "./helpers";
 
 // The narrower switches (README.md, O8) in workerd: the owner pauses one part of the API from the admin app (new
 // accounts, emailed codes, the GitHub proxy); that part refuses, saying so, while the rest carries on; every flip is
 // audited and emailed to the owner, and /status says what's paused.
 
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const VIEWER = 64174526; // VIEWERS
-const ALERT_EMAIL = "owner@example.com";
-const github = { "id": 4242 };
-const outbox: { "to": string; "subject": string; "text": string }[] = [];
-const outside = await standIn(gitHubAndOutbox(github, outbox));
-const api = await testApi({
-	"secrets": { "ALERT_EMAIL": ALERT_EMAIL },
-	"vars": {
-		"EMAIL_OUTBOX": `${outside}/outbox`,
-		"GITHUB_ORIGIN": outside,
-		"GITHUB_API": outside,
-		"CLOUDFLARE_API": NOWHERE
-	}
-});
-const { server } = api;
-
-const { at, browse, app, form, byEmail, byGitHub, codeFor } = testBrowser(server, () => api.base, {
-	"outbox": outbox,
-	"github": github,
-	"db": () => api.env.DB
+const { api, github, outbox, at, browse, app, form, byEmail, byGitHub, codeFor } = await testApiAndBrowser({
+	"secrets": { "ALERT_EMAIL": ALERT_EMAIL }
 });
 
 const toOwner = (): typeof outbox => outbox.filter((message) => message.to === ALERT_EMAIL);

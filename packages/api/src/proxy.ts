@@ -80,6 +80,29 @@ async function slot(context: Context<AppEnv>): Promise<{ "release": () => Promis
 	return { "release": async () => grant.release(lease) };
 }
 
+// The sign-in's GitHub token and a slot among its calls in flight, or the answer that refuses the call.
+async function tokenAndSlot(context: Context<AppEnv>): Promise<{ "bearer": string; "held": { "release": () => Promise<void> } } | Response> {
+	const bearer = await token(context);
+
+	if (bearer instanceof Response) {
+		return bearer;
+	}
+
+	const held = await slot(context);
+
+	return held instanceof Response
+		? held
+		: { "bearer": bearer, "held": held };
+}
+
+// A fetch's failure, once `held`'s slot is given back.
+function releasing(held: { "release": () => Promise<void> }) {
+	return async function(error: unknown): Promise<never> {
+		await held.release();
+		throw error;
+	};
+}
+
 /** GitHub's answer, streamed, with only PASSED headers; `link` pointed back here so pagination stays on the proxy. Once
  *  the body has streamed through (or at once, with none), its bytes are recorded and its slot released. */
 function relay(upstream: Response, rewrite: [string, string], release: () => Promise<void>, counted: (bytes: number) => Promise<void>): Response {
@@ -126,17 +149,13 @@ export async function githubApi(context: Context<AppEnv>): Promise<Response> {
 		return deny(context);
 	}
 
-	const bearer = await token(context);
+	const allowed = await tokenAndSlot(context);
 
-	if (bearer instanceof Response) {
-		return bearer;
+	if (allowed instanceof Response) {
+		return allowed;
 	}
 
-	const held = await slot(context);
-
-	if (held instanceof Response) {
-		return held;
-	}
+	const { bearer, held } = allowed;
 
 	const { api } = github(context.env);
 	const answered = await fetch(`${api}${path}${url.search}`, {
@@ -152,17 +171,13 @@ export async function githubApi(context: Context<AppEnv>): Promise<Response> {
 			...context.req.header("content-type") === undefined ? {} : { "content-type": context.req.header("content-type") as string }
 		},
 		...method === "GET" ? {} : { "body": context.req.raw.body }
-	}).catch(async (error: unknown) => {
-		await held.release();
-		throw error;
-	});
+	}).catch(releasing(held));
 	const location = answered.headers.get("location");
 	// (GitHub's storage, by the signed URL it gave: once, a plain GET, nothing of the sign-in's)
 	const upstream = call.follows === true && answered.status >= 300 && answered.status < 400 && location !== null
-		? await fetch(new URL(location, api), { "headers": { "user-agent": "editor-api" } }).catch(async (error: unknown) => {
-			await held.release();
-			throw error;
-		})
+		? await fetch(new URL(location, api), {
+				"headers": { "user-agent": "editor-api" }
+			}).catch(releasing(held))
 		: answered;
 
 	return relay(upstream, [api, `${url.origin}/github/api`], held.release, await called(context, upstream.status));
@@ -179,17 +194,13 @@ export async function githubGit(context: Context<AppEnv>): Promise<Response> {
 		return deny(context);
 	}
 
-	const bearer = await token(context);
+	const allowed = await tokenAndSlot(context);
 
-	if (bearer instanceof Response) {
-		return bearer;
+	if (allowed instanceof Response) {
+		return allowed;
 	}
 
-	const held = await slot(context);
-
-	if (held instanceof Response) {
-		return held;
-	}
+	const { bearer, held } = allowed;
 
 	const { web } = github(context.env);
 	const upstream = await fetch(`${web}${path}${url.search}`, {
@@ -202,10 +213,7 @@ export async function githubGit(context: Context<AppEnv>): Promise<Response> {
 			...context.req.header("content-type") === undefined ? {} : { "content-type": context.req.header("content-type") as string }
 		},
 		...method === "GET" ? {} : { "body": context.req.raw.body }
-	}).catch(async (error: unknown) => {
-		await held.release();
-		throw error;
-	});
+	}).catch(releasing(held));
 
 	return relay(upstream, [web, `${url.origin}/github/git`], held.release, await called(context, upstream.status));
 }

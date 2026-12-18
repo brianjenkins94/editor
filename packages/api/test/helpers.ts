@@ -30,6 +30,28 @@ export const someone = (): string => `someone-${crypto.randomUUID().slice(0, 8)}
 // Where nothing answers, for what a test's Worker should never reach.
 export const NOWHERE = "http://127.0.0.1:9";
 
+// The GitHub accounts wrangler.jsonc's local vars give roles: OWNERS and VIEWERS. And where the owner's alerts go.
+export const OWNER = 9398474;
+export const VIEWER = 64174526;
+export const ALERT_EMAIL = "owner@example.com";
+
+// A request from an IP of its own (TEST-NET-2), so the functional tests never meet the per-IP rate limits.
+const anyIp = (): string => `198.51.100.${Math.floor(Math.random() * 254) + 1}`;
+
+// A browser's request to `server`, from an IP of its own.
+export function fetcherFor(server: Harness) {
+	return async function(url: string, init: { "method"?: string; "headers"?: Record<string, string>; "body"?: string; "redirect"?: "manual" } = {}): Promise<Answer> {
+		return server.fetch(url, {
+			...init,
+			"headers": {
+				"cf-connecting-ip": anyIp(),
+				...BROWSER,
+				...init.headers
+			}
+		});
+	};
+}
+
 // A stand-in for something the Worker reaches out to, at a port of its own: `answer` is given each request once its
 // body is read. It closes after the file's tests.
 export async function standIn(answer: (request: IncomingMessage, response: ServerResponse, body: string) => void): Promise<string> {
@@ -55,7 +77,7 @@ export async function standIn(answer: (request: IncomingMessage, response: Serve
 
 // GitHub's token exchange and /user, signing in as `github.id`, and the outbox, which keeps what the Worker emailed: the
 // stand-in most files need.
-export function gitHubAndOutbox(github: { "id": number }, outbox: unknown[]) {
+function gitHubAndOutbox(github: { "id": number }, outbox: unknown[]) {
 	return function(request: IncomingMessage, response: ServerResponse, body: string) {
 		response.setHeader("content-type", "application/json");
 
@@ -154,7 +176,7 @@ export async function keyHolder(server: Harness, at: (path: string) => string, h
 	async function send(method: string, path: string, { form, json, body, accessToken, "headers": extra = {}, without = [] }: Sending = {}): Promise<Answer> {
 		for (let attempt = 0; ; attempt += 1) {
 			const sent: Record<string, string> = {
-				"cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 254) + 1}`,
+				"cf-connecting-ip": anyIp(),
 				...headers,
 				"dpop": await proof(method, at(path), accessToken === undefined
 					? {}
@@ -274,6 +296,35 @@ export async function granted(env: Grants, holder: KeyHolder, options: Parameter
 	};
 }
 
+// The API for a file's tests against one stand-in for both GitHub and the outbox (gitHubAndOutbox), with Cloudflare
+// nowhere, `secrets` and `vars` over those; and the browser and apps for it.
+export async function testApiAndBrowser({ secrets, vars = {} }: { "secrets"?: Record<string, string>; "vars"?: Record<string, string> } = {}) {
+	const github = { "id": 4242 };
+	const outbox: { "to": string; "subject": string; "text": string }[] = [];
+	const outside = await standIn(gitHubAndOutbox(github, outbox));
+	const api = await testApi({
+		"secrets": secrets,
+		"vars": {
+			"EMAIL_OUTBOX": `${outside}/outbox`,
+			"GITHUB_ORIGIN": outside,
+			"GITHUB_API": outside,
+			"CLOUDFLARE_API": NOWHERE,
+			...vars
+		}
+	});
+
+	return {
+		"api": api,
+		"github": github,
+		"outbox": outbox,
+		...testBrowser(api.server, () => api.base, {
+			"outbox": outbox,
+			"github": github,
+			"db": () => api.env.DB
+		})
+	};
+}
+
 // The browser and apps for `server`, once it listens at `base()`; `outbox` the email stand-in's, `github` the GitHub
 // stand-in's next answer (whose account the user said yes as), `db` the Worker's D1, when the file has them.
 export function testBrowser(server: Harness, base: () => URL, { outbox = [], github = { "id": 0 }, db }: { "outbox"?: { "to": string; "subject": string }[]; "github"?: { "id": number }; "db"?: () => D1Database } = {}) {
@@ -283,7 +334,7 @@ export function testBrowser(server: Harness, base: () => URL, { outbox = [], git
 		...init,
 		"redirect": "manual",
 		"headers": {
-			"cf-connecting-ip": `198.51.100.${Math.floor(Math.random() * 254) + 1}`,
+			"cf-connecting-ip": anyIp(),
 			...BROWSER,
 			...cookie === undefined
 				? {}

@@ -6,6 +6,8 @@
  * request is.
  */
 
+import { fromBase64, toBase64 } from "./base64";
+
 /** A route's URL as it crosses: a glob, a RegExp's source and flags, or any (a predicate's, decided by the page). */
 export type RouteMatch = { "glob": string } | { "regex": { "source": string; "flags": string } } | { "any": true };
 
@@ -110,18 +112,6 @@ export function matches(url: UrlMatcher, request: string, base?: string): boolea
 
 	return matchesCrossed(crossing(url, base), request);
 }
-
-const toBase64 = (bytes: Uint8Array): string => {
-	let binary = "";
-
-	for (const byte of bytes) {
-		binary += String.fromCodePoint(byte);
-	}
-
-	return btoa(binary);
-};
-
-const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (character) => character.codePointAt(0) ?? 0);
 
 /** A held request, as a handler reads it (Playwright's Request). */
 class Request {

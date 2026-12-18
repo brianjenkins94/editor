@@ -9,8 +9,7 @@ import { summaryLine, work } from "@brianjenkins94/backlog";
 import { serve } from "@brianjenkins94/hub";
 import { registerCustomView, ViewContainerLocation } from "@brianjenkins94/monaco-vscode-api/main";
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
-import { openRecord, StateBadge, whyOf } from "./backlog";
+import { openRecord, StateBadge, useBacklog, whyOf } from "./backlog";
 import "theme/components/badge";
 import "theme/components/divider";
 
@@ -111,15 +110,7 @@ function Item({ said }: { "said": Said }): JSX.Element {
 }
 
 function Work({ reader, onOpen }: { "reader": BacklogReader; "onOpen": (id: string) => void }): JSX.Element {
-	const [backlog, setBacklog] = useState(reader.current());
-
-	useEffect(function() {
-		const unlisten = reader.listen(setBacklog);
-
-		void reader.read();
-
-		return unlisten;
-	}, [reader]);
+	const backlog = useBacklog(reader);
 
 	if (backlog === undefined) {
 		return <div class="wa-caption-s">Reading the records…</div>;

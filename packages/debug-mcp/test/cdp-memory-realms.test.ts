@@ -1,44 +1,17 @@
 // Memory by realm, what needs no browser (cdp-memory.ts): a realm named by what it is and a sample of each realm's
 // heap and backing stores; and, with no DevTools endpoint and no gauge reading memory, metrics_query saying so.
 // cdp-memory.test.ts reads a real Chromium's endpoint, Chromium the reference, so it stays in Node.
-import type { Hub } from "@brianjenkins94/hub";
 import * as assert from "node:assert/strict";
 
 import { after, test } from "node:test";
-import { createHub, websocketTransport } from "@brianjenkins94/hub";
 import { until } from "@brianjenkins94/util/until";
 
-import { TAB_DISCOVER, TAB_HERE } from "../../observability/src/tabs";
 import { realmOf, sampleOf } from "../src/cdp-memory";
 import { createDebugMcp } from "../src/server";
 import { connectTestClient } from "../src/testing";
+import { linkTab } from "./stand-in-tabs";
 
 const sockets: WebSocket[] = [];
-
-// A stand-in tab linked to `port`, saying it's at `url`.
-async function linkTab(port: number, tab: string, url: string): Promise<Hub> {
-	const root = createHub({ "id": "root" });
-
-	root.subscribe(TAB_DISCOVER, (data) => {
-		root.publish(TAB_HERE, {
-			"query": (data as { "query": string }).query,
-			"tab": tab,
-			"url": url,
-			"title": tab,
-			"visible": true,
-			"focused": true,
-			"protocol": 5
-		});
-	});
-
-	const socket = new WebSocket("ws://localhost:" + String(port));
-
-	sockets.push(socket);
-	await new Promise((resolve) => { socket.addEventListener("open", resolve, { "once": true }); });
-	await root.link(websocketTransport(socket)).ready;
-
-	return root;
-}
 
 after(() => {
 	sockets.forEach((socket) => {
@@ -123,7 +96,7 @@ test("with no endpoint and no gauge reading memory, metrics_query says why there
 	const { call, close } = await connectTestClient(debugMcp);
 
 	try {
-		const root = await linkTab(port, "m2", "http://localhost:5173/");
+		const root = await linkTab(port, "m2", "http://localhost:5173/", sockets);
 
 		await call("tabs_list");
 		// (a tab reporting for a while — its first sample 40 s ago — with no memory gauge answering)

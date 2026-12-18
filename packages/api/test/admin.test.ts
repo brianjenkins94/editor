@@ -3,13 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keyed } from "../src/behavior";
 import { PERMISSIONS } from "../src/rbac";
-import { begun, granted, keyHolder, NOWHERE, testApi } from "./helpers";
+import { begun, granted, keyHolder, NOWHERE, OWNER, testApi, VIEWER } from "./helpers";
 
 // B1 in workerd (README.md, "Admin app"): the admin client, the Grant remembering its client, /admin/* for admin tokens
 // only, and roles from OWNERS. Sign-ins start as the GitHub callback starts them (Grant.begin), for either client.
 
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const VIEWER = 64174526; // VIEWERS
 const api = await testApi({
 	"vars": { "GITHUB_ORIGIN": NOWHERE, "GITHUB_API": NOWHERE, "CLOUDFLARE_API": NOWHERE }
 });

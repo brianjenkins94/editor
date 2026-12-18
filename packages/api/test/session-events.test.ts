@@ -1,30 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gitHubAndOutbox, NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
+import { OWNER, someone, testApiAndBrowser } from "./helpers";
 
 // What the editor reports (README.md, O6) in workerd: a signed-in session's events onto its timeline, in the fixed
 // vocabulary only, a repository by its keyed tag; its uncaught errors, signed in (on the timeline, with the user) or
 // not (nothing of who but a daily IP hash), each under the id the editor shows.
 
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const github = { "id": 4242 };
-const outbox: { "to": string; "subject": string }[] = [];
-const outside = await standIn(gitHubAndOutbox(github, outbox));
-const api = await testApi({
-	"vars": {
-		"EMAIL_OUTBOX": `${outside}/outbox`,
-		"GITHUB_ORIGIN": outside,
-		"GITHUB_API": outside,
-		"CLOUDFLARE_API": NOWHERE
-	}
-});
-const { server } = api;
-
-const { at, browse, byEmail, byGitHub } = testBrowser(server, () => api.base, {
-	"outbox": outbox,
-	"github": github,
-	"db": () => api.env.DB
-});
+const { api, at, browse, byEmail, byGitHub } = await testApiAndBrowser();
 
 const grantOf = async (user: string): Promise<string> => (await api.env.DB.prepare("SELECT id FROM grants WHERE user_id = ? ORDER BY created_at DESC LIMIT 1").bind(user).first<{ "id": string }>())?.id;
 

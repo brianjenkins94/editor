@@ -4,6 +4,8 @@ import { isDangerous } from "@brianjenkins94/util/silo/policy";
 import { findReach, surfaceOf } from "./reach";
 import { typeAtStart } from "./typed";
 
+export { sourcesIn } from "../history/server-files";
+
 export interface Finding {
 	"start": number;
 	"end": number;

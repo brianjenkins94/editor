@@ -1,4 +1,5 @@
 import type { Hub } from "@brianjenkins94/hub";
+import { after, before } from "node:test";
 import { createHub, portTransport, websocketTransport } from "@brianjenkins94/hub";
 
 import { createArchReporter } from "../../observability/src/arch";
@@ -6,8 +7,47 @@ import { TAB_DISCOVER, TAB_HERE } from "../../observability/src/tabs";
 import { createDebugMcp } from "../src/server";
 import { connectTestClient } from "../src/testing";
 
+// `root` answers debug-mcp's discovery as tab `tab`, at `url`.
+export function answerAs(root: Hub, tab: string, { url, title = tab, focused = false, protocol }: { "url": string; "title"?: string; "focused"?: boolean; "protocol"?: number }): void {
+	root.subscribe(TAB_DISCOVER, function(data) {
+		root.publish(TAB_HERE, {
+			"query": (data as { "query": string }).query,
+			"tab": tab,
+			"url": url,
+			"title": title,
+			"visible": true,
+			"focused": focused,
+			...protocol === undefined
+				? {}
+				: { "protocol": protocol }
+		});
+	});
+}
+
+// `hub` linked to the debug-mcp at `port` over a WebSocket of its own, once it's open.
+export async function linkOver(port: number, hub: Hub): Promise<WebSocket> {
+	const socket = new WebSocket("ws://localhost:" + String(port));
+
+	await new Promise((resolve) => {
+		socket.addEventListener("open", resolve, { "once": true });
+	});
+	await hub.link(websocketTransport(socket)).ready;
+
+	return socket;
+}
+
+// A stand-in tab linked to the debug-mcp at `port`, saying it's at `url`; its socket kept in `sockets`.
+export async function linkTab(port: number, tab: string, url: string, sockets: WebSocket[]): Promise<Hub> {
+	const root = createHub({ "id": "root" });
+
+	answerAs(root, tab, { "url": url, "focused": true, "protocol": 5 });
+	sockets.push(await linkOver(port, root));
+
+	return root;
+}
+
 // A debug-mcp on a port of its own, and the stand-in tabs a test links to it over real WebSockets.
-export async function standInTabs() {
+async function standInTabs() {
 	const debugMcp = createDebugMcp({ "port": 0, "cdp": false });
 	const port = await debugMcp.whenListening;
 	const { client, call } = await connectTestClient(debugMcp);
@@ -17,13 +57,7 @@ export async function standInTabs() {
 	const disposers: (() => void)[] = [];
 
 	async function connect(hub: Hub, tab: string): Promise<void> {
-		const socket = new WebSocket("ws://localhost:" + String(port));
-
-		await new Promise((resolve) => {
-			socket.addEventListener("open", resolve, { "once": true });
-		});
-		await hub.link(websocketTransport(socket)).ready;
-		sockets.set(tab, socket);
+		sockets.set(tab, await linkOver(port, hub));
 	}
 
 	// A tab: a `root` hub (the same id in every tab) with a worker hub `worker` under it, both reporting their
@@ -41,19 +75,7 @@ export async function standInTabs() {
 			disposers.push(createArchReporter(hub).dispose);
 		}
 
-		root.subscribe(TAB_DISCOVER, function(data) {
-			root.publish(TAB_HERE, {
-				"query": (data as { "query": string }).query,
-				"tab": tab,
-				"url": "http://localhost:5180/" + tab,
-				"title": tab,
-				"visible": true,
-				"focused": false,
-				...protocol === undefined
-					? {}
-					: { "protocol": protocol }
-			});
-		});
+		answerAs(root, tab, { "url": "http://localhost:5180/" + tab, "protocol": protocol });
 		await connect(root, tab);
 		roots.set(tab, root);
 		root.publish("$sys.log.root", {
@@ -104,4 +126,21 @@ export async function standInTabs() {
 		"sockets": sockets,
 		"close": close
 	};
+}
+
+// Two stand-in tabs, t1 (worker-a) and t2 (worker-b), open for a file's tests: `tabs()` once they've started.
+export function twoTabs(): () => Awaited<ReturnType<typeof standInTabs>> {
+	let tabs: Awaited<ReturnType<typeof standInTabs>>;
+
+	before(async () => {
+		tabs = await standInTabs();
+		await tabs.openTab("t1", "worker-a");
+		await tabs.openTab("t2", "worker-b");
+	});
+
+	after(async () => {
+		await tabs.close();
+	});
+
+	return () => tabs;
 }

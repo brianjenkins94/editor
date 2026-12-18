@@ -1,12 +1,11 @@
 import type { KeyHolder } from "./helpers";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { granted, keyHolder, NOWHERE, standIn, testApi } from "./helpers";
+import { granted, keyHolder, NOWHERE, OWNER, standIn, testApi } from "./helpers";
 
 // B4 in workerd: /admin/traffic asks Cloudflare's GraphQL API (here, a stand-in) with the API's own read-only token, and
 // answers the admin app in its own shape. Only `traffic:read` may ask; without a token it says so.
 
-const OWNER = 9398474;
 
 // Cloudflare's GraphQL endpoint: what it was asked, and an answer as `cloudflare.next` says.
 const cloudflare = { "asked": [] as { "authorization": string; "body": { "query": string; "variables": Record<string, string> } }[], "next": "ok" as "ok" | "refused" };

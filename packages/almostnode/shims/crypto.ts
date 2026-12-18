@@ -126,17 +126,9 @@ export function hash(algorithm: string, data: string | Buffer | Uint8Array, outp
 // HMAC functions
 // ============================================================================
 
-class Hmac {
-	private readonly algorithm: string;
-	private readonly key: Buffer;
-	private readonly data: Uint8Array[] = [];
-
-	public constructor(algorithm: string, key: string | Buffer) {
-		this.algorithm = normalizeHashAlgorithm(algorithm);
-		this.key = typeof key === "string"
-			? Buffer.from(key)
-			: key;
-	}
+// What's fed to a Hmac, Sign or Verify, kept until it's done.
+class Fed extends EventEmitter {
+	protected readonly data: Uint8Array[] = [];
 
 	public update(data: string | Buffer | Uint8Array, encoding?: string): this {
 		const buffer = typeof data === "string"
@@ -146,6 +138,19 @@ class Hmac {
 		this.data.push(buffer);
 
 		return this;
+	}
+}
+
+class Hmac extends Fed {
+	private readonly algorithm: string;
+	private readonly key: Buffer;
+
+	public constructor(algorithm: string, key: string | Buffer) {
+		super();
+		this.algorithm = normalizeHashAlgorithm(algorithm);
+		this.key = typeof key === "string"
+			? Buffer.from(key)
+			: key;
 	}
 
 	public async digestAsync(encoding?: string): Promise<string | Buffer> {
@@ -419,23 +424,12 @@ export function verify(
 // createSign / createVerify (streaming API)
 // ============================================================================
 
-class Sign extends EventEmitter {
+class Sign extends Fed {
 	private readonly algorithm: string;
-	private readonly data: Uint8Array[] = [];
 
 	public constructor(algorithm: string) {
 		super();
 		this.algorithm = algorithm;
-	}
-
-	public update(data: string | Buffer | Uint8Array, encoding?: string): this {
-		const buffer = typeof data === "string"
-			? Buffer.from(data)
-			: data;
-
-		this.data.push(buffer);
-
-		return this;
 	}
 
 	public sign(privateKey: KeyLike, outputEncoding?: string): Buffer | string {
@@ -455,23 +449,12 @@ class Sign extends EventEmitter {
 	}
 }
 
-class Verify extends EventEmitter {
+class Verify extends Fed {
 	private readonly algorithm: string;
-	private readonly data: Uint8Array[] = [];
 
 	public constructor(algorithm: string) {
 		super();
 		this.algorithm = algorithm;
-	}
-
-	public update(data: string | Buffer | Uint8Array, encoding?: string): this {
-		const buffer = typeof data === "string"
-			? Buffer.from(data)
-			: data;
-
-		this.data.push(buffer);
-
-		return this;
 	}
 
 	public verify(publicKey: KeyLike, signature: Buffer | string, signatureEncoding?: string): boolean {

@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { standIn, testApi, testBrowser } from "./helpers";
+import { ALERT_EMAIL, OWNER, standIn, testApi, testBrowser } from "./helpers";
 
 // The cost guard (README.md, O2) in workerd, against a stand-in for Cloudflare's GraphQL Analytics that reports
 // whatever usage the test says: the hourly check prices it, emails the owner past half the budget (once a day), turns
 // the kill switch on at the budget, doesn't fight a person who turned it off (until double), and says when it's blind.
 
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const ALERT_EMAIL = "owner@example.com";
 
 // What the analytics stand-in reports for the last 24 hours: D1 rows written (a dollar a million beyond the plan), or
 // that it can't be read.

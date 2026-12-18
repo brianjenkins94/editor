@@ -7,6 +7,8 @@
  * `json`, `body`. Not here: `form`, `multipart`, `maxRedirects`, `storageState`, a context of its own (`request.newContext`).
  */
 
+import { fromBase64, toBase64 } from "./base64";
+
 /** A request as it crosses to where it's made: its body as base64, so bytes cross as they are. */
 export interface FetchInit { "method": string; "headers": Record<string, string>; "body"?: string }
 
@@ -23,18 +25,6 @@ export interface RequestOptions {
 	"form"?: unknown;
 	"multipart"?: unknown;
 }
-
-const toBase64 = (bytes: Uint8Array): string => {
-	let binary = "";
-
-	for (const byte of bytes) {
-		binary += String.fromCodePoint(byte);
-	}
-
-	return btoa(binary);
-};
-
-const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (character) => character.codePointAt(0)!);
 
 /** A fetch's response, made from where it ran: a page's window, or this realm. */
 export async function fetched(response: Response): Promise<Fetched> {

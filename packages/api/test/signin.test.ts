@@ -2,13 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { standIn, testApi } from "./helpers";
+import { OWNER, standIn, testApi } from "./helpers";
 
 // C1 in workerd (README.md, "Sign-in methods"): the admin app pushes its request (PAR, with DPoP and our nonce), the browser opens the
 // attempt (its cookie) and reaches our sign-in page, chooses GitHub, and GitHub's callback finishes the attempt in that
 // same browser with a code the app redeems. Against a GitHub of the test's own.
 
-const OWNER = 9398474;
 const APP = "http://localhost:5174/";
 const githubOrigin = await standIn(function(request, response, body) {
 	response.setHeader("content-type", "application/json");

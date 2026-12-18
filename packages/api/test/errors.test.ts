@@ -1,34 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SURGE } from "../src/errors";
-import { gitHubAndOutbox, NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
+import { ALERT_EMAIL, OWNER, someone, testApiAndBrowser, VIEWER } from "./helpers";
 
 // Errors (README.md, O4) in workerd: a request that fails answers with an id the person can quote; the error is
 // recorded under it, grouped, redacted, with its route, release and sign-in; the owner hears of a new group and of a
 // surge; the admin app finds it by group or by the quoted id.
 
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const VIEWER = 64174526; // VIEWERS
-const ALERT_EMAIL = "owner@example.com";
-const github = { "id": 4242 };
-const outbox: { "to": string; "subject": string; "text": string }[] = [];
-const outside = await standIn(gitHubAndOutbox(github, outbox));
-const api = await testApi({
+const { api, outbox, byEmail, byGitHub } = await testApiAndBrowser({
 	"secrets": { "ALERT_EMAIL": ALERT_EMAIL },
-	"vars": {
-		"EMAIL_OUTBOX": `${outside}/outbox`,
-		"GITHUB_ORIGIN": outside,
-		"GITHUB_API": outside,
-		"CLOUDFLARE_API": NOWHERE,
-		"RELEASE": "abc1234"
-	}
-});
-const { server } = api;
-
-const { byEmail, byGitHub } = testBrowser(server, () => api.base, {
-	"outbox": outbox,
-	"github": github,
-	"db": () => api.env.DB
+	"vars": { "RELEASE": "abc1234" }
 });
 
 const toOwner = (): string[] => outbox.filter((message) => message.to === ALERT_EMAIL).map((message) => message.subject.replace(/^\[unusually good local\] /u, ""));

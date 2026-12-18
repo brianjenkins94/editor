@@ -24,60 +24,10 @@ export default function init(modules) {
 		engineError = String((error && error.message) || error);
 	}
 
-	// A server file name as a path relative to `root`, or undefined for one that isn't the workspace's own source. In the
-	// browser the server names a file by its URI — `/<scheme>/<authority>/<path>` (`/file/ts-nul-authority/workspace/…`;
-	// Source Control's HEAD copies are `/git-head/…`) — and only the `file` scheme is the workspace; a desktop server's
-	// names are plain paths.
-	function relativeTo(root, fileName) {
-		const uri = /^\/([a-z][a-z0-9+.-]*)\/([^/]+)(\/.*)$/u.exec(fileName);
-		let path = fileName;
-
-		if (uri !== null) {
-			path = uri[1] === "file"
-				? uri[3]
-				: undefined;
-		}
-
-		return path !== undefined && path.startsWith(root + "/") && !path.includes("/node_modules/")
-			? path.slice(root.length + 1)
-			: undefined;
-	}
-
 	// Each file's reading, by its path relative to the root: { analysis (its `version` the file's), revision }.
 	const readings = new Map();
 	let revisions = 0;
 	let registered = false;
-
-	// Every program the server holds, each source file in `root` once (the first project that has it).
-	function programFiles(projectService, root) {
-		const files = new Map();
-		const projects = [
-			...(projectService.configuredProjects
-				? projectService.configuredProjects.values()
-				: []),
-			...(projectService.inferredProjects || [])
-		];
-
-		for (const project of projects) {
-			const program = project.getLanguageService().getProgram();
-
-			if (program !== undefined) {
-				for (const source of program.getSourceFiles()) {
-					const path = relativeTo(root, source.fileName);
-
-					if (path !== undefined && !source.isDeclarationFile && !files.has(path)) {
-						files.set(path, {
-							"program": program,
-							"source": source,
-							"version": String(source.version ?? project.getScriptVersion(source.fileName) ?? "")
-						});
-					}
-				}
-			}
-		}
-
-		return files;
-	}
 
 	function read(info, args) {
 		if (engine === undefined) {
@@ -93,7 +43,16 @@ export default function init(modules) {
 		const known = args.known && typeof args.known === "object"
 			? args.known
 			: {};
-		const files = programFiles(info.project.projectService, root);
+		const files = new Map([...engine.sourcesIn(info.project.projectService, root).sources].map(function([path, { project, program, source }]) {
+			return [
+				path,
+				{
+					"program": program,
+					"source": source,
+					"version": String(source.version ?? project.getScriptVersion(source.fileName) ?? "")
+				}
+			];
+		}));
 		const changed = new Set();
 
 		for (const [path, file] of files) {
@@ -119,7 +78,7 @@ export default function init(modules) {
 
 			if (host === undefined) {
 				host = engine.classicHost(ts, program, function(fileName) {
-					return relativeTo(root, fileName);
+					return engine.relativeTo(root, fileName);
 				});
 				hosts.set(program, host);
 			}

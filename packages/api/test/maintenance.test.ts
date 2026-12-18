@@ -1,32 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gitHubAndOutbox, NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
+import { ALERT_EMAIL, OWNER, someone, testApiAndBrowser, VIEWER } from "./helpers";
 
 // The kill switch (README.md, O1) in workerd: the owner turns it on from the admin app; then the API is "Down for
 // maintenance" to everyone but the owner's way back in; every flip is audited and emailed to the owner, a break-glass
 // flip made straight in D1 too; off again, all is as before.
 
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const VIEWER = 64174526; // VIEWERS
-const ALERT_EMAIL = "owner@example.com";
-const github = { "id": 4242 };
-const outbox: { "to": string; "subject": string; "text": string }[] = [];
-const outside = await standIn(gitHubAndOutbox(github, outbox));
-const api = await testApi({
-	"secrets": { "ALERT_EMAIL": ALERT_EMAIL },
-	"vars": {
-		"EMAIL_OUTBOX": `${outside}/outbox`,
-		"GITHUB_ORIGIN": outside,
-		"GITHUB_API": outside,
-		"CLOUDFLARE_API": NOWHERE
-	}
-});
-const { server } = api;
-
-const { at, browse, app, byEmail, byGitHub } = testBrowser(server, () => api.base, {
-	"outbox": outbox,
-	"github": github,
-	"db": () => api.env.DB
+const { api, github, outbox, at, browse, app, byEmail, byGitHub } = await testApiAndBrowser({
+	"secrets": { "ALERT_EMAIL": ALERT_EMAIL }
 });
 
 const toOwner = (): typeof outbox => outbox.filter((message) => message.to === ALERT_EMAIL);

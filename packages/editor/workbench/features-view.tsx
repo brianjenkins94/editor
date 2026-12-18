@@ -9,7 +9,7 @@ import { testsOf } from "@brianjenkins94/backlog";
 import { registerCustomView, ViewContainerLocation } from "@brianjenkins94/monaco-vscode-api/main";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { openRecord, StateBadge, whyOf } from "./backlog";
+import { openRecord, StateBadge, useBacklog, whyOf } from "./backlog";
 import "theme/components/badge";
 import "theme/components/button";
 import "theme/components/input";
@@ -170,16 +170,8 @@ function Needs({ needed, ran, running, onRun }: NeedsProps): JSX.Element {
 interface Props { "reader": BacklogReader; "running": ReadonlySet<string>; "onRun": (row: Row) => void; "onOpen": (id: string) => void; "needs": JSX.Element }
 
 function Features({ reader, running, onRun, onOpen, needs }: Props): JSX.Element {
-	const [backlog, setBacklog] = useState(reader.current());
+	const backlog = useBacklog(reader);
 	const [filter, setFilter] = useState("");
-
-	useEffect(function() {
-		const unlisten = reader.listen(setBacklog);
-
-		void reader.read();
-
-		return unlisten;
-	}, [reader]);
 
 	if (backlog === undefined) {
 		return <div class="wa-caption-s">Reading the records…</div>;

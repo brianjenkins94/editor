@@ -1,19 +1,17 @@
 // Memory by realm through the browser's DevTools endpoint (cdp-memory.ts): a real Chromium with a page that runs a
 // worker, linked as a stand-in tab. Chromium is the reference, so this runs in Node;
 // what needs no browser is cdp-memory-realms.test.ts.
-import type { Hub } from "@brianjenkins94/hub";
 import type { Server } from "node:http";
 import * as assert from "node:assert/strict";
 
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
-import { createHub, websocketTransport } from "@brianjenkins94/hub";
 import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
 import { until } from "@brianjenkins94/util/until";
 
-import { TAB_DISCOVER, TAB_HERE } from "../../observability/src/tabs";
 import { createDebugMcp } from "../src/server";
 import { connectTestClient } from "../src/testing";
+import { linkTab } from "./stand-in-tabs";
 
 const DEVTOOLS_PORT = 9337;
 
@@ -21,31 +19,6 @@ let server: Server;
 let address: string;
 let browser: Awaited<ReturnType<typeof launchChromium>>;
 const sockets: WebSocket[] = [];
-
-// A stand-in tab linked to `port`, saying it's at `url`.
-async function linkTab(port: number, tab: string, url: string): Promise<Hub> {
-	const root = createHub({ "id": "root" });
-
-	root.subscribe(TAB_DISCOVER, (data) => {
-		root.publish(TAB_HERE, {
-			"query": (data as { "query": string }).query,
-			"tab": tab,
-			"url": url,
-			"title": tab,
-			"visible": true,
-			"focused": true,
-			"protocol": 5
-		});
-	});
-
-	const socket = new WebSocket("ws://localhost:" + String(port));
-
-	sockets.push(socket);
-	await new Promise((resolve) => { socket.addEventListener("open", resolve, { "once": true }); });
-	await root.link(websocketTransport(socket)).ready;
-
-	return root;
-}
 
 before(async () => {
 	// A page that starts a worker, named, holding a 32 MB ArrayBuffer (backing store, not heap).
@@ -82,7 +55,7 @@ test("with a DevTools endpoint, each realm of a linked tab's page is read: its h
 	const { call, close } = await connectTestClient(debugMcp);
 
 	try {
-		await linkTab(port, "m1", address);
+		await linkTab(port, "m1", address, sockets);
 		await call("tabs_list");
 
 		interface Series { "series": string; "latest": number }

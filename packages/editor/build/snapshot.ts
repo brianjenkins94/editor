@@ -45,7 +45,8 @@ export function statOf(abs: string): ReturnType<typeof utilFs.statSync> | undefi
 	}
 }
 
-export function walk(dir: string): string[] {
+// The files below `dir` that `wanted` takes, in the folders `entered` takes.
+export function filesBelow(dir: string, wanted: (entry: { "name": string; "isFile": () => boolean }) => boolean, entered: (entry: { "name": string }) => boolean = () => true): string[] {
 	const out: string[] = [];
 
 	const visit = (current: string): void => {
@@ -58,16 +59,14 @@ export function walk(dir: string): string[] {
 		}
 
 		for (const entry of entries) {
-			const skip = entry.name === "node_modules" || (entry.name.startsWith(".") && entry.isDirectory());
+			const abs = path.join(current, entry.name);
 
-			if (!skip) {
-				const abs = path.join(current, entry.name);
-
-				if (entry.isDirectory()) {
+			if (entry.isDirectory()) {
+				if (entered(entry)) {
 					visit(abs);
-				} else if (entry.isFile()) {
-					out.push(abs);
 				}
+			} else if (wanted(entry)) {
+				out.push(abs);
 			}
 		}
 	};
@@ -75,6 +74,11 @@ export function walk(dir: string): string[] {
 	visit(dir);
 
 	return out;
+}
+
+// The files below `dir`, but in node_modules and hidden folders.
+export function walk(dir: string): string[] {
+	return filesBelow(dir, (entry) => entry.isFile() && entry.name !== "node_modules", (entry) => entry.name !== "node_modules" && !entry.name.startsWith("."));
 }
 
 function snapshot(): SnapshotFile[] {

@@ -59,27 +59,6 @@ export default function init(modules) {
 
 	let registered = false;
 
-	/**
-	 * A server file name as a path relative to `root`, or undefined for one that isn't the workspace's own source. In the
-	 * browser the server names a file by its URI — `/<scheme>/<authority>/<path>` (`/file/ts-nul-authority/workspace/…`;
-	 * Source Control's HEAD copies are `/git-head/…`) — and only the `file` scheme is the workspace; a desktop server's
-	 * names are plain paths. (As the history plugin reads them.)
-	 */
-	function relativeTo(root, fileName) {
-		const uri = /^\/([a-z][a-z0-9+.-]*)\/([^/]+)(\/.*)$/u.exec(fileName);
-		let path = fileName;
-
-		if (uri !== null) {
-			path = uri[1] === "file"
-				? uri[3]
-				: undefined;
-		}
-
-		return path !== undefined && path.startsWith(root + "/") && !path.includes("/node_modules/")
-			? path.slice(root.length + 1)
-			: undefined;
-	}
-
 	/** Every source file in `root` the server's programs hold — each once (the first project that has it) — with its
 	 *  import surface (engine.surface): the workspace's own code's use of its dependencies. Not ready until the engine is. */
 	function surfaces(projectService, root) {
@@ -88,30 +67,15 @@ export default function init(modules) {
 		}
 
 		const files = {};
-		const projects = [
-			...(projectService.configuredProjects
-				? projectService.configuredProjects.values()
-				: []),
-			...(projectService.inferredProjects || [])
-		];
+		const { sources, projects } = engine.sourcesIn(projectService, root);
 
-		for (const project of projects) {
-			const program = project.getLanguageService().getProgram();
-
-			for (const source of program === undefined
-				? []
-				: program.getSourceFiles()) {
-				const path = relativeTo(root, source.fileName);
-
-				if (path !== undefined && !source.isDeclarationFile && files[path] === undefined) {
-					try {
-						files[path] = engine.surface(ts, source);
-					} catch (error) { /* a file it can't read: no surface of it */ }
-				}
-			}
+		for (const [path, { source }] of sources) {
+			try {
+				files[path] = engine.surface(ts, source);
+			} catch (error) { /* a file it can't read: no surface of it */ }
 		}
 
-		return { "ready": projects.length > 0, "files": files };
+		return { "ready": projects > 0, "files": files };
 	}
 
 	function registerRequests(info) {

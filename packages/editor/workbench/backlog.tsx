@@ -5,6 +5,7 @@ import type { JSX } from "preact";
 import type * as vscodeApi from "vscode";
 import { check, load } from "@brianjenkins94/backlog";
 import { failureText } from "@brianjenkins94/editor-api/failures";
+import { useEffect, useState } from "preact/hooks";
 import "theme/components/badge";
 
 const SETTLE_MS = 500;
@@ -90,6 +91,21 @@ export function backlogReader(vscode: typeof vscodeApi, log: Logger): BacklogRea
 			return () => listeners.delete(listener);
 		}
 	};
+}
+
+// The records as `reader` has them, read again as a view opens and kept as they change.
+export function useBacklog(reader: BacklogReader): Backlog | undefined {
+	const [backlog, setBacklog] = useState(reader.current());
+
+	useEffect(function() {
+		const unlisten = reader.listen(setBacklog);
+
+		void reader.read();
+
+		return unlisten;
+	}, [reader]);
+
+	return backlog;
 }
 
 export async function openRecord(vscode: typeof vscodeApi, backlog: Backlog, id: string): Promise<void> {

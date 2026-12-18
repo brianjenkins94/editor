@@ -3,8 +3,7 @@ import { test } from "node:test";
 import { accessTokenHash as s256 } from "@brianjenkins94/util/auth/dpop";
 import { seal } from "@brianjenkins94/util/auth/seal";
 import { base64url, calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { BROWSER } from "./browser";
-import { standIn, testApi } from "./helpers";
+import { fetcherFor, standIn, testApi } from "./helpers";
 
 // Signing in through GitHub, in workerd, against a GitHub of the test's own: /auth/github/start, GitHub's authorize page
 // (skipped: the test is the user saying yes), /auth/github/callback, then the app redeeming our code at /token.
@@ -52,19 +51,7 @@ const { server, worker, secrets } = api;
 
 const at = (path: string): string => new URL(path, api.base).href;
 
-// A request from an IP of its own (TEST-NET-2), so the functional tests never meet the per-IP rate limits.
-const anyIp = (): string => `198.51.100.${Math.floor(Math.random() * 254) + 1}`;
-
-async function fetchFrom(url: string, init: { "method"?: string; "headers"?: Record<string, string>; "body"?: string; "redirect"?: "manual" } = {}): Promise<Awaited<ReturnType<typeof server.fetch>>> {
-	return server.fetch(url, {
-		...init,
-		"headers": {
-			"cf-connecting-ip": anyIp(),
-			...BROWSER,
-			...init.headers
-		}
-	});
-}
+const fetchFrom = fetcherFor(server);
 
 // The app: a DPoP key, a PKCE verifier, and a state of its own, as oauth4webapi makes them.
 async function app(): Promise<{ "jkt": string; "verifier": string; "challenge": string; "state": string; "proof": (method: string, url: string, claims?: Record<string, unknown>) => Promise<string> }> {

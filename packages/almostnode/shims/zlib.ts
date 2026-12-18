@@ -40,153 +40,73 @@ async function loadBrotli(): Promise<BrotliModule | null> {
 	return brotliLoadPromise;
 }
 
-export function gzip(
-	buffer: Buffer | string,
-	callback: (error: Error | null, result: Buffer) => void
-): void {
-	try {
-		const input = typeof buffer === "string"
-			? Buffer.from(buffer)
-			: buffer;
-		const result = pako.gzip(input);
+type Answered = (error: Error | null, result: Buffer) => void;
 
-		callback(null, Buffer.from(result));
+function bytesOf(buffer: Buffer | string): Buffer {
+	return typeof buffer === "string"
+		? Buffer.from(buffer)
+		: buffer;
+}
+
+// What `work` makes, or how it failed, to `callback`.
+function answer(callback: Answered, work: () => Uint8Array): void {
+	try {
+		callback(null, Buffer.from(work()));
 	} catch (error) {
 		callback(error as Error, Buffer.alloc(0));
 	}
 }
 
-export function gunzip(
-	buffer: Buffer,
-	callback: (error: Error | null, result: Buffer) => void
-): void {
-	try {
-		const result = pako.ungzip(buffer);
+// What `work` makes with brotli-wasm once it's loaded, to the callback (`options` itself, when no options are given).
+function withBrotli(options: unknown, callback: Answered, work: (brotli: BrotliModule) => Uint8Array): void {
+	const answered = typeof options === "function"
+		? options as Answered
+		: callback;
 
-		callback(null, Buffer.from(result));
-	} catch (error) {
-		callback(error as Error, Buffer.alloc(0));
-	}
+	loadBrotli().then((brotli) => {
+		if (!brotli) {
+			answered(new Error("Brotli WASM failed to load"), Buffer.alloc(0));
+
+			return;
+		}
+
+		answer(answered, () => work(brotli));
+	}).catch((error: unknown) => {
+		answered(error as Error, Buffer.alloc(0));
+	});
 }
 
-export function deflate(
-	buffer: Buffer | string,
-	callback: (error: Error | null, result: Buffer) => void
-): void {
-	try {
-		const input = typeof buffer === "string"
-			? Buffer.from(buffer)
-			: buffer;
-		const result = pako.deflate(input);
-
-		callback(null, Buffer.from(result));
-	} catch (error) {
-		callback(error as Error, Buffer.alloc(0));
-	}
+export function gzip(buffer: Buffer | string, callback: Answered): void {
+	answer(callback, () => pako.gzip(bytesOf(buffer)));
 }
 
-export function inflate(
-	buffer: Buffer,
-	callback: (error: Error | null, result: Buffer) => void
-): void {
-	try {
-		const result = pako.inflate(buffer);
-
-		callback(null, Buffer.from(result));
-	} catch (error) {
-		callback(error as Error, Buffer.alloc(0));
-	}
+export function gunzip(buffer: Buffer, callback: Answered): void {
+	answer(callback, () => pako.ungzip(buffer));
 }
 
-export function deflateRaw(
-	buffer: Buffer | string,
-	callback: (error: Error | null, result: Buffer) => void
-): void {
-	try {
-		const input = typeof buffer === "string"
-			? Buffer.from(buffer)
-			: buffer;
-		const result = pako.deflateRaw(input);
-
-		callback(null, Buffer.from(result));
-	} catch (error) {
-		callback(error as Error, Buffer.alloc(0));
-	}
+export function deflate(buffer: Buffer | string, callback: Answered): void {
+	answer(callback, () => pako.deflate(bytesOf(buffer)));
 }
 
-export function inflateRaw(
-	buffer: Buffer,
-	callback: (error: Error | null, result: Buffer) => void
-): void {
-	try {
-		const result = pako.inflateRaw(buffer);
+export function inflate(buffer: Buffer, callback: Answered): void {
+	answer(callback, () => pako.inflate(buffer));
+}
 
-		callback(null, Buffer.from(result));
-	} catch (error) {
-		callback(error as Error, Buffer.alloc(0));
-	}
+export function deflateRaw(buffer: Buffer | string, callback: Answered): void {
+	answer(callback, () => pako.deflateRaw(bytesOf(buffer)));
+}
+
+export function inflateRaw(buffer: Buffer, callback: Answered): void {
+	answer(callback, () => pako.inflateRaw(buffer));
 }
 
 // Brotli compression using brotli-wasm
-export function brotliCompress(
-	buffer: Buffer | string,
-	options: unknown,
-	callback: (error: Error | null, result: Buffer) => void
-): void {
-  // Handle overload where options is the callback
-	if (typeof options === "function") {
-		callback = options as (error: Error | null, result: Buffer) => void;
-	}
-
-	loadBrotli().then((brotli) => {
-		if (!brotli) {
-			callback(new Error("Brotli WASM failed to load"), Buffer.alloc(0));
-
-			return;
-		}
-
-		try {
-			const input = typeof buffer === "string"
-				? Buffer.from(buffer)
-				: buffer;
-			const result = brotli.compress(new Uint8Array(input));
-
-			callback(null, Buffer.from(result));
-		} catch (error) {
-			callback(error as Error, Buffer.alloc(0));
-		}
-	}).catch((error: unknown) => {
-		callback(error as Error, Buffer.alloc(0));
-	});
+export function brotliCompress(buffer: Buffer | string, options: unknown, callback: Answered): void {
+	withBrotli(options, callback, (brotli) => brotli.compress(new Uint8Array(bytesOf(buffer))));
 }
 
-export function brotliDecompress(
-	buffer: Buffer,
-	options: unknown,
-	callback: (error: Error | null, result: Buffer) => void
-): void {
-  // Handle overload where options is the callback
-	if (typeof options === "function") {
-		callback = options as (error: Error | null, result: Buffer) => void;
-	}
-
-	loadBrotli().then((brotli) => {
-		if (!brotli) {
-			callback(new Error("Brotli WASM failed to load"), Buffer.alloc(0));
-
-			return;
-		}
-
-		try {
-			const result = brotli.decompress(new Uint8Array(buffer));
-
-			callback(null, Buffer.from(result));
-		} catch (error) {
-			callback(error as Error, Buffer.alloc(0));
-		}
-	}).catch((error: unknown) => {
-		callback(error as Error, Buffer.alloc(0));
-	});
+export function brotliDecompress(buffer: Buffer, options: unknown, callback: Answered): void {
+	withBrotli(options, callback, (brotli) => brotli.decompress(new Uint8Array(buffer)));
 }
 
 export function brotliCompressSync(buffer: Buffer | string, _options?: unknown): Buffer {
@@ -194,9 +114,7 @@ export function brotliCompressSync(buffer: Buffer | string, _options?: unknown):
 		throw new Error("Brotli WASM not loaded. Call brotliCompress first to initialize.");
 	}
 
-	const input = typeof buffer === "string"
-		? Buffer.from(buffer)
-		: buffer;
+	const input = bytesOf(buffer);
 
 	return Buffer.from(brotliModule.compress(new Uint8Array(input)));
 }
@@ -211,9 +129,7 @@ export function brotliDecompressSync(buffer: Buffer, _options?: unknown): Buffer
 
 // Sync versions
 export function gzipSync(buffer: Buffer | string): Buffer {
-	const input = typeof buffer === "string"
-		? Buffer.from(buffer)
-		: buffer;
+	const input = bytesOf(buffer);
 
 	return Buffer.from(pako.gzip(input));
 }
@@ -223,9 +139,7 @@ export function gunzipSync(buffer: Buffer): Buffer {
 }
 
 export function deflateSync(buffer: Buffer | string): Buffer {
-	const input = typeof buffer === "string"
-		? Buffer.from(buffer)
-		: buffer;
+	const input = bytesOf(buffer);
 
 	return Buffer.from(pako.deflate(input));
 }
@@ -235,9 +149,7 @@ export function inflateSync(buffer: Buffer): Buffer {
 }
 
 export function deflateRawSync(buffer: Buffer | string): Buffer {
-	const input = typeof buffer === "string"
-		? Buffer.from(buffer)
-		: buffer;
+	const input = bytesOf(buffer);
 
 	return Buffer.from(pako.deflateRaw(input));
 }

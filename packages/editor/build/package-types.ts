@@ -4,7 +4,7 @@ import * as path from "node:path";
 import * as utilFs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
 import { packageName } from "@brianjenkins94/util/vite/external";
-import { demoDir, FOLDER, nodeModulesRoot, readText, statOf, walk } from "./snapshot";
+import { demoDir, filesBelow, FOLDER, nodeModulesRoot, readText, statOf, walk } from "./snapshot";
 
 const TYPES_VIRTUAL = "editor:types";
 
@@ -43,31 +43,7 @@ function typesCounterpart(pkg: string): string {
 }
 
 function declFiles(dir: string): string[] {
-	const out: string[] = [];
-
-	const visit = (current: string): void => {
-		let entries;
-
-		try {
-			entries = utilFs.readdirSync(current, { "withFileTypes": true });
-		} catch {
-			return;
-		}
-
-		for (const entry of entries) {
-			const abs = path.join(current, entry.name);
-
-			if (entry.isDirectory()) {
-				visit(abs);
-			} else if (entry.name === "package.json" || entry.name === "tsconfig.json" || DECL_SUFFIX.some((suffix) => entry.name.endsWith(suffix))) {
-				out.push(abs);
-			}
-		}
-	};
-
-	visit(dir);
-
-	return out;
+	return filesBelow(dir, ({ name }) => name === "package.json" || name === "tsconfig.json" || DECL_SUFFIX.some((suffix) => name.endsWith(suffix)));
 }
 
 function seedDecls(root: string, pkg: string, dir: string, files: SnapshotFile[]): number | undefined {

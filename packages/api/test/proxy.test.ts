@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { compare, copyKey, parseKey } from "../src/audit-copies";
 import { keyed } from "../src/behavior";
-import { BROWSER } from "./browser";
-import { granted, keyHolder, standIn, testApi } from "./helpers";
+import { fetcherFor, granted, keyHolder, standIn, testApi } from "./helpers";
 
 // The GitHub proxy in workerd (README.md, "The proxy"): a signed-in browser's calls go through with the sign-in's GitHub
 // token, refreshed when it's close to expiring; anything the editor doesn't call is refused; sizes are capped.
@@ -79,19 +78,7 @@ const { server, secrets } = api;
 
 const at = (path: string): string => new URL(path, api.base).href;
 
-// A request from an IP of its own (TEST-NET-2), so the functional tests never meet the per-IP rate limits.
-const anyIp = (): string => `198.51.100.${Math.floor(Math.random() * 254) + 1}`;
-
-async function fetchFrom(url: string, init: { "method"?: string; "headers"?: Record<string, string>; "body"?: string; "redirect"?: "manual" } = {}): Promise<Awaited<ReturnType<typeof server.fetch>>> {
-	return server.fetch(url, {
-		...init,
-		"headers": {
-			"cf-connecting-ip": anyIp(),
-			...BROWSER,
-			...init.headers
-		}
-	});
-}
+const fetchFrom = fetcherFor(server);
 
 type Answer = Awaited<ReturnType<typeof server.fetch>>;
 

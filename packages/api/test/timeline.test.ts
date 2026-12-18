@@ -1,31 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gitHubAndOutbox, NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
+import { OWNER, someone, testApiAndBrowser, VIEWER } from "./helpers";
 
 // Session timelines (README.md, O5) in workerd: each request through a sign-in is held by its Grant, and the admin
 // app reads the sign-in's requests, audit rows and errors in order; a viewer may, an editor token may not; RETAIN after
 // the sign-in ends, its requests go.
 
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const VIEWER = 64174526; // VIEWERS
-const github = { "id": 4242 };
-const outbox: { "to": string; "subject": string }[] = [];
-const outside = await standIn(gitHubAndOutbox(github, outbox));
-const api = await testApi({
-	"vars": {
-		"EMAIL_OUTBOX": `${outside}/outbox`,
-		"GITHUB_ORIGIN": outside,
-		"GITHUB_API": outside,
-		"CLOUDFLARE_API": NOWHERE
-	}
-});
-const { server } = api;
-
-const { at, browse, byEmail, byGitHub } = testBrowser(server, () => api.base, {
-	"outbox": outbox,
-	"github": github,
-	"db": () => api.env.DB
-});
+const { api, at, browse, byEmail, byGitHub } = await testApiAndBrowser();
 
 interface Item { "kind": string; "at": number; "route"?: string; "status"?: number; "event"?: string; "id"?: string }
 

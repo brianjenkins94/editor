@@ -1,7 +1,7 @@
 import type { App } from "./helpers";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gitHubAndOutbox, NOWHERE, PAGES, someone, standIn, testApi, testBrowser } from "./helpers";
+import { OWNER, PAGES, someone, testApiAndBrowser } from "./helpers";
 
 // Linking (README.md, "Linking accounts, and roles") in workerd, against stand-ins for GitHub and the outbox: an email account
 // connects GitHub, a GitHub account adds an email, an empty duplicate is merged in, anything more is refused; and roles
@@ -9,25 +9,7 @@ import { gitHubAndOutbox, NOWHERE, PAGES, someone, standIn, testApi, testBrowser
 
 const EDITOR = PAGES.editor;
 const ADMIN = PAGES.admin;
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const github = { "id": 4242 };
-const outbox: { "to": string; "subject": string }[] = [];
-const outside = await standIn(gitHubAndOutbox(github, outbox));
-const api = await testApi({
-	"vars": {
-		"EMAIL_OUTBOX": `${outside}/outbox`,
-		"GITHUB_ORIGIN": outside,
-		"GITHUB_API": outside,
-		"CLOUDFLARE_API": NOWHERE
-	}
-});
-const { server } = api;
-
-const { at, browse, app, byEmail, byGitHub, codeFor, aMinuteLater } = testBrowser(server, () => api.base, {
-	"outbox": outbox,
-	"github": github,
-	"db": () => api.env.DB
-});
+const { api, github, at, browse, app, byEmail, byGitHub, codeFor, aMinuteLater } = await testApiAndBrowser();
 
 // Connecting GitHub (as `id`) from `signedIn`: its authorize page, GitHub's way back to `returnTo`, and the link code.
 async function connect(signedIn: App, id: number, returnTo = `${signedIn.page}octo/hello`): Promise<URL> {

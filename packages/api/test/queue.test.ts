@@ -1,33 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gitHubAndOutbox, NOWHERE, someone, standIn, testApi, testBrowser } from "./helpers";
+import { ALERT_EMAIL, OWNER, someone, testApiAndBrowser, VIEWER } from "./helpers";
 
 // The queue (src/queue.ts, README.md *The queue*) in workerd: a new error group is an item, once; the daily cron adds
 // the week's review of agents' tool use, once a week; a viewer reads them, the owner closes one with what was done.
 
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const VIEWER = 64174526; // VIEWERS
-const ALERT_EMAIL = "owner@example.com";
-const github = { "id": 4242 };
-const outbox: { "to": string; "subject": string; "text": string }[] = [];
-const outside = await standIn(gitHubAndOutbox(github, outbox));
-const api = await testApi({
+const { api, at, browse, byEmail, byGitHub } = await testApiAndBrowser({
 	"secrets": { "ALERT_EMAIL": ALERT_EMAIL },
-	"vars": {
-		"EMAIL_OUTBOX": `${outside}/outbox`,
-		"GITHUB_ORIGIN": outside,
-		"GITHUB_API": outside,
-		"CLOUDFLARE_API": NOWHERE,
-		"RELEASE": "abc1234"
-	}
+	"vars": { "RELEASE": "abc1234" }
 });
-const { server, worker } = api;
-
-const { at, browse, byEmail, byGitHub } = testBrowser(server, () => api.base, {
-	"outbox": outbox,
-	"github": github,
-	"db": () => api.env.DB
-});
+const { worker } = api;
 
 interface Items { "items": { "id": number; "kind": string; "ref": string | null; "title": string; "detail": string | null; "closedAt": number | null; "outcome": string | null }[] }
 

@@ -57,12 +57,13 @@ function namesStreaming(input: string, streaming: ReadonlySet<string>): boolean 
 	return input.split(/[\s;&|]+/u).some((word) => streaming.has(word));
 }
 
-export function outputCaptured(statement: string): boolean {
+// Each index of `text` outside quotes and escapes, to `each`, which may stop the scan or skip characters after it: whether
+// it was stopped, or ended in a quote left open or with every quote closed.
+function scanUnquoted(text: string, each: (index: number) => "stop" | number | undefined): "stopped" | "open" | "closed" {
 	let quote: "'" | "\"" | undefined;
 
-	for (let index = 0; index < statement.length; index += 1) {
-		const character = statement[index];
-		const before = statement[index - 1];
+	for (let index = 0; index < text.length; index += 1) {
+		const character = text[index];
 
 		if (quote !== undefined) {
 			if (character === "\\" && quote === "\"") {
@@ -74,14 +75,33 @@ export function outputCaptured(statement: string): boolean {
 			index += 1;
 		} else if (character === "'" || character === "\"") {
 			quote = character;
-		} else if (character === "|" && statement[index + 1] !== "|" && before !== "|") {
-			return true;
-		} else if (character === ">" && before !== ">" && (before === undefined || !/\d/u.test(before) || before === "1") && statement[index + 1] !== "&") {
-			return true;
+		} else {
+			const said = each(index);
+
+			if (said === "stop") {
+				return "stopped";
+			}
+
+			index += said ?? 0;
 		}
 	}
 
-	return false;
+	return quote === undefined
+		? "closed"
+		: "open";
+}
+
+export function outputCaptured(statement: string): boolean {
+	return scanUnquoted(statement, function(index) {
+		const character = statement[index];
+		const before = statement[index - 1];
+		const piped = character === "|" && statement[index + 1] !== "|" && before !== "|";
+		const redirected = character === ">" && before !== ">" && (before === undefined || !/\d/u.test(before) || before === "1") && statement[index + 1] !== "&";
+
+		return piped || redirected
+			? "stop"
+			: undefined;
+	}) === "stopped";
 }
 
 const WHOLE = new Set([
@@ -144,35 +164,28 @@ export function statementsOf(input: string, streaming: ReadonlySet<string>): { "
 
 	const statements: { "text": string; "then": Then }[] = [];
 	let start = 0;
-	let quote: "'" | "\"" | undefined;
 
-	for (let index = 0; index < input.length; index += 1) {
-		const character = input[index];
+	const ended = scanUnquoted(input, function(index) {
+		if (runsWhole(input, index)) {
+			return "stop";
+		}
+
 		const then = joinerAt(input, index);
 
-		if (quote !== undefined) {
-			if (character === "\\" && quote === "\"") {
-				index += 1;
-			} else if (character === quote) {
-				quote = undefined;
-			}
-		} else if (character === "\\") {
-			index += 1;
-		} else if (character === "'" || character === "\"") {
-			quote = character;
-		} else if (runsWhole(input, index)) {
+		if (then === undefined) {
 			return undefined;
-		} else if (then !== undefined) {
-			statements.push({
-				"text": input.slice(start, index),
-				"then": then
-			});
-			index += then.length - 1;
-			start = index + 1;
 		}
-	}
 
-	if (quote !== undefined) {
+		statements.push({
+			"text": input.slice(start, index),
+			"then": then
+		});
+		start = index + then.length;
+
+		return then.length - 1;
+	});
+
+	if (ended !== "closed") {
 		return undefined;
 	}
 

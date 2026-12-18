@@ -2,32 +2,14 @@ import type { Answer, App, Client } from "./helpers";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
-import { gitHubAndOutbox, NOWHERE, PAGES, someone, standIn, testApi, testBrowser } from "./helpers";
+import { OWNER, PAGES, someone, testApiAndBrowser } from "./helpers";
 
 // Passkeys (README.md, "Passkeys") in workerd, with a software authenticator of the test's own (a P-256 key, and the
 // bytes a device would send): added from the account through our passkey page, then signing in with one; bound to our
 // host and origin, to the sign-in that asked, each challenge once; and a passkey sign-in holding the owner's role.
 
 const EDITOR = PAGES.editor;
-const OWNER = 9398474; // OWNERS in wrangler.jsonc's local vars
-const github = { "id": 4242 };
-const outbox: { "to": string; "subject": string }[] = [];
-const outside = await standIn(gitHubAndOutbox(github, outbox));
-const api = await testApi({
-	"vars": {
-		"EMAIL_OUTBOX": `${outside}/outbox`,
-		"GITHUB_ORIGIN": outside,
-		"GITHUB_API": outside,
-		"CLOUDFLARE_API": NOWHERE
-	}
-});
-const { server } = api;
-
-const { at, form, app, byEmail, byGitHub } = testBrowser(server, () => api.base, {
-	"outbox": outbox,
-	"github": github,
-	"db": () => api.env.DB
-});
+const { api, at, form, app, byEmail, byGitHub } = await testApiAndBrowser();
 
 // ── A software authenticator ───────────────────────────────────────────────────────────────────────────────────────
 

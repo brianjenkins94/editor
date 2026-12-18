@@ -8,12 +8,13 @@ import type { TestClient } from "../src/testing";
 import * as assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { createHub, serve, websocketTransport } from "@brianjenkins94/hub";
+import { createHub, serve } from "@brianjenkins94/hub";
 import { until } from "@brianjenkins94/util/until";
 import { PAGE_TOOLS, PAGE_TOOLS_CHANGED, servePageToolSet } from "../../observability/src/page-tools";
 import { TAB_DISCOVER, TAB_HERE } from "../../observability/src/tabs";
 import { createDebugMcp } from "../src/server";
 import { connectTestClient } from "../src/testing";
+import { answerAs, linkOver } from "./stand-in-tabs";
 
 let debugMcp: ReturnType<typeof createDebugMcp>;
 let port: number;
@@ -38,27 +39,14 @@ const status: PageTool = {
 function tabHub(tab: string, tools: PageTool[]): Hub {
 	const root = createHub({ "id": "root" });
 
-	root.subscribe(TAB_DISCOVER, (data) => {
-		root.publish(TAB_HERE, {
-			"query": (data as { "query": string }).query,
-			"tab": tab,
-			"url": "http://localhost:5180/",
-			"title": "game " + tab,
-			"visible": true,
-			"focused": false
-		});
-	});
+	answerAs(root, tab, { "url": "http://localhost:5180/", "title": "game " + tab });
 	servePageToolSet(root, tab, tools);
 
 	return root;
 }
 
 async function connectTab(hub: Hub): Promise<void> {
-	const socket = new WebSocket("ws://localhost:" + port);
-
-	await new Promise((resolve) => { socket.addEventListener("open", resolve, { "once": true }); });
-	hub.link(websocketTransport(socket));
-	sockets.push(socket);
+	sockets.push(await linkOver(port, hub));
 }
 
 // The client's tool list once `predicate` holds (tools register asynchronously, as tabs are read).
