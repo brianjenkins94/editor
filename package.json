@@ -17,6 +17,7 @@
   "devDependencies": {
     "@tsconfig/node-lts": "latest",
     "@types/node": "latest",
+    "assert": "latest",
     "tsx": "latest"
   },
   "engines": {
