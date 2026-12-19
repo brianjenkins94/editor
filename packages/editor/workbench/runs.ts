@@ -1,10 +1,11 @@
 import type { Observed } from "@brianjenkins94/tsval";
 import type { Logger } from "@brianjenkins94/util/logger";
-import type { Environment, Observation, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
+import type { Environment, Observation, Placed, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Present, Shared } from "@brianjenkins94/util/silo/reduce";
 import type { Bablr } from "../bablr";
 import type { ProfiledTime } from "./profile-times";
 import { isEntry } from "@brianjenkins94/util/env";
+import { placer } from "@brianjenkins94/util/silo/carry";
 import { envelopeLine, environmentKey, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseRuns, parseSamples, reachedBy, reachersText, reachKey, samplesText, userSlug } from "@brianjenkins94/util/silo/evidence";
 import { LOCAL_DIR, localReachersPathFor, rawRunsPath, runsPath, runtimeOf, samplesPath, sharedEvidenceDir, SILO_DIR } from "@brianjenkins94/util/silo/layout";
 import { parseShared, reduce } from "@brianjenkins94/util/silo/reduce";
@@ -134,12 +135,13 @@ async function write(path: string, text: string) {
 }
 
 // A file's lines and sites as the spans BABLR's parse of it gives (D-10, D-11): for each, the span pickAnchor picks for
-// its code. A line's code is the line, trimmed.
-async function spansOf(bablr: Bablr, file: string, source: string, lines: number[], sites: { "start": number; "end": number }[]): Promise<{ "lines": Map<number, string>; "sites": (string | undefined)[] } | { "unparsable": string }> {
+// its code, and where each span is in this version of the file (`placed`). A line's code is the line, trimmed.
+async function spansOf(bablr: Bablr, file: string, source: string, lines: number[], sites: { "start": number; "end": number }[]): Promise<{ "lines": Map<number, string>; "sites": (string | undefined)[]; "placed": Map<string, Placed> } | { "unparsable": string }> {
 	if (lines.length === 0 && sites.length === 0) {
 		return {
 			"lines": new Map(),
-			"sites": []
+			"sites": [],
+			"placed": new Map()
 		};
 	}
 
@@ -168,8 +170,20 @@ async function spansOf(bablr: Bablr, file: string, source: string, lines: number
 	}
 
 	const spans = (refs ?? []).map((ref) => ref?.span);
+	const place = placer(source);
 
 	return {
+		"placed": new Map((refs ?? []).flatMap((ref) => (ref?.baseline === undefined
+			? []
+			: [
+					[
+						ref.span,
+						{
+							"version": ref.baseline.blob,
+							"at": place(ref.baseline.start, ref.baseline.end)
+						}
+					] as const
+				]))),
 		"lines": new Map(lines.flatMap((line, index) => (spans[index] === undefined
 			? []
 			: [
@@ -288,7 +302,14 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 				}
 			}
 
-			const counts = Object.keys(reached).map((span) => ({ "span": span, "count": 1 }));
+			const placed = "placed" in found
+				? found.placed
+				: new Map<string, Placed>();
+			const counts = Object.keys(reached).map((span) => ({
+				"span": span,
+				"count": 1,
+				...placed.get(span)
+			}));
 
 			const seen = values.flatMap((value, index) => (sites[index] === undefined
 				? []

@@ -39,6 +39,9 @@ export interface SpanRef {
 	 *  type tags of the values runs saw go through it (RUNTIME-EVIDENCE.md). */
 	"inferred"?: string;
 	"observed"?: string[];
+	/** Where an observed span was, in the version of its file a run counted (its blob id, and `line:column-line:column`):
+	 *  the carried strategy's, which follows it to this text by a line diff (util's silo/carry, D-10). */
+	"placed"?: { "version": string; "at": string };
 }
 
 /** Something attached to a span: a note, a dismissed suggestion, a call site's decision… `kind` says which. */
@@ -121,6 +124,8 @@ export interface Surroundings {
 	"shapes": SpanShape[];
 	"elsewhere"?: (id: string) => { "file": string; "shape": SpanShape } | undefined;
 	"reidentified"?: { "id": string; "how": "kept" | "replaced" };
+	/** Where the reference's `placed` is in this text, carried by a line diff from the version it names. */
+	"carried"?: { "start": number; "end": number };
 	/** What a span of this file is, beyond its shape, where the caller knows: its TypeScript type and observed tags. */
 	"types"?: (id: string) => { "inferred"?: string; "observed"?: string[] } | undefined;
 }
@@ -143,6 +148,20 @@ function candidate(shape: SpanShape, file: string, score: number, strategy: stri
 export const sameSpan: Strategy = {
 	"name": "same span",
 	"find": (ref, here) => here.shapes.filter((shape) => shape.id === ref.span).map((shape) => candidate(shape, here.file, 1, "same span"))
+};
+
+/** Its place in the version a run counted, carried to this text, is a span's, and the same code: the one there whose
+ *  subtree hash is its id's, as only what's before it can tell repeated code apart (its id's `#` part, D-10). */
+export const carried: Strategy = {
+	"name": "carried",
+	"find": function(ref, here) {
+		const at = here.carried;
+		const [hash] = ref.span.split("#");
+
+		return at === undefined
+			? []
+			: here.shapes.filter((shape) => shape.start === at.start && shape.end === at.end && shape.id.split("#")[0] === hash).slice(0, 1).map((shape) => candidate(shape, here.file, 1, "carried"));
+	}
 };
 
 /** Its id is in another file — ids don't depend on the file. */
@@ -305,18 +324,23 @@ export const typed = typedStrategy();
  *  The last is the shape, re-scored by type where types are known. */
 export const PIPELINE: Strategy[] = [sameSpan, moved, reidentified, typed];
 
-/** The strategies for an observed annotation (coverage, timings, values): it has only its span id, and when that's
- *  gone it fades — new runs make new evidence — rather than being looked for. */
-export const OBSERVED: Strategy[] = [sameSpan, moved];
+/** The strategies for an observed annotation (coverage, timings, values): it has its span id, and where it was in the
+ *  version a run counted where that's kept, and when that's gone it fades — new runs make new evidence — rather than
+ *  being looked for. */
+export const OBSERVED: Strategy[] = [carried, sameSpan, moved];
 
-/** A reference to span `id` of `file` for an observed annotation: the id alone, all OBSERVED looks at. */
-export function observedRef(id: string, file: string): SpanRef {
+/** A reference to span `id` of `file` for an observed annotation: the id, and where it was if that's kept, all OBSERVED
+ *  looks at. */
+export function observedRef(id: string, file: string, placed?: SpanRef["placed"]): SpanRef {
 	return {
 		"span": id,
 		"key": "bablr1",
 		"file": file,
 		"shape": { "type": "", "atoms": [] },
-		"context": {}
+		"context": {},
+		...placed === undefined
+			? {}
+			: { "placed": placed }
 	};
 }
 
@@ -363,7 +387,7 @@ export function resolve(ref: SpanRef, here: Surroundings, pipeline: Strategy[] =
 
 	const clear = second === undefined || best.score - second.score >= policy.margin || second.span === best.span;
 
-	if (best.strategy === "same span") {
+	if (best.strategy === "same span" || best.strategy === "carried") {
 		return { "status": "attached", "candidate": best, "alternatives": alternatives };
 	}
 

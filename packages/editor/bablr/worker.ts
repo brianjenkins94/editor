@@ -6,6 +6,7 @@ import { atomsOf, cstSpansAsync, deriveIdentityAsync, follow, pickAnchor, spanAn
 import { OBSERVED, PIPELINE, referTo, resolve } from "@brianjenkins94/editor-api/spans";
 import { createHub, portTransport, serve } from "@brianjenkins94/hub";
 import { observe } from "@brianjenkins94/observability";
+import { carrier, offsetsOf } from "@brianjenkins94/util/silo/carry";
 import parseVersion from "editor:bablr-version";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { blobOid } from "../shared/blob-oid";
@@ -273,7 +274,14 @@ async function elsewhereOf(others: Record<string, string>, signal: AbortSignal):
 
 // Where a ref is now: on its span, or where a span like it is, in this file or another, or found again by the diff
 // from its baseline.
-async function resolutionOf(ref: SpanRef, { file, parsed, shapes, ids, baselines, elsewhere, observed, types }: { "file": string; "parsed": Parse & { "nodes": ParsedNode[] }; "shapes": SpanShape[]; "ids": Set<string>; "baselines": Record<string, string>; "elsewhere": Elsewhere; "observed": boolean; "types": Record<string, { "inferred"?: string; "observed"?: string[] }> }, signal: AbortSignal): Promise<unknown> {
+async function resolutionOf(ref: SpanRef, { file, parsed, shapes, ids, baselines, elsewhere, observed, types, carry }: { "file": string; "parsed": Parse & { "nodes": ParsedNode[] }; "shapes": SpanShape[]; "ids": Set<string>; "baselines": Record<string, string>; "elsewhere": Elsewhere; "observed": boolean; "types": Record<string, { "inferred"?: string; "observed"?: string[] }>; "carry": (placed: SpanRef["placed"]) => { "start": number; "end": number } | null | undefined }, signal: AbortSignal): Promise<unknown> {
+	const carried = carry(ref.placed);
+
+	// (one whose lines changed since it ran isn't the code that ran: its id may name other code now, so it isn't looked for)
+	if (carried === null) {
+		return { "status": "orphaned", "alternatives": [] };
+	}
+
 	const baseline = ref.baseline === undefined
 		? undefined
 		: baselines[ref.baseline.blob];
@@ -284,6 +292,9 @@ async function resolutionOf(ref: SpanRef, { file, parsed, shapes, ids, baselines
 		"file": file,
 		"shapes": shapes,
 		"types": (id: string) => types[id],
+		...carried === undefined
+			? {}
+			: { "carried": carried },
 		...elsewhere.size === 0
 			? {}
 			: {
@@ -341,6 +352,39 @@ serve(hub, `bablr.${number}.resolve`, async (args, { signal }) => {
 		? await elsewhereOf(others, signal)
 		: new Map() as Elsewhere;
 
+	const carriers = new Map<string, ((place: string) => string | undefined) | undefined>();
+	const offsets = offsetsOf(source);
+
+	// Where a kept place is in this text: carried from the version it names, if that version's text is here (this one,
+	// or one from git); null where its lines changed since.
+	function carry(placed: SpanRef["placed"]) {
+		if (placed === undefined) {
+			return undefined;
+		}
+
+		if (!carriers.has(placed.version)) {
+			const was = placed.version === parsed.blob
+				? source
+				: baselines[placed.version];
+
+			carriers.set(placed.version, was === undefined
+				? undefined
+				: carrier(was, source));
+		}
+
+		const carried = carriers.get(placed.version);
+
+		if (carried === undefined) {
+			return undefined;
+		}
+
+		const at = carried(placed.at);
+
+		return at === undefined
+			? null
+			: offsets(at);
+	}
+
 	const resolutions = [];
 
 	for (const ref of refs) {
@@ -352,7 +396,8 @@ serve(hub, `bablr.${number}.resolve`, async (args, { signal }) => {
 			"baselines": baselines,
 			"elsewhere": elsewhere,
 			"observed": observed,
-			"types": types
+			"types": types,
+			"carry": carry
 		}, signal));
 	}
 

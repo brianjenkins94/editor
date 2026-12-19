@@ -37,6 +37,9 @@ export interface SpanEvidence {
 	"time"?: { "selfMs": number; "totalMs": number; "profiledMs": number; "callers": Record<string, number>; "callees": Record<string, number>; "runs": number; "lastAt": string };
 	/** A few of the values themselves, as this machine saw them. */
 	"samples"?: (string | number | boolean)[];
+	/** Where it was in the version of its file a run that reached it counted, this machine's latest first: what finds it in
+	 *  the document as it is now, by a line diff, where its id could name other code (D-10). */
+	"placed"?: { "version": string; "at": string };
 }
 
 /** A span with evidence, where it is in the document now: offsets, and its node type when BABLR said. */
@@ -89,11 +92,23 @@ function byOf(before: string[] | undefined, more: string[] | undefined): { "by"?
 		: { "by": by };
 }
 
+// Where a reached line was in the version its run counted, if it says: the latest of this machine's, else what's shared.
+function placedOf(line: { "version"?: string; "at"?: string }): Pick<SpanEvidence, "placed"> {
+	return line.version === undefined || line.at === undefined
+		? {}
+		: {
+				"placed": { "version": line.version, "at": line.at }
+			};
+}
+
 function foldReached(known: SpanEvidence, observation: Extract<Observation, { "kind": "reached" }>): SpanEvidence {
 	const before = known.reached;
 
 	return {
 		...known,
+		...observation.lastAt >= (before?.lastAt ?? "")
+			? placedOf(observation)
+			: {},
 		"reached": {
 			"ever": (before?.ever ?? 0) + observation.ever,
 			"runs": (before?.runs ?? 0) + observation.runs,
@@ -181,6 +196,9 @@ function stableReached(known: SpanEvidence, stable: Extract<StableObservation, {
 	const before = known.reached;
 
 	return {
+		...known.placed === undefined
+			? placedOf(stable)
+			: {},
 		...known,
 		"reached": {
 			"ever": (before?.ever ?? 0) + (stable.ran ? stable.runs : 0),
@@ -371,7 +389,7 @@ export function evidenceStore(vscode: typeof vscodeApi, subscriptions: { "dispos
 		const spans = [
 			...known.keys()
 		];
-		const answer = await annotations(vscode.commands).resolve(text, file, spans.map((span) => observedRef(span, file)), { "observed": true });
+		const answer = await annotations(vscode.commands).resolve(text, file, spans.map((span) => observedRef(span, file, known.get(span)?.placed)), { "observed": true });
 
 		if ("unparsable" in answer) {
 			return undefined;

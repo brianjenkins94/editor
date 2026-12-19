@@ -7,6 +7,7 @@ import type { OwnExtension } from "../workbench/extensions";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { createRpcClient, portTransport, serve } from "@brianjenkins94/hub";
 import { createPool, roomFor } from "@brianjenkins94/pool";
+import { blobOid } from "../shared/blob-oid";
 import { blobText, status } from "../workbench/git-engine";
 
 const DIR = "/workspace";
@@ -301,13 +302,21 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 	vscode.commands.registerCommand("editor.annotations.spans", async (source: string) => answering(undefined, "spans", { "source": source }, ({ spans }) => spans));
 	vscode.commands.registerCommand("editor.annotations.refer", async (source: string, file: string, ranges: unknown[]) => answering(file, "refer", { "source": source, "file": file, "ranges": ranges }, ({ refs }) => refs.map((ref) => ref ?? undefined)));
 	vscode.commands.registerCommand("editor.annotations.resolve", async (source: string, file: string, refs: SpanRef[], options: { "observed"?: boolean; "types"?: unknown; "texts"?: string[] } = {}) => log.span("editor.bablr.resolve", { "path": file, "count": refs.length }, async (span) => {
+		const current = await blobOid(source);
+		// (an observed span's version, from git, so the worker carries its place to this text: D-10)
+		const versions = [
+			...new Set(refs.flatMap((ref) => (ref.placed === undefined || ref.placed.version === current
+				? []
+				: [ref.placed.version])))
+		];
 		const asked = {
 			"source": source,
 			"file": file,
 			"refs": refs,
 			"observed": options.observed === true,
 			"types": options.types ?? {},
-			"texts": options.texts ?? []
+			"texts": options.texts ?? [],
+			"baselines": Object.fromEntries((await Promise.all(versions.map(async (version) => [version, await blobText(version)] as const))).filter(([, text]) => text !== undefined))
 		};
 		const first = await answering(file, "resolve", asked, ({ resolutions }) => resolutions) as { "value"?: { "status": string }[] };
 		const lost = options.observed === true || first.value === undefined
