@@ -299,60 +299,6 @@ export class ServerResponse extends Writable {
 
 		return this;
 	}
-
-  // Convenience method for simple responses
-	public send(data: string | Buffer | object): this {
-		if (typeof data === "object" && !Buffer.isBuffer(data)) {
-			this.setHeader("Content-Type", "application/json");
-			data = JSON.stringify(data);
-		}
-
-		if (!this.hasHeader("Content-Type")) {
-			this.setHeader("Content-Type", "text/html");
-		}
-
-		this.write(typeof data === "string"
-			? data
-			: data);
-
-		return this.end();
-	}
-
-  // Express compatibility
-	public json(data: unknown): this {
-		this.setHeader("Content-Type", "application/json");
-
-		return this.end(JSON.stringify(data));
-	}
-
-	public status(code: number): this {
-		this.statusCode = code;
-
-		return this;
-	}
-
-	public redirect(urlOrStatus: string | number, url?: string): void {
-		if (typeof urlOrStatus === "number") {
-			this.statusCode = urlOrStatus;
-			this.setHeader("Location", url);
-		} else {
-			this.statusCode = 302;
-			this.setHeader("Location", urlOrStatus);
-		}
-
-		this.end();
-	}
-
-  // Get body for testing/debugging
-	// eslint-disable-next-line ts/naming-convention -- The underscore marks it internal, and it's public API.
-	public _getBody(): Buffer {
-		return Buffer.concat(this._body);
-	}
-
-	// eslint-disable-next-line ts/naming-convention -- The underscore marks it internal, and it's public API.
-	public _getBodyAsString(): string {
-		return this._getBody().toString("utf8");
-	}
 }
 
 export interface ResponseData {

@@ -91,14 +91,6 @@ class Hash {
 		return this;
 	}
 
-	public async digestAsync(encoding?: string): Promise<string | Buffer> {
-		const combined = concatBuffers(this.data);
-		const dataBuffer = new Uint8Array(combined).buffer;
-		const hashBuffer = await crypto.subtle.digest(this.algorithm, dataBuffer);
-
-		return encodeResult(new Uint8Array(hashBuffer), encoding);
-	}
-
 	public digest(encoding?: string): string | Buffer {
     // WebCrypto is async-only, so we store a pending promise and return a placeholder
     // This is a limitation - for sync usage, packages should use the async version
@@ -150,24 +142,6 @@ class Hmac extends Fed {
 		this.key = typeof key === "string"
 			? Buffer.from(key)
 			: key;
-	}
-
-	public async digestAsync(encoding?: string): Promise<string | Buffer> {
-		const combined = concatBuffers(this.data);
-		const keyBuffer = new Uint8Array(this.key).buffer;
-		const dataBuffer = new Uint8Array(combined).buffer;
-
-		const cryptoKey = await crypto.subtle.importKey(
-			"raw",
-			keyBuffer,
-			{ "name": "HMAC", "hash": this.algorithm },
-			false,
-			["sign"]
-		);
-
-		const signature = await crypto.subtle.sign("HMAC", cryptoKey, dataBuffer);
-
-		return encodeResult(new Uint8Array(signature), encoding);
 	}
 
 	public digest(encoding?: string): string | Buffer {

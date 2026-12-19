@@ -6,8 +6,8 @@ import assertShim from "node:assert";
 import { parseArgs } from "node:util";
 // Node's own inspect and format, from its util.js: values print as Node 24 prints them, but for what only V8 can see
 // from inside, a promise's value, an iterator's entries and a WeakMap's.
-import { format, formatWithOptions, inspect, stripVTControlCharacters } from "node-inspect-extracted";
 import { isEntry } from "@brianjenkins94/util/env";
+import { format, formatWithOptions, inspect, stripVTControlCharacters } from "node-inspect-extracted";
 
 type Constructor = (abstract new (...args: never[]) => unknown) | ((...args: never[]) => unknown);
 
@@ -82,56 +82,12 @@ export function isArray(value: unknown): value is unknown[] {
 	return Array.isArray(value);
 }
 
-export function isBoolean(value: unknown): value is boolean {
-	return typeof value === "boolean";
-}
-
-export function isNull(value: unknown): value is null {
-	return value === null;
-}
-
-export function isNullOrUndefined(value: unknown): value is null | undefined {
-	return value === null || value === undefined;
-}
-
-export function isNumber(value: unknown): value is number {
-	return typeof value === "number";
-}
-
-export function isString(value: unknown): value is string {
-	return typeof value === "string";
-}
-
-export function isUndefined(value: unknown): value is undefined {
-	return value === undefined;
-}
-
-export function isRegExp(value: unknown): value is RegExp {
+function isRegExp(value: unknown): value is RegExp {
 	return value instanceof RegExp;
 }
 
-export function isObject(value: unknown): value is object {
-	return typeof value === "object" && value !== null;
-}
-
-export function isDate(value: unknown): value is Date {
+function isDate(value: unknown): value is Date {
 	return value instanceof Date;
-}
-
-export function isError(value: unknown): value is Error {
-	return value instanceof Error;
-}
-
-export function isFunction(value: unknown): value is (...args: unknown[]) => unknown {
-	return typeof value === "function";
-}
-
-export function isPrimitive(value: unknown): boolean {
-	return value === null || (typeof value !== "object" && typeof value !== "function");
-}
-
-export function isBuffer(value: unknown): boolean {
-	return value instanceof Uint8Array;
 }
 
 /**
@@ -230,20 +186,8 @@ export function isDeepStrictEqual(actual: unknown, expected: unknown): boolean {
 }
 
 export const types = {
-	"isArray": isArray,
-	"isBoolean": isBoolean,
-	"isNull": isNull,
-	"isNullOrUndefined": isNullOrUndefined,
-	"isNumber": isNumber,
-	"isString": isString,
-	"isUndefined": isUndefined,
 	"isRegExp": isRegExp,
-	"isObject": isObject,
-	"isDate": isDate,
-	"isError": isError,
-	"isFunction": isFunction,
-	"isPrimitive": isPrimitive,
-	"isBuffer": isBuffer
+	"isDate": isDate
 };
 
 // Re-export TextEncoder and TextDecoder from global
@@ -267,19 +211,6 @@ export default {
 	"styleText": styleText,
 	"isDeepStrictEqual": isDeepStrictEqual,
 	"isArray": isArray,
-	"isBoolean": isBoolean,
-	"isNull": isNull,
-	"isNullOrUndefined": isNullOrUndefined,
-	"isNumber": isNumber,
-	"isString": isString,
-	"isUndefined": isUndefined,
-	"isRegExp": isRegExp,
-	"isObject": isObject,
-	"isDate": isDate,
-	"isError": isError,
-	"isFunction": isFunction,
-	"isPrimitive": isPrimitive,
-	"isBuffer": isBuffer,
 	"types": types,
 	"TextEncoder": TextEncoder,
 	"TextDecoder": TextDecoder,
@@ -302,14 +233,33 @@ if (isEntry(import.meta)) {
 	// Values are inspected as Node inspects them, past two levels, by class and across lines, as a program logs them.
 	class Point {
 		public x = 1;
-		public y = { "z": { "deep": { "deeper": [1, 2] } } };
+		public y = {
+			"z": {
+				"deep": {
+					"deeper": [1, 2]
+				}
+			}
+		};
 	}
 
-	const circular: Record<string, unknown> = { "name": "loop", "items": new Map([["a", new Set([1])]]) };
+	const circular: Record<string, unknown> = {
+		"name": "loop",
+		"items": new Map([
+			[
+				"a",
+				new Set([1])
+			]
+		])
+	};
 
 	circular["self"] = circular;
 
-	for (const value of [new Point(), circular, Array.from({ "length": 30 }, (_, index) => `line ${index}`), new Error("Bad input.")]) {
+	for (const value of [
+		new Point(),
+		circular,
+		Array.from({ "length": 30 }, (_, index) => `line ${index}`),
+		new Error("Bad input.")
+	]) {
 		assert.equal(inspect(value), node.inspect(value));
 		assert.equal(inspect(value, { "depth": 0, "colors": true }), node.inspect(value, { "depth": 0, "colors": true }));
 	}

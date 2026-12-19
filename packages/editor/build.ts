@@ -205,16 +205,32 @@ export function hostPlugins(): PluginOption[] {
 	];
 }
 
-// (almostnode takes its pure built-ins from these too, so the bundle has one copy of each)
+// (almostnode takes these built-ins from the bundle, so it has one copy of each: lib's best for each, or, where nothing in a
+// page has one, Node's names throwing when they're called)
 const NODE_POLYFILLS = [
-	"path",
-	"url",
-	"buffer",
 	"assert",
+	"async_hooks",
+	"buffer",
+	"cluster",
+	"dgram",
+	"diagnostics_channel",
+	"dns",
+	"domain",
 	"events",
+	"http2",
+	"https",
+	"inspector",
+	"path",
+	"perf_hooks",
 	"querystring",
+	"readline",
 	"stream",
 	"string_decoder",
+	"tls",
+	"tty",
+	"url",
+	"v8",
+	"vm",
 	"zlib"
 ];
 

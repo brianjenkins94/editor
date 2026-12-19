@@ -11,5 +11,11 @@
     "F-9",
     "F-19",
     "F-46"
+  ],
+  "questions": [
+    {
+      "id": "loaded-or-used",
+      "text": "A module's top level runs when it's loaded, so its declarations and the data it exports count as reached though nothing called or read them: almostnode imports every shim, and every kept run reached dgram's default export and cluster's constants without calling into either (F-141). A body runs only when it's called, so a declaration whose body nothing ran was loaded, not used; that much the spans already tell. Data they don't: whether a program read cluster.isPrimary isn't a statement. Does What Nothing Ran count a declaration as reached only by its body, and is a built-in's data counted by its reads (almostnode's require handing a program a module that records the names it reads), or is a module nothing called into, data and all, taken as unused?"
+    }
   ]
 }

@@ -1,34 +1,4 @@
-/**
- * async_hooks shim - Async tracking is not available in browser
- */
-
-export class AsyncResource {
-	public constructor(_type: string, _options?: object) {
-		// (nothing tracks async resources in the browser)
-	}
-
-	public static bind<T extends (...args: never[]) => unknown>(fn: T, _type?: string): T {
-		return fn;
-	}
-
-	/* eslint-disable ts/class-methods-use-this -- Node's API is an instance method */
-	public runInAsyncScope<A extends unknown[], T>(fn: (...args: A) => T, thisArg?: unknown, ...args: A): T {
-		return fn.apply(thisArg, args);
-	}
-
-	public emitDestroy(): this {
-		return this;
-	}
-
-	public asyncId(): number {
-		return 0;
-	}
-
-	public triggerAsyncId(): number {
-		return 0;
-	}
-	/* eslint-enable ts/class-methods-use-this */
-}
+import asyncHooks from "node:async_hooks";
 
 // Each AsyncLocalStorage's store where code runs now. A callback a promise calls runs with those of where it was
 // registered, so they carry across an await of a package's, which almostnode compiles to steps through then (D-23).
@@ -86,11 +56,6 @@ export class AsyncLocalStorage<T> {
 		carry();
 	}
 
-	// eslint-disable-next-line ts/class-methods-use-this -- Node's API is an instance method
-	public disable(): void {
-		// (nothing to stop tracking: a store is only where run or enterWith put it)
-	}
-
 	public getStore(): T | undefined {
 		return context.get(this) as T | undefined;
 	}
@@ -98,49 +63,10 @@ export class AsyncLocalStorage<T> {
 	public run<R, A extends unknown[]>(store: T, callback: (...values: A) => R, ...values: A): R {
 		return within(new Map(context).set(this, store), () => callback(...values));
 	}
-
-	public exit<R, A extends unknown[]>(callback: (...values: A) => R, ...values: A): R {
-		const stores = new Map(context);
-
-		stores.delete(this);
-
-		return within(stores, () => callback(...values));
-	}
-
-	public enterWith(store: T): void {
-		context = new Map(context).set(this, store);
-	}
 }
 
-export interface AsyncHook {
-	"enable": () => AsyncHook;
-	"disable": () => AsyncHook;
-}
-
-export function createHook(_callbacks: object): AsyncHook {
-	return {
-		"enable": function(): AsyncHook { return this; },
-		"disable": function(): AsyncHook { return this; }
-	};
-}
-
-export function executionAsyncId(): number {
-	return 0;
-}
-
-export function executionAsyncResource(): object {
-	return {};
-}
-
-export function triggerAsyncId(): number {
-	return 0;
-}
-
+// (the rest is the page's async_hooks, which has Node's names)
 export default {
-	"AsyncResource": AsyncResource,
-	"AsyncLocalStorage": AsyncLocalStorage,
-	"createHook": createHook,
-	"executionAsyncId": executionAsyncId,
-	"executionAsyncResource": executionAsyncResource,
-	"triggerAsyncId": triggerAsyncId
+	...asyncHooks,
+	"AsyncLocalStorage": AsyncLocalStorage
 };

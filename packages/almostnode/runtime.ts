@@ -10,45 +10,48 @@ import type { Process } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
 import assertShim from "node:assert";
 import bufferShim from "node:buffer";
+import clusterShim from "node:cluster";
+import dgramShim from "node:dgram";
+import diagnosticsChannelShim from "node:diagnostics_channel";
+import dnsShim from "node:dns";
+import dnsPromises from "node:dns/promises";
+// eslint-disable-next-line node/no-deprecated-api -- a program can still require it, as Node still has it
+import domainShim from "node:domain";
 import eventsShim from "node:events";
 // eslint-disable-next-line ts/no-restricted-imports -- a program's fs: it needs all of Node's API and raw bytes, which util/fs leaves out
 import * as disk from "node:fs";
+import http2Shim from "node:http2";
+import httpsShim from "node:https";
+import inspectorShim from "node:inspector";
+import inspectorPromises from "node:inspector/promises";
 import * as path from "node:path";
+import perfHooksShim from "node:perf_hooks";
 import querystringShim from "node:querystring";
+import readlineShim from "node:readline";
 import streamShim from "node:stream";
 import stringDecoder from "node:string_decoder";
 import * as timers from "node:timers";
+import tlsShim from "node:tls";
+import ttyShim from "node:tty";
 import * as urlShim from "node:url";
+import v8Shim from "node:v8";
+import vmShim from "node:vm";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as acorn from "acorn";
 import { resolve as resolveExports, imports as resolveImports } from "resolve.exports";
 import ts from "typescript";
-import * as asyncHooksShim from "./shims/async_hooks";
+import asyncHooksShim from "./shims/async_hooks";
 import * as childProcessShim from "./shims/child_process";
-import * as clusterShim from "./shims/cluster";
 import * as cryptoShim from "./shims/crypto";
-import * as dgramShim from "./shims/dgram";
-import * as diagnosticsChannelShim from "./shims/diagnostics_channel";
-import * as dnsShim from "./shims/dns";
-import * as domainShim from "./shims/domain";
 import { createFsShim } from "./shims/fs";
 import * as httpShim from "./shims/http";
-import * as http2Shim from "./shims/http2";
-import * as httpsShim from "./shims/https";
-import * as inspectorShim from "./shims/inspector";
 import { installed, installingDisk, setInstall } from "./shims/installs";
 import * as moduleShim from "./shims/module";
 import * as netShim from "./shims/net";
 import * as osShim from "./shims/os";
-import * as perfHooksShim from "./shims/perf_hooks";
 import { createProcess, runTicks } from "./shims/process";
-import * as readlineShim from "./shims/readline";
 import { consumers as streamConsumers } from "./shims/stream";
-import * as tlsShim from "./shims/tls";
-import * as ttyShim from "./shims/tty";
 import * as utilShim from "./shims/util";
-import * as v8Shim from "./shims/v8";
-import * as vmShim from "./shims/vm";
 import * as wasiShim from "./shims/wasi";
 
 import * as workerThreadsShim from "./shims/worker_threads";
@@ -848,7 +851,7 @@ const builtinModules: Record<string, unknown> = {
 	"crypto": cryptoShim,
 	"zlib": zlibShim,
 	"dns": dnsShim,
-	"dns/promises": dnsShim.promises,
+	"dns/promises": dnsPromises,
 	"stream/consumers": streamConsumers,
 	"stream/promises": streamShim.promises,
 	"stream/web": webStreams(),
@@ -871,7 +874,7 @@ const builtinModules: Record<string, unknown> = {
 	"vm": vmShim,
 	"wasi": wasiShim.default,
 	"inspector": inspectorShim,
-	"inspector/promises": inspectorShim,
+	"inspector/promises": inspectorPromises,
 	"async_hooks": asyncHooksShim,
 	"domain": domainShim,
 	"diagnostics_channel": diagnosticsChannelShim,
