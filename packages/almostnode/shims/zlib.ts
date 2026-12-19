@@ -1,9 +1,7 @@
-/**
- * Node.js zlib module shim
- * Provides basic compression utilities
- */
+import zlib from "node:zlib";
 
-import pako from "pako";
+// (a program's zlib is Node's, which a browser build takes from util's port, but for brotli: the port leaves it a stub,
+// and here it's brotli-wasm, a whole buffer at a time, and synchronous only once an asynchronous call has loaded it)
 
 // Brotli WASM instance - loaded lazily
 interface BrotliModule { "compress": (data: Uint8Array) => Uint8Array; "decompress": (data: Uint8Array) => Uint8Array }
@@ -75,36 +73,12 @@ function withBrotli(options: unknown, callback: Answered, work: (brotli: BrotliM
 	});
 }
 
-export function gzip(buffer: Buffer | string, callback: Answered): void {
-	answer(callback, () => pako.gzip(bytesOf(buffer)));
-}
-
-export function gunzip(buffer: Buffer, callback: Answered): void {
-	answer(callback, () => pako.ungzip(buffer));
-}
-
-export function deflate(buffer: Buffer | string, callback: Answered): void {
-	answer(callback, () => pako.deflate(bytesOf(buffer)));
-}
-
-export function inflate(buffer: Buffer, callback: Answered): void {
-	answer(callback, () => pako.inflate(buffer));
-}
-
-export function deflateRaw(buffer: Buffer | string, callback: Answered): void {
-	answer(callback, () => pako.deflateRaw(bytesOf(buffer)));
-}
-
-export function inflateRaw(buffer: Buffer, callback: Answered): void {
-	answer(callback, () => pako.inflateRaw(buffer));
-}
-
 // Brotli compression using brotli-wasm
-export function brotliCompress(buffer: Buffer | string, options: unknown, callback: Answered): void {
+export function brotliCompress(buffer: Buffer | string, options: unknown, callback?: Answered): void {
 	withBrotli(options, callback, (brotli) => brotli.compress(new Uint8Array(bytesOf(buffer))));
 }
 
-export function brotliDecompress(buffer: Buffer, options: unknown, callback: Answered): void {
+export function brotliDecompress(buffer: Buffer, options: unknown, callback?: Answered): void {
 	withBrotli(options, callback, (brotli) => brotli.decompress(new Uint8Array(buffer)));
 }
 
@@ -126,116 +100,14 @@ export function brotliDecompressSync(buffer: Buffer, _options?: unknown): Buffer
 	return Buffer.from(brotliModule.decompress(new Uint8Array(buffer)));
 }
 
-// Sync versions
-export function gzipSync(buffer: Buffer | string): Buffer {
-	const input = bytesOf(buffer);
+export * from "node:zlib";
 
-	return Buffer.from(pako.gzip(input));
-}
+const shim = Object.defineProperties({}, {
+	...Object.getOwnPropertyDescriptors(zlib),
+	"brotliCompress": { "value": brotliCompress, "enumerable": true },
+	"brotliDecompress": { "value": brotliDecompress, "enumerable": true },
+	"brotliCompressSync": { "value": brotliCompressSync, "enumerable": true },
+	"brotliDecompressSync": { "value": brotliDecompressSync, "enumerable": true }
+}) as typeof zlib;
 
-export function gunzipSync(buffer: Buffer): Buffer {
-	return Buffer.from(pako.ungzip(buffer));
-}
-
-export function deflateSync(buffer: Buffer | string): Buffer {
-	const input = bytesOf(buffer);
-
-	return Buffer.from(pako.deflate(input));
-}
-
-export function inflateSync(buffer: Buffer): Buffer {
-	return Buffer.from(pako.inflate(buffer));
-}
-
-export function deflateRawSync(buffer: Buffer | string): Buffer {
-	const input = bytesOf(buffer);
-
-	return Buffer.from(pako.deflateRaw(input));
-}
-
-export function inflateRawSync(buffer: Buffer): Buffer {
-	return Buffer.from(pako.inflateRaw(buffer));
-}
-
-// Constants
-export const constants = {
-	"Z_NO_FLUSH": 0,
-	"Z_PARTIAL_FLUSH": 1,
-	"Z_SYNC_FLUSH": 2,
-	"Z_FULL_FLUSH": 3,
-	"Z_FINISH": 4,
-	"Z_BLOCK": 5,
-	"Z_OK": 0,
-	"Z_STREAM_END": 1,
-	"Z_NEED_DICT": 2,
-	"Z_ERRNO": -1,
-	"Z_STREAM_ERROR": -2,
-	"Z_DATA_ERROR": -3,
-	"Z_MEM_ERROR": -4,
-	"Z_BUF_ERROR": -5,
-	"Z_VERSION_ERROR": -6,
-	"Z_NO_COMPRESSION": 0,
-	"Z_BEST_SPEED": 1,
-	"Z_BEST_COMPRESSION": 9,
-	"Z_DEFAULT_COMPRESSION": -1,
-	"Z_FILTERED": 1,
-	"Z_HUFFMAN_ONLY": 2,
-	"Z_RLE": 3,
-	"Z_FIXED": 4,
-	"Z_DEFAULT_STRATEGY": 0,
-	"ZLIB_VERNUM": 4784,
-	"Z_MIN_WINDOWBITS": 8,
-	"Z_MAX_WINDOWBITS": 15,
-	"Z_DEFAULT_WINDOWBITS": 15,
-	"Z_MIN_CHUNK": 64,
-	"Z_MAX_CHUNK": Infinity,
-	"Z_DEFAULT_CHUNK": 16384,
-	"Z_MIN_MEMLEVEL": 1,
-	"Z_MAX_MEMLEVEL": 9,
-	"Z_DEFAULT_MEMLEVEL": 8,
-	"Z_MIN_LEVEL": -1,
-	"Z_MAX_LEVEL": 9,
-	"Z_DEFAULT_LEVEL": -1,
-  // Brotli constants
-	"BROTLI_DECODE": 0,
-	"BROTLI_ENCODE": 1,
-	"BROTLI_OPERATION_PROCESS": 0,
-	"BROTLI_OPERATION_FLUSH": 1,
-	"BROTLI_OPERATION_FINISH": 2,
-	"BROTLI_OPERATION_EMIT_METADATA": 3,
-	"BROTLI_PARAM_MODE": 0,
-	"BROTLI_MODE_GENERIC": 0,
-	"BROTLI_MODE_TEXT": 1,
-	"BROTLI_MODE_FONT": 2,
-	"BROTLI_PARAM_QUALITY": 1,
-	"BROTLI_MIN_QUALITY": 0,
-	"BROTLI_MAX_QUALITY": 11,
-	"BROTLI_DEFAULT_QUALITY": 11,
-	"BROTLI_PARAM_LGWIN": 2,
-	"BROTLI_MIN_WINDOW_BITS": 10,
-	"BROTLI_MAX_WINDOW_BITS": 24,
-	"BROTLI_DEFAULT_WINDOW": 22,
-	"BROTLI_PARAM_LGBLOCK": 3,
-	"BROTLI_MIN_INPUT_BLOCK_BITS": 16,
-	"BROTLI_MAX_INPUT_BLOCK_BITS": 24
-};
-
-export default {
-	"gzip": gzip,
-	"gunzip": gunzip,
-	"deflate": deflate,
-	"inflate": inflate,
-	"deflateRaw": deflateRaw,
-	"inflateRaw": inflateRaw,
-	"gzipSync": gzipSync,
-	"gunzipSync": gunzipSync,
-	"deflateSync": deflateSync,
-	"inflateSync": inflateSync,
-	"deflateRawSync": deflateRawSync,
-	"inflateRawSync": inflateRawSync,
-	"brotliCompress": brotliCompress,
-	"brotliDecompress": brotliDecompress,
-	"brotliCompressSync": brotliCompressSync,
-	"brotliDecompressSync": brotliDecompressSync,
-	"constants": constants
-};
+export default shim;

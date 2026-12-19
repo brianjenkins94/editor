@@ -214,7 +214,8 @@ const NODE_POLYFILLS = [
 	"os",
 	"events",
 	"querystring",
-	"stream"
+	"stream",
+	"zlib"
 ];
 
 // Watched, the workbench is built again as a file it reaches changes, and a worker keeps one name, so an edit to Run

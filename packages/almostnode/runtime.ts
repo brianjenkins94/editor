@@ -50,7 +50,7 @@ import * as vmShim from "./shims/vm";
 import * as wasiShim from "./shims/wasi";
 
 import * as workerThreadsShim from "./shims/worker_threads";
-import * as zlibShim from "./shims/zlib";
+import zlibShim from "./shims/zlib";
 import { uint8ToBase64, uint8ToHex } from "./utils/binary-encoding";
 import { simpleHash } from "./utils/hash";
 
