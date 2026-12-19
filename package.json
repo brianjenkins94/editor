@@ -19,7 +19,6 @@
     "@types/node": "latest",
     "assert": "latest",
     "buffer": "latest",
-    "punycode": "latest",
     "readable-stream": "latest",
     "string_decoder": "latest",
     "tsx": "latest"

@@ -17,7 +17,7 @@ export function withoutInlineTests(code: string, file = "module.ts"): string {
 		if (ts.isIfStatement(statement) && statement.expression.getText(source) === "isEntry(import.meta)") {
 			const start = statement.getStart(source);
 
-			blanked = blanked.slice(0, start) + code.slice(start, statement.end).replaceAll(/[^\n]/gu, " ") + blanked.slice(statement.end);
+			blanked = blanked.slice(0, start) + code.slice(start, statement.end).replaceAll(/[^\n]/gu, (character) => " ".repeat(character.length)) + blanked.slice(statement.end);
 		}
 	}
 
@@ -63,6 +63,23 @@ if (isEntry(import.meta)) {
 	assert.ok(bundled.includes("export const answer: number = 42;"));
 	assert.equal(bundled.length, module.length);
 	assert.deepEqual(parseSync("module.ts", bundled).errors, []);
+
+	// each block is blanked to its length in code units, an emoji's two included, so a second block is found where it is,
+	// as two ports' tests are in one pre-bundled chunk
+	const twice = [
+		"export const answer = 42;",
+		"if (isEntry(import.meta)) {",
+		"\tconsole.log(\"😀\");",
+		"}",
+		"if (isEntry(import.meta)) {",
+		"\tconsole.log(answer);",
+		"}",
+		""
+	].join("\n");
+	const both = withoutInlineTests(twice);
+
+	assert.equal(both.length, twice.length);
+	assert.equal(both.trim(), "export const answer = 42;");
 
 	// a module without one is left as it is
 	assert.equal(withoutInlineTests("export const answer = 42;\n"), "export const answer = 42;\n");

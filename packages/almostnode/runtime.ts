@@ -10,8 +10,6 @@ import type { Process } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
 import assertShim from "node:assert";
 import bufferShim from "node:buffer";
-// eslint-disable-next-line node/no-deprecated-api -- a program's require("punycode") gets the built-in, deprecated but there in Node 24; the bundle's is npm's
-import punycode from "node:punycode";
 import eventsShim from "node:events";
 // eslint-disable-next-line ts/no-restricted-imports -- a program's fs: it needs all of Node's API and raw bytes, which util/fs leaves out
 import * as disk from "node:fs";
@@ -861,7 +859,6 @@ const builtinModules: Record<string, unknown> = {
 	"stream": streamShim,
 	"buffer": { ...bufferShim, "resolveObjectURL": resolveObjectURL },
 	"url": urlShim,
-	"punycode": punycode,
 	"querystring": querystringShim,
 	"util": utilShim,
 	"tty": ttyShim,
