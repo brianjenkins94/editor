@@ -734,7 +734,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// node, as the program runs it on a file, is a run of its own, which the workbench starts while this one waits, as
-	// node-test.test.mjs runs node on the tests it wrote. Another command runs as the terminal runs it, in the environment
+	// node-test.test.ts runs node on the tests it wrote. Another command runs as the terminal runs it, in the environment
 	// it's started with, while this one waits too (D-46).
 	setSpawner(function(command, spawned, options) {
 		const name = command.split("/").at(-1);

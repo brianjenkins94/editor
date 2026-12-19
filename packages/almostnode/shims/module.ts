@@ -218,7 +218,7 @@ export class SourceMap {
 	}
 }
 
-// TypeScript as JavaScript, as playwright's engine.test.mjs strips engine.ts to run it in a page. It's TypeScript's emit,
+// TypeScript as JavaScript, as playwright's engine.test.ts strips engine.ts to run it in a page. It's TypeScript's emit,
 // not Node's, so a type's place isn't kept as whitespace.
 export function stripTypeScriptTypes(code: string): string {
 	return ts.transpileModule(code, {

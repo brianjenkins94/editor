@@ -6,7 +6,7 @@
     "npm:@jridgewell/trace-mapping",
     "npm:jsonc-parser",
     "packages/admin/",
-    "packages/editor/test/in-editor/admin.spec.mjs"
+    "packages/editor/test/in-editor/admin.spec.ts"
   ],
   "needs": [
     "F-10",

@@ -23,7 +23,7 @@
  */
 import { createStitches } from "@stitches/core";
 
-import { layerOrder } from "./sheet.js";
+import { layerOrder } from "./sheet";
 import { tokens } from "./web-awesome";
 
 /** The palette: Web Awesome's tokens under the shell's names, for code that styles plain DOM or a library's widget, and

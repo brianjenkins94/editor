@@ -97,10 +97,10 @@ export function installRunSpec(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr,
 
 	vscode.commands.registerCommand("editor.spec.runAll", async () => {
 		using span = parent.span("editor.spec.runAll");
-		const specs = (await vscode.workspace.findFiles("**/*.spec.mjs", "**/node_modules/**")).toSorted((one, other) => one.path.localeCompare(other.path));
+		const specs = (await vscode.workspace.findFiles("**/*.spec.ts", "**/node_modules/**")).toSorted((one, other) => one.path.localeCompare(other.path));
 
 		if (specs.length === 0) {
-			void vscode.window.showErrorMessage("Run All Specs runs the workspace's specs (*.spec.mjs), and it has none.");
+			void vscode.window.showErrorMessage("Run All Specs runs the workspace's specs (*.spec.ts), and it has none.");
 
 			return;
 		}

@@ -7,7 +7,7 @@
     "packages/editor/env.d.ts",
     "packages/editor/extensions/command-tap.ts",
     "packages/editor/workbench/extensions.ts",
-    "packages/editor/test/in-editor/extensions.spec.mjs"
+    "packages/editor/test/in-editor/extensions.spec.ts"
   ],
   "needs": [
     "F-17",

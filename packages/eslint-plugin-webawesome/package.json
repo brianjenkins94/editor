@@ -10,7 +10,7 @@
     "src"
   ],
   "scripts": {
-    "test": "tsx ../silo/cli/index.ts test --files \"test/rules.test.mjs\" --run \"node --test\""
+    "test": "tsx ../silo/cli/index.ts test --files \"test/rules.test.ts\" --run \"node --import tsx --test\""
   },
   "keywords": [
     "eslint",

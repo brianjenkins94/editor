@@ -1,6 +1,6 @@
 {
   "title": "Static host",
-  "why": "The editor is a site: unpacked at any path on any static host, it serves an editor of its own, cross-origin isolated by a service worker where the host can't send the headers. Its paths are relative. A repository's address, `<owner>/<repo>` under its root, is the page too: the host's 404 page, 404.html, which finds the site's files a folder up (build/static-host.ts), answered 200 by the service worker, or on editor.unusuallygood.dev by its Worker (F-73). The service worker answers /workspace/ only at the site's root: a server in a preview has addresses of its own with /workspace/ in them, as Vite's /@fs/workspace/ for a file outside its folder (preview-port.spec.mjs).",
+  "why": "The editor is a site: unpacked at any path on any static host, it serves an editor of its own, cross-origin isolated by a service worker where the host can't send the headers. Its paths are relative. A repository's address, `<owner>/<repo>` under its root, is the page too: the host's 404 page, 404.html, which finds the site's files a folder up (build/static-host.ts), answered 200 by the service worker, or on editor.unusuallygood.dev by its Worker (F-73). The service worker answers /workspace/ only at the site's root: a server in a preview has addresses of its own with /workspace/ in them, as Vite's /@fs/workspace/ for a file outside its folder (preview-port.spec.ts).",
   "owns": [
     "npm:vite",
     "packages/editor/app/coi.ts",
@@ -11,7 +11,7 @@
     "packages/editor/shared/site.ts",
     "packages/editor/shared/socket-gate.ts",
     "packages/editor/shared/virtual-path.ts",
-    "packages/editor/test/in-editor/cdn-packages.spec.mjs"
+    "packages/editor/test/in-editor/cdn-packages.spec.ts"
   ],
   "needs": [
     "F-3",

@@ -8,7 +8,7 @@ import { SPEC_BUILTINS } from "./builtins";
 
 const PLAYWRIGHT_TEST = /(["'])@playwright\/test\1/gu;
 
-const HELPERS = /(["'])\.\/editor\.mjs\1/gu;
+const HELPERS = /(["'])\.\/editor\1/gu;
 
 const BUILTINS = new RegExp(`(["'])node:(${SPEC_BUILTINS.join("|")})\\1`, "gu");
 
@@ -21,7 +21,11 @@ export function serveSpecFiles(hub: Hub, tab: string, parent: Logger): () => voi
 		const { url } = args as { "url": string };
 
 		using span = parent.span("editor.spec.serve.answer", { "path": url });
-		const path = decodeURIComponent(url.split("?")[0]);
+		const asked = decodeURIComponent(url.split("?")[0]);
+		// (a relative import without its extension, as a spec imports ./api-stand-in, is its .ts file)
+		const path = fs.existsSync(asked) || !fs.existsSync(`${asked}.ts`)
+			? asked
+			: `${asked}.ts`;
 
 		if (!fs.existsSync(path)) {
 			span.end({ "status": 404 });

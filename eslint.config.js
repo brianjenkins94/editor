@@ -3,12 +3,12 @@ import { createRequire } from "node:module";
 import * as path from "node:path";
 import * as url from "node:url";
 import config from "@brianjenkins94/util/eslint";
-import webawesome from "./packages/eslint-plugin-webawesome/src/index.js";
+import webawesome from "./packages/eslint-plugin-webawesome/src/index.ts";
 
 // The Web Awesome components the app may use: what the theme package re-exports (packages/theme/src/components/, its
 // curated catalog, packages/theme/README.md, *Only through the theme*), and Web Awesome's whole catalog, so webawesome/known-components tells a component's tag
 // from a utility class. (Web Awesome resolved as the editor's code resolves it.)
-const THEME_COMPONENTS = readdirSync(new URL("packages/theme/src/components", import.meta.url)).filter((file) => file.endsWith(".js")).map((file) => file.slice(0, -".js".length));
+const THEME_COMPONENTS = readdirSync(new URL("packages/theme/src/components", import.meta.url)).filter((file) => file.endsWith(".ts")).map((file) => file.slice(0, -".ts".length));
 // Web Awesome's installed dist/. One that doesn't resolve, as a release that moves dist/ would, throws, so the two
 // rules that read its files (known-components, known-classes) are never off without a word.
 const WEB_AWESOME = path.dirname(path.dirname(path.dirname(createRequire(new URL("packages/editor/package.json", import.meta.url)).resolve("@awesome.me/webawesome/dist/components/button/button.js"))));

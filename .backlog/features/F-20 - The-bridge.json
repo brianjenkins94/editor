@@ -4,8 +4,8 @@
   "owns": [
     "packages/editor/extensions/bridge/",
     "packages/editor/workbench/bridge-link.ts",
-    "packages/editor/test/in-editor/messages.spec.mjs",
-    "packages/editor/test/in-editor/log.spec.mjs"
+    "packages/editor/test/in-editor/messages.spec.ts",
+    "packages/editor/test/in-editor/log.spec.ts"
   ],
   "needs": [
     "F-7",

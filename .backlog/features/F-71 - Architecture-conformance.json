@@ -4,7 +4,7 @@
   "parent": "F-8",
   "owns": [
     "packages/editor/shared/architecture-model.ts",
-    "packages/editor/test/in-editor/architecture.spec.mjs",
+    "packages/editor/test/in-editor/architecture.spec.ts",
     "packages/editor/workbench/architecture-check.ts",
     "packages/editor/workbench/architecture-store.ts"
   ],

@@ -3,7 +3,7 @@
   "why": "A package.json's scripts are tasks. Terminal: Run Task lists each by its folder and name, and the shell's Run menu lists them below Run the file in the editor (F-45). One picked runs `npm run <name>` in a terminal of its own, in its package's folder, and the task ends with the script's exit code. A script whose service is already running (F-52) isn't started again: its preview is asked to show instead.",
   "owns": [
     "packages/editor/shell/run-menu.tsx",
-    "packages/editor/test/in-editor/run-menu.spec.mjs",
+    "packages/editor/test/in-editor/run-menu.spec.ts",
     "packages/editor/workbench/tasks.ts"
   ],
   "needs": [

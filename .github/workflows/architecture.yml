@@ -32,13 +32,13 @@
         "!**/*.md",
         "!packages/*/test/**",
         "!packages/editor/bench/**",
-        "packages/editor/test/*.mjs",
+        "packages/editor/test/*.ts",
         "packages/editor/test/*.json",
         "packages/editor/test/in-editor/**",
         "packages/editor/test/workbench/**",
         "packages/editor/test/agent-tools/**",
         "packages/editor/test/fixtures/**",
-        "!packages/editor/test/*.test.mjs"
+        "!packages/editor/test/*.test.ts"
       ]
     },
     "push": {
@@ -66,13 +66,13 @@
         "!**/*.md",
         "!packages/*/test/**",
         "!packages/editor/bench/**",
-        "packages/editor/test/*.mjs",
+        "packages/editor/test/*.ts",
         "packages/editor/test/*.json",
         "packages/editor/test/in-editor/**",
         "packages/editor/test/workbench/**",
         "packages/editor/test/agent-tools/**",
         "packages/editor/test/fixtures/**",
-        "!packages/editor/test/*.test.mjs"
+        "!packages/editor/test/*.test.ts"
       ]
     },
     "schedule": [{ "cron": "0 6 * * 1" }],
@@ -85,13 +85,13 @@
     "group": "${{ github.workflow }}-${{ github.ref }}",
     "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
   },
-  # The editor's browser suites, in headless Chromium against its dev server (packages/editor/test/architecture-harness.mjs):
-  # `realms` loads every module the editor starts in a realm of its own there (test/worker-realms.mjs: BABLR's, Run File's
+  # The editor's browser suites, in headless Chromium against its dev server (packages/editor/test/architecture-harness.ts):
+  # `realms` loads every module the editor starts in a realm of its own there (test/worker-realms.ts: BABLR's, Run File's
   # and Run Spec's workers, and what the extensions start); `workbench` asks the workbench what an agent's tools ask it
   # (test/agent-tools/, a file per feature, each its own editor), and drives the editor's own surfaces with no UI — the
   # theme following the system's, the architecture's reports, the service worker on a first load, the admin app
   # (test/workbench/); `specs` is what runs in an editor, as a person uses it: every in-editor spec, run by Run Spec
-  # (test/in-editor.mjs, one spec at a time), two shards of their own (`specs-1`, `specs-2`: half the specs each);
+  # (test/in-editor.ts, one spec at a time), two shards of their own (`specs-1`, `specs-2`: half the specs each);
   # `performance` holds boot, a typed hover, a 1000-file load and memory and script by realm to performance-budgets.json,
   # and warns on a rise since the last green run here — whose `performance` artifact is its baseline. Each on a runner of
   # its own, so nothing shares the CPU while performance measures. They catch a wiring regression or an upstream
@@ -108,12 +108,12 @@
         "fail-fast": false,
         "matrix": {
           "include": [
-            { "shard": "realms", "files": "test/worker-realms.mjs" },
-            { "shard": "workbench", "files": "test/agent-tools/*.mjs test/workbench/*.mjs" },
+            { "shard": "realms", "files": "test/worker-realms.ts" },
+            { "shard": "workbench", "files": "test/agent-tools/*.ts test/workbench/*.ts" },
             # (two halves, each on a runner of its own: one at a time, every spec took 32 min on 2026-11-19, past the limit)
-            { "shard": "specs-1", "files": "test/in-editor.mjs", "part": "1/2" },
-            { "shard": "specs-2", "files": "test/in-editor.mjs", "part": "2/2" },
-            { "shard": "performance", "files": "test/performance.mjs" }
+            { "shard": "specs-1", "files": "test/in-editor.ts", "part": "1/2" },
+            { "shard": "specs-2", "files": "test/in-editor.ts", "part": "2/2" },
+            { "shard": "performance", "files": "test/performance.ts" }
           ]
         }
       },
@@ -153,7 +153,7 @@
           "env": { "GH_TOKEN": "${{ github.token }}" }
         },
         {
-          "run": "pnpm --filter ./packages/editor exec node --import tsx --test --test-concurrency=1 --test-global-setup=test/architecture-harness.mjs ${{ matrix.files }}",
+          "run": "pnpm --filter ./packages/editor exec node --import tsx --test --test-concurrency=1 --test-global-setup=test/architecture-harness.ts ${{ matrix.files }}",
           "env": {
             "GITHUB_REPOSITORY_OWNER": "${{ github.repository_owner }}",
             "PERF_BASELINE": "/tmp/performance-baseline/performance.json",

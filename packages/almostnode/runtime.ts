@@ -2848,7 +2848,7 @@ if (isEntry(import.meta)) {
 		assert.equal(many("./many/counter.js"), counter);
 		assert.throws(() => (program("child_process") as typeof import("node:child_process")).execFileSync("git", ["status"]), { "code": "ENOSYS" });
 
-		// A command the spawner the runtime is given runs, as the editor's run worker runs node for node-test.test.mjs, comes
+		// A command the spawner the runtime is given runs, as the editor's run worker runs node for node-test.test.ts, comes
 		// to what it says: what the child printed, and its exit, which throws from execFileSync where it isn't 0. One it
 		// can't start still fails as the system's does.
 		let inherited = "";

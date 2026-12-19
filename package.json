@@ -20,14 +20,17 @@
     "@pkgjs/parseargs": "latest",
     "@tsconfig/node-lts": "latest",
     "@types/node": "latest",
+    "ajv": "latest",
     "assert": "latest",
     "buffer": "latest",
     "node-inspect-extracted": "latest",
     "pako": "latest",
+    "playwright": "latest",
     "readable-stream": "latest",
     "string_decoder": "latest",
     "tsx": "latest",
-    "vite": "latest"
+    "vite": "latest",
+    "zod": "latest"
   },
   "engines": {
     "node": ">=24.0.0",

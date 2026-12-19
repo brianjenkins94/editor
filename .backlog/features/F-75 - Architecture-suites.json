@@ -1,13 +1,13 @@
 {
   "title": "Architecture suites",
-  "why": "The editor runs in CI as a browser runs it, so a change that breaks its wiring, or an upstream monaco-vscode-api release, fails before it ships. In headless Chromium against the dev server: every module the editor starts loads in a realm of its own, every in-editor spec passes, the workbench answers what agents' tools ask of it, and boot, a typed hover, a 1000-file load and each realm's memory stay within performance-budgets.json (the workbench's shared buffers, its workspace and the runs' stores, on a line of their own: Chrome counts a buffer whole, used or not, so with them the workbench's line would hide what else it holds), with a warning on a rise since the last green run. CI runs them in architecture.yml, its own workflow, so they don't hold back the release.",
+  "why": "The editor runs in CI as a browser runs it, so a change that breaks its wiring, or an upstream monaco-vscode-api release, fails before it ships. In headless Chromium against the dev server: every module the editor starts loads in a realm of its own, every in-editor spec passes, the workbench answers what agents' tools ask of it, and boot, a typed hover, a 1000-file load and each realm's memory stay within performance-budgets.json (the workbench's shared buffers, its workspace and the runs' stores, on a line of their own: Chrome counts a buffer whole, used or not, so with them the workbench's line would hide what else it holds), with a warning on a rise since the last green run. CI runs them in architecture.yml, its own workflow, so they don't hold back the release. They run under tsx, which follows the root tsconfig's paths to the root's util, so the root installs the peers they reach: playwright, zod and ajv.",
   "owns": [
     "packages/editor/test/agent-tools/",
-    "packages/editor/test/architecture-harness.mjs",
-    "packages/editor/test/in-editor.mjs",
+    "packages/editor/test/architecture-harness.ts",
+    "packages/editor/test/in-editor.ts",
     "packages/editor/test/performance-budgets.json",
-    "packages/editor/test/performance.mjs",
-    "packages/editor/test/worker-realms.mjs",
+    "packages/editor/test/performance.ts",
+    "packages/editor/test/worker-realms.ts",
     "packages/editor/test/workbench/"
   ],
   "needs": [

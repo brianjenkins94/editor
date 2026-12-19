@@ -186,7 +186,7 @@ export const CLOSURES = marks<Closure>();
 export const CLASSES = new WeakMap<object, Class>();
 
 // A function or class of the program's, as a string, is its source, as Node's is, not tsval's function that runs it: a
-// page's evaluate sends a function so (playwright's engine.test.mjs).
+// page's evaluate sends a function so (playwright's engine.test.ts).
 // WARN: a TypeScript file's keeps its types, where Node's strip-types has spaces.
 const hostToString = Object.getOwnPropertyDescriptor(Function.prototype, "toString").value as (this: unknown) => string;
 

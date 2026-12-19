@@ -69,7 +69,7 @@ through this package (`webawesome/through-theme`), and uses only the components 
 to allow another, add `src/components/<name>.js` and `.d.ts`, each a one-line re-export
 ([*Only through the theme*](#only-through-the-theme)).
 
-A component that opens a popup (dropdown, popover, select) loads `src/popups.js`, which stops every open one as its page
+A component that opens a popup (dropdown, popover, select) loads `src/popups.ts`, which stops every open one as its page
 goes away: open, a popup listens on the windows above it (to keep its place), so a frame removed with one open was kept
 by them, whole.
 
@@ -109,7 +109,7 @@ isn't layered (VS Code's, in `theme/styles/workbench`). `stylesheet()` is a surf
 
 ## The budget
 
-What's left is budgeted (`budget.json`, checked by `test/budget.mjs`): the declarations in every call on the theme's
+What's left is budgeted (`budget.json`, checked by `test/budget.ts`): the declarations in every call on the theme's
 Stitches, however it's imported (the surfaces' `theme/styles/*`, the theme's own sheets, and any outside the theme), and
 the comments that turn a `webawesome/*` rule off, in every file git tracks. The components and tokens aren't: they're
 the vocabulary. Each may only go down; a raise means editing `budget.json`, where
@@ -307,9 +307,9 @@ the budget.
   options, slots as arrays, `children` for the default one, and `on*` handlers with the `app-` / `wa-` prefix dropped,
   and gives the package its `custom-elements.json`. Preact and React use the same element in JSX. Recipes stay as they
   are, a function returning a class.
-- **Web Awesome is an optional peer**, by deriving what it provides: `scripts/web-awesome.mjs` writes
+- **Web Awesome is an optional peer**, by deriving what it provides: `scripts/web-awesome.ts` writes
   `src/web-awesome.ts` (its layer order; each token's default, which `recipe()` inlines as the `var()` fallback; each
-  element's native counterpart, which `webAwesomeOr(tag)` makes when it isn't registered), and `test/web-awesome.mjs`
+  element's native counterpart, which `webAwesomeOr(tag)` makes when it isn't registered), and `test/web-awesome.ts`
   fails when that's stale. Without Web Awesome a component is plainer but works, its handlers the same.
 - **Stitches isn't a peer**: an implementation detail, bundled and pinned ([*Stitches only, in the theme*](#stitches-only-in-the-theme)).
 

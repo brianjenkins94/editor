@@ -12,7 +12,7 @@
   "decision": [
     "The installer takes a package built for the wasm32 CPU, as one built for the editor's own (versions.ts's isPlatform), and almostnode loads its main, not its browser build, which awaits at its top level, where a require can't wait (runtime.ts's tryResolveMain).",
     "node:wasi is @tybys/wasm-util's WASI, over the run's fs (almostnode's shims/wasi.ts). A package the module looks for under a node_modules is installed as one required is, so rolldown finds the package a tsconfig.json extends.",
-    "A worker_threads Worker is a Web Worker of the run's worker (run/thread.ts): it mounts the same buffers of the workspace, the store and /tmp, runs its file in almostnode, whose parentPort holds what it's sent until something listens, as Node's does (rolldown 1.5's thread listens only after its top-level await), and what it prints is the run's (packages.spec.mjs's test)."
+    "A worker_threads Worker is a Web Worker of the run's worker (run/thread.ts): it mounts the same buffers of the workspace, the store and /tmp, runs its file in almostnode, whose parentPort holds what it's sent until something listens, as Node's does (rolldown 1.5's thread listens only after its top-level await), and what it prints is the run's (packages.spec.ts's test)."
   ],
   "consequences": [
     "A package that publishes a wasm32-wasi binding runs in the editor at the binding's speed: a run that bundles a one-line module with rolldown took 10 s in the editor, most of it loading the binding. The binding is fetched once per version, as any package is.",

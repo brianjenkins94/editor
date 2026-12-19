@@ -5,8 +5,8 @@
   "owns": [
     "packages/editor/app/vscode.tsx",
     "packages/editor/shared/pane-link.ts",
-    "packages/editor/test/in-editor/color-theme.spec.mjs",
-    "packages/editor/test/in-editor/workspace-settings.spec.mjs",
+    "packages/editor/test/in-editor/color-theme.spec.ts",
+    "packages/editor/test/in-editor/workspace-settings.spec.ts",
     "packages/editor/workbench/Workbench.tsx",
     "packages/editor/workbench/theme-follow.ts",
     "packages/editor/workbench/workbench-entry.tsx",

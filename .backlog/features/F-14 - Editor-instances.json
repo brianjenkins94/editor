@@ -5,6 +5,6 @@
   "owns": [
     "packages/editor/shared/instance.ts",
     "packages/editor/shell/reset.ts",
-    "packages/editor/test/in-editor/instances.spec.mjs"
+    "packages/editor/test/in-editor/instances.spec.ts"
   ]
 }

@@ -19,7 +19,7 @@ the editor's debugger, where there's no browser to launch and no DevTools Protoc
 
 ## What it promises
 
-Playwright's semantics, held to Playwright itself: `test/engine.test.mjs` makes each Playwright call on both — a real
+Playwright's semantics, held to Playwright itself: `test/engine.test.ts` makes each Playwright call on both — a real
 Playwright page in Chromium, and our `Page` running our engine in that same page — over one fixture
 (`test/fixture.html`), and they must find the same elements.
 
@@ -37,7 +37,7 @@ Playwright page in Chromium, and our `Page` running our engine in that same page
 
 Frames: `frameLocator` goes into a same-origin iframe, as deep as they nest. Typing reaches an EditContext (Monaco's) as real keys do. Open shadow roots are gone into, by selectors crossing them too, as Playwright's are. Not here: closed ones, other origins' frames, `page.frames()`, screenshots, file uploads, drag and drop, and the `>>` selector syntax.
 
-Routes (`src/route.ts`): `page.route(url, handler, { times })`, `unroute`, `unrouteAll`, with a glob, a RegExp or a predicate, matched as Playwright matches them (`test/route.test.mjs` holds the globs to Playwright's own). The newest route answers first; `fallback` hands a request to the one before; a handler that throws aborts it. A glob or RegExp crosses to the driver, which holds only what it matches; with a predicate, every request is held. Not here: changing a continued request, and `route.fetch`.
+Routes (`src/route.ts`): `page.route(url, handler, { times })`, `unroute`, `unrouteAll`, with a glob, a RegExp or a predicate, matched as Playwright matches them (`test/route.test.ts` holds the globs to Playwright's own). The newest route answers first; `fallback` hands a request to the one before; a handler that throws aborts it. A glob or RegExp crosses to the driver, which holds only what it matches; with a predicate, every request is held. Not here: changing a continued request, and `route.fetch`.
 
 `npm test` runs them: `expect`'s matchers on plain values inline in `src/expect.ts`, and the rest against Playwright in a
 headless Chromium (`launchChromium`, from util: Playwright's own build, Chrome, or `CHROME_PATH`).

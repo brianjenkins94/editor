@@ -67,7 +67,7 @@ function packagesIn(model: Model): Map<string, { "folder": string; "exports": Re
 
 // The repository's files a string in a file names: a path from its folder, or from one above it as a build's entry point
 // is, one a build globs, or a package of the repository's, by its exports. A path to nothing from its folder may be
-// served from another, as a spec's editor.mjs is, so it names every file of that name.
+// served from another, as a spec's editor.ts is, so it names every file of that name.
 function filesNamed(quoted: string, file: string, tracked: ReadonlySet<string>, packages: ReturnType<typeof packagesIn>): string[] {
 	const folder = path.posix.dirname(file);
 

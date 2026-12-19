@@ -4,7 +4,7 @@ import { defineConfig, runnerImport } from "vite";
 import { deployment } from "./deployment";
 
 // COVERAGE=1 (the reach record: packages/editor/build/coverage.ts, as the editor's own build counts its modules): the app's
-// modules counted, and the account and theme packages it links, so test/workbench/admin.mjs's tests say what they ran. Through
+// modules counted, and the account and theme packages it links, so test/workbench/admin.ts's tests say what they ran. Through
 // Vite's runner, as coverage.ts's imports name no extension and Node refuses those.
 const { coverage } = ["1", "full"].includes(process.env["COVERAGE"] ?? "") ? (await runnerImport<{ "coverage": () => Plugin[] }>(url.fileURLToPath(new URL("../editor/build/coverage.ts", import.meta.url)))).module : { "coverage": (): Plugin[] => [] };
 

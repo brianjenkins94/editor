@@ -8,7 +8,7 @@
     "packages/editor/shared/coverage.ts",
     "packages/editor/shared/evidence-realm.js",
     "packages/editor/shared/evidence-runtime.ts",
-    "packages/editor/test/in-editor/coverage.spec.mjs"
+    "packages/editor/test/in-editor/coverage.spec.ts"
   ],
   "needs": [
     "F-41"

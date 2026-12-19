@@ -9,5 +9,5 @@
   "needs": [
     "F-47"
   ],
-  "untested": "Its tools ask hub requests that drive VS Code's own debug session, and those are F-75's to test, as its architecture suite drives the editor: test/agent-tools/debugger-driven.mjs starts a file to a breakpoint, steps it, reads its Local scope, continues it to its end and its output, moves its breakpoint as the gutter does, stops it, and skips a write it stopped asking at."
+  "untested": "Its tools ask hub requests that drive VS Code's own debug session, and those are F-75's to test, as its architecture suite drives the editor: test/agent-tools/debugger-driven.ts starts a file to a breakpoint, steps it, reads its Local scope, continues it to its end and its output, moves its breakpoint as the gutter does, stops it, and skips a write it stopped asking at."
 }

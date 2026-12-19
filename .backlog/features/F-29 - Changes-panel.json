@@ -10,7 +10,7 @@
     "npm:react-dom",
     "packages/editor/shell/git-codehike.tsx",
     "packages/editor/shell/git-panel.tsx",
-    "packages/editor/test/in-editor/review-panel.spec.mjs"
+    "packages/editor/test/in-editor/review-panel.spec.ts"
   ],
   "needs": [
     "F-7",

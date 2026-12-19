@@ -300,7 +300,7 @@ export async function preBuild(watch = false): Promise<void> {
 					"workbench": "workbench/workbench-entry.tsx",
 					"run-host": "run/host/frame.ts",
 					"spec/runner": "spec/runner.ts",
-					"spec/editor": "spec/editor.mjs",
+					"spec/editor": "spec/editor.ts",
 					// (almostnode's shim where it keeps one, else lib's, as a program's node:<name> is)
 					...Object.fromEntries(SPEC_BUILTINS.map((name) => [
 						`spec/node/${name}`,

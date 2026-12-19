@@ -1993,7 +1993,7 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
-		// As node-test.test.mjs has node run the tests.cjs it wrote: a .cjs file is CommonJS, with its module and exports,
+		// As node-test.test.ts has node run the tests.cjs it wrote: a .cjs file is CommonJS, with its module and exports,
 		// where it is, and a require of what the host loads, as it loads a package.
 		logged.length = 0;
 		assert.deepEqual(outcome(await run(await program("legacy.cjs", [

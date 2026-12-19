@@ -1,5 +1,5 @@
 /**
- * What the components need from Web Awesome, derived from Web Awesome (scripts/web-awesome.mjs: generated, don't edit):
+ * What the components need from Web Awesome, derived from Web Awesome (scripts/web-awesome.ts: generated, don't edit):
  * its layer order, the default of each token a component reads, and each element's native counterpart.
  */
 export const layers = "@layer wa-native, wa-base, wa-utilities, wa-color-palette, wa-color-variant, wa-theme, wa-theme-dimension, wa-theme-overrides;";

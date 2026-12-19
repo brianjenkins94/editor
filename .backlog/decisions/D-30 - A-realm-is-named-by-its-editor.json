@@ -16,7 +16,7 @@
   ],
   "consequences": [
     "The service worker serves every editor, so it's named `shared` and a command still counts what it ran for another editor meanwhile.",
-    "A release of VS Code that starts its extension host another way leaves its workers unnamed, which coverage.spec.mjs fails on."
+    "A release of VS Code that starts its extension host another way leaves its workers unnamed, which coverage.spec.ts fails on."
   ],
   "alternatives": [
     "Leave the overlap: coverage would be right only with one editor open.",

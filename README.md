@@ -69,7 +69,7 @@ messages name what to use instead.
 - **Anything else** is a surface's styles: Stitches, in `packages/theme/src/styles/<surface>.ts`, imported from
   `theme/styles/<surface>`. Nothing outside the theme calls Stitches (`theme/stitches` is the theme's own) or has a
   stylesheet. It's budgeted: `packages/theme/budget.json` may only go down
-  (`node --test packages/theme/test/budget.mjs`). If you remove styling, lower the budget; if you must add, raise it
+  (`node --import tsx --test packages/theme/test/budget.ts`). If you remove styling, lower the budget; if you must add, raise it
   there, where the diff shows it.
 
 ## The queue

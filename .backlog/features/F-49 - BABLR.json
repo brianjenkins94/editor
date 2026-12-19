@@ -11,7 +11,7 @@
     "packages/bablr-language-ts/",
     "packages/editor/bablr/",
     "packages/editor/build/bablr.ts",
-    "packages/editor/test/in-editor/bablr.spec.mjs"
+    "packages/editor/test/in-editor/bablr.spec.ts"
   ],
   "needs": [
     "F-7",

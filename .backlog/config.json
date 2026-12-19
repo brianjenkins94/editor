@@ -19,6 +19,6 @@
     "packages/editor/run/vite.ts",
     "packages/editor/run/wrangler.ts",
     "packages/editor/shared/evidence-realm.js",
-    "packages/editor/test/architecture-harness.mjs"
+    "packages/editor/test/architecture-harness.ts"
   ]
 }
