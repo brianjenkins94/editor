@@ -47,8 +47,9 @@ Each is a choice between two good things. Where two conflict, the one higher up 
 Where this repository departs from CLAUDE.md, and why.
 
 - **It's unlicensed for now:** no `LICENSE`, and no `license` in `package.json`, until its author picks one.
-- **almostnode takes `node:fs` whole,** not util/fs. It's a program's own `fs`, so it needs all of Node's API and a
-  file's raw bytes, which util/fs leaves out. Its import says so, past `ts/no-restricted-imports`.
+- **almostnode and the editor's node:test take `node:fs` whole,** not util/fs. It's a program's own `fs`, so it needs all
+  of Node's API and a file's raw bytes, which util/fs leaves out, and node:test writes a reporter's file where the program
+  runs (`packages/editor/spec/node-test.ts`). Each import says so, past `ts/no-restricted-imports`.
 - **silo is split between lib and `packages/silo`.** lib runs its install itself, and lib's `util/mcp/tool` keeps a run
   ledger and a policy gate on silo's paths, layout, runs, evidence, policy and `enforce/decide`, so those stay in lib,
   with what evidence imports. The rest is here: the command line, and the span annotations, in editor-api's `spans.ts`.

@@ -1,4 +1,4 @@
-// The editor's node:test (spec/node-test.js), run here by Node as the debugger runs it: a test's `timeout`
+// The editor's node:test (spec/node-test.ts), run here by Node as the debugger runs it: a test's `timeout`
 // fails it as node's does once it hasn't settled in time, and one that settles within it passes; and its `mock` holds
 // where node's does, the same tests passing under both; its reporters are given the events node's are; and a failed hook
 // fails the process as node's does.
@@ -15,12 +15,14 @@ async function ran(body, { node = false, playwright = false, flags = [], files =
 	const folder = await fs.mkdtemp(path.join(fs.tmpdir(), "node-test-"));
 
 	try {
-		// (CommonJS, as the debugger loads it: its own folder's package is a module one)
-		await fs.copyFile(new URL("../spec/node-test.js", import.meta.url), path.join(folder, "node-test.cjs"));
-		await fs.writeFile(path.join(folder, "playwright-test.cjs"), fs.readFileSync(new URL("../spec/playwright-test.js", import.meta.url)).replace("require(\"node:test\")", "require(\"./node-test.cjs\")"));
-		await fs.writeFile(path.join(folder, "tests.cjs"), playwright
-			? `globalThis.__editorPlaywright = { "page": () => ({}), "release": async () => {} };\nconst { test } = require("./playwright-test.cjs");\n${body}\n`
-			: `const test = require(${JSON.stringify(node ? "node:test" : "./node-test.cjs")});\n${body}\n`);
+		// (the TypeScript as the run's worker hands it over, which Node runs by stripping its types; the page's host is set by a
+		// module of its own, imported first, as imports run before the code around them)
+		await fs.copyFile(new URL("../spec/node-test.ts", import.meta.url), path.join(folder, "node-test.ts"));
+		await fs.writeFile(path.join(folder, "playwright-test.ts"), fs.readFileSync(new URL("../spec/playwright-test.ts", import.meta.url)).replace("from \"node:test\"", "from \"./node-test.ts\""));
+		await fs.writeFile(path.join(folder, "host.mjs"), "globalThis.__editorPlaywright = { \"page\": () => ({}), \"release\": async () => {} };\n");
+		await fs.writeFile(path.join(folder, "tests.mjs"), playwright
+			? `import "./host.mjs";\nimport { test } from "./playwright-test.ts";\n${body}\n`
+			: `import test from ${JSON.stringify(node ? "node:test" : "./node-test.ts")};\n${body}\n`);
 
 		for (const [name, text] of Object.entries(files)) {
 			await fs.writeFile(path.join(folder, name), text);
@@ -28,7 +30,7 @@ async function ran(body, { node = false, playwright = false, flags = [], files =
 
 		const { stdout, status } = spawnSync(process.execPath, [
 			...flags,
-			path.join(folder, "tests.cjs")
+			path.join(folder, "tests.mjs")
 		], {
 			"cwd": folder,
 			"encoding": "utf8",
@@ -83,7 +85,7 @@ test("a hook that fails fails the process, as node's does, though no test ran", 
 
 // Tests of `mock` that hold under node's own, so under the editor's they say it does as node's does.
 const MOCKED = String.raw`
-const assert = require("node:assert/strict");
+import assert from "node:assert/strict";
 const { mock } = test;
 
 test("timers: due ones run on a tick, in the order they're due; one set as another runs is due from the tick's end; cleared ones don't", () => {
@@ -191,7 +193,7 @@ export default async function* (source) {
 
 test("reporters: a module --test-reporter names is given the events node's gives it, suites, subtests, skips and todos too", async () => {
 	const body = String.raw`
-const assert = require("node:assert");
+import assert from "node:assert";
 
 test.describe("Sum", () => {
 	test("adds", () => { assert.equal(1 + 1, 2); });

@@ -6,7 +6,7 @@ import { Page, expect as playwrightExpect } from "@brianjenkins94/playwright";
 // A counter the instrumenter writes before a statement (almostnode/instrument): always a statement of its own.
 const COUNTER = /\b__ev\.s\(\d+\);?/gu;
 
-// What playwright-test.js finds as `__editorPlaywright`: a page per test, each op run in its preview window by the shell
+// What playwright-test.ts finds as `__editorPlaywright`: a page per test, each op run in its preview window by the shell
 // (`playwright.run`), and `expect`. `released` is told as a test's page is done with, before its window closes.
 export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 	const rpc = createRpcClient(hub);

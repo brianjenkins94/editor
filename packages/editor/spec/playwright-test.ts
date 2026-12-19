@@ -1,6 +1,6 @@
 /**
  * `@playwright/test`, as a test file run in the editor has it: Playwright's test API over the editor's node:test
- * (node-test.js, so each test is told and traced as any other, and stepping and breakpoints work in it), with a `page`
+ * (node-test.ts, so each test is told and traced as any other, and stepping and breakpoints work in it), with a `page`
  * per test that has a window of its own: the preview you have open, or the one it opens by going somewhere. The page and `expect` are packages/playwright's, handed over by the
  * debug worker (`__editorPlaywright`): they run in the worker, not stepped, and each op runs on the preview's page in
  * the shell (`playwright.run`).
@@ -9,13 +9,11 @@
  * `browserName` fixtures, and its info), `.skip` (declared, or called in a test), `.fixme`, `.only`, `.describe` (`.skip`,
  * `.only`, `.serial`, `.parallel`, `.configure`), `beforeEach`, `afterEach`, `beforeAll`, `afterAll`, `step`, `info`;
  * `expect`; `test.setTimeout`, in a test for it (its hooks included, counted from its first) or outside one for the tests
- * after, as Playwright's, on the run's clock (node-test.js). Not here: `test.extend` (fixtures of your own), `test.use`'s
+ * after, as Playwright's, on the run's clock (node-test.ts). Not here: `test.extend` (fixtures of your own), `test.use`'s
  * options (accepted, unused), other browsers, contexts, and a default timeout: a test that never settles, with none set,
  * ends with the run.
  */
-"use strict";
-
-const nodeTest = require("node:test");
+import nodeTest from "node:test";
 
 /** The debug worker's (absent elsewhere): `page()` makes a page, and `expect`. */
 const host = globalThis.__editorPlaywright;
@@ -32,7 +30,7 @@ let running = false;
 let timeout;
 /** Each test's time: when its first body (a hook's or its own) started, its timeout, and how to fail what's running. */
 const clocks = new WeakMap();
-// (the run's clock, as node-test.js times a test: what `mock.timers` puts on the global later isn't it)
+// (the run's clock, as node-test.ts times a test: what `mock.timers` puts on the global later isn't it)
 const { "setTimeout": later, "clearTimeout": cancel } = globalThis;
 
 function fixturesOf(context) {
@@ -99,7 +97,7 @@ function wrapped(fn) {
 }
 
 /** `(title, details?, body)`, as Playwright declares a test or a hook, as node:test's arguments. */
-function declared(title, details, body) {
+function declared(title, details?, body?) {
 	if (typeof title === "function") {
 		return [wrapped(title)];
 	}
@@ -118,7 +116,7 @@ function skip(condition = true, reason = undefined) {
 	}
 }
 
-function test(title, details, body) {
+function test(title, details?, body?) {
 	return nodeTest.test(...declared(title, details, body));
 }
 
@@ -163,13 +161,17 @@ describe.parallel = describe;
 describe.configure = () => undefined;
 test.describe = describe;
 
-test.beforeEach = (title, body) => nodeTest.beforeEach(declared(title, body).at(-1));
-test.afterEach = (title, body) => nodeTest.afterEach(declared(title, body).at(-1));
-test.beforeAll = (title, body) => nodeTest.before(declared(title, body).at(-1));
-test.afterAll = (title, body) => nodeTest.after(declared(title, body).at(-1));
+test.beforeEach = (title, body?) => nodeTest.beforeEach(declared(title, body).at(-1));
+test.afterEach = (title, body?) => nodeTest.afterEach(declared(title, body).at(-1));
+test.beforeAll = (title, body?) => nodeTest.before(declared(title, body).at(-1));
+test.afterAll = (title, body?) => nodeTest.after(declared(title, body).at(-1));
 
 const expect = host?.expect ?? (() => {
 	throw outside();
 });
 
-module.exports = { "test": test, "expect": expect, "devices": {}, "defineConfig": (config) => config };
+export const devices = {};
+export const defineConfig = (config) => config;
+
+export default test;
+export { expect, test };

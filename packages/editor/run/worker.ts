@@ -23,10 +23,10 @@ import { callerFs, fsCaller } from "../shared/fs-caller";
 import { sharedMount } from "../shared/shared-mount";
 import { isTestFile } from "../shared/test-selection";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
-import nodeTest from "../spec/node-test.js?raw";
 import { editorPlaywright } from "../spec/playwright-host";
-import playwrightTest from "../spec/playwright-test.js?raw";
-import playwright from "../spec/playwright.js?raw";
+import playwright from "../spec/playwright.ts?raw";
+import playwrightTest from "../spec/playwright-test.ts?raw";
+import nodeTest from "../spec/node-test.ts?raw";
 import { parseEnv } from "./env";
 import esbuild from "./esbuild.ts?raw";
 import { Request, Response } from "./fetch";
@@ -445,11 +445,11 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 	// (node:test, as the spec runner has it, F-25: a package's, so its output is the program's)
 	fs.mkdirSync("/editor");
-	fs.writeFileSync("/editor/node-test.js", nodeTest);
+	fs.writeFileSync("/editor/node-test.ts", nodeTest);
 	// (@playwright/test, as the spec runner has it: its pages are preview windows, which the shell drives over the hub)
-	fs.writeFileSync("/editor/playwright-test.js", playwrightTest);
+	fs.writeFileSync("/editor/playwright-test.ts", playwrightTest);
 	// (playwright's chromium: a browser launched is the preview windows, as a spec's page is, D-28)
-	fs.writeFileSync("/editor/playwright.js", playwright);
+	fs.writeFileSync("/editor/playwright.ts", playwright);
 	// (wrangler and cloudflare:workers: the API's Worker, run in this worker, D-25)
 	fs.writeFileSync("/editor/wrangler.ts", wrangler);
 	// (esbuild, in a node_modules of the editor's, so what it does is decided as a package's is: D-52)
@@ -666,10 +666,10 @@ addEventListener("message", async function(event: MessageEvent) {
 		},
 		// (the program's and its packages' alike, so a package that requires @playwright/test gets the editor's, not npm's)
 		"modules": {
-			"node:test": "/editor/node-test.js",
-			"@playwright/test": "/editor/playwright-test.js",
-			"playwright": "/editor/playwright.js",
-			"playwright-core": "/editor/playwright.js",
+			"node:test": "/editor/node-test.ts",
+			"@playwright/test": "/editor/playwright-test.ts",
+			"playwright": "/editor/playwright.ts",
+			"playwright-core": "/editor/playwright.ts",
 			"esbuild": `${ESBUILD}/index.ts`,
 			// (only where the dev server runs a config for what its plugins give: a program that runs Vite gets Vite)
 			...environment["EDITOR_VITE_IMPORT"] === undefined

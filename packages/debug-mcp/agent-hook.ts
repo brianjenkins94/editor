@@ -6,9 +6,9 @@ import * as path from "node:path";
 
 const PORT = 7378;
 
-/** A command's programs, in order, once each: `cd a && npx eslint b | head` is `cd npx head`, and a substitution's are
- *  its own (`pid=$(lsof -t | head)` is `lsof head`). */
-function programsOf(command) {
+// A command's programs, in order, once each: `cd a && npx eslint b | head` is `cd npx head`, and a substitution's are
+// its own (`pid=$(lsof -t | head)` is `lsof head`).
+function programsOf(command: string) {
 	return [...new Set(command.replace(/\$\(|[`()]/gu, " ; ").split(/\|\||&&|[|;\n]/u).map((part) => part.trim().split(/\s+/u).find((word) => word !== "" && !/^\w+=/u.test(word) && !word.startsWith("-"))).filter(Boolean))].join(" ");
 }
 

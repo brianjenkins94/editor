@@ -18,9 +18,12 @@
  * run. A `timeout` is the run's clock's, as the program's own time is: in the debugger, where the code runs many times
  * slower than in Node, a limit written for Node holds for what the test waits on, not for how long its code takes.
  */
-"use strict";
-
-const assert = require("node:assert");
+import assert from "node:assert";
+// (node:fs as the program has it, not util/fs: this is the program's own node:test, README.md, *Exceptions*)
+// eslint-disable-next-line ts/no-restricted-imports
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as url from "node:url";
 
 /** The run's own timers and clock, as they are when this loads: what the runner itself waits with, mocked or not. */
 // (bound: a browser's timers throw "Illegal invocation" when called on another object)
@@ -33,7 +36,7 @@ const tell = typeof globalThis.__editorTest === "function" ? globalThis.__editor
 const made = [];
 
 /** node:test's `mock.fn`: a function that keeps each call (`.mock.calls`), and runs `implementation` (else `original`). */
-function fn(original = function () {}, implementation = original, options = {}) {
+function fn(original = function () {}, implementation = original, options: { "times"?: number } = {}) {
 	const calls = [];
 	let current = implementation;
 	const once = [];
@@ -105,7 +108,7 @@ const timers = (() => {
 	let next = 1;
 	/** What's set: by id, each with when it's due, what it runs, and its interval if it repeats. */
 	const queue = new Map();
-	const set = (callback, delay, args, every) => {
+	const set = (callback, delay, args, every?) => {
 		const id = next;
 
 		next += 1;
@@ -159,7 +162,7 @@ const timers = (() => {
 				throw Object.assign(new Error("MockTimers is already enabled!"), { "code": "ERR_INVALID_STATE" });
 			}
 
-			now = typeof at === "object" ? at.getTime() : Number(at);
+			now = typeof at === "object" ? (at as Date).getTime() : Number(at);
 			enabled = apis.flatMap((api) => names[api] ?? []);
 
 			for (const name of enabled) {
@@ -273,12 +276,11 @@ function eventsOf() {
 	};
 }
 
-const reporters = reporting.filter((each) => each.name !== "spec").map(({ name, destination }) => {
-	const fs = require("node:fs");
-	const path = require("node:path");
-	const loaded = name.startsWith("file:")
-		? require(require("node:url").fileURLToPath(name))
-		: require(path.resolve(process.cwd(), name));
+// (loaded as the run starts: each module reporter's events, as the run reports them)
+let reporters = [];
+
+const reportersOf = async () => Promise.all(reporting.filter((each) => each.name !== "spec").map(async ({ name, destination }) => {
+	const loaded = await import(name.startsWith("file:") ? name : url.pathToFileURL(path.resolve(process.cwd(), name)).href);
 	const reporter = loaded.default ?? loaded;
 	const events = eventsOf();
 
@@ -299,7 +301,7 @@ const reporters = reporting.filter((each) => each.name !== "spec").map(({ name, 
 			}
 		})()
 	};
-});
+}));
 
 // An event, to each module reporter, as node's are: `test:start`, then `test:pass` or `test:fail`, a suite's too.
 function report(type, titles, data = {}) {
@@ -318,7 +320,7 @@ function report(type, titles, data = {}) {
 
 // A test or a suite that came to `outcome`, as node's test:pass or test:fail says it: a skip's or a todo's reason, how
 // long it took, and what it threw.
-function ended(titles, outcome, began, type, { error, ...reasons } = {}) {
+function ended(titles, outcome, began, type, { error, ...reasons }: { "error"?: unknown; [reason: string]: unknown } = {}) {
 	report(outcome === "fail"
 		? "test:fail"
 		: "test:pass", titles, {
@@ -360,7 +362,7 @@ function schedule() {
 }
 
 function declare(kind, args, extra = {}) {
-	const { name, options, fn } = parse(...args);
+	const { name, options, fn } = parse(args[0], args[1], args[2]);
 	const node = { "kind": kind, "name": String(name), "options": { ...options, ...extra }, "fn": fn, "children": [], "hooks": hooks(), "parent": declaring };
 
 	declaring.children.push(node);
@@ -420,7 +422,7 @@ function call(fn, context) {
 	}
 
 	if (fn.length >= 2) {
-		return new Promise((resolve, reject) => {
+		return new Promise<void>((resolve, reject) => {
 			fn(context, (error) => (error ? reject(error) : resolve()));
 		});
 	}
@@ -521,7 +523,7 @@ async function runTest(node, titles, suite, depth) {
 		get "passed"() { return error === undefined; },
 		"mock": mock,
 		"test": (...args) => {
-			const { name, options, fn } = parse(...args);
+			const { name, options, fn } = parse(args[0], args[1], args[2]);
 			const child = { "kind": "test", "name": String(name), "options": options, "fn": fn, "children": [], "hooks": hooks(), "parent": node };
 			const running = runTest(child, [...titles, child.name], suite, depth + 1);
 
@@ -632,6 +634,8 @@ async function runSuite(suite, titles, depth) {
 }
 
 async function runAll() {
+	reporters = await reportersOf();
+
 	try {
 		await runSuite(root, [], 0);
 	} catch (error) {
@@ -660,15 +664,23 @@ async function runAll() {
 	tell("done", String(counts.fail));
 }
 
-module.exports = test;
+const before = hook("before");
+const after = hook("after");
+const beforeEach = hook("beforeEach");
+const afterEach = hook("afterEach");
+
+// (node's default export is `test`, with the rest on it too)
 Object.assign(test, {
 	"mock": mock,
 	"test": test,
 	"it": test,
 	"describe": describe,
 	"suite": describe,
-	"before": hook("before"),
-	"after": hook("after"),
-	"beforeEach": hook("beforeEach"),
-	"afterEach": hook("afterEach")
+	"before": before,
+	"after": after,
+	"beforeEach": beforeEach,
+	"afterEach": afterEach
 });
+
+export default test;
+export { after, afterEach, before, beforeEach, describe, test as it, mock, describe as suite, test };

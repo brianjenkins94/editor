@@ -3,7 +3,7 @@
  * store, so logs_query and spans_query answer which tools an agent used, which failed or were slow, which answered with
  * more than it could read, and what it did around the editor while one was open. The editor's tools are spanned as they
  * cross this MCP server's transport (`observe`); every other tool — the shell, the file tools, what goes around the
- * editor — as the agent's own client posts it (`POST /agent/tool`, from Claude Code's hooks: ../agent-hook.mjs).
+ * editor — as the agent's own client posts it (`POST /agent/tool`, from Claude Code's hooks: ../agent-hook.ts).
  */
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";

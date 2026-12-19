@@ -69,4 +69,7 @@ function launched() {
 	return browser;
 }
 
-module.exports = { "chromium": chromium, "devices": {} };
+export const devices = {};
+
+export default { "chromium": chromium, "devices": devices };
+export { chromium };

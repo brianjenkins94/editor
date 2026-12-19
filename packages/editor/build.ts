@@ -279,7 +279,7 @@ export async function preBuild(watch = false): Promise<void> {
 				// backlog's git, takes its way without.
 				"node:child_process": resolvePath("../almostnode/shims/child_process.ts"),
 				"@playwright/test": resolvePath("./spec/runner.ts"),
-				"node:test": resolvePath("./spec/node-test.js")
+				"node:test": resolvePath("./spec/node-test.ts")
 			}
 		},
 		// A worker is built with plugins of its own: the workbench's polyfills and counting.
