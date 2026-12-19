@@ -44,19 +44,7 @@ export function cpus(): {
 	"speed": number;
 	"times": { "user": number; "nice": number; "sys": number; "idle": number; "irq": number };
 }[] {
-	const cpu = {
-		"model": "Virtual CPU",
-		"speed": 2400,
-		"times": {
-			"user": 0,
-			"nice": 0,
-			"sys": 0,
-			"idle": 0,
-			"irq": 0
-		}
-	};
-
-	return [cpu, cpu]; // Simulate 2 CPUs
+	throw new Error("Not yet implemented.");
 }
 
 // The page's cores, as a run records its machine's (util's nodeEnvironment).
@@ -112,13 +100,7 @@ export function userInfo(): {
 	"shell": string;
 	"homedir": string;
 } {
-	return {
-		"username": "user",
-		"uid": 1000,
-		"gid": 1000,
-		"shell": "/bin/bash",
-		"homedir": "/home/user"
-	};
+	throw new Error("Not yet implemented.");
 }
 
 export function endianness(): "BE" | "LE" {

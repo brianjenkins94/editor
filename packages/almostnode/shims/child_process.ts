@@ -91,18 +91,7 @@ export class ChildProcess extends EventEmitter {
 }
 
 export function exec(_command: string, ...args: unknown[]): ChildProcess {
-	const callback = args.findLast((arg) => typeof arg === "function") as ((error: Error) => void) | undefined;
-	const child = new ChildProcess();
-
-	queueMicrotask(() => {
-		if (callback !== undefined) {
-			callback(enosys("spawn"));
-		} else {
-			child.emit("error", enosys("spawn"));
-		}
-	});
-
-	return child;
+	throw new Error("Not yet implemented.");
 }
 
 export function execFile(_file: string, ...args: unknown[]): ChildProcess {

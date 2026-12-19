@@ -43,70 +43,23 @@ export class Socket extends Duplex {
 	public connecting = false;
 	public readyState = "closed";
 
-	private _connected = false;
-	private readonly _localAddress = "127.0.0.1";
-	private readonly _localPort = 0;
-
 	public constructor(options?: SocketOptions) {
 		super();
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API has these as instance methods. */
 	public connect(
 		portOrOptions: number | { "port": number; "host"?: string },
 		hostOrCallback?: string | (() => void),
 		callback?: () => void
 	): this {
-		let port: number;
-		let host = "127.0.0.1";
-		let cb: (() => void) | undefined;
-
-		if (typeof portOrOptions === "number") {
-			port = portOrOptions;
-			if (typeof hostOrCallback === "string") {
-				host = hostOrCallback;
-				cb = callback;
-			} else {
-				cb = hostOrCallback;
-			}
-		} else {
-			({ port } = portOrOptions);
-			host = portOrOptions.host || "127.0.0.1";
-			cb = typeof hostOrCallback === "function"
-				? hostOrCallback
-				: callback;
-		}
-
-		this.connecting = true;
-		this.remoteAddress = host;
-		this.remotePort = port;
-		this.remoteFamily = "IPv4";
-		this.readyState = "opening";
-
-    // Simulate async connection
-		queueMicrotask(() => {
-			this._connected = true;
-			this.connecting = false;
-			this.readyState = "open";
-			this.emit("connect");
-			if (cb) {
-				cb();
-			}
-		});
-
-		return this;
+		throw new Error("Not yet implemented.");
 	}
 
 	public address(): AddressInfo | null {
-		if (!this._connected) {
-			return null;
-		}
-
-		return {
-			"address": this._localAddress,
-			"family": "IPv4",
-			"port": this._localPort
-		};
+		throw new Error("Not yet implemented.");
 	}
+	/* eslint-enable ts/class-methods-use-this */
 
 	public override setEncoding(encoding: BufferEncoding): this {
 		return this;
@@ -147,7 +100,6 @@ export class Socket extends Duplex {
 	}
 
 	public override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
-		this._connected = false;
 		this.readyState = "closed";
 		callback(error);
 	}
@@ -366,17 +318,7 @@ export function createConnection(
 export const connect = createConnection;
 
 export function isIP(input: string): number {
-  // Simple IPv4 check
-	if (/^(?:\d{1,3}\.){3}\d{1,3}$/u.test(input)) {
-		return 4;
-	}
-
-  // Simple IPv6 check
-	if (/^(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}$/iu.test(input)) {
-		return 6;
-	}
-
-	return 0;
+	throw new Error("Not yet implemented.");
 }
 
 export function isIPv4(input: string): boolean {

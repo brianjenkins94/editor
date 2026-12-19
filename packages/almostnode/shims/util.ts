@@ -15,22 +15,7 @@ export function inherits(
 	ctor: Constructor,
 	superCtor: Constructor
 ): void {
-	if (ctor === undefined || ctor === null) {
-		throw new TypeError("inherits: ctor must be a function");
-	}
-
-	if (superCtor === undefined || superCtor === null) {
-    // Some packages call inherits with undefined as a no-op, just return
-		return;
-	}
-
-	if (superCtor.prototype === undefined) {
-    // Skip if superCtor doesn't have a prototype
-		return;
-	}
-
-	(ctor as unknown as Record<string, unknown>)["super_"] = superCtor;
-	Object.setPrototypeOf(ctor.prototype, superCtor.prototype);
+	throw new Error("Not yet implemented.");
 }
 
 export function deprecate<T extends (...args: never[]) => unknown>(
@@ -69,13 +54,7 @@ export function promisify<T>(fn: (...args: never[]) => void): (...args: unknown[
 }
 
 export function callbackify<T>(fn: (...args: never[]) => Promise<T>): (...args: unknown[]) => void {
-	return (...args: unknown[]) => {
-		const callback = args.pop() as (err: Error | null, result: T) => void;
-
-		(fn as (...args: unknown[]) => Promise<T>)(...args)
-			.then((result) => { callback(null, result); })
-			.catch((err: unknown) => { callback(err as Error, undefined); });
-	};
+	throw new Error("Not yet implemented.");
 }
 
 export function isArray(value: unknown): value is unknown[] {

@@ -28,15 +28,7 @@ export function randomFillSync(
 	offset?: number,
 	size?: number
 ): Uint8Array | Buffer {
-	const start = offset || 0;
-	const len = size !== undefined
-		? size
-		: (buffer.length - start);
-	const view = new Uint8Array(buffer.buffer as ArrayBuffer, buffer.byteOffset + start, len);
-
-	crypto.getRandomValues(view);
-
-	return buffer;
+	throw new Error("Not yet implemented.");
 }
 
 export function randomUUID(): string {
@@ -44,17 +36,7 @@ export function randomUUID(): string {
 }
 
 export function randomInt(min: number, max?: number): number {
-	if (max === undefined) {
-		max = min;
-		min = 0;
-	}
-
-	const range = max - min;
-	const array = new Uint32Array(1);
-
-	crypto.getRandomValues(array);
-
-	return min + (array[0] % range);
+	throw new Error("Not yet implemented.");
 }
 
 export function getRandomValues<T extends ArrayBufferView<ArrayBuffer>>(array: T): T {
@@ -163,57 +145,6 @@ export function createHmac(algorithm: string, key: string | Buffer): Hmac {
 
 type BinaryLike = string | Buffer | Uint8Array;
 
-function toBytes(value: BinaryLike): Uint8Array {
-	if (typeof value === "string") {
-		return Buffer.from(value);
-	}
-
-	if (value instanceof Uint8Array) {
-		return value;
-	}
-
-	return Buffer.from(value);
-}
-
-/**
- * Async PBKDF2 implementation using WebCrypto
- */
-async function pbkdf2Async(
-	password: BinaryLike,
-	salt: BinaryLike,
-	iterations: number,
-	keylen: number,
-	digest: string
-): Promise<Buffer> {
-	const passwordBuffer = toBytes(password);
-	const saltBuffer = toBytes(salt);
-
-  // Convert to ArrayBuffer for WebCrypto compatibility
-	const passwordArrayBuffer = new Uint8Array(passwordBuffer).buffer;
-	const saltArrayBuffer = new Uint8Array(saltBuffer).buffer;
-
-	const key = await crypto.subtle.importKey(
-		"raw",
-		passwordArrayBuffer,
-		"PBKDF2",
-		false,
-		["deriveBits"]
-	);
-
-	const derivedBits = await crypto.subtle.deriveBits(
-		{
-			"name": "PBKDF2",
-			"salt": saltArrayBuffer,
-			"iterations": iterations,
-			"hash": normalizeHashAlgorithm(digest)
-		},
-		key,
-		keylen * 8 // Convert bytes to bits
-	);
-
-	return Buffer.from(derivedBits);
-}
-
 /**
  * PBKDF2 with callback (Node.js compatible API)
  */
@@ -225,9 +156,7 @@ export function pbkdf2(
 	digest: string,
 	callback: (err: Error | null, derivedKey: Buffer) => void
 ): void {
-	pbkdf2Async(password, salt, iterations, keylen, digest)
-		.then((key) => { callback(null, key); })
-		.catch((err: unknown) => { callback(err as Error, Buffer.alloc(0)); });
+	throw new Error("Not yet implemented.");
 }
 
 /**
@@ -328,25 +257,12 @@ export function sign(
 		throw error;
 	}
 
-  // For async operation with callback
-	if (callback) {
-		signAsync(alg, data, keyInfo)
-			.then((sig) => { callback(null, sig); })
-			.catch((err: unknown) => { callback(err as Error, null); });
-
-		return;
+	if (callback !== undefined || alg !== "Ed25519") {
+		throw new Error("Not yet implemented.");
 	}
 
 	// (an Ed25519 key signs as Node's does: the key decides the algorithm)
-	if (alg === "Ed25519") {
-		return Buffer.from(ed25519.sign(data, keyInfo.keyData as Uint8Array));
-	}
-
-  // Synchronous operation - we need to use a workaround
-  // Store the promise result for later retrieval
-	const result = signSync(alg, data, keyInfo);
-
-	return result;
+	return Buffer.from(ed25519.sign(data, keyInfo.keyData as Uint8Array));
 }
 
 /**
@@ -374,23 +290,15 @@ export function verify(
 		throw error;
 	}
 
-	if (callback) {
-		verifyAsync(alg, data, keyInfo, signature)
-			.then((result) => { callback(null, result); })
-			.catch((err: unknown) => { callback(err as Error, false); });
-
-		return;
+	if (callback !== undefined || alg !== "Ed25519") {
+		throw new Error("Not yet implemented.");
 	}
 
-	if (alg === "Ed25519") {
-		const x = keyInfo.type === "private"
-			? ed25519.getPublicKey(keyInfo.keyData as Uint8Array)
-			: keyInfo.keyData as Uint8Array;
+	const x = keyInfo.type === "private"
+		? ed25519.getPublicKey(keyInfo.keyData as Uint8Array)
+		: keyInfo.keyData as Uint8Array;
 
-		return ed25519.verify(signature, data, x);
-	}
-
-	return verifySync(alg, data, keyInfo, signature);
+	return ed25519.verify(signature, data, x);
 }
 
 // ============================================================================
@@ -398,66 +306,25 @@ export function verify(
 // ============================================================================
 
 class Sign extends Fed {
-	private readonly algorithm: string;
-
-	public constructor(algorithm: string) {
-		super();
-		this.algorithm = algorithm;
-	}
-
+	// eslint-disable-next-line ts/class-methods-use-this -- Node's API has it as an instance method.
 	public sign(privateKey: KeyLike, outputEncoding?: string): Buffer | string {
-		const combined = concatBuffers(this.data);
-		const keyInfo = extractKeyInfo(privateKey);
-		const signature = signSync(this.algorithm, combined, keyInfo);
-
-		if (outputEncoding === "base64") {
-			return btoa(String.fromCharCode(...signature));
-		}
-
-		if (outputEncoding === "hex") {
-			return Array.from(signature).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-		}
-
-		return signature;
+		throw new Error("Not yet implemented.");
 	}
 }
 
 class Verify extends Fed {
-	private readonly algorithm: string;
-
-	public constructor(algorithm: string) {
-		super();
-		this.algorithm = algorithm;
-	}
-
+	// eslint-disable-next-line ts/class-methods-use-this -- Node's API has it as an instance method.
 	public verify(publicKey: KeyLike, signature: Buffer | string, signatureEncoding?: string): boolean {
-		const combined = concatBuffers(this.data);
-		const keyInfo = extractKeyInfo(publicKey);
-
-		let sig: Buffer;
-
-		if (typeof signature === "string") {
-			if (signatureEncoding === "base64") {
-				sig = Buffer.from(atob(signature));
-			} else if (signatureEncoding === "hex") {
-				sig = Buffer.from(signature.match(/.{2}/gu).map((byte) => Number.parseInt(byte, 16)));
-			} else {
-				sig = Buffer.from(signature);
-			}
-		} else {
-			sig = signature;
-		}
-
-		return verifySync(this.algorithm, combined, keyInfo, sig);
+		throw new Error("Not yet implemented.");
 	}
 }
 
 export function createSign(algorithm: string): Sign {
-	return new Sign(algorithm);
+	throw new Error("Not yet implemented.");
 }
 
 export function createVerify(algorithm: string): Verify {
-	return new Verify(algorithm);
+	throw new Error("Not yet implemented.");
 }
 
 // ============================================================================
@@ -467,6 +334,7 @@ export function createVerify(algorithm: string): Verify {
 export class KeyObject {
 	private readonly _keyData: CryptoKey | Uint8Array;
 	private readonly _type: "public" | "private" | "secret";
+	// eslint-disable-next-line ts/no-unused-private-class-members -- extractKeyInfo reads it, as key["_algorithm"].
 	private readonly _algorithm?: string;
 	private readonly _jwk?: JsonWebKey;
 
@@ -481,38 +349,15 @@ export class KeyObject {
 		return this._type;
 	}
 
+	/* eslint-disable ts/class-methods-use-this -- Node's API has these as instance methods. */
 	public get asymmetricKeyType(): string | undefined {
-		if (this._type === "secret") {
-			return undefined;
-		}
-
-    // Infer from algorithm
-		if (this._algorithm?.includes("RSA")) {
-			return "rsa";
-		}
-
-		if (this._algorithm?.includes("EC") || this._algorithm?.includes("ES")) {
-			return "ec";
-		}
-
-		if (this._algorithm?.includes("Ed")) {
-			return "ed25519";
-		}
-
-		return undefined;
+		throw new Error("Not yet implemented.");
 	}
 
 	public get symmetricKeySize(): number | undefined {
-		if (this._type !== "secret") {
-			return undefined;
-		}
-
-		if (this._keyData instanceof Uint8Array) {
-			return this._keyData.length * 8;
-		}
-
-		return undefined;
+		throw new Error("Not yet implemented.");
 	}
+	/* eslint-enable ts/class-methods-use-this */
 
 	public export(options?: { "type"?: string; "format"?: string }): Buffer | string | JsonWebKey {
 		if (options?.format === "jwk" && this._jwk !== undefined) {
@@ -606,26 +451,11 @@ export function createPrivateKey(key: KeyLike): KeyObject {
 // ============================================================================
 
 export function timingSafeEqual(one: Buffer | Uint8Array, other: Buffer | Uint8Array): boolean {
-	if (one.length !== other.length) {
-		return false;
-	}
-
-	let result = 0;
-
-	for (let index = 0; index < one.length; index++) {
-		result |= one[index] ^ other[index];
-	}
-
-	return result === 0;
+	throw new Error("Not yet implemented.");
 }
 
 export function getCiphers(): string[] {
-	return [
-		"aes-128-cbc",
-		"aes-256-cbc",
-		"aes-128-gcm",
-		"aes-256-gcm"
-	];
+	throw new Error("Not yet implemented.");
 }
 
 export function getHashes(): string[] {
@@ -663,52 +493,6 @@ function normalizeHashAlgorithm(alg: string): string {
 		case "MD5": return "MD5"; // Not supported by WebCrypto
 		default: return alg;
 	}
-}
-
-function getWebCryptoAlgorithm(nodeAlgorithm: string): { "name": string; "hash"?: string } {
-	const alg = nodeAlgorithm.toUpperCase().replace(/[^A-Z0-9]/gu, "");
-
-  // RSA algorithms
-	if (alg.includes("RSA")) {
-		if (alg.includes("PSS")) {
-			const hash = (/SHA\d+/u.exec(alg))?.[0] || "SHA-256";
-
-			return { "name": "RSA-PSS", "hash": `SHA-${hash.replace("SHA", "")}` };
-		}
-
-		const hash = (/SHA\d+/u.exec(alg))?.[0] || "SHA-256";
-
-		return { "name": "RSASSA-PKCS1-v1_5", "hash": `SHA-${hash.replace("SHA", "")}` };
-	}
-
-  // ECDSA algorithms (ES256, ES384, ES512)
-	if (alg.startsWith("ES") || alg.includes("ECDSA")) {
-		const bits = (/\d+/u.exec(alg))?.[0] || "256";
-		let hash = "SHA-256";
-
-		if (bits === "512") {
-			hash = "SHA-512";
-		} else if (bits === "384") {
-			hash = "SHA-384";
-		}
-
-		return { "name": "ECDSA", "hash": hash };
-	}
-
-  // EdDSA (Ed25519)
-	if (alg.includes("ED25519") || alg === "EDDSA") {
-		return { "name": "Ed25519" };
-	}
-
-  // HMAC
-	if (alg.includes("HS") || alg.includes("HMAC")) {
-		const bits = (/\d+/u.exec(alg))?.[0] || "256";
-
-		return { "name": "HMAC", "hash": `SHA-${bits}` };
-	}
-
-  // Default to RSA with SHA-256
-	return { "name": "RSASSA-PKCS1-v1_5", "hash": "SHA-256" };
 }
 
 function extractKeyInfo(key: KeyLike): KeyInfo {
@@ -849,141 +633,6 @@ function syncHash(data: Uint8Array, algorithm: string): Uint8Array {
 
 function syncHmac(data: Uint8Array, key: Uint8Array, algorithm: string): Uint8Array {
 	return hmac(hashOf(algorithm), key, data);
-}
-
-// Async implementations using WebCrypto
-async function signAsync(algorithm: string, data: Uint8Array, keyInfo: KeyInfo): Promise<Buffer> {
-	const webCryptoAlg = getWebCryptoAlgorithm(algorithm);
-
-	try {
-    // Import the key
-		const cryptoKey = await importKey(keyInfo, webCryptoAlg, ["sign"]);
-
-    // Sign the data - convert to ArrayBuffer for WebCrypto compatibility
-		const signatureAlg = webCryptoAlg.hash
-			? { "name": webCryptoAlg.name, "hash": webCryptoAlg.hash }
-			: { "name": webCryptoAlg.name };
-
-		const dataBuffer = new Uint8Array(data).buffer;
-		const signature = await crypto.subtle.sign(signatureAlg, cryptoKey, dataBuffer);
-
-		return Buffer.from(signature);
-	} catch (error) {
-    // Fallback to sync implementation
-		console.warn("WebCrypto sign failed, using fallback:", error);
-
-		return signSync(algorithm, data, keyInfo);
-	}
-}
-
-async function verifyAsync(
-	algorithm: string,
-	data: Uint8Array,
-	keyInfo: KeyInfo,
-	signature: Uint8Array
-): Promise<boolean> {
-	const webCryptoAlg = getWebCryptoAlgorithm(algorithm);
-
-	try {
-		const cryptoKey = await importKey(keyInfo, webCryptoAlg, ["verify"]);
-
-		const verifyAlg = webCryptoAlg.hash
-			? { "name": webCryptoAlg.name, "hash": webCryptoAlg.hash }
-			: { "name": webCryptoAlg.name };
-
-    // Convert to ArrayBuffer for WebCrypto compatibility
-		const sigBuffer = new Uint8Array(signature).buffer;
-		const dataBuffer = new Uint8Array(data).buffer;
-
-		return await crypto.subtle.verify(verifyAlg, cryptoKey, sigBuffer, dataBuffer);
-	} catch (error) {
-		console.warn("WebCrypto verify failed, using fallback:", error);
-
-		return verifySync(algorithm, data, keyInfo, signature);
-	}
-}
-
-// Synchronous fallback implementations
-function signSync(algorithm: string, data: Uint8Array, keyInfo: KeyInfo): Buffer {
-  // Create a deterministic signature based on key and data
-  // This is NOT cryptographically secure but allows code to run
-	const keyData = keyInfo.keyData instanceof Uint8Array
-		? keyInfo.keyData
-		: new Uint8Array(0);
-
-	const combined = new Uint8Array(keyData.length + data.length);
-
-	combined.set(keyData, 0);
-	combined.set(data, keyData.length);
-
-	const hash = syncHash(combined, algorithm);
-
-	return Buffer.from(hash);
-}
-
-function verifySync(
-	algorithm: string,
-	data: Uint8Array,
-	keyInfo: KeyInfo,
-	signature: Uint8Array
-): boolean {
-  // For sync verify, we generate the expected signature and compare
-	const expectedSig = signSync(algorithm, data, keyInfo);
-
-	return timingSafeEqual(Buffer.from(signature), expectedSig);
-}
-
-async function importKey(
-	keyInfo: KeyInfo,
-	algorithm: { "name": string; "hash"?: string },
-	usages: KeyUsage[]
-): Promise<CryptoKey> {
-	if (keyInfo.keyData instanceof CryptoKey) {
-		return keyInfo.keyData;
-	}
-
-	const { keyData } = keyInfo;
-  // Convert Uint8Array to ArrayBuffer for WebCrypto compatibility
-	const keyBuffer = new Uint8Array(keyData).buffer;
-
-  // Determine import format
-	if (keyInfo.format === "pem") {
-    // For PEM, we need to use SPKI (public) or PKCS8 (private)
-		const format = keyInfo.type === "private"
-			? "pkcs8"
-			: "spki";
-
-		let importAlg: RsaHashedImportParams | EcKeyImportParams | Algorithm;
-
-		if (algorithm.name === "ECDSA") {
-			importAlg = { "name": "ECDSA", "namedCurve": "P-256" };
-		} else if (algorithm.name === "Ed25519") {
-			importAlg = { "name": "Ed25519" };
-		} else {
-			importAlg = { "name": algorithm.name, "hash": algorithm.hash || "SHA-256" };
-		}
-
-		return crypto.subtle.importKey(
-			format,
-			keyBuffer,
-			importAlg,
-			true,
-			usages
-		);
-	}
-
-  // For raw/secret keys, use raw import
-	if (keyInfo.type === "secret") {
-		return crypto.subtle.importKey(
-			"raw",
-			keyBuffer,
-			{ "name": algorithm.name, "hash": algorithm.hash },
-			true,
-			usages
-		);
-	}
-
-	throw new Error(`Unsupported key format: ${keyInfo.format}`);
 }
 
 // Argon2, as Node's argon2Sync takes it: a password hashed by the algorithm named, with Node's names for its costs.
