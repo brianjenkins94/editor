@@ -4,185 +4,10 @@
  */
 import assertShim from "node:assert";
 import { parseArgs } from "node:util";
+// Node's own inspect and format, from its util.js: values print as Node 24 prints them, but for what only V8 can see
+// from inside, a promise's value, an iterator's entries and a WeakMap's.
+import { format, formatWithOptions, inspect, stripVTControlCharacters } from "node-inspect-extracted";
 import { isEntry } from "@brianjenkins94/util/env";
-
-// What's given past a format's placeholders, or with no format, follows it as Node's does: a string as it is, anything
-// else inspected.
-function printed(value: unknown): string {
-	if (typeof value === "string") {
-		return value;
-	}
-
-	return inspect(value);
-}
-
-export function format(fmt: unknown, ...args: unknown[]): string {
-	if (typeof fmt !== "string") {
-		return [fmt, ...args].map((arg) => printed(arg)).join(" ");
-	}
-
-	let argIndex = 0;
-	const formatted = fmt.replace(/%[sdjifoO%]/gu, (match) => {
-		if (match === "%%") {
-			return "%";
-		}
-
-		if (argIndex >= args.length) {
-			return match;
-		}
-
-		const arg = args[argIndex];
-
-		argIndex += 1;
-
-		switch (match) {
-			case "%s":
-				return stringify(arg);
-			case "%d":
-			case "%i":
-				return String(parseInt(stringify(arg), 10));
-			case "%f":
-				return String(Number.parseFloat(stringify(arg)));
-			case "%j":
-				try {
-					return JSON.stringify(arg);
-				} catch {
-					return "[Circular]";
-				}
-
-			case "%o":
-			case "%O":
-				return inspect(arg);
-			default:
-				return match;
-		}
-	});
-
-	return [
-		formatted,
-		...args.slice(argIndex).map((arg) => printed(arg))
-	].join(" ");
-}
-
-function stringify(value: unknown): string {
-	// eslint-disable-next-line ts/no-base-to-string -- Node's util.format stringifies whatever it's given, objects included
-	return String(value);
-}
-
-function inspectPrimitive(value: unknown): string | undefined {
-	if (value === null) {
-		return "null";
-	}
-
-	if (value === undefined) {
-		return "undefined";
-	}
-
-	if (typeof value === "string") {
-		return `'${value}'`;
-	}
-
-	if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") {
-		return String(value);
-	}
-
-	if (typeof value === "symbol") {
-		return value.toString();
-	}
-
-	if (typeof value === "function") {
-		const name = (value as (...args: unknown[]) => unknown).name || "anonymous";
-
-		return `[Function: ${name}]`;
-	}
-
-	if (typeof value !== "object") {
-		return stringify(value);
-	}
-
-	return undefined;
-}
-
-export function inspect(obj: unknown, options?: { "depth"?: number; "colors"?: boolean }): string {
-	const seen = new WeakSet();
-	const depth = options?.depth ?? 2;
-
-	function inspectValue(value: unknown, currentDepth: number): string {
-		const primitive = inspectPrimitive(value);
-
-		if (primitive !== undefined) {
-			return primitive;
-		}
-
-    // Handle circular references
-		if (seen.has(value as object)) {
-			return "[Circular]";
-		}
-
-		seen.add(value as object);
-
-		if (currentDepth > depth) {
-			return Array.isArray(value)
-				? "[Array]"
-				: "[Object]";
-		}
-
-		if (Array.isArray(value)) {
-			if (value.length === 0) {
-				return "[]";
-			}
-
-			const items = value.map((item) => inspectValue(item, currentDepth + 1));
-
-			return `[ ${items.join(", ")} ]`;
-		}
-
-		if (value instanceof Date) {
-			return value.toISOString();
-		}
-
-		if (value instanceof RegExp) {
-			return value.toString();
-		}
-
-		if (value instanceof Error) {
-			return `${value.name}: ${value.message}`;
-		}
-
-		if (value instanceof Map) {
-			const entries = [
-				...value.entries()
-			].map(
-				([key, entry]) => `${inspectValue(key, currentDepth + 1)} => ${inspectValue(entry, currentDepth + 1)}`
-			);
-
-			return `Map(${value.size}) { ${entries.join(", ")} }`;
-		}
-
-		if (value instanceof Set) {
-			const items = [...value].map((item) => inspectValue(item, currentDepth + 1));
-
-			return `Set(${value.size}) { ${items.join(", ")} }`;
-		}
-
-    // Plain object
-		const keys = Object.keys(value as object);
-
-		if (keys.length === 0) {
-			return "{}";
-		}
-
-		const entries = keys.map((key) => {
-			const val = (value as Record<string, unknown>)[key];
-
-			return `${key}: ${inspectValue(val, currentDepth + 1)}`;
-		});
-
-		return `{ ${entries.join(", ")} }`;
-	}
-
-	return inspectValue(obj, 0);
-}
 
 type Constructor = (abstract new (...args: never[]) => unknown) | ((...args: never[]) => unknown);
 
@@ -331,14 +156,6 @@ export function debuglog(section: string): (...args: unknown[]) => void {
 // Alias for debuglog
 export const debug = debuglog;
 
-/**
- * Strip ANSI escape codes / VT control characters from a string.
- * Node.js 16.11+ API used by tinyrainbow, vitest, etc.
- */
-export function stripVTControlCharacters(str: string): string {
-	return str.replace(/\x1B\[[0-9;]*[a-zA-Z]|\x1B\].*?(?:\x07|\x1B\\)|\x1B[()][A-Z0-9]|\x1B[#=]|\x1B./gu, "");
-}
-
 // The ANSI codes that open and close each of Node's styles (util.inspect.colors).
 const STYLES: Record<string, [number, number]> = {
 	"reset": [0, 0],
@@ -434,10 +251,11 @@ export const { TextEncoder } = globalThis;
 export const { TextDecoder } = globalThis;
 
 // Node's own: in the editor, node:util is @pkgjs/parseargs, the same parser published on its own.
-export { parseArgs };
+export { format, formatWithOptions, inspect, parseArgs, stripVTControlCharacters };
 
 export default {
 	"format": format,
+	"formatWithOptions": formatWithOptions,
 	"inspect": inspect,
 	"inherits": inherits,
 	"deprecate": deprecate,
@@ -480,6 +298,21 @@ if (isEntry(import.meta)) {
 	assert.equal(format(record), node.format(record));
 	assert.equal(format("a %s", "b", nested), node.format("a %s", "b", nested));
 	assert.equal(format("plain", 2, "three"), node.format("plain", 2, "three"));
+
+	// Values are inspected as Node inspects them, past two levels, by class and across lines, as a program logs them.
+	class Point {
+		public x = 1;
+		public y = { "z": { "deep": { "deeper": [1, 2] } } };
+	}
+
+	const circular: Record<string, unknown> = { "name": "loop", "items": new Map([["a", new Set([1])]]) };
+
+	circular["self"] = circular;
+
+	for (const value of [new Point(), circular, Array.from({ "length": 30 }, (_, index) => `line ${index}`), new Error("Bad input.")]) {
+		assert.equal(inspect(value), node.inspect(value));
+		assert.equal(inspect(value, { "depth": 0, "colors": true }), node.inspect(value, { "depth": 0, "colors": true }));
+	}
 
 	// Styled text is Node's, each style's codes in turn, as rolldown styles its warnings.
 	for (const style of [
