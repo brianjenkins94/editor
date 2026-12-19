@@ -692,25 +692,7 @@ export interface RequireFunction {
 	(id: string): unknown;
 	"resolve": (id: string) => string;
 	"cache": Record<string, Module>;
-	"extensions": Record<string, unknown>;
 }
-
-// A loader for a file of an extension that isn't a module's own, as a program puts in require.extensions: Node's runs it
-// in place of compiling the file.
-type Loader = (module: Module, filename: string) => void;
-
-const OWN_EXTENSIONS = new Set([
-	".js",
-	".cjs",
-	".mjs",
-	".ts",
-	".cts",
-	".mts",
-	".tsx",
-	".jsx",
-	".json",
-	".node"
-]);
 
 // A resolve hook, as node:module's registerHooks takes it: what a specifier names, as a URL, or what the next hook (in
 // the end, the runtime's own resolution) makes of it. A program's hooks are its runtime's, as Node's are its process's:
@@ -1473,15 +1455,6 @@ function createRequire(
 
 		// (a data: URL is a module's source itself, as a resolve hook can answer with one)
 		const data = resolvedPath.startsWith("data:");
-		// (a file whose extension a loader is set for, other than a module's own, is what that loader makes of it)
-		const extension = pathShim.extname(resolvedPath);
-
-		if (!data && !OWN_EXTENSIONS.has(extension) && typeof moduleShim._extensions[extension] === "function") {
-			(moduleShim._extensions[extension] as Loader)(module, resolvedPath);
-			module.loaded = true;
-
-			return module;
-		}
 
     // Handle JSON files
 		if (resolvedPath.endsWith(".json")) {
@@ -1748,7 +1721,6 @@ function createRequire(
 	};
 
 	require.cache = moduleCache;
-	require.extensions = moduleShim._extensions;
 
 	return require;
 }
@@ -2470,15 +2442,6 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/node_modules/built/main.js`, "module.exports = { \"from\": \"main\" };");
 		disk.writeFileSync(`${folder}/node_modules/built/module.mjs`, "export const from = \"module\";");
 		assert.equal((program("built") as { "from": string }).from, "main");
-
-		// A file of an extension a loader is set for in require.extensions is what the loader makes of it, as Node's is: the
-		// editor's wrangler requires a Worker's .html and .txt as their text.
-		disk.writeFileSync(`${folder}/node_modules/built/code.txt`, "Your code is ABCD-2345.");
-		program.extensions[".txt"] = function(module: Module, filename: string) {
-			module.exports = disk.readFileSync(filename, "utf8");
-		};
-
-		assert.equal(program("built/code.txt"), "Your code is ABCD-2345.");
 
 		// A module's this is its exports, as Node's is, not the global object: tslib 1 puts its helpers on the global object,
 		// and a package compiled with TypeScript's own takes this's first.

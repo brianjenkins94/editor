@@ -59,7 +59,7 @@ export async function exec(name: string, getSession: CommandHost["session"], wor
 		return inShell(getSession, [bare, ...args].map(quote).join(" "), ctx);
 	}
 
-	const shim = `${EVAL_DIR}/${bare}-${crypto.randomUUID().slice(0, 8)}.cjs`;
+	const shim = `${EVAL_DIR}/${bare}-${crypto.randomUUID().slice(0, 8)}.mjs`;
 
 	await ctx.fs.mkdir(EVAL_DIR, { "recursive": true });
 	const packages = (await dependenciesOf(ctx)).filter((each) => each !== bare);
@@ -77,7 +77,11 @@ export async function exec(name: string, getSession: CommandHost["session"], wor
 // its bin, run as node runs that file. A package from npm is fetched as the run first looks for it (F-48).
 function binShim(name: string, bin: string, packages: string[]): string {
 	return [
-		"const path = require(\"node:path\");",
+		"import { readFileSync } from \"node:fs\";",
+		"import { createRequire } from \"node:module\";",
+		"import * as path from \"node:path\";",
+		"",
+		"const require = createRequire(import.meta.url);",
 		"",
 		"let found = false;",
 		"",
@@ -90,7 +94,7 @@ function binShim(name: string, bin: string, packages: string[]): string {
 		"\t\tcontinue;",
 		"\t}",
 		"",
-		"\tconst declared = require(manifest).bin;",
+		"\tconst declared = JSON.parse(readFileSync(manifest, \"utf8\")).bin;",
 		`\tconst file = typeof declared === "string" ? (each.split("/").pop() === ${JSON.stringify(bin)} ? declared : undefined) : declared?.[${JSON.stringify(bin)}];`,
 		"",
 		"\tif (file !== undefined && !found) {",

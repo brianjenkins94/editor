@@ -35,8 +35,6 @@ function dataText(specifier: string): string {
 // A program file, parsed when it's first imported. `meta` is its import.meta, and `namespace` what `import * as` gives:
 // each one object, as each read of it is the same.
 export class Module {
-	// (a .cjs file is CommonJS, as Node has it; every other file is an ES module)
-	public readonly commonjs: boolean;
 	public readonly sourceFile: ts.SourceFile;
 	public readonly scope = new Scope();
 	public linked = false;
@@ -47,17 +45,19 @@ export class Module {
 	// (a data: URL's module has its text from the URL, and its import.meta only the URL, as Node's has)
 	public constructor(file: string) {
 		const data = file.startsWith("data:");
-		const commonjs = file.endsWith(".cjs");
 
-		// (every other file is an ES module, as Node runs a `"type": "module"` package's, so `await` at the top is one even in
-		// a file that imports nothing: as TypeScript's `moduleDetection: "force"` has it)
-		this.commonjs = commonjs;
+		if (file.endsWith(".cjs")) {
+			throw new NotYet("A CommonJS file is not yet implemented.");
+		}
+
+		// (every file is an ES module, as Node runs a `"type": "module"` package's, so `await` at the top is one even in a
+		// file that imports nothing: as TypeScript's `moduleDetection: "force"` has it)
 		this.sourceFile = ts.createSourceFile(file, data
 			? dataText(file)
 			: fs.readFileSync(file), {
 			"languageVersion": ts.ScriptTarget.Latest,
 			"setExternalModuleIndicator": function(sourceFile) {
-				(sourceFile as { "externalModuleIndicator"?: unknown }).externalModuleIndicator = !commonjs;
+				(sourceFile as { "externalModuleIndicator"?: unknown }).externalModuleIndicator = true;
 			}
 		}, true);
 		this.meta = data
@@ -100,10 +100,6 @@ export class Module {
 	public exports(machine: Machine): Map<string, Imported> {
 		if (this.exportMap !== undefined) {
 			return this.exportMap;
-		}
-
-		if (this.commonjs) {
-			throw new NotYet("Importing a CommonJS file of the program's is not yet implemented.");
 		}
 
 		const map = new Map<string, Imported>();
@@ -151,21 +147,6 @@ export class Module {
 
 		return map;
 	}
-}
-
-// A CommonJS file's own names, as Node wraps one: its module and exports, its require, and where it is.
-export function bindCommonJs(module: Module, scope: Scope, machine: Machine): void {
-	const exported = { "exports": {} };
-	const from = module.sourceFile.fileName;
-
-	scope.bindings.set("module", exported);
-	scope.bindings.set("exports", exported.exports);
-	const require = (specifier: string): unknown => machine.required(specifier, from);
-
-	require.resolve = (specifier: string): string => machine.located(specifier, from);
-	scope.bindings.set("require", require);
-	scope.bindings.set("__filename", module.meta.filename);
-	scope.bindings.set("__dirname", module.meta.dirname);
 }
 
 // What a statement declares and exports, by the names it exports: `default` for `export default`.

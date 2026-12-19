@@ -1993,44 +1993,8 @@ if (isEntry(import.meta)) {
 			]
 		]);
 
-		// As node-test.test.ts has node run the tests.cjs it wrote: a .cjs file is CommonJS, with its module and exports,
-		// where it is, and a require of what the host loads, as it loads a package.
-		logged.length = 0;
-		assert.deepEqual(outcome(await run(await program("legacy.cjs", [
-			"const { strict } = require(\"node:assert\");",
-			"",
-			"exports.checked = strict === assert;",
-			"console.log(module.exports, exports === module.exports, __filename, __dirname);"
-		]), {
-			"globals": { "console": console, "assert": assert },
-			"load": () => ({ "strict": assert })
-		})), {
-			"ran": {
-				[at("legacy.cjs")]: [0, 2, 3]
-			}
-		});
-		assert.deepEqual(logged, [
-			[
-				{ "checked": true },
-				true,
-				at("legacy.cjs"),
-				path.posix.dirname(at("legacy.cjs"))
-			]
-		]);
-
-		// require.resolve asks the host where a specifier is, as require asks it to load one: a package's bin is found so.
-		logged.length = 0;
-		assert.equal((await run(await program("located.cjs", [
-			"console.log(require.resolve(\"eslint/package.json\"));"
-		]), {
-			"globals": { "console": console },
-			"locate": (specifier, from) => `${specifier} from ${path.posix.basename(from)}`
-		})).error, undefined);
-		assert.deepEqual(logged, [
-			["eslint/package.json from located.cjs"]
-		]);
-
-		// import.meta.resolve asks it too, and says it as a URL, as the editor's build/eslint.ts finds TypeScript's folder.
+		// import.meta.resolve asks the host where a specifier is, and says it as a URL, as the editor's build/eslint.ts finds
+		// TypeScript's folder.
 		logged.length = 0;
 		assert.equal((await run(await program("located.ts", [
 			"console.log(import.meta.resolve(\"typescript/package.json\"), import.meta.resolve(\"node:fs\"));"

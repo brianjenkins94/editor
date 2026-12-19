@@ -9,7 +9,7 @@ import { CLASSES_HANDLERS } from "./classes";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
 import { Fork } from "./fork";
-import { bindCommonJs, bindImports, Module, resolve } from "./module";
+import { bindImports, Module, resolve } from "./module";
 import { operand, OPERATORS, simple } from "./operators";
 import { capability, perform, promiseResolve, resettle } from "./promises";
 import { BUILT_IN_GLOBALS } from "./purity";
@@ -757,24 +757,6 @@ export class Machine {
 		return this.modules.get(file) ?? this.module(file);
 	}
 
-	// What a CommonJS file's require gives: what the host loads, as it does a package, held as an import's is. A file the
-	// host says is the program's own would run as the program does, which isn't built yet.
-	public required(specifier: string, from: string): unknown {
-		if (this.resolve?.(specifier, from) !== undefined) {
-			throw new NotYet("A CommonJS file's require of a file of the program's is not yet implemented.");
-		}
-
-		if (this.load === undefined) {
-			throw new Error(`Loading the package ${specifier} takes a host's load, and this run has none.`);
-		}
-
-		const loaded = this.load(specifier, from);
-
-		this.hold(loaded);
-
-		return loaded;
-	}
-
 	public located(specifier: string, from: string): string {
 		if (this.locate === undefined) {
 			throw new Error(`Resolving ${specifier} takes a host's locate, and this run has none.`);
@@ -820,12 +802,6 @@ export class Machine {
 
 			return imported;
 		};
-
-		const module = this.modules.get(sourceFile.fileName);
-
-		if (module?.commonjs === true) {
-			bindCommonJs(module, scope, this);
-		}
 
 		hoist(this, sourceFile.statements, scope);
 
