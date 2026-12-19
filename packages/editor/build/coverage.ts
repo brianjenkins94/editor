@@ -2,11 +2,11 @@ import type { Plugin } from "vite";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
+import { withoutInlineTests } from "@brianjenkins94/util/vite/plugins/inlineTests";
 import { instrument } from "almostnode/instrument";
 import ts from "typescript";
 import { blobOid } from "../shared/blob-oid";
 import { preludeOf } from "../shared/evidence-runtime";
-import { withoutInlineTests } from "./inline-tests";
 
 const REPO = path.resolve(url.fileURLToPath(new URL("../../../", import.meta.url))).split(path.sep).join("/");
 

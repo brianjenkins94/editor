@@ -8,7 +8,7 @@
   "answers": [
     "F-48#native-bindings"
   ],
-  "context": "rolldown loads a native binding, @rolldown/binding-<platform>, built for an OS and a CPU the editor isn't, so the installer skipped it, and the editor's build.ts and build/inline-tests.ts failed at their import under Run File. rolldown falls back to @rolldown/binding-wasm32-wasi, whose Node build runs its WebAssembly through node:wasi, with its threads in worker_threads Workers.",
+  "context": "rolldown loads a native binding, @rolldown/binding-<platform>, built for an OS and a CPU the editor isn't, so the installer skipped it, and the editor's build.ts failed at its import under Run File. rolldown falls back to @rolldown/binding-wasm32-wasi, whose Node build runs its WebAssembly through node:wasi, with its threads in worker_threads Workers.",
   "decision": [
     "The installer takes a package built for the wasm32 CPU, as one built for the editor's own (versions.ts's isPlatform), and almostnode loads its main, not its browser build, which awaits at its top level, where a require can't wait (runtime.ts's tryResolveMain).",
     "node:wasi is @tybys/wasm-util's WASI, over the run's fs (almostnode's shims/wasi.ts). A package the module looks for under a node_modules is installed as one required is, so rolldown finds the package a tsconfig.json extends.",

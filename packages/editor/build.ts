@@ -7,6 +7,7 @@ import { stripVTControlCharacters } from "node:util";
 import { isCI, isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { buildPackage } from "@brianjenkins94/util/vite/build";
+import { inlineTests } from "@brianjenkins94/util/vite/plugins/inlineTests";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { build, createLogger } from "vite";
 import { bablr } from "./build/bablr";
@@ -15,7 +16,6 @@ import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage } from "./build/coverage";
 import { eslintBundle } from "./build/eslint";
 import { historyFiles } from "./build/history";
-import { inlineTests } from "./build/inline-tests";
 import { editorTypesPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
@@ -57,7 +57,7 @@ const MODULE_PROCESS_SHIM = "var process=globalThis.process||{\"env\":{},\"argv\
 
 // What every build of the editor's code takes, the workbench, its workers, the extensions and the dev server: its
 // modules counted, and their inline tests left out.
-function counting(): Plugin[] {
+function counting(): PluginOption[] {
 	return [
 		...coverage(),
 		inlineTests()

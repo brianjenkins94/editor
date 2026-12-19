@@ -1,8 +1,8 @@
 import type { Logger, Plugin } from "vite";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
+import { inlineTests } from "@brianjenkins94/util/vite/plugins/inlineTests";
 import { polyfillNode } from "@brianjenkins94/util/vite/plugins/polyfillNode";
-import { inlineTests } from "./inline-tests";
 import { RUN_HOST, RUN_HOST_ISOLATION } from "./vite";
 
 export async function buildServiceWorker(root: string, logger: Logger): Promise<void> {
@@ -44,7 +44,11 @@ export function staticHostPlugin(): Plugin {
 			const index = bundle["index.html"];
 
 			if (index?.type === "asset") {
-				this.emitFile({ "type": "asset", "fileName": "404.html", "source": fromRepoAddress(String(index.source)) });
+				this.emitFile({
+					"type": "asset",
+					"fileName": "404.html",
+					"source": fromRepoAddress(String(index.source))
+				});
 			}
 
 			this.emitFile({

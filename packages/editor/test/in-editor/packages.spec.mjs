@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { codeOf, openEditor, openFile, openTerminal, problems, READABLE_TERMINAL } from "./editor.mjs";
 
 // rolldown, which loads a native binding, runs on its WebAssembly one, its threads Web Workers over the workspace's files
-// (D-27): the editor's build.ts and build/inline-tests.ts bundle with it. lightningcss, which Vite minifies CSS with, is
+// (D-27): the editor's build.ts bundles with it. lightningcss, which Vite minifies CSS with, is
 // its authors' WebAssembly build (D-55).
 test("a package with a native binding runs on its WebAssembly one", async ({ page }) => {
 	const workbench = await openEditor(page, {
