@@ -215,6 +215,7 @@ const NODE_POLYFILLS = [
 	"events",
 	"querystring",
 	"stream",
+	"string_decoder",
 	"zlib"
 ];
 

@@ -16,6 +16,7 @@ import * as disk from "node:fs";
 import * as path from "node:path";
 import querystringShim from "node:querystring";
 import streamShim from "node:stream";
+import stringDecoder from "node:string_decoder";
 import * as urlShim from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as acorn from "acorn";
@@ -739,32 +740,6 @@ function dataText(url: string): string {
 }
 
 /**
- * Create a basic string_decoder module
- */
-function createStringDecoderModule() {
-	class StringDecoder {
-		public encoding: string;
-		public constructor(encoding?: string) {
-			this.encoding = encoding || "utf8";
-		}
-
-		public write(buffer: Uint8Array): string {
-			return new TextDecoder(this.encoding).decode(buffer);
-		}
-
-		public end(buffer?: Uint8Array): string {
-			if (buffer) {
-				return this.write(buffer);
-			}
-
-			return "";
-		}
-	}
-
-	return { "StringDecoder": StringDecoder };
-}
-
-/**
  * Create a basic timers module
  */
 function createTimersModule() {
@@ -945,7 +920,7 @@ const builtinModules: Record<string, unknown> = {
 	"stream/web": webStreams(),
 	"child_process": childProcessShim,
 	"assert": assertShim,
-	"string_decoder": createStringDecoderModule(),
+	"string_decoder": stringDecoder,
 	"timers": createTimersModule(),
 	"_http_common": {},
 	"_http_incoming": {},

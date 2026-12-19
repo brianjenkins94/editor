@@ -19,6 +19,7 @@
     "@types/node": "latest",
     "assert": "latest",
     "readable-stream": "latest",
+    "string_decoder": "latest",
     "tsx": "latest"
   },
   "engines": {
