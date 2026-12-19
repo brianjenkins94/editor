@@ -8,6 +8,7 @@
  * a Chromium: Playwright's own, else CHROME_PATH, else the newest one in Playwright's browser cache. A developer's
  * own debug-mcp on :7378 is kept out (it may be an older build); `debugMcp: true` starts this checkout's instead.
  */
+import type { BrowserContext } from "playwright";
 import { spawn } from "node:child_process";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -18,7 +19,7 @@ import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
 import { relayWebSocket } from "@brianjenkins94/util/playwright/relay";
 import { until } from "@brianjenkins94/util/until";
 
-export const URL_UNDER_TEST = process.env.ARCH_URL ?? "http://localhost:5173/";
+export const URL_UNDER_TEST = process.env["ARCH_URL"] ?? "http://localhost:5173/";
 export const TIMEOUT_MS = 120_000;
 /** The realms a booted editor has, and how long a session waits for them before giving up. */
 const BOOT_REALMS = [
@@ -43,7 +44,7 @@ export const REACH_DIR = path.join(fs.tmpdir(), "architecture-reach");
 // worker), counted before and after it — written once the file's done to REACH_DIR, `{ [test]: { [file]: [[startLine,
 // startCharacter, endLine, endCharacter], …] } }`, for CI's selection. Only in a suite file's own process, not the run's
 // global setup's.
-if (process.env.COVERAGE === "1" && process.env.NODE_TEST_CONTEXT !== undefined) {
+if (process.env["COVERAGE"] === "1" && process.env["NODE_TEST_CONTEXT"] !== undefined) {
 	const { after, afterEach, beforeEach } = await import("node:test");
 	/** Each module's statements, by `<realm>\0<file>\0<version>`: read once, its counts each time. */
 	const statementsOf = new Map();
@@ -129,7 +130,7 @@ if (process.env.COVERAGE === "1" && process.env.NODE_TEST_CONTEXT !== undefined)
 		seen = new Map();
 	});
 	afterEach(async (test) => {
-		const ran = {};
+		const ran: Record<string, Map<string, unknown>> = {};
 
 		await readNow();
 
@@ -159,7 +160,7 @@ if (process.env.COVERAGE === "1" && process.env.NODE_TEST_CONTEXT !== undefined)
 
 /** With COVERAGE=1, `page`'s realms are read for each test's reach (above): a session's, or a page a suite opens itself. */
 export function countReachOf(page, context = page.context()) {
-	if (process.env.COVERAGE === "1") {
+	if (process.env["COVERAGE"] === "1") {
 		(globalThis.__coverageSessions ??= new Set()).add({ "page": page, "context": context });
 	}
 }
@@ -190,7 +191,7 @@ async function startProcess(command, args, cwd, ready, { echoStdout = true, env 
 
 	// In CI there's no one to watch it: what the dev server / debug-mcp says is the only clue when a session won't boot.
 	// (`echoStdout: false`: a stdout that's a protocol — debug-mcp's is MCP's, a JSON-RPC message per line — isn't.)
-	if (process.env.CI !== undefined) {
+	if (process.env["CI"] !== undefined) {
 		if (echoStdout) {
 			child.stdout.pipe(process.stderr);
 		}
@@ -198,7 +199,7 @@ async function startProcess(command, args, cwd, ready, { echoStdout = true, env 
 		child.stderr.pipe(process.stderr);
 	}
 
-	await new Promise((resolve, reject) => {
+	await new Promise<void>((resolve, reject) => {
 		const timer = setTimeout(() => {
 			reject(new Error(command + " didn't start"));
 		}, TIMEOUT_MS);
@@ -323,7 +324,17 @@ async function bootDiagnostics(context, page, printed, missing) {
 
 // ── the session ───────────────────────────────────────────────────────────────────────────────────────────────
 
-export async function startSession(options = {}) {
+// (`debugMcp`: this checkout's debug-mcp, started here, or "external", one already running; `boot: false`: don't wait for the
+// editor's boot, as the performance suite times it itself)
+export interface SessionOptions {
+	"debugMcp"?: boolean | "external";
+	"debugMcpPort"?: number;
+	"chromium"?: Parameters<typeof launchChromium>[0];
+	"prepare"?: (context: BrowserContext) => Promise<void> | void;
+	"boot"?: boolean;
+}
+
+export async function startSession(options: SessionOptions = {}) {
 	const processes = [];
 
 	if (!await reachable(URL_UNDER_TEST)) {
@@ -378,21 +389,21 @@ export async function startSession(options = {}) {
 	await targets.send("Target.setDiscoverTargets", { "discover": true });
 
 	// ARCH_CPU_THROTTLE=N: the page's CPU N times slower (Chromium's throttling) — CI's slower runners, here.
-	if (process.env.ARCH_CPU_THROTTLE !== undefined) {
+	if (process.env["ARCH_CPU_THROTTLE"] !== undefined) {
 		await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", {
-			"rate": Number(process.env.ARCH_CPU_THROTTLE)
+			"rate": Number(process.env["ARCH_CPU_THROTTLE"])
 		});
 	}
 
 	// COVERAGE=1: the session's realms, where each test's coverage is read (build/coverage.ts instruments them) — and a
 	// window the editor lets go as a test ends (shell/preview-windows.tsx) read first, then closed, as without coverage:
 	// kept open, a spec's windows were each a whole editor, and preview-prompts' three crashed the renderer.
-	if (process.env.COVERAGE === "1") {
+	if (process.env["COVERAGE"] === "1") {
 		countReachOf(page, context);
 		// (what a realm publishes as it ends — a run's worker, before it's terminated — kept in the page's top frame, for the
 		// next read)
 		await page.addInitScript(() => {
-			if (globalThis === globalThis.top) {
+			if (window === window.top) {
 				const kept = new Map();
 				const channel = new BroadcastChannel("editor.coverage");
 
@@ -417,12 +428,12 @@ export async function startSession(options = {}) {
 	// were thousands of lines here once; they're counted now, the metrics plane's `fs`.)
 	const notable = [];
 	// Who hears of a realm that couldn't load: each wait in progress, which fails on it at once (failFast).
-	const realmFailed = new Set();
+	const realmFailed = new Set<(text: string) => void>();
 
 	page.on("pageerror", (error) => {
 		pageErrors.push(error.message);
 
-		if (process.env.CI !== undefined) {
+		if (process.env["CI"] !== undefined) {
 			console.error("[page error]", error.message);
 		}
 	});
@@ -460,7 +471,7 @@ export async function startSession(options = {}) {
 				}
 			}
 
-			if (process.env.CI !== undefined) {
+			if (process.env["CI"] !== undefined) {
 				console.error("[page console]", text);
 			}
 		}
@@ -471,7 +482,7 @@ export async function startSession(options = {}) {
 	let snapshot;
 	// Every hub's subscriptions over the whole session (a snapshot's are that moment's): a context that came and went
 	// keeps what it served, as its node stays on the diagram once seen.
-	const topologySeen = {};
+	const topologySeen: Record<string, { "subscriptions": unknown[]; "sites": Record<string, unknown> }> = {};
 	// Every node and channel over the whole session, likewise: a context's report is replaced by the next one under its
 	// name (each run's worker reports as `run`), so a snapshot's are only what the last one said.
 	const nodesSeen = new Map();
@@ -488,7 +499,7 @@ export async function startSession(options = {}) {
 
 		snapshot = await frame.evaluate(() => globalThis.__architecture.snapshot());
 
-		for (const [hub, topology] of Object.entries(snapshot.topology)) {
+		for (const [hub, topology] of Object.entries(snapshot.topology as typeof topologySeen)) {
 			const known = topologySeen[hub] ?? { "subscriptions": [], "sites": {} };
 
 			topologySeen[hub] = {
@@ -587,17 +598,17 @@ export async function startSession(options = {}) {
 			"has": workbench().locator(".label-name").getByText(title, { "exact": true })
 		}).first();
 
-		await row.waitFor({ "timeout": 15_000 }).catch(async (error) => {
+		await row.waitFor({ "timeout": 15_000 }).catch(async (error: unknown) => {
 			const seen = await workbench().evaluate(() => ({
-				"visible": document.querySelector(".quick-input-widget")?.style.display,
-				"typed": document.querySelector(".quick-input-box input")?.value,
+				"visible": document.querySelector<HTMLElement>(".quick-input-widget")?.style.display,
+				"typed": document.querySelector<HTMLInputElement>(".quick-input-box input")?.value,
 				"rows": [
 					...document.querySelectorAll(".quick-input-list .monaco-list-row")
 				].slice(0, 5).map((each) => each.textContent),
 				"active": document.activeElement?.className
 			}));
 
-			throw new Error(`${error.message.split("\n")[0]}; the palette: ${JSON.stringify(seen)}`, { "cause": error });
+			throw new Error(`${(error as Error).message.split("\n")[0]}; the palette: ${JSON.stringify(seen)}`, { "cause": error });
 		});
 		await row.click();
 	}
@@ -607,7 +618,7 @@ export async function startSession(options = {}) {
 
 		// In CI, the session's errors once more, each once, where the failing tests are reported: said as they happened,
 		// they're spread through everything else the run printed.
-		if (process.env.CI !== undefined && pageErrors.length > 0) {
+		if (process.env["CI"] !== undefined && pageErrors.length > 0) {
 			const counts = new Map();
 
 			for (const text of pageErrors) {
@@ -672,14 +683,14 @@ export async function startSession(options = {}) {
 		}),
 		/** An RPC into the hub tree, from the workbench realm. */
 		// (a request that times out says what the page was saying about runs meanwhile)
-		"request": async (subject, data, timeoutMs) => workbench().evaluate(([sentSubject, sentData, sentTimeoutMs]) => globalThis.__architecture.request(sentSubject, sentData, sentTimeoutMs), [subject, data, timeoutMs]).catch((error) => {
-			if (!/timed out/u.test(error.message)) {
+		"request": async (subject: string, data?: unknown, timeoutMs?: number) => workbench().evaluate(([sentSubject, sentData, sentTimeoutMs]) => globalThis.__architecture.request(sentSubject, sentData, sentTimeoutMs), [subject, data, timeoutMs]).catch((error: unknown) => {
+			if (!/timed out/u.test((error as Error).message)) {
 				throw error;
 			}
 
 			const lines = notable.filter((line) => /debug|tsval|\brun|worker|error|couldn't/iu.test(line)).slice(-40);
 
-			throw new Error(`${error.message}\nThe page's last lines about runs:\n  ${lines.join("\n  ") || "(none)"}`, { "cause": error });
+			throw new Error(`${(error as Error).message}\nThe page's last lines about runs:\n  ${lines.join("\n  ") || "(none)"}`, { "cause": error });
 		}),
 		/** Type a command into a terminal: the current one, or a new one (the current may be busy with a server). */
 		"terminal": async (command, { fresh = false } = {}) => {
@@ -757,8 +768,8 @@ export async function linesAt(session, pattern) {
 	return lines;
 }
 
-export function sharedSession(name, options) {
-	let session;
+export function sharedSession(name: string, options?: SessionOptions) {
+	let session: Awaited<ReturnType<typeof startSession>>;
 
 	before(async () => {
 		session = await startSession(options);
@@ -768,7 +779,7 @@ export function sharedSession(name, options) {
 		await session?.close(name);
 	});
 
-	const ask = async (subject, data) => session.request(subject, data, 30_000);
+	const ask = async (subject: string, data?: unknown) => session.request(subject, data, 30_000);
 
 	/** Test files run as runs_tests runs them (`tests.run`), one after another, to their end or to a call one asks about
 	 *  (each file waits up to 5 minutes: workbench/tests-needed.ts). */
@@ -787,5 +798,5 @@ export function sharedSession(name, options) {
 				? value.bind(session)
 				: value;
 		}
-	});
+	}) as typeof helpers & typeof session;
 }

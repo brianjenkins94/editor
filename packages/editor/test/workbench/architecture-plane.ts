@@ -37,7 +37,7 @@ test("every context reports on the architecture plane: the realms, the extension
 		return missing.length === 0
 			? true
 			: undefined;
-	}, 60_000).catch((error) => {
-		throw new Error(`${error.message}: no ${missing.join(", no ")}`);
+	}, 60_000).catch((error: unknown) => {
+		throw new Error(`${(error as Error).message}: no ${missing.join(", no ")}`);
 	});
 });

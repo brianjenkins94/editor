@@ -29,7 +29,7 @@ import { createDebugMcp } from "../../debug-mcp/src/server";
 import { alive, DEBUG_MCP_PORT, startSession } from "./architecture-harness";
 
 const budgets = JSON.parse(fs.readFileSync(new URL("performance-budgets.json", import.meta.url)));
-const results = {};
+const results: Record<string, number> = {};
 let session;
 /** This checkout's debug-mcp, in-process: the page's metrics plane is read from its store (`metricsOf`), as metrics_query
  *  reads it. */
@@ -165,14 +165,14 @@ test("memory by realm, at idle", async () => {
 	const before = (await read())?.["memory.total"];
 	// What the gauge stands on, measured directly — so if no reading comes, the failure says why.
 	const direct = await workbench.evaluate(async () => {
-		const measure = performance.measureUserAgentSpecificMemory;
-		const found = { "crossOriginIsolated": globalThis.crossOriginIsolated, "api": typeof measure };
+		const measure = (performance as Performance & { "measureUserAgentSpecificMemory"?: () => Promise<{ "bytes": number; "breakdown": unknown[] }> }).measureUserAgentSpecificMemory;
+		const found: { "crossOriginIsolated": boolean; "api": string; "measured"?: string; "error"?: string } = { "crossOriginIsolated": globalThis.crossOriginIsolated, "api": typeof measure };
 
 		if (typeof measure === "function") {
 			try {
 				const result = await Promise.race([
 					measure.call(performance),
-					new Promise((_, reject) => {
+					new Promise<never>((_, reject) => {
 						setTimeout(() => {
 							reject(new Error("no answer in 10 s"));
 						}, 10_000);
@@ -225,7 +225,7 @@ test("script by realm, at idle", async () => {
 
 	const bytes = new Map();
 	// (what a realm's resource timing says its scripts were, decoded — a worker's own script is its creator's entry)
-	const scripts = () => performance.getEntriesByType("resource").filter((entry) => entry.initiatorType === "script" || /\.m?js(?:[?#]|$)/u.test(entry.name)).reduce((total, entry) => total + (entry.decodedBodySize || 0), 0);
+	const scripts = () => (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((entry) => entry.initiatorType === "script" || /\.m?js(?:[?#]|$)/u.test(entry.name)).reduce((total, entry) => total + (entry.decodedBodySize || 0), 0);
 	const add = (realm, value) => {
 		bytes.set(realm, (bytes.get(realm) ?? 0) + value);
 	};
@@ -249,7 +249,7 @@ test("script by realm, at idle", async () => {
 	// (a worker by its name, as the memory reading names realms: `ExtensionHostWorker -> TS semantic server #1` is the
 	// TS semantic server's, without the editor each is named with: shared/coverage.ts)
 	for (const worker of session.page.workers()) {
-		const named = await worker.evaluate(() => globalThis.name || "").catch(() => "");
+		const named = await worker.evaluate(() => (globalThis as { "name"?: string }).name || "").catch(() => "");
 		const name = named.replace(/ ?\(editor [^)]+\)/u, "");
 		const realm = name === "ExtensionHostWorker"
 			? "extension host"
@@ -312,7 +312,7 @@ async function report() {
 	let baseline = {};
 
 	try {
-		baseline = JSON.parse(fs.readFileSync(process.env.PERF_BASELINE ?? ""));
+		baseline = JSON.parse(fs.readFileSync(process.env["PERF_BASELINE"] ?? ""));
 	} catch { /* no baseline: the first run, or a local one */ }
 
 	const rows = [];
@@ -336,8 +336,8 @@ async function report() {
 					: "") + Math.round(change * 100) + "%"} | ${max ?? "—"} |`);
 	}
 
-	if (process.env.GITHUB_STEP_SUMMARY !== undefined) {
-		await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, [
+	if (process.env["GITHUB_STEP_SUMMARY"] !== undefined) {
+		await fs.appendFile(process.env["GITHUB_STEP_SUMMARY"], [
 			"### Performance",
 			"",
 			"| | now | last green | change | budget |",

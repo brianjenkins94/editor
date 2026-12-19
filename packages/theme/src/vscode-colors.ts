@@ -61,7 +61,7 @@ export function applyVsCodeColors(element: HTMLElement, colors: VsCodeColors): v
 	}
 
 	applied.set(element, Object.keys(colors.vars));
-	element.dataset.vscodeThemeKind = colors.kind;
+	element.dataset["vscodeThemeKind"] = colors.kind;
 	element.classList.toggle("wa-dark", DARK_KINDS.includes(colors.kind));
 	element.classList.toggle("wa-light", !DARK_KINDS.includes(colors.kind));
 }

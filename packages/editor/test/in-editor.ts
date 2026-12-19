@@ -20,10 +20,10 @@ import { linesAt, startSession } from "./architecture-harness";
 const FOLDER = new URL("in-editor/", import.meta.url);
 /** IN_EDITOR_SHARD=<i>/<n>: every n-th spec from the i-th, for CI's shards, each on a runner of its own — one at a time,
  *  all of them took 32 min there on 2026-11-19 (96bb5b36), past the job's limit. */
-const [SHARD, SHARDS] = (process.env.IN_EDITOR_SHARD || "1/1").split("/").map(Number);
+const [SHARD, SHARDS] = (process.env["IN_EDITOR_SHARD"] || "1/1").split("/").map(Number);
 /** IN_EDITOR_ONLY=<part of a name>[,<another>]: only the specs they name, while writing one, or one after another to see
  *  what one leaves the next (IN_EDITOR_SESSIONS=1). */
-const SPECS = fs.readdirSync(FOLDER).filter((file) => file.endsWith(".spec.ts") && (process.env.IN_EDITOR_ONLY ?? "").split(",").some((part) => file.includes(part))).filter((_, index) => index % SHARDS === SHARD - 1);
+const SPECS = fs.readdirSync(FOLDER).filter((file) => file.endsWith(".spec.ts") && (process.env["IN_EDITOR_ONLY"] ?? "").split(",").some((part) => file.includes(part))).filter((_, index) => index % SHARDS === SHARD - 1);
 
 /** What a spec serves from its workspace as the repository has it: for admin.spec the admin app, the packages it's linked to,
  *  and the configs its architecture page is drawn from. There only while that spec runs: the editor parses and lints what its
@@ -47,7 +47,7 @@ async function sessionWithSpecs() {
 	for (const file of fs.readdirSync(FOLDER)) {
 		await session.request("files.write", {
 			"path": `in-editor/${file}`,
-			"content": fs.readFileSync(new URL(file, FOLDER), "utf8")
+			"content": fs.readFileSync(new URL(file, FOLDER))
 		}, 30_000);
 	}
 
@@ -56,12 +56,12 @@ async function sessionWithSpecs() {
 
 /** How long a spec may run: the slowest that passes takes under 30 s (2026-11-17), and a stall once ran 2 h 40 min (the
  *  page crashed: 2026-11-17, playwright-in-editor.spec). */
-const SPEC_MS = Number(process.env.IN_EDITOR_SPEC_MS ?? 300_000);
+const SPEC_MS = Number(process.env["IN_EDITOR_SPEC_MS"] ?? 300_000);
 
 /** How many sessions run at once, each its own browser (and so its own renderer, where ~9 GB is the limit: two specs at once in
  *  one crashed it, 2026-11-18), taking specs from one queue. Two here (all 43 in 170 s against 306, ~10 GB of renderers
  *  between them); one on CI, whose runner has less to spare. */
-const SESSIONS = Number(process.env.IN_EDITOR_SESSIONS ?? (process.env.CI === undefined
+const SESSIONS = Number(process.env["IN_EDITOR_SESSIONS"] ?? (process.env["CI"] === undefined
 	? 2
 	: 1));
 
@@ -77,7 +77,7 @@ async function serve(session, spec) {
 	for (const file of served) {
 		await session.request("files.write", {
 			"path": file,
-			"content": fs.readFileSync(new URL(file, REPOSITORY), "utf8")
+			"content": fs.readFileSync(new URL(file, REPOSITORY))
 		}, 30_000);
 	}
 }
@@ -142,7 +142,7 @@ async function ran(session, spec) {
 
 /** IN_EDITOR_HEAP=1: the renderer's JS heap as each spec ends (every editor on the page shares it) — what a spec leaves an
  *  editor that's shared, and whether a reset gives it back. */
-const HEAP = process.env.IN_EDITOR_HEAP === "1";
+const HEAP = process.env["IN_EDITOR_HEAP"] === "1";
 const cdp = new WeakMap();
 
 async function heapOf(session) {
@@ -225,13 +225,13 @@ async function closeLeftOpen(session) {
  *  two editors live in that renderer, 5.6–7.3 GB between specs, and a session of twelve crashed near 9 in 3 runs of 5; and
  *  beside each other some specs took ten times as long (commit-beside, dependency-baseline). One at a time, all 43 ran in
  *  one session, peaking at 5.1 GB, in 351 s against 266. */
-const AT_ONCE = Number(process.env.IN_EDITOR_AT_ONCE ?? 1);
+const AT_ONCE = Number(process.env["IN_EDITOR_AT_ONCE"] ?? 1);
 /** How many specs a session runs before the next one starts afresh (a browser's start and the outer editor's boot each
  *  time): all of them, one at a time leaving the renderer nothing that grows. Eight, two at once. */
-const BATCH = Number(process.env.IN_EDITOR_BATCH ?? (SPECS.length || 1));
+const BATCH = Number(process.env["IN_EDITOR_BATCH"] ?? (SPECS.length || 1));
 /** COVERAGE=1 reads each test's counts around it (architecture-harness.ts), so a spec is run in its test, one at a time, each
  *  with the page to itself, in one session. */
-const COUNTING = process.env.COVERAGE === "1";
+const COUNTING = process.env["COVERAGE"] === "1";
 /** COVERAGE=1's one session, once it's started. */
 const counting = { "session": undefined };
 let answers;

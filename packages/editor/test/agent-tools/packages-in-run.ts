@@ -14,10 +14,10 @@ const { runTests } = session;
 
 test("a package the program imports loads in the run", async () => {
 	// (a new workspace has no package.json: one that names it, and its version pinned as one's written)
-	await session.request("files.write", { "path": "package.json","content": JSON.stringify({
-			"name": "packages-in-run",
-			"dependencies": { "react": "^19" }
-		}, null, 2) + "\n" }, 30_000);
+	await session.request("files.write", { "path": "package.json", "content": JSON.stringify({
+		"name": "packages-in-run",
+		"dependencies": { "react": "^19" }
+	}, null, 2) + "\n" }, 30_000);
 	await session.eventually("react's version pinned", async () => ((await session.request("files.read", { "path": ".silo/local/versions.json" }, 30_000).catch(() => ({ "content": "" }))).content.includes("\"react\"")
 		? true
 		: undefined), 120_000);

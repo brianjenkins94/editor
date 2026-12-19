@@ -47,9 +47,11 @@ before(async () => {
 	const root = createHub({ "id": "root" });
 
 	serve(root, "files.read", (args) => {
-		read.push(args.path);
+		const { path } = args as { "path": string };
 
-		return { "path": args.path, "content": "1\thello" };
+		read.push(path);
+
+		return { "path": path, "content": "1\thello" };
 	});
 	serve(root, "backlog.work", () => {
 		asked.push("backlog.work");
@@ -73,7 +75,7 @@ before(async () => {
 	// (what a page's tab discovery answers)
 	root.subscribe(TAB_DISCOVER, (data) => {
 		root.publish(TAB_HERE, {
-			"query": data.query,
+			"query": (data as { "query": unknown }).query,
 			"tab": "t1",
 			"url": "http://localhost:5173/",
 			"title": "editor",

@@ -46,7 +46,7 @@ function said(rule, code, options = [], language = "js", filename = `sample.${la
 	return messages.map(({ messageId }) => messageId);
 }
 
-const RULES = {
+const RULES: Record<string, { "rule"?: string; "bad": string[]; "good": string[]; "options"?: unknown[]; "language"?: string; "filename"?: string }> = {
 	"prefer-components": {
 		"bad": ["const a = <button>Go</button>;", "document.createElement(\"input\");"],
 		"good": ["const a = <wa-button>Go</wa-button>;", "const a = <div />;", "document.createElement(\"div\");"]

@@ -43,7 +43,7 @@ function trackedPaths() {
 		throw new Error("budget.ts reads git index versions 2 and 3: .git/index is " + index.readUInt32BE(4));
 	}
 
-	const paths = new Set();
+	const paths = new Set<string>();
 	let offset = 12;
 
 	for (let entry = index.readUInt32BE(8); entry > 0; entry -= 1) {
@@ -61,7 +61,7 @@ function trackedPaths() {
 }
 
 const files = trackedPaths().filter((file) => fs.existsSync(root + file));
-const read = (file) => fs.readFileSync(root + file, "utf8");
+const read = (file) => fs.readFileSync(root + file);
 const sources = files.filter((file) => /\.[cm]?[jt]sx?$/u.test(file));
 
 // theme/stitches from outside the theme, or a path from inside it that resolves to the theme's stitches.ts.
@@ -77,8 +77,8 @@ function stitchesDeclarations(file) {
 	let count = 0;
 
 	for (const statement of source.statements) {
-		if (ts.isImportDeclaration(statement) && isStitches(file, statement.moduleSpecifier.text)) {
-			for (const element of statement.importClause?.namedBindings?.elements ?? []) {
+		if (ts.isImportDeclaration(statement) && isStitches(file, (statement.moduleSpecifier as ts.StringLiteral).text)) {
+			for (const element of (statement.importClause?.namedBindings as ts.NamedImports | undefined)?.elements ?? []) {
 				if ([
 					"css",
 					"globalCss",

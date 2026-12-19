@@ -11,7 +11,7 @@ import * as fs from "@brianjenkins94/util/fs";
 // What `body` (tests declared with `test` from the editor's node:test, or with `node`, Node's own, or with `playwright`, the
 // editor's @playwright/test over its node:test, with a page that's nothing) prints when Node runs it, given `flags` and,
 // beside it, `files`, and the status it exits with.
-async function ran(body, { node = false, playwright = false, flags = [], files = {} } = {}) {
+async function ran(body, { node = false, playwright = false, flags = [], files = {} }: { "node"?: boolean; "playwright"?: boolean; "flags"?: string[]; "files"?: Record<string, string> } = {}) {
 	const folder = await fs.mkdtemp(path.join(fs.tmpdir(), "node-test-"));
 
 	try {

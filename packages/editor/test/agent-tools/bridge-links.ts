@@ -27,7 +27,7 @@ test("the bridge: the extension host's one hub, linked to the workbench's, and e
 	const linked = linkedIn(channels);
 	// (the hub's links: the view's other channels are what's reported on it — extensions' command calls, their workers' traffic)
 	const onHub = [
-		...new Set(channels.filter((channel) => channel.linked).flatMap((channel) => [channel.a, channel.b]))
+		...new Set<string>(channels.filter((channel) => channel.linked).flatMap((channel) => [channel.a, channel.b]))
 	];
 
 	assert.ok(nodes.some((node) => node.id === "bridge" && node.state === "alive"), "the bridge reports on the page: its uplink works");

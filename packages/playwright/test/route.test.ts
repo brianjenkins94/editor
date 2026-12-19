@@ -1,7 +1,9 @@
+import type { RouteAnswer, Routed } from "../src";
+import type { Driver } from "../src/locator";
 import assert from "node:assert/strict";
+
 import * as http from "node:http";
 import { after, before, test } from "node:test";
-
 import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
 
 const { Page } = await import("../src");
@@ -81,16 +83,29 @@ test("a route's glob or RegExp matches what Playwright's matches", async () => {
 });
 
 // A driver standing in for the shell: what the page asks it to hold, and held requests handed out as the test says.
+// (an answer, any of RouteAnswer's kinds, read as the test reads it)
+interface Told { "fulfill"?: { "status": number; "headers": Record<string, string>; "body": string }; "abort"?: string; "continue"?: true }
+
 function shell() {
 	const told = {
-		"answers": new Map()
+		"answers": new Map<string, (answer: Told) => void>()
 	};
-	let handOut;
-	const next = [];
+	let handOut: (held: Routed[]) => void;
+	const next: Routed[] = [];
+	const driver: Driver = {
+		"run": async () => ({ "done": true }),
+		"routes": async () => {},
+		"routed": async () => (next.length > 0
+			? next.splice(0)
+			: new Promise((resolve) => { handOut = resolve; })),
+		"answer": async (id, answer: RouteAnswer) => {
+			told.answers.get(id)?.(answer);
+		}
+	};
 
 	return {
 		"hold": (held) => {
-			const answered = new Promise((resolve) => {
+			const answered = new Promise<Told>((resolve) => {
 				told.answers.set(held.id, resolve);
 			});
 
@@ -103,16 +118,7 @@ function shell() {
 
 			return answered;
 		},
-		"driver": {
-			"run": async () => ({ "done": true }),
-			"routes": async () => {},
-			"routed": async () => (next.length > 0
-				? next.splice(0)
-				: new Promise((resolve) => { handOut = resolve; })),
-			"answer": async (id, answer) => {
-				told.answers.get(id)?.(answer);
-			}
-		}
+		"driver": driver
 	};
 }
 

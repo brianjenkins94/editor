@@ -416,7 +416,7 @@ class Repository {
  * and started with (`seen`), and every call (`asked`). `answers`: what else it answers, by `METHOD /path`, each a value or
  * what makes one of the request's form and address.
  */
-export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositories = {}, answers = {} } = {}) {
+export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositories = {}, answers = {} }: { "person"?: { "id": number; "login": string }; "repositories"?: Record<string, { "files": Record<string, string>; "message": string }>; "answers"?: Record<string, unknown> } = {}) {
 	const kept = new Map(Object.entries(repositories).map(([name, { files, message }]) => {
 		const repository = new Repository();
 

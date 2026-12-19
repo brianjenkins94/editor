@@ -98,7 +98,7 @@ const WINDOW = {
 
 /** The admin API, for the owner: what each page reads, and what the owner's writes change. `did`: each write's form. */
 function adminApi() {
-	const did = {};
+	const did: { "revoked"?: FormDataEntryValue; "closed"?: FormDataEntryValue; "maintenance"?: FormDataEntryValue[] } = {};
 	const maintenance = {
 		"on": false,
 		"reason": null,

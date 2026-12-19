@@ -37,7 +37,7 @@ async function serve(command, args, folder, ready, env = {}) {
 	let said = "";
 
 	started.push(child);
-	await new Promise((resolve, reject) => {
+	await new Promise<void>((resolve, reject) => {
 		const heard = (chunk) => {
 			said += stripVTControlCharacters(String(chunk));
 

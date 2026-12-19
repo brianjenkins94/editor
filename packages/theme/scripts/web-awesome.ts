@@ -19,7 +19,7 @@ import { NATIVE_TO_WA } from "../../eslint-plugin-webawesome/src/index";
 const root = url.fileURLToPath(new URL("../../../", import.meta.url));
 const dist = path.dirname(path.dirname(path.dirname(createRequire(path.join(root, "packages/theme/package.json")).resolve("@awesome.me/webawesome/dist/components/button/button.js"))));
 const styles = path.join(dist, "styles");
-const read = (file) => fs.readFileSync(file, "utf8");
+const read = (file) => fs.readFileSync(file);
 
 // The components, and each one's source: its entry, and a source of the theme's it re-exports by relative path.
 const components = fs.readdirSync(path.join(root, "components")).filter((name) => fs.existsSync(path.join(root, "components", name, "src", name + ".ts")));
@@ -104,7 +104,7 @@ export const natives = ${JSON.stringify(natives, undefined, "\t")} as const;
 
 // --- Each element's custom-elements.json.
 const manifest = JSON.parse(read(path.join(dist, "custom-elements.json")));
-const elements = new Map(manifest.modules.flatMap((module) => module.declarations ?? []).filter((declaration) => declaration.tagName !== undefined).map((declaration) => [declaration.tagName, declaration]));
+const elements = new Map<string, { "dependencies"?: string[] }>(manifest.modules.flatMap((module) => module.declarations ?? []).filter((declaration) => declaration.tagName !== undefined).map((declaration) => [declaration.tagName, declaration]));
 
 // The object literal `export const definition = {…}` in a source, as data.
 function definitionIn(name, text) {
@@ -116,8 +116,8 @@ function definitionIn(name, text) {
 
 		if (ts.isObjectLiteralExpression(node)) {
 			return Object.fromEntries(node.properties.map((property) => [
-				property.name.text,
-				value(property.initializer)
+				(property.name as ts.Identifier).text,
+				value((property as ts.PropertyAssignment).initializer)
 			]));
 		}
 
@@ -127,7 +127,7 @@ function definitionIn(name, text) {
 	for (const statement of source.statements) {
 		if (ts.isVariableStatement(statement)) {
 			for (const declaration of statement.declarationList.declarations) {
-				if (declaration.name.text === "definition") {
+				if ((declaration.name as ts.Identifier).text === "definition") {
 					return value(declaration.initializer);
 				}
 			}
@@ -139,7 +139,7 @@ function definitionIn(name, text) {
 
 // The Web Awesome elements a source makes, and what they need, transitively.
 function needs(text) {
-	const found = new Set();
+	const found = new Set<string>();
 	const visit = (tag) => {
 		if (elements.has(tag) && !found.has(tag)) {
 			found.add(tag);

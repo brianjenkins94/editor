@@ -44,20 +44,22 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 
 	// (its page, instrumented: its script ran, the handler with it)
 	const button = async () => session.page.evaluate(() => [
-		...document.querySelectorAll("app-window[data-preview-port] iframe")
+		...document.querySelectorAll<HTMLIFrameElement>("app-window[data-preview-port] iframe")
 	].map((frame) => frame.contentDocument?.querySelector("button")).find((each) => each?.textContent === "ready" || each?.textContent === "once" || each?.textContent === "many")?.textContent);
 
 	await session.eventually("the app's page", async () => (await button()) === "ready" || undefined, 90_000);
 
 	for (let clicks = 0; clicks < 3; clicks += 1) {
-		await session.page.evaluate(() => [
-			...document.querySelectorAll("app-window[data-preview-port] iframe")
-		].map((frame) => frame.contentDocument?.querySelector("button")).find((each) => each !== null && each !== undefined && each.textContent !== "not yet")?.click());
+		await session.page.evaluate(() => {
+			[
+				...document.querySelectorAll<HTMLIFrameElement>("app-window[data-preview-port] iframe")
+			].map((frame) => frame.contentDocument?.querySelector("button")).find((each) => each !== null && each !== undefined && each.textContent !== "not yet")?.click();
+		});
 	}
 
 	assert.equal(await button(), "many");
 	assert.ok(await session.page.evaluate(() => [
-		...document.querySelectorAll("app-window[data-preview-port] iframe")
+		...document.querySelectorAll<HTMLIFrameElement>("app-window[data-preview-port] iframe")
 	].some((frame) => frame.contentDocument?.title === "one two")), "the classic scripts ran, in one scope");
 
 	const server = (await ask("runs.list")).find(({ cwd, state }) => cwd.endsWith("/evpreview") && state === "running");
@@ -66,8 +68,8 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 
 	// (what the page counted, said if nothing's kept)
 	const counted = await session.page.evaluate(() => [
-		...document.querySelectorAll("app-window[data-preview-port] iframe")
-	].map((frame) => frame.contentWindow?.__evidence?.evidence?.()?.map(({ file, statements }) => ({ "file": file, "statements": statements.length }))));
+		...document.querySelectorAll<HTMLIFrameElement>("app-window[data-preview-port] iframe")
+	].map((frame) => (frame.contentWindow as unknown as { "__evidence"?: { "evidence"?: () => { "file": string; "statements": unknown[] }[] } } | null)?.__evidence?.evidence?.()?.map(({ file, statements }) => ({ "file": file, "statements": statements.length }))));
 
 	await ask("runs.stop", { "id": server.id });
 
@@ -78,11 +80,11 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 		return lines.length === 0
 			? undefined
 			: lines;
-	}, 60_000).catch(async (error) => {
+	}, 60_000).catch(async (error: unknown) => {
 		const after = (await ask("runs.list")).find(({ id }) => id === server.id);
 		const envelopes = (await linesAt(session, ".silo/local/raw/*.jsonl")).filter((envelope) => JSON.stringify(envelope).includes("evpreview"));
 
-		throw new Error(`${error.message}: the page counted ${JSON.stringify(counted)}; its server's run, after: ${JSON.stringify(after)}; its envelopes: ${JSON.stringify(envelopes)}; evidence kept: ${JSON.stringify((await ask("files.glob", { "pattern": ".silo/local/evidence/**" })).files)}`, { "cause": error });
+		throw new Error(`${(error as Error).message}: the page counted ${JSON.stringify(counted)}; its server's run, after: ${JSON.stringify(after)}; its envelopes: ${JSON.stringify(envelopes)}; evidence kept: ${JSON.stringify((await ask("files.glob", { "pattern": ".silo/local/evidence/**" })).files)}`, { "cause": error });
 	});
 
 	assert.ok(observations.some(({ kind, w }) => kind === "reached" && w >= 1), JSON.stringify(observations));

@@ -25,8 +25,8 @@ import { URL_UNDER_TEST } from "./architecture-harness";
  *  <plugin>/). The plugins themselves aren't: tsserver loads them into its own worker. */
 const DIST = path.join(import.meta.dirname, "../dist");
 const WORKERS = (() => {
-	const seen = new Set();
-	const found = new Set();
+	const seen = new Set<string>();
+	const found = new Set<string>();
 	const visit = (file) => {
 		if (seen.has(file) || !fs.existsSync(path.join(DIST, file))) {
 			return;

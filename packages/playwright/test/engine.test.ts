@@ -1,20 +1,21 @@
+import type { Browser, Locator as PlaywrightLocator, Page as PlaywrightPage } from "playwright";
 import assert from "node:assert/strict";
 import { stripTypeScriptTypes } from "node:module";
 import { after, before, test } from "node:test";
-import * as fs from "@brianjenkins94/util/fs";
 
+import * as fs from "@brianjenkins94/util/fs";
 import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
 
 const { Page, expect, TimeoutError } = await import("../src");
 
-const FIXTURE = fs.readFileSync(new URL("fixture.html", import.meta.url), "utf8");
+const FIXTURE = fs.readFileSync(new URL("fixture.html", import.meta.url));
 // The engine as a page script: its types stripped, its exports plain functions, then handed to the page.
 // WORKAROUND: tsx keeps a function's name by wrapping it in __name, which a function sent to the page by its text calls.
-const ENGINE = "var __name = (target) => target;\n" + stripTypeScriptTypes(fs.readFileSync(new URL("../src/engine.ts", import.meta.url), "utf8")).replaceAll(/^export /gmu, "") + "\nwindow.__engine = { run, resolve, roleOf, nameOf };";
+const ENGINE = "var __name = (target) => target;\n" + stripTypeScriptTypes(fs.readFileSync(new URL("../src/engine.ts", import.meta.url))).replaceAll(/^export /gmu, "") + "\nwindow.__engine = { run, resolve, roleOf, nameOf };";
 
-let browser;
-let page;
-let ours;
+let browser: Browser;
+let page: PlaywrightPage;
+let ours: InstanceType<typeof Page>;
 
 // The fixture, fresh, every element numbered (data-i) so both sides can name what they found.
 async function fresh() {
@@ -22,9 +23,9 @@ async function fresh() {
 	await page.addScriptTag({ "content": ENGINE });
 	await page.evaluate(() => {
 		for (const [index, element] of [
-			...document.querySelectorAll("*")
+			...document.querySelectorAll<HTMLElement>("*")
 		].entries()) {
-			element.dataset.i = String(index);
+			element.dataset["i"] = String(index);
 		}
 	});
 }
@@ -199,8 +200,9 @@ test("states, as Playwright reads them", async () => {
 			(where) => where.getByTestId("product-card"),
 			(locator) => locator.count()
 		]
-	]) {
-		assert.deepEqual(await read(make(ours)), await read(make(page)), name);
+	] as [string, (where: PlaywrightPage) => PlaywrightLocator, (locator: PlaywrightLocator) => Promise<unknown>][]) {
+		// (ours held to Playwright's own API, which it answers as Playwright's page does)
+		assert.deepEqual(await read(make(ours as unknown as PlaywrightPage)), await read(make(page)), name);
 	}
 });
 
@@ -249,7 +251,7 @@ test("waiting: an action waits for its element; strictness and covering are said
 	// Appears later: the click waits for it.
 	await page.evaluate(() => {
 		setTimeout(() => {
-			const button = document.getElementById("late").content.firstElementChild.cloneNode(true);
+			const button = document.querySelector<HTMLTemplateElement>("#late").content.firstElementChild.cloneNode(true);
 
 			button.addEventListener("click", () => {
 				button.textContent = "Clicked";
@@ -309,7 +311,7 @@ test("into open shadow roots, as Playwright goes: selectors crossing them, roles
 		define("x-button", "<button part=base><slot></slot></button>");
 		define("x-panel", "<h2 class=title>A panel</h2><div class=body><x-button id=nested>Inner</x-button><input aria-label=Named placeholder=Hint value=typed></div><label>Plain<input id=labelled></label>");
 		document.addEventListener("click", (event) => {
-			globalThis.clicked.push(event.composedPath()[0].tagName);
+			globalThis.clicked.push((event.composedPath()[0] as Element).tagName);
 		}, true);
 	});
 	await page.addScriptTag({ "content": ENGINE });
@@ -370,11 +372,15 @@ test("typing into an EditContext, as real keys do: the same events, the same tex
 		await page.setContent("<!doctype html><div id=typed tabindex=0 style='width:200px;height:50px'>x</div>");
 		await page.addScriptTag({ "content": ENGINE });
 		await page.evaluate(() => {
-			const element = document.querySelector("#typed");
+			// (EditContext isn't in TypeScript's DOM types yet)
+			type TextUpdate = Event & { "text": string; "updateRangeStart": number; "updateRangeEnd": number; "selectionStart": number; "selectionEnd": number };
+			const element = document.querySelector<HTMLElement & { "editContext"?: EventTarget }>("#typed");
 
-			element.editContext = new EditContext();
+			element.editContext = new (globalThis as unknown as { "EditContext": new () => EventTarget }).EditContext();
 			globalThis.updates = [];
-			element.editContext.addEventListener("textupdate", ({ text, updateRangeStart, updateRangeEnd, selectionStart, selectionEnd }) => {
+			element.editContext.addEventListener("textupdate", (event) => {
+				const { text, updateRangeStart, updateRangeEnd, selectionStart, selectionEnd } = event as TextUpdate;
+
 				globalThis.updates.push({
 					"text": text,
 					"updateRangeStart": updateRangeStart,
@@ -387,7 +393,7 @@ test("typing into an EditContext, as real keys do: the same events, the same tex
 		});
 	};
 
-	const seen = () => page.evaluate(() => ({ "updates": globalThis.updates, "text": document.querySelector("#typed").editContext.text }));
+	const seen = () => page.evaluate(() => ({ "updates": globalThis.updates, "text": document.querySelector<HTMLElement & { "editContext"?: { "text": string } }>("#typed").editContext.text }));
 
 	await set();
 	await page.locator("#typed").pressSequentially("abc");
@@ -489,8 +495,8 @@ test("a click on a checkbox drawn over its input, in a shadow root's label: what
 async function focusMoved() {
 	document.body.innerHTML = "<iframe id=a srcdoc='<input id=one><input id=two>'></iframe><iframe id=b srcdoc='<input id=other>'></iframe>";
 
-	const [frameA, frameB] = await Promise.all(["a", "b"].map((id) => new Promise((resolve) => {
-		const frame = document.getElementById(id);
+	const [frameA, frameB] = await Promise.all(["a", "b"].map((id) => new Promise<HTMLIFrameElement>((resolve) => {
+		const frame = document.querySelector<HTMLIFrameElement>(`#${id}`);
 
 		frame.addEventListener("load", () => {
 			resolve(frame);
@@ -509,7 +515,7 @@ async function focusMoved() {
 	const active = () => frameA.contentDocument.activeElement.id;
 	const heard = [];
 
-	for (const type of ["focus", "focusin", "blur", "focusout"]) {
+	for (const type of ["focus", "focusin", "blur", "focusout"] as const) {
 		for (const id of ["one", "two"]) {
 			frameA.contentDocument.getElementById(id).addEventListener(type, ({ relatedTarget }) => {
 				heard.push([
@@ -517,7 +523,7 @@ async function focusMoved() {
 					id,
 					...relatedTarget === null
 						? []
-						: [relatedTarget.id]
+						: [(relatedTarget as Element).id]
 				].join(" "));
 			});
 		}
@@ -603,7 +609,7 @@ test("in a window nobody is in, as a background tab's, the same", async (context
 	const { targetId } = await cdp.send("Target.createTarget", { "url": "about:blank", "browserContextId": browserContextId });
 	const { sessionId } = await cdp.send("Target.attachToTarget", { "targetId": targetId, "flatten": false });
 	const evaluate = async (expression) => {
-		const answer = new Promise((resolve) => {
+		const answer = new Promise<{ "result": { "result": { "value": unknown }; "exceptionDetails"?: unknown } }>((resolve) => {
 			cdp.once("Target.receivedMessageFromTarget", ({ message }) => {
 				resolve(JSON.parse(message));
 			});
@@ -639,7 +645,7 @@ test("in a window nobody is in, as a background tab's, the same", async (context
 	});
 	await focused(false);
 	await evaluate(ENGINE);
-	backTold(await evaluate(`(${String(focusMoved)})()`));
+	backTold(await evaluate(`(${String(focusMoved)})()`) as Awaited<ReturnType<typeof focusMoved>>);
 	assert.equal(await evaluate("document.hasFocus()"), false);
 	await cdp.send("Target.disposeBrowserContext", { "browserContextId": browserContextId });
 });
@@ -703,7 +709,7 @@ test("into frames, as Playwright goes: what's in one, and in one in it, and not 
 	const middle = `<!doctype html><h2>In a frame</h2><button>Framed</button><iframe id=deeper srcdoc='${inner}'></iframe>`;
 
 	await page.setContent(`<!doctype html><button>Top</button><iframe id=one srcdoc="${middle}"></iframe><iframe id=two srcdoc="<button>Other</button>"></iframe>`);
-	await page.waitForFunction(() => document.querySelector("#one").contentDocument.querySelector("#deeper")?.contentDocument?.querySelector("button") !== null && document.querySelector("#one").contentDocument.querySelector("#deeper")?.contentDocument?.querySelector("button") !== undefined && document.querySelector("#two").contentDocument.querySelector("button") !== null);
+	await page.waitForFunction(() => document.querySelector<HTMLIFrameElement>("#one").contentDocument.querySelector<HTMLIFrameElement>("#deeper")?.contentDocument?.querySelector("button") !== null && document.querySelector<HTMLIFrameElement>("#one").contentDocument.querySelector<HTMLIFrameElement>("#deeper")?.contentDocument?.querySelector("button") !== undefined && document.querySelector<HTMLIFrameElement>("#two").contentDocument.querySelector("button") !== null);
 	await page.addScriptTag({ "content": ENGINE });
 
 	const both = async (call) => [await call(page).allTextContents(), await call(ours).allTextContents()];
@@ -736,7 +742,7 @@ test("toHaveCSS: a property's computed value, a custom property's too, as the br
 	await page.setContent("<div id=styled></div>");
 	await page.addScriptTag({ "content": ENGINE });
 	await page.evaluate(() => {
-		const styled = document.querySelector("#styled");
+		const styled = document.querySelector<HTMLElement>("#styled");
 
 		styled.style.setProperty("display", "flex");
 		styled.style.setProperty("--tone", "#1e1e1e");

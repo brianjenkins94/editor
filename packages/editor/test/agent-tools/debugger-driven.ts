@@ -11,7 +11,7 @@ import { sharedSession } from "../architecture-harness";
 
 const session = sharedSession("debugger-driven");
 
-function ask(name, args) {
+function ask(name: string, args?: unknown) {
 	return session.request(name, args, 60_000);
 }
 

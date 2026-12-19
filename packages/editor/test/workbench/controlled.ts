@@ -28,7 +28,7 @@ test("on a first load the app and the workbench open under the service worker, h
 			const register = navigator.serviceWorker?.register.bind(navigator.serviceWorker);
 
 			if (register !== undefined) {
-				navigator.serviceWorker.register = async (...args) => {
+				navigator.serviceWorker.register = async (...args: Parameters<ServiceWorkerContainer["register"]>) => {
 					await new Promise((resolve) => { setTimeout(resolve, 2000); });
 
 					return register(...args);
@@ -50,7 +50,7 @@ test("on a first load the app and the workbench open under the service worker, h
 		}, 60_000);
 
 		// Each came through the worker.
-		const throughWorker = () => performance.getEntriesByType("navigation")[0].workerStart > 0 && navigator.serviceWorker.controller !== null;
+		const throughWorker = () => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).workerStart > 0 && navigator.serviceWorker.controller !== null;
 
 		assert.equal(await workbench.parentFrame().evaluate(throughWorker), true, "the app's frame");
 		assert.equal(await workbench.evaluate(throughWorker), true, "the workbench's frame");

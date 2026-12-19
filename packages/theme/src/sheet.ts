@@ -28,11 +28,11 @@ const adopted = new WeakSet();
  * sheet adopted ahead of the others instead — the CSSOM, which the CSP allows — and theme/stitches does the same.
  */
 export function layerOrder(document: Document = globalThis.document): boolean {
-	let order = document.head.querySelector("style[data-layer-order]");
+	let order = document.head.querySelector<HTMLStyleElement>("style[data-layer-order]");
 
 	if (order === null) {
 		order = document.createElement("style");
-		order.dataset.layerOrder = "";
+		order.dataset["layerOrder"] = "";
 		order.textContent = ORDER;
 		document.head.prepend(order);
 	}

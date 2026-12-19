@@ -16,7 +16,7 @@ test("a script over the workspace, an agent's: a count across files, what it pri
 	await ask("files.write", { "path": "scripted/a.json", "content": "{ \"n\": 2 }\n" });
 	await ask("files.write", { "path": "scripted/b.json", "content": "{ \"n\": 3 }\n" });
 
-	const run = async (code, timeoutMs) => {
+	const run = async (code: string, timeoutMs?: number) => {
 		await ask("files.write", { "path": "scripted/script.mjs", "content": code });
 
 		return session.request("run.file", {

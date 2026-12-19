@@ -39,7 +39,7 @@ test("a window opens onto a port a run serves, its address bar goes to another o
 
 	// (the whole of it, in its frame: its runs go with it, and so do their windows)
 	await page.evaluate(() => {
-		document.querySelector("iframe[title=editor]").contentWindow.location.reload();
+		document.querySelector<HTMLIFrameElement>("iframe[title=editor]").contentWindow.location.reload();
 	});
 	await expect(shown).toHaveCount(0, { "timeout": 60_000 });
 

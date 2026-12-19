@@ -32,8 +32,8 @@ test("the theme follows the system's: VS Code's theme switches, and the shell dr
 			return seen.toLowerCase() === colour
 				? true
 				: undefined;
-		}, 30_000).catch((error) => {
-			throw new Error(`${error.message}: it has ${JSON.stringify(seen)}, not ${colour}`);
+		}, 30_000).catch((error: unknown) => {
+			throw new Error(`${(error as Error).message}: it has ${JSON.stringify(seen)}, not ${colour}`);
 		});
 	};
 

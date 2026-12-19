@@ -4,7 +4,8 @@
   "parent": "F-21",
   "owns": [
     "packages/editor/spec/",
-    "packages/editor/test/node-test.test.ts"
+    "packages/editor/test/node-test.test.ts",
+    "packages/editor/test/in-editor/editor.ts"
   ],
   "needs": [
     "F-7",

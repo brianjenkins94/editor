@@ -5,7 +5,7 @@
 import { expect } from "@playwright/test";
 
 /** An editor of its own, holding `files` (each path from its workspace's root, with its text): its workbench, once it's up. `extension`: one from outside the editor, by its address. */
-export async function openEditor(page, files, { extension, api } = {}) {
+export async function openEditor(page, files, { extension, api }: { "extension"?: string; "api"?: string } = {}) {
 	const seed = encodeURIComponent(btoa(String.fromCodePoint(...new TextEncoder().encode(JSON.stringify(files)))));
 
 	// (`api`: its API's address, the test's own — api-stand-in.ts — for one on localhost)
