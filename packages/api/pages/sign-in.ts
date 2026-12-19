@@ -8,13 +8,13 @@
 //
 // The email's link is this page with the code in its fragment (#code=…): in the browser that started, it's sent as if
 // typed; anywhere else, there's no attempt here, and the page shows the code to type where the sign-in started.
-// (Web Awesome's components, bundled beside this page: scripts/webawesome.ts — defined before anything here makes one)
-import "/webawesome.js";
-import { get as askPasskey, supported as passkeys } from "/webauthn.js";
+// (Web Awesome's components, a file of its own beside this page, /webawesome.js: scripts/public.ts — defined before anything here makes one)
+import "./webawesome";
+import { get as askPasskey, supported as passkeys } from "./webauthn";
 
 const intro = document.querySelector("#for");
 const methods = document.querySelector("#methods");
-const problem = document.querySelector("#problem");
+const problem = document.querySelector<HTMLElement>("#problem");
 
 /** An element, with its properties and children. */
 function element(tag, properties = {}, ...children) {

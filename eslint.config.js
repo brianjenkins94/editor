@@ -55,7 +55,7 @@ export default [
 		// The ways in to Web Awesome that aren't the theme's re-exports: the theme itself, a composed component, the API's sign-in pages, which
 		// bundle Web Awesome themselves (the api doesn't depend on theme: packages/theme/README.md, *Outside the rules*), and this plugin, whose maps name
 		// Web Awesome's components as data.
-		"files": ["packages/theme/**", "components/app-window/**", "packages/api/scripts/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
+		"files": ["packages/theme/**", "components/app-window/**", "packages/api/pages/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
 	},
 	{

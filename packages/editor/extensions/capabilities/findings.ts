@@ -84,7 +84,7 @@ function watchPolicy(changed: () => Promise<void>): vscode.Disposable[] {
 }
 
 // Each call a file shown reaches a capability by, in the code and in Problems (F-61): what TypeScript's server finds
-// (ts-plugin.js, `_capabilities.findings`), asked again as the file's edited, each with how a run decides it, by the
+// (ts-plugin.ts, `_capabilities.findings`), asked again as the file's edited, each with how a run decides it, by the
 // policy files the workbench reads (`editor.capability.policyFiles`), shown again when one changes, and a lightbulb
 // on each call the gate stops at, to decide it (F-63).
 export function publishFindings(context: vscode.ExtensionContext, log?: Logger): void {

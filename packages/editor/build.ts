@@ -13,7 +13,7 @@ import { build, createLogger } from "vite";
 import { bablr } from "./build/bablr";
 import { capabilitiesFiles } from "./build/capabilities";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
-import { coverage } from "./build/coverage";
+import { coverage, scriptText } from "./build/coverage";
 import { eslintBundle } from "./build/eslint";
 import { historyFiles } from "./build/history";
 import { editorTypesPlugin } from "./build/package-types";
@@ -60,6 +60,7 @@ const MODULE_PROCESS_SHIM = "var process=globalThis.process||{\"env\":{},\"argv\
 function counting(): PluginOption[] {
 	return [
 		...coverage(),
+		scriptText(),
 		inlineTests()
 	];
 }
@@ -188,6 +189,16 @@ export function hostPlugins(): PluginOption[] {
 		releasePlugin(),
 		...counting(),
 		polyfillNode(["fs", "path", "url", "util", "buffer"]),
+		{
+			"name": "service-worker",
+			// (dev serves the service worker from its TypeScript, at the name the build gives it, which app/coi.ts registers)
+			"configureServer": function(server) {
+				server.middlewares.use(function(req, _res, next) {
+					req.url = req.url?.replace(/\/coi-serviceworker\.js(?=\?|$)/u, "/coi-serviceworker.ts");
+					next();
+				});
+			}
+		},
 		{
 			"name": "coi-headers",
 			"configureServer": function(server) {

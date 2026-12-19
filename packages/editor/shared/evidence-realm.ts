@@ -46,7 +46,7 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 	// frames, each editor's top naming itself)
 	function editorOf() {
 		try {
-			const told = /\(editor ([^)]+)\)/u.exec(globalThis.name)?.[1];
+			const told = /\(editor ([^)]+)\)/u.exec((globalThis as { "name"?: string }).name)?.[1];
 
 			if (told !== undefined) {
 				return told;
@@ -54,7 +54,7 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 
 			const names = [];
 
-			for (let frame = window; ; frame = frame.parent) {
+			for (let frame: Window & { "__editor"?: string } = window; ; frame = frame.parent) {
 				if (frame.parent === frame || new URLSearchParams(frame.location.search).has("instance")) {
 					frame.__editor ??= Math.random().toString(36).slice(2, 10).padEnd(8, "0");
 					names.unshift(frame.__editor);

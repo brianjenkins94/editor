@@ -5,7 +5,7 @@
     "npm:vite",
     "packages/editor/app/coi.ts",
     "packages/editor/build/static-host.ts",
-    "packages/editor/coi-serviceworker.js",
+    "packages/editor/coi-serviceworker.ts",
     "packages/editor/index.html",
     "packages/editor/package.json",
     "packages/editor/shared/site.ts",

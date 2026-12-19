@@ -26,7 +26,7 @@ interface ReadAnswer {
 	"paths"?: string[];
 }
 
-// The program as TypeScript's server reads it (ts-plugin.js, `_history.read`), asked again once an edit's settled, and
+// The program as TypeScript's server reads it (ts-plugin.ts, `_history.read`), asked again once an edit's settled, and
 // what each way into it reaches, and what nothing ran (F-67).
 export function activate(context: vscode.ExtensionContext, log?: Logger): void {
 	const folder = vscode.workspace.workspaceFolders?.[0];

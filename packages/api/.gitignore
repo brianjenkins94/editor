@@ -1,3 +1,5 @@
-# Build output: Web Awesome for the sign-in pages (scripts/webawesome.ts).
+# Build output: the sign-in pages' scripts and Web Awesome (scripts/public.ts).
+public/passkey.js
+public/sign-in.js
 public/webawesome.js
 public/webawesome.css

@@ -1899,7 +1899,7 @@ if (isEntry(import.meta)) {
 			["encoded", "data:", "based"]
 		]);
 
-		// A file imported with a query, as the editor's evidence-runtime.ts imports its realm's `?raw` for Vite, is the file,
+		// A file imported with a query, as the editor's evidence-runtime.ts imports its realm's `?script` for Vite, is the file,
 		// as Node finds it.
 		logged.length = 0;
 		await program("realm.ts", [

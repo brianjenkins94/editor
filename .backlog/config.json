@@ -18,7 +18,7 @@
     "packages/editor/run/esbuild.ts",
     "packages/editor/run/vite.ts",
     "packages/editor/run/wrangler.ts",
-    "packages/editor/shared/evidence-realm.js",
+    "packages/editor/shared/evidence-realm.ts",
     "packages/editor/test/architecture-harness.ts"
   ]
 }

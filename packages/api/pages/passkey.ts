@@ -2,12 +2,12 @@
 // not on the app's page. The app sent the browser here with a ticket and the registration's options in the fragment
 // (taken out of the address bar at once); the passkey made, POST /passkey/register checks it and answers with the app's
 // page to go back to, where the app finishes adding it.
-// (Web Awesome's components, bundled beside this page: scripts/webawesome.ts — defined before anything here makes one)
-import "/webawesome.js";
-import { create, supported } from "/webauthn.js";
+// (Web Awesome's components, a file of its own beside this page, /webawesome.js: scripts/public.ts — defined before anything here makes one)
+import "./webawesome";
+import { create, supported } from "./webauthn";
 
 const steps = document.querySelector("#steps");
-const problem = document.querySelector("#problem");
+const problem = document.querySelector<HTMLElement>("#problem");
 const given = new URLSearchParams(location.hash.slice(1));
 const ticket = given.get("ticket");
 const options = given.get("options");

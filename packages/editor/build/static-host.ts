@@ -22,7 +22,7 @@ export async function buildServiceWorker(root: string, logger: Logger): Promise<
 			"rollupOptions": {
 				"preserveEntrySignatures": "strict",
 				"input": {
-					"coi-serviceworker": url.fileURLToPath(new URL("../coi-serviceworker.js", import.meta.url))
+					"coi-serviceworker": url.fileURLToPath(new URL("../coi-serviceworker.ts", import.meta.url))
 				},
 				"output": { "codeSplitting": false }
 			}

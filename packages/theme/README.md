@@ -224,7 +224,7 @@ JavaScript of ours, or isn't ours:
   budget.
 - **The API's sign-in pages** (`packages/api/public/sign-in.css`) could be (they load a script) but would paint
   unstyled until it runs, so it's the one stylesheet, exempted by name. They bundle Web Awesome themselves
-  (`packages/api/scripts/webawesome.ts`): the api doesn't depend on the theme.
+  (`packages/api/pages/webawesome.ts`, built by `scripts/public.ts`): the api doesn't depend on the theme.
 
 Everything else can be, and is: the shell, admin, the workbench's views, the webviews (their policies allow `style-src
 'unsafe-inline'`), the codehike diff and the tokens; shadow parts too (`"&::part(input)"`). One surface is Stitches but

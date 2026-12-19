@@ -12,7 +12,7 @@ export const supported = () => typeof PublicKeyCredential === "function" && type
 
 /** A new passkey, from the API's registration options: the answer as JSON. */
 export async function create(options) {
-	const made = await navigator.credentials.create({ "publicKey": { ...options, "challenge": bytes(options.challenge), "user": { ...options.user, "id": bytes(options.user.id) }, "excludeCredentials": credentials(options.excludeCredentials) } });
+	const made = await navigator.credentials.create({ "publicKey": { ...options, "challenge": bytes(options.challenge), "user": { ...options.user, "id": bytes(options.user.id) }, "excludeCredentials": credentials(options.excludeCredentials) } }) as PublicKeyCredential & { "response": AuthenticatorAttestationResponse };
 
 	return JSON.stringify({
 		"id": made.id,
@@ -26,7 +26,7 @@ export async function create(options) {
 
 /** A passkey's answer to the API's sign-in options, as JSON. */
 export async function get(options) {
-	const used = await navigator.credentials.get({ "publicKey": { ...options, "challenge": bytes(options.challenge), "allowCredentials": credentials(options.allowCredentials) } });
+	const used = await navigator.credentials.get({ "publicKey": { ...options, "challenge": bytes(options.challenge), "allowCredentials": credentials(options.allowCredentials) } }) as PublicKeyCredential & { "response": AuthenticatorAssertionResponse };
 
 	return JSON.stringify({
 		"id": used.id,

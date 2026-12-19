@@ -1,0 +1,4 @@
+{
+  // The pages run in a browser: the root's DOM types, not the Worker's (../tsconfig.json).
+  "extends": "../../../tsconfig.json"
+}

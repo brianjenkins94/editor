@@ -2,16 +2,22 @@ import type { Plugin } from "vite";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
+import * as fs from "@brianjenkins94/util/fs";
 import { withoutInlineTests } from "@brianjenkins94/util/vite/plugins/inlineTests";
 import { instrument } from "almostnode/instrument";
 import ts from "typescript";
 import { blobOid } from "../shared/blob-oid";
-import { preludeOf } from "../shared/evidence-runtime";
+import { preludeOf, scriptOf } from "../shared/evidence-runtime";
 
 const REPO = path.resolve(url.fileURLToPath(new URL("../../../", import.meta.url))).split(path.sep).join("/");
 
 function ours(id: string): string | undefined {
-	const file = id.split("?")[0];
+	const [file, query] = id.split("?");
+
+	// (a module's text, `?script`, is a string, not code that runs)
+	if (query === "script") {
+		return undefined;
+	}
 
 	if (!file.startsWith(REPO + "/") || !/\.(m?[jt]sx?)$/u.test(file)) {
 		return undefined;
@@ -72,6 +78,21 @@ export async function counted(code: string, id: string): Promise<{ "code": strin
 
 export async function instrumented(code: string, id: string): Promise<string | undefined> {
 	return (await counted(code, id))?.code;
+}
+
+// A module's JavaScript as text (`?script`), for a realm that runs it from a string: shared/evidence-runtime.ts's realm.
+export function scriptText(): Plugin {
+	return {
+		"name": "script-text",
+		"enforce": "pre",
+		"load": function(id) {
+			const [file, query] = id.split("?");
+
+			return query === "script"
+				? `export default ${JSON.stringify(scriptOf(ts, fs.readFileSync(file)))};`
+				: undefined;
+		}
+	};
 }
 
 export function coverage(): Plugin[] {

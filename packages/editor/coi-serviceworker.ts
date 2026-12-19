@@ -49,7 +49,7 @@ const { "log": swLog } = observe(swHub, { "network": NETWORK_PROBES });
 // the page going away) is a network error for the page either way: answered as one, rather than a rejection respondWith
 // leaves uncaught here — which the editor would report as an error of its own.
 async function passThrough(request, unprobed = false) {
-	return (unprobed ? unprobedFetch : fetch)(request).then(stamp).catch((error) => {
+	return (unprobed ? unprobedFetch : fetch)(request).then(stamp).catch((error: unknown) => {
 		console.warn("[coi-serviceworker] network error:", request.url, String(error));
 
 		return Response.error();
@@ -197,7 +197,7 @@ globalThis.addEventListener("message", (event) => {
 	// Dedicated observability link: the page hands us a hub port (observability's linkServiceWorkerHub). Link our
 	// hub over it so `$sys.log.sw` records federate to the page's collector.
 	if (data && data.type === "hub" && event.ports && event.ports[0]) {
-		void linkTab(event.source && event.source.id, event.ports[0]).then(() => {
+		void linkTab(event.source && (event.source as unknown as Client).id, event.ports[0]).then(() => {
 			swLog.info("hub linked", { "tabs": tabLinks.size });
 		});
 	}
@@ -305,9 +305,12 @@ async function sendBody(call, first, reader) {
 const DECIDE = { "timeoutMs": 300000, "waitForResponderMs": 10000 };
 const SOCKET_GATE = "/__capability";
 
-async function decideCall(tab, port, capability, resource) {
+// (the workbench's decision: allowed or not, or what a rule gives in the call's place)
+type Decision = { "allow"?: boolean; "given"?: { "value": unknown } };
+
+async function decideCall(tab, port, capability, resource): Promise<Decision> {
 	try {
-		return await rpc.request(`capability.decide.${tab}`, { "port": port, "capability": capability, "resource": resource }, DECIDE);
+		return await rpc.request(`capability.decide.${tab}`, { "port": port, "capability": capability, "resource": resource }, DECIDE) as Decision;
 	} catch (error) {
 		swLog.error("capability.decide unreachable: refusing", { "capability": capability, "error": String(error) });
 
@@ -406,7 +409,7 @@ async function handleVirtualRequest(request, tab, port, path) {
 			void sendBody(call, body, rest);
 		}
 
-		const response = await answering;
+		const response = await answering as { "status": number; "statusText"?: string; "headers": Record<string, string>; "body"?: Uint8Array<ArrayBuffer>; "stream"?: unknown };
 
 		span.end({ "status": response.status, "streamed": response.stream !== undefined });
 
@@ -416,12 +419,12 @@ async function handleVirtualRequest(request, tab, port, path) {
 			void call({ "cancel": true }).catch(() => undefined);
 		}
 
-		let content = response.stream === undefined ? response.body : streamedBody(call, response.body);
+		let content: BodyInit = response.stream === undefined ? response.body : streamedBody(call, response.body);
 		const address = parseVirtual(new URL(request.url).pathname);
 
 		// A page of the server, when it's come whole: its sockets are asked about.
 		if (request.mode === "navigate" && address !== undefined && response.stream === undefined && /html/iu.test(new Headers(response.headers || {}).get("content-type") ?? "")) {
-			content = withSocketGate(new TextDecoder().decode(Uint8Array.from(content)), address.prefix);
+			content = withSocketGate(new TextDecoder().decode(Uint8Array.from(response.body)), address.prefix);
 			delete response.headers["content-length"];
 			delete response.headers["Content-Length"];
 		}
@@ -494,11 +497,16 @@ const routing = new Set();
 
 const TEST_API = "/__test-api/";
 
+// (a test's route's answer, as @brianjenkins94/playwright's route.ts makes it: one of these)
+type RouteAnswer = { "continue"?: true; "abort"?: string; "fulfill"?: { "status": number; "headers": Record<string, string>; "body": string } };
+
 swHub.subscribe("playwright.routes", (data) => {
-	if (data?.routing === true) {
-		routing.add(data.tab);
+	const told = data as { "routing"?: boolean; "tab"?: string } | undefined;
+
+	if (told?.routing === true) {
+		routing.add(told.tab);
 	} else {
-		routing.delete(data?.tab);
+		routing.delete(told?.tab);
 	}
 });
 
@@ -540,10 +548,10 @@ async function routedFirst(event, answerer) {
 		});
 
 		const body = request.method === "GET" || request.method === "HEAD" ? undefined : bytesToBase64(new Uint8Array(await request.clone().arrayBuffer()));
-		let answered = { "continue": true };
+		let answered: RouteAnswer = { "continue": true };
 
 		for (const { tab, port } of asked) {
-			answered = await rpc.request(`playwright.route.${tab}`, { "port": port, "client": request.referrer || client?.url, "url": request.url, "method": request.method, "headers": headers, "body": body, "resourceType": request.destination || "fetch" }, { "timeoutMs": 120000, "waitForResponderMs": 2000 }).catch((error) => {
+			answered = await rpc.request(`playwright.route.${tab}`, { "port": port, "client": request.referrer || client?.url, "url": request.url, "method": request.method, "headers": headers, "body": body, "resourceType": request.destination || "fetch" }, { "timeoutMs": 120000, "waitForResponderMs": 2000 }).then((answer) => answer as RouteAnswer, (error: unknown) => {
 				span.warn("the routes didn't answer: continued", { "error": String(error) });
 
 				return { "continue": true };
@@ -566,8 +574,8 @@ async function routedFirst(event, answerer) {
 	if (answer.fulfill !== undefined) {
 		const { status, headers, body } = answer.fulfill;
 
-		if (status >= 300 && status < 400 && headers.location !== undefined) {
-			return Response.redirect(new URL(headers.location, request.url).href, status);
+		if (status >= 300 && status < 400 && headers["location"] !== undefined) {
+			return Response.redirect(new URL(headers["location"], request.url).href, status);
 		}
 
 		return new Response(NULL_BODY.has(status) ? null : Uint8Array.from(atob(body), (character) => character.codePointAt(0)), { "status": status, "headers": headers });

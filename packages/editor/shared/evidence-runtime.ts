@@ -6,15 +6,29 @@ import * as fs from "@brianjenkins94/util/fs";
 const MAX_HITS = 20;
 const STOP_REPORT_MS = 150;
 
-// What counts an instrumented module's statements in its realm (shared/evidence-realm.js), and answers on the coverage
+// (named apart, so a bundle doesn't take TypeScript in: only Node compiles here)
+const TYPESCRIPT = "typescript";
+
+// A module's JavaScript, as a realm runs it from text: its types gone, and its comments.
+export function scriptOf(ts: typeof import("typescript"), code: string): string {
+	return ts.transpileModule(code, {
+		"compilerOptions": {
+			"module": ts.ModuleKind.ESNext,
+			"target": ts.ScriptTarget.ESNext,
+			"removeComments": true
+		}
+	}).outputText;
+}
+
+// What counts an instrumented module's statements in its realm (shared/evidence-realm.ts), and answers on the coverage
 // channel what ran (shared/coverage.ts). A realm's name starts with its tag, or with its editor's name without one,
 // so whoever asks can tell its realms from the others. A page breakpoint's line keeps what was in scope each time it ran, and the event being handled, and
-// tells them on the same channel (F-60, workbench/page-stops.ts). Each realm runs the module's text: a bundle has it as
-// a string (Vite's ?raw), and Node, where the same import runs the module itself, reads its file.
-const loaded = (await import("./evidence-realm.js?raw") as { "default"?: unknown }).default;
-const REALM = (typeof loaded === "string"
-	? loaded
-	: fs.readFileSync(url.fileURLToPath(new URL("./evidence-realm.js", import.meta.url)))).replaceAll("\r", "").replace(/^export /mu, "").replaceAll(/^\t+/gmu, "").replaceAll(/\n+/gu, "\n").trim();
+// tells them on the same channel (F-60, workbench/page-stops.ts). Each realm runs the module's JavaScript, as text: a
+// bundle has it from its `?script` (build/coverage.ts), and Node, which can't import that, compiles the file as it does.
+const bundled = await import("./evidence-realm?script" as string).then((module: { "default"?: unknown }) => module.default, () => undefined);
+const REALM = (typeof bundled === "string"
+	? bundled
+	: scriptOf((await import(/* @vite-ignore */ TYPESCRIPT) as { "default": typeof import("typescript") }).default, fs.readFileSync(url.fileURLToPath(new URL("./evidence-realm.ts", import.meta.url))))).replaceAll("\r", "").replace(/^export /mu, "").replaceAll(/^[\t ]+/gmu, "").replaceAll(/\n+/gu, "\n").trim();
 
 // The lines in front of an instrumented module (almostnode/instrument): they count what the module runs in its realm.
 export function preludeOf(name: string, version: string, sites: Site[], tag = ""): string {

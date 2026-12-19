@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { openEditor, runCommand } from "./editor";
 
 test("an extension an address names isn't fetched until the person loads it, and next time loads without asking", async ({ page }) => {
-	// (under the page's /__test-api/, which only a test's routes answer: coi-serviceworker.js)
+	// (under the page's /__test-api/, which only a test's routes answer: coi-serviceworker.ts)
 	const base = `/__test-api/extensions/${crypto.randomUUID()}/`;
 	const fetched = [];
 

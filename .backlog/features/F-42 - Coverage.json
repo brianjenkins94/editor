@@ -6,7 +6,7 @@
     "packages/editor/build/coverage.ts",
     "packages/editor/shared/blob-oid.ts",
     "packages/editor/shared/coverage.ts",
-    "packages/editor/shared/evidence-realm.js",
+    "packages/editor/shared/evidence-realm.ts",
     "packages/editor/shared/evidence-runtime.ts",
     "packages/editor/test/in-editor/coverage.spec.ts"
   ],

@@ -6,7 +6,7 @@ export default function init(modules) {
 	const ts = modules.typescript;
 
 	// Bundler-proof native dynamic import of the served (http) engine URLs from inside the tsserver worker.
-	// eslint-disable-next-line no-new-func
+	// eslint-disable-next-line no-new-func, ts/no-implied-eval
 	const importUrl = new Function("u", "return import(u);");
 
 	let engineUrl;
