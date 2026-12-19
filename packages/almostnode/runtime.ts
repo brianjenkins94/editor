@@ -17,6 +17,7 @@ import * as path from "node:path";
 import querystringShim from "node:querystring";
 import streamShim from "node:stream";
 import stringDecoder from "node:string_decoder";
+import * as timers from "node:timers";
 import * as urlShim from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as acorn from "acorn";
@@ -2104,20 +2105,14 @@ function unrefed(timer: object): void {
 	}
 }
 
-// Node's setImmediate where there's none, as in a browser: a message posted to itself, which runs on the host's next turn,
-// where a setTimeout of 0 is held back 4 ms once nested. It runs its ticks as it returns, as Node's does, and keeps the
-// process going until it runs or is cleared.
-const immediates = new Map<number, { "handle": object; "run": () => void }>();
-let posted: MessagePort | undefined;
-let immediated = 0;
+// A program's setImmediate, over the page's: it runs the program's ticks as it returns, as Node's does, and keeps the
+// program's process going until it runs or is cleared.
+const immediates = new Map<object, ReturnType<typeof timers.setImmediate>>();
 
 function immediate(callback: (...values: unknown[]) => void, ...values: unknown[]) {
-	immediated += 1;
-
-	const id = immediated;
 	const handle = {
 		"ref": function() {
-			if (immediates.has(id)) {
+			if (immediates.has(handle)) {
 				refed.add(handle);
 			}
 
@@ -2128,46 +2123,27 @@ function immediate(callback: (...values: unknown[]) => void, ...values: unknown[
 
 			return handle;
 		},
-		"hasRef": () => refed.has(handle),
-		[Symbol.toPrimitive]: () => id
+		"hasRef": () => refed.has(handle)
 	};
 
-	immediates.set(id, {
-		"handle": handle,
-		"run": function() {
-			unrefed(handle);
-			Reflect.apply(callback, undefined, values);
-			runTicks();
-		}
-	});
+	immediates.set(handle, timers.setImmediate(function() {
+		immediates.delete(handle);
+		unrefed(handle);
+		Reflect.apply(callback, undefined, values);
+		runTicks();
+	}));
 	refed.add(handle);
-
-	if (posted === undefined) {
-		const channel = new MessageChannel();
-
-		channel.port1.onmessage = function({ data }) {
-			const each = immediates.get(data);
-
-			immediates.delete(data);
-			each?.run();
-		};
-
-		// (Node's port keeps its process going while it listens: the immediates waiting do instead)
-		(channel.port1 as unknown as { "unref"?: () => void }).unref?.();
-		posted = channel.port2;
-	}
-
-	posted.postMessage(id);
 
 	return handle;
 }
 
 function clearImmediate(handle: unknown): void {
-	const each = immediates.get(Number(handle));
+	const each = immediates.get(handle as object);
 
 	if (each !== undefined) {
-		immediates.delete(Number(handle));
-		unrefed(each.handle);
+		timers.clearImmediate(each);
+		immediates.delete(handle as object);
+		unrefed(handle as object);
 	}
 }
 
