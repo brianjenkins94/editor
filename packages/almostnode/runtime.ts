@@ -713,18 +713,9 @@ const OWN_EXTENSIONS = new Set([
 ]);
 
 // A resolve hook, as node:module's registerHooks takes it: what a specifier names, as a URL, or what the next hook (in
-// the end, the runtime's own resolution) makes of it. A program's hooks are its runtime's, kept with its module cache.
+// the end, the runtime's own resolution) makes of it. A program's hooks are its runtime's, as Node's are its process's:
+// a module cache of its own, as a Worker the editor's wrangler loads has, takes them too.
 type ResolveHook = (specifier: string, context: { "parentURL"?: string }, next: (specifier: string, context?: { "parentURL"?: string }) => { "url": string }) => { "url": string; "shortCircuit"?: boolean };
-
-const HOOKS = new WeakMap<Record<string, Module>, ResolveHook[]>();
-
-function hooksOf(moduleCache: Record<string, Module>): ResolveHook[] {
-	if (!HOOKS.has(moduleCache)) {
-		HOOKS.set(moduleCache, []);
-	}
-
-	return HOOKS.get(moduleCache);
-}
 
 // What a specifier names: a file: URL its file's path.
 function pathOf(specifier: string): string {
@@ -1059,7 +1050,8 @@ function createRequire(
 	currentDir: string,
 	moduleCache: Record<string, Module>,
 	options: RuntimeOptions,
-	processedCodeCache?: Compiled
+	processedCodeCache: Compiled,
+	hooks: ResolveHook[]
 ): RequireFunction {
 	if (!resolverCaches.has(moduleCache)) {
 		resolverCaches.set(moduleCache, {
@@ -1522,7 +1514,8 @@ function createRequire(
 			dirname,
 			moduleCache,
 			options,
-			processedCodeCache
+			processedCodeCache,
+			hooks
 		);
 
 		moduleRequire.cache = moduleCache;
@@ -1646,8 +1639,6 @@ function createRequire(
 						throw new Error("Not yet implemented.");
 					}
 
-					const hooks = hooksOf(moduleCache);
-
 					hooks.push(resolve);
 
 					return {
@@ -1674,7 +1665,8 @@ function createRequire(
 						fromDir,
 						moduleCache,
 						options,
-						processedCodeCache
+						processedCodeCache,
+						hooks
 					);
 
 					newRequire.cache = moduleCache;
@@ -1714,13 +1706,13 @@ function createRequire(
 
 		type Next = (specifier: string, given?: { "parentURL"?: string }) => { "url": string };
 
-		const chained = hooksOf(moduleCache).reduce<Next>((next, hook) => (specifier, given) => hook(specifier, given ?? context, next), own);
+		const chained = hooks.reduce<Next>((next, hook) => (specifier, given) => hook(specifier, given ?? context, next), own);
 
 		return chained(id, context).url;
 	};
 
 	const required = (id: string): unknown => {
-		if (hooksOf(moduleCache).length === 0) {
+		if (hooks.length === 0) {
 			return unhooked(id);
 		}
 
@@ -1738,7 +1730,7 @@ function createRequire(
 	};
 
 	require.resolve = (id: string): string => {
-		if (hooksOf(moduleCache).length > 0) {
+		if (hooks.length > 0) {
 			const url = hooked(id);
 
 			if (url.startsWith("data:")) {
@@ -2282,6 +2274,7 @@ export class Runtime {
 	private readonly options: RuntimeOptions;
 	/** Cache for pre-processed code (after ESM transform) before eval */
 	private readonly processedCodeCache: Compiled;
+	private readonly hooks: ResolveHook[] = [];
 
 	// The editor's: the runtime reads the disk through node:fs, with all of Node's API and raw bytes, as a program's own
 	// fs does. In the editor, node:fs is the workspace's ZenFS.
@@ -2346,7 +2339,8 @@ export class Runtime {
 			pathShim.dirname(from),
 			modules,
 			this.options,
-			this.processedCodeCache
+			this.processedCodeCache,
+			this.hooks
 		);
 
 		require.cache = modules;
@@ -2414,10 +2408,11 @@ if (isEntry(import.meta)) {
 			"if (isEntry(import.meta)) { throw new Error(\"An imported module ran its inline tests.\"); }"
 		].join("\n"));
 
-		const program = new Runtime({
+		const runtime = new Runtime({
 			"cwd": folder,
 			"argv": ["node", `${folder}/program.js`]
-		}).requireFrom(`${folder}/program.js`);
+		});
+		const program = runtime.requireFrom(`${folder}/program.js`);
 
 		const said = program("said") as { "word": string; "twice": string };
 
@@ -2501,6 +2496,8 @@ if (isEntry(import.meta)) {
 		});
 
 		assert.equal((program("cloudflare:workers") as { "tracing": string }).tracing, "stood in");
+		// (and modules of their own take the program's hooks, as the editor's wrangler loads a Worker: hooks are the runtime's)
+		assert.equal((runtime.requireFrom(`${folder}/program.js`, {})("cloudflare:workers") as { "tracing": string }).tracing, "stood in");
 		assert.equal((program("built") as { "from": string }).from, "main");
 		deregister();
 

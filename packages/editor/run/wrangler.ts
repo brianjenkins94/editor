@@ -103,17 +103,24 @@ function timingSafeEqual(): void {
 	});
 }
 
-// A Worker's .txt and .html are their text, as wrangler's default rules import them: required as such once a harness
-// loads a Worker.
-function textModules(): void {
-	// eslint-disable-next-line ts/naming-convention -- Node's
-	const loaders = (Module as unknown as { "_extensions": Record<string, (module: { "exports": unknown }, filename: string) => void> })._extensions;
+// A Worker's .txt and .html are their text, as wrangler's default rules import them: each resolves to a module whose
+// default export is its text, once a harness loads a Worker.
+let texts: { "deregister": () => void } | undefined;
 
-	for (const extension of [".txt", ".html"]) {
-		loaders[extension] = function(module, filename) {
-			module.exports = readFileSync(filename, "utf8");
-		};
-	}
+function textModules(): void {
+	texts ??= Module.registerHooks({
+		"resolve": function(specifier, context, next) {
+			const resolved = next(specifier, context);
+
+			if (!/\.(?:txt|html)$/u.test(resolved.url)) {
+				return resolved;
+			}
+
+			const file = resolved.url.startsWith("file:") ? url.fileURLToPath(resolved.url) : resolved.url;
+
+			return { "url": `data:text/javascript,${encodeURIComponent(`export default ${JSON.stringify(readFileSync(file, "utf8"))};`)}`, "shortCircuit": true };
+		}
+	});
 }
 
 // What a binding the Worker reaches, before it's stood in for, does: say so where it's used.
@@ -871,6 +878,8 @@ if (isEntry(import.meta)) {
 			"\t\"assets\": { \"directory\": \"public\" }",
 			"}"
 		].join("\n"));
+		// (an ES module, as every package here is)
+		await files.writeFile(path.join(folder, "package.json"), "{ \"type\": \"module\" }\n");
 		await files.mkdir(path.join(folder, "src"));
 		await files.mkdir(path.join(folder, "migrations"));
 		await files.mkdir(path.join(folder, "public"));
@@ -878,7 +887,9 @@ if (isEntry(import.meta)) {
 		await files.writeFile(path.join(folder, "public", "_headers"), "# the sign-in page\n/sign-in*\n  X-Frame-Options: DENY\n");
 		await files.writeFile(path.join(folder, "migrations", "0002_seen.sql"), "INSERT INTO seen (word) VALUES ('second');");
 		await files.writeFile(path.join(folder, "migrations", "0001_seen.sql"), "CREATE TABLE seen (word TEXT);\nINSERT INTO seen (word) VALUES ('first');");
+		await files.writeFile(path.join(folder, "src", "greeting.txt"), "Your code is {code}.");
 		await files.writeFile(path.join(folder, "src", "index.ts"), [
+			"import GREETING from \"./greeting.txt\";",
 			"export class Counter {",
 			"\tconstructor(ctx, env) { this.ctx = ctx; this.sql = ctx.storage.sql; this.sql.exec(\"CREATE TABLE IF NOT EXISTS hits (at INTEGER)\"); }",
 			"\tasync counted() { let seen; await this.ctx.blockConcurrencyWhile(async () => { seen = this.sql.exec(\"SELECT count(*) AS hits FROM hits\").one().hits; await new Promise((resolve) => setTimeout(resolve, 5)); this.sql.exec(\"INSERT INTO hits (at) VALUES (0)\"); }); return seen; }",
@@ -888,6 +899,7 @@ if (isEntry(import.meta)) {
 			"\tasync scheduled(controller, env) { await env.DB.prepare(\"CREATE TABLE IF NOT EXISTS crons (cron TEXT)\").run(); await env.DB.prepare(\"INSERT INTO crons (cron) VALUES (?)\").bind(controller.cron).run(); },",
 			"\tasync email(message) { if (message.to !== \"inbox@example.com\" || message.headers.get(\"subject\") !== \"hello\") message.setReject(\"no such address\"); },",
 			"\tasync fetch(request: Request, env: { \"ENVIRONMENT\": string; \"SECRET\": string; \"DB\": D1Database; \"COUNTER\": DurableObjectNamespace }) {",
+			"\t\tif (new URL(request.url).pathname === \"/greeting\") return new Response(GREETING);",
 			"\t\tif (new URL(request.url).pathname === \"/hit\") return Response.json(await env.COUNTER.get(env.COUNTER.idFromName(\"one\")).hit());",
 			"\t\tif (new URL(request.url).pathname === \"/headers\") return Response.json(Object.fromEntries(request.headers));",
 			"\t\tif (new URL(request.url).pathname === \"/streamed\") return new Response(new Response(\"streamed\").body.pipeThrough(new TransformStream({ async flush() { await env.DB.prepare(\"CREATE TABLE IF NOT EXISTS flushed (at INTEGER)\").run(); await env.DB.prepare(\"INSERT INTO flushed (at) VALUES (1)\").run(); } })));",
@@ -941,6 +953,8 @@ if (isEntry(import.meta)) {
 		]);
 
 		// A Durable Object is called over RPC, the same one for the same name, and its storage is read as the test's.
+		// A Worker's .txt is its text, as wrangler's default rules import it.
+		assert.equal(await (await server.fetch("/greeting")).text(), "Your code is {code}.");
 		assert.equal(await (await server.fetch("/hit")).json(), 1);
 		assert.equal(await (await server.fetch("/hit")).json(), 2);
 

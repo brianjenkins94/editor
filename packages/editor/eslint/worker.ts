@@ -64,7 +64,7 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<Bundle
 			Atomics.wait(new Int32Array(done), 0, 0);
 		}),
 		"compiled": compiledIn(shared),
-		"modules": { "@brianjenkins94/util/eslint": "/eslint/config.cjs" }
+		"modules": { "@brianjenkins94/util/eslint": "/eslint/config.mjs" }
 	});
 	const site = new URL("../eslint/", location.href);
 	const files = await (await fetch(new URL("files.json", site))).json() as Record<string, string>;
@@ -83,8 +83,8 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<Bundle
 
 	// (the bundle's config, as a module almostnode has; and an import of the workspace's, which waits for one that awaits)
 	Object.assign(globalThis, { "__bundledConfig": bundled.config });
-	fs.writeFileSync("/eslint/config.cjs", "module.exports = globalThis.__bundledConfig;\n");
-	fs.writeFileSync("/eslint/import.cjs", "module.exports = (file) => import(file);\n");
+	fs.writeFileSync("/eslint/config.mjs", "export default globalThis.__bundledConfig;\n");
+	fs.writeFileSync("/eslint/import.mjs", "export default (file) => import(file);\n");
 
 	const file = CONFIG_FILES.map((name) => `/workspace/${name}`).find((path) => fs.existsSync(path));
 
@@ -92,7 +92,7 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<Bundle
 		return bundled;
 	}
 
-	const imported = await (runtime.requireFrom("/eslint/import.cjs")("/eslint/import.cjs") as (file: string) => Promise<{ "default": Linter.Config | Linter.Config[] }>)(file);
+	const imported = await (runtime.requireFrom("/eslint/import.mjs")("/eslint/import.mjs") as { "default": (file: string) => Promise<{ "default": Linter.Config | Linter.Config[] }> }).default(file);
 
 	return {
 		"ESLint": bundled.ESLint,
