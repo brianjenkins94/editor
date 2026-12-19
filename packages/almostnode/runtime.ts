@@ -769,25 +769,6 @@ function makeMutable(mod: Record<string, unknown>): Record<string, unknown> {
 
 const pathShim = path.posix;
 
-// What node:events has beside its class, once and on among them, is listed, as Node lists it: unenv's, the editor's, are
-// static getters, which an import() of the module, made of the names it lists, would leave out.
-for (const name of [
-	"on",
-	"once",
-	"getEventListeners",
-	"getMaxListeners",
-	"setMaxListeners",
-	"addAbortListener",
-	"EventEmitter",
-	"EventEmitterAsyncResource"
-]) {
-	const had = Object.getOwnPropertyDescriptor(eventsShim, name);
-
-	if (had?.configurable === true) {
-		Object.defineProperty(eventsShim, name, { ...had, "enumerable": true });
-	}
-}
-
 // (a program reads Buffer as a global, as Node gives it one)
 if (Reflect.get(globalThis, "Buffer") === undefined) {
 	Reflect.set(globalThis, "Buffer", Buffer);
@@ -2992,7 +2973,7 @@ if (isEntry(import.meta)) {
 		assert.equal(load("subpath.js"), true);
 
 		// buffer's resolveObjectURL gives the blob URL.createObjectURL made, until it's revoked, as the editor's
-		// hidden-timers.ts test reads its clock's script back. (unenv's is a stub)
+		// hidden-timers.ts test reads its clock's script back. (util's is a stub)
 		disk.writeFileSync(`${folder}/object-url.js`, [
 			"const { resolveObjectURL } = require(\"buffer\");",
 			"const url = URL.createObjectURL(new Blob([\"clock\"]));",

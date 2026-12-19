@@ -211,7 +211,6 @@ const NODE_POLYFILLS = [
 	"url",
 	"buffer",
 	"assert",
-	"os",
 	"events",
 	"querystring",
 	"stream",

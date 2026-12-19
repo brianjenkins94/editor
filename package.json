@@ -21,7 +21,8 @@
     "buffer": "latest",
     "readable-stream": "latest",
     "string_decoder": "latest",
-    "tsx": "latest"
+    "tsx": "latest",
+    "vite": "latest"
   },
   "engines": {
     "node": ">=24.0.0",

@@ -60,7 +60,6 @@
     "playwright": "latest",
     "tsx": "latest",
     "typescript": "^6",
-    "unenv": "2.0.0-rc.25",
     "vite": "latest"
   }
 }
