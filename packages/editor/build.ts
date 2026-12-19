@@ -213,6 +213,7 @@ const NODE_POLYFILLS = [
 	"assert",
 	"os",
 	"events",
+	"punycode",
 	"querystring",
 	"stream",
 	"string_decoder",
