@@ -35,15 +35,12 @@
   },
   "sideEffects": false,
   "scripts": {
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"runtime.ts,shims/crypto.ts,shims/http.ts,shims/module.ts,shims/net.ts,shims/stream.ts,shims/util.ts\" --run \"node --import tsx\""
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"runtime.ts,shims/http.ts,shims/module.ts,shims/net.ts,shims/stream.ts\" --run \"node --import tsx\""
   },
   "dependencies": {
-    "@noble/curves": "latest",
-    "@noble/hashes": "latest",
     "@tybys/wasm-util": "latest",
     "acorn": "^8.15.0",
     "brotli-wasm": "^3.0.1",
-    "node-inspect-extracted": "latest",
     "pako": "^2.1.0",
     "resolve.exports": "^2.0.3"
   },

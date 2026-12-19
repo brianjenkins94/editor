@@ -4,10 +4,10 @@
  */
 
 import type { AddressInfo } from "./net";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { Readable, Writable } from "node:stream";
 import { isEntry } from "@brianjenkins94/util/env";
-import { createHash } from "./crypto";
 import { Server as NetServer, Socket } from "./net";
 
 // Save the browser's native WebSocket at module load time, BEFORE any CLI bundle
@@ -901,7 +901,7 @@ export class ClientRequest extends Writable {
 		const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 		const acceptValue = createHash("sha1")
 			.update(wsKey + GUID)
-			.digest("base64") as string;
+			.digest("base64");
 
 		let nativeWs: globalThis.WebSocket;
 

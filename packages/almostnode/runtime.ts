@@ -11,6 +11,7 @@ import type { PackageJson } from "./types/package-json";
 import assertShim from "node:assert";
 import bufferShim from "node:buffer";
 import clusterShim from "node:cluster";
+import cryptoShim from "node:crypto";
 import dgramShim from "node:dgram";
 import diagnosticsChannelShim from "node:diagnostics_channel";
 import dnsShim from "node:dns";
@@ -34,24 +35,23 @@ import * as timers from "node:timers";
 import tlsShim from "node:tls";
 import ttyShim from "node:tty";
 import * as urlShim from "node:url";
+import utilShim from "node:util";
 import v8Shim from "node:v8";
 import vmShim from "node:vm";
 import { isEntry } from "@brianjenkins94/util/env";
+import osShim from "@brianjenkins94/util/node/os";
 import * as acorn from "acorn";
 import { resolve as resolveExports, imports as resolveImports } from "resolve.exports";
 import ts from "typescript";
 import asyncHooksShim from "./shims/async_hooks";
 import * as childProcessShim from "./shims/child_process";
-import * as cryptoShim from "./shims/crypto";
 import { createFsShim } from "./shims/fs";
 import * as httpShim from "./shims/http";
 import { installed, installingDisk, setInstall } from "./shims/installs";
 import * as moduleShim from "./shims/module";
 import * as netShim from "./shims/net";
-import * as osShim from "./shims/os";
 import { createProcess, runTicks } from "./shims/process";
 import { consumers as streamConsumers } from "./shims/stream";
-import * as utilShim from "./shims/util";
 import * as wasiShim from "./shims/wasi";
 
 import * as workerThreadsShim from "./shims/worker_threads";
@@ -517,7 +517,7 @@ function blobOidOf(text: string): string {
 	bytes.set(header);
 	bytes.set(body, header.length);
 
-	return cryptoShim.createHash("sha1").update(bytes).digest("hex") as string;
+	return cryptoShim.createHash("sha1").update(bytes).digest("hex");
 }
 
 // A module's code compiled, or as it was compiled before, kept by the file and its text, how compiledOf compiles it, and
@@ -847,6 +847,7 @@ const builtinModules: Record<string, unknown> = {
 	"querystring": querystringShim,
 	"util": utilShim,
 	"tty": ttyShim,
+	// (lib's, the bundle's node:os, even under Node: a program's tmpdir and homedir are on the runtime's disk, not this machine's)
 	"os": osShim,
 	"crypto": cryptoShim,
 	"zlib": zlibShim,

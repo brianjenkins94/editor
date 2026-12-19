@@ -673,7 +673,7 @@ if (isEntry(import.meta)) {
 			["Class constructor Counter cannot be invoked without 'new'"]
 		]);
 
-		// As almostnode's runtime.ts and shims/crypto.ts load shims declaring AsyncResource.bind, Readable.from and
+		// As almostnode's runtime.ts and lib's util/node/crypto.ts load shims declaring AsyncResource.bind, Readable.from and
 		// PerformanceObserver.supportedEntryTypes: a static method is the class's own, and a static field is put on the class
 		// once it's declared, in order, with the class as `this`.
 		logged.length = 0;
@@ -1101,7 +1101,7 @@ if (isEntry(import.meta)) {
 			["Inner", "Inner", "undefined"]
 		]);
 
-		// As almostnode's shims/crypto.ts maps a hash's name with a switch: the first case strictly equal to what's switched
+		// As lib's util/node/crypto.ts maps a hash's name with a switch: the first case strictly equal to what's switched
 		// on runs, or else the default, wherever it is, and falls through each clause after it until a `break`, which leaves
 		// only the switch, though it's in a loop. A `continue` in it goes on to the loop's next pass.
 		logged.length = 0;

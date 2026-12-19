@@ -15,10 +15,15 @@
     "typescript": "^6"
   },
   "devDependencies": {
+    "@noble/curves": "latest",
+    "@noble/hashes": "latest",
+    "@pkgjs/parseargs": "latest",
     "@tsconfig/node-lts": "latest",
     "@types/node": "latest",
     "assert": "latest",
     "buffer": "latest",
+    "node-inspect-extracted": "latest",
+    "pako": "latest",
     "readable-stream": "latest",
     "string_decoder": "latest",
     "tsx": "latest",

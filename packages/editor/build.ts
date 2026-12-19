@@ -205,13 +205,14 @@ export function hostPlugins(): PluginOption[] {
 	];
 }
 
-// (almostnode takes these built-ins from the bundle, so it has one copy of each: lib's best for each, or, where nothing in a
-// page has one, Node's names throwing when they're called)
+// (almostnode takes these built-ins from the bundle, so it has one copy of each: lib's util/node module of its name, or,
+// where util/node has none, Node's names throwing when they're called)
 const NODE_POLYFILLS = [
 	"assert",
 	"async_hooks",
 	"buffer",
 	"cluster",
+	"crypto",
 	"dgram",
 	"diagnostics_channel",
 	"dns",
@@ -220,6 +221,7 @@ const NODE_POLYFILLS = [
 	"http2",
 	"https",
 	"inspector",
+	"os",
 	"path",
 	"perf_hooks",
 	"querystring",
@@ -229,6 +231,7 @@ const NODE_POLYFILLS = [
 	"tls",
 	"tty",
 	"url",
+	"util",
 	"v8",
 	"vm",
 	"zlib"
@@ -257,12 +260,10 @@ export async function preBuild(watch = false): Promise<void> {
 		"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
 		// `node:fs` is the workspace's ZenFS, so code that reads the disk, through util/fs or as almostnode does, reads the
 		// workspace (`node:fs/promises` too). One copy of it, found from here, whoever imports it: it's where the workspace is mounted.
-		// node:util is only parseArgs, for a command line's flags, found from here too.
 		"resolve": {
 			"dedupe": [...SHARED_PACKAGES, "@zenfs/core", "@pkgjs/parseargs"],
 			"alias": {
 				"node:fs": "@zenfs/core",
-				"node:util": "@pkgjs/parseargs",
 				// Nothing can be spawned here, so starting a process fails with ENOSYS, as in almostnode: code that spawns, like
 				// backlog's git, takes its way without.
 				"node:child_process": resolvePath("../almostnode/shims/child_process.ts"),
@@ -300,7 +301,13 @@ export async function preBuild(watch = false): Promise<void> {
 					"run-host": "run/host/frame.ts",
 					"spec/runner": "spec/runner.ts",
 					"spec/editor": "spec/editor.mjs",
-					...Object.fromEntries(SPEC_BUILTINS.map((name) => [`spec/node/${name}`, `../almostnode/shims/${name}.ts`]))
+					// (almostnode's shim where it keeps one, else lib's, as a program's node:<name> is)
+					...Object.fromEntries(SPEC_BUILTINS.map((name) => [
+						`spec/node/${name}`,
+						fs.existsSync(resolvePath(`../almostnode/shims/${name}.ts`))
+							? `../almostnode/shims/${name}.ts`
+							: `@brianjenkins94/util/node/${name}`
+					]))
 				},
 				"preserveEntrySignatures": "strict",
 				"external": ["@brianjenkins94/monaco-vscode-api/main"],
