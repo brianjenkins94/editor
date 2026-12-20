@@ -48,6 +48,8 @@ export interface Running {
 	// (the debugger's words, and what hands it what tells the run they changed)
 	"control": Int32Array;
 	"controlling": (tell: () => void) => void;
+	// (handed what sets its breakpoints again as it runs)
+	"breaking": (set: (breakpoints: Started["breakpoints"]) => void) => void;
 	"paused": (at: Paused) => void;
 	"answered": (answer: Answer) => void;
 	"values": (event: ValuesEvent) => void;
@@ -357,6 +359,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			hosted.say({
 				"control": told(running.control)
 			});
+		});
+		running.breaking(function(breakpoints) {
+			hosted.say({ "breakpoints": breakpoints });
 		});
 		void synced.finally(function() {
 			hosted.say({ "synced": true });

@@ -3,7 +3,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
-import type { Answer } from "../run/paused";
+import type { Answer, Breakpoints } from "../run/paused";
 import type { Ended, Paused } from "../run/worker";
 import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
@@ -39,9 +39,10 @@ interface Session {
 	"stop"?: () => void;
 	// (what switches its run's Skip Waits, once it runs)
 	"skip"?: (skips: boolean) => void;
-	// (each file's breakpoints, by line from 0, as the program's worker reads them; the word that continues the program or
+	// (each file's breakpoints, by line from 0, as the program's worker reads them, and what sets them again as it runs; the word that continues the program or
 	// asks what it sees, with its argument; where it stopped, while it's stopped; and what's waiting on an answer)
-	"breakpoints": Record<string, number[]>;
+	"breakpoints": Breakpoints;
+	"breaking"?: (breakpoints: Breakpoints) => void;
 	"control": Int32Array;
 	"tell"?: () => void;
 	"paused"?: Paused;
@@ -196,6 +197,18 @@ const FIRST_LINE = 1;
 
 type Handler = (session: Session, args: Record<string, unknown>) => unknown;
 
+// Where each of a file's breakpoints stops, by line from 1 (almostnode's instrument: a page's are the same).
+async function stopsOf(vscode: typeof vscodeApi, uri: vscodeApi.Uri, lines: number[]): Promise<(number | undefined)[]> {
+	if (lines.length === 0) {
+		return [];
+	}
+
+	const [{ "default": ts }, { stopLine }, bytes] = await Promise.all([import("typescript"), import("almostnode/instrument"), vscode.workspace.fs.readFile(uri)]);
+	const file = ts.createSourceFile(uri.path, new TextDecoder().decode(bytes), ts.ScriptTarget.Latest);
+
+	return lines.map((line) => stopLine(file, line));
+}
+
 // What the adapter answers of each request: the body of its response, or a throw, which answers it as failed. A request
 // it has no handler for is one the debugger doesn't do.
 const REQUESTS: Record<string, Handler> = {
@@ -214,15 +227,22 @@ const REQUESTS: Record<string, Handler> = {
 
 		return undefined;
 	},
-	// (a file's breakpoints, all of them each time: set before the program runs, so each is where it's set)
-	"setBreakpoints": function(session, args) {
+	// (a file's breakpoints, all of them each time, and as the program runs too. One where no statement starts is moved to the
+	// next in its function, and one with none to move to says so)
+	"setBreakpoints": async function(session, args) {
 		const { source, breakpoints = [] } = args as { "source": { "path": string }; "breakpoints"?: { "line": number }[] };
 
 		// (by its URI's path, as tsval names the file: VS Code gives a path as the platform writes one, backslashes on Windows)
-		session.breakpoints[session.vscode.Uri.file(source.path).path] = breakpoints.map((breakpoint) => breakpoint.line - FIRST_LINE);
+		const uri = session.vscode.Uri.file(source.path);
+		const stops = await stopsOf(session.vscode, uri, breakpoints.map((breakpoint) => breakpoint.line));
+
+		session.breakpoints[uri.path] = stops.filter((line) => line !== undefined).map((line) => line - FIRST_LINE);
+		session.breaking?.(session.breakpoints);
 
 		return {
-			"breakpoints": breakpoints.map((breakpoint) => ({ "verified": true, "line": breakpoint.line }))
+			"breakpoints": stops.map((line, index) => (line === undefined
+				? { "verified": false, "line": breakpoints[index].line, "message": "Nothing starts here, or after it in its function, for the program to stop at." }
+				: { "verified": true, "line": line }))
 		};
 	},
 	// The program runs once the breakpoints are set, and what it logs is the Debug Console's, or where what started the
@@ -271,6 +291,11 @@ const REQUESTS: Record<string, Handler> = {
 				"breakpoints": launched?.agent === true
 					? {}
 					: session.breakpoints,
+				"breaking": function(set) {
+					session.breaking = launched?.agent === true
+						? undefined
+						: set;
+				},
 				"control": session.control,
 				"controlling": function(tell) {
 					session.tell = tell;
@@ -703,6 +728,34 @@ if (isEntry(import.meta)) {
 	assert.equal(word(), SCOPES);
 	session.answered([]);
 	assert.deepEqual(await third, []);
+
+	// A breakpoint stops where a statement starts: on its own line, or else at the next in its function, and nowhere past
+	// its function's last.
+	{
+		const { stopLine } = await import("almostnode/instrument");
+		const { "default": ts } = await import("typescript");
+		const shop = [
+			"function total(",
+			"	prices: number[]",
+			"): number {",
+			"	function tax(price: number) {",
+			"		return price * 0.2;",
+			"	}",
+			"",
+			"	return prices.map((price) => {",
+			"		return price + tax(price);",
+			"	}).length;",
+			"}",
+			"",
+			"console.log(total([1]));",
+			""
+		];
+		const file = ts.createSourceFile("shop.ts", shop.join("\n"), ts.ScriptTarget.Latest);
+
+		assert.deepEqual(shop.map((_, index) => stopLine(file, index + 1)), [
+			8, 8, 8, 5, 5, undefined, 8, 8, 9, undefined, undefined, 13, 13, undefined
+		]);
+	}
 
 	// A run that ends tells the Margin what its calls reached before it tells how it ended, so the Margin keeps two runs
 	// that read different files apart (traces.ts's traceKey), and what it ran of each file, the program first.

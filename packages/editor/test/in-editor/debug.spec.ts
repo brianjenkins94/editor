@@ -57,6 +57,67 @@ test("F5 stops at a breakpoint, before its line runs, and goes on when continued
 	await expect(console).toContainText("two", { "timeout": 30_000 });
 });
 
+const SHOP = `function total(prices: number[]) {
+	let sum = 0;
+
+	for (const price of prices) {
+		sum += price;
+	}
+
+	return sum;
+}
+
+console.log("first");
+console.log(total([1, 2]));
+console.log("last");
+`;
+
+// A breakpoint on a line, as F9 there sets one, or takes it away.
+async function toggleBreakpoint(workbench, line) {
+	const code = codeOf(workbench);
+
+	await code.press("Control+g");
+
+	const go = workbench.locator(".quick-input-widget input").first();
+
+	await go.fill(`:${line}`);
+	await go.press("Enter");
+	await expect(workbench.locator(".statusbar-item", { "hasText": `Ln ${line},` })).toBeVisible({ "timeout": 30_000 });
+	await code.press("F9");
+}
+
+async function stoppedAt(workbench, line) {
+	await expect(workbench.locator(".debug-call-stack").getByRole("row", { "name": `line ${line},` }).first()).toBeVisible({ "timeout": 30_000 });
+}
+
+test("A breakpoint on a function's opening line stops at its first statement, and one with nothing to stop at isn't shown as set", async ({ page }) => {
+	const workbench = await openEditor(page, { "shop.ts": SHOP });
+
+	await openFile(workbench, "shop.ts");
+	await toggleBreakpoint(workbench, 1);
+	await toggleBreakpoint(workbench, 9);
+	await codeOf(workbench).press("F5");
+	await stoppedAt(workbench, 2);
+	await expect(workbench.locator(".debug-breakpoints").getByRole("checkbox", { "name": "shop.ts" })).toHaveCount(2);
+	await expect(workbench.locator(".debug-breakpoints .codicon-debug-breakpoint-unverified")).toHaveCount(1);
+});
+
+test("A breakpoint set or taken away as the program is stopped counts from then on", async ({ page }) => {
+	const workbench = await openEditor(page, { "shop.ts": SHOP });
+
+	await openFile(workbench, "shop.ts");
+	await toggleBreakpoint(workbench, 11);
+	await toggleBreakpoint(workbench, 12);
+	await codeOf(workbench).press("F5");
+	await stoppedAt(workbench, 11);
+	await toggleBreakpoint(workbench, 12);
+	await toggleBreakpoint(workbench, 8);
+	await codeOf(workbench).press("F5");
+	await stoppedAt(workbench, 8);
+	await codeOf(workbench).press("F5");
+	await expect(workbench.locator(".repl")).toContainText("last", { "timeout": 30_000 });
+});
+
 test("Stopped, the Variables view shows what the program can see there", async ({ page }) => {
 	const workbench = await openEditor(page, { "tally.ts": "const limit = 2;\n\nfunction tally(count: number) {\n\tconst doubled = count * limit;\n\n\treturn doubled;\n}\n\nconsole.log(tally(3));\n" });
 	const code = codeOf(workbench);

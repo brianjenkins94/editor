@@ -31,7 +31,46 @@ const WITH_LENGTH = 2;
 const DECIDED = 3;
 const WITH_AT = 4 * Int32Array.BYTES_PER_ELEMENT;
 
-export const CONTROL_BYTES = WITH_AT + 64 * 1024;
+// Then the breakpoints, as they were last set while the program runs: how many times they were (odd while they're being
+// written), the length of their text, and the text. Apart from the word, so neither waits on the other.
+const BREAKS_AT = WITH_AT + 64 * 1024;
+const BREAKS = BREAKS_AT / Int32Array.BYTES_PER_ELEMENT;
+const BREAKS_TEXT_AT = BREAKS_AT + 2 * Int32Array.BYTES_PER_ELEMENT;
+
+export const CONTROL_BYTES = BREAKS_TEXT_AT + 64 * 1024;
+
+// (lines from 0, by file)
+export type Breakpoints = Record<string, number[]>;
+
+export function setBreaks(word: Int32Array, breakpoints: Breakpoints): void {
+	const text = new TextEncoder().encode(JSON.stringify(breakpoints));
+	const bytes = new Uint8Array(word.buffer, BREAKS_TEXT_AT);
+
+	if (text.length > bytes.length) {
+		throw new Error("There are too many breakpoints to hand the run.");
+	}
+
+	Atomics.add(word, BREAKS, 1);
+	bytes.set(text);
+	word[BREAKS + 1] = text.length;
+	Atomics.add(word, BREAKS, 1);
+}
+
+// The worker's side: the breakpoints, if they've been set since `seen`, and what's seen then.
+export function breaksSince(word: Int32Array, seen: number): { "seen": number; "breakpoints": Breakpoints } | undefined {
+	const now = Atomics.load(word, BREAKS);
+
+	if (now === seen || now % 2 === 1) {
+		return undefined;
+	}
+
+	const text = new TextDecoder().decode(new Uint8Array(word.buffer, BREAKS_TEXT_AT, word[BREAKS + 1]).slice());
+
+	// (set again as it was read: the next statement reads it)
+	return Atomics.load(word, BREAKS) === now
+		? { "seen": now, "breakpoints": JSON.parse(text) as Breakpoints }
+		: undefined;
+}
 
 // The debugger's words as a message to the run's host carries them: the page's memory isn't the run's (D-51).
 export function told(word: Int32Array): Int32Array {

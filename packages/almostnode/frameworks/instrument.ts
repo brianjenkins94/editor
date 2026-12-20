@@ -7,7 +7,7 @@
  * run's mean the same: before each statement, `__ev.s(site)`, where `__ev` is what the page runtime hands back for the
  * module's file and version (packages/editor/shared/evidence-runtime.ts's `preludeOf`, from `sites`).
  *
- * A recorded stop (F-60: a breakpoint in a page): before the first statement starting on each of `stops`' lines,
+ * A recorded stop (F-60: a breakpoint in a page): before the first statement starting where each of `stops`' lines stops (`stopLine`),
  * `__ev.p(range, scope, self, where)` — its range written in (not a site: the page keeps a version's table, and a
  * breakpoint changes no source), what's in scope read by a closure (`() => ({ a, b })`: the parameters of the functions
  * around it, its imports, and what's declared before it in the blocks around it, so nothing is read before it's set),
@@ -24,6 +24,51 @@ const EV = "__ev";
 
 /** At most this many names a recorded stop reads, innermost first. */
 const MAX_SCOPE = 40;
+
+/** A statement tsval counts: a real one (not a declaration), not ambient; and `export default <expression>`, which
+ *  runs as one (a module of only that, a terminal command's definition, would otherwise have nothing counted, and
+ *  look to coverage as if it never loaded). */
+const counted = (node: ts.Node): node is ts.Statement => (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !(ts.isVariableStatement(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword))) || (ts.isExportAssignment(node) && !ts.isIdentifier(node.expression));
+
+// The line (from 1) a breakpoint on `line` stops at: its own, if a statement starts there, or else the next one's in the
+// same function, as a function's opening line has none of its own. Undefined where there's none, as on its last.
+export function stopLine(sourceFile: ts.SourceFile, line: number): number | undefined {
+	const starts = sourceFile.getLineStarts();
+
+	if (line < 1 || line > starts.length) {
+		return undefined;
+	}
+
+	const from = starts[line - 1];
+	const last = from + Math.max(0, sourceFile.text.slice(from, sourceFile.getLineEndOfPosition(from)).trimEnd().length - 1);
+	const lineOf = (node: ts.Node): number => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+	let within: ts.Node = sourceFile;
+	let own = false;
+
+	(function look(node: ts.Node): void {
+		own ||= counted(node) && lineOf(node) === line;
+
+		if (hasBody(node) && node.getStart(sourceFile) <= last && last < node.getEnd()) {
+			within = node;
+		}
+
+		node.forEachChild(look);
+	})(sourceFile);
+
+	if (own) {
+		return line;
+	}
+
+	return (function next(node: ts.Node): number | undefined {
+		if (counted(node) && lineOf(node) > line) {
+			return lineOf(node);
+		}
+
+		return node !== within && hasBody(node)
+			? undefined
+			: node.forEachChild(next);
+	})(within);
+}
 
 /** A transformer that instruments one module, and the module's sites once it has run. */
 export function instrument(stops: ReadonlySet<number> = new Set()): { "before": ts.TransformerFactory<ts.SourceFile>; "sites": () => Site[] } {
@@ -43,6 +88,8 @@ export function instrument(stops: ReadonlySet<number> = new Set()): { "before": 
 			})(sourceFile);
 		}
 
+		const stopped = new Set([...stops].map((line) => stopLine(sourceFile, line)));
+
 		/** The lines (1-based) whose stop is placed: the first statement starting on each. */
 		const placed = new Set<number>();
 
@@ -52,12 +99,12 @@ export function instrument(stops: ReadonlySet<number> = new Set()): { "before": 
 			return [line, character];
 		}
 
-		/** A recorded stop before `statement`, if one of `stops` is its line and none is placed there yet. */
+		/** A recorded stop before `statement`, if one of `stops` stops at its line and none is placed there yet. */
 		const stopBefore = (statement: ts.Statement): ts.Statement[] => {
 			const start = statement.getStart(sourceFile);
 			const line = sourceFile.getLineAndCharacterOfPosition(start).line + 1;
 
-			if (!stops.has(line) || placed.has(line)) {
+			if (!stopped.has(line) || placed.has(line)) {
 				return [];
 			}
 
@@ -93,11 +140,6 @@ export function instrument(stops: ReadonlySet<number> = new Set()): { "before": 
 				factory.createNumericLiteral(sites.length - 1)
 			]));
 		};
-
-		/** A statement tsval counts: a real one (not a declaration), not ambient; and `export default <expression>`, which
-		 *  runs as one (a module of only that, a terminal command's definition, would otherwise have nothing counted, and
-		 *  look to coverage as if it never loaded). */
-		const counted = (node: ts.Node): node is ts.Statement => (node.kind >= ts.SyntaxKind.FirstStatement && node.kind <= ts.SyntaxKind.LastStatement && !(ts.isVariableStatement(node) && node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword))) || (ts.isExportAssignment(node) && !ts.isIdentifier(node.expression));
 
 		/** `statements` with each counted one preceded by its counter (and, on a stop's line, its recorded stop). */
 		const counting = (statements: ts.NodeArray<ts.Statement>): ts.Statement[] => statements.flatMap((statement) => [

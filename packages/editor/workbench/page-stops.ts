@@ -97,17 +97,22 @@ if (isEntry(import.meta)) {
 		"\tglobalThis.said = shout;",
 		"}"
 	].join("\n");
-	const { code } = await compiled(source, "src/main.ts", "test-", [5]);
-	const told = new Promise<RecordedStop[]>(function(resolve) {
-		const off = onStops("test-", function(stops) {
-			off();
-			resolve(stops);
+
+	async function stopsOf(text: string, line: number): Promise<RecordedStop[]> {
+		const { code } = await compiled(text, "src/main.ts", "test-", [line]);
+		const told = new Promise<RecordedStop[]>(function(resolve) {
+			const off = onStops("test-", function(stops) {
+				off();
+				resolve(stops);
+			});
 		});
-	});
 
-	await import("data:text/javascript," + encodeURIComponent(code));
+		await import("data:text/javascript," + encodeURIComponent(code));
 
-	const stops = await told;
+		return told;
+	}
+
+	const stops = await stopsOf(source, 5);
 
 	assert.equal(stops.length, 1);
 	assert.deepEqual(stops[0].hits.map((hit) => hit.values.find(([name]) => name === "shout")), [
@@ -137,4 +142,17 @@ if (isEntry(import.meta)) {
 		]
 	]);
 	assert.equal(source.slice(...shouts[0].at), "globalThis.said = shout;");
+
+	// One on a function's opening line, where nothing runs, is kept at its first statement.
+	const opening = (await stopsOf("function greet(name) {\n\treturn \"hi \" + name;\n}\n\ngreet(\"ann\");\n", 1)).at(-1);
+
+	assert.deepEqual([
+		opening.at[0],
+		opening.where,
+		opening.hits[0].values[0]
+	], [
+		1,
+		"greet",
+		["name", "\"ann\""]
+	]);
 }

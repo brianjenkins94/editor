@@ -3,14 +3,14 @@ import type { WorkspaceChange } from "../../shared/workspace-changes";
 import type { Ended, Fetching, Said, Skipping, Spawning, Started, Typed } from "../worker";
 import type { Leveling } from "./level";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
-import { CONTROL_BYTES } from "../paused";
+import { CONTROL_BYTES, setBreaks } from "../paused";
 import { fetchFor, renewIfFull, sharedStores } from "../stores";
 
 // What a run starts with that a message carries: the rest is the host's own memory.
 export type Starting = Omit<Started, "buffer" | "store" | "disk" | "tmp" | "synced" | "control" | "port"> & { "control": Int32Array };
 
 // What the page says to the host: of a run, by its number, or of the copies (D-51).
-export type ToHost = { "run": number } & ({ "start": Starting } | { "control": Int32Array } | { "synced": true } | { "hub": unknown } | { "reply": number; "came": Spawned } | { "stop": true } | Typed | Skipping) | { "level": Leveling };
+export type ToHost = { "run": number } & ({ "start": Starting } | { "control": Int32Array } | { "breakpoints": Started["breakpoints"] } | { "synced": true } | { "hub": unknown } | { "reply": number; "came": Spawned } | { "stop": true } | Typed | Skipping) | { "level": Leveling };
 
 // What the host says to the page. A run it started for a program is asked for by a number, which its answer has.
 export type ToPage = { "run": number } & ({ "said": Exclude<Said, Spawning | Fetching | { "wrote": unknown } | { "thread": unknown }> | (Pick<Spawning, "spawn"> & { "reply": number }) } | { "failed": string }) | { "level": Leveling } | { "renewed": true } | { "up": true };
@@ -170,6 +170,8 @@ export function serveRuns(buffer: SharedArrayBuffer, writes: Writes, say: (messa
 
 		if ("control" in message) {
 			set(going.control, message.control);
+		} else if ("breakpoints" in message) {
+			setBreaks(going.control, message.breakpoints);
 		} else if ("synced" in message) {
 			Atomics.store(going.synced, 0, 1);
 			Atomics.notify(going.synced, 0);

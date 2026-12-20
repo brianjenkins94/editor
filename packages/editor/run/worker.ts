@@ -8,7 +8,7 @@ import type { Gate } from "../capabilities/gate";
 import type { RealmAnswer, Took } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { Wanted } from "./install";
-import type { Answer } from "./paused";
+import type { Answer, Breakpoints } from "./paused";
 import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
 import { createHub, requestOnce, serve } from "@brianjenkins94/hub";
@@ -31,7 +31,7 @@ import nodeTest from "../spec/node-test.ts?raw";
 import { parseEnv } from "./env";
 import esbuild from "./esbuild.ts?raw";
 import { Request, Response } from "./fetch";
-import { CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
+import { breaksSince, CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { serveSockets } from "./sockets";
 import { batchValues } from "./values";
 import vite from "./vite.ts?raw";
@@ -58,7 +58,7 @@ export interface Started {
 	"env"?: Record<string, string>;
 	"cwd": string;
 	"buffer": SharedArrayBuffer;
-	"breakpoints": Record<string, number[]>;
+	"breakpoints": Breakpoints;
 	"control": SharedArrayBuffer;
 	// (what the run says, and what's said to it after this)
 	"port": MessagePort;
@@ -818,9 +818,14 @@ addEventListener("message", async function(event: MessageEvent) {
 			: calls.length < stepping.from;
 	}
 
+	// (the breakpoints, and the last time they were set that's been read)
+	let breaks = { "seen": 0, "breakpoints": breakpoints };
+
 	// (why the program stops at a statement, if it does)
 	function stopping(file: string, line: number, calls: Call[] | undefined): Paused["reason"] | undefined {
-		if (breakpoints[file]?.includes(line) === true) {
+		breaks = breaksSince(word, breaks.seen) ?? breaks;
+
+		if (breaks.breakpoints[file]?.includes(line) === true) {
 			return "breakpoint";
 		}
 
