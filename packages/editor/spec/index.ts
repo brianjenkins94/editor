@@ -3,6 +3,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { OwnExtension } from "../workbench/extensions";
+import type { Took } from "../shared/coverage";
 import type { RunRegistry } from "../workbench/running";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { portTransport, requestOnce } from "@brianjenkins94/hub";
@@ -13,6 +14,9 @@ import { keepRun } from "./run";
 import { serveSpecFiles } from "./serve";
 
 export interface SpecResult { "titles": string[]; "outcome": "pass" | "fail" | "skip" | "todo"; "error"?: string; "ran"?: Record<string, number[]>; "versions"?: Record<string, string> }
+
+// (and where the time of what it drove went)
+interface Ran { "results": SpecResult[]; "took": Took[] }
 
 export const SPEC_PORT = 0;
 
@@ -167,11 +171,11 @@ async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub
 		"entry": uri.path,
 		"runtime": "preview"
 	}, halt, undefined, run.id);
-	let results: SpecResult[] | undefined;
+	let ran: Ran | undefined;
 
 	// (a spec that throws is kept too, as failing)
 	try {
-		results = await runSpec(uri.path, hub, parent, Promise.race([stopped, halted]));
+		ran = await runSpec(uri.path, hub, parent, Promise.race([stopped, halted]));
 	} catch (error) {
 		listed.end(1);
 		await run.keep({ "exit": 1 });
@@ -179,23 +183,25 @@ async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub
 		throw error;
 	}
 
-	if (results === undefined) {
+	if (ran === undefined) {
 		listed.end(130, true);
 		await run.keep({ "exit": 130, "stopped": true });
 
 		return undefined;
 	}
 
+	const { results, took } = ran;
+
 	listed.end(results.every((result) => result.outcome !== "fail")
 		? 0
 		: 1);
-	await keepRun(run, entry, results);
+	await keepRun(run, entry, results, took);
 
 	return results;
 }
 
 // What a spec's tests came to, or undefined when it's stopped first: its worker ends either way.
-async function runSpec(path: string, hub: Hub, parent: Logger, stopped?: Promise<void>): Promise<SpecResult[] | undefined> {
+async function runSpec(path: string, hub: Hub, parent: Logger, stopped?: Promise<void>): Promise<Ran | undefined> {
 	using span = parent.span("editor.spec.start", { "path": path });
 	const tab = await requestOnce(hub, "virtual.tab") as string;
 	const base = location.pathname.slice(0, location.pathname.indexOf("/__vscode__/") + 1);
@@ -206,15 +212,15 @@ async function runSpec(path: string, hub: Hub, parent: Logger, stopped?: Promise
 	const unlink = hub.link(portTransport(channel.port1));
 
 	try {
-		const { "promise": ended, resolve, reject } = Promise.withResolvers<SpecResult[]>();
+		const { "promise": ended, resolve, reject } = Promise.withResolvers<Ran>();
 
 		worker.addEventListener("message", (event: MessageEvent) => {
-			const { results, error } = event.data as { "results"?: SpecResult[]; "error"?: string };
+			const { results, took, error } = event.data as Partial<Ran> & { "error"?: string };
 
 			if (results === undefined) {
 				reject(new Error(error));
 			} else {
-				resolve(results);
+				resolve({ "results": results, "took": took ?? [] });
 			}
 		});
 		// (a module that couldn't load says so, where its error event's message is empty)
@@ -229,22 +235,22 @@ async function runSpec(path: string, hub: Hub, parent: Logger, stopped?: Promise
 			"hub": channel.port2
 		}, [channel.port2]);
 
-		const results = await (stopped === undefined
+		const ran = await (stopped === undefined
 			? ended
 			: Promise.race([
 					ended,
 					stopped.then(() => undefined)
 				]));
 
-		if (results === undefined) {
+		if (ran === undefined) {
 			span.end({ "stopped": true });
 
 			return undefined;
 		}
 
-		span.end({ "tests": results.length, "failed": results.filter((result) => result.outcome === "fail").length });
+		span.end({ "tests": ran.results.length, "failed": ran.results.filter((result) => result.outcome === "fail").length });
 
-		return results;
+		return ran;
 	} finally {
 		unserve();
 		unlink();

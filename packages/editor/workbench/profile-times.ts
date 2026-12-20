@@ -1,4 +1,5 @@
 import type { CpuProfile } from "@brianjenkins94/editor-api/cpuprofile";
+import type { Took } from "../shared/coverage";
 import type { SourceMap } from "./sourcemap";
 import { offsetOf } from "./offset-of";
 import { originalPosition } from "./sourcemap";
@@ -124,6 +125,69 @@ function sampled(profile: CpuProfile): Map<string, Map<string, Sampled>> {
 	return files;
 }
 
+// (the innermost function around a place in a file's source)
+function functionAround(ts: typeof import("typescript"), parsed: import("typescript").SourceFile, offset: number): import("typescript").Node | undefined {
+	let around: import("typescript").Node | undefined;
+
+	parsed.forEachChild(function visit(node) {
+		if (node.getStart(parsed) <= offset && offset < node.end) {
+			if (ts.isFunctionLike(node)) {
+				around = node;
+			}
+
+			node.forEachChild(visit);
+		}
+	});
+
+	return around;
+}
+
+// Where a run's time went by its own sampler (shared/sampler.ts), by file: each function's own, of all the run was busy. It
+// doesn't know what called what.
+export async function tookTimes(took: Took[], sourceOf: (file: string) => string | undefined): Promise<Record<string, ProfiledTime[]>> {
+	const { "default": ts } = await import("typescript");
+	const busyMs = took.reduce((sum, each) => sum + each.ms, 0);
+	const times: Record<string, ProfiledTime[]> = {};
+
+	for (const [file, its] of Map.groupBy(took, (each) => each.file)) {
+		const source = sourceOf(file);
+
+		if (source === undefined) {
+			continue;
+		}
+
+		const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+		const byStart = new Map<number, ProfiledTime>();
+
+		for (const { line, character, ms } of its) {
+			const around = functionAround(ts, parsed, offsetOf(source, line, character));
+
+			if (around !== undefined) {
+				const start = around.getStart(parsed);
+				const selfMs = (byStart.get(start)?.selfMs ?? 0) + ms;
+
+				byStart.set(start, {
+					"start": start,
+					"end": around.end,
+					"selfMs": selfMs,
+					"totalMs": selfMs,
+					"profiledMs": busyMs,
+					"callers": {},
+					"callees": {}
+				});
+			}
+		}
+
+		if (byStart.size > 0) {
+			times[file] = [
+				...byStart.values()
+			];
+		}
+	}
+
+	return times;
+}
+
 // The functions of the workspace's that a profile sampled, by file: each function the innermost one around where the
 // profile placed it, with its time, at its offsets.
 export async function profileTimes(profile: CpuProfile, servedAt: (url: string) => ServedModule | undefined): Promise<Record<string, ProfiledTime[]>> {
@@ -138,18 +202,7 @@ export async function profileTimes(profile: CpuProfile, servedAt: (url: string) 
 		const byStart = new Map<number, ProfiledTime>();
 
 		for (const each of functions.values()) {
-			const offset = offsetOf(source, each.line, Math.max(0, each.column));
-			let around: import("typescript").Node | undefined;
-
-			parsed.forEachChild(function visit(node) {
-				if (node.getStart(parsed) <= offset && offset < node.end) {
-					if (ts.isFunctionLike(node)) {
-						around = node;
-					}
-
-					node.forEachChild(visit);
-				}
-			});
+			const around = functionAround(ts, parsed, offsetOf(source, each.line, Math.max(0, each.column)));
 
 			if (around !== undefined) {
 				const start = around.getStart(parsed);

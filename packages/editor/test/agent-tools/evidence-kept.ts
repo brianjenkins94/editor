@@ -12,7 +12,7 @@ const session = sharedSession("evidence-kept");
 const { ask } = session;
 
 test("what a run observed is kept on this machine, every count, and a commit of everything shares it as what was seen, of the code still there", async () => {
-	await ask("files.write", { "path": "observed.mjs", "content": "function play(world, score) {\n\tworld.onWin?.();\n\n\treturn score > 10 ? \"won\" : \"lost\";\n}\n\nconst world = { \"onWin\": () => undefined };\n\nconsole.log(play(world, 12), play(world, 3));\n" });
+	await ask("files.write", { "path": "observed.mjs", "content": "function play(world, score) {\n\tworld.onWin?.();\n\n\treturn score > 10 ? \"won\" : \"lost\";\n}\n\nconst world = { \"onWin\": () => undefined };\n\nfunction wait(ms) {\n\tfor (let turn = 0; turn < ms; turn += 1) {\n\t\tMath.sqrt(turn);\n\t}\n}\n\nwait(20_000);\nconsole.log(play(world, 12), play(world, 3));\n" });
 
 	// (as script_run runs it: Run File, by its path)
 	const ran = await session.request("run.file", { "path": "observed.mjs" }, 120_000);
@@ -43,6 +43,11 @@ test("what a run observed is kept on this machine, every count, and a commit of 
 	const counted = await linesAt(session, `.silo/local/evidence/${envelope.user}/**/observed.mjs.jsonl`);
 
 	assert.ok(counted.some(({ kind, seen, tags }) => kind === "value" && seen === 2 && tags?.string === 2), "play's result, a string both times it was reached");
+
+	// (where its time went, by function, as ms of each second it was busy: shared/sampler.ts)
+	const times = await linesAt(session, `.silo/local/times/${envelope.user}/**/observed.mjs.jsonl`);
+
+	assert.ok(times.find((each) => each.function === "wait")?.readings[0] > 500, `most of it in wait: ${JSON.stringify(times)}`);
 
 	const sharedOf = async () => (await linesAt(session, `.silo/evidence/${envelope.user}/**/*.jsonl`)).filter(({ file }) => file === "observed.mjs");
 

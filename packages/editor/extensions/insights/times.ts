@@ -22,10 +22,20 @@ function shareOf({ evidence }: Timed): number {
 		: evidence.time.selfMs / evidence.time.profiledMs;
 }
 
+// (a run's own sampler says where its time went, not what called what nor how long a run took: shared/sampler.ts)
+function traced({ evidence }: Timed): boolean {
+	const { callers, callees } = evidence.time;
+
+	return Object.keys(callers).length + Object.keys(callees).length > 0;
+}
+
 function said(timed: Timed): string {
 	const { selfMs, runs } = timed.evidence.time;
+	const share = `${String(Math.round(shareOf(timed) * 100))}%`;
 
-	return `${String(Math.round(shareOf(timed) * 100))}% · ${duration(selfMs / Math.max(1, runs))}`;
+	return traced(timed)
+		? `${share} · ${duration(selfMs / Math.max(1, runs))}`
+		: share;
 }
 
 function names(byName: Record<string, number>, runs: number): string {
@@ -111,7 +121,9 @@ export function registerTimes(context: vscode.ExtensionContext, store: EvidenceS
 				const { selfMs, totalMs, runs, callers, callees } = timed.evidence.time;
 				const profiles = Math.max(1, runs);
 				const lines = [
-					`**Time** — ${String(Math.round(shareOf(timed) * 100))}% of the time profiled: ${duration(selfMs / profiles)} its own, ${duration(totalMs / profiles)} with what it called, a profile (over ${Math.round(runs) <= 1
+					`**Time** — ${String(Math.round(shareOf(timed) * 100))}% of the time profiled${traced(timed)
+						? `: ${duration(selfMs / profiles)} its own, ${duration(totalMs / profiles)} with what it called, a profile`
+						: ""} (over ${Math.round(runs) <= 1
 						? "1 profile"
 						: `about ${String(Math.round(runs))} profiles, the older fading`})`,
 					...Object.keys(callers).length === 0

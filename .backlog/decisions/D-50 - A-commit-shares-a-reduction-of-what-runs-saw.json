@@ -23,7 +23,7 @@
     "A run's record is shared if it alone reached some statement, or is the latest of its program or test. The rest are a line of statistics for each program.",
     "A measurement is its count, mean, median and standard deviation over its newest 20 readings, each weighing half as much every 5 runs after it, and is written again only once its median moves more than a standard deviation.",
     "What's shared is .silo/evidence/<user>/<runtime>/<package>.jsonl, beside groups.jsonl (the lists), runs.jsonl (who's in them) and measured.jsonl (the measurements). A runtime is an environment whatever its browser's version, the newer's evidence winning. A line is read by its shape, not its file, so git's union merge of two people's is read as both.",
-    "Every `silo test` in Node is profiled, but in CI. Each function's time goes by its name, not its span, with what it called outside the repository counted as its own. Brave's come later, through DevTools."
+    "Every `silo test` in Node is profiled, but in CI. Each function's time goes by its name, not its span, with what it called outside the repository counted as its own. A run in the editor samples itself (D-58)."
   ],
   "consequences": [
     "The workspace's evidence goes from 742 files and 11.7 MB to 35 and 2.3 MB with none of its 412,166 links from a test to a statement lost, and its runs from 3.4 MB to 504 KB. It takes 1 s in Node and 8 s in the editor, in a hidden tab.",
@@ -36,7 +36,6 @@
   "alternatives": [
     "One file a person and runtime, 6 files: 152 KB of git for four days' runs to 149 KB, and one line changed is a diff of one huge file.",
     "One file a source file, as before, with lists written once: 561 files and 182 KB.",
-    "Times rounded to two digits: 12 more profiles changed 466 of 744 lines, to none when a measurement is rewritten only as its median moves.",
-    "DevTools' profiles as well from the start: they need debug-mcp connected, where Node's need nothing."
+    "Times rounded to two digits: 12 more profiles changed 466 of 744 lines, to none when a measurement is rewritten only as its median moves."
   ]
 }

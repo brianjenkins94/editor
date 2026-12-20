@@ -193,7 +193,9 @@ for (const [kind, handler] of [
 // Where a node is, worked out once, as it's asked for each time a statement starts or a value goes through its site:
 // its file, offsets and line, what it's called where it's said, and for a statement whether it's ambient and whether
 // coverage counts it.
-interface Place { "file": string; "start": number; "end": number; "line": number; "site"?: string; "branch"?: string; "function"?: string; "ambient"?: boolean; "counted"?: boolean }
+interface Place { "file": string; "start": number; "end": number; "line": number; "character": number; "site"?: string; "branch"?: string; "function"?: string; "ambient"?: boolean; "counted"?: boolean }
+
+export type Starting = (place: Readonly<Pick<Place, "file" | "line" | "character">>) => void;
 
 const PLACES = new WeakMap<ts.Node, Place>();
 
@@ -208,7 +210,7 @@ function placeOf(node: ts.Node): Place {
 			"file": sourceFile.fileName,
 			"start": start,
 			"end": node.getEnd(),
-			"line": sourceFile.getLineAndCharacterOfPosition(start).line
+			...sourceFile.getLineAndCharacterOfPosition(start)
 		};
 		PLACES.set(node, place);
 	}
@@ -284,6 +286,8 @@ export class Machine {
 	public readonly sites = new Map<ts.Node, Omit<Value, "start" | "end">>();
 	// (what the host is told of each value as it's made, D-14)
 	public told?: Tell;
+	// (told each statement coverage counts as it starts, by its place, one object for each statement)
+	public begun?: Starting;
 	// (Node's nextTick queue, run as a timer's callback returns, RunOptions' ticks)
 	public ticks?: () => void;
 
@@ -411,6 +415,7 @@ export class Machine {
 
 		if (place.counted) {
 			this.starts = frame;
+			this.begun?.(place);
 
 			let statements = this.ran.get(place.file);
 

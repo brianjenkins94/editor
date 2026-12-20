@@ -1,0 +1,35 @@
+{
+  "title": "A run samples itself, one sampler a tab",
+  "features": [
+    "F-56",
+    "F-46",
+    "F-42",
+    "F-44"
+  ],
+  "answers": [
+    "F-56#sampler"
+  ],
+  "context": [
+    "Only silo test's runs in Node were profiled (D-50). In the editor a person had to press a preview's Profile button, which Brave can't offer, so no run there had kept a function's time.",
+    "What's wanted is where the time goes, relatively, and how that changes; exact times aren't (the user, 2026-12-19)."
+  ],
+  "decision": [
+    "The code says where it is: each statement coverage counts also writes its number to a word of shared memory, and a worker reads the word while the code runs, at random moments about a tenth of a millisecond apart (packages/editor/shared/sampler.ts). The code clears it in a microtask, which runs as soon as it returns, and the worker sleeps until it writes again.",
+    "One sampler a thread, not one a page: a tab's frames of one origin run on one thread, which is on one statement at a time, so a preview's page and a spec's editor share their topmost frame's. A program Run File runs in tsval has its own, as it has a thread of its own. A page's workers aren't sampled: each would need another.",
+    "Every preview's run, spec's and Run File's is sampled, with nothing asked. Each function's time is kept by its name with its program's latest 20 runs, as Node's is (D-50), as ms of each second the run was busy: a share, so a page open for a minute compares with one open for an hour, and a change shows. A preview's are on its code too (F-50).",
+    "tsval's are its own, not the program's as Node would run it (D-12): they say where a run in the editor went, and are never mixed with Node's, as each runtime's are kept apart."
+  ],
+  "consequences": [
+    "It's steady: one app's six runs in Edge on Windows each put 86 or 87% of the time in the same function. Against V8's profiler on the same page, sorting was 86% where V8 said 89, and the rest 13% where V8 said 10.",
+    "A turn of that app took 4.1 ms with the sampler and without. The worker keeps a core busy while the sampled code runs, and none while it doesn't.",
+    "Time in a built-in that calls back, as sort does, goes to the function it calls, not to the one that called it: the word holds the last statement written.",
+    "It doesn't know what called what. The Profile button does, where the browser has one, and its profile is what's shown on the code for a run that has one."
+  ],
+  "alternatives": [
+    "Read where time goes from how often each statement ran, which coverage counts already, with no thread: a statement that reads a file counts as much as one that adds two numbers. Against V8's profiler in Node it put 74% of the time on the wrong functions in tsval's own tests, and 93% in workbench/runs.ts's, where reading files was 44% of the time and 0.2% of the statements.",
+    "The code reads the clock itself, so no thread: reading it takes longer than a small statement does, so small functions would look far larger than they are.",
+    "DevTools' profiler: exact, with callers, but only while debug-mcp is connected to a browser started with its debugging port.",
+    "A sampler for each page or realm: what was built first. All but one read the same thread.",
+    "Wait a millisecond between reads: Windows wakes a wait up to 16 ms late, by the clock that also fires a page's timers, so each task was read at the same point. The same app's function read 11 to 37% over six runs."
+  ]
+}

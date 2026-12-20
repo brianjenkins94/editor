@@ -1,4 +1,4 @@
-export function evidenceRealm(tag, maxHits, stopReportMs) {
+export function evidenceRealm(tag, maxHits, stopReportMs, createSampler) {
 	const modules = new Map();
 	const marks = new Map();
 	const stops = new Map();
@@ -73,6 +73,33 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 		? editorOf() + ":"
 		: tag) + Math.random().toString(36).slice(2);
 	let channel;
+	// (a preview's page, or one of an editor in another, as a spec's is: what a run's profile is of. Its workers aren't: each
+	// is a thread of its own, and would need a sampler of its own)
+	const sampler = typeof document !== "undefined" && (tag !== "" || realm.slice(0, realm.indexOf(":")).includes("/"))
+		? createSampler()
+		: undefined;
+	const word = sampler?.word;
+
+	// Where its time went: each statement it was on, where that is, and for how long.
+	function took() {
+		const ms = sampler?.took;
+
+		return ms === undefined
+			? []
+			: [
+					...modules.values()
+				].flatMap(({ file, version, statements, first }) => statements.flatMap(({ start }, index) => (ms[first + index] > 0
+					? [
+							{
+								"file": file,
+								"version": version,
+								"line": start[0],
+								"character": start[1],
+								"ms": ms[first + index]
+							}
+						]
+					: [])));
+	}
 
 	const api = {
 		"realm": realm,
@@ -108,6 +135,7 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 				known = {
 					"file": file,
 					"version": version,
+					"first": sampler?.numbers(table.length) ?? 0,
 					"statements": table.map(([kind, startLine, startCharacter, endLine, endCharacter]) => ({
 						"kind": kind,
 						"start": [startLine, startCharacter],
@@ -118,10 +146,22 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 				modules.set(key, known);
 			}
 
+			const { first, statements } = known;
+
 			return {
-				"s": function(site) {
-					known.statements[site].count += 1;
-				},
+				"s": sampler === undefined
+					? function(site) {
+						statements[site].count += 1;
+					}
+					: function(site) {
+						statements[site].count += 1;
+
+						if (word[0] === 0) {
+							sampler.begin(first + site);
+						} else {
+							word[0] = first + site;
+						}
+					},
 				"p": function(at, scope, self, where) {
 					const stopKey = file + "\0" + version + "\0" + at.join(",");
 					const stop = stops.get(stopKey) ?? {
@@ -229,6 +269,7 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 				channel?.postMessage({
 					"answer": "published",
 					"realm": realm,
+					"took": took(),
 					"modules": [
 						...modules.values()
 					].map(({ file, version, statements }) => ({
@@ -267,7 +308,8 @@ export function evidenceRealm(tag, maxHits, stopReportMs) {
 					"answer": data.nonce,
 					"realm": realm,
 					"ran": ran,
-					"versions": api.versions(ran)
+					"versions": api.versions(ran),
+					"took": took()
 				});
 			} else if (data?.ask === "evidence") {
 				const known = new Set(data.known ?? []);

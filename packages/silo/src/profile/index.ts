@@ -8,59 +8,8 @@ import { environmentKey } from "@brianjenkins94/util/silo/evidence";
 import { localTimesDir } from "@brianjenkins94/util/silo/layout";
 import { foldTimed, parseTimed, timedText } from "@brianjenkins94/util/silo/reduce";
 import { gitUser, nodeEnvironment } from "@brianjenkins94/util/silo/runs";
+import { functionsOf } from "./functions";
 import { PRELOAD } from "./preload";
-
-// Each function of a file's, by the names it's in (check.reached): a name stays through an edit, which an offset doesn't. A
-// callback with no name is its function's, and what runs as the module loads is the module's.
-async function functionsOf(file: string, text: string): Promise<(line: number, column: number) => string> {
-	const { "default": ts } = await import("typescript");
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-
-	function nameOf(node: import("typescript").Node): string | undefined {
-		if (ts.isClassLike(node) || ts.isFunctionLike(node)) {
-			const { parent } = node;
-			const name = ts.isConstructorDeclaration(node)
-				? undefined
-				: node.name ?? (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent)
-					? parent.name
-					: undefined);
-
-			return ts.isConstructorDeclaration(node)
-				? "constructor"
-				: name?.getText(source);
-		}
-
-		return undefined;
-	}
-
-	return function(line, column) {
-		const lines = source.getLineStarts();
-		const at = Math.min((lines[line] ?? 0) + column, text.length);
-		const names: string[] = [];
-
-		(function visit(node: import("typescript").Node): void {
-			const name = nameOf(node);
-
-			if (name !== undefined) {
-				names.push(name);
-			}
-
-			ts.forEachChild(node, function(child) {
-				if (child.pos <= at && at < child.end) {
-					visit(child);
-
-					return true;
-				}
-
-				return false;
-			});
-		})(source);
-
-		return names.length === 0
-			? "(module)"
-			: names.join(".");
-	};
-}
 
 // What `run` starts with the environment it's given, profiled in Node, and each function's time kept with its program's last
 // readings (.silo/local/times), for a commit to share as statistics (D-50). Where there's no profiler, as in the editor, it
@@ -101,13 +50,14 @@ async function profile<T>(files: string[], root: string, run: (env: NodeJS.Proce
 }
 
 async function keepTimes(entry: string, sampled: Sampled[], root: string, functions: Map<string, ReturnType<typeof functionsOf>>): Promise<void> {
+	const { "default": ts } = await import("typescript");
 	const from = (file: string) => path.relative(root, file).split(path.sep).join("/");
 	const now: Parameters<typeof foldTimed>[1] = [];
 
 	for (const [file, its] of Map.groupBy(sampled.filter((each) => !from(each.file).startsWith("../") && !path.isAbsolute(from(each.file)) && fs.existsSync(each.file)), (each) => each.file)) {
-		functions.set(file, functions.get(file) ?? functionsOf(file, fs.readFileSync(file)));
+		functions.set(file, functions.get(file) ?? functionsOf(ts, file, fs.readFileSync(file)));
 
-		const functionAt = await functions.get(file);
+		const functionAt = functions.get(file);
 
 		now.push(...its.map(({ line, column, ms }) => ({
 			"file": from(file),

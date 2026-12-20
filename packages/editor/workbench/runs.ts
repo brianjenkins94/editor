@@ -3,13 +3,15 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Environment, Observation, Placed, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Present, Shared } from "@brianjenkins94/util/silo/reduce";
 import type { Bablr } from "../bablr";
+import type { Took } from "../shared/coverage";
 import type { ProfiledTime } from "./profile-times";
 import { isEntry } from "@brianjenkins94/util/env";
 import { placer } from "@brianjenkins94/util/silo/carry";
 import { envelopeLine, environmentKey, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseRuns, parseSamples, reachedBy, reachersText, reachKey, samplesText, userSlug } from "@brianjenkins94/util/silo/evidence";
-import { LOCAL_DIR, localReachersPathFor, rawRunsPath, runsPath, runtimeOf, samplesPath, sharedEvidenceDir, SILO_DIR } from "@brianjenkins94/util/silo/layout";
-import { parseShared, reduce } from "@brianjenkins94/util/silo/reduce";
+import { LOCAL_DIR, localReachersPathFor, localTimesDir, rawRunsPath, runsPath, runtimeOf, samplesPath, sharedEvidenceDir, SILO_DIR } from "@brianjenkins94/util/silo/layout";
+import { foldTimed, parseShared, parseTimed, reduce, timedText } from "@brianjenkins94/util/silo/reduce";
 import { fs } from "@zenfs/core";
+import { functionsOf } from "../../silo/src/profile/functions";
 import { blobOid } from "../shared/blob-oid";
 
 // What a run is, said once as it starts: what to call it, the file it runs, and what runs it (tsval, or the browser).
@@ -28,8 +30,10 @@ export interface Ended {
 	"reach"?: { "tests": Reached[]; "replaced": (test: { "file": string; "name": string }) => boolean };
 	// (by file, what went through its value sites and branches, and how its functions' calls went, where tsval ran it: D-11, D-12)
 	"observed"?: Record<string, Observed>;
-	// (by file, where its functions' time went in a preview's CPU profiles: D-12, F-56)
+	// (by file, where its functions' time went, for the code to say: D-12, F-56)
 	"profiled"?: Record<string, ProfiledTime[]>;
+	// (how long it was on each statement, by its own sampler: shared/sampler.ts)
+	"took"?: Took[];
 	// (the editor's own files that ran, each by its version: its blob oid as the build compiled it)
 	"versions"?: Record<string, string>;
 	// (what its gated calls did, F-64)
@@ -366,6 +370,40 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 	return kept;
 }
 
+// Each function's own time in a run, by its name, put on its program's latest, as silo test keeps Node's, for a commit to share
+// as statistics (D-50): as ms of each second the run was busy, so a page open for a minute compares with one open for an hour. A file that's not the workspace's, or has changed since the run had it, says nothing.
+async function keepTimes(root: string, envelope: RunEnvelope, took: Took[], parent: Logger): Promise<void> {
+	using span = parent.span("editor.workbench.runs.times", { "entry": envelope.entry });
+	const { "default": ts } = await import("typescript");
+	const now: Parameters<typeof foldTimed>[1] = [];
+
+	for (const [file, its] of Map.groupBy(took, (each) => each.file)) {
+		if (!fs.existsSync(`${root}/${file}`)) {
+			continue;
+		}
+
+		const source = readText(`${root}/${file}`);
+		const version = await blobOid(source);
+		const functionAt = functionsOf(ts, file, source);
+
+		now.push(...its.filter((each) => each.version === undefined || each.version === version).map(({ line, character, ms }) => ({
+			"file": file,
+			"function": functionAt(line, character),
+			"ms": ms
+		})));
+	}
+
+	const busyMs = now.reduce((sum, each) => sum + each.ms, 0);
+
+	if (busyMs > 0) {
+		const path = `${root}/${localTimesDir(envelope.user)}/${environmentKey(envelope.environment)}/${envelope.entry}.jsonl`;
+
+		await write(path, timedText(foldTimed(parseTimed(readText(path)), now.map((each) => ({ ...each, "ms": each.ms * 1000 / busyMs })))));
+	}
+
+	span.end({ "ms": Math.round(busyMs), "functions": new Set(now.map((each) => each.file + "\0" + each.function)).size });
+}
+
 // The editor's own files belong to its repository (D-6): what a run counted of tsval, almostnode or the workbench is kept
 // only where the workspace holds that file, so a run in another repository keeps only that repository's lines.
 function keptHere(root: string, ended: Ended) {
@@ -424,6 +462,10 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 
 		if (Object.keys(unparsed).length > 0) {
 			envelope.unparsed = unparsed;
+		}
+
+		if (ended.took !== undefined) {
+			await keepTimes(root, envelope, ended.took, span);
 		}
 
 		await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });

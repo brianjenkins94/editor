@@ -16,7 +16,7 @@ import { importsOf, packageAt } from "./page-imports";
 import { compiled } from "./page-module";
 import { createPageResolver, jsxSourceOf } from "./page-resolve";
 import { breakpointsOf, onStops, stopsValues } from "./page-stops";
-import { profileTimes } from "./profile-times";
+import { profileTimes, tookTimes } from "./profile-times";
 import { startRun } from "./runs";
 import { inlineSourceMap, originalPosition } from "./sourcemap";
 import { syncVersions } from "./versions";
@@ -276,6 +276,12 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					"ran": Object.fromEntries(Object.entries(answer.ran ?? {}).filter(([file]) => answer.versions?.[file] === versions[file]))
 				}));
 
+				// (what its own sampler says, each file as its last version ran; on the code, a profile someone took says more: its calls)
+				const took = [
+					...went,
+					...asked
+				].flatMap((answer) => answer.took ?? []).filter((each) => each.version === versions[each.file]);
+
 				// (a dev server ends by being stopped, as it's meant to: that's a clean exit, not a run cut short)
 				await run.keep({
 					"exit": 0,
@@ -290,7 +296,10 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 						],
 						"replaced": (test) => test.name === "run|" + entry
 					},
-					"profiled": profiled,
+					"profiled": sampled.length > 0
+						? profiled
+						: await tookTimes(took, (file) => sources.get(file)?.source),
+					"took": took,
 					"effects": reached
 				});
 				stopping.end({ "realms": realms.length + went.length });

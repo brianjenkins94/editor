@@ -461,6 +461,10 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 						"replaced": (test) => test.name === "run|" + entry || (reached.length > 0 && test.file === entry)
 					}
 				},
+		// (a live run skipped its writes, so its times aren't what the program takes)
+		...running.live === true
+			? {}
+			: { "took": result.took.filter((each) => each.file.startsWith(root + "/")).map((each) => ({ ...each, "file": each.file.slice(root.length + 1) })) },
 		"observed": own(result.observed)
 	}).catch(function(error: unknown) {
 		parent.error("the run couldn't be kept", {

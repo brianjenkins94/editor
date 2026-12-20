@@ -27,38 +27,14 @@ setInterval(() => {
 }, 40);
 `;
 
-test("a preview window's Profile button keeps where its page's time went with the run, on each function's line", async ({ page }) => {
-	const workbench = await openEditor(page, {
-		...READABLE_TERMINAL,
-		"profapp/index.html": "<!doctype html><html><body><div id=\"app\"></div><script type=\"module\" src=\"/src/main.ts\"></script></body></html>\n",
-		"profapp/src/main.ts": BUSY
-	});
-	const { input } = await openTerminal(workbench);
+const FILES = {
+	...READABLE_TERMINAL,
+	"profapp/index.html": "<!doctype html><html><body><div id=\"app\"></div><script type=\"module\" src=\"/src/main.ts\"></script></body></html>\n",
+	"profapp/src/main.ts": BUSY
+};
 
-	await input.pressSequentially("cd profapp && vite\n");
-
-	const shown = previewWindows(page);
-
-	await expect(shown.frameLocator("iframe[title^='Preview']").locator("#app")).toHaveText("busy", { "timeout": 90_000 });
-
-	// (a browser without the profiler, as Brave is, has the button say so, and there's nothing more to profile)
-	if (!await page.evaluate(() => "Profiler" in window)) {
-		await expect(shown.locator("[title^='This browser can\\'t profile a page'] > [aria-label='Profile its page']")).toHaveAttribute("disabled");
-
-		return;
-	}
-
-	await shown.locator("[aria-label='Profile its page']").click();
-
-	// While it samples, the button says so.
-	await expect(shown.locator("[aria-label='Profiling its page']")).toBeVisible();
-	await expect(shown.locator("[aria-label='Profile its page']")).toBeVisible({ "timeout": 60_000 });
-
-	// What it profiled is kept with the dev server's run, when the server stops.
-	await input.press("Control+c");
-	await expect(shown).toHaveCount(0, { "timeout": 30_000 });
-
-	// Then on the code: the hover on spin's line says its share of the time, and who called it.
+/** The hover on spin's line, once it says where the time went. */
+async function timeOfSpin(workbench) {
 	await openFile(workbench, "profapp/src/main.ts");
 	await codeOf(workbench).press("Control+g");
 
@@ -86,6 +62,65 @@ test("a preview window's Profile button keeps where its page's time went with th
 			await codeOf(workbench).press("Escape");
 		}
 	}
+
+	return hover;
+}
+
+test("a preview's run keeps where its page's time went, with no one asking, in any browser", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, "output": printed } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd profapp && vite\n");
+
+	const shown = previewWindows(page);
+
+	await expect(shown.frameLocator("iframe[title^='Preview']").locator("#app")).toHaveText("busy", { "timeout": 90_000 });
+	// (its time is spin's: 25 ms of every 40)
+	await new Promise((resolve) => {
+		setTimeout(resolve, 3000);
+	});
+	await input.press("Control+c");
+	await expect(shown).toHaveCount(0, { "timeout": 30_000 });
+
+	const hover = await timeOfSpin(workbench);
+
+	await expect(hover.first()).toContainText(/(?:[89]\d|100)% of the time profiled/u);
+	await expect(hover.first()).not.toContainText("Called by");
+
+	// And as its program's reading, for a commit to share as statistics: ms of each second it was busy.
+	await input.pressSequentially("grep -rho 'spin.*' ../.silo/local/times\n");
+	await expect(printed).toContainText(/spin","readings":\[(?:[89]\d\d|1000)/u, { "timeout": 30_000 });
+});
+
+test("a preview window's Profile button keeps where its page's time went with the run, on each function's line", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd profapp && vite\n");
+
+	const shown = previewWindows(page);
+
+	await expect(shown.frameLocator("iframe[title^='Preview']").locator("#app")).toHaveText("busy", { "timeout": 90_000 });
+
+	// (a browser without the profiler, as Brave is, has the button say so, and there's nothing more to profile)
+	if (!await page.evaluate(() => "Profiler" in window)) {
+		await expect(shown.locator("[title^='This browser can\\'t profile a page'] > [aria-label='Profile its page']")).toHaveAttribute("disabled");
+
+		return;
+	}
+
+	await shown.locator("[aria-label='Profile its page']").click();
+
+	// While it samples, the button says so.
+	await expect(shown.locator("[aria-label='Profiling its page']")).toBeVisible();
+	await expect(shown.locator("[aria-label='Profile its page']")).toBeVisible({ "timeout": 60_000 });
+
+	// What it profiled is kept with the dev server's run, when the server stops.
+	await input.press("Control+c");
+	await expect(shown).toHaveCount(0, { "timeout": 30_000 });
+
+	// Then on the code: the hover on spin's line says its share of the time, and who called it.
+	const hover = await timeOfSpin(workbench);
 
 	await expect(hover.first()).toContainText(/\d+% of the time profiled/u);
 	await expect(hover.first()).toContainText("Called by");

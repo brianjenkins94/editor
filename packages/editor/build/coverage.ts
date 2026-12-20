@@ -26,7 +26,7 @@ function ours(id: string): string | undefined {
 	const relative = file.slice(REPO.length + 1);
 	const linked = /^.*node_modules\/(?:@brianjenkins94\/)?((?:account|almostnode|bablr-language-ts|editor-api|hub|observability|playwright|theme|tsval)\/.*)$/u.exec(relative);
 
-	if ((relative.includes("node_modules/") && linked === null) || /\/(?:dist|test|fixtures)\//u.test(relative) || /\.test\.[mc]?[jt]sx?$/u.test(relative) || relative.endsWith("almostnode/frameworks/instrument.ts") || /^packages\/editor\/shared\/(?:page-tap|socket-gate)\.ts$/u.test(relative)) {
+	if ((relative.includes("node_modules/") && linked === null) || /\/(?:dist|test|fixtures)\//u.test(relative) || /\.test\.[mc]?[jt]sx?$/u.test(relative) || relative.endsWith("almostnode/frameworks/instrument.ts") || /^packages\/editor\/shared\/(?:page-tap|sampler|socket-gate)\.ts$/u.test(relative)) {
 		return undefined;
 	}
 

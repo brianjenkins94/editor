@@ -25,10 +25,21 @@ export function scriptOf(ts: typeof import("typescript"), code: string): string 
 // so whoever asks can tell its realms from the others. A page breakpoint's line keeps what was in scope each time it ran, and the event being handled, and
 // tells them on the same channel (F-60, workbench/page-stops.ts). Each realm runs the module's JavaScript, as text: a
 // bundle has it from its `?script` (build/coverage.ts), and Node, which can't import that, compiles the file as it does.
-const bundled = await import("./evidence-realm?script" as string).then((module: { "default"?: unknown }) => module.default, () => undefined);
-const REALM = (typeof bundled === "string"
-	? bundled
-	: scriptOf((await import(/* @vite-ignore */ TYPESCRIPT) as { "default": typeof import("typescript") }).default, fs.readFileSync(url.fileURLToPath(new URL("./evidence-realm.ts", import.meta.url))))).replaceAll("\r", "").replace(/^export /mu, "").replaceAll(/^[\t ]+/gmu, "").replaceAll(/\n+/gu, "\n").trim();
+function textOf(bundled: { "default"?: unknown } | undefined, ts: typeof import("typescript") | undefined, file: string): string {
+	return (typeof bundled?.default === "string"
+		? bundled.default
+		: scriptOf(ts, fs.readFileSync(url.fileURLToPath(new URL(file, import.meta.url))))).replaceAll("\r", "").replace(/^export /mu, "").replaceAll(/^[\t ]+/gmu, "").replaceAll(/\n+/gu, "\n").trim();
+}
+
+const [realm, sampler] = await Promise.all([
+	import("./evidence-realm?script" as string),
+	import("./sampler?script" as string)
+]).catch(() => []) as { "default"?: unknown }[];
+const compiler = typeof realm?.default === "string"
+	? undefined
+	: (await import(/* @vite-ignore */ TYPESCRIPT) as { "default": typeof import("typescript") }).default;
+const REALM = textOf(realm, compiler, "./evidence-realm.ts");
+const SAMPLER = textOf(sampler, compiler, "./sampler.ts");
 
 // The lines in front of an instrumented module (almostnode/instrument): they count what the module runs in its realm.
 export function preludeOf(name: string, version: string, sites: Site[], tag = ""): string {
@@ -38,5 +49,5 @@ export function preludeOf(name: string, version: string, sites: Site[], tag = ""
 		...site.end
 	]));
 
-	return `globalThis.__evidence ??= (${REALM})(${JSON.stringify(tag)}, ${String(MAX_HITS)}, ${String(STOP_REPORT_MS)});\nconst __ev = globalThis.__evidence.module(${JSON.stringify(name)}, ${JSON.stringify(version)}, ${table});`;
+	return `globalThis.__evidence ??= (${REALM})(${JSON.stringify(tag)}, ${String(MAX_HITS)}, ${String(STOP_REPORT_MS)}, ${SAMPLER});\nconst __ev = globalThis.__evidence.module(${JSON.stringify(name)}, ${JSON.stringify(version)}, ${table});`;
 }

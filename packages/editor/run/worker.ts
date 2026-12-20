@@ -1,11 +1,11 @@
 /// <reference types="vite/client" />
 import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
-import type { Call, Fork, Here, Run } from "@brianjenkins94/tsval";
+import type { Call, Fork, Here, Run, Starting } from "@brianjenkins94/tsval";
 import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { Spawned } from "almostnode/runtime";
 import type { Gate } from "../capabilities/gate";
-import type { RealmAnswer } from "../shared/coverage";
+import type { RealmAnswer, Took } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { Wanted } from "./install";
 import type { Answer } from "./paused";
@@ -20,6 +20,7 @@ import { version as esbuildVersion } from "esbuild-wasm/package.json";
 import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate, resolved } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { callerFs, fsCaller } from "../shared/fs-caller";
+import { createSampler } from "../shared/sampler";
 import { sharedMount } from "../shared/shared-mount";
 import { isTestFile } from "../shared/test-selection";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
@@ -96,7 +97,7 @@ const ANSWER_BYTES = 64 * 1024 * 1024;
 // run's: it's started for the run), and the message of what the program threw if it threw, and the statement it was
 // running then (`at`, its line from 0), or the code it exited with. A test file's tests are each said with how they came
 // out.
-export interface Ended { "ran": Run["ran"]; "covered": Run["covered"]; "observed": Run["observed"]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[]; "room"?: number }
+export interface Ended { "ran": Run["ran"]; "covered": Run["covered"]; "observed": Run["observed"]; "took": Took[]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[]; "room"?: number }
 
 // A node:test test, by its titles, outermost first, how it came out, and the program's lines it ran (by file, from 0),
 // its hooks' and subtests' included.
@@ -526,6 +527,10 @@ addEventListener("message", async function(event: MessageEvent) {
 		"Response": Response
 	});
 
+	// (where the program's time goes: started before what runs the program loads, as a program that never waits would be done
+	// before it came)
+	const sampler = createSampler();
+
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
 	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
@@ -537,6 +542,31 @@ addEventListener("message", async function(event: MessageEvent) {
 		import("../shared/evidence-runtime")
 	]);
 	const shared = new Store(store);
+	// (each statement's number, as it first starts)
+	const started = new Map<Parameters<Starting>[0], number>();
+
+	function starting(place: Parameters<Starting>[0]) {
+		let id = started.get(place);
+
+		if (id === undefined) {
+			id = sampler?.numbers(1) ?? 0;
+			started.set(place, id);
+		}
+
+		if (sampler?.word[0] === 0) {
+			sampler.begin(id);
+		} else if (sampler !== undefined) {
+			sampler.word[0] = id;
+		}
+	}
+
+	function tookBy(): Took[] {
+		const ms = sampler?.took;
+
+		return ms === undefined
+			? []
+			: [...started].filter(([, id]) => ms[id] > 0).map(([{ file, line, character }, id]) => ({ "file": file, "line": line, "character": character, "ms": ms[id] }));
+	}
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
@@ -644,6 +674,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			const done = new SharedArrayBuffer(4);
 
 			say({ "fetch": wanted, "done": done });
+			sampler?.rest();
 			Atomics.wait(new Int32Array(done), 0, 0);
 		}),
 		"compiled": compiledIn(shared),
@@ -833,6 +864,8 @@ addEventListener("message", async function(event: MessageEvent) {
 				}
 			});
 
+			sampler?.rest();
+
 			const how = pause(word, here, function(answer) {
 				say({ "answer": answer });
 			});
@@ -888,6 +921,8 @@ addEventListener("message", async function(event: MessageEvent) {
 					"ask": { ...asked, "file": at.file, "line": at.line }
 				}
 			});
+
+			sampler?.rest();
 
 			const how = pause(word, at.here, function(answer) {
 				say({ "answer": answer });
@@ -1228,6 +1263,8 @@ addEventListener("message", async function(event: MessageEvent) {
 		}
 	}
 
+	await sampler?.up;
+
 	const result = failed !== undefined
 		? {
 				"ran": {},
@@ -1274,6 +1311,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				},
 				// (the program's ticks, which its packages share, as Node's process has one queue)
 				"ticks": runTicks,
+				"starting": starting,
 				"statement": isTestFile(path)
 					? reaching
 					: statement,
@@ -1324,6 +1362,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"ran": result.ran,
 		"covered": result.covered,
 		"observed": result.observed,
+		"took": tookBy(),
 		"counted": counted,
 		"versions": versions,
 		"effects": effectsOf(gate),

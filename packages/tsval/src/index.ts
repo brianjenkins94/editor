@@ -1,4 +1,4 @@
-import type { Covered, Load, Locate, Observed, Purity, Resolve, Statement, Tell, Time } from "./machine";
+import type { Covered, Load, Locate, Observed, Purity, Resolve, Starting, Statement, Tell, Time } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -7,15 +7,17 @@ import { Machine } from "./machine";
 
 export { Halt } from "./bindings";
 export type { Fork } from "./fork";
-export type { Branch, Call, Here, Impure, Observed, Purity, Statement, Tell, Told, ToldCall, Value, Visible, Waiting } from "./machine";
+export type { Branch, Call, Here, Impure, Observed, Purity, Starting, Statement, Tell, Told, ToldCall, Value, Visible, Waiting } from "./machine";
 export { timers } from "./timers";
 
 // `effects` are the host's functions that do something to the world, as its console's, each by what to call it (D-12).
 // `imports` are files run before the program, as Node's --import runs them, in its machine, so they share its modules.
 // `lasts` is what the host still has the program waiting on once its module has run, as Node waits on what reads stdin.
 // `told` is told each value as it's made (D-14).
+// `starting` is told each statement as it starts, by its place, the same object each time: cheaper than `statement`, whose
+// hook can stop the program.
 // `ticks` runs Node's nextTick queue: called as each timer's callback returns, before the jobs it queued, as Node runs it.
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -28,6 +30,7 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 
 	machine.told = options["told"];
 	machine.ticks = options["ticks"];
+	machine.begun = options["starting"];
 	machine.locate = options["locate"];
 	// (Skip Waits, switched by the host as the run goes)
 	options["skipping"]?.(function(skips) {

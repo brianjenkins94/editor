@@ -1,7 +1,8 @@
 {
-  "title": "Preview profiles",
-  "why": "A preview window's Profile button samples its page's JavaScript for 5 seconds with the browser's JS Self-Profiling API, which the service worker allows by serving each page with the js-profiling policy, and says where the time went, by function. Brave has taken that API out of its Chromium, where Chrome and Edge have it, so there the button is off and says so. A profile is where evidence's time comes from (D-12): each function of the workspace's that the page's profile sampled, found through its module's source map, keeps its own time, its time with what it called, and who called it and what it called, with the dev server's run when it stops (F-54), folded as foldTimes folds them. The agent tool previews_profile profiles the same way (preview.profile).",
+  "title": "Profiles",
+  "why": "Each run in the editor, a preview's, a spec's or Run File's, keeps where its time went with nothing asked, in any browser: each function's share, with its program's latest runs, so what changed shows (D-58). A commit shares it as statistics (D-50). On a preview's code each function says its share of the time (F-50), a module's place found through its source map. Sampling needs shared memory, so where the page isn't isolated a run keeps no times. A preview window's Profile button says more, who called a function and what it called, from 5 seconds of the browser's JS Self-Profiling API, which the service worker allows by serving each page with the js-profiling policy. Brave has taken that API out of its Chromium, where Chrome and Edge have it, so there the button is off and says so. The agent tool previews_profile profiles the same way (preview.profile).",
   "owns": [
+    "packages/editor/shared/sampler.ts",
     "packages/editor/shell/preview-profile.ts",
     "packages/editor/test/in-editor/preview-profile.spec.ts",
     "packages/editor/workbench/profile-times.ts",

@@ -1,5 +1,5 @@
 import type { SpecResult } from ".";
-import type { RealmAnswer } from "../shared/coverage";
+import type { RealmAnswer, Took } from "../shared/coverage";
 import type { Hub } from "@brianjenkins94/hub";
 import { createHub, portTransport } from "@brianjenkins94/hub";
 import { askRealms, linesRan, versionsOf, watchRealms } from "../shared/coverage";
@@ -10,11 +10,20 @@ const specHub = createHub({ "id": "spec" });
 // (the realms started while the spec runs: a test's preview pages)
 const started = watchRealms();
 
+// (each realm's time, as it last said: it says all of it each time)
+const took = new Map<string, Took[]>();
+
 // What the realms started since `before` ran, as their answers.
 async function ranSince(before: string[]) {
 	const fresh = started.realms().filter((realm) => !before.includes(realm));
 
-	return fresh.length > 0 ? await askRealms({ "ask": "ran", "realms": fresh }) : [];
+	const answers = fresh.length > 0 ? await askRealms({ "ask": "ran", "realms": fresh }) : [];
+
+	for (const answer of answers) {
+		took.set(answer.realm, answer.took ?? []);
+	}
+
+	return answers;
 }
 
 // (this worker's own realm, where the spec's file runs, served counted: serve.ts; there once a counted module has loaded)
@@ -47,7 +56,7 @@ addEventListener("message", (event: MessageEvent) => {
 
 	specHub.link(portTransport(hub));
 	runSpecFile(url, runner, helpers, builtins, specHub).then((results) => {
-		postMessage({ "results": results });
+		postMessage({ "results": results, "took": [...took.values()].flat() });
 	}, (error: unknown) => {
 		postMessage({ "error": error instanceof Error ? error.message : String(error) });
 	});
