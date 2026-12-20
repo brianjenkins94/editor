@@ -80,6 +80,8 @@ let page;
 before(async () => {
 	browser = await launchChromium({});
 	page = await browser.newPage();
+	// WORKAROUND: tsx keeps a function's name by wrapping it in __name, which a function sent to the page by its text calls.
+	await page.addInitScript("globalThis.__name = (target) => target;");
 	// (any page of the editor's origin: its headers make it cross-origin isolated, as the editor is)
 	await page.goto(new URL("__vscode__/extensions/history/package.json", URL_UNDER_TEST).href);
 });
