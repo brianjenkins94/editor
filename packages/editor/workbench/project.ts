@@ -23,7 +23,7 @@ const SCAFFOLDING = new Set([
 ]);
 
 const FALLTHROUGH_DEFAULTS = new Set(["tsconfig.json", "jsconfig.json"]);
-const ESLINT_CONFIGS = ["eslint.config.js", "eslint.config.mjs", "eslint.config.cjs"];
+const ESLINT_CONFIGS = ["eslint.config.js", "eslint.config.mjs"];
 
 export const OVERRIDABLE_DEFAULTS = new Set([
 	...FALLTHROUGH_DEFAULTS,

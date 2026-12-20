@@ -11,7 +11,7 @@ const MAX_BYTES = 256 * 1024;
 
 const TEXT = new Set(["ts", "tsx", "mjs", "cjs", "js", "jsx", "json", "md", "yml", "yaml", "html", "css", "txt"]);
 
-const MANAGED_CONFIGS = new Set(["tsconfig.json", "jsconfig.json", "eslint.config.js", "eslint.config.mjs", "eslint.config.cjs", ".gitignore"]);
+const MANAGED_CONFIGS = new Set(["tsconfig.json", "jsconfig.json", "eslint.config.js", "eslint.config.mjs", ".gitignore"]);
 
 export interface SnapshotFile { "path": string; "contents": string; "readonly"?: boolean }
 

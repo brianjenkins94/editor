@@ -6,7 +6,7 @@
   ],
   "context": "Node runs both CommonJS and ES modules, and the editor's runtimes had grown CommonJS support for the editor's own files: tsval ran a .cjs file because node-test.test.ts wrote one, and almostnode's require.extensions existed because wrangler's text modules used it. Once those files became ES modules, nothing of the editor's needed either.",
   "decision": "What a person writes and runs in the editor is ES modules, and so is the editor's own code. CommonJS is kept only where something else requires it: an npm package written in it, which almostnode loads; a host that only loads it, as VS Code's extension host does for an extension's main; and esbuild's bundle of CommonJS packages. Support for more is built when something that has to work hits it (the user, 2026-12-19).",
-  "consequences": "tsval throws its not-yet error on a .cjs file. almostnode has no require.extensions. The editor's node:test, @playwright/test and playwright, ESLint's shims, npx's bin shim and a Worker's text modules are ES modules.",
+  "consequences": "tsval throws its not-yet error on a .cjs file. almostnode has no require.extensions. A workspace's ESLint config is eslint.config.js, .mjs, .ts or .mts: the editor doesn't look for .cjs or .cts. The editor's node:test, @playwright/test and playwright, ESLint's shims, npx's bin shim and a Worker's text modules are ES modules.",
   "alternatives": [
     "Node's whole module system: CommonJS kept for every file, as Node does, so the editor would carry two ways where one works."
   ]

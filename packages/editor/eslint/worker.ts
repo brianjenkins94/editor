@@ -26,14 +26,12 @@ function say(said: Said): void {
 // What the editor's build bundles (build/eslint.ts): ESLint, and the config every file is linted with, util/eslint's.
 interface Bundled { "ESLint": typeof ESLint; "config": Linter.Config[] }
 
-// Where ESLint looks for a config, from the workspace's root, in its order.
+// Where ESLint looks for a config, from the workspace's root, in its order: the names that are ES modules (D-57).
 const CONFIG_FILES = [
 	"eslint.config.js",
 	"eslint.config.mjs",
-	"eslint.config.cjs",
 	"eslint.config.ts",
-	"eslint.config.mts",
-	"eslint.config.cts"
+	"eslint.config.mts"
 ];
 
 // The bundle, run here, with Node's built-ins from almostnode, and the files it reads beside it written where it looks
