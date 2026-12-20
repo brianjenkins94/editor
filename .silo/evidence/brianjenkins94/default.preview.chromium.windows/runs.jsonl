@@ -1,94 +1,96 @@
-{"key":"04a5a491","file":"packages/editor/spec/index.ts","name":"command|editor.spec.run","at":"2026-12-17T04:14:28.728Z"}
+{"key":"01490c73","file":"packages/editor/test/in-editor/debug.spec.ts","name":"Pause stops a program that's running where it is","at":"2026-12-20T02:02:25.854Z"}
+{"key":"049c3b29","file":"packages/editor/test/in-editor/capabilities.spec.ts","name":"A program's WebSocket stops its run and asks before it connects","at":"2026-12-20T02:05:55.428Z"}
+{"key":"04a5a491","file":"packages/editor/spec/index.ts","name":"command|editor.spec.run","at":"2026-12-20T02:05:32.836Z"}
+{"key":"06af33f7","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"git commits what's added, on the editor's git","at":"2026-12-20T02:04:43.442Z"}
 {"key":"08e0f77b","file":"packages/editor/workbench/git-push.ts","name":"hub request|git.pull","at":"2026-12-17T00:56:04.087Z"}
 {"key":"08e3f17b","file":"packages/editor/workbench/git-push.ts","name":"hub request|git.push","at":"2026-12-17T02:59:10.951Z"}
-{"key":"0c6fa874","file":"packages/editor/test/in-editor/eslint.spec.mjs","name":"A workspace's config comes after the editor's, so where they differ the workspace's wins","at":"2026-12-15T19:48:21.599Z"}
-{"key":"0ebdb81e","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a server node starts is a service at its port, as ps lists it","at":"2026-12-17T04:10:09.051Z"}
-{"key":"0edfa42b","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A package's write made once the program's own code has run is asked about where the program last was, its file opened","at":"2026-12-15T19:41:26.785Z"}
-{"key":"0fba12ef","file":"packages/editor/test/in-editor/admin.spec.mjs","name":"the owner signs in, and comes back to the page the app is served at","at":"2026-12-15T19:07:49.276Z"}
-{"key":"16bc4b2b","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"node gives a program its folder's .env, and over it the shell's exported variables and those set on its line, and a node the program starts the environment it's given","at":"2026-12-17T04:10:09.051Z"}
-{"key":"1f4ba588","file":"packages/editor/test/in-editor/workspace-settings.spec.mjs","name":"a workspace's .vscode/settings.json applies as it opens","at":"2026-12-15T20:10:03.696Z"}
+{"key":"0f98b5d9","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"tsx runs a folder by its index","at":"2026-12-20T02:04:43.442Z"}
+{"key":"14b1afc8","file":"packages/editor/test/in-editor/eslint.spec.ts","name":"ESLint lints a file as it's opened, with the editor's config, and what it finds is in Problems","at":"2026-12-20T01:52:57.295Z"}
+{"key":"1525f9b5","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"the shell and the programs it runs share /tmp","at":"2026-12-20T02:04:43.442Z"}
+{"key":"1558701f","file":"packages/editor/test/in-editor/admin.spec.ts","name":"mail, traffic and cost, the architecture from the Workers' own configs, and your account","at":"2026-12-20T02:06:25.290Z"}
+{"key":"17b19393","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"a server node starts is a service at its port, as ps lists it","at":"2026-12-20T02:04:43.442Z"}
+{"key":"19da72a3","file":"packages/editor/test/in-editor/preview-windows.spec.ts","name":"past the room for it, the cascade of windows starts again rather than going off the page","at":"2026-12-20T02:01:36.112Z"}
+{"key":"1e884d0d","file":"packages/editor/test/in-editor/packages.spec.ts","name":"a package's types check what's imported from it, as in a clone","at":"2026-12-20T02:05:23.039Z"}
+{"key":"1ec5c176","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"a program's ticks run before the promise jobs its timer and immediate queued, as Node runs them","at":"2026-12-20T02:04:43.442Z"}
+{"key":"1ed0f874","file":"packages/editor/test/in-editor/preview-windows.spec.ts","name":"a page imports a package of the workspace's by its exports, one module however it's reached, and a save to it updates the page","at":"2026-12-20T02:01:36.112Z"}
 {"key":"2041a6be","file":"packages/editor/workbench/terminal/index.ts","name":"hub request|terminal.run","at":"2026-12-17T02:59:10.951Z"}
+{"key":"21382e2c","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"a file the shell makes shows in the Explorer","at":"2026-12-20T02:04:43.442Z"}
+{"key":"255148ef","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"what's piped to a program is its stdin, which ends as the pipe does","at":"2026-12-20T02:04:43.442Z"}
+{"key":"28b57cad","file":"packages/editor/test/in-editor/debug.spec.ts","name":"Stopped, Step Into goes into a call, Step Over to the next line and Step Out back to the caller","at":"2026-12-20T02:02:25.854Z"}
 {"key":"2963bfb2","file":"packages/editor/spec/index.ts","name":"command|editor.spec.runAll","at":"2026-12-15T20:16:08.324Z"}
-{"key":"298bfed3","file":"packages/editor/test/in-editor/preview-windows.spec.mjs","name":"a window's Restart starts its server again, in one window","at":"2026-12-15T19:59:07.811Z"}
-{"key":"2d51a42e","file":"packages/editor/test/in-editor/eslint.spec.mjs","name":"A save before ESLint has loaded is made as the file is, while ESLint goes on loading","at":"2026-12-15T19:48:21.599Z"}
-{"key":"2f35e23d","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"what's piped to a program is its stdin, which ends as the pipe does","at":"2026-12-17T04:10:09.051Z"}
-{"key":"2f8ee5b6","file":"packages/editor/test/in-editor/messages.spec.mjs","name":"what the editor measures of itself, in the status bar from when it's asked for until it's clicked","at":"2026-12-15T19:53:26.920Z"}
-{"key":"33949ff3","file":"packages/editor/test/in-editor/run-menu.spec.mjs","name":"the Run menu runs a script in a terminal of its own, and shows a service that's up rather than starting it twice","at":"2026-12-17T04:13:57.874Z"}
-{"key":"358f265f","file":"packages/editor/test/in-editor/messages.spec.mjs","name":"the messages between the editor's contexts in the Output as they come, with what each carried","at":"2026-12-15T19:53:26.920Z"}
-{"key":"3d93ea03","file":"packages/editor/test/in-editor/instances.spec.mjs","name":"an editor in a window is the top of itself: its shell, and a workspace of its own","at":"2026-12-15T19:52:00.568Z"}
-{"key":"44586a99","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"A program's console has each of Node's methods, as a package binds them all as it loads","at":"2026-12-15T19:46:57.217Z"}
-{"key":"454de8c3","file":"packages/editor/test/in-editor/coverage.spec.mjs","name":"Each realm of an editor's says which editor it's in, VS Code's workers too, so one editor isn't credited with what another ran","at":"2026-12-15T19:43:09.654Z"}
-{"key":"468c541f","file":"packages/editor/test/in-editor/preview-profile.spec.mjs","name":"a preview window's Profile button keeps where its page's time went with the run, on each function's line","at":"2026-12-15T20:37:28.414Z"}
-{"key":"46eac4cf","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"what's typed in a terminal goes to the program it runs, not to another terminal's","at":"2026-12-17T04:10:09.051Z"}
-{"key":"48e351be","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"Stopped, Step Into goes into a call, Step Over to the next line and Step Out back to the caller","at":"2026-12-15T19:46:57.217Z"}
-{"key":"493264b3","file":"packages/editor/test/in-editor/color-theme.spec.mjs","name":"a colour theme picked: VS Code draws in it, and so does the shell","at":"2026-12-15T19:42:52.121Z"}
-{"key":"493b963a","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"npx runs a dependency's command, its package fetched from npm","at":"2026-12-15T20:09:00.819Z"}
-{"key":"4b727879","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a file the shell makes shows in the Explorer","at":"2026-12-17T04:10:09.051Z"}
+{"key":"29c8fb50","file":"packages/editor/test/in-editor/debug.spec.ts","name":"A program's console has each of Node's methods, as a package binds them all as it loads","at":"2026-12-20T02:02:25.854Z"}
+{"key":"2b014d49","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"node gives a program its folder's .env, and over it the shell's exported variables and those set on its line, and a node the program starts the environment it's given","at":"2026-12-20T02:04:43.442Z"}
+{"key":"2ce329ae","file":"packages/editor/test/in-editor/debug.spec.ts","name":"F5 gives the program the variables in its folder's .env, with no launch configuration","at":"2026-12-20T02:02:25.854Z"}
+{"key":"2d806759","file":"packages/editor/test/in-editor/capabilities.spec.ts","name":"A program is given its arguments on every run, from the line that reads them","at":"2026-12-20T02:05:55.428Z"}
+{"key":"2e0712bb","file":"packages/editor/test/in-editor/instances.spec.ts","name":"two editors on one origin: neither sees the other's files, and each keeps what it changed","at":"2026-12-20T02:04:13.017Z"}
+{"key":"2ebf037f","file":"packages/editor/test/in-editor/admin.spec.ts","name":"what went wrong, its stack in the repository's own lines, and its queue item closed with what was done","at":"2026-12-20T02:06:25.290Z"}
+{"key":"32e0f3ee","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"npm test runs a package's tests, what they print and their exit code its own","at":"2026-12-20T02:04:43.442Z"}
+{"key":"36677044","file":"packages/editor/test/in-editor/eslint.spec.ts","name":"A save before ESLint has loaded is made as the file is, while ESLint goes on loading","at":"2026-12-20T01:52:57.295Z"}
+{"key":"373ffa1e","file":"packages/editor/test/in-editor/preview-windows.spec.ts","name":"a launched browser's page reaches the program's own server","at":"2026-12-20T02:01:36.112Z"}
+{"key":"3c3080b8","file":"packages/editor/test/in-editor/extensions.spec.ts","name":"an extension an address names isn't fetched until the person loads it, and next time loads without asking","at":"2026-12-20T01:52:01.594Z"}
+{"key":"3e1dbf34","file":"packages/editor/test/in-editor/packages.spec.ts","name":"a package with a native binding runs on its WebAssembly one","at":"2026-12-20T02:05:23.039Z"}
+{"key":"44a7808e","file":"packages/editor/test/in-editor/preview-windows.spec.ts","name":"a page's script by an absolute path is its server's: what it imports comes, a file beside it","at":"2026-12-20T02:01:36.112Z"}
+{"key":"49184348","file":"packages/editor/test/in-editor/instances.spec.ts","name":"an instance's reset is only its own: what it changed goes, and the editor it's in keeps its workspace","at":"2026-12-20T02:04:13.017Z"}
+{"key":"49e32ba5","file":"packages/editor/test/in-editor/bablr.spec.ts","name":"a folder checked says what BABLR parses, with a file it can't a warning in Problems","at":"2026-12-20T01:58:13.952Z"}
+{"key":"4dabecdb","file":"packages/editor/test/in-editor/review-panel.spec.ts","name":"changes listed, a diff opened, the picked one committed, another discarded","at":"2026-12-20T01:59:50.202Z"}
+{"key":"4dfde8a0","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"a line typed at the prompt runs on the workspace's files, pipes and all, and what it says shows, as less shows a file","at":"2026-12-20T02:04:43.442Z"}
 {"key":"53d69b2b","file":"packages/editor/workbench/workspace-tools.ts","name":"hub request|files.replace","at":"2026-12-16T13:34:15.154Z"}
-{"key":"541a52ab","file":"packages/editor/test/in-editor/admin.spec.mjs","name":"what went wrong, its stack in the repository's own lines, and its queue item closed with what was done","at":"2026-12-15T19:07:49.276Z"}
-{"key":"56c4dea1","file":"packages/editor/test/in-editor/reload.spec.mjs","name":"the open file comes back as it was saved","at":"2026-12-15T20:00:22.477Z"}
-{"key":"5728b4c6","file":"packages/editor/test/in-editor/review-panel.spec.mjs","name":"a file .gitignore comes to ignore leaves the list, as git status leaves it out","at":"2026-12-15T20:01:22.128Z"}
-{"key":"5931c7b5","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A program's fetch stops its run before it's made, as the code says it will, and a command's line does too","at":"2026-12-15T19:41:26.785Z"}
-{"key":"5afa5cdf","file":"packages/editor/test/in-editor/architecture.spec.mjs","name":"after a file runs, Check the Architecture finds nothing it doesn't allow, the run's file calls among what it checked","at":"2026-12-17T03:46:05.585Z"}
-{"key":"5bc71f58","file":"packages/editor/test/in-editor/page-route.spec.mjs","name":"a spec's routes answer the app's requests: fulfilled, aborted, or on where they were going","at":"2026-12-15T19:55:24.067Z"}
-{"key":"610ab1b4","file":"packages/editor/test/in-editor/extensions.spec.mjs","name":"an extension an address names isn't fetched until the person loads it, and next time loads without asking","at":"2026-12-15T19:48:52.416Z"}
-{"key":"6462ef86","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"npm test runs a package's tests, what they print and their exit code its own","at":"2026-12-17T04:10:09.051Z"}
-{"key":"67ef4e20","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"tsx runs a folder by its index","at":"2026-12-17T04:10:09.051Z"}
-{"key":"6b0807d2","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"node runs a file with its arguments until it ends or Ctrl-C stops it, and ps lists it while it runs, for kill","at":"2026-12-17T04:10:09.051Z"}
-{"key":"7e09ce58","file":"packages/editor/test/in-editor/preview-port.spec.mjs","name":"a window opens onto a port a run serves, and its address bar goes to another of its pages","at":"2026-12-15T19:55:58.853Z"}
-{"key":"900721bc","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"code opens a file in the editor, history says what's been run, and what isn't here says what to do instead","at":"2026-12-17T04:10:09.051Z"}
-{"key":"91b0ee75","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"F5 stops at a breakpoint, before its line runs, and goes on when continued","at":"2026-12-15T19:46:57.217Z"}
-{"key":"937f7593","file":"packages/editor/extensions/margin/coverage.ts","name":"command|coverage.paneView","at":"2026-12-17T04:14:28.728Z"}
-{"key":"946d8da7","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"Stopped in a call, choosing its caller in the Call Stack shows what the caller sees","at":"2026-12-15T19:46:57.217Z"}
-{"key":"a095dfb4","file":"packages/admin/index.html","name":"run|packages/admin/index.html","at":"2026-12-15T19:07:49.301Z"}
-{"key":"a3853a8e","file":"packages/editor/test/in-editor/preview-windows.spec.mjs","name":"vite opens a window: its page runs, a save reaches it, another opens, and the last one closing stops the server","at":"2026-12-15T19:59:07.811Z"}
-{"key":"a4ced0b7","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A preview's fetch is given what a rule gives, without being made or asked about","at":"2026-12-15T19:41:26.785Z"}
-{"key":"a6debe76","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"Stopped, the Variables view shows what the program can see there","at":"2026-12-15T19:46:57.217Z"}
-{"key":"a708774c","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"what node writes is the workspace's, and it ends with the exit code it set, as a command line that failed does","at":"2026-12-17T04:10:09.051Z"}
-{"key":"a828c281","file":"packages/editor/test/in-editor/instances.spec.mjs","name":"an instance's reset is only its own: what it changed goes, and the editor it's in keeps its workspace","at":"2026-12-15T19:52:00.568Z"}
-{"key":"a8b62fc8","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"F5 runs the open file, and what it logs is the Debug Console's","at":"2026-12-15T19:46:57.217Z"}
-{"key":"a8d1b2fb","file":"packages/editor/test/in-editor/packages.spec.mjs","name":"types added to the manifest later check what's imported","at":"2026-12-15T19:54:47.214Z"}
-{"key":"a8d5d993","file":"packages/editor/test/in-editor/review-panel.spec.mjs","name":"changes listed, a diff opened, the picked one committed, another discarded","at":"2026-12-15T20:01:22.128Z"}
-{"key":"aa7d52bc","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a program's child started without waiting is given what the program writes it, and says what it printed and how it exited","at":"2026-12-17T04:10:09.051Z"}
-{"key":"ab2a1efb","file":"packages/editor/test/in-editor/preview-windows.spec.mjs","name":"a server stopped elsewhere closes its windows","at":"2026-12-15T19:59:07.811Z"}
-{"key":"ab75dad9","file":"packages/editor/test/in-editor/packages.spec.mjs","name":"a package with a native binding runs on its WebAssembly one","at":"2026-12-15T19:54:47.214Z"}
-{"key":"adbcbe7b","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"Stopped, Step Back returns the program to where it last stopped, as it was there","at":"2026-12-15T19:46:57.217Z"}
-{"key":"afda394a","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"git commits what's added, on the editor's git","at":"2026-12-17T04:10:09.051Z"}
-{"key":"b0b0d6e3","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"A program imports a data: URL as a module of its own text, as Node does","at":"2026-12-15T19:46:57.217Z"}
-{"key":"b2cffe19","file":"packages/editor/test/in-editor/admin.spec.mjs","name":"mail, traffic and cost, the architecture from the Workers' own configs, and your account","at":"2026-12-15T19:07:49.276Z"}
-{"key":"b484047e","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"the shell and the programs it runs share /tmp","at":"2026-12-17T04:10:09.051Z"}
-{"key":"b72898f9","file":"packages/editor/test/in-editor/log.spec.mjs","name":"every context's records in the Output as they come, found by its filter: the workbench's span on a save","at":"2026-12-17T04:11:18.278Z"}
-{"key":"b76ecb57","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A program's WebSocket stops its run and asks before it connects","at":"2026-12-15T19:41:26.785Z"}
-{"key":"bbc46e08","file":"packages/editor/test/in-editor/instances.spec.mjs","name":"two editors on one origin: neither sees the other's files, and each keeps what it changed","at":"2026-12-15T19:52:00.568Z"}
-{"key":"bd0e8fbf","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a program's git is the terminal's: what it starts makes a repository where it says","at":"2026-12-17T04:10:09.051Z"}
-{"key":"bd5f0fb9","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A call is given a value in its place, once at its stop, then on every run by a rule","at":"2026-12-15T19:41:26.785Z"}
+{"key":"54e32b22","file":"packages/editor/test/in-editor/log.spec.ts","name":"every context's records in the Output as they come, found by its filter: the workbench's span on a save","at":"2026-12-20T01:36:12.157Z"}
+{"key":"555adde1","file":"packages/editor/test/in-editor/preview-windows.spec.ts","name":"a server stopped elsewhere closes its windows","at":"2026-12-20T02:01:36.112Z"}
+{"key":"5e89648d","file":"packages/editor/test/in-editor/messages.spec.ts","name":"what the editor measures of itself, in the status bar from when it's asked for until it's clicked","at":"2026-12-20T01:59:12.384Z"}
+{"key":"61b6f630","file":"packages/editor/test/in-editor/instances.spec.ts","name":"an editor in a window is the top of itself: its shell, and a workspace of its own","at":"2026-12-20T02:04:13.017Z"}
+{"key":"6239ddfd","file":"packages/editor/test/in-editor/debug.spec.ts","name":"F5 stops at a breakpoint, before its line runs, and goes on when continued","at":"2026-12-20T02:02:25.854Z"}
+{"key":"62b12243","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"node runs a file with its arguments until it ends or Ctrl-C stops it, and ps lists it while it runs, for kill","at":"2026-12-20T02:04:43.442Z"}
+{"key":"6316bb0f","file":"packages/editor/test/in-editor/debug.spec.ts","name":"Stopped, the Variables view's Event loop lists the timers the run is still to fire","at":"2026-12-20T02:02:25.854Z"}
+{"key":"66c6f547","file":"packages/editor/test/in-editor/debug.spec.ts","name":"A program imports a data: URL as a module of its own text, as Node does","at":"2026-12-20T02:02:25.854Z"}
+{"key":"6ac1cc90","file":"packages/editor/test/in-editor/cdn-packages.spec.ts","name":"the service worker serves a package's file from the CDN: same-origin, isolated","at":"2026-12-20T01:36:03.296Z"}
+{"key":"70b04d7f","file":"packages/editor/test/in-editor/eslint.spec.ts","name":"What ESLint can fix in a file is fixed as it's saved, with ESLint as the formatter","at":"2026-12-20T01:52:57.295Z"}
+{"key":"72111181","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"a command a program starts in a relative folder runs there, from the program's own","at":"2026-12-20T02:04:43.442Z"}
+{"key":"7217bf01","file":"packages/editor/test/in-editor/preview-windows.spec.ts","name":"a window's Restart starts its server again, in one window","at":"2026-12-20T02:01:36.112Z"}
+{"key":"76c3a700","file":"packages/editor/test/in-editor/workspace-settings.spec.ts","name":"a workspace's .vscode/settings.json applies as it opens","at":"2026-12-20T01:55:34.415Z"}
+{"key":"775e5b87","file":"packages/editor/test/in-editor/architecture.spec.ts","name":"after a file runs, Check the Architecture finds nothing it doesn't allow, the run's file calls among what it checked","at":"2026-12-20T01:56:25.214Z"}
+{"key":"796c5989","file":"packages/editor/test/in-editor/preview-windows.spec.ts","name":"vite opens a window: its page runs, a save reaches it, another opens, and the last one closing stops the server","at":"2026-12-20T02:01:36.112Z"}
+{"key":"799ed5c7","file":"packages/editor/test/in-editor/debug.spec.ts","name":"Stopped in a call, choosing its caller in the Call Stack shows what the caller sees","at":"2026-12-20T02:02:25.854Z"}
+{"key":"7c1e54c5","file":"packages/editor/test/in-editor/reload.spec.ts","name":"the open file comes back as it was saved","at":"2026-12-20T01:51:29.950Z"}
+{"key":"7f1fdf93","file":"packages/editor/test/in-editor/admin.spec.ts","name":"the API taken down with a reason, said on every page, and brought back","at":"2026-12-20T02:06:25.290Z"}
+{"key":"836885bc","file":"packages/editor/test/in-editor/packages.spec.ts","name":"a program builds with esbuild","at":"2026-12-20T02:05:23.039Z"}
+{"key":"83fc22fc","file":"packages/editor/test/in-editor/capabilities.spec.ts","name":"A call is given a value in its place, once at its stop, then on every run by a rule","at":"2026-12-20T02:05:55.428Z"}
+{"key":"8b23c25d","file":"packages/editor/test/in-editor/capabilities.spec.ts","name":"A package's write made once the program's own code has run is asked about where the program last was, its file opened","at":"2026-12-20T02:05:55.428Z"}
+{"key":"937f7593","file":"packages/editor/extensions/margin/coverage.ts","name":"command|coverage.paneView","at":"2026-12-20T02:05:32.836Z"}
+{"key":"98bdd8cd","file":"packages/editor/test/in-editor/eslint.spec.ts","name":"A workspace's config comes after the editor's, so where they differ the workspace's wins","at":"2026-12-20T01:52:57.295Z"}
+{"key":"9e89739a","file":"packages/editor/test/in-editor/run-menu.spec.ts","name":"the Run menu runs a script in a terminal of its own, and shows a service that's up rather than starting it twice","at":"2026-12-20T02:01:35.819Z"}
+{"key":"a095dfb4","file":"packages/admin/index.html","name":"run|packages/admin/index.html","at":"2026-12-20T02:06:25.328Z"}
+{"key":"a321e888","file":"packages/editor/test/in-editor/debug.spec.ts","name":"Skip Waits, on the debug toolbar, fires the run's timers as soon as nothing else is left to do","at":"2026-12-20T02:02:25.854Z"}
+{"key":"a8a99b96","file":"packages/editor/test/in-editor/capabilities.spec.ts","name":"A preview's fetch is given what a rule gives, without being made or asked about","at":"2026-12-20T02:05:55.428Z"}
+{"key":"a9a5b7e7","file":"packages/editor/test/in-editor/debug.spec.ts","name":"Stopped, Step Back returns the program to where it last stopped, as it was there","at":"2026-12-20T02:02:25.854Z"}
+{"key":"ad1d4717","file":"packages/editor/test/in-editor/review-panel.spec.ts","name":"a file .gitignore comes to ignore leaves the list, as git status leaves it out","at":"2026-12-20T01:59:50.202Z"}
+{"key":"add034ee","file":"packages/editor/test/in-editor/debug.spec.ts","name":"A run's BroadcastChannel reaches the run's own channels, not the editor's, as Node's reaches only its process's","at":"2026-12-20T02:02:25.854Z"}
+{"key":"ae86986a","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"code opens a file in the editor, history says what's been run, and what isn't here says what to do instead","at":"2026-12-20T02:04:43.442Z"}
+{"key":"b0ff6365","file":"packages/editor/test/in-editor/admin.spec.ts","name":"the owner signs in, and comes back to the page the app is served at","at":"2026-12-20T02:06:25.290Z"}
+{"key":"b5e760c3","file":"packages/editor/test/in-editor/capabilities.spec.ts","name":"A request through node:https stops its run and asks, as a fetch does","at":"2026-12-20T02:05:55.428Z"}
 {"key":"befe06c0","file":"packages/editor/workbench/git-service.ts","name":"hub request|git.status","at":"2026-12-17T02:59:10.951Z"}
-{"key":"c28de230","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a line typed at the prompt runs on the workspace's files, pipes and all, and what it says shows, as less shows a file","at":"2026-12-17T04:10:09.051Z"}
+{"key":"c2d07b19","file":"packages/editor/test/in-editor/messages.spec.ts","name":"the messages between the editor's contexts in the Output as they come, with what each carried","at":"2026-12-20T01:59:12.384Z"}
 {"key":"c6defd84","file":"packages/editor/workbench/git-service.ts","name":"hub request|git.commit","at":"2026-12-17T02:59:10.951Z"}
 {"key":"c7125e45","file":"packages/editor/extensions/margin/extension.ts","name":"command|margin.paneView","at":"2026-12-16T19:19:25.497Z"}
-{"key":"c7e2842b","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a program's ticks run before the promise jobs its timer and immediate queued, as Node runs them","at":"2026-12-17T04:10:09.051Z"}
-{"key":"c848f212","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A request through node:https stops its run and asks, as a fetch does","at":"2026-12-15T19:41:26.785Z"}
-{"key":"cbe5f9b1","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"A run's BroadcastChannel reaches the run's own channels, not the editor's, as Node's reaches only its process's","at":"2026-12-15T19:46:57.217Z"}
-{"key":"cf1b5fb8","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A package's write goes on where its baseline knows the package to write, and is asked about where it doesn't","at":"2026-12-15T19:41:26.785Z"}
-{"key":"cf1ee39c","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"a command a program starts in a relative folder runs there, from the program's own","at":"2026-12-17T04:10:09.051Z"}
-{"key":"d0e768cc","file":"packages/editor/test/in-editor/capabilities.spec.mjs","name":"A program is given its arguments on every run, from the line that reads them","at":"2026-12-15T19:41:26.785Z"}
+{"key":"c81fc6fc","file":"packages/editor/test/in-editor/packages.spec.ts","name":"types added to the manifest later check what's imported","at":"2026-12-20T02:05:23.039Z"}
+{"key":"ca6abc5c","file":"packages/editor/test/in-editor/capabilities.spec.ts","name":"A program's fetch stops its run before it's made, as the code says it will, and a command's line does too","at":"2026-12-20T02:05:55.428Z"}
+{"key":"cb8955b7","file":"packages/editor/test/in-editor/color-theme.spec.ts","name":"a colour theme picked: VS Code draws in it, and so does the shell","at":"2026-12-20T01:36:03.533Z"}
 {"key":"d1d6c807","file":"packages/editor/workbench/git-push.ts","name":"hub request|git.fetch","at":"2026-12-16T17:21:50.109Z"}
-{"key":"d25f084b","file":"packages/editor/test/in-editor/preview-windows.spec.mjs","name":"a page imports a package of the workspace's by its exports, one module however it's reached, and a save to it updates the page","at":"2026-12-15T19:59:07.811Z"}
-{"key":"d5fc815e","file":"packages/editor/test/in-editor/preview-windows.spec.mjs","name":"a launched browser's page reaches the program's own server","at":"2026-12-15T19:59:07.811Z"}
-{"key":"d95f34c8","file":"packages/editor/test/in-editor/eslint.spec.mjs","name":"ESLint lints a file as it's opened, with the editor's config, and what it finds is in Problems","at":"2026-12-15T19:48:21.599Z"}
-{"key":"dae0deb1","file":"packages/editor/test/in-editor/packages.spec.mjs","name":"a package's types check what's imported from it, as in a clone","at":"2026-12-15T19:54:47.214Z"}
-{"key":"df5c67fb","file":"packages/editor/test/in-editor/cdn-packages.spec.mjs","name":"the service worker serves a package's file from the CDN: same-origin, isolated","at":"2026-12-15T19:42:27.723Z"}
-{"key":"df9afb3d","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"Skip Waits, on the debug toolbar, fires the run's timers as soon as nothing else is left to do","at":"2026-12-15T19:46:57.217Z"}
-{"key":"e0b6dc0d","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"Stopped, the Variables view's Event loop lists the timers the run is still to fire","at":"2026-12-15T19:46:57.217Z"}
-{"key":"e0bcf9a2","file":"packages/editor/test/in-editor/admin.spec.mjs","name":"who's signed up and signed in, what each sign-in did, and one ended","at":"2026-12-15T19:07:49.276Z"}
-{"key":"e1639269","file":"packages/editor/test/in-editor/preview-windows.spec.mjs","name":"a page's script by an absolute path is its server's: what it imports comes, a file beside it","at":"2026-12-15T19:59:07.811Z"}
-{"key":"e3bbd188","file":"packages/editor/test/in-editor/bablr.spec.mjs","name":"a folder checked says what BABLR parses, with a file it can't a warning in Problems","at":"2026-12-15T19:37:52.619Z"}
-{"key":"e6fe8076","file":"packages/editor/test/in-editor/terminal.spec.mjs","name":"npx and a script run a dependency's command, its package fetched from npm","at":"2026-12-17T04:10:09.051Z"}
-{"key":"e9fcbbd1","file":"packages/editor/test/in-editor/preview-windows.spec.mjs","name":"past the room for it, the cascade of windows starts again rather than going off the page","at":"2026-12-15T19:59:07.811Z"}
-{"key":"ef5f0e5f","file":"packages/editor/test/in-editor/github.spec.mjs","name":"signed in from the GitHub button, a repository loads, catches up with GitHub, and takes a push","at":"2026-12-15T20:31:54.013Z"}
+{"key":"d286da53","file":"packages/editor/test/in-editor/page-route.spec.ts","name":"a spec's routes answer the app's requests: fulfilled, aborted, or on where they were going","at":"2026-12-20T01:58:30.907Z"}
+{"key":"de05f2dc","file":"packages/editor/test/in-editor/preview-profile.spec.ts","name":"a preview window's Profile button keeps where its page's time went with the run, on each function's line","at":"2026-12-20T02:02:56.416Z"}
+{"key":"e184aee8","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"what node writes is the workspace's, and it ends with the exit code it set, as a command line that failed does","at":"2026-12-20T02:04:43.442Z"}
+{"key":"e1bae891","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"npx and a script run a dependency's command, its package fetched from npm","at":"2026-12-20T02:04:43.442Z"}
+{"key":"e20702ea","file":"packages/editor/test/in-editor/preview-port.spec.ts","name":"a server hears of an edit, and tells its page over a socket, which hears the server go","at":"2026-12-20T02:02:06.515Z"}
+{"key":"e2cc3a46","file":"packages/editor/test/in-editor/preview-port.spec.ts","name":"a package's dev script opens a window onto what it serves, a file outside its folder too, and it closes as the run ends","at":"2026-12-20T02:02:06.515Z"}
+{"key":"e34337c7","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"a program's child started without waiting is given what the program writes it, and says what it printed and how it exited","at":"2026-12-20T02:04:43.442Z"}
+{"key":"ea933d98","file":"packages/editor/test/in-editor/admin.spec.ts","name":"who's signed up and signed in, what each sign-in did, and one ended","at":"2026-12-20T02:06:25.290Z"}
+{"key":"eaf60500","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"a program's git is the terminal's: what it starts makes a repository where it says","at":"2026-12-20T02:04:43.442Z"}
+{"key":"eb1f904b","file":"packages/editor/test/in-editor/github.spec.ts","name":"signed in from the GitHub button, a repository loads, catches up with GitHub, and takes a push","at":"2026-12-20T01:57:08.501Z"}
+{"key":"edfe446a","file":"packages/editor/test/in-editor/capabilities.spec.ts","name":"A package's write goes on where its baseline knows the package to write, and is asked about where it doesn't","at":"2026-12-20T02:05:55.428Z"}
 {"key":"f01919a3","file":"packages/editor/workbench/workspace-tools.ts","name":"hub request|files.write","at":"2026-12-16T19:19:25.497Z"}
-{"key":"f6f745a9","file":"packages/editor/test/in-editor/eslint.spec.mjs","name":"What ESLint can fix in a file is fixed as it's saved, with ESLint as the formatter","at":"2026-12-15T19:48:21.599Z"}
+{"key":"f2a45de0","file":"packages/editor/test/in-editor/preview-port.spec.ts","name":"a window opens onto a port a run serves, its address bar goes to another of its pages, and it does again once the editor has reloaded","at":"2026-12-20T02:02:06.515Z"}
+{"key":"f48b69ff","file":"packages/editor/test/in-editor/terminal.spec.ts","name":"what's typed in a terminal goes to the program it runs, not to another terminal's","at":"2026-12-20T02:04:43.442Z"}
 {"key":"f8686e4b","file":"packages/editor/bablr/index.ts","name":"hub request|bablr.check","at":"2026-12-17T02:59:10.951Z"}
-{"key":"fa34e80d","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"F5 gives the program the variables in its folder's .env, with no launch configuration","at":"2026-12-15T19:46:57.217Z"}
-{"key":"fb88fcb2","file":"packages/editor/test/in-editor/admin.spec.mjs","name":"the API taken down with a reason, said on every page, and brought back","at":"2026-12-15T19:07:49.276Z"}
-{"key":"fe61152c","file":"packages/editor/test/in-editor/debug.spec.mjs","name":"Pause stops a program that's running where it is","at":"2026-12-15T19:46:57.217Z"}
+{"key":"f8b8aff4","file":"packages/editor/test/in-editor/debug.spec.ts","name":"Stopped, the Variables view shows what the program can see there","at":"2026-12-20T02:02:25.854Z"}
+{"key":"f8d861e9","file":"packages/editor/test/in-editor/coverage.spec.ts","name":"Each realm of an editor's says which editor it's in, VS Code's workers too, so one editor isn't credited with what another ran","at":"2026-12-20T01:36:08.978Z"}
+{"key":"ff6631cf","file":"packages/editor/test/in-editor/debug.spec.ts","name":"F5 runs the open file, and what it logs is the Debug Console's","at":"2026-12-20T02:02:25.854Z"}

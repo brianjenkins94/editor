@@ -1,5 +1,5 @@
-{"file":"packages/admin/deployment.ts","group":"6c9d4d70","runs":1,"spans":["9af10aebd3153305","d98e335845e0f3b9"]}
-{"file":"packages/admin/deployment.ts","group":"b3a3acf1","runs":1,"spans":["17884e56d6b4855f","1c034b99e8965020","2039dea7cd512045","3b186e960d650ef8","49366954e14f2518","662deb2d0b47c715","66f459d97f5171b2","6c175841ac3c9501","7a0595090d92dd13","7f32b3e2f0212db1","83b69f6885b56ee2","9c3173a0541727b7","9e0e31859a0f4777","c41cd447026d5d6f","c5c9eb10258d26b9","d853e92a7bd87d8e","e773e350cacd7968","ffece4c85d4289ce"]}
+{"file":"packages/admin/deployment.ts","group":"6c9d4d70","runs":1,"version":"057623e9fb1296cf2d6d74407892ada3ac78300a","spans":["9af10aebd3153305","d98e335845e0f3b9"],"at":["109:2-109:33","111:2-120:3"]}
+{"file":"packages/admin/deployment.ts","group":"b3a3acf1","runs":1,"version":"057623e9fb1296cf2d6d74407892ada3ac78300a","spans":["17884e56d6b4855f","1c034b99e8965020","2039dea7cd512045","3b186e960d650ef8","49366954e14f2518","662deb2d0b47c715","66f459d97f5171b2","6c175841ac3c9501","7a0595090d92dd13","7f32b3e2f0212db1","83b69f6885b56ee2","9c3173a0541727b7","9e0e31859a0f4777","c41cd447026d5d6f","c5c9eb10258d26b9","d853e92a7bd87d8e","e773e350cacd7968","ffece4c85d4289ce"],"at":["19:1-19:115","100:4-100:79","97:3-97:52","61:3-61:12","94:4-94:12","86:2-86:77","91:3-95:4","88:2-102:3","104:2-104:19","89:3-89:116","123:1-130:2","68:2-81:3","92:4-92:58","60:2-62:3","9:1-9:62","64:2-64:158","99:3-101:4","58:2-58:115"]}
 {"file":"packages/admin/deployment.ts","group":"c78e0955","runs":1,"spans":["1846c92c2f5bcce5","4344346f60875552","b7720708c0c46f7c","f59611ec89f2126a"]}
 {"file":"packages/admin/deployment.ts","span":"321c28685a080703","runs":1,"kind":"branch","taken":[0,1]}
 {"file":"packages/admin/deployment.ts","span":"370688c8c10a1d9c","runs":1,"kind":"branch","taken":[0]}
@@ -64,8 +64,9 @@
 {"file":"packages/admin/deployment.ts","span":"e036bf2f4aeebdc5","runs":1,"kind":"value","tags":["array","undefined"],"nullish":true}
 {"file":"packages/admin/deployment.ts","span":"f228700c6751b9da","runs":1,"kind":"value","tags":["string"],"nullish":false}
 {"file":"packages/admin/deployment.ts","span":"f68d9bd87d6028c5","runs":1,"kind":"value","tags":["object"],"nullish":false}
-{"file":"packages/admin/vite.config.ts","group":"6c9d4d70","runs":1,"spans":["7764f6d50aea7dbe","a8078ab5ea08144b"]}
+{"file":"packages/admin/vite.config.ts","group":"6c9d4d70","runs":1,"version":"ff267a222a2100a82134a90c741c64efd11e6909","spans":["7764f6d50aea7dbe","77d399cb72151ff2"],"at":["14:1-22:3","9:1-9:250"]}
 {"file":"packages/admin/vite.config.ts","span":"0a957a557967f7c2","runs":1,"kind":"branch","taken":[0]}
+{"file":"packages/admin/vite.config.ts","span":"abbaf4f8339d90ea","runs":1,"kind":"branch","taken":[1]}
 {"file":"packages/admin/vite.config.ts","span":"ff89a675422bcdf6","runs":1,"kind":"branch","taken":[1]}
 {"file":"packages/admin/vite.config.ts","span":"241ea0f2247866a1","runs":1,"kind":"purity","impure":[]}
 {"file":"packages/admin/vite.config.ts","span":"0a957a557967f7c2","runs":1,"kind":"value","tags":["undefined"],"nullish":true}

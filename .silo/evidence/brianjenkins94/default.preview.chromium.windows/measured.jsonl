@@ -1,10 +1,10 @@
 {"program":"packages/editor/test/in-editor/architecture.spec.mjs","runs":8,"clean":4,"mean":29600,"median":19300,"sd":16500}
 {"program":"packages/editor/test/in-editor/bablr.spec.mjs","runs":4,"clean":4,"mean":13200,"median":11200,"sd":3190}
-{"program":"packages/editor/test/in-editor/cdn-packages.spec.mjs","runs":11,"clean":11,"mean":4830,"median":4640,"sd":858}
-{"program":"packages/editor/test/in-editor/color-theme.spec.mjs","runs":10,"clean":9,"mean":8890,"median":5210,"sd":7570}
+{"program":"packages/editor/test/in-editor/cdn-packages.spec.mjs","runs":5,"clean":5,"mean":5420,"median":6280,"sd":1160}
+{"program":"packages/editor/test/in-editor/color-theme.spec.mjs","runs":4,"clean":3,"mean":15500,"median":14700,"sd":10800}
 {"program":"packages/editor/test/in-editor/debug.spec.mjs","runs":8,"clean":7,"mean":66800,"median":42100,"sd":73700}
 {"program":"packages/editor/test/in-editor/github.spec.mjs","runs":4,"clean":3,"mean":52700,"median":61300,"sd":22200}
-{"program":"packages/editor/test/in-editor/log.spec.mjs","runs":10,"clean":9,"mean":13800,"median":10700,"sd":7060}
+{"program":"packages/editor/test/in-editor/log.spec.mjs","runs":3,"clean":3,"mean":14300,"median":12800,"sd":2330}
 {"program":"packages/editor/test/in-editor/messages.spec.mjs","runs":10,"clean":10,"mean":14200,"median":11800,"sd":5690}
 {"program":"packages/editor/test/in-editor/preview-profile.spec.mjs","runs":5,"clean":2,"mean":17400,"median":16200,"sd":2520}
 {"program":"packages/editor/test/in-editor/reload.spec.mjs","runs":14,"clean":14,"mean":11800,"median":9060,"sd":6020}
