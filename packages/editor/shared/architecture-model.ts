@@ -245,16 +245,16 @@ const subjects: SubjectFamily[] = [
 	{
 		"pattern": "tab.discover",
 		"from": ["debug-mcp", "root"],
-		"to": ["root"]
+		"to": ["root", "shell"]
 	},
 	{
 		"pattern": "tab.here",
-		"from": ["root"],
+		"from": ["root", "shell"],
 		"to": ["debug-mcp"]
 	},
 	{
 		"pattern": "tab.leaving",
-		"from": ["root"],
+		"from": ["root", "shell"],
 		"to": ["debug-mcp"]
 	},
 	{
@@ -265,12 +265,12 @@ const subjects: SubjectFamily[] = [
 	{
 		"pattern": "page_tools.*",
 		"from": ["debug-mcp"],
-		"to": ["root"]
+		"to": ["root", "shell"]
 	},
 	{
 		"pattern": "tool.>",
 		"from": ["debug-mcp", "root"],
-		"to": ["root"]
+		"to": ["root", "shell"]
 	},
 	{
 		"pattern": "agent.tools",
@@ -589,6 +589,11 @@ const subjects: SubjectFamily[] = [
 		"pattern": "preview.close",
 		"from": ["shell", "workbench"],
 		"to": ["shell", "workbench"]
+	},
+	{
+		"pattern": "preview.said",
+		"from": ["shell"],
+		"to": ["workbench"]
 	},
 	{
 		"pattern": "preview.restart",

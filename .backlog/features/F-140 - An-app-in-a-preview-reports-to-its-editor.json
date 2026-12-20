@@ -1,11 +1,16 @@
 {
   "title": "An app in a preview reports to its editor",
-  "why": "Every page a preview serves reports to its editor through a tap, the page's first script, ahead of the app's own code: its console and the errors nothing handled reach the editor under the window's scope, whatever the app is built with (D-56). An app that uses observability goes further through the same tap: its spans and metrics join them, its architecture shows beside the editor's, and its page tools (observability's `servePageTools`) reach debug-mcp as a tab of its own, riding its editor tab's link (F-36). The tap's link carries only that: the page says what it reported and serves its own tools, and hears nothing else of the editor's hub, which a preview stays off (D-55). observability still reads the link's other end: `describeTab` names an app in a preview by its window's scope, from the `__editorTap` the editor gave its page, and debug-mcp files a preview's records apart. The editor's end, previews/page-tap.ts, and observability's `linkPreviewHost` went in 517144b7 with the old previews and didn't come back with F-23's, so nothing sets `__editorTap` now.",
-  "parent": "F-23",
-  "questions": [
-    {
-      "id": "seen-where",
-      "text": "Where does a person see what the app reported? In the same views as the editor's own, filtered by window; or on the app's code, its spans on the lines they ran, as a run's are (README, Tenets 4)? The code is the default, as it is for every run; the views come when a run reaches the need."
-    }
+  "why": "Every page a preview serves says what it does to its editor, whatever the app is built with (D-56). Its console is in an Output channel of its window's, Preview :5173, in the order it came, and an error nothing handled is in Problems too, on the line of the workspace's code that threw it, until the page goes or the file is saved (preview-reports.spec.ts). Both are in the editor's log under the window's scope, preview:5173~1, for an agent. An app that uses observability goes further with one call, `linkPreviewHost(hub)`: its logs, spans and metrics join them under <scope>/<source>, and its page tools (`servePageTools`) reach debug-mcp as a tab of its own, riding its editor tab's link (F-36; shared/preview-app.ts's test). The page stays off the editor's hub, as a preview does (D-54): it posts to the shell, which passes on those alone, so an app can't answer or hear what the editor's contexts say to each other. A place is known for a page Vite's dev server serves (F-54): an error in one a run's own server serves is in the Output alone. A logged value and a span's time shown on the code come when a run needs them, beside a page's values (F-87).",
+  "owns": [
+    "packages/editor/shared/page-tap.ts",
+    "packages/editor/shared/preview-app.ts",
+    "packages/editor/shell/preview-reports.ts",
+    "packages/editor/test/in-editor/preview-reports.spec.ts",
+    "packages/editor/workbench/preview-reports.ts"
+  ],
+  "needs": [
+    "F-8",
+    "F-23",
+    "F-54"
   ]
 }

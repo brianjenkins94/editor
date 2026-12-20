@@ -25,6 +25,7 @@
 import { createHub, createRpcClient, portTransport, serving } from "@brianjenkins94/hub";
 import { observe } from "@brianjenkins94/observability";
 import { NETWORK_PROBES } from "./shared/architecture";
+import { installPageTap, PAGE_TAP, PREVIEW_WINDOW } from "./shared/page-tap";
 import { installSocketGate } from "./shared/socket-gate";
 import { parseVirtual, socketsOf } from "./shared/virtual-path";
 
@@ -377,10 +378,11 @@ async function gatedFetch(event, request) {
 	return passThrough(request, true);
 }
 
-// A preview's page, with the gate on its sockets first, before anything of its own runs.
-function withSocketGate(html, prefix) {
+// A preview's page, with the gate on its sockets and the tap that tells the editor what it says (D-56) first, before anything
+// of its own runs: a script each, so neither stops the other.
+function withEditorScripts(html, prefix) {
 	// eslint-disable-next-line webawesome/no-html-in-strings -- it goes in the page of someone's app, whatever that's written in: a worker has no document to build it with
-	const script = `<script>(${installSocketGate.toString()})(${JSON.stringify(prefix + SOCKET_GATE)});</script>`;
+	const script = `<script>(${installSocketGate.toString()})(${JSON.stringify(prefix + SOCKET_GATE)});</script><script>(${installPageTap.toString()})(${JSON.stringify(PAGE_TAP)}, ${JSON.stringify(PREVIEW_WINDOW)});</script>`;
 	const head = /<head[^>]*>/iu.exec(html);
 
 	return head === null ? script + html : html.slice(0, head.index + head[0].length) + script + html.slice(head.index + head[0].length);
@@ -422,9 +424,9 @@ async function handleVirtualRequest(request, tab, port, path) {
 		let content: BodyInit = response.stream === undefined ? response.body : streamedBody(call, response.body);
 		const address = parseVirtual(new URL(request.url).pathname);
 
-		// A page of the server, when it's come whole: its sockets are asked about.
+		// A page of the server, when it's come whole: what it says is heard, and its sockets are asked about.
 		if (request.mode === "navigate" && address !== undefined && response.stream === undefined && /html/iu.test(new Headers(response.headers || {}).get("content-type") ?? "")) {
-			content = withSocketGate(new TextDecoder().decode(Uint8Array.from(response.body)), address.prefix);
+			content = withEditorScripts(new TextDecoder().decode(Uint8Array.from(response.body)), address.prefix);
 			delete response.headers["content-length"];
 			delete response.headers["Content-Length"];
 		}

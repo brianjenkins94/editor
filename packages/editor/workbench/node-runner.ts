@@ -38,6 +38,8 @@ export interface NodeRunner {
 	"stopDevServer": (port: number) => Promise<void>;
 	"onDevServerUpdate": (port: number, handler: (message: unknown) => void) => () => void;
 	"onDevServerClosed": (port: number, handler: () => void) => () => void;
+	// (where a place in a page's module, 1-based as a stack says it, is in the workspace's file, from 0)
+	"placeOf": (url: string, line: number, column: number) => { "path": string; "line": number; "column": number } | undefined;
 }
 
 // What Node's runtime arguments import before the program: `--import <specifier>` and `--import=<specifier>`.

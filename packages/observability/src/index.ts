@@ -508,16 +508,10 @@ function describeTab(tab: string): TabInfo {
 	// An app in an editor preview is its own page, inside the editor's tab: describe it, not the editor around it —
 	// and say which preview window it is (its page tap knows), the scope the editor files its records under, so a relay
 	// can tell its records from the editor's.
-	if (previewHost() !== undefined) {
-		const scope = editorTap()?.window;
+	const tap = editorTap();
 
-		return {
-			...info,
-			"preview": true,
-			...scope === undefined
-				? {}
-				: { "scope": scope }
-		};
+	if (tap !== undefined) {
+		return { ...info, "preview": true, "scope": tap.window };
 	}
 
 	try {
@@ -534,39 +528,38 @@ function describeTab(tab: string): TabInfo {
 	return info;
 }
 
-/**
- * The editor window hosting this page, when it's the TOP frame of an editor preview (served under `/__virtual__/`);
- * undefined otherwise — including in a frame the app nests inside its page, which reaches the editor through the
- * app's own hub tree (linking it too would make a cycle). A preview popped out into a browser window of its own has
- * no parent: its host is the editor that opened it (the window's page tap says it's a preview window).
- */
-function previewHost(): Window | undefined {
-	if (typeof window === "undefined" || !location.pathname.includes("/__virtual__/")) {
-		return undefined;
-	}
-
-	if (window.parent === window) {
-		return editorTap() === undefined
-			? undefined
-			: (window.opener as Window | null) ?? undefined;
-	}
-
-	try {
-		return window.parent.location.pathname.includes("/__virtual__/")
-			? undefined
-			: window.parent;
-	} catch {
-		return undefined; // a cross-origin parent: not the editor
-	}
-}
-
-/** What the editor's page tap offers in a preview window's top frame (its `page-tap.ts`): the window's id. */
+/** What the editor's page tap offers in a preview window's top frame (its `page-tap.ts`): the window's id, and a port the
+ *  app's own hub joins the editor through. */
 interface EditorTap {
 	"window": string;
+	"connect": () => MessagePort;
 }
 
 function editorTap(): EditorTap | undefined {
 	return (globalThis as { "__editorTap"?: EditorTap }).__editorTap;
+}
+
+/**
+ * In an editor preview, link `hub`, the app page's root hub, to the editor through the window's page tap: the app's
+ * logs, spans, metrics and page tools reach the editor's log and its debug-mcp, under the window's scope. Nothing
+ * else crosses. Returns the unlink, or undefined when this page isn't a preview window's (then link debug-mcp itself:
+ * `linkPreviewHost(hub) ?? linkDebugMcp(hub)`).
+ */
+export function linkPreviewHost(hub: Hub): (() => void) | undefined {
+	const tap = editorTap();
+
+	if (tap === undefined) {
+		return undefined;
+	}
+
+	// What the app logs as it starts, before this link is up, is held and sent once the editor can hear it.
+	const backlog = logBacklog(hub);
+	const link = hub.link(portTransport(tap.connect()));
+
+	void backlog.flushWhenReady();
+	announceWhenReady(hub, link);
+
+	return link;
 }
 
 /** Once `link` is up, tell whoever's across it to (re-)read this page's tools: announcing them when they were first

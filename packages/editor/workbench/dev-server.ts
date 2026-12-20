@@ -18,14 +18,20 @@ import { createPageResolver, jsxSourceOf } from "./page-resolve";
 import { breakpointsOf, onStops, stopsValues } from "./page-stops";
 import { profileTimes } from "./profile-times";
 import { startRun } from "./runs";
-import { inlineSourceMap } from "./sourcemap";
+import { inlineSourceMap, originalPosition } from "./sourcemap";
 import { syncVersions } from "./versions";
 
 // (what changes under a served folder that its page doesn't load)
 const UNWATCHED = /\/(?:\.git|node_modules|\.silo)(?:\/|$)/u;
 
 // What Vite's dev server gives a module as import.meta.env.
-const ENV = `import.meta.env = ${JSON.stringify({ "MODE": "development", "BASE_URL": "/", "DEV": true, "PROD": false, "SSR": false })}; `;
+const ENV = `import.meta.env = ${JSON.stringify({
+	"MODE": "development",
+	"BASE_URL": "/",
+	"DEV": true,
+	"PROD": false,
+	"SSR": false
+})}; `;
 
 interface Asked { "method"?: string; "url"?: string; "headers"?: Record<string, string>; "body"?: Uint8Array }
 
@@ -35,9 +41,11 @@ interface Asked { "method"?: string; "url"?: string; "headers"?: Record<string, 
 // watches the disk, which sees only this thread's.) Its page is a run: what the page ran, in each realm it had, is kept
 // as the server stops, with the time each of its functions took in each of the page's profiles (F-56) and what its calls
 // outside did (`effects`, by the server's port: F-65).
-export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, effects: (port: number) => Effect[], parent: Logger): Pick<NodeRunner, "startDevServer" | "stopDevServer" | "onDevServerUpdate" | "onDevServerClosed"> {
+export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Bablr, effects: (port: number) => Effect[], parent: Logger): Pick<NodeRunner, "startDevServer" | "stopDevServer" | "onDevServerUpdate" | "onDevServerClosed" | "placeOf"> {
 	const rpc = createRpcClient(hub);
 	const stops = new Map<number, () => Promise<void>>();
+	// (each port's workspace, and the module it served at each address)
+	const serving = new Map<number, { "workspace": string; "served": Map<string, ServedModule> }>();
 
 	return {
 		"startDevServer": async function(port, root) {
@@ -53,6 +61,9 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const tag = `${ownEditor()}:preview-${crypto.randomUUID().slice(0, 8)}-`;
 			// (each module the page loaded, by its address under the folder: what its profiles' frames are found by)
 			const served = new Map<string, ServedModule>();
+
+			serving.set(port, { "workspace": workspace, "served": served });
+
 			// (each profile's times, by file, and how long it sampled)
 			const profiles: Promise<{ "ms": number; "times": Record<string, ProfiledTime[]> }>[] = [];
 			// (each file's breakpoints, and the text of the version of it last served, by its path in the workspace: F-60)
@@ -296,6 +307,21 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 
 			stops.delete(port);
 			await stop?.();
+			serving.delete(port);
+		},
+		"placeOf": function(url, line, column) {
+			const address = URL.canParse(url)
+				? parseVirtual(new URL(url).pathname)
+				: undefined;
+			const { workspace, served } = serving.get(address?.port) ?? {};
+			const module = served?.get(decodeURIComponent(address.rest));
+			const original = module === undefined
+				? undefined
+				: originalPosition(module.map, line - 1, column - 1);
+
+			return original === undefined
+				? undefined
+				: { "path": `${workspace}/${module.file}`, "line": original.line, "column": original.column };
 		},
 		"onDevServerUpdate": function(port, handler) {
 			return hub.subscribe(`preview.hmr.${String(port)}`, handler);

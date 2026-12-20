@@ -8,6 +8,7 @@ import { hostLog } from "./app/logging";
 import { createVscodeWindow } from "./app/vscode";
 import { reportArchitecture } from "./shared/architecture";
 import { reportSpanMetrics } from "./shared/editor-metrics";
+import { PREVIEW_WINDOW } from "./shared/page-tap";
 import { site } from "./shared/site";
 import { followResets, resetAsked, resetEditor, waitForReset } from "./shell/reset";
 
@@ -42,6 +43,11 @@ if (reset === "wait") {
 	const spans = reportSpanMetrics(rootHub);
 
 	installHubCollector(rootHub, (record) => {
+		// (what a preview's page says is its app's: printed by it already, and no error of the editor's)
+		if (String(record.context?.["source"]).startsWith(PREVIEW_WINDOW)) {
+			return;
+		}
+
 		// (this frame's own records are printed already, by its logger's console sink, or the browser's for an uncaught error)
 		if (record.context?.["source"] !== "host") {
 			consoleCollector(record);

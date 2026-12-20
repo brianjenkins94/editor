@@ -4,8 +4,8 @@
     "F-140"
   ],
   "context": "An app in a preview reports to its editor only if something on its page sends it. The editor already rewrites what a preview serves: every module it loads is instrumented for evidence. What the editor can't see of a page without help is its console and the errors nothing handled.",
-  "decision": "The editor adds a tap to every page a preview serves, as its first script, which sends the page's console and unhandled errors to the editor under the window's scope. An app that uses observability joins through the tap, adding its spans, metrics, architecture and page tools.",
-  "consequences": "Any app reports what a person needs first, whatever it's built with: the editor doesn't make an app take up the author's packages to be seen (the user, 2026-12-18). More is the app's choice. The tap runs before the app's code, so it changes the page an app gets, as the evidence's instrumentation already does.",
+  "decision": "The editor adds a tap to every page a preview serves, a script before any of its own, which posts the page's console and unhandled errors to the shell, for the editor to show under the window's scope. An app that uses observability joins through the tap, adding its spans, metrics and page tools.",
+  "consequences": "Any app reports what a person needs first, whatever it's built with: the editor doesn't make an app take up the author's packages to be seen (the user, 2026-12-18). More is the app's choice. The tap runs before the app's code, so it changes the page an app gets, as the evidence's instrumentation already does. It's copied into the page as source, so it's never counted for evidence (build/coverage.ts). An app's architecture stays out: what contexts report to is the editor's declared model, which an app's aren't in (F-71).",
   "alternatives": [
     "Only the app's own call to observability: an app not written with it would report nothing, so the editor would only see apps built its author's way.",
     "Only the tap: an app couldn't add its spans or serve its tools."

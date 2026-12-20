@@ -9,12 +9,14 @@ import { AppWindow, Bug, Gauge, RotateCcw } from "lucide";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { previewBody, previewFrame } from "theme/styles/shell";
+import { PREVIEW_WINDOW } from "../shared/page-tap";
 import { site } from "../shared/site";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { Icon } from "./icon";
 import { askInWindow } from "./preview-ask";
 import { installPreviewCdp, openDevtoolsPanel } from "./preview-devtools";
 import { CAN_PROFILE, createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
+import { installPreviewReports } from "./preview-reports";
 import { installPreviewRoutes } from "./preview-routes";
 import "theme/components/button";
 import "theme/components/input";
@@ -212,6 +214,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		}
 
 		const frame = document.createElement("iframe");
+		const key = `${String(port)}~${String(server.opened + 1)}`;
 		const body = document.createElement("div");
 		const actions = document.createElement("div");
 		const at = cascadeAt(server.opened);
@@ -221,6 +224,8 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		frame.title = port === NO_SERVER
 			? "Preview"
 			: `Preview :${String(port)}`;
+		// (what its page's tap knows its window by, and page_eval's `window`)
+		frame.name = PREVIEW_WINDOW + key;
 		frame.allow = "cross-origin-isolated";
 		frame.src = server.url;
 		body.className = `wa-stack wa-gap-0 ${previewBody()}`;
@@ -261,7 +266,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		});
 
 		element.dataset["previewPort"] = String(port);
-		element.dataset["previewWindow"] = `${String(port)}~${String(server.opened + 1)}`;
+		element.dataset["previewWindow"] = key;
 		render(
 			<WindowActions
 				restart={port === NO_SERVER
@@ -408,6 +413,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		}
 	});
 
+	installPreviewReports(hub);
 	installPreviewCdp(hub, (asked) => {
 		const element = windowAt(asked);
 		const frame = element?.querySelector("iframe");
