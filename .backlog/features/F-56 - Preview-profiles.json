@@ -13,5 +13,11 @@
     "F-23",
     "F-46",
     "F-54"
+  ],
+  "questions": [
+    {
+      "id": "sampler",
+      "text": "A profile is to be taken as part of each run in the editor, kept as silo test's are in Node (D-50), not only when someone presses Profile (the user, 2026-12-19). No run in the editor has kept a function's time yet, where Node's have 868 in .silo/evidence. What takes it? A: the editor's own sampler. Every module a page or a spec runs already counts its statements (almostnode's instrument), so each could also write which statement it's on to a shared word, and a worker read it every millisecond. It works in any browser, Brave too, with nothing connected. Tried in Edge on a small program, 450 ms of work, against V8's profiler: the same order but for the function that waits between rounds, the heaviest at 46% where V8 said 59 to 63%, that one at 21% where it said 5 to 9%, as time after a function's last statement is still its own. B: DevTools' profiler, as D-50 says: exact, with callers, but only while debug-mcp is connected to a browser started with its debugging port. C: the browser's JS Self-Profiling, started with the page: the least to build, but Brave hasn't it. A program Run File runs in tsval has none of these: its times would be tsval's (D-12), so silo test in Node stays where they come from. A is recommended."
+    }
   ]
 }
