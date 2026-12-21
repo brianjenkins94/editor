@@ -3,9 +3,6 @@
   "features": [
     "F-24"
   ],
-  "answers": [
-    "F-24#elements-manifest-current"
-  ],
   "context": "Each published theme component ships a custom-elements.json describing its elements, which editors read for completions. At pre-cut the theme's derive check, test/web-awesome.ts, with scripts/web-awesome.ts, failed when that file drifted from the component's definition. Neither is back.",
   "decision": "The check comes back: the theme's test fails when a component's custom-elements.json and its definition differ.",
   "consequences": "Until it's back, a component's manifest can drift from its code unnoticed.",
