@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>app-window</title>
+	<script type="module" src="./src/demo.ts"></script>
+</head>
+<body>
+	<h1>app-window</h1>
+	<p>A movable, collapsible window: drag it by its title.</p>
+	<app-window label="A window" closable width="420" body-height="160" initial-left="24" initial-top="160" storage-key="app-window-demo">
+		<div slot="header-actions">
+			<wa-button size="small" appearance="plain">An action</wa-button>
+		</div>
+		<div>Its body.</div>
+	</app-window>
+</body>
+</html>
