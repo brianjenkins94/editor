@@ -1,0 +1,25 @@
+{
+  "title": "No CSS is written, and what's left is held file by file",
+  "features": [
+    "F-10",
+    "F-11",
+    "F-24"
+  ],
+  "context": [
+    "Web Awesome was taken so its elements and utility classes would be all the styling the editor needs: put together, not written. Its author doesn't want to write or keep CSS, or markup that's deep to make room for it (the user, 2026-12-20).",
+    "The README called a surface's Stitches the place for anything else, so CSS read as allowed, with a budget on it. The budget was one total: a cut in one file paid for growth in another, and a new file could bring CSS in while the total held. And it didn't count recipe(), so app-window's frame, 53 declarations, counted as none."
+  ],
+  "decision": [
+    "No CSS is written. A page is Web Awesome's elements and utility classes, set with their attributes and tokens, and an element is there because it's a component or it lays others out, never only to be styled. A need Web Awesome doesn't meet bends the design to what it has, or its CSS is a raise to the budget (README.md, *Styling*).",
+    "The budget holds each file's count, and each may only go down: a file budget.json doesn't name has none (packages/theme/test/budget.ts). A composed component's recipe() counts as a surface's css() does."
+  ],
+  "consequences": [
+    "The count is 645 declarations in 11 files, and 26 lint rules turned off in 11. 276 of the declarations style VS Code's own DOM (margin.ts, pane-views.ts, workbench.ts), which Web Awesome's elements can't stand in for, so those come down but don't reach zero. Our own markup (git-panel, shell, admin, reader, account, app-window's frame) can.",
+    "Moving styles from one file to another fails both, so a move is a raise in one and a cut in the other, both in the diff."
+  ],
+  "alternatives": [
+    "Keep the one total: it shrinks, but it doesn't say where CSS is allowed to live, and a new surface could start with some.",
+    "Forbid Stitches outright by lint: what's left can't go in one commit, and VS Code's own DOM needs some.",
+    "Leave recipes out of the count as the theme's own vocabulary: a published component's CSS is still CSS someone keeps."
+  ]
+}

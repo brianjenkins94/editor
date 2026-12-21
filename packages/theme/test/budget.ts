@@ -2,14 +2,16 @@
  * The styling budget (README.md, *The budget*): what's left outside Web Awesome and the theme, counted, and held to budget.json.
  *
  * - stitchesDeclarations: the declarations in every call on the theme's Stitches (packages/theme/src/stitches.ts),
- *   however it's imported: each surface's styles (theme/styles/*), the theme's own sheets, and anywhere a Stitches call
- *   is still made outside the theme, so a style moved out of a sheet into a `css({…})` still counts.
+ *   however it's imported: each surface's styles (theme/styles/*), the theme's own sheets, a composed component's
+ *   recipe, and anywhere a Stitches call is still made outside the theme, so a style moved out of a sheet into a
+ *   `css({…})` still counts.
  * - webawesomeDisables: the `eslint-disable…` comments that turn a webawesome/* rule off.
  *
  * Both count every file git tracks.
  *
- * Each may only go down. Over its budget fails, and a raise means editing budget.json, which shows in the diff; under it
- * fails too, until budget.json is lowered to the new count, so the room a removal made can't be spent unseen. The
+ * Each is held file by file, and each file's may only go down (D-59): a file budget.json doesn't name has none. Over its
+ * budget fails, and a raise means editing budget.json, which shows in the diff; under it fails too, until budget.json
+ * is lowered to the new count, so the room a removal made can't be spent unseen, here or in another file. The
  * performance budgets (packages/editor/test/performance.ts) are held in a committed file the same way.
  *
  *     node --import tsx --test packages/theme/test/budget.ts
@@ -69,7 +71,7 @@ function isStitches(file, specifier) {
 	return specifier === "theme/stitches" || (specifier.startsWith(".") && /^packages\/theme\/src\/stitches(?:\.ts)?$/u.test(path.posix.join(path.posix.dirname(file), specifier)));
 }
 
-/** The declarations in a file's calls on theme/stitches' css, globalCss, unlayeredGlobalCss and keyframes: every property whose value isn't an object (an object is a nested selector, an at-rule,
+/** The declarations in a file's calls on theme/stitches' css, recipe, globalCss, stylesheet, unlayeredGlobalCss and keyframes: every property whose value isn't an object (an object is a nested selector, an at-rule,
  *  a variant or a keyframe). */
 function stitchesDeclarations(file) {
 	const source = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true);
@@ -81,6 +83,7 @@ function stitchesDeclarations(file) {
 			for (const element of (statement.importClause?.namedBindings as ts.NamedImports | undefined)?.elements ?? []) {
 				if ([
 					"css",
+					"recipe",
 					"globalCss",
 					"unlayeredGlobalCss",
 					"keyframes",
@@ -131,17 +134,12 @@ function disables(text) {
 	].length;
 }
 
-/** Each file's count, and their sum. */
-function tally(list, count) {
-	const byFile = Object.fromEntries(list.map((file) => [
+/** Each file's count, where it has one. */
+function tally(list, count): Record<string, number> {
+	return Object.fromEntries(list.map((file) => [
 		file,
 		count(file)
 	]).filter(([, found]) => found > 0));
-
-	return {
-		"total": Object.values(byFile).reduce((sum, found) => sum + found, 0),
-		"byFile": byFile
-	};
 }
 
 const counts = {
@@ -150,16 +148,32 @@ const counts = {
 	"webawesomeDisables": tally(files.filter((file) => /\.(?:css|[cm]?[jt]sx?)$/u.test(file)), (file) => disables(read(file)))
 };
 
-for (const [name, { total, byFile }] of Object.entries(counts)) {
-	test(`${name} is held to its budget`, () => {
-		const where = Object.entries(byFile).sort(([, left], [, right]) => right - left).map(([file, found]) => `  ${found}\t${file}`).join("\n");
+for (const [name, byFile] of Object.entries(counts)) {
+	test(`${name} is held to each file's budget`, () => {
+		const held = budget[name];
+		const over = [];
+		const under = [];
 
-		if (total > budget[name]) {
-			throw new Error(`${name} is ${total}, over its budget of ${budget[name]} (packages/theme/budget.json). Take it back down — what Web Awesome or a recipe covers — or raise the budget there, where the diff shows it:\n${where}`);
+		for (const file of new Set([
+			...Object.keys(byFile),
+			...Object.keys(held)
+		])) {
+			const found = byFile[file] ?? 0;
+			const allowed = held[file] ?? 0;
+
+			if (found > allowed) {
+				over.push(`  ${file}: ${found}, over its ${allowed}`);
+			} else if (found < allowed) {
+				under.push(`  ${file}: ${found}, under its ${allowed}`);
+			}
 		}
 
-		if (total < budget[name]) {
-			throw new Error(`${name} went down to ${total}, from ${budget[name]}: lower it in packages/theme/budget.json, so the room isn't spent unseen.`);
+		if (over.length > 0) {
+			throw new Error(`${name} is over budget (packages/theme/budget.json). Take it back down, with what Web Awesome's components and utility classes cover, or raise that file's budget there, where the diff shows it:\n${over.join("\n")}`);
+		}
+
+		if (under.length > 0) {
+			throw new Error(`${name} went down: lower these in packages/theme/budget.json (a file at 0 comes out), so the room isn't spent unseen:\n${under.join("\n")}`);
 		}
 	});
 }

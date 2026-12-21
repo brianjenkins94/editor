@@ -56,22 +56,28 @@ Where this repository departs from CLAUDE.md, and why.
 
 ## Styling
 
-All styling goes through `packages/theme` (F-10). ESLint enforces it, and its
-messages name what to use instead.
+No CSS is written. A page is Web Awesome's elements, put together with its utility classes, and set with their
+attributes and tokens. Web Awesome exists so that styling is choosing, not writing (D-59). A need it doesn't meet is a
+gap: the design bends to what Web Awesome has, or the CSS it takes is a budget raise the diff shows. All of it goes
+through `packages/theme` (F-10), and ESLint's messages name what to use instead.
 
 - **Components:** Web Awesome's, imported from `theme/components/<name>` (the allowed set is that folder;
   [Web Awesome's docs](https://webawesome.com/docs/components/) describe each), and the theme's own composed ones
-  (`@brianjenkins94/app-window`), which publish as packages from `components/<name>` (F-24). Never `@awesome.me/webawesome` directly, and never a native element Web Awesome has a
-  complement for.
+  (`@brianjenkins94/app-window`), which publish as packages from `components/<name>` (F-24). Never
+  `@awesome.me/webawesome` directly, and never a native element Web Awesome has a complement for.
 - **Layout and type:** Web Awesome's utility classes (`wa-stack`, `wa-cluster`, `wa-gap-*`, `wa-heading-*`, …). Class
   names are a closed set.
+- **Markup stays shallow:** an element is there because it's a component or it lays others out with a utility class,
+  never only to be styled. Structure that repeats becomes a composed component, so it's kept in one place.
 - **Values:** `--wa-*` tokens, never literal colors, sizes or radii; in VS Code's document and the shell `theme/vscode`
   maps them onto `--vscode-*`.
-- **Anything else** is a surface's styles: Stitches, in `packages/theme/src/styles/<surface>.ts`, imported from
-  `theme/styles/<surface>`. Nothing outside the theme calls Stitches (`theme/stitches` is the theme's own) or has a
-  stylesheet. It's budgeted: `packages/theme/budget.json` may only go down
-  (`node --import tsx --test packages/theme/test/budget.ts`). If you remove styling, lower the budget; if you must add, raise it
-  there, where the diff shows it.
+- **What's left is budgeted, file by file:** a surface's styles (`packages/theme/src/styles/<surface>.ts`) and a
+  composed component's recipe are Stitches, and nothing outside the theme calls Stitches or has a stylesheet.
+  `packages/theme/budget.json` holds each file's count, and each may only go down
+  (`node --import tsx --test packages/theme/test/budget.ts`): a file it doesn't name has none. Remove styling and lower
+  that file's number; add some and raise it there, where the diff shows it. Most of what's left styles VS Code's own
+  DOM (the Margin, the pane views, the workbench), which Web Awesome's elements can't stand in for; our own markup can
+  reach none.
 
 ## The queue
 

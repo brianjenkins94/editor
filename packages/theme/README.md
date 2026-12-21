@@ -109,11 +109,12 @@ isn't layered (VS Code's, in `theme/styles/workbench`). `stylesheet()` is a surf
 
 ## The budget
 
-What's left is budgeted (`budget.json`, checked by `test/budget.ts`): the declarations in every call on the theme's
-Stitches, however it's imported (the surfaces' `theme/styles/*`, the theme's own sheets, and any outside the theme), and
-the comments that turn a `webawesome/*` rule off, in every file git tracks. The components and tokens aren't: they're
-the vocabulary. Each may only go down; a raise means editing `budget.json`, where
-the diff shows it, and a drop means lowering it, so the room a removal made isn't spent unseen.
+What's left is budgeted file by file (`budget.json`, checked by `test/budget.ts`, D-59): the declarations in every
+call on the theme's Stitches, however it's imported (the surfaces' `theme/styles/*`, the theme's own sheets, a composed
+component's `recipe()`, and any outside the theme), and the comments that turn a `webawesome/*` rule off, in every file
+git tracks. The tokens aren't: they're the vocabulary. Each file's count may only go down, and a file `budget.json`
+doesn't name has none; a raise means editing `budget.json`, where the diff shows it, and a drop means lowering it, so
+the room a removal made isn't spent unseen.
 
 ## This starter
 
