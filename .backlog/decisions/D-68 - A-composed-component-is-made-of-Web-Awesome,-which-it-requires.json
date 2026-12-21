@@ -1,0 +1,20 @@
+{
+  "title": "A composed component is made of Web Awesome, which it requires",
+  "features": [
+    "F-24",
+    "F-10"
+  ],
+  "context": [
+    "The editor's interface is to be composed components: interactive custom elements made of several of Web Awesome's, developed on their own pages and used in the editor, admin and the account page. Most of today's interface was written as one-off markup and styles instead, so its repeated structures are extracted into components.",
+    "app-window was built to work without Web Awesome: it makes its buttons through webAwesomeOr(tag), which falls back to a native element, and its recipe writes out what Web Awesome's utility classes would set, since a page without Web Awesome has none of them. A component made of a checkbox, a badge, a popover and an input has no native stand-in worth keeping."
+  ],
+  "decision": [
+    "Web Awesome is a required peer of every composed component. A component is Web Awesome's elements, laid out with its utility classes and set with their attributes and tokens, as any page is (D-59), so prefer-utilities and the rest of D-61 hold it as they hold the editor.",
+    "A component's own styling is what Web Awesome can't express, in its recipe, counted in the budget like a surface's.",
+    "A structure becomes a component when it's written a second time, or when it's one interactive whole (a diff view) whose state belongs with it, never only to be styled (README, Styling)."
+  ],
+  "consequences": [
+    "app-window still makes native buttons and writes out its type and radius until it's converted, and prefer-utilities is off for components/ until then.",
+    "webAwesomeOr, the native counterparts scripts/web-awesome.ts derives, and the example consumer's page without Web Awesome (examples/consumer/src/without-web-awesome.ts) are app-window's alone, and go with its conversion."
+  ]
+}

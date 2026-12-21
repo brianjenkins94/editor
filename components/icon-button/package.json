@@ -1,0 +1,20 @@
+{
+  "name": "@brianjenkins94/icon-button",
+  "version": "0.0.0",
+  "description": "<icon-button>, a small plain button that's only an icon, named by its label, which shows as its tooltip even while it's disabled; and iconButton(), the same as a function. Web Awesome's wa-button and wa-icon, which it requires (D-68).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite"
+  },
+  "exports": {
+    ".": "./src/icon-button.ts"
+  },
+  "customElements": "custom-elements.json",
+  "license": "MIT",
+  "dependencies": {
+    "theme": "file:../../packages/theme"
+  },
+  "peerDependencies": {
+    "@awesome.me/webawesome": ">=3"
+  }
+}

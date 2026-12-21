@@ -65,6 +65,8 @@ through `packages/theme` (F-10), and ESLint's messages name what to use instead.
   [Web Awesome's docs](https://webawesome.com/docs/components/) describe each), and the theme's own composed ones
   (`@brianjenkins94/app-window`), which publish as packages from `components/<name>` (F-24). Never
   `@awesome.me/webawesome` directly, and never a native element Web Awesome has a complement for.
+- **Icons:** Web Awesome's `wa-icon`, named from `theme/icons`, a closed set of lucide's that registers as Web Awesome's
+  default library; another icon is a line there.
 - **Layout and type:** Web Awesome's utility classes (`wa-stack`, `wa-cluster`, `wa-gap-*`, `wa-heading-*`, …). Class
   names are a closed set, and writing out what one sets is an error: the class goes on the element (D-61).
 - **Markup stays shallow:** an element is there because it's a component or it lays others out with a utility class,

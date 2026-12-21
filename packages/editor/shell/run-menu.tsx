@@ -1,8 +1,6 @@
 /** @jsxImportSource preact */
 import type { ShellContext, ShellFeature } from "./feature";
-import { Play } from "lucide";
 import { useState } from "preact/hooks";
-import { Icon } from "./icon";
 import "theme/components/button";
 import "theme/components/divider";
 import "theme/components/dropdown";
@@ -34,7 +32,7 @@ function RunControl({ shell }: { "shell": ShellContext }) {
 			}}
 		>
 			<wa-button id="shell-run" slot="trigger" appearance="plain" size="small" with-caret title="Run">
-				<span slot="start"><Icon node={Play} /></span>
+				<wa-icon slot="start" name="play" class="wa-font-size-l" />
 
 				<span>Run</span>
 			</wa-button>

@@ -2,11 +2,9 @@
 import type { ComponentChildren } from "preact";
 import type { ShellContext, ShellFeature } from "./feature";
 import { isEntry } from "@brianjenkins94/util/env";
-import { GitCommit } from "lucide";
 import { useState } from "preact/hooks";
 import { ghError, ghOk, popoverBody } from "theme/styles/shell";
 import { errText, githubLog, shared, statusOf, useStore } from "./feature";
-import { Icon } from "./icon";
 
 export interface CommitOutcome { "said": string; "failed": boolean; "made"?: string }
 
@@ -278,17 +276,13 @@ function CommitControl({ shell }: { "shell": ShellContext }) {
 
 	return (
 		<>
-			<wa-button
+			<icon-button
 				id="shell-commit"
-				appearance="plain"
-				size="small"
-				title={boundRepo !== undefined
+				icon="git-commit"
+				label={boundRepo !== undefined
 					? "Commit and push to " + boundRepo.owner + "/" + boundRepo.repo
 					: "Commit and push"}
-				aria-label="Commit"
-			>
-				<Icon node={GitCommit} />
-			</wa-button>
+			/>
 
 			<wa-popover
 				for="shell-commit"

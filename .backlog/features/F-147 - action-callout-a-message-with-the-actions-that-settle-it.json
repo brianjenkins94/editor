@@ -1,0 +1,5 @@
+{
+  "title": "action-callout: a message with the actions that settle it",
+  "why": "A callout that says what needs deciding and holds the buttons that decide it, as a preview's request to write or fetch does. It's written 6 times: maintenance's switches, the session reader's question, preview-ask.tsx's request and account.tsx's taken sign-in.",
+  "parent": "F-24"
+}

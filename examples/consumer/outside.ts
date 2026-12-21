@@ -32,7 +32,7 @@ async function pack(workspaces: string[], parent: Logger = log) {
 	// WARN: With CI set, util-publish cuts releases. Without it, it only writes the tarballs.
 	delete env["CI"];
 
-	await run(path.join(ROOT, "node_modules", ".bin", "util-publish"), workspaces, ROOT, env);
+	await run("npx", ["util-publish", ...workspaces], ROOT, env);
 
 	return Promise.all(workspaces.map(async function(workspace) {
 		const { name, version } = JSON.parse(await fs.readFile(path.join(ROOT, workspace, "package.json")));
@@ -50,7 +50,7 @@ async function buildOutside(directory: string, parent: Logger = log) {
 	const { dependencies, devDependencies } = JSON.parse(await fs.readFile(path.join(HERE, "package.json")));
 	const linked = Object.values<string>(dependencies).filter((version) => version.startsWith("file:"));
 
-	for (const { name, tarball } of await pack(linked.map((version) => path.relative(ROOT, path.join(HERE, version.slice("file:".length)))), span)) {
+	for (const { name, tarball } of await pack(linked.map((version) => path.relative(ROOT, path.join(HERE, version.slice("file:".length))).replaceAll(path.sep, "/")), span)) {
 		await fs.copyFile(tarball, path.join(directory, path.basename(tarball)));
 		await fs.rm(tarball);
 
@@ -85,8 +85,8 @@ async function buildOutside(directory: string, parent: Logger = log) {
 		"--no-audit",
 		"--no-fund"
 	], directory);
-	await run(path.join(directory, "node_modules", ".bin", "tsc"), [], directory);
-	await run(path.join(directory, "node_modules", ".bin", "vite"), ["build"], directory);
+	await run("npx", ["tsc"], directory);
+	await run("npx", ["vite", "build"], directory);
 }
 
 if (isEntry(import.meta)) {
@@ -99,8 +99,10 @@ if (isEntry(import.meta)) {
 	try {
 		await buildOutside(directory);
 
+		// WARN: Not the build's config: it would load the folder's own Vite, whose native binding Windows can't then delete.
 		const server = await preview({
 			"root": directory,
+			"configFile": false,
 			"logLevel": "silent",
 			"preview": { "port": 0 }
 		});
@@ -136,6 +138,12 @@ if (isEntry(import.meta)) {
 
 					if (scheme === "light" && brand !== undefined) {
 						assert.equal(await tab.locator("wa-button[variant=brand] [part~=base]").evaluate((base) => getComputedStyle(base).backgroundColor), brand);
+
+						// An icon button's label is its tooltip, and a disabled one's click reaches nothing.
+						assert.deepEqual(await tab.locator("icon-button").evaluateAll((buttons) => buttons.map((each) => (each as HTMLElement).title)), ["Count", "Can't count"]);
+						await tab.click("icon-button:not([disabled])");
+						await tab.click("icon-button[disabled]", { "force": true });
+						assert.equal(await tab.textContent("#clicks"), "1");
 					}
 
 					await tab.click("app-window .app-window-controls > :last-child");

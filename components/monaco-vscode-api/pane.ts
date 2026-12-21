@@ -210,7 +210,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 		this.tabs.hidden = views.list.length === 0;
 		this.tabs.replaceChildren(this.runs);
 		this.tabs.prepend(...views.list.map((view) => {
-			// eslint-disable-next-line webawesome/prefer-components -- the workbench realm doesn't load Web Awesome (the shell does)
+			// eslint-disable-next-line webawesome/prefer-components -- native until the Margin's strip is pane-tabs (F-156)
 			const tab = document.createElement("button");
 
 			tab.className = "notes-margin-tab wa-color-text-quiet";
@@ -237,7 +237,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 	/** The file's runs at the strip's end, a ball each (oldest first), `pick` called with another's id when it's clicked. */
 	public renderRuns(list: PaneRunBall[], pick: (id: string) => void): void {
 		this.runs.replaceChildren(...list.map((run) => {
-			// eslint-disable-next-line webawesome/prefer-components -- the workbench realm doesn't load Web Awesome (the shell does)
+			// eslint-disable-next-line webawesome/prefer-components -- native until the Margin's strip is pane-tabs (F-156)
 			const ball = document.createElement("button");
 
 			ball.className = `notes-margin-run wa-border-radius-circle${run.state === undefined ? "" : ` ${run.state}`}`;

@@ -1,7 +1,7 @@
 {
   "name": "theme",
   "version": "0.0.0",
-  "description": "The app's theme: (theme, and theme/chrome without Web Awesome's native styles) Web Awesome set up with its --wa-* design tokens retoned for the brand, following the system's light/dark mode, (theme/vscode) mapped onto the active VS Code color theme in the workbench document, (theme/vscode-theme) the look alone, published from components/vscode-theme, (theme/components/*) the Web Awesome components the app may use, the only way in to them, (theme/component, theme/stitches' recipe) what a composed component is made of, published from components/, and (theme/styles/*) each surface's own styles, all Stitches (F-10).",
+  "description": "The app's theme: (theme, and theme/chrome without Web Awesome's native styles) Web Awesome set up with its --wa-* design tokens retoned for the brand, following the system's light/dark mode, (theme/vscode) mapped onto the active VS Code color theme in the workbench document, (theme/vscode-theme) the look alone, published from components/vscode-theme, (theme/components/*) the Web Awesome components the app may use, the only way in to them, (theme/icons) the icons a page may name, Web Awesome's default library, (theme/component, theme/stitches' recipe) what a composed component is made of, published from components/, and (theme/styles/*) each surface's own styles, all Stitches (F-10).",
   "type": "module",
   "scripts": {
     "test": "tsx ../silo/cli/index.ts test --files \"test/budget.ts,test/web-awesome.ts\" --run \"node --import tsx --test\""
@@ -14,6 +14,7 @@
     "./vscode-theme": "./src/vscode-theme.ts",
     "./stitches": "./src/stitches.ts",
     "./component": "./src/component.ts",
+    "./icons": "./src/icons.ts",
     "./sheet": "./src/sheet.ts",
     "./styles/*": "./src/styles/*.ts",
     "./documents": "./src/documents.ts",
@@ -24,7 +25,8 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@stitches/core": "latest"
+    "@stitches/core": "latest",
+    "lucide": "latest"
   },
   "peerDependencies": {
     "@awesome.me/webawesome": ">=3"

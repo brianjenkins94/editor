@@ -1,9 +1,7 @@
 /** @jsxImportSource preact */
 import type { ShellFeature } from "./feature";
-import { GitBranch } from "lucide";
 import { popoverBody } from "theme/styles/shell";
 import { shared, useStore } from "./feature";
-import { Icon } from "./icon";
 import { LoadSection } from "./repo-load";
 import { SignInSection } from "./sign-in";
 
@@ -12,7 +10,13 @@ function GitHubControl() {
 
 	return (
 		<>
-			<wa-button id="shell-github" appearance="plain" size="small" title={githubUser !== undefined ? "GitHub · " + githubUser : "GitHub"} aria-label="GitHub"><Icon node={GitBranch} /></wa-button>
+			<icon-button
+				id="shell-github"
+				icon="git-branch"
+				label={githubUser !== undefined
+					? "GitHub · " + githubUser
+					: "GitHub"}
+			/>
 
 			<wa-popover
 				for="shell-github"

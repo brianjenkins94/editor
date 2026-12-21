@@ -1,0 +1,5 @@
+{
+  "title": "file-row: a changed file in a list",
+  "why": "A changed file: whether it's in the commit, how it changed, its path cut short from its start, and a discard that shows on its hover, its focus or when it's open, and asks for a second click. It's the git panel's FileRow.",
+  "parent": "F-24"
+}

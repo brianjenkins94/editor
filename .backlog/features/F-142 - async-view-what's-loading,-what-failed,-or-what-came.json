@@ -1,0 +1,5 @@
+{
+  "title": "async-view: what's loading, what failed, or what came",
+  "why": "A read shows a spinner while it's loading, a danger callout saying what went wrong if it fails, its content once it's here, and a quiet line when that's empty. It's written about 27 times: admin's Loading helper (ui.tsx) and the hand-written spinner, callout and content beside it in queue, timeline, errors, mail and architecture; a problem callout throughout account.tsx, maintenance, sessions, audit and the session reader; and a quiet None… line under nine tables. errors.tsx's useGet copies ui.tsx's useRead.",
+  "parent": "F-24"
+}

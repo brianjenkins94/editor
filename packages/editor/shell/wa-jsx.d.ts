@@ -4,6 +4,7 @@
 import type { HTMLAttributes } from "preact";
 
 type WaAttributes = HTMLAttributes<HTMLElement> & Record<string, unknown>;
+type IconButtonAttributes = HTMLAttributes<HTMLElement> & { "icon": string; "label": string; "pressed"?: boolean; "disabled"?: boolean; "loading"?: boolean; "pill"?: boolean };
 
 declare module "preact" {
 	namespace JSX {
@@ -13,6 +14,8 @@ declare module "preact" {
 			"wa-callout": WaAttributes;
 			"wa-checkbox": WaAttributes;
 			"wa-dialog": WaAttributes;
+			"wa-icon": WaAttributes;
+			"icon-button": IconButtonAttributes;
 			"wa-divider": WaAttributes;
 			"wa-dropdown": WaAttributes;
 			"wa-dropdown-item": WaAttributes;

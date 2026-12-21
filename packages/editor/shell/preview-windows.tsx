@@ -5,14 +5,12 @@ import type { PreviewAsk } from "./preview-ask";
 import type { DevtoolsPanel } from "./preview-devtools";
 import { appWindow } from "@brianjenkins94/app-window";
 import { requestOnce, serve, serving } from "@brianjenkins94/hub";
-import { AppWindow, Bug, Gauge, RotateCcw } from "lucide";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { previewBody, previewFrame } from "theme/styles/shell";
 import { PREVIEW_WINDOW } from "../shared/page-tap";
 import { site } from "../shared/site";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
-import { Icon } from "./icon";
 import { askInWindow } from "./preview-ask";
 import { installPreviewCdp, openDevtoolsPanel } from "./preview-devtools";
 import { CAN_PROFILE, createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
@@ -56,28 +54,24 @@ function WindowActions({ restart, another, profile, devtools }: { "restart"?: ()
 
 	return (
 		<>
-			{restart !== undefined && <wa-button appearance="plain" size="small" title="Restart this server" aria-label="Restart this server" onClick={restart}><Icon node={RotateCcw} /></wa-button>}
+			{restart !== undefined && <icon-button icon="rotate-ccw" label="Restart this server" onClick={restart} />}
 
-			<wa-button appearance="plain" size="small" title="Another window onto this server" aria-label="Another window onto this server" onClick={another}><Icon node={AppWindow} /></wa-button>
+			<icon-button icon="app-window" label="Another window onto this server" onClick={another} />
 
-			{/* (the title is around the button: a disabled one's own never shows) */}
-			<span title={profiling ? "Profiling its page…" : title}>
-				<wa-button
-					appearance="plain"
-					size="small"
-					aria-label={profiling ? "Profiling its page" : "Profile its page"}
-					loading={profiling}
-					disabled={!CAN_PROFILE}
-					onClick={() => {
-						setProfiling(true);
-						void profile().catch(() => undefined).finally(() => { setProfiling(false); });
-					}}
-				>
-					<Icon node={Gauge} />
-				</wa-button>
-			</span>
+			<icon-button
+				icon="gauge"
+				label={profiling ? "Profiling its page…" : title}
+				loading={profiling}
+				disabled={!CAN_PROFILE}
+				onClick={() => {
+					setProfiling(true);
+					void profile().catch(() => undefined).finally(() => {
+						setProfiling(false);
+					});
+				}}
+			/>
 
-			<wa-button appearance={docked ? "filled" : "plain"} size="small" title={docked ? "Close DevTools" : "DevTools"} aria-label={docked ? "Close DevTools" : "DevTools"} onClick={() => { setDocked(devtools()); }}><Icon node={Bug} /></wa-button>
+			<icon-button icon="bug" label={docked ? "Close DevTools" : "DevTools"} pressed={docked} onClick={() => { setDocked(devtools()); }} />
 		</>
 	);
 }

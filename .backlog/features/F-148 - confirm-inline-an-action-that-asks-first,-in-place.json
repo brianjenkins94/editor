@@ -1,0 +1,5 @@
+{
+  "title": "confirm-inline: an action that asks first, in place",
+  "why": "A button whose action needs a second look opens, where it stands, what it'll do and the buttons to go ahead or cancel, with a reason field when one's asked for. It's written 3 times: maintenance's Turn on… and Pause…, and sign-in.tsx's Delete account….",
+  "parent": "F-24"
+}

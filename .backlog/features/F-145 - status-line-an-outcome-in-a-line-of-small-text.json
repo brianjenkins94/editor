@@ -1,0 +1,5 @@
+{
+  "title": "status-line: an outcome in a line of small text",
+  "why": "One line of small text saying how something went, in red when it failed and green when it worked, announced to a screen reader. It's written 8 times in the shell (commit, sign-in, loading a repo, the git panel), each with theme/styles/shell's ghError or ghOk.",
+  "parent": "F-24"
+}

@@ -1,6 +1,6 @@
 {
   "title": "Published theme components",
-  "why": "The theme's composed components publish as packages of their own: <app-window>, the movable window every preview opens in, and vscode-theme, Web Awesome with VS Code's look. Each works installed from its tarball outside this repository, with Web Awesome and without it, and its types refuse what it doesn't take. The example consumer is that page, checked on the tarballs CI packs, so cd never publishes a component that fails there. A component's own page, its index.html, shows it in VS Code's look from its source: `npm run dev` in its folder serves it, and util-publish publishes it at /editor/components/<name>/, beside its tarball, so the page a component is worked on in is the page it's shown on. app-window's is the first. A component's custom-elements.json, and what the components need from Web Awesome (packages/theme/src/web-awesome.ts), are written from Web Awesome and the components' code by packages/theme/scripts/web-awesome.ts, and the theme's test fails when either is stale (D-38).",
+  "why": "The theme's composed components publish as packages of their own: <app-window>, the movable window every preview opens in, and vscode-theme, Web Awesome with VS Code's look. Each is made of Web Awesome's components and utility classes, which it requires (D-68), works installed from its tarball outside this repository, and its types refuse what it doesn't take. The example consumer is that page, checked on the tarballs CI packs, so cd never publishes a component that fails there. A component's own page, its index.html, shows it in VS Code's look from its source: `npm run dev` in its folder serves it, and util-publish publishes it at /editor/components/<name>/, beside its tarball, so the page a component is worked on in is the page it's shown on. app-window's is the first. A component's custom-elements.json, and what the components need from Web Awesome (packages/theme/src/web-awesome.ts), are written from Web Awesome and the components' code by packages/theme/scripts/web-awesome.ts, and the theme's test fails when either is stale (D-38).",
   "owns": [
     "components/app-window/",
     "components/vscode-theme/",
@@ -11,15 +11,5 @@
   ],
   "needs": [
     "F-10"
-  ],
-  "questions": [
-    {
-      "id": "elements-manifest-current",
-      "text": "What holds a component's custom-elements.json to its definition? The theme's derive check, test/web-awesome.ts, did, and it needs scripts/web-awesome.ts, which isn't back."
-    },
-    {
-      "id": "natives-attributes",
-      "text": "webAwesomeOr(tag) maps a Web Awesome element to a native one by tag only (theme/web-awesome's natives), which is enough for wa-button, the one a component makes. wa-checkbox would need <input type=\"checkbox\">, an attribute as well as a tag. Does natives map attributes when a component first makes such an element? The default is yes, then."
-    }
   ]
 }

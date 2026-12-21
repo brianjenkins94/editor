@@ -14,6 +14,7 @@
   "dependencies": {
     "@awesome.me/webawesome": "latest",
     "@brianjenkins94/app-window": "file:../../components/app-window",
+    "@brianjenkins94/icon-button": "file:../../components/icon-button",
     "@brianjenkins94/bablr-language-ts": "file:../bablr-language-ts",
     "@brianjenkins94/backlog": "file:../backlog",
     "@brianjenkins94/editor-api": "file:../editor-api",
@@ -36,7 +37,6 @@
     "esbuild-wasm": "latest",
     "isomorphic-git": "latest",
     "just-bash": "latest",
-    "lucide": "latest",
     "node-inspect-extracted": "latest",
     "oauth4webapi": "latest",
     "pako": "latest",

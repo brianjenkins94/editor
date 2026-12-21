@@ -1,0 +1,5 @@
+{
+  "title": "diff-view: a change side by side, picked line by line",
+  "why": "A file's change, the old beside the new, each line and each change picked for the commit or not, folded blocks, unchanged lines that open when clicked, and a change discarded from its menu. It's git-codehike.tsx, React, and about 85 of the git panel's styling declarations.",
+  "parent": "F-24"
+}

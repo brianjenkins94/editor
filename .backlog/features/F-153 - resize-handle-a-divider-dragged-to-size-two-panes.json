@@ -1,0 +1,5 @@
+{
+  "title": "resize-handle: a divider dragged to size two panes",
+  "why": "A divider between two panes that's dragged, or moved with the arrow keys, to give one more room than the other. It's written twice: the shell's resizer and the Margin's sash, which has no keys.",
+  "parent": "F-24"
+}

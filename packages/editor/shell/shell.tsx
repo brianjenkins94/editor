@@ -3,7 +3,6 @@ import type { VsCodeColors } from "theme/vscode-colors";
 import type { ShellContext, ShellFeature } from "./feature";
 import { createHub, createRpcClient, windowTransport } from "@brianjenkins94/hub";
 import { relayLoggerToHub, tapConsoleAndErrors } from "@brianjenkins94/observability";
-import { ChevronRight, PanelRight } from "lucide";
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { asidePane, editorFrame, injectGlobals, mainWrap, overlay, overlayBar, overlayBody, overlayTitle, railRegion, resizer, resizerLeft, sideCol, sideHost, spacer, topBar } from "theme/styles/shell";
@@ -13,21 +12,23 @@ import { reportShellMetrics } from "../shared/editor-metrics";
 import { commit } from "./commit";
 import { renderGitPanel } from "./git-panel";
 import { github } from "./github-control";
-import { Icon } from "./icon";
 import { previewWindows } from "./preview-windows";
 import { push } from "./push";
 import { repoLoad } from "./repo-load";
 import { runMenu } from "./run-menu";
 import { signIn } from "./sign-in";
+import "@brianjenkins94/icon-button";
 import "theme/components/page";
 import "theme/components/popover";
 import "theme/components/button";
 import "theme/components/callout";
 import "theme/components/checkbox";
 import "theme/components/divider";
+import "theme/components/icon";
 import "theme/components/input";
 import "theme/components/relative-time";
 import "theme/chrome";
+import "theme/icons";
 
 const FEATURES: ShellFeature[] = [
 	push,
@@ -57,7 +58,7 @@ function loadPaneWidth(key: string, fallback: number): number {
 const RAIL_WIDTH = 68;
 
 interface RailItem {
-	"node": Parameters<typeof Icon>[0]["node"];
+	"icon": string;
 	"label": string;
 	"title": string;
 	"onClick": () => void;
@@ -68,7 +69,7 @@ function RailContent({ items }: { "items": RailItem[] }) {
 		<>
 			{items.map((item) => (
 				<span key={item.label} class="wa-stack wa-gap-3xs wa-align-items-center">
-					<wa-button appearance="plain" variant="neutral" size="small" pill title={item.title} aria-label={item.title} onClick={item.onClick}><Icon node={item.node} /></wa-button>
+					<icon-button icon={item.icon} label={item.title} pill onClick={item.onClick} />
 
 					<span class="wa-caption-3xs wa-text-center">{item.label}</span>
 				</span>
@@ -118,7 +119,7 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 			"title": overlayTitleRef.current,
 			"body": overlayBodyRef.current,
 			"close": overlayCloseRef.current
-		}, shellHub, (<wa-button appearance="plain" size="small" title="Collapse" aria-label="Collapse changes panel" onClick={() => { setRhsCollapsed(true); }}><Icon node={ChevronRight} /></wa-button>));
+		}, shellHub, (<icon-button icon="chevron-right" label="Collapse changes panel" onClick={() => { setRhsCollapsed(true); }} />));
 
 		const scheme = window.matchMedia("(prefers-color-scheme: dark)");
 		const publishScheme = (): void => {
@@ -219,7 +220,7 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 
 				{controls("end")}
 
-				<wa-button appearance="plain" size="small" title="Toggle changes panel" aria-label="Toggle changes panel" onClick={() => { setRhsCollapsed((value) => !value); }}><Icon node={PanelRight} /></wa-button>
+				<icon-button icon="panel-right" label="Toggle changes panel" onClick={() => { setRhsCollapsed((value) => !value); }} />
 			</div>
 
 			<div class={mainWrap()}>
@@ -229,7 +230,7 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 					<div class={overlayBar() + " wa-cluster wa-flex-nowrap wa-gap-2xs"}>
 						<span ref={overlayTitleRef} class={"wa-font-size-xs wa-text-truncate " + overlayTitle()} />
 
-						<wa-button ref={overlayCloseRef} appearance="plain" size="small" title="Close diff" aria-label="Close diff"><Icon node={ChevronRight} /></wa-button>
+						<icon-button ref={overlayCloseRef} icon="chevron-right" label="Close diff" />
 					</div>
 
 					<div ref={overlayBodyRef} class={overlayBody()} />
@@ -247,7 +248,7 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 						key="rail"
 						items={[
 							{
-								"node": PanelRight,
+								"icon": "panel-right",
 								"label": "Changes",
 								"title": "Expand changes panel",
 								"onClick": () => { setRhsCollapsed(false); }

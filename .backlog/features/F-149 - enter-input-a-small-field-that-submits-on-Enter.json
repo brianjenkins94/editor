@@ -1,0 +1,5 @@
+{
+  "title": "enter-input: a small field that submits on Enter",
+  "why": "A small text field that hands its value over on Enter, with what a browser would autocorrect turned off where it's a name or an address. It's written 4 times: the commit summary, a repository to load, a preview's address bar and a pane view's input.",
+  "parent": "F-24"
+}

@@ -2,12 +2,10 @@
 import type { FunctionComponent } from "preact";
 import type { ShellFeature } from "./feature";
 import type { Session } from "./session";
-import { LogOut } from "lucide";
 import { useEffect } from "preact/hooks";
 import { ghError, ghOk } from "theme/styles/shell";
 import { createStore, errText, githubLog, shared, statusOf, useStore } from "./feature";
 import { forgetRetired, GITHUB_APP_INSTALL } from "./github-auth";
-import { Icon } from "./icon";
 
 const state = createStore<{
 	"busy": boolean;
@@ -250,9 +248,7 @@ export function SignInSection() {
 
 				<div class="wa-cluster wa-gap-xs">
 					<wa-button appearance="outlined" size="small" disabled={busy} onClick={() => { void signOutGithub(); }}>
-						<Icon node={LogOut} />
-
-						{" "}
+						<wa-icon slot="start" name="log-out" class="wa-font-size-l" />
 						Sign out
 					</wa-button>
 

@@ -1,0 +1,5 @@
+{
+  "title": "toolbar-popover: a toolbar button and the panel it opens",
+  "why": "An icon button in a bar that opens a small titled panel under it, which closes on its own events and nothing inside it; a form in it is a title, a caption, a field, a status line and its buttons. It's written twice, the commit popover and the GitHub control, and the form in it twice, committing and loading a repository.",
+  "parent": "F-24"
+}

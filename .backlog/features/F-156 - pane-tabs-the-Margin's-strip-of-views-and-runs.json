@@ -1,0 +1,5 @@
+{
+  "title": "pane-tabs: the Margin's strip of views and runs",
+  "why": "The strip on the Margin's first line: a tab for each pane view, and a ball for each of the file's runs, the one shown held. It's native buttons styled in margin.ts today, about 40 of its declarations.",
+  "parent": "F-24"
+}

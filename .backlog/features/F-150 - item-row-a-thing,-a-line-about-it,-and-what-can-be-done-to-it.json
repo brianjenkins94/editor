@@ -1,0 +1,5 @@
+{
+  "title": "item-row: a thing, a line about it, and what can be done to it",
+  "why": "One item of a list: its name, a quiet line under it (when it was last used), and a badge or a button at its end. It's written 4 times: a sign-in in sign-in.tsx, a passkey in account.tsx, a switch in maintenance and admin's session rows.",
+  "parent": "F-24"
+}

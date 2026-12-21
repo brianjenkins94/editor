@@ -1,0 +1,5 @@
+{
+  "title": "tri-checkbox: a checkbox that can be partly checked",
+  "why": "A checkbox for a group, checked when all of it is, unchecked when none is and partly checked between, which a click settles. It's written 3 times: a changed file and select-all in the git panel, and the session reader's keep box.",
+  "parent": "F-24"
+}
