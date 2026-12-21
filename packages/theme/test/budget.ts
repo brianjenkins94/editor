@@ -1,5 +1,5 @@
 /**
- * The styling budget (README.md, *The budget*): what's left outside Web Awesome and the theme, counted, and held to budget.json.
+ * The styling budget (D-59): what's left outside Web Awesome and the theme, counted, and held to budget.json.
  *
  * - stitchesDeclarations: the declarations in every call on the theme's Stitches (packages/theme/src/stitches.ts),
  *   however it's imported: each surface's styles (theme/styles/*), the theme's own sheets, a composed component's

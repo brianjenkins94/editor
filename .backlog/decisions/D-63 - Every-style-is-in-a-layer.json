@@ -1,0 +1,13 @@
+{
+  "title": "Every style is in a layer",
+  "features": [
+    "F-10"
+  ],
+  "context": "Without layers, which rule wins depends on specificity and on which sheet was inserted last, and Stitches inserts as modules load.",
+  "decision": [
+    "Every style is in a layer, in layerOrder()'s order, lowest first: vendor (dockview's sheet), Web Awesome's layers, then app, and in it app.base (globalCss), app.recipes, app.styles (a surface's) and app.overrides (a use-site css). theme/sheet puts the order first in each document's head, once: layers rank in the order they're first declared, and where Web Awesome's sheets are adopted (theme/vscode) they come after every <style>.",
+    "Stitches has no layers, but it emits an \"@layer name\" key as an @layer block, variants included, so theme/stitches wraps each call in one, as Panda layers its own.",
+    "VS Code's CSS isn't ours to layer, and unlayered CSS outranks every layer, so what overrides it is unlayeredGlobalCss, the instance's one way out. The tokens are unlayered too, on purpose: they have to win over Web Awesome's own, which are layered."
+  ],
+  "consequences": "A Stitches class wins over a recipe and over Web Awesome's utilities wherever it's inserted, and the shell's styles over dockview's."
+}

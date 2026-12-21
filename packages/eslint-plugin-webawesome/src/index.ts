@@ -29,7 +29,7 @@
  *   • css-no-wa-selectors     — selecting a `wa-*` component, its `::part()`, or a `.wa-*` class of our own.
  *   • css-only-in-theme       — a stylesheet outside the theme package (enabled for the files that aren't in it).
  *
- * And Web Awesome through the theme package (packages/theme/README.md, *Only through the theme*):
+ * And Web Awesome through the theme package (D-61):
  *   • through-theme    — importing Web Awesome or Stitches itself, not the theme's (theme/components/<name>, theme, …,
  *     theme/stitches).
  *   • known-components — a `wa-*` component the theme doesn't export, in JSX or given to a create call.
@@ -869,7 +869,7 @@ const cssInJsTokens = {
 	"create": function(context) {
 		// The modules whose `css` / `globalCss` / `keyframes` / `recipe` are Stitches': the theme's one instance by default
 		// (`theme/stitches` from outside, and from inside the theme any path that resolves to its stitches.ts); and the
-		// modules of recipes, whose calls' `css` is a use-site override (packages/theme/README.md, *Overriding a recipe*),
+		// modules of recipes, whose calls' `css` is a use-site override (D-64),
 		// held to the tokens the same way. A relative import is matched by where it resolves, from the working folder.
 		const sources = (context.options[0]?.sources ?? ["^theme/stitches$", "^packages/theme/src/stitches(?:\\.ts)?$"]).map((source) => new RegExp(source, "u"));
 		const recipeSources = (context.options[0]?.recipes ?? []).map((source) => new RegExp(source, "u"));
@@ -1058,7 +1058,7 @@ const cssOnlyInTheme = {
 	"meta": {
 		"type": "problem",
 		"languages": ["css/css"],
-		"docs": { "description": "No stylesheets (packages/theme/README.md, *Stitches only, in the theme*): the app's styles are Stitches in the theme — a surface's in theme/styles/<surface>, imported from there. A stylesheet that can't be (a page styled before any script of ours runs) is exempted by name in eslint.config.js." },
+		"docs": { "description": "No stylesheets (D-60): the app's styles are Stitches in the theme — a surface's in theme/styles/<surface>, imported from there. A stylesheet that can't be (a page styled before any script of ours runs) is exempted by name in eslint.config.js." },
 		"messages": { "outside": "A stylesheet — the app's styles are Stitches in the theme: make it a surface's styles, packages/theme/src/styles/<surface>.ts, and import them from theme/styles/<surface>." },
 		"schema": []
 	},
@@ -1075,13 +1075,13 @@ const cssOnlyInTheme = {
 	}
 };
 
-// --- Web Awesome through the theme package (packages/theme/README.md, *Only through the theme*): it re-exports the components the app may
+// --- Web Awesome through the theme package (D-61): it re-exports the components the app may
 //     use (theme/components/<name>) and the styles (theme, theme/chrome, theme/vscode). ---
 
 /** The theme package's way in to `source`, a Web Awesome or Stitches module. */
 function throughThemeFor(source) {
 	if (source.startsWith("@stitches/") || source === "theme/stitches") {
-		return "a style the theme makes with it: theme/styles/<surface> — styles are made in the theme (packages/theme/README.md, *Stitches only, in the theme*)";
+		return "a style the theme makes with it: theme/styles/<surface> — styles are made in the theme (D-60)";
 	}
 
 	const component = /\/dist\/components\/([a-z-]+)\//u.exec(source);
@@ -1095,7 +1095,7 @@ const throughTheme = {
 	"meta": {
 		"type": "problem",
 		"docs": { "description": "Reach Web Awesome and Stitches only through the theme package, which re-exports what the app may use: theme/components/<name> for a component, theme / theme/chrome / theme/vscode for Web Awesome's styles, and the styles it makes with Stitches (theme/styles/*); theme/stitches itself is the theme's own." },
-		"messages": { "direct": "`{{source}}` is reached only through the theme package — import {{instead}} instead (packages/theme/README.md, *Only through the theme*)." },
+		"messages": { "direct": "`{{source}}` is reached only through the theme package — import {{instead}} instead (D-61)." },
 		"schema": []
 	},
 	"create": function(context) {
@@ -1181,7 +1181,7 @@ const knownComponents = {
 	}
 };
 
-// --- Class names: a closed set (packages/theme/README.md, *Class names, a closed set*) — Web Awesome's utilities and the classes the theme's
+// --- Class names: a closed set (D-61) — Web Awesome's utilities and the classes the theme's
 //     stylesheets declare. ---
 
 /** The words of a class string (a template literal's static text only, without the words an expression touches). */

@@ -1,0 +1,12 @@
+{
+  "title": "What Stitches can't style stays CSS, and is named",
+  "features": [
+    "F-10",
+    "F-11"
+  ],
+  "context": "Stitches inserts its rules from JavaScript into the document it runs in (D-60), so it can't style what runs none of our JavaScript, or what isn't ours.",
+  "decision": [
+    "These stay outside it. Web Awesome's own stylesheets and dockview's: vendors', loaded or adopted as CSS, in their layers (D-63). index.html's first-paint rule, the shell's background before any script: one rule, in app.base, so the shell's win. VS Code's own look (src/styles/workbench.ts): Stitches, but overriding VS Code's CSS in VS Code's sizes on --vscode-*, so the token rule is off there; its declarations still count. The API's sign-in pages (packages/api/public/sign-in.css): they load a script, but would paint unstyled until it runs, so theirs is the one stylesheet, exempted by name in eslint.config.js, and they bundle Web Awesome themselves (packages/api/pages/webawesome.ts), since the api doesn't depend on the theme.",
+    "Everything else is Stitches: the shell, admin, the workbench's views, webviews (their policies allow style-src 'unsafe-inline'), and shadow parts (\"&::part(input)\")."
+  ]
+}

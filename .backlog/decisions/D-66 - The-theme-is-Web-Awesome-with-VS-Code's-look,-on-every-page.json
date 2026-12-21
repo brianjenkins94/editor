@@ -1,0 +1,14 @@
+{
+  "title": "The theme is Web Awesome with VS Code's look, on every page",
+  "features": [
+    "F-10",
+    "F-24"
+  ],
+  "context": "The user, 2026-10-21: whatever the app draws with Web Awesome looks like VS Code's own UI in the active VS Code theme, on every page the theme is on. A first reading that kept Web Awesome's own look for admin misunderstood it.",
+  "decision": [
+    "Where VS Code is, its live colours are followed: on .monaco-workbench, a webview's root, and the shell's body, where the workbench publishes them (theme/vscode-colors), so the shell and its dock don't read as a second app.",
+    "Where it isn't (admin, the account pages), vscodePalette is a fixed copy of the editor's default themes, Default Light+ and Dark+, read from VS Code 1.142, on the document's root, dark when it's wa-dark. Live colours, where there are any, are lower in the tree or inline, so they win.",
+    "Close rather than exact (the user's preference), mostly by tokens: Web Awesome's radii map onto --vscode-cornerRadius-*, its shadows onto --vscode-shadow-*, and a control is VS Code's text button (26px, a 4px corner, normal weight). theme/vscode-skin draws what no token reaches: a dropdown is VS Code's context menu, a checkbox VS Code's box and check.",
+    "Left as Web Awesome's, on VS Code's colours: badges and tags (they mean something by variant), the progress bar (VS Code's is a 2px strip) and callouts (VS Code has none)."
+  ]
+}

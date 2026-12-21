@@ -1,0 +1,27 @@
+{
+  "title": "Web Awesome is the vocabulary, and Stitches writes what's left, in the theme",
+  "features": [
+    "F-10",
+    "F-11"
+  ],
+  "context": [
+    "Web Awesome's tokens, components and utility classes were taken so the editor's own CSS would be rare, and kept rare by tooling, not discipline (D-59).",
+    "bamboocss was the model for that tooling: a fork of Panda CSS that compiles `css({ … })` calls to atomic classes at build time, with a closed, typed vocabulary, a build that rejects what it can't verify, escape hatches as their own syntax, and lint where styles live.",
+    "The shell already styled itself with @stitches/core, and packages styled themselves, each with its own sheets."
+  ],
+  "decision": [
+    "Web Awesome's tokens, components and utility classes are the closed vocabulary, and each step outside it is detected, counted and budgeted. Bamboo isn't taken; its idea is.",
+    "What CSS is left is Stitches, all of it in packages/theme (the user, 2026-10-21): one instance, theme/stitches, which nothing outside the theme imports, on --wa-* tokens. The theme hands out components, recipes and tokens that a consumer overrides and extends; a consumer has no stylesheets and makes no css() of its own."
+  ],
+  "consequences": [
+    "Every style shares one token map, one place to change it, the token rule (webawesome/css-in-js-tokens) and the budget.",
+    "@eslint/css's checks (use-baseline, no-invalid-properties) read .css only, so they reach only the sign-in pages' sheet (D-62).",
+    "Stitches is finished, not maintained: 1.2.8, May 2023, is its last release. It's small and has no dependencies, so it's watched, and vendoring it into the theme is the way out if it breaks.",
+    "Nothing styles until its script runs, which matters only for the sign-in pages and the first paint (D-62).",
+    "Web Awesome, with what it brings (lit, floating-ui), was 222 KB of the 3.9 MB workbench.js, 54 KB of 930 KB gzipped, and its components took about 16 ms to parse, run and define cold, 2 ms from the code cache, against a boot of about 545 ms (2026-10-20). The boot budget covers it, so it has no budget of its own."
+  ],
+  "alternatives": [
+    "Adopt Bamboo: a second styling system beside Web Awesome, the opposite of Web Awesome having everything. Its checks cover its own css() calls and say nothing about whether a <wa-*> component should have been used, and it needs its Vite plugin and a native binary in every realm that draws UI: the shell, the workbench, webviews, admin and account.",
+    "Let each package keep its own stylesheets or Stitches: a token map, rules and budget per package."
+  ]
+}

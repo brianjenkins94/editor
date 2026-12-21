@@ -1,0 +1,22 @@
+{
+  "title": "Lint closes the ways CSS got in",
+  "features": [
+    "F-11",
+    "F-10"
+  ],
+  "context": [
+    "The webawesome plugin linted .ts and .tsx, and about 1,750 lines of the editor's own CSS still got in, most in the workbench, where Web Awesome wasn't loaded until theme/vscode made it usable there.",
+    "It came through four gaps: .css files weren't linted; a local helper like html(\"button\", { class: \"arch-button\" }) hid a native element from prefer-components; class names weren't checked, so a bespoke class and a CSS file was the easy way (a wa- prefix proves nothing: wa-diff-body was ours); and a disable with a plausible reason cost nothing, so their count only grew.",
+    "Custom elements register globally: once anything registers wa-button, any file can write <wa-button> without importing it."
+  ],
+  "decision": [
+    "Each gap has a rule. ESLint lints CSS (@eslint/css, which util's preset registers): a stylesheet but the one exempted by name is an error (css-only-in-theme), and so is importing one (no-css-imports). prefer-components-wrapped flags a call whose first argument names a native tag Web Awesome has a complement for. Class names are a closed set (known-classes). Every disable counts in the budget (D-59).",
+    "Class names a literal sets are Web Awesome's (all of dist/styles, its prefix families included) or a selector key in the theme's Stitches, a list eslint.config.js builds from those files, so it follows them. Other people's DOM (Monaco and VS Code, dockview) needs no entries: our code styles their classes but sets none. VS Code's codicon-* is the one allowed family, beside the hooks the tours and the code query, each a line in eslint.config.js. A value known only at run time goes through a custom property (style.setProperty(\"--x\", …)) and the theme's styles say what it means; any other inline style is an error (no-inline-styles).",
+    "Web Awesome and Stitches are reached only through the theme (through-theme), so the theme is where the catalog is curated: src/components/ is the allowed set, and adding one is a file there that review sees. Because a tag needs no import, known-components fails a wa-* element in JSX or a create call that the theme doesn't export, and the JSX typings (wa-jsx.d.ts, in the editor and admin) list only those.",
+    "through-theme and no-css-imports are the plugin's rules, not no-restricted-imports options: flat config replaces a rule's options per file rather than merging them, so a second no-restricted-imports would silently undo the realm boundaries in eslint.config.js."
+  ],
+  "consequences": [
+    "A bespoke class or a dead one fails lint, as Bamboo's build fails on a dead reference (D-60).",
+    "An upgrade of Web Awesome is a change to one package."
+  ]
+}

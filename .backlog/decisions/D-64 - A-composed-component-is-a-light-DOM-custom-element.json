@@ -1,0 +1,17 @@
+{
+  "title": "A composed component is a light-DOM custom element",
+  "features": [
+    "F-24",
+    "F-10"
+  ],
+  "context": "The theme's consumers are three kinds of code: vanilla DOM (the workbench's views, webviews), Preact (the shell, admin) and React (the diff). Markup and behaviour that repeat need one implementation for all three.",
+  "decision": [
+    "Where structure repeats, it becomes a custom element in light DOM, as <app-window> is: not a shadow root, so utilities and a consumer's override cascade into it, and every framework renders it alike. It adds its own chrome as children and never moves the ones it's given.",
+    "It's tuned through its own custom properties (--app-window-z), with Web Awesome's as the fallback, so an ancestor retunes it without CSS, as Web Awesome's own are, in vanilla DOM and webviews too.",
+    "It's a function too (theme/component): its definition (attributes, slots, events) gives typed options, slots as arrays, children for the default one, and on* handlers with the app- or wa- prefix dropped, and gives the package its custom-elements.json (D-38)."
+  ],
+  "alternatives": [
+    "DOM helper functions, like heading(): React would need its own copy of each, two implementations of everything.",
+    "Recipes as the theme's shapes, a function returning a class (toolbar(), caption(), frame(), code()): fourteen call sites, eleven of them code() in admin, and they kept each component's source out of its package. They went on 2026-11-03; Web Awesome's utilities and a surface's styles do it. recipe() stays only as a composed component's own styles."
+  ]
+}

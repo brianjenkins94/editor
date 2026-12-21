@@ -1,0 +1,10 @@
+{
+  "title": "Hosts of other people's DOM skip Web Awesome's native styles",
+  "features": [
+    "F-10",
+    "F-13"
+  ],
+  "context": "Web Awesome's native styles style bare elements (button, svg, iframe, pre, table) and make every box border-box. Tried in the shell on 2026-10-19: the rail's lucide icons shrank from 17px to 6px (svg { max-width: 100% }), the app iframe took a 24px bottom margin (iframe:has(+ *)), and the dock's traffic-light buttons would have taken a form control's height and padding.",
+  "decision": "theme sets a page up with Web Awesome's native styles; theme/chrome, for the shell, is the same without them, and theme/vscode leaves them out of VS Code's document and webviews.",
+  "consequences": "The shell's own elements are Web Awesome components or Stitches classes, so native styles would add nothing there; what's bare there is dockview's, the diff's, the iframes', and VS Code's own and a webview's defaults."
+}

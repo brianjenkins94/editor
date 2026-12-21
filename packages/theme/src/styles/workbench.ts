@@ -1,5 +1,5 @@
 /**
- * theme/styles/workbench — VS Code's document (editor/workbench/Workbench.tsx): the mount, and the overrides over VS Code's own CSS, which isn't layered (so they're unlayeredGlobalCss), its classic look under Modern UI among them. On --vscode-*: VS Code's baseline, outside the token rules (README.md, *Outside the rules*).
+ * theme/styles/workbench — VS Code's document (editor/workbench/Workbench.tsx): the mount, and the overrides over VS Code's own CSS, which isn't layered (so they're unlayeredGlobalCss), its classic look under Modern UI among them. On --vscode-*: VS Code's baseline, outside the token rules (D-62).
  */
 import { css, unlayeredGlobalCss } from "../stitches";
 

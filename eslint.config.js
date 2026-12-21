@@ -6,7 +6,7 @@ import config from "@brianjenkins94/util/eslint";
 import webawesome from "./packages/eslint-plugin-webawesome/src/index.ts";
 
 // The Web Awesome components the app may use: what the theme package re-exports (packages/theme/src/components/, its
-// curated catalog, packages/theme/README.md, *Only through the theme*), and Web Awesome's whole catalog, so webawesome/known-components tells a component's tag
+// curated catalog, D-61), and Web Awesome's whole catalog, so webawesome/known-components tells a component's tag
 // from a utility class. (Web Awesome resolved as the editor's code resolves it.)
 const THEME_COMPONENTS = readdirSync(new URL("packages/theme/src/components", import.meta.url)).filter((file) => file.endsWith(".ts")).map((file) => file.slice(0, -".ts".length));
 // Web Awesome's installed dist/. One that doesn't resolve, as a release that moves dist/ would, throws, so the two
@@ -14,7 +14,7 @@ const THEME_COMPONENTS = readdirSync(new URL("packages/theme/src/components", im
 const WEB_AWESOME = path.dirname(path.dirname(path.dirname(createRequire(new URL("packages/editor/package.json", import.meta.url)).resolve("@awesome.me/webawesome/dist/components/button/button.js"))));
 const WEB_AWESOME_COMPONENTS = readdirSync(path.join(WEB_AWESOME, "components"));
 
-// The class names something styles (packages/theme/README.md, *Class names, a closed set*; webawesome/known-classes): Web Awesome's utilities (and the families it
+// The class names something styles (D-61; webawesome/known-classes): Web Awesome's utilities (and the families it
 // matches by prefix, `[class*='wa-stack']`) from its installed CSS, and every class the theme's Stitches styles declare
 // (its surfaces' styles).
 const WEB_AWESOME_STYLES = path.join(WEB_AWESOME, "styles");
@@ -53,7 +53,7 @@ export default [
 	},
 	{
 		// The ways in to Web Awesome that aren't the theme's re-exports: the theme itself, a composed component, the API's sign-in pages, which
-		// bundle Web Awesome themselves (the api doesn't depend on theme: packages/theme/README.md, *Outside the rules*), and this plugin, whose maps name
+		// bundle Web Awesome themselves (the api doesn't depend on theme: D-62), and this plugin, whose maps name
 		// Web Awesome's components as data.
 		"files": ["packages/theme/**", "components/app-window/**", "packages/api/pages/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
@@ -80,7 +80,7 @@ export default [
 		"rules": { "webawesome/no-html-in-strings": "off" }
 	},
 	{
-		// The CSS half of the guardrails (packages/theme/README.md, *The four lint gaps*), in ESLint's CSS language (util's preset registers
+		// The CSS half of the guardrails (D-61), in ESLint's CSS language (util's preset registers
 		// it): every stylesheet on Web Awesome's tokens, in a layer, reading VS Code's theme only through theme/vscode, not
 		// selecting Web Awesome's components, and in the theme package.
 		"files": ["**/*.css"],
@@ -103,13 +103,13 @@ export default [
 	},
 	{
 		// VS Code's document (theme/styles/workbench): overrides of VS Code's own CSS, in its own sizes and on --vscode-*
-		// (packages/theme/README.md, *Outside the rules*).
+		// (D-62).
 		"files": ["packages/theme/src/styles/workbench.ts"],
 		"rules": { "webawesome/css-in-js-tokens": "off" }
 	},
 	{
 		// The API's sign-in pages bundle Web Awesome themselves (the api doesn't depend on theme): their one sheet centres the
-		// card (packages/theme/README.md, *Outside the rules*).
+		// card (D-62).
 		"files": ["packages/api/public/sign-in.css"],
 		"rules": { "webawesome/css-only-in-theme": "off" }
 	},

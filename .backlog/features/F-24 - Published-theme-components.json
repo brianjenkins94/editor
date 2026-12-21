@@ -16,6 +16,10 @@
     {
       "id": "elements-manifest-current",
       "text": "What holds a component's custom-elements.json to its definition? The theme's derive check, test/web-awesome.ts, did, and it needs scripts/web-awesome.ts, which isn't back."
+    },
+    {
+      "id": "natives-attributes",
+      "text": "webAwesomeOr(tag) maps a Web Awesome element to a native one by tag only (theme/web-awesome's natives), which is enough for wa-button, the one a component makes. wa-checkbox would need <input type=\"checkbox\">, an attribute as well as a tag. Does natives map attributes when a component first makes such an element? The default is yes, then."
     }
   ]
 }

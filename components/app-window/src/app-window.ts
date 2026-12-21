@@ -1,5 +1,5 @@
 /**
- * @brianjenkins94/app-window — `<app-window>`, a movable, collapsible window (packages/theme/README.md, *Overriding a component*, *Published components*):
+ * @brianjenkins94/app-window — `<app-window>`, a movable, collapsible window (D-64, D-67):
  * Web Awesome's buttons in a frame of its own, and `appWindow()`, the same as a function. Bundled as it publishes, what it
  * imports of the theme's with it.
  *

@@ -6,5 +6,15 @@
     "npm:@stitches/core",
     "npm:theme",
     "packages/theme/"
+  ],
+  "questions": [
+    {
+      "id": "vscode-palette",
+      "text": "Web Awesome's tokens don't reach the rest of VS Code's palette: hover and selection (list.*), badges, tooltips (editorHoverWidget.*), errors and warnings (errorForeground, editorWarning.*), scrollbars, and high-contrast themes' borders (contrastBorder, contrastActiveBorder). Is each mapped when a surface first draws one, or all of them at once? The default is when a surface first draws one."
+    },
+    {
+      "id": "sign-in-sheet",
+      "text": "The API's sign-in pages keep the one stylesheet, packages/api/public/sign-in.css, because Stitches would paint them unstyled until their script runs (D-62). Is that flash acceptable, so they can be Stitches like everything else? The default is no."
+    }
   ]
 }
