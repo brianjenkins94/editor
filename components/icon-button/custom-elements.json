@@ -13,7 +13,7 @@
           "attributes": [
             {
               "name": "icon",
-              "description": "The icon's name, in the page's default icon library (theme/icons)."
+              "description": "The icon's name, from theme/icons."
             },
             {
               "name": "label",

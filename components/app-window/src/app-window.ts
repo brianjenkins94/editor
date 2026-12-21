@@ -1,6 +1,6 @@
 /**
  * @brianjenkins94/app-window — `<app-window>`, a movable, collapsible window (D-64, D-67):
- * Web Awesome's buttons in a frame of its own, and `appWindow()`, the same as a function. Bundled as it publishes, what it
+ * icon-buttons in a frame of its own, and `appWindow()`, the same as a function. Bundled as it publishes, what it
  * imports of the theme's with it.
  *
  *     <app-window label="Preview" storage-key="preview" closable>
@@ -17,11 +17,11 @@
  *
  * Its attributes, slots and events are `definition`'s; `initial-left` / `initial-top` are also properties, for code that
  * sets them before it's connected. Tokens: `--app-window-z`, `--app-window-padding`, `--app-window-body-height` (what
- * `body-height` sets). Its controls are Web Awesome's buttons where `wa-button` is registered (theme/components/button,
- * which this doesn't import, so the published one needn't have Web Awesome), and native ones where it isn't; its frame
- * reads Web Awesome's tokens' defaults where its theme isn't loaded.
+ * `body-height` sets). Its controls are icon-buttons, so it needs Web Awesome (D-68); its frame reads Web Awesome's
+ * tokens' defaults where its theme isn't loaded.
  */
-import { component, webAwesomeOr } from "theme/component";
+import "@brianjenkins94/icon-button";
+import { component } from "theme/component";
 import { recipe } from "theme/stitches";
 
 /** What it takes and fires: its custom-elements.json and `appWindow()`'s options are made from this. */
@@ -66,14 +66,12 @@ const frame = recipe({
 	"& > * > iframe": { "display": "block", "border": 0, "width": "100%", "height": "100%" },
 	"& > .app-window-title, & > [slot=header-actions], & > .app-window-controls": { "padding": "var(--wa-space-2xs)", "borderBottom": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)", "alignSelf": "stretch", "display": "flex", "alignItems": "center" },
 	// The title takes the header's room (all of it a drag handle) and gives it up: a long title truncates.
-	"& > .app-window-title": { "gridArea": "title", "paddingInlineStart": "var(--wa-space-s)", "overflow": "hidden", "textOverflow": "ellipsis", "whiteSpace": "nowrap", "fontWeight": "var(--wa-font-weight-semibold)", "cursor": "grab", "userSelect": "none", "touchAction": "none" },
+	"& > .app-window-title": { "gridArea": "title", "paddingInlineStart": "var(--wa-space-s)", "cursor": "grab", "userSelect": "none", "touchAction": "none" },
 	"& > .app-window-title.dragging": { "cursor": "grabbing" },
 	"& > [slot=header-actions], & > .app-window-controls": { "gap": "var(--wa-space-3xs)" },
 	"& > [slot=header-actions]": { "gridArea": "actions", "borderInlineEnd": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)" },
 	"& > [slot=header-actions]:empty": { "display": "none" },
-	"& > .app-window-controls": { "gridArea": "controls", "paddingInlineEnd": "var(--wa-space-s)", "--wa-form-control-padding-inline": "var(--wa-space-2xs)" },
-	// Without Web Awesome, its controls are native buttons, as plain.
-	"& > .app-window-controls > button": { "font": "inherit", "color": "inherit", "background": "none", "border": 0, "borderRadius": "var(--wa-border-radius-s)", "padding": "var(--wa-space-3xs) var(--wa-space-2xs)", "cursor": "pointer" },
+	"& > .app-window-controls": { "gridArea": "controls", "paddingInlineEnd": "var(--wa-space-s)" },
 	// Collapsed, the body's row is nothing and the frame clips it, whatever display its content is given.
 	"&[collapsed]": { "gridTemplateRows": "auto 0" }
 });
@@ -109,25 +107,20 @@ export class AppWindow extends HTMLElement {
 
 	readonly #title = document.createElement("span");
 	readonly #controls = document.createElement("div");
-	readonly #collapse = webAwesomeOr("wa-button");
-	readonly #close = webAwesomeOr("wa-button");
+	readonly #collapse = document.createElement("icon-button");
+	readonly #close = document.createElement("icon-button");
 	#placed = false;
 
 	public constructor() {
 		super();
-		this.#title.className = "app-window-title";
+		this.#title.className = "app-window-title wa-text-truncate wa-font-weight-semibold";
 		this.#controls.className = "app-window-controls";
 
-		for (const button of [this.#collapse, this.#close]) {
-			button.setAttribute("appearance", "plain");
-			button.setAttribute("size", "s");
-		}
-
-		this.#collapse.textContent = "–";
-		this.#collapse.title = "Collapse";
+		this.#collapse.setAttribute("icon", "minus");
+		this.#collapse.setAttribute("label", "Collapse");
 		this.#close.hidden = true;
-		this.#close.title = "Close";
-		this.#close.textContent = "✕";
+		this.#close.setAttribute("icon", "x");
+		this.#close.setAttribute("label", "Close");
 		this.#close.addEventListener("click", () => this.dispatchEvent(new Event("app-close")));
 		this.#collapse.addEventListener("click", () => {
 			this.collapsed = !this.collapsed;
@@ -189,8 +182,12 @@ export class AppWindow extends HTMLElement {
 		} else if (name === "width" || name === "body-height") {
 			this.#size();
 		} else {
-			this.#collapse.textContent = this.collapsed ? "+" : "–";
-			this.#collapse.title = this.collapsed ? "Expand" : "Collapse";
+			this.#collapse.setAttribute("icon", this.collapsed
+				? "plus"
+				: "minus");
+			this.#collapse.setAttribute("label", this.collapsed
+				? "Expand"
+				: "Collapse");
 
 			if (this.#placed) {
 				saveState(this.storageKey, { "collapsed": this.collapsed });

@@ -2,7 +2,7 @@
   "name": "example-consumer",
   "version": "0.0.0",
   "private": true,
-  "description": "A page that uses the published components as anyone outside this repository would, with Web Awesome and without.",
+  "description": "A page that uses the published components as anyone outside this repository would, with Web Awesome, which they require.",
   "type": "module",
   "scripts": {
     "dev": "vite",

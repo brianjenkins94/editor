@@ -1,8 +1,7 @@
 // What the components (components/*) need from Web Awesome, derived from it, so they work without it:
 // - src/web-awesome.ts: its layer order (theme/sheet declares it, rather than importing Web Awesome's layers.css); the
 //   default of every `--wa-*` token a component reads, its `var()`s resolved (theme/stitches' `recipe` puts it in as
-//   the fallback); and each Web Awesome element's native counterpart (theme/component's `webAwesomeOr`), the reverse of
-//   eslint-plugin-webawesome's `prefer-components` map.
+//   the fallback).
 // - components/<name>/custom-elements.json, for a component that defines an element: its `definition` (attributes,
 //   slots, events), the tokens it reads (with Web Awesome's defaults) and the Web Awesome elements it makes, with what
 //   those need in turn.
@@ -14,14 +13,13 @@ import * as url from "node:url";
 import * as fs from "@brianjenkins94/util/fs";
 import ts from "typescript";
 
-import { NATIVE_TO_WA } from "../../eslint-plugin-webawesome/src/index";
-
 const root = url.fileURLToPath(new URL("../../../", import.meta.url));
 const dist = path.dirname(path.dirname(path.dirname(createRequire(path.join(root, "packages/theme/package.json")).resolve("@awesome.me/webawesome/dist/components/button/button.js"))));
 const styles = path.join(dist, "styles");
 const read = (file) => fs.readFileSync(file);
 
-// The components, and each one's source: its entry, and a source of the theme's it re-exports by relative path.
+// The components, and each one's source: its entry, a source of the theme's it re-exports by relative path, and the
+// components it imports.
 const components = fs.readdirSync(path.join(root, "components")).filter((name) => fs.existsSync(path.join(root, "components", name, "src", name + ".ts")));
 
 function sourceOf(name) {
@@ -31,7 +29,11 @@ function sourceOf(name) {
 		read(entry),
 		...[
 			...read(entry).matchAll(/from "(\.\.?\/[^"]+)"/gu)
-		].map((match) => read(path.resolve(path.dirname(entry), match[1]) + ".ts"))
+		].map((match) => read(path.resolve(path.dirname(entry), match[1]) + ".ts")),
+		// Another component it's made of: what that one makes, it makes.
+		...[
+			...read(entry).matchAll(/^import "@brianjenkins94\/([\w-]+)";$/gmu)
+		].filter((match) => components.includes(match[1])).map((match) => sourceOf(match[1]))
 	].join("\n");
 }
 
@@ -87,19 +89,14 @@ const tokens = Object.fromEntries([...used].sort((one, other) => one.localeCompa
 ]));
 
 const layers = (/@layer [^;{]+;/u.exec(read(path.join(styles, "layers.css"))))[0];
-const natives = Object.fromEntries(Object.entries(NATIVE_TO_WA).map(([native, tag]) => [tag, native]).sort(([left], [right]) => (left < right
-	? -1
-	: 1)));
 
 const generated = `/**
  * What the components need from Web Awesome, derived from Web Awesome (scripts/web-awesome.ts: generated, don't edit):
- * its layer order, the default of each token a component reads, and each element's native counterpart.
+ * its layer order, and the default of each token a component reads.
  */
 export const layers = ${JSON.stringify(layers)};
 
 export const tokens: Readonly<Record<string, string>> = ${JSON.stringify(tokens, undefined, "\t")};
-
-export const natives = ${JSON.stringify(natives, undefined, "\t")} as const;
 `;
 
 // --- Each element's custom-elements.json.
@@ -165,7 +162,7 @@ for (const name of components.filter((component) => definitionIn(component, sour
 		...new Set([
 			...sources[name].matchAll(/(--app-[\w-]+)/gu)
 		].map((match) => match[1]))
-	].sort();
+	].sort((one, other) => one.localeCompare(other));
 
 	files[`components/${name}/custom-elements.json`] = JSON.stringify({
 		"schemaVersion": "1.0.0",

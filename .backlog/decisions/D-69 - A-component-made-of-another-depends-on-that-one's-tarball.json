@@ -1,0 +1,19 @@
+{
+  "title": "A component made of another depends on that one's tarball",
+  "features": [
+    "F-24",
+    "F-143"
+  ],
+  "context": "app-window's controls are icon-buttons, and both publish. util-publish bundled a component whole, but its peers, so app-window's tarball carried its own icon-button: a page with both had two copies, and TypeScript refused the second's declaration of the icon-button tag (TS2717).",
+  "decision": [
+    "A component's file: dependency on another component in the repository (a package that names a customElements manifest) stays out of its bundle and its declarations, and is published as a dependency on that one's tarball on Pages, where npm installs it with the component. Everything else it imports but its peers is still bundled, the theme included (util/scripts/publish.ts in lib).",
+    "The example consumer installs the components it packs from those tarballs, with npm overrides pointing each component's dependency on another at the one just packed (examples/consumer/outside.ts)."
+  ],
+  "consequences": [
+    "A page that uses a component and the components it's made of has one copy of each, and a component's release reaches the components made of it on their next install, since each depends on the other's latest tarball."
+  ],
+  "alternatives": [
+    "icon-button as app-window's peer: no change to util-publish, but npm can't fetch a peer from Pages, so every page using app-window would list icon-button itself.",
+    "Keep bundling: a page using both has two copies, and its TypeScript needs skipLibCheck."
+  ]
+}

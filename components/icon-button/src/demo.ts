@@ -1,6 +1,5 @@
 import { vscodeTheme } from "theme/vscode-theme";
 import "theme/chrome";
-import "theme/icons";
 
 import "./icon-button";
 

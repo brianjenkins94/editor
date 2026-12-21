@@ -1,11 +1,10 @@
 /**
  * What the components need from Web Awesome, derived from Web Awesome (scripts/web-awesome.ts: generated, don't edit):
- * its layer order, the default of each token a component reads, and each element's native counterpart.
+ * its layer order, and the default of each token a component reads.
  */
 export const layers = "@layer wa-native, wa-base, wa-utilities, wa-color-palette, wa-color-variant, wa-theme, wa-theme-dimension, wa-theme-overrides;";
 
 export const tokens: Readonly<Record<string, string>> = {
-	"--wa-border-radius-s": "calc(1 * 0.1875rem)",
 	"--wa-border-style": "solid",
 	"--wa-border-width-s": "calc(1 * 0.0625rem)",
 	"--wa-color-surface-border": "#e4e5e9",
@@ -13,7 +12,6 @@ export const tokens: Readonly<Record<string, string>> = {
 	"--wa-color-surface-raised": "white",
 	"--wa-color-text-normal": "#1b1d26",
 	"--wa-font-family-body": "ui-sans-serif, system-ui, sans-serif",
-	"--wa-font-weight-semibold": "500",
 	"--wa-panel-border-radius": "calc(1 * 0.75rem)",
 	"--wa-panel-border-style": "solid",
 	"--wa-panel-border-width": "calc(1 * 0.0625rem)",
@@ -23,16 +21,3 @@ export const tokens: Readonly<Record<string, string>> = {
 	"--wa-space-m": "calc(1 * 1rem)",
 	"--wa-space-s": "calc(1 * 0.75rem)"
 };
-
-export const natives = {
-	"wa-button": "button",
-	"wa-details": "details",
-	"wa-dialog": "dialog",
-	"wa-divider": "hr",
-	"wa-input": "input",
-	"wa-option": "option",
-	"wa-progress-bar": "progress",
-	"wa-progress-ring": "meter",
-	"wa-select": "select",
-	"wa-textarea": "textarea"
-} as const;

@@ -1,6 +1,6 @@
 {
   "stitchesDeclarations": {
-    "components/app-window/src/app-window.ts": 53,
+    "components/app-window/src/app-window.ts": 41,
     "packages/theme/src/styles/account.ts": 9,
     "packages/theme/src/styles/admin.ts": 39,
     "packages/theme/src/styles/git-panel.ts": 113,

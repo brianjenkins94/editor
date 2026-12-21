@@ -62,15 +62,9 @@ export default [
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
 	},
 	{
-		// A published component styles itself: Web Awesome is an optional peer of its package (D-67), so the page it's on may
-		// have none of Web Awesome's utilities for a class to name.
-		"files": ["components/**"],
-		"rules": { "webawesome/prefer-utilities": "off" }
-	},
-	{
-		// The example consumer is a page outside this repository, which has Web Awesome itself, or native elements, and no theme package.
+		// The example consumer is a page outside this repository, which has Web Awesome itself, and no theme package.
 		"files": ["examples/consumer/**"],
-		"rules": { "webawesome/through-theme": "off", "webawesome/prefer-components": "off" }
+		"rules": { "webawesome/through-theme": "off" }
 	},
 	{
 		// The theme package is where the stylesheets live: it adopts its own and Web Awesome's.

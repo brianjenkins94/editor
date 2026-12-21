@@ -1,12 +1,14 @@
 import { component } from "theme/component";
 import "theme/components/button";
 import "theme/components/icon";
+// Its icons, so it draws them on any page: they become the page's default library (theme/icons).
+import "theme/icons";
 
 /** What it takes and fires: its custom-elements.json and `iconButton()`'s options are made from this. */
 export const definition = {
 	"tag": "icon-button",
 	"attributes": {
-		"icon": "The icon's name, in the page's default icon library (theme/icons).",
+		"icon": "The icon's name, from theme/icons.",
 		"label": "What it does: its accessible name, and its tooltip.",
 		"pressed": "A toggle that's on: shown filled.",
 		"disabled": "Can't be clicked. Its tooltip still shows.",

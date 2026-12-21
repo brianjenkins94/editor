@@ -14,11 +14,7 @@
  *   needn't know which element fired it.
  *
  * The element comes back, for its properties and methods. In Preact or React, the element itself, in JSX, does the same.
- *
- * And `webAwesomeOr(tag)`: a Web Awesome element when it's registered, else its native counterpart (theme/web-awesome's
- * `natives`), so a component works without Web Awesome — plainer, styled by the same tokens.
  */
-import { natives } from "./web-awesome";
 
 export interface Definition {
 	"tag": string;
@@ -93,9 +89,4 @@ export function component<Shape extends Definition>(definition: Shape) {
 
 		return element;
 	};
-}
-
-/** `tag`, a Web Awesome element, if it's registered; else its native counterpart. */
-export function webAwesomeOr(tag: keyof typeof natives): HTMLElement {
-	return document.createElement(customElements.get(tag) === undefined ? natives[tag] : tag);
 }
