@@ -45,7 +45,7 @@ export function SessionRows<S extends Session>({ sessions, withUser, columns }: 
 							<td><When at={session.createdAt} /></td>
 							<td><When at={session.lastUsedAt} /></td>
 							<td>{revokedAt === null ? <wa-badge variant="success">live</wa-badge> : <When at={revokedAt} />}</td>
-							<td class="mono">{canReplay ? <a href={`#/sessions/${session.id}`} title="Its timeline">{short(session.id)}</a> : short(session.id)}</td>
+							<td class="mono wa-font-size-s">{canReplay ? <a href={`#/sessions/${session.id}`} title="Its timeline">{short(session.id)}</a> : short(session.id)}</td>
 							{columns?.cells(session)}
 							{canEnd && <td>{session.current ? <span class="wa-color-text-quiet">this one</span> : revokedAt === null && endButton(session)}</td>}
 						</tr>

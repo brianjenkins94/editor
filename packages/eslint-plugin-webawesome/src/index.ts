@@ -22,6 +22,8 @@
  *   • no-css-imports     — importing a stylesheet other than Web Awesome's or the theme's (`import "./foo.css"`).
  *   • css-in-js-tokens   — a literal colour, font size, spacing length or radius in Stitches' `css({…})` /
  *     `globalCss({…})`, so those values are `--wa-*` tokens too.
+ *   • prefer-utilities   — a Stitches style object that sets what a Web Awesome utility class sets (`gap:
+ *     var(--wa-space-s)` is wa-gap-s), read from Web Awesome's installed stylesheets.
  *
  * And for stylesheets, in ESLint's CSS language (@eslint/css, which util's preset registers for **\/*.css):
  *   • css-tokens              — the same token policy as css-in-js-tokens, for a `.css` file's declarations.
@@ -844,6 +846,88 @@ function tokenProblems(property, text) {
 	return problems;
 }
 
+/** The options of a rule that reads Stitches' calls: `sources`, the modules whose css / globalCss / keyframes / recipe are
+ *  Stitches' (the theme's one instance by default), and `recipes`, the modules of recipes, whose calls' `css` is a
+ *  use-site override (D-64). */
+const STITCHES_OPTIONS = {
+	"sources": {
+		"type": "array",
+		"items": { "type": "string" }
+	},
+	"recipes": {
+		"type": "array",
+		"items": { "type": "string" }
+	}
+};
+
+/** A key of a style object, as written: `fontSize`, `"&:hover"`. */
+function styleKey(entry) {
+	if (entry.key.type === "Identifier" && !entry.computed) {
+		return entry.key.name;
+	}
+
+	if (entry.key.type === "Literal" && typeof entry.key.value === "string") {
+		return entry.key.value;
+	}
+
+	return undefined;
+}
+
+/** The visitors that hand `check` each style object given to Stitches: a call's object arguments, and a recipe's
+ *  use-site `css`. A relative import is matched by where it resolves, from the working folder. */
+function stitchesStyles(context, check) {
+	const sources = (context.options[0]?.sources ?? ["^theme/stitches$", "^packages/theme/src/stitches(?:\\.ts)?$"]).map((source) => new RegExp(source, "u"));
+	const recipeSources = (context.options[0]?.recipes ?? []).map((source) => new RegExp(source, "u"));
+	const stitches = new Set();
+	const recipes = new Set();
+
+	return {
+		"ImportDeclaration": function(node) {
+			if (typeof node.source.value !== "string") {
+				return;
+			}
+
+			const from = node.source.value.startsWith(".")
+				? path.relative(context.cwd, path.resolve(context.cwd, path.dirname(context.filename), node.source.value)).split(path.sep).join("/")
+				: node.source.value;
+
+			for (const specifier of node.specifiers) {
+				if (specifier.type === "ImportSpecifier" && sources.some((source) => source.test(from)) && [
+					"css",
+					"globalCss",
+					"unlayeredGlobalCss",
+					"keyframes",
+					"recipe",
+					"stylesheet"
+				].includes(specifier.imported.name)) {
+					stitches.add(specifier.local.name);
+				}
+
+				if (specifier.type === "ImportSpecifier" && recipeSources.some((source) => source.test(from))) {
+					recipes.add(specifier.local.name);
+				}
+			}
+		},
+		"CallExpression": function(node) {
+			if (node.callee.type === "Identifier" && stitches.has(node.callee.name)) {
+				for (const argument of node.arguments) {
+					if (argument.type === "ObjectExpression") {
+						check(argument);
+					}
+				}
+			}
+
+			if (node.callee.type === "Identifier" && recipes.has(node.callee.name) && node.arguments[0]?.type === "ObjectExpression") {
+				const override = node.arguments[0].properties.find((property) => property.type === "Property" && (property.key.name ?? property.key.value) === "css");
+
+				if (override?.value.type === "ObjectExpression") {
+					check(override.value);
+				}
+			}
+		}
+	};
+}
+
 const cssInJsTokens = {
 	"meta": {
 		"type": "problem",
@@ -852,30 +936,12 @@ const cssInJsTokens = {
 		"schema": [
 			{
 				"type": "object",
-				"properties": {
-					"sources": {
-						"type": "array",
-						"items": { "type": "string" }
-					},
-					"recipes": {
-						"type": "array",
-						"items": { "type": "string" }
-					}
-				},
+				"properties": STITCHES_OPTIONS,
 				"additionalProperties": false
 			}
 		]
 	},
 	"create": function(context) {
-		// The modules whose `css` / `globalCss` / `keyframes` / `recipe` are Stitches': the theme's one instance by default
-		// (`theme/stitches` from outside, and from inside the theme any path that resolves to its stitches.ts); and the
-		// modules of recipes, whose calls' `css` is a use-site override (D-64),
-		// held to the tokens the same way. A relative import is matched by where it resolves, from the working folder.
-		const sources = (context.options[0]?.sources ?? ["^theme/stitches$", "^packages/theme/src/stitches(?:\\.ts)?$"]).map((source) => new RegExp(source, "u"));
-		const recipeSources = (context.options[0]?.recipes ?? []).map((source) => new RegExp(source, "u"));
-		const stitches = new Set();
-		const recipes = new Set();
-
 		function checkValue(property, node) {
 			let text;
 
@@ -897,13 +963,7 @@ const cssInJsTokens = {
 
 		function checkStyles(object) {
 			for (const entry of object.properties.filter((property) => property.type === "Property")) {
-				let key;
-
-				if (entry.key.type === "Identifier" && !entry.computed) {
-					key = entry.key.name;
-				} else if (entry.key.type === "Literal" && typeof entry.key.value === "string") {
-					key = entry.key.value;
-				}
+				const key = styleKey(entry);
 
 				if (entry.value.type === "ObjectExpression") {
 					checkStyles(entry.value); // a nested selector (`&:hover`), an at-rule, or a globalCss selector
@@ -913,52 +973,275 @@ const cssInJsTokens = {
 			}
 		}
 
-		return {
-			"ImportDeclaration": function(node) {
-				if (typeof node.source.value !== "string") {
-					return;
-				}
+		return stitchesStyles(context, checkStyles);
+	}
+};
 
-				const from = node.source.value.startsWith(".")
-					? path.relative(context.cwd, path.resolve(context.cwd, path.dirname(context.filename), node.source.value)).split(path.sep).join("/")
-					: node.source.value;
+/** `text`'s top-level selector list, split at its commas. */
+function selectorList(text) {
+	const selectors = [];
+	let depth = 0;
+	let from = 0;
 
-				for (const specifier of node.specifiers) {
-					if (specifier.type === "ImportSpecifier" && sources.some((source) => source.test(from)) && [
-						"css",
-						"globalCss",
-						"unlayeredGlobalCss",
-						"keyframes",
-						"recipe",
-						"stylesheet"
-					].includes(specifier.imported.name)) {
-						stitches.add(specifier.local.name);
-					}
+	for (let index = 0; index < text.length; index += 1) {
+		if (text[index] === "(") {
+			depth += 1;
+		} else if (text[index] === ")") {
+			depth -= 1;
+		} else if (text[index] === "," && depth === 0) {
+			selectors.push(text.slice(from, index).trim());
+			from = index + 1;
+		}
+	}
 
-					if (specifier.type === "ImportSpecifier" && recipeSources.some((source) => source.test(from))) {
-						recipes.add(specifier.local.name);
-					}
-				}
-			},
-			"CallExpression": function(node) {
-				if (node.callee.type === "Identifier" && stitches.has(node.callee.name)) {
-					for (const argument of node.arguments) {
-						if (argument.type === "ObjectExpression") {
-							checkStyles(argument);
-						}
-					}
-				}
+	return [...selectors, text.slice(from).trim()].filter((selector) => selector !== "");
+}
 
-				// A recipe's call: its `css`, if any, is a use-site override.
-				if (node.callee.type === "Identifier" && recipes.has(node.callee.name) && node.arguments[0]?.type === "ObjectExpression") {
-					const override = node.arguments[0].properties.find((property) => property.type === "Property" && (property.key.name ?? property.key.value) === "css");
+/** What's inside `:where(…)` or `:is(…)` when that's the whole selector, not one part of a longer one
+ *  (`:is(…) > :not(…)` selects a child, not what's in its `:is`). */
+function wrapped(item) {
+	const open = /^:(?:where|is)\(/u.exec(item)?.[0].length;
 
-					if (override?.value.type === "ObjectExpression") {
-						checkStyles(override.value);
-					}
+	if (open === undefined) {
+		return undefined;
+	}
+
+	let depth = 1;
+
+	for (let index = open; index < item.length; index += 1) {
+		if (item[index] === "(") {
+			depth += 1;
+		} else if (item[index] === ")") {
+			depth -= 1;
+		}
+
+		if (depth === 0) {
+			return index === item.length - 1
+				? item.slice(open, index)
+				: undefined;
+		}
+	}
+
+	return undefined;
+}
+
+/** A stylesheet's rules, `@layer`s opened: each selector and its declarations. Anything under another at-rule
+ *  (`@media`, `@supports`) applies only sometimes, so it's left out, as is a rule nested in a rule. */
+function cssRules(text) {
+	const rules = [];
+
+	function walk(from, to) {
+		let index = from;
+
+		while (index < to) {
+			const open = text.indexOf("{", index);
+
+			if (open === -1 || open >= to) {
+				return;
+			}
+
+			let depth = 1;
+			let close = open + 1;
+
+			for (; close < to && depth > 0; close += 1) {
+				if (text[close] === "{") {
+					depth += 1;
+				} else if (text[close] === "}") {
+					depth -= 1;
 				}
 			}
-		};
+
+			const prelude = text.slice(index, open).trim();
+
+			if (prelude.startsWith("@layer")) {
+				walk(open + 1, close - 1);
+			} else if (!prelude.startsWith("@")) {
+				const body = text.slice(open + 1, close - 1);
+
+				rules.push({
+					"selector": prelude,
+					"declarations": Object.fromEntries(body.replaceAll(/[^{}]*\{[^}]*\}/gu, "").split(";").map((declaration) => declaration.trim()).filter((declaration) => declaration.includes(":")).map((declaration) => [
+						declaration.slice(0, declaration.indexOf(":")).trim(),
+						declaration.slice(declaration.indexOf(":") + 1).trim()
+					]))
+				});
+			}
+
+			index = close;
+		}
+	}
+
+	text = text.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
+	walk(0, text.length);
+
+	return rules;
+}
+
+/** What a utility class does to the element it's on: what it `sets`, and the `defaults` it brings that an element's
+ *  own styles override. */
+export interface Utility { "sets": Record<string, string>; "defaults": Record<string, string> }
+
+/** What each of Web Awesome's utility classes does to the element it's on, from its stylesheets' text (eslint.config.js
+ *  reads them from the installed copy, so this follows the version installed). A rule that selects a class alone,
+ *  `.wa-gap-s` or a family's `[class*='wa-stack']` (each class containing the family's name), is what it sets; one in
+ *  `:where(…)` is a default, at no specificity. A custom property is a knob, not what the class is, and a rule that
+ *  reaches past the element (a combinator, a modifier like `[class*=':end']`) isn't either. */
+export function utilityDeclarations(stylesheets: string[]): Record<string, Utility> {
+	const exact = { "sets": new Map<string, Record<string, string>>(), "defaults": new Map<string, Record<string, string>>() };
+	const families = { "sets": new Map<string, Record<string, string>>(), "defaults": new Map<string, Record<string, string>>() };
+	const named = new Set<string>();
+
+	for (const { selector, declarations } of stylesheets.flatMap(cssRules)) {
+		const own = Object.fromEntries(Object.entries(declarations).filter(([property]) => !property.startsWith("--")));
+
+		for (const item of selectorList(selector)) {
+			const inner = wrapped(item);
+			const defaults = item.startsWith(":where(") && inner !== undefined;
+
+			for (const one of inner === undefined ? [item] : selectorList(inner)) {
+				const className = /^\.(wa-[\w-]+)$/u.exec(one)?.[1];
+				const family = /^\[class\*=['"](wa-[\w-]+)['"]\]$/u.exec(one)?.[1];
+				const name = className ?? family;
+
+				if (name !== undefined) {
+					named.add(name);
+
+					const into = (className === undefined ? families : exact)[defaults ? "defaults" : "sets"];
+
+					into.set(name, { ...into.get(name), ...own });
+				}
+			}
+		}
+	}
+
+	const of = (kind, name) => Object.assign({}, ...[...families[kind]].filter(([family]) => name.includes(family)).map(([, declarations]) => declarations), exact[kind].get(name));
+
+	return Object.fromEntries([...named].map((name) => [name, { "sets": of("sets", name), "defaults": of("defaults", name) }]).filter(([, { sets }]) => Object.keys(sets).length > 0).sort(([left], [right]) => left.localeCompare(right)));
+}
+
+/** A shorthand and the properties it sets. A class can't stand in for a declaration whose object also sets its
+ *  shorthand: the shorthand, staying in the theme's layer above the class's, would set it back (`font: inherit` takes
+ *  font-size with it). */
+const SHORTHANDS = {
+	"font": ["font-family", "font-size", "font-weight", "font-style", "line-height"],
+	"border": ["border-color", "border-style", "border-width"],
+	"flex-flow": ["flex-direction", "flex-wrap"],
+	"place-items": ["align-items", "justify-items"],
+	"place-content": ["align-content", "justify-content"],
+	"place-self": ["align-self", "justify-self"],
+	"white-space": ["text-wrap"],
+	"text-wrap": ["text-wrap-mode", "text-wrap-style"]
+};
+
+/** A default a utility brings that changes nothing, as it's what CSS does when nothing's set: a flex container's
+ *  align-items and justify-content, and flex-wrap. */
+const INITIAL = {
+	"align-items": ["normal", "stretch"],
+	"justify-content": ["normal", "flex-start", "start"],
+	"flex-wrap": ["nowrap"]
+};
+
+/** A value as CSS compares it here: its spaces collapsed, and a zero length without its unit. A bare number is
+ *  Stitches' pixels where CSS takes a length, so a number compares as itself. */
+function cssValue(text) {
+	return String(text).trim().replaceAll(/\s+/gu, " ").replaceAll(/(?<![\w.-])0(?:px|rem|em)\b/gu, "0");
+}
+
+const preferUtilities = {
+	"meta": {
+		"type": "suggestion",
+		"docs": { "description": "Don't write in Stitches what a Web Awesome utility class sets: put the class on the element instead (D-59). Each class's declarations come from Web Awesome's installed stylesheets (utilityDeclarations), so every utility is known and none is stale." },
+		"messages": { "utility": "{{declarations}} {{verb}} what Web Awesome's {{classes}} sets: put the class on the element instead of writing it here." },
+		"schema": [
+			{
+				"type": "object",
+				"properties": {
+					...STITCHES_OPTIONS,
+					"utilities": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "object",
+							"properties": {
+								"sets": {
+									"type": "object",
+									"additionalProperties": { "type": "string" }
+								},
+								"defaults": {
+									"type": "object",
+									"additionalProperties": { "type": "string" }
+								}
+							},
+							"additionalProperties": false
+						}
+					}
+				},
+				"additionalProperties": false
+			}
+		]
+	},
+	"create": function(context) {
+		const utilities = Object.entries((context.options[0]?.utilities ?? {}) as Record<string, Utility>).map(([name, { sets, defaults }]) => ({
+			"name": name,
+			"declarations": Object.entries(sets).map(([property, value]) => [property, cssValue(value)]),
+			"defaults": Object.entries(defaults).map(([property, value]) => [property, cssValue(value)])
+		}));
+
+		// A nested selector a class on an element can stand in for: one that names the element by its class (`.gp-row`,
+		// `& > .app-window-title`). Not a state, which a class that's always there can't follow: a
+		// pseudo-class or element (`&:hover`, `::part(base)`), an attribute (`&[collapsed]`), a class joined to the element
+		// or to another (`&.open`, `.notes-margin-group.lit .label`), or an at-rule. Nor a type (`body`, `& > *`): that's
+		// a page's default, and a page's first-paint styles can sit above the utilities' layer.
+		const isElement = (key) => !/[:@[]/u.test(key) && !/&[^\s>+~,]/u.test(key) && !/\.[\w-]+\./u.test(key) && key.split(",").every((selector) => /^\.[\w-]+$/u.test(selector.trim().split(/[\s>+~]+/u).at(-1)));
+
+		// Each style object on its own, a nested selector's included. A utility stands in for it when the object sets all the
+		// utility sets, and the utility brings no default the object doesn't already decide (by setting that property) and
+		// that isn't CSS's own: so the class does what the declarations did. Of those, only the ones no other match sets more
+		// than; those that set the same are each other's alternatives.
+		function checkStyles(object, element = true) {
+			const set = new Map();
+
+			for (const entry of object.properties.filter((property) => property.type === "Property")) {
+				const key = styleKey(entry);
+
+				if (entry.value.type === "ObjectExpression") {
+					checkStyles(entry.value, element && key !== undefined && isElement(key));
+				} else if (key !== undefined && entry.value.type === "Literal" && ["string", "number"].includes(typeof entry.value.value)) {
+					set.set(cssProperty(key), { "value": cssValue(entry.value.value), "node": entry });
+				}
+			}
+
+			if (!element) {
+				return;
+			}
+
+			const overridden = (property) => Object.entries(SHORTHANDS).some(([shorthand, longhands]) => set.has(shorthand) && longhands.includes(property));
+			const matches = utilities.filter(({ declarations, defaults }) => declarations.every(([property, value]) => set.get(property)?.value === value && !overridden(property)) && defaults.every(([property, value]) => set.has(property) || INITIAL[property]?.includes(value) === true));
+			const covers = (wider, narrower) => narrower.declarations.every(([property]) => wider.declarations.some(([other]) => other === property));
+			const widest = matches.filter((match) => !matches.some((other) => other !== match && covers(other, match) && other.declarations.length > match.declarations.length));
+			const byDeclarations = new Map();
+
+			for (const match of widest) {
+				const id = match.declarations.map(([property, value]) => property + ": " + value).sort().join("; ");
+
+				byDeclarations.set(id, [...byDeclarations.get(id) ?? [], match]);
+			}
+
+			for (const alternatives of byDeclarations.values()) {
+				const [{ declarations }] = alternatives;
+
+				context.report({
+					"node": set.get(declarations[0][0]).node,
+					"messageId": "utility",
+					"data": {
+						"declarations": declarations.map(([property, value]) => "`" + property + ": " + value + "`").join(", "),
+						"verb": declarations.length === 1 ? "is" : "are",
+						"classes": alternatives.map(({ name }) => name).join(" or ")
+					}
+				});
+			}
+		}
+
+		return stitchesStyles(context, checkStyles);
 	}
 };
 
@@ -1312,6 +1595,7 @@ export default {
 		"no-inline-styles": noInlineStyles,
 		"no-css-imports": noCssImports,
 		"css-in-js-tokens": cssInJsTokens,
+		"prefer-utilities": preferUtilities,
 		"css-tokens": cssTokens,
 		"css-no-vscode-variables": cssNoVscodeVariables,
 		"css-no-wa-selectors": cssNoWebAwesomeSelectors,

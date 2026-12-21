@@ -18,7 +18,6 @@ export const readerStyles = stylesheet({
 		"opacity": "0.5"
 	},
 	".reason": {
-		"color": "var(--wa-color-text-quiet)",
 		"fontFamily": "var(--wa-font-family-code)"
 	},
 	".keyword": {

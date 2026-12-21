@@ -18,11 +18,11 @@ export function AuditRows({ rows }: { "rows": AuditRow[] }) {
 					<td><When at={row.at} /></td>
 					<td><wa-badge variant={ROUTINE.has(row.event) ? "neutral" : "warning"}>{row.event}</wa-badge></td>
 					<td>{row.reason ?? ""}</td>
-					<td class="mono">{row.detail ?? ""}</td>
-					<td>{row.userId === null ? "" : <a class="mono" href={`#/users/${row.userId}`}>{short(row.userId)}</a>}</td>
-					<td class="mono">{short(row.grantId)}</td>
+					<td class="mono wa-font-size-s">{row.detail ?? ""}</td>
+					<td>{row.userId === null ? "" : <a class="mono wa-font-size-s" href={`#/users/${row.userId}`}>{short(row.userId)}</a>}</td>
+					<td class="mono wa-font-size-s">{short(row.grantId)}</td>
 					<td>{[row.country, row.ipHash === null ? null : `ip#${row.ipHash.slice(0, 6)}`].filter(Boolean).join(" ")}</td>
-					<td class="mono" title={row.traceId ?? ""}>{short(row.traceId)}</td>
+					<td class="mono wa-font-size-s" title={row.traceId ?? ""}>{short(row.traceId)}</td>
 				</tr>
 			))}
 		</Table>

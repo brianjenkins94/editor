@@ -233,7 +233,7 @@ function buildPlan(
 function foldSlotOf(header: FoldHeader | undefined, onToggleFold: (id: string) => void): ReactNode {
 	return createElement("span", { "className": "sxs-fold-slot wa-cluster wa-flex-nowrap wa-align-items-start wa-justify-content-center", "key": "b" }, header !== undefined
 		? createElement("button", {
-				"className": "sxs-fold",
+				"className": "sxs-fold wa-color-text-quiet wa-font-size-3xs",
 				"title": header.folded ? "Unfold " + header.count + " lines" : "Fold block",
 				"onClick": (event: { "stopPropagation": () => void }) => {
 					event.stopPropagation();
@@ -246,7 +246,7 @@ function foldSlotOf(header: FoldHeader | undefined, onToggleFold: (id: string) =
 function pickSlotOf(at: Rendered, hasFolds: boolean, deselectedRows: ReadonlySet<number>, onToggleRow: (index: number) => void): ReactNode {
 	if (at.type !== "ctx") {
 		return createElement("button", {
-			"className": "sxs-pick wa-cluster wa-flex-nowrap wa-justify-content-center" + (deselectedRows.has(at.index) ? "" : " on"),
+			"className": "sxs-pick wa-cluster wa-flex-nowrap wa-justify-content-center wa-font-size-3xs" + (deselectedRows.has(at.index) ? "" : " on"),
 			"key": "p",
 			"title": deselectedRows.has(at.index) ? "Include this line in the commit" : "Exclude this line from the commit",
 			"onClick": (event: { "stopPropagation": () => void }) => {
@@ -256,7 +256,7 @@ function pickSlotOf(at: Rendered, hasFolds: boolean, deselectedRows: ReadonlySet
 		}, deselectedRows.has(at.index) ? "" : "✓");
 	}
 
-	return hasFolds ? createElement("span", { "className": "sxs-pick sxs-pick-empty", "key": "p" }) : null;
+	return hasFolds ? createElement("span", { "className": "sxs-pick sxs-pick-empty wa-font-size-3xs", "key": "p" }) : null;
 }
 
 function indentStyleOf(indent: number, foldedHeader: FoldHeader | undefined): { "marginLeft": string; "textIndent"?: string } | undefined {
@@ -301,7 +301,7 @@ function sideHandlers(
 			const header = foldHeaders?.get(props.lineNumber);
 
 			const rowSelected = at.type !== "ctx" && !deselectedRows.has(at.index);
-			const numCell = createElement("span", { "className": "sxs-num wa-cluster wa-flex-nowrap wa-align-items-start wa-gap-3xs" + (rowSelected ? " sel" : ""), "key": "n" }, hasFolds ? foldSlotOf(header, onToggleFold) : null, pickSlotOf(at, hasFolds, deselectedRows, onToggleRow), createElement("span", { "className": "sxs-lineno", "key": "l" }, props.lineNumber));
+			const numCell = createElement("span", { "className": "sxs-num wa-cluster wa-flex-nowrap wa-align-items-start wa-gap-3xs wa-color-text-quiet" + (rowSelected ? " sel" : ""), "key": "n" }, hasFolds ? foldSlotOf(header, onToggleFold) : null, pickSlotOf(at, hasFolds, deselectedRows, onToggleRow), createElement("span", { "className": "sxs-lineno", "key": "l" }, props.lineNumber));
 
 			const foldedHeader = header?.folded === true ? header : undefined;
 			const codeCell = createElement("div", {
@@ -310,7 +310,7 @@ function sideHandlers(
 				"style": indentStyleOf(indent, foldedHeader)
 			}, createElement(InnerLine, { "merge": props }), foldedHeader !== undefined
 				? createElement("span", {
-						"className": "sxs-folded-mark",
+						"className": "sxs-folded-mark wa-border-radius-s wa-color-text-quiet",
 						"key": "f",
 						"title": "Unfold " + foldedHeader.count + " lines",
 						"onClick": (event: { "stopPropagation": () => void }) => {
@@ -473,13 +473,13 @@ function Diff(props: {
 		}
 	}
 
-	const grid = createElement("div", { "className": "sxs" }, ...hunks.map((hunk) => {
+	const grid = createElement("div", { "className": "sxs wa-font-size-xs" }, ...hunks.map((hunk) => {
 		const chosen = hunk.rows.filter((index) => !deselectedRows.has(index)).length;
 		const state = hunkState(chosen, hunk.rows.length);
 
 		return createElement("button", {
 			"key": "h" + hunk.gridStart,
-			"className": "sxs-hunk wa-cluster wa-flex-nowrap wa-align-items-start wa-justify-content-center " + state,
+			"className": "sxs-hunk wa-cluster wa-flex-nowrap wa-align-items-start wa-justify-content-center wa-font-size-3xs " + state,
 			"title": (state === "all" ? "Exclude this whole change" : "Include this whole change") + " · right-click to discard",
 			"style": { "gridRow": hunk.gridStart + " / " + (hunk.gridEnd + 1) },
 			"onClick": () => { toggleHunk(hunk.rows); },
@@ -494,7 +494,7 @@ function Diff(props: {
 		"style": { "gridColumn": spacer.side === "left" ? "1 / span 2" : "4 / span 2", "gridRow": spacer.row }
 	})), ...plan.gaps.map((gap) => createElement("button", {
 		"key": gap.id,
-		"className": "sxs-gap",
+		"className": "sxs-gap wa-color-text-quiet",
 		"style": { "gridRow": gap.row },
 		"onClick": () => { expand(gap.id); }
 	}, "⋯ " + gap.count + " unchanged lines")), createElement(Pre, { "code": props.leftCode, "handlers": sideHandlers("left", plan.leftLineToRow, plan.leftFoldHeaders, toggleFold, deselectedRows, toggleRow, highlightedLines) }), createElement(Pre, { "code": props.rightCode, "handlers": sideHandlers("right", plan.rightLineToRow, plan.rightFoldHeaders, toggleFold, deselectedRows, toggleRow, highlightedLines) }));

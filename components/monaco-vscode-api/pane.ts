@@ -153,15 +153,15 @@ class Frame implements monaco.editor.IOverlayWidget {
 
 	public constructor(editor: monaco.editor.ICodeEditor) {
 		this.editor = editor;
-		this.element.className = "notes-margin";
+		this.element.className = "notes-margin wa-color-text-normal wa-font-size-m";
 		this.sash.className = "notes-margin-sash";
 		this.sash.title = "Drag to move the divider";
 		this.gutter.className = "notes-margin-gutter";
-		this.ball.className = "notes-margin-ball";
+		this.ball.className = "notes-margin-ball wa-border-radius-circle";
 		this.ball.hidden = true;
 		this.gutter.append(this.ball);
-		this.runs.className = "notes-margin-runs";
-		this.tabs.className = "notes-margin-tabs";
+		this.runs.className = "notes-margin-runs wa-align-items-center wa-gap-3xs";
+		this.tabs.className = "notes-margin-tabs wa-gap-3xs";
 		this.tabs.setAttribute("role", "tablist");
 		this.element.append(this.sash, this.tabs);
 		this.renderTabs();
@@ -213,7 +213,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 			// eslint-disable-next-line webawesome/prefer-components -- the workbench realm doesn't load Web Awesome (the shell does)
 			const tab = document.createElement("button");
 
-			tab.className = "notes-margin-tab";
+			tab.className = "notes-margin-tab wa-color-text-quiet";
 			tab.type = "button";
 			tab.textContent = view.label;
 			tab.disabled = view.disabled === true;
@@ -240,7 +240,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 			// eslint-disable-next-line webawesome/prefer-components -- the workbench realm doesn't load Web Awesome (the shell does)
 			const ball = document.createElement("button");
 
-			ball.className = `notes-margin-run${run.state === undefined ? "" : ` ${run.state}`}`;
+			ball.className = `notes-margin-run wa-border-radius-circle${run.state === undefined ? "" : ` ${run.state}`}`;
 			ball.type = "button";
 			ball.title = run.title;
 			ball.setAttribute("aria-label", run.title);
@@ -347,8 +347,8 @@ class Frame implements monaco.editor.IOverlayWidget {
 			const element = document.createElement("div");
 			const label = document.createElement("div");
 
-			element.className = "notes-margin-group";
-			label.className = "notes-margin-group-label";
+			element.className = "notes-margin-group wa-border-radius-m";
+			label.className = "notes-margin-group-label wa-text-truncate wa-font-size-xs wa-color-text-quiet";
 			element.append(label);
 			this.element.append(element);
 

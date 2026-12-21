@@ -6,8 +6,7 @@ import { stylesheet } from "../stitches";
 
 export const accountStyles = stylesheet({
 	".account-mono": {
-		"fontFamily": "var(--wa-font-family-code)",
-		"fontSize": "var(--wa-font-size-s)"
+		"fontFamily": "var(--wa-font-family-code)"
 	},
 	// The QR code's SVG draws its own white background (and quiet zone), so it scans in a dark theme too.
 	".account-qr": {

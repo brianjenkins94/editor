@@ -28,7 +28,7 @@ export function UnusualPage() {
 			<td key="score" title={`${session.score.steps} steps scored`}><wa-badge variant={session.score.mean >= 6 ? "danger" : session.score.mean >= 4 ? "warning" : "neutral"}>{session.score.mean.toFixed(1)} bits</wa-badge> <span class="wa-color-text-quiet">{session.score.steps}</span></td>,
 			<td key="flags"><div class="wa-cluster wa-gap-2xs">{Object.entries(session.flags).map(([event, count]) => <wa-badge key={event} variant="warning" appearance="outlined">{event} {count}</wa-badge>)}</div></td>,
 			<td key="top">
-				{session.score.top.map((step) => <div key={`${step.from}${step.to}${step.gap}`} class="mono">{call(step.from)} → {call(step.to)} <span class="wa-color-text-quiet">{GAPS[step.gap]}, {step.bits} bits</span></div>)}
+				{session.score.top.map((step) => <div key={`${step.from}${step.to}${step.gap}`} class="mono wa-font-size-s">{call(step.from)} → {call(step.to)} <span class="wa-color-text-quiet">{GAPS[step.gap]}, {step.bits} bits</span></div>)}
 			</td>
 		]
 	};

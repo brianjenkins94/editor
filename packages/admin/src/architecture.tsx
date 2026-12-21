@@ -187,7 +187,7 @@ function Diagram({ nodes, edges }: { "nodes": Node[]; "edges": Edge[] }) {
 	return (
 		<div class="diagram">
 			<svg width={COLUMNS.length * (WIDTH + GAP) - GAP} height={height} role="img" aria-label="The system's architecture">
-				{COLUMNS.map((column, index) => <text key={column} class="column" x={index * (WIDTH + GAP)} y={16}>{column}</text>)}
+				{COLUMNS.map((column, index) => <text key={column} class="column wa-font-size-xs wa-text-uppercase" x={index * (WIDTH + GAP)} y={16}>{column}</text>)}
 				{edges.map((edge) => {
 					const from = boxes.get(edge.from);
 					const to = boxes.get(edge.to);
@@ -220,10 +220,10 @@ function Diagram({ nodes, edges }: { "nodes": Node[]; "edges": Edge[] }) {
 						>
 							<title>{[node.title, node.kind, ...node.lines, node.metric].filter((part) => part !== undefined).join("\n")}</title>
 							<rect width={WIDTH} height={box.height} rx={8} />
-							<text class="title" x={12} y={20}>{fit(node.title, FITS.title)}</text>
-							<text class="kind" x={12} y={35}>{node.kind}</text>
-							{node.lines.map((line, index) => <text key={line} class="line" x={12} y={HEAD + 12 + index * LINE}>{fit(line, FITS.line)}</text>)}
-							{node.metric !== undefined && <text class="metric" x={12} y={HEAD + 12 + node.lines.length * LINE}>{node.metric}</text>}
+							<text class="title wa-font-size-s wa-font-weight-semibold" x={12} y={20}>{fit(node.title, FITS.title)}</text>
+							<text class="kind wa-font-size-xs" x={12} y={35}>{node.kind}</text>
+							{node.lines.map((line, index) => <text key={line} class="line wa-font-size-xs" x={12} y={HEAD + 12 + index * LINE}>{fit(line, FITS.line)}</text>)}
+							{node.metric !== undefined && <text class="metric wa-font-size-xs wa-font-weight-semibold" x={12} y={HEAD + 12 + node.lines.length * LINE}>{node.metric}</text>}
 						</g>
 					);
 				})}
@@ -296,10 +296,10 @@ export function ArchitecturePage({ query }: { "query": URLSearchParams }) {
 			<Diagram nodes={nodes} edges={edges} />
 			<div class="wa-grid wa-gap-l wa-align-items-start pair">
 				<Section title={`Routes (${described.routes.length})`}>
-					<div class="mono">{described.routes.map((route) => <div key={`${route.method} ${route.path}`}>{route.method} {route.path}</div>)}</div>
+					<div class="mono wa-font-size-s">{described.routes.map((route) => <div key={`${route.method} ${route.path}`}>{route.method} {route.path}</div>)}</div>
 				</Section>
 				<Section title={`GitHub calls relayed (${described.proxied.length})`}>
-					<div class="mono">{described.proxied.map((call) => <div key={`${call.base} ${call.call}`}>{call.base === "git" ? "git " : ""}{call.call}</div>)}</div>
+					<div class="mono wa-font-size-s">{described.proxied.map((call) => <div key={`${call.base} ${call.call}`}>{call.base === "git" ? "git " : ""}{call.call}</div>)}</div>
 				</Section>
 			</div>
 		</section>

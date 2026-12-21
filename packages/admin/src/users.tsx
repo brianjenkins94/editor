@@ -61,7 +61,7 @@ export function Users() {
 							<td><When at={user.createdAt} /></td>
 							<td>{user.liveSessions}</td>
 							<td><When at={user.lastSeenAt} /></td>
-							<td class="mono">{short(user.id)}</td>
+							<td class="mono wa-font-size-s">{short(user.id)}</td>
 						</tr>
 					))}
 				</Table>
@@ -77,7 +77,7 @@ export function UserPage({ id }: { "id": string }) {
 		<Loading read={read}>{() => (
 			<section class="wa-stack wa-gap-l">
 				<h1 class="wa-heading-xl"><Login id={read.data!.user.githubId} /> <Deleted at={read.data!.user.deletedAt} /></h1>
-				<p class="wa-color-text-quiet">{read.data!.user.githubId === null ? "No GitHub account" : `GitHub user ${read.data!.user.githubId}`} · joined <When at={read.data!.user.createdAt} /> · our id <span class="mono">{id}</span></p>
+				<p class="wa-color-text-quiet">{read.data!.user.githubId === null ? "No GitHub account" : `GitHub user ${read.data!.user.githubId}`} · joined <When at={read.data!.user.createdAt} /> · our id <span class="mono wa-font-size-s">{id}</span></p>
 				{read.data!.user.deletedAt !== null && <wa-callout variant="warning">They deleted their account <When at={read.data!.user.deletedAt} />. It's purged after {new Date(read.data!.user.deletedAt + PURGE_AFTER).toLocaleDateString()}, unless they sign in again before then.</wa-callout>}
 				<h2 class="wa-heading-l">Sign-ins</h2>
 				<SessionRows sessions={read.data!.sessions} withUser={false} />

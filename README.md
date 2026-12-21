@@ -66,9 +66,13 @@ through `packages/theme` (F-10), and ESLint's messages name what to use instead.
   (`@brianjenkins94/app-window`), which publish as packages from `components/<name>` (F-24). Never
   `@awesome.me/webawesome` directly, and never a native element Web Awesome has a complement for.
 - **Layout and type:** Web Awesome's utility classes (`wa-stack`, `wa-cluster`, `wa-gap-*`, `wa-heading-*`, …). Class
-  names are a closed set.
+  names are a closed set, and writing out what one sets is an error: the class goes on the element (D-61).
 - **Markup stays shallow:** an element is there because it's a component or it lays others out with a utility class,
   never only to be styled. Structure that repeats becomes a composed component, so it's kept in one place.
+- **Look before writing:** Web Awesome's installed copy (`packages/theme/node_modules/@awesome.me/webawesome/dist/`)
+  has it all. `custom-elements.json` gives each component's attributes, slots, parts and custom properties;
+  `styles/utilities/` the classes; `styles/themes/` and `styles/color/` the tokens. A component not allowed yet is one
+  file in `packages/theme/src/components/`.
 - **Values:** `--wa-*` tokens, never literal colors, sizes or radii; in VS Code's document and the shell `theme/vscode`
   maps them onto `--vscode-*`.
 - **What's left is budgeted, file by file:** a surface's styles (`packages/theme/src/styles/<surface>.ts`) and a

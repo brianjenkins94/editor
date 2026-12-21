@@ -215,7 +215,7 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 	const renderPlain = (head: string, working: string, rows: DiffRowInfo[]): void => {
 		const diff = document.createElement("div");
 
-		diff.className = "sxs-plain";
+		diff.className = "sxs-plain wa-font-size-xs";
 
 		for (const row of collapse(plainRows(head, working, rows))) {
 			const line = document.createElement("div");
@@ -489,7 +489,7 @@ function GitPanel({ overlay, hub, headerEnd }: { "overlay": DiffOverlay; "hub": 
 
 	return (
 		<div class="gp wa-stack wa-gap-0 wa-font-size-s">
-			<div class="gp-head wa-split wa-flex-nowrap wa-gap-xs">
+			<div class="gp-head wa-split wa-flex-nowrap wa-gap-xs wa-color-text-quiet wa-font-size-xs wa-font-weight-semibold wa-text-uppercase">
 				<span class="wa-cluster wa-flex-nowrap wa-gap-xs">
 					<wa-checkbox checked={allChecked} indeterminate={someChecked} title="Select all changes" aria-label="Select all changes" onChange={(event: Event) => { toggleAll((event.target as HTMLInputElement).checked); }} />
 

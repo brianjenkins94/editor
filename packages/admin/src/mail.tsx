@@ -155,8 +155,8 @@ function InboxSection({ inbox }: { "inbox": Inbox | undefined }) {
 					{inbox.mail.map((mail) => (
 						<tr key={mail.id}>
 							<td>{new Date(mail.at).toLocaleString()}</td>
-							<td class="mono">{mail.address}</td>
-							<td class="mono">{mail.sender}</td>
+							<td class="mono wa-font-size-s">{mail.address}</td>
+							<td class="mono wa-font-size-s">{mail.sender}</td>
 							<td>{mail.subject}</td>
 							<td>{`${Math.ceil(mail.size / 1024)} KB`}</td>
 						</tr>

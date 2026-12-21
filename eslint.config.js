@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import * as path from "node:path";
 import * as url from "node:url";
 import config from "@brianjenkins94/util/eslint";
-import webawesome from "./packages/eslint-plugin-webawesome/src/index.ts";
+import webawesome, { utilityDeclarations } from "./packages/eslint-plugin-webawesome/src/index.ts";
 
 // The Web Awesome components the app may use: what the theme package re-exports (packages/theme/src/components/, its
 // curated catalog, D-61), and Web Awesome's whole catalog, so webawesome/known-components tells a component's tag
@@ -29,6 +29,8 @@ const KNOWN_CLASSES = [...new Set([
 ].flatMap(classesIn).concat(sourceFiles(url.fileURLToPath(new URL("packages/theme/src", import.meta.url))).flatMap(stitchesClasses)))];
 // The classes no stylesheet of ours declares that are still meant: VS Code's own (its codicons, styled by VS Code).
 const KNOWN_ELSEWHERE = ["^codicon(?:-|$)"];
+// What each of Web Awesome's utility classes sets (webawesome/prefer-utilities), from its installed CSS.
+const WEB_AWESOME_UTILITIES = utilityDeclarations(cssFiles(path.join(WEB_AWESOME_STYLES, "utilities")));
 const WEB_AWESOME_PREFIXES = [...new Set(cssFiles(path.join(WEB_AWESOME_STYLES, "utilities")).flatMap((text) => [...text.matchAll(/\[class\*=['"](wa-[a-z-]+)['"]\]/gu)].map((match) => match[1])))];
 
 export default [
@@ -46,6 +48,7 @@ export default [
 			"webawesome/prefer-components-wrapped": "error",
 			"webawesome/no-css-imports": "error",
 			"webawesome/css-in-js-tokens": "error",
+			"webawesome/prefer-utilities": ["error", { "utilities": WEB_AWESOME_UTILITIES }],
 			"webawesome/through-theme": "error",
 			"webawesome/known-components": ["error", { "allowed": THEME_COMPONENTS, "catalog": WEB_AWESOME_COMPONENTS }],
 			"webawesome/known-classes": ["error", { "known": KNOWN_CLASSES, "prefixes": WEB_AWESOME_PREFIXES, "allow": KNOWN_ELSEWHERE, "wrappers": { "element": 1 } }]
@@ -57,6 +60,12 @@ export default [
 		// Web Awesome's components as data.
 		"files": ["packages/theme/**", "components/app-window/**", "packages/api/pages/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
+	},
+	{
+		// A published component styles itself: Web Awesome is an optional peer of its package (D-67), so the page it's on may
+		// have none of Web Awesome's utilities for a class to name.
+		"files": ["components/**"],
+		"rules": { "webawesome/prefer-utilities": "off" }
 	},
 	{
 		// The example consumer is a page outside this repository, which has Web Awesome itself, or native elements, and no theme package.

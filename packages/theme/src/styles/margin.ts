@@ -20,9 +20,7 @@ export const marginStyles = stylesheet({
 		"overflow": "hidden",
 		"background": "var(--wa-color-surface-default)",
 		"borderLeft": "var(--wa-border-width-s) solid var(--wa-color-surface-border)",
-		"color": "var(--wa-color-text-normal)",
 		"fontFamily": "var(--wa-font-family-body)",
-		"fontSize": "var(--wa-font-size-m)",
 		"zIndex": "5"
 	},
 	".notes-margin-sash": {
@@ -89,7 +87,6 @@ export const marginStyles = stylesheet({
 		"right": "6px",
 		"boxSizing": "border-box",
 		"border": "var(--wa-border-width-s) solid var(--wa-color-surface-border)",
-		"borderRadius": "var(--wa-border-radius-m)",
 		"background": "var(--margin-card)",
 		"pointerEvents": "none"
 	},
@@ -107,12 +104,7 @@ export const marginStyles = stylesheet({
 		"maxWidth": "80%",
 		"padding": "0 var(--wa-space-2xs)",
 		"background": "var(--wa-color-surface-default)",
-		"overflow": "hidden",
-		"fontSize": "var(--wa-font-size-xs)",
 		"lineHeight": "var(--wa-line-height-condensed)",
-		"textOverflow": "ellipsis",
-		"whiteSpace": "nowrap",
-		"color": "var(--wa-color-text-quiet)",
 		"pointerEvents": "auto"
 	},
 	// The strip on the pane's first line (the editor's top padding is that line): the pane's views, as tabs. Pinned, over
@@ -123,7 +115,6 @@ export const marginStyles = stylesheet({
 		"left": "0",
 		"right": "0",
 		"display": "flex",
-		"gap": "var(--wa-space-3xs)",
 		"padding": "0 var(--wa-space-s)",
 		"boxSizing": "border-box",
 		"background": "var(--wa-color-surface-default)",
@@ -141,7 +132,6 @@ export const marginStyles = stylesheet({
 		"position": "relative",
 		"top": "var(--wa-border-width-s)",
 		"background": "none",
-		"color": "var(--wa-color-text-quiet)",
 		"font": "inherit",
 		"fontSize": "var(--wa-font-size-xs)",
 		"whiteSpace": "nowrap",
@@ -169,7 +159,6 @@ export const marginStyles = stylesheet({
 		"left": "2px",
 		"width": "9px",
 		"height": "9px",
-		"borderRadius": "var(--wa-border-radius-circle)",
 		"background": "var(--margin-accent)",
 		"transition": "top var(--wa-transition-fast) linear, opacity var(--wa-transition-slow) ease",
 		"pointerEvents": "none"
@@ -183,8 +172,6 @@ export const marginStyles = stylesheet({
 	// The file's runs at the strip's end, a ball each, the one shown held: how it ended is its colour.
 	".notes-margin-runs": {
 		"display": "flex",
-		"alignItems": "center",
-		"gap": "var(--wa-space-3xs)",
 		"marginLeft": "auto"
 	},
 	".notes-margin-run": {
@@ -192,7 +179,6 @@ export const marginStyles = stylesheet({
 		"height": "9px",
 		"padding": "0",
 		"border": "0",
-		"borderRadius": "var(--wa-border-radius-circle)",
 		"background": "var(--wa-color-neutral-fill-loud)",
 		"cursor": "pointer"
 	},

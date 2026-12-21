@@ -86,7 +86,7 @@ function TakenBy({ what, taken, busy, onMerge }: { "what": string; "taken": Take
 	if (!taken.mergeable) {
 		return (
 			<wa-callout variant="warning">
-				That {what} is another account's (<span class="account-mono">{taken.account.slice(0, 8)}</span>), which holds more than it: a password, two-factor, a role or another way in. Sign in with it and delete that account first, or keep them apart.
+				That {what} is another account's (<span class="account-mono wa-font-size-s">{taken.account.slice(0, 8)}</span>), which holds more than it: a password, two-factor, a role or another way in. Sign in with it and delete that account first, or keep them apart.
 			</wa-callout>
 		);
 	}
@@ -94,7 +94,7 @@ function TakenBy({ what, taken, busy, onMerge }: { "what": string; "taken": Take
 	return (
 		<wa-callout variant="warning">
 			<div class="wa-stack wa-gap-s">
-				<span>That {what} has an account of its own (<span class="account-mono">{taken.account.slice(0, 8)}</span>), with nothing else in it. Merge it into this one? That account is deleted, as deleting an account is, and its sign-ins end.</span>
+				<span>That {what} has an account of its own (<span class="account-mono wa-font-size-s">{taken.account.slice(0, 8)}</span>), with nothing else in it. Merge it into this one? That account is deleted, as deleting an account is, and its sign-ins end.</span>
 				<div><wa-button variant="brand" loading={busy} onClick={onMerge}>Merge it into this account</wa-button></div>
 			</div>
 		</wa-callout>
@@ -412,7 +412,7 @@ function RecoveryCodes({ codes }: { "codes": string[] }) {
 			<div class="wa-stack wa-gap-s">
 				<strong>Save these recovery codes somewhere safe.</strong>
 				<span>Each gets you in once if you lose your authenticator app. They won't be shown again.</span>
-				<div class="account-mono account-recovery">{codes.map((code) => <span key={code}>{code}</span>)}</div>
+				<div class="account-mono wa-font-size-s account-recovery">{codes.map((code) => <span key={code}>{code}</span>)}</div>
 			</div>
 		</wa-callout>
 	);
@@ -479,7 +479,7 @@ function TwoFactor({ account, onChanged }: { "account": Account; "onChanged": ()
 				<div class="wa-stack">
 					<p>Scan this with your authenticator app, then type the code it shows.</p>
 					<img class="account-qr" alt="QR code for your authenticator app" src={`data:image/svg+xml;utf8,${encodeURIComponent(renderSVG(setup.uri, { "border": 2 }))}`} />
-					<p class="wa-color-text-quiet">Or enter this key by hand: <span class="account-mono">{setup.secret.replaceAll(/(.{4})/gu, "$1 ").trim()}</span></p>
+					<p class="wa-color-text-quiet">Or enter this key by hand: <span class="account-mono wa-font-size-s">{setup.secret.replaceAll(/(.{4})/gu, "$1 ").trim()}</span></p>
 					{withCode("Code from the app", "Turn on", "/account/mfa/confirm", (body) => {
 						setCodes(body.recoveryCodes);
 						setSetup(undefined);
@@ -666,7 +666,7 @@ export function AccountPage({ api, heading = true }: { "api": AccountApi; "headi
 						setReads(reads + 1);
 					}}
 				/>
-				<p class="account-mono wa-color-text-quiet">{account.user}</p>
+				<p class="account-mono wa-font-size-s wa-color-text-quiet">{account.user}</p>
 			</section>
 		</Api.Provider>
 	);

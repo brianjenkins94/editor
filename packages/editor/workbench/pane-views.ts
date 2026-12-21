@@ -161,12 +161,15 @@ function columnsOf(placed: Placed[]): Map<string, Columns> {
 	return widths;
 }
 
+// What Web Awesome's utilities give a cell of a kind: a branch or a skipped call is muted, a value set by hand is bold.
+const KIND_UTILITIES = { "branch": " wa-color-text-quiet", "skip": " wa-color-text-quiet", "set": " wa-font-weight-bold" };
+
 function cellOf(cell: PaneCell, className: string, width?: number): HTMLSpanElement {
 	const span = document.createElement("span");
 
 	span.className = `live-values-cell ${className}${cell.kind === undefined
 		? ""
-		: ` live-values-${cell.kind}`}${cell.picked === true
+		: ` live-values-${cell.kind}${KIND_UTILITIES[cell.kind] ?? ""}`}${cell.picked === true
 		? " held"
 		: ""}`;
 	span.textContent = cell.text;
@@ -335,7 +338,7 @@ function renderItem(item: PaneItem, element: HTMLElement, line: number, columns:
 			});
 
 			if (item.actions !== undefined && item.actions.length > 0) {
-				const tools = Object.assign(document.createElement("span"), { "className": `live-values-mock wa-cluster wa-gap-2xs${item.tone === undefined
+				const tools = Object.assign(document.createElement("span"), { "className": `live-values-mock wa-cluster wa-gap-2xs wa-align-self-center${item.tone === undefined
 					? ""
 					: " shown"}` });
 
@@ -374,7 +377,7 @@ function renderItem(item: PaneItem, element: HTMLElement, line: number, columns:
 
 function renderGroup(group: PaneGroup, element: HTMLElement): void {
 	element.append(
-		Object.assign(document.createElement("span"), { "className": "live-values-step-title", "textContent": group.label }),
+		Object.assign(document.createElement("span"), { "className": "wa-color-text-normal", "textContent": group.label }),
 		...group.detail === undefined || group.detail === ""
 			? []
 			: [

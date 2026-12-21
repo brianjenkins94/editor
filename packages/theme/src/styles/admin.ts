@@ -42,8 +42,7 @@ export const adminStyles = stylesheet({
 		"fontFamily": "var(--wa-font-family-code)"
 	},
 	".mono": {
-		"fontFamily": "var(--wa-font-family-code)",
-		"fontSize": "var(--wa-font-size-s)"
+		"fontFamily": "var(--wa-font-family-code)"
 	},
 	".problem": {
 		"color": "var(--wa-color-danger-on-quiet)"
@@ -60,8 +59,6 @@ export const adminStyles = stylesheet({
 	},
 	".diagram .column": {
 		"fill": "var(--wa-color-text-quiet)",
-		"fontSize": "var(--wa-font-size-xs)",
-		"textTransform": "uppercase",
 		"letterSpacing": "0.05em"
 	},
 	".diagram .box": {
@@ -76,23 +73,17 @@ export const adminStyles = stylesheet({
 		"strokeWidth": "2"
 	},
 	".diagram .title": {
-		"fill": "var(--wa-color-text-normal)",
-		"fontSize": "var(--wa-font-size-s)",
-		"fontWeight": "var(--wa-font-weight-semibold)"
+		"fill": "var(--wa-color-text-normal)"
 	},
 	".diagram .kind": {
-		"fill": "var(--wa-color-text-quiet)",
-		"fontSize": "var(--wa-font-size-xs)"
+		"fill": "var(--wa-color-text-quiet)"
 	},
 	".diagram .line": {
 		"fill": "var(--wa-color-text-normal)",
-		"fontFamily": "var(--wa-font-family-code)",
-		"fontSize": "var(--wa-font-size-xs)"
+		"fontFamily": "var(--wa-font-family-code)"
 	},
 	".diagram .metric": {
-		"fill": "var(--wa-color-brand-on-quiet)",
-		"fontSize": "var(--wa-font-size-xs)",
-		"fontWeight": "var(--wa-font-weight-semibold)"
+		"fill": "var(--wa-color-brand-on-quiet)"
 	},
 	".diagram .edge path": {
 		"fill": "none",

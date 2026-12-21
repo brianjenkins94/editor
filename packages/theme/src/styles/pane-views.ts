@@ -68,17 +68,14 @@ export const paneViewsStyles = stylesheet({
 		"color": "var(--code-value-boolean)"
 	},
 	".live-values-branch": {
-		"color": "var(--wa-color-text-quiet)",
 		"fontStyle": "italic"
 	},
 	// A value set by hand or by a rule.
 	".live-values-set": {
-		"color": "var(--wa-color-orange-60)",
-		"fontWeight": "var(--wa-font-weight-bold)"
+		"color": "var(--wa-color-orange-60)"
 	},
 	// A call that wasn't made — skipped at its stop, or by a live run (packages/editor/RUNTIME-EVIDENCE.md, *Live runs*): what didn't happen, muted.
 	".live-values-skip": {
-		"color": "var(--wa-color-text-quiet)",
 		"fontStyle": "italic"
 	},
 	// An item's buttons, under it (a wa-cluster).
@@ -98,7 +95,6 @@ export const paneViewsStyles = stylesheet({
 	// A row's buttons at its end (a wa-cluster), on its hover or at the cursor, so rows don't grow controls nobody asked
 	// for: process.argv's Mock… is always there, beside what a rule gives it.
 	".live-values-mock": {
-		"alignSelf": "center",
 		"marginLeft": "var(--live-values-ch)",
 		"visibility": "hidden",
 		"fontFamily": "var(--wa-font-family-body)"
@@ -173,9 +169,6 @@ export const paneViewsStyles = stylesheet({
 		"color": "var(--wa-color-warning-on-loud)"
 	},
 	// A step's card label (the card is the margin's, theme/styles/margin): its title, what it is, whether it ran.
-	".live-values-step-title": {
-		"color": "var(--wa-color-text-normal)"
-	},
 	".live-values-step-detail, .live-values-step-ran": {
 		"marginLeft": "var(--wa-space-xs)"
 	},

@@ -18,11 +18,7 @@ export const gitPanelStyles = stylesheet({
 	".gp-head": {
 		"flex": "none",
 		"boxSizing": "border-box",
-		"color": "var(--wa-color-text-quiet)",
-		"fontSize": "var(--wa-font-size-xs)",
-		"fontWeight": "var(--wa-font-weight-semibold)",
 		"letterSpacing": "0.04em",
-		"textTransform": "uppercase",
 		"padding": "var(--wa-space-2xs) var(--wa-space-xs) var(--wa-space-2xs) var(--wa-space-s)"
 	},
 	".gp-files": {
@@ -99,11 +95,9 @@ export const gitPanelStyles = stylesheet({
 	// the line number, so a fixed gutter clips the number once folds appear or line numbers reach 3–4 digits.
 	".sxs": {
 		"display": "grid",
-		"alignItems": "stretch",
 		"paddingBottom": "var(--wa-space-xs)",
 		"gridTemplateColumns": "minmax(0, 1fr) auto 14px auto minmax(0, 1fr)",
 		"fontFamily": "var(--wa-font-family-code)",
-		"fontSize": "var(--wa-font-size-xs)",
 		"lineHeight": "var(--wa-line-height-normal)"
 	},
 	// Center gutter bar (GitHub-Desktop split view): one per change hunk, spanning its rows, toggles the WHOLE change.
@@ -114,7 +108,6 @@ export const gitPanelStyles = stylesheet({
 		"border": "0",
 		"padding": "var(--wa-space-3xs) 0 0",
 		"cursor": "pointer",
-		"fontSize": "var(--wa-font-size-3xs)",
 		"lineHeight": "var(--wa-line-height-condensed)",
 		"background": "var(--wa-color-neutral-fill-quiet)",
 		"color": "transparent"
@@ -134,7 +127,6 @@ export const gitPanelStyles = stylesheet({
 	// Both number gutters hug the centre bar; a SELECTED changed line fills its gutter cell with the brand colour.
 	".sxs-num": {
 		"padding": "0 var(--wa-space-2xs)",
-		"color": "var(--wa-color-text-quiet)",
 		"userSelect": "none",
 		"whiteSpace": "nowrap"
 	},
@@ -161,7 +153,6 @@ export const gitPanelStyles = stylesheet({
 		"border": "0",
 		"padding": "0",
 		"cursor": "pointer",
-		"fontSize": "var(--wa-font-size-3xs)",
 		"lineHeight": "var(--wa-line-height-condensed)",
 		"background": "transparent",
 		"color": "inherit"
@@ -188,8 +179,6 @@ export const gitPanelStyles = stylesheet({
 		"padding": "0",
 		"background": "none",
 		"cursor": "pointer",
-		"color": "var(--wa-color-text-quiet)",
-		"fontSize": "var(--wa-font-size-3xs)",
 		"lineHeight": "var(--wa-line-height-normal)"
 	},
 	".sxs-fold:hover": {
@@ -207,10 +196,8 @@ export const gitPanelStyles = stylesheet({
 	},
 	".sxs-folded-mark": {
 		"padding": "0 var(--wa-space-2xs)",
-		"borderRadius": "var(--wa-border-radius-s)",
 		"cursor": "pointer",
-		"whiteSpace": "nowrap",
-		"color": "var(--wa-color-text-quiet)"
+		"whiteSpace": "nowrap"
 	},
 	".sxs-folded-mark:hover": {
 		"background": "var(--wa-color-neutral-fill-quiet)",
@@ -224,8 +211,7 @@ export const gitPanelStyles = stylesheet({
 		"font": "inherit",
 		"border": "0",
 		"borderBlock": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)",
-		"background": "var(--wa-color-neutral-fill-quiet)",
-		"color": "var(--wa-color-text-quiet)"
+		"background": "var(--wa-color-neutral-fill-quiet)"
 	},
 	".sxs-gap:hover": {
 		"background": "var(--wa-color-neutral-fill-normal)",
@@ -240,7 +226,6 @@ export const gitPanelStyles = stylesheet({
 	".sxs-plain": {
 		"padding": "var(--wa-space-2xs) 0",
 		"fontFamily": "var(--wa-font-family-code)",
-		"fontSize": "var(--wa-font-size-xs)",
 		"lineHeight": "var(--wa-line-height-normal)"
 	},
 	".sxs-plain-row": {

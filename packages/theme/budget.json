@@ -1,12 +1,12 @@
 {
   "stitchesDeclarations": {
     "components/app-window/src/app-window.ts": 53,
-    "packages/theme/src/styles/account.ts": 10,
-    "packages/theme/src/styles/admin.ts": 48,
-    "packages/theme/src/styles/git-panel.ts": 137,
-    "packages/theme/src/styles/margin.ts": 120,
-    "packages/theme/src/styles/pane-views.ts": 98,
-    "packages/theme/src/styles/reader.ts": 22,
+    "packages/theme/src/styles/account.ts": 9,
+    "packages/theme/src/styles/admin.ts": 39,
+    "packages/theme/src/styles/git-panel.ts": 122,
+    "packages/theme/src/styles/margin.ts": 106,
+    "packages/theme/src/styles/pane-views.ts": 93,
+    "packages/theme/src/styles/reader.ts": 21,
     "packages/theme/src/styles/shell.ts": 81,
     "packages/theme/src/styles/workbench.ts": 58,
     "packages/theme/src/vscode-skin.ts": 13,

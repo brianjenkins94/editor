@@ -333,13 +333,13 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 		return (
 			<span>
 				{digest && sentence.tier === "highlighted"
-					? <small class="reason">{ref + " "}</small>
+					? <small class="reason wa-color-text-quiet">{ref + " "}</small>
 					: null}
 
 				<span class={"sentence " + sentence.tier} role="button" tabIndex={0} title={sentence.ref} onClick={open} onKeyDown={(event) => { if (event.key === "Enter") { open(); } }}>{draw(children)}</span>
 
 				{reasons && sentence.reason !== ""
-					? <small class="reason">{" " + sentence.reason}</small>
+					? <small class="reason wa-color-text-quiet">{" " + sentence.reason}</small>
 					: null}
 
 				{" "}

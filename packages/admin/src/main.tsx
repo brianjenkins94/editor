@@ -123,7 +123,7 @@ function NoAccess({ me, onSignOut }: { "me": Me; "onSignOut": () => void }) {
 			<wa-card class="auth-card">
 				<div class="wa-stack wa-gap-l">
 					<h1 class="wa-heading-l">No access</h1>
-					<p>You're signed in, but this sign-in holds no admin roles. <span class="mono wa-color-text-quiet">{me.user}</span></p>
+					<p>You're signed in, but this sign-in holds no admin roles. <span class="mono wa-font-size-s wa-color-text-quiet">{me.user}</span></p>
 					<p class="wa-color-text-quiet">Roles go with a sign-in made with GitHub or a passkey, or with an authenticator app as its second step.</p>
 					<div class="wa-cluster">
 						<wa-button

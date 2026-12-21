@@ -95,14 +95,14 @@ export function TrafficPage({ query }: { "query": URLSearchParams }) {
 						<h2 class="wa-heading-l">Workers</h2>
 						<Table head={["Worker", "Requests", "Errors", "Subrequests", "CPU p50", "CPU p99"]}>
 							{traffic.workers.map((row) => (
-								<tr key={row.script}><td class="mono">{row.script}</td><td>{row.requests}</td><td>{row.errors}</td><td>{row.subrequests}</td><td>{(row.cpuP50 / 1000).toFixed(1)} ms</td><td>{(row.cpuP99 / 1000).toFixed(1)} ms</td></tr>
+								<tr key={row.script}><td class="mono wa-font-size-s">{row.script}</td><td>{row.requests}</td><td>{row.errors}</td><td>{row.subrequests}</td><td>{(row.cpuP50 / 1000).toFixed(1)} ms</td><td>{(row.cpuP99 / 1000).toFixed(1)} ms</td></tr>
 							))}
 						</Table>
 						<h2 class="wa-heading-l">By host and status</h2>
 						<Table head={["Host", "Requests", "Statuses"]}>
 							{hosts.map((host) => (
 								<tr key={host}>
-									<td class="mono">{host}</td>
+									<td class="mono wa-font-size-s">{host}</td>
 									<td>{total(host)}</td>
 									<td><div class="wa-cluster wa-gap-2xs">{traffic.byHost.filter((row) => row.host === host).map((row) => <span key={row.status}><Status code={row.status} /> {row.requests}</span>)}</div></td>
 								</tr>
@@ -119,13 +119,13 @@ export function TrafficPage({ query }: { "query": URLSearchParams }) {
 						</Table>
 						<h2 class="wa-heading-l">Top paths</h2>
 						<Table head={["Requests", "Status", "Host", "Path"]}>
-							{traffic.paths.map((row) => <tr key={`${row.host}${row.path}${row.status}`}><td>{row.requests}</td><td><Status code={row.status} /></td><td class="mono">{row.host}</td><td class="mono">{row.path}</td></tr>)}
+							{traffic.paths.map((row) => <tr key={`${row.host}${row.path}${row.status}`}><td>{row.requests}</td><td><Status code={row.status} /></td><td class="mono wa-font-size-s">{row.host}</td><td class="mono wa-font-size-s">{row.path}</td></tr>)}
 						</Table>
 						<div class="wa-grid wa-gap-l wa-align-items-start pair">
 							<div class="wa-stack">
 								<h2 class="wa-heading-l">Top agents</h2>
 								<Table head={["Requests", "User agent"]}>
-									{traffic.agents.map((row) => <tr key={row.agent}><td>{row.requests}</td><td class="mono agent wa-text-truncate" title={row.agent}>{row.agent === "" ? "(none)" : row.agent}</td></tr>)}
+									{traffic.agents.map((row) => <tr key={row.agent}><td>{row.requests}</td><td class="mono wa-font-size-s agent wa-text-truncate" title={row.agent}>{row.agent === "" ? "(none)" : row.agent}</td></tr>)}
 								</Table>
 							</div>
 							<div class="wa-stack">
