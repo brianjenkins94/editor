@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "ToolbarPopover",
+          "tagName": "toolbar-popover",
+          "description": "An icon button and the panel it opens.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "icon",
+              "description": "The button's icon, from theme/icons."
+            },
+            {
+              "name": "label",
+              "description": "What the button is: its accessible name, and its tooltip."
+            },
+            {
+              "name": "heading",
+              "description": "The panel's title."
+            },
+            {
+              "name": "placement",
+              "description": "Where the panel opens, as wa-popover's: bottom-start unless set."
+            },
+            {
+              "name": "open",
+              "description": "The panel is open (reflected)."
+            }
+          ],
+          "slots": [
+            {
+              "name": "",
+              "description": "What's in the panel. In a framework, one element, which it keeps."
+            }
+          ],
+          "events": [
+            {
+              "name": "popover-show",
+              "description": "The panel opened."
+            },
+            {
+              "name": "popover-hide",
+              "description": "The panel closed."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-icon",
+            "wa-popover",
+            "wa-popup",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "ToolbarPopover",
+          "declaration": {
+            "name": "ToolbarPopover",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "toolbar-popover",
+          "declaration": {
+            "name": "ToolbarPopover",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

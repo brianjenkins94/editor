@@ -1,9 +1,9 @@
 /** @jsxImportSource preact */
 import type { ComponentChildren } from "preact";
+import type { InlineForm } from "@brianjenkins94/inline-form";
 import type { ShellContext, ShellFeature } from "./feature";
 import { isEntry } from "@brianjenkins94/util/env";
-import { useState } from "preact/hooks";
-import { ghError, ghOk, popoverBody } from "theme/styles/shell";
+import { useRef, useState } from "preact/hooks";
 import { errText, githubLog, shared, statusOf, useStore } from "./feature";
 
 export interface CommitOutcome { "said": string; "failed": boolean; "made"?: string }
@@ -174,28 +174,13 @@ export async function pushWaiting(rpc: Pick<ShellContext["rpc"], "request">, rep
 
 function CommitControl({ shell }: { "shell": ShellContext }) {
 	const { githubUser, boundRepo } = useStore(shared);
-	const [open, setOpen] = useState(false);
-	const [message, setMessage] = useState("");
+	const formRef = useRef<InlineForm>(null);
 	const [committing, setCommitting] = useState(false);
 	const [error, setError] = useState<string | undefined>(undefined);
 	const [result, setResult] = useState<string | undefined>(undefined);
 	const [branch, setBranch] = useState<string | undefined>(undefined);
 
-	const commit = async (): Promise<void> => {
-		const said = message.trim();
-
-		if (boundRepo === undefined) {
-			setError("Load a repo first");
-
-			return;
-		}
-
-		if (said === "") {
-			setError("Enter a commit message");
-
-			return;
-		}
-
+	const commit = async (said: string): Promise<void> => {
 		setCommitting(true);
 		setError(undefined);
 		setResult(undefined);
@@ -203,7 +188,7 @@ function CommitControl({ shell }: { "shell": ShellContext }) {
 		const done = await commitAndPush(shell.rpc, said, boundRepo.owner + "/" + boundRepo.repo);
 
 		if (done.made !== undefined) {
-			setMessage("");
+			formRef.current.value = "";
 		}
 
 		if (done.failed) {
@@ -245,74 +230,43 @@ function CommitControl({ shell }: { "shell": ShellContext }) {
 					<strong>{branch ?? boundRepo.branch}</strong>
 				</span>
 
-				<wa-input
-					size="small"
+				<inline-form
+					ref={formRef}
+					label="Commit message"
+					label-hidden
 					placeholder="Commit message"
-					value={message}
-					aria-label="Commit message"
-					onInput={(event: Event) => { setMessage((event.currentTarget as HTMLInputElement).value); }}
-					onKeyDown={(event: KeyboardEvent) => {
-						if (event.key === "Enter") {
-							event.preventDefault();
-							void commit();
-						}
-					}}
+					action="Commit and push"
+					busy={committing}
+					problem={error}
+					onsend={(event: CustomEvent<string>) => { void commit(event.detail); }}
 				/>
 
-				{error !== undefined && <span class={"wa-caption-2xs " + ghError()}>{error}</span>}
-
-				{result !== undefined && (
-					<span class={"wa-caption-2xs " + ghOk()}>
-						{result}
-					</span>
-				)}
-
-				<div class="wa-cluster wa-gap-xs">
-					<wa-button variant="brand" size="small" disabled={committing || message.trim() === ""} onClick={() => { void commit(); }}>{committing ? "Committing…" : "Commit and push"}</wa-button>
-				</div>
+				<status-line text={result} variant="success" />
 			</>
 		);
 	};
 
 	return (
-		<>
-			<icon-button
-				id="shell-commit"
-				icon="git-commit"
-				label={boundRepo !== undefined
-					? "Commit and push to " + boundRepo.owner + "/" + boundRepo.repo
-					: "Commit and push"}
-			/>
-
-			<wa-popover
-				for="shell-commit"
-				placement="bottom-start"
-				open={open}
-				onwa-show={(event: Event) => {
-					if (event.target === event.currentTarget) {
-						setError(undefined);
-						setResult(undefined);
-						setOpen(true);
-						void shell.rpc.request("git.branch", undefined, { "timeoutMs": 10_000 }).then((branches) => {
-							setBranch((branches as { "current"?: string }).current);
-						}, () => {
-							setBranch(undefined);
-						});
-					}
-				}}
-				onwa-hide={(event: Event) => {
-					if (event.target === event.currentTarget) {
-						setOpen(false);
-					}
-				}}
-			>
-				<div class={"wa-stack wa-gap-xs " + popoverBody()} role="group" aria-label="Commit to GitHub">
-					<span class="wa-font-weight-semibold wa-font-size-s">Commit and push</span>
-
-					{body()}
-				</div>
-			</wa-popover>
-		</>
+		<toolbar-popover
+			icon="git-commit"
+			label={boundRepo !== undefined
+				? "Commit and push to " + boundRepo.owner + "/" + boundRepo.repo
+				: "Commit and push"}
+			heading="Commit and push"
+			onpopover-show={() => {
+				setError(undefined);
+				setResult(undefined);
+				void shell.rpc.request("git.branch", undefined, { "timeoutMs": 10_000 }).then((branches) => {
+					setBranch((branches as { "current"?: string }).current);
+				}, () => {
+					setBranch(undefined);
+				});
+			}}
+		>
+			<div class="wa-stack wa-gap-xs">
+				{body()}
+			</div>
+		</toolbar-popover>
 	);
 }
 

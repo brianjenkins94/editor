@@ -8,7 +8,7 @@ const runs: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "runs_affected",
 			"config": {
-				"description": "The tests the change since the last commit needs, as Backlog: Show Features shows them: those whose latest run, in anyone's kept evidence, ran a line the change touches, or whose own file changed. Each has its id (`<file>#<titles>`), its latest outcome, and stale when code it ran changed since that run (it hasn't run on this code: run it). why says, for each changed file, why it picked what it did: test (itself), lines run, lines not run, not run (no test ran it: then by importers, naming or package) or config (a package.json, a tsconfig or the policy: every test under it), or not code. Returns { tests: [{ id, file, outcome?, stale, reaches }], changed, why: [{ path, why, tests, by? }] }.",
+				"description": "The tests the change since the last commit needs, as the Changes pane's Tests it needs shows them: those whose latest run, in anyone's kept evidence, ran a line the change touches, or whose own file changed. Each has its id (`<file>#<titles>`), its latest outcome, and stale when code it ran changed since that run (it hasn't run on this code: run it). why says, for each changed file, why it picked what it did: test (itself), lines run, lines not run, not run (no test ran it: then by importers, naming or package) or config (a package.json, a tsconfig or the policy: every test under it), or not code. Returns { tests: [{ id, file, outcome?, stale, reaches }], changed, why: [{ path, why, tests, by? }] }.",
 				"inputSchema": {}
 			},
 			"handler": async (_args, { signal }) => ok(request("tests.affected", undefined, signal))

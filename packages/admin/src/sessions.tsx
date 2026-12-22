@@ -20,7 +20,7 @@ export function SessionRows<S extends Session>({ sessions, withUser, columns }: 
 	const [ending, setEnding] = useState<Session | undefined>();
 	const endButton = (session: Session) => (
 		<wa-button
-			size="small"
+			size="s"
 			appearance="outlined"
 			variant="danger"
 			onClick={() => {

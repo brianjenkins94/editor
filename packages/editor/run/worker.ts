@@ -842,6 +842,44 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (where the program is, as its statement started: where a call it makes stops, D-16)
 	let at: { "file": string; "line": number; "here": Here } | undefined;
 
+	function stop(calls: Call[], reason: Paused["reason"], here: Here): Fork | undefined {
+		try {
+			forks.push(here.fork());
+		} catch (error) {
+			forks.push((error as Error).message);
+		}
+
+		Atomics.store(word, 0, WAITING);
+		values.flush();
+		say({
+			"paused": {
+				"calls": calls,
+				"reason": reason,
+				"back": back()
+			}
+		});
+
+		sampler?.rest();
+
+		const how = pause(word, here, function(answer) {
+			say({ "answer": answer });
+		});
+
+		// (back to the stop before, where it stops again, as a step lands there)
+		if (how === STEP_BACK) {
+			forks.pop();
+			stepping = { "how": STEP_INTO, "from": 0 };
+
+			return forks.pop() as Fork;
+		}
+
+		stepping = how === CONTINUE
+			? undefined
+			: { "how": how, "from": calls.length };
+
+		return undefined;
+	}
+
 	function statement(file: string, line: number, here: Here) {
 		at = { "file": file, "line": line, "here": here };
 
@@ -850,45 +888,17 @@ addEventListener("message", async function(event: MessageEvent) {
 			: here.calls();
 		const reason = stopping(file, line, calls);
 
-		if (reason !== undefined) {
-			const from = calls ?? here.calls();
+		return reason === undefined
+			? undefined
+			: stop(calls ?? here.calls(), reason, here);
+	}
 
-			try {
-				forks.push(here.fork());
-			} catch (error) {
-				forks.push((error as Error).message);
-			}
-
-			Atomics.store(word, 0, WAITING);
-			values.flush();
-			say({
-				"paused": {
-					"calls": from,
-					"reason": reason,
-					"back": back()
-				}
-			});
-
-			sampler?.rest();
-
-			const how = pause(word, here, function(answer) {
-				say({ "answer": answer });
-			});
-
-			// (back to the stop before, where it stops again, as a step lands there)
-			if (how === STEP_BACK) {
-				forks.pop();
-				stepping = { "how": STEP_INTO, "from": 0 };
-
-				return forks.pop() as Fork;
-			}
-
-			stepping = how === CONTINUE
-				? undefined
-				: { "how": how, "from": from.length };
-		}
-
-		return undefined;
+	// (a function that's one expression has no statement to stop at, so stepping into its call stops as that starts.
+	// Nothing else does: a breakpoint on the line it's in would stop for each of a list's items)
+	function entering(_file: string, _line: number, here: Here) {
+		return stepping?.how === STEP_INTO
+			? stop(here.calls(), "step", here)
+			: undefined;
 	}
 
 	// A call the policy asks about stops the run where it is, and the answer says how it goes: Continue, a step or Stop
@@ -1320,6 +1330,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				"statement": isTestFile(path)
 					? reaching
 					: statement,
+				"entering": entering,
 				// (the program's process and Buffer are its packages': one cwd, one env, one Buffer, as Node has one; the rest of
 				// Node's globals that a worker has too are the host's, crypto among them, its fetch decided as it's called but for
 				// one a server of the run's own answers (D-29); its timers are tsval's, which the run lasts on, not those

@@ -3,7 +3,6 @@ import type { FunctionComponent } from "preact";
 import type { ShellFeature } from "./feature";
 import type { Session } from "./session";
 import { useEffect } from "preact/hooks";
-import { ghError, ghOk } from "theme/styles/shell";
 import { createStore, errText, githubLog, shared, statusOf, useStore } from "./feature";
 import { forgetRetired, GITHUB_APP_INSTALL } from "./github-auth";
 
@@ -14,9 +13,8 @@ const state = createStore<{
 	"here": boolean;
 	"apiDown": boolean;
 	"sessions"?: Session[];
-	"confirmingDelete": boolean;
 	"AccountDialog"?: FunctionComponent<{ "onClose": () => void }>;
-}>({ "busy": false, "here": false, "apiDown": false, "confirmingDelete": false });
+}>({ "busy": false, "here": false, "apiDown": false });
 
 let settle: () => void;
 
@@ -103,7 +101,7 @@ async function accountAction(run: (session: typeof import("./session")) => Promi
 		state.set({ "error": failure });
 		githubLog.error(failure, { "error": errText(error) });
 	} finally {
-		state.set({ "confirmingDelete": false, "busy": false });
+		state.set({ "busy": false });
 	}
 }
 
@@ -156,7 +154,7 @@ async function signOutGithub(): Promise<void> {
 
 export function SignInSection() {
 	const { signedInAs, githubUser, githubOpen } = useStore(shared);
-	const { busy, error, notice, here, apiDown, sessions, confirmingDelete } = useStore(state);
+	const { busy, error, notice, here, apiDown, sessions } = useStore(state);
 
 	useEffect(() => {
 		if (!githubOpen || signedInAs !== undefined || !here) {
@@ -214,60 +212,49 @@ export function SignInSection() {
 					: <span class="wa-caption-2xs">Public repos load as signed out. Private repos and commits need a sign-in with GitHub.</span>}
 
 				<div class="wa-cluster wa-gap-xs">
-					<wa-button appearance="outlined" size="small" onClick={() => { void openAccount(); }}>Your account…</wa-button>
+					<wa-button appearance="outlined" size="s" onClick={() => { void openAccount(); }}>Your account…</wa-button>
 				</div>
 
 				<wa-divider />
 
-				<span class="wa-font-weight-semibold wa-font-size-s">Where you're signed in</span>
+				<span class="wa-heading-s">Where you're signed in</span>
 
-				{sessions === undefined
-					? <span class="wa-caption-2xs">Loading…</span>
-					: sessions.map((session) => (
-							<div class="wa-split wa-gap-xs" key={session.id}>
-								<span class="wa-stack wa-gap-0">
-									<span class="wa-font-size-xs">
-										{session.label ?? "A browser"}
+				<async-view class="wa-font-size-xs" busy={sessions === undefined}>
+					{sessions?.map((session) => (
+						<heading-row key={session.id} heading={(session.label ?? "A browser") + (session.current ? " · this browser" : "")}>
+							<span>
+								last used
+								{" "}
 
-										{session.current ? " · this browser" : ""}
-									</span>
+								<wa-relative-time date={new Date(session.lastUsedAt).toISOString()} />
+							</span>
 
-									<span class="wa-caption-2xs">
-										last used
-										{" "}
+							{!session.current && <wa-button slot="actions" appearance="plain" size="s" disabled={busy} onClick={() => { void endOtherSession(session.id); }}>Sign out</wa-button>}
+						</heading-row>
+					))}
+				</async-view>
 
-										<wa-relative-time date={new Date(session.lastUsedAt).toISOString()} />
-									</span>
-								</span>
-
-								{!session.current && <wa-button appearance="plain" size="small" disabled={busy} onClick={() => { void endOtherSession(session.id); }}>Sign out</wa-button>}
-							</div>
-						))}
-
-				{error !== undefined && <span class={"wa-caption-2xs " + ghError()}>{error}</span>}
+				<status-line text={error} variant="danger" />
 
 				<div class="wa-cluster wa-gap-xs">
-					<wa-button appearance="outlined" size="small" disabled={busy} onClick={() => { void signOutGithub(); }}>
+					<wa-button appearance="outlined" size="s" disabled={busy} onClick={() => { void signOutGithub(); }}>
 						<wa-icon slot="start" name="log-out" class="wa-font-size-l" />
 						Sign out
 					</wa-button>
 
-					<wa-button appearance="plain" size="small" disabled={busy} onClick={() => { void signOutEverywhere(); }}>Sign out everywhere</wa-button>
+					<wa-button appearance="plain" size="s" disabled={busy} onClick={() => { void signOutEverywhere(); }}>Sign out everywhere</wa-button>
 				</div>
 
-				{confirmingDelete
-					? (
-							<>
-								<span class={"wa-caption-2xs " + ghError()}>{githubUser !== undefined ? "Deleting your account ends every session at once and takes away the editor's GitHub App's access. It's kept 30 days, when signing in again brings it back; after that nothing we keep points at you. Your repositories on GitHub aren't touched." : "Deleting your account ends every session at once. It's kept 30 days, when signing in again brings it back; after that nothing we keep points at you."}</span>
-
-								<div class="wa-cluster wa-gap-xs">
-									<wa-button variant="danger" size="small" disabled={busy} onClick={() => { void deleteAccount(); }}>Delete my account</wa-button>
-
-									<wa-button appearance="plain" size="small" disabled={busy} onClick={() => { state.set({ "confirmingDelete": false }); }}>Cancel</wa-button>
-								</div>
-							</>
-						)
-					: <wa-button appearance="plain" variant="danger" size="small" disabled={busy} onClick={() => { state.set({ "confirmingDelete": true }); }}>Delete account…</wa-button>}
+				<confirm-inline
+					label="Delete account…"
+					message={githubUser !== undefined
+						? "Deleting your account ends every session at once and takes away the editor's GitHub App's access. It's kept 30 days, when signing in again brings it back; after that nothing we keep points at you. Your repositories on GitHub aren't touched."
+						: "Deleting your account ends every session at once. It's kept 30 days, when signing in again brings it back; after that nothing we keep points at you."}
+					action="Delete my account"
+					disabled={busy}
+					busy={busy}
+					onconfirm={() => { void deleteAccount(); }}
+				/>
 			</>
 		);
 	}
@@ -284,12 +271,12 @@ export function SignInSection() {
 		<>
 			<span class="wa-caption-2xs">Optional: everything here works without an account. Sign in with GitHub for private repos and commits (GitHub's token stays on the editor's server: this browser never holds it), or with your email.</span>
 
-			{notice !== undefined && <span class={"wa-caption-2xs " + ghOk()}>{notice}</span>}
+			<status-line text={notice} variant="success" />
 
-			{error !== undefined && <span class={"wa-caption-2xs " + ghError()}>{error}</span>}
+			<status-line text={error} variant="danger" />
 
 			<div class="wa-cluster wa-gap-xs">
-				<wa-button variant="brand" size="small" disabled={busy} onClick={() => { void signInGithub(); }}>{busy ? "Signing in…" : "Sign in"}</wa-button>
+				<wa-button variant="brand" size="s" disabled={busy} onClick={() => { void signInGithub(); }}>{busy ? "Signing in…" : "Sign in"}</wa-button>
 			</div>
 		</>
 	);

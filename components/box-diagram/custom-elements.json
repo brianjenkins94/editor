@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "BoxDiagram",
+          "tagName": "box-diagram",
+          "description": "Boxes in columns, and the links between them. Choosing one follows its links.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What it's a diagram of, for who can't see it."
+            },
+            {
+              "name": "chosen",
+              "description": "The box that's chosen, by its id: its links stand out, and say what they are."
+            }
+          ],
+          "slots": [],
+          "events": [
+            {
+              "name": "choose",
+              "description": "A box was chosen, or the chosen one again, which lets it go: the event's detail is its id, or null."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": []
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "BoxDiagram",
+          "declaration": {
+            "name": "BoxDiagram",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "box-diagram",
+          "declaration": {
+            "name": "BoxDiagram",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

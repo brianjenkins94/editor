@@ -1,6 +1,5 @@
 /** @jsxImportSource preact */
 import type { ShellFeature } from "./feature";
-import { popoverBody } from "theme/styles/shell";
 import { shared, useStore } from "./feature";
 import { LoadSection } from "./repo-load";
 import { SignInSection } from "./sign-in";
@@ -9,41 +8,25 @@ function GitHubControl() {
 	const { githubUser, githubOpen } = useStore(shared);
 
 	return (
-		<>
-			<icon-button
-				id="shell-github"
-				icon="git-branch"
-				label={githubUser !== undefined
-					? "GitHub · " + githubUser
-					: "GitHub"}
-			/>
+		<toolbar-popover
+			icon="git-branch"
+			label={githubUser !== undefined
+				? "GitHub · " + githubUser
+				: "GitHub"}
+			heading="GitHub"
+			placement="bottom-end"
+			open={githubOpen}
+			onpopover-show={() => { shared.set({ "githubOpen": true }); }}
+			onpopover-hide={() => { shared.set({ "githubOpen": false }); }}
+		>
+			<div class="wa-stack wa-gap-xs">
+				<SignInSection />
 
-			<wa-popover
-				for="shell-github"
-				placement="bottom-end"
-				open={githubOpen}
-				onwa-show={(event: Event) => {
-					if (event.target === event.currentTarget) {
-						shared.set({ "githubOpen": true });
-					}
-				}}
-				onwa-hide={(event: Event) => {
-					if (event.target === event.currentTarget) {
-						shared.set({ "githubOpen": false });
-					}
-				}}
-			>
-				<div class={"wa-stack wa-gap-xs " + popoverBody()} role="group" aria-label="GitHub connection">
-					<span class="wa-font-weight-semibold wa-font-size-s">GitHub</span>
+				<wa-divider />
 
-					<SignInSection />
-
-					<wa-divider />
-
-					<LoadSection />
-				</div>
-			</wa-popover>
-		</>
+				<LoadSection />
+			</div>
+		</toolbar-popover>
 	);
 }
 

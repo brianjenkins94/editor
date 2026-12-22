@@ -1,0 +1,9 @@
+{
+  "title": "share-bar: what a whole is made of, as a bar",
+  "why": "How much of a whole each part is, seen at a glance: a bar with each part as long as its share, in a theme color, and its amount in its tooltip and said for who can't see it. The session reader's count of the words that need a read is one (F-77). Its page, made from its examples (components/share-bar/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/share-bar/",
+    "npm:@brianjenkins94/share-bar"
+  ]
+}

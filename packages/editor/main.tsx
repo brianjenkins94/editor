@@ -1,11 +1,13 @@
 /** @jsxImportSource preact */
 import { isEditorTop, seedFiles } from "./shared/instance";
 import "./shared/hidden-timers";
+import type { AgentLinked } from "./shared/agent-link";
 import { createHub, createRpcClient, serve, windowTransport } from "@brianjenkins94/hub";
 import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, relayLoggerToHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
 import { ensureCrossOriginIsolated, serviceWorkerActive } from "./app/coi";
 import { hostLog } from "./app/logging";
 import { createVscodeWindow } from "./app/vscode";
+import { AGENT_LINKED } from "./shared/agent-link";
 import { reportArchitecture } from "./shared/architecture";
 import { reportSpanMetrics } from "./shared/editor-metrics";
 import { PREVIEW_WINDOW } from "./shared/page-tap";
@@ -72,9 +74,27 @@ if (reset === "wait") {
 	// What in this tab's architecture doesn't conform, for debug-mcp's architecture_state: addressed like a page tool,
 	// but not announced as one.
 	serve(rootHub, "tool.architecture_violations." + tab, async () => tabRpc.request("architecture.violations", undefined, { "timeoutMs": 10_000, "waitForResponderMs": 5000 }));
-	linkDebugMcp(rootHub);
-	void import("./app/tools").then(({ editorTools }) => {
-		servePageTools(rootHub, { "tab": tab, "tools": editorTools(rootHub) });
+	// (another debug-mcp on this machine, as a second one run while developing it: `?debug-mcp-port=7379`)
+	const debugMcpPort = Number(new URLSearchParams(location.search).get("debug-mcp-port"));
+
+	linkDebugMcp(rootHub, Number.isInteger(debugMcpPort) && debugMcpPort > 0 ? `ws://localhost:${String(debugMcpPort)}` : undefined, {
+		"linked": async function(url) {
+			// (debug-mcp may be up before the shell is linked)
+			if (await rootHub.whenInterested(AGENT_LINKED, 60_000)) {
+				rootHub.publish(AGENT_LINKED, { "tab": tab, "url": url } satisfies AgentLinked);
+			}
+		}
+	});
+	void Promise.all([import("./app/tools"), import("./app/repository-tools")]).then(([{ editorTools }, { followRepositoryTools }]) => {
+		const tools = editorTools(rootHub);
+
+		servePageTools(rootHub, {
+			"tab": tab,
+			"tools": tools,
+			"served": function(set) {
+				followRepositoryTools(rootHub, set, new Set(["page_eval", "page_query", ...tools.map(({ name }) => name)]), hostLog);
+			}
+		});
 	});
 
 	const embedded = window.parent !== window;

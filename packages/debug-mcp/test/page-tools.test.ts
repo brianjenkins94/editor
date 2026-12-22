@@ -8,10 +8,14 @@ import type { TestClient } from "../src/testing";
 import * as assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { createHub, serve } from "@brianjenkins94/hub";
+import { createHub, requestOnce, serve, serving } from "@brianjenkins94/hub";
 import { until } from "@brianjenkins94/util/until";
 import { PAGE_TOOLS, PAGE_TOOLS_CHANGED, servePageToolSet } from "../../observability/src/page-tools";
 import { TAB_DISCOVER, TAB_HERE } from "../../observability/src/tabs";
+import type { Exchange } from "../src/exchanges";
+import type { HeldCall } from "../src/hold";
+import { EXCHANGE, EXCHANGES } from "../src/exchanges";
+import { AGENT_HOLD, INSPECTOR_PATH } from "../src/hold";
 import { createDebugMcp } from "../src/server";
 import { connectTestClient } from "../src/testing";
 import { answerAs, linkOver } from "./stand-in-tabs";
@@ -390,4 +394,110 @@ test("a run's question is JUDICIAL's to answer where the person set one, and a c
 	}
 
 	assert.deepEqual((await call("script_run", { "line": "git push origin main", "tab": "t9" })).value, asking("git push origin main"));
+});
+
+test("while something holds the agent's calls, each waits for the person's answer, and a denied one never reaches its tab", async () => {
+	let steps = 0;
+
+	const tab = await linkOver(port, tabHub("held", [{ "name": "game_step", "description": "Step the game.", "inputSchema": { "type": "object", "properties": {} }, "handler": () => {
+		steps += 1;
+
+		return { "steps": steps };
+	} }, { "name": "shop_total", "description": "The shop's total.", "inputSchema": { "type": "object", "properties": {} }, "handler": () => "ran", "step": () => "stepped" }]));
+
+	await toolsWhen((names) => names.includes("game_step") && names.includes("shop_total"));
+
+	const inspector = createHub({ "id": "inspector" });
+	const held: HeldCall[] = [];
+	let answer: { "allow": boolean; "step"?: boolean } = { "allow": false };
+	const unserve = serve(inspector, AGENT_HOLD + ".held", (call) => {
+		held.push(call as HeldCall);
+
+		return answer;
+	});
+
+	const said: Exchange[] = [];
+	const heard = inspector.subscribe(EXCHANGE + ".held", (exchange) => { said.push(exchange as Exchange); });
+	const link = await linkOver(port, inspector, INSPECTOR_PATH);
+
+	try {
+		await until("debug-mcp sees the hold", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? true : undefined));
+
+		const denied = await call("game_step");
+
+		assert.equal(denied.isError, true);
+		assert.match(String(denied.value), /denied game_step/u);
+		assert.equal(steps, 0);
+		assert.deepEqual(held.map(({ tool, tab }) => [tool, tab]), [["game_step", "held"]]);
+
+		answer = { "allow": true };
+		assert.deepEqual((await call("game_step")).value, { "steps": 1 });
+		assert.equal((await call("shop_total")).value, "ran");
+		answer = { "allow": true, "step": true };
+		assert.equal((await call("shop_total")).value, "stepped", "a tool that steps is asked to when the person says to");
+		assert.deepEqual(held.map(({ steps }) => steps), [undefined, undefined, true, true]);
+		// Each is said as it's asked and as it's answered, with what the agent got back; and kept for one that links later.
+		assert.deepEqual(said.slice(0, 6).map(({ tool, choice, outcome, answer }) => [tool, choice, outcome, answer]), [
+			["game_step", undefined, undefined, undefined],
+			["game_step", "denied", undefined, undefined],
+			["game_step", "denied", "failed", "The person denied game_step."],
+			["game_step", undefined, undefined, undefined],
+			["game_step", "allowed", undefined, undefined],
+			["game_step", "allowed", "answered", JSON.stringify({ "steps": 1 }, null, 2)]
+		]);
+		assert.deepEqual((await requestOnce(inspector, EXCHANGES, { "tab": "held" }) as Exchange[]).map(({ tool, choice }) => [tool, choice]), [
+			["game_step", "denied"],
+			["game_step", "allowed"],
+			["shop_total", "allowed"],
+			["shop_total", "stepped"]
+		]);
+		// Another tab's calls aren't this one's to hold.
+		assert.deepEqual((await call("game_status", { "client": "client-1", "tab": "t1" })).value, { "client": "client-1", "state": "in sync" });
+		assert.equal(held.length, 4);
+		heard();
+		unserve();
+		await until("debug-mcp sees nothing holds", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? undefined : true));
+		assert.deepEqual((await call("game_step")).value, { "steps": 2 }, "with nothing holding, a call runs as it always has");
+
+		// An agent that stops waiting takes its question back: allowed after that, it doesn't run.
+		let stopped = false;
+		const late = Promise.withResolvers<unknown>();
+		const unasked = serve(inspector, AGENT_HOLD + ".held", (_call, { signal }) => {
+			signal.addEventListener("abort", () => { stopped = true; });
+
+			return late.promise;
+		});
+
+		await until("debug-mcp sees the hold", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? true : undefined));
+		await assert.rejects(client.callTool({ "name": "game_step", "arguments": {} }, undefined, { "timeout": 300 }), /timed out/u);
+		await until("the question taken back", () => (stopped ? true : undefined));
+		late.resolve({ "allow": true });
+		await until("it's kept as unanswered", async () => ((await requestOnce(inspector, EXCHANGES, { "tab": "held" }) as Exchange[]).at(-1).choice === "unanswered" ? true : undefined));
+		assert.equal(steps, 2);
+		unasked();
+		await until("debug-mcp sees nothing holds again", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? undefined : true));
+
+		// An inspector that goes with a call held can't answer it: the agent hears at once, and it doesn't run.
+		let asked = false;
+
+		serve(inspector, AGENT_HOLD + ".held", () => {
+			asked = true;
+
+			return new Promise(() => { /* nobody answers */ });
+		});
+		await until("debug-mcp sees the hold again", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? true : undefined));
+
+		const waiting = call("game_step");
+
+		await until("the call is held", () => (asked ? true : undefined));
+		link.close();
+		assert.match(String((await waiting).value), /inspector closed/u);
+		assert.equal(steps, 2);
+		tab.close();
+		await toolsWhen((names) => !names.includes("game_step"));
+	} finally {
+		unserve();
+		link.close();
+		tab.close();
+	}
 });

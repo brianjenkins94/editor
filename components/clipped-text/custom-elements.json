@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "ClippedText",
+          "tagName": "clipped-text",
+          "description": "Long text as it is, its first lines until it's opened.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "text",
+              "description": "The text, shown as it is, its line breaks its own."
+            },
+            {
+              "name": "label",
+              "description": "What the text is, above it."
+            },
+            {
+              "name": "lines",
+              "description": "How many of its lines show until it's opened: 20 unless set."
+            }
+          ],
+          "slots": [],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-icon",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "ClippedText",
+          "declaration": {
+            "name": "ClippedText",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "clipped-text",
+          "declaration": {
+            "name": "ClippedText",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

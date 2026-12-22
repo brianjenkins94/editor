@@ -10,6 +10,14 @@ type WaAttributes = HTMLAttributes<HTMLElement> & Record<string, unknown>;
 declare module "preact" {
 	namespace JSX {
 		interface IntrinsicElements {
+			"action-callout": WaAttributes;
+			"async-view": WaAttributes;
+			"box-diagram": WaAttributes;
+			"confirm-inline": WaAttributes;
+			"heading-row": WaAttributes;
+			"inline-form": WaAttributes;
+			"stat-card": WaAttributes;
+			"status-line": WaAttributes;
 			"wa-page": WaAttributes;
 			"wa-card": WaAttributes;
 			"wa-button": WaAttributes;
@@ -20,6 +28,7 @@ declare module "preact" {
 			"wa-checkbox": WaAttributes;
 			"wa-select": WaAttributes;
 			"wa-option": WaAttributes;
+			"wa-qr-code": WaAttributes;
 			"wa-relative-time": WaAttributes;
 			"wa-divider": WaAttributes;
 			"wa-dialog": WaAttributes;

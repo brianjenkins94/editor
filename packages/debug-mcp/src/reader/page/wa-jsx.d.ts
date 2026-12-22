@@ -6,6 +6,9 @@ type WaAttributes = HTMLAttributes<HTMLElement> & Record<string, unknown>;
 declare module "preact" {
 	namespace JSX {
 		interface IntrinsicElements {
+			"async-view": WaAttributes;
+			"heading-row": WaAttributes;
+			"share-bar": WaAttributes;
 			"wa-badge": WaAttributes;
 			"wa-button": WaAttributes;
 			"wa-button-group": WaAttributes;

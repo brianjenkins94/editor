@@ -8,11 +8,11 @@ export const accountStyles = stylesheet({
 	".account-mono": {
 		"fontFamily": "var(--wa-font-family-code)"
 	},
-	// The QR code's SVG draws its own white background (and quiet zone), so it scans in a dark theme too.
+	// Dark on light, its margin too, whatever the theme: a phone's camera reads no other.
 	".account-qr": {
-		"width": "12rem",
-		"height": "12rem",
-		"imageRendering": "pixelated"
+		"padding": "var(--wa-space-m)",
+		"background": "var(--wa-color-gray-95)",
+		"color": "var(--wa-color-gray-05)"
 	},
 	".account-recovery": {
 		"display": "grid",

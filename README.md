@@ -73,12 +73,15 @@ through `packages/theme` (F-10), and ESLint's messages name what to use instead.
   never only to be styled.
 - **Components first, apart from the feature:** a feature's interface starts as composed components designed for any use,
   and the feature is the code that feeds them. A component takes attributes, slots and plain data and fires events; it
-  links to nothing and imports none of a feature's code. Its own `index.html` shows each of its states with made-up
-  data, its test opens that page, and `components/collection` shows them all in frames (D-70).
+  links to nothing and imports none of a feature's code. Its `src/examples.ts` gives each of its states with
+  made-up data, by name; lib makes its page from them, which its test opens, and the page at `/components/index.html` to look
+  through them all on, at any width, light or dark (D-70).
 - **Look before writing:** Web Awesome's installed copy (`packages/theme/node_modules/@awesome.me/webawesome/dist/`)
   has it all. `custom-elements.json` gives each component's attributes, slots, parts and custom properties;
   `styles/utilities/` the classes; `styles/themes/` and `styles/color/` the tokens. A component not allowed yet is one
-  file in `packages/theme/src/components/`.
+  file in `packages/theme/src/components/`. A component starts from the nearest of Web Awesome Pro's patterns, where this
+  machine has them (`components/patterns/`, which git ignores: their license doesn't allow publishing them, and `npm run dev` lists beside the components), and is
+  composed for itself, never pasted from one (F-169).
 - **Values:** `--wa-*` tokens, never literal colors, sizes or radii; in VS Code's document and the shell `theme/vscode`
   maps them onto `--vscode-*`.
 - **What's left is budgeted, file by file:** a surface's styles (`packages/theme/src/styles/<surface>.ts`) and a
@@ -117,6 +120,8 @@ Install with the week's cooldown (CLAUDE.md, *Setup*), then serve the editor fro
 ```sh
 npm run dev
 ```
+
+The components' pages (D-70) are served from the root, by the same command there.
 
 Vite prints where it's listening; `PORT` picks the port. `npm run build` there writes the static site to `docs/` (F-6).
 

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "ShareBar",
+          "tagName": "share-bar",
+          "description": "What a whole is made of, each part as long as its share.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What the whole is, for who can't see it."
+            }
+          ],
+          "slots": [],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": []
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "ShareBar",
+          "declaration": {
+            "name": "ShareBar",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "share-bar",
+          "declaration": {
+            "name": "ShareBar",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

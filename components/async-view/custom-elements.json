@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "AsyncView",
+          "tagName": "async-view",
+          "description": "What's loading, what failed, that there's nothing, or what came.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "busy",
+              "description": "It's on its way: a spinner, over what's here already."
+            },
+            {
+              "name": "problem",
+              "description": "What went wrong, which is said whatever else is set."
+            },
+            {
+              "name": "empty",
+              "description": "What's said when nothing came: set only then."
+            },
+            {
+              "name": "about",
+              "description": "More about there being nothing, where that's all a page has: what will come here, or where it went."
+            },
+            {
+              "name": "icon",
+              "description": "The icon over both, by its name in theme/icons: an inbox unless set."
+            }
+          ],
+          "slots": [
+            {
+              "name": "",
+              "description": "What came."
+            }
+          ],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-callout",
+            "wa-icon",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "AsyncView",
+          "declaration": {
+            "name": "AsyncView",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "async-view",
+          "declaration": {
+            "name": "AsyncView",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

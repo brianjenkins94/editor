@@ -19,7 +19,7 @@
   },
   "scripts": {
     "start": "tsx src/bin.ts",
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/store.ts,src/reader/keywords.ts,src/reader/marks.ts,src/reader/questions.ts\" --run \"node --import tsx\" && tsx ../silo/cli/index.ts test --files \"test/*.test.ts\" --run \"node --import tsx --test --test-force-exit\""
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/store.ts,src/reader/keywords.ts,src/reader/marks.ts,src/reader/questions.ts,src/otlp.ts\" --run \"node --import tsx\" && tsx ../silo/cli/index.ts test --files \"test/*.test.ts\" --run \"node --import tsx --test --test-force-exit\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "latest",
@@ -35,7 +35,10 @@
   "devDependencies": {
     "@anthropic-ai/claude-code": "latest",
     "@awesome.me/webawesome": "latest",
+    "@brianjenkins94/async-view": "file:../../components/async-view",
     "@brianjenkins94/backlog": "file:../backlog",
+    "@brianjenkins94/heading-row": "file:../../components/heading-row",
+    "@brianjenkins94/share-bar": "file:../../components/share-bar",
     "@brianjenkins94/hub": "file:../hub",
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
     "@types/node": "latest",

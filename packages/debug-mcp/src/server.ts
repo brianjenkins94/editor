@@ -8,6 +8,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AgentCalls, AgentToolCall } from "./agent";
+import type { Exchanges } from "./exchanges";
 import type { Hub, RpcClient } from "@brianjenkins94/hub";
 import type { WebSocket } from "ws";
 
@@ -26,8 +27,11 @@ import { discoverTabs, markOutdated, TAB_HERE, TAB_LEAVING } from "../../observa
 
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
-import { agentCalls } from "./agent";
+import { AGENT_SOURCE, agentCalls } from "./agent";
 import { withFindings } from "./agent-audit";
+import { exchangesOn } from "./exchanges";
+import { INSPECTOR_PATH } from "./hold";
+import { otlpReceiver } from "./otlp";
 import { cdpMemory } from "./cdp-memory";
 import { sayGone } from "./gone";
 import { sessionReader } from "./reader";
@@ -59,6 +63,9 @@ function originAllowed(origin: string | undefined, extra: string[]): boolean {
 
 export interface DebugMcp {
 	"hub": Hub;
+	// (what inspectors link to, apart from the tabs, and the agent's calls to the tabs as they're shown there: exchanges.ts)
+	"inspectors": Hub;
+	"exchanges": Exchanges;
 	"store": RecordStore;
 	/** A tab's live architecture — its contexts' `$sys.arch` reports (see architecture_state). Per tab: each tab is its
 	 *  own tree, and their hubs' ids collide (every editor tab has a `root`, every netsim tab a `referee`). */
@@ -136,14 +143,21 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 	const hub = createHub({ "id": "debug-mcp" });
 	const store = new RecordStore({ "max": options.max });
 	const links = new Set<WebSocket>();
+	// (a hub of their own: what the agent asked and got back is said here, and whether a held call may run, and a tab, or a
+	// program running in one, is to hear and answer neither)
+	const inspectors = createHub({ "id": "debug-mcp-inspectors" });
+	const inspecting = new Set<WebSocket>();
+	const exchanges = exchangesOn(inspectors);
 	const agent = agentCalls(store, () => links.size > 0, { "usageFile": options.usageFile });
 
 	serve(hub, "agent.tools", () => withFindings(agent.usage()));
 	// (another agent session's MCP, relayed: sessions.ts; else a hook's report)
 	const sessions = mcpSessions(() => debugMcp);
 	const reader = sessionReader(options.reader);
+	// (any agent's own OpenTelemetry, its spans the agent's as the hook's reports are)
+	const otlp = otlpReceiver(agent.file, AGENT_SOURCE);
 	const http = createServer((request, response) => {
-		if (!sessions.handle(request, response) && !reader(request, response)) {
+		if (!sessions.handle(request, response) && !reader(request, response) && !otlp(request, response)) {
 			agentReport(agent, request, response);
 		}
 	});
@@ -314,6 +328,18 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 			return;
 		}
 
+		if (request.url === INSPECTOR_PATH) {
+			const uninspect = inspectors.link(websocketTransport(socket), { "transit": false });
+
+			inspecting.add(socket);
+			socket.addEventListener("close", () => {
+				inspecting.delete(socket);
+				uninspect();
+			});
+
+			return;
+		}
+
 		links.add(socket);
 
 		// Listening for close BEFORE linking, so this runs first: the hub unlinks on close too (websocketTransport's
@@ -364,6 +390,8 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 
 	const debugMcp: DebugMcp = {
 		"hub": hub,
+		"inspectors": inspectors,
+		"exchanges": exchanges,
 		"store": store,
 		"archOf": (tab) => {
 			const link = linkOf(tab);
@@ -404,7 +432,7 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 		"agent": agent,
 		"sessions": sessions.count,
 		"close": () => new Promise<void>((resolve) => {
-			for (const socket of links) {
+			for (const socket of [...links, ...inspecting]) {
 				socket.close();
 			}
 

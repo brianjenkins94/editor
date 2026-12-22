@@ -1,7 +1,6 @@
 import type { Hub } from "@brianjenkins94/hub";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { logger } from "@brianjenkins94/util/logger";
-import { previewDevtools } from "theme/styles/shell";
 
 const log = logger({ "source": "shell" });
 
@@ -163,15 +162,12 @@ export interface DevtoolsPanel {
 
 export function openDevtoolsPanel(hub: Hub, key: string, preview: HTMLIFrameElement): DevtoolsPanel {
 	const rpc = createRpcClient(hub);
-	const element = document.createElement("div");
 	const frame = document.createElement("iframe");
 	let blobUrl: string | undefined;
 	let generation = 0;
 
-	element.className = previewDevtools();
 	frame.title = "DevTools";
 	frame.setAttribute("sandbox", "allow-scripts");
-	element.append(frame);
 
 	const toFrontend = (message: string): void => {
 		frame.contentWindow?.postMessage(message, "*");
@@ -221,7 +217,7 @@ export function openDevtoolsPanel(hub: Hub, key: string, preview: HTMLIFrameElem
 	start();
 
 	return {
-		"element": element,
+		"element": frame,
 		"dispose": () => {
 			offEvents();
 			globalThis.removeEventListener("message", onMessage);
@@ -231,7 +227,7 @@ export function openDevtoolsPanel(hub: Hub, key: string, preview: HTMLIFrameElem
 				URL.revokeObjectURL(blobUrl);
 			}
 
-			element.remove();
+			frame.remove();
 		}
 	};
 }

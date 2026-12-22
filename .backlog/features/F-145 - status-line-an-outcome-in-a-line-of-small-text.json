@@ -1,5 +1,9 @@
 {
   "title": "status-line: an outcome in a line of small text",
-  "why": "One line of small text saying how something went, in red when it failed and green when it worked, announced to a screen reader. It's written 8 times in the shell (commit, sign-in, loading a repo, the git panel), each with theme/styles/shell's ghError or ghOk.",
-  "parent": "F-24"
+  "why": "One line of small text saying how something went, in red when it failed and green when it worked, said to a screen reader as it changes, an alert only when it failed. With nothing to say it takes no room, so it can stay where it is and be told. The shell's commits, sign-in and repository loading say how they went in it. Its page, made from its examples (components/status-line/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/status-line/",
+    "npm:@brianjenkins94/status-line"
+  ]
 }

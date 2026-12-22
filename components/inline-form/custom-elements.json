@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "InlineForm",
+          "tagName": "inline-form",
+          "description": "A field and the button that sends it.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What the field is for, above it."
+            },
+            {
+              "name": "label-hidden",
+              "description": "Its label is only said, not shown: what's around it says it."
+            },
+            {
+              "name": "placeholder",
+              "description": "What's in the field while it's empty."
+            },
+            {
+              "name": "value",
+              "description": "What the field holds: also a property, which is what it holds now."
+            },
+            {
+              "name": "type",
+              "description": "What's typed, as wa-input's: text unless set, or email."
+            },
+            {
+              "name": "autocomplete",
+              "description": "What a browser may fill it in with, as an input's: one-time-code, email."
+            },
+            {
+              "name": "verbatim",
+              "description": "A name or an address: nothing in it is corrected, capitalized or spell-checked."
+            },
+            {
+              "name": "multiline",
+              "description": "The field takes more than one line, Enter a new one, and the button is under it."
+            },
+            {
+              "name": "action",
+              "description": "What the button says. With none, there's no button: Enter sends it."
+            },
+            {
+              "name": "variant",
+              "description": "The button's, as wa-button's: brand unless set."
+            },
+            {
+              "name": "disabled",
+              "description": "Nothing can be sent now, whatever's in the field."
+            },
+            {
+              "name": "busy",
+              "description": "What was sent is being worked on: a spinner on the button, and nothing more is sent."
+            },
+            {
+              "name": "problem",
+              "description": "What went wrong, under them."
+            }
+          ],
+          "slots": [],
+          "events": [
+            {
+              "name": "send",
+              "description": "Its button was clicked, or Enter pressed: the event's detail is what the field holds, its ends trimmed. Never empty."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-icon",
+            "wa-input",
+            "wa-spinner",
+            "wa-textarea"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "InlineForm",
+          "declaration": {
+            "name": "InlineForm",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "inline-form",
+          "declaration": {
+            "name": "InlineForm",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -41,18 +41,5 @@ export const readerStyles = stylesheet({
 	".record": {
 		"maxHeight": "50vh",
 		"overflow": "auto"
-	},
-	".meter": {
-		"width": "100%",
-		"height": "var(--wa-space-xs)"
-	},
-	".meter-highlighted": {
-		"fill": "var(--wa-color-warning-fill-normal)"
-	},
-	".meter-plain": {
-		"fill": "var(--wa-color-text-quiet)"
-	},
-	".meter-dimmed": {
-		"fill": "var(--wa-color-neutral-fill-normal)"
 	}
 });

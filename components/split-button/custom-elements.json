@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "SplitButton",
+          "tagName": "split-button",
+          "description": "A button, and beside it a menu of the other ways it can go.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What the button says."
+            },
+            {
+              "name": "hint",
+              "description": "What it does, as its tooltip: its label unless set."
+            },
+            {
+              "name": "more",
+              "description": "What the menu is of, for who can't see it: \"More ways to\" and the label unless set."
+            },
+            {
+              "name": "disabled",
+              "description": "It's shown, but can't be clicked, nor its menu opened."
+            },
+            {
+              "name": "loading",
+              "description": "What was chosen is being done: the button says so, and neither can be clicked."
+            }
+          ],
+          "slots": [],
+          "events": [
+            {
+              "name": "choose",
+              "description": "It was clicked, or a way in its menu was: the event's detail is the way's place in `ways`, or -1 for the button's own."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-button-group",
+            "wa-dropdown",
+            "wa-dropdown-item",
+            "wa-icon",
+            "wa-option",
+            "wa-popup",
+            "wa-select",
+            "wa-spinner",
+            "wa-tag"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "SplitButton",
+          "declaration": {
+            "name": "SplitButton",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "split-button",
+          "declaration": {
+            "name": "SplitButton",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -22,25 +22,15 @@ export function Overview({ "switch": killSwitch }: { "switch"?: ComponentChildre
 	const sessions = useRead("/sessions");
 	const today = useRead("/audit?since=24h&limit=500");
 	const suspicious = today.data?.rows.filter((row) => !ROUTINE.has(row.event));
-	const card = (label: string, value: number | undefined, href: string) => (
-		<a class="wa-link-plain" href={href}>
-			<wa-card>
-				<div class="wa-stack wa-gap-2xs">
-					<span class="wa-caption-m">{label}</span>
-					<strong class="wa-heading-2xl">{value ?? "…"}</strong>
-				</div>
-			</wa-card>
-		</a>
-	);
 
 	return (
 		<section class="wa-stack wa-gap-l">
 			<h1 class="wa-heading-xl">Overview</h1>
 			<div class="wa-grid wa-gap-l stats">
-				{card("Users", users.data?.users.length, "#/users")}
-				{card("Live sign-ins", sessions.data?.sessions.length, "#/sessions")}
-				{card("Audit rows, last 24 hours", today.data?.rows.length, "#/audit?since=24h")}
-				{card("Worth a look, last 24 hours", suspicious?.length, "#/audit?since=24h&suspicious=true")}
+				<stat-card label="Users" value={users.data?.users.length} href="#/users" />
+				<stat-card label="Live sign-ins" value={sessions.data?.sessions.length} href="#/sessions" />
+				<stat-card label="Audit rows, last 24 hours" value={today.data?.rows.length} href="#/audit?since=24h" />
+				<stat-card label="Worth a look, last 24 hours" value={suspicious?.length} href="#/audit?since=24h&suspicious=true" />
 			</div>
 			{killSwitch}
 		</section>

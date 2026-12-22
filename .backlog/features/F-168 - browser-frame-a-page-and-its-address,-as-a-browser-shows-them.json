@@ -1,0 +1,12 @@
+{
+  "title": "browser-frame: a page and its address, as a browser shows them",
+  "why": "A page in a frame, under an address bar that says where it is and says when somewhere else is typed, and room under it for what's docked, like its DevTools. It asks where to go rather than going, as only what made the page knows what an address in it means. The preview windows are ones (F-23). Its page's frame is never moved, as one that's moved loads again. Its page, made from its examples (components/browser-frame/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/browser-frame/",
+    "npm:@brianjenkins94/browser-frame"
+  ],
+  "needs": [
+    "F-144"
+  ]
+}

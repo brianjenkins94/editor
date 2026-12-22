@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "TitledPane",
+          "tagName": "titled-pane",
+          "description": "A title's line, a body that scrolls, and a footer that stays.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "heading",
+              "description": "Its title, cut short where there's no room."
+            },
+            {
+              "name": "note",
+              "description": "Quiet text after it: a count, or a few words."
+            },
+            {
+              "name": "padded",
+              "description": "Room around its body, as its title and footer have: for text, not rows that reach its edges."
+            }
+          ],
+          "slots": [
+            {
+              "name": "start",
+              "description": "What's before its title, one element."
+            },
+            {
+              "name": "actions",
+              "description": "Its controls, at its title's end, one element."
+            },
+            {
+              "name": "",
+              "description": "Its body, one element, which scrolls."
+            },
+            {
+              "name": "footer",
+              "description": "What stays under its body, one element."
+            }
+          ],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": []
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "TitledPane",
+          "declaration": {
+            "name": "TitledPane",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "titled-pane",
+          "declaration": {
+            "name": "TitledPane",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

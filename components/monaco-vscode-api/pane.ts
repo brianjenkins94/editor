@@ -27,7 +27,8 @@
  * The pane's first line is reserved: while a pane shows, the editor has a line's padding above its first line (given
  * back when the pane goes), and the pane puts a strip of tabs there — the views the consumer gives (`showPaneViews`): the
  * margin as it is, and the program's other projections (packages/editor/RUNTIME-EVIDENCE.md, *Projections*). The strip is pinned: it stays at the top as the
- * code scrolls, the pane's rows passing under it.
+ * code scrolls, the pane's rows passing under it. It's a <pane-tabs> element (components/pane-tabs), which the consumer's
+ * page defines: this bundle holds none of our elements.
  *
  * Runs (RUNNING.md, unattended runs): the strip ends with a ball for each run of the file the consumer keeps
  * (`showPaneRuns`), the one shown held, a click picking another; and a run rolls a ball down the gutter column along the
@@ -69,7 +70,11 @@ const ROLL_MS = 1600;
 const STEP_MS = 110;
 
 /** The views every pane's strip offers, the one shown, and what to do when another's chosen. */
-let views: { "list": PaneView[]; "active": string; "select": (id: string) => void } = { "list": [], "active": "", "select": () => undefined };
+let views: { "list": PaneView[]; "active": string; "select": (id: string) => void } = {
+	"list": [],
+	"active": "",
+	"select": () => undefined
+};
 
 /** The gutter column's width, at the line-decorations lane's left end: a mark sits in it as VS Code's change bar would
  *  (the editor's theme: theme/exceptions/margin.css, which the editor's pane-views.ts puts in), with room for a consumer's badge centred on it. */
@@ -89,7 +94,9 @@ let divider = ((): number | undefined => {
 	try {
 		const stored = Number(localStorage.getItem(DIVIDER_KEY));
 
-		return stored > 0 && stored < 1 ? stored : undefined;
+		return stored > 0 && stored < 1
+			? stored
+			: undefined;
 	} catch {
 		return undefined; // no storage: the default
 	}
@@ -112,7 +119,11 @@ function cellsOf(entries: PaneEntry[]): { "fromLine": number; "toLine": number; 
 			last.toLine = Math.max(last.toLine, entry.toLine);
 			last.entries.push(entry);
 		} else {
-			cells.push({ "fromLine": entry.fromLine, "toLine": entry.toLine, "entries": [entry] });
+			cells.push({
+				"fromLine": entry.fromLine,
+				"toLine": entry.toLine,
+				"entries": [entry]
+			});
 		}
 	}
 
@@ -129,18 +140,22 @@ class Frame implements monaco.editor.IOverlayWidget {
 	private readonly listeners: monaco.IDisposable[] = [];
 	private readonly resize = new ResizeObserver(() => { this.layout(); });
 	private readonly sash = document.createElement("div");
-	/** The tabs on the pane's first line (the editor's top padding is that line). */
-	private readonly tabs = document.createElement("div");
+	/** The strip on the pane's first line (the editor's top padding is that line). */
+	private readonly tabs = document.createElement("pane-tabs") as HTMLElement & { "views": PaneView[]; "runs": PaneRunBall[] };
+	private pick: (id: string) => void = () => undefined;
 	/** The gutter column, an overlay of its own left of the code. */
 	private readonly gutter = document.createElement("div");
-	private readonly gutterWidget: monaco.editor.IOverlayWidget = { "getId": () => "notes-margin-gutter", "getDomNode": () => this.gutter, "getPosition": () => null };
+	private readonly gutterWidget: monaco.editor.IOverlayWidget = {
+		"getId": () => "notes-margin-gutter",
+		"getDomNode": () => this.gutter,
+		"getPosition": () => null
+	};
+
 	private marks: { "line": number; "element": HTMLElement }[] = [];
 	/** A run's ball in the gutter column, the line it's on (none: hidden), and the step it takes next. */
 	private readonly ball = document.createElement("div");
 	private ballLine: number | undefined;
 	private rolling: ReturnType<typeof setTimeout> | undefined;
-	/** The file's runs, at the strip's end. */
-	private readonly runs = document.createElement("div");
 	private cells: Cell[] = [];
 	/** The cards drawn around groups of lines, behind the cells. */
 	private groups: { "fromLine": number; "toLine": number; "element": HTMLElement }[] = [];
@@ -160,9 +175,9 @@ class Frame implements monaco.editor.IOverlayWidget {
 		this.ball.className = "notes-margin-ball wa-border-radius-circle";
 		this.ball.hidden = true;
 		this.gutter.append(this.ball);
-		this.runs.className = "notes-margin-runs wa-align-items-center wa-gap-3xs";
-		this.tabs.className = "notes-margin-tabs wa-gap-3xs";
-		this.tabs.setAttribute("role", "tablist");
+		this.tabs.className = "notes-margin-tabs";
+		this.tabs.addEventListener("view", (event) => { views.select((event as CustomEvent<string>).detail); });
+		this.tabs.addEventListener("run", (event) => { this.pick((event as CustomEvent<string>).detail); });
 		this.element.append(this.sash, this.tabs);
 		this.renderTabs();
 		this.sash.addEventListener("pointerdown", (event) => { this.drag(event); });
@@ -208,51 +223,15 @@ class Frame implements monaco.editor.IOverlayWidget {
 	/** The strip's tabs, as `views` has them now. */
 	public renderTabs(): void {
 		this.tabs.hidden = views.list.length === 0;
-		this.tabs.replaceChildren(this.runs);
-		this.tabs.prepend(...views.list.map((view) => {
-			// eslint-disable-next-line webawesome/prefer-components -- native until the Margin's strip is pane-tabs (F-156)
-			const tab = document.createElement("button");
-
-			tab.className = "notes-margin-tab wa-color-text-quiet";
-			tab.type = "button";
-			tab.textContent = view.label;
-			tab.disabled = view.disabled === true;
-			tab.setAttribute("role", "tab");
-			tab.setAttribute("aria-selected", String(view.id === views.active));
-
-			if (view.title !== undefined) {
-				tab.title = view.title;
-			}
-
-			tab.addEventListener("click", () => {
-				if (view.id !== views.active) {
-					views.select(view.id);
-				}
-			});
-
-			return tab;
-		}));
+		this.tabs.views = views.list;
+		this.tabs.setAttribute("view", views.active);
 	}
 
 	/** The file's runs at the strip's end, a ball each (oldest first), `pick` called with another's id when it's clicked. */
 	public renderRuns(list: PaneRunBall[], pick: (id: string) => void): void {
-		this.runs.replaceChildren(...list.map((run) => {
-			// eslint-disable-next-line webawesome/prefer-components -- native until the Margin's strip is pane-tabs (F-156)
-			const ball = document.createElement("button");
-
-			ball.className = `notes-margin-run wa-border-radius-circle${run.state === undefined ? "" : ` ${run.state}`}`;
-			ball.type = "button";
-			ball.title = run.title;
-			ball.setAttribute("aria-label", run.title);
-			ball.setAttribute("aria-pressed", String(run.picked === true));
-			ball.addEventListener("click", () => {
-				if (run.picked !== true) {
-					pick(run.id);
-				}
-			});
-
-			return ball;
-		}));
+		this.pick = pick;
+		this.tabs.runs = list;
+		this.tabs.setAttribute("run", list.find((run) => run.picked === true)?.id ?? "");
 	}
 
 	/** Roll the ball down the gutter column through `lines` (0-based, in the order a run went), then let it settle. */
@@ -401,7 +380,12 @@ class Frame implements monaco.editor.IOverlayWidget {
 			this.element.append(element);
 			this.resize.observe(element);
 
-			return { "fromLine": cell.fromLine, "toLine": cell.toLine, "element": element, "items": items };
+			return {
+				"fromLine": cell.fromLine,
+				"toLine": cell.toLine,
+				"element": element,
+				"items": items
+			};
 		});
 		this.layout();
 	}
@@ -464,7 +448,12 @@ class Frame implements monaco.editor.IOverlayWidget {
 		this.applying = true;
 
 		try {
-			this.editor.updateOptions({ "padding": { ...this.editor.getRawOptions().padding, "top": lineHeight } });
+			this.editor.updateOptions({
+				"padding": {
+					...this.editor.getRawOptions().padding,
+					"top": lineHeight
+				}
+			});
 		} finally {
 			this.applying = false;
 		}
@@ -475,7 +464,9 @@ class Frame implements monaco.editor.IOverlayWidget {
 	private wrapAt(column: number): void {
 		const raw = this.editor.getRawOptions();
 		const model = this.editor.getModel();
-		const wanted: monaco.editor.IEditorOptions = this.wrap ? { "wordWrap": "bounded", "wordWrapColumn": column } : { "wordWrap": "off" };
+		const wanted: monaco.editor.IEditorOptions = this.wrap
+			? { "wordWrap": "bounded", "wordWrapColumn": column }
+			: { "wordWrap": "off" };
 		const overridden = this.editor.getOption(monaco.editor.EditorOption.wordWrapOverride2) !== "inherit";
 
 		if (raw.wordWrap === wanted.wordWrap && (!this.wrap || raw.wordWrapColumn === column) && !overridden) {
@@ -536,7 +527,14 @@ class Frame implements monaco.editor.IOverlayWidget {
 
 	/** Mark `entry`'s span in the editor (or none). */
 	private mark(entry: PaneEntry | undefined): void {
-		this.marked = this.editor.deltaDecorations(this.marked, entry === undefined ? [] : [{ "range": new monaco.Range(entry.fromLine + 1, 1, entry.toLine + 1, 1), "options": { "isWholeLine": true, "className": "notes-margin-marked" } }]);
+		this.marked = this.editor.deltaDecorations(this.marked, entry === undefined
+			? []
+			: [
+					{
+						"range": new monaco.Range(entry.fromLine + 1, 1, entry.toLine + 1, 1),
+						"options": { "isWholeLine": true, "className": "notes-margin-marked" }
+					}
+				]);
 	}
 
 	/** Size each tall cell's view zone (the code side of the row grows by the difference), then place everything. */
@@ -556,7 +554,16 @@ class Frame implements monaco.editor.IOverlayWidget {
 					accessor.removeZone(cell.zone.id);
 				}
 
-				cell.zone = height === 0 ? undefined : { "id": accessor.addZone({ "afterLineNumber": cell.toLine + 1, "heightInPx": height, "domNode": document.createElement("div") }), "height": height };
+				cell.zone = height === 0
+					? undefined
+					: {
+							"id": accessor.addZone({
+								"afterLineNumber": cell.toLine + 1,
+								"heightInPx": height,
+								"domNode": document.createElement("div")
+							}),
+							"height": height
+						};
 			}
 		});
 		this.place();
@@ -573,7 +580,9 @@ class Frame implements monaco.editor.IOverlayWidget {
 				const below = this.editor.getTopForLineNumber(item.line + 1) - top - bottom;
 
 				// eslint-disable-next-line webawesome/no-inline-styles -- dynamic geometry: down to its line (no room: the sheet's gap)
-				item.element.style.marginTop = item.element.previousElementSibling === null || below < 0 ? "" : `${below}px`;
+				item.element.style.marginTop = item.element.previousElementSibling === null || below < 0
+					? ""
+					: `${below}px`;
 				bottom = item.element.offsetTop + item.element.offsetHeight;
 			}
 		}
@@ -607,7 +616,9 @@ class Frame implements monaco.editor.IOverlayWidget {
 		const span = right - layout.contentLeft;
 		// (but never less than room to write in — a blank file's longest line is none — of CODE_COLUMNS, or 40% of the way)
 		const room = Math.min(CODE_COLUMNS * font.typicalHalfwidthCharacterWidth, span * 0.4);
-		const left = layout.contentLeft + (divider === undefined ? Math.min(Math.max((longest + 3) * font.typicalHalfwidthCharacterWidth, room), span * 0.6) : span * divider);
+		const left = layout.contentLeft + (divider === undefined
+			? Math.min(Math.max((longest + 3) * font.typicalHalfwidthCharacterWidth, room), span * 0.6)
+			: span * divider);
 		const cursor = (this.editor.getPosition()?.lineNumber ?? 0) - 1;
 
 		const lineHeight = this.editor.getOption(monaco.editor.EditorOption.lineHeight);
@@ -615,7 +626,12 @@ class Frame implements monaco.editor.IOverlayWidget {
 		this.reserveFirstLine(lineHeight);
 		this.wrapAt(Math.max(20, Math.floor((left - layout.contentLeft) / font.typicalHalfwidthCharacterWidth) - 2));
 		// eslint-disable-next-line webawesome/no-inline-styles -- dynamic geometry: the frame beside the code, as the editor lays out
-		Object.assign(this.element.style, { "left": `${left}px`, "width": `${right - left}px`, "height": `${layout.height}px`, "lineHeight": `${lineHeight}px` });
+		Object.assign(this.element.style, {
+			"left": `${left}px`,
+			"width": `${right - left}px`,
+			"height": `${layout.height}px`,
+			"lineHeight": `${lineHeight}px`
+		});
 		// eslint-disable-next-line webawesome/no-inline-styles -- dynamic geometry: the reserved first line, as tall as the editor's lines
 		this.tabs.style.height = `${lineHeight}px`;
 		// The editor's own font for code in a note (VS Code's --vscode-editor-font-* aren't defined in here).
@@ -640,7 +656,17 @@ class Frame implements monaco.editor.IOverlayWidget {
 		for (const cell of this.cells) {
 			// eslint-disable-next-line webawesome/no-inline-styles -- dynamic geometry: beside its span, as the editor scrolls
 			cell.element.style.top = `${this.editor.getTopForLineNumber(cell.fromLine + 1) - this.editor.getScrollTop()}px`;
-			cell.element.classList.toggle("lit", cell.fromLine <= cursor && cursor <= cell.toLine);
+
+			const lit = cell.fromLine <= cursor && cursor <= cell.toLine;
+
+			// (an entry hears it's lit, for what it shows only then)
+			if (cell.element.classList.contains("lit") !== lit) {
+				cell.element.classList.toggle("lit", lit);
+
+				for (const { element } of cell.items) {
+					element.dispatchEvent(new CustomEvent("lit", { "detail": lit }));
+				}
+			}
 		}
 
 		// Each card around its lines, with the view zone after its last line (an entry taller than its span) inside it.
@@ -648,7 +674,9 @@ class Frame implements monaco.editor.IOverlayWidget {
 
 		for (const group of this.groups) {
 			const top = this.editor.getTopForLineNumber(group.fromLine + 1);
-			const bottom = group.toLine + 2 <= lineCount ? this.editor.getTopForLineNumber(group.toLine + 2) : this.bottomOf(group.toLine) + (this.cells.find((cell) => cell.toLine === group.toLine)?.zone?.height ?? 0);
+			const bottom = group.toLine + 2 <= lineCount
+				? this.editor.getTopForLineNumber(group.toLine + 2)
+				: this.bottomOf(group.toLine) + (this.cells.find((cell) => cell.toLine === group.toLine)?.zone?.height ?? 0);
 
 			// eslint-disable-next-line webawesome/no-inline-styles -- dynamic geometry: around its lines, as the editor scrolls
 			Object.assign(group.element.style, { "top": `${top - this.editor.getScrollTop()}px`, "height": `${bottom - top}px` });
@@ -669,7 +697,9 @@ async function start(): Promise<void> {
 	if (toggle !== undefined) {
 		CommandsRegistry.registerCommand(TOGGLE_WORD_WRAP, (accessor, ...args: unknown[]) => {
 			const editor = service.getFocusedCodeEditor() ?? service.getActiveCodeEditor();
-			const frame = editor === null ? undefined : frames.get(editor);
+			const frame = editor === null
+				? undefined
+				: frames.get(editor);
 
 			if (frame === undefined) {
 				toggle.handler(accessor, ...args);
@@ -707,7 +737,9 @@ function embedded(editor: monaco.editor.ICodeEditor): boolean {
 }
 
 function sync(editor: monaco.editor.ICodeEditor): void {
-	const pane = embedded(editor) ? undefined : panes.get(editor.getModel()?.uri.toString() ?? "");
+	const pane = embedded(editor)
+		? undefined
+		: panes.get(editor.getModel()?.uri.toString() ?? "");
 	let frame = frames.get(editor);
 
 	if (pane === undefined) {
@@ -783,7 +815,12 @@ export function showPane(uri: string, entries: PaneEntry[] | undefined, render?:
 	if (entries === undefined || render === undefined) {
 		panes.delete(uri);
 	} else {
-		panes.set(uri, { "entries": entries, "render": render, "marks": marks, "groups": groups });
+		panes.set(uri, {
+			"entries": entries,
+			"render": render,
+			"marks": marks,
+			"groups": groups
+		});
 	}
 
 	started ??= start();
@@ -806,7 +843,12 @@ export function showPaneViews(list: PaneView[], active: string, select: (id: str
 
 /** Markdown rendered as VS Code renders it (sanitized: a note may be anyone's), a code block by `codeBlock` if given. */
 export function renderMarkdown(text: string, codeBlock?: (languageId: string, value: string) => Promise<HTMLElement>): { "element": HTMLElement; "dispose": () => void } {
-	const rendered = renderVsMarkdown({ "value": text }, codeBlock === undefined ? {} : { "codeBlockRenderer": codeBlock });
+	const rendered = renderVsMarkdown({ "value": text }, codeBlock === undefined
+		? {}
+		: { "codeBlockRenderer": codeBlock });
 
-	return { "element": rendered.element, "dispose": () => { rendered.dispose(); } };
+	return {
+		"element": rendered.element,
+		"dispose": () => { rendered.dispose(); }
+	};
 }

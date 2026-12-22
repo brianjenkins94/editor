@@ -1,0 +1,9 @@
+{
+  "title": "badge-line: a badge and what it says that of",
+  "why": "How something is, or what kind of thing it is, as a badge, beside the whole of what it's said of, whose lines wrap clear of the badge however narrow its place. A thing to do in the Backlog pane is one (F-68), and so is a test a change needs and one that failed (F-70). Its page, made from its examples (components/badge-line/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/badge-line/",
+    "npm:@brianjenkins94/badge-line"
+  ]
+}

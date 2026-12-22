@@ -104,16 +104,16 @@ test("a preview window's Profile button keeps where its page's time went with th
 
 	// (a browser without the profiler, as Brave is, has the button say so, and there's nothing more to profile)
 	if (!await page.evaluate(() => "Profiler" in window)) {
-		await expect(shown.locator("[title^='This browser can\\'t profile a page'] > [aria-label='Profile its page']")).toHaveAttribute("disabled");
+		await expect(shown.locator("icon-button[label^='This browser can\\'t profile a page']")).toHaveAttribute("disabled");
 
 		return;
 	}
 
-	await shown.locator("[aria-label='Profile its page']").click();
+	await shown.locator("icon-button[label^='Profile its page']").click();
 
 	// While it samples, the button says so.
-	await expect(shown.locator("[aria-label='Profiling its page']")).toBeVisible();
-	await expect(shown.locator("[aria-label='Profile its page']")).toBeVisible({ "timeout": 60_000 });
+	await expect(shown.locator("icon-button[label^='Profiling its page']")).toBeVisible();
+	await expect(shown.locator("icon-button[label^='Profile its page']")).toBeVisible({ "timeout": 60_000 });
 
 	// What it profiled is kept with the dev server's run, when the server stops.
 	await input.press("Control+c");

@@ -599,3 +599,6 @@ pnpm-workspace.yaml
 # Cloudflare Workers (packages/api): wrangler's local state, and local secrets
 .wrangler/
 .dev.vars*
+
+# Web Awesome Pro's patterns, kept to refer to (F-169): their license doesn't allow publishing them
+/components/patterns/

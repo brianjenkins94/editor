@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./chrome": "./src/chrome.ts",
+    "./page": "./src/page.ts",
     "./vscode": "./src/vscode.ts",
     "./vscode-colors": "./src/vscode-colors.ts",
     "./vscode-theme": "./src/vscode-theme.ts",

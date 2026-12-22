@@ -9,27 +9,18 @@ import type { SourceMapInput } from "@jridgewell/trace-mapping";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
 import { useEffect, useState } from "preact/hooks";
 import { get } from "./session";
-import { Table, When } from "./ui";
+import { Loading, short, Table, useRead, ViewSelect, When } from "./ui";
 
 interface Group { "fingerprint": string; "source": string; "name": string; "message": string | null; "route": string | null; "first_seen": number; "last_seen": number; "count": number; "releases": string; "recent"?: number }
 
 interface Occurrence { "id": string; "at": number; "route": string | null; "release": string | null; "trace_id": string | null; "grant_id": string | null; "user_id": string | null; "message": string | null; "stack"?: string | null; "breadcrumbs"?: string | null; "name"?: string; "source"?: string; "count"?: number; "fingerprint"?: string }
 
-/** A read: its data (the caller says its shape), or what went wrong. */
-function useGet(path: string): { "data"?: unknown; "problem"?: string } {
-	const [state, setState] = useState<{ "data"?: unknown; "problem"?: string }>({});
+/** What the API answers of each. */
+export interface ErrorsSeen { "days": number; "errors": Group[] }
+export interface ErrorGroup { "error": Group; "occurrences": Occurrence[] }
+export interface ErrorOccurrence { "occurrence": Occurrence }
 
-	useEffect(() => {
-		setState({});
-		get(path).then((data) => {
-			setState({ "data": data });
-		}, (error: unknown) => {
-			setState({ "problem": error instanceof Error && / 404$/u.test(error.message) ? "Not found: the id may be mistyped, or older than 30 days." : error instanceof Error && / 403$/u.test(error.message) ? "Your roles don't include this." : "Couldn't load this." });
-		});
-	}, [path]);
-
-	return state;
-}
+const MISSING = "Not found: the id may be mistyped, or older than 30 days.";
 
 const isErrorId = (text: string): boolean => /^E?[\s-]*[A-HJ-NP-Z2-9]{4}[\s-]*[A-HJ-NP-Z2-9]{4}$/iu.test(text.trim());
 
@@ -38,31 +29,27 @@ function FindById() {
 	const [problem, setProblem] = useState<string | undefined>();
 
 	return (
-		<form
-			class="wa-cluster wa-gap-s wa-align-items-end"
-			onSubmit={(event) => {
-				event.preventDefault();
-
-				const typed = (event.currentTarget.elements.namedItem("id") as HTMLInputElement).value;
-
-				if (isErrorId(typed)) {
+		<inline-form
+			label="Find an error by its id"
+			placeholder="E-ABCD-EFGH"
+			verbatim
+			action="Find"
+			problem={problem}
+			onsend={({ detail }: CustomEvent<string>) => {
+				if (isErrorId(detail)) {
 					setProblem(undefined);
-					location.hash = `#/errors/${encodeURIComponent(typed.trim())}`;
+					location.hash = `#/errors/${encodeURIComponent(detail)}`;
 				} else {
 					setProblem("An error id looks like E-ABCD-EFGH.");
 				}
 			}}
-		>
-			<wa-input name="id" label="Find an error by its id" placeholder="E-ABCD-EFGH" />
-			<wa-button type="submit">Find</wa-button>
-			{problem !== undefined && <span class="problem">{problem}</span>}
-		</form>
+		/>
 	);
 }
 
 /** A stack, a line each. */
 function Stack({ text }: { "text": string }) {
-	return <div class="wa-stack wa-gap-3xs wa-caption-m code">{text.split("\n").map((line, index) => <span key={index}>{line}</span>)}</div>;
+	return <div class="wa-stack wa-gap-3xs wa-caption-m mono">{text.split("\n").map((line, index) => <span key={index}>{line}</span>)}</div>;
 }
 
 const REPO = "https://github.com/brianjenkins94/editor";
@@ -124,7 +111,7 @@ function MappedStack({ text, release }: { "text": string; "release": string }) {
 		<div class="wa-stack wa-gap-xs">
 			{state === "mapping" && <span class="wa-color-text-quiet">Mapping it through release {release}'s source maps…</span>}
 			{state === "no maps" && <span class="wa-color-text-quiet">Release {release}'s source maps aren't kept (only production's deploys keep them, for 45 days): the stack is as it ran.</span>}
-			<div class="wa-stack wa-gap-3xs wa-caption-m code">
+			<div class="wa-stack wa-gap-3xs wa-caption-m mono">
 				{lines.map((line, index) => {
 					const at = mapped[index];
 
@@ -140,58 +127,52 @@ function MappedStack({ text, release }: { "text": string; "release": string }) {
 	);
 }
 
+/** Whose sign-in met it, if they were signed in. */
+function Who({ user }: { "user": string | null }) {
+	return user === null ? <span class="wa-color-text-quiet">signed out</span> : <a href={`#/users/${user}`}>{short(user)}</a>;
+}
+
 /** The windows the list is offered in: a group is kept 90 days after it was last seen, its occurrences 30. */
-const WINDOWS = [7, 30, 90];
+const WINDOWS = { "7": "Last 7 days", "30": "Last 30 days", "90": "Last 90 days" };
 
 /** The groups seen in the last `days` (the address's `?days=`, 7 by default). */
 function ErrorsPage({ days }: { "days": string }) {
-	const read = useGet(`/errors?days=${encodeURIComponent(days)}`) as { "data"?: { "days": number; "errors": Group[] }; "problem"?: string };
+	const read = useRead(`/errors?days=${encodeURIComponent(days)}`);
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<div class="wa-split">
-				<h1 class="wa-heading-xl">Errors</h1>
-				<wa-select
-					value={days}
-					aria-label="Window"
-					onChange={(event: Event) => {
-						location.hash = `#/errors?days=${(event.target as HTMLSelectElement).value}`;
-					}}
-				>
-					{WINDOWS.map((window) => <wa-option key={window} value={String(window)}>{`Last ${window} days`}</wa-option>)}
-				</wa-select>
-			</div>
-			<p class="wa-color-text-quiet">{`Every uncaught error in the last ${days} days, grouped by its name and where in the code it happened. A person who saw one was shown its id: find it here.`}</p>
+			<heading-row heading="Errors" level={1}>
+				<ViewSelect label="Window" value={days} views={WINDOWS} to={(shown) => `#/errors?days=${shown}`} />
+				<p>{`Every uncaught error in the last ${days} days, grouped by its name and where in the code it happened. A person who saw one was shown its id: find it here.`}</p>
+			</heading-row>
 			<FindById />
-			{read.problem !== undefined && <wa-callout variant="danger">{read.problem}</wa-callout>}
-			{read.data === undefined ? read.problem === undefined && <wa-spinner /> : read.data.errors.length === 0 ? <p class="wa-color-text-quiet">None. 🎉</p> : (
-				<Table head={["Error", "Where", `Last ${days} days`, "In all", "First seen", "Last seen", "Releases"]}>
-					{read.data.errors.map((group) => (
-						<tr key={group.fingerprint}>
-							<td><a href={`#/errors/${group.fingerprint}`}><strong>{group.name}</strong></a> <span class="wa-color-text-quiet">{group.message}</span></td>
-							<td>{group.source} · {group.route}</td>
-							<td>{group.recent}</td>
-							<td>{group.count}</td>
-							<td><When at={group.first_seen} /></td>
-							<td><When at={group.last_seen} /></td>
-							<td class="code">{group.releases}</td>
-						</tr>
-					))}
-				</Table>
-			)}
+			<Loading read={read}>{() => (read.data!.errors.length === 0
+				? <async-view empty="No errors" about={`Nothing went uncaught in the last ${days} days.`} icon="circle-check" />
+				: (
+						<Table head={["Error", "Where", `Last ${days} days`, "In all", "First seen", "Last seen", "Releases"]}>
+							{read.data!.errors.map((group) => (
+								<tr key={group.fingerprint}>
+									<td><a href={`#/errors/${group.fingerprint}`}><strong>{group.name}</strong></a> <span class="wa-color-text-quiet">{group.message}</span></td>
+									<td>{group.source} · {group.route}</td>
+									<td>{group.recent}</td>
+									<td>{group.count}</td>
+									<td><When at={group.first_seen} /></td>
+									<td><When at={group.last_seen} /></td>
+									<td class="mono">{group.releases}</td>
+								</tr>
+							))}
+						</Table>
+					)
+			)}</Loading>
 		</section>
 	);
 }
 
 function ErrorGroupPage({ fingerprint }: { "fingerprint": string }) {
-	const read = useGet(`/errors/${encodeURIComponent(fingerprint)}`) as { "data"?: { "error": Group; "occurrences": Occurrence[] }; "problem"?: string };
-
-	if (read.problem !== undefined) {
-		return <wa-callout variant="danger">{read.problem}</wa-callout>;
-	}
+	const read = useRead(`/errors/${encodeURIComponent(fingerprint)}`, { "missing": MISSING });
 
 	if (read.data === undefined) {
-		return <wa-spinner />;
+		return <Loading read={read}>{() => null}</Loading>;
 	}
 
 	const { error, occurrences } = read.data;
@@ -205,10 +186,10 @@ function ErrorGroupPage({ fingerprint }: { "fingerprint": string }) {
 			<Table head={["Id", "When", "Release", "Signed in as"]}>
 				{occurrences.map((occurrence) => (
 					<tr key={occurrence.id}>
-						<td class="code"><a href={`#/errors/${occurrence.id}`}>{occurrence.id}</a></td>
+						<td class="mono"><a href={`#/errors/${occurrence.id}`}>{occurrence.id}</a></td>
 						<td><When at={occurrence.at} /></td>
-						<td class="code">{occurrence.release}</td>
-						<td>{occurrence.user_id === null ? <span class="wa-color-text-quiet">signed out</span> : <a href={`#/users/${occurrence.user_id}`}>{occurrence.user_id.slice(0, 8)}…</a>}</td>
+						<td class="mono">{occurrence.release}</td>
+						<td><Who user={occurrence.user_id} /></td>
 					</tr>
 				))}
 			</Table>
@@ -217,20 +198,16 @@ function ErrorGroupPage({ fingerprint }: { "fingerprint": string }) {
 }
 
 function ErrorOccurrencePage({ id }: { "id": string }) {
-	const read = useGet(`/errors/occurrence/${encodeURIComponent(id)}`) as { "data"?: { "occurrence": Occurrence }; "problem"?: string };
+	const read = useRead(`/errors/occurrence/${encodeURIComponent(id)}`, { "missing": MISSING });
 
-	if (read.problem !== undefined) {
+	if (read.data === undefined) {
 		return (
 			<section class="wa-stack wa-gap-l">
 				<div><a href="#/errors">Errors</a></div>
-				<wa-callout variant="danger">{read.problem}</wa-callout>
-				<FindById />
+				<Loading read={read}>{() => null}</Loading>
+				{read.error !== undefined && <FindById />}
 			</section>
 		);
-	}
-
-	if (read.data === undefined) {
-		return <wa-spinner />;
 	}
 
 	const { occurrence } = read.data;
@@ -244,9 +221,9 @@ function ErrorOccurrencePage({ id }: { "id": string }) {
 				<tr>
 					<td>{new Date(occurrence.at).toLocaleString()}</td>
 					<td>{occurrence.source} · {occurrence.route}</td>
-					<td class="code">{occurrence.release}</td>
-					<td>{occurrence.user_id === null ? <span class="wa-color-text-quiet">signed out</span> : <a href={`#/users/${occurrence.user_id}`}>{occurrence.user_id.slice(0, 8)}…</a>}</td>
-					<td class="code">{occurrence.trace_id ?? "—"}</td>
+					<td class="mono">{occurrence.release}</td>
+					<td><Who user={occurrence.user_id} /></td>
+					<td class="mono">{occurrence.trace_id ?? "—"}</td>
 				</tr>
 			</Table>
 			{occurrence.breadcrumbs !== null && occurrence.breadcrumbs !== undefined && (

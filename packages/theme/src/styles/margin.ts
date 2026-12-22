@@ -67,10 +67,7 @@ export const marginStyles = stylesheet({
 		"marginTop": "var(--wa-space-xs)"
 	},
 	".notes-margin-entry p": {
-		"margin": "0 0 var(--wa-space-2xs)"
-	},
-	".notes-margin-entry p:last-child": {
-		"marginBottom": "0"
+		"margin": "0"
 	},
 	".notes-margin-entry code": {
 		"fontFamily": "var(--notes-margin-code-font-family, var(--wa-font-family-code))",
@@ -114,7 +111,7 @@ export const marginStyles = stylesheet({
 		"top": "0",
 		"left": "0",
 		"right": "0",
-		"display": "flex",
+		"--wa-form-control-height": "var(--notes-margin-line-height)",
 		"padding": "0 var(--wa-space-s)",
 		"boxSizing": "border-box",
 		"background": "var(--wa-color-surface-default)",
@@ -123,34 +120,6 @@ export const marginStyles = stylesheet({
 	},
 	".notes-margin-tabs[hidden]": {
 		"display": "none"
-	},
-	".notes-margin-tab": {
-		"padding": "0 var(--wa-space-s)",
-		"border": "0",
-		"borderBottom": "var(--wa-border-width-s) solid transparent",
-		// (its underline over the strip's border)
-		"position": "relative",
-		"top": "var(--wa-border-width-s)",
-		"background": "none",
-		"font": "inherit",
-		"fontSize": "var(--wa-font-size-xs)",
-		"whiteSpace": "nowrap",
-		"cursor": "pointer"
-	},
-	".notes-margin-tab:hover:not(:disabled)": {
-		"color": "var(--wa-color-text-normal)"
-	},
-	".notes-margin-tab[aria-selected=\"true\"]": {
-		"color": "var(--wa-color-text-normal)",
-		"borderBottomColor": "var(--wa-color-focus)"
-	},
-	".notes-margin-tab:disabled": {
-		"opacity": "0.5",
-		"cursor": "default"
-	},
-	".notes-margin-tab:focus-visible": {
-		"outline": "var(--wa-border-width-s) solid var(--wa-color-focus)",
-		"outlineOffset": "calc(-1 * var(--wa-border-width-s))"
 	},
 	// A run's ball, rolling down the gutter column through the lines it ran (RUNNING.md, unattended runs): centred on its
 	// line, gliding line to line, fading as it settles.
@@ -168,31 +137,5 @@ export const marginStyles = stylesheet({
 	},
 	".notes-margin-ball.settled": {
 		"opacity": "0"
-	},
-	// The file's runs at the strip's end, a ball each, the one shown held: how it ended is its colour.
-	".notes-margin-runs": {
-		"display": "flex",
-		"marginLeft": "auto"
-	},
-	".notes-margin-run": {
-		"width": "9px",
-		"height": "9px",
-		"padding": "0",
-		"border": "0",
-		"background": "var(--wa-color-neutral-fill-loud)",
-		"cursor": "pointer"
-	},
-	".notes-margin-run.ran": {
-		"background": "var(--margin-accent)"
-	},
-	".notes-margin-run.crashed": {
-		"background": "var(--wa-color-danger-fill-loud)"
-	},
-	".notes-margin-run.stopped": {
-		"background": "var(--wa-color-warning-fill-loud)"
-	},
-	".notes-margin-run[aria-pressed=\"true\"]": {
-		"outline": "var(--wa-border-width-m) solid var(--wa-color-focus)",
-		"outlineOffset": "var(--wa-border-width-s)"
 	}
 });

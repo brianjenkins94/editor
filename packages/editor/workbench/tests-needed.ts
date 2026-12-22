@@ -48,14 +48,9 @@ export interface FileRan { "file": string; "exit"?: number; "tests": TestRan[]; 
 // What running test files came to: each file's run, then what wasn't run because one was stopped, or stopped asking.
 export interface Ran { "files": FileRan[]; "left": string[] }
 
-export interface TestsNeeded {
-	"affected": () => Promise<Needed>;
-	"run": (files?: string[]) => Promise<Ran>;
-}
-
 interface FileAnswer { "exit"?: number; "output"?: string[]; "asking"?: unknown; "running"?: string; "stopped"?: true; "tests"?: { "id": string; "outcome": string; "ms"?: number }[] }
 
-export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitReader, log: Logger): TestsNeeded {
+export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitReader, log: Logger): void {
 	const rpc = createRpcClient(hub);
 	const store = evidenceStore(vscode, []);
 	const root = vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file("/workspace");
@@ -268,8 +263,6 @@ export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitR
 
 		return run(files as string[] | undefined);
 	});
-
-	return { "affected": affected, "run": run };
 }
 
 if (isEntry(import.meta)) {

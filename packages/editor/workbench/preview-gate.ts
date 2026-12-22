@@ -110,7 +110,7 @@ function previewDecider(policyNow: () => Policy, ask: (call: PreviewCall) => Pro
 }
 
 // The tab's answer to its service worker (coi-serviceworker.ts, `capability.decide.<tab>`): the policy files the gate
-// reads, and the preview's window asked (`preview.ask`, shell/preview-ask.tsx), an always kept as a rule in the person's
+// reads, and the preview's window asked (`preview.ask`, shell/preview-ask.ts), an always kept as a rule in the person's
 // own policy for the call's site, the scope a rule made at a call offers after just what it reaches. What it returns says
 // what a port's calls did, until its server closes.
 export function installPreviewGate(vscode: typeof vscodeApi, hub: Hub, parent: Logger): (port: number) => Effect[] {

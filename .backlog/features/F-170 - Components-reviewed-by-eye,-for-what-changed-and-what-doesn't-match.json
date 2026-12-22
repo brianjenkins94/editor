@@ -1,0 +1,15 @@
+{
+  "title": "Components reviewed by eye, for what changed and what doesn't match",
+  "why": "A component's page test says it works, not that it looks right. Each example is a named state at a fixed address, so each can be photographed: narrow and wide, light and dark. A picture that's the same as the last one accepted needs nobody. One that differs is looked at by an agent, beside the code's change, which says whether the change explains it. Apart from any change, the agent looks at every component together, against the README's Styling, for what doesn't match its neighbours: spacing, type, a control done two ways. It reports and never accepts: a person decides what a component should look like.",
+  "parent": "F-160",
+  "questions": [
+    {
+      "id": "accepted-pictures",
+      "text": "A changed picture is compared with the last one accepted. Is that kept in git, where a commit's diff shows it and the repository grows with each change, or made again from the commit before, which stores nothing and takes a second build? The default is made again: a page builds in about 0.1 s, and derived is preferred over kept."
+    },
+    {
+      "id": "when-reviewed",
+      "text": "Does the review run when a person asks for it in a Claude Code session, or on every push, which needs a token in CI and costs something each time? The default is when asked, with the comparison alone, which needs no agent, run on every push."
+    }
+  ]
+}

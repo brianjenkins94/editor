@@ -5,14 +5,15 @@
  * with their row counts, what it relays and who may call it). Traffic's last hour (GET /admin/traffic) puts requests on
  * the hosts and Workers, when the viewer may read it. Zero-knowledge: names from the code, and counts.
  *
- * Its own renderer, not the editor's: five columns (calls in, hosts, Workers, what they keep, calls out), each a stack
- * of boxes, and curves between them. Click a box to follow its connections.
+ * A box-diagram of five columns: calls in, hosts, Workers, what they keep, calls out. Click a box to follow its links.
  */
+import type { Box, Link } from "@brianjenkins94/box-diagram";
 import type { ComponentChildren } from "preact";
 import type { Worker } from "../deployment";
 import deployment from "virtual:deployment";
 import { useEffect, useState } from "preact/hooks";
 import { get } from "./session";
+import "@brianjenkins94/box-diagram";
 
 /** What the API says about itself (packages/api/src/architecture.ts). */
 interface Described {
@@ -31,10 +32,6 @@ interface Traffic {
 	"byHost": { "host": string; "requests": number }[];
 	"workers": { "script": string; "requests": number; "errors": number }[];
 }
-
-interface Node { "id": string; "column": number; "title": string; "kind": string; "lines": string[]; "metric"?: string }
-
-interface Edge { "from": string; "to": string; "label"?: string; "back"?: boolean }
 
 const COLUMNS = ["Calls in", "Hosts", "Workers", "What they keep", "Calls out"];
 
@@ -55,10 +52,10 @@ function groups(routes: Described["routes"]): string[] {
 	return [...counted].map(([group, count]) => `${group} · ${count} route${count === 1 ? "" : "s"}`);
 }
 
-/** The system as nodes and edges: the deployment for this environment, the API's own description, and the traffic. */
-function model(workers: Worker[], described: Described, traffic: Traffic | undefined): { "nodes": Node[]; "edges": Edge[] } {
-	const nodes: Node[] = [];
-	const edges: Edge[] = [];
+/** The system as boxes and links: the deployment for this environment, the API's own description, and the traffic. */
+function model(workers: Worker[], described: Described, traffic: Traffic | undefined): { "nodes": Box[]; "edges": Link[] } {
+	const nodes: Box[] = [];
+	const edges: Link[] = [];
 	const hosted = (host: string): string | undefined => {
 		const requests = traffic?.byHost.filter((row) => row.host === host).reduce((sum, row) => sum + row.requests, 0);
 
@@ -134,7 +131,7 @@ function model(workers: Worker[], described: Described, traffic: Traffic | undef
 
 	// What it calls.
 	const github = described.proxied.filter((call) => call.base === "api").length;
-	const outside: Node[] = [
+	const outside: Box[] = [
 		{ "id": "github:web", "column": 4, "title": hostOf(described.calls.github.web), "kind": "GitHub: sign-in, git", "lines": ["the OAuth exchange", `${described.proxied.length - github} git calls relayed`] },
 		{ "id": "github:api", "column": 4, "title": hostOf(described.calls.github.api), "kind": "GitHub's API", "lines": [`${github} calls relayed, no others`] },
 		...described.calls.analytics ? [{ "id": "cloudflare", "column": 4, "title": "api.cloudflare.com", "kind": "Cloudflare's analytics", "lines": ["read-only, for Traffic"] }] : [],
@@ -147,89 +144,6 @@ function model(workers: Worker[], described: Described, traffic: Traffic | undef
 	}
 
 	return { "nodes": nodes, "edges": edges };
-}
-
-// ── The renderer ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-const WIDTH = 216;
-const GAP = 64;
-const LINE = 17;
-const HEAD = 42;
-const TOP = 36;
-
-/** About how many characters fit across a box, in its small monospace lines and its title. */
-const FITS = { "line": 29, "title": 25 };
-
-/** Cut to what fits, with an ellipsis; the whole of it is the box's tooltip. */
-const fit = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
-
-/** Where each box goes: its column's x, stacked down the column. */
-function layout(nodes: Node[]): { "boxes": Map<string, { "x": number; "y": number; "height": number }>; "height": number } {
-	const boxes = new Map<string, { "x": number; "y": number; "height": number }>();
-	const bottoms = COLUMNS.map(() => TOP);
-
-	for (const node of nodes) {
-		const height = HEAD + (node.lines.length + (node.metric === undefined ? 0 : 1)) * LINE + 8;
-		const y = bottoms[node.column] as number;
-
-		boxes.set(node.id, { "x": node.column * (WIDTH + GAP), "y": y, "height": height });
-		bottoms[node.column] = y + height + 14;
-	}
-
-	return { "boxes": boxes, "height": Math.max(...bottoms) };
-}
-
-function Diagram({ nodes, edges }: { "nodes": Node[]; "edges": Edge[] }) {
-	const [selected, setSelected] = useState<string | undefined>();
-	const { boxes, height } = layout(nodes);
-	const near = (edge: Edge): boolean => selected === undefined || edge.from === selected || edge.to === selected;
-
-	return (
-		<div class="diagram">
-			<svg width={COLUMNS.length * (WIDTH + GAP) - GAP} height={height} role="img" aria-label="The system's architecture">
-				{COLUMNS.map((column, index) => <text key={column} class="column wa-font-size-xs wa-text-uppercase" x={index * (WIDTH + GAP)} y={16}>{column}</text>)}
-				{edges.map((edge) => {
-					const from = boxes.get(edge.from);
-					const to = boxes.get(edge.to);
-
-					if (from === undefined || to === undefined) {
-						return null;
-					}
-
-					const [x1, y1, x2, y2] = edge.back === true ? [from.x, from.y + from.height / 2, to.x + WIDTH, to.y + to.height / 2] : [from.x + WIDTH, from.y + from.height / 2, to.x, to.y + to.height / 2];
-					const bend = edge.back === true ? -GAP : GAP / 2;
-
-					return (
-						<g key={`${edge.from}→${edge.to}`} class={`edge${near(edge) ? "" : " faded"}${edge.back === true ? " back" : ""}`}>
-							<path d={`M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`} />
-							{edge.label !== undefined && selected !== undefined && near(edge) && <text x={(x1 + x2) / 2} y={(y1 + y2) / 2 - 4}>{edge.label}</text>}
-						</g>
-					);
-				})}
-				{nodes.map((node) => {
-					const box = boxes.get(node.id) as { "x": number; "y": number; "height": number };
-
-					return (
-						<g
-							key={node.id}
-							class={`box${selected === node.id ? " selected" : ""}`}
-							transform={`translate(${box.x} ${box.y})`}
-							onClick={() => {
-								setSelected(selected === node.id ? undefined : node.id);
-							}}
-						>
-							<title>{[node.title, node.kind, ...node.lines, node.metric].filter((part) => part !== undefined).join("\n")}</title>
-							<rect width={WIDTH} height={box.height} rx={8} />
-							<text class="title wa-font-size-s wa-font-weight-semibold" x={12} y={20}>{fit(node.title, FITS.title)}</text>
-							<text class="kind wa-font-size-xs" x={12} y={35}>{node.kind}</text>
-							{node.lines.map((line, index) => <text key={line} class="line wa-font-size-xs" x={12} y={HEAD + 12 + index * LINE}>{fit(line, FITS.line)}</text>)}
-							{node.metric !== undefined && <text class="metric wa-font-size-xs wa-font-weight-semibold" x={12} y={HEAD + 12 + node.lines.length * LINE}>{node.metric}</text>}
-						</g>
-					);
-				})}
-			</svg>
-		</div>
-	);
 }
 
 // ── The page ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -274,12 +188,8 @@ export function ArchitecturePage({ query }: { "query": URLSearchParams }) {
 		};
 	}, []);
 
-	if (problem !== undefined) {
-		return <wa-callout variant="danger">{problem}</wa-callout>;
-	}
-
-	if (described === undefined) {
-		return <wa-spinner />;
+	if (problem !== undefined || described === undefined) {
+		return <async-view busy={problem === undefined} problem={problem} />;
 	}
 
 	const environment = import.meta.env.DEV ? query.get("as") ?? described.environment : described.environment;
@@ -293,7 +203,7 @@ export function ArchitecturePage({ query }: { "query": URLSearchParams }) {
 			<p class="wa-color-text-quiet">
 				The <strong>{environment}</strong> system, drawn from its code: the Workers, hosts and bindings from {workers.map((worker) => worker.config).join(", ")}, read when this app was built; the API's routes, stores and tables from the API itself, live ({at === undefined ? "" : new Date(at).toLocaleTimeString()}, every minute). Names and counts only: no one's data. Click a box to follow it.
 			</p>
-			<Diagram nodes={nodes} edges={edges} />
+			<box-diagram label="The system's architecture" columns={COLUMNS} boxes={nodes} links={edges} />
 			<div class="wa-grid wa-gap-l wa-align-items-start pair">
 				<Section title={`Routes (${described.routes.length})`}>
 					<div class="mono wa-font-size-s">{described.routes.map((route) => <div key={`${route.method} ${route.path}`}>{route.method} {route.path}</div>)}</div>

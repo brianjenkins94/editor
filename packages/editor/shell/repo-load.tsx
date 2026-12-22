@@ -1,7 +1,6 @@
 /** @jsxImportSource preact */
 import type { ShellContext, ShellFeature } from "./feature";
 import type { RepoBinding } from "./github-auth";
-import { ghError } from "theme/styles/shell";
 import { instance } from "../shared/instance";
 import { WORKSPACE_BYTES } from "../shared/workspace-bytes";
 import { addressRepo, showRepo } from "./address";
@@ -256,7 +255,7 @@ export function LoadSection() {
 					</span>
 
 					<div class="wa-cluster wa-gap-xs">
-						<wa-button variant="brand" size="small" aria-label="Fast-forward" disabled={catching === true} onClick={() => { void fastForward(); }}>
+						<wa-button variant="brand" size="s" aria-label="Fast-forward" disabled={catching === true} onClick={() => { void fastForward(); }}>
 							{catching === true
 								? "Fast-forwarding…"
 								: "Fast-forward"}
@@ -265,9 +264,9 @@ export function LoadSection() {
 				</>
 			)}
 
-			{caught !== undefined && <span class="wa-caption-2xs">{caught}</span>}
+			<status-line text={caught} />
 
-			<span class="wa-font-weight-semibold wa-font-size-s">
+			<span class="wa-heading-s">
 				{githubUser === undefined
 					? "Load a public repo"
 					: "Load a repo"}
@@ -275,28 +274,18 @@ export function LoadSection() {
 
 			<span class="wa-caption-2xs">Its files open in the workspace.</span>
 
-			<wa-input
-				size="small"
+			<inline-form
+				label="Repository to load"
+				label-hidden
 				placeholder="owner/repo"
+				verbatim
 				value={input}
-				autocapitalize="off"
-				autocorrect="off"
-				spellcheck={false}
-				aria-label="Repository to load"
-				onInput={(event: Event) => { state.set({ "input": (event.currentTarget as HTMLInputElement).value }); }}
-				onKeyDown={(event: KeyboardEvent) => {
-					if (event.key === "Enter") {
-						event.preventDefault();
-						void loadRepo();
-					}
-				}}
+				action="Load"
+				busy={loading}
+				problem={error}
+				onInput={(event: Event) => { state.set({ "input": (event.currentTarget as HTMLElement & { "value": string }).value }); }}
+				onsend={() => { void loadRepo(); }}
 			/>
-
-			{error !== undefined && <span class={"wa-caption-2xs " + ghError()}>{error}</span>}
-
-			<div class="wa-cluster wa-gap-xs">
-				<wa-button variant="brand" size="small" disabled={loading || input.trim() === ""} onClick={() => { void loadRepo(); }}>{loading ? "Loading…" : "Load"}</wa-button>
-			</div>
 		</>
 	);
 }

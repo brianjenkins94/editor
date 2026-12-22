@@ -1,0 +1,22 @@
+{
+  "name": "@brianjenkins94/browser-frame",
+  "version": "0.0.0",
+  "description": "<browser-frame>, a page and its address, as a browser shows them; and browserFrame(), the same as a function. Web Awesome's elements, which it requires (D-68).",
+  "type": "module",
+  "scripts": {
+    "dev": "util-dev",
+    "test": "node --import tsx ../../packages/silo/cli/index.ts test --files \"test/page.ts\" --run \"node --import tsx --test\""
+  },
+  "exports": {
+    ".": "./src/browser-frame.ts"
+  },
+  "customElements": "custom-elements.json",
+  "license": "MIT",
+  "dependencies": {
+    "@brianjenkins94/inline-form": "file:../inline-form",
+    "theme": "file:../../packages/theme"
+  },
+  "peerDependencies": {
+    "@awesome.me/webawesome": ">=3"
+  }
+}

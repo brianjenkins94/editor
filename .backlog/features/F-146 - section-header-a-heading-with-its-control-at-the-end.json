@@ -1,5 +1,0 @@
-{
-  "title": "section-header: a heading with its control at the end",
-  "why": "A page's or section's heading with the one control that changes what's under it at its other end: a select of the time window or the view, or a button. It's written 8 times in admin (queue, errors, mail twice, traffic, timeline) and the session reader.",
-  "parent": "F-24"
-}

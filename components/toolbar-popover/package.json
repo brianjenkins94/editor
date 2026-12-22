@@ -1,0 +1,22 @@
+{
+  "name": "@brianjenkins94/toolbar-popover",
+  "version": "0.0.0",
+  "description": "<toolbar-popover>, an icon button in a bar and the titled panel it opens under it; and toolbarPopover(), the same as a function. Web Awesome's elements, which it requires (D-68).",
+  "type": "module",
+  "scripts": {
+    "dev": "util-dev",
+    "test": "node --import tsx ../../packages/silo/cli/index.ts test --files \"test/page.ts\" --run \"node --import tsx --test\""
+  },
+  "exports": {
+    ".": "./src/toolbar-popover.ts"
+  },
+  "customElements": "custom-elements.json",
+  "license": "MIT",
+  "dependencies": {
+    "@brianjenkins94/icon-button": "file:../icon-button",
+    "theme": "file:../../packages/theme"
+  },
+  "peerDependencies": {
+    "@awesome.me/webawesome": ">=3"
+  }
+}

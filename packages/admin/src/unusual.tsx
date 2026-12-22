@@ -35,9 +35,10 @@ export function UnusualPage() {
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<h1 class="wa-heading-xl">Unusual sign-ins</h1>
-			<p class="wa-color-text-quiet">Each sign-in's steps, scored against what sign-ins usually do next (packages/api/README.md, "Behavior"): the mean surprise a step, in bits, highest first. Steps and calls are templates; no values, repositories or contents.</p>
-			<Loading read={read}>{() => (read.data!.sessions.length === 0 ? <p class="wa-color-text-quiet">Nothing scored yet: sign-ins are scored an hour after they're used.</p> : <SessionRows sessions={read.data!.sessions} withUser={true} columns={columns} />)}</Loading>
+			<heading-row heading="Unusual sign-ins" level={1}>
+				<p>Each sign-in's steps, scored against what sign-ins usually do next (packages/api/README.md, "Behavior"): the mean surprise a step, in bits, highest first. Steps and calls are templates; no values, repositories or contents.</p>
+			</heading-row>
+			<Loading read={read}>{() => (read.data!.sessions.length === 0 ? <async-view empty="Nothing scored yet" about="Sign-ins are scored an hour after they're used." icon="hourglass" /> : <SessionRows sessions={read.data!.sessions} withUser={true} columns={columns} />)}</Loading>
 		</section>
 	);
 }

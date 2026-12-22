@@ -1,0 +1,5 @@
+{
+  "title": "Web Awesome's patterns, kept to refer to",
+  "why": "Web Awesome Pro's patterns (webawesome.com/docs/patterns) are whole pieces of interface made of its elements and utility classes, in four sets: app, blog and news, ecommerce and layouts. A component starts from the nearest one rather than from nothing (D-70), so an agent has to be able to read them, and they're behind a sign-in, one page each, with no download. The Pro license lets its holder copy and back them up, but not publish standalone copies or let others build on them, and this repository is public: their code is kept in components/patterns/, which git ignores, so each machine has its own copy and a clean checkout has none. Where there's a copy, `npm run dev` lists them after the components, to try at any width, light or dark, in Web Awesome's own look; no build has them (lib's F-15); and a component here is composed for itself, never one pasted in. What's here names the one a component was compared with. The installed package has a few free ones already, in dist/skills/webawesome-design/references/patterns.md.",
+  "parent": "F-24"
+}

@@ -12,7 +12,11 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "uqr": "latest"
+    "@brianjenkins94/action-callout": "file:../../components/action-callout",
+    "@brianjenkins94/async-view": "file:../../components/async-view",
+    "@brianjenkins94/heading-row": "file:../../components/heading-row",
+    "@brianjenkins94/inline-form": "file:../../components/inline-form",
+    "@brianjenkins94/status-line": "file:../../components/status-line"
   },
   "peerDependencies": {
     "preact": ">=10"

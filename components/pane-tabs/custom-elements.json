@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "PaneTabs",
+          "tagName": "pane-tabs",
+          "description": "Which view a pane shows, and of which run.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "view",
+              "description": "The view that's shown, by its id."
+            },
+            {
+              "name": "run",
+              "description": "The run that's shown, by its id."
+            }
+          ],
+          "slots": [],
+          "events": [
+            {
+              "name": "view",
+              "description": "Another view was chosen: the event's detail is its id."
+            },
+            {
+              "name": "run",
+              "description": "Another run was chosen: the event's detail is its id."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-icon",
+            "wa-radio",
+            "wa-radio-group",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "PaneTabs",
+          "declaration": {
+            "name": "PaneTabs",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "pane-tabs",
+          "declaration": {
+            "name": "PaneTabs",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

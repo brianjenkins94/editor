@@ -1,0 +1,9 @@
+{
+  "title": "clipped-text: long text, its first lines until it's asked for",
+  "why": "Long text as it is, its line breaks its own, under a label that says what it is: its first lines, and a button that shows the rest or puts it away. One line over is shown rather than hidden behind a button as tall. What an agent asked and what it got are two (F-161). Its page, made from its examples (components/clipped-text/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/clipped-text/",
+    "npm:@brianjenkins94/clipped-text"
+  ]
+}

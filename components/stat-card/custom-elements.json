@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "StatCard",
+          "tagName": "stat-card",
+          "description": "A number and what it counts.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What it counts."
+            },
+            {
+              "name": "value",
+              "description": "How many: with none, it isn't known yet."
+            },
+            {
+              "name": "href",
+              "description": "Where what it counts is."
+            }
+          ],
+          "slots": [],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-card"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "StatCard",
+          "declaration": {
+            "name": "StatCard",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "stat-card",
+          "declaration": {
+            "name": "StatCard",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -94,6 +94,24 @@ test("A preview's fetch is given what a rule gives, without being made or asked 
 	await expect(previewWindows(page).first().frameLocator("iframe").locator("#app")).toHaveText("by a rule", { "timeout": 90_000 });
 });
 
+test("A preview's fetch nothing has decided is asked about in its window, and denied there it isn't made", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...devApp("asked", "before"),
+		"asked/src/main.ts": "document.querySelector(\"#app\")!.textContent = await fetch(\"https://asked.example/user\").then(() => \"made\", () => \"refused\");\n"
+	});
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd asked && vite\n");
+
+	const shown = previewWindows(page).first();
+	const asking = shown.locator("action-callout");
+
+	await expect(asking).toContainText("This app wants to reach https://asked.example", { "timeout": 90_000 });
+	await asking.locator("wa-button[value=deny]").click();
+	await expect(shown.frameLocator("iframe").locator("#app")).toHaveText("refused", { "timeout": 30_000 });
+	await expect(asking).toHaveCount(0);
+});
+
 test("A program is given its arguments on every run, from the line that reads them", async ({ page }) => {
 	const workbench = await openEditor(page, { "argued.ts": "console.log(JSON.stringify(process.argv.slice(2)));\n" });
 	const code = codeOf(workbench);

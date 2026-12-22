@@ -3,7 +3,7 @@
  * packages/api/src/spend.ts), then Cloudflare's analytics of the zone and the Workers for a window
  * (packages/api/src/traffic.ts).
  */
-import { Loading, Table, useRead } from "./ui";
+import { Loading, Table, useRead, ViewSelect } from "./ui";
 
 /** The cost guard's estimate (packages/api/src/spend.ts): overage rates, so an overestimate. */
 export interface Spend {
@@ -37,8 +37,9 @@ function SpendSection() {
 
 			return (
 				<div class="wa-stack">
-					<h2 class="wa-heading-l">Spend</h2>
-					<p class="wa-color-text-quiet">The last 24 hours at Cloudflare's overage rates (what the plan includes isn't taken off, so this is high). At {money(spend.warnAt)} you're emailed; at {money(spend.budget)} the cost guard turns the kill switch on. Checked hourly.</p>
+					<heading-row heading="Spend" level={2}>
+						<p>The last 24 hours at Cloudflare's overage rates (what the plan includes isn't taken off, so this is high). At {money(spend.warnAt)} you're emailed; at {money(spend.budget)} the cost guard turns the kill switch on. Checked hourly.</p>
+					</heading-row>
 					<div class="wa-cluster wa-gap-s">
 						<strong class="wa-heading-2xl">{money(spend.last24Hours.total)}</strong>
 						<span class="wa-color-text-quiet">of {money(spend.budget)} a day</span>
@@ -65,6 +66,8 @@ function Status({ code }: { "code": number }) {
 	return <wa-badge variant={code >= 500 ? "danger" : code >= 400 ? "warning" : code >= 300 ? "neutral" : "success"}>{code}</wa-badge>;
 }
 
+const WINDOWS = { "1h": "The last hour", "6h": "The last 6 hours", "24h": "The last 24 hours" };
+
 /** Cloudflare's analytics of the zone (every host, the static ones included) and the Workers, for a window. */
 export function TrafficPage({ query }: { "query": URLSearchParams }) {
 	const window = query.get("window") ?? "24h";
@@ -72,16 +75,9 @@ export function TrafficPage({ query }: { "query": URLSearchParams }) {
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<div class="wa-split">
-				<h1 class="wa-heading-xl">Traffic</h1>
-				<wa-select label="Window" value={window} onChange={(event: Event) => {
-					location.hash = `#/traffic?window=${(event.target as HTMLSelectElement).value}`;
-				}}>
-					<wa-option value="1h">The last hour</wa-option>
-					<wa-option value="6h">The last 6 hours</wa-option>
-					<wa-option value="24h">The last 24 hours</wa-option>
-				</wa-select>
-			</div>
+			<heading-row heading="Traffic" level={1}>
+				<ViewSelect label="Window" value={window} views={WINDOWS} to={(shown) => `#/traffic?window=${shown}`} />
+			</heading-row>
 			<Loading read={read}>{() => {
 				const traffic = read.data!;
 				const hosts = [...new Set(traffic.byHost.map((row) => row.host))];

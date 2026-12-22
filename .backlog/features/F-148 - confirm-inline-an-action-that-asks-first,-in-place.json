@@ -1,5 +1,14 @@
 {
   "title": "confirm-inline: an action that asks first, in place",
-  "why": "A button whose action needs a second look opens, where it stands, what it'll do and the buttons to go ahead or cancel, with a reason field when one's asked for. It's written 3 times: maintenance's Turn on… and Pause…, and sign-in.tsx's Delete account….",
-  "parent": "F-24"
+  "why": "A button whose action needs a second look asks where it stands: what it'll do, in an action-callout, and the buttons to go ahead or cancel, or, where it asks why, a field that has to be filled in first. It goes ahead once, its buttons off until it's done, and says under it what went wrong. Deleting an account, taking the API down and pausing part of it are three. Its page, made from its examples (components/confirm-inline/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/confirm-inline/",
+    "npm:@brianjenkins94/confirm-inline"
+  ],
+  "needs": [
+    "F-144",
+    "F-145",
+    "F-147"
+  ]
 }

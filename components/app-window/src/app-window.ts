@@ -27,6 +27,7 @@ import { recipe } from "theme/stitches";
 /** What it takes and fires: its custom-elements.json and `appWindow()`'s options are made from this. */
 export const definition = {
 	"tag": "app-window",
+	"description": "A movable, collapsible window: drag it by its title.",
 	"attributes": {
 		"label": "Its title.",
 		"closable": "Shows a close control, which fires app-close.",

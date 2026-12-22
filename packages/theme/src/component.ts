@@ -18,6 +18,8 @@
 
 export interface Definition {
 	"tag": string;
+	/** What it is, in a line: its page's. */
+	"description"?: string;
 	/** name → what it does */
 	"attributes": Readonly<Record<string, string>>;
 	/** name (`""` the default slot) → what goes in it */

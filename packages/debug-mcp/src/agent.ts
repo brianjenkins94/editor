@@ -13,7 +13,7 @@ import * as fs from "@brianjenkins94/util/fs";
 import { logger, sinks } from "@brianjenkins94/util/logger";
 import * as path from "node:path";
 
-const AGENT_SOURCE = "agent";
+export const AGENT_SOURCE = "agent";
 
 /** A tool call the agent's client reports: `start` as it begins, `end` with how it went; either alone is one event. */
 export interface AgentToolCall {
@@ -57,6 +57,8 @@ export interface AgentCalls {
 	"observe": (transport: Transport, session?: () => string | undefined) => Transport;
 	/** One the agent's client reported. */
 	"report": (call: AgentToolCall) => void;
+	// A record of the agent's from elsewhere (its own OpenTelemetry: otlp.ts), filed as its spans here are.
+	"file": (record: HubLogRecord) => void;
 	"dispose": () => void;
 }
 
@@ -73,9 +75,10 @@ function sizeOf(value: unknown): number {
 /** The agent's tool calls, filed in `store`. `editorLinked` says whether an editor tab is linked now: a call around the
  *  editor while one is, is work it could have done. */
 export function agentCalls(store: RecordStore, editorLinked: () => boolean, { usageFile }: { "usageFile"?: string } = {}): AgentCalls {
+	const file = (record: HubLogRecord): void => { store.add(record); };
 	const sink = (record: HubLogRecord): void => {
 		if (record.context?.["source"] === AGENT_SOURCE) {
-			store.add(record);
+			file(record);
 		}
 	};
 
@@ -211,6 +214,7 @@ export function agentCalls(store: RecordStore, editorLinked: () => boolean, { us
 
 			close(started ?? opened(call.tool ?? "?", "around", attrs, around), call.ok !== false, call.bytes);
 		},
+		"file": file,
 		"dispose": () => {
 			if (saving !== undefined) {
 				save();

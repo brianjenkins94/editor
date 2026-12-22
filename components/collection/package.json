@@ -1,0 +1,16 @@
+{
+  "name": "@brianjenkins94/collection",
+  "version": "0.0.0",
+  "description": "A component's page, opened for its test (D-70).",
+  "type": "module",
+  "scripts": {
+    "test": "node --import tsx ../../packages/silo/cli/index.ts test --files \"test/page.ts\" --run \"node --import tsx --test\""
+  },
+  "license": "MIT",
+  "dependencies": {
+    "theme": "file:../../packages/theme"
+  },
+  "peerDependencies": {
+    "@awesome.me/webawesome": ">=3"
+  }
+}

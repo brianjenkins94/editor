@@ -4,7 +4,7 @@
 // across slashes), and for an address no file answers, where a repository's `/<owner>/<repo>` is the editor's page
 // (packages/editor/shell/address.ts). The build writes what the host reads beside it (packages/editor/build.ts,
 // staticHostPlugin): `_headers` (cross-origin isolation), `_redirects` (the root serves the editor's page) and
-// `.assetsignore` (the package tarballs stay Pages').
+// `.assetsignore` (the package tarballs and the components' pages stay Pages').
 // html_handling "none": the editor's .html files are fetched by their real names, and the default would answer each with a
 // 307 to the name without `.html` (a round trip on every load, for the extension host's iframe).
 {

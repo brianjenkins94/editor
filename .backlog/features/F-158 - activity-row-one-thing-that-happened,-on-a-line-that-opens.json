@@ -1,0 +1,9 @@
+{
+  "title": "activity-row: one thing that happened, on a line that opens",
+  "why": "One thing that happened or is happening, on a line: a label, a quiet summary cut short where there's no room, and at its end how it stands, a note, or a spinner while it's going. It opens to its body, and its actions, under the line, are in view whether it's open or not and don't open it. An agent's call is one (F-161), and so are the tests a change needs (F-70). Its page, made from its examples (components/activity-row/src/examples.ts), shows each state. Compared with app/activity-log (F-169): it opens, so its arrow stands where that has an icon.",
+  "parent": "F-24",
+  "owns": [
+    "components/activity-row/",
+    "npm:@brianjenkins94/activity-row"
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "ConfirmInline",
+          "tagName": "confirm-inline",
+          "description": "An action that asks first, in place.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What the button that asks says."
+            },
+            {
+              "name": "message",
+              "description": "What going ahead does."
+            },
+            {
+              "name": "action",
+              "description": "What the button that goes ahead says."
+            },
+            {
+              "name": "reason",
+              "description": "What it asks for in a field, such as why: it goes ahead only with that said."
+            },
+            {
+              "name": "problem",
+              "description": "Why it didn't go ahead, under it."
+            },
+            {
+              "name": "variant",
+              "description": "The color of both, as wa-button's: danger unless set."
+            },
+            {
+              "name": "disabled",
+              "description": "Can't be asked for. What's being asked already isn't touched."
+            },
+            {
+              "name": "open",
+              "description": "It's asking (reflected)."
+            },
+            {
+              "name": "busy",
+              "description": "It's going ahead. Taken away, it's done, and stops asking."
+            }
+          ],
+          "slots": [],
+          "events": [
+            {
+              "name": "confirm",
+              "description": "It's to go ahead: the event's detail is the reason, where it asks for one."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-icon",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "ConfirmInline",
+          "declaration": {
+            "name": "ConfirmInline",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "confirm-inline",
+          "declaration": {
+            "name": "ConfirmInline",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -7,7 +7,8 @@
   ],
   "needs": [
     "F-7",
-    "F-23"
+    "F-23",
+    "F-168"
   ],
   "untested": "It loads chobitsu and Chii from jsDelivr and passes their messages through. In the editor, the button docks DevTools under a page, and previews_cdp's Runtime.evaluate answers from the page."
 }

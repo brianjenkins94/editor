@@ -1,7 +1,7 @@
 /**
  * theme/styles/admin — The admin app's own few rules (packages/admin); everything else is Web Awesome's: its themes, utilities (layout,
  * alignment, wa-link-plain, wa-text-truncate) and native table styles. Left here: sizes, the navigation's links, the
- * page's padding, tables' scrolling, monospace text, and the architecture page's diagram — on --wa-* tokens. The app
+ * page's padding, tables' scrolling and monospace text — on --wa-* tokens. The app
  * imports Web Awesome's stylesheet first, so `app` is declared after its layers.
  */
 import { stylesheet } from "../stitches";
@@ -38,67 +38,10 @@ export const adminStyles = stylesheet({
 	".table th, .table td": {
 		"whiteSpace": "nowrap"
 	},
-	".code": {
-		"fontFamily": "var(--wa-font-family-code)"
-	},
 	".mono": {
 		"fontFamily": "var(--wa-font-family-code)"
 	},
-	".problem": {
-		"color": "var(--wa-color-danger-on-quiet)"
-	},
 	".agent": {
 		"maxWidth": "40ch"
-	},
-	// The architecture page's diagram (src/architecture.tsx): Web Awesome's tokens, so it follows the theme.
-	".diagram": {
-		"overflowX": "auto"
-	},
-	".diagram svg": {
-		"fontFamily": "var(--wa-font-family-body)"
-	},
-	".diagram .column": {
-		"fill": "var(--wa-color-text-quiet)",
-		"letterSpacing": "0.05em"
-	},
-	".diagram .box": {
-		"cursor": "pointer"
-	},
-	".diagram .box rect": {
-		"fill": "var(--wa-color-surface-raised)",
-		"stroke": "var(--wa-color-surface-border)"
-	},
-	".diagram .box.selected rect": {
-		"stroke": "var(--wa-color-brand-border-loud)",
-		"strokeWidth": "2"
-	},
-	".diagram .title": {
-		"fill": "var(--wa-color-text-normal)"
-	},
-	".diagram .kind": {
-		"fill": "var(--wa-color-text-quiet)"
-	},
-	".diagram .line": {
-		"fill": "var(--wa-color-text-normal)",
-		"fontFamily": "var(--wa-font-family-code)"
-	},
-	".diagram .metric": {
-		"fill": "var(--wa-color-brand-on-quiet)"
-	},
-	".diagram .edge path": {
-		"fill": "none",
-		"stroke": "var(--wa-color-neutral-border-loud)",
-		"strokeWidth": "1.25"
-	},
-	".diagram .edge.back path": {
-		"strokeDasharray": "4 4"
-	},
-	".diagram .edge text": {
-		"fill": "var(--wa-color-text-quiet)",
-		"fontSize": "var(--wa-font-size-xs)",
-		"textAnchor": "middle"
-	},
-	".diagram .edge.faded": {
-		"opacity": "0.12"
 	}
 });

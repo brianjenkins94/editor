@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "StatusLine",
+          "tagName": "status-line",
+          "description": "How something went, in a line.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "text",
+              "description": "What it says. With none, it takes no room."
+            },
+            {
+              "name": "variant",
+              "description": "How it went: danger or success; quiet text unless set."
+            }
+          ],
+          "slots": [],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": []
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "StatusLine",
+          "declaration": {
+            "name": "StatusLine",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "status-line",
+          "declaration": {
+            "name": "StatusLine",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

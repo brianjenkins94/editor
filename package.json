@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "util-build",
+    "dev": "util-dev",
     "lint": "util-lint",
     "test": "pnpm --recursive --if-present test",
     "postinstall": "util-postinstall",
@@ -15,6 +16,7 @@
     "typescript": "^6"
   },
   "devDependencies": {
+    "@awesome.me/webawesome": "latest",
     "@noble/curves": "latest",
     "@noble/hashes": "latest",
     "@pkgjs/parseargs": "latest",

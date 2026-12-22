@@ -161,13 +161,19 @@ export const previewWindows = (page) => page.locator("app-window[data-preview-po
 
 /** The changes panel (shell/git-panel.tsx), shown: what's changed since the last commit, a row a file. */
 export async function changesPanel(page) {
-	if (!await page.locator(".gp").isVisible()) {
-		await page.locator("wa-button[aria-label='Toggle changes panel']").click();
+	if (!await page.locator("titled-pane[heading='Changes']").isVisible()) {
+		await page.locator("icon-button[label='Toggle changes panel']").click();
 	}
+
+	const panel = page.locator("titled-pane[heading='Changes']");
 
 	// (a checkbox clicked where a person does, its box; whether it's checked, its input's)
 	return {
-		"row": (name) => page.locator(".gp-file", { "hasText": name }),
+		"row": (name) => page.locator("file-row", { "hasText": name }),
+		"message": panel.locator("textarea"),
+		"commit": panel.locator("inline-form wa-button"),
+		"push": panel.locator("[slot='footer'] > wa-button"),
+		"outcome": panel.locator("[slot='footer'] > status-line"),
 		"all": page.locator("wa-checkbox[aria-label='Select all changes']"),
 		"allChecked": page.locator("wa-checkbox[aria-label='Select all changes'] input")
 	};

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "IconRail",
+          "tagName": "icon-rail",
+          "description": "What a collapsed pane leaves: an icon for each thing it could show, its name under it.",
+          "customElement": true,
+          "attributes": [],
+          "slots": [],
+          "events": [
+            {
+              "name": "choose",
+              "description": "One was clicked: the event's detail is its id."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-icon",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "IconRail",
+          "declaration": {
+            "name": "IconRail",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "icon-rail",
+          "declaration": {
+            "name": "IconRail",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

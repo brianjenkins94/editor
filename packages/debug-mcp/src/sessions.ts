@@ -35,7 +35,7 @@ export function isLocal(request: IncomingMessage): boolean {
 	return LOOPBACK.has(request.socket.remoteAddress ?? "") && OWN_NAMES.has((request.headers.host ?? "").replace(/:\d+$/u, ""));
 }
 
-function fromThisMachine(request: IncomingMessage): boolean {
+export function fromThisMachine(request: IncomingMessage): boolean {
 	return request.headers.origin === undefined && isLocal(request);
 }
 

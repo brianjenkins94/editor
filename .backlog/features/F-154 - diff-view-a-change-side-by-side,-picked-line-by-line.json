@@ -1,5 +1,15 @@
 {
   "title": "diff-view: a change side by side, picked line by line",
-  "why": "A file's change, the old beside the new, each line and each change picked for the commit or not, folded blocks, unchanged lines that open when clicked, and a change discarded from its menu. It's git-codehike.tsx, React, and about 85 of the git panel's styling declarations.",
-  "parent": "F-24"
+  "why": "A file's change, the old beside the new in one grid, so a wrapped line keeps its place: each line and each run of changed lines is picked or left out, a block folds, unchanged lines open when clicked, and a change is discarded from its menu. It takes the two texts, their rows and what's left out as data, and tells what was picked or is to be discarded: it reads no file and knows no git. What it's given anew is what it shows, whatever was picked in it. Codehike draws it, in React, loaded when a change is first shown, with grammars and themes fetched from lighter.codehike.org; where those can't be had, the change is shown as text, with nothing to pick. Its page, made from its examples (components/diff-view/src/examples.ts), shows it.",
+  "parent": "F-24",
+  "owns": [
+    "components/diff-view/",
+    "packages/theme/src/styles/diff-view.ts",
+    "npm:@brianjenkins94/diff-view",
+    "npm:@types/react",
+    "npm:@types/react-dom",
+    "npm:codehike",
+    "npm:react",
+    "npm:react-dom"
+  ]
 }

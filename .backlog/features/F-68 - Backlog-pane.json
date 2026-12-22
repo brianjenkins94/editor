@@ -1,0 +1,20 @@
+{
+  "title": "Backlog pane",
+  "why": "You see beside the editor what `backlog check` says of the workspace's records, and run a feature's tests from there: a pane on the shell's right, with Changes and the agent's, as it says how the project stands, not what a line did. To do is the work `backlog check` prints: the record errors, then by feature what's to decide, what regressed, what's planned and whether what it needs is built, and each open finding, under the same summary line. All is every feature, with its state (an idea, untested, not started, under way, built or regressed), what it's under, what it needs and its tests; one that's parked says so. A feature's Run runs each of its test files as Run File does (F-45), so the run is kept and the state follows it, and its id opens its record in the editor. The records are read by backlog itself (F-1), in the workbench, from the workspace's records, what git tracks and the kept runs, as the pane's first opened, and said again when a record changes or a run is kept (`backlog.changed`). Backlog: Show opens it from the command palette. An agent's work_list asks what To do shows (`backlog.work`).",
+  "owns": [
+    "packages/editor/shared/backlog-answer.ts",
+    "packages/editor/shell/backlog.tsx",
+    "packages/editor/workbench/backlog.ts"
+  ],
+  "needs": [
+    "F-1",
+    "F-5",
+    "F-45",
+    "F-70",
+    "F-142",
+    "F-146",
+    "F-162",
+    "F-171"
+  ],
+  "untested": "It runs in the shell, so what holds it is an architecture suite, backlog-pane.ts, which CI runs (F-75): the command opens it, a feature's Run runs its tests and its state follows, and its id opens its record. What it shows is backlog's check and work, which backlog's own tests hold."
+}

@@ -5,11 +5,11 @@
  * (GET /admin/inbox: mail to our own addresses, who from and its subject), and the alerts emailed to the owner (GET
  * /admin/alerts: each, and whether Cloudflare delivered it; and a test alert).
  */
-import { useContext, useEffect, useState } from "preact/hooks";
-import { get, post } from "./session";
-import { Permissions, Table } from "./ui";
+import { useContext, useState } from "preact/hooks";
+import { post } from "./session";
+import { Loading, Permissions, Table, useRead, ViewSelect } from "./ui";
 
-interface Mail {
+export interface Mail {
 	"window": { "days": number; "since": string; "until": string };
 	"days": { "day": string; "sent": number; "delivered": number; "failed": number; "signedIn": number; "refused": number }[];
 	"refusals": { "reason": string; "count": number }[];
@@ -19,7 +19,7 @@ interface Mail {
 	"cloudflare": { "ok": true } | { "error": string };
 }
 
-interface Alerts {
+export interface Alerts {
 	"configured": boolean;
 	"delivery": string | null;
 	"alerts": { "id": number; "at": number; "subject": string; "text": string; "status": string; "detail": string | null }[];
@@ -32,22 +32,19 @@ const variantOf = (status: string): string => (status === "delivered" ? "success
  *  Cloudflare says became of it; and a test alert, to check they arrive without anyone asking. */
 function AlertsSection() {
 	const canSend = useContext(Permissions).includes("mail:test");
-	const [alerts, setAlerts] = useState<Alerts | undefined>();
 	const [sending, setSending] = useState(false);
 	const [reads, setReads] = useState(0);
 	const [open, setOpen] = useState<number | undefined>();
-
-	useEffect(() => {
-		get<Alerts>("/alerts").then(setAlerts, () => undefined);
-	}, [reads]);
+	const read = useRead("/alerts", { "again": reads });
+	const alerts = read.data;
 
 	return (
 		<div class="wa-stack">
-			<div class="wa-split">
-				<h2 class="wa-heading-l">Alerts to you</h2>
+			<heading-row heading="Alerts to you" level={2}>
 				{canSend && (
 					<wa-button
-						size="small"
+						slot="actions"
+						size="s"
 						loading={sending}
 						onClick={() => {
 							setSending(true);
@@ -64,13 +61,13 @@ function AlertsSection() {
 						Send a test alert
 					</wa-button>
 				)}
-			</div>
-			<p class="wa-color-text-quiet">Every email to ALERT_EMAIL: the kill switch flipping, spend past its budget, the tripwire, errors. "Sent" means Email Service took it and Cloudflare hasn't reported on it yet (a minute or two).</p>
+				<p class="wa-color-text-quiet">Every email to ALERT_EMAIL: the kill switch flipping, spend past its budget, the tripwire, errors. "Sent" means Email Service took it and Cloudflare hasn't reported on it yet (a minute or two).</p>
+			</heading-row>
 			{alerts !== undefined && !alerts.configured && <wa-callout variant="danger">ALERT_EMAIL isn't set in this environment: alerts are logged here but not sent.</wa-callout>}
 			{alerts?.delivery !== null && alerts?.delivery !== undefined && <wa-callout variant="neutral">{alerts.delivery}</wa-callout>}
-			{alerts === undefined ? <wa-spinner /> : alerts.alerts.length === 0 ? <p class="wa-color-text-quiet">None yet.</p> : (
-				<Table head={["When", "Alert", "Delivery"]}>
-					{alerts.alerts.map((alert) => (
+			<Loading read={read}>{() => (
+				<Table empty="None yet." head={["When", "Alert", "Delivery"]}>
+					{alerts!.alerts.map((alert) => (
 						<tr key={alert.id}>
 							<td>{new Date(alert.at).toLocaleString()}</td>
 							<td>
@@ -89,12 +86,12 @@ function AlertsSection() {
 						</tr>
 					))}
 				</Table>
-			)}
+			)}</Loading>
 		</div>
 	);
 }
 
-interface Inbox { "addresses": string[]; "mail": { "id": number; "at": number; "address": string; "sender": string; "subject": string; "size": number }[] }
+export interface Inbox { "addresses": string[]; "mail": { "id": number; "at": number; "address": string; "sender": string; "subject": string; "size": number }[] }
 
 /** The smoke test's last runs, and a run now (it sends a real email: `mail:test`). */
 function Smoke({ runs, onRan }: { "runs": Mail["smoke"]; "onRan": () => void }) {
@@ -104,11 +101,11 @@ function Smoke({ runs, onRan }: { "runs": Mail["smoke"]; "onRan": () => void }) 
 
 	return (
 		<div class="wa-stack">
-			<div class="wa-split">
-				<h2 class="wa-heading-l">Smoke test</h2>
+			<heading-row heading="Smoke test" level={2}>
 				{canRun && (
 					<wa-button
-						size="small"
+						slot="actions"
+						size="s"
 						loading={running}
 						onClick={() => {
 							setRunning(true);
@@ -126,11 +123,10 @@ function Smoke({ runs, onRan }: { "runs": Mail["smoke"]; "onRan": () => void }) 
 						Run now
 					</wa-button>
 				)}
-			</div>
-			<p class="wa-color-text-quiet">Daily, and on demand: a sign-in by email with our own address, the code sent through Email Service and read back from our inbox through Email Routing, then the sign-in ended.</p>
-			{result !== undefined && <wa-callout variant={result.startsWith("Passed") ? "success" : "danger"}>{result}</wa-callout>}
-			{runs.length === 0 ? <p class="wa-color-text-quiet">No runs yet.</p> : (
-				<Table head={["When", "Result", "Detail"]}>
+				<p class="wa-color-text-quiet">Daily, and on demand: a sign-in by email with our own address, the code sent through Email Service and read back from our inbox through Email Routing, then the sign-in ended.</p>
+			</heading-row>
+			<status-line text={result} variant={result?.startsWith("Passed") === true ? "success" : "danger"} />
+			<Table empty="No runs yet." head={["When", "Result", "Detail"]}>
 					{runs.map((run) => (
 						<tr key={run.at}>
 							<td>{new Date(run.at).toLocaleString()}</td>
@@ -138,8 +134,7 @@ function Smoke({ runs, onRan }: { "runs": Mail["smoke"]; "onRan": () => void }) 
 							<td>{run.reason}</td>
 						</tr>
 					))}
-				</Table>
-			)}
+			</Table>
 		</div>
 	);
 }
@@ -148,11 +143,11 @@ function Smoke({ runs, onRan }: { "runs": Mail["smoke"]; "onRan": () => void }) 
 function InboxSection({ inbox }: { "inbox": Inbox | undefined }) {
 	return (
 		<div class="wa-stack">
-			<h2 class="wa-heading-l">Inbox</h2>
-			<p class="wa-color-text-quiet">Mail to our own addresses ({inbox?.addresses.join(", ") ?? "…"}), routed here by Email Routing: who from, its subject and size, kept a day. Never its body.</p>
-			{inbox === undefined || inbox.mail.length === 0 ? <p class="wa-color-text-quiet">Nothing in the last day.</p> : (
-				<Table head={["When", "To", "From", "Subject", "Size"]}>
-					{inbox.mail.map((mail) => (
+			<heading-row heading="Inbox" level={2}>
+				<p>Mail to our own addresses ({inbox?.addresses.join(", ") ?? "…"}), routed here by Email Routing: who from, its subject and size, kept a day. Never its body.</p>
+			</heading-row>
+			<Table empty="Nothing in the last day." head={["When", "To", "From", "Subject", "Size"]}>
+					{(inbox?.mail ?? []).map((mail) => (
 						<tr key={mail.id}>
 							<td>{new Date(mail.at).toLocaleString()}</td>
 							<td class="mono wa-font-size-s">{mail.address}</td>
@@ -161,68 +156,39 @@ function InboxSection({ inbox }: { "inbox": Inbox | undefined }) {
 							<td>{`${Math.ceil(mail.size / 1024)} KB`}</td>
 						</tr>
 					))}
-				</Table>
-			)}
+			</Table>
 		</div>
 	);
 }
 
-const WINDOWS = [7, 14, 30];
+const WINDOWS = { "7": "Last 7 days", "14": "Last 14 days", "30": "Last 30 days" };
 
 export function MailPage({ query }: { "query": URLSearchParams }) {
 	const days = query.get("days") ?? "14";
-	const [mail, setMail] = useState<Mail | undefined>();
-	const [inbox, setInbox] = useState<Inbox | undefined>();
-	const [problem, setProblem] = useState<string | undefined>();
 	const [reads, setReads] = useState(0);
-
-	useEffect(() => {
-		get<Mail>(`/mail?days=${encodeURIComponent(days)}`).then(setMail, (error: unknown) => {
-			setProblem(error instanceof Error && / 403$/u.test(error.message) ? "Your roles don't include this." : "Couldn't load this.");
-		});
-		get<Inbox>("/inbox").then(setInbox, () => undefined);
-	}, [days, reads]);
-
-	if (problem !== undefined) {
-		return <wa-callout variant="danger">{problem}</wa-callout>;
-	}
+	const read = useRead(`/mail?days=${encodeURIComponent(days)}`, { "again": reads });
+	const { "data": inbox } = useRead("/inbox", { "again": reads });
+	const mail = read.data;
 
 	if (mail === undefined) {
-		return <wa-spinner />;
+		return <Loading read={read}>{() => null}</Loading>;
 	}
 
 	const total = (key: "sent" | "delivered" | "failed" | "signedIn"): number => mail.days.reduce((sum, day) => sum + day[key], 0);
-	const card = (label: string, value: number | string) => (
-		<wa-card>
-			<div class="wa-stack wa-gap-2xs">
-				<span class="wa-caption-m">{label}</span>
-				<strong class="wa-heading-2xl">{value}</strong>
-			</div>
-		</wa-card>
-	);
 	const cloudflare = "error" in mail.cloudflare ? undefined : true;
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<div class="wa-split">
-				<h1 class="wa-heading-xl">Mail</h1>
-				<wa-select
-					value={days}
-					aria-label="Window"
-					onChange={(event: Event) => {
-						location.hash = `#/mail?days=${(event.target as HTMLSelectElement).value}`;
-					}}
-				>
-					{WINDOWS.map((window) => <wa-option key={window} value={String(window)}>{`Last ${window} days`}</wa-option>)}
-				</wa-select>
-			</div>
-			<p class="wa-color-text-quiet">Sign-in codes we sent and what came of them: our audit log beside Cloudflare's delivery records. Counts only; never an address.</p>
+			<heading-row heading="Mail" level={1}>
+				<ViewSelect label="Window" value={days} views={WINDOWS} to={(shown) => `#/mail?days=${shown}`} />
+				<p>Sign-in codes we sent and what came of them: our audit log beside Cloudflare's delivery records. Counts only; never an address.</p>
+			</heading-row>
 			{"error" in mail.cloudflare && <wa-callout variant="neutral">Cloudflare's delivery records aren't here: {mail.cloudflare.error}</wa-callout>}
 			<div class="wa-grid wa-gap-l stats">
-				{card("Codes sent", total("sent"))}
-				{card("Delivered", cloudflare === undefined ? "—" : total("delivered"))}
-				{card("Not delivered", cloudflare === undefined ? "—" : total("failed"))}
-				{card("Signed in by email", total("signedIn"))}
+				<stat-card label="Codes sent" value={total("sent")} />
+				<stat-card label="Delivered" value={cloudflare === undefined ? "—" : total("delivered")} />
+				<stat-card label="Not delivered" value={cloudflare === undefined ? "—" : total("failed")} />
+				<stat-card label="Signed in by email" value={total("signedIn")} />
 			</div>
 			<h2 class="wa-heading-l">By day</h2>
 			<Table head={["Day", "Sent", "Delivered", "Not delivered", "Signed in", "Refused"]}>
@@ -240,19 +206,15 @@ export function MailPage({ query }: { "query": URLSearchParams }) {
 			<div class="wa-grid wa-gap-l wa-align-items-start pair">
 				<div class="wa-stack">
 					<h2 class="wa-heading-l">Refused, by reason</h2>
-					{mail.refusals.length === 0 ? <p class="wa-color-text-quiet">None.</p> : (
-						<Table head={["Reason", "Times"]}>
+					<Table empty="None." head={["Reason", "Times"]}>
 							{mail.refusals.map((row) => <tr key={row.reason}><td>{row.reason}</td><td>{row.count}</td></tr>)}
-						</Table>
-					)}
+					</Table>
 				</div>
 				<div class="wa-stack">
 					<h2 class="wa-heading-l">Not delivered, by reason</h2>
-					{mail.failures.length === 0 ? <p class="wa-color-text-quiet">None.</p> : (
-						<Table head={["Status and cause", "Emails"]}>
+					<Table empty="None." head={["Status and cause", "Emails"]}>
 							{mail.failures.map((row) => <tr key={row.reason}><td>{row.reason}</td><td>{row.count}</td></tr>)}
-						</Table>
-					)}
+					</Table>
 				</div>
 			</div>
 			<Smoke

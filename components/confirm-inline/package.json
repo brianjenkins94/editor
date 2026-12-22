@@ -1,0 +1,24 @@
+{
+  "name": "@brianjenkins94/confirm-inline",
+  "version": "0.0.0",
+  "description": "<confirm-inline>, a button whose action asks first, where it stands; and confirmInline(), the same as a function. Web Awesome's elements, which it requires (D-68).",
+  "type": "module",
+  "scripts": {
+    "dev": "util-dev",
+    "test": "node --import tsx ../../packages/silo/cli/index.ts test --files \"test/page.ts\" --run \"node --import tsx --test\""
+  },
+  "exports": {
+    ".": "./src/confirm-inline.ts"
+  },
+  "customElements": "custom-elements.json",
+  "license": "MIT",
+  "dependencies": {
+    "@brianjenkins94/action-callout": "file:../action-callout",
+    "@brianjenkins94/inline-form": "file:../inline-form",
+    "@brianjenkins94/status-line": "file:../status-line",
+    "theme": "file:../../packages/theme"
+  },
+  "peerDependencies": {
+    "@awesome.me/webawesome": ">=3"
+  }
+}

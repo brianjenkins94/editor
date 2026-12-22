@@ -9,6 +9,7 @@
           "kind": "class",
           "name": "AppWindow",
           "tagName": "app-window",
+          "description": "A movable, collapsible window: drag it by its title.",
           "customElement": true,
           "attributes": [
             {

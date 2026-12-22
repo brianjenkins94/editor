@@ -1,7 +1,7 @@
 /** @jsxImportSource preact */
 import "theme/components/dialog";
 import "theme/components/callout";
-import "theme/components/spinner";
+import "theme/components/qr-code";
 import { accountStyles } from "theme/styles/account";
 import { AccountPage } from "account";
 import { accountApi } from "./session";

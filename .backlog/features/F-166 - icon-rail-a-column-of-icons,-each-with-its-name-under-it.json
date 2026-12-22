@@ -1,0 +1,12 @@
+{
+  "title": "icon-rail: a column of icons, each with its name under it",
+  "why": "What a closed pane leaves in its place: an icon for each thing it could show, named under it, with what a click does in its tooltip. It says which was clicked. The shell's side, closed, is one: its changes and its agent (F-5). Its page, made from its examples (components/icon-rail/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/icon-rail/",
+    "npm:@brianjenkins94/icon-rail"
+  ],
+  "needs": [
+    "F-143"
+  ]
+}

@@ -4,7 +4,8 @@
   "description": "<app-window>, a movable, collapsible window in light DOM, and appWindow(), the same as a function taking its slots as arrays and its handlers; its controls are icon-buttons, so it requires Web Awesome (D-68).",
   "type": "module",
   "scripts": {
-    "dev": "vite"
+    "dev": "util-dev",
+    "test": "node --import tsx ../../packages/silo/cli/index.ts test --files \"test/page.ts\" --run \"node --import tsx --test\""
   },
   "exports": {
     ".": "./src/app-window.ts"

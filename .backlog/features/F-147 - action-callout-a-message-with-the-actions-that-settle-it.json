@@ -1,5 +1,9 @@
 {
   "title": "action-callout: a message with the actions that settle it",
-  "why": "A callout that says what needs deciding and holds the buttons that decide it, as a preview's request to write or fetch does. It's written 6 times: maintenance's switches, the session reader's question, preview-ask.tsx's request and account.tsx's taken sign-in.",
-  "parent": "F-24"
+  "why": "A callout that says what needs deciding and holds the buttons that decide it, given as data or as elements, each with a value: the one clicked is what it says was chosen, once, and its buttons are off until it asks again. A preview's request to reach a site is one (F-65), and so is an agent's call that's held (F-161). The admin app's banners, that the API is down or part of it paused, are two more. A way in that's another account's, to merge or keep apart, is one more (F-33). Its page, made from its examples (components/action-callout/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/action-callout/",
+    "npm:@brianjenkins94/action-callout"
+  ]
 }

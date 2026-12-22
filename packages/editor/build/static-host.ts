@@ -70,7 +70,7 @@ export function staticHostPlugin(): Plugin {
 				"fileName": "_redirects",
 				"source": ["/ /index.html 200", ""].join("\n")
 			});
-			this.emitFile({ "type": "asset", "fileName": ".assetsignore", "source": "packages/\n*.map\n" });
+			this.emitFile({ "type": "asset", "fileName": ".assetsignore", "source": "packages/\ncomponents/\n*.map\n" });
 			this.emitFile({ "type": "asset", "fileName": "robots.txt", "source": "User-agent: *\nDisallow: /\n" });
 		}
 	};

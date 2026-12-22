@@ -17,7 +17,8 @@ export { timers } from "./timers";
 // `starting` is told each statement as it starts, by its place, the same object each time: cheaper than `statement`, whose
 // hook can stop the program.
 // `ticks` runs Node's nextTick queue: called as each timer's callback returns, before the jobs it queued, as Node runs it.
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void }
+// `entering` is called as `statement` is, as a function that's one expression starts it.
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -26,7 +27,7 @@ export interface Run { "ran": Record<string, number[]>; "covered": Record<string
 // The program runs as a task, so a top-level await waits as a module's does: what it ran is said once it ends, and what
 // it lasts on has settled. An async call it doesn't wait for may run on after.
 export async function run(file: string, options: RunOptions = {}): Promise<Run> {
-	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"], options["effects"]);
+	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"], options["effects"], options["entering"]);
 
 	machine.told = options["told"];
 	machine.ticks = options["ticks"];
@@ -2200,6 +2201,45 @@ if (isEntry(import.meta)) {
 				}
 			]
 		]);
+
+		// A function that's one expression, as the debugger steps into it: its own call, with what it was given, and stepped
+		// back to, it starts again. Coverage counts it as part of the statement it's in.
+		{
+			const entered: unknown[] = [];
+			const doubled: unknown[] = [];
+			let forked;
+			const ended = await run(await program("concise.ts", [
+				"const double = (count: number) =>",
+				"\tcount * 2;",
+				"const twice = async (count: number) => report(double(count));",
+				"await twice(4);"
+			]), {
+				"globals": {
+					"report": (value: unknown) => doubled.push(value)
+				},
+				"entering": function(_file, line, here) {
+					entered.push([line, here.calls().map((call) => call.line), here.visible()[0]]);
+
+					if (entered.length === 1) {
+						forked = here.fork();
+					}
+
+					return entered.length === 2
+						? forked
+						: undefined;
+				}
+			});
+
+			assert.equal(ended.error, undefined);
+			assert.deepEqual(entered, [
+				[2, [2, 3], [["count", 4]]],
+				[1, [1, 2, 3], [["count", 4]]],
+				[2, [2, 3], [["count", 4]]],
+				[1, [1, 2, 3], [["count", 4]]]
+			]);
+			assert.deepEqual(doubled, [8]);
+			assert.deepEqual(ended.ran[at("concise.ts")], [0, 2, 3]);
+		}
 
 		// As the debugger steps back (D-8): a fork taken as a statement starts puts the program back as it was there, and the
 		// statement runs once from there. (forked at a line's second stop, and back there at its third)

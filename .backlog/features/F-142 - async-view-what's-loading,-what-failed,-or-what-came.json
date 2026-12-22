@@ -1,5 +1,9 @@
 {
   "title": "async-view: what's loading, what failed, or what came",
-  "why": "A read shows a spinner while it's loading, a danger callout saying what went wrong if it fails, its content once it's here, and a quiet line when that's empty. It's written about 27 times: admin's Loading helper (ui.tsx) and the hand-written spinner, callout and content beside it in queue, timeline, errors, mail and architecture; a problem callout throughout account.tsx, maintenance, sessions, audit and the session reader; and a quiet None… line under nine tables. errors.tsx's useGet copies ui.tsx's useRead.",
-  "parent": "F-24"
+  "why": "Something that's read shows a spinner until it's here, over what it had if it's being read again; what went wrong, said as an alert, if it isn't coming; a quiet line if there's nothing, or, where that's all a page has, an icon, what's missing and a sentence about it; and otherwise what came. What it's given stays its own child, so a framework keeps drawing it. Every read in the admin app is in one (ui.tsx's Loading), with its tables' None… lines, as are your account, the sign-ins under the top bar's account and the session reader. Its page, made from its examples (components/async-view/src/examples.ts), shows each state. Compared with app/empty-state (F-169): a table's or a list's None stays a line, as most here are.",
+  "parent": "F-24",
+  "owns": [
+    "components/async-view/",
+    "npm:@brianjenkins94/async-view"
+  ]
 }

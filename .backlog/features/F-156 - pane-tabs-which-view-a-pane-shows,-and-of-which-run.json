@@ -1,0 +1,12 @@
+{
+  "title": "pane-tabs: which view a pane shows, and of which run",
+  "why": "Which of a pane's views is shown, and which of the runs it has them for: a radio group of the views, so the arrow keys choose too, and at its end a ball for each run, colored by how it ended, the one shown dotted. Given the same views again it leaves them be, so choosing one keeps the focus on it. The Margin's first line is it: VS Code's bundle puts the element there and the editor's page defines it, so the bundle holds none of our elements. Its page, made from its examples (components/pane-tabs/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/pane-tabs/",
+    "npm:@brianjenkins94/pane-tabs"
+  ],
+  "needs": [
+    "F-143"
+  ]
+}

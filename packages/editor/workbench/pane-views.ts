@@ -1,19 +1,19 @@
-import type { PaneAction, PaneAt, PaneCell, PaneCommand, PaneContent, PaneGroup, PaneItem, PaneViewDeclaration } from "@brianjenkins94/editor-api/pane";
+import type { PaneAt, PaneCell, PaneCommand, PaneContent, PaneGroup, PaneItem, PaneViewDeclaration } from "@brianjenkins94/editor-api/pane";
 import type { PaneMark as FrameMark, PaneEntry, PaneView } from "@brianjenkins94/monaco-vscode-api/main";
-import type WaButton from "theme/components/button";
-import type WaDropdownItem from "theme/components/dropdown-item";
+import type { Pick, Value, ValueRow } from "@brianjenkins94/value-row";
 import type * as vscodeApi from "vscode";
 import type { NativeDrawing } from "./pane-native";
 import { Anchors } from "@brianjenkins94/editor-api/anchors";
 import { annotations } from "@brianjenkins94/editor-api/annotations";
 import { extensionContributions, onExtensionsChanged, renderMarkdown, rollPaneBall, showPane, showPaneRuns, showPaneViews } from "@brianjenkins94/monaco-vscode-api/main";
+import { splitButton } from "@brianjenkins94/split-button";
+import { statusLine } from "@brianjenkins94/status-line";
+import { valueRow } from "@brianjenkins94/value-row";
+import { variantText } from "theme/styles/components";
 import { marginStyles } from "theme/styles/margin";
 import { paneViewsStyles } from "theme/styles/pane-views";
 import { installNativeFace } from "./pane-native";
-import "theme/components/button";
-import "theme/components/button-group";
-import "theme/components/dropdown";
-import "theme/components/dropdown-item";
+import "@brianjenkins94/pane-tabs";
 import "theme/components/input";
 
 const MARGIN = "margin";
@@ -29,12 +29,20 @@ const MARK_CLASSES: Record<string, string> = {
 };
 
 const STATE_TEXT: Record<string, string> = { "ran": "ran", "partial": "partly ran", "missed": "didn't run" };
+const STATE_VARIANTS = { "ran": "wa-success", "partial": "wa-warning", "missed": "wa-danger" };
+const TONE_VARIANTS = {
+	"question": "wa-brand",
+	"info": "wa-neutral",
+	"warning": "wa-warning",
+	"error": "wa-danger"
+};
 
 interface Placed { "item": PaneItem; "fromLine": number; "toLine": number }
 
 interface Columns { "run": string; "label": number; "cells": number[] }
 
-interface DrawState { "columns": Map<string, HTMLElement[]> }
+// The rows whose columns light together, by their run's first item.
+interface DrawState { "rows": Map<string, ValueRow[]> }
 
 let api: typeof vscodeApi | undefined;
 let active = MARGIN;
@@ -161,234 +169,187 @@ function columnsOf(placed: Placed[]): Map<string, Columns> {
 	return widths;
 }
 
-// What Web Awesome's utilities give a cell of a kind: a branch or a skipped call is muted, a value set by hand is bold.
-const KIND_UTILITIES = { "branch": " wa-color-text-quiet", "skip": " wa-color-text-quiet", "set": " wa-font-weight-bold" };
+function valueOf({ text, kind, title, command, picked }: PaneCell): Value {
+	return {
+		"text": text,
+		"kind": kind,
+		"hint": title,
+		"picks": command !== undefined,
+		"picked": picked
+	};
+}
 
-function cellOf(cell: PaneCell, className: string, width?: number): HTMLSpanElement {
-	const span = document.createElement("span");
+function rowOf(item: PaneItem, line: number, columns: Columns | undefined, state: DrawState): ValueRow {
+	const { content } = item;
+	const row = valueRow({
+		"label": "markdown" in content
+			? ""
+			: content.label ?? ""
+	});
 
-	span.className = `live-values-cell ${className}${cell.kind === undefined
-		? ""
-		: ` live-values-${cell.kind}${KIND_UTILITIES[cell.kind] ?? ""}`}${cell.picked === true
-		? " held"
-		: ""}`;
-	span.textContent = cell.text;
-	span.title = cell.title ?? cell.text;
+	row.dataset["line"] = String(line);
 
-	if (width !== undefined) {
-		// eslint-disable-next-line webawesome/no-inline-styles -- dynamic geometry: a column as wide as its widest value
-		span.style.width = `${width + 2}ch`;
-	}
+	if ("cells" in content) {
+		const parts = {
+			"lead": content.lead ?? [],
+			"value": content.value === undefined
+				? []
+				: [content.value],
+			"cells": content.cells
+		};
+		const together = columns?.run ?? item.id;
 
-	if (cell.command !== undefined) {
-		const { command } = cell;
+		row.lead = parts.lead.map(valueOf);
+		row.value = parts.value.map(valueOf)[0];
+		row.cells = parts.cells.map(valueOf);
+		row.widths = { "label": columns?.label, "cells": columns?.cells };
+		row.addEventListener("pick", function(event) {
+			const { part, index } = (event as CustomEvent<Pick>).detail;
 
-		span.classList.add("clickable");
-		span.addEventListener("click", () => {
-			void run(command).catch(() => undefined);
+			void run(parts[part][index].command).catch(() => undefined);
 		});
+		state.rows.set(together, [
+			...state.rows.get(together) ?? [],
+			row
+		]);
+		row.addEventListener("column", function(event) {
+			const { detail } = event as CustomEvent<number | null>;
+
+			for (const each of state.rows.get(together) ?? []) {
+				if (detail === null) {
+					each.removeAttribute("lit");
+				} else {
+					each.setAttribute("lit", String(detail));
+				}
+			}
+		});
+	} else if ("input" in content) {
+		const { input } = content;
+		const field = Object.assign(document.createElement("wa-input"), {
+			"className": "live-values-input",
+			"size": "s",
+			"value": input.value,
+			"placeholder": input.placeholder ?? ""
+		});
+
+		field.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") {
+				void run(input.submit, field.value ?? "").catch(() => undefined);
+			}
+		});
+		row.append(field);
 	}
 
-	return span;
+	return row;
+}
+
+// An item's buttons: one clicked works until the item's drawn again, the others off, or says why it couldn't.
+function actionsOf(item: PaneItem, element: HTMLElement): HTMLElement {
+	const holder = Object.assign(document.createElement("div"), { "className": "wa-cluster wa-gap-2xs" });
+	const failed = statusLine({ "variant": "danger" });
+	const buttons = (item.actions ?? []).map(function(action) {
+		const button = splitButton({
+			"label": action.title,
+			"hint": action.tooltip ?? action.title,
+			"more": `${action.title}: for how long`,
+			"disabled": action.disabled === true
+		});
+
+		button.ways = (action.more ?? []).map((way) => ({ "label": way.title, "hint": way.tooltip, "disabled": way.disabled }));
+		button.addEventListener("choose", function(event) {
+			const { detail } = event as CustomEvent<number>;
+			const settle = (error?: unknown): void => {
+				button.removeAttribute("loading");
+				buttons.forEach(function(each, index) {
+					each.toggleAttribute("disabled", item.actions[index].disabled === true);
+				});
+
+				if (error !== undefined) {
+					failed.setAttribute("text", error instanceof Error
+						? error.message
+						: String(error));
+					element.append(failed);
+				}
+			};
+
+			failed.remove();
+
+			for (const each of buttons) {
+				each.toggleAttribute(each === button
+					? "loading"
+					: "disabled", true);
+			}
+
+			void run(action.more?.[detail] ?? action).then(() => {
+				settle();
+			}, settle);
+		});
+
+		return button;
+	});
+
+	holder.append(...buttons);
+
+	return holder;
 }
 
 function renderItem(item: PaneItem, element: HTMLElement, line: number, columns: Columns | undefined, state: DrawState): (() => void) | undefined {
 	const { content } = item;
-	const buttons: (WaButton | WaDropdownItem)[] = [];
+	const acts = item.actions !== undefined && item.actions.length > 0;
 	let dispose: (() => void) | undefined;
-	const act = (command: PaneCommand, chosen: WaButton): void => {
-		const before = buttons.map((each) => each.disabled);
-
-		for (const each of buttons) {
-			each.disabled = true;
-		}
-
-		chosen.classList.add("chosen");
-		void run(command).then(() => {
-			buttons.forEach((each, index) => {
-				each.disabled = before[index];
-			});
-			chosen.classList.remove("chosen");
-		}, (error: unknown) => {
-			element.append(Object.assign(document.createElement("div"), {
-				"className": "live-values-ask-error",
-				"textContent": error instanceof Error
-					? error.message
-					: String(error)
-			}));
-		});
-	};
-
-	const button = (command: PaneCommand, className: string, onClick: (self: WaButton) => void): WaButton => {
-		const made = Object.assign(document.createElement("wa-button"), {
-			"className": className,
-			"size": "s",
-			"textContent": command.title,
-			"title": command.tooltip ?? command.title,
-			"disabled": command.disabled === true
-		});
-
-		made.addEventListener("click", () => {
-			onClick(made);
-		});
-		buttons.push(made);
-
-		return made;
-	};
-
-	const actionOf = (action: PaneAction): HTMLElement => {
-		const main = button(action, "live-values-choice", (self) => {
-			act(action, self);
-		});
-
-		if (action.more === undefined || action.more.length === 0) {
-			return main;
-		}
-
-		const group = Object.assign(document.createElement("wa-button-group"), { "label": action.title });
-		const menu = Object.assign(document.createElement("wa-dropdown"), { "size": "s", "placement": "bottom-start" });
-		const more = Object.assign(document.createElement("wa-button"), {
-			"className": "live-values-choice",
-			"size": "s",
-			"withCaret": true,
-			"title": `${action.title}: for how long`,
-			"slot": "trigger"
-		});
-
-		more.append(Object.assign(document.createElement("span"), { "className": "wa-visually-hidden", "textContent": `${action.title}: for how long` }));
-		buttons.push(more);
-		action.more.forEach((way, index) => {
-			const each = Object.assign(document.createElement("wa-dropdown-item"), {
-				"value": String(index),
-				"textContent": way.title,
-				"title": way.tooltip ?? way.title,
-				"disabled": way.disabled === true
-			});
-
-			buttons.push(each);
-			menu.append(each);
-		});
-		menu.prepend(more);
-		menu.addEventListener("wa-select", (event) => {
-			const way = action.more?.[Number((event as CustomEvent<{ "item": WaDropdownItem }>).detail.item.value)];
-
-			if (way !== undefined) {
-				act(way, main);
-			}
-		});
-		group.append(main, menu);
-
-		return group;
-	};
 
 	element.classList.add("pane-item", ...item.tone === undefined
 		? []
-		: [`tone-${item.tone}`]);
+		: ["toned", TONE_VARIANTS[item.tone]]);
 	element.dataset["item"] = item.id;
 
 	if ("markdown" in content) {
 		const rendered = renderMarkdown(content.markdown);
 
-		rendered.element.classList.add("pane-markdown");
 		element.append(rendered.element);
 		({ dispose } = rendered);
 	} else {
-		const row = document.createElement("div");
-
-		row.className = "live-values-row";
-		row.dataset["line"] = String(line);
-
-		if ("cells" in content) {
-			for (const cell of content.lead ?? []) {
-				row.append(cellOf(cell, "lead"));
-			}
-		}
-
-		if (content.label !== undefined && content.label !== "") {
-			row.append(Object.assign(document.createElement("span"), {
-				"className": "live-values-label",
-				"textContent": content.label.padEnd(columns?.label ?? 0)
-			}));
-		}
-
-		if ("cells" in content) {
-			if (content.value !== undefined) {
-				row.append(cellOf(content.value, "inline"));
-			}
-
-			content.cells.forEach((cell, index) => {
-				const span = cellOf(cell, "turn", columns?.cells[index]);
-				const key = `${columns?.run ?? item.id}#${index}`;
-
-				state.columns.set(key, [
-					...state.columns.get(key) ?? [],
-					span
-				]);
-				span.addEventListener("mouseenter", () => {
-					for (const each of state.columns.get(key) ?? []) {
-						each.classList.add("lit");
-					}
-				});
-				span.addEventListener("mouseleave", () => {
-					for (const each of state.columns.get(key) ?? []) {
-						each.classList.remove("lit");
-					}
-				});
-				row.append(span);
-			});
-
-			if (item.actions !== undefined && item.actions.length > 0) {
-				const tools = Object.assign(document.createElement("span"), { "className": `live-values-mock wa-cluster wa-gap-2xs wa-align-self-center${item.tone === undefined
-					? ""
-					: " shown"}` });
-
-				tools.append(...item.actions.map(actionOf));
-				row.append(tools);
-			}
-		} else {
-			const { input } = content;
-			const field = Object.assign(document.createElement("wa-input"), {
-				"className": "live-values-input",
-				"size": "s",
-				"value": input.value,
-				"placeholder": input.placeholder ?? ""
-			});
-
-			field.addEventListener("keydown", (event) => {
-				if (event.key === "Enter") {
-					void run(input.submit, field.value ?? "").catch(() => undefined);
-				}
-			});
-			row.append(field);
-		}
+		const row = rowOf(item, line, columns, state);
 
 		element.append(row);
+		// (the cursor's line shows its values whole)
+		element.addEventListener("lit", function(event) {
+			row.toggleAttribute("open", (event as CustomEvent<boolean>).detail);
+		});
 	}
 
-	if (!("cells" in content) && item.actions !== undefined && item.actions.length > 0) {
-		const choices = Object.assign(document.createElement("div"), { "className": "live-values-choices wa-cluster wa-gap-xs" });
+	if (acts) {
+		const actions = actionsOf(item, element);
+		const row = element.querySelector("value-row");
 
-		choices.append(...item.actions.map(actionOf));
-		element.append(choices);
+		if ("cells" in content) {
+			if (item.tone === undefined) {
+				actions.slot = "actions";
+			}
+
+			row.append(actions);
+		} else {
+			element.append(actions);
+		}
 	}
 
 	return dispose;
 }
 
 function renderGroup(group: PaneGroup, element: HTMLElement): void {
-	element.append(
-		Object.assign(document.createElement("span"), { "className": "wa-color-text-normal", "textContent": group.label }),
-		...group.detail === undefined || group.detail === ""
-			? []
-			: [
-					Object.assign(document.createElement("span"), { "className": "live-values-step-detail", "textContent": group.detail })
-				],
-		...group.state === undefined
-			? []
-			: [
-					Object.assign(document.createElement("span"), { "className": `live-values-step-ran ${group.state}`, "textContent": group.stateText ?? STATE_TEXT[group.state] })
-				]
-	);
+	const said = [
+		{ "text": group.label, "className": "wa-color-text-normal" },
+		{ "text": group.detail ?? "", "className": "" },
+		{
+			"text": group.state === undefined
+				? ""
+				: group.stateText ?? STATE_TEXT[group.state],
+			"className": `${variantText().className} ${STATE_VARIANTS[group.state] ?? ""}`
+		}
+	];
+
+	element.classList.add("wa-cluster", "wa-gap-xs");
+	element.append(...said.filter(({ text }) => text !== "").map(({ text, className }) => Object.assign(document.createElement("span"), { "className": className, "textContent": text })));
 
 	if (group.title !== undefined) {
 		element.title = group.title;
@@ -477,7 +438,7 @@ async function draw(uri: string): Promise<void> {
 	const byId = new Map(placed.map((each) => [`item:${each.item.id}`, each]));
 	const groupsById = new Map(placedGroups.map((each) => [`group:${each.group.id}`, each.group]));
 	const state: DrawState = {
-		"columns": new Map()
+		"rows": new Map()
 	};
 	const render = (entry: PaneEntry, element: HTMLElement): (() => void) | void => {
 		const each = byId.get(entry.id);

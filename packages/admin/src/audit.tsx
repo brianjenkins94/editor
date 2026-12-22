@@ -94,7 +94,7 @@ export function Audit({ query }: { "query": URLSearchParams }) {
 				}}>Worth a look only</wa-checkbox>
 				<wa-button type="submit" variant="neutral">Filter</wa-button>
 			</form>
-			{error !== undefined ? <wa-callout variant="danger">{error}</wa-callout> : <AuditRows rows={rows} />}
+			<async-view problem={error}>{error === undefined && <AuditRows rows={rows} />}</async-view>
 			{more !== undefined && <wa-button appearance="outlined" onClick={() => void load(more)}>Older rows</wa-button>}
 		</section>
 	);

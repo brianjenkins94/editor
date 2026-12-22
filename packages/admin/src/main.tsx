@@ -4,6 +4,13 @@
  * app shell (`<wa-page>`, its navigation in one slot) with the pages in views.tsx, by the address's hash.
  */
 import "theme";
+import "@brianjenkins94/action-callout";
+import "@brianjenkins94/async-view";
+import "@brianjenkins94/confirm-inline";
+import "@brianjenkins94/heading-row";
+import "@brianjenkins94/inline-form";
+import "@brianjenkins94/stat-card";
+import "@brianjenkins94/status-line";
 import "theme/components/page";
 import "theme/components/card";
 import "theme/components/button";
@@ -18,9 +25,11 @@ import "theme/components/relative-time";
 import "theme/components/dialog";
 import "theme/components/divider";
 import "theme/components/progress-bar";
+import "theme/components/qr-code";
 import { accountStyles } from "theme/styles/account";
 import { adminStyles } from "theme/styles/admin";
 import { AccountPage } from "account";
+import type { ComponentChildren } from "preact";
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { ArchitecturePage } from "./architecture";
@@ -72,25 +81,34 @@ function useRoute(): { "path": string; "query": URLSearchParams } {
 	return route;
 }
 
-function SignIn({ problem }: { "problem"?: string }) {
-	const [busy, setBusy] = useState(false);
-
+/** One card, in the middle of the page: what's shown to who isn't in. */
+function Alone({ heading, children }: { "heading": string; "children": ComponentChildren }) {
 	return (
 		<div class="auth-screen wa-stack wa-align-items-center wa-justify-content-center">
 			<wa-card class="auth-card">
 				<div class="wa-stack wa-gap-l">
-					<h1 class="wa-heading-l">Admin</h1>
-					<p class="wa-caption-m">Sign in to look after accounts, sign-ins and the audit log.</p>
-					{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
-					<wa-button variant="brand" loading={busy} onClick={() => {
-						setBusy(true);
-						session.signIn().catch(() => {
-							setBusy(false);
-						});
-					}}>Sign in</wa-button>
+					<h1 class="wa-heading-l">{heading}</h1>
+					{children}
 				</div>
 			</wa-card>
 		</div>
+	);
+}
+
+function SignIn({ problem }: { "problem"?: string }) {
+	const [busy, setBusy] = useState(false);
+
+	return (
+		<Alone heading="Admin">
+			<p class="wa-caption-m">Sign in to look after accounts, sign-ins and the audit log.</p>
+			{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
+			<wa-button variant="brand" loading={busy} onClick={() => {
+				setBusy(true);
+				session.signIn().catch(() => {
+					setBusy(false);
+				});
+			}}>Sign in</wa-button>
+		</Alone>
 	);
 }
 
@@ -119,27 +137,22 @@ function NoAccess({ me, onSignOut }: { "me": Me; "onSignOut": () => void }) {
 	}
 
 	return (
-		<div class="auth-screen wa-stack wa-align-items-center wa-justify-content-center">
-			<wa-card class="auth-card">
-				<div class="wa-stack wa-gap-l">
-					<h1 class="wa-heading-l">No access</h1>
-					<p>You're signed in, but this sign-in holds no admin roles. <span class="mono wa-font-size-s wa-color-text-quiet">{me.user}</span></p>
-					<p class="wa-color-text-quiet">Roles go with a sign-in made with GitHub or a passkey, or with an authenticator app as its second step.</p>
-					<div class="wa-cluster">
-						<wa-button
-							appearance="outlined"
-							onClick={() => {
-								location.hash = "#/account";
-								setAccount(true);
-							}}
-						>
-							Your account
-						</wa-button>
-						<wa-button appearance="outlined" onClick={onSignOut}>Sign out</wa-button>
-					</div>
-				</div>
-			</wa-card>
-		</div>
+		<Alone heading="No access">
+			<p>You're signed in, but this sign-in holds no admin roles. <span class="mono wa-font-size-s wa-color-text-quiet">{me.user}</span></p>
+			<p class="wa-color-text-quiet">Roles go with a sign-in made with GitHub or a passkey, or with an authenticator app as its second step.</p>
+			<div class="wa-cluster">
+				<wa-button
+					appearance="outlined"
+					onClick={() => {
+						location.hash = "#/account";
+						setAccount(true);
+					}}
+				>
+					Your account
+				</wa-button>
+				<wa-button appearance="outlined" onClick={onSignOut}>Sign out</wa-button>
+			</div>
+		</Alone>
 	);
 }
 
@@ -174,7 +187,7 @@ function Shell({ me, onSignOut }: { "me": Me; "onSignOut": () => void }) {
 				</div>
 				<div class="wa-cluster wa-gap-s">
 					<span class="wa-caption-m">{login ?? ""} {me.roles.map((role) => <wa-badge key={role} variant="brand">{role}</wa-badge>)}</span>
-					<wa-button size="small" appearance="outlined" onClick={onSignOut}>Sign out</wa-button>
+					<wa-button size="s" appearance="outlined" onClick={onSignOut}>Sign out</wa-button>
 				</div>
 			</header>
 			<nav slot="navigation" class="wa-stack wa-gap-2xs">

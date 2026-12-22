@@ -1,0 +1,9 @@
+{
+  "title": "titled-pane: a title, a body that scrolls and a footer",
+  "why": "A pane as tall as its place: a line with its title, a quiet note after it and its controls at the end, then a body that scrolls between that line and a footer that stays. What it's given stays its own child, so a framework keeps drawing what's in it. Its body reaches its edges, for rows that do, or has room around it. The changes panel, the diff over the editor, the backlog and the agent pane are four. Its page, made from its examples (components/titled-pane/src/examples.ts), shows it.",
+  "parent": "F-24",
+  "owns": [
+    "components/titled-pane/",
+    "npm:@brianjenkins94/titled-pane"
+  ]
+}

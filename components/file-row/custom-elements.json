@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "FileRow",
+          "tagName": "file-row",
+          "description": "A changed file in a list.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "path",
+              "description": "The file's path, cut short from its start."
+            },
+            {
+              "name": "change",
+              "description": "How it changed, as git says it: A added, M modified, D deleted."
+            },
+            {
+              "name": "picked",
+              "description": "How much of it is picked: all, some, or none unless set."
+            },
+            {
+              "name": "current",
+              "description": "It's the one that's open."
+            }
+          ],
+          "slots": [],
+          "events": [
+            {
+              "name": "pick",
+              "description": "Its box was clicked: the event's detail is whether it's picked."
+            },
+            {
+              "name": "open",
+              "description": "It was clicked, to be opened."
+            },
+            {
+              "name": "discard",
+              "description": "Discard was clicked, and clicked again to be sure."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-badge",
+            "wa-button",
+            "wa-checkbox",
+            "wa-icon",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "FileRow",
+          "declaration": {
+            "name": "FileRow",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "file-row",
+          "declaration": {
+            "name": "FileRow",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

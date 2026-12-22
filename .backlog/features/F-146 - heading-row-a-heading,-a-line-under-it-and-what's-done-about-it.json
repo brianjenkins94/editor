@@ -1,0 +1,9 @@
+{
+  "title": "heading-row: a heading, a line under it and what's done about it",
+  "why": "A page's, section's or card's heading, or the name of one thing of many, with a quiet line under it and, at its end, what can be done about it: a choice of the time window, a button, a badge. The admin app's pages and sections, its switches, a passkey, a sign-in under the top bar's account and the session reader's heading are it. A heading that holds markup, like a sign-in's id, isn't. Its page, made from its examples (components/heading-row/src/examples.ts), shows each state. Compared with app/permissions and app/description-list (F-169): what's under it takes its size and color from it, not from the page.",
+  "parent": "F-24",
+  "owns": [
+    "components/heading-row/",
+    "npm:@brianjenkins94/heading-row"
+  ]
+}

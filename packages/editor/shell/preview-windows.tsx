@@ -1,13 +1,15 @@
 /** @jsxImportSource preact */
+import type { BrowserFrame } from "@brianjenkins94/browser-frame";
 import type { Hub } from "@brianjenkins94/hub";
 import type { ShellFeature } from "./feature";
 import type { PreviewAsk } from "./preview-ask";
 import type { DevtoolsPanel } from "./preview-devtools";
 import { appWindow } from "@brianjenkins94/app-window";
+import { browserFrame } from "@brianjenkins94/browser-frame";
 import { requestOnce, serve, serving } from "@brianjenkins94/hub";
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
-import { previewBody, previewFrame } from "theme/styles/shell";
+import { useState } from "preact/hooks";
+import { previewBody } from "theme/styles/shell";
 import { PREVIEW_WINDOW } from "../shared/page-tap";
 import { site } from "../shared/site";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
@@ -76,51 +78,22 @@ function WindowActions({ restart, another, profile, devtools }: { "restart"?: ()
 	);
 }
 
-// A window's address: where its page is, as localhost has it, and where to go, a path of its server's or another port's
-// address, as a browser's address bar takes one.
-function AddressBar({ frame, port, go }: { "frame": HTMLIFrameElement; "port": number; "go": (address: string) => void }) {
-	const [address, setAddress] = useState(`localhost:${String(port)}/`);
+// Where a window's page is, as localhost has it. (one of another site's can't be read)
+function shownAt({ page }: BrowserFrame): string | undefined {
+	const at = page.contentDocument?.location;
+	const virtual = at === undefined
+		? undefined
+		: parseVirtual(at.pathname);
 
-	useEffect(function() {
-		const shown = (): void => {
-			const at = frame.contentWindow?.location;
-			const virtual = at === undefined
-				? undefined
-				: parseVirtual(at.pathname);
+	if (virtual === undefined) {
+		return undefined;
+	}
 
-			if (virtual !== undefined) {
-				const path = virtual.rest === ""
-					? "/"
-					: virtual.rest;
+	const path = virtual.rest === ""
+		? "/"
+		: virtual.rest;
 
-				setAddress(`localhost:${String(virtual.port)}${path}${at.search}${at.hash}`);
-			}
-		};
-
-		frame.addEventListener("load", shown);
-
-		return () => {
-			frame.removeEventListener("load", shown);
-		};
-	}, [frame]);
-
-	return (
-		<wa-input
-			size="small"
-			value={address}
-			autocapitalize="off"
-			autocorrect="off"
-			spellcheck={false}
-			aria-label="Address"
-			onInput={(event: Event) => { setAddress((event.currentTarget as HTMLInputElement).value); }}
-			onKeyDown={(event: KeyboardEvent) => {
-				if (event.key === "Enter") {
-					event.preventDefault();
-					go(address);
-				}
-			}}
-		/>
-	);
+	return `localhost:${String(virtual.port)}${path}${at.search}${at.hash}`;
 }
 
 function framesUnder(root: Window): Window[] {
@@ -207,36 +180,39 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			return undefined;
 		}
 
-		const frame = document.createElement("iframe");
 		const key = `${String(port)}~${String(server.opened + 1)}`;
-		const body = document.createElement("div");
 		const actions = document.createElement("div");
 		const at = cascadeAt(server.opened);
 		let devtools: DevtoolsPanel | undefined;
 
-		frame.className = previewFrame();
-		frame.title = port === NO_SERVER
-			? "Preview"
-			: `Preview :${String(port)}`;
-		// (what its page's tap knows its window by, and page_eval's `window`)
-		frame.name = PREVIEW_WINDOW + key;
-		frame.allow = "cross-origin-isolated";
-		frame.src = server.url;
-		body.className = `wa-stack wa-gap-0 ${previewBody()}`;
+		const body = browserFrame({
+			"label": port === NO_SERVER
+				? "Preview"
+				: `Preview :${String(port)}`,
+			// (what its page's tap knows its window by, and page_eval's `window`)
+			"name": PREVIEW_WINDOW + key,
+			"allow": "cross-origin-isolated",
+			"src": server.url
+		});
+
+		body.classList.add(previewBody().className);
 
 		if (port !== NO_SERVER) {
-			const bar = document.createElement("div");
-			const go = (typed: string): void => {
-				void reached(addressOf(typed, port)).then((url) => {
-					frame.src = url;
+			body.setAttribute("address", `localhost:${String(port)}/`);
+			body.addEventListener("arrive", () => {
+				const address = shownAt(body);
+
+				if (address !== undefined) {
+					body.setAttribute("address", address);
+				}
+			});
+			// (a path of its server's or another port's address, as a browser's address bar takes one)
+			body.addEventListener("go", (event) => {
+				void reached(addressOf((event as CustomEvent<string>).detail, port)).then((url) => {
+					body.setAttribute("src", url);
 				});
-			};
-
-			render(<AddressBar frame={frame} port={port} go={go} />, bar);
-			body.append(bar);
+			});
 		}
-
-		body.append(frame);
 
 		const element = appWindow({
 			"label": port === NO_SERVER
@@ -276,7 +252,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 				}}
 				devtools={() => {
 					if (devtools === undefined) {
-						devtools = openDevtoolsPanel(hub, element.dataset["previewWindow"], frame);
+						devtools = openDevtoolsPanel(hub, element.dataset["previewWindow"], body.page);
 						undock.set(element, devtools.dispose);
 						body.append(devtools.element);
 						element.setAttribute("body-height", String(Math.max(HEIGHT, Math.min(HEIGHT + DEVTOOLS_HEIGHT, window.innerHeight - element.getBoundingClientRect().top - FIRST_AT))));

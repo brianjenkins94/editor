@@ -1,5 +1,9 @@
 {
   "title": "file-row: a changed file in a list",
-  "why": "A changed file: whether it's in the commit, how it changed, its path cut short from its start, and a discard that shows on its hover, its focus or when it's open, and asks for a second click. It's the git panel's FileRow.",
-  "parent": "F-24"
+  "why": "A changed file, on a line: a box for how much of it is picked (all, some or none, Web Awesome's own partly checked box), how it changed, its path cut short from its start, and a discard that shows on its hover, its focus or while it's the one open, and does nothing until it's clicked again within three seconds. The box, the line and the discard each tell their own event. The changes panel's list is these. Its page, made from its examples (components/file-row/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/file-row/",
+    "npm:@brianjenkins94/file-row"
+  ]
 }

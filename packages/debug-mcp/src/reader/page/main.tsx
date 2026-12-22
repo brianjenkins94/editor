@@ -9,6 +9,9 @@ import { Fragment, render } from "preact";
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import { readerStyles } from "theme/styles/reader";
 import { parse, textOf } from "../markdown";
+import "@brianjenkins94/async-view";
+import "@brianjenkins94/heading-row";
+import "@brianjenkins94/share-bar";
 import "theme";
 import "theme/components/badge";
 import "theme/components/button";
@@ -182,7 +185,6 @@ function Meter({ sentences }: { "sentences": Sentence[] }) {
 	const plain = wordsIn(sentences, "plain");
 	const dimmed = wordsIn(sentences, "dimmed");
 	const all = highlighted + plain + dimmed;
-	const scale = 100 / Math.max(1, all);
 
 	return (
 		<div class="wa-stack wa-gap-2xs">
@@ -192,13 +194,14 @@ function Meter({ sentences }: { "sentences": Sentence[] }) {
 				{` of ${all} words need a read`}
 			</span>
 
-			<svg class="meter" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
-				<rect class="meter-highlighted" width={highlighted * scale} height="1" />
-
-				<rect class="meter-plain" x={highlighted * scale} width={plain * scale} height="1" />
-
-				<rect class="meter-dimmed" x={(highlighted + plain) * scale} width={dimmed * scale} height="1" />
-			</svg>
+			<share-bar
+				label="The reply's words"
+				shares={[
+					{ "label": "Highlighted", "amount": highlighted, "variant": "warning" },
+					{ "label": "Plain", "amount": plain, "loud": true },
+					{ "label": "Dimmed", "amount": dimmed }
+				]}
+			/>
 		</div>
 	);
 }
@@ -434,9 +437,7 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 					: null}
 			</section>
 
-			{state.trouble === ""
-				? null
-				: <wa-callout variant="danger">{state.trouble}</wa-callout>}
+			<async-view problem={state.trouble} />
 
 			{pinned.map((pin) => (
 				<wa-callout key={pin.key} variant="warning">
@@ -457,17 +458,16 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 			))}
 
 			<header class="wa-stack wa-gap-s">
-				<div class="wa-split">
-					<h1 class="wa-heading-l">
-						{waiting === 0
-							? "Nothing needs you"
-							: waiting === 1
-								? "1 needs you"
-								: `${waiting} need you`}
-					</h1>
-
-					<wa-button variant="brand" onClick={() => { void copy(); }}>Copy replies</wa-button>
-				</div>
+				<heading-row
+					level="1"
+					heading={waiting === 0
+						? "Nothing needs you"
+						: waiting === 1
+							? "1 needs you"
+							: `${waiting} need you`}
+				>
+					<wa-button slot="actions" variant="brand" onClick={() => { void copy(); }}>Copy replies</wa-button>
+				</heading-row>
 
 				{copied === ""
 					? null
@@ -569,15 +569,11 @@ function App() {
 	}, [options]);
 
 	return (
-		<>
-			{trouble === ""
-				? null
-				: <wa-callout variant="danger">{trouble}</wa-callout>}
-
+		<async-view busy={state === undefined && trouble === ""} problem={trouble}>
 			{state === undefined
 				? null
 				: <Reader key={state.session} state={state} options={options} onOptions={setOptions} />}
-		</>
+		</async-view>
 	);
 }
 

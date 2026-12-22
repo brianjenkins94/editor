@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "BadgeLine",
+          "tagName": "badge-line",
+          "description": "A badge and what it says that of, on a line that wraps.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "badge",
+              "description": "What the badge says: how something is, or what kind of thing it is."
+            },
+            {
+              "name": "variant",
+              "description": "The badge's variant, as wa-badge's: neutral unless set."
+            },
+            {
+              "name": "text",
+              "description": "What it's said of, all of it, however many lines that takes."
+            }
+          ],
+          "slots": [],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-badge"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "BadgeLine",
+          "declaration": {
+            "name": "BadgeLine",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "badge-line",
+          "declaration": {
+            "name": "BadgeLine",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -8,7 +8,11 @@ import type { AuditRow } from "./audit";
 import type { Spend, Traffic } from "./traffic";
 import type { Unusual } from "./unusual";
 import type { User } from "./users";
-import { createContext } from "preact";
+import type { ErrorGroup, ErrorOccurrence, ErrorsSeen } from "./errors";
+import type { Alerts, Inbox, Mail } from "./mail";
+import type { Item } from "./queue";
+import type { Timeline } from "./timeline";
+import { createContext, toChildArray } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { loginOf } from "./logins";
 import { get } from "./session";
@@ -28,40 +32,51 @@ export interface Reads {
 	[audit: `/audit?${string}`]: { "rows": AuditRow[] };
 	[traffic: `/traffic?${string}`]: Traffic;
 	"/spend": Spend;
+	"/queue": { "items": Item[] };
+	"/queue?closed=1": { "items": Item[] };
+	[errors: `/errors?${string}`]: ErrorsSeen;
+	[timeline: `/sessions/${string}/timeline`]: Timeline;
+	[group: `/errors/${string}`]: ErrorGroup & ErrorOccurrence;
+	[mail: `/mail?${string}`]: Mail;
+	"/inbox": Inbox;
+	"/alerts": Alerts;
 }
 
-/** A read, its result once it's here, and what went wrong if it didn't come. */
-export function useRead<P extends keyof Reads>(path: P): { "data"?: Reads[P]; "error"?: string } {
-	const [result, setResult] = useState<{ "data"?: Reads[P]; "error"?: string }>({});
+const REFUSALS: Record<string, string> = {
+	"403": "Your roles don't include this.",
+	"503": "No analytics token is set for this API (ANALYTICS_TOKEN)."
+};
+
+/** A read, its result once it's here, and what went wrong if it didn't come: `missing`, where the API has no such thing.
+ *  Read `again` as that changes, what's here staying until the next is. */
+export function useRead<P extends keyof Reads>(path: P, { again = 0, missing = "Couldn't load this." }: { "again"?: number; "missing"?: string } = {}): { "data"?: Reads[P]; "error"?: string } {
+	const [result, setResult] = useState<{ "path": P; "data"?: Reads[P]; "error"?: string }>({ "path": path });
 
 	useEffect(() => {
 		let current = true;
 
-		setResult({});
 		get<Reads[P]>(path).then((data) => {
 			if (current) {
-				setResult({ "data": data });
+				setResult({ "path": path, "data": data });
 			}
 		}, (error: unknown) => {
+			const status = error instanceof Error ? / (\d{3})$/u.exec(error.message)?.[1] ?? "" : "";
+
 			if (current) {
-				setResult({ "error": error instanceof Error && / 403$/u.test(error.message) ? "Your roles don't include this." : error instanceof Error && / 503$/u.test(error.message) ? "No analytics token is set for this API (ANALYTICS_TOKEN)." : "Couldn't load this." });
+				setResult({ "path": path, "error": status === "404" ? missing : REFUSALS[status] ?? "Couldn't load this." });
 			}
 		});
 
 		return () => {
 			current = false;
 		};
-	}, [path]);
+	}, [path, again]);
 
-	return result;
+	return result.path === path ? result : {};
 }
 
-export function Loading({ read, children }: { "read": { "data"?: unknown; "error"?: string }; "children": () => ComponentChildren }): ComponentChildren {
-	if (read.error !== undefined) {
-		return <wa-callout variant="danger">{read.error}</wa-callout>;
-	}
-
-	return read.data === undefined ? <wa-spinner /> : children();
+export function Loading({ read, children }: { "read": { "data"?: unknown; "error"?: string }; "children": () => ComponentChildren }) {
+	return <async-view busy={read.data === undefined && read.error === undefined} problem={read.error}>{read.data !== undefined && children()}</async-view>;
 }
 
 /** A GitHub user, by login (looked up live) with their id; a user with no GitHub account signs in by email (C2), and
@@ -85,7 +100,12 @@ export function When({ at }: { "at": number | null }) {
 
 export const short = (id: string | null | undefined): string => (typeof id === "string" ? `${id.slice(0, 8)}…` : "");
 
-export function Table({ head, children }: { "head": string[]; "children": ComponentChildren }) {
+/** A table, or, with no rows, `empty` said. */
+export function Table({ head, empty, children }: { "head": string[]; "empty"?: string; "children": ComponentChildren }) {
+	if (empty !== undefined && toChildArray(children).length === 0) {
+		return <async-view empty={empty} />;
+	}
+
 	return (
 		<div class="table">
 			<table class="wa-zebra-rows wa-hover-rows">
@@ -93,5 +113,14 @@ export function Table({ head, children }: { "head": string[]; "children": Compon
 				<tbody>{children}</tbody>
 			</table>
 		</div>
+	);
+}
+
+/** Which of a page's views is shown, in its heading: the address says, so each has a link of its own (`to`). */
+export function ViewSelect({ label, value, views, to }: { "label": string; "value": string; "views": Record<string, string>; "to": (value: string) => string }) {
+	return (
+		<wa-select slot="actions" value={value} aria-label={label} onChange={(event: Event) => { location.hash = to((event.target as HTMLSelectElement).value); }}>
+			{Object.entries(views).map(([each, says]) => <wa-option key={each} value={each}>{says}</wa-option>)}
+		</wa-select>
 	);
 }

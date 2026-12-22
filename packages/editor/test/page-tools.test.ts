@@ -138,7 +138,7 @@ test("a tool asks the request the editor answers: files_read the tab's tree, and
 	assert.deepEqual(read, ["src/index.ts"]);
 });
 
-test("work_list asks what Backlog: Show Work reads, and its answer comes back", async () => {
+test("work_list asks what the Backlog pane reads, and its answer comes back", async () => {
 	assert.equal((await mcp.call("work_list")).value.features[0].title, "Subtracting");
 	assert.deepEqual(asked, ["backlog.work"]);
 });

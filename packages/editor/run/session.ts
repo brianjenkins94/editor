@@ -5,8 +5,10 @@ import type { Ended } from "./worker";
 // What a run started from somewhere else hands its session (D-15): its title, as its run is kept, and what it hands the
 // run, where its output goes, its stdin, what stops it, its arguments, directory and imports. An agent's run isn't the
 // person's to step: their breakpoints don't stop it, and it shows no debug toolbar.
+// `live` asks nothing (D-17). `enter` is the line (from 0) of a program the editor wrote, whose call the person steps into:
+// the session stops where that call's own code starts, and never shows the program that made it.
 // Its `run`, when the starter lists it (the run registry's), is the id the run is kept under.
-export interface Launched { "title": string; "run"?: string; "running": Pick<Running, "args" | "cwd" | "imports" | "execArgv" | "env" | "typing" | "log" | "write" | "listening" | "stopped">; "agent"?: true }
+export interface Launched { "title": string; "run"?: string; "running": Pick<Running, "args" | "cwd" | "imports" | "execArgv" | "env" | "typing" | "log" | "write" | "listening" | "stopped">; "agent"?: true; "live"?: true; "enter"?: number }
 
 const launches = new Map<string, Launched & { "ended": PromiseWithResolvers<Ended | undefined> }>();
 

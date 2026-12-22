@@ -510,7 +510,7 @@ test("what went wrong, its stack in the repository's own lines, and its queue it
 	await shows(page, "#/queue", "RangeError in the editor");
 	await page.locator("main wa-input input").fill("Fixed the range");
 	await page.locator("main wa-button", { "hasText": "Close" }).click();
-	await shows(page, "#/queue", "Nothing open.");
+	await shows(page, "#/queue", "Nothing open");
 	expect(did.closed).toBe("Fixed the range");
 	await shows(page, "#/queue?closed=1", "Fixed the range");
 });
@@ -520,6 +520,8 @@ test("mail, traffic and cost, the architecture from the Workers' own configs, an
 	await shows(page, "#/mail", "Codes sent", "Kill switch on", "Your code");
 	await shows(page, "#/traffic", "editor-api", "$0.50");
 	await shows(page, "#/architecture", "drawn from its code", "packages/api/wrangler.jsonc", "POST /auth/par");
+	await expect(page.locator("box-diagram")).toContainText("Durable Object, ");
+	await expect(page.locator("box-diagram")).toContainText("D1, ");
 	await shows(page, "#/account", "Ways to sign in", "Two-factor", "ann");
 });
 
@@ -527,7 +529,7 @@ test("the API taken down with a reason, said on every page, and brought back", a
 	const { did } = await signedIn(page);
 
 	await page.locator("wa-button", { "hasText": "Turn on…" }).click();
-	await page.locator("wa-input[name='reason'] input").fill("a bad deploy");
+	await page.locator("confirm-inline input").fill("a bad deploy");
 	await page.locator("wa-button", { "hasText": "Take the API down" }).click();
 	await expect(page.locator("main")).toContainText("a bad deploy; turned on by the owner", { "timeout": 60_000 });
 	expect(did.maintenance).toEqual(["on", "a bad deploy"]);

@@ -22,7 +22,7 @@ import type { Logger, LogRecord, Span } from "@brianjenkins94/util/logger";
 import type { ArchReporter } from "./arch";
 import type { NetworkProbeOptions } from "./arch-probes";
 
-import type { PageTool } from "./page-tools";
+import type { PageTool, PageToolSet } from "./page-tools";
 import type { TabInfo } from "./tabs";
 import { portTransport, websocketTransport } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -581,6 +581,8 @@ export interface PageToolsOptions {
 	 *  each as a real MCP tool while this tab is connected, and forwards calls here. A tool that reaches a service deep
 	 *  in this tab's own tree (a worker's dev server, the debugger) requests it from this hub. */
 	"tools"?: PageTool[];
+	/** Handed the tab's set once it's served, for what adds tools to it later. */
+	"served"?: (set: PageToolSet) => void;
 }
 
 /** Where a page tool runs: this page (no `window`), the tab's top-level window (`"top"` — a page framed by another, as
@@ -725,11 +727,13 @@ export function servePageTools(hub: Hub, options: PageToolsOptions = {}): string
 
 	const tab = options.tab ?? crypto.randomUUID().slice(0, 8);
 
-	servePageToolSet(hub, tab, [
+	const set = servePageToolSet(hub, tab, [
 		...builtinPageTools(),
 		...options.tools ?? []
 	]);
+
 	answerTabDiscovery(hub, tab);
+	options.served?.(set);
 
 	return tab;
 }
@@ -743,11 +747,11 @@ const DEBUG_MCP_URL = "ws://localhost:7378";
  * spans_query / tree_state / logs_wait) — no screenshots. Enabled per `debugEnabled` (localhost, or `?debug`
  * on the deployed site). By default it makes ONE quiet attempt: if no debug-mcp is running the failed connect is left
  * alone (a browser prints every failed WebSocket connect, which no page can silence — so retrying is asked for:
- * `retryMs`, for a debug-mcp started after the page); once it HAS connected, a later drop reconnects with a short
+ * `retryMs`, for a debug-mcp started after the page; `linked` hears each time it's up); once it HAS connected, a later drop reconnects with a short
  * backoff (the hub's `hello` handshake re-advertises interest on each relink). Returns a stop: no more attempts, and
  * the socket closed.
  */
-export function linkDebugMcp(rootHub: Hub, url = DEBUG_MCP_URL, { retryMs }: { "retryMs"?: number } = {}): () => void {
+export function linkDebugMcp(rootHub: Hub, url = DEBUG_MCP_URL, { retryMs, linked }: { "retryMs"?: number; "linked"?: (url: string) => void } = {}): () => void {
 	if (!debugEnabled()) {
 		return () => { /* never linked: nothing to stop */ };
 	}
@@ -771,6 +775,7 @@ export function linkDebugMcp(rootHub: Hub, url = DEBUG_MCP_URL, { retryMs }: { "
 			unlink = link;
 			void backlog.flushWhenReady();
 			announceWhenReady(rootHub, link);
+			linked?.(url);
 		});
 
 		ws.addEventListener("close", () => {

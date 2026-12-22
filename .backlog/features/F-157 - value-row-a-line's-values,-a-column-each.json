@@ -1,0 +1,9 @@
+{
+  "title": "value-row: a line's values, a column each",
+  "why": "A line's values, in the code's type and as tall as its line: a picker before the label, like ‹ 2/5 ›, the line's own value, cut short to the room there is, and a column for each more, like a loop's turns. Rows under one another line up, since a caller can say how many characters wide each column is, and light a column together: a row says which column the pointer is over, and the caller lights it in each. Open, every value is whole. A value that can be picked is a button, by keyboard too. What can be done about the row goes at its end, shown on its hover, its focus or while it's open, so rows don't grow controls nobody asked for. The Margin's rows are made of it, open on the cursor's line, which VS Code's bundle tells each entry with an event (components/monaco-vscode-api/pane.ts). Its page, made from its examples (components/value-row/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/value-row/",
+    "npm:@brianjenkins94/value-row"
+  ]
+}

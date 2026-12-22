@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "ActionCallout",
+          "tagName": "action-callout",
+          "description": "What needs deciding, and the buttons that settle it, once.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What needs deciding."
+            },
+            {
+              "name": "variant",
+              "description": "The callout's variant, as wa-callout's: warning unless set."
+            },
+            {
+              "name": "choice",
+              "description": "The value of the button that settled it: its buttons are off (reflected). Taken away, it asks again."
+            }
+          ],
+          "slots": [
+            {
+              "name": "",
+              "description": "What else settles it, before its `choices`: a wa-button each, with a value."
+            }
+          ],
+          "events": [
+            {
+              "name": "choose",
+              "description": "It was settled: the event's detail is the button's value. Once, until it asks again."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-callout",
+            "wa-icon",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "ActionCallout",
+          "declaration": {
+            "name": "ActionCallout",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "action-callout",
+          "declaration": {
+            "name": "ActionCallout",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

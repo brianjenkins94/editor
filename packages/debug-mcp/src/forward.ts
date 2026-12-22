@@ -51,7 +51,7 @@ async function callFor(rpc: RpcClient, name: string, args: unknown, timeoutMs: n
 }
 
 /** Call page tool `name` on tab `tab` (or the only connected tab). */
-export async function callTab(debugMcp: DebugMcp, name: string, tab: string | undefined, args: unknown, timeoutMs: number): Promise<unknown> {
+export async function callTab(debugMcp: DebugMcp, name: string, tab: string | undefined, args: unknown, timeoutMs: number, cancel?: AbortSignal): Promise<unknown> {
 	const target = await resolveTab(debugMcp, tab);
 	const subject = rpcCallSubject(name + "." + target);
 	// A tab that goes away mid-call (reloaded, closed, crashed) never answers: the call fails as it goes, rather than
@@ -66,7 +66,9 @@ export async function callTab(debugMcp: DebugMcp, name: string, tab: string | un
 	}, GONE_MS);
 
 	try {
-		return await callFor(debugMcp.rpc, name + "." + target, args, timeoutMs, undefined, gone.signal);
+		return await callFor(debugMcp.rpc, name + "." + target, args, timeoutMs, undefined, cancel === undefined
+			? gone.signal
+			: AbortSignal.any([gone.signal, cancel]));
 	} finally {
 		clearInterval(watch);
 	}

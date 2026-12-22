@@ -15,7 +15,7 @@ function RunControl({ shell }: { "shell": ShellContext }) {
 
 	return (
 		<wa-dropdown
-			size="small"
+			size="s"
 			placement="bottom-start"
 			onwa-show={() => {
 				void shell.rpc.request("tasks.list", undefined, ASK).then((answer) => {
@@ -31,7 +31,7 @@ function RunControl({ shell }: { "shell": ShellContext }) {
 					: shell.rpc.request("tasks.run", { "name": script.name, "folder": script.folder }, ASK)).catch(() => undefined);
 			}}
 		>
-			<wa-button id="shell-run" slot="trigger" appearance="plain" size="small" with-caret title="Run">
+			<wa-button id="shell-run" slot="trigger" appearance="plain" size="s" with-caret title="Run">
 				<wa-icon slot="start" name="play" class="wa-font-size-l" />
 
 				<span>Run</span>

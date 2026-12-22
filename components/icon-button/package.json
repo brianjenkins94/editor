@@ -4,7 +4,8 @@
   "description": "<icon-button>, a small plain button that's only an icon, named by its label, which shows as its tooltip even while it's disabled; and iconButton(), the same as a function. Web Awesome's wa-button and wa-icon, which it requires (D-68).",
   "type": "module",
   "scripts": {
-    "dev": "vite"
+    "dev": "util-dev",
+    "test": "node --import tsx ../../packages/silo/cli/index.ts test --files \"test/page.ts\" --run \"node --import tsx --test\""
   },
   "exports": {
     ".": "./src/icon-button.ts"

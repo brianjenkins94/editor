@@ -15,16 +15,29 @@ declare module "preact" {
 			"wa-checkbox": WaAttributes;
 			"wa-dialog": WaAttributes;
 			"wa-icon": WaAttributes;
+			"action-callout": WaAttributes;
+			"async-view": WaAttributes;
+			"badge-line": WaAttributes;
+			"confirm-inline": WaAttributes;
+			"file-row": WaAttributes;
+			"heading-row": WaAttributes;
 			"icon-button": IconButtonAttributes;
+			"icon-rail": WaAttributes;
+			"inline-form": WaAttributes;
+			"pane-tabs": WaAttributes;
+			"status-line": WaAttributes;
+			"titled-pane": WaAttributes;
+			"toolbar-popover": WaAttributes;
 			"wa-divider": WaAttributes;
 			"wa-dropdown": WaAttributes;
 			"wa-dropdown-item": WaAttributes;
 			"wa-input": WaAttributes;
 			"wa-page": WaAttributes;
 			"wa-popover": WaAttributes;
+			"wa-qr-code": WaAttributes;
 			"wa-relative-time": WaAttributes;
+			"wa-split-panel": WaAttributes;
 			"wa-spinner": WaAttributes;
-			"wa-textarea": WaAttributes;
 		}
 	}
 }

@@ -1,5 +1,12 @@
 {
   "title": "toolbar-popover: a toolbar button and the panel it opens",
-  "why": "An icon button in a bar that opens a small titled panel under it, which closes on its own events and nothing inside it; a form in it is a title, a caption, a field, a status line and its buttons. It's written twice, the commit popover and the GitHub control, and the form in it twice, committing and loading a repository.",
-  "parent": "F-24"
+  "why": "An icon button in a bar that opens a small titled panel under it. The panel opens and closes on its own events, not on those of what's inside it, and by its open attribute, so other code can close it. The top bar's commit and GitHub panels are two. Its page, made from its examples (components/toolbar-popover/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/toolbar-popover/",
+    "npm:@brianjenkins94/toolbar-popover"
+  ],
+  "needs": [
+    "F-143"
+  ]
 }

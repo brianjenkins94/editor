@@ -14,7 +14,7 @@
     "The budget holds each file's count, and each may only go down: a file budget.json doesn't name has none (packages/theme/test/budget.ts). A composed component's recipe() counts as a surface's css() does."
   ],
   "consequences": [
-    "The count is 645 declarations in 11 files, and 26 lint rules turned off in 11. 276 of the declarations style VS Code's own DOM (margin.ts, pane-views.ts, workbench.ts), which Web Awesome's elements can't stand in for, so those come down but don't reach zero. Our own markup (git-panel, shell, admin, reader, account, app-window's frame) can.",
+    "The count is 470 declarations in 12 files, and 24 lint rules turned off in 11. 257 of the declarations style VS Code's own DOM (margin.ts, pane-views.ts, workbench.ts), which Web Awesome's elements can't stand in for, so those come down but don't reach zero. Our own markup (diff-view, components, shell, admin, reader, account, app-window's frame) can.",
     "Moving styles from one file to another fails both, so a move is a raise in one and a cut in the other, both in the diff."
   ],
   "alternatives": [

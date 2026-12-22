@@ -1,5 +1,0 @@
-{
-  "title": "value-row: a line's values beside it",
-  "why": "A pane view's row: a value per column, lit across rows by hovering, cut short until the cursor's line opens it, and the actions a rule gives it at its end, shown on hover. It's pane-views.ts's row, about 55 of its styling declarations.",
-  "parent": "F-24"
-}

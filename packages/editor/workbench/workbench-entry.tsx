@@ -26,13 +26,12 @@ import { windowClientTransport } from "../shared/pane-link";
 import { installRunSpec, specExtension } from "../spec";
 import { architectureCheckExtension, installArchitectureCheck } from "./architecture-check";
 import { architectureStore } from "./architecture-store";
-import { backlogReader } from "./backlog";
+import { backlogExtension, backlogReader, installBacklog } from "./backlog";
 import { wireWorkbenchHub } from "./bridge-link";
 import { installCapabilityConfirm } from "./capability-confirm";
 import { installCodeReach } from "./code-reach";
 import { decisionsExtension, installDecisions } from "./decisions";
 import { loadContributedExtensions, ownApi, registerExtensionFolder } from "./extensions";
-import { featuresViewExtension, installFeaturesView } from "./features-view";
 import { fsTraceExtension, installFsTrace } from "./fs-trace";
 import { gitHistoryExtension, installGitHistory } from "./git-history";
 import { installGitPush } from "./git-push";
@@ -46,6 +45,7 @@ import { installPreviewOpen, previewOpenExtension } from "./preview-open";
 import { installPreviewReports } from "./preview-reports";
 import { installPreviewSessions, previewSessionExtension } from "./preview-session";
 import { announceWorkspaceSettings, followProjectSwitches, openProject, OVERRIDABLE_DEFAULTS, serveOrigin } from "./project";
+import { installRepositoryTools } from "./repository-tools";
 import { installRunningStatus } from "./running-status";
 import { installTasks, tasksExtension } from "./tasks";
 import { createBashProcess, serveTerminals } from "./terminal";
@@ -53,7 +53,6 @@ import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { watchVersions } from "./versions";
 import { installWaysInUsed } from "./ways-in";
-import { installWorkView, workViewExtension } from "./work-view";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
 import { holdFiles, installWorkspaceFs } from "./workspace-fs";
@@ -288,8 +287,7 @@ function maybeBoot(): void {
 				"previewSession": ownApi(previewSessionExtension),
 				"previewOpen": ownApi(previewOpenExtension),
 				"tasks": ownApi(tasksExtension),
-				"featuresView": ownApi(featuresViewExtension),
-				"workView": ownApi(workViewExtension),
+				"backlog": ownApi(backlogExtension),
 				"decisions": ownApi(decisionsExtension),
 				"architectureCheck": ownApi(architectureCheckExtension),
 				"fsTrace": ownApi(fsTraceExtension),
@@ -324,6 +322,7 @@ function maybeBoot(): void {
 				installDebugger(await own.debugger, (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
 				debugs.resolve();
 				installLiveRuns(api as typeof import("vscode"), paneLog);
+				installRepositoryTools(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, paneLog);
 				installCapabilityConfirm(api as typeof import("vscode"), paneLog);
 				installWaysInUsed(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
@@ -339,8 +338,8 @@ function maybeBoot(): void {
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
 				const backlog = backlogReader(api as typeof import("vscode"), paneLog);
 
-				installFeaturesView(await own.featuresView, backlog, installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog), paneLog);
-				installWorkView(await own.workView, workbenchHub, backlog);
+				installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog);
+				installBacklog(await own.backlog, workbenchHub, backlog);
 				installDecisions(await own.decisions, workbenchHub, backlog);
 				installFsTrace(workbenchHub, await own.fsTrace, paneLog);
 				installArchitectureCheck(await own.architectureCheck, workbenchHub, architectureSeen, paneLog);

@@ -12,6 +12,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, execSync } from "node:child_process";
 import * as os from "node:os";
+import * as path from "node:path";
 import { after, before, test } from "node:test";
 import * as fs from "@brianjenkins94/util/fs";
 
@@ -25,20 +26,38 @@ const [SHARD, SHARDS] = (process.env["IN_EDITOR_SHARD"] || "1/1").split("/").map
  *  what one leaves the next (IN_EDITOR_SESSIONS=1). */
 const SPECS = fs.readdirSync(FOLDER).filter((file) => file.endsWith(".spec.ts") && (process.env["IN_EDITOR_ONLY"] ?? "").split(",").some((part) => file.includes(part))).filter((_, index) => index % SHARDS === SHARD - 1);
 
-/** What a spec serves from its workspace as the repository has it: for admin.spec the admin app, the packages it's linked to,
- *  and the configs its architecture page is drawn from. There only while that spec runs: the editor parses and lints what its
+/** What a spec serves from its workspace as the repository has it: for admin.spec the admin app and the configs
+ *  its architecture page is drawn from, each with the packages it's linked to (linkedFrom). There only while that spec runs: the editor parses and lints what its
  *  workspace holds, and fetches its packages, in the renderer every spec shares (with these 101 files there, architecture.spec
  *  took 69 and 78 s; without, 18 and 20: 2026-12-15). */
 const SERVED = {
 	"admin.spec.ts": [
-		"packages/account",
 		"packages/admin",
-		"packages/theme",
 		"packages/api/wrangler.jsonc",
 		"packages/site"
 	]
 };
 const REPOSITORY = new URL("../../../", import.meta.url);
+
+/** `folder`, and every folder its package is linked to (`file:`), and theirs. */
+function linkedFrom(folder, found = new Set()) {
+	const manifest = new URL(`${folder}/package.json`, REPOSITORY);
+
+	if (!found.has(folder)) {
+		found.add(folder);
+
+		if (fs.existsSync(manifest)) {
+			for (const link of Object.values<string>(JSON.parse(fs.readFileSync(manifest))["dependencies"] ?? {}).filter((each) => each.startsWith("file:"))) {
+				linkedFrom(path.posix.join(folder, link.slice("file:".length)), found);
+			}
+		}
+	}
+
+	return [...found] as string[];
+}
+
+/** What `spec` serves, by folder or file. */
+const servedTo = (spec) => [...new Set<string>(SERVED[spec].flatMap((folder) => linkedFrom(folder)))];
 
 /** A session with every spec written into its workspace. */
 async function sessionWithSpecs() {
@@ -72,7 +91,7 @@ async function keptRuns(session) {
 
 /** What `spec` serves, written into `session`'s workspace. */
 async function serve(session, spec) {
-	const served = execFileSync("git", ["ls-files", ...SERVED[spec]], { "cwd": REPOSITORY, "encoding": "utf8" }).split("\n").filter((file) => /\.(?:css|html|js|json|jsonc|ts|tsx)$|_redirects$/u.test(file));
+	const served = execFileSync("git", ["ls-files", ...servedTo(spec)], { "cwd": REPOSITORY, "encoding": "utf8" }).split("\n").filter((file) => /\.(?:css|html|js|json|jsonc|ts|tsx)$|_redirects$/u.test(file));
 
 	for (const file of served) {
 		await session.request("files.write", {
@@ -93,7 +112,7 @@ async function ranServed(session, spec) {
 	try {
 		return await ran(session, spec);
 	} finally {
-		for (const path of SERVED[spec]) {
+		for (const path of servedTo(spec)) {
 			await session.request("files.delete", { "path": path }, 30_000).catch(() => undefined);
 		}
 	}

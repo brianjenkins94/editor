@@ -7,13 +7,15 @@ import "theme/icons";
 /** What it takes and fires: its custom-elements.json and `iconButton()`'s options are made from this. */
 export const definition = {
 	"tag": "icon-button",
+	"description": "A small plain button that's only an icon. Its label is its tooltip, even while it's disabled.",
 	"attributes": {
 		"icon": "The icon's name, from theme/icons.",
 		"label": "What it does: its accessible name, and its tooltip.",
 		"pressed": "A toggle that's on: shown filled.",
 		"disabled": "Can't be clicked. Its tooltip still shows.",
 		"loading": "Busy: a spinner in place of its icon, and it can't be clicked.",
-		"pill": "Rounded ends."
+		"pill": "Rounded ends.",
+		"variant": "Its color, as wa-button's: neutral unless set."
 	},
 	"slots": {},
 	"events": {}
@@ -28,7 +30,7 @@ export class IconButton extends HTMLElement {
 	public constructor() {
 		super();
 		this.#button.setAttribute("appearance", "plain");
-		this.#button.setAttribute("size", "small");
+		this.#button.setAttribute("size", "s");
 		// A size larger than the button's text, as an icon beside a line of code is.
 		this.#icon.className = "wa-font-size-l";
 		this.#button.append(this.#icon);
@@ -58,6 +60,8 @@ export class IconButton extends HTMLElement {
 		this.#button.setAttribute("appearance", this.hasAttribute("pressed")
 			? "filled"
 			: "plain");
+
+		this.#button.setAttribute("variant", this.getAttribute("variant") ?? "neutral");
 
 		for (const name of ["disabled", "loading", "pill"]) {
 			this.#button.toggleAttribute(name, this.hasAttribute(name));

@@ -1,0 +1,6 @@
+{
+  "title": "resize-handle: a divider dragged to size two panes",
+  "why": "A divider between two panes that's dragged, or moved with the arrow keys, to give one more room than the other. It's written twice: the shell's resizer and the Margin's sash, which has no keys.",
+  "parent": "F-24",
+  "went": "Not built: Web Awesome's split panel is one, with the arrow keys, and the shell's editor and pane are in it. The Margin's sash stays its own: it's inside VS Code's editor, over the code, where a split panel can't hold both sides."
+}

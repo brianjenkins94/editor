@@ -223,7 +223,7 @@ const REQUESTS: Record<string, Handler> = {
 		sharedBuffer(session.buffer);
 		session.program = args["program"] as string;
 		session.launched = launchOf(args["__launch"]);
-		session.live = args["__live"] === true;
+		session.live = args["__live"] === true || session.launched?.live === true;
 
 		return undefined;
 	},
@@ -264,6 +264,11 @@ const REQUESTS: Record<string, Handler> = {
 					"runtime": "tsval"
 				}, resolve)
 			: undefined;
+		const enter = launched?.enter;
+		// (an agent's run stops at none of the person's, and one that's entered stops at its call too)
+		const breakpointsOf = (breakpoints: Breakpoints): Breakpoints => (enter === undefined
+			? breakpoints
+			: { ...breakpoints, [program]: [enter] });
 
 		session.stop = resolve;
 		void launched?.running.stopped.then(resolve);
@@ -290,11 +295,11 @@ const REQUESTS: Record<string, Handler> = {
 				},
 				"breakpoints": launched?.agent === true
 					? {}
-					: session.breakpoints,
+					: breakpointsOf(session.breakpoints),
 				"breaking": function(set) {
 					session.breaking = launched?.agent === true
 						? undefined
-						: set;
+						: (breakpoints) => { set(breakpointsOf(breakpoints)); };
 				},
 				"control": session.control,
 				"controlling": function(tell) {
@@ -302,6 +307,15 @@ const REQUESTS: Record<string, Handler> = {
 				},
 				// (a call's stop asks too, after the values made before it: D-16)
 				"paused": function(at) {
+					// (in the editor's own program, not the code it entered: on into that, or past it to the end)
+					if (enter !== undefined && at.reason !== "capability" && at.calls[0].file === program) {
+						put(session, at.calls[0].line === enter
+							? STEP_INTO
+							: CONTINUE);
+
+						return;
+					}
+
 					session.paused = at;
 					session.event("stopped", { "reason": at.reason, "threadId": 1 });
 
@@ -356,7 +370,9 @@ const REQUESTS: Record<string, Handler> = {
 	// (where it stopped, the statement about to run, then each call that led there: a function by its name, a module's top
 	// level by its file)
 	"stackTrace": function(session) {
-		const { calls } = session.paused;
+		const { launched, program } = session;
+		// (innermost first, so the editor's own program, outermost, leaves the rest their places)
+		const calls = session.paused.calls.filter(({ file }) => launched?.enter === undefined || file !== program);
 
 		return {
 			"stackFrames": calls.map(function({ name, file, line }, index) {

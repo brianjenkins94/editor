@@ -9,6 +9,7 @@
           "kind": "class",
           "name": "IconButton",
           "tagName": "icon-button",
+          "description": "A small plain button that's only an icon. Its label is its tooltip, even while it's disabled.",
           "customElement": true,
           "attributes": [
             {
@@ -34,6 +35,10 @@
             {
               "name": "pill",
               "description": "Rounded ends."
+            },
+            {
+              "name": "variant",
+              "description": "Its color, as wa-button's: neutral unless set."
             }
           ],
           "slots": [],

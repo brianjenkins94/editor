@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "ActivityRow",
+          "tagName": "activity-row",
+          "description": "One thing that happened, or is happening. It opens to the whole of it.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What it is."
+            },
+            {
+              "name": "summary",
+              "description": "More of it, quieter, cut short where there's no room."
+            },
+            {
+              "name": "status",
+              "description": "How it stands, as a badge at the line's end."
+            },
+            {
+              "name": "variant",
+              "description": "The badge's variant, as wa-badge's: neutral unless set."
+            },
+            {
+              "name": "note",
+              "description": "Something small at the line's end, as how long it took."
+            },
+            {
+              "name": "busy",
+              "description": "It's going: a spinner at the line's end."
+            },
+            {
+              "name": "open",
+              "description": "Its body shows (reflected)."
+            }
+          ],
+          "slots": [
+            {
+              "name": "actions",
+              "description": "Controls under its line, in view whether it's open or not. One element given is kept, so what's in it can change."
+            },
+            {
+              "name": "",
+              "description": "Its body, which it opens to. One element given is kept, so what's in it can change."
+            }
+          ],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-badge",
+            "wa-details",
+            "wa-icon",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "ActivityRow",
+          "declaration": {
+            "name": "ActivityRow",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "activity-row",
+          "declaration": {
+            "name": "ActivityRow",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

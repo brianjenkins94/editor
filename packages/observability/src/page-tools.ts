@@ -6,6 +6,8 @@
  * The wire, all on the tab's hub and addressed by its tab id (so a relay linked to several tabs reaches one):
  * - `page_tools.<tab>` (RPC) → the tab's `PageToolSpec[]`: name, description, JSON Schema input.
  * - `tool.<name>.<tab>` (RPC) → run tool `name` with the call's arguments; its result is the tool's answer.
+ * - `tool_step.<name>.<tab>` (RPC) → the same call, stopped where its code starts for the person to step; only a tool
+ *   whose spec says `steps`.
  * - `page_tools.changed` (event, `{ tab }`) → the tab's set changed; re-read its manifest.
  */
 import type { Hub } from "@brianjenkins94/hub";
@@ -15,6 +17,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 export const PAGE_TOOLS = "page_tools";
 export const PAGE_TOOLS_CHANGED = "page_tools.changed";
 export const PAGE_TOOL = "tool";
+export const PAGE_TOOL_STEP = "tool_step";
 /** A page tool's name: what an MCP client calls it by, so the MCP-safe subset (and no dots — it's a subject token). */
 export const PAGE_TOOL_NAME = /^[a-z][\d_a-z]{0,63}$/u;
 
@@ -25,44 +28,72 @@ export interface PageToolSpec {
 	"inputSchema": Record<string, unknown>;
 	/** How long a caller waits for the answer (ms) unless the call passes its own `timeoutMs`. Default 30000. */
 	"timeoutMs"?: number;
+	"steps"?: true;
 }
 
-export interface PageTool extends PageToolSpec {
+export interface PageTool extends Omit<PageToolSpec, "steps"> {
 	/** Runs in the page; its result must be structured-clonable / JSON-safe. `signal` aborts when the caller gives up
 	 *  (its timeout, or it cancelled) — pass it on to anything the tool waits for. */
 	"handler": (args: Record<string, unknown>, context: { "signal": AbortSignal }) => unknown;
+	/** The same call, for the person to step through: it may take as long as they do. */
+	"step"?: (args: Record<string, unknown>, context: { "signal": AbortSignal }) => unknown;
 }
 
 /** A tab's served page tools: unsubscribe all of it by calling it; `add` serves more (a page that learns what it is
- *  after it's observed — netsim's host, once its lobby says so). */
-export type PageToolSet = (() => void) & { readonly "add": (tools: PageTool[]) => void };
+ *  after it's observed — netsim's host, once its lobby says so), and returns what withdraws those. */
+export type PageToolSet = (() => void) & { readonly "add": (tools: PageTool[]) => () => void };
 
 /** Serve `tools` on `hub` as tab `tab`'s page tools, and announce them (and every change). */
 export function servePageToolSet(hub: Hub, tab: string, tools: PageTool[]): PageToolSet {
 	const specs: PageToolSpec[] = [];
-	const disposers = [
+	const disposers: (() => void)[] = [
 		serve(hub, PAGE_TOOLS + "." + tab, () => specs)
 	];
-	const add = (more: PageTool[]): void => {
+	const add = (more: PageTool[]): () => void => {
+		const added: (() => void)[] = [];
+
 		for (const tool of more) {
 			if (!PAGE_TOOL_NAME.test(tool.name)) {
 				throw new Error(`page tool "${tool.name}": names are lowercase letters, digits and _ (starting with a letter)`);
 			}
 		}
 
-		for (const { name, description, inputSchema, timeoutMs, handler } of more) {
-			specs.push({
+		for (const { name, description, inputSchema, timeoutMs, handler, step } of more) {
+			const spec: PageToolSpec = {
 				"name": name,
 				"description": description,
 				"inputSchema": inputSchema,
 				...timeoutMs === undefined
 					? {}
-					: { "timeoutMs": timeoutMs }
+					: { "timeoutMs": timeoutMs },
+				...step === undefined
+					? {}
+					: { "steps": true }
+			};
+
+			specs.push(spec);
+			added.push(serve(hub, PAGE_TOOL + "." + name + "." + tab, async (args, { signal }) => handler((args ?? {}) as Record<string, unknown>, { "signal": signal })));
+
+			if (step !== undefined) {
+				added.push(serve(hub, PAGE_TOOL_STEP + "." + name + "." + tab, async (args, { signal }) => step((args ?? {}) as Record<string, unknown>, { "signal": signal })));
+			}
+
+			added.push(function() {
+				specs.splice(specs.indexOf(spec), 1);
 			});
-			disposers.push(serve(hub, PAGE_TOOL + "." + name + "." + tab, async (args, { signal }) => handler((args ?? {}) as Record<string, unknown>, { "signal": signal })));
 		}
 
+		disposers.push(...added);
 		hub.publish(PAGE_TOOLS_CHANGED, { "tab": tab });
+
+		return function() {
+			for (const dispose of added) {
+				dispose();
+				disposers.splice(disposers.indexOf(dispose), 1);
+			}
+
+			hub.publish(PAGE_TOOLS_CHANGED, { "tab": tab });
+		};
 	};
 
 	add(tools);
@@ -128,6 +159,21 @@ if (isEntry(import.meta)) {
 			{ "tab": "t1" }
 		], "withdrawing them is announced too");
 		await assert.rejects(rpc.request("page_tools.t1", undefined, { "timeoutMs": 200, "waitForResponderMs": 100 }), /no responder/u);
+	}
+
+	// tools added later can be withdrawn, leaving the rest, and one that steps says so and serves its step apart
+	{
+		const hub = createHub();
+		const set = servePageToolSet(hub, "t3", [{ "name": "kept", "description": "", "inputSchema": {}, "handler": () => "kept" }]);
+		const withdraw = set.add([{ "name": "shop_total", "description": "", "inputSchema": {}, "handler": () => "ran", "step": () => "stepped" }]);
+		const rpc = createRpcClient(hub);
+		const listed = async () => (await rpc.request("page_tools.t3", undefined, { "timeoutMs": 1000 }) as PageToolSpec[]).map(({ name, steps }) => [name, steps]);
+
+		assert.deepEqual(await listed(), [["kept", undefined], ["shop_total", true]]);
+		assert.equal(await rpc.request("tool_step.shop_total.t3", {}, { "timeoutMs": 1000 }), "stepped");
+		withdraw();
+		assert.deepEqual(await listed(), [["kept", undefined]]);
+		assert.equal(await rpc.request("tool.kept.t3", {}, { "timeoutMs": 1000 }), "kept");
 	}
 
 	// a tool's error comes back as the call's error

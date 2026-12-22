@@ -160,7 +160,7 @@ export const nodes: NodeSpec[] = [
 	},
 	{
 		"id": "net:lighter.codehike.org",
-		"description": "The grammars and themes the Changes panel colours a diff with (shell/git-codehike.tsx).",
+		"description": "The grammars and themes the Changes panel colours a diff with (components/diff-view).",
 		"observedBy": "the service worker's fetch probe",
 		"condition": "when a diff is shown"
 	},
@@ -276,6 +276,28 @@ const subjects: SubjectFamily[] = [
 		"pattern": "agent.tools",
 		"from": ["bridge"],
 		"to": ["debug-mcp"]
+	},
+	// (which tab this is to a linked debug-mcp, for the agent pane)
+	{
+		"pattern": "agent.linked",
+		"from": ["root"],
+		"to": ["shell"]
+	},
+	// (a repository's own agent tools: what they are and a call of one, asked of the workbench, and that they changed)
+	{
+		"pattern": "repository.tools",
+		"from": ["root"],
+		"to": ["workbench"]
+	},
+	{
+		"pattern": "repository.tool.call",
+		"from": ["root"],
+		"to": ["workbench"]
+	},
+	{
+		"pattern": "repository.tools.changed",
+		"from": ["workbench"],
+		"to": ["root"]
 	},
 	{
 		"pattern": "architecture.violations",
@@ -471,9 +493,30 @@ const subjects: SubjectFamily[] = [
 		"from": ["root"],
 		"to": ["workbench"]
 	},
+	// (the shell's Backlog pane: the records, one opened, and that they changed or the command asked for the pane)
+	{
+		"pattern": "backlog.list",
+		"from": ["shell"],
+		"to": ["workbench"]
+	},
+	{
+		"pattern": "backlog.open",
+		"from": ["shell"],
+		"to": ["workbench"]
+	},
+	{
+		"pattern": "backlog.changed",
+		"from": ["workbench"],
+		"to": ["shell"]
+	},
+	{
+		"pattern": "backlog.show",
+		"from": ["workbench"],
+		"to": ["shell"]
+	},
 	{
 		"pattern": "tests.*",
-		"from": ["root"],
+		"from": ["shell", "root"],
 		"to": ["workbench"]
 	},
 	{

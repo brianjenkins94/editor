@@ -10,8 +10,8 @@
   ],
   "decision": [
     "A feature's interface starts as the components it needs, each designed for any use, and the feature is the code that feeds them. A component takes attributes, slots and plain data, and fires events. It links to nothing, stores nothing of a feature's and imports none of a feature's code, its types included.",
-    "A component's own page, its index.html, shows each of its states with made-up data, and the component's test opens that page and uses it as a person does. No editor, server or debug-mcp runs for it.",
-    "One page, components/collection, shows every component's page in a frame. Its list is read from the components' folders."
+    "A component's own page shows each of its states with made-up data, and the component's test opens that page and uses it as a person does. No editor, server or debug-mcp runs for it. The component gives the states, each a named example in src/examples.ts; the page around them, and the events they fire, are made by lib.",
+    "One page, /components/index.html, lists every component and shows the chosen one's page in a frame. lib makes it too, from the components' folders."
   ],
   "consequences": [
     "What a component is named for is what it looks like and does (activity-row), never the feature that first needed it.",

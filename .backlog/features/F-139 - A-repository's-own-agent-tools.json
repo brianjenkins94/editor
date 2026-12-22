@@ -1,12 +1,20 @@
 {
   "title": "A repository's own agent tools",
-  "why": "A repository developed in the editor adds tools an agent calls, beside the editor's own: a module in its workspace that exports util/mcp's `defineTool`, which the editor finds and serves among its tab's page tools, so debug-mcp lists it as it lists any page's, and tells the agent (tools/list_changed). Its handler runs where every run does, in the run host, so a call is a kept run, with evidence, and a write it makes stops at the policy, on its line, as any program's does (F-58). A save registers it again. A name debug-mcp or the editor already has is refused, so a repository can't take over theirs.",
+  "why": "A repository developed in the editor adds tools an agent calls, beside the editor's own: a module at tools/<family>/tools.ts, in any package, whose default export is util/mcp's `defineTool`, or a list of them. The editor finds each as the workspace opens and again as one's saved, reads what its tools take in a live run, which asks nothing and writes nothing (D-17), and serves them among its tab's page tools, so debug-mcp lists them and tells the agent (tools/list_changed). Each call is a run of its own, kept with its evidence, stopped at none of the person's breakpoints, and a write it makes stops at the policy, on its line, as any program's does (F-58). Stepped through, from the agent pane (F-161), it's a debug session that stops where the tool's own code starts, past the program the editor wrote to call it, which it never shows. A name debug-mcp or the editor already has is refused, so a repository can't take over theirs; where two files name a tool the same, the first by path is served, and the Agent Tools output says so.",
   "parent": "F-36",
+  "owns": [
+    "packages/editor/app/repository-tools.ts",
+    "packages/editor/shared/repository-tools.ts",
+    "packages/editor/workbench/repository-tools.ts",
+    "packages/editor/test/agent-tools/repository-tools.ts"
+  ],
+  "needs": [
+    "F-39",
+    "F-45",
+    "F-47"
+  ],
+  "untested": "It runs only in the editor, driven by an agent through debug-mcp, so what holds it is an architecture suite, repository-tools.ts, which CI runs (F-75): a tool is found as it's saved, listed, called, and stepped to where its own code starts.",
   "questions": [
-    {
-      "id": "found",
-      "text": "Where does the editor find a repository's tools? A folder by convention, `tools/<family>/tools.ts` in any package, as the editor's own `app/tools/` and debug-mcp's `src/tools/` are laid out; or a field in a package's `package.json` naming its module? The convention is the default: it's how both of this repository's sets are found, and declaring one takes nothing but the file."
-    },
     {
       "id": "for-a-person",
       "text": "README's *Agent tools* says a tool lets an agent do what a person already can in the editor. Does a repository's tool get a command too, Tools: <name>… in the Command Palette, asking for its arguments from its input schema and showing what it returns, so a person runs it as the agent does? The default is yes: without one, the tool is a way in only an agent has."

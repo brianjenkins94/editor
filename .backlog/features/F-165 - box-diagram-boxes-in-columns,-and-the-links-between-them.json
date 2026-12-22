@@ -1,0 +1,9 @@
+{
+  "title": "box-diagram: boxes in columns, and the links between them",
+  "why": "What a system is made of, read from the left: boxes stacked in columns, each with a title, what kind of thing it is, a few lines and its number that matters, and curves between them for what calls what. Choosing a box makes its links stand out and say what they are, and the rest fade, by click or keyboard; choosing it again lets it go. A line too long for its box is whole in its tooltip. It places the boxes itself from plain data, so what draws a system only says what's in it. The admin app's architecture page is one (F-72). Its page, made from its examples (components/box-diagram/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/box-diagram/",
+    "npm:@brianjenkins94/box-diagram"
+  ]
+}

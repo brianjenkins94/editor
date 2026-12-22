@@ -1,5 +1,0 @@
-{
-  "title": "inline-form: a field and its button on one row",
-  "why": "A labelled input and the button that submits it, side by side, the button busy while it works and what went wrong under them; a filter bar is several fields in one. It's written 8 times: account.tsx's password, email and two-factor forms, maintenance's reason forms, errors.tsx's lookup; audit.tsx's filters and the queue's close box are the several-field and formless kinds.",
-  "parent": "F-24"
-}

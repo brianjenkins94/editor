@@ -24,8 +24,8 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 	await page.route(`**${TEST_API}/**`, api.handle);
 
 	const workbench = await openEditor(page, READABLE_TERMINAL, { "api": TEST_API });
-	const connection = page.locator("[aria-label='GitHub connection']");
-	const github = page.locator("wa-button[aria-label='GitHub']");
+	const connection = page.locator("[role=group][aria-label='GitHub']");
+	const github = page.locator("icon-button[label^='GitHub']");
 
 	// Signing in: the request pushed to the API with a proof of the key, its start page, and back, signed in.
 	await github.click({ "timeout": 30_000 });
@@ -85,24 +85,35 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 
 	// Another, from the changes panel: committing there pushes too, in one step, and says so.
 	await retype(workbench, "export const answer = 44;\n");
-	await changesPanel(page);
+	const { row, message, commit, push, outcome } = await changesPanel(page);
 	// (its own row: what the last commit of everything shared of its runs may be listed too)
-	await expect(page.locator(".gp-file", { "hasText": /(^|\s)src\/index\.ts/u })).toBeVisible({ "timeout": 60_000 });
-	await expect(page.locator(".gp-commit wa-button")).toContainText("and push");
-	await page.locator(".gp-commit wa-textarea textarea").fill("Once more");
-	await page.locator(".gp-commit wa-button").click();
-	await expect(page.locator(".gp-commit [role='status']")).toContainText(/^Committed \w{7} and pushed main/u, { "timeout": 120_000 });
+	await expect(row(/(^|\s)src\/index\.ts/u)).toBeVisible({ "timeout": 60_000 });
+	await expect(commit).toContainText("and push");
+	await message.fill("Once more");
+	await commit.click();
+	await expect(outcome).toContainText(/^Committed \w{7} and pushed main/u, { "timeout": 120_000 });
 	expect([api.repository("ann/app").tip().message, api.repository("ann/app").tip().files["src/index.ts"]]).toEqual(["Once more", "export const answer = 44;\n"]);
 
 	// A commit made and not pushed waits, and the panel offers to push it: Push sends it, committing nothing (D-34).
 	await retype(workbench, "export const answer = 45;\n");
 	await terminal.input.pressSequentially("git commit -a -m \"Waits\"\n");
 
-	const push = page.locator(".gp-commit wa-button", { "hasText": "Push 1 commit" });
-
 	await expect(push).toBeVisible({ "timeout": 60_000 });
 	await push.click();
-	await expect(page.locator(".gp-commit [role='status']")).toContainText("Pushed main", { "timeout": 120_000 });
+	await expect(outcome).toContainText("Pushed main", { "timeout": 120_000 });
 	await expect(push).toBeHidden({ "timeout": 60_000 });
 	expect([api.repository("ann/app").tip().message, api.repository("ann/app").tip().files["src/index.ts"]]).toEqual(["Waits", "export const answer = 45;\n"]);
+
+	// And from the top bar's Commit button: everything changed, committed and pushed, and the field empty for the next.
+	await retype(workbench, "export const answer = 46;\n");
+
+	const popover = page.locator("[role=group][aria-label='Commit and push']");
+
+	await page.locator("icon-button[label^='Commit and push to ann/app']").click();
+	await expect(popover).toContainText("ann/app", { "timeout": 30_000 });
+	await popover.locator("wa-input input").fill("From the bar");
+	await popover.locator("wa-button", { "hasText": "Commit and push" }).click();
+	await expect(popover.locator("status-line[variant='success']")).toContainText("and pushed main", { "timeout": 120_000 });
+	await expect(popover.locator("wa-input input")).toHaveValue("");
+	expect([api.repository("ann/app").tip().message, api.repository("ann/app").tip().files["src/index.ts"]]).toEqual(["From the bar", "export const answer = 46;\n"]);
 });

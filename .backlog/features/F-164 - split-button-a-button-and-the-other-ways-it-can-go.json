@@ -1,0 +1,9 @@
+{
+  "title": "split-button: a button and the other ways it can go",
+  "why": "One choice is a click away and its variations are in a menu beside it: Allow is this call, and its menu is this run or always. With no other way, it's only the button. While what was chosen is being done it says so, and neither can be clicked. Its menu's button is named by what the menu is of, for who can't see it. The Margin's questions are answered with it (F-58). Its page, made from its examples (components/split-button/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/split-button/",
+    "npm:@brianjenkins94/split-button"
+  ]
+}

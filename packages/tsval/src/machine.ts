@@ -17,7 +17,7 @@ import { caught, isBody, STATEMENTS, walking } from "./statements";
 import { later, soon } from "./timers";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
-const { isArrowFunction, isBinaryExpression, isCallExpression, isElementAccessExpression, isExportAssignment, isExportDeclaration, isFunctionDeclaration, isFunctionLike, isIdentifier, isIfStatement, isImportDeclaration, isIterationStatement, isParameter, isPropertyAccessExpression, isReturnStatement, isSourceFile, isVariableDeclaration } = ts;
+const { isArrowFunction, isBinaryExpression, isBlock, isCallExpression, isElementAccessExpression, isExportAssignment, isExportDeclaration, isFunctionDeclaration, isFunctionLike, isIdentifier, isIfStatement, isImportDeclaration, isIterationStatement, isParameter, isPropertyAccessExpression, isReturnStatement, isSourceFile, isVariableDeclaration } = ts;
 const { "ReturnStatement": RETURN_STATEMENT } = ts.SyntaxKind;
 
 // What a package or a built-in exports, by its specifier and the file importing it: the host's, as tsval runs only the
@@ -41,7 +41,7 @@ export type Locate = (specifier: string, from: string) => string;
 // (an async call's frame, under its function's until that first awaits: its promise, and how deep the values were)
 export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling; "turn"?: number; "async"?: { "capability": Capability; "depth": number }; "generator"?: { "task": Task; "depth": number } }
 
-export interface Calling { "function": ts.Node; "id": number; "born": number; "impure": Set<Impure> }
+export interface Calling { "function": ts.Node; "id": number; "born": number; "impure": Set<Impure>; "entered": boolean }
 
 // A value as the program makes it, said as it's made (D-14): its site's offsets and line (from 0) in its file, a name
 // for it (the variable's, `return`, or a branch's `if`, `?` or operator), what it was (a branch's arm: 0 the first),
@@ -99,6 +99,11 @@ export interface Time { "now"?: number; "seed"?: number }
 // led there, and steps by them. It steps back by returning a fork it took at an earlier stop: the program is put back
 // as it was there, and the hook is called again, as that statement starts.
 export type Statement = (file: string, line: number, here: Here) => Fork | undefined;
+
+// The body of a function that's one expression, as `(price) => price * 2` is: nothing in it is a statement.
+function isConcise(node: ts.Node): boolean {
+	return isArrowFunction(node.parent) && node.parent.body === node && !isBlock(node);
+}
 
 // The calls the program is in, what it can see in each (where it is, by default, or a caller, by its index in them), and
 // a fork of it as it is, to come back to (D-8).
@@ -305,6 +310,8 @@ export class Machine {
 	public readonly load: Load;
 	public readonly resolve: Resolve | undefined;
 	public readonly starting: Statement | undefined;
+	// (the same, as a function's one expression starts, which coverage doesn't count)
+	public readonly entering: Statement | undefined;
 	// (a timer moves it as it fires, to when it was due, and a promise of the host's the program waits on, as it settles,
 	// to the host's time: D-26)
 	public clock: number;
@@ -342,11 +349,12 @@ export class Machine {
 	// (a statement just started, for the host's hook)
 	private starts: Frame | undefined;
 
-	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement, resolve?: Resolve, effects = new Map<unknown, string>()) {
+	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement, resolve?: Resolve, effects = new Map<unknown, string>(), entering?: Statement) {
 		this.load = load;
 		this.effects = effects;
 		this.resolve = resolve;
 		this.starting = starting;
+		this.entering = entering;
 		this.globals = globals;
 		this.clock = time.now ?? this.began;
 		this.origin = this.clock;
@@ -863,7 +871,8 @@ export class Machine {
 			"function": declaration,
 			"id": this.called += 1,
 			"born": born,
-			"impure": new Set()
+			"impure": new Set(),
+			"entered": false
 		};
 
 		const { parameters } = declaration;
@@ -1205,6 +1214,15 @@ export class Machine {
 		if (this.starts === frame) {
 			this.starts = undefined;
 			this.started(frame.node as ts.Statement);
+		}
+
+		// (as its body is first stepped, its parameters bound)
+		if (frame.call?.entered === false) {
+			frame.call.entered = true;
+
+			if (this.entering !== undefined && isConcise(frame.node)) {
+				this.started(frame.node);
+			}
 		}
 
 		if (frame.async !== undefined) {
@@ -1551,14 +1569,19 @@ export class Machine {
 		}
 	}
 
-	// The host's hook, as a statement starts. A fork it returns is put back where the task's steps are taken, if the
+	// The host's hook, as a statement starts, or a function's one expression does. A fork it returns is put back where the task's steps are taken, if the
 	// program could be forked here and the fork is this task's.
-	private started(node: ts.Statement, { file, line } = statementOf(node)): void {
-		if (this.starting === undefined) {
+	private started(node: ts.Node): void {
+		const hook = isConcise(node)
+			? this.entering
+			: this.starting;
+
+		if (hook === undefined) {
 			return;
 		}
 
-		const back = this.starting(file, line, {
+		const { file, line } = placeOf(node);
+		const back = hook(file, line, {
 			"visible": (call = 0) => this.visible(this.running()[call].frame.scope),
 			"calls": () => this.calls(),
 			"fork": () => this.fork(),
@@ -1617,7 +1640,7 @@ export class Machine {
 		const { task } = fork.state;
 
 		this.resume(task, (machine) => {
-			machine.started(task.frames.at(-1).node as ts.Statement);
+			machine.started(task.frames.at(-1).node);
 		});
 	}
 
@@ -1639,7 +1662,8 @@ export class Machine {
 			: undefined;
 	}
 
-	// Each call's function's name, and the frame of the statement it's running, which holds its scope there.
+	// Each call's function's name, and the frame of the statement it's running, or its one expression, which holds its
+	// scope there.
 	private running(): { "name"?: string; "frame": Frame }[] {
 		const running: { "name"?: string; "frame": Frame }[] = [];
 		let name: string | undefined;
@@ -1657,7 +1681,9 @@ export class Machine {
 				name = body
 					? (node.parent as ts.FunctionLikeDeclaration).name?.getText() ?? ""
 					: undefined;
-				statement = undefined;
+				statement = frame.call?.entered === true && isConcise(node)
+					? frame
+					: undefined;
 			} else if (frame.async === undefined && counted(node as ts.Statement)) {
 				statement = frame;
 			}

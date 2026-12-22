@@ -175,6 +175,7 @@ for (const name of components.filter((component) => definitionIn(component, sour
 						"kind": "class",
 						"name": className,
 						"tagName": definition.tag,
+						"description": definition.description,
 						"customElement": true,
 						"attributes": Object.entries(definition.attributes).map(([attribute, description]) => ({ "name": attribute, "description": description })),
 						"slots": Object.entries(definition.slots).map(([slot, description]) => ({ "name": slot, "description": description })),

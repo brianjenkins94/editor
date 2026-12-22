@@ -3,12 +3,16 @@
  * Your account (packages/api/README.md, *Sign-in methods*, C3–C7): how you sign in (GitHub, your email, a password), setting or
  * changing your password (a code to your email first, the action's own check), and two-factor. The same for the editor
  * and the admin app: each passes how it reaches the API's account routes (`AccountApi`), registers the Web Awesome
- * components used here (button, callout, input, spinner) and calls `accountStyles()` (theme/styles/account) once. It's
+ * components used here (button, callout, input) and calls `accountStyles()` (theme/styles/account) once. It's
  * linked (`file:`), not published; each app's build dedupes Preact so there's one copy.
  */
 import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
-import { renderSVG } from "uqr";
+import "@brianjenkins94/action-callout";
+import "@brianjenkins94/async-view";
+import "@brianjenkins94/heading-row";
+import "@brianjenkins94/inline-form";
+import "@brianjenkins94/status-line";
 
 /** How the app reaches its account routes (`/account…`: the admin app's under /admin, the editor's at the API's root). */
 export interface AccountApi {
@@ -46,23 +50,6 @@ async function postWithReason<T>(submit: AccountApi["submit"], path: string, for
 	}
 }
 
-/** Goes to the page `path` answers with, which comes back here: busy until then, or the problem if it doesn't go. */
-async function leaveFor(submit: AccountApi["submit"], path: string, setBusy: (busy: boolean) => void, setProblem: (problem: string | undefined) => void): Promise<void> {
-	setBusy(true);
-	setProblem(undefined);
-
-	const answer = await postWithReason<{ "location": string }>(submit, path, { "return": location.href });
-
-	if (answer.ok && answer.body.location !== undefined) {
-		location.assign(answer.body.location);
-	} else {
-		setBusy(false);
-		setProblem("reason" in answer
-			? answer.reason
-			: undefined);
-	}
-}
-
 /** A way in that's another account's (the API's 409): whose, and whether it holds nothing else, so it can be merged in. */
 interface Taken { "account": string; "mergeable": boolean }
 
@@ -81,6 +68,52 @@ async function linkWith(submit: AccountApi["submit"], path: string, form: Record
 	}
 }
 
+/** What each part of the page asks the API with: whether it's waiting on an answer, and what was wrong with the last. Each
+ *  answers with nothing where it was refused, which `problem` then says. */
+function useAsking() {
+	const { submit } = useContext(Api) as AccountApi;
+	const [busy, setBusy] = useState(false);
+	const [problem, setProblem] = useState<string | undefined>();
+	const during = async <A extends object>(answering: Promise<A | { "reason": string }>): Promise<A | undefined> => {
+		setBusy(true);
+		setProblem(undefined);
+
+		const answer = await answering;
+
+		setBusy(false);
+
+		if ("reason" in answer) {
+			setProblem(answer.reason);
+
+			return undefined;
+		}
+
+		return answer;
+	};
+	const send = async <T,>(path: string, form: Record<string, string>): Promise<Partial<T> | undefined> => {
+		const answer = await during<{ "body": Partial<T> }>(postWithReason<T>(submit, path, form));
+
+		return answer?.body;
+	};
+
+	return {
+		"busy": busy,
+		"problem": problem,
+		"setProblem": setProblem,
+		"send": send,
+		"link": async (path: string, form: Record<string, string>) => during(linkWith(submit, path, form)),
+		// To the page `path` answers with, which comes back here: busy until then.
+		"leave": async (path: string): Promise<void> => {
+			const to = await send<{ "location": string }>(path, { "return": location.href });
+
+			if (to?.location !== undefined) {
+				setBusy(true);
+				location.assign(to.location);
+			}
+		}
+	};
+}
+
 /** What to say of a way in that's another account's: merge it in (it holds nothing else), or keep them apart. */
 function TakenBy({ what, taken, busy, onMerge }: { "what": string; "taken": Taken; "busy": boolean; "onMerge": () => void }) {
 	if (!taken.mergeable) {
@@ -92,34 +125,29 @@ function TakenBy({ what, taken, busy, onMerge }: { "what": string; "taken": Take
 	}
 
 	return (
-		<wa-callout variant="warning">
-			<div class="wa-stack wa-gap-s">
-				<span>That {what} has an account of its own (<span class="account-mono wa-font-size-s">{taken.account.slice(0, 8)}</span>), with nothing else in it. Merge it into this one? That account is deleted, as deleting an account is, and its sign-ins end.</span>
-				<div><wa-button variant="brand" loading={busy} onClick={onMerge}>Merge it into this account</wa-button></div>
-			</div>
-		</wa-callout>
+		<action-callout
+			label={`That ${what} has an account of its own (${taken.account.slice(0, 8)}), with nothing else in it. Merge it into this one? That account is deleted, as deleting an account is, and its sign-ins end.`}
+			choices={[{ "value": "merge", "label": "Merge it into this account", "variant": "brand" }]}
+			choice={busy ? "merge" : undefined}
+			onchoose={onMerge}
+		/>
 	);
 }
 
 /** Connecting GitHub (packages/api/README.md, *Linking accounts, and roles*): GitHub's authorize page, then back to this page with `link`,
  *  which this sign-in finishes. Needs a sign-in in the last 10 minutes: the API says so if not. */
 function ConnectGitHub({ onChanged }: { "onChanged": () => void }) {
-	const api = useContext(Api) as AccountApi;
-	const [busy, setBusy] = useState(false);
-	const [problem, setProblem] = useState<string | undefined>();
+	const { busy, problem, setProblem, link, leave } = useAsking();
 	const [taken, setTaken] = useState<{ "link": string } & Taken | undefined>();
-	const finish = async (link: string, merge: boolean): Promise<void> => {
-		setBusy(true);
-		setProblem(undefined);
+	const finish = async (code: string, merge: boolean): Promise<void> => {
+		const answer = await link("/account/github/finish", { "link": code, ...merge ? { "merge": "1" } : {} });
 
-		const answer = await linkWith(api.submit, "/account/github/finish", { "link": link, ...merge ? { "merge": "1" } : {} });
-
-		setBusy(false);
+		if (answer === undefined) {
+			return;
+		}
 
 		if ("taken" in answer) {
-			setTaken({ "link": link, ...answer.taken });
-		} else if ("reason" in answer) {
-			setProblem(answer.reason);
+			setTaken({ "link": code, ...answer.taken });
 		} else {
 			onChanged();
 		}
@@ -128,10 +156,10 @@ function ConnectGitHub({ onChanged }: { "onChanged": () => void }) {
 	// Back from GitHub: the link (or why not) in the address, taken out of it at once.
 	useEffect(() => {
 		const here = new URL(location.href);
-		const link = here.searchParams.get("link");
+		const code = here.searchParams.get("link");
 		const error = here.searchParams.get("link_error");
 
-		if (link === null && error === null) {
+		if (code === null && error === null) {
 			return;
 		}
 
@@ -139,22 +167,22 @@ function ConnectGitHub({ onChanged }: { "onChanged": () => void }) {
 		here.searchParams.delete("link_error");
 		history.replaceState(history.state, "", here.href);
 
-		if (link === null) {
+		if (code === null) {
 			setProblem(error === "access_denied" ? "Connecting GitHub was cancelled." : "GitHub didn't connect. Try again.");
 		} else {
-			void finish(link, false);
+			void finish(code, false);
 		}
 	}, []);
 
 	return (
 		<div class="wa-stack">
 			<p>Connect GitHub to sign in with it too, and, in the editor, to open private repositories and commit.</p>
-			{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
+			<status-line text={problem} variant="danger" />
 			{taken !== undefined && <TakenBy what="GitHub account" taken={taken} busy={busy} onMerge={() => { void finish(taken.link, true); }} />}
 			<div>
 				<wa-button
 					loading={busy}
-					onClick={() => { void leaveFor(api.submit, "/account/github", setBusy, setProblem); }}
+					onClick={() => { void leave("/account/github"); }}
 				>
 					Connect GitHub
 				</wa-button>
@@ -167,24 +195,8 @@ function ConnectGitHub({ onChanged }: { "onChanged": () => void }) {
  *  belong to the API's host, so they're made there) and back here with `passkey`, which this sign-in finishes. Adding and
  *  removing need a sign-in in the last 10 minutes: the API says so if not. */
 function Passkeys({ account, onChanged }: { "account": Account; "onChanged": () => void }) {
-	const api = useContext(Api) as AccountApi;
-	const [busy, setBusy] = useState(false);
-	const [problem, setProblem] = useState<string | undefined>();
+	const { busy, problem, send, leave } = useAsking();
 	const [added, setAdded] = useState(false);
-	const call = async (path: string, form: Record<string, string>, then: () => void): Promise<void> => {
-		setBusy(true);
-		setProblem(undefined);
-
-		const answer = await postWithReason(api.submit, path, form);
-
-		setBusy(false);
-
-		if ("reason" in answer) {
-			setProblem(answer.reason);
-		} else {
-			then();
-		}
-	};
 
 	// Back from our passkey page: the code in the address, taken out of it at once, and the passkey added.
 	useEffect(() => {
@@ -197,9 +209,11 @@ function Passkeys({ account, onChanged }: { "account": Account; "onChanged": () 
 
 		here.searchParams.delete("passkey");
 		history.replaceState(history.state, "", here.href);
-		void call("/account/passkey/finish", { "passkey": code }, () => {
-			setAdded(true);
-			onChanged();
+		void send("/account/passkey/finish", { "passkey": code }).then((done) => {
+			if (done !== undefined) {
+				setAdded(true);
+				onChanged();
+			}
 		});
 	}, []);
 
@@ -208,31 +222,33 @@ function Passkeys({ account, onChanged }: { "account": Account; "onChanged": () 
 	return (
 		<div class="wa-stack">
 			<p>Sign in with your device instead: its fingerprint, face or PIN, or your password manager. Nothing to type, and it works only on our own sign-in page, so it can't be phished.</p>
-			{added && <wa-callout variant="success">Your passkey is added. Choose “Sign in with a passkey” next time.</wa-callout>}
-			{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
+			<status-line text={added ? "Your passkey is added. Choose “Sign in with a passkey” next time." : undefined} variant="success" />
+			<status-line text={problem} variant="danger" />
 			{account.passkeys.map((passkey) => (
-				<div class="wa-cluster wa-gap-s" key={passkey.id}>
-					<span>
-						Added {when(passkey.createdAt)}, {passkey.lastUsedAt === null ? "not used yet" : `last used ${when(passkey.lastUsedAt)}`}
-						<span class="wa-color-text-quiet"> · {passkey.synced ? "synced" : "this device only"}</span>
-					</span>
+				<heading-row key={passkey.id} heading={`Added ${when(passkey.createdAt)}`}>
+					<span>{passkey.lastUsedAt === null ? "Not used yet" : `Last used ${when(passkey.lastUsedAt)}`} · {passkey.synced ? "synced" : "this device only"}</span>
 					<wa-button
-						size="small"
+						slot="actions"
+						size="s"
 						appearance="plain"
 						variant="danger"
 						loading={busy}
 						onClick={() => {
-							void call("/account/passkey/remove", { "id": passkey.id }, onChanged);
+							void send("/account/passkey/remove", { "id": passkey.id }).then((done) => {
+								if (done !== undefined) {
+									onChanged();
+								}
+							});
 						}}
 					>
 						Remove
 					</wa-button>
-				</div>
+				</heading-row>
 			))}
 			<div>
 				<wa-button
 					loading={busy}
-					onClick={() => { void leaveFor(api.submit, "/account/passkey", setBusy, setProblem); }}
+					onClick={() => { void leave("/account/passkey"); }}
 				>
 					Add a passkey
 				</wa-button>
@@ -243,25 +259,20 @@ function Passkeys({ account, onChanged }: { "account": Account; "onChanged": () 
 
 /** Adding an email to a GitHub account: the address, then the code we send it. Needs a sign-in in the last 10 minutes. */
 function AddEmail({ onChanged }: { "onChanged": () => void }) {
-	const api = useContext(Api) as AccountApi;
+	const { busy, problem, setProblem, send, link } = useAsking();
 	const [sent, setSent] = useState<string | undefined>();
 	const [code, setCode] = useState<string | undefined>();
-	const [busy, setBusy] = useState(false);
-	const [problem, setProblem] = useState<string | undefined>();
 	const [taken, setTaken] = useState<Taken | undefined>();
 	const add = async (address: string, typed: string, merge: boolean): Promise<void> => {
-		setBusy(true);
-		setProblem(undefined);
+		const answer = await link("/account/email", { "address": address, "code": typed, ...merge ? { "merge": "1" } : {} });
 
-		const answer = await linkWith(api.submit, "/account/email", { "address": address, "code": typed, ...merge ? { "merge": "1" } : {} });
-
-		setBusy(false);
+		if (answer === undefined) {
+			return;
+		}
 
 		if ("taken" in answer) {
 			setCode(typed);
 			setTaken(answer.taken);
-		} else if ("reason" in answer) {
-			setProblem(answer.reason);
 		} else {
 			onChanged();
 		}
@@ -269,30 +280,23 @@ function AddEmail({ onChanged }: { "onChanged": () => void }) {
 
 	if (sent === undefined) {
 		return (
-			<form
-				class="wa-cluster wa-gap-s wa-align-items-end"
-				onSubmit={(event) => {
-					event.preventDefault();
-
-					const address = (event.currentTarget.elements.namedItem("address") as HTMLInputElement).value;
-
-					setBusy(true);
-					setProblem(undefined);
-					void postWithReason<{ "sent": boolean }>(api.submit, "/account/email/code", { "address": address }).then((answer) => {
-						setBusy(false);
-
-						if (answer.ok) {
-							setSent(address);
-						} else {
-							setProblem("reason" in answer ? answer.reason : undefined);
+			<inline-form
+				key="address"
+				type="email"
+				autocomplete="email"
+				verbatim
+				label="Add an email, to sign in with it too"
+				action="Email me a code"
+				busy={busy}
+				problem={problem}
+				onsend={({ detail }: CustomEvent<string>) => {
+					void send("/account/email/code", { "address": detail }).then((done) => {
+						if (done !== undefined) {
+							setSent(detail);
 						}
 					});
 				}}
-			>
-				<wa-input name="address" type="email" label="Add an email, to sign in with it too" autocomplete="email" required />
-				<wa-button type="submit" loading={busy}>Email me a code</wa-button>
-				{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
-			</form>
+			/>
 		);
 	}
 
@@ -300,19 +304,19 @@ function AddEmail({ onChanged }: { "onChanged": () => void }) {
 		<div class="wa-stack">
 			{taken === undefined
 				? (
-					<form
-						class="wa-cluster wa-gap-s wa-align-items-end"
-						onSubmit={(event) => {
-							event.preventDefault();
-							void add(sent, (event.currentTarget.elements.namedItem("code") as HTMLInputElement).value, false);
-						}}
-					>
-						<wa-input name="code" label={`The code we sent to ${sent}`} placeholder="ABCD-2345" autocomplete="one-time-code" required />
-						<wa-button type="submit" loading={busy}>Add it</wa-button>
-					</form>
+					<inline-form
+						key="code"
+						autocomplete="one-time-code"
+						verbatim
+						label={`The code we sent to ${sent}`}
+						placeholder="ABCD-2345"
+						action="Add it"
+						busy={busy}
+						onsend={({ detail }: CustomEvent<string>) => { void add(sent, detail, false); }}
+					/>
 				)
 				: <TakenBy what="email" taken={taken} busy={busy} onMerge={() => { void add(sent, code ?? "", true); }} />}
-			{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
+			<status-line text={problem} variant="danger" />
 			<div>
 				<wa-button
 					appearance="plain"
@@ -330,10 +334,8 @@ function AddEmail({ onChanged }: { "onChanged": () => void }) {
 }
 
 function SetPassword({ account, onSet }: { "account": Account; "onSet": () => void }) {
-	const api = useContext(Api) as AccountApi;
+	const { busy, problem, send } = useAsking();
 	const [sent, setSent] = useState<string | undefined>();
-	const [busy, setBusy] = useState(false);
-	const [problem, setProblem] = useState<string | undefined>();
 	const [done, setDone] = useState(false);
 
 	if (account.email === null) {
@@ -341,28 +343,22 @@ function SetPassword({ account, onSet }: { "account": Account; "onSet": () => vo
 	}
 
 	if (done) {
-		return <wa-callout variant="success">Your password is set. Sign in with your email and it next time.</wa-callout>;
+		return <status-line text="Your password is set. Sign in with your email and it next time." variant="success" />;
 	}
 
 	if (sent === undefined) {
 		return (
 			<div class="wa-stack">
 				<p>{account.password === null ? "Set a password" : "Change your password"}: we'll send a code to {account.email.address} first, to be sure it's you.</p>
-				{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
+				<status-line text={problem} variant="danger" />
 				<div>
 					<wa-button
 						variant="brand"
 						loading={busy}
 						onClick={() => {
-							setBusy(true);
-							setProblem(undefined);
-							void postWithReason<{ "address": string }>(api.submit, "/account/password/code", {}).then((answer) => {
-								setBusy(false);
-
-								if (answer.ok) {
-									setSent(answer.body.address ?? account.email?.address);
-								} else {
-									setProblem("reason" in answer ? answer.reason : undefined);
+							void send<{ "address": string }>("/account/password/code", {}).then((body) => {
+								if (body !== undefined) {
+									setSent(body.address ?? account.email?.address);
 								}
 							});
 						}}
@@ -382,16 +378,10 @@ function SetPassword({ account, onSet }: { "account": Account; "onSet": () => vo
 
 				const field = (name: string): string => (event.currentTarget.elements.namedItem(name) as HTMLInputElement).value;
 
-				setBusy(true);
-				setProblem(undefined);
-				void postWithReason<{ "set": boolean }>(api.submit, "/account/password", { "code": field("code"), "password": field("password") }).then((answer) => {
-					setBusy(false);
-
-					if (answer.ok) {
+				void send("/account/password", { "code": field("code"), "password": field("password") }).then((set) => {
+					if (set !== undefined) {
 						setDone(true);
 						onSet();
-					} else {
-						setProblem("reason" in answer ? answer.reason : undefined);
 					}
 				});
 			}}
@@ -399,7 +389,7 @@ function SetPassword({ account, onSet }: { "account": Account; "onSet": () => vo
 			<p class="wa-color-text-quiet">We sent a code to {sent}. It works for 10 minutes.</p>
 			<wa-input name="code" label="Code" placeholder="ABCD-2345" autocomplete="one-time-code" required />
 			<wa-input name="password" type="password" label="New password" hint="10 to 100 characters: letters, digits, spaces and the symbols on a US keyboard. Checked against known breaches." autocomplete="new-password" password-toggle required />
-			{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
+			<status-line text={problem} variant="danger" />
 			<div><wa-button type="submit" variant="brand" loading={busy}>Save the password</wa-button></div>
 		</form>
 	);
@@ -421,41 +411,29 @@ function RecoveryCodes({ codes }: { "codes": string[] }) {
 /** Two-factor (C5): set it up (the app scans a QR code, then a code confirms it), or, when it's on, new recovery codes or
  *  turn it off, each with a code. Each needs a sign-in in the last 10 minutes: the API says so if not. */
 function TwoFactor({ account, onChanged }: { "account": Account; "onChanged": () => void }) {
-	const api = useContext(Api) as AccountApi;
+	const { busy, problem, send } = useAsking();
 	const [setup, setSetup] = useState<{ "secret": string; "uri": string } | undefined>();
 	const [codes, setCodes] = useState<string[] | undefined>();
-	const [busy, setBusy] = useState(false);
-	const [problem, setProblem] = useState<string | undefined>();
-	const call = async <T,>(path: string, form: Record<string, string>, then: (body: Partial<T>) => void): Promise<void> => {
-		setBusy(true);
-		setProblem(undefined);
-
-		const answer = await postWithReason<T>(api.submit, path, form);
-
-		setBusy(false);
-
-		if ("reason" in answer) {
-			setProblem(answer.reason);
-		} else {
-			then(answer.body);
-		}
-	};
 	const withCode = (label: string, action: string, path: string, then: (body: Partial<{ "recoveryCodes": string[] }>) => void) => (
-		<form
-			class="wa-cluster wa-gap-s wa-align-items-end"
-			onSubmit={(event) => {
-				event.preventDefault();
-				void call<{ "recoveryCodes": string[] }>(path, { "code": (event.currentTarget.elements.namedItem("code") as HTMLInputElement).value }, then);
+		<inline-form
+			autocomplete="one-time-code"
+			verbatim
+			label={label}
+			action={action}
+			busy={busy}
+			onsend={({ detail }: CustomEvent<string>) => {
+				void send<{ "recoveryCodes": string[] }>(path, { "code": detail }).then((body) => {
+					if (body !== undefined) {
+						then(body);
+					}
+				});
 			}}
-		>
-			<wa-input name="code" label={label} autocomplete="one-time-code" required />
-			<wa-button type="submit" loading={busy}>{action}</wa-button>
-		</form>
+		/>
 	);
 
 	return (
 		<div class="wa-stack">
-			{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
+			<status-line text={problem} variant="danger" />
 			{codes !== undefined && <RecoveryCodes codes={codes} />}
 			{account.mfa === null && setup === undefined && (
 				<>
@@ -465,8 +443,10 @@ function TwoFactor({ account, onChanged }: { "account": Account; "onChanged": ()
 							variant="brand"
 							loading={busy}
 							onClick={() => {
-								void call<{ "secret": string; "uri": string }>("/account/mfa/start", {}, (body) => {
-									setSetup({ "secret": body.secret ?? "", "uri": body.uri ?? "" });
+								void send<{ "secret": string; "uri": string }>("/account/mfa/start", {}).then((body) => {
+									if (body !== undefined) {
+										setSetup({ "secret": body.secret ?? "", "uri": body.uri ?? "" });
+									}
 								});
 							}}
 						>
@@ -478,7 +458,7 @@ function TwoFactor({ account, onChanged }: { "account": Account; "onChanged": ()
 			{account.mfa === null && setup !== undefined && (
 				<div class="wa-stack">
 					<p>Scan this with your authenticator app, then type the code it shows.</p>
-					<img class="account-qr" alt="QR code for your authenticator app" src={`data:image/svg+xml;utf8,${encodeURIComponent(renderSVG(setup.uri, { "border": 2 }))}`} />
+					<wa-qr-code class="account-qr" label="QR code for your authenticator app" value={setup.uri} size={192} error-correction="M" />
 					<p class="wa-color-text-quiet">Or enter this key by hand: <span class="account-mono wa-font-size-s">{setup.secret.replaceAll(/(.{4})/gu, "$1 ").trim()}</span></p>
 					{withCode("Code from the app", "Turn on", "/account/mfa/confirm", (body) => {
 						setCodes(body.recoveryCodes);
@@ -507,10 +487,8 @@ function TwoFactor({ account, onChanged }: { "account": Account; "onChanged": ()
 /** Two-factor by email (C6): a code by email after a password. Offered after the app, with what it doesn't protect
  *  against said plainly. Turning it on or off takes an emailed code. */
 function EmailTwoFactor({ account, onChanged }: { "account": Account; "onChanged": () => void }) {
-	const api = useContext(Api) as AccountApi;
+	const { busy, problem, send } = useAsking();
 	const [sent, setSent] = useState(false);
-	const [busy, setBusy] = useState(false);
-	const [problem, setProblem] = useState<string | undefined>();
 	const turn = account.emailMfa === null ? "on" : "off";
 
 	if (account.email === null) {
@@ -524,42 +502,30 @@ function EmailTwoFactor({ account, onChanged }: { "account": Account; "onChanged
 				A code by email after your password stops someone who has only your password. It doesn't stop someone who has your inbox: your inbox can reset your password too. An authenticator app, above, protects against both.
 			</wa-callout>
 			<p>{account.emailMfa === null ? "Off." : `On since ${new Date(account.emailMfa.enrolledAt).toLocaleDateString()}: after a password, we email you a code.`}{account.mfa !== null && account.emailMfa !== null ? " (With the authenticator app on, it's the app we ask for.)" : ""}</p>
-			{problem !== undefined && <wa-callout variant="danger">{problem}</wa-callout>}
+			<status-line text={problem} variant="danger" />
 			{sent ? (
-				<form
-					class="wa-cluster wa-gap-s wa-align-items-end"
-					onSubmit={(event) => {
-						event.preventDefault();
-						setBusy(true);
-						setProblem(undefined);
-						void postWithReason<{ "on": boolean }>(api.submit, "/account/mfa/email", { "turn": turn, "code": (event.currentTarget.elements.namedItem("code") as HTMLInputElement).value }).then((answer) => {
-							setBusy(false);
-
-							if ("reason" in answer) {
-								setProblem(answer.reason);
-							} else {
+				<inline-form
+					autocomplete="one-time-code"
+					verbatim
+					label={`The code we sent to ${account.email.address}`}
+					action={turn === "on" ? "Turn on" : "Turn off"}
+					busy={busy}
+					onsend={({ detail }: CustomEvent<string>) => {
+						void send("/account/mfa/email", { "turn": turn, "code": detail }).then((done) => {
+							if (done !== undefined) {
 								setSent(false);
 								onChanged();
 							}
 						});
 					}}
-				>
-					<wa-input name="code" label={`The code we sent to ${account.email.address}`} autocomplete="one-time-code" required />
-					<wa-button type="submit" loading={busy}>{turn === "on" ? "Turn on" : "Turn off"}</wa-button>
-				</form>
+				/>
 			) : (
 				<div>
 					<wa-button
 						loading={busy}
 						onClick={() => {
-							setBusy(true);
-							setProblem(undefined);
-							void postWithReason<{ "sent": boolean }>(api.submit, "/account/mfa/email/code", { "turn": turn }).then((answer) => {
-								setBusy(false);
-
-								if ("reason" in answer) {
-									setProblem(answer.reason);
-								} else {
+							void send("/account/mfa/email/code", { "turn": turn }).then((done) => {
+								if (done !== undefined) {
 									setSent(true);
 								}
 							});
@@ -595,12 +561,8 @@ export function AccountPage({ api, heading = true }: { "api": AccountApi; "headi
 		});
 	}, [reads]);
 
-	if (failed !== undefined) {
-		return <wa-callout variant="warning">{failed}</wa-callout>;
-	}
-
-	if (account === undefined) {
-		return <wa-spinner />;
+	if (failed !== undefined || account === undefined) {
+		return <async-view busy={failed === undefined} problem={failed} />;
 	}
 
 	const row = (method: string, detail: string) => <tr key={method}><td>{method}</td><td>{detail}</td></tr>;

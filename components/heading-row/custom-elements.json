@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "HeadingRow",
+          "tagName": "heading-row",
+          "description": "A heading or a thing's name, a line under it, and what can be done about it at its end.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "heading",
+              "description": "The heading, or the thing's name."
+            },
+            {
+              "name": "level",
+              "description": "The heading's level: 1 a page's, 2 a section's, 3 a card's. With none, it's the name of one thing of many."
+            }
+          ],
+          "slots": [
+            {
+              "name": "",
+              "description": "What's under it, one element, in quiet text: about it, or when it was last used."
+            },
+            {
+              "name": "actions",
+              "description": "At its end, one element: a button, a choice of what's under it, or a badge."
+            }
+          ],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": []
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "HeadingRow",
+          "declaration": {
+            "name": "HeadingRow",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "heading-row",
+          "declaration": {
+            "name": "HeadingRow",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

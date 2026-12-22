@@ -1,14 +1,17 @@
 /** @jsxImportSource preact */
+import type { RailItem } from "@brianjenkins94/icon-rail";
 import type { VsCodeColors } from "theme/vscode-colors";
 import type { ShellContext, ShellFeature } from "./feature";
 import { createHub, createRpcClient, windowTransport } from "@brianjenkins94/hub";
 import { relayLoggerToHub, tapConsoleAndErrors } from "@brianjenkins94/observability";
 import { render } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { asidePane, editorFrame, injectGlobals, mainWrap, overlay, overlayBar, overlayBody, overlayTitle, railRegion, resizer, resizerLeft, sideCol, sideHost, spacer, topBar } from "theme/styles/shell";
+import { editorFrame, injectGlobals, mainWrap, railRegion, sideHost, spacer, splitPane, topBar } from "theme/styles/shell";
 import { applyVsCodeColors } from "theme/vscode-colors";
 import { reportArchitecture } from "../shared/architecture";
 import { reportShellMetrics } from "../shared/editor-metrics";
+import { renderAgent } from "./agent";
+import { BacklogPane } from "./backlog";
 import { commit } from "./commit";
 import { renderGitPanel } from "./git-panel";
 import { github } from "./github-control";
@@ -17,7 +20,14 @@ import { push } from "./push";
 import { repoLoad } from "./repo-load";
 import { runMenu } from "./run-menu";
 import { signIn } from "./sign-in";
+import "@brianjenkins94/async-view";
+import "@brianjenkins94/confirm-inline";
+import "@brianjenkins94/heading-row";
 import "@brianjenkins94/icon-button";
+import "@brianjenkins94/icon-rail";
+import "@brianjenkins94/inline-form";
+import "@brianjenkins94/status-line";
+import "@brianjenkins94/toolbar-popover";
 import "theme/components/page";
 import "theme/components/popover";
 import "theme/components/button";
@@ -27,6 +37,7 @@ import "theme/components/divider";
 import "theme/components/icon";
 import "theme/components/input";
 import "theme/components/relative-time";
+import "theme/components/split-panel";
 import "theme/chrome";
 import "theme/icons";
 
@@ -57,39 +68,28 @@ function loadPaneWidth(key: string, fallback: number): number {
 
 const RAIL_WIDTH = 68;
 
-interface RailItem {
-	"icon": string;
-	"label": string;
-	"title": string;
-	"onClick": () => void;
-}
+type Pane = "agent" | "backlog" | "changes";
 
-function RailContent({ items }: { "items": RailItem[] }) {
-	return (
-		<>
-			{items.map((item) => (
-				<span key={item.label} class="wa-stack wa-gap-3xs wa-align-items-center">
-					<icon-button icon={item.icon} label={item.title} pill onClick={item.onClick} />
-
-					<span class="wa-caption-3xs wa-text-center">{item.label}</span>
-				</span>
-			))}
-		</>
-	);
-}
+// What each of the side's panes is on the rail, while none's open.
+const RAIL: Record<Pane, RailItem> = {
+	"changes": { "id": "changes", "icon": "panel-right", "label": "Changes", "hint": "Expand changes panel" },
+	"backlog": { "id": "backlog", "icon": "list-checks", "label": "Backlog", "hint": "Expand backlog panel" },
+	"agent": { "id": "agent", "icon": "bot", "label": "Agent", "hint": "Expand agent panel" }
+};
 
 function Shell({ controlled }: { "controlled": Promise<void> }) {
-	const [rhsCollapsed, setRhsCollapsed] = useState(true);
+	const [pane, setPane] = useState<Pane | undefined>(undefined);
+	const [agentLinked, setAgentLinked] = useState(false);
 	const [asideWidth, setAsideWidth] = useState(() => loadPaneWidth("asideWidth", PANE.asideDefault));
 	const [shell, setShell] = useState<ShellContext | undefined>(undefined);
 
-	const pageRef = useRef<HTMLElement>(null);
+	const rhsCollapsed = pane === undefined;
+	const toggle = (which: Pane) => { setPane((shown) => (shown === which ? undefined : which)); };
+
 	const appFrameRef = useRef<HTMLIFrameElement>(null);
 	const gitPanelRef = useRef<HTMLDivElement>(null);
-	const overlayRef = useRef<HTMLDivElement>(null);
-	const overlayTitleRef = useRef<HTMLSpanElement>(null);
-	const overlayBodyRef = useRef<HTMLDivElement>(null);
-	const overlayCloseRef = useRef<HTMLElement>(null);
+	const agentRef = useRef<HTMLDivElement>(null);
+	const mainRef = useRef<HTMLDivElement>(null);
 
 	useLayoutEffect(() => {
 		const appFrame = appFrameRef.current;
@@ -114,12 +114,18 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 		shellHub.link(windowTransport(appFrame.contentWindow));
 		reportShellMetrics(shellHub);
 
-		renderGitPanel(gitPanelRef.current, {
-			"el": overlayRef.current,
-			"title": overlayTitleRef.current,
-			"body": overlayBodyRef.current,
-			"close": overlayCloseRef.current
-		}, shellHub, (<icon-button icon="chevron-right" label="Collapse changes panel" onClick={() => { setRhsCollapsed(true); }} />));
+		renderGitPanel(gitPanelRef.current, mainRef.current, shellHub, (<icon-button icon="chevron-right" label="Collapse changes panel" onClick={() => { setPane(undefined); }} />));
+
+		const collapse = document.createElement("icon-button");
+
+		collapse.setAttribute("icon", "chevron-right");
+		collapse.setAttribute("label", "Collapse agent panel");
+		collapse.addEventListener("click", () => { setPane(undefined); });
+		renderAgent(agentRef.current, shellHub, {
+			"linked": () => { setAgentLinked(true); },
+			"held": () => { setPane("agent"); },
+			"end": collapse
+		});
 
 		const scheme = window.matchMedia("(prefers-color-scheme: dark)");
 		const publishScheme = (): void => {
@@ -128,6 +134,7 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 
 		publishScheme();
 		scheme.addEventListener("change", publishScheme);
+		shellHub.subscribe("backlog.show", () => { setPane("backlog"); });
 		shellHub.subscribe("theme.colors", (colors) => {
 			applyVsCodeColors(document.body, colors as VsCodeColors);
 		});
@@ -146,52 +153,20 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 	}, []);
 
 	useEffect(() => {
-		pageRef.current?.style.setProperty("--aside-width", (rhsCollapsed
-			? RAIL_WIDTH
-			: Math.min(asideWidth, paneMax())) + "px");
-	}, [asideWidth, rhsCollapsed]);
-
-	useEffect(() => {
 		try {
 			localStorage.setItem("shell:asideWidth", String(asideWidth));
 		} catch { /* private mode / disabled */ }
 	}, [asideWidth]);
 
-	const startResize = (event: PointerEvent): void => {
-		event.preventDefault();
+	const onReposition = (event: Event): void => {
+		const panel = event.currentTarget as HTMLElement & { "positionInPixels": number };
+		const width = Math.max(PANE.asideMin, Math.min(paneMax(), Math.round(panel.positionInPixels)));
 
-		const handle = event.currentTarget as HTMLElement;
-		const max = paneMax();
-
-		handle.setPointerCapture(event.pointerId);
-
-		const onMove = (move: PointerEvent): void => {
-			setAsideWidth(Math.max(PANE.asideMin, Math.min(max, Math.round(window.innerWidth - move.clientX))));
-		};
-
-		const onUp = (up: PointerEvent): void => {
-			handle.releasePointerCapture(up.pointerId);
-			handle.removeEventListener("pointermove", onMove);
-			handle.removeEventListener("pointerup", onUp);
-		};
-
-		handle.addEventListener("pointermove", onMove);
-		handle.addEventListener("pointerup", onUp);
-	};
-
-	const onResizeKey = (event: KeyboardEvent): void => {
-		if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {
-			return;
+		if (!rhsCollapsed && Number.isFinite(width)) {
+			setAsideWidth(width);
+			// (after its own event, in which it takes no other place)
+			queueMicrotask(() => { panel.positionInPixels = width; });
 		}
-
-		event.preventDefault();
-
-		const nudge = event.key === "ArrowLeft"
-			? 16
-			: -16;
-		const max = paneMax();
-
-		setAsideWidth((value) => Math.max(PANE.asideMin, Math.min(max, value + nudge)));
 	};
 
 	const controls = (place: "start" | "end") => (shell === undefined
@@ -204,13 +179,8 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 					: [];
 			}));
 
-	const shellClass = [
-		"wa-shell",
-		rhsCollapsed ? "rhs-collapsed" : ""
-	].filter(Boolean).join(" ");
-
 	return (
-		<wa-page ref={pageRef} class={shellClass} mobile-breakpoint="0" disable-navigation-toggle>
+		<wa-page class="wa-shell" mobile-breakpoint="0" disable-navigation-toggle>
 			<div slot="header" class={"wa-cluster wa-flex-nowrap wa-gap-2xs " + topBar()}>
 				<span class="wa-font-weight-semibold wa-color-text-quiet">editor</span>
 
@@ -220,58 +190,51 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 
 				{controls("end")}
 
-				<icon-button icon="panel-right" label="Toggle changes panel" onClick={() => { setRhsCollapsed((value) => !value); }} />
+				<icon-button icon="panel-right" label="Toggle changes panel" onClick={() => { toggle("changes"); }} />
+
+				<icon-button icon="list-checks" label="Toggle backlog panel" onClick={() => { toggle("backlog"); }} />
+
+				{agentLinked && <icon-button icon="bot" label="Toggle agent panel" onClick={() => { toggle("agent"); }} />}
 			</div>
 
-			<div class={mainWrap()}>
-				<iframe ref={appFrameRef} class={editorFrame()} title="editor" allow="cross-origin-isolated" />
+			<wa-split-panel
+				class={splitPane()}
+				primary="end"
+				position-in-pixels={rhsCollapsed
+					? RAIL_WIDTH
+					: Math.min(asideWidth, paneMax())}
+				disabled={rhsCollapsed}
+				onwa-reposition={onReposition}
+			>
+				<div slot="start" ref={mainRef} class={mainWrap()}>
+					<iframe ref={appFrameRef} class={editorFrame()} title="editor" allow="cross-origin-isolated" />
+				</div>
 
-				<div ref={overlayRef} class={overlay()}>
-					<div class={overlayBar() + " wa-cluster wa-flex-nowrap wa-gap-2xs"}>
-						<span ref={overlayTitleRef} class={"wa-font-size-xs wa-text-truncate " + overlayTitle()} />
+				<div
+					slot="end"
+					class={rhsCollapsed
+						? "wa-stack wa-align-items-center " + railRegion()
+						: "wa-stack wa-gap-0"}
+				>
+					{rhsCollapsed && (
+						<icon-rail
+							key="rail"
+							items={agentLinked
+								? [RAIL.changes, RAIL.backlog, RAIL.agent]
+								: [RAIL.changes, RAIL.backlog]}
+							onchoose={({ detail }: CustomEvent<Pane>) => { setPane(detail); }}
+						/>
+					)}
 
-						<icon-button ref={overlayCloseRef} icon="chevron-right" label="Close diff" />
+					<div key="git-panel" ref={gitPanelRef} class={sideHost()} hidden={pane !== "changes"} />
+
+					<div key="backlog" class={sideHost()} hidden={pane !== "backlog"}>
+						{shell !== undefined && <BacklogPane shell={shell} shown={pane === "backlog"} end={<icon-button icon="chevron-right" label="Collapse backlog panel" onClick={() => { setPane(undefined); }} />} />}
 					</div>
 
-					<div ref={overlayBodyRef} class={overlayBody()} />
+					<div key="agent" ref={agentRef} class={sideHost()} hidden={pane !== "agent"} />
 				</div>
-			</div>
-
-			<div
-				slot="aside"
-				class={rhsCollapsed
-					? "wa-stack wa-gap-m wa-align-items-center " + railRegion()
-					: "wa-stack wa-gap-0 " + sideCol() + " " + asidePane()}
-			>
-				{rhsCollapsed && (
-					<RailContent
-						key="rail"
-						items={[
-							{
-								"icon": "panel-right",
-								"label": "Changes",
-								"title": "Expand changes panel",
-								"onClick": () => { setRhsCollapsed(false); }
-							}
-						]}
-					/>
-				)}
-
-				<div key="git-panel" ref={gitPanelRef} class={sideHost()} hidden={rhsCollapsed} />
-
-				{!rhsCollapsed && (
-					<div
-						key="resizer"
-						class={resizer() + " " + resizerLeft()}
-						role="separator"
-						aria-orientation="vertical"
-						aria-label="Resize changes panel"
-						tabIndex={0}
-						onPointerDown={startResize}
-						onKeyDown={onResizeKey}
-					/>
-				)}
-			</div>
+			</wa-split-panel>
 
 			{shell !== undefined && FEATURES.flatMap((feature, index) => (feature.Overlay === undefined
 				? []

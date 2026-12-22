@@ -1,0 +1,12 @@
+{
+  "title": "inline-form: a field and its button",
+  "why": "A field and the button that sends what's in it, side by side while there's room, or one of more lines with the button under it, or with no button at all: sent by the button or Enter, its ends trimmed, never empty, while it's turned off, nor while the last is being worked on, the button busy then and what went wrong under them. A name or an address isn't corrected, capitalized or spell-checked. The commit messages, the top bar's and the changes panel's, a repository to load, a preview's address bar, your account's codes and address, an error looked up by its id and a queue item's outcome are it. audit.tsx's filters are several fields, which it isn't for. Its page, made from its examples (components/inline-form/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/inline-form/",
+    "npm:@brianjenkins94/inline-form"
+  ],
+  "needs": [
+    "F-145"
+  ]
+}

@@ -24,6 +24,10 @@ export const vscodeSkin = stylesheet({
 		"color": "var(--vscode-menu-selectionForeground)",
 		"outline": "none"
 	},
+	// One that opens is a row of a list, as VS Code's trees and debug console are, not a panel.
+	"wa-details": {
+		"--spacing": "var(--wa-space-xs)"
+	},
 	// A checkbox is VS Code's: its own box and border, the check in its foreground, not a filled brand square.
 	"wa-checkbox::part(control)": {
 		"backgroundColor": "var(--vscode-checkbox-background)",

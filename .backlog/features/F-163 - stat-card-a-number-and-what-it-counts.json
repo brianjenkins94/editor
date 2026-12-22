@@ -1,0 +1,9 @@
+{
+  "title": "stat-card: a number and what it counts",
+  "why": "A number, large, under what it counts, on a card that goes to what it counts where there's somewhere to go, or an ellipsis until the number's known. The admin app's overview and mail page are rows of them. Its page, made from its examples (components/stat-card/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/stat-card/",
+    "npm:@brianjenkins94/stat-card"
+  ]
+}

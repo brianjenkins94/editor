@@ -1,10 +1,9 @@
 {
   "title": "icon-button: a plain icon button with its tooltip",
-  "why": "A small plain button that's only an icon, named by its label, which is its accessible name and its tooltip, and shows even while it's disabled: the tooltip is the element's own title, since a disabled button takes no pointer. Pressed shows a toggle that's on; disabled and loading keep a click from reaching its listeners. It's a wa-button holding a wa-icon named from theme/icons, which it registers as the page's default icon library, so it draws its icons on any page; on one with icons of its own, it replaces Font Awesome's. The shell's rail, bars, preview windows' toolbar, commit button and GitHub control are made of it, as are app-window's collapse and close controls (D-69). Its page (components/icon-button/index.html) shows each state.",
+  "why": "A small plain button that's only an icon, named by its label, which is its accessible name and its tooltip, and shows even while it's disabled: the tooltip is the element's own title, since a disabled button takes no pointer. Its color is wa-button's, neutral unless set. Pressed shows a toggle that's on; disabled and loading keep a click from reaching its listeners. It's a wa-button holding a wa-icon named from theme/icons, which it registers as the page's default icon library, so it draws its icons on any page; on one with icons of its own, it replaces Font Awesome's. The shell's rail, bars, preview windows' toolbar, commit button and GitHub control are made of it, as are app-window's collapse and close controls (D-69). Its page, made from its examples (components/icon-button/src/examples.ts), shows each state.",
   "parent": "F-24",
   "owns": [
     "components/icon-button/",
     "npm:@brianjenkins94/icon-button"
-  ],
-  "untested": "Its test is the example consumer's (examples/consumer/outside.ts, F-24's): it's checked as it publishes, from its tarball, in a page outside this repository, where a click counts, a disabled one's doesn't, and its label is its tooltip."
+  ]
 }

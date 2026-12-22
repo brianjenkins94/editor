@@ -43,13 +43,25 @@ export const classicLook = unlayeredGlobalCss({
 	},
 	[`${TITLE} .tab.active .tab-label`]: { "color": "var(--vscode-tab-activeForeground) !important" },
 	// The close button: centred in the 28px Modern UI keeps right of the name, as a classic tab's is, not against it.
-	[`${TITLE} .tab .tab-actions`]: { "margin": "auto 0 !important", "right": "0 !important", "border": "0 !important", "borderRadius": "0 !important", "width": "28px !important", "height": "20px !important" },
+	[`${TITLE} .tab .tab-actions`]: {
+		"margin": "auto 0 !important",
+		"right": "0 !important",
+		"border": "0 !important",
+		"borderRadius": "0 !important",
+		"width": "28px !important",
+		"height": "20px !important"
+	},
 	[`${TITLE} .tab .tab-actions > .monaco-action-bar`]: { "margin": "0 auto" },
 	[`${TITLE} .editor-actions`]: { "paddingRight": "8px !important", "marginBottom": "0 !important" },
 	// The side bar's title and its views' headers: classic type, and headers flat across the bar.
 	[`${MODERN} .part.sidebar > .composite.title`]: { "padding": "0 8px !important" },
 	[`${MODERN} .part.sidebar > .composite.title .title-label h2`]: { "fontSize": "11px !important", "fontWeight": "400 !important", "textTransform": "uppercase !important" },
-	[`${MODERN} .pane-header`]: { "margin": "0 !important", "paddingLeft": "0 !important", "borderRadius": "0 !important", "backgroundColor": "transparent !important" },
+	[`${MODERN} .pane-header`]: {
+		"margin": "0 !important",
+		"paddingLeft": "0 !important",
+		"borderRadius": "0 !important",
+		"backgroundColor": "transparent !important"
+	},
 	[`${MODERN} .pane-header .title`]: { "fontSize": "11px !important", "fontWeight": "700 !important", "textTransform": "uppercase !important" },
 	[`${MODERN} .monaco-list-row`]: { "borderRadius": "0 !important" },
 	// The panel's (and the secondary side bar's) view tabs — Problems, Output, Terminal…: classic type (Modern UI's is 13px).

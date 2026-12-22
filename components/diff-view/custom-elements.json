@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "DiffView",
+          "tagName": "diff-view",
+          "description": "A change side by side, picked line by line.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "name",
+              "description": "The file's name: its ending says how its code is colored."
+            }
+          ],
+          "slots": [],
+          "events": [
+            {
+              "name": "pick",
+              "description": "A line or a change was picked or left out: the event's detail is every row left out now, by its place in `change.rows`."
+            },
+            {
+              "name": "discard",
+              "description": "A change is to be discarded: the event's detail is its rows."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-button",
+            "wa-dropdown",
+            "wa-dropdown-item",
+            "wa-icon",
+            "wa-option",
+            "wa-popup",
+            "wa-select",
+            "wa-spinner",
+            "wa-tag"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "DiffView",
+          "declaration": {
+            "name": "DiffView",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "diff-view",
+          "declaration": {
+            "name": "DiffView",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

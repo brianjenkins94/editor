@@ -25,8 +25,8 @@ export function answerAs(root: Hub, tab: string, { url, title = tab, focused = f
 }
 
 // `hub` linked to the debug-mcp at `port` over a WebSocket of its own, once it's open.
-export async function linkOver(port: number, hub: Hub): Promise<WebSocket> {
-	const socket = new WebSocket("ws://localhost:" + String(port));
+export async function linkOver(port: number, hub: Hub, path = "/"): Promise<WebSocket> {
+	const socket = new WebSocket("ws://localhost:" + String(port) + path);
 
 	await new Promise((resolve) => {
 		socket.addEventListener("open", resolve, { "once": true });
