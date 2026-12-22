@@ -11,7 +11,7 @@
   "decision": [
     "Web Awesome is a required peer of every composed component. A component is Web Awesome's elements, laid out with its utility classes and set with their attributes and tokens, as any page is (D-59), so prefer-utilities and the rest of D-61 hold it as they hold the editor.",
     "A component's own styling is what Web Awesome can't express, in its recipe, counted in the budget like a surface's.",
-    "A structure becomes a component when it's written a second time, or when it's one interactive whole (a diff view) whose state belongs with it, never only to be styled (README, Styling)."
+    "What becomes a component, and when, is D-70's: a feature's interface starts as components. Never one only to be styled (README, Styling)."
   ],
   "consequences": [
     "Nothing falls back to a native element: a component makes Web Awesome's elements, or other components (app-window's controls are icon-buttons), and prefer-utilities holds components/ as it holds the editor.",

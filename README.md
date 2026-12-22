@@ -70,7 +70,11 @@ through `packages/theme` (F-10), and ESLint's messages name what to use instead.
 - **Layout and type:** Web Awesome's utility classes (`wa-stack`, `wa-cluster`, `wa-gap-*`, `wa-heading-*`, …). Class
   names are a closed set, and writing out what one sets is an error: the class goes on the element (D-61).
 - **Markup stays shallow:** an element is there because it's a component or it lays others out with a utility class,
-  never only to be styled. Structure that repeats becomes a composed component, so it's kept in one place.
+  never only to be styled.
+- **Components first, apart from the feature:** a feature's interface starts as composed components designed for any use,
+  and the feature is the code that feeds them. A component takes attributes, slots and plain data and fires events; it
+  links to nothing and imports none of a feature's code. Its own `index.html` shows each of its states with made-up
+  data, its test opens that page, and `components/collection` shows them all in frames (D-70).
 - **Look before writing:** Web Awesome's installed copy (`packages/theme/node_modules/@awesome.me/webawesome/dist/`)
   has it all. `custom-elements.json` gives each component's attributes, slots, parts and custom properties;
   `styles/utilities/` the classes; `styles/themes/` and `styles/color/` the tokens. A component not allowed yet is one

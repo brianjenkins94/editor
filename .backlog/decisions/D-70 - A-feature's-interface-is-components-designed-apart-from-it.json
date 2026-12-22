@@ -1,0 +1,24 @@
+{
+  "title": "A feature's interface is components designed apart from it",
+  "features": [
+    "F-24",
+    "F-10"
+  ],
+  "context": [
+    "The agent inspector's first version, <mcp-inspector>, drew its rows, linked to debug-mcp and answered its held calls in one class in components/. It couldn't be shown or tested without a debug-mcp running, and nothing else could use any of it, though a preview's own Allow and Deny (shell/preview-ask.tsx) asks the same kind of question.",
+    "The interface is to grow into a collection of reusable components made of Web Awesome's, each designed for the most reuse and tested by itself, on its own page or in an iframe (the user, 2026-12-22)."
+  ],
+  "decision": [
+    "A feature's interface starts as the components it needs, each designed for any use, and the feature is the code that feeds them. A component takes attributes, slots and plain data, and fires events. It links to nothing, stores nothing of a feature's and imports none of a feature's code, its types included.",
+    "A component's own page, its index.html, shows each of its states with made-up data, and the component's test opens that page and uses it as a person does. No editor, server or debug-mcp runs for it.",
+    "One page, components/collection, shows every component's page in a frame. Its list is read from the components' folders."
+  ],
+  "consequences": [
+    "What a component is named for is what it looks like and does (activity-row), never the feature that first needed it.",
+    "The collection grows a component at a time, as a feature needs one. Interface written in place before this is moved when it's touched."
+  ],
+  "alternatives": [
+    "Extract a component once a structure is written twice: the first writing is shaped by its feature, so the second use starts with taking it apart.",
+    "Test a component only through the feature that uses it: a failure doesn't say which of the two broke, and a state the feature rarely reaches is never seen."
+  ]
+}
