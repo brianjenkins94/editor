@@ -9,6 +9,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs as store } from "@zenfs/core";
 import { callerFs } from "../shared/fs-caller";
+import { ESLINT_CONFIGS, FALLTHROUGH_DEFAULTS, OVERRIDABLE_DEFAULTS } from "./default-files";
 import * as gitEngine from "./git-engine";
 
 const workspaceStore = callerFs(store, "project");
@@ -20,15 +21,6 @@ const SCAFFOLDING = new Set([
 	".silo",
 	"node_modules",
 	".git"
-]);
-
-const FALLTHROUGH_DEFAULTS = new Set(["tsconfig.json", "jsconfig.json"]);
-const ESLINT_CONFIGS = ["eslint.config.js", "eslint.config.mjs"];
-
-export const OVERRIDABLE_DEFAULTS = new Set([
-	...FALLTHROUGH_DEFAULTS,
-	...ESLINT_CONFIGS,
-	".gitignore"
 ]);
 
 async function clearWorkspace(vscode: typeof vscodeApi, root: string): Promise<void> {

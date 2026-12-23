@@ -6,7 +6,7 @@ import { accepted } from "./decisions";
 import { claimedTests, currentOutcome, hasPassed, latestOutcome, testsOf } from "./evidence";
 import { unusedExports } from "./exports";
 import { ancestry, brokenLinks, cycles, misplaced } from "./links";
-import { importedNeeds } from "./needs";
+import { importedNeeds, importLoops } from "./needs";
 import { covers, filesOwnedBy, isCode, liveArchives, outside, overlaps, ownersOf, unowned } from "./ownership";
 import { collisions, gaps, malformedIds, misnamed, unformatted } from "./records";
 import { unreached } from "./unreached";
@@ -144,6 +144,7 @@ export function check(model: Model, parent: Logger = log): Report {
 		...unformatted(model, "decision"),
 		...brokenLinks(model),
 		...cycles(model),
+		...importLoops(model, span),
 		...overlaps(model, span),
 		...unowned(model, span),
 		...unusedExports(model, span),

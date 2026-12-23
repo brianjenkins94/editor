@@ -12,7 +12,7 @@ import { fsCaller, vscodeCaller } from "../shared/fs-caller";
 import { sharedMount } from "../shared/shared-mount";
 import { WORKSPACE_BYTES } from "../shared/workspace-bytes";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
-import { OVERRIDABLE_DEFAULTS } from "./project";
+import { OVERRIDABLE_DEFAULTS } from "./default-files";
 import { createChangeEvent, notFound, readOnly } from "./provider-base";
 import { restorePersisted } from "./restore";
 import { statCache } from "./stat-cache";

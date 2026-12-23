@@ -1,0 +1,29 @@
+{
+  "title": "Features don't import each other in a loop",
+  "features": [
+    "F-1"
+  ],
+  "accepts": [
+    "import.cycle:F-25,F-45,F-48,F-51,F-54"
+  ],
+  "context": [
+    "The editor keeps growing, and it stays workable only while one feature can be changed, or read, without the rest. A cap on its lines says how much there is, not whether it's tangled, and the product is meant to grow (the user, 2026-12-22).",
+    "Four groups of features imported each other round to where they started. Three were held by one small file or list each, owned by the wrong side. The fourth is Run File, Packages, Terminal, Spec runner and Dev server."
+  ],
+  "decision": [
+    "A feature whose code, as it runs, imports its way back to itself through other features' is an error (import.cycle, packages/backlog/src/needs.ts). It says the shortest way round, file by file.",
+    "What two features share goes to the one that needs least, or a feature of its own.",
+    "Run File's loop is accepted until it's taken apart. It's accepted by the features in it, so one more, or one fewer, is an error again until this record says so."
+  ],
+  "consequences": [
+    "What imports only types closes no loop: it's gone once the code runs. Counting it, 21 features were one loop, and no one change opened it.",
+    "Test files, what's in a test folder and inline tests may reach anything. A parent and its children may import each other.",
+    "It can't see a feature that needs another through the hub's messages, and one feature may still grow as big as it likes.",
+    "Taking Run File's apart means a feature of its own for the packages' store (run/stores.ts, run/store.ts, run/disk/ and workbench/tarballs.ts), then the same for what Spec runner and Dev server share with it."
+  ],
+  "alternatives": [
+    "A cap on the repository's lines: it stops growth rather than tangle.",
+    "A size for each feature past which it's split or says why: it says how much there is, not what's wrong with it. It may still come.",
+    "Counting type imports: a type is a contract between two features (CLAUDE.md, Code), and needs neither to run."
+  ]
+}

@@ -5,6 +5,7 @@
     "packages/editor/shared/sampler.ts",
     "packages/editor/shell/preview-profile.ts",
     "packages/editor/test/in-editor/preview-profile.spec.ts",
+    "packages/editor/workbench/offset-of.ts",
     "packages/editor/workbench/profile-times.ts",
     "packages/editor/workbench/sourcemap.ts"
   ],

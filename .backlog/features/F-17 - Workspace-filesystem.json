@@ -9,6 +9,7 @@
     "packages/editor/shared/workspace-bytes.ts",
     "packages/editor/shared/workspace-changes.ts",
     "packages/editor/test/in-editor/reload.spec.ts",
+    "packages/editor/workbench/default-files.ts",
     "packages/editor/workbench/provider-base.ts",
     "packages/editor/workbench/restore.ts",
     "packages/editor/workbench/stat-cache.ts",
