@@ -15,7 +15,9 @@
   ],
   "consequences": [
     "What a component is named for is what it looks like and does (activity-row), never the feature that first needed it.",
-    "The collection grows a component at a time, as a feature needs one. Interface written in place before this is moved when it's touched."
+    "The collection grows a component at a time, as a feature needs one. Interface written in place before this is moved when it's touched.",
+    "Three checks hold it. Lint refuses a component that imports one of this repository's packages but the theme, its types included, or a file outside its folder (no-restricted-imports, in eslint.config.js). The collection's test fails for a component without examples, a manifest, or a test npm test runs. The budget counts the div and span elements each app file makes, and each may only go down (elementsInPlace, as D-59 does for styles): 180 in 28 files.",
+    "What a check can't tell is whether a component looks right, matches the others, or is named for what it does. That takes looking (F-170)."
   ],
   "alternatives": [
     "Extract a component once a structure is written twice: the first writing is shaped by its feature, so the second use starts with taking it apart.",

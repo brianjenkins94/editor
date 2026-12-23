@@ -6,8 +6,10 @@
  *   recipe, and anywhere a Stitches call is still made outside the theme, so a style moved out of a sheet into a
  *   `css({…})` still counts.
  * - webawesomeDisables: the `eslint-disable…` comments that turn a webawesome/* rule off.
+ * - elementsInPlace: the div and span elements an app's code makes, in JSX or by a call that makes one. An interface's elements
+ *   belong in a component (D-70), so components/ and the theme aren't counted, nor are tests.
  *
- * Both count every file git tracks.
+ * Each counts every file git tracks.
  *
  * Each is held file by file, and each file's may only go down (D-59): a file budget.json doesn't name has none. Over its
  * budget fails, and a raise means editing budget.json, which shows in the diff; under it fails too, until budget.json
@@ -134,6 +136,24 @@ function disables(text) {
 	].length;
 }
 
+// The div and span elements a file makes: `<div>` in JSX, or `createElement("div")` or a file's own `element("div")`.
+function elementsInPlace(file) {
+	const laysOut = (name: string) => ["div", "span"].includes(name);
+	let count = 0;
+
+	ts.forEachChild(ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true), function visit(node) {
+		if (ts.isJsxOpeningLikeElement(node) && laysOut(node.tagName.getText())) {
+			count += 1;
+		} else if (ts.isCallExpression(node) && /(?:^|\.)(?:createElement|element)$/u.test(node.expression.getText()) && node.arguments[0] !== undefined && ts.isStringLiteral(node.arguments[0]) && laysOut(node.arguments[0].text)) {
+			count += 1;
+		}
+
+		ts.forEachChild(node, visit);
+	});
+
+	return count;
+}
+
 /** Each file's count, where it has one. */
 function tally(list, count): Record<string, number> {
 	return Object.fromEntries(list.map((file) => [
@@ -145,12 +165,19 @@ function tally(list, count): Record<string, number> {
 const counts = {
 	// (but not tokens.ts: it's Web Awesome's own tokens, retoned, which is what the theme is)
 	"stitchesDeclarations": tally(sources.filter((file) => file !== "packages/theme/src/tokens.ts"), stitchesDeclarations),
-	"webawesomeDisables": tally(files.filter((file) => /\.(?:css|[cm]?[jt]sx?)$/u.test(file)), (file) => disables(read(file)))
+	"webawesomeDisables": tally(files.filter((file) => /\.(?:css|[cm]?[jt]sx?)$/u.test(file)), (file) => disables(read(file))),
+	"elementsInPlace": tally(sources.filter((file) => !/^(?:components|examples|packages\/theme)\/|(?:^|\/)(?:test|spec)\/|\.(?:test|spec)\./u.test(file)), elementsInPlace)
+};
+
+const INSTEAD = {
+	"stitchesDeclarations": "with what Web Awesome's components and utility classes cover",
+	"webawesomeDisables": "with what Web Awesome's components and utility classes cover",
+	"elementsInPlace": "by making what they lay out a component of its own, in components/, or using one that's there (D-70)"
 };
 
 for (const [name, byFile] of Object.entries(counts)) {
 	test(`${name} is held to each file's budget`, () => {
-		const held = budget[name];
+		const held = budget[name] ?? {};
 		const over = [];
 		const under = [];
 
@@ -169,7 +196,7 @@ for (const [name, byFile] of Object.entries(counts)) {
 		}
 
 		if (over.length > 0) {
-			throw new Error(`${name} is over budget (packages/theme/budget.json). Take it back down, with what Web Awesome's components and utility classes cover, or raise that file's budget there, where the diff shows it:\n${over.join("\n")}`);
+			throw new Error(`${name} is over budget (packages/theme/budget.json). Take it back down, ${INSTEAD[name]}, or raise that file's budget there, where the diff shows it:\n${over.join("\n")}`);
 		}
 
 		if (under.length > 0) {

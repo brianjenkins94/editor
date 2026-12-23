@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
 import * as url from "node:url";
@@ -33,6 +33,9 @@ const KNOWN_ELSEWHERE = ["^codicon(?:-|$)"];
 const WEB_AWESOME_UTILITIES = utilityDeclarations(cssFiles(path.join(WEB_AWESOME_STYLES, "utilities")));
 const WEB_AWESOME_PREFIXES = [...new Set(cssFiles(path.join(WEB_AWESOME_STYLES, "utilities")).flatMap((text) => [...text.matchAll(/\[class\*=['"](wa-[a-z-]+)['"]\]/gu)].map((match) => match[1])))];
 
+// The names of this repository's packages, which hold its features: what a component may not import (D-70).
+const PACKAGES = readdirSync(new URL("packages", import.meta.url)).map((name) => new URL(`packages/${name}/package.json`, import.meta.url)).filter((file) => existsSync(file)).map((file) => JSON.parse(readFileSync(file, "utf8")).name).filter((name) => name !== "theme");
+
 export default [
 	...config,
 	{
@@ -60,6 +63,30 @@ export default [
 		// Web Awesome's components as data.
 		"files": ["packages/theme/**", "components/app-window/**", "packages/api/pages/webawesome.ts", "packages/eslint-plugin-webawesome/**"],
 		"rules": { "webawesome/through-theme": "off", "webawesome/known-components": "off", "webawesome/known-classes": "off" }
+	},
+	{
+		// A component is designed apart from any feature (D-70). (Not elements: the page they're all on, VS Code itself, and
+		// the theme's look, published from its source.)
+		"files": ["components/*/{src,test}/**/*.{ts,tsx}"],
+		"ignores": ["components/{collection,monaco-vscode-api,vscode-theme}/**"],
+		"rules": {
+			// (ESLint's own, as util's preset holds node:fs with ts/no-restricted-imports, which a second one would replace)
+			"no-restricted-imports": [
+				"error",
+				{
+					"patterns": [
+						{
+							"regex": `^(?:${PACKAGES.join("|")})(?:/|$)`,
+							"message": "That's a feature's code, and a component is designed apart from any feature: take what it gives as attributes, slots or plain data, say what happened with an event, and have the feature's code feed it (D-70)."
+						},
+						{
+							"regex": "^\\.\\./\\.\\./(?!collection/serve$)",
+							"message": "That's outside this component. Import another component as @brianjenkins94/<name>, and the theme as theme/<part> (D-70)."
+						}
+					]
+				}
+			]
+		}
 	},
 	{
 		// The example consumer is a page outside this repository, which has Web Awesome itself, and no theme package.

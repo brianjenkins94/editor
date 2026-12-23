@@ -6,9 +6,27 @@ import { withPage } from "../serve";
 
 const COMPONENTS = url.fileURLToPath(new URL("../..", import.meta.url));
 
-test("every component that defines an element is listed, and choosing one shows its page, what it's made from and what it takes", async function() {
-	const components = fs.readdirSync(COMPONENTS).filter((name) => fs.existsSync(`${COMPONENTS}/${name}/custom-elements.json`)).sort();
+// (the ones that aren't elements: this, VS Code itself, and the theme's look)
+const OTHERS = ["collection", "monaco-vscode-api", "vscode-theme"];
 
+const components = fs.readdirSync(COMPONENTS).filter((name) => fs.existsSync(`${COMPONENTS}/${name}/package.json`) && !OTHERS.includes(name)).sort();
+
+test("every component has examples, for its page, and a test of that page, which npm test runs", function() {
+	const missing = components.flatMap(function(name) {
+		const { scripts } = JSON.parse(fs.readFileSync(`${COMPONENTS}/${name}/package.json`)) as { "scripts"?: Record<string, string> };
+
+		return [
+			...["custom-elements.json", "src/examples.ts", "test/page.ts"].filter((file) => !fs.existsSync(`${COMPONENTS}/${name}/${file}`)),
+			...scripts?.["test"]?.includes("test/page.ts") === true
+				? []
+				: ["a test script that runs test/page.ts"]
+		].map((part) => `${name}: ${part}`);
+	});
+
+	assert.deepEqual(missing, [], "A component has a page showing each of its states, and a test that uses it (D-70).");
+});
+
+test("every component that defines an element is listed, and choosing one shows its page, what it's made from and what it takes", async function() {
 	await withPage("", async function(page) {
 		// (a machine's patterns are listed in groups after them)
 		assert.deepEqual(await page.locator("nav > wa-button").allTextContents(), components);

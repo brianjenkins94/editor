@@ -73,9 +73,10 @@ through `packages/theme` (F-10), and ESLint's messages name what to use instead.
   never only to be styled.
 - **Components first, apart from the feature:** a feature's interface starts as composed components designed for any use,
   and the feature is the code that feeds them. A component takes attributes, slots and plain data and fires events; it
-  links to nothing and imports none of a feature's code. Its `src/examples.ts` gives each of its states with
+  links to nothing and imports none of a feature's code (`no-restricted-imports`, in `eslint.config.js`). Its `src/examples.ts` gives each of its states with
   made-up data, by name; lib makes its page from them, which its test opens, and the page at `/components/index.html` to look
-  through them all on, at any width, light or dark (D-70).
+  through them all on, at any width, light or dark (D-70). A component without its examples or its test fails the collection's
+  (`components/collection/test/page.ts`).
 - **Look before writing:** Web Awesome's installed copy (`packages/theme/node_modules/@awesome.me/webawesome/dist/`)
   has it all. `custom-elements.json` gives each component's attributes, slots, parts and custom properties;
   `styles/utilities/` the classes; `styles/themes/` and `styles/color/` the tokens. A component not allowed yet is one
@@ -90,7 +91,8 @@ through `packages/theme` (F-10), and ESLint's messages name what to use instead.
   (`node --import tsx --test packages/theme/test/budget.ts`): a file it doesn't name has none. Remove styling and lower
   that file's number; add some and raise it there, where the diff shows it. Most of what's left styles VS Code's own
   DOM (the Margin, the pane views, the workbench), which Web Awesome's elements can't stand in for; our own markup can
-  reach none.
+  reach none. It holds the `div`s and `span`s an app's own code makes too (`elementsInPlace`), so interface written in place
+  only goes down, and a new feature's starts as components (D-70).
 
 ## The queue
 
