@@ -89,14 +89,14 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 
 	assert.ok(observations.some(({ kind, w }) => kind === "reached" && w >= 1), JSON.stringify(observations));
 
-	const kept = await linesAt(session, ".silo/local/raw/*.jsonl");
-	const run = kept.find((envelope) => envelope.title === "vite evpreview/index.html");
+	// (its envelope is written last, after what it ran)
+	const run = await session.eventually("the preview's run", async () => (await linesAt(session, ".silo/local/raw/*.jsonl")).find((envelope) => envelope.title === "vite evpreview/index.html"), 30_000);
 
 	assert.deepEqual([
-		run?.environment.runtime,
-		run?.exit,
-		Object.keys(run?.files ?? {}).includes("evpreview/src/main.ts")
-	], ["preview", 0, true], JSON.stringify(kept));
+		run.environment.runtime,
+		run.exit,
+		Object.keys(run.files).includes("evpreview/src/main.ts")
+	], ["preview", 0, true], JSON.stringify(run));
 
 	// (what its call did, by the policy that denied it, its address without its query)
 	assert.deepEqual(run.effects, [
