@@ -4,6 +4,7 @@ import { configure, fs } from "@zenfs/core";
 import { WebAccess } from "@zenfs/dom";
 import { unpack } from "almostnode/packages";
 import { ANSWERED, ASKED, CHUNK, DATA, keyOf, LENGTH, STATE, TOTAL } from ".";
+import { importedBy } from "./declarations";
 import { tarball } from "../../workbench/tarballs";
 
 // What the page tells the reader: a realm's channel to serve, packages to list, a run's tree to fetch ahead of its
@@ -179,21 +180,32 @@ async function placeOf(want: Wanted, path: string): Promise<[number, number]> {
 	return place;
 }
 
-// (a file of a package that isn't whole here, what TypeScript reads, fetched alone and kept beside it)
-async function declaration(want: Wanted, path: string, size: number): Promise<Uint8Array> {
+const arriving = new Map<string, Promise<Uint8Array>>();
+
+// A file of a package that isn't whole here, what TypeScript reads, fetched alone and kept beside it. The files of the
+// package it imports are fetched as it arrives: TypeScript asks for them next, one at a time, and 3,000 of them took
+// 80 s.
+function declaration(want: Wanted, path: string, size: number): Promise<Uint8Array> {
 	const at = `${AT}/${keyOf(want.name, want.version)}/${path}`;
 
-	try {
-		return new Uint8Array(await fs.promises.readFile(at));
-	} catch {
-		// (not fetched yet)
+	if (!arriving.has(at)) {
+		arriving.set(at, fs.promises.readFile(at).then((bytes) => new Uint8Array(bytes), async () => fetched(want, path, size, at)).finally(() => arriving.delete(at)));
 	}
 
+	return arriving.get(at);
+}
+
+async function fetched(want: Wanted, path: string, size: number, at: string): Promise<Uint8Array> {
 	const response = await fetch(`https://cdn.jsdelivr.net/npm/${want.name}@${want.version}/${encodeURI(path)}`);
 	const bytes = new Uint8Array(await response.arrayBuffer());
 
 	if (!response.ok || bytes.length !== size) {
 		throw new Error(`jsDelivr: ${response.status} for ${want.name}@${want.version}/${path}.`);
+	}
+
+	for (const imported of importedBy(path, decoder.decode(bytes), (each) => places.get(keyOf(want.name, want.version))?.has(each) === true)) {
+		// (what fails here is asked for again as TypeScript reaches it)
+		void placeOf(want, imported).then(async ([, length]) => declaration(want, imported, length)).catch(() => undefined);
 	}
 
 	await fs.promises.mkdir(at.slice(0, at.lastIndexOf("/")), { "recursive": true });
@@ -306,7 +318,8 @@ addEventListener("message", function(event: MessageEvent) {
 
 				postMessage({ "id": told.id, "listings": listings } satisfies Answer);
 			} else {
-				const { bytes } = await readSome(told.read, told.read.path);
+				// (a copy, as it's given away and another may be waiting for the same file)
+				const bytes = (await readSome(told.read, told.read.path)).bytes.slice();
 
 				postMessage({ "id": told.id, "bytes": bytes } satisfies Answer, [bytes.buffer]);
 			}

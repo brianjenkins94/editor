@@ -1,8 +1,9 @@
 {
   "title": "A change's problems",
-  "why": "Each row of the changes panel counts the TypeScript and ESLint problems its change made and fixed, against HEAD, so what a change breaks shows before it's committed. At pre-cut it was extensions/change-problems/, workbench/code-problems.ts and shell/change-problems.tsx, with the agent tool code_problems.",
+  "why": "Each row of the changes panel counts the TypeScript and ESLint problems its change made and fixed, against HEAD, so what a change breaks shows before it's committed. What's found now in the files changed and those importing them is Problems: Check What Changed and What Imports It (F-117), which doesn't tell a problem the change made from one there before.",
   "parent": "F-29",
   "needs": [
-    "F-28"
+    "F-28",
+    "F-117"
   ]
 }

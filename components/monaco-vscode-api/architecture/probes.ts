@@ -10,7 +10,7 @@
  * These patch VSCode internals, so they must run from this bundle (the only copy of those classes) and be
  * installed before `boot()` creates anything. A debugging tool: re-check them after a monaco-vscode-api bump.
  */
-import type { ArchSink, ProbeMessage, TrafficKind } from "./protocol";
+import type { ArchSink, ProbeMessage, TrafficKind, TypeServerFiles, TypeServerFilesAnswer } from "./protocol";
 import { ExtensionHostKind } from "@codingame/monaco-vscode-api/extensions";
 import { ChannelClient } from "@codingame/monaco-vscode-api/vscode/vs/base/parts/ipc/common/ipc";
 import { RPCProtocol } from "@codingame/monaco-vscode-api/vscode/vs/workbench/services/extensions/common/rpcProtocol";
@@ -40,6 +40,8 @@ export interface MonacoProbeOptions {
 	 *  `workspaceRuntime()`) — its worker known as `name`, running debug session `session` — answering with how to unlink
 	 *  it. */
 	"linkRuntime"?: (port: MessagePort, name: string, session?: string) => () => void;
+	/** What TypeScript's server, each time one starts, reads files through, instead of asking the extension host for each. */
+	"typeServerFiles"?: () => Promise<TypeServerFiles | undefined>;
 }
 
 const EXT_HOST_IFRAME = "exthost-iframe";
@@ -74,6 +76,8 @@ function fileName(url: string): string {
 let classifyChildUrl: ((url: URL) => string) | undefined;
 // Set once by installMonacoProbes: where the extension host's runtime ports go (see MonacoProbeOptions.linkRuntime).
 let linkRuntime: ((port: MessagePort, name: string, session?: string) => () => void) | undefined;
+// Set once by installMonacoProbes: what TypeScript's server reads files through (see MonacoProbeOptions.typeServerFiles).
+let typeServerFiles: (() => Promise<TypeServerFiles | undefined>) | undefined;
 
 function attachChildProbe(sink: ArchSink, port: MessagePort, ownerId: string, container: string): void {
 	const nested = new Map<string, string>();
@@ -135,6 +139,18 @@ function attachChildProbe(sink: ArchSink, port: MessagePort, ownerId: string, co
 				case "runtime-close":
 					runtimes.get(message.id)?.();
 					runtimes.delete(message.id);
+					break;
+
+				// (a failure is no reason for the server not to start: it asks for each file, as it does by itself)
+				case "type-server-files":
+					void Promise.resolve(typeServerFiles?.()).catch((error: unknown) => {
+						console.error("[type-server] what it reads through couldn't be given, so each file is asked for:", error);
+
+						return undefined;
+					}).then((files) => {
+						port.postMessage({ "id": message.id, "files": files } satisfies TypeServerFilesAnswer);
+					});
+
 					break;
 
 				// The worker's own URL, on its node — so a measurement that attributes memory by URL can name it.
@@ -662,6 +678,7 @@ export function installMonacoProbes(sink: ArchSink, options: MonacoProbeOptions 
 	installed = true;
 	classifyChildUrl = options.classifyUrl;
 	linkRuntime = options.linkRuntime;
+	typeServerFiles = options.typeServerFiles;
 
 	for (const [label, name] of Object.entries(MONACO_WORKERS)) {
 		// Only the workers this build can actually start (the timer service's blob worker always can).

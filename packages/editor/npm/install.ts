@@ -27,8 +27,10 @@ function nodeModules(): NodeModules {
 }
 
 // (a file silo keeps in .silo/, or in .silo/local/ where it isn't committed)
+export const keptFiles = (root: string, file: string): string[] => [`${root}/.silo/${file}`, `${root}/.silo/local/${file}`];
+
 function keptJson(root: string, file: string): unknown {
-	for (const at of [`${root}/.silo/${file}`, `${root}/.silo/local/${file}`]) {
+	for (const at of keptFiles(root, file)) {
 		try {
 			return JSON.parse(fs.readFileSync(at, "utf8"));
 		} catch {

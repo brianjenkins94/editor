@@ -203,6 +203,31 @@ export default mergeConfig(defaults, {
 			}
 		},
 		{
+			// TypeScript's server asks the extension host for each file and each path that might be one, and sleeps until it's
+			// told: 44,000 times for this repository, over a minute. The page says what it reads through instead, with the
+			// server's first message (`typeServerFiles`, architecture/probes.ts); without one, it asks. An asset too, patched
+			// as emitted, and fails loudly if upstream's shape changes.
+			"name": "type-server-files",
+			"generateBundle": function(_options, bundle: Rolldown.OutputBundle) {
+				const server = Object.values(bundle).find((output) => output.type === "asset" && /^tsserver\.web-[\w-]+\.js$/u.test(output.fileName));
+
+				if (server?.type !== "asset") {
+					throw new Error("type-server-files: no TypeScript server in the bundle");
+				}
+
+				const source = String(server.source);
+				const anchor = /(new [\w$]+\.ApiClient\([\w$]+\),[\w$]+=)([\w$]+\.vscode\.workspace\.fileSystem)(?=[;,])/u;
+
+				if (!anchor.test(source)) {
+					throw new Error("type-server-files: the server's file system not found in " + server.fileName);
+				}
+
+				server.source = `addEventListener("message",function(event){globalThis.__files=event.data.files},{once:true});
+globalThis.__reads=async function(asked){const files=globalThis.__files;if(files===undefined)return asked;try{return await(await import(files.url)).default(asked,files.data)}catch(error){console.error("[type-server] its files couldn't be read here, so each is asked for:",error);return asked}};
+` + source.replace(anchor, "$1$2=await globalThis.__reads($2)");
+			}
+		},
+		{
 			// Drop the ~62MB of sourcemaps @codingame ships alongside its prebuilt worker/server resources
 			// (htmlServerMain.js.map 23MB, tsserver.web.js.map 15MB, extension/css server maps, …), which vite
 			// emits as assets next to the .js. They're debug-only, never loaded at runtime — strip every emitted

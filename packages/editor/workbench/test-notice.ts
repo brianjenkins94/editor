@@ -319,7 +319,7 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 	}
 
 	async function mark(uri: vscodeApi.Uri, noticed: Noticed): Promise<void> {
-		const lines = (await fs.readFile(uri.path, "utf8")).split("\n");
+		const lines = (await fs.readFile(uri.path)).split("\n");
 
 		problems.set(uri, noticed.tests.filter((test) => noticed.drop.includes(test.id)).map(function(test) {
 			const title = test.id.slice(noticed.file.length + 1).split(" › ").at(-1);

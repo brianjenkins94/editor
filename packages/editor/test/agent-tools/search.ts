@@ -50,6 +50,9 @@ test("search: findFiles honours its globs; Quick Open and Find in Files find wha
 	await session.eventually("a.ts in the results", async () => (await results.filter({ "hasText": "a.ts" }).count() > 0
 		? true
 		: undefined), 30_000);
-	assert.equal(await results.filter({ "hasText": "b.md" }).count(), 0, "an excluded file isn't searched");
+	// (what the search found as the text was typed, before the exclusion was, can still be up)
+	await session.eventually("no excluded file in the results", async () => (await results.filter({ "hasText": "b.md" }).count() === 0 && await results.filter({ "hasText": "a.ts" }).count() > 0
+		? true
+		: undefined), 10_000);
 	assert.equal(await results.filter({ "hasText": "c.ts" }).count(), 0, "a file without it isn't a result");
 });

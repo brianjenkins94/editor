@@ -41,8 +41,8 @@ const PROGRAMS: Record<string, string> = {
 	"find": "files_glob",
 	"rm": "files_delete",
 	"mv": "code_move",
-	"eslint": "code_problems or editor_problems",
-	"tsc": "code_problems or editor_problems",
+	"eslint": "code_problems",
+	"tsc": "code_problems",
 	"node": "runs_tests or script_run",
 	"npx": "runs_tests or script_run",
 	"npm": "runs_tests or script_run"

@@ -40,7 +40,15 @@ export type ProbeMessage =
 	 *  its port, the name it connects as and the debug session it runs, to link into the workbench's hub — until the
 	 *  matching `runtime-close`. */
 	| { "type": "runtime"; "id": string; "name": string; "session"?: string; "port": MessagePort }
-	| { "type": "runtime-close"; "id": string };
+	| { "type": "runtime-close"; "id": string }
+	/** TypeScript's server is starting: what it reads files through is asked for, and answered with a `TypeServerFilesAnswer`. */
+	| { "type": "type-server-files"; "id": string };
+
+/** How TypeScript's server reads files without asking the extension host: the module it imports, whose default export is
+ *  given the file system that asks and `data`, and gives the one it uses. */
+export interface TypeServerFiles { "url": string; "data": unknown }
+
+export interface TypeServerFilesAnswer { "id": string; "files": TypeServerFiles | undefined }
 
 export function approxSize(value: unknown, depth = 0): number {
 	if (value === null || value === undefined) {

@@ -62,7 +62,10 @@ const EXTENSIONS = fs.readdirSync(path.join(DIST, "extensions")).flatMap((name) 
 		...engines
 	];
 });
+/** What TypeScript's server reads files through, imported into its worker (type-server/index.ts). */
+const TYPE_SERVER = "type-server.js";
 const ENTRIES = [
+	TYPE_SERVER,
 	...WORKERS,
 	...EXTENSIONS
 ].sort((one, other) => one.localeCompare(other));

@@ -3,8 +3,8 @@
 // (history-engine.js) served beside this file. It only answers requests, through `typescript.tsserverRequest`:
 // `_history.read` is every file whose reading is newer than the extension's, with every file there is now; readings are
 // kept here between requests, so an answer costs only what changed. `_types.at` is the type TypeScript gives each of a
-// file's ranges, for Insights' hover (F-50). `_history.files` and `_history.fileRename` are a file's move, for a
-// refactoring.
+// file's ranges, for Insights' hover (F-50). `_history.files`, `_history.fileRename` and `_history.problems`
+// are a file's move, and what TypeScript finds in files and their importers, for an agent's language tools (F-117).
 export default function init(modules) {
 	const ts = modules.typescript;
 
@@ -168,7 +168,7 @@ export default function init(modules) {
 		return { "projects": told };
 	}
 
-	// `_history.fileRename`: the edits a file's move makes, its importers' and its own (workbench/code-refactor.ts).
+	// `_history.fileRename`: the edits a file's move makes, its importers' and its own (workbench/code-tools.ts).
 	function projectsOf(projectService) {
 		return [
 			...projectService.configuredProjects
@@ -209,59 +209,193 @@ export default function init(modules) {
 			: path;
 	}
 
-	// What moving `from` to `to` (workspace paths, a file's or a folder's) changes in the code: TypeScript's edits for it
-	// (`getEditsForFileRename`), every import of it in each project holding it and its own relative imports, as each file's
-	// spans and their new text. Asked before or after the move (VS Code's own asks after). `outside` when no project holds it.
+	// `path` without its `.` and `..`.
+	function resolved(path) {
+		const parts = [];
+
+		for (const part of path.split("/")) {
+			if (part === "..") {
+				parts.pop();
+			} else if (part !== "." && part !== "") {
+				parts.push(part);
+			}
+		}
+
+		return "/" + parts.join("/");
+	}
+
+	// `target` as `folder` imports it: relative, starting with a dot.
+	function relativeFrom(folder, target) {
+		const from = folder.split("/");
+		const to = target.split("/");
+		let same = 0;
+
+		while (same < from.length && same < to.length && from[same] === to[same]) {
+			same += 1;
+		}
+
+		const up = "../".repeat(from.length - same);
+
+		return (up === ""
+			? "./"
+			: up) + to.slice(same).join("/");
+	}
+
+	// What an import of `target`, written as `written` (a path), leaves off its end or says otherwise: an extension, an
+	// index, or .js for .ts.
+	function writtenAs(target, written) {
+		const [, stem, extension] = /^(.*?)((?:\.d)?\.[cm]?[jt]sx?|\.json)?$/u.exec(target);
+
+		return function(moved) {
+			if (written === target) {
+				return moved;
+			}
+
+			const [, to] = /^(.*?)((?:\.d)?\.[cm]?[jt]sx?|\.json)?$/u.exec(moved);
+
+			if (written === stem) {
+				return to;
+			}
+
+			return stem === written + "/index"
+				? to.replace(/\/index$/u, "")
+				: to + (extension === undefined
+					? ""
+					: written.slice(stem.length));
+		};
+	}
+
+	// What moving `from` to `to` (workspace paths, a file's or a folder's) changes in the code: every relative import of it
+	// in each project, and its own, as each file's spans and their new text. Asked before the move. The program knows
+	// already which file each import is; TypeScript's own `getEditsForFileRename` asks the disk again, 43 s for this
+	// repository.
 	function fileRename(projectService, args) {
-		const from = typeof args.from === "string"
-			? args.from
-			: "";
-		const to = typeof args.to === "string"
-			? args.to
-			: "";
+		const { from, to } = args;
 		const edits = new Map();
-		let held = false;
+		const movedTo = (path) => (path === from || path.startsWith(from + "/")
+			? to + path.slice(from.length)
+			: path);
 
 		for (const project of projectsOf(projectService)) {
-			const service = project.getLanguageService();
-			const program = service.getProgram();
+			const program = project.getLanguageService().getProgram();
 
-			// (before the move it's at `from`; after it, as a move is followed, at `to`)
-			const holds = program !== undefined && program.getSourceFiles().some(function(source) {
+			for (const source of program === undefined
+				? []
+				: program.getSourceFiles()) {
 				const path = workspacePathOf(source.fileName);
 
-				return path === from || path.startsWith(from + "/") || path === to || path.startsWith(to + "/");
-			});
+				if (path.includes("/node_modules/") || edits.has(path)) {
+					continue;
+				}
 
-			if (holds) {
-				held = true;
+				const folder = path.slice(0, path.lastIndexOf("/"));
+				const goes = movedTo(path);
+				const changes = [];
 
-				for (const change of service.getEditsForFileRename(serverNameOf(program, from), serverNameOf(program, to), {}, { "allowTextChangesInNewFiles": true })) {
-					const file = workspacePathOf(change.fileName);
-					const known = edits.get(file) || new Map();
+				for (const specifier of source.imports || []) {
+					const found = program.getResolvedModuleFromModuleSpecifier(specifier, source);
 
-					// (the same edit from two projects, once)
-					for (const text of change.textChanges) {
-						known.set(`${String(text.span.start)}:${String(text.span.length)}`, { "start": text.span.start, "length": text.span.length, "text": text.newText });
+					if (!specifier.text.startsWith(".") || found === undefined || found.resolvedModule === undefined) {
+						continue;
 					}
 
-					edits.set(file, known);
+					const target = workspacePathOf(found.resolvedModule.resolvedFileName);
+
+					if (movedTo(target) === target && goes === path) {
+						continue;
+					}
+
+					const text = relativeFrom(goes.slice(0, goes.lastIndexOf("/")), writtenAs(target, resolved(folder + "/" + specifier.text))(movedTo(target)));
+
+					if (text !== specifier.text) {
+						changes.push({ "start": specifier.getStart(source) + 1, "length": specifier.text.length, "text": text });
+					}
+				}
+
+				if (changes.length > 0) {
+					edits.set(path, changes);
 				}
 			}
 		}
 
 		return {
-			"edits": [...edits].map(function(entry) {
-				return {
-					"file": entry[0],
-					"changes": [
-						...entry[1].values()
-					]
-				};
+			"edits": [...edits].map(function([file, changes]) {
+				return { "file": file, "changes": changes };
+			})
+		};
+	}
+
+	// `_history.held`: the projects holding `path` (a workspace path), each made from a tsconfig.json or not: a file read before its
+	// project is belongs to one made up for it alone.
+	function heldBy(projectService, args) {
+		return {
+			"projects": projectsOf(projectService).flatMap(function(project) {
+				const program = project.getLanguageService().getProgram();
+
+				return program !== undefined && program.getSourceFiles().some((source) => workspacePathOf(source.fileName) === args.path)
+					? [{ "configured": project.projectKind === ts.server.ProjectKind.Configured }]
+					: [];
+			})
+		};
+	}
+
+	// `_history.problems`: what TypeScript finds in `paths` (workspace paths) and in the workspace's files importing them, in
+	// the first project holding each, `limit` files at most. None has to be open.
+	function problemsOf(projectService, args) {
+		const paths = new Set(Array.isArray(args.paths)
+			? args.paths
+			: []);
+		const found = new Map();
+		const importing = new Map();
+
+		for (const project of projectsOf(projectService)) {
+			const service = project.getLanguageService();
+			const program = service.getProgram();
+
+			for (const source of program === undefined
+				? []
+				: program.getSourceFiles()) {
+				const path = workspacePathOf(source.fileName);
+
+				if (source.isDeclarationFile || path.includes("/node_modules/") || found.has(path) || importing.has(path)) {
+					continue;
+				}
+
+				if (paths.has(path)) {
+					found.set(path, { "service": service, "source": source });
+				} else if ((source.imports || []).some(function(specifier) {
+					const target = program.getResolvedModuleFromModuleSpecifier(specifier, source);
+
+					return target !== undefined && target.resolvedModule !== undefined && paths.has(workspacePathOf(target.resolvedModule.resolvedFileName));
+				})) {
+					importing.set(path, { "service": service, "source": source });
+				}
+			}
+		}
+
+		const wanted = [...found, ...importing];
+		const checked = wanted.slice(0, args.limit);
+
+		return {
+			"problems": checked.flatMap(function([path, { service, source }]) {
+				return [...service.getSyntacticDiagnostics(source.fileName), ...service.getSemanticDiagnostics(source.fileName)].map(function(diagnostic) {
+					const at = source.getLineAndCharacterOfPosition(diagnostic.start || 0);
+
+					return {
+						"file": path,
+						"line": at.line + 1,
+						"column": at.character + 1,
+						"code": diagnostic.code,
+						"severity": ts.DiagnosticCategory[diagnostic.category].toLowerCase(),
+						"message": ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")
+					};
+				});
 			}),
-			...held
-				? {}
-				: { "outside": true }
+			"checked": checked.map(([path]) => path),
+			"unchecked": [
+				...wanted.slice(args.limit).map(([path]) => path),
+				...[...paths].filter((path) => !found.has(path))
+			]
 		};
 	}
 
@@ -346,53 +480,28 @@ export default function init(modules) {
 						"responseRequired": true
 					};
 				});
-				// Files made or deleted since: told to the projects (`filesChanged`), as a refactoring wants every file it touches held.
-				info.session.addProtocolHandler("_history.files", function() {
-					try {
-						return {
-							"response": filesChanged(info.project.projectService),
-							"responseRequired": true
-						};
-					} catch (error) {
-						return {
-							"response": {
-								"error": String((error && error.stack) || error)
-							},
-							"responseRequired": true
-						};
-					}
-				});
-				info.session.addProtocolHandler("_types.at", function(request) {
-					try {
-						return {
-							"response": typesAt(info.project.projectService, (request && request.arguments) || {}),
-							"responseRequired": true
-						};
-					} catch (error) {
-						return {
-							"response": {
-								"error": String((error && error.stack) || error)
-							},
-							"responseRequired": true
-						};
-					}
-				});
+
 				// (a failure is answered, not thrown: the server's own error says only that one happened)
-				info.session.addProtocolHandler("_history.fileRename", function(request) {
-					try {
-						return {
-							"response": fileRename(info.project.projectService, (request && request.arguments) || {}),
-							"responseRequired": true
-						};
-					} catch (error) {
-						return {
-							"response": {
-								"error": String((error && error.stack) || error)
-							},
-							"responseRequired": true
-						};
-					}
-				});
+				function answer(command, handler) {
+					info.session.addProtocolHandler(command, function(request) {
+						let response;
+
+						try {
+							response = handler(info.project.projectService, (request && request.arguments) || {});
+						} catch (error) {
+							response = { "error": String((error && error.stack) || error) };
+						}
+
+						return { "response": response, "responseRequired": true };
+					});
+				}
+
+				// Files made or deleted since: told to the projects (`filesChanged`), as a refactoring wants every file it touches held.
+				answer("_history.files", filesChanged);
+				answer("_history.fileRename", fileRename);
+				answer("_history.held", heldBy);
+				answer("_history.problems", problemsOf);
+				answer("_types.at", typesAt);
 			}
 
 			return info.languageService;

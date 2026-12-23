@@ -45,6 +45,16 @@ function packagesReader(): typeof reader {
 	return reader;
 }
 
+// A channel of its own to the reader, for a realm that can be stopped as it asks: stopped holding the runs' channel, it'd
+// keep every run waiting.
+export function packagesChannel(): SharedArrayBuffer {
+	const channel = new SharedArrayBuffer(CHANNEL_BYTES);
+
+	packagesReader().worker.postMessage({ "serve": channel } satisfies Told);
+
+	return channel;
+}
+
 function ask(told: { "list": Wanted[] } | { "prefetch": Wanted[] } | { "read": Wanted & { "path": string } }): Promise<Answer> {
 	const { worker, waiting } = packagesReader();
 	const id = reader.next;

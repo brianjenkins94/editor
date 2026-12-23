@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
+import type { Given } from "../type-server";
 import type { LocalKind, Registered } from "./extensions";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { classifyUrl, identifyWorker } from "@brianjenkins94/editor-api/probes";
@@ -18,7 +19,7 @@ import { debuggerExtension, installDebugger } from "../debugger";
 import { eslintExtension, installEslint } from "../eslint";
 import { installRunFile, runFileExtension } from "../run";
 import { installLiveRuns } from "../run/live";
-import { storeBuffers } from "../npm/stores";
+import { packagesChannel, storeBuffers } from "../npm/stores";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { nameEditorsWorkers } from "../shared/coverage";
 import { reportWorkbenchMetrics } from "../shared/editor-metrics";
@@ -30,6 +31,7 @@ import { backlogExtension, backlogReader, installBacklog } from "./backlog";
 import { wireWorkbenchHub } from "./bridge-link";
 import { installCapabilityConfirm } from "./capability-confirm";
 import { installCodeReach } from "./code-reach";
+import { codeToolsExtension, installCodeTools } from "./code-tools";
 import { decisionsExtension, installDecisions } from "./decisions";
 import { OVERRIDABLE_DEFAULTS } from "./default-files";
 import { loadContributedExtensions, ownApi, registerExtensionFolder } from "./extensions";
@@ -53,7 +55,7 @@ import { createBashProcess, serveTerminals } from "./terminal";
 import { installTestNotice, testNoticeExtension } from "./test-notice";
 import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
-import { watchVersions } from "./versions";
+import { beforeTypes, watchVersions } from "./versions";
 import { installWaysInUsed } from "./ways-in";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
@@ -93,9 +95,21 @@ const architectureSeen = architectureStore(workbenchHub);
 
 // (what no hub carries, D-43: the workers the workbench starts, each extension host's calls and the workers it starts,
 // and webviews; they patch VS Code's own classes, so they go in before boot makes any)
+const { "promise": workspaceMounted, "resolve": mountedWorkspace } = Promise.withResolvers<{ "root": string; "buffer"?: SharedArrayBuffer }>();
+
 installMonacoProbes(architecture, {
 	"identifyWorker": identifyWorker,
-	"classifyUrl": classifyUrl
+	"classifyUrl": classifyUrl,
+	"typeServerFiles": async function() {
+		const { root, buffer } = await workspaceMounted;
+
+		await beforeTypes();
+
+		return buffer && {
+			"url": new URL("./type-server.js", location.href).href,
+			"data": { "root": root, "buffer": buffer, "channel": packagesChannel() } satisfies Given
+		};
+	}
 });
 
 window.addEventListener("error", (event) => {
@@ -224,6 +238,9 @@ function maybeBoot(): void {
 		return undefined;
 	});
 
+	void mounting.then(function(workspace) {
+		mountedWorkspace({ "root": workspaceFolder ?? "/workspace", "buffer": workspace?.buffer });
+	});
 	holdFiles(mounting, workspaceFolder ?? "/workspace");
 	// (beneath the workspace's own files: what it has in node_modules, a Pages or linked package, is its own)
 	registerFileSystemOverlay(0, nodeModulesProvider(workspaceFolder ?? "/workspace"));
@@ -295,7 +312,8 @@ function maybeBoot(): void {
 				"fsTrace": ownApi(fsTraceExtension),
 				"gitHistory": ownApi(gitHistoryExtension),
 				"eslint": ownApi(eslintExtension),
-				"testNotice": ownApi(testNoticeExtension)
+				"testNotice": ownApi(testNoticeExtension),
+				"codeTools": ownApi(codeToolsExtension)
 			};
 
 			bridgeExt.setAsDefaultApi().catch((error: unknown) => {
@@ -319,7 +337,7 @@ function maybeBoot(): void {
 
 				installRunSpec(await own.spec, workbenchHub, bablr, nodeRunner.runs, paneLog);
 				installRunFile(await own.runFile, (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
-				installEslint(await own.eslint, (await mounting)?.buffer, paneLog);
+				const lint = installEslint(await own.eslint, (await mounting)?.buffer, paneLog);
 				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(await own.debugger, (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
@@ -339,6 +357,7 @@ function maybeBoot(): void {
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
+				installCodeTools(await own.codeTools, workbenchHub, git, lint, paneLog);
 				const backlog = backlogReader(api as typeof import("vscode"), paneLog);
 
 				installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog);

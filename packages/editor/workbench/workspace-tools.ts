@@ -11,6 +11,8 @@ const READ_LINES = 2000;
 const LINE_CHARACTERS = 2000;
 
 const GREP_RESULTS = 200;
+// (a line longer than this is shown from just before its match)
+const GREP_CHARACTERS = 300;
 const GLOB_RESULTS = 500;
 
 const GREP_BYTES = 1_000_000;
@@ -35,12 +37,28 @@ function excludeFor(pattern: string): string | null | undefined {
 		: EXCLUDE_REFS;
 }
 
-async function saveDocument(document: vscodeApi.TextDocument, file: string): Promise<void> {
+// Whether the save changed more than the edit did: what ESLint can fix in the file is fixed as it's saved (F-114), so its
+// lines may not be where they were.
+export async function saveDocument(document: vscodeApi.TextDocument, file: string): Promise<boolean> {
+	const edited = document.getText();
+
 	for (let attempt = 1; !await document.save(); attempt += 1) {
 		if (attempt === SAVE_ATTEMPTS) {
 			throw new Error(`${file} was edited, but VS Code didn't save it (${SAVE_ATTEMPTS} tries): the change is in its editor, unsaved`);
 		}
 	}
+
+	return document.getText() !== edited;
+}
+
+function shortened(line: string, at: number): string {
+	const from = Math.max(0, Math.min(at - GREP_CHARACTERS / 3, line.length - GREP_CHARACTERS));
+
+	return (from > 0
+		? "…"
+		: "") + line.slice(from, from + GREP_CHARACTERS) + (from + GREP_CHARACTERS < line.length
+		? "…"
+		: "");
 }
 
 function occurrences(text: string, old: string): number[] {
@@ -93,7 +111,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		}
 	};
 
-	const applyAndSave = async (uri: vscodeApi.Uri, edits: (document: vscodeApi.TextDocument) => { "range": vscodeApi.Range; "text": string }[]): Promise<void> => {
+	const applyAndSave = async (uri: vscodeApi.Uri, edits: (document: vscodeApi.TextDocument) => { "range": vscodeApi.Range; "text": string }[]): Promise<{ "fixedOnSave"?: true }> => {
 		const document = await vscode.workspace.openTextDocument(uri);
 		const edit = new vscode.WorkspaceEdit();
 
@@ -105,7 +123,9 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			throw new Error(`${relative(uri)} couldn't be edited`);
 		}
 
-		await saveDocument(document, relative(uri));
+		return await saveDocument(document, relative(uri))
+			? { "fixedOnSave": true }
+			: {};
 	};
 
 	// (a file's writes and edits, one at a time, each on the text the one before left: two at once each found its place in
@@ -170,7 +190,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			};
 		}
 
-		await applyAndSave(uri, (document) => [
+		const saved = await applyAndSave(uri, (document) => [
 			{
 				"range": new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)),
 				"text": content
@@ -180,7 +200,8 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		return {
 			"path": relative(uri),
 			"created": false,
-			"lines": content.split("\n").length
+			"lines": content.split("\n").length,
+			...saved
 		};
 	}));
 
@@ -233,7 +254,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			const end = Math.min(text.length, all.slice(0, to as number).reduce((at, line) => at + line.length + 1, 0));
 			const cut = text.slice(start, end).split("\n");
 
-			await applyAndSave(uri, (document) => [
+			const saved = await applyAndSave(uri, (document) => [
 				{
 					"range": new vscode.Range(document.positionAt(start), document.positionAt(end)),
 					"text": replacement
@@ -247,7 +268,8 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 				"first": cut[0],
 				"last": cut.at(cut.at(-1) === ""
 					? -2
-					: -1)
+					: -1),
+				...saved
 			};
 		}
 
@@ -266,14 +288,15 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			throw new Error(`the text to replace is in ${relative(uri)} ${at.length} times: give more of it around the one meant, or { all: true } for every one`);
 		}
 
-		await applyAndSave(uri, (document) => at.map((index) => ({
+		const saved = await applyAndSave(uri, (document) => at.map((index) => ({
 			"range": new vscode.Range(document.positionAt(index), document.positionAt(index + old.length)),
 			"text": replacement
 		})));
 
 		return {
 			"path": relative(uri),
-			"replaced": at.length
+			"replaced": at.length,
+			...saved
 		};
 	}));
 
@@ -392,8 +415,12 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			throw new Error("VS Code didn't apply the edit: nothing was changed");
 		}
 
+		const fixedOnSave: string[] = [];
+
 		for (const document of documents.values()) {
-			await saveDocument(document, relative(document.uri));
+			if (await saveDocument(document, relative(document.uri))) {
+				fixedOnSave.push(relative(document.uri));
+			}
 		}
 
 		return {
@@ -403,7 +430,8 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 				"path": relative(document.uri),
 				"replaced": planned.filter(({ uri }) => uri.toString() === document.uri.toString()).length
 			})),
-			"replaced": planned.length
+			"replaced": planned.length,
+			"fixedOnSave": fixedOnSave
 		};
 	});
 
@@ -474,15 +502,17 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 				for (let index = 0; index < lines.length; index += 1) {
 					const line = lines[index];
 
-					if (expression.test(line)) {
+					const at = line.search(expression);
+
+					if (at !== -1) {
 						total += 1;
 
 						if (matches.length < most) {
 							matches.push({
 								"file": relative(uri),
 								"line": index + 1,
-								"text": line.length > LINE_CHARACTERS
-									? line.slice(0, LINE_CHARACTERS) + "…"
+								"text": line.length > GREP_CHARACTERS
+									? shortened(line, at)
 									: line
 							});
 						}

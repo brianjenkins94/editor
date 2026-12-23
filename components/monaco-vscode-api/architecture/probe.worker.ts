@@ -7,7 +7,7 @@
  */
 import type { ProbeMessage, ProbePeer, TrafficKind } from "./protocol";
 import { approxSize, describeMessage } from "./protocol";
-import { toCore } from "./workerPort";
+import { toCore, typeServerFiles } from "./workerPort";
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -132,6 +132,11 @@ function keptEnds(transfer: Transferable[] | StructuredSerializeOptions | undefi
 
 let workerIdPool = 0;
 
+/** TypeScript's server's first message, its arguments and where its extension is: as no other worker's is. */
+function startsTypeServer(message: unknown): message is object {
+	return typeof message === "object" && message !== null && Array.isArray((message as { "args"?: unknown }).args) && "extensionUri" in message;
+}
+
 /** The extension a worker is an extension's own of: named by the URL it gives (`extension-file://<publisher>.<name>/…`),
  *  else by its code on the stack — undefined for a worker nothing of an extension's starts. */
 function ownerExtension(url: string): string | undefined {
@@ -180,7 +185,14 @@ if (typeof globalThis.Worker === "function") {
 					observePort(port, peer);
 				}
 
-				postMessage(message, transfer);
+				// (it hears nothing before this, so what's sent to its ports meanwhile waits in them)
+				if (startsTypeServer(message)) {
+					void typeServerFiles().then((files) => {
+						postMessage({ ...message, "files": files }, transfer);
+					});
+				} else {
+					postMessage(message, transfer);
+				}
 			};
 
 			worker.addEventListener("message", (event) => {

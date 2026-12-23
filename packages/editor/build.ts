@@ -310,6 +310,7 @@ export async function preBuild(watch = false): Promise<void> {
 				"input": {
 					"workbench": "workbench/workbench-entry.tsx",
 					"run-host": "run/host/frame.ts",
+					"type-server": "type-server/index.ts",
 					"spec/runner": "spec/runner.ts",
 					"spec/editor": "spec/editor.ts",
 					// (almostnode's shim where it keeps one, else lib's, as a program's node:<name> is)

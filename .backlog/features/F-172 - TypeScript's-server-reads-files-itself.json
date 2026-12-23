@@ -1,0 +1,13 @@
+{
+  "title": "TypeScript's server reads files itself",
+  "why": "Until TypeScript's server has loaded a project, Go to Definition, a rename and an agent's language tools (F-117) wait. VS Code's web server asks the extension host for each file and each path that might be one, and sleeps until it's told: 44,000 times for this repository's 873 files. Here it reads the workspace from the memory the page shares and packages from the reader's disk, in its own worker, and asks only for its own library's files (type-server/index.ts, which the page names in the server's first message: `typeServerFiles` in monaco-vscode-api's architecture/probes.ts, and the server's file is patched as it's built, which fails if its shape changes). It starts once the workspace's own packages are linked, which every reload does again, or 10 s in: started before, it loaded every project twice (`beforeTypes` in versions.ts). A package's declarations are fetched with the ones they import, as each arrives (npm/disk/declarations.ts), as TypeScript asks for them one at a time. Measured 2026-12-23 in headless Edge, the first find of a name's uses: 87 s after a reload, now 23 to 27; 132 to 147 s in a new browser, which downloads 2,100 declaration files, now 51 to 68. Fetching them ahead of TypeScript too, by the packages the workspace declares and across packages, was tried: 39 to 61 s, about 8 less on average, in a new browser only, so it was left out. If it can't read here, it says so in the console and asks as before.",
+  "owns": [
+    "packages/editor/type-server/"
+  ],
+  "needs": [
+    "F-17",
+    "F-18",
+    "F-48"
+  ],
+  "untested": "It runs in TypeScript's server's own worker, over memory and a disk the page gives it, so nothing in Node can start it. What holds it is test/agent-tools/code-tools.ts, which fails if the server says it fell back to asking, and test/worker-realms.ts, which loads it in a worker."
+}

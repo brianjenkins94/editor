@@ -511,6 +511,20 @@ async function installOwn(vscode: typeof vscodeApi, root: string, dependencies: 
 	return install(vscode, root, ours);
 }
 
+const TYPES_WAIT_AT_MOST_MS = 10_000;
+
+const { "promise": installedOnce, "resolve": installedFirst } = Promise.withResolvers<void>();
+let typed = false;
+
+// TypeScript's server starts once the workspace's own packages are where it looks for them: links aren't kept through a
+// reload, so they're made as the workspace opens, and a server started before them loads every project twice.
+export async function beforeTypes(): Promise<void> {
+	await Promise.race([installedOnce, new Promise((resolve) => {
+		setTimeout(resolve, TYPES_WAIT_AT_MOST_MS);
+	})]);
+	typed = true;
+}
+
 let syncing: Promise<VersionsFile | undefined> = Promise.resolve(undefined);
 let queued = false;
 
@@ -566,7 +580,9 @@ export function syncVersions(vscode: typeof vscodeApi, root = "/workspace"): Pro
 			await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(JSON.stringify(file(linked), undefined, 2) + "\n"));
 		}
 
-		if (changed) {
+		installedFirst();
+
+		if (changed && typed) {
 			void vscode.commands.executeCommand("typescript.reloadProjects");
 		}
 
@@ -619,6 +635,7 @@ export function syncVersions(vscode: typeof vscodeApi, root = "/workspace"): Pro
 
 		return now;
 	}).catch((error: unknown) => {
+		installedFirst();
 		console.error("[versions] couldn't be resolved:", failureText(error));
 
 		return undefined;

@@ -153,10 +153,10 @@ function diagnosticOf(vscode: typeof vscodeApi, message: Message): vscodeApi.Dia
 
 // ESLint lints each JavaScript or TypeScript file of the workspace as it's opened and as it's typed in, and what it
 // finds is in Problems (F-114). It runs in a worker of its own, which keeps ESLint and its config loaded, so only the
-// first file waits on them (D-48).
-export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger = log): void {
+// first file waits on them (D-48). What it gives lints a file nobody has open, for whoever waits on what it finds (F-117).
+export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger = log): ((file: string, text: string) => Promise<Message[]>) | undefined {
 	if (buffer === undefined) {
-		return;
+		return undefined;
 	}
 
 	const problems = vscode.languages.createDiagnosticCollection("eslint");
@@ -292,4 +292,6 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 			return fixed(document, "format");
 		}
 	});
+
+	return async (file, text) => (await worker().lint(file, text)).messages;
 }
