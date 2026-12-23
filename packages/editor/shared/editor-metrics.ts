@@ -24,7 +24,10 @@ function workerNames(store: ArchitectureStore): Map<string, string> {
 		const url = node.spec.meta?.["url"];
 
 		if (typeof url === "string") {
-			names.set(withoutFragment(url), workerName(id, node.spec.label));
+			// (one of the workbench's own by the name it's started with, as its file's has a hash in a build)
+			names.set(withoutFragment(url), workerName(id, node.spec.label ?? (id.startsWith("worker:")
+				? node.spec.detail
+				: undefined)));
 		}
 	}
 
@@ -123,8 +126,26 @@ function refreshed(read: () => Promise<number | undefined>, everyMs: number): Ga
 	return () => latest;
 }
 
-// (Chrome counts a shared buffer whole against the realm that made it, used or not: the workbench's, its workspace and
-// the runs' stores, are `workbench buffers`, and `workbench` is the rest, F-75)
+// Memory by realm, with each shared buffer counted once: Chrome counts one whole in every realm that has it, used or not,
+// and in the total each time. The workbench's, its workspace and the runs' stores, are `workbench buffers`, and what a
+// realm is left with is its own (F-75). A realm that turns out not to have them, as it's under their size, is as it was.
+function countedOnce(latest: Record<string, number>, buffersMB: number, sharedMB: Record<string, number>): Record<string, number> {
+	const counted = { ...latest, "workbench": latest["workbench"] - buffersMB, "workbench buffers": buffersMB };
+
+	for (const [realm, each] of Object.entries(sharedMB)) {
+		if (counted[realm] >= each) {
+			counted[realm] -= each;
+			counted["total"] -= each;
+		}
+	}
+
+	return counted;
+}
+
+// Which realms have the workspace's buffer, and the runs' stores too: what each is started with.
+const HAVE_WORKSPACE = ["TS semantic server", "TS syntax server", "eslint"];
+const HAVE_STORES = ["eslint"];
+
 export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuffer | undefined, store?: ArchitectureStore, buffers: () => SharedArrayBuffer[] = () => [], documents?: Gauge): () => void {
 	const metrics = reportMetrics(hub);
 	let handled = 0;
@@ -136,7 +157,8 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 	});
 
 	let realms: { "at": number; "realms": RealmMemory[] } | undefined;
-	let buffersMB = 0;
+	let workspaceMB = 0;
+	let storesMB = 0;
 
 	const memory = memoryGauge({
 		"everyMs": 10000,
@@ -144,10 +166,8 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 			? undefined
 			: workerNames(store)),
 		"measured": (measurement) => {
-			buffersMB = [
-				workspaceBuffer,
-				...buffers()
-			].reduce((sum, buffer) => sum + (buffer?.byteLength ?? 0), 0) / 1048576;
+			workspaceMB = (workspaceBuffer?.byteLength ?? 0) / 1048576;
+			storesMB = buffers().reduce((sum, buffer) => sum + buffer.byteLength, 0) / 1048576;
 			realms = {
 				"at": Date.now(),
 				"realms": realmsOf(measurement)
@@ -160,7 +180,9 @@ export function reportWorkbenchMetrics(hub: Hub, workspaceBuffer: SharedArrayBuf
 
 		return latest?.["workbench"] === undefined
 			? latest
-			: { ...latest, "workbench": latest["workbench"] - buffersMB, "workbench buffers": buffersMB };
+			: countedOnce(latest, workspaceMB + storesMB, Object.fromEntries(HAVE_WORKSPACE.map((realm) => [realm, workspaceMB + (HAVE_STORES.includes(realm)
+					? storesMB
+					: 0)])));
 	});
 
 	const unserve = serve(hub, "devtools.realms", () => realms ?? thisWindow() ?? null);
@@ -267,6 +289,16 @@ if (isEntry(import.meta)) {
 	assert.equal(realmName(`${SITE}/someone/repo`, "Window"), "page", "the shell and the app frame share the page's");
 	assert.equal(realmName(`${SITE}/__vscode__/assets/something.worker.js`, "DedicatedWorkerGlobalScope"), "something.worker.js");
 
+	// a buffer three realms have is counted once, in the workbench's line and the total; one said to have it and too small to, as before
+	assert.deepEqual(countedOnce({ "total": 1700, "workbench": 600, "TS semantic server": 550, "eslint": 520, "TS syntax server": 30 }, 500, { "TS semantic server": 500, "eslint": 500, "TS syntax server": 500 }), {
+		"total": 700,
+		"workbench": 100,
+		"workbench buffers": 500,
+		"TS semantic server": 50,
+		"eslint": 20,
+		"TS syntax server": 30
+	});
+
 	// a memory measurement, by realm: each window's and worker's bytes, a realm measured in parts added up, what's shared left out (realmsOf, for the run's DevTools endpoint)
 	{
 		const measurement = {
@@ -323,6 +355,12 @@ if (isEntry(import.meta)) {
 					node(undefined, `${SITE}/__vscode__/lsp/debug-worker.js`)
 				],
 				[
+					"worker:worker-Dx1.js",
+					{
+						"spec": { "detail": "eslint", "meta": { "url": `${SITE}/__vscode__/assets/worker-Dx1.js` } }
+					}
+				],
+				[
 					"nested:packages-worker.js",
 					node(undefined, `${SITE}/__vscode__/lsp/packages-worker.js`)
 				],
@@ -340,6 +378,7 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(Object.fromEntries(workerNames(store)), {
 			[`${SITE}/ext-host.js`]: "extension host",
 			[`${SITE}/__vscode__/lsp/debug-worker.js`]: "debug-worker",
+			[`${SITE}/__vscode__/assets/worker-Dx1.js`]: "eslint",
 			[`${SITE}/__vscode__/lsp/packages-worker.js`]: "packages-worker",
 			[`${SITE}/__vscode__/eslint.js`]: "eslint server"
 		});

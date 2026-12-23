@@ -79,8 +79,12 @@ test("a sign-in that isn't a browser's from the start is recorded once, by what 
 	const { accessToken, grantId } = await signedIn(script);
 
 	assert.equal((await script.send("GET", "/sessions", { "accessToken": accessToken })).status, 200, "flagged, not refused");
-	// Node's own fetch sends `sec-fetch-mode: cors` by itself: a missing Origin is what gives a script away.
-	assert.deepEqual((await rows(grantId, "client_unusual")).map((row) => row.reason), ["not a browser: no origin"]);
+
+	// A missing Origin is what gives a script away: whether Node's own fetch sends `sec-fetch-mode` changes with its version.
+	const unusual = await rows(grantId, "client_unusual");
+
+	assert.equal(unusual.length, 1);
+	assert.match(unusual[0]?.reason ?? "", /^not a browser: no origin/u);
 	assert.deepEqual(await rows(await signedIn(await client()).then((browser) => browser.grantId), "client_unusual"), [], "a browser's isn't");
 });
 

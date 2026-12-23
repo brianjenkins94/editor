@@ -2,7 +2,7 @@
   "bootMs": { "max": 15000, "warnAbove": 0.5 },
   "typedHoverMs": { "max": 30000, "warnAbove": 0.5 },
   "repoLoadMs": { "max": 30000, "warnAbove": 0.5 },
-  "memoryMB.total": { "max": 2200, "warnAbove": 0.15 },
+  "memoryMB.total": { "max": 1600, "warnAbove": 0.15 },
   "memoryMB.workbench": { "max": 300, "warnAbove": 0.25 },
   "memoryMB.workbench buffers": { "max": 900, "warnAbove": 0.05 },
   "memoryMB.extension host": { "max": 100, "warnAbove": 0.25 },
