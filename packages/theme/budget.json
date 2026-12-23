@@ -3,7 +3,7 @@
     "components/app-window/src/app-window.ts": 41,
     "packages/theme/src/styles/account.ts": 9,
     "packages/theme/src/styles/admin.ts": 15,
-    "packages/theme/src/styles/components.ts": 88,
+    "packages/theme/src/styles/components.ts": 89,
     "packages/theme/src/styles/diff-view.ts": 79,
     "packages/theme/src/styles/margin.ts": 75,
     "packages/theme/src/styles/pane-views.ts": 39,

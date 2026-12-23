@@ -37,8 +37,12 @@ export const listRow = recipe({
 // A path cut short from its start (…/deep/file.ts), in a <bdi dir="ltr">, or its neutral characters are reordered.
 export const pathText = recipe({ "flex": "1 1 0", "direction": "rtl", "textAlign": "left" });
 
-// A line that opens, its arrow beside its first line, whatever's under that.
-export const openingLine = recipe({ "&::part(icon)": { "alignSelf": "start", "height": "1lh" } });
+// A line that opens, its arrow beside its first line, whatever's under that: both as tall as a badge at the line's end, in
+// any font.
+export const openingLine = recipe({
+	"&::part(icon)": { "alignSelf": "start", "height": "1.5em" },
+	"& > [slot='summary'] > :first-child": { "minHeight": "1.5em" }
+});
 
 // A heading, what's at its end, and what's under both, whatever order they're given in.
 export const headingGrid = recipe({

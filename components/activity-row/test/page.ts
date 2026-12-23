@@ -32,8 +32,9 @@ test("a row says how it stands on its line, opens to its body, and its actions a
 			row("Waiting on someone").locator("[part~=icon]"),
 			row("Waiting on someone").getByText("Deploy", { "exact": true })
 		].map(async (each) => each.boundingBox()));
+		const off = Math.abs((arrow.y + arrow.height / 2) - (label.y + label.height / 2));
 
-		assert.ok(Math.abs((arrow.y + arrow.height / 2) - (label.y + label.height / 2)) < 3);
+		assert.ok(off <= 1, String(off));
 
 		// However long its summary, what's at its end is in view, in a narrow page too.
 		for (const width of [1280, 360]) {

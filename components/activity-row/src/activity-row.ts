@@ -49,9 +49,8 @@ export class ActivityRow extends HTMLElement {
 		// (cut short, so its end stays in view, and its actions go under it, however narrow this is)
 		this.#heading.className = "wa-split wa-flex-wrap wa-gap-2xs wa-text-truncate";
 		top.className = "wa-split wa-flex-nowrap wa-gap-s";
-		line.className = "wa-text-truncate";
+		line.className = "wa-caption-s wa-text-truncate";
 		this.#label.className = "wa-heading-s wa-text-nowrap";
-		this.#summary.className = "wa-caption-s";
 		this.#end.className = "wa-cluster wa-flex-nowrap wa-gap-2xs";
 		this.#status.setAttribute("appearance", "outlined");
 		this.#note.className = "wa-caption-s";
