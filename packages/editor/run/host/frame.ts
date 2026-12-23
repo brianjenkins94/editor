@@ -5,7 +5,7 @@ import { configure, InMemory } from "@zenfs/core";
 import { nameWorkers } from "../../shared/coverage";
 import { sharedMount } from "../../shared/shared-mount";
 import { WORKSPACE_BYTES } from "../../shared/workspace-bytes";
-import { sharedStores } from "../stores";
+import { sharedStores } from "../../npm/stores";
 import { level } from "./level";
 import { serveRuns } from "./serve";
 

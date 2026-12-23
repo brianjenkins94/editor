@@ -1,5 +1,5 @@
 import type { ESLint, Linter } from "eslint";
-import type { Wanted } from "../run/install";
+import type { Wanted } from "../npm/install";
 import * as path from "node:path";
 import * as fs from "@brianjenkins94/util/fs";
 import { configure, InMemory } from "@zenfs/core";
@@ -48,9 +48,9 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<Bundle
 
 	const [{ Runtime }, { compiledIn, installer }, { Store }, { Disk }] = await Promise.all([
 		import("almostnode/runtime"),
-		import("../run/install"),
-		import("../run/store"),
-		import("../run/disk")
+		import("../npm/install"),
+		import("../npm/store"),
+		import("../npm/disk")
 	]);
 	const shared = new Store(store);
 	const runtime = new Runtime({

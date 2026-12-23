@@ -4,7 +4,7 @@ import type { Ended, Fetching, Said, Skipping, Spawning, Started, Typed } from "
 import type { Leveling } from "./level";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { CONTROL_BYTES, setBreaks } from "../paused";
-import { fetchFor, renewIfFull, sharedStores } from "../stores";
+import { fetchFor, renewIfFull, sharedStores } from "../../npm/stores";
 
 // What a run starts with that a message carries: the rest is the host's own memory.
 export type Starting = Omit<Started, "buffer" | "store" | "disk" | "tmp" | "synced" | "control" | "port"> & { "control": Int32Array };

@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 
-// A package's published tarball, for a test of what unpacks one (workbench/install.ts, run/install.ts): each file under
+// A package's published tarball, for a test of what unpacks one (workbench/install.ts, npm/install.ts): each file under
 // package/, in ustar's blocks, gzipped. Only what almostnode's untar reads is written: a name, a size and a type.
 export function tarballOf(files: Record<string, string>): Uint8Array<ArrayBuffer> {
 	const blocks = Object.entries(files).flatMap(function([path, text]) {

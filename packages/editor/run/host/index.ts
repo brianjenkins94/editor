@@ -4,7 +4,7 @@ import type { Starting, ToHost, ToPage, Writes } from "./serve";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { editorsName } from "../../shared/coverage";
 import { followChanges } from "../../shared/workspace-changes";
-import { renew, sharedStores } from "../stores";
+import { renew, sharedStores } from "../../npm/stores";
 import { level } from "./level";
 import { serveRuns } from "./serve";
 

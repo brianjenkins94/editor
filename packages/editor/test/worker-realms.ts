@@ -101,7 +101,7 @@ test("the entries are found", () => {
 		assert.deepEqual(sources.toSorted(), [
 			"bablr/worker.ts",
 			"eslint/worker.ts",
-			"run/disk/worker.ts",
+			"npm/disk/worker.ts",
 			"run/worker.ts",
 			"spec/worker.ts"
 		], said);

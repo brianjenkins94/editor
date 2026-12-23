@@ -78,9 +78,9 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	const [{ becomeThread, MessagePort, Runtime }, { installer }, { Store }, { Disk }] = await Promise.all([
 		import("almostnode/runtime"),
-		import("./install"),
-		import("./store"),
-		import("./disk")
+		import("../npm/install"),
+		import("../npm/store"),
+		import("../npm/disk")
 	]);
 	const port = new MessagePort(function(value, transfer) {
 		say({ "message": value }, transfer);

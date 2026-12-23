@@ -4,7 +4,7 @@ import type { OwnExtension } from "../workbench/extensions";
 import type { Begun, Linting, Message, Said } from "./worker";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { log } from "@brianjenkins94/util/logger";
-import { fetchFor, sharedStores } from "../run/stores";
+import { fetchFor, sharedStores } from "../npm/stores";
 import { syncVersions } from "../workbench/versions";
 
 const LANGUAGES = new Set([

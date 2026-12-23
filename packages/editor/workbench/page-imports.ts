@@ -1,6 +1,6 @@
 import { isEntry } from "@brianjenkins94/util/env";
 import { fs } from "@zenfs/core";
-import { pinsOf } from "../run/install";
+import { pinsOf } from "../npm/install";
 
 interface Manifest { "main"?: string; "module"?: string; "exports"?: unknown; "dependencies"?: Record<string, string>; "devDependencies"?: Record<string, string>; "peerDependencies"?: Record<string, string> }
 

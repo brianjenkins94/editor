@@ -7,7 +7,7 @@ import type { Spawned } from "almostnode/runtime";
 import type { Gate } from "../capabilities/gate";
 import type { RealmAnswer, Took } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
-import type { Wanted } from "./install";
+import type { Wanted } from "../npm/install";
 import type { Answer, Breakpoints } from "./paused";
 import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
@@ -535,9 +535,9 @@ addEventListener("message", async function(event: MessageEvent) {
 	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
-		import("./install"),
-		import("./store"),
-		import("./disk"),
+		import("../npm/install"),
+		import("../npm/store"),
+		import("../npm/disk"),
 		import("almostnode/instrument"),
 		import("../shared/evidence-runtime")
 	]);

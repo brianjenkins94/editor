@@ -1,6 +1,6 @@
 import type { Answer, Told } from "./disk/worker";
 import type { Wanted } from "./install";
-import type { Fetching, Started } from "./worker";
+import type { Fetching, Started } from "../run/worker";
 import { defaultContext, vfs } from "@zenfs/core";
 import { sharedMount } from "../shared/shared-mount";
 import { watchWorkspaceStore } from "../shared/workspace-changes";

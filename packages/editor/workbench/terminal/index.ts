@@ -9,7 +9,7 @@ import type { CommandFactory, CommandHost } from "./catalog";
 import type { BashSession, SessionState } from "./session";
 import { serve } from "@brianjenkins94/hub";
 import { log } from "@brianjenkins94/util/logger";
-import { sharedStores } from "../../run/stores";
+import { sharedStores } from "../../npm/stores";
 import { fromBytes } from "./bytes";
 import { COMMANDS, STREAMING } from "./catalog";
 import { createWorkspaceTerminalFs } from "./fs";

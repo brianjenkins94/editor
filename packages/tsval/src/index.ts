@@ -465,7 +465,7 @@ if (isEntry(import.meta)) {
 			["TypeError", "Missing is not a constructor"]
 		]);
 
-		// As the editor's run/install.ts waits on a word another thread sets: SharedArrayBuffer and Atomics are the
+		// As the editor's npm/install.ts waits on a word another thread sets: SharedArrayBuffer and Atomics are the
 		// language's.
 		logged.length = 0;
 		assert.equal((await run(await program("shared.ts", [
@@ -479,7 +479,7 @@ if (isEntry(import.meta)) {
 			[7]
 		]);
 
-		// As the editor's run/install.ts puts a stand-in XMLHttpRequest on the global: a class without a name is named for
+		// As the editor's npm/install.ts puts a stand-in XMLHttpRequest on the global: a class without a name is named for
 		// where it's put, as an anonymous function is, and one put on a property is named nothing.
 		logged.length = 0;
 		assert.equal((await run(await program("anonymous.ts", [

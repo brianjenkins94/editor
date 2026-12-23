@@ -1,7 +1,7 @@
 import type { IFileSystemProviderWithFileReadWriteCapability, IStat } from "@brianjenkins94/monaco-vscode-api/main";
-import type { Wanted } from "../run/install";
+import type { Wanted } from "../npm/install";
 import { FileSystemProviderCapabilities, FileType } from "@brianjenkins94/monaco-vscode-api/main";
-import { packageFile, packageListings } from "../run/stores";
+import { packageFile, packageListings } from "../npm/stores";
 import { splitPackage } from "./node-modules-prefetch";
 import { createChangeEvent, notFound, readOnly } from "./provider-base";
 import { aliases, pinned } from "./versions";
@@ -60,7 +60,7 @@ function unpacked(want: Wanted, listing: string): Unpacked {
 }
 
 // A package from npm as the workspace's node_modules would hold it in a clone: its files, read from the version
-// .silo/versions.json pins as runs' packages are, unpacked on disk (run/disk), beneath the workspace's own files and
+// .silo/versions.json pins as runs' packages are, unpacked on disk (npm/disk), beneath the workspace's own files and
 // never written there (D-7). TypeScript reads a package's package.json and declarations here, so an import of one checks
 // as it does in a clone. Only a package's listing is kept: its files are read from disk as they're asked for.
 export function nodeModulesProvider(workspaceFolder: string): IFileSystemProviderWithFileReadWriteCapability {

@@ -18,7 +18,7 @@ import { debuggerExtension, installDebugger } from "../debugger";
 import { eslintExtension, installEslint } from "../eslint";
 import { installRunFile, runFileExtension } from "../run";
 import { installLiveRuns } from "../run/live";
-import { storeBuffers } from "../run/stores";
+import { storeBuffers } from "../npm/stores";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { nameEditorsWorkers } from "../shared/coverage";
 import { reportWorkbenchMetrics } from "../shared/editor-metrics";

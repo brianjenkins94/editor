@@ -148,13 +148,13 @@ export const nodes: NodeSpec[] = [
 	},
 	{
 		"id": "net:cdn.jsdelivr.net",
-		"description": "A preview's DevTools: chobitsu and Chrome's DevTools frontend; and the files of a package a run reads (run/disk/worker.ts).",
+		"description": "A preview's DevTools: chobitsu and Chrome's DevTools frontend; and the files of a package a run reads (npm/disk/worker.ts).",
 		"observedBy": "the service worker's fetch probe",
 		"condition": "while a preview's DevTools is open, or a run reads a package's files"
 	},
 	{
 		"id": "net:data.jsdelivr.com",
-		"description": "Which files a package has, for a run that reads them (run/disk/worker.ts).",
+		"description": "Which files a package has, for a run that reads them (npm/disk/worker.ts).",
 		"observedBy": "the service worker's fetch probe",
 		"condition": "when a run reads a package's files"
 	},
