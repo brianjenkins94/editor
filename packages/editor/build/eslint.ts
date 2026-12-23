@@ -70,6 +70,18 @@ const placed: Plugin = {
 					: ""}function createSyncFn(workerPath, options) {\n\tlet made;\n\treturn (...args) => (made ??= createSyncFnNow(workerPath, options))(...args);\n}\n`;
 			}
 
+			// (antfu's config asks whether vue, nuxt, vitepress, slidev and itself are installed: never, beside the bundle, and
+			// looking everywhere they could be was half a second each, 3 s of ESLint's 7 to start)
+			if (/[\\/]local-pkg[\\/]dist[\\/]index\.mjs$/u.test(args.path)) {
+				const anchor = "return !!resolvePackage(name, options);";
+
+				if (!contents.includes(anchor)) {
+					throw new Error(`local-pkg's isPackageExists not found in ${file}.`);
+				}
+
+				contents = contents.replace(anchor, "return false;");
+			}
+
 			return {
 				"contents": contents,
 				"loader": "js",
