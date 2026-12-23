@@ -5,6 +5,7 @@ import type { Present, Shared } from "@brianjenkins94/util/silo/reduce";
 import type { Bablr } from "../bablr";
 import type { Took } from "../shared/coverage";
 import type { ProfiledTime } from "./profile-times";
+import type { NoticedRun, Verdict } from "../shared/test-standing";
 import { isEntry } from "@brianjenkins94/util/env";
 import { placer } from "@brianjenkins94/util/silo/carry";
 import { envelopeLine, environmentKey, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseRuns, parseSamples, reachedBy, reachersText, reachKey, samplesText, userSlug } from "@brianjenkins94/util/silo/evidence";
@@ -38,6 +39,8 @@ export interface Ended {
 	"versions"?: Record<string, string>;
 	// (what its gated calls did, F-64)
 	"effects"?: RunEnvelope["effects"];
+	// (what a check of a file's tests found of each, F-125)
+	"noticed"?: Verdict[];
 }
 
 export interface Run { "id": string; "keep": (ended: Ended) => Promise<RunEnvelope> }
@@ -108,10 +111,11 @@ export function readText(path: string) {
 
 // Each file the run ran, by its blob oid: the editor's own by its version, as the build compiled it, and the rest (the
 // entry, a program's files) as they are in the workspace, where tsval read them. An entry that's a folder has none.
-async function filesOf(root: string, entry: string, tests: Reached[], versions: Record<string, string>): Promise<Record<string, string>> {
+async function filesOf(root: string, entry: string, tests: Reached[], versions: Record<string, string>, noticed: Verdict[] = []): Promise<Record<string, string>> {
 	const files = new Set([
 		entry,
-		...tests.flatMap((test) => Object.keys(test.ran))
+		...tests.flatMap((test) => Object.keys(test.ran)),
+		...noticed.map(({ id }) => id.slice(0, id.indexOf("#")))
 	]);
 	const oids = await Promise.all([...files].map(async function(file): Promise<[string, string] | undefined> {
 		if (versions[file] !== undefined) {
@@ -431,7 +435,7 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 		const user = userSlug(readText(`${root}/.git/config`)) ?? "local";
 		const endedAt = new Date().toISOString();
 		const here = keptHere(root, ended);
-		const envelope: RunEnvelope = {
+		const envelope: NoticedRun = {
 			"type": "run",
 			"id": id,
 			"title": started.title,
@@ -445,13 +449,16 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 				: { "stopped": ended.stopped },
 			"user": user,
 			"environment": environment(started.runtime),
-			"files": await filesOf(root, started.entry, here.tests, here.versions),
+			"files": await filesOf(root, started.entry, here.tests, here.versions, ended.noticed),
 			...ended.tests === undefined
 				? {}
 				: { "tests": ended.tests },
 			...ended.effects === undefined || ended.effects.length === 0
 				? {}
-				: { "effects": ended.effects }
+				: { "effects": ended.effects },
+			...ended.noticed === undefined
+				? {}
+				: { "noticed": ended.noticed }
 		};
 		const kept = `${root}/${started.lasts === true
 			? runsPath(user, "local")

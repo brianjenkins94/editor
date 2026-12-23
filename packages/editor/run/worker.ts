@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
-import type { Call, Fork, Here, Run, Starting } from "@brianjenkins94/tsval";
+import type { Call, Fork, Here, Run, Starting, Without } from "@brianjenkins94/tsval";
 import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { Spawned } from "almostnode/runtime";
@@ -64,6 +64,8 @@ export interface Started {
 	"port": MessagePort;
 	"policy": Policy;
 	"live"?: boolean;
+	// (a run that's only tried, whole or without a statement, to see what its tests notice: F-125)
+	"trial"?: { "without"?: Without };
 	// (0 until the workspace's package.json files are resolved, then 1)
 	"synced": SharedArrayBuffer;
 	// (what the session's runs share: its packages from npm and the code almostnode made ready to run, D-7)
@@ -432,7 +434,8 @@ async function esbuildOff(): Promise<void> {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped, on the run host's copy of the
 // workspace (D-51).
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, live, synced, store, disk, tmp } = event.data as Started;
+	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, trial, "live": saved, synced, store, disk, tmp } = event.data as Started;
+	const live = saved === true || trial !== undefined;
 
 	port = (event.data as Started).port;
 	port.onmessage = told;
@@ -532,7 +535,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const sampler = createSampler();
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
+	const [{ Halt, isPrograms, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
 		import("../npm/install"),
@@ -711,12 +714,14 @@ addEventListener("message", async function(event: MessageEvent) {
 		}
 	});
 
+	const directory = (): string => packages.getProcess().cwd();
+
 	packages.getProcess().execArgv = execArgv;
 	wranglerHost.worker = (main: string) => packages.requireFrom(main, {})(main);
 
 	// A worker_threads Worker is a Web Worker of this one's, over the same files (D-27). (its file by its real path: a
 	// package's link in /node_modules is in this worker's memory, which the thread hasn't)
-	setThreads(function(filename, options) {
+	function threads(filename: string, options: Parameters<Parameters<typeof setThreads>[0]>[1]): ReturnType<Parameters<typeof setThreads>[0]> {
 		const thread = new Worker(new URL("./thread.ts", import.meta.url), { "type": "module" });
 		const writes = new MessageChannel();
 
@@ -762,12 +767,12 @@ addEventListener("message", async function(event: MessageEvent) {
 				thread.terminate();
 			}
 		};
-	});
+	}
 
 	// node, as the program runs it on a file, is a run of its own, which the workbench starts while this one waits, as
 	// node-test.test.ts runs node on the tests it wrote. Another command runs as the terminal runs it, in the environment
 	// it's started with, while this one waits too (D-46).
-	setSpawner(function(command, spawned, options) {
+	function spawner(command: string, spawned: string[], options: Parameters<Parameters<typeof setSpawner>[0]>[2]): Spawned {
 		const name = command.split("/").at(-1);
 		const { env } = packages.getProcess();
 
@@ -788,7 +793,16 @@ addEventListener("message", async function(event: MessageEvent) {
 		Atomics.wait(words, 0, 0);
 
 		return JSON.parse(new TextDecoder().decode(new Uint8Array(reply, 8, words[1]).slice())) as Spawned;
-	}, () => packages.getProcess());
+	}
+
+	// (a trial starts neither, whatever the policy allows: it has nothing to start them with, so they fail as where nothing
+	// can be started)
+	setThreads(trial === undefined
+		? threads
+		: undefined);
+	setSpawner(trial === undefined
+		? spawner
+		: undefined, () => packages.getProcess());
 
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
 	// continue it; Stop ends the worker, waiting or not)
@@ -906,6 +920,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const gate: Gate = {
 		"policy": policy,
 		"live": live,
+		"trial": trial !== undefined,
 		"tmp": "/tmp",
 		"bytes": (text) => (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer.from(text),
 		"ask": function(asked) {
@@ -998,7 +1013,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			return loaded;
 		}
 
-		const known = gated.get(name) ?? gatedFs(callerFs(loaded as Record<string, unknown>, "program"), cwd, gate, name === "fs"
+		const known = gated.get(name) ?? gatedFs(callerFs(loaded as Record<string, unknown>, "program"), directory, gate, name === "fs"
 			? "fs"
 			: "fsPromises", name === "fs/promises");
 
@@ -1062,7 +1077,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			return gatedChildProcess(loaded as Record<string, unknown>, by);
 		}
 
-		return gatedFs(loaded as Record<string, unknown>, cwd, by, id === "fs"
+		return gatedFs(loaded as Record<string, unknown>, directory, by, id === "fs"
 			? "fs"
 			: "fsPromises", id === "fs/promises");
 	}
@@ -1327,6 +1342,23 @@ addEventListener("message", async function(event: MessageEvent) {
 				// (the program's ticks, which its packages share, as Node's process has one queue)
 				"ticks": runTicks,
 				"starting": starting,
+				// (a rejection the program leaves unhandled is its process's to hear, and ends it if nothing there does, as Node's)
+				"crashing": function(crash) {
+					addEventListener("unhandledrejection", function(rejected) {
+						const { reason, promise } = rejected as PromiseRejectionEvent;
+
+						if (!isPrograms(promise)) {
+							return;
+						}
+
+						rejected.preventDefault();
+
+						if (!packages.getProcess().emit("unhandledRejection", reason, promise) && !packages.getProcess().emit("uncaughtException", reason, "unhandledRejection")) {
+							crash(reason);
+						}
+					});
+				},
+				"without": trial?.without,
 				"statement": isTestFile(path)
 					? reaching
 					: statement,

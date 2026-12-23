@@ -1,8 +1,15 @@
 {
   "title": "What a file's tests notice broken",
-  "why": "Each statement a test runs is skipped in turn, and the test run again, to see whether it notices. A test that notices none is shown in Problems as a drop candidate, for a person to decide. At pre-cut it was workbench/test-notice.ts (editor.tests.notice), kept in .silo/local/notice, and build/selection-replay.ts, with the agent tool runs_notice.",
+  "why": "You see which tests would notice if the code they run were broken, so one that wouldn't can go: a test that's only ever been green may be a good one whose code never broke, and this tells them apart. Tests: What This File's Tests Notice Broken runs the open file's tests whole, then again with one statement they ran left out, as if it weren't written (tsval's `without`), the one most of them ran first, until each test has noticed one, by failing or by not ending. A test that noticed one earns its place and isn't tried again, so good tests take a run or two. One that notices none of the statements it runs is a drop candidate, on its line in Problems, for a person to decide: nothing deletes a test. A test file's tests are tried on the code of its own package that isn't a test, each on what it ran, and a module's inline tests, as the one test they are, on the module outside them. A declaration isn't left out, since its name then can't be read, and neither is what runs only as a file loads. A run with a statement gone can do what the program never would, so it's only tried (run/worker.ts, capabilities/gate.ts): it writes to its temporary folder and nowhere else, whatever the policy allows, starts and fetches nothing, reaches none of the editor's hub, stops nothing at a breakpoint, shows nothing in the Margin, and isn't kept as a run or as evidence. A test that doesn't pass that way with nothing left out is said to be unchecked, with why and the last it said, and so is one whose code runs in almostnode, not tsval, as the API's Worker does (D-25). The runs kept say which tests to check: Tests: Check Tests That Never Failed lists the files whose tests have never failed, by how many versions of their code they've passed over, then how many runs, with a module's inline tests after, and picks the first (shared/test-standing.ts). The runs a check tries aren't kept, but it's kept as a run of its own with what it found of each test, so one it settled isn't doubted again until its file changes, and one it couldn't try comes last. A check is listed with what's running, so it can be stopped. An agent's runs_suspects and runs_notice ask the same (`tests.suspects`, `tests.notice`). It can't say whether another test would notice the same, or see a test that notices only by throwing on the way to an assertion it hasn't got.",
   "parent": "F-70",
+  "owns": [
+    "packages/editor/shared/test-standing.ts",
+    "packages/editor/test/in-editor/test-notice.spec.ts",
+    "packages/editor/workbench/test-notice.ts"
+  ],
   "needs": [
-    "F-45"
+    "F-44",
+    "F-45",
+    "F-58"
   ]
 }

@@ -7,7 +7,8 @@ import { Machine } from "./machine";
 
 export { Halt } from "./bindings";
 export type { Fork } from "./fork";
-export type { Branch, Call, Here, Impure, Observed, Purity, Starting, Statement, Tell, Told, ToldCall, Value, Visible, Waiting } from "./machine";
+export type { Branch, Call, Here, Impure, Observed, Purity, Starting, Statement, Tell, Told, ToldCall, Value, Visible, Waiting, Without } from "./machine";
+export { isPrograms } from "./promises";
 export { timers } from "./timers";
 
 // `effects` are the host's functions that do something to the world, as its console's, each by what to call it (D-12).
@@ -18,7 +19,9 @@ export { timers } from "./timers";
 // hook can stop the program.
 // `ticks` runs Node's nextTick queue: called as each timer's callback returns, before the jobs it queued, as Node runs it.
 // `entering` is called as `statement` is, as a function that's one expression starts it.
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void }
+// `crashing` is given what ends the program with an error, for a host that hears of a rejection nothing handles (isPrograms).
+// `without` is a statement coverage counts that the program goes without, to see what notices (F-125).
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "without"?: Without }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -33,6 +36,11 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	machine.ticks = options["ticks"];
 	machine.begun = options["starting"];
 	machine.locate = options["locate"];
+	machine.without = options["without"];
+	// (the host hears of a rejection nothing handles, and says whether the program ends with it)
+	options["crashing"]?.(function(error) {
+		machine.crash(error);
+	});
 	// (Skip Waits, switched by the host as the run goes)
 	options["skipping"]?.(function(skips) {
 		machine.skipWaits(skips);
@@ -3201,6 +3209,27 @@ if (isEntry(import.meta)) {
 		]);
 		assert.ok(performance.now() - skipStart < 5000);
 
+		// A program goes without one statement, wherever it would run, as if it weren't written: a loop's body too.
+		logged.length = 0;
+		const without = await run(await program("without.ts", [
+			"let total = 0;",
+			"for (const each of [1, 2, 3]) {",
+			"\ttotal += each; console.log(each);",
+			"}",
+			"console.log(total);"
+		]), {
+			"globals": { "console": console },
+			"without": { "file": at("without.ts"), "line": 2, "character": 1 }
+		});
+
+		assert.equal(without.error, undefined);
+		assert.deepEqual(logged, [
+			[1],
+			[2],
+			[3],
+			[0]
+		]);
+
 		// Stopped, the host sees the run's timers still to fire, as the debugger's Variables view lists them (F-47): each by
 		// how it was set, its delay, how long until it's due on the run's clock, and its callback.
 		const waits: unknown[] = [];
@@ -3297,6 +3326,43 @@ if (isEntry(import.meta)) {
 		assert.equal((halted.error as Error).message, "Process exited with code 3");
 		assert.deepEqual(logged, [
 			["started"]
+		]);
+
+		// A rejection nothing handles reaches the host, as Node's does, which ends the program with it: a module's inline tests
+		// run in an async function nothing waits for fail when one does (F-125). One that's handled doesn't, however late in
+		// the same turn.
+		logged.length = 0;
+
+		const { isPrograms } = await import("./promises");
+		let crash: (error: unknown) => void;
+
+		function unhandled(reason: unknown, promise: Promise<unknown>) {
+			assert.equal(isPrograms(promise), true);
+			crash(reason);
+		}
+
+		process.on("unhandledRejection", unhandled);
+
+		const crashed = await run(await program("unwaited.ts", [
+			"const handled = Promise.reject(new Error(\"handled\"));",
+			"",
+			"Promise.resolve().then(() => handled.catch((error) => console.log(error.message)));",
+			"setTimeout(() => console.log(\"timer\"), 50);",
+			"void (async function() {",
+			"\tawait handled.catch(() => undefined);",
+			"\tthrow new Error(\"Nothing waits.\");",
+			"})();"
+		]), {
+			"globals": { "console": console, ...timers },
+			"crashing": function(crashes) {
+				crash = crashes;
+			}
+		});
+
+		process.off("unhandledRejection", unhandled);
+		assert.equal((crashed.error as Error).message, "Nothing waits.");
+		assert.deepEqual(logged, [
+			["handled"]
 		]);
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });

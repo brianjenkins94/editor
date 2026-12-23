@@ -50,6 +50,7 @@ import { installRepositoryTools } from "./repository-tools";
 import { installRunningStatus } from "./running-status";
 import { installTasks, tasksExtension } from "./tasks";
 import { createBashProcess, serveTerminals } from "./terminal";
+import { installTestNotice, testNoticeExtension } from "./test-notice";
 import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
 import { watchVersions } from "./versions";
@@ -293,7 +294,8 @@ function maybeBoot(): void {
 				"architectureCheck": ownApi(architectureCheckExtension),
 				"fsTrace": ownApi(fsTraceExtension),
 				"gitHistory": ownApi(gitHistoryExtension),
-				"eslint": ownApi(eslintExtension)
+				"eslint": ownApi(eslintExtension),
+				"testNotice": ownApi(testNoticeExtension)
 			};
 
 			bridgeExt.setAsDefaultApi().catch((error: unknown) => {
@@ -340,6 +342,7 @@ function maybeBoot(): void {
 				const backlog = backlogReader(api as typeof import("vscode"), paneLog);
 
 				installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog);
+				installTestNotice(await own.testNotice, (await mounting)?.buffer, nodeRunner.runs, bablr, workbenchHub, paneLog);
 				installBacklog(await own.backlog, workbenchHub, backlog);
 				installDecisions(await own.decisions, workbenchHub, backlog);
 				installFsTrace(workbenchHub, await own.fsTrace, paneLog);

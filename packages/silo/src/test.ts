@@ -60,7 +60,7 @@ export async function runTests(files: string[], runner: string, cwd: string, par
 				"id": testId(file, test.titles),
 				"outcome": test.outcome,
 				"ms": test.ms
-			}))))
+			})), root))
 		};
 	} finally {
 		await fs.rm(folder, { "force": true, "recursive": true });
@@ -92,7 +92,7 @@ export async function runInline(files: string[], runner: string, cwd: string, pa
 					: "fail",
 				"ms": performance.now() - started
 			}
-		]);
+		], root);
 	}), span);
 
 	return {
@@ -132,6 +132,9 @@ if (isEntry(import.meta)) {
 				["src/passes.ts#", "pass"]
 			]
 		]);
+
+		// (each with the version of its file git has for it, so a test's history says over how many it's passed)
+		assert.deepEqual(inline.runs[0].files, { "src/fails.ts": "d8c00512d660196f948bd2b260468ea03ccee7ca" });
 
 		// A runner that can't be started is an error, not a failing test: Node says it isn't there, and the editor, where
 		// nothing but node can be spawned, says it can't start one, and a test that never ran isn't reported as failed.

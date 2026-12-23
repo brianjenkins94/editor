@@ -30,6 +30,29 @@ const runs: ToolFamily = ({ request }) => [
 		})
 	},
 	{
+		"timeoutMs": 1_800_000,
+		"tool": defineTool({
+			"name": "runs_notice",
+			"config": {
+				"description": "What a test file's tests, or a module's inline tests, notice broken, as Tests: What This File's Tests Notice Broken checks it: they run whole, then again with a statement they ran left out, one at a time, until each has noticed one. One that notices none of them is a drop candidate (drop), marked in Problems, for a person to decide: say so, don't delete it. These runs write only to their temporary folder and start and fetch nothing, so a test that needs more is unchecked, with why and the last it said. They aren't kept, but what each test noticed is, so runs_suspects doesn't name it again until its file changes. Returns { file, runs, tests: [{ id, statements, tried, noticed?, unchecked? }], drop, unchecked?, said?, stopped? }.",
+				"inputSchema": {
+					"file": z.string().describe("The test file, or module with inline tests, from the workspace's root.")
+				}
+			},
+			"handler": async ({ file }, { signal }) => ok(request("tests.notice", { "file": file }, signal))
+		})
+	},
+	{
+		"tool": defineTool({
+			"name": "runs_suspects",
+			"config": {
+				"description": "Which tests are worth checking with runs_notice, from the runs kept: the files whose tests have never failed, the most doubtful first, by how many versions of their code they've been green over, then how many runs. A test already found to notice something isn't named until its file changes, and one that couldn't be tried comes last, with why. Returns { suspects: [{ file, tests, runs, versions, unchecked? }], drop: the tests found to notice nothing, for a person to decide }.",
+				"inputSchema": {}
+			},
+			"handler": async (_args, { signal }) => ok(request("tests.suspects", undefined, signal))
+		})
+	},
+	{
 		"tool": defineTool({
 			"name": "runs_list",
 			"config": {

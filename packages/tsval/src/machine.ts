@@ -202,6 +202,9 @@ interface Place { "file": string; "start": number; "end": number; "line": number
 
 export type Starting = (place: Readonly<Pick<Place, "file" | "line" | "character">>) => void;
 
+// A statement the program goes without, as if it weren't written, by where it starts.
+export type Without = Readonly<Pick<Place, "file" | "line" | "character">>;
+
 const PLACES = new WeakMap<ts.Node, Place>();
 
 function placeOf(node: ts.Node): Place {
@@ -293,6 +296,8 @@ export class Machine {
 	public told?: Tell;
 	// (told each statement coverage counts as it starts, by its place, one object for each statement)
 	public begun?: Starting;
+	// (the statement it goes without, if it does)
+	public without?: Without;
 	// (Node's nextTick queue, run as a timer's callback returns, RunOptions' ticks)
 	public ticks?: () => void;
 
@@ -414,6 +419,10 @@ export class Machine {
 		const place = statementOf(node);
 
 		if (place.ambient) {
+			return;
+		}
+
+		if (this.without !== undefined && place.counted && place.line === this.without.line && place.character === this.without.character && place.file === this.without.file) {
 			return;
 		}
 
@@ -1550,9 +1559,14 @@ export class Machine {
 		this.resume(task);
 	}
 
+	// The program ends with what nothing in it handled, as Node's process does.
+	public crash(error: unknown): void {
+		this.halt(new Halt("Nothing handled a rejection."), error);
+	}
+
 	// The program ends: no job or await of its own runs after, and no timer of its own fires.
-	private halt(error: Halt): void {
-		this.halted ??= error;
+	private halt(halt: Halt, error: unknown = halt): void {
+		this.halted ??= halt;
 		this.halting.reject(error);
 
 		for (const id of [

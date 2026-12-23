@@ -95,7 +95,10 @@ export interface Answered { "verdict": Verdict; "value"?: unknown; "decided": No
 // went and what decided it, for the run's record (F-64). `bytes` makes the program's own Buffer of a text given to it. A
 // package's gate says which package, by `name@version`, and what its baseline knows it to do (D-36).
 // (`tmp`: the run's temporary folder, os.tmpdir(), where a write is made unasked)
-export interface Gate { "policy": Policy; "ask": (asked: Asked) => Answered; "live"?: boolean; "tmp"?: string; "effects"?: Map<string, Effect>; "bytes"?: (text: string) => Uint8Array; "package"?: string; "known"?: readonly string[] }
+// `trial` is a live run whose writes there are made, so a test that writes its own files runs whole, and whose other calls
+// are denied, not skipped, so none looks as if it went well (F-125). It has nothing to start a command with (run/worker.ts),
+// so one goes on to fail as it does where nothing can be started, unless a rule says otherwise.
+export interface Gate { "policy": Policy; "ask": (asked: Asked) => Answered; "live"?: boolean; "trial"?: boolean; "tmp"?: string; "effects"?: Map<string, Effect>; "bytes"?: (text: string) => Uint8Array; "package"?: string; "known"?: readonly string[] }
 
 const HOW: Record<Verdict, Effect["how"]> = {
 	"allow": "made",
@@ -205,12 +208,16 @@ function answerOf(gate: Gate, capability: string, resource: string, callee: stri
 	}
 
 	const disposition = effectiveDisposition(gate.policy, capability, resource, dangerous, { "trigger": trigger });
+	const undenied = disposition === "allow" || disposition === "review";
+	const temporary = capability === "fs:write" && gate.tmp !== undefined && (resource === gate.tmp || resource.startsWith(gate.tmp + "/"));
 
 	if (gate.live === true) {
 		return {
-			"verdict": disposition === "allow" && capability === "fs:read"
+			"verdict": (disposition === "allow" && capability === "fs:read") || (gate.trial === true && undenied && (temporary || capability === "exec"))
 				? "allow"
-				: "skip",
+				: gate.trial === true && disposition !== "skip"
+					? "deny"
+					: "skip",
 			"decided": "policy"
 		};
 	}
@@ -219,7 +226,7 @@ function answerOf(gate: Gate, capability: string, resource: string, callee: stri
 		return { "verdict": disposition, "decided": "policy" };
 	}
 
-	if (capability === "fs:write" && gate.tmp !== undefined && (resource === gate.tmp || resource.startsWith(gate.tmp + "/"))) {
+	if (temporary) {
 		return { "verdict": "allow", "decided": "policy" };
 	}
 
@@ -349,7 +356,8 @@ function landed(realpath: ((path: string) => string) | undefined, path: string):
 
 // (`real`: the fs whose realpathSync finds where a write lands, and whose constants number an open's flags: fs.promises,
 // gated as fs's, has neither)
-export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, callee = "fs", promises = false, real = fs): Record<string, unknown> {
+// (`cwd`: where the program is as it calls, since process.chdir moves it)
+export function gatedFs(fs: Record<string, unknown>, cwd: () => string, gate: Gate, callee = "fs", promises = false, real = fs): Record<string, unknown> {
 	const realpath = typeof real["realpathSync"] === "function"
 		? (path: string): string => (real["realpathSync"] as (path: string) => string).call(real, path)
 		: undefined;
@@ -366,7 +374,7 @@ export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, ca
 		const real = fs[method] as (...args: unknown[]) => unknown;
 
 		gated[method] = function(...args: unknown[]) {
-			const path = resolved(cwd, args[LINKS.has(method)
+			const path = resolved(cwd(), args[LINKS.has(method)
 				? 1
 				: 0]);
 			const how = OPENS.has(method) && opensToWrite(args[1], constants)
@@ -376,7 +384,7 @@ export function gatedFs(fs: Record<string, unknown>, cwd: string, gate: Gate, ca
 				? landed(realpath, path)
 				: path, `${callee}.${method}`);
 			const { verdict, value } = LANDS.has(method) && at.verdict === "allow"
-				? decidedOf(gate, "fs:write", landed(realpath, resolved(cwd, args[1])), `${callee}.${method}`)
+				? decidedOf(gate, "fs:write", landed(realpath, resolved(cwd(), args[1])), `${callee}.${method}`)
 				: at;
 
 			if (verdict === "allow") {
@@ -674,7 +682,7 @@ if (isEntry(import.meta)) {
 			};
 		}
 	};
-	const gated = gatedFs(fs, folder, gate) as unknown as typeof import("node:fs");
+	const gated = gatedFs(fs, () => folder, gate) as unknown as typeof import("node:fs");
 	const was = process.cwd();
 
 	// (the program's fs finds a relative path from its directory, as Node's does)
@@ -712,8 +720,8 @@ if (isEntry(import.meta)) {
 
 		// A package's write its baseline knows it to do is made unasked, counted as the package's and decided by its baseline;
 		// a package whose baseline doesn't know it to write is asked about (D-36).
-		const writer = gatedFs(fs, folder, packageGate(gate, "writer@1.0.0", ["fs:write"])) as unknown as typeof import("node:fs");
-		const reader = gatedFs(fs, folder, packageGate(gate, "reader@1.0.0", ["fs:read"])) as unknown as typeof import("node:fs");
+		const writer = gatedFs(fs, () => folder, packageGate(gate, "writer@1.0.0", ["fs:write"])) as unknown as typeof import("node:fs");
+		const reader = gatedFs(fs, () => folder, packageGate(gate, "reader@1.0.0", ["fs:read"])) as unknown as typeof import("node:fs");
 
 		asked.length = 0;
 		writer.writeFileSync("package.txt", "p");
@@ -939,7 +947,8 @@ if (isEntry(import.meta)) {
 		"ask": gate.ask,
 		"tmp": "/tmp"
 	};
-	const program = gatedFs(mounted, "/workspace", run) as unknown as typeof import("node:fs");
+	let at = "/workspace";
+	const program = gatedFs(mounted, () => at, run) as unknown as typeof import("node:fs");
 	const unchanged = (): void => {
 		assert.equal(mounted.readFileSync("/workspace/index.ts", "utf8"), "original");
 	};
@@ -956,6 +965,35 @@ if (isEntry(import.meta)) {
 	assert.throws(() => {
 		program.writeFileSync("/tmp/cache/config.mjs", "d");
 	}, { "code": "EACCES" });
+	run.policy = EMPTY_POLICY;
+
+	// A relative path is decided from where the program is, not where it began: once it's moved to the workspace, a write
+	// it makes there is asked about.
+	at = "/tmp/cache";
+	program.writeFileSync("config.mjs", "c");
+	assert.deepEqual(asked, []);
+	at = "/workspace";
+	assert.throws(() => {
+		program.writeFileSync("index.ts", "moved");
+	}, { "code": "EACCES" });
+	assert.equal(asked.at(-1)?.resource, "/workspace/index.ts");
+
+	// A trial writes there and nowhere else, even where the policy allows it, and asks nothing.
+	asked.length = 0;
+	run.live = true;
+	program.writeFileSync("/tmp/cache/config.mjs", "live");
+	assert.equal(mounted.readFileSync("/tmp/cache/config.mjs", "utf8"), "c");
+	run.trial = true;
+	run.policy = withRule(EMPTY_POLICY, "fs:write", "/workspace/index.ts", "allow");
+	program.writeFileSync("/tmp/cache/config.mjs", "trial");
+	assert.throws(() => {
+		program.writeFileSync("/workspace/index.ts", "trial");
+	}, { "code": "EACCES" });
+	assert.equal(mounted.readFileSync("/tmp/cache/config.mjs", "utf8"), "trial");
+	unchanged();
+	assert.deepEqual(asked, []);
+	run.live = false;
+	run.trial = false;
 	run.policy = EMPTY_POLICY;
 
 	// A write is decided where it lands: through a link there, a workspace file is asked about as itself.

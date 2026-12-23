@@ -1,6 +1,6 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { RanTest, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as path from "node:path";
 import { isCI } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
@@ -21,7 +21,15 @@ function userOf() {
 		: gitUser(process.cwd())) ?? "local";
 }
 
-export function runEntry(entry: string, title: string, startedAt: string, tests: RanTest[]): RunEnvelope {
+// The version of a file a run ran, git's blob id for it. (with the line endings git keeps, on Windows too)
+function versionOf(file: string): string {
+	const text = fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+
+	return createHash("sha1").update(`blob ${String(Buffer.byteLength(text))}\0${text}`).digest("hex");
+}
+
+// (with where its repository is, the version of the file it ran)
+export function runEntry(entry: string, title: string, startedAt: string, tests: RanTest[], root?: string): RunEnvelope {
 	return {
 		"type": "run",
 		"id": randomUUID(),
@@ -35,7 +43,9 @@ export function runEntry(entry: string, title: string, startedAt: string, tests:
 			: 0,
 		"user": userOf(),
 		"environment": nodeEnvironment(),
-		"files": {},
+		"files": root === undefined
+			? {}
+			: { [entry]: versionOf(path.join(root, entry)) },
 		"tests": tests
 	};
 }

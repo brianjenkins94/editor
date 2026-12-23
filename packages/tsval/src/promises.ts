@@ -29,9 +29,14 @@ interface Kept {
 	"host": Omit<Capability, "promise">;
 	// (whether each pair of its resolving functions has been called, kept here so a fork keeps it)
 	"resolutions": { "resolved": boolean }[];
+	// (whether the program reacts to it: until it does, a rejection is reported unhandled by the host, as Node's is)
+	"handled"?: true;
 }
 
 const KEPT = new WeakMap<Promise<unknown>, Kept>();
+
+// Whether the program made a promise, for a host told that a rejection wasn't handled.
+export const isPrograms = (promise: Promise<unknown>): boolean => KEPT.has(promise);
 
 // What the host settled each of its promises to, once it has, and when, on the run's clock. A step back doesn't undo
 // it, as the host won't settle it twice, and the clock reads the same after it again.
@@ -54,11 +59,6 @@ export function capability(machine: Machine): Capability {
 		"resolutions": []
 	};
 
-	// (the program's handlers are the machine's, so the host sees none: one of its own keeps a rejection the program
-	// handles from being reported as unhandled)
-	void Reflect.apply(hostCatch, promise, [
-		() => undefined
-	]);
 	KEPT.set(promise, kept);
 	machine.unsettled.add(kept);
 
@@ -270,6 +270,15 @@ export function resettle(machine: Machine): void {
 // time, and its job is queued then.
 export function perform(machine: Machine, promise: Promise<unknown>, reaction: Reaction): void {
 	const kept = KEPT.get(promise) ?? adopted(machine, promise);
+
+	// (the program's handlers are the machine's, so the host sees none: one of its own keeps a rejection the program
+	// handles from being reported as unhandled)
+	if (kept.handled !== true && KEPT.has(promise)) {
+		kept.handled = true;
+		void Reflect.apply(hostCatch, promise, [
+			() => undefined
+		]);
+	}
 
 	if (kept.state === "pending") {
 		kept.reactions.push(reaction);
