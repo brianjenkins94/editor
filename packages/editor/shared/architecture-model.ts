@@ -272,10 +272,33 @@ const subjects: SubjectFamily[] = [
 		"from": ["debug-mcp", "root"],
 		"to": ["root", "shell"]
 	},
+	// (a tool's call, stopped where its code starts for the person to step)
+	{
+		"pattern": "tool_step.*.*",
+		"from": ["debug-mcp"],
+		"to": ["root", "shell"]
+	},
 	{
 		"pattern": "agent.tools",
 		"from": ["bridge"],
 		"to": ["debug-mcp"]
+	},
+	// (the agent pane, on a link of its own: each call as it's asked, chosen and answered, the last ones, and one held for
+	// the person)
+	{
+		"pattern": "agent.exchange.*",
+		"from": ["debug-mcp"],
+		"to": ["shell"]
+	},
+	{
+		"pattern": "agent.exchanges",
+		"from": ["shell"],
+		"to": ["debug-mcp"]
+	},
+	{
+		"pattern": "agent.hold.*",
+		"from": ["debug-mcp"],
+		"to": ["shell"]
 	},
 	// (which tab this is to a linked debug-mcp, for the agent pane)
 	{
