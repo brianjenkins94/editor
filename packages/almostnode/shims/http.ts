@@ -605,49 +605,13 @@ function forwardWsFrame(nativeWs: globalThis.WebSocket, opcode: number, payload:
 	}
 }
 
-// The ws library reaches for these on its socket.
-type UpgradeSocket = Socket & {
-	"cork"?: () => void;
-	"uncork"?: () => void;
-	// eslint-disable-next-line ts/naming-convention -- Node's own name, which ws reads.
-	"_readableState"?: { "endEmitted": boolean; "length": number };
-	// eslint-disable-next-line ts/naming-convention -- Node's own name, which ws reads.
-	"_writableState"?: { "finished": boolean; "errorEmitted": boolean };
-};
-
 // A socket ws can hold as a connection's: what ws writes to it goes to `written`, and what's pushed to it ws reads.
-function upgradeSocket(written: (data: Uint8Array) => void): UpgradeSocket {
-	const socket: UpgradeSocket = new Socket();
+function upgradeSocket(written: (data: Uint8Array) => void): Socket {
+	const socket = new Socket();
 
-	// (ws corks and uncorks to batch, and nothing is batched here)
-	socket.cork = function() {
-		// (nothing to hold back)
-	};
-
-	socket.uncork = function() {
-		// (nothing to release)
-	};
-
-	// (ws reads these when the socket closes)
-	socket._readableState = { "endEmitted": false, "length": 0 };
-	socket._writableState = { "finished": false, "errorEmitted": false };
-
-	socket.write = function(chunk: Uint8Array | string, encodingOrCallback?: BufferEncoding | ((error?: Error | null) => void), callback?: (error?: Error | null) => void): boolean {
-		const done = typeof encodingOrCallback === "function"
-			? encodingOrCallback
-			: callback;
-
-		written(typeof chunk === "string"
-			? Buffer.from(chunk)
-			: new Uint8Array(chunk));
-
-		if (done !== undefined) {
-			queueMicrotask(() => {
-				done(null);
-			});
-		}
-
-		return true;
+	socket._write = function(chunk: Uint8Array, _encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
+		written(new Uint8Array(chunk));
+		callback();
 	};
 
 	return socket;
@@ -998,9 +962,7 @@ export class ClientRequest extends Writable {
 			socket._receiveData(Buffer.from(frame));
 
 			setTimeout(() => {
-				socket._readableState.endEmitted = true;
-				socket._receiveEnd();
-				socket.emit("close", false);
+				socket.destroy();
 			}, 10);
 		};
 
@@ -1270,7 +1232,7 @@ export function loopbackWebSocket(Elsewhere: typeof WebSocket): typeof WebSocket
 		public onerror: ((event: Event) => void) | null = null;
 		public onmessage: ((event: MessageEvent) => void) | null = null;
 		public onopen: ((event: Event) => void) | null = null;
-		readonly #socket: UpgradeSocket;
+		readonly #socket: Socket;
 		#received = new Uint8Array(0);
 		#closing = false;
 
@@ -1751,6 +1713,19 @@ if (isEntry(import.meta)) {
 	const fetchHere = loopback(async () => Promise.reject(new Error("It was sent elsewhere.")));
 
 	assert.equal(await (await fetchHere(`http://${address}/`)).text(), "here");
+
+	// A connection a server here ends says it closed at both ends: ws waits to hear it before its own server closes.
+	const ended = new Promise<void>(function(resolve) {
+		server.on("upgrade", function(_request, socket: Socket) {
+			socket.on("close", resolve);
+			socket.end();
+		});
+	});
+
+	await new Promise(function(resolve) {
+		new (loopbackWebSocket(undefined))(`ws://${address}`).onclose = resolve;
+	});
+	await ended;
 	server.close();
 	await assert.rejects(fetchHere(`http://${address}/`), function(error: Error) {
 		return (error.cause as { "code": string }).code === "ECONNREFUSED";
