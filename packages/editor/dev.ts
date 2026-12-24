@@ -1,3 +1,4 @@
+import * as path from "node:path";
 import { polyfillNodeRolldown } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { createServer } from "vite";
 import { hostPlugins, logger, preBuild, root } from "./build";
@@ -5,7 +6,7 @@ import { hostPlugins, logger, preBuild, root } from "./build";
 // (what's built before it listens takes seconds on a machine, and minutes in the editor, with nothing said: F-133)
 logger.info("building ESLint's bundle and the workbench...");
 
-await preBuild(true);
+const kept = await preBuild(true);
 
 const server = await createServer({
 	"customLogger": logger,
@@ -18,6 +19,22 @@ const server = await createServer({
 	"plugins": hostPlugins(),
 	"server": process.env["PORT"] === undefined ? {} : { "port": Number(process.env["PORT"]), "strictPort": true }
 });
+
+if (kept !== undefined) {
+	const files = new Set(kept.files.map((file) => path.resolve(file)));
+	const { watcher } = server;
+
+	// (as rolldown builds it again once it's watching: the first change here starts that)
+	watcher.add(kept.files);
+	watcher.on("all", function changed(event, file) {
+		if (files.has(path.resolve(file))) {
+			watcher.off("all", changed);
+			logger.info(`building the workbench: ${path.relative(root, file)} changed...`);
+			void kept.build();
+		}
+	});
+	logger.info("the workbench is as it was built: nothing it's made from has changed");
+}
 
 await server.listen();
 

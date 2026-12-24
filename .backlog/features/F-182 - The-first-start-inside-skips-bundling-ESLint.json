@@ -1,0 +1,5 @@
+{
+  "title": "The first start inside skips bundling ESLint",
+  "why": "The editor served from its workspace for the first time takes about 3.5 minutes, 2 of them esbuild's WebAssembly bundling ESLint (F-133). The editor around it already serves that bundle, so where the packages it's made from are the same versions, it could be copied.",
+  "parent": "F-133"
+}

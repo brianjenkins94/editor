@@ -4,6 +4,7 @@ import type { CommandDefinition, CommandResult, Handler, Implementation } from "
 import { juvy } from "@brianjenkins94/util/juvy";
 import { command, run, subcommands } from "@brianjenkins94/util/juvy/cli";
 import { defineCommand } from "just-bash/browser";
+import { ownContext } from "./stopping";
 
 // The options before a subcommand that the command declares, each with the argument after it, and what follows them.
 function lifted(definition: CommandDefinition, given: string[]): { "leading": Record<string, string[]>; "args": string[] } {
@@ -22,7 +23,8 @@ function lifted(definition: CommandDefinition, given: string[]): { "leading": Re
 }
 
 export function toCommand(definition: CommandDefinition, implementation?: Implementation): Command {
-	return defineCommand(definition.name, async (given, ctx) => {
+	return defineCommand(definition.name, async (given, context) => {
+		const ctx = ownContext(context);
 		const { leading, args } = lifted(definition, given);
 		const instead = definition.subcommandsNotHere?.[args[0] ?? ""];
 

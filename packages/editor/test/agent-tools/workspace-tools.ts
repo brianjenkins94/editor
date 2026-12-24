@@ -103,7 +103,9 @@ test("a package's source is found, searched and read when a glob names node_modu
 	await ask("files.write", { "path": "node_modules/left/index.js", "content": "module.exports = \"left-over\";\n" });
 
 	assert.deepEqual((await ask("files.glob", { "pattern": "node_modules/left/**" })).files, ["node_modules/left/index.js"]);
-	assert.deepEqual((await ask("files.grep", { "pattern": "left-over", "glob": "node_modules/left" })).matches.map(({ file, line }) => [file, line]), [["node_modules/left/index.js", 1]]);
+	assert.deepEqual((await ask("files.grep", { "pattern": "left-over", "glob": "node_modules/left" })).matches.map(({ file, line }) => [file, line]), [
+		["node_modules/left/index.js", 1]
+	]);
 	assert.match((await ask("files.read", { "path": "node_modules/left/index.js" })).content, /left-over/u);
 	assert.equal((await ask("files.grep", { "pattern": "left-over\";$" })).total, 0);
 	await ask("files.delete", { "path": "node_modules/left" });
@@ -178,15 +180,55 @@ test("a line that starts a server answers once it serves, and leaves it running"
 
 	// And curl asks it, as it would one on a machine: what it answers, its status, and an exit code that says it failed.
 	const curl = async (rest) => {
-		const { output: said, exitCode } = await ask("terminal.run", { "line": `curl ${rest}` });
+		const { "output": said, exitCode } = await ask("terminal.run", { "line": `curl ${rest}` });
 
-		return [exitCode, said.trimEnd()];
+		return [
+			exitCode,
+			said.trimEnd()
+		];
 	};
 
 	assert.deepEqual(await curl("-s localhost:4326/here"), [0, "GET /here"]);
 	assert.deepEqual(await curl("-sX POST -d a=1 localhost:4326/here | tr A-Z a-z"), [0, "post /here"]);
 	assert.deepEqual(await curl("-s -o /dev/null -w '%{http_code}\\n' localhost:4326/gone"), [0, "404"]);
 	assert.deepEqual(await curl("-fsS localhost:4326/gone"), [22, "curl: (22) The requested URL returned error: 404"]);
+	assert.equal(await ask("runs.stop", { "id": serving.run }), true);
+});
+
+test("a server started with & lets the line go on: its log is read while it runs, kill stops it, and tail -f follows a file until it's stopped", async () => {
+	await ask("files.write", { "path": "beside.mjs", "content": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => { console.log(request.url); response.end(\"hello\\n\"); }).listen(4327, () => console.log(\"listening\"));\n" });
+
+	const started = await ask("terminal.run", { "line": "node beside.mjs > beside.log 2>&1 & until curl -s localhost:4327/up; do sleep 0.5; done; cat beside.log" });
+
+	assert.equal(started.exitCode, 0, JSON.stringify(started));
+	assert.match(started.output, /hello\nlistening\n\/up\n\[1\] \d+$/u);
+
+	const line = async (text) => ask("terminal.run", { "line": text, "terminal": started.terminal });
+
+	assert.match((await line("ps; jobs")).output, /node beside\.mjs[\s\S]*\[1\] {2}\d+ Running/u);
+	assert.equal((await line("(sleep 1; echo later >> beside.log) & timeout 3 tail -n1 -f beside.log")).output.replace(/\n*\[2\] \d+$/u, ""), "/up\nlater");
+
+	// And what a program printed before timeout stopped it goes on down its pipe.
+	assert.equal((await line("timeout 5 node -e 'console.log(\"up\"); setInterval(() => {}, 100)' | tr a-z A-Z")).output, "UP");
+	assert.match((await line("kill %1; wait %1; echo $?; jobs")).output, /^143\n\[1\] {2}\d+ Terminated/u);
+	assert.equal((await ask("runs.list")).some(({ title, state }) => title === "node beside.mjs" && state === "running"), false);
+});
+
+test("node runs CommonJS: code given to -e, which finds what it requires from the folder it's run in, and a file", async () => {
+	const line = async (text) => (await ask("terminal.run", { "line": text })).output.trimEnd();
+
+	await ask("files.write", { "path": "common/two.js", "content": "exports.two = 2;\n" });
+	await ask("files.write", { "path": "common/main.js", "content": "const { two } = require(\"./two\");\n\nconsole.log(two, require.main === module, require(\"node:path\").basename(__dirname));\n" });
+	assert.equal(await line("cd common && node -e 'const fs = require(\"fs\"); console.log(require(\"./two\").two, fs.existsSync(\"main.js\"))'"), "2 true");
+	assert.equal(await line("node common/main.js"), "2 true common");
+});
+
+test("a request nothing awaits keeps its run going until it's answered, as Node's does", async () => {
+	await ask("files.write", { "path": "answers.mjs", "content": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => { setTimeout(() => response.end(\"slow\"), 500); }).listen(4328);\n" });
+
+	const { serving } = await ask("terminal.run", { "line": "node answers.mjs" });
+
+	assert.equal((await ask("terminal.run", { "line": "node -e 'fetch(\"http://localhost:4328\").then((answer) => answer.text()).then((text) => { console.log(text); })'" })).output, "slow\n");
 	assert.equal(await ask("runs.stop", { "id": serving.run }), true);
 });
 

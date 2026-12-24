@@ -5,7 +5,9 @@ const SHORT_ID = 8;
 
 function where(run: RunInfo): string {
 	return "terminal" in run.origin
-		? `terminal ${run.origin.terminal}`
+		? `terminal ${run.origin.terminal}${run.origin.background === true
+			? " &"
+			: ""}`
 		: run.origin.other;
 }
 

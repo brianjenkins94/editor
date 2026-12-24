@@ -13,6 +13,7 @@ import { sharedMount } from "../shared/shared-mount";
 import { WORKSPACE_BYTES } from "../shared/workspace-bytes";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { OVERRIDABLE_DEFAULTS } from "./default-files";
+import { timeKept, withTime } from "./kept-times";
 import { createChangeEvent, notFound, readOnly } from "./provider-base";
 import { restorePersisted } from "./restore";
 import { statCache } from "./stat-cache";
@@ -266,6 +267,10 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 			}
 
 			store.writeSync(inStore, contents, 0);
+
+			// (as it was: what's kept by a file's time, as a build's cache is, is good after a reload. One kept before times
+			// were has the same one at each, not the reload's)
+			store.touchSync(inStore, { "mtimeMs": timeKept(contents) ?? 1 });
 		};
 
 		let made = 0;
@@ -419,7 +424,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 						const contents = fs.readFileSync(file);
 						const encoded = typeof contents === "string" ? new TextEncoder().encode(contents) : contents;
 
-						objects.put(encoded, file);
+						objects.put(withTime(encoded, fs.statSync(file).mtimeMs), file);
 						written += 1;
 						bytes += encoded.byteLength;
 					}

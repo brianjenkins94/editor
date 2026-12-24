@@ -9,7 +9,8 @@ export interface RunInfo {
 	"title": string;
 	"kind": RunKind;
 	"cwd": string;
-	"origin": { "terminal": number } | { "other": string };
+	// (in the background, started with & in a terminal: the line it was in went on)
+	"origin": { "terminal": number; "background"?: true } | { "other": string };
 	"state": RunState;
 	"startedAt": number;
 	"endedAt"?: number;

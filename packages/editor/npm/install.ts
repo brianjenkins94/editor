@@ -82,7 +82,7 @@ function mount(modules: NodeModules, at: string, store: Store, disk: Packages, w
 		}
 
 		return store.get(fileKey);
-	});
+	}, want.version);
 }
 
 // A package the run's tree fetches, as the store keeps it.
@@ -203,6 +203,7 @@ export function installer(root: string, store: Store, disk: Packages, synced?: I
 
 		const modules = nodeModules();
 
+		modules.placing = install;
 		mount(modules, `/${name}`, store, disk, { "name": pinned.alias ?? name, "version": pinned.version, "tarball": pinned.tarball });
 
 		for (const [inner, version] of Object.entries(pinned.nested ?? {}).filter(([each]) => packages[nameOf(each)]?.platform !== true)) {
@@ -308,6 +309,10 @@ if (isEntry(import.meta)) {
 		assert.equal(version(`${MEMORY}/vite/node_modules/@rolldown/binding-wasm32-wasi`), "1.3.4");
 		assert.equal(install("vite"), true);
 		assert.deepEqual(fetched.slice(4), ["vite@8.4.1", "@rolldown/binding-wasm32-wasi@1.3.4"]);
+
+		// One nothing has required is there once a program looks for it, and one nothing pins isn't.
+		assert.equal(version(`${MEMORY}/@rolldown/binding-wasm32-wasi`), "1.4.0");
+		assert.equal(fs.existsSync(`${MEMORY}/left-pad/package.json`), false);
 
 		// The pins are read as a run first requires a package, once the workspace's package.json files are resolved, so
 		// one written after the run started counts.

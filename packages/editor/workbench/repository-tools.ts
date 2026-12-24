@@ -7,9 +7,9 @@ import { serve } from "@brianjenkins94/hub";
 import { PAGE_TOOL_NAME } from "@brianjenkins94/observability";
 import * as fs from "@brianjenkins94/util/fs";
 import { runInSession, sharedBuffer } from "../run/session";
+import { EVAL_DIR, evaluated } from "../shared/evaluated";
 import { REPOSITORY_TOOL_CALL, REPOSITORY_TOOLS, REPOSITORY_TOOLS_CHANGED } from "../shared/repository-tools";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
-import { EVAL_DIR, evaluated } from "./terminal/commands/node/node";
 
 // Where a repository's tools are, as this one's own are laid out (F-139).
 const TOOLS = "**/tools/*/tools.ts";
@@ -90,7 +90,9 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 			}
 		}
 
-		return [...byName.values()];
+		return [
+			...byName.values()
+		];
 	}
 
 	// The editor's own program over a tool's file, and what it answered.
@@ -114,16 +116,28 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 					"log": function(line) {
 						if (line.startsWith(mark)) {
 							// (nothing, for a tool that returns undefined)
-							answer = { "said": line === mark + "undefined" ? undefined : JSON.parse(line.slice(mark.length)) };
+							answer = {
+								"said": line === mark + "undefined"
+									? undefined
+									: JSON.parse(line.slice(mark.length))
+							};
 						} else {
 							output.appendLine(line);
 						}
 					},
 					"stopped": stopped.promise
 				},
-				...launched.agent === true ? { "agent": true } : {},
-				...launched.live === true ? { "live": true } : {},
-				...launched.step === true ? { "enter": text.split("\n").findIndex((line) => line.startsWith(CALLED)) } : {}
+				...launched.agent === true
+					? { "agent": true }
+					: {},
+				...launched.live === true
+					? { "live": true }
+					: {},
+				...launched.step === true
+					? {
+							"enter": text.split("\n").findIndex((line) => line.startsWith(CALLED))
+						}
+					: {}
 			}, { "quiet": launched.step !== true });
 
 			if (answer !== undefined) {
@@ -144,7 +158,10 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 		if (files.length > 0) {
 			// (live, so what a file does as it loads asks nothing, and writes nothing: D-17)
 			const said = await run("Agent tools", (mark) => describing(files, mark), { "agent": true, "live": true }, AbortSignal.timeout(DESCRIBE_MS))
-				.catch((error: unknown) => files.map((file) => ({ "file": file, "error": failureText(error) }))) as (Described | Failed)[];
+				.catch((error: unknown) => files.map((file) => ({
+					"file": file,
+					"error": failureText(error)
+				}))) as (Described | Failed)[];
 
 			for (const file of files) {
 				known.delete(file);
@@ -157,7 +174,10 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 					output.appendLine(`${each.file}: ${each.error}`);
 					span.warn("a repository's tools couldn't be read", { "file": each.file, "error": each.error });
 				} else if (PAGE_TOOL_NAME.test(each.name)) {
-					known.set(each.file, [...known.get(each.file) ?? [], each]);
+					known.set(each.file, [
+						...known.get(each.file) ?? [],
+						each
+					]);
 				} else {
 					output.appendLine(`${each.file}: a tool's name is lowercase letters, digits and _, starting with a letter, so ${each.name} isn't served.`);
 				}
@@ -169,7 +189,9 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 
 	function read(files: () => string[] | Promise<string[]>): void {
 		reading = reading.then(async () => describe(await files())).catch(function(error: unknown) {
-			parent.error("a repository's tools couldn't be read", { "error": failureText(error) });
+			parent.error("a repository's tools couldn't be read", {
+				"error": failureText(error)
+			});
 		});
 	}
 
@@ -182,7 +204,9 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 			throw new Error(`The repository has no tool ${name} now.`);
 		}
 
-		return run(`Tool ${name}`, (mark) => calling(tool.file, name, args, mark), step === true ? { "step": true } : { "agent": true }, signal);
+		return run(`Tool ${name}`, (mark) => calling(tool.file, name, args, mark), step === true
+			? { "step": true }
+			: { "agent": true }, signal);
 	});
 	hub.subscribe(WORKSPACE_CHANGED, function(data) {
 		for (const { path, type } of data as WorkspaceChange[]) {

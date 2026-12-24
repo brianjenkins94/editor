@@ -587,8 +587,16 @@ function requestUrl(options: RequestOptions, protocol: "http" | "https"): string
 
 function forwardWsFrame(nativeWs: globalThis.WebSocket, opcode: number, payload: Uint8Array): void {
 	if (opcode === 0x08) {
-      // Close frame
-		nativeWs.close();
+		// (a browser's socket closes with these codes only)
+		const code = payload.length >= 2
+			? (payload[0] << 8) | payload[1]
+			: undefined;
+
+		if (code === 1000 || (code >= 3000 && code <= 4999)) {
+			nativeWs.close(code, new TextDecoder().decode(payload.subarray(2)));
+		} else {
+			nativeWs.close();
+		}
 	} else if (opcode === 0x09) {
       // Ping — respond with pong (shouldn't happen from client but handle it)
 		nativeWs.send(payload as Uint8Array<ArrayBuffer>);
@@ -645,9 +653,11 @@ export class ClientRequest extends Writable {
 	private _timeoutId: ReturnType<typeof setTimeout> | null = null;
 	private _requestEnded = false;
 	private readonly _send: Send;
+	private readonly _Sockets: typeof WebSocket | null;
 
-	public constructor(options: RequestOptions, protocol: "http" | "https" = "http", send: Send = sendRequest) {
+	public constructor(options: RequestOptions, protocol: "http" | "https" = "http", send: Send = sendRequest, Sockets: typeof WebSocket | null = _BrowserWebSocket) {
 		super();
+		this._Sockets = Sockets;
 		this._options = options;
 		this._protocol = protocol;
 		this._send = send;
@@ -846,8 +856,7 @@ export class ClientRequest extends Writable {
     // Get Sec-WebSocket-Key from request headers (sent by ws library)
 		const wsKey = this.headers["sec-websocket-key"] || "";
 
-    // Use the saved browser WebSocket (captured at module load time before CLI overrides)
-		const NativeWS = _BrowserWebSocket;
+		const NativeWS = this._Sockets;
 
 		if (!NativeWS) {
       // No native WebSocket (test env / Node.js) — emit TypeError like fetch would
@@ -868,9 +877,10 @@ export class ClientRequest extends Writable {
 			.digest("base64");
 
 		let nativeWs: globalThis.WebSocket;
+		let opened = false;
 
 		try {
-			nativeWs = new NativeWS(wsUrl);
+			nativeWs = new NativeWS(wsUrl, (this.headers["sec-websocket-protocol"] ?? "").split(",").map((each) => each.trim()).filter((each) => each !== ""));
 			nativeWs.binaryType = "arraybuffer";
 		} catch (error) {
 			setTimeout(() => {
@@ -905,13 +915,15 @@ export class ClientRequest extends Writable {
 
 				writeBuffer = writeBuffer.slice(totalLength);
 
-				if (nativeWs.readyState === NativeWS.OPEN) {
+				if (nativeWs.readyState === 1) {
 					forwardWsFrame(nativeWs, opcode, payload);
 				}
 			}
 		});
 
 		nativeWs.onopen = () => {
+			opened = true;
+
       // Create HTTP 101 response
 			const response = new IncomingMessage(socket);
 
@@ -920,7 +932,10 @@ export class ClientRequest extends Writable {
 			response.headers = {
 				"upgrade": "websocket",
 				"connection": "Upgrade",
-				"sec-websocket-accept": acceptValue
+				"sec-websocket-accept": acceptValue,
+				...nativeWs.protocol === ""
+					? {}
+					: { "sec-websocket-protocol": nativeWs.protocol }
 			};
       // Mark as complete so ws library doesn't wait for body
 			response.complete = true;
@@ -951,23 +966,29 @@ export class ClientRequest extends Writable {
 		};
 
 		nativeWs.onclose = (event: CloseEvent) => {
-      // Send close frame to ws library
-			const code = event.code || 1000;
-			const closePayload = new Uint8Array(2);
+			if (!opened) {
+				return;
+			}
 
-			closePayload[0] = (code >> 8) & 0xFF;
-			closePayload[1] = code & 0xFF;
-			const frame = _createWsFrame(0x08, closePayload, false);
+			// (1005 says no code came, and 1006 that no close did, only the connection's end)
+			const { code, reason = "" } = event;
 
-			socket._receiveData(Buffer.from(frame));
+			if (code !== 1006) {
+				socket._receiveData(Buffer.from(_createWsFrame(0x08, code === undefined || code === 1005
+					? new Uint8Array(0)
+					: Uint8Array.from([code >> 8, code & 0xFF, ...new TextEncoder().encode(reason)]), false)));
+			}
 
 			setTimeout(() => {
 				socket.destroy();
 			}, 10);
 		};
 
+		// (before it's open nobody has the socket, and what failed is the request, as Node has it; a browser doesn't say why)
 		nativeWs.onerror = () => {
-			socket.emit("error", new Error("WebSocket connection error"));
+			(opened
+				? socket
+				: this).emit("error", new Error(`Unable to connect to ${wsUrl}.`));
 			socket.destroy();
 		};
 
@@ -975,7 +996,7 @@ export class ClientRequest extends Writable {
 		const origDestroy = socket.destroy.bind(socket);
 
 		socket.destroy = (error?: Error): Socket => {
-			if (nativeWs.readyState === NativeWS.OPEN || nativeWs.readyState === NativeWS.CONNECTING) {
+			if (nativeWs.readyState <= 1) {
 				nativeWs.close();
 			}
 
@@ -1062,13 +1083,14 @@ export function get(
 	return req;
 }
 
-// A module's request and get, sending with `send`: the editor's gated one, for what a program or a package asks.
-export function clientWith(send: Send, protocol: "http" | "https"): { "request": typeof request; "get": typeof get } {
+// A module's request and get, sending with `send` and upgrading to one of `Sockets` (ws's client asks so): the editor's
+// gated ones, for what a program or a package asks.
+export function clientWith(send: Send, protocol: "http" | "https", Sockets?: typeof WebSocket): { "request": typeof request; "get": typeof get } {
 	function made(urlOrOptions: string | URL | RequestOptions, optionsOrCallback: RequestOptions | ((res: IncomingMessage) => void) | undefined, callback: ((res: IncomingMessage) => void) | undefined, method?: string): ClientRequest {
 		const { options, "callback": cb } = parseRequestArgs(urlOrOptions, optionsOrCallback, callback);
 		const req = new ClientRequest(method === undefined
 			? options
-			: { ...options, "method": method }, protocol, send);
+			: { ...options, "method": method }, protocol, send, Sockets);
 
 		if (cb) {
 			req.once("response", cb);
@@ -1698,6 +1720,60 @@ if (isEntry(import.meta)) {
 
 	assert.deepEqual(sent, ["https://asked.example/user"]);
 	assert.equal(body, "answered");
+
+	// One that asks to be upgraded, as ws's client does, goes over a socket of its module's own, with the protocols it asks
+	// for: what's written in frames is sent as messages, and what's sent back is read as frames.
+	const reached: { "url": string; "protocols": string[] }[] = [];
+
+	class Echoing {
+		public readyState = 0;
+		public protocol = "chat";
+		public onopen: () => void;
+		public onclose: (event: { "code": number }) => void;
+		public onerror: () => void;
+		public onmessage: (event: { "data": string }) => void;
+
+		public constructor(url: string, protocols: string[]) {
+			reached.push({ "url": url, "protocols": protocols });
+			setTimeout(() => {
+				if (url.includes("nowhere")) {
+					this.readyState = 3;
+					this.onerror();
+					this.onclose({ "code": 1006 });
+				} else {
+					this.readyState = 1;
+					this.onopen();
+				}
+			}, 0);
+		}
+
+		public send(data: string): void {
+			this.onmessage({ "data": `echo ${data}` });
+		}
+
+		public close(): void {
+			this.readyState = 3;
+			this.onclose({ "code": 1000 });
+		}
+	}
+
+	const upgrading = clientWith(async () => Promise.reject(new Error("It was sent as a request.")), "https", Echoing as unknown as typeof WebSocket);
+	const headers = { "Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Key": "a2V5", "Sec-WebSocket-Protocol": "chat, other" };
+	const echoed = await new Promise<unknown[]>(function(resolve, reject) {
+		upgrading.get({ "hostname": "live.example", "path": "/feed", "headers": headers }).on("error", reject).on("upgrade", function(response: IncomingMessage, socket: Socket) {
+			socket.on("data", function(chunk: Uint8Array) {
+				resolve([response.statusCode, response.headers["sec-websocket-protocol"], new TextDecoder().decode(_parseWsFrame(chunk).payload)]);
+				socket.destroy();
+			});
+			socket.write(_createWsFrame(1, new TextEncoder().encode("hi"), true));
+		});
+	});
+
+	assert.deepEqual(echoed, [101, "chat", "echo hi"]);
+	assert.deepEqual(reached, [{ "url": "wss://live.example/feed", "protocols": ["chat", "other"] }]);
+	await assert.rejects(new Promise(function(_, reject) {
+		upgrading.get({ "hostname": "nowhere.example", "headers": headers }).on("error", reject);
+	}), /Unable to connect to wss:\/\/nowhere\.example/u);
 
 	// A port a server here let go refuses a fetch and a WebSocket, as Node's does: debug-mcp's relay takes the port then.
 	const server = createServer(function(_request, response) {

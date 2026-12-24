@@ -189,8 +189,8 @@ function besides(inputs: string[]): Record<string, string> {
 }
 
 // The bundle ESLint's worker loads (eslint/worker.ts), into `out`: bundle.mjs, and files.json, what it reads beside it.
-// Minified in CI only, so a stack read while developing names its lines.
-export async function eslintBundle(out: string): Promise<void> {
+// Minified in CI only, so a stack read while developing names its lines. What it was made from, by file.
+export async function eslintBundle(out: string): Promise<string[]> {
 	const result = await build({
 		"stdin": { "contents": ENTRY, "resolveDir": EDITOR, "loader": "js" },
 		"absWorkingDir": EDITOR,
@@ -209,6 +209,8 @@ export async function eslintBundle(out: string): Promise<void> {
 	});
 
 	fs.writeFileSync(path.join(out, "files.json"), JSON.stringify(besides(Object.keys(result.metafile.inputs))));
+
+	return Object.keys(result.metafile.inputs).map((input) => path.resolve(EDITOR, input));
 }
 
 if (isEntry(import.meta)) {

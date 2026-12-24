@@ -16,9 +16,9 @@ import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
+import { EVAL_DIR, evaluated } from "../shared/evaluated";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { readText, startRun } from "../workbench/runs";
-import { EVAL_DIR, evaluated } from "../workbench/terminal/commands/node/node";
 import { syncVersions } from "../workbench/versions";
 import { runHost } from "./host";
 import { unspawned } from "./host/serve";
@@ -469,7 +469,12 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		// (a live run skipped its writes, so its times aren't what the program takes)
 		...running.live === true
 			? {}
-			: { "took": result.took.filter((each) => each.file.startsWith(root + "/")).map((each) => ({ ...each, "file": each.file.slice(root.length + 1) })) },
+			: {
+					"took": result.took.filter((each) => each.file.startsWith(root + "/")).map((each) => ({
+						...each,
+						"file": each.file.slice(root.length + 1)
+					}))
+				},
 		"observed": own(result.observed)
 	}).catch(function(error: unknown) {
 		parent.error("the run couldn't be kept", {

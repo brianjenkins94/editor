@@ -16,6 +16,7 @@ import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage, scriptText } from "./build/coverage";
 import { eslintBundle } from "./build/eslint";
 import { historyFiles } from "./build/history";
+import { dropBuilt, keepBuilt, keptBuilt } from "./build/kept";
 import { editorTypesPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
@@ -65,6 +66,22 @@ function counting(): PluginOption[] {
 	];
 }
 
+// What the workbench is made from, workers and extensions too, whichever build of its own reads it, and what it made.
+const read = new Set<string>();
+const made = new Set<string>();
+
+function countingRead(): PluginOption[] {
+	return [
+		...counting(),
+		{
+			"name": "reading",
+			"moduleParsed": function({ id }) {
+				read.add(id.split("?")[0]);
+			}
+		}
+	];
+}
+
 async function bundleCode(folder: string, file: string, id: string, format: "cjs" | "es" | "iife", externals: string[] | ((source: string, importer: string | undefined) => boolean), plugins: Plugin[] = [], banner?: string): Promise<string> {
 	const dir = url.fileURLToPath(new URL(`./${folder}/`, import.meta.url));
 	const output = await build({
@@ -73,7 +90,7 @@ async function bundleCode(folder: string, file: string, id: string, format: "cjs
 		"root": root,
 		"resolve": { "dedupe": SHARED_PACKAGES },
 		"plugins": [
-			...counting(),
+			...countingRead(),
 			...plugins
 		],
 		"build": {
@@ -248,23 +265,79 @@ const NODE_POLYFILLS = [
 	"zlib"
 ];
 
+// What the builds are made from that isn't a module of theirs: how they're made, and the files their plugins read.
+function builders(): string[] {
+	return [
+		"./build.ts",
+		...fs.readdirSync(resolvePath("./build")).map((file) => `./build/${file}`),
+		"./settings-defaults.jsonc",
+		"../bablr-language-ts/package.json",
+		...fs.readdirSync(resolvePath("./extensions")).map((name) => `./extensions/${name}/package.json`)
+	].map(resolvePath);
+}
+
+async function buildESLint(watch: boolean): Promise<void> {
+	if (watch && keptBuilt("eslint") !== undefined) {
+		return;
+	}
+
+	const out = path.join(root, "dist", "eslint");
+	const since = Date.now();
+
+	keepBuilt("eslint", since, [...builders(), ...await eslintBundle(out)], ["bundle.mjs", "files.json"].map((file) => path.join(out, file)));
+}
+
+// What's served beside the editor's page, built. Watched, for the dev server, ESLint's bundle and the workbench are used
+// as they were built if nothing they're made from has changed, and then what's given back builds the workbench as one of
+// its files, which it names, first changes.
+export async function preBuild(watch = false): Promise<{ "files": string[]; "build": () => Promise<void> } | undefined> {
+	await buildESLint(watch);
+
+	const files = watch
+		? keptBuilt("workbench")
+		: undefined;
+
+	if (files !== undefined) {
+		return { "files": files, "build": async () => buildWorkbench(true) };
+	}
+
+	await buildWorkbench(watch);
+
+	if (!watch) {
+		await buildServiceWorker(root, logger);
+	}
+
+	return undefined;
+}
+
 // Watched, the workbench is built again as a file it reaches changes, and a worker keeps one name, so an edit to Run
 // File's worker or to tsval reaches the next run in a page already open.
-export async function preBuild(watch = false): Promise<void> {
-	await eslintBundle(path.join(root, "dist", "eslint"));
+async function buildWorkbench(watch: boolean): Promise<void> {
+	// (until it's built whole: one stopped halfway is of neither)
+	dropBuilt("workbench");
 
 	const built = await buildPackage(root, {
 		"customLogger": logger,
 		"base": "./",
 		"plugins": [
-			...counting(),
+			...countingRead(),
 			bundledExtension("bridge"),
 			bundledExtension("insights"),
 			bundledExtension("margin"),
 			bundledExtension("capabilities", capabilitiesFiles),
 			bundledExtension("history", historyFiles),
 			editorSettingsDefaultsPlugin(),
-			polyfillNode(NODE_POLYFILLS)
+			polyfillNode(NODE_POLYFILLS),
+			{
+				"name": "made",
+				"writeBundle": function(_options, bundle) {
+					made.clear();
+
+					for (const file of Object.keys(bundle)) {
+						made.add(path.join(root, "dist", file));
+					}
+				}
+			}
 		],
 		// WORKAROUND: with `process` polyfilled, TypeScript takes the workbench for Node unless `process.browser` says otherwise.
 		"define": { "process.browser": "true" },
@@ -286,7 +359,7 @@ export async function preBuild(watch = false): Promise<void> {
 		"worker": {
 			"format": "es",
 			"plugins": () => [
-				...counting(),
+				...countingRead(),
 				bablr(),
 				polyfillNode(NODE_POLYFILLS)
 			],
@@ -336,8 +409,15 @@ export async function preBuild(watch = false): Promise<void> {
 
 	if (watch) {
 		await new Promise<void>(function(resolve, reject) {
+			let since = Date.now();
+
 			(built as Rolldown.RolldownWatcher).on("event", function(event) {
-				if (event.code === "END") {
+				if (event.code === "BUNDLE_START") {
+					since = Date.now();
+					dropBuilt("workbench");
+				} else if (event.code === "BUNDLE_END") {
+					keepBuilt("workbench", since, [...builders(), ...read], [...made]);
+				} else if (event.code === "END") {
 					resolve();
 				} else if (event.code === "ERROR") {
 					reject(event.error);
@@ -345,8 +425,6 @@ export async function preBuild(watch = false): Promise<void> {
 			});
 		});
 	}
-
-	await buildServiceWorker(root, logger);
 }
 
 async function hostBuild(): Promise<void> {

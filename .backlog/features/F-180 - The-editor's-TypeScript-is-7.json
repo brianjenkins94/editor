@@ -1,0 +1,5 @@
+{
+  "title": "The editor's TypeScript is 7",
+  "why": "Completions, hovers and errors come from VS Code's TypeScript server, which is 6 here. TypeScript 7.1 has experimental support for VS Code in the web, on its WebAssembly build, and it comes to the editor through monaco-vscode-api, whose latest, 41.0.0 of 2026-12-01, is older than it. Until a release there carries it, this waits.",
+  "parent": "F-15"
+}

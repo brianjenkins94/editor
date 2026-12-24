@@ -137,8 +137,10 @@ function runsWhole(input: string, index: number): boolean {
 	const character = input[index];
 	const next = input[index + 1];
 
-	return "(){}`".includes(character) || (character === "<" && next === "<") || (character === "&" && next !== "&" && input[index - 1] !== "&" && input[index - 1] !== ">" && next !== ">");
+	return "(){}`".includes(character) || (character === "<" && next === "<");
 }
+
+const startsJob = (input: string, index: number): boolean => input[index] === "&" && input[index + 1] !== "&" && input[index + 1] !== ">" && input[index - 1] !== ">" && input[index - 1] !== "<" && input[index - 1] !== "|";
 
 function joinerAt(input: string, index: number): Then | undefined {
 	const character = input[index];
@@ -164,10 +166,24 @@ export function statementsOf(input: string, streaming: ReadonlySet<string>): { "
 
 	const statements: { "text": string; "then": Then }[] = [];
 	let start = 0;
+	// (where the list of statements joined by && and || began)
+	let list = { "at": 0, "count": 0 };
 
 	const ended = scanUnquoted(input, function(index) {
 		if (runsWhole(input, index)) {
 			return "stop";
+		}
+
+		// (what an & puts in the background is the whole list before it)
+		if (startsJob(input, index)) {
+			statements.splice(list.count, statements.length, {
+				"text": input.slice(list.at, index + 1),
+				"then": ";"
+			});
+			start = index + 1;
+			list = { "at": start, "count": statements.length };
+
+			return undefined;
 		}
 
 		const then = joinerAt(input, index);
@@ -181,6 +197,10 @@ export function statementsOf(input: string, streaming: ReadonlySet<string>): { "
 			"then": then
 		});
 		start = index + then.length;
+
+		if (then === ";") {
+			list = { "at": start, "count": statements.length };
+		}
 
 		return then.length - 1;
 	});
@@ -260,13 +280,23 @@ if (isEntry(import.meta)) {
 
 	// A script's command the shell doesn't know is its packages', as npm finds it, and one it knows is its own.
 	const scripts = new Bash({
-		"customCommands": [defineCommand("npx", async (args) => ({ "stdout": `npx ${args.join("|")}\n`, "stderr": "", "exitCode": 1 }))]
+		"customCommands": [
+			defineCommand("npx", async (args) => ({ "stdout": `npx ${args.join("|")}\n`, "stderr": "", "exitCode": 1 }))
+		]
 	});
 
 	assert.deepEqual(await Promise.all([
 		"util-lint --fix 'a b'",
 		"cd / && pwd; CI=true tsc -p . || echo failed"
 	].map(async (line) => (await scripts.exec(withPackages(line))).stdout)), ["npx util-lint|--fix|a b\n", "/\nnpx tsc|-p|.\nfailed\n"]);
+
+	// What an & puts in the background is the list it ends, and what follows is a statement of its own.
+	assert.deepEqual(statementsOf("cd a && node b 2>&1 & sleep 1; node c && echo '&'", new Set(["node"])), [
+		{ "text": "cd a && node b 2>&1 &", "then": ";" },
+		{ "text": " sleep 1", "then": ";" },
+		{ "text": " node c ", "then": "&&" },
+		{ "text": " echo '&'", "then": "" }
+	]);
 
 	// After a Ctrl-C, the next line runs where the session was, and a cd in the line that was stopped never took.
 	const stopped = await session();

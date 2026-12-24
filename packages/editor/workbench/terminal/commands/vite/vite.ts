@@ -19,7 +19,7 @@ function stamp(): string {
 	return new Date().toLocaleTimeString("en-US", { "hour12": false });
 }
 
-export function create({ runner, writeLive, terminal }: CommandHost): Handler {
+export function create({ runner, writeLive, origin }: CommandHost): Handler {
 	return async (_config, ctx) => {
 		const serving = runner.runs.runningService((run) => run.cwd === ctx.cwd);
 
@@ -45,7 +45,7 @@ export function create({ runner, writeLive, terminal }: CommandHost): Handler {
 				: `npm run ${event}`,
 			"kind": "service",
 			"cwd": ctx.cwd,
-			"origin": { "terminal": terminal },
+			"origin": origin,
 			"port": port,
 			"entry": ctx.cwd,
 			"runtime": "preview"

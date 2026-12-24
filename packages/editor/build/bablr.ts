@@ -48,6 +48,10 @@ export function bablr(): Plugin {
 				return undefined;
 			}
 
+			for (const file of [RECORD, ...["package.json", "lib/grammar.ts", "lib/spans.ts", "lib/anchors.ts"].map((name) => path.join(LANGUAGE, name))]) {
+				this.addWatchFile(file);
+			}
+
 			const { dependencies } = JSON.parse(fs.readFileSync(path.join(LANGUAGE, "package.json"))) as { "dependencies": Record<string, string> };
 			const inputs = [
 				fs.readFileSync(path.join(LANGUAGE, "lib", "grammar.ts")),

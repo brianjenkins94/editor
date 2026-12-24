@@ -1,0 +1,5 @@
+{
+  "title": "Lint on TypeScript 7",
+  "why": "typescript-eslint takes its types from TypeScript 7.1's native compiler through an experimental backend (projectService's EXPERIMENTAL_backend, tsgo or tsrs); 7.1 as the typescript it's given isn't supported yet, as 7 replaced the compiler API it uses (typescript-eslint/typescript-eslint#13457). The type-aware rules are what lint's memory goes to, 1,317 MB of heap against 180 MB (F-114), so a compiler outside that heap may give most of it back. Tried on this repository's 563 files with ten type-aware rules, on typescript-eslint 8.76 and TypeScript 7.1.2: the same 11,982 findings as on 6.0.3, in 33 s for 37, with Node holding 1.5 GB for 2.8, the compiler's own process not counted. It's left until it isn't experimental, as 4 s don't pay for an option that may go in any release. The backend starts a process, which npx eslint can and the editor can't. TypeScript 7.1's WebAssembly build is a package of its own, @typescript/typescript-wasip1-wasm, made to be loaded for its API in a browser too, so the editor's lint could have it without waiting for the editor's TypeScript (F-180).",
+  "parent": "F-114"
+}

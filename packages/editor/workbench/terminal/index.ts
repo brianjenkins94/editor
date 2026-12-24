@@ -4,10 +4,12 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { TerminalProcess } from "@brianjenkins94/monaco-vscode-api/main";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Spawned } from "almostnode/runtime";
+import type { Bash } from "just-bash/browser";
 
 import type { RunInfo } from "../../shared/runs";
 import type { NodeOutput, NodeRunner } from "../node-runner";
 import type { CommandFactory, CommandHost } from "./catalog";
+import type { Jobs } from "./jobs";
 import type { BashSession, SessionState } from "./session";
 import { serve } from "@brianjenkins94/hub";
 import { log } from "@brianjenkins94/util/logger";
@@ -18,7 +20,9 @@ import { takingEverydayOptions } from "./everyday";
 import { createWorkspaceTerminalFs } from "./fs";
 import { commandExecuted, commandFinished, commandLine, commandStart, FINISHED, promptStart, workingDirectory } from "./integration";
 import { toCommand } from "./invoke";
+import { createJobs, withJobs } from "./jobs";
 import { execInSession, outputCaptured, statementsOf } from "./session";
+import { keepingTimedOut } from "./stopping";
 
 type VscodeApi = typeof import("vscode");
 
@@ -68,6 +72,34 @@ function catalogCommands(host: CommandHost) {
 	}));
 }
 
+// The shell `host`'s lines run in, whose jobs (a line's &) each run in a shell of their own, of a host like it.
+function shellOf(module: typeof import("just-bash/browser"), host: CommandHost): { "shell": Bash; "jobs": Jobs } {
+	const fs = createWorkspaceTerminalFs(host.api);
+	const made = (its: CommandHost) => keepingTimedOut(takingEverydayOptions(new module.Bash({
+		"fs": fs,
+		"customCommands": catalogCommands(its)
+	}), its));
+	const jobs = createJobs(function(output, captured, others) {
+		const shell: Bash = withJobs(made({
+			...host,
+			"writeLive": output.write,
+			"typing": () => undefined,
+			"captured": captured,
+			"origin": "terminal" in host.origin
+				? { ...host.origin, "background": true }
+				: host.origin,
+			"session": async () => Promise.resolve(shell)
+		}), others, output);
+
+		return shell;
+	}, host.writeLive, async (path, text) => fs.appendFile(path, text));
+
+	return {
+		"shell": withJobs(made(host), jobs),
+		"jobs": jobs
+	};
+}
+
 const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
 
 // A command a program starts, run as the terminal runs it, over the same files and catalog, with no terminal to show it
@@ -88,6 +120,8 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 	sharedStores();
 
 	let session: BashSession | undefined;
+	// (what its jobs print, after what it printed itself)
+	const later = { "out": "", "err": "" };
 	const host: CommandHost = {
 		"history": {
 			"lines": () => [],
@@ -97,10 +131,12 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 		// (a program's node is a run of its own, D-13, so nothing here runs one)
 		"runner": undefined,
 		"hub": hub,
-		"writeLive": () => undefined,
+		"writeLive": function(stream, data) {
+			later[stream] += data;
+		},
 		"typing": () => undefined,
 		"captured": () => true,
-		"terminal": 0,
+		"origin": { "other": command },
 		"session": async () => Promise.resolve(session)
 	};
 
@@ -109,10 +145,9 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 	// exec's result doesn't say)
 	const printed = `/tmp/.spawned-${crypto.randomUUID()}`;
 
-	session = takingEverydayOptions(new module.Bash({
-		"fs": fs,
-		"customCommands": catalogCommands(host)
-	}));
+	const { shell, jobs } = shellOf(module, host);
+
+	session = shell;
 	await fs.mkdir("/tmp", { "recursive": true });
 
 	const result = await session.exec(`${[command, ...args].map(quoted).join(" ")} > ${quoted(printed)}`, {
@@ -123,14 +158,17 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 			: { "stdin": input, "stdinKind": "bytes" }
 	});
 
+	// (as spawnSync waits for whoever still holds its output)
+	await Promise.all(jobs.list().map(async ({ ended }) => ended));
+
 	const stdout = await fs.readFileBuffer(printed).catch(() => new Uint8Array());
 
 	await fs.rm(printed, { "force": true });
 
 	return {
 		"status": result.exitCode,
-		"stdout": fromBytes(stdout),
-		"stderr": result.stderr,
+		"stdout": fromBytes(stdout) + fromBytes(new TextEncoder().encode(later.out)),
+		"stderr": result.stderr + later.err,
 		"stdoutKind": "bytes"
 	};
 }
@@ -194,6 +232,7 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 			: text);
 	};
 
+	let jobs: Jobs | undefined;
 	let sessionPromise: Promise<BashSession> | undefined;
 	const getSession = (): Promise<BashSession> => {
 		sessionPromise ??= import("just-bash/browser").then((module) => {
@@ -213,11 +252,10 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 					typing = type;
 				},
 				"captured": () => captured,
-				"terminal": terminal,
+				"origin": { "terminal": terminal },
 				"session": getSession
 			};
 			const theirs = new Set(module.getCommandNames());
-			const commands = catalogCommands(host);
 
 			completions = [
 				...new Set([
@@ -230,10 +268,11 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 			// (the /tmp its commands share with the programs they run)
 			sharedStores();
 
-			return takingEverydayOptions(new module.Bash({
-				"fs": createWorkspaceTerminalFs(api),
-				"customCommands": commands
-			}));
+			const made = shellOf(module, host);
+
+			({ jobs } = made);
+
+			return made.shell;
 		});
 
 		return sessionPromise;
@@ -672,6 +711,7 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 			tail.open = false;
 			shells.delete(terminal);
 			controller?.abort();
+			jobs?.stopAll();
 		}
 	};
 }
@@ -746,7 +786,7 @@ export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, par
 		// (or until a run the line started has served for SERVED_MS: a server doesn't end, and one a program starts for
 		// itself, as a test does, is gone by then)
 		const served = Promise.withResolvers<{ "serving": RunInfo }>();
-		const serving = (): RunInfo | undefined => runner.runs.list().find((each) => each.state === "running" && each.served === true && "terminal" in each.origin && each.origin.terminal === number);
+		const serving = (): RunInfo | undefined => runner.runs.list().find((each) => each.state === "running" && each.served === true && "terminal" in each.origin && each.origin.background !== true && each.origin.terminal === number);
 		const unfollow = runner.runs.onChange(function() {
 			const began = serving();
 

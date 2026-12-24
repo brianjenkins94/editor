@@ -5,9 +5,9 @@ import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { Spawned } from "almostnode/runtime";
 import type { Gate } from "../capabilities/gate";
+import type { Wanted } from "../npm/install";
 import type { RealmAnswer, Took } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
-import type { Wanted } from "../npm/install";
 import type { Answer, Breakpoints } from "./paused";
 import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
@@ -19,21 +19,23 @@ import { emitChange } from "@zenfs/core/vfs/watchers";
 import { version as esbuildVersion } from "esbuild-wasm/package.json";
 import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate, resolved } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
+import { evaluatedIn } from "../shared/evaluated";
 import { callerFs, fsCaller } from "../shared/fs-caller";
 import { createSampler } from "../shared/sampler";
 import { sharedMount } from "../shared/shared-mount";
 import { isTestFile } from "../shared/test-selection";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
-import { editorPlaywright } from "../spec/playwright-host";
-import playwright from "../spec/playwright.ts?raw";
-import playwrightTest from "../spec/playwright-test.ts?raw";
 import nodeTest from "../spec/node-test.ts?raw";
+import { editorPlaywright } from "../spec/playwright-host";
+import playwrightTest from "../spec/playwright-test.ts?raw";
+import playwright from "../spec/playwright.ts?raw";
 import { parseEnv } from "./env";
 import esbuild from "./esbuild.ts?raw";
 import { Request, Response } from "./fetch";
 import { breaksSince, CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { serveSockets } from "./sockets";
 import { followingRedirects, tabLoopback } from "./tab-servers";
+import { createUnderway } from "./underway";
 import { batchValues } from "./values";
 import vite from "./vite.ts?raw";
 import wrangler from "./wrangler.ts?raw";
@@ -569,14 +571,20 @@ addEventListener("message", async function(event: MessageEvent) {
 
 		return ms === undefined
 			? []
-			: [...started].filter(([, id]) => ms[id] > 0).map(([{ file, line, character }, id]) => ({ "file": file, "line": line, "character": character, "ms": ms[id] }));
+			: [...started].filter(([, id]) => ms[id] > 0).map(([{ file, line, character }, id]) => ({
+					"file": file,
+					"line": line,
+					"character": character,
+					"ms": ms[id]
+				}));
 	}
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
 	globalThis.fetch = followingRedirects(loopback(fetch));
 
-	const Loopback = loopbackWebSocket(WebSocket);
+	const Sockets = globalThis.WebSocket;
+	const Loopback = loopbackWebSocket(Sockets);
 
 	globalThis.WebSocket = Loopback;
 
@@ -588,7 +596,9 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	// (what the program or a package of its asks at localhost: a server of its own answers first, then another run's in this
 	// tab, and what neither has is the world's, which the policy decides)
-	const asking = (ask: typeof fetch, by: Gate): typeof fetch => followingRedirects(loopback(tabLoopback(linked, tabbed, gatedFetch(ask, by))));
+	const underway = createUnderway();
+	const asking = (ask: typeof fetch, by: Gate): typeof fetch => underway.fetch(followingRedirects(loopback(tabLoopback(linked, tabbed, gatedFetch(ask, by)))));
+	const socketsOf = (by: Gate): typeof WebSocket => loopbackWebSocket(gatedWebSocket(underway.sockets(Sockets), by));
 
 	// (what's waited on while a server listens: a run lasts until its last one closes, as Node's process does)
 	let unserved: PromiseWithResolvers<void> | undefined;
@@ -737,7 +747,9 @@ addEventListener("message", async function(event: MessageEvent) {
 		thread.postMessage({
 			...options.eval
 				? { "code": filename }
-				: { "filename": fs.realpathSync(filename) },
+				: {
+						"filename": fs.realpathSync(filename)
+					},
 			"workerData": options.workerData,
 			"threadId": options.threadId,
 			"cwd": packages.getProcess().cwd(),
@@ -1067,7 +1079,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	function gatedHttp(loaded: unknown, protocol: "http" | "https", by: Gate): unknown {
 		const wrapped = {
 			...loaded as object,
-			...clientWith(loopback(tabLoopback(linked, tabbed, gatedFetch(sendRequest as typeof fetch, by))), protocol)
+			...clientWith(underway.fetch(loopback(tabLoopback(linked, tabbed, gatedFetch(sendRequest as typeof fetch, by)))), protocol, socketsOf(by))
 		};
 
 		return (loaded as { "default"?: unknown }).default === undefined
@@ -1116,7 +1128,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 		own.globals ??= {
 			"fetch": asking(fetch, own.gate),
-			"WebSocket": loopbackWebSocket(gatedWebSocket(WebSocket, own.gate))
+			"WebSocket": socketsOf(own.gate)
 		};
 
 		return own.globals;
@@ -1335,10 +1347,11 @@ addEventListener("message", async function(event: MessageEvent) {
 							await unserved.promise;
 						}
 
+						await underway.ended();
 						await new Promise(function(resolve) {
 							setTimeout(resolve, 0);
 						});
-					} while (timersSet() !== undefined || unserves.size > 0);
+					} while (timersSet() !== undefined || unserves.size > 0 || underway.ended() !== undefined);
 				},
 				// (a data: URL's module has no document for the Margin to show its values on)
 				"told": function(told) {
@@ -1375,7 +1388,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					"BroadcastChannel": ProcessChannel,
 					"__editorWrangler": wranglerHost,
 					"fetch": asking(fetch, gate),
-					"WebSocket": loopbackWebSocket(gatedWebSocket(WebSocket, gate)),
+					"WebSocket": socketsOf(gate),
 					"console": {
 						"log": log,
 						"info": log,
@@ -1403,6 +1416,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					return gatedOf(specifier, packages.requireFrom(from)(specifier));
 				},
 				"resolve": own,
+				"place": (file) => evaluatedIn(cwd, file),
 				"locate": (specifier, from) => packages.requireFrom(from).resolve(specifier)
 			});
 

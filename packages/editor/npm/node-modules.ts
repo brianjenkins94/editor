@@ -19,6 +19,18 @@ function missing(path: string): Error {
 
 const readOnly = () => failed("EROFS", 30, "A run's node_modules only reads.");
 
+// When a package's files last changed: npm's date for every package, and a time after it that's the version's own, so what's
+// kept by a file's time, as a build's cache is, is good in the next run and stale once another version is installed.
+function timeOf(version: string): number {
+	let hash = 0;
+
+	for (const letter of version) {
+		hash = (Math.imul(hash, 31) + letter.codePointAt(0)) >>> 0;
+	}
+
+	return Date.UTC(1985, 9, 26, 8, 15) + (hash % 1e9) * 1000;
+}
+
 // A package's file's bytes, by its path in the package, asked for as it's first read.
 export type Contents = (path: string) => Uint8Array;
 
@@ -27,6 +39,9 @@ export type Contents = (path: string) => Uint8Array;
 export class NodeModules extends IndexFS {
 	private readonly "files" = new Map<string, Uint8Array>();
 	private readonly "unread" = new Map<string, [Contents, string]>();
+	private readonly "looked" = new Set<string>();
+	// (places a package by its name, if it's installed: set by what installs them)
+	public "placing": ((name: string) => void) | undefined;
 
 	public constructor() {
 		super(0x6E6F646D, "node_modules");
@@ -35,7 +50,9 @@ export class NodeModules extends IndexFS {
 	}
 
 	// A package's files, by their paths in it, with their sizes, at a path here: what was there is replaced.
-	public place(at: string, files: Map<string, number>, contents: Contents): void {
+	public place(at: string, files: Map<string, number>, contents: Contents, version = ""): void {
+		const changed = timeOf(version);
+
 		if (this.index.has(at)) {
 			for (const path of [
 				...this.index.keys()
@@ -52,7 +69,7 @@ export class NodeModules extends IndexFS {
 			const file = `${at}/${path}`;
 
 			this.directory(file.slice(0, file.lastIndexOf("/")));
-			this.index.set(file, this.inodeOf(constants.S_IFREG | 0o644, size));
+			this.index.set(file, this.inodeOf(constants.S_IFREG | 0o644, size, changed));
 			this.unread.set(file, [contents, path]);
 		}
 	}
@@ -68,7 +85,7 @@ export class NodeModules extends IndexFS {
 	}
 
 	public override statSync(path: string): Inode {
-		const inode = this.index.get(path);
+		const inode = this.index.get(path) ?? this.found(path);
 
 		if (inode === undefined) {
 			throw missing(path);
@@ -133,7 +150,22 @@ export class NodeModules extends IndexFS {
 	}
 	/* eslint-enable ts/class-methods-use-this, ts/require-await, ts/naming-convention */
 
-	private inodeOf(mode: number, size: number): Inode {
+	// A package nothing has required yet is placed as a path in it is first looked for, so it's on disk to a program that
+	// looks there, as one that checks what it built from does. Its name is asked for once.
+	private found(path: string): Inode | undefined {
+		const name = /^\/((?:@[^/]+\/)?[^/@][^/]*)/u.exec(path)?.[1];
+
+		if (name === undefined || this.looked.has(name) || this.index.has(`/${name}`)) {
+			return undefined;
+		}
+
+		this.looked.add(name);
+		this.placing?.(name);
+
+		return this.index.get(path);
+	}
+
+	private inodeOf(mode: number, size: number, changed = timeOf("")): Inode {
 		const id = this.index._alloc();
 
 		return new Inode({
@@ -141,6 +173,8 @@ export class NodeModules extends IndexFS {
 			"data": id + 1n,
 			"mode": mode,
 			"size": size,
+			"mtimeMs": changed,
+			"ctimeMs": changed,
 			"nlink": 1
 		});
 	}
@@ -166,6 +200,16 @@ if (isEntry(import.meta)) {
 	vfs.mount("/node_modules", modules);
 
 	try {
+		// A version's files changed when they did in any other run, and another version's at another time.
+		const changed = (version: string): number => {
+			modules.place("/ms", new Map([["index.js", 0]]), () => new Uint8Array(0), version);
+
+			return fs.statSync("/node_modules/ms/index.js").mtimeMs;
+		};
+
+		assert.equal(changed("1.0.0"), changed("1.0.0"));
+		assert.notEqual(changed("1.0.0"), changed("1.0.1"));
+
 		// A package placed is read as files are, and its folders listed.
 		place("/ms", new Map([
 			[

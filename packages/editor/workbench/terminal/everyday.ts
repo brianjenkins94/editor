@@ -1,6 +1,8 @@
 import type { Bash, ResolvedCommandContext } from "just-bash/browser";
+import type { NodeOutput } from "../node-runner";
 import type { CommandResult } from "./catalog";
 import { isEntry } from "@brianjenkins94/util/env";
+import { ownContext } from "./stopping";
 
 // The options people type at a machine that just-bash's own commands don't take, by what each command is given instead (F-51).
 
@@ -255,8 +257,67 @@ async function foldersDiffer(args: string[], ctx: ResolvedCommandContext, diff: 
 	return result;
 }
 
+const FOLLOW = /^(?:-[a-z\d]*[fF]|--follow(?:=\w+)?|--retry)$/u;
+
+const FOLLOW_MS = 200;
+
+// tail -f: the end of each file, then what's added to it, until it's stopped.
+async function followed(args: string[], ctx: ResolvedCommandContext, tail: Execute, live?: { "writeLive": NodeOutput; "captured": () => boolean }): Promise<CommandResult> {
+	const given = args.map((arg) => (FOLLOW.test(arg)
+		? arg.startsWith("--")
+			? ""
+			: arg.replace(/f/iu, "")
+		: arg)).filter((arg) => arg !== "" && arg !== "-");
+	const files = given.filter((arg, at) => !arg.startsWith("-") && !["-n", "-c"].includes(given[at - 1])).map((file) => ctx.fs.resolvePath(ctx.cwd, file));
+	const read = async (file: string) => ctx.fs.readFileBuffer(file).catch(() => new Uint8Array());
+	const seen = new Map(await Promise.all(files.map(async (file) => [file, (await read(file)).length] as const)));
+	const result = await tail(given, ctx);
+	const { signal } = ownContext(ctx);
+	const say = (text: string): void => {
+		if (live === undefined || live.captured()) {
+			result.stdout += text;
+		} else {
+			live.writeLive("out", text);
+		}
+	};
+
+	if (files.length === 0) {
+		return result;
+	}
+
+	const first = result.stdout;
+
+	result.stdout = "";
+	say(first);
+
+	while (signal?.aborted !== true) {
+		await new Promise(function(resolve) {
+			setTimeout(resolve, FOLLOW_MS);
+		});
+
+		for (const file of files) {
+			const { size } = await ctx.fs.stat(file).catch(() => ({
+				"size": seen.get(file)
+			}));
+
+			if (size !== seen.get(file)) {
+				const bytes = await read(file);
+
+				// (one written anew is read from its start)
+				say(new TextDecoder().decode(bytes.subarray(bytes.length < seen.get(file)
+					? 0
+					: seen.get(file))));
+				seen.set(file, bytes.length);
+			}
+		}
+	}
+
+	return { ...result, "exitCode": 130 };
+}
+
 // just-bash's commands, taking those options too, put in place of its own in `shell`.
-export function takingEverydayOptions<T extends Bash>(shell: T): T {
+// What tail -f prints goes to `live` as it's written, unless a pipe takes it.
+export function takingEverydayOptions<T extends Bash>(shell: T, live?: { "writeLive": NodeOutput; "captured": () => boolean }): T {
 	// (each kept as just-bash registered it, but for what it's given: its own reach more of the shell than a command added to it does)
 	const { commands } = shell as unknown as { "commands": Map<string, { "name": string; "execute": Execute }> };
 	const register = (name: string, execute: Execute): void => {
@@ -278,6 +339,12 @@ export function takingEverydayOptions<T extends Bash>(shell: T): T {
 
 		register(name, async (args, ctx) => execute(await rewrite(args, ctx), ctx));
 	}
+
+	const tail = own("tail");
+
+	register("tail", async (args, ctx) => (args.some((arg) => FOLLOW.test(arg))
+		? followed(args, ctx, tail, live)
+		: tail(args, ctx)));
 
 	const diff = own("diff");
 	const readlink = own("readlink");
@@ -326,5 +393,28 @@ if (isEntry(import.meta)) {
 	assert.deepEqual(await line("test \"$(date -d yesterday +%F)\" = \"$(date -d '1 day ago' +%F)\" && cp -a old copy && cat copy/x.ts"), [0, "1\n"]);
 	assert.deepEqual(await line("diff -rq old new"), [1, "Files old/y.ts and new/y.ts differ\nOnly in new: z.ts\n"]);
 	assert.deepEqual(await line("diff -r old copy; realpath old/../a.txt"), [0, "/w/a.txt\n"]);
+	// tail -f prints what's added until it's stopped.
+	const controller = new AbortController();
+	let printed = "";
+	const following = takingEverydayOptions(new module.Bash({
+		"defenseInDepth": false,
+		"cwd": "/w",
+		"files": { "/w/log": "one\ntwo\n" }
+	}), {
+		"writeLive": function(_, data) {
+			printed += data;
+
+			if (printed.includes("three")) {
+				controller.abort();
+			}
+		},
+		"captured": () => false
+	});
+	const tailing = following.exec("tail -n1 -f log", { "signal": controller.signal });
+
+	await following.exec("sleep 0.1; echo three >> log");
+	await tailing;
+	assert.equal(printed, "two\nthree\n");
+
 	assert.deepEqual(await line("cmp a.txt b.txt; cmp -s a.txt a.txt && echo same"), [0, "a.txt b.txt differ: char 6, line 2\nsame\n"]);
 }

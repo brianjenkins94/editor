@@ -1,4 +1,4 @@
-import type { Covered, Load, Locate, Observed, Purity, Resolve, Starting, Statement, Tell, Time } from "./machine";
+import type { Covered, Load, Locate, Observed, Purity, Resolve, Starting, Statement, Tell, Time, Without } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -19,8 +19,9 @@ export { timers } from "./timers";
 // `ticks` runs Node's nextTick queue: called as each timer's callback returns, before the jobs it queued, as Node runs it.
 // `entering` is called as `statement` is, as a function that's one expression starts it.
 // `crashing` is given what ends the program with an error, for a host that hears of a rejection nothing handles.
+// `place` is where a file's imports are found from, for one that isn't where it says it is, as node -e's code is.
 // `without` is a statement coverage counts that the program goes without, to see what notices (F-125).
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "without"?: Without }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "without"?: Without; "place"?: (file: string) => string }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -36,6 +37,7 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	machine.begun = options["starting"];
 	machine.locate = options["locate"];
 	machine.without = options["without"];
+	machine.place = options["place"];
 	// (the host hears of a rejection nothing handles, and says whether the program ends with it)
 	options["crashing"]?.(function(error) {
 		machine.crash(error);
@@ -61,6 +63,8 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 			file
 		]) {
 			const module = machine.module(each.replaceAll("\\", "/"));
+
+			machine.main = module;
 
 			await Promise.race([
 				halting,
@@ -1895,6 +1899,50 @@ if (isEntry(import.meta)) {
 			["own", 1]
 		]);
 
+		// A CommonJS file has require, module and exports, as Node's has: another's exports, a package's and a .json file's, each
+		// run once, and what an ES module imports of one is its exports, with `default` all of them.
+		logged.length = 0;
+		await program("numbers.cjs", ["console.log(\"once\");", "exports.two = 2;", "exports.later = () => require(\"./cycle.cjs\").name;"]);
+		await program("cycle.cjs", [
+			"const { later } = require(\"./numbers.cjs\");",
+			"",
+			"module.exports = class Cycle {};",
+			"module.exports.said = later();"
+		]);
+		await program("data.json", ["{ \"three\": 3 }"]);
+
+		const required = await run(await program("plain.js", [
+			"const { two } = require(\"./numbers\");",
+			"const { basename } = require(\"node:path\");",
+			"",
+			"console.log(two, require(\"./data\").three, require(\"./cycle.cjs\").said, basename(__filename), require.main === module, this === exports);",
+			"",
+			"try {",
+			"	require(\"./nowhere\");",
+			"} catch (error) {",
+			"	console.log(error.code);",
+			"}"
+		]), {
+			"globals": { "console": console },
+			"load": () => nodePath
+		});
+
+		assert.equal(required.error, undefined);
+		assert.deepEqual(logged, [
+			["once"],
+			[2, 3, "Cycle", "plain.js", true, true],
+			["MODULE_NOT_FOUND"]
+		]);
+		assert.deepEqual(required.ran[at("numbers.cjs")], [0, 1, 2]);
+		logged.length = 0;
+		assert.equal((await run(await program("imports-one.ts", ["import numbers, { two } from \"./numbers.cjs\";", "", "console.log(two, numbers.two, typeof (await import(\"./numbers.cjs\")).default.later);"]), {
+			"globals": { "console": console }
+		})).error, undefined);
+		assert.deepEqual(logged, [
+			["once"],
+			[2, 2, "function"]
+		]);
+
 		// A data: URL is a module of its own text, as the editor's page-stops.ts test imports one, percent-encoded or
 		// base64, and its import.meta.url is the URL.
 		logged.length = 0;
@@ -2225,7 +2273,11 @@ if (isEntry(import.meta)) {
 					"report": (value: unknown) => doubled.push(value)
 				},
 				"entering": function(_file, line, here) {
-					entered.push([line, here.calls().map((call) => call.line), here.visible()[0]]);
+					entered.push([
+						line,
+						here.calls().map((call) => call.line),
+						here.visible()[0]
+					]);
 
 					if (entered.length === 1) {
 						forked = here.fork();
@@ -2239,10 +2291,34 @@ if (isEntry(import.meta)) {
 
 			assert.equal(ended.error, undefined);
 			assert.deepEqual(entered, [
-				[2, [2, 3], [["count", 4]]],
-				[1, [1, 2, 3], [["count", 4]]],
-				[2, [2, 3], [["count", 4]]],
-				[1, [1, 2, 3], [["count", 4]]]
+				[
+					2,
+					[2, 3],
+					[
+						["count", 4]
+					]
+				],
+				[
+					1,
+					[1, 2, 3],
+					[
+						["count", 4]
+					]
+				],
+				[
+					2,
+					[2, 3],
+					[
+						["count", 4]
+					]
+				],
+				[
+					1,
+					[1, 2, 3],
+					[
+						["count", 4]
+					]
+				]
 			]);
 			assert.deepEqual(doubled, [8]);
 			assert.deepEqual(ended.ran[at("concise.ts")], [0, 2, 3]);
@@ -3218,7 +3294,11 @@ if (isEntry(import.meta)) {
 			"console.log(total);"
 		]), {
 			"globals": { "console": console },
-			"without": { "file": at("without.ts"), "line": 2, "character": 1 }
+			"without": {
+				"file": at("without.ts"),
+				"line": 2,
+				"character": 1
+			}
 		});
 
 		assert.equal(without.error, undefined);

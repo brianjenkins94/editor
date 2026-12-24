@@ -3,13 +3,14 @@ import type { Capability } from "./promises";
 import type { Wait } from "./timers";
 import * as path from "node:path";
 import * as url from "node:url";
+import * as fs from "@brianjenkins94/util/fs";
 import ts from "typescript";
 import { ambient, birth, closure, Halt, hoist, Imported, marks, NotYet, notYet, property, Rewind, Scope, thisParameter, UNINITIALIZED } from "./bindings";
 import { CLASSES_HANDLERS } from "./classes";
 import { random } from "./clock";
 import { EXPRESSIONS } from "./expressions";
 import { Fork } from "./fork";
-import { bindImports, Module, resolve } from "./module";
+import { bindImports, Module, REQUIRED, resolve } from "./module";
 import { operand, OPERATORS, simple } from "./operators";
 import { capability, perform, promiseResolve, resettle } from "./promises";
 import { BUILT_IN_GLOBALS } from "./purity";
@@ -288,6 +289,10 @@ export class Machine {
 	public readonly halting = Promise.withResolvers<never>();
 	public readonly globals: Record<string, unknown>;
 	public readonly modules = new Map<string, Module>();
+	// (the file the run is of, which require.main is)
+	public main: Module | undefined;
+	// (where a file's imports are found from, if it isn't where the file is: code given to node -e is in a file of its own)
+	public place: ((file: string) => string) | undefined;
 	// (by file, each statement that started, and how many times)
 	public readonly ran = new Map<string, Map<ts.Statement, number>>();
 	// (each site by its node, which says its file and offsets once the run is said)
@@ -747,36 +752,106 @@ export class Machine {
 		return this.read(imported);
 	}
 
-	// What a specifier names, from a file: a program file's module, or what the host loads for a package.
+	// What a specifier names, from a file: a program file's module, or what the host loads for a package. A CommonJS file has
+	// run by then, and what it exports is imported as a package's is.
 	public source(specifier: string, from: string): Module | object {
-		// (a data: URL is a module of the program's own, as Node imports one)
+		const file = this.fileOf(specifier, from);
+
+		if (file === undefined) {
+			return this.loaded(specifier, from);
+		}
+
+		const module = this.modules.get(file) ?? this.module(file);
+
+		return module.commonJs === undefined
+			? module
+			: this.exportsOf(module) as object;
+	}
+
+	// The program's file a specifier names, from another: undefined where it's a package's. (a data: URL is a module of the
+	// program's own, as Node imports one)
+	private fileOf(specifier: string, from: string, extensions?: string[]): string | undefined {
 		if (specifier.startsWith("data:")) {
-			return this.modules.get(specifier) ?? this.module(specifier);
+			return specifier;
 		}
 
-		const own = specifier.startsWith(".")
-			? undefined
-			: this.resolve?.(specifier, from)?.replaceAll("\\", "/");
+		const near = this.place?.(from) ?? from;
 
-		if (own !== undefined) {
-			return this.modules.get(own) ?? this.module(own);
+		return /^\.{1,2}(?:\/|$)/u.test(specifier)
+			? resolve(specifier, near, extensions)
+			: this.resolve?.(specifier, near)?.replaceAll("\\", "/");
+	}
+
+	private loaded(specifier: string, from: string): object {
+		if (this.load === undefined) {
+			throw new Error(`Loading the package ${specifier} takes a host's load, and this run has none.`);
 		}
 
-		if (!specifier.startsWith(".")) {
-			if (this.load === undefined) {
-				throw new Error(`Loading the package ${specifier} takes a host's load, and this run has none.`);
+		const loaded = this.load(specifier, this.place?.(from) ?? from) as object;
+
+		this.hold(loaded);
+
+		return loaded;
+	}
+
+	// A CommonJS file's exports, once it has run: now, above whatever asked for it, or as far as it's got in a cycle.
+	private exportsOf(module: Module): unknown {
+		if (!module.linked) {
+			try {
+				this.nested(() => {
+					this.start(module);
+				});
+			} catch (error) {
+				// (as Node drops it from require's cache, so it's tried again if it's asked for again)
+				this.modules.delete(module.sourceFile.fileName);
+
+				throw error;
 			}
 
-			const loaded = this.load(specifier, from) as object;
-
-			this.hold(loaded);
-
-			return loaded;
+			module.commonJs.loaded = true;
 		}
 
-		const file = resolve(specifier, from);
+		return module.commonJs.exports;
+	}
 
-		return this.modules.get(file) ?? this.module(file);
+	private requireOf(from: string): unknown {
+		const parsed = new Map<string, unknown>();
+		const require = (specifier: string): unknown => {
+			const file = this.fileOf(specifier, from, REQUIRED);
+
+			if (file === undefined) {
+				return this.loaded(specifier, from);
+			}
+
+			if (file.endsWith(".json")) {
+				if (!parsed.has(file)) {
+					parsed.set(file, JSON.parse(fs.readFileSync(file)));
+				}
+
+				return parsed.get(file);
+			}
+
+			const module = this.modules.get(file) ?? this.module(file);
+
+			if (module.commonJs !== undefined) {
+				return this.exportsOf(module);
+			}
+
+			if (!module.linked) {
+				this.nested(() => {
+					this.start(module);
+				});
+			}
+
+			return module.namespace(this);
+		};
+
+		return Object.defineProperty(Object.assign(require, {
+			"resolve": (specifier: string) => this.fileOf(specifier, from, REQUIRED) ?? this.located(specifier, this.place?.(from) ?? from),
+			"cache": {}
+		}), "main", {
+			"get": () => this.main?.commonJs
+		});
 	}
 
 	public located(specifier: string, from: string): string {
@@ -801,6 +876,18 @@ export class Machine {
 		};
 
 		this.modules.set(file, module);
+
+		if (module.commonJs !== undefined) {
+			for (const [name, value] of Object.entries({
+				"require": this.requireOf(file),
+				"module": module.commonJs,
+				"exports": module.commonJs.exports,
+				"__filename": file,
+				"__dirname": path.posix.dirname(file)
+			})) {
+				module.scope.parent.bindings.set(name, value);
+			}
+		}
 
 		return module;
 	}
@@ -929,7 +1016,10 @@ export class Machine {
 					this.step();
 				}
 
-				return this.values.pop();
+				// (a module's leaves none)
+				return this.values.length > stack
+					? this.values.pop()
+					: undefined;
 			} catch (error) {
 				this.frames.length = frames;
 				this.values.length = stack;

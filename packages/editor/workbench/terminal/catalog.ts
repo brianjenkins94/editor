@@ -2,6 +2,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Juvy, Schema } from "@brianjenkins94/util/juvy";
 import type { ResolvedCommandContext } from "just-bash/browser";
+import type { RunInfo } from "../../shared/runs";
 import type { NodeOutput, NodeRunner, Typing } from "../node-runner";
 import type { BashSession } from "./session";
 
@@ -34,7 +35,7 @@ export interface CommandHost {
 	"writeLive": NodeOutput;
 	"typing": Typing;
 	"captured": () => boolean;
-	"terminal": number;
+	"origin": RunInfo["origin"];
 	"session": () => Promise<BashSession>;
 	"history": { "lines": () => string[]; "clear": () => void };
 }

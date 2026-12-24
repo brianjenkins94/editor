@@ -16,6 +16,9 @@ const CANDIDATES = [
 	"/index.js"
 ];
 
+// (and what require finds: Node's CommonJS takes a .json file and leaves its extension out)
+export const REQUIRED = [...CANDIDATES, ".cjs", ".json"];
+
 // A data: URL's module text, as Node imports `data:text/javascript,…`: percent-encoded, or base64.
 function dataText(specifier: string): string {
 	const comma = specifier.indexOf(",");
@@ -32,12 +35,47 @@ function dataText(specifier: string): string {
 		: decodeURIComponent(body);
 }
 
+// What a CommonJS file's own `module` is.
+export interface CommonJs { "exports": unknown; "id": string; "filename": string; "loaded": boolean; "children": unknown[]; "paths": string[] }
+
+function awaitsAtTop(node: ts.Node): boolean {
+	return ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && node.awaitModifier !== undefined) || (!ts.isFunctionLike(node) && !ts.isClassLike(node) && ts.forEachChild(node, awaitsAtTop) === true);
+}
+
+function typeAround(file: string): string | undefined {
+	for (let folder = path.posix.dirname(file); ; folder = path.posix.dirname(folder)) {
+		if (fs.existsSync(`${folder}/package.json`)) {
+			return (JSON.parse(fs.readFileSync(`${folder}/package.json`)) as { "type"?: string }).type;
+		}
+
+		// (the root, a drive's where Node runs this)
+		if (!folder.slice(1).includes("/")) {
+			return undefined;
+		}
+	}
+}
+
+// Whether a file is CommonJS, as Node tells one: by its extension, then by having none of an ES module's syntax in a package
+// that isn't `"type": "module"`. One that uses nothing CommonJS gives it runs the same as either, so it's an ES module here.
+function isCommonJs(file: string, sourceFile: ts.SourceFile): boolean {
+	if (/\.c[jt]s$/u.test(file)) {
+		return true;
+	}
+
+	return !/\.m[jt]s$/u.test(file)
+		&& /\b(?:require|module|exports|__filename|__dirname)\b/u.test(sourceFile.text)
+		&& !/\bimport\.meta\b/u.test(sourceFile.text)
+		&& !sourceFile.statements.some((statement) => ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) || ts.isExportAssignment(statement) || (ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) === true) || awaitsAtTop(statement))
+		&& typeAround(file) !== "module";
+}
+
 // A program file, parsed when it's first imported. `meta` is its import.meta, and `namespace` what `import * as` gives:
 // each one object, as each read of it is the same.
 export class Module {
 	public readonly sourceFile: ts.SourceFile;
-	public readonly scope = new Scope();
+	public readonly scope: Scope;
 	public linked = false;
+	public readonly commonJs: CommonJs | undefined;
 	public readonly meta: { "url": string; "filename"?: string; "dirname"?: string; "resolve"?: (specifier: string) => string };
 	private namespaceObject: object | undefined;
 	private exportMap: Map<string, Imported> | undefined;
@@ -46,11 +84,7 @@ export class Module {
 	public constructor(file: string) {
 		const data = file.startsWith("data:");
 
-		if (file.endsWith(".cjs")) {
-			throw new NotYet("A CommonJS file is not yet implemented.");
-		}
-
-		// (every file is an ES module, as Node runs a `"type": "module"` package's, so `await` at the top is one even in a
+		// (every file is parsed as an ES module, as Node runs a `"type": "module"` package's, so `await` at the top is one even in a
 		// file that imports nothing: as TypeScript's `moduleDetection: "force"` has it)
 		this.sourceFile = ts.createSourceFile(file, data
 			? dataText(file)
@@ -60,6 +94,20 @@ export class Module {
 				(sourceFile as { "externalModuleIndicator"?: unknown }).externalModuleIndicator = true;
 			}
 		}, true);
+		this.commonJs = !data && isCommonJs(file, this.sourceFile)
+			? {
+					"exports": {},
+					"id": file,
+					"filename": file,
+					"loaded": false,
+					"children": [],
+					"paths": []
+				}
+			: undefined;
+		// (what CommonJS gives a file is around it, as the function Node wraps it in has it)
+		this.scope = this.commonJs === undefined
+			? new Scope()
+			: new Scope(new Scope(undefined, { "this": this.commonJs.exports }));
 		this.meta = data
 			? { "url": file }
 			: {
@@ -189,9 +237,9 @@ function namesOf(name: ts.BindingName): string[] {
 
 // A file a relative specifier names: its query or hash, as `./realm.js?raw` has, isn't part of the file's name, as Node's
 // file URLs have it.
-export function resolve(specifier: string, from: string): string {
+export function resolve(specifier: string, from: string, extensions: string[] = CANDIDATES): string {
 	const base = path.join(path.dirname(from), specifier.replace(/[?#].*$/su, "")).replaceAll("\\", "/");
-	const file = CANDIDATES.map((extension) => base + extension).find(function(candidate) {
+	const file = extensions.map((extension) => base + extension).find(function(candidate) {
 		try {
 			return fs.statSync(candidate).isFile();
 		} catch {
@@ -200,7 +248,7 @@ export function resolve(specifier: string, from: string): string {
 	});
 
 	if (file === undefined) {
-		throw new Error(`Cannot find module '${specifier}' imported from ${from}`);
+		throw Object.assign(new Error(`Cannot find module '${specifier}' imported from ${from}`), { "code": "MODULE_NOT_FOUND" });
 	}
 
 	return file;

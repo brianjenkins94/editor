@@ -3,24 +3,10 @@ import type { NodeOutput } from "../../../node-runner";
 import type { CommandHost, Handler } from "../../catalog";
 
 import { lifecycleOfSource } from "@brianjenkins94/editor-api/lifecycle";
+import { EVAL_DIR, evaluated } from "../../../../shared/evaluated";
 import { isTestFile } from "../../../../shared/test-selection";
 import { pipedIn, toBytes } from "../../bytes";
 import { resolvePosix } from "../../paths";
-
-export const EVAL_DIR = "/workspace/.silo/local/node-eval";
-
-// Code given to node -e or -p, as the file it's run as: in .silo/local, which isn't kept, and named .mjs when it's an ES
-// module (--input-type=module), as a program's node -e runs it too.
-export function evaluated(code: string, print: boolean, module = false): { "path": string; "text": string } {
-	return {
-		"path": `${EVAL_DIR}/${crypto.randomUUID().slice(0, 8)}.${module
-			? "mjs"
-			: "js"}`,
-		"text": print
-			? `console.log(${code});\n`
-			: code + "\n"
-	};
-}
 
 export type NodeInvocation = ({ "file": string; "args": string[] } | { "code": string; "print": boolean; "module"?: boolean; "args": string[] } | { "tests": string[] }) & { "imports"?: string[] } | { "unsupported": string; "exitCode": number };
 
@@ -80,7 +66,7 @@ function invocationOf(config: Juvy): NodeInvocation {
 	};
 }
 
-export function create({ runner, writeLive, typing, captured, terminal }: CommandHost): Handler {
+export function create({ runner, writeLive, typing, captured, origin }: CommandHost): Handler {
 	return async (config, ctx) => {
 		const invocation = invocationOf(config);
 		const collected = { "out": "", "err": "" };
@@ -244,7 +230,7 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 					: "npm run " + event,
 				"kind": kind,
 				"cwd": ctx.cwd,
-				"origin": { "terminal": terminal },
+				"origin": origin,
 				"entry": file,
 				"runtime": "tsval"
 			}, () => {

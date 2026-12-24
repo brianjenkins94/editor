@@ -144,6 +144,14 @@ export function editorSettingsDefaultsPlugin(): Plugin {
 	return {
 		"name": "editor-settings-defaults",
 		"resolveId": (id) => (id === SETTINGS_DEFAULTS_VIRTUAL ? resolved : undefined),
-		"load": (id) => (id === resolved ? `export default ${JSON.stringify(settingsDefaults())};` : undefined)
+		"load": function(id) {
+			if (id !== resolved) {
+				return undefined;
+			}
+
+			this.addWatchFile(path.join(packageDir(), "settings-defaults.jsonc"));
+
+			return `export default ${JSON.stringify(settingsDefaults())};`;
+		}
 	};
 }
