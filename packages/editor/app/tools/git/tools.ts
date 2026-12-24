@@ -1,6 +1,7 @@
 import type { ToolFamily } from "../host";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
+import { cut, cutFiles } from "../cut";
 
 const git: ToolFamily = ({ request }) => [
 	{
@@ -62,10 +63,18 @@ const git: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "git_diff",
 			"config": {
-				"description": "A unified diff of the working tree against the last commit: one file's, or every changed file's. Returns { diff }.",
-				"inputSchema": { "path": z.string().optional().describe("Only this file's (relative to the workspace).") }
+				"description": "A unified diff of the working tree against the last commit: one file's, or every changed file's. Returns { diff }, past 30,000 characters its middle left out.",
+				"inputSchema": {
+					"path": z.string().optional().describe("Only this file's (relative to the workspace).")
+				}
 			},
-			"handler": async ({ path }, { signal }) => ok(request("git.diff", { "path": path }, signal))
+			"handler": async ({ path }, { signal }) => {
+				const { diff } = await request("git.diff", { "path": path }, signal) as { "diff": string };
+
+				return ok({
+					"diff": cut(diff, "ask for one file's (path), or git_review's hunks")
+				});
+			}
 		})
 	},
 	{
@@ -89,10 +98,25 @@ const git: ToolFamily = ({ request }) => [
 				"description": "Commit every change, or the files given — each whole, or only some of its hunks (ids from git_review) — with a message. The working tree keeps what isn't committed. Returns { oid }.",
 				"inputSchema": {
 					"message": z.string().describe("The commit message."),
-					"files": z.array(z.union([z.string(), z.object({ "path": z.string(), "hunks": z.array(z.string()).optional() })])).optional().describe("Only these files (relative to the workspace), a path for the whole file's change or { path, hunks } for some of it; default, every change.")
+					"files": z.array(z.union([
+						z.string(),
+						z.object({
+							"path": z.string(),
+							"hunks": z.array(z.string()).optional()
+						})
+					])).optional().describe("Only these files (relative to the workspace), a path for the whole file's change or { path, hunks } for some of it; default, every change.")
 				}
 			},
-			"handler": async ({ message, files }, { signal }) => ok(request("git.commit", { "message": message, ...Array.isArray(files) ? { "files": files.map((file) => (typeof file === "string" ? { "path": file } : file)) } : {} }, signal))
+			"handler": async ({ message, files }, { signal }) => ok(request("git.commit", {
+				"message": message,
+				...Array.isArray(files)
+					? {
+							"files": files.map((file) => (typeof file === "string"
+								? { "path": file }
+								: file))
+						}
+					: {}
+			}, signal))
 		})
 	},
 	{
@@ -106,7 +130,12 @@ const git: ToolFamily = ({ request }) => [
 					"hunks": z.array(z.string()).optional().describe("Only these hunks; default, the whole change.")
 				}
 			},
-			"handler": async ({ path, hunks }, { signal }) => ok(request("git.discard", { "path": path, ...Array.isArray(hunks) ? { "hunks": hunks } : {} }, signal))
+			"handler": async ({ path, hunks }, { signal }) => ok(request("git.discard", {
+				"path": path,
+				...Array.isArray(hunks)
+					? { "hunks": hunks }
+					: {}
+			}, signal))
 		})
 	},
 	{
@@ -115,7 +144,9 @@ const git: ToolFamily = ({ request }) => [
 			"name": "git_branch",
 			"config": {
 				"description": "The branches and which one HEAD is on; with a name, one made at HEAD first (without switching to it). Returns { current, all }.",
-				"inputSchema": { "name": z.string().optional().describe("A branch to make.") }
+				"inputSchema": {
+					"name": z.string().optional().describe("A branch to make.")
+				}
 			},
 			"handler": async ({ name }, { signal }) => ok(request("git.branch", { "name": name }, signal))
 		})
@@ -139,10 +170,12 @@ const git: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "git_pull",
 			"config": {
-				"description": "Bring a branch (the current one, by default) up to the GitHub repository's (the terminal's git pull), through the editor's sign-in: the commits GitHub has that the workspace hasn't, their files written, the working tree's own changes kept — a fast-forward, or when each has moved on a merge commit of both (\"merged\"). \"merge conflicts\": both changed the same lines of the files listed, written with both sides marked; settle them and git_commit, and that commit is the merge (the terminal's git merge --abort gives it up). Nothing is touched when it can't: \"diverged\" (each has moved on and tracked files have changes here: commit them, then pull) or \"conflicts\" (GitHub changed files changed here, listed). Returns { ref, outcome: \"up to date\" | \"ahead\" | \"fast-forwarded\" | \"merged\" | \"merge conflicts\" | \"diverged\" | \"conflicts\", from?, to?, files?, conflicts?, url }.",
-				"inputSchema": { "ref": z.string().optional().describe("The branch; default, the current one.") }
+				"description": "Bring a branch (the current one, by default) up to the GitHub repository's (the terminal's git pull), through the editor's sign-in: the commits GitHub has that the workspace hasn't, their files written, the working tree's own changes kept — a fast-forward, or when each has moved on a merge commit of both (\"merged\"). \"merge conflicts\": both changed the same lines of the files listed, written with both sides marked; settle them and git_commit, and that commit is the merge (the terminal's git merge --abort gives it up). Nothing is touched when it can't: \"diverged\" (each has moved on and tracked files have changes here: commit them, then pull) or \"conflicts\" (GitHub changed files changed here, listed). Returns { ref, outcome: \"up to date\" | \"ahead\" | \"fast-forwarded\" | \"merged\" | \"merge conflicts\" | \"diverged\" | \"conflicts\", from?, to?, files? (the first 50; changed then says how many), conflicts?, url }.",
+				"inputSchema": {
+					"ref": z.string().optional().describe("The branch; default, the current one.")
+				}
 			},
-			"handler": async ({ ref }, { signal }) => ok(request("git.pull", { "ref": ref }, signal))
+			"handler": async ({ ref }, { signal }) => ok(cutFiles(await request("git.pull", { "ref": ref }, signal) as { "files"?: string[] }))
 		})
 	},
 	{

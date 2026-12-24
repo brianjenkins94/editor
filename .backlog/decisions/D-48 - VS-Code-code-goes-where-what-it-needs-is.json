@@ -9,7 +9,7 @@
     "Code that only needs VS Code's API, or that VS Code takes only from an extension (a tsserver plugin, a pane view), is a worker extension, off the page's thread.",
     "Code that needs what only the page has (the workspace's SharedArrayBuffer, the node runner, the git service, the workbench hub) is a workbench module.",
     "A workbench module that declares something exports an OwnExtension beside its install function, its name and contributes, and workbench-entry.tsx registers it with ownApi (workbench/extensions.ts) and hands the module that extension's API. The bridge declares only its own code's commands.",
-    "What VS Code drops when it is asked before the module is installed, as F5 was in an editor's first seconds, waits: the extension starts on the event VS Code waits for (onDebug) and has started once its module answers (ownApi's answered).",
+    "What VS Code drops or fails when it is asked before the modules are installed, as F5 was in an editor's first seconds and a command from the palette was (\"command 'editor.tests.notice' not found\", in two of three test browsers run at once), waits: every module's extension has started only once the modules answer what they declare (ownApi's answered, one promise for all of them), and VS Code starts it for a command it declares or for what it names (onDebug), and waits.",
     "Heavy work in a workbench module runs in a worker of its own, as BABLR's parses and Run File's runs do, since the module itself runs on the page's thread."
   ],
   "consequences": [

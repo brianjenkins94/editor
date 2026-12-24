@@ -427,6 +427,15 @@ export function linkServiceWorkerHub(rootHub: Hub): void {
 	});
 }
 
+/** Whether the person asked for the debug-mcp link: `?debug` in the address, or `localStorage.debug`. */
+export function debugAsked(): boolean {
+	try {
+		return new URLSearchParams(location.search).has("debug") || localStorage.getItem("debug") !== null;
+	} catch {
+		return false; // storage can be denied (a sandboxed frame): then it wasn't
+	}
+}
+
 /**
  * Is the debug-mcp link enabled for this page? Always on localhost; on any other origin (e.g. the DEPLOYED Pages
  * site) only when the developer opts in with `?debug` or `localStorage.debug`. So the deployed site can talk to
@@ -444,13 +453,7 @@ function debugEnabled(): boolean {
 		return true;
 	}
 
-	try {
-		if (new URLSearchParams(location.search).has("debug") || localStorage.getItem("debug") !== null) {
-			return true;
-		}
-	} catch { /* no URL/storage access — treat as disabled */ }
-
-	return false;
+	return debugAsked();
 }
 
 /** JSON-safe a page_eval result: the reply crosses a WebSocket (JSON), so functions/DOM nodes/undefined can't ride
@@ -740,7 +743,7 @@ export function servePageTools(hub: Hub, options: PageToolsOptions = {}): string
 }
 
 /** Where debug-mcp listens unless told otherwise. */
-const DEBUG_MCP_URL = "ws://localhost:7378";
+export const DEBUG_MCP_URL = "ws://localhost:7378";
 
 /**
  * Dev-only: link the page's rootHub to a running `@brianjenkins94/debug-mcp` over a WebSocket, so the whole tree's

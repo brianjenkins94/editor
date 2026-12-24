@@ -136,13 +136,22 @@ export function unusedExports(model: Model, parent: Logger = log): Problem[] {
 		}
 	]));
 
+	const naming = new Map<string, string[]>();
+
+	for (const [file, { named }] of reaches) {
+		for (const each of named) {
+			naming.set(each, naming.get(each) ?? []);
+			naming.get(each).push(file);
+		}
+	}
+
 	// (a file that passes a file's exports on is imported for them: what imports it is what may use them)
 	function importersOf(file: string, seen = new Set<string>()): Set<string> {
-		for (const [other, { named, passedOn }] of reaches) {
-			if (other !== file && named.has(file) && !seen.has(other)) {
+		for (const other of naming.get(file) ?? []) {
+			if (other !== file && !seen.has(other)) {
 				seen.add(other);
 
-				if (passedOn.has(file)) {
+				if (reaches.get(other).passedOn.has(file)) {
 					importersOf(other, seen);
 				}
 			}

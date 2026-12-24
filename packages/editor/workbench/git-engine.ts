@@ -371,11 +371,12 @@ export async function commitIndex(message: string): Promise<Committed> {
 
 export interface LogEntry { "oid": string; "message": string; "author": { "name": string; "email": string; "timestamp": number; "timezoneOffset": number } }
 
-export async function history(depth?: number, path?: string): Promise<LogEntry[]> {
+export async function history(depth?: number, path?: string, ref = "HEAD"): Promise<LogEntry[]> {
 	try {
 		return (await gitLog({
 			"fs": fs,
 			"dir": DIR,
+			"ref": ref,
 			...depth === undefined
 				? {}
 				: { "depth": depth },
@@ -390,6 +391,11 @@ export async function history(depth?: number, path?: string): Promise<LogEntry[]
 
 export async function branches(): Promise<{ "current": string | undefined; "all": string[] }> {
 	return { "current": await currentBranch({ "fs": fs, "dir": DIR }) || undefined, "all": await listBranches({ "fs": fs, "dir": DIR }) };
+}
+
+// Those GitHub has, as the last fetch saw them.
+export async function remoteBranches(): Promise<string[]> {
+	return listBranches({ "fs": fs, "dir": DIR, "remote": "origin" });
 }
 
 export async function createBranch(name: string): Promise<void> {
@@ -1105,10 +1111,23 @@ if (isEntry(import.meta)) {
 	await fs.promises.writeFile(`${DIR}/c.txt`, "c\n");
 	await add({ "fs": fs, "dir": DIR, "filepath": "b.txt" });
 
-	const { oid } = await commitSelection("a alone", [{ "path": "a.txt" }]);
-	const committedAs = async (path: string): Promise<string> => new TextDecoder().decode((await readBlob({ "fs": fs, "dir": DIR, "oid": oid, "filepath": path })).blob);
+	const { oid } = await commitSelection("a alone", [
+		{ "path": "a.txt" }
+	]);
+	const committedAs = async (path: string): Promise<string> => new TextDecoder().decode((await readBlob({
+		"fs": fs,
+		"dir": DIR,
+		"oid": oid,
+		"filepath": path
+	})).blob);
 
 	assert.equal(await committedAs("a.txt"), "a, edited\n");
 	assert.equal(await committedAs("b.txt"), "b\n");
-	assert.equal(said(await status()), said({ "staged": [], "unstaged": [{ "path": "b.txt", "status": "M" }, { "path": "c.txt", "status": "A" }] }));
+	assert.equal(said(await status()), said({
+		"staged": [],
+		"unstaged": [
+			{ "path": "b.txt", "status": "M" },
+			{ "path": "c.txt", "status": "A" }
+		]
+	}));
 }

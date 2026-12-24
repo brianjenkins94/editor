@@ -125,14 +125,30 @@ function reachOf(repo): Reach | undefined {
 
 	for (const [kept, tests] of Map.groupBy(chosen.map((each, index) => ({ ...each, "index": index })), (each) => each.files)) {
 		const indices = new Map(tests.map(({ reacher, index }) => [reacher.key, index]));
+		// (many statements are reached by the same tests: a list is looked up once, and they share what it comes to)
+		const lists = new Map<string, number[]>();
+
+		function testsIn(by: string[]): number[] {
+			const list = by.join("\0");
+			let found = lists.get(list);
+
+			if (found === undefined) {
+				found = by.filter((key) => indices.has(key)).map((key) => indices.get(key)).toSorted((one, other) => one - other);
+				lists.set(list, found);
+			}
+
+			return found;
+		}
 
 		for (const file of new Set(tests.flatMap(({ reacher }) => reacher.files))) {
 			for (const line of (kept[file] ?? []).filter((each) => each.kind === "reached")) {
-				const by = (line.by ?? []).filter((key) => indices.has(key)).map((key) => indices.get(key));
+				const by = testsIn(line.by ?? []);
 
 				if (by.length > 0) {
 					files[file] ??= {};
-					files[file][line.span] = (files[file][line.span] ?? []).concat(by).toSorted((one, other) => one - other);
+					files[file][line.span] = files[file][line.span] === undefined
+						? by
+						: files[file][line.span].concat(by).toSorted((one, other) => one - other);
 				}
 			}
 		}

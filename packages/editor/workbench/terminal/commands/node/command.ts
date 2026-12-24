@@ -18,6 +18,7 @@ export default {
 			"short": "p",
 			"doc": "Run this code and print its value."
 		},
+		"inputType": { "format": String, "default": "", "doc": "What -e and -p are given: module, or commonjs." },
 		"version": {
 			"format": Boolean,
 			"default": false,

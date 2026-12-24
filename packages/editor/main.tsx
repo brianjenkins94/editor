@@ -3,7 +3,7 @@ import { isEditorTop, seedFiles } from "./shared/instance";
 import "./shared/hidden-timers";
 import type { AgentLinked } from "./shared/agent-link";
 import { createHub, createRpcClient, serve, windowTransport } from "@brianjenkins94/hub";
-import { consoleCollector, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, relayLoggerToHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
+import { consoleCollector, DEBUG_MCP_URL, debugAsked, installHubCollector, installWindowMessageProbe, linkDebugMcp, linkServiceWorkerHub, relayLoggerToHub, servePageTools, tapConsoleAndErrors } from "@brianjenkins94/observability";
 import { ensureCrossOriginIsolated, serviceWorkerActive } from "./app/coi";
 import { hostLog } from "./app/logging";
 import { createVscodeWindow } from "./app/vscode";
@@ -77,14 +77,27 @@ if (reset === "wait") {
 	// (another debug-mcp on this machine, as a second one run while developing it: `?debug-mcp-port=7379`)
 	const debugMcpPort = Number(new URLSearchParams(location.search).get("debug-mcp-port"));
 
-	linkDebugMcp(rootHub, Number.isInteger(debugMcpPort) && debugMcpPort > 0 ? `ws://localhost:${String(debugMcpPort)}` : undefined, {
-		"linked": async function(url) {
-			// (debug-mcp may be up before the shell is linked)
-			if (await rootHub.whenInterested(AGENT_LINKED, 60_000)) {
-				rootHub.publish(AGENT_LINKED, { "tab": tab, "url": url } satisfies AgentLinked);
-			}
+	const debugMcpUrl = Number.isInteger(debugMcpPort) && debugMcpPort > 0
+		? `ws://localhost:${String(debugMcpPort)}`
+		: DEBUG_MCP_URL;
+	async function sayLinked(): Promise<void> {
+		// (debug-mcp may be up before the shell is linked)
+		if (await rootHub.whenInterested(AGENT_LINKED, 60_000)) {
+			rootHub.publish(AGENT_LINKED, { "tab": tab, "url": debugMcpUrl } satisfies AgentLinked);
 		}
+	}
+
+	linkDebugMcp(rootHub, debugMcpUrl, {
+		"linked": sayLinked,
+		...debugAsked()
+			? { "retryMs": 5000 }
+			: {}
 	});
+
+	if (debugAsked()) {
+		void sayLinked();
+	}
+
 	void Promise.all([import("./app/tools"), import("./app/repository-tools")]).then(([{ editorTools }, { followRepositoryTools }]) => {
 		const tools = editorTools(rootHub);
 

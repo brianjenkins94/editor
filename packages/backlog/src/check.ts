@@ -7,7 +7,7 @@ import { claimedTests, currentOutcome, hasPassed, latestOutcome, testsOf } from 
 import { unusedExports } from "./exports";
 import { ancestry, brokenLinks, cycles, misplaced } from "./links";
 import { importedNeeds, importLoops } from "./needs";
-import { covers, filesOwnedBy, isCode, liveArchives, outside, overlaps, ownersOf, unowned } from "./ownership";
+import { filesIn, filesOwnedBy, isCode, liveArchives, outside, overlaps, ownersOf, unowned } from "./ownership";
 import { collisions, gaps, malformedIds, misnamed, unformatted } from "./records";
 import { unreached } from "./unreached";
 
@@ -66,7 +66,7 @@ function stateIn(model: Model, feature: string, parent: Logger): State {
 		return "idea";
 	}
 
-	if (tests.length === 0 && model.tracked.some((path) => isCode(model, path) && ownersOf(model, path).includes(feature))) {
+	if (tests.length === 0 && filesOwnedBy(model, model.features[feature]).some((path) => isCode(model, path) && ownersOf(model, path).includes(feature))) {
 		return "untested";
 	}
 
@@ -230,7 +230,7 @@ function staleOwns(model: Model, features: Record<string, FeatureReport>): Probl
 
 			if (isPackage
 				? model.packages.includes(entry)
-				: model.tracked.some((path) => covers(entry, path))) {
+				: filesIn(model, entry).length > 0) {
 				return [];
 			}
 

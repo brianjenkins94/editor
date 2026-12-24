@@ -9,13 +9,12 @@ export function testsOf(model: Model, feature: string, parent: Logger = log): st
 	using span = parent.span("backlog.evidence.tests", { "feature": feature });
 
 	const entries = model.features[feature]["tests"] ?? [];
-	const owned = unclaimedTests(model).filter(({ owners }) => owners.includes(feature)).map(({ id }) => id);
 
 	return [
 		...new Set([
 			...entries.filter((entry) => isTestId(entry) && !entry.includes("*")),
 			...claimedTests(model, entries),
-			...owned
+			...unclaimedTests(model).get(feature) ?? []
 		])
 	];
 }
@@ -74,9 +73,9 @@ function knownTests(model: Model) {
 	return known;
 }
 
-// (the tests no feature claims, each with the features that own its file: found once a model, as each feature's tests are
-// asked for by four checks)
-const unclaimedByModel = new WeakMap<Model, { "id": string; "owners": string[] }[]>();
+// (the tests no feature claims, by the features that own their files: found once a model, as each feature's tests are asked
+// for by four checks)
+const unclaimedByModel = new WeakMap<Model, Map<string, string[]>>();
 
 function unclaimedTests(model: Model) {
 	let unclaimed = unclaimedByModel.get(model);
@@ -84,11 +83,15 @@ function unclaimedTests(model: Model) {
 	if (unclaimed === undefined) {
 		const claims = Object.values(model.features).flatMap((each) => each["tests"] ?? []).map((claim) => matcherOf(claim));
 
-		unclaimed = knownTests(model).ids.filter((id) => !claims.some((matches) => matches(id))).map((id) => ({
-			"id": id,
-			"owners": ownersOf(model, fileOf(id))
-		}));
+		unclaimed = new Map();
 		unclaimedByModel.set(model, unclaimed);
+
+		for (const id of knownTests(model).ids.filter((each) => !claims.some((matches) => matches(each)))) {
+			for (const owner of ownersOf(model, fileOf(id))) {
+				unclaimed.set(owner, unclaimed.get(owner) ?? []);
+				unclaimed.get(owner).push(id);
+			}
+		}
 	}
 
 	return unclaimed;

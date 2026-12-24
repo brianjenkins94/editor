@@ -99,6 +99,16 @@ test("files: written, read numbered, edited (by text, or by lines), replaced acr
 	await assert.rejects(ask("files.delete", { "path": ".git" }), /git's own files/u);
 });
 
+test("a package's source is found, searched and read when a glob names node_modules, and left out when none does", async () => {
+	await ask("files.write", { "path": "node_modules/left/index.js", "content": "module.exports = \"left-over\";\n" });
+
+	assert.deepEqual((await ask("files.glob", { "pattern": "node_modules/left/**" })).files, ["node_modules/left/index.js"]);
+	assert.deepEqual((await ask("files.grep", { "pattern": "left-over", "glob": "node_modules/left" })).matches.map(({ file, line }) => [file, line]), [["node_modules/left/index.js", 1]]);
+	assert.match((await ask("files.read", { "path": "node_modules/left/index.js" })).content, /left-over/u);
+	assert.equal((await ask("files.grep", { "pattern": "left-over\";$" })).total, 0);
+	await ask("files.delete", { "path": "node_modules/left" });
+});
+
 test("git: a diff of what changed, then the log, a file at a commit and who changed each line", async () => {
 	await ask("files.write", { "path": "history.txt", "content": "first\n" });
 	await session.request("git.commit", {
@@ -166,4 +176,22 @@ test("a line that starts a server answers once it serves, and leaves it running"
 	assert.equal(serving.port, 4326);
 	assert.equal((await ask("runs.list")).find((run) => run.id === serving.run).state, "running");
 	assert.equal(await ask("runs.stop", { "id": serving.run }), true);
+});
+
+test("the terminal's git shows a commit and what it changed, by any name git gives it, and node takes an ES module given to -e", async () => {
+	const line = async (text) => ask("terminal.run", { "line": text });
+
+	await ask("files.write", { "path": "shown.txt", "content": "one\n" });
+	assert.equal((await line("git add shown.txt && git commit -m 'shown: first'")).exitCode, 0);
+	await ask("files.write", { "path": "shown.txt", "content": "one\ntwo\n" });
+	assert.equal((await line("git add shown.txt && git commit -m 'shown: second'")).exitCode, 0);
+
+	assert.match((await line("git show")).output, /^commit [\da-f]{40}\nAuthor: .*\nDate: .*\n\n {4}shown: second\n\ndiff --git a\/shown\.txt b\/shown\.txt\n[\s\S]*\n\+two/u);
+	assert.match((await line("git show --stat HEAD")).output, / shown\.txt \| 1 \+\n 1 file changed, 1 insertions\(\+\), 0 deletions\(-\)$/u);
+	assert.match((await line("git show --name-only HEAD~1")).output, /shown: first\n\nshown\.txt$/u);
+	assert.match((await line("git log -1 --oneline --stat HEAD~1")).output, /^[\da-f]{7} shown: first\n shown\.txt \| 1 \+/u);
+	assert.match((await line("git log --oneline shown.txt")).output, /shown: second\n[\da-f]{7} shown: first$/u);
+	assert.match((await line("git log nowhere")).output, /unknown revision or path/u);
+	assert.match((await line("git branch -a")).output, /^\* /u);
+	assert.equal((await line("node --input-type=module -e 'import { sep } from \"node:path\"; console.log(await sep)'")).output, "/\n");
 });

@@ -41,10 +41,10 @@ export interface OwnExtension { "name": string; "publisher"?: string; "contribut
 // declares, and a debugger makes it a workspace extension, disabled here, where only web ones run. Code makes it a web
 // extension, as the bridge is.
 //
-// `answered`, where VS Code drops what's asked before the module answers it, as it does F5 between a debugger's being
-// declared and its configuration provider's being there: the extension starts on `startsOn`, and has started, which VS Code
-// waits for, once it resolves.
-export async function ownApi(extension: OwnExtension, { answered, startsOn = [] }: { "answered"?: Promise<void>; "startsOn"?: string[] } = {}): Promise<typeof vscodeApi> {
+// `answered` resolves once the modules answer what they declare. A command is in the palette, and F5 has a debugger, as
+// soon as they're declared, and VS Code fails or drops one nothing answers yet; it waits for an extension to have started,
+// though, so this one has once `answered` resolves. A command it declares starts it, and so does what's in `startsOn`.
+export async function ownApi(extension: OwnExtension, answered: Promise<void>, startsOn: string[] = []): Promise<typeof vscodeApi> {
 	const waited = `editor.answered.${extension.name}`;
 
 	Reflect.set(globalThis, waited, answered);

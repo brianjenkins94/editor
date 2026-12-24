@@ -22,30 +22,79 @@ export function covers(entry: string, path: string) {
 	return entry === path || (entry.endsWith("/") && path.startsWith(entry));
 }
 
+// The entries that cover a path: itself, and each folder it's in.
+function placesOf(path: string): string[] {
+	return [
+		path,
+		...[
+			...path.matchAll(/\//gu)
+		].map(({ index }) => path.slice(0, index + 1))
+	];
+}
+
+// (what's asked of every path or every entry is found once a model, by place: a check asks again and again, and a model
+// doesn't change once it's loaded)
+const filesByModel = new WeakMap<object, Map<string, string[]>>();
+
+// The repository's files an entry covers.
+export function filesIn(model: Pick<Model, "tracked">, entry: string): string[] {
+	let files = filesByModel.get(model);
+
+	if (files === undefined) {
+		files = new Map();
+		filesByModel.set(model, files);
+
+		for (const path of model.tracked) {
+			for (const place of placesOf(path)) {
+				files.set(place, files.get(place) ?? []);
+				files.get(place).push(path);
+			}
+		}
+	}
+
+	return files.get(entry) ?? [];
+}
+
 export function filesOwnedBy(model: Model, feature: Feature) {
-	return model.tracked.filter((path) => (feature["owns"] ?? []).some((entry) => covers(entry, path)));
+	return [
+		...new Set((feature["owns"] ?? []).flatMap((entry) => filesIn(model, entry)))
+	];
 }
 
 function nearest(model: Pick<Model, "features">, owners: string[]) {
 	return owners.filter((owner) => !owners.some((other) => other !== owner && ancestry(model, other).includes(owner)));
 }
 
-// (each path's owners found once a model: a check asks of every file again and again, and a model doesn't change once
-// it's loaded)
-const ownersByModel = new WeakMap<object, Map<string, string[]>>();
+const ownersByModel = new WeakMap<object, { "claiming": Map<string, Set<string>>; "owners": Map<string, string[]> }>();
 
 export function ownersOf(model: Pick<Model, "features">, path: string): string[] {
-	let owners = ownersByModel.get(model);
+	let known = ownersByModel.get(model);
 
-	if (owners === undefined) {
-		owners = new Map();
-		ownersByModel.set(model, owners);
+	if (known === undefined) {
+		known = {
+			"claiming": new Map(),
+			"owners": new Map()
+		};
+		ownersByModel.set(model, known);
+
+		for (const [feature, { owns = [] }] of Object.entries(model.features)) {
+			for (const entry of owns) {
+				known.claiming.set(entry, (known.claiming.get(entry) ?? new Set()).add(feature));
+			}
+		}
 	}
 
+	const { claiming, owners } = known;
 	let found = owners.get(path);
 
 	if (found === undefined) {
-		found = nearest(model, Object.keys(model.features).filter((feature) => (model.features[feature]["owns"] ?? []).some((entry) => covers(entry, path))));
+		const claimants = new Set(placesOf(path).flatMap((place) => [
+			...claiming.get(place) ?? []
+		]));
+
+		found = nearest(model, claimants.size < 2
+			? [...claimants]
+			: Object.keys(model.features).filter((feature) => claimants.has(feature)));
 		owners.set(path, found);
 	}
 

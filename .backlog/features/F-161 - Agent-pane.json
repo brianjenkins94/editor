@@ -1,6 +1,6 @@
 {
   "title": "Agent pane",
-  "why": "A person sees what an agent asks the editor's tools, and what it got back, as it happens: a pane on the editor's right, there once a debug-mcp is linked, with a row a call, newest first, that opens to the whole of both. Hold makes each call to this tab wait: the pane opens and asks, and the call runs only once it's allowed, or stepped through where its code is the workspace's (F-139). One that's denied, that nobody answers in ten minutes, or that the agent stops waiting for never reaches the tab, and the agent is told which. Another tab's calls aren't this one's to hold. The pane links to debug-mcp by itself, on a hub of the inspectors' own (server.ts), so nothing on a tab's hub hears the agent's calls or can answer for the person; a preview's page is as trusted as the editor (F-65), so one that sets out to can. The calls carry what's in the workspace's files, so debug-mcp keeps the last hundred in memory alone. It's titled-pane, activity-row, action-callout and clipped-text, fed by the shell's code (D-70).",
+  "why": "A person sees what an agent asks the editor's tools, and what it got back, as it happens: a pane on the editor's right, there once a debug-mcp is linked, or from the start where the address asks for one (?debug), saying why it isn't: the browser waits for the person to let the page reach this computer, or was told not to, or nothing answers there. It has a row a call, newest first, that opens to the whole of both. Hold makes each call to this tab wait: the pane opens and asks, and the call runs only once it's allowed, or stepped through where its code is the workspace's (F-139). One that's denied, that nobody answers in ten minutes, or that the agent stops waiting for never reaches the tab, and the agent is told which. Another tab's calls aren't this one's to hold. The pane links to debug-mcp by itself, on a hub of the inspectors' own (server.ts), so nothing on a tab's hub hears the agent's calls or can answer for the person; a preview's page is as trusted as the editor (F-65), so one that sets out to can. The calls carry what's in the workspace's files, so debug-mcp keeps the last hundred in memory alone. It's titled-pane, activity-row, action-callout and clipped-text, fed by the shell's code (D-70).",
   "parent": "F-36",
   "owns": [
     "packages/editor/shell/agent.ts",
@@ -16,7 +16,7 @@
     "F-159",
     "F-162"
   ],
-  "untested": "It runs in the shell, linked to a debug-mcp, so what holds it is an architecture suite, agent-pane.ts, which CI runs (F-75): a call is shown, a held one opens the pane and is allowed or denied there, and Clear keeps one that's waiting. That a held call never runs once the agent stops waiting is debug-mcp's page-tools.test.ts, and its three components have their own pages' tests.",
+  "untested": "It runs in the shell, linked to a debug-mcp, so what holds it is an architecture suite, agent-pane.ts, which CI runs (F-75): a call is shown, a held one opens the pane and is allowed or denied there, Clear keeps one that's waiting, and a page that asks for a debug-mcp it can't reach says which of the three it is. That a held call never runs once the agent stops waiting is debug-mcp's page-tools.test.ts, and its three components have their own pages' tests.",
   "questions": [
     {
       "id": "hold-through-a-reload",

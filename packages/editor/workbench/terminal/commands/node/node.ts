@@ -22,7 +22,7 @@ export function evaluated(code: string, print: boolean, module = false): { "path
 	};
 }
 
-export type NodeInvocation = ({ "file": string; "args": string[] } | { "code": string; "print": boolean; "args": string[] } | { "tests": string[] }) & { "imports"?: string[] } | { "unsupported": string; "exitCode": number };
+export type NodeInvocation = ({ "file": string; "args": string[] } | { "code": string; "print": boolean; "module"?: boolean; "args": string[] } | { "tests": string[] }) & { "imports"?: string[] } | { "unsupported": string; "exitCode": number };
 
 function matchesGlob(pattern: string, path: string): boolean {
 	const source = pattern.replace(/^\.\//u, "").replaceAll(/\*\*\/|\*\*|[*?.+^${}()|[\]\\]/gu, (token) => ({
@@ -59,6 +59,7 @@ function invocationOf(config: Juvy): NodeInvocation {
 		return {
 			"code": config.get(print ? "print" : "eval") as string,
 			"print": print,
+			"module": config.get("inputType") === "module",
 			"args": program,
 			...preloads
 		};
@@ -127,7 +128,7 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 		let scratch: string | undefined;
 
 		if ("code" in invocation) {
-			const { path, text } = evaluated(invocation.code, invocation.print);
+			const { path, text } = evaluated(invocation.code, invocation.print, invocation.module);
 
 			scratch = path;
 			await ctx.fs.mkdir(EVAL_DIR, { "recursive": true });

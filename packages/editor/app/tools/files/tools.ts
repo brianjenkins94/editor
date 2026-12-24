@@ -87,7 +87,7 @@ const files: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "files_glob",
 			"config": {
-				"description": "The workspace's files a glob matches, relative to the workspace, sorted — node_modules and .git left out unless the glob names them. Returns { files, truncated }.",
+				"description": "The workspace's files a glob matches, relative to the workspace, sorted — node_modules and .git left out unless the glob names them, an installed package by its name (node_modules/zod/**/*.d.ts). Returns { files, truncated }.",
 				"inputSchema": {
 					"pattern": z.string().describe("A glob: src/**/*.ts, **/package.json, *.md."),
 					"limit": z.number().optional().describe("At most this many (default 500).")
@@ -104,7 +104,7 @@ const files: ToolFamily = ({ request }) => [
 				"description": "Search the workspace's files for a regular expression (JavaScript syntax), line by line — open files as the editor has them. Returns { matches: [{ file, line (1-based), text }], total }.",
 				"inputSchema": {
 					"pattern": z.string().describe("A regular expression, e.g. `function \\w+Run`."),
-					"glob": z.string().optional().describe("Only the files this glob matches, or a folder's (its path alone); default, every file but node_modules and .git."),
+					"glob": z.string().optional().describe("Only the files this glob matches, or a folder's (its path alone); default, every file but node_modules and .git. An installed package's by its name: node_modules/zod."),
 					"ignoreCase": z.boolean().optional().describe("Match regardless of case."),
 					"limit": z.number().optional().describe("At most this many matches (default 200); total says how many there are.")
 				}

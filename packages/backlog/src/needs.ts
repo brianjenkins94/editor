@@ -28,12 +28,26 @@ const EXTENSIONS = [
 	"/index.js"
 ];
 
+// (each path looked up once: the same packages and files are imported all over)
+const namedByFiles = new WeakMap<ReadonlySet<string>, Map<string, string | undefined>>();
+
 // The repository's file a path names as an import does, its extension left out or a folder's index.
 export function fileNamed(named: string, tracked: ReadonlySet<string>): string | undefined {
-	return [
-		...EXTENSIONS.map((extension) => named + extension),
-		named.replace(/\.js$/u, ".ts")
-	].find((candidate) => tracked.has(candidate));
+	let known = namedByFiles.get(tracked);
+
+	if (known === undefined) {
+		known = new Map();
+		namedByFiles.set(tracked, known);
+	}
+
+	if (!known.has(named)) {
+		known.set(named, [
+			...EXTENSIONS.map((extension) => named + extension),
+			named.replace(/\.js$/u, ".ts")
+		].find((candidate) => tracked.has(candidate)));
+	}
+
+	return known.get(named);
 }
 
 interface Imports {

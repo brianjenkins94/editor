@@ -1,6 +1,6 @@
 import { isEntry } from "@brianjenkins94/util/env";
 import { fs } from "@zenfs/core";
-import { clone, commit, currentBranch, fastForward, findRoot, getConfig, push, readBlob, resolveRef, setConfig } from "isomorphic-git";
+import { clone, commit, currentBranch, expandOid, fastForward, findRoot, getConfig, push, readBlob, readCommit, resolveRef, setConfig, TREE, walk } from "isomorphic-git";
 import { resolvePosix } from "../../paths";
 import { LOCAL, localHttp } from "./http-backend";
 
@@ -18,17 +18,78 @@ export async function repositoryOf(cwd: string, gitdir?: string): Promise<Where>
 			};
 }
 
+// The commit a name says: a branch, origin's, a tag, HEAD, an oid or how it begins, and ~n or ^ back from one.
 export async function revParse(where: Where, rev: string): Promise<string> {
-	return resolveRef({ "fs": fs, ...where, "ref": rev });
+	const { name, back } = /^(?<name>.*?)(?<back>(?:~\d*|\^)*)$/su.exec(rev).groups;
+	let oid = await resolveRef({ "fs": fs, ...where, "ref": name }).catch(async (error: unknown) => {
+		if (!/^[\da-f]{4,40}$/u.test(name)) {
+			throw error;
+		}
+
+		return expandOid({ "fs": fs, ...where, "oid": name });
+	});
+
+	for (const step of back.match(/~\d*|\^/gu) ?? []) {
+		for (let count = Number(step.slice(1) || 1); count > 0; count -= 1) {
+			[oid] = (await readCommit({ "fs": fs, ...where, "oid": oid })).commit.parent;
+
+			if (oid === undefined) {
+				throw new Error(`ambiguous argument '${rev}': its history doesn't go back that far`);
+			}
+		}
+	}
+
+	return oid;
+}
+
+export interface Change { "path": string; "contents": () => Promise<{ "before": string; "after": string }> }
+
+// The files a commit changed from its first parent, or every file it has, when it's the first. Undefined where the
+// parent isn't in the clone, so what changed isn't known.
+export async function changesIn(where: Where, oid: string): Promise<Change[] | undefined> {
+	const [parent] = (await readCommit({ "fs": fs, ...where, "oid": oid })).commit.parent;
+
+	if (parent !== undefined && !await readCommit({ "fs": fs, ...where, "oid": parent }).then(() => true, () => false)) {
+		return undefined;
+	}
+
+	const changes: Change[] = [];
+
+	await walk({
+		"fs": fs,
+		...where,
+		"trees": [oid, parent].filter((each) => each !== undefined).map((each) => TREE({ "ref": each })),
+		"map": async (path, [after, before]) => {
+			if (path !== "." && await after?.oid() === await before?.oid() && await after?.mode() === await before?.mode()) {
+				return null;
+			}
+
+			const [is, was] = [await after?.type(), await before?.type()];
+
+			if (is === "blob" || was === "blob") {
+				changes.push({
+					"path": path,
+					"contents": async () => ({
+						"before": was === "blob"
+							? new TextDecoder().decode(await before.content() as Uint8Array)
+							: "",
+						"after": is === "blob"
+							? new TextDecoder().decode(await after.content() as Uint8Array)
+							: ""
+					})
+				});
+			}
+
+			return true;
+		}
+	});
+
+	return changes;
 }
 
 // A file as a commit has it, named as <rev>:<path>.
 export async function showBlob(where: Where, object: string): Promise<Uint8Array> {
 	const split = object.indexOf(":");
-
-	if (split === -1) {
-		throw new Error("Not yet implemented.");
-	}
 
 	return (await readBlob({
 		"fs": fs,
@@ -173,9 +234,31 @@ if (isEntry(import.meta)) {
 	assert.equal(await revParse(await repositoryOf("/", "/remote/repo.git"), "main"), first);
 	assert.equal(new TextDecoder().decode(await showBlob({ "gitdir": "/remote/repo.git" }, "main:a.txt")), "one\n");
 
+	// A commit says what it changed, from the one before; it's named as git names one.
+	const second = await committed("/work", "a.txt", "one\nmore\n");
+	const [change] = await changesIn({ "dir": "/work" }, second);
+
+	assert.deepEqual([change.path, await change.contents()], [
+		"a.txt",
+		{ "before": "one\n", "after": "one\nmore\n" }
+	]);
+	assert.deepEqual((await changesIn({ "dir": "/work" }, first)).map(({ path }) => path), ["a.txt"]);
+	assert.deepEqual(await Promise.all([
+		"HEAD~1",
+		"main^",
+		first.slice(0, 7),
+		"origin/main"
+	].map((rev) => revParse({ "dir": "/work" }, rev))), [
+		first,
+		first,
+		first,
+		first
+	]);
+	assert.equal((await pushTo("/work", "origin")).ok, true);
+
 	// A clone of it has what was pushed, and its remote is the path; what it pushes, a pull brings in as a fast-forward.
 	await cloneFrom("/remote/repo.git", "/copy");
-	assert.equal(await fs.promises.readFile("/copy/a.txt", "utf8"), "one\n");
+	assert.equal(await fs.promises.readFile("/copy/a.txt", "utf8"), "one\nmore\n");
 	assert.equal(await getConfig({ "fs": fs, "dir": "/copy", "path": "remote.origin.url" }), "/remote/repo.git");
 	await committed("/copy", "b.txt", "two\n");
 	assert.equal((await pushTo("/copy", "origin")).ok, true);

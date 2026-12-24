@@ -190,11 +190,37 @@ function callList() {
 	};
 }
 
+// Whether the browser lets this page reach this computer, as Chromium asks of a page that isn't on it; undefined where it
+// doesn't ask. (the permission has had two names)
+async function reachingThisComputer(): Promise<PermissionState | undefined> {
+	for (const name of ["loopback-network", "local-network-access"]) {
+		try {
+			return (await navigator.permissions.query({ "name": name as PermissionName })).state;
+		} catch {
+			// (not this browser's name for it)
+		}
+	}
+
+	return undefined;
+}
+
+async function whyNotLinked(url: string): Promise<string> {
+	switch (await reachingThisComputer()) {
+		case "prompt":
+			return "Not linked: the browser is waiting for you to allow this page to reach this computer, where debug-mcp runs. Allow it in its prompt, or in the site's settings beside the address.";
+		case "denied":
+			return "Not linked: the browser doesn't let this page reach this computer, where debug-mcp runs. Allow local network access in the site's settings beside the address, then reload.";
+		default:
+			return `Not linked: is debug-mcp running at ${url}?`;
+	}
+}
+
 // An agent's calls to this tab, in `container`: there once a debug-mcp is linked, `held` as one waits for the person (F-139).
 export function renderAgent(container: HTMLElement, hub: Hub, { linked, held, end }: { "linked": () => void; "held": () => void; "end": HTMLElement }): void {
 	const list = callList();
 	const state = statusLine({ "variant": "danger" });
 	let calls: AgentCalls | undefined;
+	let isLinked = false;
 
 	const hold = iconButton({ "icon": "pause", "label": "Hold the agent's calls to the editor until you allow them" });
 	const clear = iconButton({ "icon": "trash-2", "label": "Clear" });
@@ -220,10 +246,17 @@ export function renderAgent(container: HTMLElement, hub: Hub, { linked, held, en
 			draw();
 			calls = agentCalls(url, tab, {
 				"call": list.take,
-				"linked": function(now) {
-					state.setAttribute("text", now
+				"linked": async function(now) {
+					isLinked = now;
+
+					const why = now
 						? ""
-						: `Not linked: is debug-mcp running at ${url}?`);
+						: await whyNotLinked(url);
+
+					// (it may have linked while the browser was asked)
+					if (isLinked === now) {
+						state.setAttribute("text", why);
+					}
 				},
 				"held": function(call, signal) {
 					held();

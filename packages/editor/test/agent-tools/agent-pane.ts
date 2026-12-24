@@ -10,7 +10,7 @@ import { until } from "@brianjenkins94/util/until";
 import { INSPECTOR_PATH } from "../../../debug-mcp/src/hold";
 import { createDebugMcp } from "../../../debug-mcp/src/server";
 import { connectTestClient } from "../../../debug-mcp/src/testing";
-import { startSession } from "../architecture-harness";
+import { startSession, URL_UNDER_TEST } from "../architecture-harness";
 
 let debugMcp;
 let mcp;
@@ -80,4 +80,40 @@ test("a held call opens the pane and waits there for the person, and each says h
 	assert.equal(await list.count(), 1);
 	await row("four/**").locator("wa-button", { "hasText": "Allow" }).click();
 	assert.notEqual((await kept).isError, true);
+});
+
+test("where the address asks for a debug-mcp that isn't linked, the pane is there and says why: the browser hasn't allowed it, or it isn't running", async () => {
+	const context = session.page.context();
+	const why = async (state?: string) => {
+		const page = await context.newPage();
+
+		// (no debug-mcp answers this page)
+		await page.routeWebSocket(/:7399/u, (socket) => { socket.close(); });
+		await page.addInitScript((given) => {
+			navigator.permissions.query = async ({ name }) => {
+				if (given === undefined || String(name) !== "local-network-access") {
+					throw new TypeError(`${name} isn't a permission here`);
+				}
+
+				return { "state": given } as PermissionStatus;
+			};
+		}, state);
+		await page.goto(`${URL_UNDER_TEST}?instance=why-${state ?? "none"}&debug&debug-mcp-port=7399`);
+
+		await page.locator("[title='Toggle agent panel']").first().click({ "timeout": 60_000 });
+
+		const line = page.locator("titled-pane[heading=Agent] status-line");
+
+		await line.filter({ "hasText": "Not linked" }).waitFor({ "timeout": 30_000 });
+
+		const text = await line.innerText();
+
+		await page.close();
+
+		return text;
+	};
+
+	assert.match(await why("prompt"), /waiting for you to allow this page to reach this computer/u);
+	assert.match(await why("denied"), /doesn't let this page reach this computer/u);
+	assert.match(await why(), /is debug-mcp running at ws:\/\/localhost:7399/u);
 });

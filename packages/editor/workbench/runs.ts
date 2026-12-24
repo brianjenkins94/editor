@@ -463,16 +463,18 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 		const kept = `${root}/${started.lasts === true
 			? runsPath(user, "local")
 			: rawRunsPath(user)}`;
+
+		// (before its evidence, which waits for BABLR to parse what ran)
+		if (ended.took !== undefined) {
+			await keepTimes(root, envelope, ended.took, span);
+		}
+
 		const unparsed = ended.reach === undefined
 			? {}
 			: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, ended.observed, ended.profiled, span);
 
 		if (Object.keys(unparsed).length > 0) {
 			envelope.unparsed = unparsed;
-		}
-
-		if (ended.took !== undefined) {
-			await keepTimes(root, envelope, ended.took, span);
 		}
 
 		await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });

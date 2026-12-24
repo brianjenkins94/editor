@@ -53,6 +53,16 @@ before(async () => {
 
 		return { "path": path, "content": "1\thello" };
 	});
+	serve(root, "terminal.run", () => ({
+		"terminal": 1,
+		"exitCode": 0,
+		"output": "a line of it\n".repeat(50_000)
+	}));
+	serve(root, "git.pull", () => ({
+		"ref": "main",
+		"outcome": "fast-forwarded",
+		"files": Array.from({ "length": 900 }, (_, index) => `docs/${String(index)}.txt`)
+	}));
 	serve(root, "backlog.work", () => {
 		asked.push("backlog.work");
 
@@ -141,4 +151,14 @@ test("a tool asks the request the editor answers: files_read the tab's tree, and
 test("work_list asks what the Backlog pane reads, and its answer comes back", async () => {
 	assert.equal((await mcp.call("work_list")).value.features[0].title, "Subtracting");
 	assert.deepEqual(asked, ["backlog.work"]);
+});
+
+test("an answer an agent can't use whole is cut: a line's output keeps its start and end, and a pull its first files and how many", async () => {
+	const ran = (await mcp.call("terminal_run", { "line": "npm test" })).value;
+	const pulled = (await mcp.call("git_pull")).value;
+
+	assert.ok(ran.output.length < 31_000, String(ran.output.length));
+	assert.match(ran.output, /characters left out here: send the line's output to a file/u);
+	assert.equal(ran.exitCode, 0);
+	assert.deepEqual([pulled.files.length, pulled.changed, pulled.outcome], [50, 900, "fast-forwarded"]);
 });

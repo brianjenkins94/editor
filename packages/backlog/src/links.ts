@@ -1,7 +1,7 @@
+import type { Logger } from "@brianjenkins94/util/logger";
 import type { Problem } from "./check";
 import type { Model } from "./load";
 import type { Feature } from "./records";
-import type { Logger } from "@brianjenkins94/util/logger";
 import { isEntry } from "@brianjenkins94/util/env";
 import { log } from "@brianjenkins94/util/logger";
 import { isTestFile, testsOf } from "./evidence";
@@ -79,10 +79,29 @@ export function brokenLinks(model: Model): Problem[] {
 	});
 }
 
+function leadsToItself(model: Model, start: string, field: "parent" | "needs"): boolean {
+	const met = new Set([start]);
+
+	for (const id of met) {
+		for (const next of linked(model.features[id], field)) {
+			if (next === start) {
+				return true;
+			}
+
+			if (model.features[next] !== undefined) {
+				met.add(next);
+			}
+		}
+	}
+
+	return false;
+}
+
 function loopsAlong(model: Model, field: "parent" | "needs"): Problem[] {
 	const loops: Record<string, string[]> = {};
 
-	for (const start of Object.keys(model.features)) {
+	// (every way from a feature is walked only where one leads back)
+	for (const start of Object.keys(model.features).filter((id) => leadsToItself(model, id, field))) {
 		(function walk(path: string[]) {
 			for (const next of linked(model.features[path.at(-1)], field)) {
 				if (next === start) {
@@ -130,19 +149,45 @@ export function misplaced(model: Model, parent: Logger = log): Problem[] {
 		return [];
 	}
 
-	const tests = Object.fromEntries(Object.keys(model.features).map((feature) => [feature, testsOf(model, feature, span)]));
+	const tests = Object.fromEntries(Object.keys(model.features).map((feature) => [
+		feature,
+		testsOf(model, feature, span)
+	]));
 	// What isn't a test is a way in the editor kept as it was used (`command|editor.spec.run`): its registering file's owner's.
-	const featuresOf = record.tests.map((test) => (isTestFile(model, test.file) ? Object.keys(tests).filter((feature) => tests[feature].includes(test.file + "#" + test.name)) : ownersOf(model, test.file)));
+	const claiming = new Map<string, string[]>();
+
+	for (const [feature, ids] of Object.entries(tests)) {
+		for (const id of ids) {
+			claiming.set(id, [
+				...claiming.get(id) ?? [],
+				feature
+			]);
+		}
+	}
+
+	const featuresOf = record.tests.map((test) => (isTestFile(model, test.file)
+		? claiming.get(test.file + "#" + test.name) ?? []
+		: ownersOf(model, test.file)));
 	const limit = Math.max(1, Math.ceil(new Set(featuresOf.flat()).size * RARE));
 	const ran: Record<string, Record<string, number>> = {};
+	// (by the list of tests that reached them, which statements share: load.ts)
+	const usersOf = new Map<number[], Set<string>>();
 
 	for (const [file, statements] of Object.entries(record.files)) {
-		const owners = isTestFile(model, file) ? [] : ownersOf(model, file);
+		const owners = isTestFile(model, file)
+			? []
+			: ownersOf(model, file);
 
-		for (const tested of owners.length === 0 ? [] : Object.values(statements)) {
-			const users = new Set(tested.flatMap((index) => featuresOf[index] ?? []));
+		for (const tested of owners.length === 0
+			? []
+			: Object.values(statements)) {
+			const users = usersOf.get(tested) ?? new Set(tested.flatMap((index) => featuresOf[index] ?? []));
 
-			for (const user of users.size > limit ? [] : users) {
+			usersOf.set(tested, users);
+
+			for (const user of users.size > limit
+				? []
+				: users) {
 				for (const owner of owners) {
 					ran[user] ??= {};
 					ran[user][owner] = (ran[user][owner] ?? 0) + 1;
@@ -187,7 +232,15 @@ if (isEntry(import.meta)) {
 			"owns": ["src/tabs.ts", "src/tabs.test.ts"]
 		},
 		"src/tabs.test.ts": "",
-		".silo/runs/ada.jsonl": runLines({ "type": "run", "id": "9a1f", "user": "ada", "endedAt": "2026-12-03T10:00:00.000Z", "tests": [{ "id": "src/tabs.test.ts#Tabs › opens a file beside", "outcome": "pass" }] }),
+		".silo/runs/ada.jsonl": runLines({
+			"type": "run",
+			"id": "9a1f",
+			"user": "ada",
+			"endedAt": "2026-12-03T10:00:00.000Z",
+			"tests": [
+				{ "id": "src/tabs.test.ts#Tabs › opens a file beside", "outcome": "pass" }
+			]
+		}),
 		...reachedBy(files, ran)
 	});
 	const toFind = "F-3's tests and ways in ran more of F-1's code than of its own line's: 25 statements few features ran, to 5. Test what F-3 does with its own code, or make it part of F-1's line.";

@@ -23,18 +23,24 @@ const EXCLUDE = "{**/node_modules/**,**/.git/**}";
 
 const EXCLUDE_REFS = `{**/node_modules/**,**/.git/**,${REFS_DIR}/**}`;
 
-function excludeFor(pattern: string): string | null | undefined {
-	if (pattern.includes(".silo/local")) {
+function excludeFor(pattern: string): string | null {
+	// (nothing left out: VS Code's own excludes, files.exclude, hide node_modules from what names it)
+	if (/\.silo\/local|node_modules|\.git\//u.test(pattern)) {
 		return null;
-	}
-
-	if (/node_modules|\.git\//u.test(pattern)) {
-		return undefined;
 	}
 
 	return pattern.startsWith(REFS_DIR + "/")
 		? EXCLUDE
 		: EXCLUDE_REFS;
+}
+
+// The folder a glob keeps to in one of node_modules' packages, or undefined.
+function packageFolderOf(pattern: string): string | undefined {
+	const [fixed] = /^(?:[^*?{[/]+\/)*/u.exec(pattern);
+
+	return /^node_modules\/(?:@[^/]+\/)?[^@/][^/]*\//u.test(fixed)
+		? fixed.slice(0, -1)
+		: undefined;
 }
 
 // Whether the save changed more than the edit did: what ESLint can fix in the file is fixed as it's saved (F-114), so its
@@ -435,6 +441,34 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		};
 	});
 
+	// (a package from npm isn't in what VS Code searches: it lists the files there are as the editor opens, and a package's
+	// are unpacked as they're first asked for)
+	const filesMatching = async (pattern: string, most?: number): Promise<vscodeApi.Uri[]> => {
+		const folder = packageFolderOf(pattern);
+
+		if (folder === undefined) {
+			return vscode.workspace.findFiles(pattern, excludeFor(pattern), most);
+		}
+
+		const selector = { "pattern": new vscode.RelativePattern(vscode.Uri.file(ROOT), pattern) };
+		const found: vscodeApi.Uri[] = [];
+		const folders = [uriOf(folder)];
+
+		for (const uri of folders) {
+			for (const [name, type] of await Promise.resolve(vscode.workspace.fs.readDirectory(uri)).catch((): [string, vscodeApi.FileType][] => [])) {
+				const each = vscode.Uri.joinPath(uri, name);
+
+				if (type === vscode.FileType.Directory) {
+					folders.push(each);
+				} else if (vscode.languages.match(selector, { "uri": each, "fileName": each.path, "languageId": "" } as vscodeApi.TextDocument) > 0) {
+					found.push(each);
+				}
+			}
+		}
+
+		return found;
+	};
+
 	serve(hub, "files.glob", async (args) => {
 		const { pattern, limit } = (args ?? {}) as { "pattern"?: unknown; "limit"?: unknown };
 
@@ -445,7 +479,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		const most = typeof limit === "number" && limit > 0
 			? limit
 			: GLOB_RESULTS;
-		const found = await vscode.workspace.findFiles(pattern, excludeFor(pattern), most + 1);
+		const found = await filesMatching(pattern, most + 1);
 		const files = found.map(relative).sort();
 
 		return {
@@ -493,7 +527,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		const matches: { "file": string; "line": number; "text": string }[] = [];
 		let total = 0;
 
-		for (const uri of (await vscode.workspace.findFiles(include, excludeFor(include))).sort((left, right) => left.path.localeCompare(right.path))) {
+		for (const uri of (await filesMatching(include)).sort((left, right) => left.path.localeCompare(right.path))) {
 			const text = await searchableText(uri);
 
 			if (text !== undefined) {

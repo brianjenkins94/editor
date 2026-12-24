@@ -1,0 +1,5 @@
+{
+  "title": "The shared store keeps its space",
+  "why": "The files the editor's threads share stay the size of what's in them, so a long session doesn't run out. While other threads read, ZenFS's shared store loses space it never gets back: about 0.5 MB in 9 s with four readers, of the tab's 512 MB.",
+  "parent": "F-17"
+}

@@ -293,27 +293,24 @@ function maybeBoot(): void {
 			});
 
 			const bridgeExt = builtIn(bridgeExtension, ExtensionHostKind.LocalProcess);
-			const debugs = Promise.withResolvers<void>();
+			const answered = Promise.withResolvers<void>();
 			// (each workbench module's own extension, for what it declares: D-48)
 			const own = {
-				"bablr": ownApi(bablrExtension),
-				"spec": ownApi(specExtension),
-				"runFile": ownApi(runFileExtension),
-				"debugger": ownApi(debuggerExtension, {
-					"answered": debugs.promise,
-					"startsOn": ["onDebug"]
-				}),
-				"previewSession": ownApi(previewSessionExtension),
-				"previewOpen": ownApi(previewOpenExtension),
-				"tasks": ownApi(tasksExtension),
-				"backlog": ownApi(backlogExtension),
-				"decisions": ownApi(decisionsExtension),
-				"architectureCheck": ownApi(architectureCheckExtension),
-				"fsTrace": ownApi(fsTraceExtension),
-				"gitHistory": ownApi(gitHistoryExtension),
-				"eslint": ownApi(eslintExtension),
-				"testNotice": ownApi(testNoticeExtension),
-				"codeTools": ownApi(codeToolsExtension)
+				"bablr": ownApi(bablrExtension, answered.promise),
+				"spec": ownApi(specExtension, answered.promise),
+				"runFile": ownApi(runFileExtension, answered.promise),
+				"debugger": ownApi(debuggerExtension, answered.promise, ["onDebug"]),
+				"previewSession": ownApi(previewSessionExtension, answered.promise),
+				"previewOpen": ownApi(previewOpenExtension, answered.promise),
+				"tasks": ownApi(tasksExtension, answered.promise),
+				"backlog": ownApi(backlogExtension, answered.promise),
+				"decisions": ownApi(decisionsExtension, answered.promise),
+				"architectureCheck": ownApi(architectureCheckExtension, answered.promise),
+				"fsTrace": ownApi(fsTraceExtension, answered.promise),
+				"gitHistory": ownApi(gitHistoryExtension, answered.promise),
+				"eslint": ownApi(eslintExtension, answered.promise),
+				"testNotice": ownApi(testNoticeExtension, answered.promise),
+				"codeTools": ownApi(codeToolsExtension, answered.promise)
 			};
 
 			bridgeExt.setAsDefaultApi().catch((error: unknown) => {
@@ -341,7 +338,6 @@ function maybeBoot(): void {
 				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(await own.debugger, (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
-				debugs.resolve();
 				installLiveRuns(api as typeof import("vscode"), paneLog);
 				installRepositoryTools(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, paneLog);
 				installCapabilityConfirm(api as typeof import("vscode"), paneLog);
@@ -370,12 +366,13 @@ function maybeBoot(): void {
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {
 					publishColors?.();
 				});
+				answered.resolve();
 				apiReady(api as typeof import("vscode"));
 				bootSpan.info("the bridge's vscode api, for core");
 				await loadContributedExtensions(api as typeof import("vscode"), paneLog);
 			}).catch((error: unknown) => {
-				// (F5 isn't left waiting)
-				debugs.resolve();
+				// (F5 and the palette aren't left waiting)
+				answered.resolve();
 				bootSpan.error("the bridge's setup failed", {
 					"error": errText(error)
 				});

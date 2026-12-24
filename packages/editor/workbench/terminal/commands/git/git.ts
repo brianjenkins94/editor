@@ -1,14 +1,15 @@
 import type { Juvy } from "@brianjenkins94/util/juvy";
 import type { ResolvedCommandContext } from "just-bash/browser";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
+import type { Change, Where } from "./elsewhere";
 import { requestOnce } from "@brianjenkins94/hub";
 import { fs as zenfs } from "@zenfs/core";
-import { findRoot, add as gitAdd, init, listFiles, version } from "isomorphic-git";
+import { findRoot, add as gitAdd, init, listFiles, readCommit, version } from "isomorphic-git";
 import * as engine from "../../../git-engine";
 import { unifiedDiff } from "../../../git-service";
 import { fromBytes, toBytes } from "../../bytes";
 import { resolvePosix } from "../../paths";
-import { cloneFrom, commitHere, pullFastForward, pushTo, repositoryOf, revParse, showBlob } from "./elsewhere";
+import { changesIn, cloneFrom, commitHere, pullFastForward, pushTo, repositoryOf, revParse, showBlob } from "./elsewhere";
 import { httpBackend } from "./http-backend";
 
 type Result = CommandResult;
@@ -163,6 +164,92 @@ async function status(config: Juvy): Promise<Result> {
 	return ok(lines.join("\n").replace(/\n?$/u, "\n"));
 }
 
+const NOT_KNOWN = "(what it changed isn't known here: the clone's history ends at it. git fetch --deepen=1 brings the commit before)\n";
+
+// What changed, as it's asked for: each file's diff, or its name, or how many of its lines did.
+async function shownAs(config: Juvy, changes: Change[]): Promise<string> {
+	const sorted = changes.toSorted((left, right) => left.path.localeCompare(right.path));
+
+	if (config.get("nameOnly") === true) {
+		return sorted.map(({ path }) => path + "\n").join("");
+	}
+
+	const patches: { "path": string; "patch": string }[] = [];
+
+	for (const { path, contents } of sorted) {
+		const { before, after } = await contents();
+
+		patches.push({
+			"path": path,
+			"patch": before.includes("\0") || after.includes("\0")
+				? `Binary files a/${path} and b/${path} differ\n`
+				: unifiedDiff(path, before, after)
+		});
+	}
+
+	if (config.get("stat") !== true) {
+		return patches.map(({ path, patch }) => (patch === ""
+			? ""
+			: `diff --git a/${path} b/${path}\n${patch}`)).join("");
+	}
+
+	const counts = patches.map(function({ path, patch }) {
+		const lines = patch.split("\n");
+		const from = lines.findIndex((line) => line.startsWith("@@"));
+		const body = from === -1
+			? []
+			: lines.slice(from);
+
+		return {
+			"path": path,
+			"added": body.filter((line) => line.startsWith("+")).length,
+			"removed": body.filter((line) => line.startsWith("-")).length,
+			"said": from === -1 && patch !== ""
+				? patch.startsWith("Binary")
+					? "Bin"
+					: "too many to count"
+				: undefined
+		};
+	});
+	const width = Math.max(0, ...counts.map(({ path }) => path.length));
+	const total = (kind: "added" | "removed"): number => counts.reduce((sum, each) => sum + each[kind], 0);
+
+	return counts.map(({ path, added, removed, said }) => ` ${path.padEnd(width)} | ${said ?? `${String(added + removed)} ${"+".repeat(Math.min(added, 20))}${"-".repeat(Math.min(removed, 20))}`.trimEnd()}\n`).join("")
+		+ (counts.length === 0
+			? ""
+			: ` ${String(counts.length)} file${counts.length === 1
+				? ""
+				: "s"} changed, ${String(total("added"))} insertions(+), ${String(total("removed"))} deletions(-)\n`);
+}
+
+const headed = (entry: engine.LogEntry): string => `commit ${entry.oid}\nAuthor: ${entry.author.name} <${entry.author.email}>\nDate:   ${new Date(entry.author.timestamp * 1000).toString()}\n\n${entry.message.trimEnd().split("\n").map((line) => "    " + line).join("\n")}\n`;
+
+async function show(config: Juvy, where: Where, cwd: string): Promise<Result> {
+	const object = config.get("object") as string || "HEAD";
+
+	if (object.includes(":")) {
+		return {
+			"stdout": fromBytes(await showBlob(where, object)),
+			"stderr": "",
+			"exitCode": 0,
+			"stdoutKind": "bytes"
+		};
+	}
+
+	const oid = await revParse(where, object);
+	const { commit } = await readCommit({ "fs": zenfs, ...where, "oid": oid });
+	const paths = (config.get("paths") as string[]).filter((path) => path !== "--").map((path) => inRepo(cwd, path) ?? path);
+	const changes = await changesIn(where, oid);
+	const head = headed({ "oid": oid, "message": commit.message, "author": commit.author });
+
+	return changes === undefined
+		? {
+				...ok(head),
+				"stderr": NOT_KNOWN
+			}
+		: ok(`${head}\n${await shownAs(config, changes.filter((change) => paths.length === 0 || paths.some((path) => under(change.path, path))))}`);
+}
+
 async function diff(config: Juvy, cwd: string): Promise<Result> {
 	const wantStaged = config.get("staged") === true || config.get("cached") === true;
 	const paths = (config.get("paths") as string[]).map((path) => inRepo(cwd, path) ?? "\u0000");
@@ -170,29 +257,42 @@ async function diff(config: Juvy, cwd: string): Promise<Result> {
 	const changes = (wantStaged
 		? staged
 		: unstaged.filter((change) => !(change.status === "A" && !staged.some((each) => each.path === change.path)))).filter((change) => paths.length === 0 || paths.some((path) => under(change.path, path)));
-	let out = "";
 
-	for (const change of changes.sort((left, right) => left.path.localeCompare(right.path))) {
-		const patch = unifiedDiff(change.path, await engine.headContent(change.path), await engine.workingContent(change.path));
-
-		out += patch === ""
-			? ""
-			: `diff --git a/${change.path} b/${change.path}\n${patch}`;
-	}
-
-	return ok(out);
+	return ok(await shownAs(config, changes.map(({ path }) => ({
+		"path": path,
+		"contents": async () => ({ "before": await engine.headContent(path), "after": await engine.workingContent(path) })
+	}))));
 }
 
-async function log(config: Juvy): Promise<Result> {
+async function log(config: Juvy, cwd: string): Promise<Result> {
 	const count = config.get("maxCount") as string;
 
 	if (count !== "" && !/^\d+$/u.test(count)) {
 		return fail(`fatal: '${count}': not an integer`, 128);
 	}
 
+	const where = { "dir": ROOT };
+	const [first, ...rest] = (config.get("from") as string[]).filter((each) => each !== "--");
+	const from = first === undefined
+		? undefined
+		: await revParse(where, first).catch((): undefined => undefined);
+	const paths = from === undefined && first !== undefined
+		? [first, ...rest]
+		: rest;
+
+	if (paths.length > 1) {
+		return fail("fatal: git log keeps to one path here", 128);
+	}
+
 	const entries = await engine.history(count === ""
 		? undefined
-		: Number(count));
+		: Number(count), paths[0] === undefined
+		? undefined
+		: inRepo(cwd, paths[0]), from);
+
+	if (entries.length === 0 && first !== undefined) {
+		return fail(`fatal: ambiguous argument '${first}': unknown revision or path not in the working tree.`, 128);
+	}
 
 	if (entries.length === 0) {
 		return fail("fatal: your current branch does not have any commits yet", 128);
@@ -202,15 +302,24 @@ async function log(config: Juvy): Promise<Result> {
 		? "(the clone's history ends here: git fetch --deepen=<n> brings n commits more, --unshallow all of it)\n"
 		: "";
 
-	if (config.get("oneline") === true) {
-		return {
-			...ok(entries.map((entry) => `${entry.oid.slice(0, 7)} ${entry.message.split("\n")[0]}\n`).join("")),
-			"stderr": ends
-		};
+	const oneline = config.get("oneline") === true;
+	const said: string[] = [];
+
+	for (const entry of entries) {
+		const changes = config.get("stat") === true || config.get("nameOnly") === true
+			? await changesIn(where, entry.oid) ?? []
+			: [];
+		const files = await shownAs(config, changes);
+
+		said.push((oneline
+			? `${entry.oid.slice(0, 7)} ${entry.message.split("\n")[0]}\n`
+			: headed(entry) + (files === ""
+				? ""
+				: "\n")) + files);
 	}
 
 	return {
-		...ok(entries.map((entry) => `commit ${entry.oid}\nAuthor: ${entry.author.name} <${entry.author.email}>\nDate:   ${new Date(entry.author.timestamp * 1000).toString()}\n\n${entry.message.trimEnd().split("\n").map((line) => "    " + line).join("\n")}\n`).join("\n")),
+		...ok(said.join(oneline ? "" : "\n")),
 		"stderr": ends
 	};
 }
@@ -322,10 +431,10 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 					? folder
 					: folder + "/.git"}/\n`);
 		},
-		// eslint-disable-next-line ts/naming-convention -- git's name for it
+
 		"ls-files": async (_config, ctx) => lsFiles(ctx.cwd),
 		// (stdin is a string, a byte a character, that just-bash types opaque)
-		// eslint-disable-next-line ts/naming-convention -- git's name for it
+
 		"http-backend": async (_config, ctx) => httpBackend(environment(ctx), toBytes(ctx.stdin as unknown as string)),
 		"clone": async (config, ctx) => {
 			const repository = config.get("repository") as string;
@@ -347,17 +456,14 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 				"exitCode": 0
 			};
 		},
-		// eslint-disable-next-line ts/naming-convention -- git's name for it
-		"rev-parse": async (config, ctx, leading) => ok((await revParse(await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), config.get("rev") as string)).slice(0, config.get("short") === true ? 7 : undefined) + "\n"),
-		"show": async (config, ctx, leading) => ({
-			"stdout": fromBytes(await showBlob(await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), config.get("object") as string)),
-			"stderr": "",
-			"exitCode": 0,
-			"stdoutKind": "bytes"
-		}),
+
+		"rev-parse": async (config, ctx, leading) => ok((await revParse(await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), config.get("rev") as string)).slice(0, config.get("short") === true
+			? 7
+			: undefined) + "\n"),
+		"show": async (config, ctx, leading) => show(config, await repositoryOf(ctx.cwd, leading["gitdir"]?.at(-1)), ctx.cwd),
 		"status": async (config) => status(config),
 		"diff": async (config, ctx) => diff(config, ctx.cwd),
-		"log": async (config) => log(config),
+		"log": async (config, ctx) => log(config, ctx.cwd),
 		"add": async (config, ctx) => {
 			if (inRepo(ctx.cwd, ".") === undefined) {
 				const dir = await findRoot({ "fs": zenfs, "filepath": ctx.cwd });
@@ -470,7 +576,9 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 
 			return ok(all.map((each) => `${each === current
 				? "*"
-				: " "} ${each}\n`).join(""));
+				: " "} ${each}\n`).join("") + (config.get("all") === true
+				? (await engine.remoteBranches()).map((each) => `  remotes/origin/${each}\n`).join("")
+				: ""));
 		},
 		"switch": async (config) => switchTo(config),
 		"checkout": async (config) => switchTo(config),
@@ -498,13 +606,15 @@ export function create({ hub }: CommandHost): Record<string, Handler> {
 				"unshallow": config.get("unshallow") === true
 			}, { "timeoutMs": 300_000 }) as { "ref": string; "tip": string; "commits": number; "shallow": boolean; "behind": number; "url": string };
 
-			return { "stdout": "", "stderr": `From ${fetched.url}\n * branch            ${fetched.ref} -> origin/${fetched.ref} (${fetched.tip.slice(0, 7)})\n${String(fetched.commits)} commit${fetched.commits === 1
+			return { "stdout": "",
+"stderr": `From ${fetched.url}\n * branch            ${fetched.ref} -> origin/${fetched.ref} (${fetched.tip.slice(0, 7)})\n${String(fetched.commits)} commit${fetched.commits === 1
 				? ""
 				: "s"} from HEAD here${fetched.shallow ? ", where the clone's history ends" : ", all of its history"}\n${fetched.behind > 0
 				? `Your branch is behind 'origin/${fetched.ref}' by ${String(fetched.behind)} commit${fetched.behind === 1
 					? ""
 					: "s"}: git pull brings them in.\n`
-				: ""}`, "exitCode": 0 };
+				: ""}`,
+"exitCode": 0 };
 		},
 		"pull": async (config) => {
 			if (config.get("remote") !== "origin") {

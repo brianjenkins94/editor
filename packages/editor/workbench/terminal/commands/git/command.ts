@@ -95,14 +95,17 @@ export default {
 			}
 		},
 		"show": {
-			"summary": "A file as a commit has it: <rev>:<path>.",
+			"summary": "A commit and what it changed (the last one), or a file as one has it: <rev>:<path>.",
 			"options": {
+				"stat": { "format": Boolean, "default": false, "doc": "How many lines of each file changed, not the changes." },
+				"nameOnly": { "format": Boolean, "default": false, "doc": "Only which files changed." },
 				"object": {
 					"format": String,
 					"default": "",
 					"positional": true,
-					"doc": "Which, as <rev>:<path>."
-				}
+					"doc": "Which: a branch, a commit or how it begins, HEAD~1; or <rev>:<path>."
+				},
+				"paths": PATHS
 			}
 		},
 		"http-backend": {
@@ -124,6 +127,8 @@ export default {
 			"options": {
 				"staged": { "format": Boolean, "default": false, "doc": "The staged changes." },
 				"cached": { "format": Boolean, "default": false, "doc": "Same as --staged." },
+				"stat": { "format": Boolean, "default": false, "doc": "How many lines of each file changed, not the changes." },
+				"nameOnly": { "format": Boolean, "default": false, "doc": "Only which files changed." },
 				"paths": PATHS
 			}
 		},
@@ -132,11 +137,19 @@ export default {
 			"numberIs": "maxCount",
 			"options": {
 				"oneline": { "format": Boolean, "default": false, "doc": "One line a commit." },
+				"stat": { "format": Boolean, "default": false, "doc": "How many lines of each file changed, not the changes." },
+				"nameOnly": { "format": Boolean, "default": false, "doc": "Only which files changed." },
 				"maxCount": {
 					"format": String,
 					"default": "",
 					"short": "n",
 					"doc": "At most this many."
+				},
+				"from": {
+					"format": Array,
+					"default": [],
+					"positional": "rest",
+					"doc": "A branch or commit to go back from (HEAD), a path to keep to, or both."
 				}
 			}
 		},
@@ -191,6 +204,12 @@ export default {
 		"branch": {
 			"summary": "List the branches, or make one at HEAD.",
 			"options": {
+				"all": {
+					"format": Boolean,
+					"default": false,
+					"short": "a",
+					"doc": "GitHub's too, as the last fetch saw them."
+				},
 				"name": {
 					"format": String,
 					"default": "",
