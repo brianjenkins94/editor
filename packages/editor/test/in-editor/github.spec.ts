@@ -11,6 +11,10 @@ import { expect, test } from "@playwright/test";
 import { apiStandIn, TEST_API } from "./api-stand-in";
 import { changesPanel, openEditor, openFile, openTerminal, READABLE_TERMINAL, retype } from "./editor";
 
+const ENDED = { "status": "completed", "conclusion": "failure", "started_at": "2026-12-24T10:00:00Z", "completed_at": "2026-12-24T10:01:00Z" };
+
+const FAILED_RUN = { "id": 7, "name": "ci", ...ENDED, "head_branch": "main", "created_at": "2026-12-24T10:00:00Z", "run_started_at": "2026-12-24T10:00:00Z" };
+
 test("signed in from the GitHub button, a repository loads, catches up with GitHub, and takes a push", async ({ page }) => {
 	const api = apiStandIn({
 		"repositories": {
@@ -18,6 +22,13 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 				"files": { "README.md": "# app\n", "src/index.ts": "export const answer = 42;\n" },
 				"message": "First"
 			}
+		},
+		// (GitHub's answer once it has that commit: its CI ran, and its lint failed)
+		"answers": {
+			"GET /github/api/repos/ann/app/actions/runs": (_form, url) => ({ "workflow_runs": [{ ...FAILED_RUN, "head_sha": url.searchParams.get("head_sha") }] }),
+			"GET /github/api/repos/ann/app/actions/runs/7": FAILED_RUN,
+			"GET /github/api/repos/ann/app/actions/runs/7/jobs": { "jobs": [{ "id": 71, "name": "lint", ...ENDED, "steps": [{ "number": 1, "name": "Run lint", ...ENDED }] }] },
+			"GET /github/api/repos/ann/app/actions/jobs/71/logs": "2026-12-24T10:00:03.2Z index.ts has a semicolon too many\n"
 		}
 	});
 
@@ -82,6 +93,12 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 		tip.author.split(" ").slice(0, 2).join(" "),
 		tip.files["src/index.ts"]
 	]).toEqual(["Ask again", "ann <4242+ann@users.noreply.github.com>", "export const answer = 43;\n"]);
+
+	// How it did there, without leaving the editor: its CI's run, and what the step that failed printed (F-111).
+	await terminal.input.pressSequentially("gh run list --commit $(git rev-parse HEAD) --json headSha,conclusion --jq '.[0] | \"\\(.headSha[0:7]) \\(.conclusion)\"'\n");
+	await expect(terminal.output).toContainText(`${api.repository("ann/app").refs.get("refs/heads/main").slice(0, 7)} failure`, { "timeout": 60_000 });
+	await terminal.input.pressSequentially("gh run view 7 --log-failed\n");
+	await expect(terminal.output).toContainText("index.ts has a semicolon too many", { "timeout": 60_000 });
 
 	// Another, from the changes panel: committing there pushes too, in one step, and says so.
 	await retype(workbench, "export const answer = 44;\n");

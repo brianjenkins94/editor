@@ -438,9 +438,14 @@ export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositori
 		const answer = answers[`${request.method()} ${path}`];
 
 		if (answer !== undefined) {
-			return json(typeof answer === "function"
+			const value = typeof answer === "function"
 				? answer(new URLSearchParams(request.postData() ?? ""), url)
-				: answer);
+				: answer;
+
+			// (a job's log is text)
+			return typeof value === "string"
+				? route.fulfill({ "status": 200, "contentType": "text/plain", "body": value })
+				: json(value);
 		}
 
 		if (path === "/auth/par") {

@@ -1,8 +1,12 @@
 {
   "title": "How a commit did in CI",
-  "why": "How GitHub's workflows ran on a commit, with its failed jobs and the errors in their logs, read through the API's proxy (F-31), so a failure is read in the editor. At pre-cut it was workbench/ci-status.ts, ci-outcomes.ts and shell/ci.ts (editor.ci.show), with the agent tool ci_status.",
-  "parent": "F-32",
+  "why": "How GitHub's workflows ran on a commit is read in the terminal, with `gh` as it's typed at a machine: `gh run list` with its filters, `gh run view` with its jobs and the log of those that failed, and `gh run watch` until one ends, their --json fields through --jq, and exit codes a script can use. They're asked through the API's proxy (F-31), by the shell, which holds the sign-in (`github.actions`), so signed out it says to sign in. The rest of gh says it isn't here: the proxy passes only what reads a run (github.spec.ts pushes a commit, then reads its run and a failed job's log). At pre-cut it was a status item of its own, and the agent tool ci_status.",
+  "parent": "F-51",
+  "owns": [
+    "packages/editor/workbench/terminal/commands/gh/"
+  ],
   "needs": [
-    "F-31"
+    "F-31",
+    "F-32"
   ]
 }

@@ -1,0 +1,5 @@
+{
+  "title": "The editor inside itself opens quickly",
+  "why": "The editor served from its own workspace opens in seconds, as from a machine. It takes 2 to 3 minutes, and the two hold about 8 GB. The one inside also asks whether it may reach open-vsx.org, which the one around it is already allowed.",
+  "parent": "F-133"
+}

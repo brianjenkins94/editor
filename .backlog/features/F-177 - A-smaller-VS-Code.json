@@ -1,0 +1,5 @@
+{
+  "title": "A smaller VS Code",
+  "why": "The editor loads less of VS Code as more of what's ours moves out of it, into the shell and into components of its own (D-70): the services, contributions and default extensions nothing here uses any more aren't bundled, so it opens sooner and holds less memory.",
+  "parent": "F-15"
+}

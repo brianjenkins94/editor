@@ -2427,6 +2427,23 @@ if (isEntry(import.meta)) {
 
 		assert.deepEqual([said.word, said.twice], ["said", "said said"]);
 
+		// What a program writes to its stdout is text as it is or the bytes of it, a character split across two writes too,
+		// each write says when it's done, and what it ends with is written.
+		let out = "";
+
+		await new Promise<void>((resolve) => {
+			const { stdout } = createProcess({
+				"onStdout": (data) => { out += data; }
+			});
+			const [first, second] = [new TextEncoder().encode("caf\u00E9").subarray(0, 4), new TextEncoder().encode("\u00E9").subarray(1)];
+
+			stdout.write(first, () => {
+				stdout.write(second);
+				stdout.end(" said", resolve);
+			});
+		});
+		assert.equal(out, "caf\u00E9 said");
+
 		// But a package's command, started as npx starts one, by a program that says the command's file is what was
 		// started, is the entry: what it does is its isEntry block, as util-lint's is. Imported by another, it isn't.
 		disk.writeFileSync(`${folder}/node_modules/said/command.js`, [

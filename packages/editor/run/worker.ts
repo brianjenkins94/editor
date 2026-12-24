@@ -33,6 +33,7 @@ import esbuild from "./esbuild.ts?raw";
 import { Request, Response } from "./fetch";
 import { breaksSince, CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { serveSockets } from "./sockets";
+import { followingRedirects, tabLoopback } from "./tab-servers";
 import { batchValues } from "./values";
 import vite from "./vite.ts?raw";
 import wrangler from "./wrangler.ts?raw";
@@ -573,7 +574,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
-	globalThis.fetch = loopback(fetch);
+	globalThis.fetch = followingRedirects(loopback(fetch));
 
 	const Loopback = loopbackWebSocket(WebSocket);
 
@@ -584,6 +585,11 @@ addEventListener("message", async function(event: MessageEvent) {
 	// that keeps this worker busy past one, as Vite does as it loads, hears of the timeout before the answer already there)
 	const tabbed = requestOnce(linked, "virtual.tab", undefined, { "timeoutMs": Infinity }).catch(() => undefined) as Promise<string | undefined>;
 	const unserves = new Map<number, Promise<() => void>>();
+
+	// (what the program or a package of its asks at localhost: a server of its own answers first, then another run's in this
+	// tab, and what neither has is the world's, which the policy decides)
+	const asking = (ask: typeof fetch, by: Gate): typeof fetch => followingRedirects(loopback(tabLoopback(linked, tabbed, gatedFetch(ask, by))));
+
 	// (what's waited on while a server listens: a run lasts until its last one closes, as Node's process does)
 	let unserved: PromiseWithResolvers<void> | undefined;
 
@@ -604,7 +610,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					return {};
 				}
 
-				const answer = await server.handleRequest(method, url, headers, body);
+				const answer = await server.handleRequest(method, url, headers, body as Buffer);
 
 				return {
 					"status": answer.statusCode,
@@ -1061,7 +1067,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	function gatedHttp(loaded: unknown, protocol: "http" | "https", by: Gate): unknown {
 		const wrapped = {
 			...loaded as object,
-			...clientWith(loopback(gatedFetch(sendRequest as typeof fetch, by)), protocol)
+			...clientWith(loopback(tabLoopback(linked, tabbed, gatedFetch(sendRequest as typeof fetch, by))), protocol)
 		};
 
 		return (loaded as { "default"?: unknown }).default === undefined
@@ -1109,7 +1115,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		}
 
 		own.globals ??= {
-			"fetch": loopback(gatedFetch(fetch, own.gate)),
+			"fetch": asking(fetch, own.gate),
 			"WebSocket": loopbackWebSocket(gatedWebSocket(WebSocket, own.gate))
 		};
 
@@ -1368,7 +1374,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
 					"BroadcastChannel": ProcessChannel,
 					"__editorWrangler": wranglerHost,
-					"fetch": loopback(gatedFetch(fetch, gate)),
+					"fetch": asking(fetch, gate),
 					"WebSocket": loopbackWebSocket(gatedWebSocket(WebSocket, gate)),
 					"console": {
 						"log": log,

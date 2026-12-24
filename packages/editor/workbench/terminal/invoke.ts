@@ -53,7 +53,8 @@ export function toCommand(definition: CommandDefinition, implementation?: Implem
 			...aliases === undefined
 				? {}
 				: { "aliases": aliases },
-			"config": juvy(options ?? {}, { "stopEarly": stopEarly === true }),
+			// (its options are its line's alone: juvy would take a browser's globals for them, --json as JSON)
+			"config": juvy(options ?? {}, { "stopEarly": stopEarly === true, "env": {} }),
 			"handler": async (config) => { result = await handler(config, ctx, leading); }
 		});
 		const app = definition.subcommands === undefined

@@ -167,7 +167,7 @@ test("a line run in a terminal, as typing it there does: what it printed and how
 test("a line that starts a server answers once it serves, and leaves it running", async () => {
 	await ask("files.write", {
 		"path": "serve.mjs",
-		"content": "import { createServer } from \"node:http\";\n\ncreateServer().listen(4326, () => console.log(\"listening\"));\n"
+		"content": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => { response.statusCode = request.url === \"/here\" ? 200 : 404; response.end(request.method + \" \" + request.url + \"\\n\"); }).listen(4326, () => console.log(\"listening\"));\n"
 	});
 
 	const { output, serving } = await ask("terminal.run", { "line": "node serve.mjs" });
@@ -175,6 +175,18 @@ test("a line that starts a server answers once it serves, and leaves it running"
 	assert.match(output, /listening/u);
 	assert.equal(serving.port, 4326);
 	assert.equal((await ask("runs.list")).find((run) => run.id === serving.run).state, "running");
+
+	// And curl asks it, as it would one on a machine: what it answers, its status, and an exit code that says it failed.
+	const curl = async (rest) => {
+		const { output: said, exitCode } = await ask("terminal.run", { "line": `curl ${rest}` });
+
+		return [exitCode, said.trimEnd()];
+	};
+
+	assert.deepEqual(await curl("-s localhost:4326/here"), [0, "GET /here"]);
+	assert.deepEqual(await curl("-sX POST -d a=1 localhost:4326/here | tr A-Z a-z"), [0, "post /here"]);
+	assert.deepEqual(await curl("-s -o /dev/null -w '%{http_code}\\n' localhost:4326/gone"), [0, "404"]);
+	assert.deepEqual(await curl("-fsS localhost:4326/gone"), [22, "curl: (22) The requested URL returned error: 404"]);
 	assert.equal(await ask("runs.stop", { "id": serving.run }), true);
 });
 

@@ -1,0 +1,8 @@
+{
+  "title": "An agent works only through the editor",
+  "why": "An agent's own file, search and shell tools are turned off for this repository, so what it does goes through debug-mcp's tools, in the editor, where it's seen, held and kept as runs. What it then can't do is a gap, and shows at once. How much the language tools (references, rename, move, problems) help an agent is measured on the way, by how often it uses them over text edits and how often an edit has to be made again. It waits on its author's yes, since it changes how every session here works.",
+  "parent": "F-39",
+  "needs": [
+    "F-161"
+  ]
+}

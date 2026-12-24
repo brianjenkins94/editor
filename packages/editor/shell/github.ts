@@ -167,8 +167,12 @@ function createGitHub(provider: AuthProvider = fetch, base: string = API) {
 		},
 
 		// eslint-disable-next-line ts/naming-convention -- GitHub's wire fields
-		"runJobs": function(owner: string, repo: string, runId: number, attempts = false): Promise<{ "total_count": number; "jobs": Record<string, unknown>[] }> {
-			return run(gh.get("/repos/" + owner + "/" + repo + "/actions/runs/" + String(runId) + "/jobs", { "per_page": 100, ...attempts ? { "filter": "all" } : {} }));
+		"runJobs": function(owner: string, repo: string, runId: number): Promise<{ "total_count": number; "jobs": Record<string, unknown>[] }> {
+			return run(gh.get("/repos/" + owner + "/" + repo + "/actions/runs/" + String(runId) + "/jobs", { "per_page": 100 }));
+		},
+
+		"run": function(owner: string, repo: string, runId: number): Promise<Record<string, unknown>> {
+			return run(gh.get("/repos/" + owner + "/" + repo + "/actions/runs/" + String(runId)));
 		},
 
 		"jobLog": function(owner: string, repo: string, jobId: number): Promise<string> {
@@ -193,12 +197,13 @@ export async function connectGitHub(): Promise<GitHub> {
 	return await viaProxy() ? createGitHub(dpopFetch, PROXY) : createGitHub();
 }
 
-async function actions(request: unknown): Promise<unknown> {
-	const { repository, commit, branch, run, attempts, job, limit } = (request ?? {}) as { "repository"?: unknown; "commit"?: unknown; "branch"?: unknown; "run"?: unknown; "attempts"?: unknown; "job"?: unknown; "limit"?: unknown };
+// A repository's workflow runs, one run with its jobs, or a job's log, for the terminal's gh (workbench/terminal/commands/gh).
+export async function actions(request: unknown): Promise<unknown> {
+	const { repository, commit, branch, run, job, limit } = (request ?? {}) as { "repository"?: unknown; "commit"?: unknown; "branch"?: unknown; "run"?: unknown; "job"?: unknown; "limit"?: unknown };
 	const [owner, repo, ...more] = typeof repository === "string" ? repository.split("/") : [];
 
 	if (owner === undefined || repo === undefined || more.length > 0) {
-		throw new TypeError("github.actions takes { repository: \"owner/repo\", commit?, branch?, run?, attempts?, job? }");
+		throw new TypeError("github.actions takes { repository: \"owner/repo\", commit?, branch?, limit?, run?, job? }");
 	}
 
 	const signedIn = await viaProxy();
@@ -210,7 +215,9 @@ async function actions(request: unknown): Promise<unknown> {
 		}
 
 		if (typeof run === "number") {
-			return { "signedIn": signedIn, ...await gh.runJobs(owner, repo, run, attempts === true) };
+			const [asked, { jobs }] = await Promise.all([gh.run(owner, repo, run), gh.runJobs(owner, repo, run)]);
+
+			return { "signedIn": signedIn, "run": asked, "jobs": jobs };
 		}
 
 		return { "signedIn": signedIn, ...await gh.runs(owner, repo, { ...typeof commit === "string" ? { "commit": commit } : {}, ...typeof branch === "string" ? { "branch": branch } : {}, ...typeof limit === "number" ? { "limit": limit } : {} }) };

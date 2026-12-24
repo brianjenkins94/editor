@@ -1,6 +1,83 @@
 import { isEntry } from "@brianjenkins94/util/env";
 import { resolveMountConfigSync, SingleBuffer } from "@zenfs/core";
 
+interface Writing {
+	"store": DataView;
+	"spareHead": number;
+	"spareCount": number;
+	"spareFloor": number;
+	"recycled": number[];
+	"retired": [offset: number, size: number][];
+	"free": (block: number) => void;
+	"pushSpare": (block: number) => void;
+	"appendPending": (offset: number, size: number) => void;
+	"commit": (to: unknown) => void;
+}
+
+interface SharedStore {
+	"snapshot": () => Disposable;
+	"usage": () => { "freeSpace": number };
+	"write": (change: (transaction: Writing) => void) => void;
+}
+
+const mended = new WeakSet<Writing>();
+
+// WORKAROUND: ZenFS keeps the blocks a write may take in lists, each a block itself. A write that takes the last from the
+// newest list, then gives one back, put a new list over the empty one, which was never reached again: about 0.5 MB in 9 s
+// of writing while others read. The empty one is given back first. (its class is taken from a write: what ZenFS exports
+// doesn't have it, and its own file is another copy where Vite serves ZenFS bundled)
+function mend(store: SharedStore): void {
+	let writing: Writing;
+
+	store.write((transaction) => { writing = Object.getPrototypeOf(transaction) as Writing; });
+
+	if (mended.has(writing)) {
+		return;
+	}
+
+	mended.add(writing);
+
+	const { pushSpare, commit } = writing;
+
+	writing.pushSpare = function(this: Writing, block) {
+		while (this.spareHead !== 0 && this.spareCount === 0 && this.spareFloor > 0) {
+			const next = this.store.getUint32(this.spareHead, true);
+
+			this.free(this.spareHead);
+			this.spareHead = next;
+			this.spareCount = next === 0
+				? 0
+				: this.store.getUint32(next + 4, true);
+			this.spareFloor = this.spareCount;
+		}
+
+		pushSpare.call(this, block);
+	};
+
+	// (what's given back as a write is committed is part of it, as what it gave back before is)
+	writing.commit = function(this: Writing, to) {
+		while (this.retired.length > 0 || this.recycled.length > 0) {
+			const { retired } = this;
+
+			this.retired = [];
+
+			for (const [offset, size] of retired) {
+				this.appendPending(offset, size);
+			}
+
+			const { recycled } = this;
+
+			this.recycled = [];
+
+			for (const block of recycled) {
+				this.pushSpare(block);
+			}
+		}
+
+		commit.call(this, to);
+	};
+}
+
 // A file system in shared memory, as each realm that holds the buffer mounts it. Its reads keep no access time: ZenFS
 // writes a file's whole inode back with one, its size as the reader opened it, so a file another realm was writing then
 // would come out as long as it was when it was opened: empty, if it was new.
@@ -8,6 +85,7 @@ export function sharedMount(buffer: SharedArrayBuffer): ReturnType<typeof resolv
 	const mounted = resolveMountConfigSync({ "backend": SingleBuffer, "buffer": buffer });
 
 	mounted.attributes.set("no_atime", undefined);
+	mend((mounted as unknown as { "store": SharedStore }).store);
 
 	return mounted;
 }
@@ -49,4 +127,34 @@ if (isEntry(import.meta)) {
 	fs.readSync(reading, new Uint8Array(1), 0, 1, 0);
 	fs.closeSync(reading);
 	assert.equal(fs.readFileSync("/host/bundle.mjs", "utf8"), "export const bundled = true;");
+
+	// What's free is what isn't in a file, however much is written while others read. (a reader holds what it reads until
+	// it's done, so what a write lets go waits for it)
+	const shared = sharedMount(new SharedArrayBuffer(4 * 1024 * 1024));
+	const { store } = shared as unknown as { "store": SharedStore };
+
+	vfs.mount("/written", shared);
+
+	const write = (size: number): void => {
+		for (let file = 0; file < 20; file += 1) {
+			fs.writeFileSync(`/written/${String(file)}`, "x".repeat(size + file * 100));
+		}
+	};
+
+	const free = (): number => {
+		write(1000);
+		write(1000);
+
+		return store.usage().freeSpace;
+	};
+
+	const before = free();
+
+	for (let round = 0; round < 60; round += 1) {
+		using _reading = store.snapshot();
+
+		write(200 + ((round * 977) % 5000));
+	}
+
+	assert.ok(before - free() < 5 * 4096, `${String(before - free())} bytes are gone`);
 }

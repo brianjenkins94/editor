@@ -1,0 +1,5 @@
+{
+  "title": "The shell runs a command beside the next",
+  "why": "`npm run dev & curl localhost:5173` starts the server and goes on, as at a machine, and `wait`, `jobs`, `kill %1` and `trap` see to what was started; `tail -f` follows a file until Ctrl-C. just-bash runs what's before the & to its end first, so a server started that way holds the line, and it has no jobs, kill, trap or tail -f. Agents typed & or wait about 355 times in 74,164 commands, and tail -f 34.",
+  "parent": "F-51"
+}

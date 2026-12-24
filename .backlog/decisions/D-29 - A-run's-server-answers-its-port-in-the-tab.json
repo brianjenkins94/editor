@@ -9,7 +9,8 @@
   "decision": [
     "A server a run listens with answers `virtual.request.<tab>.<port>` from the run's worker, as a dev server's does (run/worker.ts), so the service worker reaches it at its port's address in the tab.",
     "The shell sends a page's goto and page.request to that address when they name localhost at a port a run serves (shell/preview-windows.tsx), and the service worker answers a preview's fetch of such a localhost address from the run, without asking whether it may go: it's the run's own, not the world (coi-serviceworker.ts).",
-    "Whether a port is served is the hub's interest in its request, `serving` (packages/hub): a localhost port nothing in the tab serves goes where it was going."
+    "Whether a port is served is the hub's interest in its request, `serving` (packages/hub): a localhost port nothing in the tab serves goes where it was going.",
+    "Another run's fetch of a localhost address is answered the same way, by the server of whichever run in the tab serves that port, without asking (run/tab-servers.ts), so `curl` in the terminal reaches a server `node` started there. A redirect it answers with is followed as fetch follows one, each hop decided as a call of its own."
   ],
   "consequences": [
     "request.test.ts and route.test.ts run under Run File, and preview-windows.spec.ts holds a launched page going to, fetching from and asking a program's server.",

@@ -101,7 +101,7 @@ function linkedFolder(dir: string, range: string): string {
 
 export interface VersionsFile { "resolvedAt": string; "minAgeDays": number; "from": "package-lock.json" | "package.json"; "format"?: number; "packages": Record<string, Resolved> }
 
-const FORMAT = 6;
+const FORMAT = 7;
 
 export interface Published { "version": string; "at": string; "latest"?: boolean }
 
@@ -165,9 +165,11 @@ function published(name: string): Promise<Published[]> {
 	return publishedOf.get(name);
 }
 
-// Whether a package is built for an OS or a CPU the editor isn't. A WebAssembly one, as rolldown's
-// @rolldown/binding-wasm32-wasi, is built for the editor's own, so a package that falls back to it runs (D-27).
-const isPlatform = (manifest: { "os"?: unknown; "cpu"?: unknown }): boolean => (Array.isArray(manifest.os) && manifest.os.length > 0) || (Array.isArray(manifest.cpu) && manifest.cpu.length > 0 && !manifest.cpu.includes("wasm32"));
+// Whether a package is built for an OS or a CPU the editor isn't, by its manifest's list as npm reads one: those it's for,
+// or, each with a "!", those it isn't. A program here is told it runs on linux, and a WebAssembly build, as rolldown's
+// @rolldown/binding-wasm32-wasi, is for the editor's own CPU, so a package that falls back to it runs (D-27).
+const leavesOut = (list: unknown, own: string): boolean => Array.isArray(list) && (list.includes("!" + own) || (!list.includes(own) && list.some((each) => !String(each).startsWith("!"))));
+const isPlatform = (manifest: { "os"?: unknown; "cpu"?: unknown }): boolean => leavesOut(manifest.os, "linux") || leavesOut(manifest.cpu, "wasm32");
 
 // A package whose only builds are native ones, by the package its authors publish its WebAssembly build as, at the same
 // versions: the editor resolves it as that one, as an npm alias would, so vite minifies CSS there (D-55).
@@ -181,7 +183,10 @@ function wasmBuild(name: string, version: string): Pick<Resolved, "alias" | "tar
 		: { "alias": source, "tarball": tarballUrl(source, version) };
 }
 
-async function manifestOf(name: string, version: string): Promise<{ "dependencies": Record<string, string>; "platform": boolean }> {
+// What a version depends on, and of that, what it takes from whoever installs it, its peers.
+interface Depends { "dependencies": Record<string, string>; "peers": string[]; "platform": boolean }
+
+async function manifestOf(name: string, version: string): Promise<Depends> {
 	const response = await fetch(`https://registry.npmjs.org/${name}/${version}`);
 
 	if (!response.ok) {
@@ -192,9 +197,13 @@ async function manifestOf(name: string, version: string): Promise<{ "dependencie
 
 	return {
 		"dependencies": installedWith(manifest),
+		"peers": Object.keys(manifest.peerDependencies ?? {}).filter((peer) => manifest.dependencies?.[peer] === undefined),
 		"platform": isPlatform(manifest)
 	};
 }
+
+// (a peer is its installer's one copy, though its range asks for another: a copy of its own would be a second React)
+const ownOf = ({ dependencies, peers }: Depends): Record<string, string> => Object.fromEntries(Object.entries(dependencies).filter(([name]) => !peers.includes(name)));
 
 const resolvable = (range: string): boolean => !/^(?:file|link|workspace|git|git\+[a-z]+|https?|npm):|\//u.test(range);
 
@@ -218,7 +227,7 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 						? { "platform": true as const }
 						: {}
 				};
-				ranges.set(name, manifest.dependencies);
+				ranges.set(name, ownOf(manifest));
 				queue.push(...Object.entries<string>(manifest.dependencies));
 			}
 		}));
@@ -277,7 +286,7 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 						? { "platform": true as const }
 						: {}
 				};
-				ranges.set(name, manifest.dependencies);
+				ranges.set(name, ownOf(manifest));
 				queue.push(...Object.entries<string>(manifest.dependencies));
 			}
 		} catch {
@@ -307,15 +316,15 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 	}
 
 	for (let wanted = await nest(); wanted.length > 0; wanted = await nest()) {
-		for (const { parent, name, dependencies } of wanted) {
-			beneath.push(...Object.entries(dependencies).map(([dependency, range]) => ({
+		for (const { parent, name, dependencies, own } of wanted) {
+			beneath.push(...Object.entries(own).map(([dependency, range]) => ({
 				"parent": parent,
 				"under": name,
 				"name": dependency,
 				"range": range
 			})));
 			ranges.set(parent, {
-				...dependencies,
+				...own,
 				...ranges.get(parent)
 			});
 			resolved[parent] = {
@@ -353,8 +362,9 @@ async function resolveVersions(roots: Record<string, string>, { minAgeDays = MIN
 // What a version nested under `parent`, at `under`, depends on.
 interface Beneath { "parent": string; "under": string; "name": string; "range": string }
 
-// A version nested under `parent`, by its path in the parent's node_modules, with what it depends on.
-interface Nested { "parent": string; "name": string; "dependencies": Record<string, string> }
+// A version nested under `parent`, by its path in the parent's node_modules, with what it depends on, and what of that isn't
+// a peer.
+interface Nested { "parent": string; "name": string; "dependencies": Record<string, string>; "own": Record<string, string> }
 
 // Whether the version of a package found, `version` or the one kept by its name, is one its range doesn't take.
 function unsatisfied(kept: Resolved | undefined, range: string, version = kept?.version): boolean {
@@ -411,7 +421,7 @@ async function nestAll(resolved: Record<string, Resolved>, wanted: { "parent": s
 				const manifest = await manifestOf(name, chosen.version).catch(() => undefined);
 
 				if (manifest !== undefined && Object.keys(manifest.dependencies).length > 0) {
-					depending.push({ "parent": parent, "name": under, "dependencies": manifest.dependencies });
+					depending.push({ "parent": parent, "name": under, "dependencies": manifest.dependencies, "own": ownOf(manifest) });
 				}
 			}
 		}));
@@ -553,7 +563,7 @@ export function syncVersions(vscode: typeof vscodeApi, root = "/workspace"): Pro
 			: {}).filter(([name, each]) => (roots[name] ?? local[name]?.range) === undefined || (roots[name] ?? local[name]?.range) === each.range);
 		const known = Object.fromEntries(before?.format === FORMAT
 			? kept
-			: kept.map(([name, { "dependencies": _, "nested": _nested, ...each }]) => [name, each]));
+			: kept.map(([name, { "dependencies": _, "nested": _nested, "platform": _platform, ...each }]) => [name, each]));
 		const locked = lock?.packages === undefined
 			? undefined
 			: lockedVersions(lock);
@@ -762,6 +772,19 @@ if (isEntry(import.meta)) {
 		"lightningcss-wasm": [
 			at("1.33.0", 90, true)
 		],
+		"fsevents": [
+			at("2.3.3", 400, true)
+		],
+		"react": [
+			at("18.3.1", 400),
+			at("19.2.0", 60, true)
+		],
+		"react-tabs": [
+			at("5.0.0", 400, true)
+		],
+		"unixy": [
+			at("1.0.0", 400, true)
+		],
 		"entities": [
 			at("7.0.1", 400),
 			at("8.1.0", 60),
@@ -783,6 +806,16 @@ if (isEntry(import.meta)) {
 		},
 		"parse5/8.1.1": {
 			"dependencies": { "entities": "^9.0.0" }
+		},
+		"fsevents/2.3.3": {
+			"os": ["darwin"]
+		},
+		"react-tabs/5.0.0": {
+			"peerDependencies": { "react": "^18" }
+		},
+		"unixy/1.0.0": {
+			"os": ["!win32"],
+			"optionalDependencies": { "fsevents": "^2" }
 		}
 	};
 	const fetched: string[] = [];
@@ -879,6 +912,18 @@ if (isEntry(import.meta)) {
 		"parse5": "8.1.1",
 		"parse5/node_modules/entities": "9.0.0"
 	});
+
+	// A package's peer is the copy whoever installs it has, though its range asks for another: two Reacts in a page don't work.
+	const peered = await resolveVersions({ "react": "^19", "react-tabs": "^5" });
+
+	assert.equal(peered["react"].version, "19.2.0");
+	assert.deepEqual(peered["react-tabs"], { "version": "5.0.0", "range": "^5", "dependencies": ["react"] });
+
+	// One for another OS is left out of a run; one for every OS but another isn't.
+	const systems = await resolveVersions({ "unixy": "^1" });
+
+	assert.equal(systems["unixy"].platform, undefined);
+	assert.equal(systems["fsevents"].platform, true);
 
 	// A workspace's packages: one from Pages is unpacked into node_modules, one of the repository's linked there, and one
 	// from npm only pinned, all kept in .silo/local/versions.json while the repository commits none of its own.

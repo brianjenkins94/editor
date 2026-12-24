@@ -1,5 +1,0 @@
-{
-  "title": "The shell's commands take everyday options",
-  "why": "A line someone would type at a machine runs in the editor's terminal as it is. just-bash's own ls and du refuse options agents typed there, `ls --sort=time`, `du -k` and `du --exclude`, and its xargs refuses -I, so the line fails and is written again another way.",
-  "parent": "F-51"
-}

@@ -14,6 +14,7 @@ import { log } from "@brianjenkins94/util/logger";
 import { sharedStores } from "../../npm/stores";
 import { fromBytes } from "./bytes";
 import { COMMANDS, STREAMING } from "./catalog";
+import { takingEverydayOptions } from "./everyday";
 import { createWorkspaceTerminalFs } from "./fs";
 import { commandExecuted, commandFinished, commandLine, commandStart, FINISHED, promptStart, workingDirectory } from "./integration";
 import { toCommand } from "./invoke";
@@ -108,10 +109,10 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 	// exec's result doesn't say)
 	const printed = `/tmp/.spawned-${crypto.randomUUID()}`;
 
-	session = new module.Bash({
+	session = takingEverydayOptions(new module.Bash({
 		"fs": fs,
 		"customCommands": catalogCommands(host)
-	});
+	}));
 	await fs.mkdir("/tmp", { "recursive": true });
 
 	const result = await session.exec(`${[command, ...args].map(quoted).join(" ")} > ${quoted(printed)}`, {
@@ -229,10 +230,10 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 			// (the /tmp its commands share with the programs they run)
 			sharedStores();
 
-			return new module.Bash({
+			return takingEverydayOptions(new module.Bash({
 				"fs": createWorkspaceTerminalFs(api),
 				"customCommands": commands
-			});
+			}));
 		});
 
 		return sessionPromise;

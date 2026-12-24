@@ -1,0 +1,5 @@
+{
+  "title": "Ideas raised in a session reach a record",
+  "why": "An idea its author or an agent raises while working is kept, as a question they leave unanswered is already (F-77): the session reader marks it, and one that isn't in the records by the session's end is added as a feature with no code, or let go by its author. CLAUDE.md's rule asks whoever is working to write each down, and nothing checks that they did. The transcripts are the check: Claude Code writes them whole to ~/.claude/projects/, and deletes them after 30 days unless cleanupPeriodDays says otherwise, so what's in an old one is lost unless it's read by then.",
+  "parent": "F-77"
+}

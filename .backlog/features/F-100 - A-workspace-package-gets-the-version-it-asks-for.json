@@ -1,0 +1,5 @@
+{
+  "title": "A workspace package gets the version it asks for",
+  "why": "Where two packages of a workspace ask for versions of one package that no one version satisfies, each gets its own, as npm puts one in the package's own node_modules. packages/editor/workbench/versions.ts takes the range of the manifest nearest the root for all of them, so almostnode's pako ^2 got the root's pako 3, and almostnode took the latest too. Nothing in this repository asks for two now.",
+  "parent": "F-48"
+}

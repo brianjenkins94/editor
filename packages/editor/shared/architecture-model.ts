@@ -427,8 +427,13 @@ const subjects: SubjectFamily[] = [
 	},
 	{
 		"pattern": "git.origin",
-		"from": ["shell"],
+		"from": ["shell", "workbench"],
 		"to": ["workbench"]
+	},
+	{
+		"pattern": "github.actions",
+		"from": ["workbench"],
+		"to": ["shell"]
 	},
 	{
 		"pattern": "git.log",

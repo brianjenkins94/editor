@@ -36,8 +36,8 @@ interface ProcessStream {
 }
 
 interface ProcessWritableStream extends ProcessStream {
-	"write": (data: string | Buffer, encoding?: string, callback?: () => void) => boolean;
-	"end"?: (data?: string, callback?: () => void) => void;
+	"write": (data: string | Uint8Array, encoding?: string | (() => void), callback?: () => void) => boolean;
+	"end"?: (data?: string | Uint8Array | (() => void), callback?: () => void) => void;
 }
 
 export interface Process {
@@ -91,6 +91,8 @@ export interface Process {
 // Helper to create a stream-like object with EventEmitter methods
 function createProcessStream(writeImpl: (data: string) => boolean): ProcessWritableStream {
 	const emitter = new EventEmitter();
+	// (bytes are the text they encode, a character split across two writes too)
+	const decoder = new TextDecoder();
 
 	const stream: ProcessWritableStream = {
 		"isTTY": false,
@@ -167,19 +169,32 @@ function createProcessStream(writeImpl: (data: string) => boolean): ProcessWrita
 		"setEncoding": function(_encoding: string) {
 			return stream;
 		},
-		"write": function(data: string | Buffer, _encoding?: string, callback?: () => void) {
+		"write": function(data, encoding, callback) {
 			const result = writeImpl(typeof data === "string"
 				? data
-				: data.toString());
+				: decoder.decode(data, { "stream": true }));
+			const written = typeof encoding === "function"
+				? encoding
+				: callback;
 
-			if (callback) {
-				queueMicrotask(callback);
+			if (written !== undefined) {
+				queueMicrotask(written);
 			}
 
 			return result;
 		},
-		"end": function(_data?: string, callback?: () => void) {
-			if (callback) {
+		"end": function(data, callback) {
+			if (typeof data === "function") {
+				queueMicrotask(data);
+
+				return;
+			}
+
+			if (data !== undefined && data !== null) {
+				stream.write(data);
+			}
+
+			if (callback !== undefined) {
 				queueMicrotask(callback);
 			}
 		}

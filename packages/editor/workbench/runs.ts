@@ -464,7 +464,11 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 			? runsPath(user, "local")
 			: rawRunsPath(user)}`;
 
-		// (before its evidence, which waits for BABLR to parse what ran)
+		// (kept, with its times, before its evidence, which waits for BABLR to parse what ran, for minutes the first time: the
+		// tab can close by then)
+		await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
+		await fs.promises.appendFile(kept, envelopeLine(envelope));
+
 		if (ended.took !== undefined) {
 			await keepTimes(root, envelope, ended.took, span);
 		}
@@ -475,10 +479,9 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 
 		if (Object.keys(unparsed).length > 0) {
 			envelope.unparsed = unparsed;
+			// (again, saying so: an id's last line is the one read)
+			await fs.promises.appendFile(kept, envelopeLine(envelope));
 		}
-
-		await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
-		await fs.promises.appendFile(kept, envelopeLine(envelope));
 
 		span.end({ "kept": kept, "files": Object.keys(envelope.files).length });
 
@@ -731,6 +734,34 @@ if (isEntry(import.meta)) {
 		await shareRuns(root, async () => undefined, log);
 		assert.ok(parseRuns(readText(`${root}/${rawRunsPath(user)}`)).some((run) => run.id === ends.id));
 		await ended;
+
+		// A run is kept as it ends, though what it ran is still being parsed for its evidence: the tab can close by then.
+		const parses = Promise.withResolvers<void>();
+		const slow = startRun(root, { "title": "Run File math.ts", "entry": "math.ts", "runtime": "tsval" }, {
+			"refer": async (...asked) => {
+				await parses.promise;
+
+				return bablr.refer(...asked);
+			}
+		}, log);
+		const slowly = slow.keep({
+			"exit": 0,
+			"reach": {
+				"tests": [
+					reaching("times", {
+						"math.ts": [5]
+					})
+				],
+				"replaced": () => false
+			}
+		});
+
+		while (!parseRuns(readText(`${root}/${rawRunsPath(user)}`)).some((run) => run.id === slow.id)) {
+			await new Promise((resolve) => { setTimeout(resolve, 5); });
+		}
+
+		parses.resolve();
+		await slowly;
 
 		// What was kept before its person signed in is kept as `local`, and is theirs once they sign in (D-35).
 		await fs.promises.rm(`${root}/.git/config`);
