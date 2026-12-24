@@ -22,7 +22,7 @@ test("what a run observed is kept on this machine, every count, and a commit of 
 		["won lost"]
 	], JSON.stringify(ran));
 
-	// (written as the run ends: its evidence first, the envelope last)
+	// (written as the run ends, before its evidence, which waits for BABLR's parse)
 	const runs = await session.eventually("the run's envelope", async () => {
 		const lines = (await linesAt(session, ".silo/local/raw/*.jsonl")).filter((run) => run.entry === "observed.mjs");
 
@@ -40,7 +40,13 @@ test("what a run observed is kept on this machine, every count, and a commit of 
 	], ["run", "observed.mjs", 0, "tsval"]);
 	assert.match(envelope.files["observed.mjs"], /^[\da-f]{40}$/u);
 
-	const counted = await linesAt(session, `.silo/local/evidence/${envelope.user}/**/observed.mjs.jsonl`);
+	const counted = await session.eventually("the run's evidence", async () => {
+		const lines = await linesAt(session, `.silo/local/evidence/${envelope.user}/**/observed.mjs.jsonl`);
+
+		return lines.length > 0
+			? lines
+			: undefined;
+	}, 60_000);
 
 	assert.ok(counted.some(({ kind, seen, tags }) => kind === "value" && seen === 2 && tags?.string === 2), "play's result, a string both times it was reached");
 

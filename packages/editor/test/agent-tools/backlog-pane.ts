@@ -15,6 +15,7 @@ test("a feature's tests are run from the Backlog pane and its state follows, and
 	await write(".backlog/features/F-1 - Adding.json", record("Adding", { "owns": ["pane/add.mjs", "pane/add.test.mjs"] }));
 	await write(".backlog/features/F-2 - Dividing.json", record("Dividing", { "questions": [{ "id": "by-zero", "text": "What does dividing by zero come to?" }] }));
 	await write("pane/add.mjs", "export const add = (one, other) => one + other;\n");
+	await write("pane/other.mjs", "console.log(\"other\");\n");
 	await write("pane/add.test.mjs", "import assert from \"node:assert\";\nimport { test } from \"node:test\";\nimport { add } from \"./add.mjs\";\n\ntest(\"adds\", () => { assert.equal(add(1, 2), 3); });\n");
 
 	// (the records are of what git tracks)
@@ -34,9 +35,16 @@ test("a feature's tests are run from the Backlog pane and its state follows, and
 	assert.equal(await feature("F-1").count(), 0);
 	await pane.locator("wa-input input").fill("");
 
+	// What nothing has reached is said once something has run, as that run's evidence is kept, after the run is.
+	const unreached = feature("F-1").getByText("no kept run has reached");
+
+	await session.request("run.file", { "path": "pane/other.mjs" }, 60_000);
+	await unreached.waitFor({ "timeout": 60_000 });
+
 	// Run once, its test is known to be the feature's, and the pane has a Run for it without being asked again.
 	await session.runTests(["pane/add.test.mjs"]);
 	await feature("F-1").locator("heading-row wa-badge", { "hasText": "built" }).waitFor({ "timeout": 60_000 });
+	await unreached.waitFor({ "state": "detached", "timeout": 60_000 });
 
 	await write("pane/add.mjs", "export const add = (one, other) => one - other;\n");
 	await feature("F-1").locator("wa-button", { "hasText": "Run" }).click();

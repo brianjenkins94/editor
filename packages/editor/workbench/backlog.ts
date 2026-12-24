@@ -66,13 +66,16 @@ export function backlogReader(vscode: typeof vscodeApi, log: Logger): BacklogRea
 		return reading;
 	}
 
-	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(root), "{.backlog/**,.silo/runs/**,.silo/local/raw/**}"));
+	// (a run is kept as it ends, and what its tests reached is listed once its evidence is, minutes after if it's to be parsed)
+	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(root), "{.backlog/**,.silo/runs/**,.silo/local/raw/**,.silo/local/evidence/*/*.jsonl}"));
 	let settling: ReturnType<typeof setTimeout> | undefined;
 
 	function changed(): void {
 		if (current !== undefined) {
 			clearTimeout(settling);
-			settling = setTimeout(function() {
+			// (after a read that's under way, which may have passed what changed)
+			settling = setTimeout(async function() {
+				await reading?.catch(() => undefined);
 				void read();
 			}, SETTLE_MS);
 		}

@@ -89,7 +89,6 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 
 	assert.ok(observations.some(({ kind, w }) => kind === "reached" && w >= 1), JSON.stringify(observations));
 
-	// (its envelope is written last, after what it ran)
 	const run = await session.eventually("the preview's run", async () => (await linesAt(session, ".silo/local/raw/*.jsonl")).find((envelope) => envelope.title === "vite evpreview/index.html"), 30_000);
 
 	assert.deepEqual([
@@ -110,7 +109,13 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 	]);
 
 	// (a page's plain JavaScript as its modules, and nothing of what Vite serves beside them)
-	const plain = (await ask("files.glob", { "pattern": ".silo/local/evidence/**/evpreview/**/*.js.jsonl" })).files;
+	const plain = await session.eventually("its JavaScript's evidence", async () => {
+		const { files } = await ask("files.glob", { "pattern": ".silo/local/evidence/**/evpreview/**/*.js.jsonl" });
+
+		return files.length > 0
+			? files
+			: undefined;
+	}, 60_000);
 
 	assert.deepEqual(plain.map((file) => file.slice(file.indexOf("evpreview/"))), ["evpreview/src/said.js.jsonl"]);
 	assert.ok((await linesAt(session, plain[0])).some(({ kind, w }) => kind === "reached" && w >= 1), "what the page ran of its plain JavaScript");
