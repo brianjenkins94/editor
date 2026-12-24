@@ -2,7 +2,28 @@
 // would hold them, so its types check what's imported from it. Runs in the editor: Run Spec.
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile, openTerminal, problems, READABLE_TERMINAL } from "./editor";
+import { codeOf, openEditor, openFile, openTerminal, previewWindows, problems, READABLE_TERMINAL, retype } from "./editor";
+
+// A policy that lets a program write under `folder`, so its run doesn't stop to ask (D-16).
+function writesAllowed(folder: string): string {
+	return JSON.stringify({
+		"version": 1,
+		"rules": [
+			{
+				"when": {
+					"logicalType_id": "all",
+					"predicates": [
+						{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
+						{ "target_id": "resource", "operator_id": "starts_with", "argument": folder }
+					]
+				},
+				"then": [
+					{ "action_id": "allow" }
+				]
+			}
+		]
+	});
+}
 
 // rolldown, which loads a native binding, runs on its WebAssembly one, its threads Web Workers over the workspace's files
 // (D-27): the editor's build.ts bundles with it. lightningcss, which Vite minifies CSS with, is
@@ -35,6 +56,46 @@ test("a package with a native binding runs on its WebAssembly one", async ({ pag
 	await expect(output).toContainText("const answer = 42; a{margin:0}", { "timeout": 240_000 });
 });
 
+// Vite's own server, which the editor serves itself with (F-133): it takes Node's stream/promises, perf_hooks and dns as it
+// starts, answers with the page and a module of it, made from TypeScript, and an edit reaches the page.
+test("Vite's own server serves a page, in the window its package's dev script opens", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"served/package.json": JSON.stringify({
+			"name": "served",
+			"type": "module",
+			"scripts": { "dev": "node dev.mjs" },
+			"dependencies": { "vite": "^8" }
+		}, undefined, 2) + "\n",
+		"served/dev.mjs": [
+			"import { createServer } from \"vite\";",
+			"",
+			"const server = await createServer({ \"configFile\": false, \"server\": { \"port\": 4325 } });",
+			"",
+			"await server.listen();",
+			""
+		].join("\n"),
+		// eslint-disable-next-line webawesome/no-html-in-strings -- it's the page a program in the test serves
+		"served/index.html": "<body><script type=\"module\" src=\"/main.ts\"></script></body>\n",
+		// (Vite's cache)
+		".silo/policy.json": writesAllowed("/workspace/served/node_modules/.vite"),
+		"served/main.ts": "const said: string = \"served by Vite\";\n\ndocument.body.textContent = said;\n"
+	});
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd served && npm run dev\n");
+
+	const shown = previewWindows(page);
+
+	await expect(shown).toHaveAttribute("label", "Preview :4325", { "timeout": 120_000 });
+	await expect(shown.frameLocator("iframe").locator("body")).toHaveText("served by Vite", { "timeout": 60_000 });
+
+	// (told over the page's socket to the server)
+	await openFile(workbench, "served/main.ts");
+	await retype(workbench, "document.body.textContent = \"saved\";\n");
+	await expect(shown.frameLocator("iframe").locator("body")).toHaveText("saved", { "timeout": 60_000 });
+});
+
 // esbuild, a native binary, is its WebAssembly build in a run (D-52), reading the program's files and a package no run has
 // asked for yet, under its scope's folder: the editor's build/eslint.ts bundles ESLint with it.
 test("a program builds with esbuild", async ({ page }) => {
@@ -62,24 +123,8 @@ test("a program builds with esbuild", async ({ page }) => {
 			"console.log(said.join(\" \").replace(/function |console\\.log/g, \"\"));",
 			""
 		].join("\n"),
-		// (what esbuild writes, allowed, so the run doesn't stop to ask: D-16)
-		".silo/policy.json": JSON.stringify({
-			"version": 1,
-			"rules": [
-				{
-					"when": {
-						"logicalType_id": "all",
-						"predicates": [
-							{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
-							{ "target_id": "resource", "operator_id": "starts_with", "argument": "/workspace/dist" }
-						]
-					},
-					"then": [
-						{ "action_id": "allow" }
-					]
-				}
-			]
-		})
+		// (what esbuild writes)
+		".silo/policy.json": writesAllowed("/workspace/dist")
 	});
 	const { input, output } = await openTerminal(workbench);
 

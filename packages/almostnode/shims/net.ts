@@ -317,8 +317,17 @@ export function createConnection(
 
 export const connect = createConnection;
 
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?!$)|$)){4}$/u;
+
+// (an IPv6 address is what a URL takes as one, with the zone Node lets it have after it)
 export function isIP(input: string): number {
-	throw new Error("Not yet implemented.");
+	if (IPV4.test(input)) {
+		return 4;
+	}
+
+	return /^[\d.:a-f]+(?:%[\w.:-]+)?$/iu.test(input) && URL.canParse(`http://[${input.split("%")[0]}]`)
+		? 6
+		: 0;
 }
 
 export function isIPv4(input: string): boolean {
@@ -379,4 +388,25 @@ if (isEntry(import.meta)) {
 	});
 	assert.equal(second.address().port, port);
 	second.close();
+
+	// An address is told from a name as Node tells it, as Vite's check of a request's host does.
+	const node = await import("node:net");
+
+	for (const input of [
+		"127.0.0.1",
+		"256.0.0.1",
+		"1.2.3",
+		"1.2.3.4.",
+		"01.2.3.4",
+		"::1",
+		"fe80::1%eth0",
+		"::ffff:1.2.3.4",
+		"1::2::3",
+		"12345::",
+		"localhost",
+		"a.b",
+		""
+	]) {
+		assert.equal(isIP(input), node.isIP(input), input);
+	}
 }

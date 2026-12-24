@@ -42,6 +42,8 @@ export interface TabInfo {
 	/** The address bar's URL (the top window's, when this tab's hub lives in a frame). */
 	"url": string;
 	"title": string;
+	/** The page's own URL, when it's in a frame of the tab: an editor served in another editor's preview, say. */
+	"frame"?: string;
 	"visible": boolean;
 	"focused": boolean;
 	/** An app running in an editor preview: its own page (these are its URL and title), riding the editor tab's link. */

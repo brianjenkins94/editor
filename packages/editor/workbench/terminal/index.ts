@@ -1,9 +1,11 @@
 /// <reference types="vite/client" />
+import type { AskEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { TerminalProcess } from "@brianjenkins94/monaco-vscode-api/main";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Spawned } from "almostnode/runtime";
 
+import type { RunInfo } from "../../shared/runs";
 import type { NodeOutput, NodeRunner } from "../node-runner";
 import type { CommandFactory, CommandHost } from "./catalog";
 import type { BashSession, SessionState } from "./session";
@@ -704,6 +706,8 @@ function runIn(shell: Shell, line: string, signal: AbortSignal): Promise<{ "exit
 	});
 }
 
+const SERVED_MS = 5000;
+
 export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, parent: Logger = log): void {
 	serve(hub, "terminal.run", async (args, { signal }) => {
 		const { line, terminal } = args as { "line": string; "terminal"?: number };
@@ -738,12 +742,42 @@ export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, par
 				asked.resolve({ "asking": body as AskEvent, "session": session.id });
 			}
 		});
+		// (or until a run the line started has served for SERVED_MS: a server doesn't end, and one a program starts for
+		// itself, as a test does, is gone by then)
+		const served = Promise.withResolvers<{ "serving": RunInfo }>();
+		const serving = (): RunInfo | undefined => runner.runs.list().find((each) => each.state === "running" && each.port !== undefined && "terminal" in each.origin && each.origin.terminal === number);
+		const unfollow = runner.runs.onChange(function() {
+			const began = serving();
+
+			if (began !== undefined) {
+				setTimeout(function() {
+					const still = serving();
+
+					if (still?.id === began.id) {
+						served.resolve({ "serving": still });
+					}
+				}, SERVED_MS);
+			}
+		});
 
 		try {
 			const answer = await Promise.race([
 				runIn(shell, line, signal),
-				asked.promise
+				asked.promise,
+				served.promise
 			]);
+
+			if ("serving" in answer) {
+				const { id, title, port } = answer.serving;
+
+				span.end({ "terminal": number, "port": port });
+
+				return {
+					"terminal": number,
+					"output": tails.get(number)?.text.split("\n").slice(-50).join("\n").replaceAll(ESCAPES, ""),
+					"serving": { "run": id, "title": title, "port": port }
+				};
+			}
 
 			if ("asking" in answer) {
 				const { capability, callee, resource, "line": at, file } = answer.asking;
@@ -770,6 +804,7 @@ export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, par
 			return { "terminal": number, "exitCode": answer.exitCode, "output": answer.output };
 		} finally {
 			listening.dispose();
+			unfollow();
 		}
 	});
 	serve(hub, "terminal.state", (args) => {

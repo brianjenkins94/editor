@@ -45,7 +45,7 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 	const endListeners = new Set<(run: RunInfo) => void>();
 	const changeListeners = new Set<() => void>();
 
-	// (a run started or ended)
+	// (a run started or ended, or what's listed of it changed, as when it began to serve)
 	function changed() {
 		for (const listener of changeListeners) {
 			try {
@@ -87,6 +87,7 @@ export function createRunRegistry(hub: Hub): RunRegistry {
 				"update": (change) => {
 					if (running.has(id)) {
 						Object.assign(info, change);
+						changed();
 					}
 				},
 				"say": (text) => {

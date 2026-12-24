@@ -11,7 +11,7 @@ export default ({ debugMcp }: ToolsContext) => [defineTool({
 	"name": "tabs_list",
 	"config": {
 		"title": "List tabs",
-		"description": "The editor tabs connected right now: [{ tab, url, title, visible, focused }]. The page and debugger tools act on one tab — pass its `tab` when several are connected. A tab linked that didn't answer within 5 s (its page busy: loading, a long task) is { silent: true } rather than left out: ask again. Then the tabs that went in the last 10 minutes, newest last: { tab, url, title, gone: \"left\" (reloaded, closed or navigated: its page said so) | \"crashed\" (its link dropped without a word: its renderer died — out of memory, say — or it was closed without running its unload, as Playwright's page.close() does) | \"unknown\" (a page too old to say), ago }; a reloaded tab is back under a new id.",
+		"description": "The editor tabs connected right now: [{ tab, url, title, visible, focused, frame? }], frame the page's own address where it's in a frame of the tab, as the editor `npm run dev` serves in an editor's preview is. The page and debugger tools act on one tab — pass its `tab` when several are connected. A tab linked that didn't answer within 5 s (its page busy: loading, a long task) is { silent: true } rather than left out: ask again. Then the tabs that went in the last 10 minutes, newest last: { tab, url, title, gone: \"left\" (reloaded, closed or navigated: its page said so) | \"crashed\" (its link dropped without a word: its renderer died — out of memory, say — or it was closed without running its unload, as Playwright's page.close() does) | \"unknown\" (a page too old to say), ago }; a reloaded tab is back under a new id.",
 		"inputSchema": {}
 	},
 	"handler": async () => {

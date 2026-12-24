@@ -1,4 +1,4 @@
-import pako from "pako";
+import { inflateRaw } from "pako";
 
 // A ustar archive's regular files, by path with the leading `package/` dropped. (a long path is pax's or GNU tar's)
 function untar(archive: Uint8Array): Map<string, Uint8Array> {
@@ -77,5 +77,5 @@ function deflated(gzip: Uint8Array): Uint8Array {
 // a warm lint of ESLint's config spends 8% of its time on: the tarball came from the registry over HTTPS, and the store
 // it's read from never changes a record's bytes.
 export function unpack(tarball: Uint8Array): Map<string, Uint8Array> {
-	return untar(pako.inflateRaw(deflated(tarball)));
+	return untar(inflateRaw(deflated(tarball)));
 }

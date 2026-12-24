@@ -15,7 +15,7 @@ import cryptoShim from "node:crypto";
 import dgramShim from "node:dgram";
 import diagnosticsChannelShim from "node:diagnostics_channel";
 import dnsShim from "node:dns";
-import dnsPromises from "node:dns/promises";
+import dnsPromisesShim from "node:dns/promises";
 // eslint-disable-next-line node/no-deprecated-api -- a program can still require it, as Node still has it
 import domainShim from "node:domain";
 import eventsShim from "node:events";
@@ -804,6 +804,12 @@ function webStreams(): Record<string, unknown> {
 	}));
 }
 
+// (the order Node's lookups come in, which Vite asks before it listens)
+const dnsPromises = {
+	...dnsPromisesShim,
+	"getDefaultResultOrder": () => "verbatim"
+};
+
 /**
  * Built-in modules registry
  */
@@ -824,7 +830,7 @@ const builtinModules: Record<string, unknown> = {
 	"os": osShim,
 	"crypto": cryptoShim,
 	"zlib": zlibShim,
-	"dns": dnsShim,
+	"dns": { ...dnsShim, "promises": dnsPromises },
 	"dns/promises": dnsPromises,
 	"stream/consumers": streamConsumers,
 	"stream/promises": streamShim.promises,
@@ -837,7 +843,8 @@ const builtinModules: Record<string, unknown> = {
 	"_http_incoming": {},
 	"_http_outgoing": {},
 	"module": moduleShim,
-	"perf_hooks": perfHooksShim,
+	// (the browser has the clock Node has, as Vite times its build by)
+	"perf_hooks": { ...perfHooksShim, "performance": globalThis.performance },
 	"worker_threads": workerThreadsShim.default,
 	"v8": v8Shim,
 	"readline": readlineShim,
@@ -2266,9 +2273,15 @@ export class Runtime {
 		this.fsShim = createFsShim(installingDisk(disk), () => this.process.cwd());
 
 		// The editor's: what the shim lacks of Node's fs is the disk's own, as fs.promises.mkdtemp.
-		// WARN: a relative path given one of those is the disk's, not the program's cwd: ZenFS's is `/`.
-		fillIn(this.fsShim, disk);
-		fillIn(this.fsShim.promises, disk.promises);
+		// WARN: a relative path given one of those is the disk's, not the program's cwd: ZenFS's is `/`. Only an append's is
+		// the program's.
+		const here = (path: unknown): unknown => typeof path === "string"
+			? pathShim.resolve(this.process.cwd(), path)
+			: path;
+		const appending = <Args extends unknown[], Result>(append: (path: never, ...rest: Args) => Result) => (path: unknown, ...rest: Args): Result => append(here(path) as never, ...rest);
+
+		fillIn(this.fsShim, { ...disk, "appendFile": appending(disk.appendFile), "appendFileSync": appending(disk.appendFileSync) });
+		fillIn(this.fsShim.promises, { ...disk.promises, "appendFile": appending(disk.promises.appendFile.bind(disk.promises)) });
 
 		this.options = options;
 
@@ -2367,6 +2380,11 @@ if (isEntry(import.meta)) {
 			"bytes": [0x89, 0x50, 0xFF, 0x00],
 			"gone": true
 		});
+
+		// One it appends to by a relative path is in the folder it runs in.
+		disk.writeFileSync(`${folder}/appends.js`, "require(\"fs\").appendFileSync(\"log.txt\", \"one\");");
+		load("appends.js");
+		assert.equal(disk.readFileSync(`${folder}/log.txt`, "utf8"), "one");
 
 		// As Run File loads a program's packages: requireFrom gives what the program's require would. An ES module runs as
 		// TypeScript's CommonJS emit, an export's binding kept, and without its isEntry block, since it's imported; and

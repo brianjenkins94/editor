@@ -153,3 +153,17 @@ test("a line run in a terminal, as typing it there does: what it printed and how
 		"output": "agent"
 	});
 });
+
+test("a line that starts a server answers once it serves, and leaves it running", async () => {
+	await ask("files.write", {
+		"path": "serve.mjs",
+		"content": "import { createServer } from \"node:http\";\n\ncreateServer().listen(4326, () => console.log(\"listening\"));\n"
+	});
+
+	const { output, serving } = await ask("terminal.run", { "line": "node serve.mjs" });
+
+	assert.match(output, /listening/u);
+	assert.equal(serving.port, 4326);
+	assert.equal((await ask("runs.list")).find((run) => run.id === serving.run).state, "running");
+	assert.equal(await ask("runs.stop", { "id": serving.run }), true);
+});

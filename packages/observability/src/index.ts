@@ -519,6 +519,7 @@ function describeTab(tab: string): TabInfo {
 		const { top } = window;
 
 		if (top !== null && top !== window) {
+			info.frame = location.href;
 			info.url = top.location.href;
 			info.title = top.document.title || info.title;
 			info.focused = top.document.hasFocus();

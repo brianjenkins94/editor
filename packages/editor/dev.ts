@@ -2,6 +2,9 @@ import { polyfillNodeRolldown } from "@brianjenkins94/util/vite/plugins/polyfill
 import { createServer } from "vite";
 import { hostPlugins, logger, preBuild, root } from "./build";
 
+// (what's built before it listens takes seconds on a machine, and minutes in the editor, with nothing said: F-133)
+logger.info("building ESLint's bundle and the workbench...");
+
 await preBuild(true);
 
 const server = await createServer({

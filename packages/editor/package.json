@@ -58,6 +58,7 @@
     "oauth4webapi": "latest",
     "pako": "latest",
     "preact": "latest",
+    "readable-stream": "latest",
     "semver": "latest",
     "sql.js": "latest",
     "theme": "file:../theme",

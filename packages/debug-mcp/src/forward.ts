@@ -29,7 +29,7 @@ export async function resolveTab(debugMcp: DebugMcp, tab: string | undefined): P
 
 	throw new Error(editors.length === 0
 		? "no editor tab is connected (the editor links to debug-mcp on localhost, or with ?debug)"
-		: "several editor tabs are connected — pass tab: " + tabs.map((entry) => `${entry.tab} (${entry.title || entry.url}${entry.preview === true ? ", an app in a preview" : ""}${entry.focused ? ", focused" : entry.visible ? "" : ", hidden"})`).join("; "));
+		: "several editor tabs are connected — pass tab: " + tabs.map((entry) => `${entry.tab} (${entry.title || entry.url}${entry.frame === undefined ? "" : `, in a frame at ${entry.frame}`}${entry.preview === true ? ", an app in a preview" : ""}${entry.focused ? ", focused" : entry.visible ? "" : ", hidden"})`).join("; "));
 }
 
 /** Call `name` for up to `timeoutMs`: past it the call is cancelled (the page stops waiting too) — or
