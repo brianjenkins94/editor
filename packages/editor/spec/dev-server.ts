@@ -9,13 +9,19 @@ export async function serveFolder(hub: Hub, folder: string): Promise<{ "url": st
 	const unready = hub.subscribe("preview.ready", (data) => {
 		ready.resolve((data as { "url": string }).url);
 	});
-	const served = createRpcClient(hub).request("terminal.run", { "line": `cd /workspace/${folder} && npm run dev` }, { "timeoutMs": Infinity, "waitForResponderMs": 10_000, "signal": stopping.signal });
+	const rpc = createRpcClient(hub);
+	// (answered once the server has served a while, and left running)
+	const served = rpc.request("terminal.run", { "line": `cd /workspace/${folder} && npm run dev` }, { "timeoutMs": Infinity, "waitForResponderMs": 10_000, "signal": stopping.signal }) as Promise<{ "output"?: string; "serving"?: { "run": string } }>;
 
 	try {
 		const url = await Promise.race([
 			ready.promise,
-			served.then(function(ended) {
-				throw new Error(`${folder}'s dev server ended before it was ready: ${(ended as { "output"?: string }).output ?? ""}`);
+			served.then(async function({ output, serving }) {
+				if (serving !== undefined) {
+					return ready.promise;
+				}
+
+				throw new Error(`${folder}'s dev server ended before it was ready: ${output ?? ""}`);
 			})
 		]);
 
@@ -23,7 +29,12 @@ export async function serveFolder(hub: Hub, folder: string): Promise<{ "url": st
 			"url": url,
 			"stop": async function() {
 				stopping.abort();
-				await served.catch(() => undefined);
+
+				const answered = await served.catch(() => undefined);
+
+				if (answered?.serving !== undefined) {
+					await rpc.request("runs.stop", { "id": answered.serving.run });
+				}
 			}
 		};
 	} finally {

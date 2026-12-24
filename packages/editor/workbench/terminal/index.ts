@@ -745,7 +745,7 @@ export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, par
 		// (or until a run the line started has served for SERVED_MS: a server doesn't end, and one a program starts for
 		// itself, as a test does, is gone by then)
 		const served = Promise.withResolvers<{ "serving": RunInfo }>();
-		const serving = (): RunInfo | undefined => runner.runs.list().find((each) => each.state === "running" && each.port !== undefined && "terminal" in each.origin && each.origin.terminal === number);
+		const serving = (): RunInfo | undefined => runner.runs.list().find((each) => each.state === "running" && each.served === true && "terminal" in each.origin && each.origin.terminal === number);
 		const unfollow = runner.runs.onChange(function() {
 			const began = serving();
 

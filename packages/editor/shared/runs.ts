@@ -15,6 +15,7 @@ export interface RunInfo {
 	"endedAt"?: number;
 	"exitCode"?: number;
 	"port"?: number;
+	"served"?: true;
 	"entry"?: string;
 	"runtime"?: "tsval" | "almostnode" | "preview" | (string & {});
 	"tests"?: RanTest[];

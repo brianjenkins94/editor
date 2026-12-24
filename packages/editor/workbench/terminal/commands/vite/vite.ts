@@ -61,6 +61,7 @@ export function create({ runner, writeLive, terminal }: CommandHost): Handler {
 
 		const start = async (): Promise<void> => {
 			say(`\n  VITE  dev server ready, in the browser, on ${ctx.cwd}\n\n  Local:  ${await runner.startDevServer(port, ctx.cwd)}\n\n`);
+			run.update({ "served": true });
 		};
 
 		const restart = async (): Promise<void> => {

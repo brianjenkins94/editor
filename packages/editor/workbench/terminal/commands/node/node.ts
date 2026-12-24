@@ -262,7 +262,7 @@ export function create({ runner, writeLive, typing, captured, terminal }: Comman
 			};
 
 			const listening = (port: number): void => {
-				run.update({ "kind": "service", "port": port });
+				run.update({ "kind": "service", "port": port, "served": true });
 
 				// (a package's dev script opens a window onto what it serves, as `vite` does, F-54)
 				if (event === "dev" && shown === undefined) {
