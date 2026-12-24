@@ -57,7 +57,8 @@ test("a package with a native binding runs on its WebAssembly one", async ({ pag
 });
 
 // Vite's own server, which the editor serves itself with (F-133): it takes Node's stream/promises, perf_hooks and dns as it
-// starts, answers with the page and a module of it, made from TypeScript, and an edit reaches the page.
+// starts, answers with the page and a module of it, made from TypeScript, with a dependency it bundles, and an edit reaches
+// the page. Node's constants can be written as JSON, as lib's stand-in for fs has them in the editor's own dependencies.
 test("Vite's own server serves a page, in the window its package's dev script opens", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,
@@ -65,12 +66,13 @@ test("Vite's own server serves a page, in the window its package's dev script op
 			"name": "served",
 			"type": "module",
 			"scripts": { "dev": "node dev.mjs" },
-			"dependencies": { "vite": "^8" }
+			"dependencies": { "preact": "^10", "vite": "^8" }
 		}, undefined, 2) + "\n",
 		"served/dev.mjs": [
+			"import * as fs from \"node:fs\";",
 			"import { createServer } from \"vite\";",
 			"",
-			"const server = await createServer({ \"configFile\": false, \"server\": { \"port\": 4325 } });",
+			"const server = await createServer({ \"configFile\": false, \"define\": { \"CONSTANTS\": JSON.stringify([fs.constants, fs.promises.constants]) }, \"server\": { \"port\": 4325 } });",
 			"",
 			"await server.listen();",
 			""
@@ -79,7 +81,7 @@ test("Vite's own server serves a page, in the window its package's dev script op
 		"served/index.html": "<body><script type=\"module\" src=\"/main.ts\"></script></body>\n",
 		// (Vite's cache)
 		".silo/policy.json": writesAllowed("/workspace/served/node_modules/.vite"),
-		"served/main.ts": "const said: string = \"served by Vite\";\n\ndocument.body.textContent = said;\n"
+		"served/main.ts": "import { h } from \"preact\";\n\nconst said: string = \"served by Vite, with \" + typeof h + \" and \" + CONSTANTS.length;\n\ndocument.body.textContent = said;\n"
 	});
 	const { input } = await openTerminal(workbench);
 
@@ -88,7 +90,7 @@ test("Vite's own server serves a page, in the window its package's dev script op
 	const shown = previewWindows(page);
 
 	await expect(shown).toHaveAttribute("label", "Preview :4325", { "timeout": 120_000 });
-	await expect(shown.frameLocator("iframe").locator("body")).toHaveText("served by Vite", { "timeout": 60_000 });
+	await expect(shown.frameLocator("iframe").locator("body")).toHaveText("served by Vite, with function and 2", { "timeout": 60_000 });
 
 	// (told over the page's socket to the server)
 	await openFile(workbench, "served/main.ts");

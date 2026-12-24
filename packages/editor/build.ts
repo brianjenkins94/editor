@@ -1,4 +1,4 @@
-import type { Plugin, PluginOption, Rolldown } from "vite";
+import type { BuildOptions, Plugin, PluginOption, Rolldown } from "vite";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as path from "node:path";
@@ -299,8 +299,10 @@ export async function preBuild(watch = false): Promise<void> {
 				: {}
 		},
 		"build": {
+			// (in the editor rolldown watches by asking for each file's stats, every 100 ms unless told otherwise, and Vite passes on
+			// only what's given as chokidar's, which its types leave out)
 			"watch": watch
-				? {}
+				? { "chokidar": { "interval": 2000 } } as BuildOptions["watch"]
 				: null,
 			"outDir": "dist",
 			"emptyOutDir": false,

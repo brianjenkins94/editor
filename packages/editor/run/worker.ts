@@ -535,7 +535,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const sampler = createSampler();
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, isPrograms, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
+	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
 		import("../npm/install"),
@@ -580,8 +580,9 @@ addEventListener("message", async function(event: MessageEvent) {
 	globalThis.WebSocket = Loopback;
 
 	// A server of the run's own answers its port's address in this tab too, as a dev server's does, so a preview window
-	// reaches it: a launched browser's page going to it, and what that page fetches from it (D-29).
-	const tabbed = requestOnce(linked, "virtual.tab", undefined, { "timeoutMs": 10_000 }).catch(() => undefined) as Promise<string | undefined>;
+	// reaches it: a launched browser's page going to it, and what that page fetches from it (D-29). (with no timeout: a program
+	// that keeps this worker busy past one, as Vite does as it loads, hears of the timeout before the answer already there)
+	const tabbed = requestOnce(linked, "virtual.tab", undefined, { "timeoutMs": Infinity }).catch(() => undefined) as Promise<string | undefined>;
 	const unserves = new Map<number, Promise<() => void>>();
 	// (what's waited on while a server listens: a run lasts until its last one closes, as Node's process does)
 	let unserved: PromiseWithResolvers<void> | undefined;
@@ -1345,11 +1346,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				// (a rejection the program leaves unhandled is its process's to hear, and ends it if nothing there does, as Node's)
 				"crashing": function(crash) {
 					addEventListener("unhandledrejection", function(rejected) {
-						const { reason, promise } = rejected as PromiseRejectionEvent;
-
-						if (!isPrograms(promise)) {
-							return;
-						}
+						const { reason, promise } = rejected;
 
 						rejected.preventDefault();
 

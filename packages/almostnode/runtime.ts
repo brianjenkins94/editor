@@ -2230,9 +2230,10 @@ function setupTimerPolyfill(): void {
 }
 
 // What `from` has that `target` lacks, put on it.
+// (but for a bigint, which is ZenFS's own, as its rootIno is: Node's fs has none, and JSON can't hold one)
 function fillIn(target: object, from: object): void {
 	for (const [name, value] of Object.entries(from)) {
-		if (!(name in target)) {
+		if (!(name in target) && typeof value !== "bigint") {
 			Object.defineProperty(target, name, {
 				"value": value,
 				"writable": true,
@@ -2281,7 +2282,11 @@ export class Runtime {
 		const appending = <Args extends unknown[], Result>(append: (path: never, ...rest: Args) => Result) => (path: unknown, ...rest: Args): Result => append(here(path) as never, ...rest);
 
 		fillIn(this.fsShim, { ...disk, "appendFile": appending(disk.appendFile), "appendFileSync": appending(disk.appendFileSync) });
-		fillIn(this.fsShim.promises, { ...disk.promises, "appendFile": appending(disk.promises.appendFile.bind(disk.promises)) });
+		fillIn(this.fsShim.promises, {
+			...disk.promises,
+			"appendFile": appending(disk.promises.appendFile.bind(disk.promises)),
+			"constants": this.fsShim.constants
+		});
 
 		this.options = options;
 
@@ -2385,6 +2390,20 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/appends.js`, "require(\"fs\").appendFileSync(\"log.txt\", \"one\");");
 		load("appends.js");
 		assert.equal(disk.readFileSync(`${folder}/log.txt`, "utf8"), "one");
+
+		// A folder's watcher is told once a change is made, not as it is: it can read the folder it's told of.
+		disk.writeFileSync(`${folder}/watches.js`, [
+			"const fs = require(\"fs\");",
+			"let writing = false;",
+			"module.exports = new Promise((resolve) => {",
+			"const watcher = fs.watch(__dirname, () => { watcher.close(); resolve({ \"writing\": writing, \"seen\": fs.readdirSync(__dirname).includes(\"made\") }); });",
+			"setTimeout(() => { writing = true; fs.mkdirSync(__dirname + \"/made\"); writing = false; }, 50);",
+			"});"
+		].join("\n"));
+		assert.deepEqual(await load("watches.js"), {
+			"writing": false,
+			"seen": true
+		});
 
 		// As Run File loads a program's packages: requireFrom gives what the program's require would. An ES module runs as
 		// TypeScript's CommonJS emit, an export's binding kept, and without its isEntry block, since it's imported; and

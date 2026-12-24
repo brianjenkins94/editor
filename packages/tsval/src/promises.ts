@@ -35,9 +35,6 @@ interface Kept {
 
 const KEPT = new WeakMap<Promise<unknown>, Kept>();
 
-// Whether the program made a promise, for a host told that a rejection wasn't handled.
-export const isPrograms = (promise: Promise<unknown>): boolean => KEPT.has(promise);
-
 // What the host settled each of its promises to, once it has, and when, on the run's clock. A step back doesn't undo
 // it, as the host won't settle it twice, and the clock reads the same after it again.
 const HOST_SETTLED = new WeakMap<Promise<unknown>, { "state": "fulfilled" | "rejected"; "value": unknown; "at": number }>();

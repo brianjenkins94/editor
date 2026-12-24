@@ -155,7 +155,8 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			});
 		}
 
-		return serving(hub, route)
+		// (one waited for is a run's, slow to answer: what's at that port outside the editor is another program's)
+		return withinMs > 0 || serving(hub, route)
 			? new URL(virtualUrl(new URL(site()).pathname, tab, port) + url.pathname.slice(1) + url.search + url.hash, site()).href
 			: url.href;
 	};

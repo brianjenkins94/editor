@@ -159,4 +159,14 @@ if (isEntry(import.meta)) {
 
 	assert.equal(heard.exit, 0, JSON.stringify(heard));
 	assert.match(JSON.stringify(heard.output), /heard late.*on/u);
+
+	// (a package's own ends it too, saying which: Vite's dependency bundle failed so, and its server served nothing after)
+	await session.request("files.write", { "path": "notice/node_modules/late/package.json", "content": "{ \"name\": \"late\", \"version\": \"1.0.0\" }\n" }, 30_000);
+	await session.request("files.write", { "path": "notice/node_modules/late/index.js", "content": "exports.start = () => { setTimeout(() => Promise.reject(new Error(\"a package's\")), 0); };\n" }, 30_000);
+	await session.request("files.write", { "path": "notice/package.mjs", "content": "import { start } from \"late\";\n\nstart();\nsetTimeout(() => console.log(\"on\"), 2000);\n" }, 30_000);
+
+	const ended = await session.request("run.file", { "path": "notice/package.mjs" }, 60_000);
+
+	assert.equal(ended.exit, 1, JSON.stringify(ended));
+	assert.match(JSON.stringify(ended.output), /a package's/u);
 });

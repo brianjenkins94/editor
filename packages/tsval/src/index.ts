@@ -8,7 +8,6 @@ import { Machine } from "./machine";
 export { Halt } from "./bindings";
 export type { Fork } from "./fork";
 export type { Branch, Call, Here, Impure, Observed, Purity, Starting, Statement, Tell, Told, ToldCall, Value, Visible, Waiting, Without } from "./machine";
-export { isPrograms } from "./promises";
 export { timers } from "./timers";
 
 // `effects` are the host's functions that do something to the world, as its console's, each by what to call it (D-12).
@@ -19,7 +18,7 @@ export { timers } from "./timers";
 // hook can stop the program.
 // `ticks` runs Node's nextTick queue: called as each timer's callback returns, before the jobs it queued, as Node runs it.
 // `entering` is called as `statement` is, as a function that's one expression starts it.
-// `crashing` is given what ends the program with an error, for a host that hears of a rejection nothing handles (isPrograms).
+// `crashing` is given what ends the program with an error, for a host that hears of a rejection nothing handles.
 // `without` is a statement coverage counts that the program goes without, to see what notices (F-125).
 export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "without"?: Without }
 
@@ -3333,11 +3332,9 @@ if (isEntry(import.meta)) {
 		// the same turn.
 		logged.length = 0;
 
-		const { isPrograms } = await import("./promises");
 		let crash: (error: unknown) => void;
 
-		function unhandled(reason: unknown, promise: Promise<unknown>) {
-			assert.equal(isPrograms(promise), true);
+		function unhandled(reason: unknown) {
 			crash(reason);
 		}
 

@@ -65,6 +65,9 @@ test("a package's dev script opens a window onto what it serves, a file outside 
 			"import { readFileSync } from \"node:fs\";",
 			"import { createServer } from \"node:http\";",
 			"",
+			// (busy for longer than anything waits for an answer, as Vite is while it loads: it's reached all the same)
+			"Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 11_000);",
+			"",
 			"createServer((request, response) => {",
 			"\tconst path = new URL(request.url, \"http://localhost\").pathname;",
 			"\tconst outside = path.startsWith(\"/@fs/\");",

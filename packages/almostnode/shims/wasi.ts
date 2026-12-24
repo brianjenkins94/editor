@@ -1,6 +1,7 @@
 import type { WASIOptions } from "@tybys/wasm-util";
 // eslint-disable-next-line ts/no-restricted-imports -- a WebAssembly program's files: it needs all of Node's API and raw bytes, which util/fs leaves out
 import * as disk from "node:fs";
+import { isEntry } from "@brianjenkins94/util/env";
 import { WASI as Preview1 } from "@tybys/wasm-util";
 import { installing } from "./installs";
 
@@ -83,12 +84,51 @@ const files = {
 	}
 };
 
+// (what @tybys/wasm-util has no answer for it throws through the compiled code, which ends the thread it's on: WASI's
+// errno for each the disk fails with)
+const ERRNO: Record<string, number> = {
+	"EAGAIN": 6,
+	"EBUSY": 10,
+	"EDEADLK": 16,
+	"EIO": 29,
+	"ENOSPC": 51
+};
+
+function answered<T extends (...args: never[]) => unknown>(call: T): T {
+	return function(...args: never[]) {
+		try {
+			return call(...args);
+		} catch (error) {
+			const errno = ERRNO[(error as NodeJS.ErrnoException).code];
+
+			if (errno === undefined) {
+				throw error;
+			}
+
+			return errno;
+		}
+	} as T;
+}
+
 // node:wasi: a WebAssembly module's system calls, as WASI preview1 has them, made on the runtime's disk, as Node's are
 // made on the machine's (@tybys/wasm-util's, given node:fs). rolldown's wasm32-wasi binding opens its preopens with it.
 export class WASI extends Preview1 {
 	public constructor(options: WASIOptions = {}) {
 		super({ ...options, "fs": files as unknown as ConstructorParameters<typeof Preview1>[0]["fs"] });
+
+		for (const [name, call] of Object.entries(this.wasiImport)) {
+			this.wasiImport[name] = answered(call as (...args: never[]) => unknown);
+		}
 	}
 }
 
 export default { "WASI": WASI };
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+
+	// A disk with no space left is WASI's ENOSPC to the module, not an error through it, which ends its thread.
+	assert.equal(answered(function() {
+		throw Object.assign(new Error("ENOSPC"), { "code": "ENOSPC" });
+	})(), 51);
+}

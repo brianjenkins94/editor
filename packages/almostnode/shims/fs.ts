@@ -844,9 +844,33 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 		): FSWatcher {
 			const path = resolvePath(pathLike);
 
-			return typeof optionsOrListener === "function"
+			const watcher = typeof optionsOrListener === "function"
 				? vfs.watch(path, optionsOrListener)
 				: vfs.watch(path, optionsOrListener, listener);
+			const emit = watcher.emit.bind(watcher) as (event: string, ...rest: unknown[]) => boolean;
+			let closed = false;
+
+			// (a change is told once what made it is done, as Node tells it: ZenFS tells it as it writes, with the folder held, and
+			// a listener that reads the folder, as Vite's watcher does, fails with EDEADLK)
+			watcher.emit = function(event: string, ...rest: unknown[]) {
+				if (event !== "change") {
+					return emit(event, ...rest);
+				}
+
+				setTimeout(function() {
+					if (!closed) {
+						emit(event, ...rest);
+					}
+				}, 0);
+
+				return true;
+			} as typeof watcher.emit;
+
+			watcher.once("close", function() {
+				closed = true;
+			});
+
+			return watcher;
 		},
 
 		"readFile": function(
@@ -937,7 +961,8 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 		},
 
 		"promises": promises,
-		"constants": constants
+		// (ZenFS's id_max is a bigint, and none of Node's is: a bundler writes them as JSON, which can't hold one)
+		"constants": Object.fromEntries(Object.entries(constants).filter(([, value]) => typeof value !== "bigint")) as typeof constants
 	} as FsShim;
 
 	return shim;
