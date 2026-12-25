@@ -1,5 +1,0 @@
-{
-  "title": "An agent stops a program where it throws",
-  "why": "A person can have the debugger stop where a program throws, caught or not, but debug-mcp's tools can't ask for it: VS Code gives an extension no way to set exception breakpoints, so the debugger would have to take them itself, as it takes the lines an agent names.",
-  "parent": "F-76"
-}

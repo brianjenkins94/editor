@@ -1,5 +1,0 @@
-{
-  "title": "Files in no repository are kept too",
-  "why": "Someone who writes files before loading any repository loses them when they load one: what isn't pushed is kept by the repository it's of (F-106), and these are of none. An address that names a repository loads it without asking.",
-  "parent": "F-34"
-}

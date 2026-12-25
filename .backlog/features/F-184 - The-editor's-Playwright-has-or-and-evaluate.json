@@ -1,5 +1,0 @@
-{
-  "title": "The editor's Playwright has or and evaluate",
-  "why": "A spec run in the editor drives its page through a Playwright of the editor's own, whose locators lack `or` and `evaluate`, so a spec that uses either passes on a machine and fails in the editor.",
-  "parent": "F-21"
-}

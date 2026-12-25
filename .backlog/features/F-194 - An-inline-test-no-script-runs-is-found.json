@@ -1,5 +1,0 @@
-{
-  "title": "An inline test no script runs is found",
-  "why": "A file whose isEntry block has tests, and that no package's test script names, is reported by the check, so its tests run in CI and not only on the machine they were written on. Today packages/editor's script lists its files by name, a new one is easy to leave out, and about a dozen are, run/fetch.ts and run/values.ts among them.",
-  "parent": "F-2"
-}
