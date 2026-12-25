@@ -4,7 +4,7 @@ import type { CommandHost, Handler } from "../../catalog";
 
 import { lifecycleOfSource } from "@brianjenkins94/editor-api/lifecycle";
 import { EVAL_DIR, evaluated } from "../../../../shared/evaluated";
-import { isTestFile } from "../../../../shared/test-selection";
+import { isNodeTestFile } from "../../../../shared/test-selection";
 import { pipedIn, toBytes } from "../../bytes";
 import { resolvePosix } from "../../paths";
 
@@ -85,7 +85,7 @@ export function create({ runner, writeLive, typing, captured, origin }: CommandH
 
 		if ("tests" in invocation) {
 			const files = invocation.tests.length === 0
-				? await filesUnder(ctx.cwd, isTestFile)
+				? await filesUnder(ctx.cwd, isNodeTestFile)
 				: (await Promise.all(invocation.tests.map(async (each) => (isGlob(each)
 						? filesUnder(ctx.cwd, (path) => matchesGlob(each, path))
 						: [each])))).flat();

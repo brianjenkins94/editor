@@ -1,7 +1,6 @@
 /**
  * The tests that run in the editor (test/in-editor/): each spec written into a real editor's workspace, opened, and run
- * by Run Spec (spec/index.ts), where it drives an editor of its own in a preview window, as a person uses it; how it went
- * is read from its kept run. This only starts them and says how they went: what they test is theirs. They run in
+ * by Run File (`run.file`, run/index.ts), where it drives an editor of its own in a preview window, as a person uses it. This only starts them and says how they went: what they test is theirs. They run in
  * batches, each in a session (a browser) of its own: every spec's
  * editor is a frame of the one page, so they share its renderer, which keeps what they used, freed or not (measured
  * 2026-11-10: about 60 MB a spec that never came back, the live JavaScript 0.8 GB at the end of a run that held 6.2), and
@@ -16,7 +15,7 @@ import * as path from "node:path";
 import { after, before, test } from "node:test";
 import * as fs from "@brianjenkins94/util/fs";
 
-import { linesAt, startSession } from "./architecture-harness";
+import { startSession } from "./architecture-harness";
 
 const FOLDER = new URL("in-editor/", import.meta.url);
 /** IN_EDITOR_SHARD=<i>/<n>: every n-th spec from the i-th, for CI's shards, each on a runner of its own — one at a time,
@@ -84,11 +83,6 @@ const SESSIONS = Number(process.env["IN_EDITOR_SESSIONS"] ?? (process.env["CI"] 
 	? 2
 	: 1));
 
-/** Every run `session`'s editor has kept (.silo/local/raw), each envelope as it was written. */
-async function keptRuns(session) {
-	return linesAt(session, ".silo/local/raw/*.jsonl");
-}
-
 /** What `spec` serves, written into `session`'s workspace. */
 async function serve(session, spec) {
 	const served = execFileSync("git", ["ls-files", ...servedTo(spec)], { "cwd": REPOSITORY, "encoding": "utf8" }).split("\n").filter((file) => /\.(?:css|html|js|json|jsonc|ts|tsx)$|_redirects$/u.test(file));
@@ -118,44 +112,40 @@ async function ranServed(session, spec) {
 	}
 }
 
-/** A spec, run to its end by Run Spec in `session`'s editor: opened, Run Spec run on it, and its run read as it's kept. */
+/** A spec, run to its end by Run File in `session`'s editor; one still going at SPEC_MS, or stopped to ask, is stopped, rather
+ *  than holding every spec after it. */
 async function ran(session, spec) {
 	const started = Date.now();
-	const title = `Run Spec in-editor/${spec}`;
-	const before = new Set((await keptRuns(session)).filter((envelope) => envelope.title === title).map((envelope) => envelope.id));
-
-	await session.open(`in-editor/${spec}`);
-	await session.command("Test: Run Spec");
-
-	// (read until it's kept, or SPEC_MS: a stall fails here, saying so, rather than holding every spec after it)
-	let envelope;
-
-	while (envelope === undefined && Date.now() - started < SPEC_MS) {
-		await session.page.waitForTimeout(2000);
-		envelope = (await keptRuns(session).catch(() => [])).find((each) => each.title === title && !before.has(each.id));
-	}
+	const path = `in-editor/${spec}`;
+	const answer = await session.request("run.file", { "path": path, "timeoutMs": SPEC_MS }, SPEC_MS + 30_000);
 
 	// (with sessions at once, which one: the specs before it there are the ones it may meet)
 	console.log(`${SESSIONS > 1
 		? `[session ${String(session.lane)}] `
 		: ""}${spec}: ${String(Date.now() - started)} ms${await heapOf(session)}`);
 
-	if (envelope === undefined) {
-		return { "tests": [], "error": `still running after ${String(SPEC_MS / 1000)} s` };
+	if (answer.exit !== 0) {
+		console.log(`[in-editor] ${spec} said:\n  ${answer.output.join("\n  ")}`);
 	}
 
-	// (why, as it fails, is in Run Spec's notification: sayWhatHappened says what's on screen)
-	for (const each of envelope.tests ?? []) {
-		if (each.outcome !== "pass") {
-			console.log(`[in-editor] ${each.id}: ${String(each.outcome)}`);
+	if (answer.exit === undefined) {
+		for (const run of (await session.request("runs.list", {})).filter((each) => each.title === `Run File ${path}` && each.state === "running")) {
+			await session.request("runs.stop", { "id": run.id });
 		}
+
+		return {
+			"tests": [],
+			"error": answer.asking === undefined
+				? `still running after ${String(SPEC_MS / 1000)} s`
+				: `it asked for ${JSON.stringify(answer.asking)}`
+		};
 	}
 
 	return {
-		"tests": envelope.tests ?? [],
-		...envelope.exit === 0
+		"tests": answer.tests ?? [],
+		...answer.exit === 0
 			? {}
-			: { "error": `it exited ${String(envelope.exit)}` }
+			: { "error": `it exited ${String(answer.exit)}: ${answer.output.slice(-20).join("\n")}` }
 	};
 }
 
@@ -223,10 +213,6 @@ async function sayWhatHappened(session) {
 		if (shown.length > 0) {
 			console.log(`[in-editor] on screen in ${frame.url().slice(0, 100)}:\n  ${shown.join("\n  ")}`);
 		}
-	}
-
-	for (const line of session.printed().filter((each) => each.includes("a test failed {"))) {
-		console.log(`[in-editor] ${line.slice(0, 2000)}`);
 	}
 
 	console.log(`[in-editor] printed:\n  ${session.printed().filter((line) => !/^\{"context|^%c|^console\.group|^\s*$|^[←→]|observability\.|node_modules|ata\.|\.cdn/u.test(line)).slice(-120).map((line) => line.slice(0, 220)).join("\n  ")}`);
@@ -363,7 +349,7 @@ for (const spec of SPECS) {
 			await sayWhatHappened(counting.session);
 		}
 
-		assert.deepEqual(file.tests.filter(({ outcome }) => outcome !== "pass").map(({ id, error }) => `${id}: ${error}`), []);
-		assert.ok(file.tests.length > 0, file.stalled ?? file.error ?? file.output ?? "it ran something");
+		assert.deepEqual(file.tests.filter(({ outcome }) => outcome !== "pass").map(({ id }) => id), [], file.error);
+		assert.ok(file.tests.length > 0, file.error ?? "it ran something");
 	});
 }

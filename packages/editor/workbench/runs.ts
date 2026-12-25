@@ -620,7 +620,7 @@ if (isEntry(import.meta)) {
 
 		// A run that ends is kept as it ends, on this machine: its envelope, each file it ran by its blob oid, and what each
 		// test reached in its user's evidence, on the statements of each file.
-		const tested = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log);
+		const tested = startRun(root, { "title": "Run File math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log);
 		const adds = tested.keep({
 			"exit": 0,
 			"tests": [
@@ -640,7 +640,7 @@ if (isEntry(import.meta)) {
 			"versions": { "packages/tsval/src/index.ts": "tsval-version", "packages/almostnode/runtime.ts": "almostnode-version" }
 		});
 		// Each keep after the one before: two at once both keep what they reached.
-		const times = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
+		const times = startRun(root, { "title": "Run File math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
 			"exit": 1,
 			"stopped": true,
 			"reach": {
@@ -694,7 +694,7 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(parseReachers(readText(`${root}/${localReachersPathFor(user, environmentKey(envelope.environment))}`)).map((reacher) => reacher.name).toSorted(), ["adds", "times"]);
 
 		// A test run again replaces what it reached before.
-		await startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
+		await startRun(root, { "title": "Run File math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
 			"exit": 0,
 			"reach": {
 				"tests": [
@@ -728,7 +728,7 @@ if (isEntry(import.meta)) {
 
 		// A commit made as a run ends waits for it to be kept. (its envelope, which is what's reduced: in Node the reduction
 		// itself reads the disk, not this test's files)
-		const ends = startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log);
+		const ends = startRun(root, { "title": "Run File math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log);
 		const ended = ends.keep({
 			"exit": 0,
 			"tests": [
@@ -779,7 +779,7 @@ if (isEntry(import.meta)) {
 		// What was kept before its person signed in is kept as `local`, and is theirs once they sign in (D-35).
 		await fs.promises.rm(`${root}/.git/config`);
 
-		const before = await startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
+		const before = await startRun(root, { "title": "Run File math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
 			"exit": 0,
 			"tests": [
 				{ "id": "math.test.ts > adds", "outcome": "pass" }
@@ -830,7 +830,7 @@ if (isEntry(import.meta)) {
 		].map((line) => JSON.stringify(line) + "\n").join(""));
 		await moveLocal(root, log);
 		assert.equal(fs.existsSync(`${root}/${SILO_DIR}/evidence/local`), false);
-		await startRun(root, { "title": "Run Spec math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
+		await startRun(root, { "title": "Run File math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
 			"exit": 0,
 			"reach": {
 				"tests": [

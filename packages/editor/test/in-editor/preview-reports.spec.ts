@@ -1,7 +1,7 @@
 /**
  * What an app in a preview window says, as a person reads it (F-140): its console in an Output channel of its window's, an
  * error nothing handled in Problems on the line that threw it, and an app's own log, joined through the window's tap. Runs in
- * the editor: Run Spec.
+ * the editor: Run File.
  */
 import { expect, test } from "@playwright/test";
 
@@ -51,6 +51,8 @@ test("a page's console is in its window's Output, and its uncaught errors in Pro
 
 	const pick = workbench.locator(".quick-input-widget input[type='text'], .quick-input-widget input:not([type])").first();
 
+	// (the palette's own box, with the command in it, until the command opens its own)
+	await expect(pick).toHaveValue("", { "timeout": 15_000 });
 	await pick.fill("Preview :5173");
 	await expect(workbench.locator(".quick-input-list .monaco-list-row.focused")).toContainText("Preview :5173");
 	await pick.press("Enter");

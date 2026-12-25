@@ -1,5 +1,5 @@
 // Which files BABLR parses (packages/editor/bablr): BABLR: Check Which Files Parse, what it says of the files and their
-// lines, and the warning in Problems, gone once the file is fixed. Runs in the editor: Run Spec.
+// lines, and the warning in Problems, gone once the file is fixed. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { openEditor, runCommand } from "./editor";
@@ -11,6 +11,8 @@ test("a folder checked says what BABLR parses, with a file it can't a warning in
 	});
 
 	await runCommand(workbench, "BABLR: Check Which Files Parse");
+	// (the palette's own box until the command opens its own, which takes a while on a busy machine)
+	await expect(workbench.locator(".quick-input-widget")).toContainText("The folder, from the workspace's root", { "timeout": 30_000 });
 	await workbench.locator(".quick-input-widget input").first().fill("parses");
 	await workbench.locator(".quick-input-widget input").first().press("Enter");
 

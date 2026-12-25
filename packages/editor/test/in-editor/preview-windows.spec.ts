@@ -1,7 +1,7 @@
 /**
  * The preview windows (shell/preview-windows.tsx), as a person has them: `vite` opens one onto its server, its page runs, a
  * save reaches it, another can be opened, and closing them stops the server, as stopping the server closes them. Runs in the
- * editor: Run Spec.
+ * editor: Run File.
  */
 import { expect, test } from "@playwright/test";
 

@@ -1,5 +1,5 @@
 // An extension an address names (?extension=), as a person meets it: it waits for them to say to load it, and an address
-// they've loaded before loads without asking. Runs in the editor: Run Spec.
+// they've loaded before loads without asking. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { openEditor, runCommand } from "./editor";

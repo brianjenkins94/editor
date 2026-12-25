@@ -592,8 +592,7 @@ export async function startSession(options: SessionOptions = {}) {
 	async function runCommand(title) {
 		await page.keyboard.press("ControlOrMeta+Shift+P");
 		await page.keyboard.type(title);
-		// (its row, by its whole label, once the list has it: the list filters as it can, and another can rank first — Test:
-		// Run All Specs above Test: Run Spec)
+		// (its row, by its whole label, once the list has it: the list filters as it can, and another can rank first)
 		const row = workbench().locator(".quick-input-list .monaco-list-row").filter({
 			"has": workbench().locator(".label-name").getByText(title, { "exact": true })
 		}).first();

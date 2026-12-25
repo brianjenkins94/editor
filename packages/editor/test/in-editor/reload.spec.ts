@@ -1,7 +1,7 @@
 /**
  * A reload, as a person does it: the file that was open comes back open, showing its text, not "the file was not found": VS Code
  * restores its tabs as it boots, each read once, and the workspace is mounted after boot, so their reads wait for it (holdFiles). Runs
- * in the editor: Run Spec.
+ * in the editor: Run File.
  *
  * By VS Code's own command, which keeps which tabs are open first. A frame sent somewhere else (`page.goto`) doesn't wait for that,
  * so on a slow runner it restores no tabs at all.

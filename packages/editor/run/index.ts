@@ -16,7 +16,7 @@ import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { together } from "../capabilities/gate";
 import { policyOf } from "../capabilities/policy";
-import { linesRan } from "../shared/coverage";
+import { linesRan, versionsOf } from "../shared/coverage";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { readText, startRun } from "../workbench/runs";
 import { syncVersions } from "../workbench/versions";
@@ -302,18 +302,19 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			]
 		: undefined);
 
-	// What each of a test file's tests ran is its own way in, under its titles, as the spec runner keeps a spec's tests'; the
+	// What each of a test file's tests ran is its own way in, under its titles, with what the pages it drove ran; the
 	// file's run is what ran outside them too. It takes the place of what the file's tests reached before.
 	const reached = (result.tests ?? []).filter((test) => test.ran !== undefined).map((test) => ({
 		"file": entry,
 		"name": test.titles.join(" › "),
-		"ran": own(test.ran)
+		"ran": linesRan(test.pages ?? [], own(test.ran))
 	}));
+	const pages = (result.tests ?? []).flatMap((test) => test.pages ?? []);
 
 	// A live run skipped its writes (D-17), so its tests' outcomes and what it reached aren't what the code does: it's kept
 	// with neither.
 	keep({
-		"versions": result.versions,
+		"versions": versionsOf(pages, result.versions),
 		"exit": exitOf(result),
 		"effects": result.effects,
 		...tests === undefined || running.live === true
@@ -335,10 +336,13 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		...running.live === true
 			? {}
 			: {
-					"took": result.took.filter((each) => each.file.startsWith(root + "/")).map((each) => ({
-						...each,
-						"file": each.file.slice(root.length + 1)
-					}))
+					"took": [
+						...result.took.filter((each) => each.file.startsWith(root + "/")).map((each) => ({
+							...each,
+							"file": each.file.slice(root.length + 1)
+						})),
+						...pages.flatMap((each) => each.took ?? [])
+					]
 				},
 		"observed": own(result.observed)
 	});

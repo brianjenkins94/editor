@@ -1,6 +1,6 @@
 // What a file's tests notice broken (packages/editor/workbench/test-notice.ts): Tests: What This File's Tests Notice
 // Broken, what it says, and its drop candidate in Problems, on the test's line. And Tests: Check Tests That Never Failed,
-// which picks from the runs kept, and doesn't doubt again what a check settled. Runs in the editor: Run Spec.
+// which picks from the runs kept, and doesn't doubt again what a check settled. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { openEditor, openFile, problems, runCommand } from "./editor";

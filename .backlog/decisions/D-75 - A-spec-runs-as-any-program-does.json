@@ -1,0 +1,22 @@
+{
+  "title": "A spec runs as any program does",
+  "features": [
+    "F-25",
+    "F-88"
+  ],
+  "context": "Run Spec ran a spec in a worker of its own, as plain JavaScript through the service worker, with its own node:test and @playwright/test wiring, its own stand-ins for Node's built-ins and its own keeping of runs. It came before a program had Playwright's pages (D-28). Since then Run File, the terminal's node and runs_tests ran the same specs: 25 of 26 from the terminal, most in half the time or less.",
+  "decision": [
+    "A spec is a test file, and runs the way every program does. Run Spec, Run All Specs and their worker are gone.",
+    "What the pages a test drives ran is kept as the test's whichever way it's started, which only Run Spec did (packages/editor/run/worker.ts).",
+    "CI runs each in-editor spec by `run.file`, as Run File does (packages/editor/test/in-editor.ts)."
+  ],
+  "consequences": [
+    "One way to run code, as README's tenet 5 has it, and about 500 fewer lines.",
+    "An agent runs a spec with runs_tests or the terminal, and a person can stop at a breakpoint in one.",
+    "All of a workspace's specs are `node --test` with their paths: Node's own rule for finding test files leaves *.spec.ts out, so with none given it runs only those in a test folder."
+  ],
+  "alternatives": [
+    "Keeping Run Spec as another name for Run File: a second command that does nothing the first doesn't.",
+    "Keeping it for speed, since its spec isn't stepped: the time is the editor a spec opens, not the spec."
+  ]
+}

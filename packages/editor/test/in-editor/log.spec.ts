@@ -1,7 +1,7 @@
 /**
  * The editor's own log, as a person reads it (extensions/bridge/log-channel.ts, *Developer: Show the Editor's Log*): every
  * context's records in the Output channel "Editor Log" as they come, a span as it ends with its time, under its source —
- * what agents' `logs_query`, `logs_wait` and `spans_query` read from outside. Runs in the editor: Run Spec.
+ * what agents' `logs_query`, `logs_wait` and `spans_query` read from outside. Runs in the editor: Run File.
  */
 import { expect, test } from "@playwright/test";
 

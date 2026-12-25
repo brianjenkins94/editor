@@ -446,8 +446,7 @@ async function keepCookies(lines: string[], prefix: string, path: string): Promi
 	}
 }
 
-// Each server of a tab answers its own port, at its own route: Run Spec's files port 0, a program's server the port it
-// listens on. A port no one answers has no server.
+// Each server of a tab answers its own port, at its own route: the port the program listens on. A port no one answers has no server.
 async function handleVirtualRequest(request, tab, port, path) {
 	const span = swLog.span("editor.coi-serviceworker.virtual", { "tab": tab, "port": port, "method": request.method, "path": path });
 	const route = `virtual.request.${tab}.${String(port)}`;

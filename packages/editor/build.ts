@@ -21,7 +21,6 @@ import { editorTypesPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
 import { vscodePlugin, workbenchPreloadPlugin } from "./build/vite";
-import { SPEC_BUILTINS } from "./spec/builtins";
 
 export const root = url.fileURLToPath(new URL(".", import.meta.url));
 const resolvePath = (relative: string): string => url.fileURLToPath(new URL(relative, import.meta.url));
@@ -383,9 +382,7 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 				"node:fs": "@zenfs/core",
 				// Nothing can be spawned here, so starting a process fails with ENOSYS, as in almostnode: code that spawns, like
 				// backlog's git, takes its way without.
-				"node:child_process": resolvePath("../almostnode/shims/child_process.ts"),
-				"@playwright/test": resolvePath("./spec/runner.ts"),
-				"node:test": resolvePath("./spec/node-test.ts")
+				"node:child_process": resolvePath("../almostnode/shims/child_process.ts")
 			}
 		},
 		// A worker is built with plugins of its own: the workbench's polyfills and counting.
@@ -418,16 +415,7 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 				"input": {
 					"workbench": "workbench/workbench-entry.tsx",
 					"run-host": "run/host/frame.ts",
-					"type-server": "type-server/index.ts",
-					"spec/runner": "spec/runner.ts",
-					"spec/editor": "spec/editor.ts",
-					// (almostnode's shim where it keeps one, else lib's, as a program's node:<name> is)
-					...Object.fromEntries(SPEC_BUILTINS.map((name) => [
-						`spec/node/${name}`,
-						fs.existsSync(resolvePath(`../almostnode/shims/${name}.ts`))
-							? `../almostnode/shims/${name}.ts`
-							: `@brianjenkins94/util/node/${name}`
-					]))
+					"type-server": "type-server/index.ts"
 				},
 				"preserveEntrySignatures": "strict",
 				"external": ["@brianjenkins94/monaco-vscode-api/main"],

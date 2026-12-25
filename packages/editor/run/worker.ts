@@ -19,12 +19,14 @@ import { emitChange } from "@zenfs/core/vfs/watchers";
 import { version as esbuildVersion } from "esbuild-wasm/package.json";
 import { argumentsOf, effectsOf, resolved } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
+import { askRealms, watchRealms } from "../shared/coverage";
 import { evaluatedIn } from "../shared/evaluated";
 import { callerFs, fsCaller } from "../shared/fs-caller";
 import { createSampler } from "../shared/sampler";
 import { sharedMount } from "../shared/shared-mount";
 import { isTestFile } from "../shared/test-selection";
 import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../shared/workspace-changes";
+import { serveFolder } from "../spec/dev-server";
 import nodeTest from "../spec/node-test.ts?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.ts?raw";
@@ -138,8 +140,8 @@ const ANSWER_BYTES = 64 * 1024 * 1024;
 export interface Ended { "ran": Run["ran"]; "covered": Run["covered"]; "observed": Run["observed"]; "took": Took[]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[]; "room"?: number }
 
 // A node:test test, by its titles, outermost first, how it came out, and the program's lines it ran (by file, from 0),
-// its hooks' and subtests' included.
-export interface Tested { "titles": string[]; "outcome": RanTest["outcome"]; "ms": number; "ran"?: Run["ran"] }
+// its hooks' and subtests' included; and what each page it drove ran, by its files' paths in the workspace.
+export interface Tested { "titles": string[]; "outcome": RanTest["outcome"]; "ms": number; "ran"?: Run["ran"]; "pages"?: RealmAnswer[] }
 
 // What's typed to the program, its stdin: a line, or null for its end (Ctrl-D).
 export interface Typed { "typed": string | null }
@@ -592,9 +594,12 @@ addEventListener("message", async function(event: MessageEvent) {
 		"console": new Set<(method: string, values: unknown[]) => void>()
 	};
 
+	// (the realms started while the program runs: the pages its tests drive)
+	const pages = watchRealms();
+
 	// (the run's Request and Response keep every header, as Node's do: a program and the packages it loads see them)
 	Object.assign(globalThis, {
-		"__editorPlaywright": editorPlaywright(linked, () => Promise.resolve()),
+		"__editorPlaywright": editorPlaywright(linked, async () => pagesRan()),
 		"__editorWrangler": wranglerHost,
 		"__editorEsbuild": { "version": esbuildVersion, "on": esbuildOn, "off": esbuildOff },
 		"Request": Request,
@@ -1312,21 +1317,38 @@ addEventListener("message", async function(event: MessageEvent) {
 	let testing = false;
 	// (whether it has a test, which its run waits for: one that only imports node:test has none)
 	let due = false;
-	// (the tests running, by their titles: when each began, and the lines started since, by file)
-	const running = new Map<string, { "began": number; "ran": Map<string, Set<number>> }>();
+	// (the tests running, by their titles: when each began, the lines started since, by file, the pages' realms there were,
+	// and what those started since ran, each as it last said)
+	const running = new Map<string, { "began": number; "ran": Map<string, Set<number>>; "before": Set<string>; "pages": Map<string, RealmAnswer> }>();
+
+	// (asked as a test is done with a page, before its window closes, which ends its realms)
+	async function pagesRan() {
+		const tests = [...running.values()];
+		const realms = pages.realms().filter((realm) => tests.some((test) => !test.before.has(realm)));
+
+		for (const answer of realms.length > 0 ? await askRealms({ "ask": "ran", "realms": realms }) : []) {
+			for (const test of tests.filter((each) => !each.before.has(answer.realm))) {
+				test.pages.set(answer.realm, answer);
+			}
+		}
+	}
 
 	Object.assign(globalThis, {
 		"__editorTest": function(kind: string, titles?: string, outcome?: Tested["outcome"]) {
 			if (kind === "start") {
 				running.set(titles, {
 					"began": performance.now(),
-					"ran": new Map()
+					"ran": new Map(),
+					"before": new Set(pages.realms()),
+					"pages": new Map()
 				});
 			} else if (kind === "end") {
-				const { began, ran } = running.get(titles) ?? {
+				const { began, ran, "pages": drove } = running.get(titles) ?? {
 					"began": performance.now(),
-					"ran": new Map<string, Set<number>>()
+					"ran": new Map<string, Set<number>>(),
+					"pages": new Map<string, RealmAnswer>()
 				};
+				const answers = [...drove.values()];
 
 				running.delete(titles);
 				tests.push({
@@ -1340,6 +1362,9 @@ addEventListener("message", async function(event: MessageEvent) {
 									[...lines].toSorted((one, other) => one - other)
 								]))
 							}
+						: {},
+					...answers.length > 0
+						? { "pages": answers }
 						: {}
 				});
 			} else if (kind === "due") {
@@ -1467,6 +1492,8 @@ addEventListener("message", async function(event: MessageEvent) {
 					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
 					"BroadcastChannel": ProcessChannel,
 					"__editorWrangler": wranglerHost,
+					// (a package of the workspace's served for a test: test/in-editor/editor.ts)
+					"__editorServe": async (folder: string) => serveFolder(linked, folder),
 					"fetch": world.program.fetch,
 					"WebSocket": world.program.WebSocket,
 					"console": {

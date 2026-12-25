@@ -1,5 +1,5 @@
 // A package from npm in the editor (F-48): its files read from its pinned version's tarball, as a clone's node_modules
-// would hold them, so its types check what's imported from it. Runs in the editor: Run Spec.
+// would hold them, so its types check what's imported from it. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { codeOf, openEditor, openFile, openTerminal, previewWindows, problems, READABLE_TERMINAL, retype } from "./editor";

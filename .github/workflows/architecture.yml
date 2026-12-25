@@ -86,11 +86,11 @@
     "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"
   },
   # The editor's browser suites, in headless Chromium against its dev server (packages/editor/test/architecture-harness.ts):
-  # `realms` loads every module the editor starts in a realm of its own there (test/worker-realms.ts: BABLR's, Run File's
-  # and Run Spec's workers, and what the extensions start); `workbench` asks the workbench what an agent's tools ask it
+  # `realms` loads every module the editor starts in a realm of its own there (test/worker-realms.ts: BABLR's and
+  # Run File's workers, and what the extensions start); `workbench` asks the workbench what an agent's tools ask it
   # (test/agent-tools/, a file per feature, each its own editor), and drives the editor's own surfaces with no UI — the
   # theme following the system's, the architecture's reports, the service worker on a first load, the admin app
-  # (test/workbench/); `specs` is what runs in an editor, as a person uses it: every in-editor spec, run by Run Spec
+  # (test/workbench/); `specs` is what runs in an editor, as a person uses it: every in-editor spec, run by Run File
   # (test/in-editor.ts, one spec at a time), two shards of their own (`specs-1`, `specs-2`: half the specs each);
   # `performance` holds boot, a typed hover, a 1000-file load and memory and script by realm to performance-budgets.json,
   # and warns on a rise since the last green run here — whose `performance` artifact is its baseline. Each on a runner of

@@ -1,6 +1,7 @@
 import type { Fork } from "./fork";
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
+import { erased } from "./erased";
 import { generator, generatorFunction } from "./generators";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
@@ -187,9 +188,8 @@ export const CLOSURES = marks<Closure>();
 // The program's classes are real constructors too, so a package can construct one and `instanceof` is the language's.
 export const CLASSES = new WeakMap<object, Class>();
 
-// A function or class of the program's, as a string, is its source, as Node's is, not tsval's function that runs it: a
-// page's evaluate sends a function so (playwright's engine.test.ts).
-// WARN: a TypeScript file's keeps its types, where Node's strip-types has spaces.
+// A function or class of the program's, as a string, is its source, as Node's is, not tsval's function that runs it, its
+// types taken out: a page's evaluate sends a function so (playwright's engine.test.ts).
 const hostToString = Object.getOwnPropertyDescriptor(Function.prototype, "toString").value as (this: unknown) => string;
 
 function toString(this: unknown): string {
@@ -199,7 +199,7 @@ function toString(this: unknown): string {
 
 	return declaration === undefined
 		? Reflect.apply(hostToString, this, [])
-		: declaration.getText();
+		: erased(declaration);
 }
 
 // eslint-disable-next-line no-extend-native -- the language's own toString, which code given a program's function calls

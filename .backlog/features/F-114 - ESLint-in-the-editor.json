@@ -22,5 +22,5 @@
       "text": "ESLint could run inside VS Code's TypeScript server and use its program instead of loading its own. Tried on this repository: the same findings, and 3.8 GB of memory instead of 4.5 GB as Chrome counts it, but they share a thread, so completions and every other answer from TypeScript stop for 7 s at the first lint, where a worker of its own held them 2 s at most. Is the memory worth that pause? The default is a worker of its own, as it is now."
     }
   ],
-  "untested": "It runs only in the editor, in a worker the workbench starts over the workspace it mounts, so nothing in Node can start it. What holds it is eslint.spec.ts, run by Run Spec and kept with its run."
+  "untested": "It runs only in the editor, in a worker the workbench starts over the workspace it mounts, so nothing in Node can start it. What holds it is eslint.spec.ts, run by Run File and kept with its run."
 }

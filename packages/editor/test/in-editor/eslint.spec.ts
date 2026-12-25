@@ -1,5 +1,5 @@
 // ESLint, as a person has it: the editor's ESLint lints a file as it's opened, with the editor's config and then the
-// workspace's, and what it finds is in Problems (D-49). Runs in the editor: Run Spec.
+// workspace's, and what it finds is in Problems (D-49). Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { codeOf, openEditor, openFile, problems, retype, runCommand } from "./editor";

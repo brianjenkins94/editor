@@ -4,8 +4,8 @@
     // A pre-built package ships only dist, so its manifest can't name source: types come from here, and its exports stay what's published.
     "paths": {
       "@brianjenkins94/monaco-vscode-api/main": ["./components/monaco-vscode-api/main.ts"],
-      // A spec's @playwright/test is the editor's runner, as its build aliases it (packages/editor/build.ts).
-      "@playwright/test": ["./packages/editor/spec/runner.ts"],
+      // A spec's @playwright/test is the editor's, as a run gives it (packages/editor/run/worker.ts).
+      "@playwright/test": ["./packages/editor/spec/playwright-test.ts"],
       // Each package installs its own copy of util: types from one, so a Logger made by one package is a Logger in another.
       "@brianjenkins94/util/*": ["./node_modules/@brianjenkins94/util/*"]
     },

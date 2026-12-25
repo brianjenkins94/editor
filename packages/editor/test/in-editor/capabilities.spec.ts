@@ -1,4 +1,4 @@
-// A call a run stops at (packages/editor/capabilities/), answered in the Margin. Runs in the editor: Run Spec.
+// A call a run stops at (packages/editor/capabilities/), answered in the Margin. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { codeOf, devApp, openEditor, openFile, openTerminal, previewWindows, problems, retype } from "./editor";

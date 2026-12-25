@@ -1,5 +1,5 @@
 // The debugger (packages/editor/debugger/): F5 runs the open file in Run File's worker, and what it logs shows in the
-// Debug Console. Runs in the editor: Run Spec.
+// Debug Console. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { codeOf, openEditor, openFile, runCommand } from "./editor";

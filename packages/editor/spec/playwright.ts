@@ -1,5 +1,5 @@
 // `playwright` and `playwright-core`, as a program run in the editor has them: `chromium.launch()` gives a browser whose
-// pages are preview windows, as Run Spec gives a spec's `page` (F-25, D-28). The pages are packages/playwright's, handed
+// pages are preview windows, as a spec's `page` is (F-25, D-28). The pages are packages/playwright's, handed
 // over by the run's worker (`__editorPlaywright`), each op run on its window's page in the shell. Not here: other
 // browsers, a context's options, and launching a browser of the program's own.
 

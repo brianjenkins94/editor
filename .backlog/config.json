@@ -19,6 +19,9 @@
     "packages/editor/run/vite.ts",
     "packages/editor/run/wrangler.ts",
     "packages/editor/shared/evidence-realm.ts",
+    "packages/editor/spec/node-test.ts",
+    "packages/editor/spec/playwright-test.ts",
+    "packages/editor/spec/playwright.ts",
     "packages/editor/test/architecture-harness.ts"
   ]
 }

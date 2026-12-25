@@ -24,7 +24,6 @@ import { NETWORK_PROBES } from "../shared/architecture";
 import { nameEditorsWorkers } from "../shared/coverage";
 import { reportWorkbenchMetrics } from "../shared/editor-metrics";
 import { windowClientTransport } from "../shared/pane-link";
-import { installRunSpec, specExtension } from "../spec";
 import { architectureCheckExtension, installArchitectureCheck } from "./architecture-check";
 import { architectureStore } from "./architecture-store";
 import { backlogExtension, backlogReader, installBacklog } from "./backlog";
@@ -298,7 +297,6 @@ function maybeBoot(): void {
 			// (each workbench module's own extension, for what it declares: D-48)
 			const own = {
 				"bablr": ownApi(bablrExtension, answered.promise),
-				"spec": ownApi(specExtension, answered.promise),
 				"runFile": ownApi(runFileExtension, answered.promise),
 				"debugger": ownApi(debuggerExtension, answered.promise, ["onDebug"]),
 				"previewSession": ownApi(previewSessionExtension, answered.promise),
@@ -333,7 +331,6 @@ function maybeBoot(): void {
 				const previewEffects = installPreviewGate(api as typeof import("vscode"), workbenchHub, paneLog);
 				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, previewEffects, paneLog);
 
-				installRunSpec(await own.spec, workbenchHub, bablr, nodeRunner.runs, paneLog);
 				installRunFile(await own.runFile, (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
 				const lint = installEslint(await own.eslint, (await mounting)?.buffer, paneLog);
 				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);

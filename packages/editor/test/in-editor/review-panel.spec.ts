@@ -1,5 +1,5 @@
 // The changes panel (shell/git-panel.tsx), as a person has it: the changed files listed, a file's diff opened over the
-// editor, one picked and committed, another discarded, over the workbench's git. Runs in the editor: Run Spec.
+// editor, one picked and committed, another discarded, over the workbench's git. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { changesPanel, openEditor, openTerminal, READABLE_TERMINAL } from "./editor";

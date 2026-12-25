@@ -1,5 +1,5 @@
 // What a program's worker_threads do to the world is decided as the program's own calls are (F-188). Runs in the editor:
-// Run Spec.
+// Run File.
 import { expect, test } from "@playwright/test";
 
 import { codeOf, openEditor, openFile } from "./editor";

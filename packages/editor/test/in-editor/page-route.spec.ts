@@ -1,7 +1,7 @@
-// `page.route` in a spec run by Run Spec against the preview that's open (packages/playwright's route.ts,
+// `page.route` in a spec run by Run File against the preview that's open (packages/playwright's route.ts,
 // shell/preview-routes.ts, the service worker's routedFirst): the app's requests its routes match are theirs to answer (one
 // to its own server fulfilled with JSON, one to another site fulfilled before anyone's asked whether it may go, one
-// aborted), and what no route matches goes where it was going. Runs in the editor: Run Spec.
+// aborted), and what no route matches goes where it was going. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { openEditor, openFile, openTerminal, READABLE_TERMINAL, runCommand } from "./editor";
@@ -46,7 +46,7 @@ test("a spec's routes answer the app's requests: fulfilled, aborted, or on where
 
 	await expect(app.locator("button")).toHaveText("ready", { "timeout": 90_000 });
 	await openFile(workbench, "pwapp/route.spec.mjs");
-	await runCommand(workbench, "Test: Run Spec");
-	await expect(workbench.locator(".notification-toast", { "hasText": "1 passed: " })).toBeVisible({ "timeout": 120_000 });
+	await runCommand(workbench, "Editor: Run File");
+	await expect(workbench.locator(".panel .output-view, .panel [id*='output'] .view-lines").first()).toContainText("pass 1", { "timeout": 120_000 });
 	await expect(app.locator("output")).toHaveText("{\"text\":\"hello\"} | sunny | real | failed");
 });

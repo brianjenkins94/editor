@@ -13,7 +13,8 @@ export type By = "importers" | "naming" | "package" | "every test";
 
 export interface Selection { "path": string; "why": Why; "tests": number; "by"?: By }
 
-export function isTestFile(path: string): boolean {
+// What Node's `--test` runs where it's given no files.
+export function isNodeTestFile(path: string): boolean {
 	const parts = path.split("/");
 	const name = parts.at(-1) ?? "";
 
@@ -22,6 +23,11 @@ export function isTestFile(path: string): boolean {
 	}
 
 	return /^test\.|^test-|[.\-_]test\.[cm]?[jt]s$/u.test(name) || parts.slice(0, -1).includes("test");
+}
+
+// Those, and Playwright's specs wherever they are.
+export function isTestFile(path: string): boolean {
+	return isNodeTestFile(path) || (/\.spec\.[cm]?[jt]s$/u.test(path) && !path.includes("node_modules/"));
 }
 
 export interface Statics {

@@ -1,6 +1,6 @@
 /**
  * A colour theme, as a person picks one (workbench/theme-follow.ts): VS Code draws in it, and the shell does too. Runs in
- * the editor: Run Spec.
+ * the editor: Run File.
  */
 import { expect, test } from "@playwright/test";
 

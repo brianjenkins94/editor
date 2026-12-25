@@ -1,0 +1,5 @@
+{
+  "title": "npx playwright test",
+  "why": "`npx playwright test` in the terminal runs a repository's specs, as its own package.json's test script does. Now it says no package here has a playwright command, so its specs run by path, each with `node`, or together with `node --test`. A playwright.config.ts's testDir and projects, which that command reads, are read by nothing here.",
+  "parent": "F-25"
+}

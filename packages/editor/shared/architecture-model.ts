@@ -64,7 +64,7 @@ export const nodes: NodeSpec[] = [
 	{
 		"id": "workbench",
 		"hub": true,
-		"description": "The monaco-vscode-api boot: services, editors, the git service, the terminal, Run File, Run Spec and the dev servers.",
+		"description": "The monaco-vscode-api boot: services, editors, the git service, the terminal, Run File and the dev servers.",
 		"observedBy": "its hub reporter and network probes"
 	},
 	{
@@ -93,13 +93,6 @@ export const nodes: NodeSpec[] = [
 		"description": "A worker_threads Worker a program starts: a Web Worker the run's host makes, beside Run File's worker, its file under almostnode, on the same copy of the workspace (D-27). The workbench hears it past the program that started it, which may be waiting on it (D-73).",
 		"observedBy": "the workbench's link to it",
 		"condition": "while a program has a thread"
-	},
-	{
-		"id": "spec",
-		"hub": true,
-		"description": "Run Spec's worker: a spec's tests, driving preview windows through the shell.",
-		"observedBy": "its hub reporter",
-		"condition": "while a spec runs"
 	},
 	{
 		"id": "debug-mcp",
@@ -219,8 +212,7 @@ const hubLinks: [string, string][] = [
 	["workbench", "bridge"],
 	["workbench", "bablr"],
 	["workbench", "run"],
-	["workbench", "thread"],
-	["workbench", "spec"]
+	["workbench", "thread"]
 ];
 
 const subjects: SubjectFamily[] = [
@@ -620,7 +612,7 @@ const subjects: SubjectFamily[] = [
 	},
 	{
 		"pattern": "playwright.run",
-		"from": ["run", "spec"],
+		"from": ["run"],
 		"to": ["shell"]
 	},
 	// BABLR
@@ -775,14 +767,6 @@ export const channels: ChannelSpec[] = [
 		"transport": "fetch, through the service worker",
 		"reason": "platform",
 		"description": "Run File's worker loading tsval, and a program's fetches the policy allows."
-	},
-	{
-		"a": "spec",
-		"b": "sw",
-		"protocol": "HTTP",
-		"transport": "fetch, through the service worker",
-		"reason": "platform",
-		"description": "Run Spec's worker loading its runner."
 	},
 	{
 		"a": "shell",
@@ -1348,7 +1332,7 @@ if (isEntry(import.meta)) {
 		},
 		{
 			"a": "workbench",
-			"b": "spec",
+			"b": "thread",
 			"medium": "channel:editor.coverage",
 			"labels": new Map([
 				[
@@ -1426,7 +1410,7 @@ if (isEntry(import.meta)) {
 			},
 			{
 				"a": "workbench",
-				"b": "spec",
+				"b": "thread",
 				"medium": "channel:mystery",
 				"labels": new Map([
 					[
@@ -1463,7 +1447,7 @@ if (isEntry(import.meta)) {
 			"subject": "git.status",
 			"count": 1
 		},
-		{ "type": "undeclared-channel", "a": "workbench", "b": "spec" },
+		{ "type": "undeclared-channel", "a": "workbench", "b": "thread" },
 		{
 			"type": "duplicate-peer",
 			"hub": "workbench",

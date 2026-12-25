@@ -8,7 +8,7 @@
   "answers": [
     "F-25#program-browser"
   ],
-  "context": "playwright's engine.test.ts, request.test.ts and route.test.ts start Chromium through util's launchChromium, which is playwright's chromium.launch: it spawns a browser, which a run in the editor can't, so each failed in its before hook. Run Spec already gives a spec's @playwright/test a page in a preview window.",
+  "context": "playwright's engine.test.ts, request.test.ts and route.test.ts start Chromium through util's launchChromium, which is playwright's chromium.launch: it spawns a browser, which a run in the editor can't, so each failed in its before hook. A spec's @playwright/test already has a page in a preview window.",
   "decision": [
     "In a run, playwright and playwright-core are the editor's (spec/playwright.ts): chromium.launch gives a browser whose pages are packages/playwright's, each in a preview window of its own, opened blank as a launched browser's page starts.",
     "A function or class of the program's, as a string, is its source, as Node's is, not tsval's function that runs it (tsval's bindings.ts, index.ts's test), so page.evaluate sends the page what the program wrote. A TypeScript file's keeps its types.",

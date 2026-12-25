@@ -153,7 +153,7 @@ export function misplaced(model: Model, parent: Logger = log): Problem[] {
 		feature,
 		testsOf(model, feature, span)
 	]));
-	// What isn't a test is a way in the editor kept as it was used (`command|editor.spec.run`): its registering file's owner's.
+	// What isn't a test is a way in the editor kept as it was used (`command|editor.run.file`): its registering file's owner's.
 	const claiming = new Map<string, string[]>();
 
 	for (const [feature, ids] of Object.entries(tests)) {

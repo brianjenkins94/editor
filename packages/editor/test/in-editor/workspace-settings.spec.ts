@@ -1,5 +1,5 @@
 // A workspace's own settings (.vscode/settings.json), as a person keeps them: they apply as it opens, over the editor's
-// (workbench/project.ts announceWorkspaceSettings). Runs in the editor: Run Spec.
+// (workbench/project.ts announceWorkspaceSettings). Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { openEditor } from "./editor";

@@ -1,7 +1,7 @@
 /**
  * The messages between the editor's contexts, as a person reads them (extensions/bridge/message-channel.ts, *Developer:
  * Show the Editor's Messages*): each one sampled, from and to, what it was, and what it carried — payload capture on
- * while it shows, as agents' `payloads_capture` turns it on. Runs in the editor: Run Spec.
+ * while it shows, as agents' `payloads_capture` turns it on. Runs in the editor: Run File.
  */
 import { expect, test } from "@playwright/test";
 

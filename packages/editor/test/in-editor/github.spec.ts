@@ -4,7 +4,7 @@
  * to the API, its start page, back signed in — a repository loaded, cloned through the API, the offer to fast-forward once
  * GitHub has moved ahead, caught up, and a commit pushed back by who's signed in. The API and its GitHub are the test's own
  * (api-stand-in.ts), routed (page.route) for an editor whose API is its origin's /__test-api: nothing real is touched.
- * Runs in the editor: Run Spec.
+ * Runs in the editor: Run File.
  */
 import { expect, test } from "@playwright/test";
 

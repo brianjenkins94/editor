@@ -1,6 +1,6 @@
 /**
  * A package's file, as a workspace's code asks for one (coi-serviceworker.ts): the service worker serves it from the CDN,
- * same-origin and isolated. Runs in the editor: Run Spec.
+ * same-origin and isolated. Runs in the editor: Run File.
  */
 import { expect, test } from "@playwright/test";
 

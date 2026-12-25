@@ -520,13 +520,13 @@ if (isEntry(import.meta)) {
 		store.add(rec({
 			"source": "workbench",
 			"kind": "span-open",
-			"span": "editor.spec.run",
+			"span": "editor.run.file",
 			"spanId": "a1"
 		}), "tab-1");
 		store.add(rec({
 			"source": "workbench",
 			"kind": "span-open",
-			"span": "editor.spec.run",
+			"span": "editor.run.file",
 			"spanId": "b1"
 		}), "tab-2");
 		store.dropOpenSpans("tab-1");

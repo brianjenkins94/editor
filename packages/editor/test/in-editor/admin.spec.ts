@@ -2,7 +2,7 @@
  * The admin app (packages/admin), served by its own `npm run dev` in the editor and signed in, as the owner has it: each
  * page shows what the API answers, and what the owner does there (a sign-in ended, a queue item closed, the API taken
  * down) is asked of the API. The architecture is drawn from the wrangler configs its vite.config.ts's plugin reads. The
- * API is the test's own (api-stand-in.ts), routed (page.route): nothing real is touched. Runs in the editor: Run Spec.
+ * API is the test's own (api-stand-in.ts), routed (page.route): nothing real is touched. Runs in the editor: Run File.
  */
 import { expect, test } from "@playwright/test";
 

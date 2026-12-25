@@ -18,7 +18,7 @@ import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
 import { URL_UNDER_TEST } from "./architecture-harness";
 
 /** What's built that runs in a realm of its own, by its path in dist/: the module workers the workbench starts (BABLR's, ESLint's,
- *  Run File's, Run Spec's and the packages' reader: `new Worker(new URL("./worker.ts", import.meta.url))`, built to assets/worker-<hash>.js, or
+ *  Run File's and the packages' reader: `new Worker(new URL("./worker.ts", import.meta.url))`, built to assets/worker-<hash>.js, or
  *  to assets/<folder>-worker.js while the dev server watches its build), found from the workbench's entry and what it imports, since dist/ keeps an earlier build's beside this one's; the classic
  *  workers an extension starts beside its bundle (extensions/<name>/<file>.js, not its bundle `extension-<hash>.js`); and
  *  the engines a TypeScript server plugin loads, beside it in its extension's folder (extensions/<name>/node_modules/
@@ -95,9 +95,9 @@ after(async () => {
 
 test("the entries are found", () => {
 	const sources = WORKERS.map(sourceOf);
-	const said = "the workbench starts BABLR's, ESLint's, Run File's, Run Spec's and the packages' reader's workers: " + WORKERS.join(", ");
+	const said = "the workbench starts BABLR's, ESLint's, Run File's and the packages' reader's workers: " + WORKERS.join(", ");
 
-	assert.equal(WORKERS.length, 5, said);
+	assert.equal(WORKERS.length, 4, said);
 
 	// (a worker is named only where its statements are counted, which CI's build isn't unless dispatched)
 	if (sources.every((source) => source !== undefined)) {
@@ -105,8 +105,7 @@ test("the entries are found", () => {
 			"bablr/worker.ts",
 			"eslint/worker.ts",
 			"npm/disk/worker.ts",
-			"run/worker.ts",
-			"spec/worker.ts"
+			"run/worker.ts"
 		], said);
 	}
 

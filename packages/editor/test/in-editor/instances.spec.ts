@@ -2,7 +2,7 @@
  * Instances of the editor (shared/instance.ts, `?instance=<name>`), as a person has them: one in a window is the top of
  * itself, with its shell and a workspace of its own; two on one origin keep their files apart, and each what it changed,
  * across going away and back; and an instance's reset takes back only its own changes — the editor this test runs in
- * untouched. Runs in the editor: Run Spec.
+ * untouched. Runs in the editor: Run File.
  *
  * (What an instance starts with, `&seed=`, is where it starts each time, in place of the starter; what it keeps is what it
  * changed, written over that.)

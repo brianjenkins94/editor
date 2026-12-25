@@ -1,5 +1,5 @@
 // The workspace's terminal, as a person has it: a new one from the palette, lines typed at its prompt, on the workspace's
-// files, and its own commands. Runs in the editor: Run Spec.
+// files, and its own commands. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
 import { openEditor, openTerminal, READABLE_TERMINAL, runCommand } from "./editor";
