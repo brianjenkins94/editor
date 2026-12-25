@@ -32,7 +32,8 @@ function gathered(publish: Writes["changed"]): Writes {
 			if (told.length > 0) {
 				publish(told);
 			}
-		}
+		},
+		"waits": () => false
 	};
 }
 
@@ -164,6 +165,14 @@ async function inFrame(frame: HTMLIFrameElement, buffer: SharedArrayBuffer, lost
 		clearTimeout(telling);
 		telling = undefined;
 		copy.tell();
+		waits();
+	}
+
+	// (a file that was busy is told, or kept, once it isn't)
+	function waits(): void {
+		if (copy.waits()) {
+			telling ??= setTimeout(tell, TELL_MS);
+		}
 	}
 
 	// (what the editor changed is there before what's said after it)
@@ -183,6 +192,7 @@ async function inFrame(frame: HTMLIFrameElement, buffer: SharedArrayBuffer, lost
 
 		if ("level" in message) {
 			copy.heard(message.level);
+			waits();
 		} else if ("renewed" in message) {
 			renew();
 		} else if ("up" in message) {

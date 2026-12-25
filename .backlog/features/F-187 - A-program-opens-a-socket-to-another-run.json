@@ -1,0 +1,5 @@
+{
+  "title": "A program opens a socket to another run",
+  "why": "A run reaches another run's server over HTTP and WebSocket, but not with a raw socket: net.connect to its port is refused, as if nothing listened, so a client that speaks a protocol of its own can't be tried against a server run beside it.",
+  "parent": "F-45"
+}

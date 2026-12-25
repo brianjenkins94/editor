@@ -357,6 +357,7 @@ function parse(name, options, fn) {
 function schedule() {
 	if (!scheduled) {
 		scheduled = true;
+		tell("due");
 		real.setTimeout(runAll, 0);
 	}
 }

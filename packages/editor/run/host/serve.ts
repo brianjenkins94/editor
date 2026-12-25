@@ -1,6 +1,6 @@
 import type { Spawned } from "almostnode/runtime";
 import type { WorkspaceChange } from "../../shared/workspace-changes";
-import type { Ended, Fetching, Said, Skipping, Spawning, Started, Typed } from "../worker";
+import type { Channeled, ChildHeard, Ended, Fetching, Said, Skipping, Spawning, Started, Typed } from "../worker";
 import type { Leveling } from "./level";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { CONTROL_BYTES, setBreaks } from "../paused";
@@ -10,13 +10,13 @@ import { fetchFor, renewIfFull, sharedStores } from "../../npm/stores";
 export type Starting = Omit<Started, "buffer" | "store" | "disk" | "tmp" | "synced" | "control" | "port"> & { "control": Int32Array };
 
 // What the page says to the host: of a run, by its number, or of the copies (D-51).
-export type ToHost = { "run": number } & ({ "start": Starting } | { "control": Int32Array } | { "breakpoints": Started["breakpoints"] } | { "synced": true } | { "hub": unknown } | { "reply": number; "came": Spawned } | { "stop": true } | Typed | Skipping) | { "level": Leveling };
+export type ToHost = { "run": number } & ({ "start": Starting } | { "control": Int32Array } | { "breakpoints": Started["breakpoints"] } | { "synced": true } | { "hub": unknown } | { "reply": number; "came": Spawned } | { "stop": true } | Typed | Skipping | ChildHeard | Channeled) | { "level": Leveling };
 
 // What the host says to the page. A run it started for a program is asked for by a number, which its answer has.
 export type ToPage = { "run": number } & ({ "said": Exclude<Said, Spawning | Fetching | { "wrote": unknown } | { "thread": unknown }> | (Pick<Spawning, "spawn"> & { "reply": number }) } | { "failed": string }) | { "level": Leveling } | { "renewed": true } | { "up": true };
 
 // What a program wrote, gathered, and told to the page before anything that could show it was written.
-export interface Writes { "changed": (changes: WorkspaceChange[]) => void; "tell": () => void }
+export interface Writes { "changed": (changes: WorkspaceChange[]) => void; "tell": () => void; "waits": () => boolean }
 
 interface Going { "port": MessagePort; "worker": Worker; "control": Int32Array; "synced": Int32Array; "replies": Map<number, SharedArrayBuffer>; "stores": ReturnType<typeof sharedStores> }
 
@@ -73,11 +73,19 @@ export function serveRuns(buffer: SharedArrayBuffer, writes: Writes, say: (messa
 
 		writes.tell();
 		took = performance.now() - began;
+
+		if (writes.waits()) {
+			later();
+		}
+	}
+
+	function later(): void {
+		telling ??= setTimeout(tell, Math.max(TELL_MS, took * TELL_SHARE));
 	}
 
 	function wrote(changes: WorkspaceChange[]): void {
 		writes.changed(changes);
-		telling ??= setTimeout(tell, Math.max(TELL_MS, took * TELL_SHARE));
+		later();
 	}
 
 	function heard(run: number, going: Going, said: Said): void {
@@ -181,11 +189,7 @@ export function serveRuns(buffer: SharedArrayBuffer, writes: Writes, say: (messa
 			going.worker.terminate();
 			runs.delete(run);
 		} else {
-			going.port.postMessage("hub" in message
-				? { "hub": message.hub }
-				: "typed" in message
-					? { "typed": message.typed }
-					: { "skipWaits": message.skipWaits });
+			going.port.postMessage(message);
 		}
 	};
 }

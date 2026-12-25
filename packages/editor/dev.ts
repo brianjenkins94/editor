@@ -4,7 +4,7 @@ import { createServer } from "vite";
 import { hostPlugins, logger, preBuild, root } from "./build";
 
 // (what's built before it listens takes seconds on a machine, and minutes in the editor, with nothing said: F-133)
-logger.info("building ESLint's bundle and the workbench...");
+logger.info("building the workbench...");
 
 const kept = await preBuild(true);
 

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import type { Said } from "almostnode/runtime";
 import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
+import { createUnderway } from "./underway";
 import { sharedMount } from "../shared/shared-mount";
 import { watchWorkspaceStore } from "../shared/workspace-changes";
 
@@ -76,7 +77,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		});
 	}
 
-	const [{ becomeThread, MessagePort, Runtime }, { installer }, { Store }, { Disk }] = await Promise.all([
+	const [{ becomeThread, MessagePort, Runtime, timersSet }, { installer }, { Store }, { Disk }] = await Promise.all([
 		import("almostnode/runtime"),
 		import("../npm/install"),
 		import("../npm/store"),
@@ -88,7 +89,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	heard = function(message) {
 		try {
-			port.emit("message", message.data);
+			port.hear(message.data);
 		} catch (error) {
 			say({ "write": String((error as Error)?.stack ?? error) + "\n", "stream": "err" });
 		}
@@ -130,15 +131,42 @@ addEventListener("message", async function(event: MessageEvent) {
 		}
 	});
 
+	const underway = createUnderway();
+	const process = packages.getProcess();
+	let exited = false;
+
+	globalThis.fetch = underway.fetch(globalThis.fetch);
+	process.once("exit", function(code) {
+		exited = true;
+		say({ "exit": Number(code) });
+		close();
+	});
 	say({ "online": true });
 
 	try {
 		packages.requireFrom(filename, {})(filename);
 	} catch (error) {
-		say({ "error": error });
+		if (!exited) {
+			say({ "error": error });
+		}
+
+		return;
 	}
 
 	for (const message of waiting.splice(0)) {
 		heard(message);
+	}
+
+	// (until nothing's left to hear, to fire or to be answered, as the run's own is waited for: run/worker.ts)
+	do {
+		await timersSet();
+		await underway.ended();
+		await new Promise(function(resolve) {
+			setTimeout(resolve, 0);
+		});
+	} while (timersSet() !== undefined || underway.ended() !== undefined);
+
+	if (!exited) {
+		process.emit("exit", process.exitCode ?? 0);
 	}
 });

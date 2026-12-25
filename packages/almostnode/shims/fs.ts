@@ -769,16 +769,16 @@ export function createFsShim(vfs: Files, getCwd?: () => string): FsShim {
 
 		"rmSync": function(pathLike: unknown, options?: { "recursive"?: boolean; "force"?: boolean }): void {
 			const path = resolvePath(pathLike);
+			// (a link is removed itself, whatever it leads to, there or not)
+			const stats = statOf((each) => vfs.lstatSync(each), path, { "throwIfNoEntry": false });
 
-			if (!vfs.existsSync(path)) {
+			if (stats === undefined) {
 				if (options?.force) {
 					return;
 				}
 
 				throw createNodeError("ENOENT", "rm", path);
 			}
-
-			const stats = vfs.statSync(path);
 
 			if (stats.isDirectory()) {
 				if (options?.recursive) {

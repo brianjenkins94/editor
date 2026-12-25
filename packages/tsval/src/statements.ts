@@ -1,11 +1,13 @@
 import type { Frame, Handler, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { afterExpression, binds, bound, hoist, isAsync, lexical, NotYet, notYet, property, Scope, scoping } from "./bindings";
+import { afterExpression, bindable, binds, bound, hoist, hoistVars, isAsync, keyFrom, property, receiverOf, Scope, scoping, UNINITIALIZED } from "./bindings";
+import { parameterProperties } from "./classes";
 import { inPlace, isProgramGenerator, resumeInPlace } from "./generators";
+import { given } from "./operators";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
-const { isArrayBindingPattern, isBreakStatement, isCaseClause, isDefaultClause, isForOfStatement, isFunctionLike, isIdentifier, isNumericLiteral, isOmittedExpression, isStringLiteral, isSwitchStatement, isTryStatement, isVariableDeclarationList, isVariableStatement } = ts;
-const { "Let": LET, "Using": USING } = ts.NodeFlags;
+const { isArrayBindingPattern, isArrayLiteralExpression, isBreakStatement, isCaseClause, isComputedPropertyName, isConstructorDeclaration, isDefaultClause, isForOfStatement, isFunctionLike, isIdentifier, isLabeledStatement, isOmittedExpression, isSwitchStatement, isTryStatement, isVariableDeclarationList, isVariableStatement } = ts;
+const { "Let": LET, "None": NONE, "Using": USING } = ts.NodeFlags;
 
 const ARRAY_VALUES = Array.prototype[Symbol.iterator];
 const STRING_VALUES = String.prototype[Symbol.iterator];
@@ -36,7 +38,7 @@ function walkNext(this: Walk): IteratorResult<unknown> {
 	return { "value": undefined, "done": true };
 }
 
-function iteratorOf(iterable: Iterable<unknown>): Iterator<unknown> {
+export function iteratorOf(iterable: Iterable<unknown>): Iterator<unknown> {
 	if (Array.isArray(iterable) && iterable[Symbol.iterator] === ARRAY_VALUES) {
 		const walk: Walk = { "array": iterable, "index": 0, "next": walkNext };
 
@@ -71,23 +73,23 @@ export function isBody(node: ts.Node): boolean {
 	return isFunctionLike(node.parent) && (node.parent as ts.FunctionLikeDeclaration).body === node;
 }
 
-// The key an object pattern's element reads: its property's name, or its own.
-function keyOf(element: ts.BindingElement): string {
-	const key = element.propertyName ?? element.name;
-
-	if (!isIdentifier(key) && !isStringLiteral(key) && !isNumericLiteral(key)) {
-		throw notYet(key);
-	}
-
-	return key.text;
-}
-
 // An iterator's next value. Until it's done, the frame keeps it to be closed, as `using` keeps what it declares, so one
 // left early, by a return or a throw, has its `return()` called (dispose); one whose `next()` threw isn't closed.
 function advance(frame: Frame): IteratorResult<unknown> {
 	frame.disposables = undefined;
 
-	return closes(frame, frame.iterator.next());
+	// (one that's done isn't asked again)
+	if (frame.iterator === undefined) {
+		return { "value": undefined, "done": true };
+	}
+
+	const next = closes(frame, frame.iterator.next());
+
+	if (next.done === true) {
+		frame.iterator = undefined;
+	}
+
+	return next;
 }
 
 // (an iterator that gave a value is closed if what takes it is left early)
@@ -107,65 +109,113 @@ function closes(frame: Frame, next: IteratorResult<unknown>): IteratorResult<unk
 	return next;
 }
 
-// What an element takes from what's taken apart: an array pattern's next value, an object pattern's property, or, for
-// `...rest`, what's left.
-function taken(frame: Frame, element: ts.BindingElement): unknown {
-	const node = frame.node as ts.BindingPattern;
+// What a pattern takes apart, on its frame, and the keys it has taken from it, which `...rest` leaves out.
+interface Taking { "value": unknown; "keys": PropertyKey[] }
 
-	if (isArrayBindingPattern(node) && element.dotDotDotToken !== undefined) {
-		const rest: unknown[] = [];
+// What an element of a pattern takes: the key it reads, its own name's or a computed one's, none in an array's, or the rest.
+export interface Element { "key"?: ts.PropertyName; "rest": boolean }
 
-		for (let next = advance(frame); next.done !== true; next = advance(frame)) {
-			rest.push(next.value);
-		}
+const isArrayPattern = (node: ts.Node): boolean => isArrayBindingPattern(node) || isArrayLiteralExpression(node);
 
-		return rest;
+// A pattern's frame, as it's first stepped, has what it takes apart: an array's is iterated, and an object's read.
+export function takesApart(frame: Frame): void {
+	const { value } = frame;
+
+	if (value === undefined || value === null) {
+		throw new TypeError(`Cannot destructure '${String(value)}' as it is ${String(value)}.`);
 	}
 
-	if (isArrayBindingPattern(node)) {
-		const next = advance(frame);
-
-		return next.done === true
-			? undefined
-			: next.value;
+	if (isArrayPattern(frame.node)) {
+		frame.iterator = iteratorOf(value as Iterable<unknown>);
 	}
 
-	if (element.dotDotDotToken === undefined) {
-		return property(frame.value, keyOf(element));
-	}
-
-	const named = new Set(node.elements.filter((each) => each.dotDotDotToken === undefined).map(keyOf));
-
-	return Object.fromEntries(Object.entries(frame.value as object).filter(([key]) => !named.has(key)));
+	frame.value = { "value": value, "keys": [] } satisfies Taking;
 }
 
-// Two phases per element: the first finds its value (its default, where that's undefined), and the second declares
-// it. An array pattern takes what the value iterates, in order, and an object pattern its properties.
+// What an element takes from what's taken apart: an array pattern's next value, an object pattern's property, or, for
+// `...rest`, what's left. A computed key's value is on the stack.
+export function taken(machine: Machine, frame: Frame, { key, rest }: Element): unknown {
+	const { value, keys } = frame.value as Taking;
+
+	if (isArrayPattern(frame.node)) {
+		if (!rest) {
+			return advance(frame).value;
+		}
+
+		const left: unknown[] = [];
+
+		for (let next = advance(frame); next.done !== true; next = advance(frame)) {
+			left.push(next.value);
+		}
+
+		return machine.made(left);
+	}
+
+	if (rest) {
+		const source = new Object(value) as Record<PropertyKey, unknown>;
+		const left: Record<PropertyKey, unknown> = {};
+
+		for (const each of Reflect.ownKeys(source).filter((each) => !keys.includes(each) && Object.prototype.propertyIsEnumerable.call(source, each))) {
+			left[each] = source[each];
+		}
+
+		return machine.made(left);
+	}
+
+	const name = isComputedPropertyName(key)
+		? keyFrom(machine.values.pop())
+		: (key as ts.Identifier).text;
+
+	keys.push(name);
+
+	return property(value, name);
+}
+
+// Three phases per element, after the first: a computed key's value, the element's own (its default, where that's
+// undefined), and its declaration.
 function pattern(machine: Machine, frame: Frame): void {
 	const node = frame.node as ts.BindingPattern;
-	const element = node.elements[Math.floor(frame.phase / 2)];
 
-	if (isArrayBindingPattern(node) && frame.phase === 0) {
-		frame.iterator = iteratorOf(frame.value as Iterable<unknown>);
+	if (frame.phase === 0) {
+		takesApart(frame);
+		frame.phase = 1;
 	}
+
+	const element = node.elements[Math.floor((frame.phase - 1) / 3)];
+	const step = (frame.phase - 1) % 3;
 
 	if (element === undefined) {
 		dispose(frame);
 		machine.frames.pop();
-	} else if (isOmittedExpression(element)) {
+
+		return;
+	}
+
+	if (isOmittedExpression(element)) {
 		advance(frame);
-		frame.phase += 2;
-	} else if (frame.phase % 2 === 1) {
-		frame.phase += 1;
+		frame.phase += 3;
+
+		return;
+	}
+
+	const key = element.propertyName ?? element.name as ts.Identifier;
+
+	frame.phase += 1;
+
+	if (step === 2) {
 		machine.declare(element.name, machine.values.pop(), frame.scope);
+	} else if (step === 0 && isComputedPropertyName(key)) {
+		machine.evaluate(key.expression);
 	} else {
-		valueOrDefault(machine, taken(frame, element), element.initializer);
-		frame.phase += 1;
+		frame.phase += step === 0
+			? 1
+			: 0;
+		valueOrDefault(machine, taken(machine, frame, { "key": key, "rest": element.dotDotDotToken !== undefined }), element.initializer);
 	}
 }
 
 // `value`, or where it's undefined, what `initializer` evaluates to, as a default is taken.
-function valueOrDefault(machine: Machine, value: unknown, initializer: ts.Expression | undefined): void {
+export function valueOrDefault(machine: Machine, value: unknown, initializer: ts.Expression | undefined): void {
 	if (value === undefined && initializer !== undefined) {
 		machine.evaluate(initializer);
 	} else {
@@ -173,9 +223,9 @@ function valueOrDefault(machine: Machine, value: unknown, initializer: ts.Expres
 	}
 }
 
-// What `using` declares is kept by the block it's declared in, the frame under its statement's, to be disposed of as
-// that's left (dispose). A value that can't be is a TypeError where it's declared; null and undefined are let be.
-function using(machine: Machine, frame: Frame, value: Disposable | null | undefined): void {
+// What `using` declares is kept by the block it's declared in, the frame under its statement's, or by its loop's turn, to
+// be disposed of as that's left (dispose). A value that can't be is a TypeError where it's declared; null and undefined are let be.
+function disposesOf(frame: Frame, value: Disposable | null | undefined): void {
 	if (value === null || value === undefined) {
 		return;
 	}
@@ -184,26 +234,31 @@ function using(machine: Machine, frame: Frame, value: Disposable | null | undefi
 		throw new TypeError("The value of a using declaration must have a [Symbol.dispose]() method.");
 	}
 
-	const block = machine.frames[machine.frames.indexOf(frame) - 1];
-
-	block.disposables = [
-		...block.disposables ?? [],
+	frame.disposables = [
+		...frame.disposables ?? [],
 		value
 	];
 }
 
-// A `let`, `const` or `using` list, a statement's or a `for`'s: one phase evaluates a declaration's value, and the next
-// declares it.
+// A `let`, `const`, `using` or `var` list, a statement's or a `for`'s: one phase evaluates a declaration's value, and the
+// next declares it. A `var` that's given none is left as it is.
 function declarations(machine: Machine, frame: Frame): void {
 	const declarationList = isVariableStatement(frame.node)
 		? frame.node.declarationList
 		: frame.node as ts.VariableDeclarationList;
 	const declaration = declarationList.declarations[Math.floor(frame.phase / 2)];
+	const scoped = scoping(declarationList);
 
-	lexical(declarationList);
+	bindable(declarationList);
 
 	if (declaration === undefined) {
 		machine.frames.pop();
+
+		return;
+	}
+
+	if (scoped === NONE && declaration.initializer === undefined) {
+		frame.phase += 2;
 
 		return;
 	}
@@ -217,14 +272,14 @@ function declarations(machine: Machine, frame: Frame): void {
 
 		machine.declare(declaration.name, value, frame.scope);
 
-		if (scoping(declarationList) !== LET) {
+		if (scoped !== LET && scoped !== NONE) {
 			for (const name of bound(declaration.name)) {
 				frame.scope.constants.add(name);
 			}
 		}
 
-		if (scoping(declarationList) === USING) {
-			using(machine, frame, value as Disposable | null | undefined);
+		if (scoped === USING) {
+			disposesOf(machine.frames[machine.frames.indexOf(frame) - 1], value as Disposable | null | undefined);
 		}
 	} else {
 		valueOrDefault(machine, undefined, declaration.initializer);
@@ -248,9 +303,9 @@ function nextPass(frame: Frame): void {
 	frame.scope = pass;
 }
 
-// What a `try` finishes with once its `finally` has run: what was thrown or returned through it, or nothing, for a
-// block that ran out. Its frame keeps it, and how many values were on the stack when it started.
-type Completion = { "thrown": unknown } | { "returned": unknown } | undefined;
+// What a `try` finishes with once its `finally` has run: what was thrown or returned through it, the `break` or `continue`
+// leaving it, or nothing, for a block that ran out. Its frame keeps it, and how many values were on the stack when it started.
+type Completion = { "thrown": unknown } | { "returned": unknown } | { "left": ts.BreakOrContinueStatement } | undefined;
 
 interface Trying { "depth": number; "completion"?: Completion }
 
@@ -309,10 +364,11 @@ export function returning(machine: Machine, value: unknown): void {
 }
 
 // Where each loop goes on to its next pass: a `for` to its incrementor, a `for…of` to its next value, a `while` to its
-// condition, and a `do` to the condition after its body.
+// condition, and a `do` to the condition after its body. A `for…in` is as a `for…of`.
 const NEXT_PASS = new Map([
 	[ts.SyntaxKind.ForStatement, 4],
 	[ts.SyntaxKind.ForOfStatement, 2],
+	[ts.SyntaxKind.ForInStatement, 2],
 	[ts.SyntaxKind.WhileStatement, 0],
 	[ts.SyntaxKind.DoStatement, 1]
 ]);
@@ -341,9 +397,7 @@ function closing(machine: Machine, frame: Frame, phase: number, completion?: unk
 
 	frame.phase = phase;
 
-	if (phase !== CLOSING) {
-		machine.values.push(completion);
-	}
+	machine.values.push(completion);
 
 	machine.awaiting = {
 		"frame": frame,
@@ -353,42 +407,52 @@ function closing(machine: Machine, frame: Frame, phase: number, completion?: unk
 	return true;
 }
 
+// Whether a loop is one a label names, so `continue` with the label goes on with it.
+function labelled(node: ts.Node, label: string): boolean {
+	return isLabeledStatement(node.parent) && (node.parent.label.text === label || labelled(node.parent, label));
+}
+
 // A `break` or `continue` leaves every frame inside its loop, a `switch` it's in included. A `continue` goes on to the
 // loop's next pass, and a `break` leaves the loop too, so a `for…of` closes what it iterates, or leaves only the `switch`
-// it's in, if that's nearer.
-function leaving(machine: Machine, frame: Frame): void {
-	const kind = isBreakStatement(frame.node)
-		? "break"
-		: "continue";
-
-	if ((frame.node as ts.BreakOrContinueStatement).label !== undefined) {
-		throw new NotYet(`A labeled ${kind} is not yet implemented.`);
-	}
+// it's in, if that's nearer. With a label, it's the loop, or, for a `break`, the statement, the label names. A `try` it
+// leaves runs its finally first, and a `for await` awaits its iterator's end, and it goes on leaving from there.
+function leave(machine: Machine, node: ts.BreakOrContinueStatement): void {
+	const breaks = isBreakStatement(node);
+	const label = node.label?.text;
 
 	for (let inner = machine.frames.at(-1); ; inner = machine.frames.at(-1)) {
 		const next = NEXT_PASS.get(inner.node.kind);
 
-		if (next !== undefined && kind === "continue") {
+		if (!breaks && next !== undefined && (label === undefined || labelled(inner.node, label))) {
 			inner.phase = next;
 
 			return;
 		}
 
-		if (isTryStatement(inner.node) && inner.node.finallyBlock !== undefined) {
-			throw new NotYet(`A ${kind} out of a try with a finally is not yet implemented.`);
+		if (isTryStatement(inner.node) && inner.node.finallyBlock !== undefined && (inner.phase === TRYING || inner.phase === IN_CATCH)) {
+			finish(machine, inner, { "left": node });
+
+			return;
 		}
 
-		if (next !== undefined && closing(machine, inner, CLOSING)) {
+		if (closing(machine, inner, CLOSING, node)) {
 			return;
 		}
 
 		dispose(inner);
 		machine.frames.pop();
 
-		if (next !== undefined || (kind === "break" && isSwitchStatement(inner.node))) {
+		if (breaks && (label === undefined
+			? next !== undefined || isSwitchStatement(inner.node)
+			: isLabeledStatement(inner.node) && inner.node.label.text === label)) {
 			return;
 		}
 	}
+}
+
+// Whether a `catch` these frames are in takes what's thrown now.
+export function catches(frames: Frame[]): boolean {
+	return frames.some(({ node, phase }) => isTryStatement(node) && phase === TRYING && node.catchClause !== undefined);
 }
 
 // What's thrown unwinds to the nearest `try` above `floor` (the frames a native call of the program's function runs on
@@ -437,6 +501,37 @@ export function caught(machine: Machine, error: unknown, floor: number): boolean
 	return false;
 }
 
+// A loop's turn with what it's at: declared in a scope of the turn's own, or, where the loop names what's there already,
+// assigned to that, and then its body.
+function pass(machine: Machine, frame: Frame, initializer: ts.ForInitializer, statement: ts.Statement, value: unknown): void {
+	const scope = new Scope(frame.scope);
+
+	if (isVariableDeclarationList(initializer) && scoping(initializer) === USING) {
+		machine.enterAs(disposing, statement, scope, value);
+	} else {
+		machine.statement(statement, scope);
+	}
+
+	if (isVariableDeclarationList(initializer)) {
+		machine.declare(initializer.declarations[0].name, value, scope);
+	} else {
+		machine.values.push(value);
+		machine.enterAs(given, initializer, scope);
+	}
+}
+
+// A `using` loop's turn, which disposes of what it's at as it ends.
+function disposing(machine: Machine, frame: Frame): void {
+	if (frame.phase === 0) {
+		disposesOf(frame, frame.value as Disposable);
+		frame.phase = 1;
+		machine.statement(frame.node as ts.Statement);
+	} else {
+		dispose(frame);
+		machine.frames.pop();
+	}
+}
+
 // A for…of's next value. A generator of the program's that can run in place for it does, as its own next() does, and
 // none is had yet: once it yields or ends, what it gave is on the stack, for phase NEXTED.
 function syncNext(machine: Machine, frame: Frame): IteratorResult<unknown> | undefined {
@@ -460,7 +555,7 @@ function syncNext(machine: Machine, frame: Frame): IteratorResult<unknown> | und
 }
 
 // What `for await` iterates: an async iterable's own iterator, or a sync one's, each of its values awaited.
-function asyncIterator(iterable: Iterable<unknown> & AsyncIterable<unknown>): Iterator<unknown> {
+export function asyncIterator(iterable: Iterable<unknown> & AsyncIterable<unknown>): Iterator<unknown> {
 	const own = iterable[Symbol.asyncIterator] as (() => AsyncIterator<unknown>) | undefined | null;
 
 	if (own !== undefined && own !== null) {
@@ -468,18 +563,25 @@ function asyncIterator(iterable: Iterable<unknown> & AsyncIterable<unknown>): It
 	}
 
 	const sync = iterable[Symbol.iterator]();
+	const settled = ({ value, done }: IteratorResult<unknown>) => Promise.resolve(value).then((each) => ({ "value": each, "done": done })) as unknown as IteratorResult<unknown>;
 
 	return {
-		"next": function() {
-			const { value, done } = sync.next();
-
-			return Promise.resolve(value).then((each) => ({ "value": each, "done": done })) as unknown as IteratorResult<unknown>;
-		}
+		"next": (value) => settled(sync.next(value)),
+		...sync.return === undefined
+			? {}
+			: {
+					"return": (value) => settled(sync.return(value))
+				},
+		...sync.throw === undefined
+			? {}
+			: {
+					"throw": (error) => settled(sync.throw(error))
+				}
 	};
 }
 
 // What `using` declared in a block, disposed of as the block is left, however it's left: the last declared first.
-function dispose(frame: Frame): void {
+export function dispose(frame: Frame): void {
 	const { disposables = [] } = frame;
 
 	frame.disposables = undefined;
@@ -645,14 +747,8 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 		function(machine, frame) {
 			const { awaitModifier, initializer, expression, statement } = frame.node as ts.ForOfStatement;
 
-			if (!isVariableDeclarationList(initializer)) {
-				throw notYet(initializer);
-			}
-
-			lexical(initializer);
-
-			if (scoping(initializer) === USING) {
-				throw new NotYet("using in a for…of is not yet implemented.");
+			if (isVariableDeclarationList(initializer)) {
+				bindable(initializer);
 			}
 
 			if (frame.phase === 0) {
@@ -664,9 +760,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 
 			if (frame.phase === CLOSING || frame.phase === RETURNING || frame.phase === THROWING) {
 				const settled = frame.value as Settled;
-				const completion = frame.phase === CLOSING
-					? undefined
-					: machine.values.pop();
+				const completion = machine.values.pop();
 
 				if (frame.phase === THROWING) {
 					throw completion;
@@ -679,7 +773,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				if (frame.phase === RETURNING) {
 					returning(machine, completion);
 				} else {
-					machine.frames.pop();
+					leave(machine, completion as ts.BreakOrContinueStatement);
 				}
 
 				return;
@@ -735,12 +829,103 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
-			const scope = new Scope(frame.scope);
-
-			machine.statement(statement, scope);
-			machine.declare(initializer.declarations[0].name, next.value, scope);
+			pass(machine, frame, initializer, statement, next.value);
 		}
 	],
+	// Phase 1 has the object, and keeps its names to go through: its own and those it inherits, as the language orders them,
+	// but for one that's gone by its turn. Then each phase takes the next, as a `for…of`'s takes a value.
+	[
+		ts.SyntaxKind.ForInStatement,
+		function(machine, frame) {
+			const { initializer, expression, statement } = frame.node as ts.ForInStatement;
+
+			if (frame.phase === 0) {
+				machine.evaluate(expression);
+				frame.phase = 1;
+
+				return;
+			}
+
+			if (frame.phase === 1) {
+				const names: string[] = [];
+
+				frame.value = machine.values.pop();
+
+				// eslint-disable-next-line guard-for-in -- the names it inherits are the loop's too
+				for (const name in frame.value as object) {
+					names.push(name);
+				}
+
+				frame.iterator = iteratorOf(names);
+				frame.phase = 2;
+			}
+
+			let next = frame.iterator.next();
+
+			while (next.done !== true && !((next.value as string) in new Object(frame.value))) {
+				next = frame.iterator.next();
+			}
+
+			if (next.done === true) {
+				machine.frames.pop();
+			} else {
+				pass(machine, frame, initializer, statement, next.value);
+			}
+		}
+	],
+	[
+		ts.SyntaxKind.LabeledStatement,
+		function(machine, frame) {
+			if (frame.phase === 0) {
+				frame.phase = 1;
+				machine.statement((frame.node as ts.LabeledStatement).statement);
+			} else {
+				machine.frames.pop();
+			}
+		}
+	],
+	// Each member's value is its initializer's, or one more than the last's, and a number's names it back. (a member's
+	// initializer sees those before it by their names)
+	[
+		ts.SyntaxKind.EnumDeclaration,
+		function(machine, frame) {
+			const { name, members } = frame.node as ts.EnumDeclaration;
+			const at = Math.floor((frame.phase - 1) / 2);
+
+			if (frame.phase === 0) {
+				frame.value = machine.made({});
+				frame.scope.bindings.set(name.text, frame.value);
+				frame.scope = new Scope(frame.scope);
+				frame.phase = 1;
+			} else if (members[at] === undefined) {
+				machine.frames.pop();
+			} else if (frame.phase % 2 === 1) {
+				const { initializer } = members[at];
+				const last = at === 0
+					? -1
+					: frame.scope.bindings.get((members[at - 1].name as ts.Identifier).text) as number;
+
+				frame.phase += 1;
+				valueOrDefault(machine, initializer === undefined
+					? last + 1
+					: undefined, initializer);
+			} else {
+				const value = machine.values.pop();
+				const { text } = members[at].name as ts.Identifier;
+				const made = frame.value as Record<string, unknown>;
+
+				frame.phase += 1;
+				frame.scope.bindings.set(text, value);
+				made[text] = value;
+
+				if (typeof value === "number") {
+					made[value] = text;
+				}
+			}
+		}
+	],
+	[ts.SyntaxKind.EmptyStatement, done],
+	[ts.SyntaxKind.DebuggerStatement, done],
 	[ts.SyntaxKind.VariableStatement, declarations],
 	[ts.SyntaxKind.VariableDeclarationList, declarations],
 	[ts.SyntaxKind.ForStatement, forStatement],
@@ -799,6 +984,14 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				}
 
 				hoist(machine, block.statements, frame.scope);
+
+				if (isBody(block)) {
+					hoistVars(block, frame.scope);
+				}
+
+				if (isConstructorDeclaration(block.parent) && receiverOf(frame.scope)?.this !== UNINITIALIZED) {
+					parameterProperties(machine, block.parent, frame.scope);
+				}
 			} else if (frame.phase - 1 < block.statements.length) {
 				machine.statement(block.statements[frame.phase - 1]);
 			} else if (isBody(block)) {
@@ -906,8 +1099,18 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 			returning(machine, value);
 		}
 	],
-	[ts.SyntaxKind.BreakStatement, leaving],
-	[ts.SyntaxKind.ContinueStatement, leaving],
+	[
+		ts.SyntaxKind.BreakStatement,
+		function(machine, frame) {
+			leave(machine, frame.node as ts.BreakStatement);
+		}
+	],
+	[
+		ts.SyntaxKind.ContinueStatement,
+		function(machine, frame) {
+			leave(machine, frame.node as ts.ContinueStatement);
+		}
+	],
 	// Phase 0 runs the block. What it throws is caught (Machine.step) and its catch runs, in a scope of its own holding
 	// what was thrown. Its finally runs as it's left, however it's left, and then it's left as it was going to be.
 	[
@@ -936,6 +1139,8 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 					machine.frames.pop();
 				} else if ("thrown" in completion) {
 					throw completion.thrown;
+				} else if ("left" in completion) {
+					leave(machine, completion.left);
 				} else {
 					returning(machine, completion.returned);
 				}

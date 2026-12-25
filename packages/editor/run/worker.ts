@@ -3,12 +3,12 @@ import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Call, Fork, Here, Run, Starting, Without } from "@brianjenkins94/tsval";
 import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
-import type { Spawned } from "almostnode/runtime";
+import type { ChildSaid, ChildStart, Spawned } from "almostnode/runtime";
 import type { Gate } from "../capabilities/gate";
 import type { Wanted } from "../npm/install";
 import type { RealmAnswer, Took } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
-import type { Answer, Breakpoints } from "./paused";
+import type { Answer, Breakpoint, Breakpoints } from "./paused";
 import type { Begun, Written } from "./thread";
 import type { Values } from "./values";
 import { createHub, requestOnce, serve } from "@brianjenkins94/hub";
@@ -17,7 +17,7 @@ import { settledReach } from "@brianjenkins94/util/silo/evidence";
 import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
 import { emitChange } from "@zenfs/core/vfs/watchers";
 import { version as esbuildVersion } from "esbuild-wasm/package.json";
-import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate, resolved } from "../capabilities/gate";
+import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate, resolved, refusing } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { evaluatedIn } from "../shared/evaluated";
 import { callerFs, fsCaller } from "../shared/fs-caller";
@@ -29,10 +29,11 @@ import nodeTest from "../spec/node-test.ts?raw";
 import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.ts?raw";
 import playwright from "../spec/playwright.ts?raw";
+import { channeled } from "./channel";
 import { parseEnv } from "./env";
 import esbuild from "./esbuild.ts?raw";
 import { Request, Response } from "./fetch";
-import { breaksSince, CONTINUE, DECIDE, decided, pause, PAUSE, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
+import { breaksSince, CONTINUE, DECIDE, decided, hitsMet, pause, PAUSE, shown, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { serveSockets } from "./sockets";
 import { followingRedirects, tabLoopback } from "./tab-servers";
 import { createUnderway } from "./underway";
@@ -67,6 +68,10 @@ export interface Started {
 	"port": MessagePort;
 	"policy": Policy;
 	"live"?: boolean;
+	// (whether another program forked it, with a channel between them)
+	"channel"?: boolean;
+	// (the tab's name, where the page has heard it, which its servers are reached by)
+	"tab"?: string;
 	// (a run that's only tried, whole or without a statement, to see what its tests notice: F-125)
 	"trial"?: { "without"?: Without };
 	// (0 until the workspace's package.json files are resolved, then 1)
@@ -80,17 +85,28 @@ export interface Started {
 }
 
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
-// breakpoint there, a step that ended there, Pause, or a call the policy asks about, and what it asks. `back` is true
-// when Step Back can go to the stop before, or says why it can't.
-export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" | "capability"; "back": true | string; "ask"?: AskEvent }
+// breakpoint there, a step that ended there, Pause, what it threw there, or a call the policy asks about, and what it
+// asks. `back` is true when Step Back can go to the stop before, or says why it can't.
+export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" | "exception" | "capability"; "back": true | string; "ask"?: AskEvent; "thrown"?: Thrown }
+
+export interface Thrown { "name": string; "message": string; "stack"?: string; "caught": boolean }
 
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
-export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | { "wrote": WorkspaceChange[] } | { "thread": MessagePort } | { "hub": unknown } | Spawning | Fetching | Ended;
+export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | { "wrote": WorkspaceChange[] } | { "thread": MessagePort } | { "hub": unknown } | Spawning | Childing | Channeled | Fetching | Ended;
 
 // A command as the program starts it, node or another: its name, arguments, directory, environment and input, and where
 // the workbench writes what it came to (Spawned, as JSON after its length), then sets the first word, which this worker
 // waits on.
-export interface Spawning { "spawn": { "command": string; "args": string[]; "cwd": string; "env"?: Record<string, string | undefined>; "input"?: string }; "reply": SharedArrayBuffer }
+export interface Spawning { "spawn": ChildStart; "reply": SharedArrayBuffer }
+
+// A child the program goes on beside, by its number: started, typed to, sent to on its channel, or stopped; and what the
+// workbench says of it.
+export type Childing = { "child": number } & ({ "start": ChildStart } | { "type": string | null } | { "send": unknown } | { "disconnect": true } | { "kill": true });
+
+export interface ChildHeard { "child": number; "heard": ChildSaid }
+
+// What a program that another forked sends it on their channel, and is sent; and that one of them left it.
+export type Channeled = { "channeled": unknown } | { "unchanneled": true };
 
 // (a package's tree, fetched into the store by the workbench while the run waits on `done`)
 export interface Fetching { "fetch": Wanted[]; "done": SharedArrayBuffer }
@@ -361,12 +377,19 @@ let skip: ((skips: boolean) => void) | undefined;
 const typedEarly: Typed["typed"][] = [];
 let type: ((typed: Typed["typed"]) => void) | undefined;
 
+// What hears each child the program started and hasn't seen end.
+const childHeard = new Map<number, (said: ChildSaid) => void>();
+
+// What the program that forked this one sends it, kept until its process is there.
+const channelEarly: Channeled[] = [];
+let channelHeard: ((message: Channeled) => void) | undefined;
+
 // What's said on the hub to the run, kept until the run's own is linked.
 const hubEarly: unknown[] = [];
 let hubHeard: ((message: unknown) => void) | undefined;
 
 function told(event: MessageEvent) {
-	const message = event.data as Skipping | Typed | { "hub": unknown };
+	const message = event.data as Channeled | ChildHeard | Skipping | Typed | { "hub": unknown };
 
 	if ("skipWaits" in message) {
 		skipWaits = message.skipWaits;
@@ -376,6 +399,14 @@ function told(event: MessageEvent) {
 			typedEarly.push(message.typed);
 		} else {
 			type(message.typed);
+		}
+	} else if ("heard" in message) {
+		childHeard.get(message.child)?.(message.heard);
+	} else if ("channeled" in message || "unchanneled" in message) {
+		if (channelHeard === undefined) {
+			channelEarly.push(message);
+		} else {
+			channelHeard(message);
 		}
 	} else if (hubHeard === undefined) {
 		hubEarly.push(message.hub);
@@ -437,7 +468,7 @@ async function esbuildOff(): Promise<void> {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped, on the run host's copy of the
 // workspace (D-51).
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, trial, "live": saved, synced, store, disk, tmp } = event.data as Started;
+	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, trial, channel, tab, "live": saved, synced, store, disk, tmp } = event.data as Started;
 	const live = saved === true || trial !== undefined;
 
 	port = (event.data as Started).port;
@@ -538,7 +569,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const sampler = createSampler();
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, timers }, { clientWith, loopback, loopbackWebSocket, runTicks, Runtime, sendRequest, setServerCloseCallback, setServerListenCallback, setSpawner, setThreads, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
+	const [{ Halt, run, standIn, timers }, { answeringAs, clientWith, loopback, loopbackWebSocket, keep, letGo, onCarrying, runTicks, Runtime, sendRequest, setChildHost, setServerCloseCallback, setServerListenCallback, setThreads, stores, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
 		import("../npm/install"),
@@ -591,28 +622,28 @@ addEventListener("message", async function(event: MessageEvent) {
 	// A server of the run's own answers its port's address in this tab too, as a dev server's does, so a preview window
 	// reaches it: a launched browser's page going to it, and what that page fetches from it (D-29). (with no timeout: a program
 	// that keeps this worker busy past one, as Vite does as it loads, hears of the timeout before the answer already there)
-	const tabbed = requestOnce(linked, "virtual.tab", undefined, { "timeoutMs": Infinity }).catch(() => undefined) as Promise<string | undefined>;
+	const tabbed = tab === undefined
+		? requestOnce(linked, "virtual.tab", undefined, { "timeoutMs": Infinity }).catch(() => undefined) as Promise<string | undefined>
+		: Promise.resolve(tab);
 	const unserves = new Map<number, Promise<() => void>>();
 
 	// (what the program or a package of its asks at localhost: a server of its own answers first, then another run's in this
 	// tab, and what neither has is the world's, which the policy decides)
 	const underway = createUnderway();
-	const asking = (ask: typeof fetch, by: Gate): typeof fetch => underway.fetch(followingRedirects(loopback(tabLoopback(linked, tabbed, gatedFetch(ask, by)))));
+	const asking = (ask: typeof fetch, by: Gate): typeof fetch => underway.fetch(followingRedirects(loopback(tabLoopback(linked, tabbed, gatedFetch(ask, by), gatedFetch(ask, refusing(by))))));
 	const socketsOf = (by: Gate): typeof WebSocket => loopbackWebSocket(gatedWebSocket(underway.sockets(Sockets), by));
 
 	// (what's waited on while a server listens: a run lasts until its last one closes, as Node's process does)
 	let unserved: PromiseWithResolvers<void> | undefined;
 
 	setServerListenCallback(function(port, server) {
-		// (the run is a service now, at this port, as a terminal's `node` tells its task)
-		say({ "listening": port });
-		unserves.set(port, tabbed.then(function(tab) {
-			if (tab === undefined) {
+		function serving(name: string | undefined) {
+			if (name === undefined) {
 				return () => undefined;
 			}
 
-			const unserveSockets = serveSockets(Loopback, tab, port);
-			const unserve = serve(linked, `virtual.request.${tab}.${String(port)}`, async function(asked) {
+			const unserveSockets = serveSockets(Loopback, name, port);
+			const unserve = serve(linked, `virtual.request.${name}.${String(port)}`, async function(asked) {
 				const { method, url, headers = {}, body } = asked as { "method"?: string; "url"?: string; "headers"?: Record<string, string>; "body"?: Uint8Array };
 
 				// (a step of a streamed body, or a cancel, which nothing answered here has)
@@ -626,6 +657,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					"status": answer.statusCode,
 					"statusText": answer.statusMessage,
 					"headers": answer.headers,
+					"cookies": answer.cookies,
 					"body": new Uint8Array(answer.body)
 				};
 			});
@@ -634,7 +666,14 @@ addEventListener("message", async function(event: MessageEvent) {
 				unserveSockets();
 				unserve();
 			};
-		}));
+		}
+
+		// (the run is a service now, at this port, as a terminal's `node` tells its task)
+		say({ "listening": port });
+		// (at once where it can be, so it's reached by who hears the program say that it listens)
+		unserves.set(port, tab === undefined
+			? tabbed.then(serving)
+			: Promise.resolve(serving(tab)));
 	});
 	setServerCloseCallback(function(port) {
 		void unserves.get(port)?.then((unserve) => {
@@ -665,7 +704,10 @@ addEventListener("message", async function(event: MessageEvent) {
 		"env": environment,
 		"argv": [
 			"node",
-			path,
+			// (code given on the command line has no file to say)
+			...evaluatedIn(cwd, path) === path
+				? [path]
+				: [],
 			...argumentsOf(policy, path, args, live)
 		],
 		"onConsole": function(method, values) {
@@ -791,22 +833,20 @@ addEventListener("message", async function(event: MessageEvent) {
 	// node, as the program runs it on a file, is a run of its own, which the workbench starts while this one waits, as
 	// node-test.test.ts runs node on the tests it wrote. Another command runs as the terminal runs it, in the environment
 	// it's started with, while this one waits too (D-46).
-	function spawner(command: string, spawned: string[], options: Parameters<Parameters<typeof setSpawner>[0]>[2]): Spawned {
-		const name = command.split("/").at(-1);
-		const { env } = packages.getProcess();
+	// (a relative cwd from the program's own, as Node takes it: backlog's root is ".")
+	const startingOf = ({ command, cwd = ".", env = packages.getProcess().env, ...starting }: ChildStart): ChildStart => ({
+		...starting,
+		"command": command.split("/").at(-1),
+		"cwd": resolved(packages.getProcess().cwd(), cwd).replace(/(?<=.)\/$/u, ""),
+		"env": { ...env }
+	});
 
+	function spawner(starting: ChildStart): Spawned {
 		const reply = new SharedArrayBuffer(8, { "maxByteLength": ANSWER_BYTES });
 		const words = new Int32Array(reply, 0, 2);
 
 		say({
-			"spawn": {
-				"command": name,
-				"args": spawned,
-				// (a relative cwd from the program's own, as Node takes it: backlog's root is ".")
-				"cwd": resolved(packages.getProcess().cwd(), options.cwd ?? ".").replace(/(?<=.)\/$/u, ""),
-				"env": options.env ?? env,
-				"input": options.input
-			},
+			"spawn": startingOf(starting),
 			"reply": reply
 		});
 		Atomics.wait(words, 0, 0);
@@ -814,14 +854,58 @@ addEventListener("message", async function(event: MessageEvent) {
 		return JSON.parse(new TextDecoder().decode(new Uint8Array(reply, 8, words[1]).slice())) as Spawned;
 	}
 
+	let children = 0;
+
+	// One the program goes on beside is started by the workbench too, which says what it prints as it prints it. (heard in a
+	// job of its own, so what a listener throws ends the program, as any it leaves unhandled)
+	function starter(starting: ChildStart, heard: (said: ChildSaid) => void) {
+		children += 1;
+
+		const child = children;
+
+		childHeard.set(child, function(said) {
+			if ("ended" in said) {
+				childHeard.delete(child);
+			}
+
+			void Promise.resolve().then(function() {
+				heard(said);
+				runTicks();
+			});
+		});
+		say({ "child": child, "start": startingOf(starting) });
+
+		return {
+			"type": function(typed: string | null) {
+				say({ "child": child, "type": typed });
+			},
+			// (as JSON, as Node's channel sends it)
+			"send": function(message: unknown) {
+				say({ "child": child, "send": JSON.parse(JSON.stringify(message)) as unknown });
+			},
+			"disconnect": function() {
+				say({ "child": child, "disconnect": true });
+			},
+			"kill": function() {
+				say({ "child": child, "kill": true });
+			}
+		};
+	}
+
+	if (channel === true) {
+		channelHeard = channeled(packages.getProcess(), say, { "keep": keep, "letGo": letGo, "ticks": runTicks });
+		channelEarly.splice(0).forEach(channelHeard);
+	}
+
 	// (a trial starts neither, whatever the policy allows: it has nothing to start them with, so they fail as where nothing
 	// can be started)
+	onCarrying(standIn);
 	setThreads(trial === undefined
 		? threads
 		: undefined);
-	setSpawner(trial === undefined
-		? spawner
-		: undefined, () => packages.getProcess());
+	setChildHost(trial === undefined
+		? { "spawner": spawner, "starter": starter, "parent": () => packages.getProcess() }
+		: undefined);
 
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
 	// continue it; Stop ends the worker, waiting or not)
@@ -851,15 +935,82 @@ addEventListener("message", async function(event: MessageEvent) {
 			: calls.length < stepping.from;
 	}
 
-	// (the breakpoints, and the last time they were set that's been read)
+	// (the breakpoints, and the last time they were set that's been read; how many times each has been reached; and those
+	// whose condition couldn't be evaluated, said once)
 	let breaks = { "seen": 0, "breakpoints": breakpoints };
+	const reached = new Map<string, number>();
+	const failing = new Set<string>();
+	// (whether an expression the debugger asked about is running: what it does the policy asks about, it's refused)
+	let evaluating = false;
+
+	function evaluate(here: Here, expression: string, call = 0): unknown {
+		evaluating = true;
+
+		try {
+			return here.evaluate(expression, call);
+		} finally {
+			evaluating = false;
+		}
+	}
+
+	function attempt(here: Here, expression: string, failed: (message: string) => unknown): unknown {
+		try {
+			return evaluate(here, expression);
+		} catch (error) {
+			return failed(error instanceof Error
+				? error.message
+				: shown(error));
+		}
+	}
+
+	// (whether a breakpoint reached stops the program: its condition first, then how many times that held)
+	function stops(file: string, { line, condition, hits, log }: Breakpoint, here: Here): boolean {
+		const place = `${file}:${line + 1}`;
+
+		if (condition !== undefined && !attempt(here, condition, function(message) {
+			if (!failing.has(place + condition)) {
+				failing.add(place + condition);
+				say({ "log": `The breakpoint at ${place} doesn't stop: its condition, ${condition}, throws ${message}` });
+			}
+
+			return false;
+		})) {
+			return false;
+		}
+
+		if (hits !== undefined) {
+			reached.set(place, (reached.get(place) ?? 0) + 1);
+
+			if (!hitsMet(hits, reached.get(place))) {
+				return false;
+			}
+		}
+
+		if (log === undefined) {
+			return true;
+		}
+
+		say({
+			"log": log.replaceAll(/\{([^{}]+)\}/gu, function(_match, expression: string) {
+				const value = attempt(here, expression, (message) => `{${message}}`);
+
+				return typeof value === "string"
+					? value
+					: shown(value);
+			})
+		});
+
+		return false;
+	}
 
 	// (why the program stops at a statement, if it does)
-	function stopping(file: string, line: number, calls: Call[] | undefined): Paused["reason"] | undefined {
+	function stopping(file: string, line: number, calls: Call[] | undefined, here: Here): Paused["reason"] | undefined {
 		breaks = breaksSince(word, breaks.seen) ?? breaks;
 
-		if (breaks.breakpoints[file]?.includes(line) === true) {
-			return "breakpoint";
+		for (const breakpoint of breaks.breakpoints.files[file] ?? []) {
+			if (breakpoint.line === line && stops(file, breakpoint, here)) {
+				return "breakpoint";
+			}
 		}
 
 		if (Atomics.load(word, 0) === PAUSE) {
@@ -871,13 +1022,20 @@ addEventListener("message", async function(event: MessageEvent) {
 			: undefined;
 	}
 
+	const answering = (here: Here): Parameters<typeof pause>[1] => ({
+		"visible": here.visible,
+		"waits": here.waits,
+		"evaluate": (expression, call) => evaluate(here, expression, call)
+	});
 	const values = valuesSaid();
 	// (where the program is, as its statement started: where a call it makes stops, D-16)
 	let at: { "file": string; "line": number; "here": Here } | undefined;
 
-	function stop(calls: Call[], reason: Paused["reason"], here: Here): Fork | undefined {
+	function stop(calls: Call[], reason: Paused["reason"], here: Here, thrown?: Thrown): Fork | undefined {
 		try {
-			forks.push(here.fork());
+			forks.push(thrown === undefined
+				? here.fork()
+				: "Step Back goes to where a statement starts, and this stop is inside one.");
 		} catch (error) {
 			forks.push((error as Error).message);
 		}
@@ -888,13 +1046,16 @@ addEventListener("message", async function(event: MessageEvent) {
 			"paused": {
 				"calls": calls,
 				"reason": reason,
-				"back": back()
+				"back": back(),
+				...thrown === undefined
+					? {}
+					: { "thrown": thrown }
 			}
 		});
 
 		sampler?.rest();
 
-		const how = pause(word, here, function(answer) {
+		const how = pause(word, answering(here), function(answer) {
 			say({ "answer": answer });
 		});
 
@@ -919,7 +1080,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		const calls = stepping === undefined
 			? undefined
 			: here.calls();
-		const reason = stopping(file, line, calls);
+		const reason = stopping(file, line, calls, here);
 
 		return reason === undefined
 			? undefined
@@ -934,6 +1095,35 @@ addEventListener("message", async function(event: MessageEvent) {
 			: undefined;
 	}
 
+	// (what's thrown stops the program where it is, before anything catches it, if the person asked to stop there)
+	function throwing({ error, caught }: { "error": unknown; "caught": boolean }, here: Here): void {
+		breaks = breaksSince(word, breaks.seen) ?? breaks;
+
+		const { thrown } = breaks.breakpoints;
+
+		if (thrown === undefined || (caught && thrown === "uncaught")) {
+			return;
+		}
+
+		const calls = here.calls();
+
+		// (outside any statement, as a class's fields can throw, there's nowhere to show)
+		if (calls.length > 0) {
+			stop(calls, "exception", here, {
+				"name": error instanceof Error
+					? error.name
+					: typeof error,
+				"message": error instanceof Error
+					? error.message
+					: shown(error),
+				...error instanceof Error
+					? { "stack": error.stack }
+					: {},
+				"caught": caught
+			});
+		}
+	}
+
 	// A call the policy asks about stops the run where it is, and the answer says how it goes: Continue, a step or Stop
 	// without one denies it (D-16).
 	const gate: Gate = {
@@ -943,7 +1133,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"tmp": "/tmp",
 		"bytes": (text) => (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer.from(text),
 		"ask": function(asked) {
-			if (at === undefined) {
+			if (at === undefined || evaluating) {
 				return { "verdict": "deny", "decided": "policy" };
 			}
 
@@ -973,7 +1163,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 			sampler?.rest();
 
-			const how = pause(word, at.here, function(answer) {
+			const how = pause(word, answering(at.here), function(answer) {
 				say({ "answer": answer });
 			});
 
@@ -1004,7 +1194,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		const name = specifier.replace(/^node:/u, "");
 
 		if (name === "child_process") {
-			const known = gated.get(name) ?? gatedChildProcess(loaded as Record<string, unknown>, gate);
+			const known = gated.get(name) ?? gatedChildProcess(loaded as Record<string, unknown>, gate, answeringAs);
 
 			gated.set(name, known);
 
@@ -1079,7 +1269,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	function gatedHttp(loaded: unknown, protocol: "http" | "https", by: Gate): unknown {
 		const wrapped = {
 			...loaded as object,
-			...clientWith(underway.fetch(loopback(tabLoopback(linked, tabbed, gatedFetch(sendRequest as typeof fetch, by)))), protocol, socketsOf(by))
+			...clientWith(underway.fetch(loopback(tabLoopback(linked, tabbed, gatedFetch(sendRequest as typeof fetch, by), gatedFetch(sendRequest as typeof fetch, refusing(by))))), protocol, socketsOf(by))
 		};
 
 		return (loaded as { "default"?: unknown }).default === undefined
@@ -1093,7 +1283,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		}
 
 		if (id === "child_process") {
-			return gatedChildProcess(loaded as Record<string, unknown>, by);
+			return gatedChildProcess(loaded as Record<string, unknown>, by, answeringAs);
 		}
 
 		return gatedFs(loaded as Record<string, unknown>, directory, by, id === "fs"
@@ -1202,6 +1392,9 @@ addEventListener("message", async function(event: MessageEvent) {
 		close();
 	});
 
+	// (whether something the host does for the program is still to come: a timer its packages set, a server, a fetch)
+	const left = () => timersSet() !== undefined || unserves.size > 0 || underway.ended() !== undefined;
+
 	type = function(typed) {
 		try {
 			stdin.push(typed);
@@ -1242,6 +1435,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	const tests: Tested[] = [];
 	const { "promise": tested, "resolve": testsDone } = Promise.withResolvers<number>();
 	let testing = false;
+	// (whether it has a test, which its run waits for: one that only imports node:test has none)
+	let due = false;
 	// (the tests running, by their titles: when each began, and the lines started since, by file)
 	const running = new Map<string, { "began": number; "ran": Map<string, Set<number>> }>();
 
@@ -1272,6 +1467,8 @@ addEventListener("message", async function(event: MessageEvent) {
 							}
 						: {}
 				});
+			} else if (kind === "due") {
+				due = true;
 			} else if (kind === "done") {
 				testsDone(Number(titles));
 			}
@@ -1329,7 +1526,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				},
 				// (and while a timer its packages set is still to fire, as Node's process lasts on one, a timers/promises wait too)
 				"lasts": async function() {
-					if (testing) {
+					if (due) {
 						await tested;
 					} else if (reading() && exited === undefined) {
 						await closed;
@@ -1351,7 +1548,12 @@ addEventListener("message", async function(event: MessageEvent) {
 						await new Promise(function(resolve) {
 							setTimeout(resolve, 0);
 						});
-					} while (timersSet() !== undefined || unserves.size > 0 || underway.ended() !== undefined);
+					} while (left());
+				},
+				"ending": function() {
+					packages.getProcess().emit("beforeExit", exitCodeOf(packages.getProcess()) ?? 0);
+
+					return left();
 				},
 				// (a data: URL's module has no document for the Margin to show its values on)
 				"told": function(told) {
@@ -1361,6 +1563,8 @@ addEventListener("message", async function(event: MessageEvent) {
 				},
 				// (the program's ticks, which its packages share, as Node's process has one queue)
 				"ticks": runTicks,
+				// (and the stores of its AsyncLocalStorages, which its packages share too)
+				"context": stores,
 				"starting": starting,
 				// (a rejection the program leaves unhandled is its process's to hear, and ends it if nothing there does, as Node's)
 				"crashing": function(crash) {
@@ -1379,6 +1583,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					? reaching
 					: statement,
 				"entering": entering,
+				"throwing": throwing,
 				// (the program's process and Buffer are its packages': one cwd, one env, one Buffer, as Node has one; the rest of
 				// Node's globals that a worker has too are the host's, crypto among them, its fetch decided as it's called but for
 				// one a server of the run's own answers (D-29); its timers are tsval's, which the run lasts on, not those
@@ -1420,6 +1625,31 @@ addEventListener("message", async function(event: MessageEvent) {
 				"locate": (specifier, from) => packages.requireFrom(from).resolve(specifier)
 			});
 
+	const leaving = packages.getProcess();
+	const set = exitCodeOf(leaving);
+	const asked = exited;
+
+	// (a program that ends by itself, or by what it threw, says so to its listeners of "exit", which may set the code)
+	if (asked === undefined) {
+		const code = "error" in result || tests.some((test) => test.outcome === "fail")
+			? 1
+			: set ?? 0;
+
+		try {
+			leaving.exit(code);
+		} catch (thrown) {
+			// (almostnode's process.exit throws to stop the program, which is over)
+			if (!(thrown as Error)?.message?.startsWith("Process exited with code")) {
+				error(thrown);
+				leaving.exitCode = 1;
+			}
+		}
+
+		if (set === undefined && leaving.exitCode === 0) {
+			leaving.exitCode = undefined;
+		}
+	}
+
 	const counted = evidence?.ran() ?? {};
 	const versions = evidence?.versions(counted) ?? {};
 
@@ -1442,7 +1672,9 @@ addEventListener("message", async function(event: MessageEvent) {
 			: {}
 	};
 
-	const end = endOf(ended, result, exited, at, exitCodeOf(packages.getProcess()));
+	const end = endOf(ended, result, asked === undefined
+		? undefined
+		: exitCodeOf(leaving) ?? asked, at, exitCodeOf(leaving));
 
 	values.flush();
 	// (the workbench unlinks the hub as the run says it ended)

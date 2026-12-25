@@ -444,26 +444,33 @@ export function gatedFs(fs: Record<string, unknown>, cwd: () => string, gate: Ga
 	return gated;
 }
 
-// (and those that start one and go on, whose skipped or denied child isn't yet)
-const SPAWNS = new Set([
+const SPAWNS = [
 	"execFileSync",
 	"spawnSync",
 	"execSync",
 	"execFile",
 	"spawn",
 	"exec"
-]);
+];
 
-interface SpawnOptions { "encoding"?: string }
+// (what util.promisify gives in place of one: another way in, decided too)
+const PROMISIFIED = Symbol.for("nodejs.util.promisify.custom");
 
-// What a spawn names: the command line it runs, as the gate decides it, and its options, after its arguments where it
-// takes them. execSync's and exec's are a shell's line as it is.
-function spawnOf(method: string, [command, second, third]: [string, unknown?, unknown?]): { "line": string; "command": string; "options": SpawnOptions } {
+// (a shell's line that runs one command and no more: nothing outside quotes that a shell reads, and nothing in them that it does)
+const ONE_COMMAND = /^(?:[^\n$&();<>`|'"\\]|'[^']*'|"(?:[^"$`\\]|\\.)*")*$/u;
+
+// What a decided command comes to without being run, as almostnode's child_process has it.
+interface Decided { "status": number | null; "stdout": string; "stderr": string; "error"?: string; "code"?: string }
+
+// What a spawn names: the command line it runs, as the gate decides it, and whether that's node on its own, which isn't
+// decided here. execSync's and exec's are a shell's line as it is, and one that runs anything beside node is decided.
+function spawnOf(method: string, [command, second, third]: [string, unknown?, unknown?]): { "line": string; "node": boolean } {
+	const isNode = (name: string) => name === "node" || name.endsWith("/node");
+
 	if (method === "execSync" || method === "exec") {
 		return {
 			"line": command,
-			"command": command.trim().split(/\s+/u)[0],
-			"options": second ?? {}
+			"node": isNode(command.trim().split(/\s+/u)[0]) && ONE_COMMAND.test(command.trim())
 		};
 	}
 
@@ -471,40 +478,28 @@ function spawnOf(method: string, [command, second, third]: [string, unknown?, un
 		? second.map(String)
 		: [];
 
-	return {
-		"line": [command, ...listed].join(" "),
-		"command": command,
-		"options": (Array.isArray(second)
-			? third
-			: second) ?? {}
-	};
-}
+	const line = [command, ...listed].join(" ");
+	const { shell } = ((Array.isArray(second)
+		? third
+		: second) ?? {}) as { "shell"?: unknown };
 
-// The error a refused spawn fails with, as Node's does when the command can't be started.
-function unstarted(method: string, command: string): Error {
-	return Object.assign(new Error(`${method} ${command} EACCES`), {
-		"code": "EACCES",
-		"errno": -13,
-		"syscall": `${method} ${command}`,
-		"path": command
-	});
+	return {
+		"line": line,
+		"node": isNode(command) && (shell === undefined || shell === false || ONE_COMMAND.test(line))
+	};
 }
 
 // The child_process a program imports, each command it spawns decided as it's called, as the capability exec reaching
 // its command line (D-24): one allowed is started, one skipped isn't, as if it did nothing and exited 0, one given a value
 // exits 0 having printed it, and one denied fails as a command that can't be started does. node isn't decided here: it's a run of its own, whose calls are.
-export function gatedChildProcess(children: Record<string, unknown>, gate: Gate): Record<string, unknown> {
+export function gatedChildProcess(children: Record<string, unknown>, gate: Gate, answering: <T>(decided: Decided, run: () => T) => T): Record<string, unknown> {
 	const gated: Record<string, unknown> = { ...children };
 
-	for (const method of [
-		...SPAWNS
-	].filter((each) => typeof children[each] === "function")) {
-		const real = children[method] as (...args: unknown[]) => unknown;
+	for (const method of SPAWNS.filter((each) => typeof children[each] === "function")) {
+		const decided = (real: (...args: unknown[]) => unknown) => function(...args: unknown[]) {
+			const { line, node } = spawnOf(method, args as [string, unknown?, unknown?]);
 
-		gated[method] = function(...args: unknown[]) {
-			const { line, command, options } = spawnOf(method, args as [string, unknown?, unknown?]);
-
-			if (command === "node" || command.endsWith("/node")) {
+			if (node) {
 				return real.apply(children, args);
 			}
 
@@ -514,40 +509,28 @@ export function gatedChildProcess(children: Record<string, unknown>, gate: Gate)
 				return real.apply(children, args);
 			}
 
-			if (!method.endsWith("Sync")) {
-				throw new Error("Not yet implemented.");
-			}
-
-			const error = verdict === "deny"
-				? unstarted(method, command)
-				: undefined;
-			const nothing = contentsOf(gate, "", options);
-			const printed = verdict === "give"
-				? contentsOf(gate, value, options)
-				: nothing;
-
-			if (method === "spawnSync") {
-				return {
-					"pid": 0,
-					"status": error === undefined
-						? 0
-						: null,
-					"signal": null,
-					"output": [null, printed, nothing],
-					"stdout": printed,
-					"stderr": nothing,
-					...error === undefined
-						? {}
-						: { "error": error }
-				};
-			}
-
-			if (error !== undefined) {
-				throw error;
-			}
-
-			return printed;
+			// (answered as the command it isn't, so each way of starting one hears of it as it would)
+			return answering({
+				"status": verdict === "deny"
+					? null
+					: 0,
+				"stdout": verdict === "give"
+					? contentsOf(gate, value, "utf8") as string
+					: "",
+				"stderr": "",
+				...verdict === "deny"
+					? { "error": `${method} EACCES`, "code": "EACCES" }
+					: {}
+			}, () => real.apply(children, args));
 		};
+		const real = children[method] as (...args: unknown[]) => unknown;
+		const promised = Reflect.get(real, PROMISIFIED) as typeof real | undefined;
+
+		gated[method] = decided(real);
+
+		if (promised !== undefined) {
+			Reflect.defineProperty(gated[method] as object, PROMISIFIED, { "value": decided(promised) });
+		}
 	}
 
 	if ("default" in children) {
@@ -560,6 +543,24 @@ export function gatedChildProcess(children: Record<string, unknown>, gate: Gate)
 // The fetch a program calls, decided as it's called, as the capability net reaching its address: one allowed is made, one
 // skipped isn't, and answers with nothing, one given a value answers with it, text as it is and anything else as JSON,
 // and one denied fails as Node's does when it can't connect.
+// `gate`, where what the policy leaves to a person is refused, as a machine refuses a port nothing listens at yet: a
+// `curl` that waits for a server tries again, rather than stopping to ask.
+export function refusing(gate: Gate): Gate {
+	return Object.create(gate, {
+		"ask": {
+			"value": function({ resource }: Asked): never {
+				throw new TypeError("fetch failed", {
+					"cause": Object.assign(new Error(`connect ECONNREFUSED ${new URL(resource).host}`), {
+						"code": "ECONNREFUSED",
+						"errno": -111,
+						"syscall": "connect"
+					})
+				});
+			}
+		}
+	}) as Gate;
+}
+
 export function gatedFetch(real: typeof fetch, gate: Gate): typeof fetch {
 	return async function(input, init) {
 		const request = new Request(input, init);
@@ -831,18 +832,44 @@ if (isEntry(import.meta)) {
 		// (D-24): skipped, it isn't started, and does nothing; denied, it can't be; allowed, it is. node is a run of its own,
 		// whose calls are decided, so starting it isn't asked about.
 		const started: string[] = [];
+		let decided: { "stdout": string; "code"?: string } | undefined;
+		// (almostnode's, answered in place of what it would run)
+		function answering<T>(answer: typeof decided, run: () => T): T {
+			decided = answer;
+
+			try {
+				return run();
+			} finally {
+				decided = undefined;
+			}
+		}
 		const children = gatedChildProcess({
 			"execFileSync": (file: string, args: string[]) => {
+				if (decided?.code !== undefined) {
+					throw Object.assign(new Error(decided.code), { "code": decided.code });
+				}
+
+				if (decided !== undefined) {
+					return decided.stdout;
+				}
+
 				started.push([file, ...args].join(" "));
 
 				return "started\n";
 			},
+			"execSync": (line: string) => {
+				started.push(line);
+			},
 			"spawnSync": (command: string, args: string[]) => {
+				if (decided !== undefined) {
+					return { "status": decided.code === undefined ? 0 : null, "stdout": decided.stdout, "error": decided.code };
+				}
+
 				started.push([command, ...args].join(" "));
 
 				return { "status": 0, "stdout": "started\n" };
 			}
-		}, gate) as unknown as typeof import("node:child_process");
+		}, gate, answering) as unknown as typeof import("node:child_process");
 
 		asked.length = 0;
 		answer = "skip";
@@ -856,13 +883,26 @@ if (isEntry(import.meta)) {
 		answer = "deny";
 		value = undefined;
 		assert.throws(() => children.execFileSync("git", ["push"]), { "code": "EACCES" });
-		assert.equal(children.spawnSync("git", ["push"]).error?.message, "spawnSync git EACCES");
+		assert.equal(children.spawnSync("git", ["push"]).error, "EACCES");
 		answer = "allow";
 		assert.equal(children.execFileSync("git", ["push"], { "encoding": "utf8" }), "started\n");
 		asked.length = 0;
 		assert.equal(children.execFileSync("node", ["tests.cjs"], { "encoding": "utf8" }), "started\n");
 		assert.equal(asked.length, 0);
 		assert.deepEqual(started, ["git push", "node tests.cjs"]);
+
+		// (a shell's line is node's alone only if nothing else runs in it, whatever its quotes make it look like)
+		for (const line of ["node tests.cjs", "node -e \"console.log('a;b', \\\"c\\\")\"", "node -p '$(1)'"]) {
+			children.execSync(line);
+		}
+
+		assert.equal(asked.length, 0);
+
+		for (const line of ["node a.js; git push", "node a.js && git push", "node -p \"$(git push)\"", "node a.js > b", "node a.js \\\" ; git push \"b\"", "node a.js\ngit push"]) {
+			children.execSync(line);
+		}
+
+		assert.equal(asked.length, 6);
 
 		// A fetch is asked about, as net reaching its address, and made only if it's allowed. A run's record keeps the address
 		// without its query, which can hold a secret.

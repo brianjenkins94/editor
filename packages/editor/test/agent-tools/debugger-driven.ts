@@ -95,3 +95,36 @@ test("a call the policy hasn't decided stops the session asking, and the agent a
 	assert.deepEqual(ended.output, ["done"]);
 	await assert.rejects(ask("files.read", { "path": "decided.txt" }));
 });
+
+test("stopped, an expression is worth what it is there, and a breakpoint's condition, count and message are read as it's reached", async () => {
+	await ask("files.write", {
+		"path": "prices.ts",
+		"content": "import { existsSync, writeFileSync } from \"node:fs\";\n\nconst sold: { price: number }[] = [];\n\nfor (const price of [1, 2, 3, 4, 5, 6]) {\n\tconst sale = { price };\n\tsold.push(sale);\n}\n\nconsole.log(sold.length + \" sold, \" + existsSync(\"evaluated.txt\"));\n"
+	});
+
+	const stopped = await ask("debug.start", {
+		"program": "prices.ts",
+		"breakpoints": [
+			{ "line": 6, "logMessage": "at {price}: {missing}", "condition": "price < 3" },
+			{ "line": 7, "condition": "sale.price > 2", "hitCount": "== 3" }
+		]
+	});
+
+	assert.equal(stopped.line, 7);
+	assert.deepEqual(stopped.output, ["at 1: {missing is not defined}", "at 2: {missing is not defined}"]);
+	assert.deepEqual(await ask("debug.evaluate", { "expression": "sold.map((each) => each.price * 10)" }), {
+		"value": "Array(4)",
+		"properties": [10, 20, 30, 40].map((value, index) => ({ "name": String(index), "value": String(value) }))
+	});
+	assert.deepEqual(await ask("debug.evaluate", { "expression": "sale.price = 50" }), { "value": "50" });
+	await assert.rejects(ask("debug.evaluate", { "expression": "sale.cost.pence" }), /Cannot read properties of undefined \(reading 'pence'\)/u);
+	// (what the policy would ask about is refused, as the program's stopped already)
+	await assert.rejects(ask("debug.evaluate", { "expression": "writeFileSync(\"evaluated.txt\", \"\")" }));
+	assert.deepEqual((await ask("debug.evaluate", { "expression": "sale" })).properties, [{ "name": "price", "value": "50" }]);
+
+	const ended = await ask("debug.step", { "action": "continue" });
+
+	assert.equal(ended.state, "terminated");
+	assert.equal(ended.output.at(-1), "6 sold, false");
+	await ask("debug.breakpoints", { "program": "prices.ts", "lines": [] });
+});

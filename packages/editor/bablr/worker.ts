@@ -2,7 +2,7 @@ import "./fast-freeze";
 // (A comment, so sorting leaves the freeze first.)
 import type { SpanRef, SpanShape } from "@brianjenkins94/editor-api/spans";
 import type { Kept, Parse, ParsedNode } from "./parses";
-import { atomsOf, cstSpansAsync, deriveIdentityAsync, follow, pickAnchor, spanAnchors } from "@brianjenkins94/bablr-language-ts";
+import { atomsOf, cstSpansAsync, deriveIdentityAsync, follow, pickAnchor } from "@brianjenkins94/bablr-language-ts";
 import { OBSERVED, PIPELINE, referTo, resolve } from "@brianjenkins94/editor-api/spans";
 import { createHub, portTransport, serve } from "@brianjenkins94/hub";
 import { observe } from "@brianjenkins94/observability";
@@ -10,7 +10,7 @@ import { carrier, offsetsOf } from "@brianjenkins94/util/silo/carry";
 import parseVersion from "editor:bablr-version";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { blobOid } from "../shared/blob-oid";
-import { parseOf, parser, shapesOf, spansOf } from "./parses";
+import { parser, shapesOf, spansOf } from "./parses";
 
 const hub = createHub({ "id": "bablr" });
 // (one of a pool, each asked by its own number, its name's first word: bablr.2.refer; the editor adds which it is after)
@@ -33,7 +33,8 @@ function done<T>(request: IDBRequest<T>): Promise<T> {
 
 let released = false;
 
-const MOST_PARSES = 4000;
+// (a piece of a file each, about a statement)
+const MOST_PARSES = 40_000;
 
 const database = new Promise<IDBDatabase | undefined>((resolve) => {
 	try {
@@ -112,23 +113,7 @@ const parse = parser({
 	"version": parseVersion,
 	"kept": kept,
 	"log": log,
-	"parse": async (source, signal) => {
-		try {
-			const cst = await cstSpansAsync(source, "Program", { "signal": signal }) as { "spans": { "type": string | null; "start": number; "end": number; "token": boolean; "trivia": boolean; "text": string | null }[] };
-
-			return parseOf(spanAnchors(source, "Program", cst), cst.spans);
-		} catch (error) {
-			if (signal.aborted) {
-				throw error;
-			}
-
-			return {
-				"why": error instanceof Error
-					? error.message
-					: String(error)
-			};
-		}
-	}
+	"parse": async (source, signal) => (await cstSpansAsync(source, "Program", { "signal": signal })).spans
 });
 
 function spansFor(signal: AbortSignal) {

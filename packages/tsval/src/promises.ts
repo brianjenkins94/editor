@@ -18,7 +18,8 @@ export interface Capability { "promise": Promise<unknown>; "resolve": (value: un
 type Handler = (value: unknown) => unknown;
 
 // What reacts to a promise: its handlers, and the promise `then` gave, settled with what the handler returns.
-interface Reaction { "fulfilled"?: Handler; "rejected"?: Handler; "derived"?: Capability }
+// (`context` is what the host kept for it as the program reacted: AsyncLocalStorage's stores, D-23)
+interface Reaction { "fulfilled"?: Handler; "rejected"?: Handler; "derived"?: Capability; "context"?: unknown }
 
 interface Kept {
 	"machine": Machine;
@@ -129,7 +130,7 @@ function following(kept: Kept, promise: Promise<unknown>, then: Handler, value: 
 	const follow = resolving(kept, promise);
 
 	try {
-		if (then === hostThen && value instanceof HostPromise) {
+		if (PROMISE_CALLS.get(then) === thenCall && value instanceof HostPromise) {
 			perform(kept.machine, value, { "fulfilled": follow.resolve, "rejected": follow.reject });
 		} else {
 			Reflect.apply(then, value, [follow.resolve, follow.reject]);
@@ -162,11 +163,11 @@ function settle(kept: Kept, state: "fulfilled" | "rejected", value: unknown): vo
 }
 
 function react(machine: Machine, reaction: Reaction, state: "fulfilled" | "rejected", value: unknown): void {
-	machine.queue(reacting, reaction, state, value);
+	machine.queue(reacting, machine, reaction, state, value);
 }
 
 // (NewPromiseReactionJob)
-function reacting(reaction: Reaction, state: "fulfilled" | "rejected", value: unknown): void {
+function reacting(machine: Machine, reaction: Reaction, state: "fulfilled" | "rejected", value: unknown): void {
 	const handler = reaction[state];
 
 	if (handler === undefined) {
@@ -182,7 +183,7 @@ function reacting(reaction: Reaction, state: "fulfilled" | "rejected", value: un
 	let result: unknown;
 
 	try {
-		result = handler(value);
+		result = machine.within(reaction.context, () => handler(value));
 	} catch (error) {
 		if (error instanceof Rewind) {
 			throw error;
@@ -266,6 +267,8 @@ export function resettle(machine: Machine): void {
 // What reacts to a promise (PerformPromiseThen): a job once it settles. A package's promise settles on the host's
 // time, and its job is queued then.
 export function perform(machine: Machine, promise: Promise<unknown>, reaction: Reaction): void {
+	reaction.context = machine.context?.capture();
+
 	const kept = KEPT.get(promise) ?? adopted(machine, promise);
 
 	// (the program's handlers are the machine's, so the host sees none: one of its own keeps a rejection the program
@@ -349,11 +352,13 @@ function each(machine: Machine, iterable: Iterable<unknown>, { reject }: Capabil
 	}
 }
 
+const thenCall = method((machine, promise, [fulfilled, rejected]) => then(machine, promise, fulfilled, rejected), hostThen);
+
 // (`Promise.any` and `Promise.allSettled` are the host's still: what they make is the host's to settle, as a package's)
 export const PROMISE_CALLS = new Map<unknown, Intrinsic>([
 	[
 		hostThen,
-		method((machine, promise, [fulfilled, rejected]) => then(machine, promise, fulfilled, rejected), hostThen)
+		thenCall
 	],
 	[
 		hostCatch,

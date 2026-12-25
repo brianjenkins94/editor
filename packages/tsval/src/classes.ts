@@ -1,7 +1,7 @@
 import type { Constructor, Receiver } from "./bindings";
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
-import { ambient, arity, Class, CLASSES, Closure, closure, namedFor, NotYet, notYet, nullish, receiverOf, Scope, UNINITIALIZED } from "./bindings";
+import { ambient, arity, Class, CLASSES, Closure, closure, hoistVars, keyed, keyFrom, namedFor, NotYet, notYet, nullish, receiverOf, Scope, UNINITIALIZED } from "./bindings";
 import { called, calling } from "./purity";
 
 // A `super(...)` under way, on its frame: the constructor's `this` it gives, and, where the base is a class of the
@@ -18,11 +18,14 @@ function beforeSuper(): ReferenceError {
 }
 
 // A class's private #name, from one evaluation of its declaration: what each object it's on has under it, and, for a
-// method, the method, which each object the class constructs has from the start.
+// method or an accessor, its functions, which each object the class constructs has from the start, or, for a static one,
+// the class.
 export class PrivateName {
 	public readonly name: string;
 	public readonly values = new WeakMap<object, unknown>();
 	public method?: unknown;
+	public accessor?: { "get"?: () => unknown; "set"?: (value: unknown) => void };
+	public static = false;
 
 	public constructor(name: string) {
 		this.name = name;
@@ -93,7 +96,15 @@ export function readPrivate(name: PrivateName, object: unknown): unknown {
 		throw new TypeError(`Cannot read private member ${name.name} from an object whose class did not declare it`);
 	}
 
-	return name.values.get(object as object);
+	if (name.accessor === undefined) {
+		return name.values.get(object as object);
+	}
+
+	if (name.accessor.get === undefined) {
+		throw new TypeError(`'${name.name}' was defined without a getter`);
+	}
+
+	return Reflect.apply(name.accessor.get, object, []);
 }
 
 export function writePrivate(machine: Machine, name: PrivateName, object: unknown, value: unknown): void {
@@ -109,6 +120,16 @@ export function writePrivate(machine: Machine, name: PrivateName, object: unknow
 		throw new TypeError(`Private method '${name.name}' is not writable`);
 	}
 
+	if (name.accessor !== undefined) {
+		if (name.accessor.set === undefined) {
+			throw new TypeError(`'${name.name}' was defined without a setter`);
+		}
+
+		Reflect.apply(name.accessor.set, object, [value]);
+
+		return;
+	}
+
 	machine.wrote(machine.bornOf(object), name.name);
 	name.values.set(object as object, value);
 }
@@ -116,14 +137,6 @@ export function writePrivate(machine: Machine, name: PrivateName, object: unknow
 // The key a member is put under: a #name's is its text, and a computed name's what it gave when the class was defined.
 function keyOf(member: ts.ClassElement, scope: Scope): PropertyKey {
 	const { name } = member;
-
-	if (name !== undefined && ts.isPrivateIdentifier(name) && (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member))) {
-		throw new NotYet("A class's private getters and setters are not yet implemented.");
-	}
-
-	if (name !== undefined && ts.isPrivateIdentifier(name) && ts.isMethodDeclaration(member) && has(member, ts.SyntaxKind.StaticKeyword)) {
-		throw new NotYet("A class's static private methods are not yet implemented.");
-	}
 
 	if (!ts.isComputedPropertyName(name)) {
 		return name.text;
@@ -146,18 +159,6 @@ function unbuilt(member: ts.ClassElement): void {
 		throw new NotYet("Decorators are not yet implemented.");
 	}
 
-	if (ts.isClassStaticBlockDeclaration(member)) {
-		throw new NotYet("A class's static blocks are not yet implemented.");
-	}
-
-	if (has(member, ts.SyntaxKind.StaticKeyword) && (ts.isGetAccessorDeclaration(member) || ts.isSetAccessorDeclaration(member))) {
-		throw new NotYet("A class's static getters and setters are not yet implemented.");
-	}
-
-	if (ts.isConstructorDeclaration(member) && member.parameters.some((parameter) => ts.getModifiers(parameter) !== undefined)) {
-		throw new NotYet("A constructor's parameter properties are not yet implemented.");
-	}
-
 	if (has(member, ts.SyntaxKind.AccessorKeyword)) {
 		throw new NotYet("A class's auto-accessors are not yet implemented.");
 	}
@@ -171,6 +172,17 @@ function inert(member: ts.ClassElement): boolean {
 	return overload || ts.isSemicolonClassElement(member) || ts.isIndexSignatureDeclaration(member) || ambient(member) || has(member, ts.SyntaxKind.AbstractKeyword);
 }
 
+// A member's function, called what its computed name gave where it has one.
+function method(machine: Machine, member: ts.MethodDeclaration | ts.AccessorDeclaration, scope: Scope): object {
+	const fn = closure(machine, member, scope);
+
+	if (ts.isComputedPropertyName(member.name)) {
+		keyed(fn, keyOf(member, scope));
+	}
+
+	return fn;
+}
+
 // What a class's members put on its prototype, or on the class itself where they're static: its methods and accessors,
 // which aren't enumerable, as the language's aren't. Its constructor and fields are kept for `new`.
 function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: Scope, prototype: object, made: object) {
@@ -179,7 +191,12 @@ function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 
 	declaration.members.forEach(unbuilt);
 
-	for (const member of declaration.members.filter((each) => !inert(each))) {
+	// (its static blocks run with its static fields)
+	for (const member of declaration.members.filter((each) => !inert(each) && !ts.isClassStaticBlockDeclaration(each))) {
+		const on = has(member, ts.SyntaxKind.StaticKeyword)
+			? made
+			: prototype;
+
 		if (ts.isConstructorDeclaration(member)) {
 			body = new Closure(member, scope);
 		} else if (ts.isPropertyDeclaration(member)) {
@@ -190,24 +207,35 @@ function members(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 			}
 		} else if (!ts.isMethodDeclaration(member) && !ts.isGetAccessorDeclaration(member) && !ts.isSetAccessorDeclaration(member)) {
 			throw notYet(member);
-		} else if (ts.isMethodDeclaration(member) && ts.isPrivateIdentifier(member.name)) {
-			keyOf(member, scope);
-			privateName(scope, member.name).method = closure(machine, member, scope);
+		} else if (ts.isPrivateIdentifier(member.name)) {
+			const name = privateName(scope, member.name);
+			const fn = closure(machine, member, scope);
+
+			name.static = on === made;
+
+			if (ts.isMethodDeclaration(member)) {
+				name.method = fn;
+			} else {
+				name.accessor = {
+					...name.accessor,
+					[ts.isGetAccessorDeclaration(member)
+						? "get"
+						: "set"]: fn
+				};
+			}
 		} else if (ts.isMethodDeclaration(member)) {
-			Object.defineProperty(has(member, ts.SyntaxKind.StaticKeyword)
-				? made
-				: prototype, keyOf(member, scope), {
-				"value": closure(machine, member, scope),
+			Object.defineProperty(on, keyOf(member, scope), {
+				"value": method(machine, member, scope),
 				"writable": true,
 				"enumerable": false,
 				"configurable": true
 			});
 		} else {
 			// (a getter and a setter of one name make one property)
-			Object.defineProperty(prototype, keyOf(member, scope), {
+			Object.defineProperty(on, keyOf(member, scope), {
 				[ts.isGetAccessorDeclaration(member)
 					? "get"
-					: "set"]: closure(machine, member, scope),
+					: "set"]: method(machine, member, scope),
 				"enumerable": false,
 				"configurable": true
 			});
@@ -257,8 +285,6 @@ function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 	}
 
 	const inner = classScope(declaration, scope, made, keys);
-	const { body, fields } = members(machine, declaration, inner, prototype, made);
-	const length = arity(body?.declaration);
 
 	Object.defineProperty(prototype, "constructor", {
 		"value": made,
@@ -266,8 +292,14 @@ function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 		"enumerable": false,
 		"configurable": true
 	});
-	Object.defineProperty(made, "prototype", { "value": prototype, "writable": false });
+
+	// (named before its members are put on it, which one called `name` replaces)
 	Object.defineProperty(made, "name", { "value": name });
+
+	const { body, fields } = members(machine, declaration, inner, prototype, made);
+	const length = arity(body?.declaration);
+
+	Object.defineProperty(made, "prototype", { "value": prototype, "writable": false });
 	Object.defineProperty(made, "length", { "value": length });
 
 	if (heritage !== undefined) {
@@ -284,23 +316,42 @@ function classOf(machine: Machine, declaration: ts.ClassLikeDeclaration, scope: 
 function initialize(machine: Machine, klass: Class, receiver: Receiver): void {
 	const scope = new Scope(klass.scope, receiver);
 
-	for (const name of OWN.get(klass.scope)?.privates.values() ?? []) {
-		if (name.method !== undefined) {
-			name.values.set(receiver.this as object, name.method);
-		}
-	}
+	putPrivate(klass, receiver.this as object, false);
 
 	for (const field of klass.fields.toReversed()) {
 		machine.enter(field, scope);
 	}
 }
 
+// (the private methods and accessors an object of the class has, or, the static ones, the class)
+function putPrivate(klass: Class, object: object, statics: boolean): void {
+	for (const name of OWN.get(klass.scope)?.privates.values() ?? []) {
+		if (name.static === statics && (name.method !== undefined || name.accessor !== undefined)) {
+			name.values.set(object, name.method);
+		}
+	}
+}
+
+// `constructor(private readonly name: string)`: a parameter with a modifier is a field too, put on `this` as the
+// constructor's body starts, or once its `super(...)` has given it one.
+export function parameterProperties(machine: Machine, declaration: ts.SignatureDeclaration, scope: Scope): void {
+	for (const parameter of declaration.parameters) {
+		if (ts.isParameterPropertyDeclaration(parameter, declaration)) {
+			const { text } = parameter.name;
+
+			(receiverOf(scope).this as Record<string, unknown>)[text] = machine.lookup(text, scope);
+		}
+	}
+}
+
 // A class's static fields, put on it in order once it's declared, as its instance fields are on `this`, which in theirs
-// is the class.
+// is the class, and its static blocks run among them.
 function statics(machine: Machine, made: Constructor): void {
 	const klass = CLASSES.get(made);
 	const scope = new Scope(klass.scope, { "this": made });
-	const fields = klass.declaration.members.filter((member) => ts.isPropertyDeclaration(member) && has(member, ts.SyntaxKind.StaticKeyword) && !inert(member));
+	const fields = klass.declaration.members.filter((member) => ts.isClassStaticBlockDeclaration(member) || (ts.isPropertyDeclaration(member) && has(member, ts.SyntaxKind.StaticKeyword) && !inert(member)));
+
+	putPrivate(klass, made, true);
 
 	for (const field of fields.toReversed()) {
 		machine.enter(field, scope);
@@ -383,7 +434,14 @@ export function initialized(machine: Machine, frame: Frame): unknown {
 	}
 
 	receiver.this = instance;
-	initialize(machine, CLASSES.get(receiver.home), receiver);
+
+	const klass = CLASSES.get(receiver.home);
+
+	if (klass.body !== undefined) {
+		parameterProperties(machine, klass.body.declaration, frame.scope);
+	}
+
+	initialize(machine, klass, receiver);
 
 	return instance;
 }
@@ -404,14 +462,27 @@ export function readSuper(object: Super, key: PropertyKey): unknown {
 	return Reflect.get(object.base, key, object.receiver);
 }
 
-// The member of a class `super` is read in, through the arrows around it, which have their member's.
+// The object a literal's method is on, by the scope a method of one that reads `super` is made in.
+const HOMES = new WeakMap<Scope, object>();
+
+// The scope an object literal's method is made in: the literal's, or, where it reads `super`, one of its own that has the
+// object.
+export function methodScope(method: ts.Node, object: object, scope: Scope): Scope {
+	if (!readsSuper(method)) {
+		return scope;
+	}
+
+	const inner = new Scope(scope);
+
+	HOMES.set(inner, object);
+
+	return inner;
+}
+
+// The member `super` is read in, a class's or an object literal's, through the arrows around it, which have their member's.
 function memberOf(node: ts.Node): ts.ClassElement {
 	for (let each = node.parent; each !== undefined; each = each.parent) {
-		if (ts.isMethodDeclaration(each) && ts.isObjectLiteralExpression(each.parent)) {
-			throw new NotYet("A super property in an object's method is not yet implemented.");
-		}
-
-		if (ts.isClassElement(each) && ts.isClassLike(each.parent)) {
+		if ((ts.isClassElement(each) && ts.isClassLike(each.parent)) || ((ts.isMethodDeclaration(each) || ts.isAccessor(each)) && ts.isObjectLiteralExpression(each.parent))) {
 			return each;
 		}
 	}
@@ -422,6 +493,17 @@ function memberOf(node: ts.Node): ts.ClassElement {
 function superOf(node: ts.Node, scope: Scope): Super {
 	const member = memberOf(node);
 	const receiver = receiverOf(scope);
+
+	if (ts.isObjectLiteralExpression(member.parent)) {
+		let at = scope;
+
+		while (!HOMES.has(at)) {
+			at = at.parent;
+		}
+
+		return new Super(Object.getPrototypeOf(HOMES.get(at)) as object | null, receiver?.this);
+	}
+
 	let own: Own | undefined;
 
 	for (let each = scope; own?.declaration !== member.parent; each = each.parent) {
@@ -432,7 +514,7 @@ function superOf(node: ts.Node, scope: Scope): Super {
 		throw beforeSuper();
 	}
 
-	const home = has(member, ts.SyntaxKind.StaticKeyword)
+	const home = has(member, ts.SyntaxKind.StaticKeyword) || ts.isClassStaticBlockDeclaration(member)
 		? own.made
 		: (own.made as { "prototype": object }).prototype;
 
@@ -477,9 +559,7 @@ function defining(machine: Machine, frame: Frame): void {
 	// (each as the language makes a key of it: a symbol stays one, and anything else is its string)
 	const keys = new Map(machine.values.splice(machine.values.length - names.length).map((key, index) => [
 		names[index],
-		typeof key === "symbol"
-			? key
-			: String(key)
+		keyFrom(key)
 	]));
 	const scope = ts.isClassDeclaration(node)
 		? frame.scope
@@ -522,6 +602,22 @@ export const CLASSES_HANDLERS: [ts.SyntaxKind, Handler][] = [
 		ts.SyntaxKind.SuperKeyword,
 		function(machine, frame) {
 			machine.leave(superOf(frame.node, frame.scope));
+		}
+	],
+	// Its block runs in a scope of its own, whose `this` is the class.
+	[
+		ts.SyntaxKind.ClassStaticBlockDeclaration,
+		function(machine, frame) {
+			if (frame.phase === 0) {
+				const { body } = frame.node as ts.ClassStaticBlockDeclaration;
+				const scope = new Scope(frame.scope);
+
+				hoistVars(body, scope);
+				frame.phase = 1;
+				machine.enter(body, scope);
+			} else {
+				machine.frames.pop();
+			}
 		}
 	],
 	// A field: phase 0 evaluates its initializer, in a scope whose `this` is what it's put on, and phase 1 puts it there,

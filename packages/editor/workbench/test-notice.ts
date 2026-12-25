@@ -262,7 +262,7 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 		const hosted = host.start({
 			"path": uri.path,
 			"cwd": root,
-			"breakpoints": {},
+			"breakpoints": { "files": {} },
 			"control": told(new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT)),
 			"policy": policyOf(root),
 			"trial": { "without": without }

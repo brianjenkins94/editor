@@ -12,6 +12,8 @@ export interface Level {
 	"changed": (changes: WorkspaceChange[]) => void;
 	"tell": () => void;
 	"heard": (message: Leveling) => void;
+	// (whether a file was busy, being read or written, so it's to be told or kept once it isn't)
+	"waits": () => boolean;
 }
 
 type Files = typeof zenfs.fs;
@@ -51,8 +53,10 @@ function read(fs: Files, path: string, fresh: boolean): Entry {
 	};
 }
 
+const isBusy = (error: unknown): boolean => (error as { "code"?: string }).code === "EAGAIN";
+
 // (one that went between its change and now is said to be gone)
-function entryOf(fs: Files, path: string, fresh = false): Entry {
+function entryOf(fs: Files, path: string, fresh = false): Entry | { "path": string; "busy": true } {
 	try {
 		return read(fs, path, fresh);
 	} catch (error) {
@@ -60,22 +64,45 @@ function entryOf(fs: Files, path: string, fresh = false): Entry {
 			return { "path": path, "gone": true };
 		}
 
+		if (isBusy(error)) {
+			return { "path": path, "busy": true };
+		}
+
 		throw error;
 	}
 }
 
-function *entriesUnder(fs: Files, path: string, fresh: boolean): Generator<Entry> {
+// (none, if it went as the rest was told: its own change says so)
+function namesIn(fs: Files, path: string): string[] | "busy" {
+	try {
+		return isFolder(fs, path)
+			? fs.readdirSync(path)
+			: [];
+	} catch (error) {
+		if (isBusy(error)) {
+			return "busy";
+		}
+
+		throw error;
+	}
+}
+
+function *entriesUnder(fs: Files, path: string, fresh: boolean): Generator<ReturnType<typeof entryOf>> {
 	const entry = entryOf(fs, path, fresh);
+	const names = "folder" in entry
+		? namesIn(fs, path)
+		: [];
+
+	if (names === "busy") {
+		yield { "path": path, "busy": true };
+
+		return;
+	}
 
 	yield entry;
 
-	if ("folder" in entry) {
-		// (none, if it went as the rest was told: its own change says so)
-		for (const name of isFolder(fs, path)
-			? fs.readdirSync(path)
-			: []) {
-			yield* entriesUnder(fs, `${path}/${name}`, false);
-		}
+	for (const name of names) {
+		yield* entriesUnder(fs, `${path}/${name}`, false);
 	}
 }
 
@@ -128,6 +155,8 @@ export function level(send: (message: Leveling, transfer: Transferable[]) => voi
 	// whether what was there was deleted, so nothing the other side has there is kept)
 	let dirty = new Map<string, { "made": boolean; "deleted": boolean }>();
 	const unheard = new Map<string, { "seq": number; "deleted": boolean }>();
+	// (what the other side told of a file that was busy here, until it's kept or told again)
+	const late = new Map<string, Entry>();
 	let seq = 0;
 	let applying = false;
 
@@ -186,7 +215,33 @@ export function level(send: (message: Leveling, transfer: Transferable[]) => voi
 		}
 	}
 
+	function keep(entries: Iterable<Entry>): void {
+		applying = true;
+
+		for (const entry of entries) {
+			try {
+				apply(entry);
+			} catch (error) {
+				if (isBusy(error)) {
+					late.set(entry.path, entry);
+				} else {
+					failed(entry.path, error);
+				}
+			}
+		}
+
+		applying = false;
+	}
+
+	function keepLate(): void {
+		const entries = [...late.values()];
+
+		late.clear();
+		keep(entries);
+	}
+
 	return {
+		"waits": () => dirty.size > 0 || late.size > 0,
 		"changed": function(changes) {
 			if (applying) {
 				return;
@@ -202,6 +257,8 @@ export function level(send: (message: Leveling, transfer: Transferable[]) => voi
 			}
 		},
 		"tell": function() {
+			keepLate();
+
 			if (dirty.size === 0) {
 				return;
 			}
@@ -212,6 +269,13 @@ export function level(send: (message: Leveling, transfer: Transferable[]) => voi
 
 			const entries: Entry[] = [];
 			const whole: string[] = [];
+			const add = (entry: ReturnType<typeof entryOf>) => {
+				if ("busy" in entry) {
+					dirty.set(entry.path, told.get(entry.path) ?? { "made": true, "deleted": false });
+				} else {
+					entries.push(entry);
+				}
+			};
 
 			// (a folder comes before what's in it, which is told with it when the folder is new)
 			for (const path of [
@@ -229,14 +293,16 @@ export function level(send: (message: Leveling, transfer: Transferable[]) => voi
 					whole.push(path);
 					// (one at a time: a folder can hold more than a call takes arguments)
 					for (const each of entriesUnder(fs, path, deleted)) {
-						entries.push(each);
+						add(each);
 					}
 				} else {
-					entries.push(entry);
+					add(entry);
 				}
 			}
 
-			post(entries);
+			if (entries.length > 0) {
+				post(entries);
+			}
 		},
 		"heard": function(message) {
 			if ("heard" in message) {
@@ -249,17 +315,13 @@ export function level(send: (message: Leveling, transfer: Transferable[]) => voi
 				return;
 			}
 
-			applying = true;
-
-			for (const entry of message.entries) {
-				try {
-					apply(entry);
-				} catch (error) {
-					failed(entry.path, error);
+			for (const { path } of message.entries) {
+				for (const each of [...late.keys()].filter((each) => each === path || under(each, path))) {
+					late.delete(each);
 				}
 			}
 
-			applying = false;
+			keep(message.entries);
 
 			if (!stands) {
 				send({ "heard": message.seq }, []);
@@ -302,23 +364,29 @@ if (isEntry(import.meta)) {
 		const editor = side("editor");
 		const host = side("host");
 
+		// (what each has said until now is heard, in the order it said it)
+		function exchange(): void {
+			editor.tell();
+			host.tell();
+
+			for (const message of said.editor.splice(0)) {
+				host.heard(message);
+			}
+
+			for (const message of said.host.splice(0)) {
+				editor.heard(message);
+			}
+		}
+
 		return {
 			"editor": editor,
 			"host": host,
-			// (everything said is heard, in the order each said it, until neither has more to say)
+			"exchange": exchange,
+			// (until neither has more to say)
 			"settle": function() {
 				do {
-					editor.tell();
-					host.tell();
-
-					for (const message of said.editor.splice(0)) {
-						host.heard(message);
-					}
-
-					for (const message of said.host.splice(0)) {
-						editor.heard(message);
-					}
-				} while (said.editor.length > 0 || said.host.length > 0);
+					exchange();
+				} while (said.editor.length > 0 || said.host.length > 0 || editor.waits() || host.waits());
 
 				const listed = ({ fs }: typeof editor) => [
 					...entriesUnder(fs, "/workspace", false)
@@ -387,6 +455,49 @@ if (isEntry(import.meta)) {
 			"src": "/",
 			"src/main.ts": "two"
 		});
+	}
+
+	// A file still being written, or read, waits until it isn't, on either side, and nothing else waits with it.
+	{
+		const { editor, host, exchange, settle } = copies();
+
+		editor.fs.mkdirSync("/workspace", { "recursive": true });
+		editor.fs.writeFileSync("/workspace/read.txt", "one");
+		settle();
+
+		editor.fs.writeFileSync("/workspace/written.txt", "");
+		host.fs.writeFileSync("/workspace/read.txt", "two");
+
+		const file = await editor.fs.promises.open("/workspace/written.txt", "r+");
+		const read = await editor.fs.promises.open("/workspace/read.txt", "r");
+		const using = [file.write("x".repeat(100_000)), read.read(new Uint8Array(3))];
+
+		while ("bytes" in entryOf(editor.fs, "/workspace/written.txt")) {
+			await Promise.resolve();
+		}
+
+		editor.fs.writeFileSync("/workspace/beside.txt", "b");
+		exchange();
+		assert.equal(host.fs.readFileSync("/workspace/beside.txt", "utf8"), "b");
+		assert.equal(editor.fs.readFileSync("/workspace/read.txt", "utf8"), "one");
+		await Promise.all(using);
+		assert.equal(settle()["written.txt"].length, 100_000);
+		assert.equal(editor.fs.readFileSync("/workspace/read.txt", "utf8"), "two");
+		assert.equal(host.fs.readFileSync("/workspace/beside.txt", "utf8"), "b");
+
+		// (and so does a folder something is being put in, told whole as it's new)
+		editor.fs.mkdirSync("/workspace/folder");
+
+		const putting = editor.fs.promises.writeFile("/workspace/folder/in.txt", "in");
+
+		while (namesIn(editor.fs, "/workspace/folder") !== "busy") {
+			await Promise.resolve();
+		}
+
+		exchange();
+		assert.equal(host.fs.existsSync("/workspace/folder"), false);
+		await putting;
+		assert.equal(settle()["folder/in.txt"], "in");
 	}
 
 	// Where both changed something before hearing of the other's, the editor's stands, and what the two didn't both change is kept.

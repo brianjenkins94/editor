@@ -8,7 +8,7 @@ import type { Ended } from "./worker";
 // `live` asks nothing (D-17). `enter` is the line (from 0) of a program the editor wrote, whose call the person steps into:
 // the session stops where that call's own code starts, and never shows the program that made it.
 // Its `run`, when the starter lists it (the run registry's), is the id the run is kept under.
-export interface Launched { "title": string; "run"?: string; "running": Pick<Running, "args" | "cwd" | "imports" | "execArgv" | "env" | "typing" | "log" | "write" | "listening" | "stopped">; "agent"?: true; "live"?: true; "enter"?: number }
+export interface Launched { "title": string; "run"?: string; "running": Pick<Running, "args" | "cwd" | "imports" | "execArgv" | "env" | "typing" | "channel" | "log" | "write" | "listening" | "stopped">; "agent"?: true; "live"?: true; "enter"?: number }
 
 const launches = new Map<string, Launched & { "ended": PromiseWithResolvers<Ended | undefined> }>();
 
@@ -66,4 +66,20 @@ export async function runInSession(vscode: typeof vscodeApi, file: string, launc
 	}
 
 	return ended.promise;
+}
+
+// A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw, and a program's own for one that
+// called process.exit.
+export function exitOf(result: Ended | undefined): number {
+	if (result === undefined) {
+		return 130;
+	}
+
+	if (result.exit !== undefined) {
+		return result.exit;
+	}
+
+	return "error" in result
+		? 1
+		: 0;
 }

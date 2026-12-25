@@ -1,5 +1,9 @@
 {
   "title": "A server's cookies reach its page",
-  "why": "A cookie a run's server sets reaches its page and goes back with the page's requests to that server, so a sign-in flow works. The service worker answers a page with a Response it makes (coi-serviceworker.ts), and under the Fetch spec that Response's headers drop Set-Cookie, so a server's cookie never reaches its page; that's read from the spec, not yet tried. The service worker would keep a jar for each server. Every server's pages share the editor's origin, its localStorage, IndexedDB and document.cookie, where on a machine each port is its own origin: kept apart by port only if something needs it.",
-  "parent": "F-23"
+  "why": "A cookie a run's server sets reaches its page and goes back with the page's requests to that server, so signing in to a program works (preview-port.spec.ts). The service worker answers a page with a Response it makes (packages/editor/coi-serviceworker.ts), whose Set-Cookie the browser drops, and a request it hears doesn't say its Cookie, so it keeps them itself, in the browser's cookieStore. That reads a service worker only the cookies at paths under its own script, so what a server is sent is kept there, where nothing is ever asked for, and what its page reads at the server's address: a cookie that's HttpOnly has only the first. One for the whole server is for every server of the tab, as the ports of localhost share theirs, and one the page sets for a path is kept in both places (packages/editor/shared/cookie-paths.ts, run in it before its own scripts). None is the editor's, nor sent to the site that serves it. Every server's pages still share the editor's origin, its localStorage and IndexedDB, where on a machine each port is its own origin: kept apart by port only if something needs it.",
+  "parent": "F-5",
+  "owns": [
+    "packages/editor/shared/server-cookies.ts",
+    "packages/editor/shared/cookie-paths.ts"
+  ]
 }

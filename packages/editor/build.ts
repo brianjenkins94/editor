@@ -201,6 +201,34 @@ function releasePlugin(): Plugin {
 	};
 }
 
+// The dev server builds ESLint's bundle as a page first asks for it, so it opens without waiting for that: seconds on a
+// machine, and two minutes in the editor (F-133).
+function eslintPlugin(): Plugin {
+	let built: Promise<void> | undefined;
+
+	return {
+		"name": "eslint-bundle",
+		"configureServer": function(server) {
+			server.middlewares.use(function(req, _res, next) {
+				if (!/\/eslint\/(?:bundle\.mjs|files\.json)(?:\?|$)/u.test(req.url ?? "")) {
+					next();
+
+					return;
+				}
+
+				built ??= buildESLint(true);
+				built.then(() => {
+					next();
+				}, (error: unknown) => {
+					// (asked again, it's tried again)
+					built = undefined;
+					next(error);
+				});
+			});
+		}
+	};
+}
+
 export function hostPlugins(): PluginOption[] {
 	return [
 		releasePlugin(),
@@ -226,6 +254,7 @@ export function hostPlugins(): PluginOption[] {
 				});
 			}
 		},
+		eslintPlugin(),
 		editorWorkspacePlugin(),
 		editorTypesPlugin(),
 		vscodePlugin(),
@@ -281,17 +310,21 @@ async function buildESLint(watch: boolean): Promise<void> {
 		return;
 	}
 
+	logger.info("building ESLint's bundle...");
+
 	const out = path.join(root, "dist", "eslint");
 	const since = Date.now();
 
 	keepBuilt("eslint", since, [...builders(), ...await eslintBundle(out)], ["bundle.mjs", "files.json"].map((file) => path.join(out, file)));
 }
 
-// What's served beside the editor's page, built. Watched, for the dev server, ESLint's bundle and the workbench are used
-// as they were built if nothing they're made from has changed, and then what's given back builds the workbench as one of
-// its files, which it names, first changes.
+// What's served beside the editor's page, built. Watched, for the dev server, ESLint's bundle waits until it's asked for
+// (eslintPlugin), and the workbench is used as it was built if nothing it's made from has changed, and then what's given
+// back builds it as one of its files, which it names, first changes.
 export async function preBuild(watch = false): Promise<{ "files": string[]; "build": () => Promise<void> } | undefined> {
-	await buildESLint(watch);
+	if (!watch) {
+		await buildESLint(false);
+	}
 
 	const files = watch
 		? keptBuilt("workbench")

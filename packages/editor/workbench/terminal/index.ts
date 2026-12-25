@@ -100,11 +100,14 @@ function shellOf(module: typeof import("just-bash/browser"), host: CommandHost):
 	};
 }
 
+// (what runs node, once the terminals are served)
+let served: NodeRunner | undefined;
+
 const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
 
 // A command a program starts, run as the terminal runs it, over the same files and catalog, with no terminal to show it
 // in (D-46). One that neither the catalog nor just-bash has isn't there, as a machine without it says (ENOENT).
-export async function runCommand(api: VscodeApi, hub: Hub, command: string, args: string[], { cwd, env, input }: { "cwd": string; "env": Record<string, string | undefined>; "input"?: string }): Promise<Spawned> {
+export async function runCommand(api: VscodeApi, hub: Hub, command: string, args: string[], { cwd, env, input, signal }: { "cwd": string; "env": Record<string, string | undefined>; "input"?: string; "signal"?: AbortSignal }): Promise<Spawned> {
 	const module = await import("just-bash/browser");
 
 	if (!COMMANDS.some((each) => each.name === command) && !module.getCommandNames().includes(command)) {
@@ -128,8 +131,8 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 			"clear": () => undefined
 		},
 		"api": api,
-		// (a program's node is a run of its own, D-13, so nothing here runs one)
-		"runner": undefined,
+		// (a shell's line may name node, which it runs as the terminal's does)
+		"runner": served,
 		"hub": hub,
 		"writeLive": function(stream, data) {
 			later[stream] += data;
@@ -152,6 +155,7 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 
 	const result = await session.exec(`${[command, ...args].map(quoted).join(" ")} > ${quoted(printed)}`, {
 		"cwd": cwd,
+		"signal": signal,
 		"env": Object.fromEntries(Object.entries({ ...env, "PWD": cwd }).filter(([, value]) => value !== undefined)),
 		...input === undefined
 			? {}
@@ -215,6 +219,8 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 	let draft = "";
 	let controller: AbortController | undefined;
 	let stdinBuffer = "";
+	// (what's typed while a command that reads nothing runs, for the prompt after it)
+	let ahead = "";
 	// (what types to the program this terminal runs, while one is)
 	let typing: ((typed: string | null) => void) | undefined;
 
@@ -249,7 +255,11 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 				"hub": hub,
 				"writeLive": writeLive,
 				"typing": function(type) {
+					const early = ahead;
+
 					typing = type;
+					ahead = "";
+					feedRunning(early);
 				},
 				"captured": () => captured,
 				"origin": { "terminal": terminal },
@@ -282,17 +292,17 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 		fire(`\r\n${workingDirectory(state.cwd)}${promptStart()}[1;36m${state.cwd}[0m $ ${commandStart()}`);
 	};
 
-	const runLine = async (input: string): Promise<void> => {
+	const runLine = async (command: string): Promise<void> => {
 		const abort = new AbortController();
 		const { signal } = abort;
 
 		running = true;
 		controller = abort;
-		const runs = input.trim() !== "";
+		const runs = command.trim() !== "";
 		let exitCode = 0;
 
 		if (runs) {
-			fire(commandLine(input) + commandExecuted());
+			fire(commandLine(command) + commandExecuted());
 		}
 
 		try {
@@ -315,8 +325,8 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 				}
 			};
 
-			const statements = statementsOf(input, STREAMING) ?? [
-				{ "text": input, "then": "" as const }
+			const statements = statementsOf(command, STREAMING) ?? [
+				{ "text": command, "then": "" as const }
 			];
 
 			for (let index = 0; index < statements.length && !signal.aborted; index += 1) {
@@ -348,13 +358,20 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 		} finally {
 			running = false;
 			controller = undefined;
-			stdinBuffer = "";
+			typing = undefined;
 			line = "";
 			pos = 0;
 			fire(runs
 				? commandFinished(signal.aborted ? 130 : exitCode)
 				: commandFinished());
 			prompt();
+
+			// (and the end of a line its program never took)
+			const typed = stdinBuffer + ahead;
+
+			stdinBuffer = "";
+			ahead = "";
+			input(typed);
 		}
 	};
 
@@ -365,12 +382,15 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 			if (code === 0x03) {
 				fire("^C\r\n");
 				stdinBuffer = "";
+				ahead = "";
 				controller?.abort();
 
 				return;
 			}
 
-			if (typing !== undefined) {
+			if (typing === undefined) {
+				ahead += character;
+			} else {
 				if (code === 0x0D || code === 0x0A) {
 					fire("\r\n");
 					typing(`${stdinBuffer}\n`);
@@ -642,7 +662,7 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 			return;
 		}
 
-		for (const character of data) {
+		for (const [index, character] of [...data].entries()) {
 			const code = character.charCodeAt(0);
 
 			if (inEscape) {
@@ -662,6 +682,8 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 				histIndex = history.length;
 				draft = "";
 				void runLine(command);
+				// (the lines after it, as when several are pasted)
+				input([...data].slice(index + 1).join(""));
 
 				return;
 			} else if (code === 0x7F || code === 0x08) {
@@ -750,6 +772,7 @@ function runIn(shell: Shell, line: string, signal: AbortSignal): Promise<{ "exit
 const SERVED_MS = 5000;
 
 export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, parent: Logger = log): void {
+	served = runner;
 	serve(hub, "terminal.run", async (args, { signal }) => {
 		const { line, terminal } = args as { "line": string; "terminal"?: number };
 

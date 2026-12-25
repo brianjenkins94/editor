@@ -1,4 +1,5 @@
 import type { Hub } from "@brianjenkins94/hub";
+import type { RunInfo } from "../shared/runs";
 import { requestOnce, serving } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 
@@ -7,12 +8,20 @@ const LOCALHOST = /^(?:localhost|127\.0\.0\.1|\[::1\])$/u;
 const NO_BODY = new Set([101, 204, 205, 304]);
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const MOST_REDIRECTS = 20;
+const STARTING_MS = 60_000;
 
 interface Answer { "status": number; "statusText"?: string; "headers": Record<string, string>; "body"?: Uint8Array<ArrayBuffer> }
 
+// Whether a server started in the background (a line's &) may be yet to listen: one that has begun and serves nothing.
+async function startsServer(hub: Hub): Promise<boolean> {
+	const runs = await requestOnce(hub, "runs.list", undefined, { "timeoutMs": 5000 }).catch(() => []) as RunInfo[];
+
+	return runs.some(({ state, origin, served, startedAt }) => state === "running" && "background" in origin && served !== true && Date.now() - startedAt < STARTING_MS);
+}
+
 // A fetch that a server another run in this tab has at localhost answers, as a preview's page reaches it (D-29), and that
-// gives the rest to `elsewhere`.
-export function tabLoopback(hub: Hub, tabbed: Promise<string | undefined>, elsewhere: typeof fetch): typeof fetch {
+// gives the rest to `elsewhere`, or to `early` where a server that's starting may be what it's for.
+export function tabLoopback(hub: Hub, tabbed: Promise<string | undefined>, elsewhere: typeof fetch, early = elsewhere): typeof fetch {
 	return async function(input, init) {
 		const request = new Request(input, init);
 		const url = new URL(request.url);
@@ -23,8 +32,17 @@ export function tabLoopback(hub: Hub, tabbed: Promise<string | undefined>, elsew
 			? "80"
 			: url.port}`;
 
-		if (tab === undefined || !serving(hub, route)) {
+		if (tab === undefined) {
 			return elsewhere(request);
+		}
+
+		if (!serving(hub, route)) {
+			const starting = await startsServer(hub);
+
+			// (it may have begun to serve as that was asked)
+			if (!serving(hub, route)) {
+				return (starting ? early : elsewhere)(request);
+			}
 		}
 
 		const { status, statusText, headers, body } = await requestOnce(hub, route, {
@@ -91,7 +109,7 @@ if (isEntry(import.meta)) {
 		outside.push((input as Request).url);
 
 		return Promise.resolve(new Response("outside"));
-	}));
+	}, async () => Promise.resolve(new Response("early"))));
 	const text = async (...given: Parameters<typeof fetch>) => (await asks(...given)).text();
 
 	assert.equal(await text("http://localhost:4321/a?b=1", { "method": "POST", "body": "said" }), "POST /a?b=1 localhost:4321 said");
@@ -100,4 +118,12 @@ if (isEntry(import.meta)) {
 	assert.equal(await text("http://localhost:4322/"), "outside");
 	assert.equal(await text("https://example.com:4321/"), "outside");
 	assert.deepEqual(outside, ["http://localhost:4322/", "https://example.com:4321/"]);
+
+	// A port no one serves is early while a server started in the background serves nothing yet, and outside once it does.
+	const background: RunInfo = { "id": "1", "title": "node serve.mjs", "kind": "task", "cwd": "/", "origin": { "terminal": 1, "background": true }, "state": "running", "startedAt": Date.now() };
+
+	serve(hub, "runs.list", () => [background]);
+	assert.equal(await text("http://localhost:4322/"), "early");
+	background.served = true;
+	assert.equal(await text("http://localhost:4322/"), "outside");
 }

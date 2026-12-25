@@ -1,0 +1,5 @@
+{
+  "title": "A thread's effects are decided too",
+  "why": "What a program does to the world is decided at the call (F-58), but not what its worker_threads do: a thread writes files and fetches under no policy, and nothing asks on its behalf (D-27). A program that moves a write into a thread has it done unasked.",
+  "parent": "F-58"
+}

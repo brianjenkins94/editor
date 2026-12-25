@@ -225,6 +225,10 @@ async function sayWhatHappened(session) {
 		}
 	}
 
+	for (const line of session.printed().filter((each) => each.includes("a test failed {"))) {
+		console.log(`[in-editor] ${line.slice(0, 2000)}`);
+	}
+
 	console.log(`[in-editor] printed:\n  ${session.printed().filter((line) => !/^\{"context|^%c|^console\.group|^\s*$|^[←→]|observability\.|node_modules|ata\.|\.cdn/u.test(line)).slice(-120).map((line) => line.slice(0, 220)).join("\n  ")}`);
 }
 

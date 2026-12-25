@@ -4,7 +4,7 @@ import ts from "typescript";
 import { generator, generatorFunction } from "./generators";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
-const { isClassDeclaration, isComputedPropertyName, isFunctionDeclaration, isGetAccessorDeclaration, isIdentifier, isOmittedExpression, isSetAccessorDeclaration, isVariableStatement } = ts;
+const { isClassDeclaration, isClassLike, isComputedPropertyName, isEnumDeclaration, isFunctionDeclaration, isFunctionLike, isGetAccessorDeclaration, isIdentifier, isOmittedExpression, isSetAccessorDeclaration, isVariableDeclarationList, isVariableStatement } = ts;
 const { "BlockScoped": BLOCK_SCOPED, "None": NONE, "AwaitUsing": AWAIT_USING } = ts.NodeFlags;
 
 // WARN: SyntaxKind gives some numbers two names, a kind's own and a range marker's (`FirstStatement`): the marker's isn't the kind.
@@ -150,6 +150,8 @@ export type Callable = ts.FunctionDeclaration | ts.FunctionExpression | ts.Arrow
 export class Closure {
 	public readonly declaration: Callable;
 	public readonly scope: Scope;
+	// (whether it reads its `arguments`, worked out as it's first called)
+	public arguments: boolean | undefined;
 
 	public constructor(declaration: Callable, scope: Scope) {
 		this.declaration = declaration;
@@ -337,6 +339,26 @@ export function closure(machine: Machine, declaration: Callable, scope: Scope): 
 	return machine.made(fn);
 }
 
+// A computed name's function is called what the key it gave is, `[Symbol.iterator]` for a symbol's.
+export function keyed(fn: object, key: PropertyKey): void {
+	const { value } = Object.getOwnPropertyDescriptor(fn, "name") as { "value": string };
+
+	Object.defineProperty(fn, "name", {
+		"value": value + (typeof key === "symbol"
+			? key.description === undefined
+				? ""
+				: `[${key.description}]`
+			: String(key))
+	});
+}
+
+// What a computed name's value is as a key: a symbol stays one, and anything else is its string.
+export function keyFrom(value: unknown): PropertyKey {
+	return typeof value === "symbol"
+		? value
+		: String(value);
+}
+
 // A handler for a node that runs its one expression, then hands that value to `then`.
 export function afterExpression(then: (machine: Machine, frame: Frame, value: unknown) => void): Handler {
 	return function(machine, frame) {
@@ -367,12 +389,8 @@ export function scoping(list: ts.VariableDeclarationList): ts.NodeFlags {
 	return list.flags & BLOCK_SCOPED;
 }
 
-// A declaration list tsval binds: `let`, `const` and `using`.
-export function lexical(list: ts.VariableDeclarationList): void {
-	if (scoping(list) === NONE) {
-		throw new NotYet("var is not yet implemented.");
-	}
-
+// A declaration list tsval binds: all but `await using`.
+export function bindable(list: ts.VariableDeclarationList): void {
 	if (scoping(list) === AWAIT_USING) {
 		throw new NotYet("await using is not yet implemented.");
 	}
@@ -391,6 +409,72 @@ export function bound(name: ts.BindingName): string[] {
 		: name.elements.flatMap((element) => (isOmittedExpression(element)
 				? []
 				: bound(element.name)));
+}
+
+// (the names `var`s bind, noted as they're hoisted, so a declaration of any other is told apart at once)
+const VAR_NAMES = new WeakSet<ts.Node>();
+
+// Whether a name a declaration binds is a `var`'s, which its function has had since it was called.
+export function isVar(name: ts.Identifier): boolean {
+	return VAR_NAMES.has(name);
+}
+
+function noteVars(name: ts.BindingName): void {
+	if (isIdentifier(name)) {
+		VAR_NAMES.add(name);
+
+		return;
+	}
+
+	for (const element of name.elements) {
+		if (!isOmittedExpression(element)) {
+			noteVars(element.name);
+		}
+	}
+}
+
+const VARS = new WeakMap<ts.Node, string[]>();
+
+// A function's `var`s, or a module's, wherever in it they're declared, are bound at its start, undefined until they're
+// assigned, but for one its parameters or functions have named.
+export function hoistVars(body: ts.Node, scope: Scope): void {
+	let names = VARS.get(body);
+
+	if (names === undefined) {
+		const found: string[] = [];
+
+		ts.forEachChild(body, function visit(node) {
+			if (isFunctionLike(node) || isClassLike(node) || (isVariableStatement(node) && ambient(node))) {
+				return;
+			}
+
+			if (isVariableDeclarationList(node) && scoping(node) === NONE) {
+				for (const { name } of node.declarations) {
+					found.push(...bound(name));
+					noteVars(name);
+				}
+			}
+
+			ts.forEachChild(node, visit);
+		});
+		names = found;
+		VARS.set(body, names);
+	}
+
+	for (const name of names) {
+		if (!scope.bindings.has(name)) {
+			scope.bindings.set(name, undefined);
+		}
+	}
+}
+
+// Whether a function reads its call's `arguments`, itself or in an arrow, which has its function's.
+export function readsArguments({ parameters, body }: Callable): boolean {
+	const visit = (node: ts.Node): boolean => (isIdentifier(node)
+		? node.text === "arguments"
+		: (!isFunctionLike(node) || ts.isArrowFunction(node)) && ts.forEachChild(node, visit) === true);
+
+	return [...parameters, body].some((node) => node.getSourceFile().text.slice(node.pos, node.end).includes("arguments") && visit(node));
 }
 
 // What a list of statements binds at its start, in order: a function declared in it, or a name in its dead zone. Worked
@@ -413,7 +497,7 @@ function hoisted(statements: readonly ts.Statement[]): (ts.FunctionDeclaration |
 			for (const declaration of statement.declarationList.declarations) {
 				plan.push(...bound(declaration.name));
 			}
-		} else if (isClassDeclaration(statement) && !ambient(statement) && statement.name !== undefined) {
+		} else if ((isClassDeclaration(statement) || isEnumDeclaration(statement)) && !ambient(statement) && statement.name !== undefined) {
 			plan.push(statement.name.text);
 		}
 	}

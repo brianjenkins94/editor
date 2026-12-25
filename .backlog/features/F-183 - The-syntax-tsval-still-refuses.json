@@ -1,0 +1,5 @@
+{
+  "title": "The syntax tsval still refuses",
+  "why": "Decorators, a class's auto-accessors, `await using` and a direct eval stop a program with \"not yet implemented\", as no program run here has needed one. They're what was left of 150 snippets of ordinary JavaScript run in tsval and in Node beside each other. A parameter's default that closes over a name the function's body declares again as a `var` sees the body's, where Node's sees the one outside.",
+  "parent": "F-44"
+}

@@ -3,7 +3,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
-import type { Answer, Breakpoints } from "../run/paused";
+import type { Answer, Breakpoint, Breakpoints, Evaluated } from "../run/paused";
 import type { Ended, Paused } from "../run/worker";
 import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
@@ -12,7 +12,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { installDecide } from "../capabilities/decide";
 import { installPolicy } from "../capabilities/policy";
 import { exitOf, runInWorker } from "../run";
-import { CONTINUE, CONTROL_BYTES, decide, PAUSE, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "../run/paused";
+import { CONTINUE, CONTROL_BYTES, decide, EVALUATE, isHits, PAUSE, putExpression, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "../run/paused";
 import { launchOf, sharedBuffer } from "../run/session";
 import { serveDriven } from "./driven";
 
@@ -149,18 +149,28 @@ const WENT_ON = "The program went on before it answered.";
 // What the stopped program's worker answers, one question at a time: it reads the word as it wakes. A question asked at
 // a stop the program has gone on from, before it was answered, is answered as failed, so the ones after it aren't kept
 // waiting.
-function ask(session: Session, question: number, argument = 0): Promise<Answer> {
+function ask(session: Session, question: number, argument = 0, expression?: string): Promise<Answer> {
 	const at = session.paused;
 
 	if (at === undefined) {
 		return Promise.reject(new Error("The program isn't stopped, so there's nothing to show of it."));
 	}
 
-	const asked = session.asking.then(() => new Promise<Answer>(function(resolve) {
+	const asked = session.asking.then(() => new Promise<Answer>(function(resolve, reject) {
 		if (session.paused !== at) {
 			resolve({ "failed": WENT_ON });
 
 			return;
+		}
+
+		if (expression !== undefined) {
+			try {
+				putExpression(session.control, expression);
+			} catch (error) {
+				reject(error as Error);
+
+				return;
+			}
 		}
 
 		session.answered = resolve;
@@ -168,7 +178,7 @@ function ask(session: Session, question: number, argument = 0): Promise<Answer> 
 		put(session, question);
 	}));
 
-	session.asking = asked;
+	session.asking = asked.catch(() => undefined);
 
 	return asked.then(function(answer) {
 		if ("failed" in answer) {
@@ -177,6 +187,27 @@ function ask(session: Session, question: number, argument = 0): Promise<Answer> 
 
 		return answer;
 	});
+}
+
+// What an expression is worth in a call of the stopped program's (by its frame's id, from 1): the code runs, so it can
+// set what the program sees, and then the views that show that ask again.
+async function evaluate(session: Session, expression: string, frame: unknown, sets: boolean): Promise<Evaluated> {
+	const evaluated = await ask(session, EVALUATE, typeof frame === "number"
+		? frame - 1
+		: 0, expression) as Evaluated;
+
+	if (sets) {
+		session.then(function() {
+			session.event("invalidated", { "areas": ["variables"] });
+		});
+	}
+
+	return evaluated;
+}
+
+function setBreaking(session: Session, set: Partial<Breakpoints>): void {
+	session.breakpoints = { ...session.breakpoints, ...set };
+	session.breaking?.(session.breakpoints);
 }
 
 // The stopped program goes on, and what it hadn't answered won't be. (an answer already on its way finds nothing waiting)
@@ -217,7 +248,21 @@ const REQUESTS: Record<string, Handler> = {
 			session.event("initialized");
 		});
 
-		return { "supportsConfigurationDoneRequest": true, "supportsStepBack": true, "supportsTerminateRequest": true };
+		return {
+			"supportsConfigurationDoneRequest": true,
+			"supportsStepBack": true,
+			"supportsTerminateRequest": true,
+			"supportsEvaluateForHovers": true,
+			"supportsSetExpression": true,
+			"supportsConditionalBreakpoints": true,
+			"supportsHitConditionalBreakpoints": true,
+			"supportsLogPoints": true,
+			"supportsExceptionInfoRequest": true,
+			"exceptionBreakpointFilters": [
+				{ "filter": "all", "label": "All Exceptions", "description": "Stops where the program throws, whether or not it catches it." },
+				{ "filter": "uncaught", "label": "Uncaught Exceptions", "description": "Stops where the program throws what no catch it's in takes." }
+			]
+		};
 	},
 	"launch": function(session, args) {
 		sharedBuffer(session.buffer);
@@ -230,19 +275,69 @@ const REQUESTS: Record<string, Handler> = {
 	// (a file's breakpoints, all of them each time, and as the program runs too. One where no statement starts is moved to the
 	// next in its function, and one with none to move to says so)
 	"setBreakpoints": async function(session, args) {
-		const { source, breakpoints = [] } = args as { "source": { "path": string }; "breakpoints"?: { "line": number }[] };
+		const { source, breakpoints = [] } = args as { "source": { "path": string }; "breakpoints"?: { "line": number; "condition"?: string; "hitCondition"?: string; "logMessage"?: string }[] };
 
 		// (by its URI's path, as tsval names the file: VS Code gives a path as the platform writes one, backslashes on Windows)
 		const uri = session.vscode.Uri.file(source.path);
 		const stops = await stopsOf(session.vscode, uri, breakpoints.map((breakpoint) => breakpoint.line));
 
-		session.breakpoints[uri.path] = stops.filter((line) => line !== undefined).map((line) => line - FIRST_LINE);
-		session.breaking?.(session.breakpoints);
+		const wrong = stops.map(function(line, index) {
+			const { hitCondition } = breakpoints[index];
+
+			if (line === undefined) {
+				return "Nothing starts here, or after it in its function, for the program to stop at.";
+			}
+
+			return hitCondition === undefined || isHits(hitCondition)
+				? undefined
+				: `A hit count is a number, or one after >, >=, <, <=, == or %: ${hitCondition} isn't.`;
+		});
+
+		setBreaking(session, {
+			"files": {
+				...session.breakpoints.files,
+				[uri.path]: stops.flatMap(function(line, index): Breakpoint[] {
+					const { condition, hitCondition, logMessage } = breakpoints[index];
+
+					return wrong[index] === undefined
+						? [
+								{
+									"line": line - FIRST_LINE,
+									"condition": condition,
+									"hits": hitCondition,
+									"log": logMessage
+								}
+							]
+						: [];
+				})
+			}
+		});
 
 		return {
-			"breakpoints": stops.map((line, index) => (line === undefined
-				? { "verified": false, "line": breakpoints[index].line, "message": "Nothing starts here, or after it in its function, for the program to stop at." }
-				: { "verified": true, "line": line }))
+			"breakpoints": stops.map((line, index) => (wrong[index] === undefined
+				? { "verified": true, "line": line }
+				: { "verified": false, "line": line ?? breakpoints[index].line, "message": wrong[index] }))
+		};
+	},
+	"setExceptionBreakpoints": function(session, args) {
+		const filters = args["filters"] as string[];
+
+		setBreaking(session, {
+			"thrown": (["all", "uncaught"] as const).find((filter) => filters.includes(filter))
+		});
+
+		return undefined;
+	},
+	"exceptionInfo": function(session) {
+		const { thrown } = session.paused;
+
+		return {
+			"exceptionId": thrown.name,
+			"description": thrown.message,
+			"breakMode": thrown.caught
+				? "always"
+				: "unhandled",
+			"details": { "message": thrown.message, "typeName": thrown.name, "stackTrace": thrown.stack }
 		};
 	},
 	// The program runs once the breakpoints are set, and what it logs is the Debug Console's, or where what started the
@@ -268,7 +363,11 @@ const REQUESTS: Record<string, Handler> = {
 		// (an agent's run stops at none of the person's, and one that's entered stops at its call too)
 		const breakpointsOf = (breakpoints: Breakpoints): Breakpoints => (enter === undefined
 			? breakpoints
-			: { ...breakpoints, [program]: [enter] });
+			: { ...breakpoints, "files": { ...breakpoints.files, [program]: [{ "line": enter }] } });
+		// (a live run starts as a file's saved, so only a breakpoint stops it)
+		const thrownOf = ({ thrown, ...breakpoints }: Breakpoints): Breakpoints => (live === true || thrown === undefined
+			? breakpoints
+			: { ...breakpoints, "thrown": thrown });
 
 		session.stop = resolve;
 		void launched?.running.stopped.then(resolve);
@@ -294,12 +393,12 @@ const REQUESTS: Record<string, Handler> = {
 					session.skip = skip;
 				},
 				"breakpoints": launched?.agent === true
-					? {}
-					: breakpointsOf(session.breakpoints),
+					? { "files": {} }
+					: breakpointsOf(thrownOf(session.breakpoints)),
 				"breaking": function(set) {
 					session.breaking = launched?.agent === true
 						? undefined
-						: (breakpoints) => { set(breakpointsOf(breakpoints)); };
+						: (breakpoints) => { set(breakpointsOf(thrownOf(breakpoints))); };
 				},
 				"control": session.control,
 				"controlling": function(tell) {
@@ -317,7 +416,13 @@ const REQUESTS: Record<string, Handler> = {
 					}
 
 					session.paused = at;
-					session.event("stopped", { "reason": at.reason, "threadId": 1 });
+					session.event("stopped", {
+						"reason": at.reason,
+						"threadId": 1,
+						...at.thrown === undefined
+							? {}
+							: { "text": `${at.thrown.name}: ${at.thrown.message}` }
+					});
 
 					if (at.ask !== undefined) {
 						session.event("ask", {
@@ -402,6 +507,19 @@ const REQUESTS: Record<string, Handler> = {
 		return {
 			"variables": await ask(session, VARIABLES, args["variablesReference"] as number)
 		};
+	},
+	// (what's typed in the Debug Console, watched, or under the pointer, in the call chosen in the Call Stack)
+	"evaluate": async function(session, args) {
+		const { expression, frameId, context } = args as { "expression": string; "frameId"?: number; "context"?: string };
+
+		return evaluate(session, expression, frameId, context === "repl");
+	},
+	// (Set Value, on a variable or something watched)
+	"setExpression": async function(session, args) {
+		const { expression, value, frameId } = args as { "expression": string; "value": string; "frameId"?: number };
+		const { result, variablesReference } = await evaluate(session, `${expression} = (${value}\n)`, frameId, true);
+
+		return { "value": result, "variablesReference": variablesReference };
 	},
 	"continue": function(session) {
 		resume(session, CONTINUE);
@@ -526,7 +644,7 @@ function adapterOf(vscode: typeof vscodeApi, { id, configuration }: vscodeApi.De
 		"bablr": bablr,
 		"runs": runs,
 		"span": span,
-		"breakpoints": {},
+		"breakpoints": { "files": {} },
 		"control": new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT),
 		"asking": Promise.resolve(),
 		"told": new Map(),

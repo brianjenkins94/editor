@@ -14,6 +14,7 @@ import { foldTimed, parseShared, parseTimed, reduce, timedText } from "@brianjen
 import { fs } from "@zenfs/core";
 import { functionsOf } from "../../silo/src/profile/functions";
 import { blobOid } from "../shared/blob-oid";
+import { adding, refreshed } from "./tabs";
 
 // What a run is, said once as it starts: what to call it, the file it runs, and what runs it (tsval, or the browser).
 // One that lasts, like the editor as it's used, is kept again as it goes, so its envelope stays on this machine (D-6).
@@ -213,25 +214,31 @@ function sharedOf(root: string, envelope: RunEnvelope): Shared {
 // A file's evidence, folded: from this machine's counts, or what's shared where it has none.
 async function keepFile(root: string, envelope: RunEnvelope, file: string, shared: () => Shared, fold: (known: Observation[]) => Observation[]): Promise<Observation[]> {
 	const local = `${root}/${localEvidencePath(envelope.user, envelope.environment, file)}`;
-	const counted = readText(local);
-	const folded = fold(counted === ""
-		? fromStable(shared().files[file] ?? [])
-		: parseEvidence(counted));
 
-	await write(local, evidenceText(folded, counted));
+	return adding(local, async function() {
+		const counted = readText(local);
+		const folded = fold(counted === ""
+			? fromStable(shared().files[file] ?? [])
+			: parseEvidence(counted));
 
-	return folded;
+		await write(local, evidenceText(folded, counted));
+
+		return folded;
+	});
 }
 
 // A file's samples, on this machine only (D-11): each value site's newest distinct values, while its evidence lasts.
 async function keepSamples(root: string, file: string, folded: Observation[], reports: { "span": string; "values": (boolean | number | string)[] }[]) {
 	const path = `${root}/${samplesPath(file)}`;
-	const known = readText(path);
-	const samples = foldSamples(parseSamples(known), reports, new Set(folded.filter((observation) => observation.kind === "value").map((observation) => observation.span)));
 
-	if (samples.length > 0 || known !== "") {
-		await write(path, samplesText(samples));
-	}
+	await adding(path, async function() {
+		const known = readText(path);
+		const samples = foldSamples(parseSamples(known), reports, new Set(folded.filter((observation) => observation.kind === "value").map((observation) => observation.span)));
+
+		if (samples.length > 0 || known !== "") {
+			await write(path, samplesText(samples));
+		}
+	});
 }
 
 // What a run's tests and ways in reached, kept in its user's evidence for its environment (D-10): each comes off what it
@@ -250,9 +257,13 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 			return read;
 		}
 
-		const before = fs.existsSync(listed)
+		const listedNow = () => (fs.existsSync(listed)
 			? parseReachers(readText(listed))
-			: shared().reachers;
+			: shared().reachers);
+
+		await refreshed(listed);
+
+		const before = listedNow();
 		const now = tests.map((test) => ({
 			"key": reachKey(test.file, test.name),
 			"file": test.file,
@@ -359,10 +370,10 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 			}
 		}
 
-		await write(listed, reachersText([
-			...before.filter((reacher) => !going.has(reacher.key)),
+		await adding(listed, async () => write(listed, reachersText([
+			...listedNow().filter((reacher) => !going.has(reacher.key)),
 			...now
-		]));
+		])));
 
 		span.end({ "files": files.size, "unparsed": Object.keys(unparsed).length });
 
@@ -402,7 +413,7 @@ async function keepTimes(root: string, envelope: RunEnvelope, took: Took[], pare
 	if (busyMs > 0) {
 		const path = `${root}/${localTimesDir(envelope.user)}/${environmentKey(envelope.environment)}/${envelope.entry}.jsonl`;
 
-		await write(path, timedText(foldTimed(parseTimed(readText(path)), now.map((each) => ({ ...each, "ms": each.ms * 1000 / busyMs })))));
+		await adding(path, async () => write(path, timedText(foldTimed(parseTimed(readText(path)), now.map((each) => ({ ...each, "ms": each.ms * 1000 / busyMs }))))));
 	}
 
 	span.end({ "ms": Math.round(busyMs), "functions": new Set(now.map((each) => each.file + "\0" + each.function)).size });
@@ -467,7 +478,7 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 		// (kept, with its times, before its evidence, which waits for BABLR to parse what ran, for minutes the first time: the
 		// tab can close by then)
 		await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
-		await fs.promises.appendFile(kept, envelopeLine(envelope));
+		await adding(kept, async () => fs.promises.appendFile(kept, envelopeLine(envelope)));
 
 		if (ended.took !== undefined) {
 			await keepTimes(root, envelope, ended.took, span);
@@ -480,7 +491,7 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 		if (Object.keys(unparsed).length > 0) {
 			envelope.unparsed = unparsed;
 			// (again, saying so: an id's last line is the one read)
-			await fs.promises.appendFile(kept, envelopeLine(envelope));
+			await adding(kept, async () => fs.promises.appendFile(kept, envelopeLine(envelope)));
 		}
 
 		span.end({ "kept": kept, "files": Object.keys(envelope.files).length });
@@ -520,6 +531,8 @@ export async function shareRuns(root: string, present: Present, parent: Logger):
 
 	const sharing = keeping.catch(() => undefined).then(async function() {
 		using span = parent.span("editor.workbench.runs.share");
+
+		await refreshed(`${root}/${LOCAL_DIR}`);
 
 		span.end(await reduce(root, userSlug(readText(`${root}/.git/config`)) ?? "local", present, span));
 	});

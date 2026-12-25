@@ -310,3 +310,38 @@ test("A program's console has each of Node's methods, as a package binds them al
 
 	await expect(workbench.locator(".repl")).toContainText("Console assert clear context count countReset createTask debug dir dirxml error group groupCollapsed groupEnd info log profile profileEnd table time timeEnd timeLog timeStamp trace warn", { "timeout": 30_000 });
 });
+
+test("Stopped, the Debug Console evaluates in the program, and what it sets shows in Variables", async ({ page }) => {
+	const workbench = await openEditor(page, { "shop.ts": SHOP });
+
+	await openFile(workbench, "shop.ts");
+	await toggleBreakpoint(workbench, 8);
+	await codeOf(workbench).press("F5");
+	await stoppedAt(workbench, 8);
+	await openLocal(workbench);
+	await expect(workbench.locator(".debug-variables").getByRole("treeitem", { "name": "sum, value 3" })).toBeVisible();
+
+	const input = workbench.locator(".repl-input-wrapper .native-edit-context, .repl-input-wrapper textarea").first();
+
+	await input.focus();
+	await input.pressSequentially("sum = prices.length * 100");
+	await input.press("Enter");
+	await expect(workbench.locator(".repl .evaluation-result")).toContainText("200", { "timeout": 30_000 });
+	await expect(workbench.locator(".debug-variables").getByRole("treeitem", { "name": "sum, value 200" })).toBeVisible({ "timeout": 30_000 });
+	await codeOf(workbench).press("F5");
+	await expect(workbench.locator(".repl")).toContainText("last", { "timeout": 30_000 });
+	await expect(workbench.locator(".repl")).toContainText("200");
+});
+
+test("With Uncaught Exceptions on, the program stops where it throws what nothing catches, and says what", async ({ page }) => {
+	const workbench = await openEditor(page, { "throws.ts": "try {\n\tthrow new Error(\"handled\");\n} catch {}\n\nfunction fail(reason: string) {\n\tthrow new Error(reason);\n}\n\nfail(\"not handled\");\n" });
+
+	await openFile(workbench, "throws.ts");
+	await toggleBreakpoint(workbench, 9);
+	await codeOf(workbench).press("F5");
+	await stoppedAt(workbench, 9);
+	await workbench.locator(".debug-breakpoints .breakpoint.exception", { "hasText": "Uncaught Exceptions" }).locator(".monaco-checkbox").click();
+	await codeOf(workbench).press("F5");
+	await stoppedAt(workbench, 6);
+	await expect(workbench.locator(".exception-widget")).toContainText("not handled", { "timeout": 30_000 });
+});

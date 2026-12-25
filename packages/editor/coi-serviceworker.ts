@@ -25,9 +25,11 @@
 import { createHub, createRpcClient, portTransport, serving } from "@brianjenkins94/hub";
 import { observe } from "@brianjenkins94/observability";
 import { NETWORK_PROBES } from "./shared/architecture";
+import { installCookiePaths } from "./shared/cookie-paths";
 import { installPageTap, PAGE_TAP, PREVIEW_WINDOW } from "./shared/page-tap";
+import { cookieOf, cookiePath } from "./shared/server-cookies";
 import { installSocketGate } from "./shared/socket-gate";
-import { parseVirtual, socketsOf } from "./shared/virtual-path";
+import { parseVirtual, socketsOf, virtualUrl } from "./shared/virtual-path";
 
 // The SW is a first-class hub node. Its otherwise-invisible lifecycle (CDN fallbacks, dev-server relays,
 // errors) is recorded through a source-scoped logger whose records — timed SPANS included — ride the hub to
@@ -382,10 +384,66 @@ async function gatedFetch(event, request) {
 // of its own runs: a script each, so neither stops the other.
 function withEditorScripts(html, prefix) {
 	// eslint-disable-next-line webawesome/no-html-in-strings -- it goes in the page of someone's app, whatever that's written in: a worker has no document to build it with
-	const script = `<script>(${installSocketGate.toString()})(${JSON.stringify(prefix + SOCKET_GATE)});</script><script>(${installPageTap.toString()})(${JSON.stringify(PAGE_TAP)}, ${JSON.stringify(PREVIEW_WINDOW)});</script>`;
+	const script = `<script>(${installSocketGate.toString()})(${JSON.stringify(prefix + SOCKET_GATE)});</script><script>(${installCookiePaths.toString()})(${JSON.stringify(cookieServers(prefix))});</script><script>(${installPageTap.toString()})(${JSON.stringify(PAGE_TAP)}, ${JSON.stringify(PREVIEW_WINDOW)});</script>`;
 	const head = /<head[^>]*>/iu.exec(html);
 
 	return head === null ? script + html : html.slice(0, head.index + head[0].length) + script + html.slice(head.index + head[0].length);
+}
+
+// ── a server's cookies (F-98) ──────────────────────────────────────────────────────────────────────────────
+// A Response made here can't set a cookie, and a request heard here doesn't say its own, so both go through the browser's
+// cookieStore. It reads a service worker only the cookies at paths under its own script, so each is kept there too, where
+// nothing is ever asked for: that's what a server is sent. The page's copy is at its server's address, and one that's
+// HttpOnly has none.
+interface CookieStore {
+	"set": (cookie: { "name": string; "value": string; "path": string; "expires"?: number; "sameSite": string }) => Promise<void>;
+	"delete": (cookie: { "name": string; "path": string }) => Promise<void>;
+	"getAll": (options: { "url": string }) => Promise<{ "name": string; "value": string }[]>;
+}
+
+const { cookieStore } = globalThis as unknown as { "cookieStore"?: CookieStore };
+
+// Where a server's cookies are kept, by its address's prefix: the page's, then what the server is sent.
+function cookieServers(prefix: string): string[] {
+	const { tab, port } = parseVirtual(prefix + "/");
+
+	return [prefix, `${globalThis.location.pathname}/${tab}/${String(port)}`];
+}
+
+// (without those kept at the site's root: the editor's own, and those of whatever else this machine serves at this host)
+async function cookiesFor(prefix: string, path: string): Promise<string> {
+	const said = async (at: string) => (await cookieStore.getAll({ "url": globalThis.location.origin + at })).map(({ name, value }) => `${name}=${value}`);
+	const site = await said(globalThis.location.pathname);
+
+	return (await said(cookieServers(prefix)[1] + path)).filter(function(cookie) {
+		const at = site.indexOf(cookie);
+
+		if (at !== -1) {
+			site.splice(at, 1);
+		}
+
+		return at === -1;
+	}).join("; ");
+}
+
+async function keepCookies(lines: string[], prefix: string, path: string): Promise<void> {
+	for (const line of lines) {
+		const cookie = cookieOf(line, path.replace(/[?#].*$/u, ""));
+
+		if (cookie === undefined) {
+			continue;
+		}
+
+		const { httpOnly, ...kept } = cookie;
+
+		for (const [index, server] of cookieServers(prefix).entries()) {
+			const at = cookiePath(server, kept.path);
+
+			await (kept.expires <= Date.now() || (httpOnly && index === 0) ? cookieStore.delete({ "name": kept.name, "path": at }) : cookieStore.set({ ...kept, "path": at })).catch((error: unknown) => {
+				swLog.warn("cookie not kept", { "cookie": kept.name, "error": String(error) });
+			});
+		}
+	}
 }
 
 // Each server of a tab answers its own port, at its own route: Run Spec's files port 0, a program's server the port it
@@ -404,6 +462,22 @@ async function handleVirtualRequest(request, tab, port, path) {
 			headers[key] = value;
 		});
 
+		// (another server of the tab's, asked at localhost, is sent them only when the page says so, as another origin is)
+		const address = parseVirtual(new URL(request.url).pathname);
+		const own = new URL(request.url).origin === globalThis.location.origin || request.credentials === "include";
+		const prefix = virtualUrl(SITE.pathname, tab, port).replace(/\/$/u, "");
+		const cookie = cookieStore === undefined || !own || request.credentials === "omit"
+			? ""
+			: await cookiesFor(prefix, path).catch(function(error: unknown) {
+				swLog.warn("cookies not read", { "error": String(error) });
+
+				return "";
+			});
+
+		if (cookie !== "") {
+			headers["cookie"] = cookie;
+		}
+
 		const { body, rest } = await requestStart(request);
 		const answering = rpc.request(route, { "port": port, "method": request.method, "url": path, "headers": headers, "body": rest === undefined ? body : undefined, "more": rest === undefined ? undefined : true, "stream": stream }, EXCHANGE_CALL);
 
@@ -411,7 +485,11 @@ async function handleVirtualRequest(request, tab, port, path) {
 			void sendBody(call, body, rest);
 		}
 
-		const response = await answering as { "status": number; "statusText"?: string; "headers": Record<string, string>; "body"?: Uint8Array<ArrayBuffer>; "stream"?: unknown };
+		const response = await answering as { "status": number; "statusText"?: string; "headers": Record<string, string>; "cookies"?: string[]; "body"?: Uint8Array<ArrayBuffer>; "stream"?: unknown };
+
+		if (cookieStore !== undefined && own) {
+			await keepCookies(response.cookies ?? [], prefix, path);
+		}
 
 		span.end({ "status": response.status, "streamed": response.stream !== undefined });
 
@@ -422,7 +500,6 @@ async function handleVirtualRequest(request, tab, port, path) {
 		}
 
 		let content: BodyInit = response.stream === undefined ? response.body : streamedBody(call, response.body);
-		const address = parseVirtual(new URL(request.url).pathname);
 
 		// A page of the server, when it's come whole: what it says is heard, and its sockets are asked about.
 		if (request.mode === "navigate" && address !== undefined && response.stream === undefined && /html/iu.test(new Headers(response.headers || {}).get("content-type") ?? "")) {

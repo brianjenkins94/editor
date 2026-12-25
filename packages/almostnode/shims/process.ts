@@ -6,6 +6,7 @@
 
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
+import { carried } from "./async_hooks";
 
 // eslint-disable-next-line ts/no-explicit-any -- a listener takes whatever its event passes, so its parameters can be any type
 export type EventListener = (...args: any[]) => void;
@@ -233,6 +234,7 @@ export function createProcess(options?: {
   // Create an EventEmitter for process events
 	const emitter = new EventEmitter();
 	const startTime = Date.now();
+	let exiting = false;
 
 	const proc: Process = {
 		"env": env,
@@ -242,7 +244,6 @@ export function createProcess(options?: {
 		},
 
 		"chdir": function(directory: string) {
-			console.log("[process] chdir called:", directory, "from:", currentDir);
 			if (!directory.startsWith("/")) {
 				directory = currentDir + "/" + directory;
 			}
@@ -268,18 +269,28 @@ export function createProcess(options?: {
 		"pid": 1,
 		"ppid": 0,
 
-		"exit": function(code = 0) {
-			emitter.emit("exit", code);
-			if (options?.onExit) {
-				options.onExit(code);
+		// (once: a listener of "exit" that exits, or sets its code, only changes what it exits with)
+		"exit": function(code) {
+			if (code !== undefined) {
+				proc.exitCode = code;
 			}
 
-			throw new Error(`Process exited with code ${code}`);
+			proc.exitCode ??= 0;
+
+			if (!exiting) {
+				exiting = true;
+				emitter.emit("exit", proc.exitCode);
+				options?.onExit?.(Number(proc.exitCode));
+			}
+
+			throw new Error(`Process exited with code ${proc.exitCode}`);
 		},
 
 		"nextTick": function(callback, ...args) {
+			const kept = carried(callback);
+
 			ticks.push(function() {
-				callback(...args);
+				kept(...args);
 			});
 
 			if (ticks.length === 1) {

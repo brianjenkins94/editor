@@ -2,9 +2,10 @@ import type { Scope } from "./bindings";
 import type { PrivateName } from "./classes";
 import type { Frame, Handler, Machine } from "./machine";
 import ts from "typescript";
-import { afterExpression, NotYet, notYet, nullish, property } from "./bindings";
-import { privateName, readPrivate, writePrivate } from "./classes";
+import { afterExpression, notYet, nullish, property } from "./bindings";
+import { privateName, readPrivate, readSuper, Super, writePrivate } from "./classes";
 import { numeric, SHORT } from "./expressions";
+import { dispose, taken, takesApart, valueOrDefault } from "./statements";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
 const { isElementAccessExpression, isIdentifier, isParenthesizedExpression, isPostfixUnaryExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression } = ts;
@@ -29,6 +30,16 @@ const BINARY = new Map<ts.SyntaxKind, Binary>([
 		ts.SyntaxKind.ExclamationEqualsEqualsToken,
 		(one, other) => one !== other
 	],
+	/* eslint-disable eqeqeq -- the program's own */
+	[
+		ts.SyntaxKind.EqualsEqualsToken,
+		(one, other) => one == other
+	],
+	[
+		ts.SyntaxKind.ExclamationEqualsToken,
+		(one, other) => one != other
+	],
+	/* eslint-enable eqeqeq */
 	[
 		ts.SyntaxKind.PlusToken,
 		(one, other) => (one as string) + (other as string)
@@ -112,6 +123,7 @@ const COMPOUND = new Map<ts.SyntaxKind, ts.SyntaxKind>([
 	[ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.PlusToken],
 	[ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.MinusToken],
 	[ts.SyntaxKind.AsteriskEqualsToken, ts.SyntaxKind.AsteriskToken],
+	[ts.SyntaxKind.AsteriskAsteriskEqualsToken, ts.SyntaxKind.AsteriskAsteriskToken],
 	[ts.SyntaxKind.SlashEqualsToken, ts.SyntaxKind.SlashToken],
 	[ts.SyntaxKind.PercentEqualsToken, ts.SyntaxKind.PercentToken],
 	[ts.SyntaxKind.AmpersandEqualsToken, ts.SyntaxKind.AmpersandToken],
@@ -160,7 +172,8 @@ const UNARY = new Map<ts.SyntaxKind, (value: unknown) => unknown>([
 	],
 	[
 		ts.SyntaxKind.PlusToken,
-		(value) => Number(value)
+		// eslint-disable-next-line no-implicit-coercion, ts/no-unnecessary-type-conversion -- Number() takes a BigInt, which `+` throws at
+		(value) => +(value as number)
 	],
 	[
 		ts.SyntaxKind.TildeToken,
@@ -184,10 +197,6 @@ function reference(machine: Machine, frame: Frame, target: ts.Expression): boole
 
 	if (!isElementAccessExpression(target) && !isPropertyAccessExpression(target)) {
 		throw notYet(target);
-	}
-
-	if (target.expression.kind === SUPER_KEYWORD) {
-		throw new NotYet("Writing a super property, as super.name = value, is not yet implemented.");
 	}
 
 	if (frame.phase === 0) {
@@ -237,6 +246,10 @@ function read(machine: Machine, frame: Frame): unknown {
 		return readPrivate(hidden, object);
 	}
 
+	if (object instanceof Super) {
+		return readSuper(object, key);
+	}
+
 	return name === undefined
 		? property(object, key)
 		: machine.lookup(name, frame.scope);
@@ -257,172 +270,149 @@ function write(machine: Machine, frame: Frame, value: unknown): void {
 		return;
 	}
 
-	put(machine, object, key, value);
+	putMember(machine, object, key, value);
 }
 
-// A member's write: `object[key] = value`, which escapes a call that didn't make the object.
-function put(machine: Machine, object: unknown, key: PropertyKey, value: unknown): void {
+// A member's write: `object[key] = value`, which escapes a call that didn't make the object. `super[key]`'s is what the
+// base does with it, on `this`.
+function putMember(machine: Machine, object: unknown, key: PropertyKey, value: unknown): void {
 	if (isNullish(object)) {
 		throw nullish(object as null | undefined, key, true);
+	}
+
+	if (object instanceof Super) {
+		machine.wrote(machine.bornOf(object.receiver), String(key));
+		Reflect.set(object.base, key, value, object.receiver);
+
+		return;
 	}
 
 	machine.wrote(machine.bornOf(object), String(key));
 	(object as Record<PropertyKey, unknown>)[key] = value;
 }
 
-// An object pattern's properties written to a member, `{ "seed": this.seed }`: each one's object is evaluated before
-// it's written to.
-function members(pattern: ts.ObjectLiteralExpression): ts.PropertyAccessExpression[] {
-	return pattern.properties.flatMap((each) => (ts.isPropertyAssignment(each) && isPropertyAccessExpression(each.initializer) && isIdentifier(each.initializer.name)
-		? [each.initializer]
-		: []));
-}
-
-// What an object pattern's property takes from `value`, by name: `{ then }`'s `then`, `{ "fork": back }`'s `fork` into
-// `back` or `{ "seed": this.seed }`'s `seed` into a member, and `{ ...rest }` the rest. Only names and members are
-// targets yet, with no defaults.
-function targets(pattern: ts.ObjectLiteralExpression, value: unknown): [string | ts.PropertyAccessExpression, unknown][] {
-	const named = new Set<string>();
-
-	return pattern.properties.map(function(each): [string | ts.PropertyAccessExpression, unknown] {
-		if (ts.isShorthandPropertyAssignment(each) && each.objectAssignmentInitializer === undefined) {
-			named.add(each.name.text);
-
-			return [
-				each.name.text,
-				property(value, each.name.text)
-			];
-		}
-
-		if (ts.isPropertyAssignment(each) && (isIdentifier(each.initializer) || members(pattern).includes(each.initializer as ts.PropertyAccessExpression)) && (isIdentifier(each.name) || ts.isStringLiteral(each.name) || ts.isNumericLiteral(each.name))) {
-			named.add(each.name.text);
-
-			return [
-				isIdentifier(each.initializer)
-					? each.initializer.text
-					: each.initializer as ts.PropertyAccessExpression,
-				property(value, each.name.text)
-			];
-		}
-
-		if (ts.isSpreadAssignment(each) && isIdentifier(each.expression)) {
-			return [
-				each.expression.text,
-				Object.fromEntries(Object.entries(value as object).filter(([key]) => !named.has(key)))
-			];
-		}
-
-		throw notYet(each);
-	});
-}
-
-// What an array pattern's elements take from `value`, in order, from its iterator: `[fn, receiver]`'s each the next
-// value, a hole skipping one, and `[...rest]` the rest. An iterator left before its end is closed, as the language
-// closes it. Only names are targets yet, with no defaults.
-function taken(pattern: ts.ArrayLiteralExpression, value: unknown): [string, unknown][] {
-	const iterator = (value as Iterable<unknown>)[Symbol.iterator]();
-	let done = false;
-
-	function next(): unknown {
-		const step = done
-			? undefined
-			: iterator.next();
-
-		done = step === undefined || step.done === true;
-
-		return done
-			? undefined
-			: step.value;
+// What an element of an assignment's pattern writes to, and what it takes: `{ then }`, `{ "seed": this.seed = 1 }`, `[first]`
+// or `...rest`.
+function elementOf(node: ts.Node): { "target": ts.Expression; "initializer"?: ts.Expression; "key"?: ts.PropertyName; "rest": boolean } {
+	if (ts.isSpreadAssignment(node) || ts.isSpreadElement(node)) {
+		return {
+			"target": unwrapped(node.expression),
+			"rest": true
+		};
 	}
 
-	const names = pattern.elements.flatMap(function(each): [string, unknown][] {
-		if (ts.isSpreadElement(each) && isIdentifier(each.expression)) {
-			const rest: unknown[] = [];
+	if (ts.isShorthandPropertyAssignment(node)) {
+		return {
+			"target": node.name,
+			"initializer": node.objectAssignmentInitializer,
+			"key": node.name,
+			"rest": false
+		};
+	}
 
-			for (let item = next(); !done; item = next()) {
-				rest.push(item);
+	const key = ts.isPropertyAssignment(node)
+		? node.name
+		: undefined;
+	const value = ts.isPropertyAssignment(node)
+		? node.initializer
+		: node as ts.Expression;
+
+	return ts.isBinaryExpression(value) && value.operatorToken.kind === EQUALS
+		? {
+				"target": unwrapped(value.left),
+				"initializer": value.right,
+				"key": key,
+				"rest": false
 			}
-
-			return [
-				[
-					each.expression.text,
-					rest
-				]
-			];
-		}
-
-		const item = next();
-
-		if (ts.isOmittedExpression(each)) {
-			return [];
-		}
-
-		if (isIdentifier(each)) {
-			return [
-				[
-					each.text,
-					item
-				]
-			];
-		}
-
-		throw notYet(each);
-	});
-
-	if (!done) {
-		iterator.return?.();
-	}
-
-	return names;
+		: {
+				"target": unwrapped(value),
+				"key": key,
+				"rest": false
+			};
 }
 
-// A destructuring assignment, `({ then } = value)` or `[fn, receiver] = values`: the right side, then each member's
-// object, one phase each, then each name or member assigned what it takes, and the expression is what it took apart.
-function destructure(machine: Machine, frame: Frame): void {
-	const { left, operatorToken, right } = frame.node as ts.BinaryExpression;
+// (what's written to, through parentheses and what only types it)
+function unwrapped(target: ts.Expression): ts.Expression {
+	return isParenthesizedExpression(target) || ts.isAsExpression(target) || ts.isNonNullExpression(target) || ts.isSatisfiesExpression(target) || ts.isTypeAssertionExpression(target)
+		? unwrapped(target.expression)
+		: target;
+}
 
-	if (operatorToken.kind !== EQUALS || (!ts.isObjectLiteralExpression(left) && !ts.isArrayLiteralExpression(left))) {
-		throw notYet(left);
-	}
+const isPattern = (target: ts.Expression): boolean => ts.isObjectLiteralExpression(target) || ts.isArrayLiteralExpression(target);
 
-	const written = ts.isObjectLiteralExpression(left)
-		? members(left)
-		: [];
+// The left of a destructuring assignment, `({ then } = value)` or `[fn, receiver] = values`: after the first, two phases per
+// element: its computed key's value, and then the element, on a frame of its own.
+function pattern(machine: Machine, frame: Frame): void {
+	const elements: readonly ts.Node[] = ts.isObjectLiteralExpression(frame.node)
+		? frame.node.properties
+		: (frame.node as ts.ArrayLiteralExpression).elements;
 
 	if (frame.phase === 0) {
-		machine.evaluate(right);
-	} else if (frame.phase <= written.length) {
-		machine.evaluate(written[frame.phase - 1].expression);
+		takesApart(frame);
+		frame.phase = 1;
 	}
 
-	if (frame.phase <= written.length) {
+	const element = elements[Math.floor((frame.phase - 1) / 2)];
+
+	if (element === undefined) {
+		dispose(frame);
+		machine.frames.pop();
+	} else if (ts.isOmittedExpression(element)) {
+		taken(machine, frame, { "rest": false });
+		frame.phase += 2;
+	} else if (frame.phase % 2 === 0) {
+		frame.phase += 1;
+		machine.enterAs(assigned, element, frame.scope);
+	} else {
+		const { key } = elementOf(element);
+
 		frame.phase += 1;
 
+		if (key !== undefined && ts.isComputedPropertyName(key)) {
+			machine.evaluate(key.expression);
+		}
+	}
+}
+
+// One element of it: where it writes, then what it takes, or its default, and then it's written. The pattern's frame is
+// under its own.
+function assigned(machine: Machine, frame: Frame): void {
+	const { target, initializer, key, rest } = elementOf(frame.node);
+
+	if (!isPattern(target) && !reference(machine, frame, target)) {
 		return;
 	}
 
-	const objects = machine.values.splice(machine.values.length - written.length);
+	if (frame.phase <= WRITING) {
+		valueOrDefault(machine, taken(machine, machine.frames.at(-2), { "key": key, "rest": rest }), initializer);
+		frame.phase = WRITING + 1;
+	} else {
+		put(machine, frame, target);
+	}
+}
+
+// What a loop has on the stack, written to what it names in place of a declaration, `for (each.name of names)`.
+export function given(machine: Machine, frame: Frame): void {
+	const target = unwrapped(frame.node as ts.Expression);
+
+	if (isPattern(target) || reference(machine, frame, target)) {
+		put(machine, frame, target);
+	}
+}
+
+// (the value on the stack, written to where the frame has it, or taken apart by a pattern in the frame's place)
+function put(machine: Machine, frame: Frame, target: ts.Expression): void {
 	const value = machine.values.pop();
 
-	if (isNullish(value)) {
-		const shown = value === null
-			? "null"
-			: "undefined";
-
-		throw new TypeError(`Cannot destructure '${shown}' as it is ${shown}.`);
+	if (!isPattern(target)) {
+		write(machine, frame, value);
 	}
 
-	for (const [target, each] of ts.isObjectLiteralExpression(left)
-		? targets(left, value)
-		: taken(left, value)) {
-		if (typeof target === "string") {
-			machine.assign(target, each, frame.scope);
-		} else {
-			put(machine, objects[written.indexOf(target)], target.name.text, each);
-		}
-	}
+	machine.frames.pop();
 
-	machine.leave(value);
+	if (isPattern(target)) {
+		machine.enterAs(pattern, target, frame.scope, value);
+	}
 }
 
 // An assignment: where it writes, then what: the right side, the right side with what's there for a compound one, or,
@@ -432,7 +422,16 @@ function assign(machine: Machine, frame: Frame): void {
 	const operator = operatorToken.kind;
 
 	if (ts.isObjectLiteralExpression(left) || ts.isArrayLiteralExpression(left)) {
-		destructure(machine, frame);
+		// (the expression is what it took apart, under the pattern while it's taken)
+		if (frame.phase === 0) {
+			machine.evaluate(right);
+			frame.phase = 1;
+		} else if (frame.phase === 1) {
+			machine.enterAs(pattern, left, frame.scope, machine.values.at(-1));
+			frame.phase = 2;
+		} else {
+			machine.leave(machine.values.pop());
+		}
 
 		return;
 	}
@@ -478,6 +477,23 @@ function assign(machine: Machine, frame: Frame): void {
 	machine.leave(value);
 }
 
+// (a BigInt is counted as one, and anything else as a number)
+function numberOf(value: unknown): bigint | number {
+	return typeof value === "bigint"
+		? value
+		: Number(value);
+}
+
+function counted(old: bigint | number, operator: ts.SyntaxKind): bigint | number {
+	const by = operator === PLUS_PLUS
+		? 1
+		: -1;
+
+	return typeof old === "bigint"
+		? old + BigInt(by)
+		: old + by;
+}
+
 // `++` and `--`: where they write, then the number that's there, one more or less. `++a` is the new number, and `a++`
 // the old.
 function count(machine: Machine, frame: Frame): void {
@@ -487,10 +503,8 @@ function count(machine: Machine, frame: Frame): void {
 		return;
 	}
 
-	const old = Number(read(machine, frame));
-	const next = operator === PLUS_PLUS
-		? old + 1
-		: old - 1;
+	const old = numberOf(read(machine, frame));
+	const next = counted(old, operator);
 
 	write(machine, frame, next);
 	machine.leave(isPrefixUnaryExpression(frame.node)
@@ -630,10 +644,8 @@ function unary(machine: Machine, node: ts.PrefixUnaryExpression | ts.PostfixUnar
 	}
 
 	const { text } = of as ts.Identifier;
-	const old = Number(machine.lookup(text, scope));
-	const next = operator === PLUS_PLUS
-		? old + 1
-		: old - 1;
+	const old = numberOf(machine.lookup(text, scope));
+	const next = counted(old, operator);
 
 	machine.assign(text, next, scope);
 

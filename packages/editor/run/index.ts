@@ -1,29 +1,30 @@
 import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
-import type { Spawned } from "almostnode/runtime";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
+import type { Run } from "../workbench/runs";
 import type { Hosted } from "./host";
 import type { ToPage } from "./host/serve";
 import type { Answer } from "./paused";
-import type { Ended, Paused, Spawning, Started, Typed } from "./worker";
+import type { Channeled, Ended, Paused, Started, Typed } from "./worker";
 import { failureText } from "@brianjenkins94/editor-api/failures";
-import { serve } from "@brianjenkins94/hub";
+import { requestOnce, serve } from "@brianjenkins94/hub";
 import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
-import { EVAL_DIR, evaluated } from "../shared/evaluated";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { readText, startRun } from "../workbench/runs";
 import { syncVersions } from "../workbench/versions";
+import { childrenOf, spawned } from "./children";
 import { runHost } from "./host";
-import { unspawned } from "./host/serve";
 import { told } from "./paused";
-import { runInSession, sharedBuffer } from "./session";
+import { exitOf, runInSession, sharedBuffer } from "./session";
+
+export { exitOf } from "./session";
 
 type RunSaid = Extract<ToPage, { "said": unknown }>["said"];
 
@@ -54,25 +55,11 @@ export interface Running {
 	"answered": (answer: Answer) => void;
 	"values": (event: ValuesEvent) => void;
 	"listening"?: (port: number) => void;
+	// (its channel with the program that forked it: what's sent to it, and where what it sends goes)
+	"channel"?: { "sending": (send: (message: Channeled) => void) => void; "heard": (message: Channeled) => void };
 	"live"?: boolean;
 	// (the id it's listed under, which it's kept under too)
 	"id"?: string;
-}
-
-// A run's exit, as a shell has it: 130 for a program stopped, 1 for one that threw, and a program's own for one that
-// called process.exit.
-export function exitOf(result: Ended | undefined): number {
-	if (result === undefined) {
-		return 130;
-	}
-
-	if (result.exit !== undefined) {
-		return result.exit;
-	}
-
-	return "error" in result
-		? 1
-		: 0;
 }
 
 // A file an agent names, relative to the workspace or absolute under it, that's there.
@@ -95,174 +82,9 @@ export async function workspaceFile(vscode: typeof vscodeApi, path: string): Pro
 	return uri;
 }
 
-// Node's flags before the file that take a value, as `--import x` or `--import=x`.
-const VALUED = new Set(["--import", "--test-reporter", "--test-reporter-destination"]);
-
-// Node's flags a run does already: a test file's ends when its tests do.
-const ACCEPTED = new Set(["--test-force-exit"]);
-
-// Node's flags that give code to run in place of a file, or say it's an ES module.
-const EVALUATING = new Set([
-	"-e",
-	"--eval",
-	"-p",
-	"--print",
-	"--input-type"
-]);
-
-interface Flags {
-	"imports": string[];
-	"execArgv": string[];
-	"test": boolean;
-	"code"?: string;
-	"print": boolean;
-	"module": boolean;
-}
-
-// What node's flags before its file say: what it imports (--import), whether it runs test files (--test), what the
-// run's node:test reads (--test-reporter and its destination), and code it runs in place of a file (-e, -p and
-// --input-type); then the rest. Another flag isn't yet.
-function flagsOf(args: string[]): Flags & { "rest": string[] } | undefined {
-	const flags: Flags = {
-		"imports": [],
-		"execArgv": [],
-		"test": false,
-		"print": false,
-		"module": false
-	};
-	let at = 0;
-
-	for (; at < args.length && args[at].startsWith("-"); at += 1) {
-		const equals = args[at].indexOf("=");
-		const flag = equals === -1
-			? args[at]
-			: args[at].slice(0, equals);
-
-		if (flag === "--test" && equals === -1) {
-			flags.test = true;
-		} else if (EVALUATING.has(flag) && (equals !== -1 || at + 1 < args.length)) {
-			const value = equals === -1
-				? args[at += 1]
-				: args[at].slice(equals + 1);
-
-			if (flag === "--input-type") {
-				flags.module = value === "module";
-			} else {
-				flags.code = value;
-				flags.print = flag === "-p" || flag === "--print";
-			}
-		} else if (VALUED.has(flag) && (equals !== -1 || at + 1 < args.length)) {
-			const value = equals === -1
-				? args[at += 1]
-				: args[at].slice(equals + 1);
-
-			if (flag === "--import") {
-				flags.imports.push(value);
-			} else {
-				flags.execArgv.push(`${flag}=${value}`);
-			}
-		} else if (!ACCEPTED.has(args[at])) {
-			return undefined;
-		}
-	}
-
-	return {
-		...flags,
-		"rest": args.slice(at)
-	};
-}
-
-// node, as a program runs it: a run of its own, in a debug session as the terminal's node is (D-13), stopped with the
-// program that ran it, and what it came to, its output kept to answer with. With --test, each file named is a run, one
-// after another, as the terminal's `node --test` runs them, and it exits 1 if one did; finding them, from a glob or
-// none named, isn't yet. Code given with -e or -p runs as a file, as the terminal's node -e runs it, and what follows is
-// its arguments. Another command runs as the terminal runs it (D-46).
-async function spawned({ command, args, cwd, env = {}, input }: Spawning["spawn"], vscode: typeof vscodeApi, hub: Hub, stopped: Promise<void>): Promise<Spawned> {
-	if (command !== "node") {
-		// (the terminal's module, loaded as a program first starts a command: it's Vite's, which this module's tests aren't)
-		const { runCommand } = await import("../workbench/terminal");
-
-		return runCommand(vscode, hub, command, args, { "cwd": cwd, "env": env, "input": input });
-	}
-
-	const flags = flagsOf(args);
-
-	if (flags === undefined || (flags.rest.length === 0 && flags.code === undefined) || (flags.test && flags.rest.some((file) => /[*?]/u.test(file)))) {
-		return unspawned("Not yet implemented.");
-	}
-
-	const scratch = flags.code === undefined
-		? undefined
-		: evaluated(flags.code, flags.print, flags.module);
-	// (each file run, and the program's arguments: none for tests)
-	let files = flags.test
-		? flags.rest
-		: flags.rest.slice(0, 1);
-	let given = flags.test
-		? []
-		: flags.rest.slice(1);
-
-	if (scratch !== undefined) {
-		files = [scratch.path];
-		given = flags.rest;
-	}
-
-	const printed = { "out": "", "err": "" };
-	let status = 0;
-
-	try {
-		if (scratch !== undefined) {
-			await fs.mkdir(EVAL_DIR, { "recursive": true });
-			await fs.writeFile(scratch.path, scratch.text);
-		}
-
-		for (const file of files) {
-			const result = await runInSession(vscode, new URL(file, `file://${cwd}/`).pathname, {
-				"title": "node",
-				"running": {
-					"args": given,
-					"imports": flags.imports,
-					"execArgv": flags.execArgv,
-					// (what it was given, as Node's child_process passes it: a variable set to undefined is left out)
-					"env": Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined)),
-					"cwd": cwd,
-					"log": function(line) {
-						printed.out += line + "\n";
-					},
-					"write": function(stream, data) {
-						printed[stream] += data;
-					},
-					"stopped": stopped
-				}
-			}, {
-				"noDebug": true,
-				"quiet": true
-			});
-
-			if (result !== undefined && "error" in result) {
-				printed.err += result.error + "\n";
-			}
-
-			status ||= exitOf(result);
-		}
-
-		return {
-			"status": status,
-			"stdout": printed.out,
-			"stderr": printed.err
-		};
-	} catch (error) {
-		return unspawned(failureText(error));
-	} finally {
-		if (scratch !== undefined) {
-			await fs.rm(scratch.path, { "force": true }).catch(() => undefined);
-		}
-	}
-}
-
 // What the worker says, to where it goes: the program's output, the debugger's stops and values, node it runs, and how
 // it ended.
-function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted: Hosted, hubHeard: (message: unknown) => void, ended: (ended: Ended) => void): void {
+function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted: Hosted, hubHeard: (message: unknown) => void, children: ReturnType<typeof childrenOf>, ended: (ended: Ended) => void): void {
 	if ("log" in said) {
 		running.log(said.log);
 	} else if ("write" in said) {
@@ -280,15 +102,22 @@ function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted
 	} else if ("listening" in said) {
 		running.listening?.(said.listening);
 	} else if ("spawn" in said) {
-		void spawned(said.spawn, vscode, running.hub, running.stopped).then(function(came) {
+		void spawned(vscode, running.hub, said.spawn, running.stopped).then(function(came) {
 			hosted.say({ "reply": said.reply, "came": came });
 		});
+	} else if ("child" in said) {
+		children.said(said);
+	} else if ("channeled" in said || "unchanneled" in said) {
+		running.channel?.heard(said);
 	} else if ("hub" in said) {
 		hubHeard(said.hub);
 	} else {
 		ended(said);
 	}
 }
+
+// (the tab's name, once a run has asked for it)
+let tab: string | undefined;
 
 // The file runs in a worker of its own, which ends when the program does or as it's stopped (D-3). One in the workspace
 // is kept as a run (F-40): what it ran, or that it was stopped. What it comes to, undefined if it was stopped.
@@ -303,6 +132,17 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		: startRun(root, { "title": `${title} ${entry}`, "entry": entry, "runtime": "tsval" }, bablr, span, running.id);
 	let result: Ended | undefined;
 	const started = performance.now();
+	// The run answers as its program ends or is stopped, and is kept after, so what's listed as running is: placing the lines of
+	// a file it ran parses it with BABLR, which takes minutes for the 70 or so files of the editor's that run a program, until
+	// each is parsed once.
+	const keep = (its: Parameters<Run["keep"]>[0]): void => {
+		run?.keep(its).catch(function(error: unknown) {
+			parent.error("the run couldn't be kept", {
+				"entry": entry,
+				"error": failureText(error)
+			});
+		});
+	};
 
 	try {
 		// (the worker reads the pins as the program first requires a package that isn't there, and waits there until
@@ -318,6 +158,16 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			resolve(undefined);
 		});
 
+		const children = childrenOf(vscode, running.hub, function(message) {
+			hosted.say(message);
+		});
+
+		if (tab === undefined) {
+			void requestOnce(running.hub, "virtual.tab", undefined, { "timeoutMs": Infinity }).then(function(name) {
+				tab = name as string;
+			}, () => undefined);
+		}
+
 		const hosted = host.start({
 			"path": uri.path,
 			"args": running.args,
@@ -328,12 +178,14 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"breakpoints": running.breakpoints,
 			"control": told(running.control),
 			"policy": policyOf(cwd),
-			"live": running.live
+			"live": running.live,
+			"channel": running.channel !== undefined,
+			"tab": tab
 		}, function(message) {
 			if ("failed" in message) {
 				reject(new Error(message.failed));
 			} else {
-				heard(message.said, running, vscode, hosted, (said) => { hubHeard?.(said); }, resolve);
+				heard(message.said, running, vscode, hosted, (said) => { hubHeard?.(said); }, children, resolve);
 			}
 		});
 		const unlink = running.hub.link({
@@ -351,6 +203,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 
 		running.typing?.(function(typed) {
 			hosted.say({ "typed": typed });
+		});
+		running.channel?.sending(function(message) {
+			hosted.say(message);
 		});
 		running.skipping?.(function(skips) {
 			hosted.say({ "skipWaits": skips });
@@ -371,17 +226,18 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			result = await ended;
 		} finally {
 			hosted.stop();
+			children.stop();
 			unlink();
 		}
 	} catch (error) {
-		await run?.keep({ "exit": 1 });
+		keep({ "exit": 1 });
 
 		throw error;
 	}
 
 	// (a stopped program is kept as stopped, with nothing of what it ran: that went with its worker)
 	if (result === undefined) {
-		await run?.keep({
+		keep({
 			"exit": exitOf(result),
 			"stopped": true
 		});
@@ -444,10 +300,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		"ran": own(test.ran)
 	}));
 
-	// The run answers as its program ends, and what it ran is kept after: placing a file's lines parses it with BABLR, which
-	// takes minutes for the 70 or so files of the editor's that run a program, until each is parsed once. A live run skipped
-	// its writes (D-17), so its tests' outcomes and what it reached aren't what the code does: it's kept with neither.
-	void run.keep({
+	// A live run skipped its writes (D-17), so its tests' outcomes and what it reached aren't what the code does: it's kept
+	// with neither.
+	keep({
 		"versions": result.versions,
 		"exit": exitOf(result),
 		"effects": result.effects,
@@ -476,11 +331,6 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 					}))
 				},
 		"observed": own(result.observed)
-	}).catch(function(error: unknown) {
-		parent.error("the run couldn't be kept", {
-			"entry": entry,
-			"error": failureText(error)
-		});
 	});
 	span.end({ "entry": entry, "files": Object.keys(ran).length });
 

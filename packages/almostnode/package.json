@@ -35,7 +35,7 @@
   },
   "sideEffects": false,
   "scripts": {
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"runtime.ts,shims/http.ts,shims/module.ts,shims/net.ts,shims/stream.ts\" --run \"node --import tsx\""
+    "test": "tsx ../silo/cli/index.ts test --inline --files \"runtime.ts,shims/async_hooks.ts,shims/child_process.ts,shims/http.ts,shims/module.ts,shims/net.ts,shims/stream.ts,shims/timers.ts,shims/worker_threads.ts\" --run \"node --import tsx\""
   },
   "dependencies": {
     "@tybys/wasm-util": "latest",

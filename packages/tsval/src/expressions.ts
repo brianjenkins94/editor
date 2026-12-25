@@ -1,21 +1,21 @@
-import type { Constructor, Receiver } from "./bindings";
+import type { Callable, Constructor, Receiver } from "./bindings";
 import type { Resumption } from "./generators";
-import type { Frame, Handler, Machine, Settled } from "./machine";
+import type { Frame, Handler, Intrinsic, Machine, Settled } from "./machine";
 import ts from "typescript";
-import { afterExpression, CLASSES, closure, CLOSURES, isAsync, isGenerator, NotYet, notYet, property, receiverOf, Scope } from "./bindings";
-import { construct, constructed, initialized, privateName, readPrivate, readSuper, Super, supering } from "./classes";
+import { afterExpression, CLASSES, closure, CLOSURES, isAsync, isGenerator, keyed, keyFrom, NotYet, notYet, property, receiverOf, Scope } from "./bindings";
+import { construct, constructed, initialized, methodScope, privateName, readPrivate, readSuper, Super, supering } from "./classes";
 import { CLOCK_CALLS, CLOCK_CONSTRUCTS } from "./clock";
 import { generator, inPlace, resumeInPlace } from "./generators";
 import { Module, packageNamespace } from "./module";
 import { PROMISE_CALLS, PROMISE_CONSTRUCTS } from "./promises";
 import { called, calling } from "./purity";
-import { returning } from "./statements";
+import { asyncIterator, returning } from "./statements";
 import { TIMER_CALLS } from "./timers";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
 const { isAsExpression, isComputedPropertyName, isElementAccessExpression, isGetAccessorDeclaration, isIdentifier, isMethodDeclaration, isNonNullExpression, isNumericLiteral, isOmittedExpression, isOptionalChain, isParenthesizedExpression, isPrivateIdentifier, isPropertyAccessExpression, isPropertyAssignment, isSatisfiesExpression, isSetAccessorDeclaration, isShorthandPropertyAssignment, isSpreadAssignment, isSpreadElement, isStringLiteral, isTemplateExpression, isTypeAssertionExpression } = ts;
 
-const { "SpreadElement": SPREAD_ELEMENT, "ImportKeyword": IMPORT_KEYWORD, "SuperKeyword": SUPER_KEYWORD } = ts.SyntaxKind;
+const { "OmittedExpression": OMITTED_EXPRESSION, "SpreadElement": SPREAD_ELEMENT, "ImportKeyword": IMPORT_KEYWORD, "SuperKeyword": SUPER_KEYWORD } = ts.SyntaxKind;
 
 // What only wraps an expression: its value is the expression's. (a spread's too: what takes it spreads it)
 // `a?.b.c` is undefined at a nullish `a`, and so is the rest of the chain: the link that meets it leaves this, each later
@@ -155,27 +155,56 @@ function found(machine: Machine, frame: Frame, method: ts.PropertyAccessExpressi
 function argumentsOf(machine: Machine, args: ts.NodeArray<ts.Expression>): unknown[] {
 	const values = machine.values.splice(machine.values.length - args.length);
 
-	if (!args.some((arg) => arg.kind === SPREAD_ELEMENT)) {
+	if (!args.some((arg) => arg.kind === SPREAD_ELEMENT || arg.kind === OMITTED_EXPRESSION)) {
 		return values;
 	}
 
-	return args.flatMap((arg, index) => (isSpreadElement(arg)
-		? [...values[index] as Iterable<unknown>]
-		: [values[index]]));
-}
+	const spread: unknown[] = [];
 
-// A method in an object literal, as `{ fetch() { … } }`: a function, the property's value.
-function literalMethod(machine: Machine, method: ts.MethodDeclaration | ts.AccessorDeclaration, scope: Scope): unknown {
-	if (isComputedPropertyName(method.name)) {
-		throw notYet(method);
+	for (const [index, arg] of args.entries()) {
+		if (isSpreadElement(arg)) {
+			for (const value of values[index] as Iterable<unknown>) {
+				spread.push(value);
+			}
+		} else if (isOmittedExpression(arg)) {
+			// (an array's hole, `[1, , 3]`)
+			spread.length += 1;
+		} else {
+			spread.push(values[index]);
+		}
 	}
 
-	return closure(machine, method, scope);
+	return spread;
+}
+
+// A method in an object literal, as `{ fetch() { … } }`, or an accessor: a function, put on it by its name, or the key a
+// computed one gave.
+function putMethod(machine: Machine, object: object, method: ts.MethodDeclaration | ts.AccessorDeclaration, scope: Scope, key: PropertyKey): void {
+	const fn = closure(machine, method, methodScope(method, object, scope));
+
+	if (isComputedPropertyName(method.name)) {
+		keyed(fn, key);
+	}
+
+	if (isMethodDeclaration(method)) {
+		putOwn(object, key, fn);
+	} else {
+		putAccessor(object, method, key, fn);
+	}
+}
+
+// (as its own, whatever it inherits by that name, as `__proto__`)
+function putOwn(object: object, key: PropertyKey, value: unknown): void {
+	Object.defineProperty(object, key, {
+		"value": value,
+		"writable": true,
+		"enumerable": true,
+		"configurable": true
+	});
 }
 
 // An object's get or set, as a property: a get and a set of one name are one property, whichever comes first.
-function putAccessor(object: object, accessor: ts.AccessorDeclaration, value: unknown): void {
-	const name = (accessor.name as ts.StringLiteral | ts.Identifier | ts.NumericLiteral).text;
+function putAccessor(object: object, accessor: ts.AccessorDeclaration, name: PropertyKey, value: unknown): void {
 	const before = Object.getOwnPropertyDescriptor(object, name);
 
 	Object.defineProperty(object, name, {
@@ -200,12 +229,7 @@ function spread(object: object, value: unknown): void {
 
 	for (const key of Reflect.ownKeys(source)) {
 		if (Object.prototype.propertyIsEnumerable.call(source, key)) {
-			Object.defineProperty(object, key, {
-				"value": source[key],
-				"writable": true,
-				"enumerable": true,
-				"configurable": true
-			});
+			putOwn(object, key, source[key]);
 		}
 	}
 }
@@ -259,7 +283,7 @@ function superCall(machine: Machine, frame: Frame): void {
 }
 
 // What the machine answers itself when the program calls or constructs it (Intrinsic).
-const CALLS = new Map([
+const CALLS = new Map<unknown, Intrinsic>([
 	...PROMISE_CALLS,
 	...CLOCK_CALLS,
 	...TIMER_CALLS
@@ -269,6 +293,17 @@ const CONSTRUCTS = new Map([
 	...PROMISE_CONSTRUCTS,
 	...CLOCK_CONSTRUCTS
 ]);
+
+// A function the host put in the place of one the machine answers itself, as almostnode puts a Promise.prototype.then that
+// carries an AsyncLocalStorage's stores, is answered as that one is.
+export function standIn(placed: unknown, original: unknown): void {
+	const intrinsic = CALLS.get(original);
+
+	if (intrinsic !== undefined) {
+		CALLS.set(placed, intrinsic);
+		PROMISE_CALLS.set(placed, intrinsic);
+	}
+}
 
 const { "apply": APPLY, "bind": BIND, "call": CALL } = Function.prototype as unknown as Record<string, unknown>;
 
@@ -387,8 +422,78 @@ function stringsOf(node: ts.TaggedTemplateExpression): TemplateStringsArray {
 	return STRINGS.get(node);
 }
 
+// Whether `new` can construct a function of the program's: a plain one, not an arrow, a method, async or a generator.
+function constructs(declaration: Callable): boolean {
+	return (ts.isFunctionDeclaration(declaration) || ts.isFunctionExpression(declaration)) && !isAsync(declaration) && !isGenerator(declaration);
+}
+
 // What a `yield*` delegates to, while it does.
 const DELEGATED = new WeakMap<Frame, Iterator<unknown>>();
+
+// `yield* iterable` in an async generator: as in any other, but what its iterator gives is awaited, phase 2, before it's
+// yielded, and what the generator is resumed with goes on to it in phase 3. One resumed with a return ends with it, phase 4.
+function delegateAsync(machine: Machine, frame: Frame, node: ts.YieldExpression): void {
+	if (frame.phase === 0) {
+		machine.evaluate(node.expression);
+		frame.phase = 1;
+
+		return;
+	}
+
+	if (frame.phase === 1) {
+		const iterator = asyncIterator(machine.values.pop() as Iterable<unknown> & AsyncIterable<unknown>);
+
+		DELEGATED.set(frame, iterator);
+		machine.awaiting = { "frame": frame, "value": iterator.next() };
+		frame.phase = 2;
+
+		return;
+	}
+
+	const iterator = DELEGATED.get(frame);
+
+	if (frame.phase === 3) {
+		const resumption = frame.value as Resumption;
+		const returns = "returned" in resumption;
+
+		if ("thrown" in resumption && iterator.throw === undefined) {
+			void iterator.return?.();
+
+			throw new TypeError("The iterator does not provide a 'throw' method");
+		}
+
+		machine.awaiting = {
+			"frame": frame,
+			"value": "thrown" in resumption
+				? iterator.throw(resumption.thrown)
+				: returns && iterator.return === undefined
+					? { "value": resumption.returned, "done": true }
+					: returns
+						? iterator.return(resumption.returned)
+						: iterator.next(resumption.value)
+		};
+		frame.phase = returns
+			? 4
+			: 2;
+
+		return;
+	}
+
+	if ("thrown" in (frame.value as Settled)) {
+		throw (frame.value as { "thrown": unknown }).thrown;
+	}
+
+	const { value, done } = (frame.value as { "value": IteratorResult<unknown> }).value;
+
+	if (done !== true) {
+		machine.yielding = { "frame": frame, "value": value };
+		frame.phase = 3;
+	} else if (frame.phase === 4) {
+		returning(machine, value);
+	} else {
+		machine.leave(value);
+	}
+}
 
 // `yield* iterable`, as BABLR's grammars delegate to one another: phase 0 evaluates what it delegates to, and phase 1 takes
 // its iterator and asks it for its first value. Each value it gives is yielded as the generator's own, and what the
@@ -396,7 +501,9 @@ const DELEGATED = new WeakMap<Frame, Iterator<unknown>>();
 // Once it's done, its last value is the expression's.
 function delegate(machine: Machine, frame: Frame, node: ts.YieldExpression): void {
 	if (isAsync(ts.findAncestor(node.parent, ts.isFunctionLike))) {
-		throw new NotYet("yield* in an async generator is not yet implemented.");
+		delegateAsync(machine, frame, node);
+
+		return;
 	}
 
 	if (frame.phase === 0) {
@@ -549,8 +656,26 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 					return;
 				}
 
-				if (CLOSURES.has(constructor)) {
-					throw new NotYet("Constructing a function of the program's own, rather than a class, is not yet implemented.");
+				const own = CLOSURES.get(constructor);
+
+				if (own !== undefined && !constructs(own.declaration)) {
+					throw new TypeError(`${expression.getText()} is not a constructor`);
+				}
+
+				if (own !== undefined) {
+					const prototype = Reflect.get(constructor, "prototype") as unknown;
+					const receiver: Receiver = {
+						"this": machine.made(Object.create(typeof prototype === "object" && prototype !== null
+							? prototype
+							: Object.prototype)),
+						"newTarget": constructor as Constructor
+					};
+
+					frame.value = receiver;
+					frame.phase += 1;
+					machine.call(own, values, receiver);
+
+					return;
 				}
 
 				const intrinsic = CONSTRUCTS.get(constructor);
@@ -830,18 +955,25 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				machine.values.push(machine.made({}));
 			} else {
 				const done = properties[frame.phase - 1];
-				const value = machine.values.pop();
-				const key = isPropertyAssignment(done) && isComputedPropertyName(done.name)
-					? machine.values.pop() as PropertyKey
-					: undefined;
+				const method = isMethodDeclaration(done) || isGetAccessorDeclaration(done) || isSetAccessorDeclaration(done);
+				const value = method
+					? undefined
+					: machine.values.pop();
+				const computed = !isSpreadAssignment(done) && isComputedPropertyName(done.name);
+				const key = computed
+					? keyFrom(machine.values.pop())
+					: (done.name as ts.StringLiteral | ts.Identifier | ts.NumericLiteral | undefined)?.text;
 				const object = machine.values.at(-1) as Record<PropertyKey, unknown>;
 
 				if (isSpreadAssignment(done)) {
 					spread(object, value);
-				} else if (isGetAccessorDeclaration(done) || isSetAccessorDeclaration(done)) {
-					putAccessor(object, done, value);
+				} else if (method) {
+					putMethod(machine, object, done, frame.scope, key);
+				} else if (key !== "__proto__" || (isPropertyAssignment(done) && !computed)) {
+					// (`"__proto__": value` written so gives it what it inherits from, as an assignment does)
+					object[key] = value;
 				} else {
-					object[key ?? (done.name as ts.StringLiteral | ts.Identifier | ts.NumericLiteral).text] = value;
+					putOwn(object, key, value);
 				}
 			}
 
@@ -858,7 +990,10 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 			} else if (isShorthandPropertyAssignment(next) && next.objectAssignmentInitializer === undefined) {
 				machine.evaluate(next.name);
 			} else if (isMethodDeclaration(next) || isGetAccessorDeclaration(next) || isSetAccessorDeclaration(next)) {
-				machine.values.push(literalMethod(machine, next, frame.scope));
+				// (made once its key is, and put on it as the next phase starts)
+				if (isComputedPropertyName(next.name)) {
+					machine.evaluate(next.name.expression);
+				}
 			} else if (!isPropertyAssignment(next)) {
 				throw notYet(next);
 			} else if (isStringLiteral(next.name) || isIdentifier(next.name) || isNumericLiteral(next.name)) {
@@ -881,10 +1016,11 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 
 			if (frame.phase < elements.length) {
 				if (isOmittedExpression(elements[frame.phase])) {
-					throw notYet(elements[frame.phase]);
+					machine.values.push(undefined);
+				} else {
+					machine.evaluate(elements[frame.phase]);
 				}
 
-				machine.evaluate(elements[frame.phase]);
 				frame.phase += 1;
 			} else {
 				machine.leave(machine.made(argumentsOf(machine, elements)));
@@ -939,6 +1075,12 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 		ts.SyntaxKind.NumericLiteral,
 		function(machine, frame) {
 			machine.leave(numeric(frame.node as ts.NumericLiteral));
+		}
+	],
+	[
+		ts.SyntaxKind.BigIntLiteral,
+		function(machine, frame) {
+			machine.leave(BigInt((frame.node as ts.BigIntLiteral).text.replaceAll("_", "").slice(0, -1)));
 		}
 	],
 	[

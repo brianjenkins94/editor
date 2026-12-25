@@ -1,4 +1,7 @@
+import type { CstSpan as Spanned } from "@brianjenkins94/bablr-language-ts";
 import type { SpanShape } from "@brianjenkins94/editor-api/spans";
+import { joinSpans, piecesOf, spanAnchors } from "@brianjenkins94/bablr-language-ts";
+import { isEntry } from "@brianjenkins94/util/env";
 import { blobOid } from "../shared/blob-oid";
 
 export interface ParsedNode { "type": string | null; "start": number; "end": number; "id": string; "text": string | null }
@@ -87,13 +90,59 @@ async function unpack<T>(bytes: ArrayBuffer): Promise<T> {
 	return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()) as T;
 }
 
+// What's kept of a piece of a source: its code's spans and its comments.
+type Piece = Pick<Spanned, "type" | "start" | "end" | "token" | "trivia" | "hash" | "text" | "children">;
+
+// Each text is parsed a piece at a time, and each piece kept, so a text that's an edit of another costs what was
+// edited, and one left partway is taken up where it was left.
 export function parser({ version, kept, parse, log }: {
 	"version": string;
 	"kept": Kept;
-	"parse": (source: string, signal: AbortSignal) => Promise<{ "nodes": ParsedNode[]; "comments": number[] } | { "why": string }>;
+	"parse": (source: string, signal: AbortSignal) => Promise<readonly Spanned[]>;
 	"log": Spans;
 }): (source: string, signal: AbortSignal) => Promise<Parse> {
 	const held = new Map<string, Parse>();
+	const keptAs = async <T>(key: string): Promise<T | undefined> => {
+		const bytes = await kept.get(key).catch(() => undefined);
+
+		return bytes === undefined
+			? undefined
+			: unpack<T>(bytes).catch(() => undefined);
+	};
+	const spansIn = async (text: string, signal: AbortSignal): Promise<Piece[]> => (await parse(text, signal)).filter((span) => !span.trivia || span.type === "Comment").map(({ type, start, end, token, trivia, hash, text, children }) => ({
+		"type": type,
+		"start": start,
+		"end": end,
+		"token": token,
+		"trivia": trivia,
+		"hash": hash,
+		"text": text,
+		...children === undefined
+			? {}
+			: { "children": children }
+	}));
+	const fromPieces = async (source: string, signal: AbortSignal): Promise<{ "spans": Piece[]; "pieces": number; "parsed": number }> => {
+		const texts = piecesOf(source);
+		const keys = await Promise.all(texts.map(async (text) => `${version}/piece/${await blobOid(text)}`));
+		const found = await Promise.all(keys.map(keptAs<Piece[]>));
+		const pieces: { "spans": Piece[]; "length": number }[] = [];
+
+		for (const [index, text] of texts.entries()) {
+			const spans = found[index] ?? await spansIn(text, signal);
+
+			if (found[index] === undefined) {
+				await kept.put(keys[index], await pack(spans)).catch(() => undefined);
+			}
+
+			pieces.push({ "spans": spans, "length": text.length });
+		}
+
+		return {
+			"spans": joinSpans(pieces),
+			"pieces": texts.length,
+			"parsed": found.filter((each) => each === undefined).length
+		};
+	};
 	const hold = (key: string, parsed: Parse): Parse => {
 		held.delete(key);
 		held.set(key, parsed);
@@ -117,27 +166,100 @@ export function parser({ version, kept, parse, log }: {
 		}
 
 		return log.span("editor.bablr.parses.parse", { "bytes": source.length }, async (span) => {
-			const bytes = await kept.get(key).catch(() => undefined);
-			const found = bytes === undefined
-				? undefined
-				: await unpack<Parse>(bytes).catch(() => undefined);
+			// (only a text parsed whole, or that can't be, is kept as one)
+			const whole = await keptAs<Parse>(key);
 
-			if (found !== undefined) {
-				span.end({ "cached": true, "kept": bytes?.byteLength ?? 0 });
+			if (whole !== undefined) {
+				span.end({ "cached": true });
 
-				return hold(key, found);
+				return hold(key, whole);
 			}
 
-			const parsed = {
-				...await parse(source, signal),
+			const parsedOf = (spans: readonly Piece[]): Parse => ({
+				...parseOf(spanAnchors(source, "Program", { "spans": spans as Piece[] }), spans),
 				"blob": blob
-			};
-			const packed = await pack(parsed);
+			});
 
-			await kept.put(key, packed).catch(() => undefined);
-			span.end({ "cached": false, "kept": packed.byteLength });
+			try {
+				const { spans, pieces, parsed } = await fromPieces(source, signal);
+
+				span.end({ "cached": parsed === 0, "pieces": pieces, "parsed": parsed });
+
+				return hold(key, parsedOf(spans));
+			} catch (error) {
+				if (signal.aborted) {
+					throw error;
+				}
+			}
+
+			// (a piece that doesn't parse was cut in the middle of something, or its text doesn't parse either)
+			const parsed = await spansIn(source, signal).then(parsedOf, (error: unknown): Parse => {
+				if (signal.aborted) {
+					throw error;
+				}
+
+				return {
+					"why": error instanceof Error
+						? error.message
+						: String(error),
+					"blob": blob
+				};
+			});
+
+			await kept.put(key, await pack(parsed)).catch(() => undefined);
+			span.end({ "cached": false });
 
 			return hold(key, parsed);
 		});
 	};
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { cstSpansAsync } = await import("@brianjenkins94/bablr-language-ts");
+	const store = new Map<string, ArrayBuffer>();
+	const asked: string[] = [];
+	// (as one just opened, with what others kept)
+	const opened = () => parser({
+		"version": "1",
+		"kept": {
+			"get": (key) => Promise.resolve(store.get(key)),
+			"put": (key, bytes) => {
+				store.set(key, bytes);
+
+				return Promise.resolve();
+			}
+		},
+		"parse": async (source, signal) => {
+			asked.push(source);
+
+			return (await cstSpansAsync(source, "Program", { "signal": signal })).spans;
+		},
+		"log": { "span": (_name, _attrs, run) => run({ "end": () => undefined }) }
+	});
+	const { signal } = new AbortController();
+	const source = "// (one)\nconst one = 1;\n\nfunction two() {\n\treturn one;\n}\n\nfunction three() {\n\treturn two();\n}\n";
+	const first = await opened()(source, signal);
+
+	assert.ok("nodes" in first);
+
+	const whole = await cstSpansAsync(source, "Program", {});
+
+	assert.deepEqual(first, { ...parseOf(spanAnchors(source, "Program", whole), whole.spans), "blob": await blobOid(source) });
+
+	// A text parsed once isn't parsed again, and an edit of it costs only what was edited.
+	asked.length = 0;
+	assert.deepEqual(await opened()(source, signal), first);
+	assert.deepEqual(asked, []);
+	await opened()(source.replace("return one", "return one + 1"), signal);
+	assert.deepEqual(asked, ["\nfunction two() {\n\treturn one + 1;\n}\n"]);
+
+	// Code in a template isn't taken for a statement, and a text that can't be parsed says why, asked once.
+	const template = "const text = `\nconst a = 1;\n`;\n";
+
+	assert.ok("nodes" in await opened()(template, signal));
+	assert.ok("why" in await opened()("const = ;\n", signal));
+	asked.length = 0;
+	assert.ok("why" in await opened()("const = ;\n", signal));
+	assert.deepEqual(asked, []);
 }

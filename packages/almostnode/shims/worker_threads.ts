@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import { isEntry } from "@brianjenkins94/util/env";
+import { keep, letGo } from "./alive";
 
 // What a thread says to the Worker that started it.
 export type Said = { "message": unknown } | { "online": true } | { "error": unknown } | { "exit": number };
@@ -40,7 +42,7 @@ export function becomeThread(port: MessagePort, data: unknown, id: number): void
 export class Worker extends EventEmitter {
 	public threadId: number;
 	public resourceLimits = {};
-	private readonly thread: Thread | undefined;
+	private thread: Thread | undefined;
 
 	public constructor(filename: string | URL, options: { "workerData"?: unknown; "eval"?: boolean } = {}) {
 		super();
@@ -56,54 +58,85 @@ export class Worker extends EventEmitter {
 		this.thread = threads(filename instanceof URL
 			? decodeURIComponent(filename.pathname)
 			: filename, { "workerData": options.workerData, "threadId": this.threadId, "eval": options.eval === true });
+		keep(this);
 		this.thread.listen((said) => {
 			if ("message" in said) {
 				this.emit("message", said.message);
 			} else if ("online" in said) {
 				this.emit("online");
 			} else if ("error" in said) {
-				this.emit("error", said.error);
+				// (what it leaves uncaught ends it, as Node's)
+				try {
+					this.emit("error", said.error);
+				} finally {
+					this.ended(1);
+				}
 			} else {
-				this.emit("exit", said.exit);
+				this.ended(said.exit);
 			}
 		});
 	}
 
 	public postMessage(value: unknown, transferList?: Transferable[]): void {
-		if (this.thread === undefined) {
+		if (threads === undefined) {
 			throw Object.assign(new Error("Unable to start a thread: nothing can be started here."), { "code": "ENOSYS" });
 		}
 
-		this.thread.postMessage(value, transferList);
+		this.thread?.postMessage(value, transferList);
 	}
 
-	public terminate(): Promise<number> {
-		this.thread?.terminate();
-		this.emit("exit", 1);
+	public async terminate(): Promise<number | undefined> {
+		const { thread } = this;
 
-		return Promise.resolve(1);
+		if (thread === undefined) {
+			return undefined;
+		}
+
+		await Promise.resolve();
+		this.ended(1);
+
+		return 1;
 	}
 
-	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods */
+	// (it keeps the run going until it ends, as Node's does)
 	public ref(): void {
-		// (a thread doesn't keep the run going: the program waits on what it asked of it)
+		if (this.thread !== undefined) {
+			keep(this);
+		}
 	}
 
 	public unref(): void {
-		// (a thread doesn't keep the run going: the program waits on what it asked of it)
+		letGo(this);
 	}
 
+	private ended(code: number): void {
+		if (this.thread !== undefined) {
+			this.thread.terminate();
+			this.thread = undefined;
+			this.threadId = -1;
+			letGo(this);
+			this.emit("exit", code);
+		}
+	}
+
+	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods */
 	public getHeapSnapshot(): Promise<unknown> {
 		return Promise.resolve({});
 	}
 	/* eslint-enable ts/class-methods-use-this */
 }
 
-// A port: a thread's parentPort posts what its host gives it to post, and hears what the host emits on it.
+// A port, which posts where it's made to: a thread's parentPort to its host, and one of a channel's to the other. What
+// comes waits until something listens, as Node's port holds it until a listener starts it (D-27), and one that's listened
+// to keeps the process going until it's closed or unref'd.
 export class MessagePort extends EventEmitter {
 	private readonly post: ((value: unknown, transfer?: Transferable[]) => void) | undefined;
-	// (what came before anything listened, held as Node's port holds it until a listener starts it: D-27)
-	private held: unknown[] | undefined = [];
+	private readonly came: unknown[] = [];
+	private started = false;
+	private closed = false;
+	private refed = true;
+	// (closed with the other end of its channel)
+	private other: MessagePort | undefined;
 
 	public constructor(post?: (value: unknown, transfer?: Transferable[]) => void) {
 		super();
@@ -111,84 +144,105 @@ export class MessagePort extends EventEmitter {
 		this.on("newListener", (name) => {
 			if (name === "message") {
 				this.start();
+				this.lasts(true);
+			}
+		});
+		this.on("removeListener", (name) => {
+			if (name === "message") {
+				this.lasts(this.listenerCount("message") > 0);
 			}
 		});
 	}
 
-	public override emit(name: string | symbol, ...values: unknown[]): boolean {
-		if (name === "message" && this.held !== undefined) {
-			this.held.push(values[0]);
+	public static pair(): [MessagePort, MessagePort] {
+		const ports: [MessagePort, MessagePort] = [
+			new MessagePort((value, transfer) => {
+				ports[1].hear(structuredClone(value, { "transfer": transfer }));
+			}),
+			new MessagePort((value, transfer) => {
+				ports[0].hear(structuredClone(value, { "transfer": transfer }));
+			})
+		];
 
-			return false;
+		[ports[0].other, ports[1].other] = [ports[1], ports[0]];
+
+		return ports;
+	}
+
+	// (what's come and hasn't been heard, the first of it, as receiveMessageOnPort takes it without waiting)
+	public static taken(port: MessagePort): { "message": unknown } | undefined {
+		return port.came.length === 0
+			? undefined
+			: { "message": port.came.shift() };
+	}
+
+	public hear(value: unknown): void {
+		if (!this.closed) {
+			this.came.push(value);
+			this.deliver();
 		}
-
-		return super.emit(name, ...values);
 	}
 
 	public postMessage(value: unknown, transferList?: Transferable[]): void {
-		this.post?.(value, transferList);
+		if (!this.closed) {
+			this.post?.(value, transferList);
+		}
 	}
 
 	public start(): void {
-		const { held } = this;
-
-		if (held === undefined) {
-			return;
-		}
-
-		this.held = undefined;
-		queueMicrotask(() => {
-			for (const value of held) {
-				super.emit("message", value);
-			}
-		});
+		this.started = true;
+		this.deliver();
 	}
 
-	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods */
-
 	public close(): void {
-		// (a port in the editor has no other end, so there's nothing to close)
+		for (const port of [this, this.other]) {
+			if (port !== undefined && !port.closed) {
+				// (once what was sent before it has come, as Node's)
+				setTimeout(() => {
+					port.closed = true;
+					letGo(port);
+					port.emit("close");
+				}, 0);
+			}
+		}
 	}
 
 	public ref(): void {
-		// (a port in the editor has no other end, so nothing keeps the event loop alive)
+		this.refed = true;
+		this.lasts(this.listenerCount("message") > 0);
 	}
 
 	public unref(): void {
-		// (a port in the editor has no other end, so nothing keeps the event loop alive)
+		this.refed = false;
+		letGo(this);
 	}
-	/* eslint-enable ts/class-methods-use-this */
+
+	private lasts(listened: boolean): void {
+		if (listened && this.refed && !this.closed) {
+			keep(this);
+		} else {
+			letGo(this);
+		}
+	}
+
+	private deliver(): void {
+		if (this.started && this.came.length > 0) {
+			queueMicrotask(() => {
+				if (this.came.length > 0) {
+					this.emit("message", this.came.shift());
+					this.deliver();
+				}
+			});
+		}
+	}
 }
 
 export class MessageChannel {
-	public port1 = new MessagePort();
-	public port2 = new MessagePort();
-}
+	public port1: MessagePort;
+	public port2: MessagePort;
 
-export class BroadcastChannel extends EventEmitter {
-	public name: string;
-
-	public constructor(name: string) {
-		super();
-		this.name = name;
-	}
-
-	/* eslint-disable ts/class-methods-use-this -- Node's API is instance methods, and the editor runs on one thread, so there's no one to broadcast to */
-	public postMessage(message: unknown): void {
-    // No-op in single-threaded environment
-	}
-
-	public close(): void {
-		// (the editor runs on one thread, so there's no channel to close)
-	}
-	/* eslint-enable ts/class-methods-use-this */
-
-	public ref(): this {
-		return this;
-	}
-
-	public unref(): this {
-		return this;
+	public constructor() {
+		[this.port1, this.port2] = MessagePort.pair();
 	}
 }
 
@@ -200,7 +254,7 @@ export function moveMessagePortToContext(
 }
 
 export function receiveMessageOnPort(port: MessagePort): { "message": unknown } | undefined {
-	return undefined;
+	return MessagePort.taken(port);
 }
 
 export const SHARE_ENV = Symbol.for("nodejs.worker_threads.SHARE_ENV");
@@ -234,7 +288,10 @@ export default {
 	"Worker": Worker,
 	"MessageChannel": MessageChannel,
 	"MessagePort": MessagePort,
-	"BroadcastChannel": BroadcastChannel,
+	// (the run's own, which its threads share)
+	get "BroadcastChannel"() {
+		return globalThis.BroadcastChannel;
+	},
 	"moveMessagePortToContext": moveMessagePortToContext,
 	"receiveMessageOnPort": receiveMessageOnPort,
 	"SHARE_ENV": SHARE_ENV,
@@ -242,3 +299,72 @@ export default {
 	"getEnvironmentData": getEnvironmentData,
 	"setEnvironmentData": setEnvironmentData
 };
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const real = await import("node:worker_threads");
+	const turn = async () => new Promise((resolve) => {
+		setTimeout(resolve, 20);
+	});
+
+	// A channel's ports hear each other as Node's do: a copy, held until it's listened for, taken without waiting, and
+	// nothing once either is closed.
+	async function said({ "MessageChannel": Channel, "receiveMessageOnPort": receive }: { "MessageChannel": typeof real.MessageChannel; "receiveMessageOnPort": typeof real.receiveMessageOnPort }): Promise<unknown[]> {
+		const { port1, port2 } = new Channel();
+		const seen: unknown[] = [];
+		const sent = { "n": 1 };
+
+		port1.postMessage(sent);
+		sent.n = 2;
+		port1.postMessage("two");
+		seen.push(receive(port2), receive(port2), receive(port2));
+		port1.postMessage("held");
+		await turn();
+		port2.on("message", (message) => {
+			seen.push(message);
+			port2.postMessage(["back", message]);
+		});
+		port1.on("message", (message) => {
+			seen.push(message);
+		});
+		port2.on("close", () => {
+			seen.push("closed");
+		});
+		await turn();
+		port1.postMessage("last");
+		await turn();
+		port1.close();
+		await turn();
+		port2.postMessage("unheard");
+		await turn();
+
+		return seen;
+	}
+
+	assert.deepEqual(await said({ "MessageChannel": MessageChannel, "receiveMessageOnPort": receiveMessageOnPort } as never), await said(real));
+
+	// A Worker keeps its process going until its thread ends, which it hears once.
+	const { keeps } = await import("./alive");
+	let tell: (told: Said) => void;
+	const ended: number[] = [];
+
+	setThreads(() => ({
+		"postMessage": () => undefined,
+		"listen": (heard) => {
+			tell = heard;
+		},
+		"terminate": () => undefined
+	}));
+
+	const worker = new Worker("/thread.mjs");
+
+	worker.on("exit", (code) => {
+		ended.push(code as number);
+	});
+	assert.equal(keeps(worker), true);
+	tell({ "exit": 3 });
+	assert.equal(keeps(worker), false);
+	assert.equal(await worker.terminate(), undefined);
+	assert.deepEqual([ended, worker.threadId], [[3], -1]);
+	setThreads(undefined);
+}

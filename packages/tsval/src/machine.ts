@@ -5,16 +5,17 @@ import * as path from "node:path";
 import * as url from "node:url";
 import * as fs from "@brianjenkins94/util/fs";
 import ts from "typescript";
-import { ambient, birth, closure, Halt, hoist, Imported, marks, NotYet, notYet, property, Rewind, Scope, thisParameter, UNINITIALIZED } from "./bindings";
+import { ambient, birth, closure, Halt, hoist, hoistVars, Imported, isVar, marks, NotYet, notYet, property, readsArguments, Rewind, Scope, thisParameter, UNINITIALIZED } from "./bindings";
 import { CLASSES_HANDLERS } from "./classes";
 import { random } from "./clock";
+import { ASKED, expressionOf } from "./evaluate";
 import { EXPRESSIONS } from "./expressions";
 import { Fork } from "./fork";
 import { bindImports, Module, REQUIRED, resolve } from "./module";
 import { operand, OPERATORS, simple } from "./operators";
 import { capability, perform, promiseResolve, resettle } from "./promises";
 import { BUILT_IN_GLOBALS } from "./purity";
-import { caught, isBody, STATEMENTS, walking } from "./statements";
+import { catches, caught, isBody, STATEMENTS, walking } from "./statements";
 import { later, soon } from "./timers";
 
 // (read off TypeScript once: its exports are in dictionary mode, so each read is a lookup)
@@ -40,7 +41,7 @@ export type Locate = (specifier: string, from: string) => string;
 // impure so far (D-12).
 // A loop's frame counts the turns its body has begun, from 0.
 // (an async call's frame, under its function's until that first awaits: its promise, and how deep the values were)
-export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling; "turn"?: number; "async"?: { "capability": Capability; "depth": number }; "generator"?: { "task": Task; "depth": number } }
+export interface Frame { "node": ts.Node; "phase": number; "scope": Scope; "iterator"?: Iterator<unknown>; "value"?: unknown; "disposables"?: Disposable[]; "call"?: Calling; "turn"?: number; "async"?: { "capability": Capability; "depth": number }; "generator"?: { "task": Task; "depth": number }; "as"?: Handler }
 
 export interface Calling { "function": ts.Node; "id": number; "born": number; "impure": Set<Impure>; "entered": boolean }
 
@@ -101,14 +102,19 @@ export interface Time { "now"?: number; "seed"?: number }
 // as it was there, and the hook is called again, as that statement starts.
 export type Statement = (file: string, line: number, here: Here) => Fork | undefined;
 
+// A host's hook, called as something's thrown, before anything of the program takes it: `caught` if a `catch` the
+// program is in will. One an async function's caller catches after an await isn't seen from where it's thrown.
+export type Throwing = (thrown: { "error": unknown; "caught": boolean }, here: Here) => void;
+
 // The body of a function that's one expression, as `(price) => price * 2` is: nothing in it is a statement.
 function isConcise(node: ts.Node): boolean {
 	return isArrowFunction(node.parent) && node.parent.body === node && !isBlock(node);
 }
 
 // The calls the program is in, what it can see in each (where it is, by default, or a caller, by its index in them), and
-// a fork of it as it is, to come back to (D-8).
-export interface Here { "visible": (call?: number) => Visible; "calls": () => Call[]; "fork": () => Fork; "waits": () => Waiting[] }
+// a fork of it as it is, to come back to (D-8). An expression evaluated there is run as code in that call would be, what
+// it calls and sets too, but stops nowhere and isn't counted in what the program ran.
+export interface Here { "visible": (call?: number) => Visible; "calls": () => Call[]; "fork": () => Fork; "waits": () => Waiting[]; "evaluate": (text: string, call?: number) => unknown }
 
 // A timer the run set that's still to fire: how it was set, its delay, how long until it's due on the run's clock, and
 // what it calls.
@@ -172,6 +178,16 @@ function tagOf(value: unknown): string {
 		? name
 		: "object";
 }
+
+// (the language's own arguments object, as strict code has it, holding what a call was given)
+function argumentsFrom(..._values: unknown[]): IArguments {
+	// eslint-disable-next-line prefer-rest-params -- it's the object itself that's wanted
+	return arguments;
+}
+
+// How many frames a program's calls may take, as nothing else ends one that calls itself for ever: far deeper than Node's
+// go, and reached in half a second and 400 MB.
+const DEEPEST = 1_000_000;
 
 const SAMPLES = 5;
 const SAMPLE_LENGTH = 100;
@@ -262,7 +278,8 @@ function frameOf(node: ts.Node, scope: Scope, value?: unknown): Frame {
 		"disposables": undefined,
 		"call": undefined,
 		"turn": undefined,
-		"async": undefined
+		"async": undefined,
+		"as": undefined
 	};
 }
 
@@ -272,7 +289,11 @@ export interface Task { "frames": Frame[]; "values": unknown[]; "resolve": (valu
 
 // A timer the program set: what it calls and with what, when it's next due on the run's clock, how long it waits, whether
 // it fires again, how the host waits for it, and what cancels that wait. Kept as data, so a fork keeps it.
-interface Timer { "callback": (...values: unknown[]) => unknown; "values": unknown[]; "due": number; "delay": number; "every": boolean; "wait": Wait; "cancel": () => void; "holds": boolean }
+interface Timer { "callback": (...values: unknown[]) => unknown; "values": unknown[]; "due": number; "delay": number; "every": boolean; "wait": Wait; "cancel": () => void; "holds": boolean; "context"?: unknown }
+
+// What the host keeps for what the program does later, as Node keeps an AsyncLocalStorage's stores: captured where a
+// promise is reacted to or a timer is set, and what runs then runs within it.
+export interface Context { "capture": () => unknown; "within": <T>(captured: unknown, run: () => T) => T }
 
 // What an await settled to, kept on its frame for when the task resumes.
 export type Settled = { "value": unknown } | { "thrown": unknown };
@@ -283,6 +304,7 @@ export class Machine {
 	public values: unknown[] = [];
 	// (an await's frame and what it awaits, set by the await and taken by the task, which stops there)
 	public awaiting: { "frame": Frame; "value": unknown } | undefined;
+	public context: Context | undefined;
 	// (a yield's frame and what it yields, taken the same way)
 	public yielding: { "frame": Frame; "value": unknown } | undefined;
 	// (rejected with the Halt that ends the program, if one does)
@@ -358,6 +380,25 @@ export class Machine {
 	private epoch = 0;
 	// (a statement just started, for the host's hook)
 	private starts: Frame | undefined;
+	// (told of each throw; and the one going out through native code, told already)
+	public throwing?: Throwing;
+	private thrown: { "error": unknown } | undefined;
+	// (whether it's running an expression its host asked of it)
+	private asked = false;
+	private readonly here: Here = {
+		"visible": (call = 0) => this.visible(this.running()[call].frame.scope),
+		"calls": () => this.calls(),
+		"fork": () => this.fork(),
+		"waits": () => Array.from(this.timers.values(), (timer) => ({
+			"kind": timer.every
+				? "setInterval"
+				: "setTimeout",
+			"delay": timer.delay,
+			"in": Math.max(0, timer.due - this.clock),
+			"callback": timer.callback
+		})),
+		"evaluate": (text, call = 0) => this.ask(text, call)
+	};
 
 	public constructor(globals: Record<string, unknown>, load?: Load, time: Time = {}, starting?: Statement, resolve?: Resolve, effects = new Map<unknown, string>(), entering?: Statement) {
 		this.load = load;
@@ -395,6 +436,14 @@ export class Machine {
 
 	public enter(node: ts.Node, scope = this.frames.at(-1).scope, value?: unknown): void {
 		this.frames.push(frameOf(node, scope, value));
+	}
+
+	// (a node run as something other than what its kind says, as a literal is a pattern on an assignment's left)
+	public enterAs(as: Handler, node: ts.Node, scope: Scope, value?: unknown): void {
+		const frame = frameOf(node, scope, value);
+
+		frame.as = as;
+		this.frames.push(frame);
 	}
 
 	// An expression's value onto the stack: a simple one's at once (operand), with no frame of its own, and any other's
@@ -435,7 +484,7 @@ export class Machine {
 
 		this.frames.push(frame);
 
-		if (place.counted) {
+		if (place.counted && !this.asked) {
 			this.starts = frame;
 			this.begun?.(place);
 
@@ -453,6 +502,10 @@ export class Machine {
 	// A value going through a value site (D-11), said to the host (D-14). A parameter is bound before its call's frame
 	// is, so it's given its call.
 	public observe(node: ts.Node, value: unknown, calling?: Calling): void {
+		if (this.asked) {
+			return;
+		}
+
 		this.tell(node, "site", node.kind === RETURN_STATEMENT
 			? "return"
 			: "bind", value, calling);
@@ -492,6 +545,10 @@ export class Machine {
 
 	// A branch taking an arm (D-11).
 	public arm(node: ts.Node, index: 0 | 1): void {
+		if (this.asked) {
+			return;
+		}
+
 		let arms = this.arms.get(node);
 
 		if (arms === undefined) {
@@ -521,6 +578,10 @@ export class Machine {
 	// Something that makes each call on the stack impure, told to each (D-12): a write only to the calls that began after
 	// what it wrote was born, as one that began later made it.
 	public wrote(born: number, what: string, kind: Impure = "write"): void {
+		if (this.asked) {
+			return;
+		}
+
 		for (let index = this.frames.length - 1; index >= 0; index -= 1) {
 			const { call } = this.frames[index];
 
@@ -535,9 +596,14 @@ export class Machine {
 		}
 	}
 
+	// (a function an expression asked of it made, called later, is no file's)
+	private files(): [string, Map<ts.Statement, number>][] {
+		return [...this.ran].filter(([file]) => file !== ASKED);
+	}
+
 	// By file, the lines its statements started on.
 	public lines(): Record<string, number[]> {
-		return Object.fromEntries([...this.ran].map(([file, statements]) => [
+		return Object.fromEntries(this.files().map(([file, statements]) => [
 			file,
 			[
 				...new Set([
@@ -549,7 +615,7 @@ export class Machine {
 
 	// Each file that ran, as it was then, with every statement it has and how many times each started, 0 included.
 	public covered(): Record<string, Covered> {
-		return Object.fromEntries([...this.ran].map(function([file, ran]) {
+		return Object.fromEntries(this.files().map(function([file, ran]) {
 			const sourceFile = [
 				...ran.keys()
 			][0].getSourceFile();
@@ -618,6 +684,8 @@ export class Machine {
 				...purity
 			});
 		}
+
+		delete observed[ASKED];
 
 		return observed;
 	}
@@ -913,6 +981,7 @@ export class Machine {
 		};
 
 		hoist(this, sourceFile.statements, scope);
+		hoistVars(sourceFile, scope);
 
 		// (what a re-export names is read through the module's exports, so linking only loads where it's from)
 		for (const statement of sourceFile.statements) {
@@ -934,10 +1003,12 @@ export class Machine {
 	// What a declaration names: an identifier takes the value, and a pattern takes it apart on a frame of its own, above
 	// the caller's, so a default in it is evaluated as any expression is.
 	public declare(name: ts.BindingName, value: unknown, scope: Scope): void {
-		if (isIdentifier(name)) {
-			scope.bindings.set(name.text, value);
-		} else {
+		if (!isIdentifier(name)) {
 			this.enter(name, scope, value);
+		} else if (isVar(name)) {
+			this.assign(name.text, value, scope);
+		} else {
+			scope.bindings.set(name.text, value);
 		}
 	}
 
@@ -946,6 +1017,10 @@ export class Machine {
 	// own above the body's.
 	public call(callee: Closure, values: unknown[], receiver: Receiver = { "this": undefined }): void {
 		const { declaration } = callee;
+
+		if (this.frames.length > DEEPEST) {
+			throw new RangeError("Maximum call stack size exceeded");
+		}
 
 		// (born before the scope it binds its parameters in, which is its own)
 		const born = birth();
@@ -960,8 +1035,11 @@ export class Machine {
 			"unwatched": 0
 		};
 
-		purity.calls += 1;
-		this.purity.set(declaration, purity);
+		if (!this.asked) {
+			purity.calls += 1;
+			this.purity.set(declaration, purity);
+		}
+
 		const pending: Frame[] = [];
 		const calling: Calling = {
 			"function": declaration,
@@ -970,6 +1048,12 @@ export class Machine {
 			"impure": new Set(),
 			"entered": false
 		};
+
+		callee.arguments ??= !isArrowFunction(declaration) && readsArguments(declaration);
+
+		if (callee.arguments) {
+			scope.bindings.set("arguments", this.made(argumentsFrom(...values)));
+		}
 
 		const { parameters } = declaration;
 		const skipped = thisParameter(declaration);
@@ -1066,6 +1150,12 @@ export class Machine {
 	// host's run in the order they were queued, as one queue's would, and what the host calls in to do, as a package's
 	// emitter calling the program's listener, ends before what it queued runs. A job is its function and what it's called
 	// with, so a fork keeps what it will run with.
+	public within<T>(captured: unknown, run: () => T): T {
+		return this.context === undefined
+			? run()
+			: this.context.within(captured, run);
+	}
+
 	public queue<T extends unknown[]>(run: (...values: T) => void, ...values: T): void {
 		this.jobs.push({ "run": run as (...values: unknown[]) => void, "values": values });
 		this.pump();
@@ -1127,7 +1217,8 @@ export class Machine {
 			"every": every,
 			"wait": wait,
 			"cancel": undefined,
-			"holds": true
+			"holds": true,
+			"context": this.context?.capture()
 		};
 
 		this.timers.set(this.timed, timer);
@@ -1340,7 +1431,7 @@ export class Machine {
 			return;
 		}
 
-		const handler = HANDLERS[frame.node.kind];
+		const handler = frame.as ?? HANDLERS[frame.node.kind];
 
 		if (handler === undefined) {
 			throw notYet(frame.node);
@@ -1349,9 +1440,21 @@ export class Machine {
 		try {
 			handler(this, frame);
 		} catch (error) {
-			if (error instanceof NotYet || error instanceof Rewind || error instanceof Halt || !caught(this, error, this.floor)) {
+			if (error instanceof NotYet || error instanceof Rewind || error instanceof Halt) {
 				throw error;
 			}
+
+			if (this.throwing !== undefined && !this.asked && (this.thrown === undefined || this.thrown.error !== error)) {
+				this.throwing({ "error": error, "caught": catches(this.frames) }, this.here);
+			}
+
+			if (!caught(this, error, this.floor)) {
+				this.thrown = { "error": error };
+
+				throw error;
+			}
+
+			this.thrown = undefined;
 		}
 
 		if (this.awaiting !== undefined) {
@@ -1360,6 +1463,25 @@ export class Machine {
 
 		if (this.yielding !== undefined) {
 			this.yieldInPlace();
+		}
+	}
+
+	// What an expression the host asks about is worth in a call the program's in, run above where it's stopped.
+	private ask(text: string, call: number): unknown {
+		const expression = expressionOf(text);
+		const { scope } = this.running()[call].frame;
+		const { starts, thrown, asked } = this;
+
+		this.asked = true;
+
+		try {
+			return this.nested(() => {
+				this.evaluate(expression, scope);
+			});
+		} finally {
+			this.asked = asked;
+			this.starts = starts;
+			this.thrown = thrown;
 		}
 	}
 
@@ -1601,7 +1723,7 @@ export class Machine {
 
 		this.clock = Math.max(this.clock, timer.due);
 		Promise.resolve().then(() => {
-			const returned = Reflect.apply(timer.callback, undefined, timer.values);
+			const returned = this.within(timer.context, () => Reflect.apply(timer.callback, undefined, timer.values) as unknown);
 
 			this.ticks?.();
 
@@ -1680,24 +1802,12 @@ export class Machine {
 			? this.entering
 			: this.starting;
 
-		if (hook === undefined) {
+		if (hook === undefined || this.asked) {
 			return;
 		}
 
 		const { file, line } = placeOf(node);
-		const back = hook(file, line, {
-			"visible": (call = 0) => this.visible(this.running()[call].frame.scope),
-			"calls": () => this.calls(),
-			"fork": () => this.fork(),
-			"waits": () => Array.from(this.timers.values(), (timer) => ({
-				"kind": timer.every
-					? "setInterval"
-					: "setTimeout",
-				"delay": timer.delay,
-				"in": Math.max(0, timer.due - this.clock),
-				"callback": timer.callback
-			}))
-		});
+		const back = hook(file, line, this.here);
 
 		if (back === undefined) {
 			return;

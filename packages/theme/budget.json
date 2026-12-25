@@ -24,7 +24,7 @@
     "packages/editor/coi-serviceworker.ts": 1,
     "packages/editor/shell/preview-windows.tsx": 1,
     "packages/editor/test/in-editor/packages.spec.ts": 1,
-    "packages/editor/test/in-editor/preview-port.spec.ts": 2,
+    "packages/editor/test/in-editor/preview-port.spec.ts": 3,
     "packages/editor/workbench/workbench-entry.tsx": 1
   },
   "elementsInPlace": {

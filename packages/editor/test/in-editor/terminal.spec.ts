@@ -192,6 +192,18 @@ test("node runs a file with its arguments until it ends or Ctrl-C stops it, and 
 	await expect(second.output).toContainText("nothing is running", { "timeout": 15_000 });
 });
 
+test("what's typed while a command runs is the next line's, and lines pasted together run one after another", async ({ page }) => {
+	const workbench = await openEditor(page, FILES);
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("sleep 2; echo slept\n");
+	await input.pressSequentially("echo after | tr a-z A-Z\n");
+	await expect(output).toContainText(/slept[\s\S]*echo after[\s\S]*AFTER/u, { "timeout": 30_000 });
+
+	await input.pressSequentially("echo one | tr a-z A-Z\necho two | tr a-z A-Z\n");
+	await expect(output).toContainText(/ONE[\s\S]*TWO/u, { "timeout": 15_000 });
+});
+
 test("tsx runs a folder by its index", async ({ page }) => {
 	const workbench = await openEditor(page, FILES);
 	const { input, output } = await openTerminal(workbench);

@@ -53,6 +53,53 @@ test("a window opens onto a port a run serves, its address bar goes to another o
 	await expect(shown.frameLocator("iframe").locator("body")).toHaveText("the home page", { "timeout": 30_000 });
 });
 
+// (its page is at the server's address in the editor's site, whose service worker answers it, F-98)
+test("a server's page signs in and out: the cookies it sets go back with the page's requests, and the page has them", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"serve.mjs": [
+			"import { createServer } from \"node:http\";",
+			"",
+			"createServer((request, response) => {",
+			"\tif (request.url === \"/sign-in\") {",
+			"\t\tresponse.writeHead(302, { \"location\": \"/\", \"set-cookie\": [\"sid=ada; Path=/; HttpOnly\", \"theme=dark; Path=/; Max-Age=60\"] }).end();",
+			"\t} else if (request.url === \"/sign-out\") {",
+			"\t\tresponse.writeHead(302, { \"location\": \"/\", \"set-cookie\": \"sid=; Path=/; Max-Age=0\" }).end();",
+			"\t} else {",
+			"\t\tresponse.writeHead(200, { \"content-type\": \"text/html\" });",
+			// eslint-disable-next-line webawesome/no-html-in-strings -- it's the page of the program the test runs
+			"\t\tresponse.end(\"<p id=sent>\" + (request.headers.cookie ?? \"nobody\") + `</p><p id=has></p><form method=post action=/sign-in><button>In</button></form><form method=post action=/sign-out><button>Out</button></form><script>document.cookie = \"seen=1; path=/\"; has.textContent = document.cookie;</script>`);",
+			"\t}",
+			"}).listen(4321, () => console.log(\"listening\"));",
+			""
+		].join("\n")
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node serve.mjs\n");
+	await expect(output).toContainText("listening", { "timeout": 60_000 });
+	await runCommand(workbench, "Preview: Open a Window onto a Port");
+	await expect(workbench.locator(".quick-input-list .monaco-list-row", { "hasText": ":4321" })).toBeVisible({ "timeout": 15_000 });
+	await workbench.locator(".quick-input-widget input").first().press("Enter");
+
+	const shown = previewWindows(page).frameLocator("iframe");
+
+	await expect(shown.locator("#sent")).toHaveText("nobody", { "timeout": 30_000 });
+	await expect(shown.locator("#has")).toHaveText("seen=1");
+
+	await shown.locator("button", { "hasText": "In" }).click();
+	await expect(shown.locator("#sent")).toHaveText(/^(?=.*sid=ada)(?=.*theme=dark)(?=.*seen=1)/u, { "timeout": 15_000 });
+	// (sid is HttpOnly)
+	await expect(shown.locator("#has")).toHaveText(/^(?!.*sid)(?=.*theme=dark)(?=.*seen=1)/u);
+
+	await shown.locator("button", { "hasText": "Out" }).click();
+	await expect(shown.locator("#sent")).not.toContainText("sid", { "timeout": 15_000 });
+	await expect(shown.locator("#sent")).toContainText("theme=dark");
+
+	// (and none of it is the editor's)
+	expect(await page.evaluate(() => document.cookie)).not.toContain("theme=dark");
+});
+
 test("a package's dev script opens a window onto what it serves, a file outside its folder too, and it closes as the run ends", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,

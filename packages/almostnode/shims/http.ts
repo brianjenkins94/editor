@@ -286,6 +286,7 @@ export class ServerResponse extends Writable {
 				"statusCode": this.statusCode,
 				"statusMessage": this.statusMessage,
 				"headers": headers,
+				"cookies": [this._headers.get("set-cookie") ?? []].flat(),
 				"body": Buffer.concat(this._body)
 			});
 		}
@@ -305,6 +306,8 @@ export interface ResponseData {
 	"statusCode": number;
 	"statusMessage": string;
 	"headers": Record<string, string>;
+	// (each Set-Cookie of its own, which can't be joined in one header)
+	"cookies"?: string[];
 	"body": Buffer;
 }
 
@@ -325,7 +328,8 @@ export class Server extends EventEmitter {
 	public constructor(requestListener?: RequestListener) {
 		super();
 		this._requestListener = requestListener;
-		this._netServer = new NetServer();
+		// (the run lasts on the server by its own port's callbacks: setServerListenCallback)
+		this._netServer = new NetServer().unref();
 
 		this._netServer.on("listening", () => {
 			this.listening = true;

@@ -1,5 +1,13 @@
 {
   "title": "Two tabs keep each other's runs",
-  "why": "Two tabs that each keep runs both keep them. Each appends its run to .silo/local/raw/<person>.jsonl in its own copy of the workspace and saves the file whole (packages/editor/workbench/runs.ts), so the tab that saves last drops the other's runs. That's not yet been tried.",
-  "parent": "F-40"
+  "why": "Two tabs of one workspace that each keep runs both keep them, and what each ran (packages/editor/test/agent-tools/two-tabs.ts). Each tab has a copy of the workspace and saves a file whole, so the one that saved last dropped the other's runs. So a file that's added to, a person's runs, a file's evidence, samples and times, is changed by one tab at a time, under the browser's lock: it takes what's saved where that's newer, adds its own, and saves it before it lets go (packages/editor/workbench/tabs.ts). A commit of everything takes in what other tabs kept before it shares runs. What a person edits isn't kept level: of two tabs that change one file, the last to save it stands.",
+  "parent": "F-40",
+  "owns": [
+    "packages/editor/workbench/tabs.ts"
+  ],
+  "needs": [
+    "F-14",
+    "F-17"
+  ],
+  "untested": "What it does takes two tabs: packages/editor/test/agent-tools/two-tabs.ts, the architecture suites' (F-75), opens them, each keeping a run."
 }

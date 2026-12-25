@@ -16,6 +16,9 @@ export interface Outcome {
 	"output": string[];
 }
 
+// A breakpoint with a condition, a hit count or a message to log, as the gutter's Edit Breakpoint gives one.
+interface Asked { "line": number; "condition"?: string; "hitCount"?: string; "logMessage"?: string }
+
 // The toolbar's buttons, as the debug protocol names them.
 const ACTIONS = new Set([
 	"continue",
@@ -117,11 +120,17 @@ export function serveDriven(vscode: typeof vscodeApi, hub: Hub): void {
 		return outcomeOf(vscode, each);
 	}
 
-	async function setBreakpoints(program: string, lines: number[]): Promise<void> {
+	async function setBreakpoints(program: string, lines: (number | Asked)[]): Promise<void> {
 		const uri = await workspaceFile(vscode, program);
 
 		vscode.debug.removeBreakpoints(vscode.debug.breakpoints.filter((each) => each instanceof vscode.SourceBreakpoint && each.location.uri.toString() === uri.toString()));
-		vscode.debug.addBreakpoints(lines.map((line) => new vscode.SourceBreakpoint(new vscode.Location(uri, new vscode.Position(line - 1, 0)))));
+		vscode.debug.addBreakpoints(lines.map(function(each) {
+			const { line, condition, hitCount, logMessage }: Asked = typeof each === "number"
+				? { "line": each }
+				: each;
+
+			return new vscode.SourceBreakpoint(new vscode.Location(uri, new vscode.Position(line - 1, 0)), true, condition, hitCount, logMessage);
+		}));
 	}
 
 	const starting = new Map<string, (each: Heard) => void>();
@@ -150,13 +159,13 @@ export function serveDriven(vscode: typeof vscodeApi, hub: Hub): void {
 	});
 
 	serve(hub, "debug.breakpoints", async function(args) {
-		const { program, lines } = args as { "program": string; "lines": number[] };
+		const { program, lines } = args as { "program": string; "lines": (number | Asked)[] };
 
 		await setBreakpoints(program, lines);
 	});
 
 	serve(hub, "debug.start", async function(args) {
-		const { program, breakpoints } = args as { "program": string; "breakpoints"?: number[] };
+		const { program, breakpoints } = args as { "program": string; "breakpoints"?: (number | Asked)[] };
 		const uri = await workspaceFile(vscode, program);
 
 		if (breakpoints !== undefined) {
@@ -194,6 +203,27 @@ export function serveDriven(vscode: typeof vscodeApi, hub: Hub): void {
 	});
 
 	serve(hub, "debug.state", (args) => outcomeOf(vscode, sessionOf(args)));
+
+	// (as the Debug Console does, in the call the program stopped in, with what's in what it comes to)
+	serve(hub, "debug.evaluate", async function(args) {
+		const { expression } = args as { "expression": string };
+		const { session, state } = sessionOf(args);
+
+		if (state !== "stopped") {
+			throw new Error("The program isn't stopped, so there's nothing to evaluate it in.");
+		}
+
+		const { "stackFrames": [frame] } = await session.customRequest("stackTrace", { "threadId": THREAD }) as { "stackFrames": { "id": number }[] };
+		const { result, variablesReference } = await session.customRequest("evaluate", { "expression": expression, "frameId": frame.id, "context": "repl" }) as { "result": string; "variablesReference": number };
+
+		if (variablesReference === 0) {
+			return { "value": result };
+		}
+
+		const { variables } = await session.customRequest("variables", { "variablesReference": variablesReference }) as { "variables": { "name": string; "value": string }[] };
+
+		return { "value": result, "properties": variables.map(({ name, value }) => ({ "name": name, "value": value })) };
+	});
 
 	serve(hub, "debug.step", function(args) {
 		const { action } = args as { "action": string };

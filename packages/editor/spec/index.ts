@@ -192,6 +192,13 @@ async function runAndKeep(vscode: typeof vscodeApi, uri: vscodeApi.Uri, hub: Hub
 
 	const { results, took } = ran;
 
+	// (why, before it's kept: a runner that sees only what's kept and printed says so then)
+	for (const { titles, error, outcome } of results) {
+		if (outcome === "fail") {
+			parent.warn("a test failed", { "error": error ?? "", "test": titles.join(" › ") });
+		}
+	}
+
 	listed.end(results.every((result) => result.outcome !== "fail")
 		? 0
 		: 1);

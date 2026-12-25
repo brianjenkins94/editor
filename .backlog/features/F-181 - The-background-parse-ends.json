@@ -1,5 +1,0 @@
-{
-  "title": "The background parse ends",
-  "why": "A tab with nothing running uses no processor. With this repository open, one of BABLR's three workers was still at a whole core 12 minutes after the page opened, in treeFromValues and findPath, while the rest of the editor was idle (measured 2026-12-24, in Edge). Which file it's on, and whether it ends, isn't known.",
-  "parent": "F-49"
-}

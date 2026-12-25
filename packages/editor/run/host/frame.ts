@@ -13,6 +13,8 @@ import { serveRuns } from "./serve";
 // workspace's memory.
 export interface Hosting { "lock": string; "memory": Uint8Array<ArrayBuffer> }
 
+const WAITS_MS = 10;
+
 nameWorkers(window);
 
 // The run host in a frame of its own process, with its own copy of the workspace and of /tmp (D-51).
@@ -46,11 +48,27 @@ addEventListener("message", function(event: MessageEvent) {
 			say({ "renewed": true });
 		});
 
+		let telling: ReturnType<typeof setTimeout> | undefined;
+
+		// (a file a program was using is kept once it isn't)
+		function waits(): void {
+			telling = undefined;
+			copy.tell();
+
+			if (copy.waits()) {
+				telling = setTimeout(waits, WAITS_MS);
+			}
+		}
+
 		port.onmessage = function({ data }: MessageEvent) {
 			const message = data as ToHost;
 
 			if ("level" in message) {
 				copy.heard(message.level);
+
+				if (copy.waits()) {
+					telling ??= setTimeout(waits, WAITS_MS);
+				}
 			} else {
 				heard(message);
 			}

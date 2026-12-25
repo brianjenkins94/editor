@@ -1,4 +1,4 @@
-import type { Covered, Load, Locate, Observed, Purity, Resolve, Starting, Statement, Tell, Time, Without } from "./machine";
+import type { Context, Covered, Load, Locate, Observed, Purity, Resolve, Starting, Statement, Tell, Throwing, Time, Without } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -6,12 +6,15 @@ import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
 
 export { Halt } from "./bindings";
+export { standIn } from "./expressions";
 export type { Fork } from "./fork";
-export type { Branch, Call, Here, Impure, Observed, Purity, Starting, Statement, Tell, Told, ToldCall, Value, Visible, Waiting, Without } from "./machine";
+export type { Branch, Call, Context, Here, Impure, Observed, Purity, Starting, Statement, Tell, Throwing, Told, ToldCall, Value, Visible, Waiting, Without } from "./machine";
 export { timers } from "./timers";
 
 // `effects` are the host's functions that do something to the world, as its console's, each by what to call it (D-12).
 // `imports` are files run before the program, as Node's --import runs them, in its machine, so they share its modules.
+// `ending` is called once nothing's left to wait on, and says whether the host then has more to, as a listener of beforeExit
+// may have started.
 // `lasts` is what the host still has the program waiting on once its module has run, as Node waits on what reads stdin.
 // `told` is told each value as it's made (D-14).
 // `starting` is told each statement as it starts, by its place, the same object each time: cheaper than `statement`, whose
@@ -20,8 +23,10 @@ export { timers } from "./timers";
 // `entering` is called as `statement` is, as a function that's one expression starts it.
 // `crashing` is given what ends the program with an error, for a host that hears of a rejection nothing handles.
 // `place` is where a file's imports are found from, for one that isn't where it says it is, as node -e's code is.
+// `throwing` is told of each thing thrown, before anything takes it.
+// `context` is what the host keeps for what the program does later, as AsyncLocalStorage's stores (D-23).
 // `without` is a statement coverage counts that the program goes without, to see what notices (F-125).
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "without"?: Without; "place"?: (file: string) => string }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ending"?: () => boolean; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "without"?: Without; "place"?: (file: string) => string; "throwing"?: Throwing; "context"?: Context }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -38,6 +43,8 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	machine.locate = options["locate"];
 	machine.without = options["without"];
 	machine.place = options["place"];
+	machine.throwing = options["throwing"];
+	machine.context = options["context"];
 	// (the host hears of a rejection nothing handles, and says whether the program ends with it)
 	options["crashing"]?.(function(error) {
 		machine.crash(error);
@@ -53,8 +60,10 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	// node:test start the next)
 	async function lasting() {
 		do {
-			await options["lasts"]?.();
-		} while (await machine.quiet());
+			do {
+				await options["lasts"]?.();
+			} while (await machine.quiet());
+		} while (options["ending"]?.() === true || await machine.quiet());
 	}
 
 	try {
@@ -2691,44 +2700,6 @@ if (isEntry(import.meta)) {
 					"}"
 				],
 				"message": "Cannot access 'limit' before initialization"
-			},
-			"static.ts": {
-				"lines": [
-					"class Limits {",
-					"\tstatic get LIMIT(): number { return 5; }",
-					"}"
-				],
-				"message": "A class's static getters and setters are not yet implemented."
-			},
-			"block.ts": {
-				"lines": [
-					"class Limits {",
-					"\tstatic {",
-					"\t\tconsole.log(\"static\");",
-					"\t}",
-					"}"
-				],
-				"message": "A class's static blocks are not yet implemented."
-			},
-			"private.ts": {
-				"lines": [
-					"class Limits {",
-					"\tget #max(): number { return 5; }",
-					"}"
-				],
-				"message": "A class's private getters and setters are not yet implemented."
-			},
-			"super.ts": {
-				"lines": [
-					"class Limits {",
-					"\tpublic max(): number { return 5; }",
-					"}",
-					"class Tighter extends Limits {",
-					"\tpublic tighten(): void { super.max = (): number => 4; }",
-					"}",
-					"new Tighter().tighten();"
-				],
-				"message": "Writing a super property, as super.name = value, is not yet implemented."
 			}
 		};
 
@@ -3440,6 +3411,290 @@ if (isEntry(import.meta)) {
 		assert.equal((crashed.error as Error).message, "Nothing waits.");
 		assert.deepEqual(logged, [
 			["handled"]
+		]);
+
+		// Stopped, an expression is worth what it would be in the call asked about, sets what it assigns, and calls what
+		// it calls, which stops nowhere and isn't counted as the program's: a value it shows is one the program could have.
+		logged.length = 0;
+
+		const answers: unknown[] = [];
+		const evaluated = await run(await program("evaluate.ts", [
+			"function double(count: number) {",
+			"\treturn count * 2;",
+			"}",
+			"",
+			"function tally(this: unknown, count: number) {",
+			"\tlet total = 1;",
+			"\tconsole.log(total);",
+			"\treturn total;",
+			"}",
+			"",
+			"const count = 40;",
+			"console.log(tally(3));"
+		]), {
+			"globals": { "console": console },
+			"statement": function(_file, line, here) {
+				if (line === 6) {
+					const refused = (text: string) => {
+						try {
+							return here.evaluate(text);
+						} catch (error) {
+							return `${(error as Error).name}: ${(error as Error).message}`;
+						}
+					};
+
+					answers.push(here.evaluate("count + total"), here.evaluate("count + 2", 1), here.evaluate("[1, 2].map((each) => double(each))"), here.evaluate("{ count } as { count: number } // so"), here.evaluate("total = double(4)"), refused("missing"), refused("count +"), refused("double(null.length)"));
+				}
+
+				return undefined;
+			}
+		});
+
+		assert.deepEqual(answers, [
+			4,
+			42,
+			[2, 4],
+			{ "count": 3 },
+			8,
+			"ReferenceError: missing is not defined",
+			"SyntaxError: Expression expected.",
+			"TypeError: Cannot read properties of null (reading 'length')"
+		]);
+		assert.deepEqual(logged, [
+			[8],
+			[8]
+		]);
+		assert.deepEqual(evaluated.ran, {
+			[at("evaluate.ts")]: [5, 6, 7, 10, 11]
+		});
+		assert.equal(evaluated.observed[at("evaluate.ts")].purity.length, 1);
+
+		// Each throw is told once, before what catches it does, with whether anything will: through native code that called
+		// the program's function too.
+		const thrown: unknown[] = [];
+		const threw = await run(await program("throws.ts", [
+			"try {",
+			"\t[1].map((each) => { throw new Error(\"caught \" + each); });",
+			"} catch {}",
+			"",
+			"const left = 2;",
+			"[left].forEach((each) => { throw new Error(\"left \" + each); });"
+		]), {
+			"throwing": function({ error, caught }, here) {
+				thrown.push([
+					(error as Error).message,
+					caught,
+					here.calls()[0].line,
+					here.evaluate("each + 1")
+				]);
+			}
+		});
+
+		assert.deepEqual(thrown, [
+			["caught 1", true, 1, 2],
+			["left 2", false, 5, 3]
+		]);
+		assert.equal((threw.error as Error).message, "left 2");
+
+		// The language's own statements and expressions do what Node's do: each program says here what it says there.
+		const programs: Record<string, string[]> = {
+			"loose": [
+				"console.log(null == undefined, 1 == \"1\", null != 0, [] == \"\", 2 ** 3);",
+				"let power = 2;",
+				"power **= 3;",
+				"console.log(power);",
+				";;",
+				"if (power === 8);",
+				"debugger;"
+			],
+			"bigints": [
+				"let count = 5n;",
+				"count++;",
+				"count *= 2n;",
+				"console.log(count--, count, -count, ~1n, 1_000n, 0xffn, 1n < 2, 2n == 2, typeof count);",
+				"try { +count; } catch (error) { console.log(error.name); }"
+			],
+			"vars": [
+				"console.log(typeof later, before());",
+				"var later = 1;",
+				"function before() { return later; }",
+				"var each = [];",
+				"for (var at = 0; at < 3; at++) { each.push(() => at); }",
+				"console.log(each.map((get) => get()), at);",
+				"{ var inner = 4; }",
+				"console.log(inner);",
+				"function given(value) { var value; console.log(value); var value = 2; return value; }",
+				"console.log(given(1));"
+			],
+			"labels": [
+				"const seen = [];",
+				"outer: for (let one = 0; one < 3; one++) {",
+				"\tfor (const two of [0, 1, 2]) {",
+				"\t\ttry {",
+				"\t\t\tif (two === 1) { continue outer; }",
+				"\t\t\tif (one === 2) { break outer; }",
+				"\t\t\tseen.push([one, two]);",
+				"\t\t} finally { seen.push(\"left\"); }",
+				"\t}",
+				"}",
+				"console.log(seen);",
+				"only: { console.log(\"in\"); break only; }",
+				"function broken() { for (;;) { try { return 1; } finally { break; } } return 2; }",
+				"console.log(broken());",
+				"let turns = 0;",
+				"again: do { turns++; while (true) { if (turns < 3) { continue again; } break again; } } while (turns < 10);",
+				"console.log(turns);"
+			],
+			"names": [
+				"const up = Object.create({ \"inherited\": 1 });",
+				"Object.assign(up, { \"one\": 1, \"two\": 2, \"three\": 3 });",
+				"for (const name in up) { console.log(name); delete up.two; }",
+				"for (var none in null) {}",
+				"console.log(none);",
+				"const at = {};",
+				"for (at.each in [\"a\", \"b\"]);",
+				"console.log(at.each);"
+			],
+			"given": [
+				"const into = {};",
+				"for (into.last of [1, 2]);",
+				"let first, second, rest;",
+				"for ([first, second = 9] of [[1], [2, 3]]) { console.log(first, second); }",
+				"({ first, \"b\": into.b, \"c\": [second = 3], ...rest } = { \"first\": 1, \"b\": 2, \"c\": [], \"d\": 4 });",
+				"console.log(first, into, second, rest);",
+				"[first, second] = [second, first];",
+				"const key = \"named\";",
+				"({ [key]: into[key] = \"default\" } = {});",
+				"const { [key + \"Too\"]: too = 1 } = { \"namedToo\": 7 };",
+				"console.log(first, second, into, too);",
+				"const endless = { [Symbol.iterator]: () => ({ \"next\": () => ({ \"value\": 1, \"done\": false }), \"return\": () => { console.log(\"closed\"); return {}; } }) };",
+				"[first] = endless;"
+			],
+			"arguments": [
+				"function count() { return [arguments.length, (() => arguments[1])(), ...arguments]; }",
+				"console.log(count(1, 2, 3), Object.prototype.toString.call((function() { return arguments; })()));"
+			],
+			"constructed": [
+				"function Counter(from) { this.from = from; }",
+				"Counter.prototype.next = function() { return this.from += 1; };",
+				"const counter = new Counter(3);",
+				"console.log(counter.next(), counter instanceof Counter, counter.constructor === Counter);",
+				"function Other() { return { \"other\": new.target === Other }; }",
+				"console.log(new Other());",
+				"try { new (() => 1)(); } catch (error) { console.log(error.name); }"
+			],
+			"classes": [
+				"class Tally {",
+				"\tstatic #made = 1;",
+				"\t#value = 1;",
+				"\tstatic get made() { return Tally.#made; }",
+				"\tstatic set made(value) { Tally.#made = value; }",
+				"\tstatic #more() { return ++Tally.#made; }",
+				"\tstatic { this.first = this.#more(); }",
+				"\tstatic last = this.first + 1;",
+				"\tget #double() { return this.#value * 2; }",
+				"\tset #double(value) { this.#value = value; }",
+				"\ttwice() { this.#double = 4; this.#double += 1; return [this.#double, #value in this]; }",
+				"\t[\"computed\" + 1]() {}",
+				"}",
+				"Tally.made = 5;",
+				"console.log(Tally.made, Tally.first, Tally.last, new Tally().twice(), new Tally().computed1.name, Object.getOwnPropertyNames(Tally.prototype));",
+				"class Loud extends Tally { set volume(value) { super.volume = value + 1; } twice() { return super.twice().length; } }",
+				"const loud = new Loud();",
+				"loud.volume = 1;",
+				"console.log(loud.twice(), Object.keys(loud));"
+			],
+			"literals": [
+				"const base = { hello() { return \"hello \" + this.name; } };",
+				"const symbol = Symbol(\"key\");",
+				"const made = { \"__proto__\": base, \"name\": \"made\", hello() { return super.hello() + \"!\"; }, get [\"loud\" + \"er\"]() { return super.hello().toUpperCase(); }, [symbol]() {} };",
+				"console.log(made.hello(), made.louder, made[symbol].name);",
+				"const __proto__ = 5;",
+				"console.log(Object.keys({ __proto__ }), [1, , 3].length, 1 in [1, , 3]);"
+			],
+			"delegates": [
+				"async function* inner() { try { yield 1; yield 2; return \"returned\"; } finally { console.log(\"left\"); } }",
+				"async function* outer() { console.log(yield* inner()); yield* [Promise.resolve(5), 6]; }",
+				"for await (const each of outer()) { console.log(each); }",
+				"const stopped = outer();",
+				"await stopped.next();",
+				"console.log(await stopped.return(9), await stopped.next());"
+			],
+			"disposes": [
+				"const disposable = (name) => ({ [Symbol.dispose]() { console.log(\"disposed\", name); } });",
+				"for (using each of [disposable(1), disposable(2), disposable(3)]) { if (each === undefined) { continue; } console.log(\"turn\"); }"
+			],
+			"typed": [
+				"enum Level { Low, High = 5, Higher, Name = \"name\", Both = Low | High }",
+				"console.log(Level, Level[5]);",
+				"class Named { public constructor(private readonly name: string, public count = 2) { console.log(this.name); } }",
+				"class Longer extends Named { public length = this.count; public constructor(public extra: number) { super(\"longer\"); } }",
+				"console.log(JSON.stringify(new Longer(3)));"
+			],
+			"forever": [
+				"function down(depth) { return down(depth + 1) + 1; }",
+				"try { down(0); } catch (error) { console.log(error.name, error.message); }"
+			]
+		};
+
+		for (const [name, lines] of Object.entries(programs)) {
+			const said: unknown[][] = [];
+			const spoken = {
+				"log": (...values: unknown[]) => said.push(values)
+			};
+			const native = ts.transpileModule(lines.join("\n"), {
+				"compilerOptions": { "target": ts.ScriptTarget.ESNext, "module": ts.ModuleKind.ESNext }
+			}).outputText;
+
+			logged.length = 0;
+
+			const { "error": failed } = await run(await program(`${name}.ts`, lines), {
+				"globals": { "console": console }
+			});
+
+			assert.equal(failed, undefined, name);
+			await (new (async function() {}.constructor as new (...text: string[]) => (console: unknown) => Promise<void>)("console", `"use strict";\n${native}`))(spoken);
+			assert.deepEqual(logged, said, name);
+		}
+
+		// What the host keeps for what the program does later is there when it does it, after an await as in a callback.
+		let kept = "none";
+
+		logged.length = 0;
+		await run(await program("context.ts", [
+			"async function handle(name: string) {",
+			"\tenter(name);",
+			"\tawait undefined;",
+			"\tconsole.log(name, current());",
+			"}",
+			"",
+			"await Promise.all([handle(\"one\"), handle(\"two\")]);"
+		]), {
+			"globals": {
+				"console": console,
+				"current": () => kept,
+				"enter": function(name: string) {
+					kept = name;
+				}
+			},
+			"context": {
+				"capture": () => kept,
+				"within": function(captured, then) {
+					const before = kept;
+
+					kept = captured as string;
+
+					try {
+						return then();
+					} finally {
+						kept = before;
+					}
+				}
+			}
+		});
+		assert.deepEqual(logged, [
+			["one", "one"],
+			["two", "two"]
 		]);
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });

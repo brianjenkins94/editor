@@ -43,8 +43,9 @@ import osShim from "@brianjenkins94/util/node/os";
 import * as acorn from "acorn";
 import { resolve as resolveExports, imports as resolveImports } from "resolve.exports";
 import ts from "typescript";
-import asyncHooksShim from "./shims/async_hooks";
-import * as childProcessShim from "./shims/child_process";
+import { keep, keeps, letGo, timersSet } from "./shims/alive";
+import asyncHooksShim, { carried } from "./shims/async_hooks";
+import childProcessShim from "./shims/child_process";
 import { createFsShim } from "./shims/fs";
 import * as httpShim from "./shims/http";
 import { installed, installingDisk, setInstall } from "./shims/installs";
@@ -52,6 +53,7 @@ import * as moduleShim from "./shims/module";
 import * as netShim from "./shims/net";
 import { createProcess, runTicks } from "./shims/process";
 import { consumers as streamConsumers } from "./shims/stream";
+import { timersPromises } from "./shims/timers";
 import * as wasiShim from "./shims/wasi";
 
 import * as workerThreadsShim from "./shims/worker_threads";
@@ -848,6 +850,7 @@ const builtinModules: Record<string, unknown> = {
 	"worker_threads": workerThreadsShim.default,
 	"v8": v8Shim,
 	"readline": readlineShim,
+	"readline/promises": readlineShim.promises,
 	"tls": tlsShim,
 	"http2": http2Shim,
 	"cluster": clusterShim,
@@ -984,20 +987,7 @@ const builtinModules: Record<string, unknown> = {
 	"path/posix": pathShim,
 	"path/win32": pathShim.win32,
   // timers subpaths
-	"timers/promises": {
-		"setTimeout": (ms: number, value?: unknown) => new Promise((resolve) => {
-			setTimeout(resolve, ms, value);
-		}),
-		"setInterval": globalThis.setInterval,
-		"setImmediate": (value?: unknown) => new Promise((resolve) => {
-			(globalThis.setImmediate ?? immediate)(resolve, value);
-		}),
-		"scheduler": {
-			"wait": (ms: number) => new Promise((resolve) => {
-				setTimeout(resolve, ms);
-			})
-		}
-	}
+	"timers/promises": timersPromises
 };
 
 // What require answers itself, besides builtinModules: each a built-in of Node's.
@@ -2067,19 +2057,6 @@ function setupStackTracePolyfill(): void {
 // The page's globals, for the Node.js ones that are polyfilled onto it
 const pageGlobals = globalThis as unknown as Record<string, unknown>;
 
-// The timers set and still to fire that haven't been unref'd, which Node's process lasts on, and what waits for the last.
-const refed = new Set<object>();
-let drained: PromiseWithResolvers<void> | undefined;
-
-function unrefed(timer: object): void {
-	refed.delete(timer);
-
-	if (refed.size === 0) {
-		drained?.resolve();
-		drained = undefined;
-	}
-}
-
 // A program's setImmediate, over the page's: it runs the program's ticks as it returns, as Node's does, and keeps the
 // program's process going until it runs or is cleared.
 const immediates = new Map<object, ReturnType<typeof timers.setImmediate>>();
@@ -2088,26 +2065,28 @@ function immediate(callback: (...values: unknown[]) => void, ...values: unknown[
 	const handle = {
 		"ref": function() {
 			if (immediates.has(handle)) {
-				refed.add(handle);
+				keep(handle);
 			}
 
 			return handle;
 		},
 		"unref": function() {
-			unrefed(handle);
+			letGo(handle);
 
 			return handle;
 		},
-		"hasRef": () => refed.has(handle)
+		"hasRef": () => keeps(handle)
 	};
+
+	const kept = carried(callback);
 
 	immediates.set(handle, timers.setImmediate(function() {
 		immediates.delete(handle);
-		unrefed(handle);
-		Reflect.apply(callback, undefined, values);
+		letGo(handle);
+		Reflect.apply(kept, undefined, values);
 		runTicks();
 	}));
-	refed.add(handle);
+	keep(handle);
 
 	return handle;
 }
@@ -2118,26 +2097,22 @@ function clearImmediate(handle: unknown): void {
 	if (each !== undefined) {
 		timers.clearImmediate(each);
 		immediates.delete(handle as object);
-		unrefed(handle as object);
+		letGo(handle as object);
 	}
 }
 
 function setupImmediatePolyfill(): void {
+	// (a microtask runs with the AsyncLocalStorage stores of where it was queued, as Node's does)
+	const queue = queueMicrotask.bind(globalThis);
+
+	pageGlobals["queueMicrotask"] = function(callback: () => void) {
+		queue(carried(callback));
+	};
+
 	if (typeof globalThis.setImmediate === "undefined") {
 		pageGlobals["setImmediate"] = immediate;
 		pageGlobals["clearImmediate"] = clearImmediate;
 	}
-}
-
-// What settles once no timer keeps the process going, or undefined if none does now.
-export function timersSet(): Promise<void> | undefined {
-	if (refed.size === 0) {
-		return undefined;
-	}
-
-	drained ??= Promise.withResolvers<void>();
-
-	return drained.promise;
 }
 
 // setTimeout and setInterval give Node's Timeout objects, with ref, unref, refresh and hasRef, where a browser gives a
@@ -2167,7 +2142,7 @@ function setupTimerPolyfill(): void {
 			"_id": undefined as unknown,
 			"ref": function() {
 				if (live.has(numberOf(timer._id))) {
-					refed.add(timer);
+					keep(timer);
 				}
 
 				underneath(timer._id)?.ref?.();
@@ -2175,12 +2150,12 @@ function setupTimerPolyfill(): void {
 				return timer;
 			},
 			"unref": function() {
-				unrefed(timer);
+				letGo(timer);
 				underneath(timer._id)?.unref?.();
 
 				return timer;
 			},
-			"hasRef": () => refed.has(timer),
+			"hasRef": () => keeps(timer),
 			"refresh": function() {
 				return timer;
 			},
@@ -2189,17 +2164,19 @@ function setupTimerPolyfill(): void {
 			}
 		};
 
+		const kept = carried(callback);
+
 		timer._id = set(function(...args: unknown[]) {
 			if (!repeats) {
 				live.delete(numberOf(timer._id));
-				unrefed(timer);
+				letGo(timer);
 			}
 
-			Reflect.apply(callback, undefined, args);
+			Reflect.apply(kept, undefined, args);
 			runTicks();
 		}, delay, ...values);
 		live.set(numberOf(timer._id), timer);
-		refed.add(timer);
+		keep(timer);
 
 		return timer;
 	}, { "__patched": true });
@@ -2212,7 +2189,7 @@ function setupTimerPolyfill(): void {
 		live.delete(id);
 
 		if (each !== undefined) {
-			unrefed(each);
+			letGo(each);
 		}
 
 		return id;
@@ -2284,6 +2261,14 @@ export class Runtime {
 		fillIn(this.fsShim, { ...disk, "appendFile": appending(disk.appendFile), "appendFileSync": appending(disk.appendFileSync) });
 		fillIn(this.fsShim.promises, {
 			...disk.promises,
+			// (ZenFS's readline gives only a file's first line: its iterator misses those that come together)
+			"open": async (...given: Parameters<typeof disk.promises.open>) => {
+				const handle = await disk.promises.open(...given);
+
+				return Object.assign(handle, {
+					"readLines": (options?: Parameters<typeof handle.createReadStream>[0]) => readlineShim.createInterface({ "input": handle.createReadStream(options), "crlfDelay": Infinity })
+				});
+			},
 			"appendFile": appending(disk.promises.appendFile.bind(disk.promises)),
 			"constants": this.fsShim.constants
 		});
@@ -2349,8 +2334,10 @@ export class Runtime {
 // Re-export types
 export type { IRuntimeOptions } from "./runtime-interface";
 
-export type { Spawned } from "./shims/child_process";
-export { setSpawner } from "./shims/child_process";
+export type { ChildSaid, ChildStart, Spawned } from "./shims/child_process";
+export { keep, letGo, timersSet } from "./shims/alive";
+export { onCarrying, stores } from "./shims/async_hooks";
+export { answeringAs, setChildHost } from "./shims/child_process";
 export type { Send } from "./shims/http";
 export { clientWith, loopback, loopbackWebSocket, sendRequest, setServerCloseCallback, setServerListenCallback } from "./shims/http";
 export { runTicks } from "./shims/process";
@@ -2861,55 +2848,6 @@ if (isEntry(import.meta)) {
 
 		assert.equal(many("./many/counter.js"), counter);
 		assert.throws(() => (program("child_process") as typeof import("node:child_process")).execFileSync("git", ["status"]), { "code": "ENOSYS" });
-
-		// A command the spawner the runtime is given runs, as the editor's run worker runs node for node-test.test.ts, comes
-		// to what it says: what the child printed, and its exit, which throws from execFileSync where it isn't 0. One it
-		// can't start still fails as the system's does.
-		let inherited = "";
-		const stream = {
-			"write": function(text: string) {
-				inherited += text;
-			}
-		};
-
-		childProcessShim.setSpawner((command, args, options) => (command === "node"
-			? {
-					"status": args[0] === "fails.js"
-						? 2
-						: 0,
-					"stdout": "ran " + args.join(" ") + (options.input ?? "") + "\n",
-					"stderr": ""
-				}
-			: undefined), () => ({ "stdout": stream, "stderr": stream }));
-
-		try {
-			const children = program("child_process") as typeof import("node:child_process");
-			const failed = children.spawnSync("node", ["fails.js"], { "encoding": "utf8" });
-
-			assert.equal(children.execFileSync("node", ["tests.js", "--quick"], { "encoding": "utf8" }), "ran tests.js --quick\n");
-			assert.deepEqual([failed.status, failed.stdout], [2, "ran fails.js\n"]);
-			assert.throws(() => children.execFileSync("node", ["fails.js"]), { "status": 2 });
-			// (one that inherits the program's output prints there, as silo's tests do)
-			children.spawnSync("node", ["tests.js"], { "stdio": "inherit" });
-			assert.equal(inherited, "ran tests.js\n");
-
-			// (one started without waiting runs once its input ends, then prints and closes, as git-push.ts's http-backend
-			// does)
-			const child = children.spawn("node", ["echo.js"]);
-			let printed = "";
-
-			child.stdout.on("data", function(chunk) {
-				printed += String(chunk);
-			});
-			child.stdin.end(" given");
-			assert.equal(await new Promise(function(resolve) {
-				child.on("close", resolve);
-			}), 0);
-			assert.equal(printed, "ran echo.js given\n");
-			assert.throws(() => children.execFileSync("git", ["status"]), { "code": "ENOSYS" });
-		} finally {
-			childProcessShim.setSpawner(undefined);
-		}
 
 		// A package asks the process what was started, and for a built-in by name, as util's isEntry does: Run File gives
 		// the file it runs, and a built-in is what require gives.

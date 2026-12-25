@@ -15,6 +15,7 @@ export const STEP_OUT = 6;
 export const PAUSE = 7;
 export const STEP_BACK = 8;
 export const DECIDE = 9;
+export const EVALUATE = 10;
 
 const RESUMING = new Set([
 	CONTINUE,
@@ -26,7 +27,8 @@ const RESUMING = new Set([
 ]);
 
 // After the word, the length of what comes with an answer, what decided the call, and the text of what comes with it: the
-// policy, the run's from then on, if the answer changed it, and the value the call's given, if it is.
+// policy, the run's from then on, if the answer changed it, and the value the call's given, if it is. Or the expression
+// asked about.
 const WITH_LENGTH = 2;
 const DECIDED = 3;
 const WITH_AT = 4 * Int32Array.BYTES_PER_ELEMENT;
@@ -39,8 +41,33 @@ const BREAKS_TEXT_AT = BREAKS_AT + 2 * Int32Array.BYTES_PER_ELEMENT;
 
 export const CONTROL_BYTES = BREAKS_TEXT_AT + 64 * 1024;
 
-// (lines from 0, by file)
-export type Breakpoints = Record<string, number[]>;
+// Where a run stops: on a line (from 0), if its condition holds there, once it's been reached as often as `hits` says
+// (`5` or more, `== 5`, `% 5`), or, with a message to log, only to log it.
+export interface Breakpoint { "line": number; "condition"?: string; "hits"?: string; "log"?: string }
+
+// (by file; and where the program throws: anything, or only what no `catch` takes)
+export interface Breakpoints { "files": Record<string, Breakpoint[]>; "thrown"?: "all" | "uncaught" }
+
+const HITS = /^\s*(>=?|<=?|={1,3}|%)?\s*(\d+)\s*$/u;
+
+// Whether a breakpoint reached this many times stops, as its `hits` says.
+export function hitsMet(hits: string, count: number): boolean {
+	const [, how = ">=", number] = HITS.exec(hits) ?? [];
+	const wanted = Number(number);
+
+	switch (how) {
+		case ">": return count > wanted;
+		case ">=": return count >= wanted;
+		case "<": return count < wanted;
+		case "<=": return count <= wanted;
+		case "%": return count % wanted === 0;
+		default: return count === wanted;
+	}
+}
+
+export function isHits(hits: string): boolean {
+	return HITS.test(hits);
+}
 
 export function setBreaks(word: Int32Array, breakpoints: Breakpoints): void {
 	const text = new TextEncoder().encode(JSON.stringify(breakpoints));
@@ -81,21 +108,34 @@ const VERDICTS: Verdict[] = ["allow", "skip", "deny", "give"];
 
 interface With { "policy"?: Policy; "value"?: unknown }
 
+function put(word: Int32Array, text: string, tooLong: string): void {
+	const encoded = new TextEncoder().encode(text);
+	const bytes = new Uint8Array(word.buffer, WITH_AT, BREAKS_AT - WITH_AT);
+
+	if (encoded.length > bytes.length) {
+		throw new Error(tooLong);
+	}
+
+	bytes.set(encoded);
+	word[WITH_LENGTH] = encoded.length;
+}
+
+function got(word: Int32Array): string {
+	return new TextDecoder().decode(new Uint8Array(word.buffer, WITH_AT, Atomics.load(word, WITH_LENGTH)).slice());
+}
+
+// The debugger's side of an expression asked about, put before the word that asks it.
+export function putExpression(word: Int32Array, expression: string): void {
+	put(word, expression, "The expression is too long to hand the run.");
+}
+
 const DECISIONS: Answered["decided"][] = ["once", "always", "refused", "policy"];
 
 // The debugger's side of an answer: how the call goes, and what comes with it.
 export function decide(word: Int32Array, verdict: Verdict, given: With = {}, decided: Answered["decided"] = verdict === "allow"
 	? "once"
 	: "refused"): void {
-	const text = new TextEncoder().encode(JSON.stringify(given));
-	const bytes = new Uint8Array(word.buffer, WITH_AT);
-
-	if (text.length > bytes.length) {
-		throw new Error("The answer is too long to hand the run.");
-	}
-
-	bytes.set(text);
-	word[WITH_LENGTH] = text.length;
+	put(word, JSON.stringify(given), "The answer is too long to hand the run.");
 	word[1] = VERDICTS.indexOf(verdict);
 	word[DECIDED] = DECISIONS.indexOf(decided);
 	word[0] = DECIDE;
@@ -103,10 +143,8 @@ export function decide(word: Int32Array, verdict: Verdict, given: With = {}, dec
 
 // The worker's side: what the debugger said.
 export function decided(word: Int32Array): Answered & { "policy"?: Policy } {
-	const length = Atomics.load(word, WITH_LENGTH);
-
 	return {
-		...JSON.parse(new TextDecoder().decode(new Uint8Array(word.buffer, WITH_AT, length).slice())) as With,
+		...JSON.parse(got(word)) as With,
 		"verdict": VERDICTS[Atomics.load(word, 1)],
 		"decided": DECISIONS[Atomics.load(word, DECIDED)]
 	};
@@ -115,9 +153,12 @@ export function decided(word: Int32Array): Answered & { "policy"?: Policy } {
 // A scope and a variable, as the debug protocol has them for the Variables view. A reference lists what's under it.
 export interface Scope { "name": string; "variablesReference": number; "expensive": boolean }
 
-export interface Variable { "name": string; "value": string; "variablesReference": number }
+// (`evaluateName` is the expression that is the variable, where there's one: what VS Code watches, copies and sets it by)
+export interface Variable { "name": string; "value": string; "variablesReference": number; "evaluateName"?: string }
 
-export type Answer = Scope[] | Variable[] | { "failed": string };
+export interface Evaluated { "result": string; "variablesReference": number }
+
+export type Answer = Scope[] | Variable[] | Evaluated | { "failed": string };
 
 function isObject(value: unknown): value is object {
 	return typeof value === "object" && value !== null;
@@ -148,6 +189,16 @@ export function shown(value: unknown): string {
 	return String(value);
 }
 
+function memberOf(object: string, name: string, isArray: boolean): string {
+	if (isArray && /^\d+$/u.test(name)) {
+		return `${object}[${name}]`;
+	}
+
+	return /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(name)
+		? `${object}.${name}`
+		: `${object}[${JSON.stringify(name)}]`;
+}
+
 // Each name once, the nearest scope's: as the program reads it.
 function nearest(scopes: Visible): [string, unknown][] {
 	const seen = new Set<string>();
@@ -165,17 +216,32 @@ function nearest(scopes: Visible): [string, unknown][] {
 
 // The program, stopped, waits until it's resumed, says how, and meanwhile answers what the debugger asks: what it or a
 // caller sees (by the call's index), as scopes, Local (every scope inside its module, the nearest binding of each name),
-// Module, and Event loop, the run's timers still to fire, if there are any; then what's under a reference, each object a
-// reference of its own. A reference lasts as long as the stop.
-export function pause(word: Int32Array, here: Pick<Here, "visible" | "waits">, answer: (answered: Answer) => void): number {
-	const listed: (() => [string, unknown][])[] = [];
-	const variablesOf = (entries: [string, unknown][]): Variable[] => entries.map(([name, value]) => ({
-		"name": name,
-		"value": shown(value),
-		"variablesReference": isObject(value)
-			? listed.push(() => Object.entries(value))
-			: 0
-	}));
+// Module, and Event loop, the run's timers still to fire, if there are any; what's under a reference, each object a
+// reference of its own; and what an expression is worth in a call. A reference lasts as long as the stop.
+export function pause(word: Int32Array, here: Pick<Here, "visible" | "waits" | "evaluate">, answer: (answered: Answer) => void): number {
+	// (each with the expression each of its names is, if they're any)
+	const listed: { "entries": () => [string, unknown][]; "named"?: (name: string) => string }[] = [];
+	const referenceOf = (value: unknown, expression: string | undefined): number => (isObject(value)
+		? listed.push({
+				"entries": () => Object.entries(value),
+				...expression === undefined
+					? {}
+					: { "named": (name) => memberOf(expression, name, Array.isArray(value)) }
+			})
+		: 0);
+	const variablesOf = ({ entries, named }: typeof listed[number]): Variable[] => entries().map(([name, value]) => {
+		const expression = named?.(name);
+
+		return {
+			"name": name,
+			"value": shown(value),
+			"variablesReference": referenceOf(value, expression),
+			...expression === undefined
+				? {}
+				: { "evaluateName": expression }
+		};
+	});
+	const itself = (name: string): string => name;
 
 	for (;;) {
 		Atomics.wait(word, 0, WAITING);
@@ -197,31 +263,40 @@ export function pause(word: Int32Array, here: Pick<Here, "visible" | "waits">, a
 						? [
 								{
 									"name": "Local",
-									"variablesReference": listed.push(() => local),
+									"variablesReference": listed.push({ "entries": () => local, "named": itself }),
 									"expensive": false
 								}
 							]
 						: [],
 					{
 						"name": "Module",
-						"variablesReference": listed.push(() => scopes.at(-1)),
+						"variablesReference": listed.push({ "entries": () => scopes.at(-1), "named": itself }),
 						"expensive": false
 					},
 					...waits.length > 0
 						? [
 								{
 									"name": "Event loop",
-									"variablesReference": listed.push(() => waits.map((wait) => [`${wait.kind} ${wait.delay}ms`, wait.callback])),
+									"variablesReference": listed.push({ "entries": () => waits.map((wait) => [`${wait.kind} ${wait.delay}ms`, wait.callback]) }),
 									"expensive": false
 								}
 							]
 						: []
 				]);
+			} else if (asked === EVALUATE) {
+				const expression = got(word);
+				const value = here.evaluate(expression, Atomics.load(word, 1));
+
+				answer({ "result": shown(value), "variablesReference": referenceOf(value, `(${expression})`) });
 			} else {
-				answer(variablesOf(listed[Atomics.load(word, 1) - 1]()));
+				answer(variablesOf(listed[Atomics.load(word, 1) - 1]));
 			}
 		} catch (error) {
-			answer({ "failed": (error as Error).message });
+			answer({
+				"failed": error instanceof Error
+					? `${error.name}: ${error.message}`
+					: shown(error)
+			});
 		}
 
 		// (unless it was resumed while answering)

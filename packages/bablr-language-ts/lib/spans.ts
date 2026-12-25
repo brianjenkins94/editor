@@ -11,6 +11,7 @@ import { LiteralTag, NullNode, Property, TreeNode } from "@bablr/agast-helpers/s
 import * as Tags from "@bablr/agast-helpers/tags";
 import { getOpenTag, parseTag, parseTagType } from "@bablr/agast-helpers/tree";
 import { m } from "@bablr/helpers/grammar";
+import { isEntry } from "@brianjenkins94/util/env";
 import { streamParse, treeParse } from "bablr";
 import TypeScript from "./grammar";
 
@@ -72,6 +73,8 @@ export interface CstSpan {
 	"hash": string | null;
 	// a code token's text; null for any other node and for trivia
 	"text": string | null;
+	// the Program's only: the hashes its own is made of, one a statement
+	"children"?: string[];
 }
 
 // A content address for nodes, not a cryptographic one.
@@ -138,7 +141,10 @@ function closeSpan(spans, entry, end, text, hashed) {
 			? null
 			: text,
 		"end": end,
-		"hash": hash
+		"hash": hash,
+		...entry.type === "Program"
+			? { "children": hashed }
+			: {}
 	});
 
 	return { "hash": hash, "end": end, "text": text };
@@ -274,4 +280,106 @@ export async function cstSpansAsync(src, production = "Program", options: { "sig
 	}
 
 	return indexTree(step.value, src);
+}
+
+// A line that begins with one of these begins a statement, whatever comes before it.
+const BEGINS = /^(?:import|export|const|let|var|function|async function|class|abstract class|interface|type|enum|declare|namespace|if|for|switch|try)\b/u;
+
+// `src` in pieces that parse on their own, each a statement or a few, with what's before it: an edit to one leaves the
+// others' text, and so their parse, as it was. One cut where no statement ends (in a template, say) doesn't parse.
+export function piecesOf(src: string): string[] {
+	const pieces: string[] = [];
+	let from = 0;
+	let begun = "";
+	// (where the comments before a statement begin)
+	let leading = 0;
+
+	for (let at = 0; at < src.length;) {
+		const next = src.indexOf("\n", at) + 1 || src.length;
+		const line = src.slice(at, next);
+		const word = BEGINS.exec(line)?.[0];
+
+		if (word !== undefined) {
+			if (begun !== "" && !(word === "import" && begun === "import")) {
+				pieces.push(src.slice(from, leading));
+				from = leading;
+			}
+
+			begun = word;
+		}
+
+		if (!/^(?:\/\/.*)?\s*$/u.test(line)) {
+			leading = next;
+		}
+
+		at = next;
+	}
+
+	return [
+		...pieces,
+		src.slice(from)
+	];
+}
+
+// The spans of a source from its pieces' (piecesOf's), as cstSpans gives them for the whole. Trivia can be left out.
+export function joinSpans<T extends Pick<CstSpan, "type" | "start" | "end" | "trivia" | "hash" | "children">>(pieces: readonly { "spans": readonly T[]; "length": number }[]): T[] {
+	const spans: T[] = [];
+	const programs: T[] = [];
+	let root: T | undefined;
+	let offset = 0;
+
+	for (const piece of pieces) {
+		for (const span of piece.spans) {
+			const placed = { ...span, "start": span.start + offset, "end": span.end + offset };
+
+			if (span.type === "Program") {
+				programs.push(placed);
+			} else if (span === piece.spans.at(-1)) {
+				root ??= placed;
+			} else {
+				spans.push(placed);
+			}
+		}
+
+		offset += piece.length;
+	}
+
+	const children = programs.flatMap((program) => program.children);
+	const program = {
+		...programs[0],
+		"end": programs.at(-1).end,
+		"hash": nodeHash("Program", children),
+		"children": children
+	};
+
+	return [
+		...spans,
+		program,
+		{
+			...root,
+			"end": offset,
+			"hash": nodeHash(null, [program.hash])
+		}
+	];
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const joined = (source: string) => joinSpans(piecesOf(source).map((piece) => cstSpans(piece)));
+	// (trivia's order is nobody's to read, only where the comments are)
+	const code = (spans: readonly CstSpan[]) => spans.filter((span) => !span.trivia);
+	const comments = (spans: readonly CstSpan[]) => spans.filter((span) => span.type === "Comment").map(({ start, end }) => [start, end]);
+	const source = "// what it's for\nimport { a } from \"a\";\nimport { b } from \"b\";\n\n// (one)\nconst one = a(1);\n\none.go();\n\n/* both\n * lines */\nexport function two(x: number) {\n\t// inside\n\treturn x + one;\n}\n\nif (two(1)) {\n\tb();\n} else {\n\ta();\n}\n\nfor (const each of [1]) {\n\tb(each);\n}\n// the end\n";
+
+	// A source's spans are the same from its pieces as from the whole.
+	assert.equal(piecesOf(source).length, 5);
+	assert.equal(piecesOf(source).join(""), source);
+	assert.deepEqual(code(joined(source)), code(cstSpans(source).spans));
+	assert.deepEqual(comments(joined(source)), comments(cstSpans(source).spans));
+
+	// An edit to one statement leaves every other piece as it was.
+	assert.equal(piecesOf(source.replace("a(1)", "a(1, 2)")).filter((piece) => !piecesOf(source).includes(piece)).length, 1);
+
+	// A piece cut inside a template doesn't parse, so it's never taken for a statement.
+	assert.throws(() => joined("const text = `\nconst a = 1;\n`;\n"));
 }

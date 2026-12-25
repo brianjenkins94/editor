@@ -17,6 +17,7 @@ import { timeKept, withTime } from "./kept-times";
 import { createChangeEvent, notFound, readOnly } from "./provider-base";
 import { restorePersisted } from "./restore";
 import { statCache } from "./stat-cache";
+import { shareFiles } from "./tabs";
 
 const FILE_PERMISSION_READONLY = 1 as unknown as NonNullable<IStat["permissions"]>;
 
@@ -91,12 +92,13 @@ function openPersist(): Promise<IDBDatabase | undefined> {
 	});
 }
 
-function persistLoadAll(db: IDBDatabase): Promise<[string, Uint8Array | null][]> {
+// (every file, or those in `range`)
+function persistLoadAll(db: IDBDatabase, range?: IDBKeyRange): Promise<[string, Uint8Array | null][]> {
 	return new Promise((resolve) => {
 		try {
 			const store = db.transaction(PERSIST_STORE, "readonly").objectStore(PERSIST_STORE);
-			const keys = store.getAllKeys();
-			const values = store.getAll();
+			const keys = store.getAllKeys(range);
+			const values = store.getAll(range);
 
 			store.transaction.oncomplete = () => {
 				resolve((keys.result as string[]).map((key, index) => [key, (values.result as (Uint8Array | null)[])[index]]));
@@ -109,6 +111,14 @@ function persistLoadAll(db: IDBDatabase): Promise<[string, Uint8Array | null][]>
 			resolve([]);
 		}
 	});
+}
+
+// A file, and what's under it where it's a folder.
+async function persistLoadUnder(db: IDBDatabase, path: string): Promise<[string, Uint8Array | null][]> {
+	return [
+		...await persistLoadAll(db, IDBKeyRange.only(path)),
+		...await persistLoadAll(db, IDBKeyRange.bound(path + "/", path + "/\uFFFF"))
+	];
 }
 
 export interface WorkspaceFsOptions {
@@ -327,7 +337,8 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 		return fs.readdirSync(path).flatMap((name) => filesUnder(path + "/" + name));
 	};
 
-	const flush = (): void => {
+	// (over once it's saved, or has failed to be)
+	const flush = (saved: () => void = () => undefined): void => {
 		clearTimeout(flushTimer);
 		flushTimer = undefined;
 
@@ -338,6 +349,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 			}
 
 			dirty.clear();
+			saved();
 
 			return;
 		}
@@ -440,11 +452,14 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 			// (a save that fails, as one over the browser's quota does, keeps what it was saving for the next)
 			transaction.onabort = () => {
 				failed(transaction.error ?? new Error("The save was aborted."));
+				saved();
 			};
+			transaction.oncomplete = saved;
 
 			transaction.commit();
 		} catch (error) {
 			failed(error);
+			saved();
 		} finally {
 			caller = undefined;
 			countCall("indexeddb", "flush", "persist", performance.now() - started, undefined, bytes);
@@ -454,10 +469,39 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 
 	const persist = (path: string): void => {
 		dirty.add(path);
-		flushTimer ??= setTimeout(flush, FLUSH_MS);
+		flushTimer ??= setTimeout(() => {
+			flush();
+		}, FLUSH_MS);
 	};
 
-	window.addEventListener("pagehide", flush);
+	window.addEventListener("pagehide", () => {
+		flush();
+	});
+
+	if (db !== undefined) {
+		shareFiles({
+			// (one this tab has changed since is its own to save)
+			"refresh": async (path) => {
+				for (const [file, contents] of await persistLoadUnder(db, path)) {
+					const time = contents === null ? undefined : timeKept(contents);
+
+					if (time === undefined || time <= (fs.statSync(file, { "throwIfNoEntry": false })?.mtimeMs ?? 0)) {
+						continue;
+					}
+
+					ensureParent(file);
+					fs.writeFileSync(file, contents);
+				}
+			},
+			"save": async (path) => {
+				dirty.add(path);
+
+				return new Promise<void>((resolve) => {
+					flush(resolve);
+				});
+			}
+		});
+	}
 
 	for (const path of retired) {
 		persist(path);

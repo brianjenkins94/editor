@@ -1,0 +1,5 @@
+{
+  "title": "The first start inside skips bundling ESLint",
+  "why": "Done, in F-6: the dev server builds ESLint's bundle as a page first asks for it, so nothing waits for it but the first lint. On a machine, a first start takes 14 s rather than 20.",
+  "parent": "F-133"
+}
