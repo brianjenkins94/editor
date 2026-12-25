@@ -8,9 +8,11 @@ const LOCALHOST = /^(?:localhost|127\.0\.0\.1|\[::1\])$/u;
 const NO_BODY = new Set([101, 204, 205, 304]);
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const MOST_REDIRECTS = 20;
+// (what's meant for one site isn't another's to have, as Node's fetch leaves it out)
+const OWN_TO_A_SITE = ["authorization", "cookie", "host", "proxy-authorization"];
 const STARTING_MS = 60_000;
 
-interface Answer { "status": number; "statusText"?: string; "headers": Record<string, string>; "body"?: Uint8Array<ArrayBuffer> }
+interface Answer { "status": number; "statusText"?: string; "headers": Record<string, string>; "cookies"?: string[]; "body"?: Uint8Array<ArrayBuffer> }
 
 // Whether a server started in the background (a line's &) may be yet to listen: one that has begun and serves nothing.
 async function startsServer(hub: Hub): Promise<boolean> {
@@ -45,7 +47,7 @@ export function tabLoopback(hub: Hub, tabbed: Promise<string | undefined>, elsew
 			}
 		}
 
-		const { status, statusText, headers, body } = await requestOnce(hub, route, {
+		const { status, statusText, headers, cookies = [], body } = await requestOnce(hub, route, {
 			"method": request.method,
 			"url": url.pathname + url.search,
 			"headers": { "host": url.host, ...Object.fromEntries(request.headers) },
@@ -59,7 +61,10 @@ export function tabLoopback(hub: Hub, tabbed: Promise<string | undefined>, elsew
 			: body, {
 			"status": status,
 			"statusText": statusText,
-			"headers": headers
+			"headers": [
+				...Object.entries(headers).filter(([name]) => cookies.length === 0 || name.toLowerCase() !== "set-cookie"),
+				...cookies.map((cookie): [string, string] => ["set-cookie", cookie])
+			]
 		});
 	};
 }
@@ -74,8 +79,12 @@ export function followingRedirects(asked: typeof fetch): typeof fetch {
 			const response = await asked(request);
 			const location = response.headers.get("location");
 
-			if (!REDIRECTS.has(response.status) || location === null || again.redirect !== "follow") {
+			if (!REDIRECTS.has(response.status) || location === null || again.redirect === "manual") {
 				return response;
+			}
+
+			if (again.redirect === "error") {
+				throw new TypeError("fetch failed", { "cause": new Error("unexpected redirect") });
 			}
 
 			if (followed === MOST_REDIRECTS) {
@@ -83,10 +92,17 @@ export function followingRedirects(asked: typeof fetch): typeof fetch {
 			}
 
 			const url = new URL(location, again.url);
+			const headers = new Headers(again.headers);
+
+			if (url.origin !== new URL(again.url).origin) {
+				for (const name of OWN_TO_A_SITE) {
+					headers.delete(name);
+				}
+			}
 
 			request = response.status === 303 || (response.status < 303 && again.method === "POST")
-				? new Request(url, { "headers": again.headers, "signal": again.signal })
-				: new Request(url, again);
+				? new Request(url, { "headers": headers, "signal": again.signal })
+				: new Request(new Request(url, again), { "headers": headers });
 		}
 	};
 }
@@ -114,6 +130,7 @@ if (isEntry(import.meta)) {
 
 	assert.equal(await text("http://localhost:4321/a?b=1", { "method": "POST", "body": "said" }), "POST /a?b=1 localhost:4321 said");
 	assert.equal(await text("http://127.0.0.1:4321/old"), "GET /new?from=old 127.0.0.1:4321 ");
+	await assert.rejects(async () => asks("http://localhost:4321/old", { "redirect": "error" }), { "message": "fetch failed" });
 	assert.equal((await asks("http://localhost:4321/old", { "redirect": "manual" })).headers.get("location"), "/new?from=old");
 	assert.equal(await text("http://localhost:4322/"), "outside");
 	assert.equal(await text("https://example.com:4321/"), "outside");

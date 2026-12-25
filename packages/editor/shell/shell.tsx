@@ -17,6 +17,7 @@ import { renderGitPanel } from "./git-panel";
 import { github } from "./github-control";
 import { previewWindows } from "./preview-windows";
 import { push } from "./push";
+import { sites } from "./sites";
 import { repoLoad } from "./repo-load";
 import { runMenu } from "./run-menu";
 import { signIn } from "./sign-in";
@@ -43,6 +44,7 @@ import "theme/icons";
 
 const FEATURES: ShellFeature[] = [
 	push,
+	sites,
 	signIn,
 	repoLoad,
 	runMenu,

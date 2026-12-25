@@ -442,6 +442,16 @@ const subjects: SubjectFamily[] = [
 		"to": ["shell"]
 	},
 	{
+		"pattern": "site.fetch",
+		"from": ["run"],
+		"to": ["shell"]
+	},
+	{
+		"pattern": "site.read",
+		"from": ["run"],
+		"to": ["shell"]
+	},
+	{
 		"pattern": "git.log",
 		"from": ["root"],
 		"to": ["workbench"]

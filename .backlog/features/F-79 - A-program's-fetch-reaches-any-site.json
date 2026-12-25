@@ -1,5 +1,17 @@
 {
   "title": "A program's fetch reaches any site",
-  "why": "A program's fetch, and a package's, gets what Node's would: a site that doesn't let other origins read it answers, and a Response keeps its Set-Cookie header. Today it's the run worker's fetch, so such a site's answer can't be read and Set-Cookie is dropped. Nothing carries a request past that yet: almostnode's http shim sends through a CORS proxy only when one is set (localStorage's __corsProxyUrl), and the API proxies GitHub alone (F-31). Which sites it may reach isn't a question: each fetch is decided before it's made (D-31), by a rule in policy or, where none covers it, by asking the person, and one that's allowed may go anywhere (the user, 2026-12-24). It's built when a run needs such a site.",
-  "parent": "F-41"
+  "why": "A program's fetch, a package's and what either asks through node:http get what Node's would: a site that doesn't let a page read it answers, a cookie the program sends reaches it, and the answer keeps each Set-Cookie. Every one is decided first (D-31), by a rule or by the person, and one that's allowed may go anywhere (the user, 2026-12-24). A read goes from the run itself, and where the page may not read the answer, the shell sends it through the API, which holds the person's sign-in; what isn't a read goes through the API at once, so a site never gets it twice (D-72). The answer's body streams, as the site sends it, at most 8 MB ahead of the program. A redirect comes back to the run, which decides the address it leads to as its own and leaves out what was meant for the first site. Signed out, or with the API paused or past its limit, a request goes from the run as it can, and one that fails says why. What it doesn't do: a request's body is collected before it's sent (F-192); a read a page is let make loses its Set-Cookie, which a browser never shows; and node:http follows a redirect on such a site, where Node's answers with it.",
+  "parent": "F-45",
+  "owns": [
+    "packages/editor/run/sites.ts",
+    "packages/editor/shared/site-fetch.ts",
+    "packages/editor/shell/site-fetch.ts",
+    "packages/editor/shell/sites.ts",
+    "packages/editor/test/in-editor/sites.spec.ts"
+  ],
+  "needs": [
+    "F-31",
+    "F-33",
+    "F-58"
+  ]
 }

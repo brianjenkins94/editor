@@ -22,6 +22,7 @@ import { byGrant, byIp, byUser, limit as rateLimit } from "./limits";
 import { log } from "./log";
 import { passkeyOptionsEndpoint, passkeyRegisterEndpoint, passkeySignInEndpoint } from "./passkeys";
 import { githubApi, githubGit } from "./proxy";
+import { sites } from "./sites";
 import { attemptEndpoint, githubEndpoint, parEndpoint, startEndpoint as signInStart } from "./signin";
 import { revokeEndpoint, session, signedIn, tokenEndpoint } from "./tokens";
 import { allowedOrigins } from "./clients";
@@ -98,6 +99,7 @@ app.use("/sessions/*", limit(4 * 1024));
 app.use("/account/*", limit(4 * 1024));
 app.use("/admin/*", limit(4 * 1024));
 app.use("/github/api/*", limit(32 * 1024 * 1024));
+app.use("/fetch", limit(32 * 1024 * 1024));
 app.use("/github/git/*", async (context, next) => (context.req.path.endsWith("/git-receive-pack") ? limit(32 * 1024 * 1024) : limit(1024 * 1024))(context, next));
 
 // The app calls from its own origin (GitHub Pages, in dev): its pages' (src/clients.ts), no others, and never
@@ -105,9 +107,9 @@ app.use("/github/git/*", async (context, next) => (context.req.path.endsWith("/g
 app.use(cors({
 	"origin": (requested, context) => (allowedOrigins(context.env).includes(requested) ? requested : null),
 	"allowMethods": ["GET", "POST"],
-	"allowHeaders": ["authorization", "content-type", "dpop", "accept", "x-github-api-version"],
+	"allowHeaders": ["authorization", "content-type", "dpop", "accept", "x-github-api-version", "x-request"],
 	// And GitHub's, through the proxy: what fido paginates (link) and backs off by (retry-after, x-ratelimit-*).
-	"exposeHeaders": ["dpop-nonce", "www-authenticate", "link", "retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-used"],
+	"exposeHeaders": ["dpop-nonce", "www-authenticate", "link", "retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-used", "x-response"],
 	"maxAge": 600
 }));
 
@@ -206,6 +208,9 @@ app.route("/admin", admin);
 app.on(["GET", "POST"], "/github/api/*", pausable("github-proxy"), session, rateLimit("PROXY_BY_USER", byUser), githubApi);
 
 app.on(["GET", "POST"], "/github/git/*", pausable("github-proxy"), session, rateLimit("PROXY_BY_USER", byUser), githubGit);
+
+// Any site, for a program a signed-in person runs (src/sites.ts).
+app.post("/fetch", pausable("site-proxy"), session, rateLimit("SITES_BY_USER", byUser), sites);
 
 // The router's table, for the admin app's architecture page (src/architecture.ts): every route, by method and template;
 // middleware (registered for every method) isn't a route.

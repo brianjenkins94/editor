@@ -35,6 +35,7 @@ import esbuild from "./esbuild.ts?raw";
 import { Request, Response } from "./fetch";
 import { breaksSince, CONTINUE, DECIDE, decided, hitsMet, pause, PAUSE, shown, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { serveSockets } from "./sockets";
+import { anySite } from "./sites";
 import { followingRedirects, tabLoopback } from "./tab-servers";
 import { createUnderway } from "./underway";
 import { batchValues } from "./values";
@@ -130,6 +131,17 @@ export interface Typed { "typed": string | null }
 // Skip Waits switched on or off (F-47).
 export interface Skipping { "skipWaits": boolean }
 
+// What a program threw, and what caused it, as Node prints them: a fetch that failed says why in its cause alone.
+function thrownText(error: unknown): string {
+	if (!(error instanceof Error)) {
+		return JSON.stringify(error);
+	}
+
+	return error.cause instanceof Error
+		? `${error.message}\n[cause]: ${thrownText(error.cause)}`
+		: error.message;
+}
+
 // How the run ended: with the code the program exited with, as Node's does, not the error almostnode throws to stop
 // it; with what it threw; or, a test file's, 1 if a test failed, as `node --test` does. One that ends on its own exits
 // with the process.exitCode it set, as a command line that failed does.
@@ -146,9 +158,7 @@ function endOf(ended: Ended, result: Pick<Run, "error">, exited: number | undefi
 				: {
 						"at": { "file": at.file, "line": at.line }
 					},
-			"error": result.error instanceof Error
-				? result.error.message
-				: JSON.stringify(result.error)
+			"error": thrownText(result.error)
 		};
 	}
 
@@ -569,7 +579,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const sampler = createSampler();
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, standIn, timers }, { answeringAs, clientWith, loopback, loopbackWebSocket, keep, letGo, onCarrying, runTicks, Runtime, sendRequest, setChildHost, setServerCloseCallback, setServerListenCallback, setThreads, stores, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
+	const [{ Halt, run, standIn, timers }, { answeringAs, clientWith, loopback, loopbackWebSocket, keep, letGo, onCarrying, runTicks, Runtime, setChildHost, setServerCloseCallback, setServerListenCallback, setThreads, stores, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
 		import("../npm/install"),
@@ -612,6 +622,8 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	// (a server of the run's own, at localhost, answers its fetch and its WebSocket, as Node's loopback reaches it: the
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
+	const reach = anySite(linked, globalThis.fetch.bind(globalThis));
+
 	globalThis.fetch = followingRedirects(loopback(fetch));
 
 	const Sockets = globalThis.WebSocket;
@@ -1269,7 +1281,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	function gatedHttp(loaded: unknown, protocol: "http" | "https", by: Gate): unknown {
 		const wrapped = {
 			...loaded as object,
-			...clientWith(underway.fetch(loopback(tabLoopback(linked, tabbed, gatedFetch(sendRequest as typeof fetch, by), gatedFetch(sendRequest as typeof fetch, refusing(by))))), protocol, socketsOf(by))
+			...clientWith(underway.fetch(loopback(tabLoopback(linked, tabbed, gatedFetch(reach, by), gatedFetch(reach, refusing(by))))), protocol, socketsOf(by))
 		};
 
 		return (loaded as { "default"?: unknown }).default === undefined
@@ -1317,7 +1329,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		}
 
 		own.globals ??= {
-			"fetch": asking(fetch, own.gate),
+			"fetch": asking(reach, own.gate),
 			"WebSocket": socketsOf(own.gate)
 		};
 
@@ -1592,7 +1604,7 @@ addEventListener("message", async function(event: MessageEvent) {
 					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
 					"BroadcastChannel": ProcessChannel,
 					"__editorWrangler": wranglerHost,
-					"fetch": asking(fetch, gate),
+					"fetch": asking(reach, gate),
 					"WebSocket": socketsOf(gate),
 					"console": {
 						"log": log,

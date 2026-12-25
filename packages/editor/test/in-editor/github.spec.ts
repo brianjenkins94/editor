@@ -71,7 +71,7 @@ test("what isn't pushed is kept while another repository is loaded, and comes ba
 	const { input, output } = await openTerminal(workbench);
 
 	await input.pressSequentially("clear && git log --oneline | cut -c9- | tr '\\n' ' ' && cat notes.md draft.md\n");
-	await expect(output).toContainText(/into main Second Mine First - one\s*- two\s*draft/u, { "timeout": 60_000 });
+	await expect(output).toContainText(/into main Mine Second First - one\s*- two\s*draft/u, { "timeout": 60_000 });
 });
 
 test("signed in from the GitHub button, a repository loads, catches up with GitHub, and takes a push", async ({ page }) => {

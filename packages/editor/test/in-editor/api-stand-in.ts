@@ -191,7 +191,7 @@ class Repository {
 		const before = parent === undefined
 			? {}
 			: Object.fromEntries(Object.entries(this.files(this.commitOf(parent).tree)).map(([path, id]) => [path, this.get(id).body]));
-		const when = `${String(1_800_000_000 + this.objects.size)} +0000`;
+		const when = `${String(1_700_000_000 + this.objects.size)} +0000`;
 		const id = this.put("commit", `tree ${this.tree({
 			...before,
 			...files
@@ -414,9 +414,10 @@ class Repository {
  * The API and its GitHub, for one person signed in. `repositories`: "owner/repo" → { files, message }, each made a
  * repository of one commit. Returns its routes' handler, each repository (`repository("ann/app")`), what the sign-in pushed
  * and started with (`seen`), and every call (`asked`). `answers`: what else it answers, by `METHOD /path`, each a value or
- * what makes one of the request's form and address.
+ * what makes one of the request's form and address. `sites`: what a site a program reaches through it answers, by
+ * `METHOD url`, made of what the program sent.
  */
-export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositories = {}, answers = {} }: { "person"?: { "id": number; "login": string }; "repositories"?: Record<string, { "files": Record<string, string>; "message": string }>; "answers"?: Record<string, unknown> } = {}) {
+export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositories = {}, answers = {}, sites = {} }: { "person"?: { "id": number; "login": string }; "repositories"?: Record<string, { "files": Record<string, string>; "message": string }>; "answers"?: Record<string, unknown>; "sites"?: Record<string, (asked: { "headers": Headers; "body": string }) => { "status"?: number; "headers"?: [string, string][]; "body"?: string }> } = {}) {
 	const kept = new Map(Object.entries(repositories).map(([name, { files, message }]) => {
 		const repository = new Repository();
 
@@ -475,6 +476,24 @@ export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositori
 
 		if (path === "/account") {
 			return json({ "user": `u-${person.login}`, "githubId": person.id, "email": null });
+		}
+
+		if (path === "/fetch") {
+			const { method, url: reached, headers } = JSON.parse(decodeURIComponent(request.headers()["x-request"]));
+			const site = sites[`${method} ${reached}`];
+
+			asked[asked.length - 1] = `${method} ${reached}`;
+
+			if (site === undefined) {
+				return json({ "error": "unreachable", "reason": "no such site" }, 502);
+			}
+
+			const said = site({ "headers": new Headers(headers), "body": request.postData() ?? "" });
+
+			return route.fulfill({
+				"headers": { "x-response": encodeURIComponent(JSON.stringify({ "status": said.status ?? 200, "statusText": "", "headers": said.headers ?? [] })) },
+				"body": said.body ?? ""
+			});
 		}
 
 		if (path === "/github/api/user") {

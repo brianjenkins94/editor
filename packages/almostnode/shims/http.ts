@@ -530,15 +530,6 @@ export const METHODS = [
 	"TRACE"
 ];
 
-// CORS proxy getter - checks localStorage for configured proxy
-function getCorsProxy(): string | null {
-	if (typeof localStorage !== "undefined") {
-		return localStorage.getItem("__corsProxyUrl") || null;
-	}
-
-	return null;
-}
-
 async function responseToIncomingMessage(response: Response): Promise<IncomingMessage> {
 	const msg = new IncomingMessage();
 
@@ -551,6 +542,12 @@ async function responseToIncomingMessage(response: Response): Promise<IncomingMe
 		msg.headers[key.toLowerCase()] = value;
 		msg.rawHeaders.push(key, value);
 	});
+
+	const cookies = response.headers.getSetCookie();
+
+	if (cookies.length > 0) {
+		msg.headers["set-cookie"] = cookies;
+	}
 
     // Read body and push to stream
 	const body = await response.arrayBuffer();
@@ -632,17 +629,8 @@ function upgradeSocket(written: (data: Uint8Array) => void): Socket {
 /**
  * HTTP Client Request - makes real HTTP requests using fetch()
  */
-// What a client request is sent with: the address it's for, and how. The editor's gate wraps it, so it sees the address
-// before a CORS proxy does (D-45).
+// What a client request is sent with: the address it's for, and how. The editor's gate wraps it (D-45).
 export type Send = (url: string, init: RequestInit) => Promise<Response>;
-
-export async function sendRequest(url: string, init: RequestInit): Promise<Response> {
-	const corsProxy = getCorsProxy();
-
-	return fetch(corsProxy
-		? corsProxy + encodeURIComponent(url)
-		: url, init);
-}
 
 export class ClientRequest extends Writable {
 	public method: string;
@@ -659,7 +647,7 @@ export class ClientRequest extends Writable {
 	private readonly _send: Send;
 	private readonly _Sockets: typeof WebSocket | null;
 
-	public constructor(options: RequestOptions, protocol: "http" | "https" = "http", send: Send = sendRequest, Sockets: typeof WebSocket | null = _BrowserWebSocket) {
+	public constructor(options: RequestOptions, protocol: "http" | "https" = "http", send: Send = async (url, init) => fetch(url, init), Sockets: typeof WebSocket | null = _BrowserWebSocket) {
 		super();
 		this._Sockets = Sockets;
 		this._options = options;
@@ -1218,12 +1206,17 @@ export function loopback(elsewhere: typeof fetch): typeof fetch {
 			...Object.fromEntries(request.headers)
 		}, body);
 
+		const { cookies = [] } = answer;
+
 		return new Response(NO_BODY.has(answer.statusCode)
 			? null
 			: new Uint8Array(answer.body), {
 			"status": answer.statusCode,
 			"statusText": answer.statusMessage,
-			"headers": answer.headers
+			"headers": [
+				...Object.entries(answer.headers).filter(([name]) => cookies.length === 0 || name.toLowerCase() !== "set-cookie"),
+				...cookies.map((cookie): [string, string] => ["set-cookie", cookie])
+			]
 		});
 	};
 }
@@ -1780,7 +1773,9 @@ if (isEntry(import.meta)) {
 	}), /Unable to connect to wss:\/\/nowhere\.example/u);
 
 	// A port a server here let go refuses a fetch and a WebSocket, as Node's does: debug-mcp's relay takes the port then.
+	const cookies = ["session=3f2a; Path=/", "theme=dark"];
 	const server = createServer(function(_request, response) {
+		response.setHeader("set-cookie", cookies);
 		response.end("here");
 	});
 
@@ -1793,6 +1788,15 @@ if (isEntry(import.meta)) {
 	const fetchHere = loopback(async () => Promise.reject(new Error("It was sent elsewhere.")));
 
 	assert.equal(await (await fetchHere(`http://${address}/`)).text(), "here");
+
+	// Each cookie an answer sets stays its own, to a fetch and to http's client.
+	assert.deepEqual((await fetchHere(`http://${address}/`)).headers.getSetCookie(), cookies);
+
+	const answered = await new Promise<IncomingMessage>(function(resolve, reject) {
+		clientWith(fetchHere, "http").get(`http://${address}/`, resolve).on("error", reject);
+	});
+
+	assert.deepEqual(answered.headers["set-cookie"], cookies);
 
 	// A connection a server here ends says it closed at both ends: ws waits to hear it before its own server closes.
 	const ended = new Promise<void>(function(resolve) {

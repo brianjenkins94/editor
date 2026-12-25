@@ -2339,7 +2339,7 @@ export { keep, letGo, timersSet } from "./shims/alive";
 export { onCarrying, stores } from "./shims/async_hooks";
 export { answeringAs, setChildHost } from "./shims/child_process";
 export type { Send } from "./shims/http";
-export { clientWith, loopback, loopbackWebSocket, sendRequest, setServerCloseCallback, setServerListenCallback } from "./shims/http";
+export { clientWith, loopback, loopbackWebSocket, setServerCloseCallback, setServerListenCallback } from "./shims/http";
 export { runTicks } from "./shims/process";
 export type { Said, Thread, ThreadOptions } from "./shims/worker_threads";
 export { becomeThread, MessagePort, setThreads } from "./shims/worker_threads";

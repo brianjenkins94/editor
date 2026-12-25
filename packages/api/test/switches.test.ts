@@ -121,7 +121,8 @@ test("the GitHub proxy paused: its calls and cloning refused, saying so; the res
 	assert.deepEqual(me.switches.map((each) => [each.name, each.what, each.paused !== null]), [
 		["sign-ups", "New accounts", false],
 		["email-codes", "Emailed codes", false],
-		["github-proxy", "The GitHub proxy", true]
+		["github-proxy", "The GitHub proxy", true],
+		["site-proxy", "Programs' fetches", false]
 	], "the admin app sees them all");
 	assert.match(me.switches[2]?.paused?.by ?? "", /^user:/u);
 

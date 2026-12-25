@@ -237,6 +237,8 @@ export const FLOWS: string[][] = [
 	["GET /github/api/repos/:owner/:repo", "GET /github/api/repos/:owner/:repo/git/trees/:ref?recursive", "GET /github/api/repos/:owner/:repo/git/blobs/:ref", "GET /github/api/repos/:owner/:repo/git/blobs/:ref"],
 	// A new repository, then published.
 	["GET /github/api/user", "POST /github/api/user/repos", "POST /github/api/repos/:owner/:repo/pages"],
+	// A program's fetches (src/sites.ts), one after another.
+	["GET /github/api/user", "POST /fetch", "POST /fetch"],
 	// Your sign-ins, and your account.
 	["GET /sessions", "POST /sessions/:id/revoke"],
 	["GET /sessions", "POST /sessions/revoke-all"],

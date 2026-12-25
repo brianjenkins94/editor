@@ -12,6 +12,8 @@ export interface Bindings {
 	/** Only in tests: where GitHub's web and API are, instead of github.com and api.github.com. */
 	"GITHUB_ORIGIN"?: string;
 	"GITHUB_API"?: string;
+	/** Only in tests: a site's origin src/sites.ts reaches though it's at localhost. */
+	"SITE"?: string;
 	/** A private JWK with `alg` and `kid`: what access tokens are signed with. */
 	"SIGNING_JWK": string;
 	/** The secret DPoP nonces are an HMAC under. */
@@ -57,6 +59,8 @@ export interface Bindings {
 	"TOKEN_BY_IP": RateLimit;
 	"TOKEN_BY_GRANT": RateLimit;
 	"PROXY_BY_USER": RateLimit;
+	/** A program's fetches (src/sites.ts), by user, apart from the proxy's so a program can't use up the editor's own. */
+	"SITES_BY_USER": RateLimit;
 	"ALERTS": RateLimit;
 	/** The editor's error reports, by IP (src/session-events.ts): ten a minute. */
 	"ERRORS_BY_IP": RateLimit;

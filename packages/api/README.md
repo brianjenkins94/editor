@@ -312,7 +312,7 @@ every switch **fails open** (one that can't be read mustn't turn every request i
   and listed on the Mail page, which has **Send a test alert**.
 - **Narrower switches** (O8, on the owner's ask for LaunchDarkly-like ones): `sign-ups` (by email, said only after the
   code, so asking reveals nothing about whose addresses have accounts), `email-codes` (two-factor by email can't finish
-  meanwhile: the price of the switch), `github-proxy`. Not yet: audiences, editor features behind switches, the cost
+  meanwhile: the price of the switch), `github-proxy`, `site-proxy` (programs' fetches, D-72). Not yet: audiences, editor features behind switches, the cost
   guard or tripwire pausing a part rather than the whole API.
 
 ### The cost guard (O2)

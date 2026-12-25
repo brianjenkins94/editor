@@ -1,0 +1,5 @@
+{
+  "title": "A program's WebSocket sends its own headers",
+  "why": "A WebSocket a program opens with headers, as ws takes them, sends them, as a service that wants an Authorization header or a cookie on the socket needs. Today it's the browser's own WebSocket, which takes none, and the API carries no sockets (F-79).",
+  "parent": "F-79"
+}

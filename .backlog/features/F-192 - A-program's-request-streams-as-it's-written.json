@@ -1,0 +1,5 @@
+{
+  "title": "A program's request streams as it's written",
+  "why": "A fetch or node:http request whose body the program is still writing, such as a large upload, reaches the site as it's written. Today the run collects the whole body before it's sent, and the API takes 32 MB at most, so a larger one through it is refused (F-79).",
+  "parent": "F-79"
+}

@@ -1,0 +1,25 @@
+{
+  "title": "A site a page can't read is asked through the API",
+  "features": [
+    "F-31",
+    "F-79"
+  ],
+  "context": "A browser won't let a page read a site that doesn't allow it, nor send a cookie or see one set, so a program that runs under Node failed in the editor. Something outside the page has to ask. The person decides each request before it's made (D-31), so which site it is isn't the API's to limit (the user, 2026-12-24).",
+  "decision": [
+    "The API's POST /fetch takes a request whole, for someone signed in, and sends it with nothing of the browser's or the sign-in's: not the origin, the person's address or GitHub's token (packages/api/src/sites.ts).",
+    "It never reaches an address only a network has, or a host beside the API's own (packages/api/src/site-address.ts). It has a limit of its own, 300 a minute for each person, and a switch, site-proxy, which the owner can pause it by.",
+    "Each request is in the audit log by a keyed hash of its host, with the site's status and its bytes, as a proxied GitHub call is.",
+    "A redirect is answered, not followed, so the run decides where it leads and the API checks it again.",
+    "A GET or HEAD goes from the run first, and through the API only where that fails. Anything else goes through the API first: a browser that isn't let read an answer still sent the request, and trying again would send it twice."
+  ],
+  "consequences": [
+    "What a program sends, its keys among it, passes through the API when it's a POST, even to a site a page may read. The API keeps none of it.",
+    "Anyone who can sign in can send requests from the API's address, up to the limit.",
+    "Signed out, a program reaches only what a page may."
+  ],
+  "alternatives": [
+    "A public CORS proxy: a stranger's server would see what the program sends.",
+    "Everything through the API: a package install's hundreds of reads would pass its limit, and the registry lets a page read it.",
+    "The site's address in the query, as CORS proxies take it: the API's logs keep a request's path, and an address may hold a key."
+  ]
+}

@@ -116,25 +116,29 @@ function relay(upstream: Response, rewrite: [string, string], release: () => Pro
 		}
 	}
 
-	if (upstream.body === null) {
-		void release();
+	return new Response(counting(upstream.body, async (bytes) => {
+		await counted(bytes);
+		await release();
+	}), { "status": upstream.status, "headers": headers });
+}
+
+// A body as it streams through, its bytes counted once it has (or at once, with none).
+export function counting(body: ReadableStream<Uint8Array> | null, counted: (bytes: number) => Promise<void>): ReadableStream<Uint8Array> | null {
+	if (body === null) {
 		void counted(0);
 
-		return new Response(null, { "status": upstream.status, "headers": headers });
+		return null;
 	}
 
 	let bytes = 0;
 
-	return new Response(upstream.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+	return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
 		"transform": (chunk, controller) => {
 			bytes += chunk.byteLength;
 			controller.enqueue(chunk);
 		},
-		"flush": async () => {
-			await counted(bytes);
-			await release();
-		}
-	})), { "status": upstream.status, "headers": headers });
+		"flush": async () => counted(bytes)
+	}));
 }
 
 /** /github/api/* → api.github.com/*, for the calls the editor makes (src/behavior.ts, PROXIED). */

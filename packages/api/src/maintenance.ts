@@ -31,7 +31,8 @@ const KILL = "maintenance";
 export const SWITCHES = {
 	"sign-ups": { "what": "New accounts", "detail": "A first sign-in that would make an account is refused, by email or GitHub. Existing accounts sign in as usual.", "public": "New accounts are paused for now. If you already have one, sign in with it." },
 	"email-codes": { "what": "Emailed codes", "detail": "No code is emailed: signing in or resetting a password by email, linking an email, two-factor by email. The sign-in page stops offering email.", "public": "Emailed codes are paused for now. Sign in another way, or try again later." },
-	"github-proxy": { "what": "The GitHub proxy", "detail": "GitHub calls and cloning through the API are refused; the editor goes to GitHub directly instead, public repositories only.", "public": "Reaching GitHub through the API is paused for now." }
+	"github-proxy": { "what": "The GitHub proxy", "detail": "GitHub calls and cloning through the API are refused; the editor goes to GitHub directly instead, public repositories only.", "public": "Reaching GitHub through the API is paused for now." },
+	"site-proxy": { "what": "Programs' fetches", "detail": "A program's fetch to a site that doesn't let a page read it is refused; one that does is still reached directly.", "public": "Reaching other sites through the API is paused for now." }
 } as const;
 
 export type Switch = keyof typeof SWITCHES;
