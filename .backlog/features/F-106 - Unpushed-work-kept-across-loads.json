@@ -1,5 +1,11 @@
 {
   "title": "Unpushed work kept across loads",
-  "why": "Loading a repository keeps what wasn't pushed and restores it, so loading it again loses nothing. At pre-cut it was workbench/unpushed-work.ts and unpushed.ts (git.unpushed), wired in workbench/project.ts.",
-  "parent": "F-34"
+  "why": "Loading another repository, or the same one again, loses nothing that isn't pushed. Before the workspace is cleared, a repository with commits GitHub hasn't seen, changed files or a merge underway has its .git moved to .silo/local/unpushed/<owner>/<repo>, with a copy of the files that .git doesn't hold. Loaded again, that's put back in place of the new clone, so its commits, branches and stage are as they were left, a notice says what came back, and the shell offers to catch up with what GitHub has had since (F-34). Its .git is kept, not only its files: a clone is of GitHub's latest commit alone, so a commit made on an older one has nothing in it to stand on. One GitHub has whole isn't kept. What can't be put back stays where it is, and the error says where. Files git ignores, node_modules and a build's output, aren't kept.",
+  "parent": "F-34",
+  "owns": [
+    "packages/editor/workbench/unpushed.ts"
+  ],
+  "needs": [
+    "F-17"
+  ]
 }

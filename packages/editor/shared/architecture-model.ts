@@ -369,6 +369,12 @@ const subjects: SubjectFamily[] = [
 		"to": ["workbench"]
 	},
 	{
+		// (a repository loaded again came back as it was left, so it may be behind GitHub: F-106)
+		"pattern": "project.back",
+		"from": ["workbench"],
+		"to": ["shell"]
+	},
+	{
 		"pattern": "virtual.tab",
 		// (Run File's worker too, so a server the program starts answers at this tab's address: D-29)
 		"from": ["shell", "workbench", "run"],

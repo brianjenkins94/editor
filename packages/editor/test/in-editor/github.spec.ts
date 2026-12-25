@@ -15,6 +15,65 @@ const ENDED = { "status": "completed", "conclusion": "failure", "started_at": "2
 
 const FAILED_RUN = { "id": 7, "name": "ci", ...ENDED, "head_branch": "main", "created_at": "2026-12-24T10:00:00Z", "run_started_at": "2026-12-24T10:00:00Z" };
 
+test("what isn't pushed is kept while another repository is loaded, and comes back with its own", async ({ page }) => {
+	const api = apiStandIn({
+		"repositories": {
+			"ann/app": { "files": { ...READABLE_TERMINAL, "README.md": "# app\n", "notes.md": "- one\n" }, "message": "First" },
+			"ann/other": { "files": { ...READABLE_TERMINAL, "OTHER.md": "# other\n" }, "message": "Other" }
+		}
+	});
+
+	await page.route(`**${TEST_API}/**`, api.handle);
+
+	const workbench = await openEditor(page, READABLE_TERMINAL, { "api": TEST_API });
+	const connection = page.locator("[role=group][aria-label='GitHub']");
+	const github = page.locator("icon-button[label^='GitHub']");
+	const load = async (repository: string, file: string): Promise<void> => {
+		if (!await connection.isVisible()) {
+			await github.click({ "timeout": 30_000 });
+		}
+
+		await connection.locator("wa-input input").fill(repository, { "timeout": 30_000 });
+		await connection.locator("wa-button", { "hasText": /^\s*Load/u }).click();
+		await expect(workbench.getByRole("treeitem", { "name": file, "exact": true })).toBeVisible({ "timeout": 120_000 });
+	};
+
+	await github.click({ "timeout": 30_000 });
+	await connection.locator("wa-button", { "hasText": "Sign in" }).click({ "timeout": 30_000 });
+	await expect(connection).toContainText("Signed in as ann", { "timeout": 60_000 });
+	await load("ann/app", "notes.md");
+
+	// A commit, and a file not committed, neither pushed.
+	await openFile(workbench, "notes.md");
+
+	const first = await openTerminal(workbench);
+
+	await first.input.pressSequentially("echo '- two' >> notes.md && git commit -a -m Mine && echo draft > draft.md\n");
+	await expect(first.output).toContainText("1 file changed", { "timeout": 60_000 });
+	await expect(workbench.getByRole("treeitem", { "name": "draft.md", "exact": true })).toBeVisible({ "timeout": 30_000 });
+
+	await load("ann/other", "OTHER.md");
+	await expect(workbench.getByRole("treeitem", { "name": "draft.md", "exact": true })).toBeHidden({ "timeout": 30_000 });
+
+	// GitHub moved ahead meanwhile, and the page was loaded again: its own comes back as it was left, and offers to catch up.
+	api.repository("ann/app").commit({ "CHANGELOG.md": "- Second\n" }, "Second");
+	await page.waitForTimeout(1000);
+	await page.goto(await page.url());
+	await expect(workbench.getByRole("treeitem", { "name": "OTHER.md", "exact": true })).toBeVisible({ "timeout": 120_000 });
+	await load("ann/app", "draft.md");
+	await expect(workbench.locator(".notifications-toasts")).toContainText("ann/app is as you left it, with 1 commit and 1 changed file that aren't pushed.", { "timeout": 30_000 });
+	await expect(connection).toContainText("GitHub's main has 1 commit this workspace doesn't.", { "timeout": 120_000 });
+	await connection.locator("wa-button[aria-label='Fast-forward']").click();
+	await expect(connection).toContainText("Merged GitHub", { "timeout": 120_000 });
+	await expect(workbench.getByRole("treeitem", { "name": "CHANGELOG.md", "exact": true })).toBeVisible({ "timeout": 60_000 });
+	await openFile(workbench, "notes.md");
+
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("clear && git log --oneline | cut -c9- | tr '\\n' ' ' && cat notes.md draft.md\n");
+	await expect(output).toContainText(/into main Second Mine First - one\s*- two\s*draft/u, { "timeout": 60_000 });
+});
+
 test("signed in from the GitHub button, a repository loads, catches up with GitHub, and takes a push", async ({ page }) => {
 	const api = apiStandIn({
 		"repositories": {

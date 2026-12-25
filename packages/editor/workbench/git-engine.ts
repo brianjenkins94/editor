@@ -254,6 +254,11 @@ async function readText(path: string): Promise<string | undefined> {
 
 const SEEDS = [`${SILO_DIR}/.gitignore`, `${SILO_DIR}/.gitattributes`];
 
+// A file the editor put there, not the person: silo's own, or the .gitignore a workspace without one is given.
+export function isSeed({ path, "status": letter }: GitChange): boolean {
+	return SEEDS.includes(path) || (path === ".gitignore" && letter === "A" && fs.existsSync(`${DIR}/.gitignore`) && fs.readFileSync(`${DIR}/.gitignore`, "utf8") === DEFAULT_GITIGNORE);
+}
+
 async function stageSiloSeeds(staged: readonly string[]): Promise<void> {
 	if (!staged.some((path) => path.startsWith(`${SILO_DIR}/`) && !SEEDS.includes(path))) {
 		return;
@@ -373,7 +378,7 @@ export interface LogEntry { "oid": string; "message": string; "author": { "name"
 
 export async function history(depth?: number, path?: string, ref = "HEAD"): Promise<LogEntry[]> {
 	try {
-		return (await gitLog({
+		const commits = await gitLog({
 			"fs": fs,
 			"dir": DIR,
 			"ref": ref,
@@ -383,7 +388,10 @@ export async function history(depth?: number, path?: string, ref = "HEAD"): Prom
 			...path === undefined
 				? {}
 				: { "filepath": path, "follow": true }
-		})).map(({ oid, "commit": entry }) => ({ "oid": oid, "message": entry.message, "author": entry.author }));
+		});
+
+		// (isomorphic-git gives one both sides of a merge come from twice: it's listed after both)
+		return [...new Map(commits.toReversed().map((entry) => [entry.oid, entry])).values()].toReversed().map(({ oid, "commit": entry }) => ({ "oid": oid, "message": entry.message, "author": entry.author }));
 	} catch {
 		return [];
 	}
@@ -415,9 +423,20 @@ export async function switchBranch(name: string, create = false): Promise<void> 
 	}
 }
 
+const repositoryIn = (url: string): string | undefined => /(?:github\.com|\/github\/git)\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u.exec(url)?.[1];
+
+// The repository a clone is of, by its .git/config, before that's in the workspace.
+export function clonedRepo(config: Uint8Array | string): string | undefined {
+	const text = typeof config === "string"
+		? config
+		: new TextDecoder().decode(config);
+
+	return repositoryIn(/^\s*url\s*=\s*(.+?)\s*$/mu.exec(text)?.[1] ?? "");
+}
+
 export async function githubRemote(remote = "origin"): Promise<string | undefined> {
 	const url = await getConfig({ "fs": fs, "dir": DIR, "path": `remote.${remote}.url` }) as string | undefined;
-	const repository = /(?:github\.com|\/github\/git)\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/u.exec(url ?? "")?.[1];
+	const repository = repositoryIn(url ?? "");
 
 	return repository === undefined
 		? undefined
@@ -437,6 +456,13 @@ async function saw(branchName: string, oid: string): Promise<void> {
 		"value": oid,
 		"force": true
 	});
+}
+
+// The commits `ref` has and `other` doesn't, of the last `most` of each: with commits on both, the two part at one both have.
+async function onlyIn(ref: string, other: string, most?: number): Promise<number> {
+	const [its, others] = await Promise.all([ref, other].map(async (each) => new Set((await history(most, undefined, each)).map(({ oid }) => oid))));
+
+	return [...its].filter((oid) => !others.has(oid)).length;
 }
 
 // (more than this many is said as this many)
@@ -460,17 +486,32 @@ export async function waiting(): Promise<number | undefined> {
 		return undefined;
 	}
 
-	const commits = await gitLog({
-		"fs": fs,
-		"dir": DIR,
-		"ref": branchName,
-		"depth": WAITING_MOST
-	}).catch(() => []);
-	const at = commits.findIndex(({ oid }) => oid === seen);
+	return onlyIn(branchName, seen, WAITING_MOST);
+}
 
-	return at === -1
-		? commits.length
-		: at;
+// How many commits here, on any branch, GitHub has on none of its own as they were last seen.
+export async function unpushedCommits(): Promise<number> {
+	const tipOf = async (ref: string): Promise<string | undefined> => resolveRef({ "fs": fs, "dir": DIR, "ref": ref }).catch(() => undefined);
+	// (one whose history can't be read counts all the same)
+	const commitsOf = async (tip: string): Promise<string[]> => [tip, ...(await history(undefined, undefined, tip)).map(({ oid }) => oid)];
+	const theirs = new Set(await Promise.all((await remoteBranches()).map(async (name) => tipOf(trackingOf(name)))));
+	const ours = new Set(await Promise.all([
+		"HEAD",
+		...(await branches()).all.map((name) => `refs/heads/${name}`)
+	].map(tipOf)));
+	const ahead = [...ours].filter((tip) => tip !== undefined && !theirs.has(tip));
+
+	// (most often every branch is where GitHub's is, and no history is read)
+	if (ahead.length === 0) {
+		return 0;
+	}
+
+	const [has, have] = await Promise.all([
+		[...theirs].filter((tip) => tip !== undefined),
+		ahead
+	].map(async (tips) => new Set((await Promise.all(tips.map(commitsOf))).flat())));
+
+	return [...have].filter((oid) => !has.has(oid)).length;
 }
 
 export async function push(http: HttpClient, url: string, ref?: string, force = false): Promise<Pushed> {
@@ -569,17 +610,7 @@ async function behindBy(tip: string): Promise<number> {
 		return 0;
 	}
 
-	const theirs = await gitLog({
-		"fs": fs,
-		"dir": DIR,
-		"ref": tip,
-		"depth": BEHIND_MOST
-	}).catch(() => []);
-	const at = theirs.findIndex((entry) => entry.oid === head);
-
-	return at === -1
-		? theirs.length
-		: at;
+	return onlyIn(tip, head, BEHIND_MOST);
 }
 
 const ALL = 2_147_483_647;
@@ -755,6 +786,40 @@ async function fastForward(branchName: string, to: string): Promise<Pulled> {
 		"to": to,
 		"files": changed.map(({ path }) => path)
 	};
+}
+
+// HEAD's files, written to a workspace that has none, from a .git that isn't in its place yet. The stage is left as it is.
+export async function writeHead(gitdir: string): Promise<string[]> {
+	const paths: string[] = [];
+	const cache = {};
+
+	// (a repository no one has committed to)
+	if (await resolveRef({ "fs": fs, "dir": DIR, "gitdir": gitdir, "ref": "HEAD" }).then(() => false, () => true)) {
+		return paths;
+	}
+
+	await walk({
+		"fs": fs,
+		"dir": DIR,
+		"gitdir": gitdir,
+		"cache": cache,
+		"trees": [
+			TREE({ "ref": "HEAD" })
+		],
+		"map": async (path, [entry]) => {
+			if (await entry?.type() === "blob") {
+				const full = `${DIR}/${path}`;
+
+				await fs.promises.mkdir(full.slice(0, full.lastIndexOf("/")), { "recursive": true });
+				await fs.promises.writeFile(full, await entry.content() || new Uint8Array());
+				paths.push(path);
+			}
+
+			return true;
+		}
+	});
+
+	return paths;
 }
 
 export async function mergingIn(): Promise<string | undefined> {

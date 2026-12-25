@@ -289,6 +289,9 @@ if (isEntry(import.meta)) {
 		await engine.commitAll("mine");
 		assert.equal(await first.request("git.waiting"), 1);
 		assert.equal((await first.request("git.pull"))["outcome"], "merged");
+		// (its own commit and the merge; the one both sides come from is listed once)
+		assert.equal(await engine.waiting(), 2);
+		assert.deepEqual((await engine.history()).map(({ oid }) => oid), [...new Set((await engine.history()).map(({ oid }) => oid))]);
 		assert.deepEqual([await read("c.txt"), await read("d.txt")], ["theirs\n", "mine\n"]);
 		assert.equal((await first.request("git.push"))["ok"], true);
 		assert.equal(await first.request("git.waiting"), 0);

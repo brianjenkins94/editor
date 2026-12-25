@@ -173,7 +173,7 @@ async function fromAddressNow(rpc: ShellContext["rpc"]): Promise<void> {
 	shared.set({ "githubOpen": true });
 
 	if (bound !== undefined) {
-		state.set({ "input": `${wanted.owner}/${wanted.repo}`, "error": `This workspace is ${bound.owner}/${bound.repo}. Load opens ${wanted.owner}/${wanted.repo} in its place, and what of ${bound.owner}/${bound.repo} isn't pushed is lost: commit and push it first to keep it.` });
+		state.set({ "input": `${wanted.owner}/${wanted.repo}`, "error": `This workspace is ${bound.owner}/${bound.repo}. Load opens ${wanted.owner}/${wanted.repo} in its place. What of ${bound.owner}/${bound.repo} isn't pushed is kept in this browser, and comes back when it's loaded again.` });
 
 		return;
 	}
@@ -293,6 +293,13 @@ export function LoadSection() {
 export const repoLoad: ShellFeature = {
 	"start": (given) => {
 		shell = given;
+		given.hub.subscribe("project.back", () => {
+			const { boundRepo } = shared.get();
+
+			if (boundRepo !== undefined) {
+				void behindGitHub(given.rpc, boundRepo);
+			}
+		});
 		void fromAddress(given.rpc);
 	}
 };

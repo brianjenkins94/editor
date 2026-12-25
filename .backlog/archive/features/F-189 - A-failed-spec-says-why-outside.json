@@ -1,0 +1,5 @@
+{
+  "title": "A failed spec says why outside",
+  "why": "Done, in F-75: a test that fails under Run Spec is logged with its reason before its run is kept, and test/in-editor.ts prints it where the spec was started.",
+  "parent": "F-75"
+}

@@ -1,0 +1,5 @@
+{
+  "title": "A repository keeps its runs while another is loaded",
+  "why": "Loading another repository deletes the runs this browser kept of the one there (.silo/local), so when it's loaded again its unpushed work is back (F-106) and what its code did isn't: only what a commit shared is.",
+  "parent": "F-34"
+}
