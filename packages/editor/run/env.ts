@@ -92,6 +92,7 @@ if (isEntry(import.meta)) {
 	];
 
 	for (const text of texts) {
-		assert.deepEqual(parseEnv(text), util.parseEnv(text));
+		// (Node 26 gives an object with no prototype)
+		assert.deepEqual(parseEnv(text), { ...util.parseEnv(text) });
 	}
 }
