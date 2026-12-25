@@ -15,7 +15,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "dev:editor": "wrangler dev --config editor.jsonc",
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\""
+    "test": "tsx ../silo/cli/index.ts test --inline --run \"node --import tsx\""
   },
   "dependencies": {
     "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",

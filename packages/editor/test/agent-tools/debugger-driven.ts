@@ -128,3 +128,30 @@ test("stopped, an expression is worth what it is there, and a breakpoint's condi
 	assert.equal(ended.output.at(-1), "6 sold, false");
 	await ask("debug.breakpoints", { "program": "prices.ts", "lines": [] });
 });
+
+test("asked to, a session stops where the program throws, caught or not, with what it threw, and the next one doesn't", async () => {
+	await ask("files.write", {
+		"path": "throws.ts",
+		"content": "function priceOf(text: string) {\n\tif (text === \"\") {\n\t\tthrow new RangeError(\"No price.\");\n\t}\n\n\treturn Number(text);\n}\n\ntry {\n\tpriceOf(\"\");\n} catch {\n\tconsole.log(\"caught\");\n}\n\npriceOf(\"\");\n"
+	});
+
+	const caught = await ask("debug.start", { "program": "throws.ts", "exceptions": "all" });
+
+	assert.deepEqual({ ...where(caught), "thrown": caught.thrown }, {
+		"state": "stopped",
+		"reason": "exception",
+		"line": 3,
+		"code": "\t\tthrow new RangeError(\"No price.\");",
+		"thrown": "RangeError: No price."
+	});
+	assert.deepEqual(caught.output, []);
+	assert.ok(caught.locals.some(({ name, value }) => name === "text" && value === "\"\""), JSON.stringify(caught.locals));
+	await ask("debug.stop");
+
+	const uncaught = await ask("debug.start", { "program": "throws.ts", "exceptions": "uncaught" });
+
+	assert.equal(uncaught.reason, "exception");
+	assert.deepEqual(uncaught.output, ["caught"]);
+	await ask("debug.stop");
+	assert.equal((await ask("debug.start", { "program": "throws.ts" })).state, "terminated");
+});

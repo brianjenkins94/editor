@@ -1,0 +1,5 @@
+{
+  "title": "A thread does all a program does",
+  "why": "A worker_threads thread starts a command, a thread of its own or a server that others reach, as one of Node's does. Today a command it starts fails as where nothing can be started, a Worker it makes never starts, and only the thread itself reaches a server it opens. What it asks is asked on the line that started it, not on its own line, as almostnode keeps no line of what it runs (D-73).",
+  "parent": "F-45"
+}

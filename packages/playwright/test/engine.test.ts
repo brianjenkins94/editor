@@ -121,6 +121,8 @@ const CASES = {
 	}),
 	"filter, visible": (where) => where.getByTestId("product-card").filter({ "visible": true }),
 	"chained role in test id": (where) => where.getByTestId("product-card").getByRole("button", { "name": "Add to cart" }),
+	"or": (where) => where.getByRole("link").or(where.getByRole("heading", { "level": 2 })),
+	"or, further in": (where) => where.getByTestId("product-card").getByRole("button").or(where.locator("form")).first(),
 	"locator with hasText": (where) => where.locator("div", { "hasText": "Apples" })
 };
 
@@ -204,6 +206,16 @@ test("states, as Playwright reads them", async () => {
 		// (ours held to Playwright's own API, which it answers as Playwright's page does)
 		assert.deepEqual(await read(make(ours as unknown as PlaywrightPage)), await read(make(page)), name);
 	}
+});
+
+test("evaluate: a function of the element, run on the page", async () => {
+	const read = async (where) => where.getByRole("link", { "name": "Cart" }).evaluate((element, more) => element.getAttribute("href") + more, "!");
+
+	assert.equal(await read(ours), "/cart!");
+	assert.equal(await read(ours), await read(page));
+	await assert.rejects(ours.getByRole("link").first().evaluate(() => {
+		throw new Error("Unable to read it.");
+	}), /Unable to read it\./u);
 });
 
 test("actions: fill, check, select, click, press Enter submits", async () => {

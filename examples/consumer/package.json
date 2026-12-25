@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "tsx ../../packages/silo/cli/index.ts test --inline --files \"outside.ts\" --run \"node --import tsx\""
+    "test": "tsx ../../packages/silo/cli/index.ts test --inline --run \"node --import tsx\""
   },
   "dependencies": {
     "@awesome.me/webawesome": "latest",

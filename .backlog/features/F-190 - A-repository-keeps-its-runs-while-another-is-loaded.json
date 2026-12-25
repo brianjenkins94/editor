@@ -1,5 +1,11 @@
 {
   "title": "A repository keeps its runs while another is loaded",
-  "why": "Loading another repository deletes the runs this browser kept of the one there (.silo/local), so when it's loaded again its unpushed work is back (F-106) and what its code did isn't: only what a commit shared is.",
-  "parent": "F-34"
+  "why": "Loading another repository, or the same one again, loses none of the runs this browser kept of the one there. What .silo/local has of it, its runs, what they reached and the versions its packages are pinned at, is moved to .silo/local/elsewhere/<owner>/<repo> before the workspace is cleared, once what isn't pushed is kept (F-106), so a load that stops there leaves them. Loaded again, it's moved back. A load cut short leaves its repository's name in its mark, so what it had brought back is still that repository's. A move takes no room, and what's kept is small: 2.8 MB for this repository, of the workspace's 512. A workspace that's no repository's keeps its own the same way, until the repository loaded over it is closed (F-34).",
+  "parent": "F-34",
+  "owns": [
+    "packages/editor/workbench/elsewhere.ts"
+  ],
+  "needs": [
+    "F-106"
+  ]
 }

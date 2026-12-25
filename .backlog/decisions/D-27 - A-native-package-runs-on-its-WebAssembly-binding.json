@@ -12,11 +12,11 @@
   "decision": [
     "The installer takes a package built for the wasm32 CPU, as one built for the editor's own (versions.ts's isPlatform), and almostnode loads its main, not its browser build, which awaits at its top level, where a require can't wait (runtime.ts's tryResolveMain).",
     "node:wasi is @tybys/wasm-util's WASI, over the run's fs (almostnode's shims/wasi.ts). A package the module looks for under a node_modules is installed as one required is, so rolldown finds the package a tsconfig.json extends.",
-    "A worker_threads Worker is a Web Worker of the run's worker (run/thread.ts): it mounts the same buffers of the workspace, the store and /tmp, runs its file in almostnode, whose parentPort holds what it's sent until something listens, as Node's does (rolldown 1.5's thread listens only after its top-level await), and what it prints is the run's (packages.spec.ts's test). It keeps its program going, as Node's does, until it exits, which it does once nothing's left for it to hear or to wait on."
+    "A worker_threads Worker is a Web Worker the run's host starts, with a port straight between it and its program (run/host/serve.ts, run/thread.ts): Chrome starts none for a worker that's blocked, and a program may block on its thread at once, as synckit's callers do (threads.spec.ts). It mounts the same buffers of the workspace, the store and /tmp, runs its file in almostnode, whose parentPort holds what it's sent until something listens, as Node's does (rolldown 1.5's thread listens only after its top-level await), and what it prints is the run's (packages.spec.ts's test). It keeps its program going, as Node's does, until it exits, which it does once nothing's left for it to hear or to wait on."
   ],
   "consequences": [
     "A package that publishes a wasm32-wasi binding runs in the editor at the binding's speed: a run that bundles a one-line module with rolldown took 10 s in the editor, most of it loading the binding. The binding is fetched once per version, as any package is.",
-    "A thread's writes aren't asked about (F-58): its fs is the workspace's own, under no policy, and nothing yet asks on a thread's behalf.",
+    "What a thread does to the world is decided as its program's calls are (D-73).",
     "A program's own lookups by path still find only what a require installed: build.ts's bablr plugin looks for @bablr/agast-helpers on disk, and fails under Run File."
   ],
   "alternatives": [

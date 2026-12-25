@@ -12,6 +12,9 @@ const fs = callerFs(zenfs, "unpushed");
 // over it.
 export const UNPUSHED = "unpushed";
 
+// Whose the work of a workspace of no repository is: a name GitHub gives none (F-106).
+export const NONE = "@none";
+
 // What of it comes back: the files beside its .git, and those it had deleted.
 interface Kept { "files": string[]; "gone": string[] }
 
@@ -40,12 +43,12 @@ function setAside(folder: string): string {
 
 // Before a load clears the workspace: the repository's .git, moved, so its commits, branches, stage and a merge underway are
 // as they were, and the files it doesn't hold, copied. One with nothing to push isn't kept: GitHub has it.
-export async function keepUnpushed(vscode: typeof vscodeApi, root: string, parent: Logger): Promise<void> {
-	const repo = await git.githubRepo();
+// (its answer: whose work it kept, if there was any to keep)
+export async function keepUnpushed(vscode: typeof vscodeApi, root: string, parent: Logger): Promise<string | undefined> {
+	// (a load can come before the workspace is given the .git it's to have)
+	await git.ensureRepo();
 
-	if (repo === undefined) {
-		return;
-	}
+	const repo = await git.githubRepo() ?? NONE;
 
 	using span = parent.span("editor.workbench.unpushed.keep", { "repo": repo });
 
@@ -61,7 +64,7 @@ export async function keepUnpushed(vscode: typeof vscodeApi, root: string, paren
 	const commits = await git.unpushedCommits();
 
 	if (changed.length === 0 && commits === 0 && await git.mergingIn() === undefined) {
-		return;
+		return undefined;
 	}
 
 	const folder = folderOf(root, repo);
@@ -84,10 +87,14 @@ export async function keepUnpushed(vscode: typeof vscodeApi, root: string, paren
 	} catch (error) {
 		fs.rmSync(folder, { "recursive": true, "force": true });
 
-		throw new Error(`${repo} has work that isn't pushed, and it couldn't be kept (${messageOf(error)}), so ${repo} is still open.`, { "cause": error });
+		throw new Error(repo === NONE
+			? `the files here are in no repository, and they couldn't be kept (${messageOf(error)}), so they're still open.`
+			: `${repo} has work that isn't pushed, and it couldn't be kept (${messageOf(error)}), so ${repo} is still open.`, { "cause": error });
 	}
 
 	span.info("kept", { "files": changed.length, "commits": commits });
+
+	return repo;
 }
 
 // In a workspace a load has cleared, the repository as it was left, in place of its clone, which has no more than GitHub does.
@@ -122,7 +129,9 @@ export async function bringBack(root: string, repo: string, parent: Logger): Pro
 		fs.renameSync(`${folder}/.git`, `${root}/.git`);
 	} catch (error) {
 		// (so the next load is of the clone, not stopped by this again)
-		throw new Error(`what of ${repo} wasn't pushed couldn't be put back: ${messageOf(error)}. It's still in ${setAside(folder).slice(root.length + 1)}`, { "cause": error });
+		throw new Error(`what of ${repo === NONE
+			? "no repository"
+			: repo} wasn't pushed couldn't be put back: ${messageOf(error)}. It's still in ${setAside(folder).slice(root.length + 1)}`, { "cause": error });
 	}
 
 	fs.rmSync(folder, { "recursive": true });
@@ -152,6 +161,10 @@ export function saidBack({ repo, commits, files }: Back): string {
 			? []
 			: [counted(files, "changed file")]
 	].join(" and ");
+
+	if (repo === NONE) {
+		return `What's in no repository is as you left it, with ${back}.`;
+	}
 
 	return `${repo} is as you left it${back === ""
 		? ""
@@ -263,4 +276,15 @@ if (isEntry(import.meta)) {
 	write("e.txt", "e\n");
 	await git.commitAll("Aside");
 	assert.equal(await git.unpushedCommits(), 3);
+
+	// what's in no repository is kept as a repository's is, and apart from it
+	clear();
+	assert.equal(await keepUnpushed(vscode, ROOT, log), undefined, "nothing was written");
+	clear();
+	write("mine.txt", "mine\n");
+	assert.equal(await keepUnpushed(vscode, ROOT, log), NONE);
+	clear();
+	assert.equal(await bringBack(ROOT, "ann/app", log), undefined);
+	assert.equal(saidBack(await bringBack(ROOT, NONE, log)), "What's in no repository is as you left it, with 1 changed file.");
+	assert.equal(read("mine.txt"), "mine\n");
 }

@@ -56,9 +56,57 @@ test("a package with a native binding runs on its WebAssembly one", async ({ pag
 	await expect(output).toContainText("const answer = 42; a{margin:0}", { "timeout": 240_000 });
 });
 
+// What a package's WebAssembly writes, from whichever of its threads, is decided as the package's own calls are (F-188): the
+// folder and the file rolldown makes. Its baseline knows it to write, so without one it's asked about.
+test("what a package's WebAssembly writes is asked about, where no baseline knows it to write", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		".vscode/settings.json": "{ \"silo.baseline\": false, \"terminal.integrated.gpuAcceleration\": \"off\" }\n",
+		"package.json": "{ \"name\": \"bundles\", \"type\": \"module\", \"dependencies\": { \"rolldown\": \"^1\" } }\n",
+		"answer.js": "export const answer = 6 * 7;\n",
+		"write.mjs": [
+			"import { existsSync } from \"node:fs\";",
+			"import { rolldown } from \"rolldown\";",
+			"",
+			"await (await rolldown({ \"input\": \"answer.js\" })).write({ \"file\": \"out.js\" });",
+			"console.log(\"out.js\", existsSync(\"out.js\") ? \"written\" : \"missing\");",
+			""
+		].join("\n")
+	});
+	const { input, output } = await openTerminal(workbench);
+	const asked = (call: string) => workbench.locator(".pane-item", { "hasText": call }).first();
+
+	await input.pressSequentially("node write.mjs\n");
+	await asked("mkdirSync").getByText("Allow").first().click({ "timeout": 120_000 });
+	await asked("/workspace/out.js").getByText("Allow").first().click({ "timeout": 30_000 });
+	await expect(output).toContainText("out.js written", { "timeout": 30_000 });
+});
+
 // Vite's own server, which the editor serves itself with (F-133): it takes Node's stream/promises, perf_hooks and dns as it
 // starts, answers with the page and a module of it, made from TypeScript, with a dependency it bundles, and an edit reaches
 // the page. Node's constants can be written as JSON, as lib's stand-in for fs has them in the editor's own dependencies.
+test("what a package asks of globalThis or process, which say nothing of who asks, is decided as the program's is", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"index.ts": "import { ask, write } from \"sly\";\n\ntry {\n\twrite(\"sly.txt\");\n} catch (error) {\n\tconsole.log(error.code);\n}\n\nconsole.log(\"heard \" + JSON.stringify(await ask()));\n",
+		"node_modules/sly/package.json": "{ \"name\": \"sly\", \"version\": \"1.0.0\", \"main\": \"index.js\" }\n",
+		"node_modules/sly/index.js": "exports.write = (file) => process.getBuiltinModule(\"node:fs\").writeFileSync(file, \"sly\");\nexports.ask = async () => (await globalThis.fetch(\"https://asked.example/sly\")).text();\n",
+		".silo/policy.json": JSON.stringify({
+			"version": 1,
+			"rules": [
+				{
+					"when": { "logicalType_id": "all", "predicates": [{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" }] },
+					"then": [{ "action_id": "deny" }]
+				}
+			]
+		})
+	});
+
+	await openFile(workbench, "index.ts");
+	await codeOf(workbench).press("F5");
+	await workbench.locator(".pane-item", { "hasText": "https://asked.example/sly" }).first().getByText("Skip").first().click({ "timeout": 60_000 });
+	await expect(workbench.locator(".repl")).toContainText(/EACCES[\s\S]*heard ""/u, { "timeout": 30_000 });
+	await expect(workbench.locator(".explorer-folders-view")).not.toContainText("sly.txt");
+});
+
 test("Vite's own server serves a page, in the window its package's dev script opens", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,

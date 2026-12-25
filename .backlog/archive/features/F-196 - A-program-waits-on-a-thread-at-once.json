@@ -1,0 +1,6 @@
+{
+  "title": "A program waits on a thread at once",
+  "why": "A program that starts a thread and blocks on it before it's up, as synckit's first call does, goes on once the thread answers. Today both hang: the thread is a Web Worker of the run's worker, and Chrome starts none while the worker that made it is blocked (a bare page's does the same). The run's host, which is never blocked, could start it.",
+  "parent": "F-45",
+  "went": "Built: the run's host starts a thread's Web Worker, with a port straight between it and its program (D-27)."
+}

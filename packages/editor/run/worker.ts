@@ -4,20 +4,20 @@ import type { Call, Fork, Here, Run, Starting, Without } from "@brianjenkins94/t
 import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { ChildSaid, ChildStart, Spawned } from "almostnode/runtime";
-import type { Gate } from "../capabilities/gate";
+import type { Answered, Asked, Gate } from "../capabilities/gate";
 import type { Wanted } from "../npm/install";
 import type { RealmAnswer, Took } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { Answer, Breakpoint, Breakpoints } from "./paused";
 import type { Begun, Written } from "./thread";
+import type { ThreadHeard, ThreadSays } from "./thread-says";
 import type { Values } from "./values";
 import { createHub, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
-import { settledReach } from "@brianjenkins94/util/silo/evidence";
 import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
 import { emitChange } from "@zenfs/core/vfs/watchers";
 import { version as esbuildVersion } from "esbuild-wasm/package.json";
-import { argumentsOf, effectsOf, gatedChildProcess, gatedFetch, gatedFs, gatedWebSocket, packageGate, resolved, refusing } from "../capabilities/gate";
+import { argumentsOf, effectsOf, resolved } from "../capabilities/gate";
 import { observeStores } from "../shared/architecture-zenfs";
 import { evaluatedIn } from "../shared/evaluated";
 import { callerFs, fsCaller } from "../shared/fs-caller";
@@ -30,13 +30,15 @@ import { editorPlaywright } from "../spec/playwright-host";
 import playwrightTest from "../spec/playwright-test.ts?raw";
 import playwright from "../spec/playwright.ts?raw";
 import { channeled } from "./channel";
+import { decidedWorld, decideShared } from "./decided";
 import { parseEnv } from "./env";
 import esbuild from "./esbuild.ts?raw";
 import { Request, Response } from "./fetch";
 import { breaksSince, CONTINUE, DECIDE, decided, hitsMet, pause, PAUSE, shown, STEP_BACK, STEP_INTO, STEP_OVER, WAITING } from "./paused";
 import { serveSockets } from "./sockets";
 import { anySite } from "./sites";
-import { followingRedirects, tabLoopback } from "./tab-servers";
+import { followingRedirects } from "./tab-servers";
+import { reply } from "./thread-says";
 import { createUnderway } from "./underway";
 import { batchValues } from "./values";
 import vite from "./vite.ts?raw";
@@ -88,12 +90,26 @@ export interface Started {
 // Where the program stopped, the statement about to run and the calls that led there, innermost first, and why: a
 // breakpoint there, a step that ended there, Pause, what it threw there, or a call the policy asks about, and what it
 // asks. `back` is true when Step Back can go to the stop before, or says why it can't.
-export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" | "exception" | "capability"; "back": true | string; "ask"?: AskEvent; "thrown"?: Thrown }
+export interface Paused { "calls": Call[]; "reason": "breakpoint" | "step" | "pause" | "exception" | "capability"; "back": true | string; "ask"?: AskEvent; "thrown"?: Thrown; "thread"?: AskingThread }
+
+// A thread that asked and waits (D-73), the program going on beside it: what answers it, and when it's gone.
+export interface AskingThread { "answers": (answered: Answered & { "policy"?: Policy }) => void; "gone": Promise<void> }
 
 export interface Thrown { "name": string; "message": string; "stack"?: string; "caught": boolean }
 
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
-export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | { "wrote": WorkspaceChange[] } | { "thread": MessagePort } | { "hub": unknown } | Spawning | Childing | Channeled | Fetching | Ended;
+export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | { "wrote": WorkspaceChange[] } | ThreadStarted | { "threadEnded": number } | { "hub": unknown } | Spawning | Childing | Channeled | Fetching | Ended;
+
+// A thread the program starts (D-27), by its number: what it begins with, for the host to start it, as no worker starts
+// while the one that made it waits, and the calls that started it, where what it asks is asked (D-73).
+export interface ThreadStarted { "thread": number; "begins": Omit<Begun, "port">; "calls": Call[] }
+
+// (it couldn't load, or left something uncaught)
+interface ThreadFailed { "threadFailed": number; "message": string }
+
+// What a thread says that's the page's to hear, and is told.
+export interface Threading { "thread": number; "threadSaid": Exclude<ThreadSays, { "wrote": unknown } | { "asks": unknown }> | { "asks": Asked; "reply": number } }
+export interface ThreadTold { "thread": number; "tells": ThreadHeard }
 
 // A command as the program starts it, node or another: its name, arguments, directory, environment and input, and where
 // the workbench writes what it came to (Spawned, as JSON after its length), then sets the first word, which this worker
@@ -398,8 +414,10 @@ let channelHeard: ((message: Channeled) => void) | undefined;
 const hubEarly: unknown[] = [];
 let hubHeard: ((message: unknown) => void) | undefined;
 
+const threadFailed = new Map<number, (message: string) => void>();
+
 function told(event: MessageEvent) {
-	const message = event.data as Channeled | ChildHeard | Skipping | Typed | { "hub": unknown };
+	const message = event.data as Channeled | ChildHeard | Skipping | ThreadFailed | Typed | { "hub": unknown };
 
 	if ("skipWaits" in message) {
 		skipWaits = message.skipWaits;
@@ -412,6 +430,8 @@ function told(event: MessageEvent) {
 		}
 	} else if ("heard" in message) {
 		childHeard.get(message.child)?.(message.heard);
+	} else if ("threadFailed" in message) {
+		threadFailed.get(message.threadFailed)?.(message.message);
 	} else if ("channeled" in message || "unchanneled" in message) {
 		if (channelHeard === undefined) {
 			channelEarly.push(message);
@@ -423,6 +443,13 @@ function told(event: MessageEvent) {
 	} else {
 		hubHeard(message.hub);
 	}
+}
+
+// (the browser's own, which what the editor loads is fetched by: the global one is decided, as the program's)
+const ownFetch = globalThis.fetch.bind(globalThis);
+
+async function wasmAt(url: string): Promise<ArrayBuffer> {
+	return (await ownFetch(url)).arrayBuffer();
 }
 
 const ESBUILD = "/editor/node_modules/esbuild";
@@ -450,7 +477,7 @@ function esbuildOn(files: typeof import("node:fs")): Promise<typeof import("esbu
 			}
 		} as typeof write;
 		Object.assign(globalThis, { "fs": own });
-		await browser.initialize({ "wasmURL": wasmURL, "worker": false });
+		await browser.initialize({ "wasmModule": await WebAssembly.compile(await wasmAt(wasmURL)), "worker": false });
 
 		const heard = own.read;
 
@@ -558,7 +585,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			const { "default": wasm } = await import("sql.js/dist/sql-wasm-browser.wasm?url");
 
 			return initSqlJs({
-				"locateFile": () => wasm
+				"wasmBinary": await wasmAt(wasm)
 			});
 		},
 		"worker": undefined as ((main: string) => unknown) | undefined,
@@ -579,7 +606,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const sampler = createSampler();
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, standIn, timers }, { answeringAs, clientWith, loopback, loopbackWebSocket, keep, letGo, onCarrying, runTicks, Runtime, setChildHost, setServerCloseCallback, setServerListenCallback, setThreads, stores, timersSet }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
+	const [{ Halt, run, standIn, timers }, { answeringAs, clientWith, loopback, loopbackWebSocket, keep, letGo, onCarrying, runTicks, Runtime, setChildHost, setServerCloseCallback, setServerListenCallback, setThreads, stores, timersSet, wasiFiles, wasiOver }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
 		import("../npm/install"),
@@ -624,12 +651,8 @@ addEventListener("message", async function(event: MessageEvent) {
 	// program's and its packages' alike, as debug-mcp's sessions.test.ts asks one through the MCP SDK's client)
 	const reach = anySite(linked, globalThis.fetch.bind(globalThis));
 
-	globalThis.fetch = followingRedirects(loopback(fetch));
-
 	const Sockets = globalThis.WebSocket;
 	const Loopback = loopbackWebSocket(Sockets);
-
-	globalThis.WebSocket = Loopback;
 
 	// A server of the run's own answers its port's address in this tab too, as a dev server's does, so a preview window
 	// reaches it: a launched browser's page going to it, and what that page fetches from it (D-29). (with no timeout: a program
@@ -639,11 +662,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		: Promise.resolve(tab);
 	const unserves = new Map<number, Promise<() => void>>();
 
-	// (what the program or a package of its asks at localhost: a server of its own answers first, then another run's in this
-	// tab, and what neither has is the world's, which the policy decides)
 	const underway = createUnderway();
-	const asking = (ask: typeof fetch, by: Gate): typeof fetch => underway.fetch(followingRedirects(loopback(tabLoopback(linked, tabbed, gatedFetch(ask, by), gatedFetch(ask, refusing(by))))));
-	const socketsOf = (by: Gate): typeof WebSocket => loopbackWebSocket(gatedWebSocket(underway.sockets(Sockets), by));
 
 	// (what's waited on while a server listens: a run lasts until its last one closes, as Node's process does)
 	let unserved: PromiseWithResolvers<void> | undefined;
@@ -753,8 +772,8 @@ addEventListener("message", async function(event: MessageEvent) {
 		}),
 		"compiled": compiledIn(shared),
 		// (a package's fs, child_process and fetch are its own, decided by its baseline, D-36)
-		"required": (id, from, loaded) => packageModule(id, from, loaded),
-		"globalsFor": (from) => packageGlobals(from),
+		"required": (id, from, loaded) => world.ofPackage.module(id, from, loaded),
+		"globalsFor": (from) => world.ofPackage.globals(from),
 		// A module of the workspace's that runs here and not in tsval, as the Worker's main and what it imports (D-25), counts
 		// what it runs as the editor's own do, so the run keeps its lines too (F-42).
 		"counting": function(filename) {
@@ -790,15 +809,11 @@ addEventListener("message", async function(event: MessageEvent) {
 	packages.getProcess().execArgv = execArgv;
 	wranglerHost.worker = (main: string) => packages.requireFrom(main, {})(main);
 
-	// A worker_threads Worker is a Web Worker of this one's, over the same files (D-27). (its file by its real path: a
+	// A worker_threads Worker is a Web Worker beside this one, over the same files (D-27). (its file by its real path: a
 	// package's link in /node_modules is in this worker's memory, which the thread hasn't)
 	function threads(filename: string, options: Parameters<Parameters<typeof setThreads>[0]>[1]): ReturnType<Parameters<typeof setThreads>[0]> {
-		const thread = new Worker(new URL("./thread.ts", import.meta.url), { "type": "module" });
-		const writes = new MessageChannel();
-
-		say({ "thread": writes.port1 }, [writes.port1]);
-
-		thread.postMessage({
+		const { "port1": thread, port2 } = new MessageChannel();
+		const begins = {
 			...options.eval
 				? { "code": filename }
 				: {
@@ -813,15 +828,19 @@ addEventListener("message", async function(event: MessageEvent) {
 			"disk": disk,
 			"tmp": tmp,
 			"synced": synced,
-			"writes": writes.port2
-		} satisfies Begun, [writes.port2]);
+			"policy": gate.policy,
+			"live": live,
+			"program": port2
+		};
+
+		say({ "thread": options.threadId, "begins": begins, "calls": callsNow() }, [port2]);
 
 		return {
 			"postMessage": function(value, transfer = []) {
 				thread.postMessage(value, transfer);
 			},
 			"listen": function(heard) {
-				thread.addEventListener("message", function(event: MessageEvent<Parameters<typeof heard>[0] | Written>) {
+				thread.onmessage = function(event: MessageEvent<Parameters<typeof heard>[0] | Written>) {
 					if ("write" in event.data) {
 						say(event.data);
 					} else {
@@ -831,13 +850,15 @@ addEventListener("message", async function(event: MessageEvent) {
 							say({ "write": String((error as Error)?.stack ?? error) + "\n", "stream": "err" });
 						}
 					}
-				});
-				thread.addEventListener("error", function(event) {
-					heard({ "error": event.error ?? new Error(event.message) });
+				};
+				threadFailed.set(options.threadId, function(message) {
+					heard({ "error": new Error(message) });
 				});
 			},
 			"terminate": function() {
-				thread.terminate();
+				threadFailed.delete(options.threadId);
+				thread.close();
+				say({ "threadEnded": options.threadId });
 			}
 		};
 	}
@@ -853,18 +874,12 @@ addEventListener("message", async function(event: MessageEvent) {
 		"env": { ...env }
 	});
 
-	function spawner(starting: ChildStart): Spawned {
-		const reply = new SharedArrayBuffer(8, { "maxByteLength": ANSWER_BYTES });
-		const words = new Int32Array(reply, 0, 2);
-
+	const spawner = (starting: ChildStart): Spawned => reply(ANSWER_BYTES, function(buffer) {
 		say({
 			"spawn": startingOf(starting),
-			"reply": reply
+			"reply": buffer
 		});
-		Atomics.wait(words, 0, 0);
-
-		return JSON.parse(new TextDecoder().decode(new Uint8Array(reply, 8, words[1]).slice())) as Spawned;
-	}
+	}) as Spawned;
 
 	let children = 0;
 
@@ -1136,6 +1151,21 @@ addEventListener("message", async function(event: MessageEvent) {
 		}
 	}
 
+	// (the calls the program is in, or, where a package's timer or promise has none of them under it, as ESLint's jiti writes
+	// its cache under npx, where the program last was, so there's a file to open and ask on)
+	function callsNow(): Call[] {
+		const calls = at?.here.calls() ?? [];
+
+		return calls.length > 0
+			? calls
+			: [
+					{
+						"file": at?.file ?? path,
+						"line": at?.line ?? 0
+					}
+				];
+	}
+
 	// A call the policy asks about stops the run where it is, and the answer says how it goes: Continue, a step or Stop
 	// without one denies it (D-16).
 	const gate: Gate = {
@@ -1149,18 +1179,7 @@ addEventListener("message", async function(event: MessageEvent) {
 				return { "verdict": "deny", "decided": "policy" };
 			}
 
-			// (a call a package makes once the program's own code has run, from its timer or a promise it settles, as ESLint's
-			// jiti writes its cache under npx, has none of the program's calls under it: it stops where the program last was,
-			// so there's a file to open and ask on)
-			const made = at.here.calls();
-			const calls = made.length > 0
-				? made
-				: [
-						{
-							"file": at.file,
-							"line": at.line
-						}
-					];
+			const calls = callsNow();
 
 			Atomics.store(word, 0, WAITING);
 			values.flush();
@@ -1199,176 +1218,20 @@ addEventListener("message", async function(event: MessageEvent) {
 			return { "verdict": "deny", "decided": "refused" };
 		}
 	};
-	// (fs and child_process as the program imports them, each call decided as it's made; a package's own isn't, F-58)
-	const gated = new Map<string, unknown>();
-
-	function gatedOf(specifier: string, loaded: unknown): unknown {
-		const name = specifier.replace(/^node:/u, "");
-
-		if (name === "child_process") {
-			const known = gated.get(name) ?? gatedChildProcess(loaded as Record<string, unknown>, gate, answeringAs);
-
-			gated.set(name, known);
-
-			return known;
-		}
-
-		// (a require the program makes for itself takes what it requires through the gate too)
-		if (name === "module") {
-			const known = gated.get(name) ?? gatedModule(loaded as typeof import("node:module"));
-
-			gated.set(name, known);
-
-			return known;
-		}
-
-		if (name === "http" || name === "https") {
-			const known = gated.get(name) ?? gatedHttp(loaded, name, gate);
-
-			gated.set(name, known);
-
-			return known;
-		}
-
-		if (name !== "fs" && name !== "fs/promises") {
-			return loaded;
-		}
-
-		const known = gated.get(name) ?? gatedFs(callerFs(loaded as Record<string, unknown>, "program"), directory, gate, name === "fs"
-			? "fs"
-			: "fsPromises", name === "fs/promises");
-
-		gated.set(name, known);
-
-		return known;
-	}
-
-	// (a package is the folder in node_modules its module is in, by its name and version, with what its baseline knows it to
-	// do if the baseline is of this version)
-	const baseline = baselineOf("/workspace");
-	const packageGates = new Map<string, { "gate": Gate; "modules": Map<string, unknown>; "globals"?: Pick<typeof globalThis, "fetch" | "WebSocket"> }>();
-
-	function packageOf(from: string): { "gate": Gate; "modules": Map<string, unknown>; "globals"?: Pick<typeof globalThis, "fetch" | "WebSocket"> } | undefined {
-		const at = from.lastIndexOf("/node_modules/");
-
-		if (at === -1) {
-			return undefined;
-		}
-
-		const [first, second] = from.slice(at + "/node_modules/".length).split("/");
-		const dir = from.slice(0, at) + "/node_modules/" + (first.startsWith("@")
-			? `${first}/${second}`
-			: first);
-		let known = packageGates.get(dir);
-
-		if (known === undefined) {
-			const { name, version } = JSON.parse(fs.readFileSync(`${dir}/package.json`, "utf8")) as { "name": string; "version": string };
-
-			known = {
-				"gate": packageGate(gate, `${name}@${version}`, baseline.packages?.[name]?.version === version
-					? settledReach(baseline, name)
-					: undefined),
-				"modules": new Map()
-			};
-			packageGates.set(dir, known);
-		}
-
-		return known;
-	}
-
-	// (node:http and node:https as the shim has them, a request sent through the gate: a server of the run's own answers
-	// first, as the program's fetch's does, D-45)
-	function gatedHttp(loaded: unknown, protocol: "http" | "https", by: Gate): unknown {
-		const wrapped = {
-			...loaded as object,
-			...clientWith(underway.fetch(loopback(tabLoopback(linked, tabbed, gatedFetch(reach, by), gatedFetch(reach, refusing(by))))), protocol, socketsOf(by))
-		};
-
-		return (loaded as { "default"?: unknown }).default === undefined
-			? wrapped
-			: { ...wrapped, "default": wrapped };
-	}
-
-	function packageOwn(id: string, loaded: unknown, by: Gate): unknown {
-		if (id === "http" || id === "https") {
-			return gatedHttp(loaded, id, by);
-		}
-
-		if (id === "child_process") {
-			return gatedChildProcess(loaded as Record<string, unknown>, by, answeringAs);
-		}
-
-		return gatedFs(loaded as Record<string, unknown>, directory, by, id === "fs"
-			? "fs"
-			: "fsPromises", id === "fs/promises");
-	}
-
-	function packageModule(id: string, from: string, loaded: unknown): unknown {
-		if (id !== "fs" && id !== "fs/promises" && id !== "child_process" && id !== "http" && id !== "https") {
-			return undefined;
-		}
-
-		const own = packageOf(from);
-
-		if (own === undefined) {
-			return undefined;
-		}
-
-		const known = own.modules.get(id) ?? packageOwn(id, loaded, own.gate);
-
-		own.modules.set(id, known);
-
-		return known;
-	}
-
-	function packageGlobals(from: string): Pick<typeof globalThis, "fetch" | "WebSocket"> | undefined {
-		const own = packageOf(from);
-
-		if (own === undefined) {
-			return undefined;
-		}
-
-		own.globals ??= {
-			"fetch": asking(reach, own.gate),
-			"WebSocket": socketsOf(own.gate)
-		};
-
-		return own.globals;
-	}
-
-	function gatedModule(loaded: typeof import("node:module")): typeof import("node:module") {
-		return new Proxy(loaded, {
-			"get": function(target, key) {
-				if (key === "createRequire") {
-					return function(from: string | URL) {
-						const required = target.createRequire(from);
-
-						return Object.assign((specifier: string) => gatedOf(specifier, required(specifier)), required);
-					};
-				}
-
-				return Reflect.get(target, key, target);
-			}
-		});
-	}
-
-	// The program's process, whose getBuiltinModule gives a built-in as its imports do, through the gate. A package's is
-	// the process itself, as its own calls aren't gated (F-58).
-	const programProcess = new Proxy(packages.getProcess(), {
-		"get": function(target, key) {
-			if (key === "getBuiltinModule") {
-				return function(id: string) {
-					const loaded = target.getBuiltinModule(id);
-
-					return loaded === undefined
-						? undefined
-						: gatedOf(id, loaded);
-				};
-			}
-
-			return Reflect.get(target, key, target);
-		}
+	const world = decidedWorld({
+		"gate": gate,
+		"hub": linked,
+		"tabbed": tabbed,
+		"underway": underway,
+		"fetch": reach,
+		"WebSocket": Sockets,
+		"almostnode": { answeringAs, clientWith, loopback, loopbackWebSocket, wasiFiles, wasiOver },
+		"baseline": baselineOf("/workspace"),
+		"directory": directory,
+		"files": (loaded) => callerFs(loaded, "program")
 	});
+
+	decideShared(world, packages.getProcess());
 
 	// (what's printed, as Node's console prints it: a string as it is, anything else inspected)
 	function printed(values: unknown[]): string {
@@ -1604,8 +1467,8 @@ addEventListener("message", async function(event: MessageEvent) {
 					...Object.fromEntries(HOST_GLOBALS.filter((name) => name in globalThis).map((name) => [name, globalThis[name as keyof typeof globalThis]])),
 					"BroadcastChannel": ProcessChannel,
 					"__editorWrangler": wranglerHost,
-					"fetch": asking(reach, gate),
-					"WebSocket": socketsOf(gate),
+					"fetch": world.program.fetch,
+					"WebSocket": world.program.WebSocket,
 					"console": {
 						"log": log,
 						"info": log,
@@ -1614,7 +1477,7 @@ addEventListener("message", async function(event: MessageEvent) {
 						"warn": error,
 						...UNBUILT_CONSOLE
 					},
-					"process": programProcess,
+					"process": packages.getProcess(),
 					"Buffer": (packages.requireFrom(cwd + "/[globals]")("buffer") as typeof import("node:buffer")).Buffer,
 					...timers
 				}),
@@ -1630,7 +1493,7 @@ addEventListener("message", async function(event: MessageEvent) {
 						return packages.requireFrom(from)(specifier);
 					}
 
-					return gatedOf(specifier, packages.requireFrom(from)(specifier));
+					return world.program.module(specifier, packages.requireFrom(from)(specifier));
 				},
 				"resolve": own,
 				"place": (file) => evaluatedIn(cwd, file),

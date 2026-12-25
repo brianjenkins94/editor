@@ -11,7 +11,7 @@
   },
   "scripts": {
     "silo": "tsx cli/index.ts",
-    "test": "tsx cli/index.ts test --inline --files \"src/*.ts,src/profile/*.ts\" --run \"node --import tsx\""
+    "test": "tsx cli/index.ts test --inline --run \"node --import tsx\""
   },
   "dependencies": {
     "typescript": "^6"

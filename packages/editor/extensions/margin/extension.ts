@@ -99,6 +99,20 @@ export function activate(context: vscode.ExtensionContext): void {
 		}
 	};
 
+	// (once a question's answered it goes, and what's asked next, which may be here already, stays)
+	const answering = async (session: string, answer: () => Promise<unknown>): Promise<void> => {
+		const asked = [...asks].filter(([, asking]) => asking.session === session);
+
+		await answer();
+
+		for (const [uri, asking] of asked) {
+			if (asks.get(uri) === asking) {
+				asks.delete(uri);
+				redraw(uri);
+			}
+		}
+	};
+
 	const order = ordered();
 
 	installValues(context, undefined, redraw, clear, order);
@@ -138,23 +152,20 @@ export function activate(context: vscode.ExtensionContext): void {
 			};
 		}),
 		vscode.commands.registerCommand("margin.decide", async function(session: string, choice: CapabilityChoice) {
-			await vscode.commands.executeCommand("editor.capability.decide", session, choice);
-			clear(session);
+			await answering(session, async () => vscode.commands.executeCommand("editor.capability.decide", session, choice));
 		}),
 		vscode.commands.registerCommand("margin.give", async function(session: string, capability: string, resource: string) {
 			const given = await vscode.commands.executeCommand<{ "value": unknown } | undefined>("capabilities.pickValue", capability, resource);
 
 			if (given !== undefined) {
-				await vscode.commands.executeCommand("editor.capability.decide", session, "give-once", undefined, given.value);
-				clear(session);
+				await answering(session, async () => vscode.commands.executeCommand("editor.capability.decide", session, "give-once", undefined, given.value));
 			}
 		}),
 		vscode.commands.registerCommand("margin.rule", async function(session: string, capability: string, resource: string) {
 			const rule = await vscode.commands.executeCommand<Rule | undefined>("capabilities.pickRule", capability, resource);
 
 			if (rule !== undefined) {
-				await vscode.commands.executeCommand("editor.capability.decide", session, "rule", rule);
-				clear(session);
+				await answering(session, async () => vscode.commands.executeCommand("editor.capability.decide", session, "rule", rule));
 			}
 		}),
 		vscode.debug.onDidReceiveDebugSessionCustomEvent(function({ session, event, body }) {

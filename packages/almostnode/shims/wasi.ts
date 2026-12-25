@@ -54,7 +54,7 @@ function looked<T extends (path: disk.PathLike, ...rest: never[]) => unknown>(sy
 	} as T;
 }
 
-const files = {
+export const wasiFiles = {
 	...disk,
 	"statSync": looked("stat", disk.statSync),
 	"lstatSync": looked("lstat", disk.lstatSync),
@@ -113,13 +113,24 @@ function answered<T extends (...args: never[]) => unknown>(call: T): T {
 // node:wasi: a WebAssembly module's system calls, as WASI preview1 has them, made on the runtime's disk, as Node's are
 // made on the machine's (@tybys/wasm-util's, given node:fs). rolldown's wasm32-wasi binding opens its preopens with it.
 export class WASI extends Preview1 {
-	public constructor(options: WASIOptions = {}) {
+	public constructor(options: WASIOptions = {}, files: object = wasiFiles) {
 		super({ ...options, "fs": files as unknown as ConstructorParameters<typeof Preview1>[0]["fs"] });
 
 		for (const [name, call] of Object.entries(this.wasiImport)) {
 			this.wasiImport[name] = answered(call as (...args: never[]) => unknown);
 		}
 	}
+}
+
+// (node:wasi over `files`, as the host decides what's done to them)
+export function wasiOver(files: object): { "WASI": typeof WASI } {
+	return {
+		"WASI": class extends WASI {
+			public constructor(options?: WASIOptions) {
+				super(options, files);
+			}
+		}
+	};
 }
 
 export default { "WASI": WASI };

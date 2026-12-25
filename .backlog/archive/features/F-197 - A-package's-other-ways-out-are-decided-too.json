@@ -1,0 +1,6 @@
+{
+  "title": "A package's other ways out are decided too",
+  "why": "A package reaches the world unasked through globalThis.fetch and process.getBuiltinModule, which are the run's own, where its fetch, its imports and its requires are decided by its baseline (F-58, D-36).",
+  "parent": "F-58",
+  "went": "Built: both are decided as the program's own are, since neither says who calls it, in F-58."
+}

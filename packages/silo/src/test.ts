@@ -3,6 +3,7 @@ import type { RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type { Reported } from "./reporter";
 import { spawnSync } from "node:child_process";
 import * as path from "node:path";
+import { filesOf } from "@brianjenkins94/backlog/git";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { log } from "@brianjenkins94/util/logger";
@@ -24,6 +25,26 @@ export async function matched(globs: string, cwd: string, parent: Logger = log):
 	}
 
 	return [...files].toSorted();
+}
+
+// The files in a folder with tests in an isEntry block, so none has to be listed to be run (F-194). One with a block and no
+// assertion is a command line.
+export async function tested(cwd: string, parent: Logger = log): Promise<string[]> {
+	using span = parent.span("silo.test.tested");
+
+	const root = findRoot(cwd);
+	const folder = repoPath(root, cwd);
+
+	return (await filesOf(root, span)).filter((file) => /\.[cm]?[jt]sx?$/u.test(file) && (folder === "" || file.startsWith(folder + "/"))).filter(function(file) {
+		const source = path.join(root, file);
+
+		// (and isEntry, imported or its own: a block without is text, as a test that writes one has it)
+		const [before, block] = fs.existsSync(source)
+			? fs.readFileSync(source).split(/^if \(isEntry\(import\.meta\)\) \{$/mu)
+			: [];
+
+		return block?.includes("node:assert") === true && /^(?:import .*\bisEntry\b|function isEntry\()/mu.test(before);
+	}).map((file) => path.posix.relative(folder, file)).toSorted();
 }
 
 export async function runTests(files: string[], runner: string, cwd: string, parent: Logger = log): Promise<{ "status": number; "runs": RunEnvelope[] }> {
@@ -73,8 +94,8 @@ export async function runInline(files: string[], runner: string, cwd: string, pa
 	const [command, ...args] = runner.split(" ");
 	const root = findRoot(cwd);
 
-	const tested = files.filter((file) => fs.readFileSync(path.join(cwd, file)).includes("isEntry(import.meta)"));
-	const runs = await profiled(tested.map((file) => path.resolve(cwd, file)), root, (env) => tested.map(function(file) {
+	const entries = files.filter((file) => fs.readFileSync(path.join(cwd, file)).includes("isEntry(import.meta)"));
+	const runs = await profiled(entries.map((file) => path.resolve(cwd, file)), root, (env) => entries.map(function(file) {
 		const entry = repoPath(root, path.resolve(cwd, file));
 		const startedAt = new Date().toISOString();
 		const started = performance.now();
@@ -105,7 +126,7 @@ export async function runInline(files: string[], runner: string, cwd: string, pa
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
-	const { withRepo } = await import("@brianjenkins94/backlog/repo");
+	const { findAndReplace, withRepo } = await import("@brianjenkins94/backlog/repo");
 
 	const files = {
 		"src/passes.ts": "function isEntry(meta: ImportMeta) {\n\treturn meta.url !== \"\";\n}\n\nif (isEntry(import.meta)) {\n\tconsole.log(\"Passed.\");\n}\n",
@@ -140,10 +161,10 @@ if (isEntry(import.meta)) {
 		// nothing but node can be spawned, says it can't start one, and a test that never ran isn't reported as failed.
 		await assert.rejects(async () => runInline(["src/passes.ts"], "silo-no-such-runner", repo), { "code": /^(?:ENOENT|ENOSYS)$/u });
 
-		const tested = await runTests(["test/sum.test.mjs"], "node --test", repo);
+		const ran = await runTests(["test/sum.test.mjs"], "node --test", repo);
 
-		assert.equal(tested.status, 1);
-		assert.deepEqual(tested.runs.map((run) => [
+		assert.equal(ran.status, 1);
+		assert.deepEqual(ran.runs.map((run) => [
 			run.entry,
 			run.exit,
 			run.tests.map((test) => [test.id, test.outcome])
@@ -157,5 +178,23 @@ if (isEntry(import.meta)) {
 				]
 			]
 		]);
+	});
+
+	// A package's own, wherever in it they are: not a command line's block, nor one that's text in another file's test, nor
+	// another package's.
+	const imported = "import { isEntry } from \"@brianjenkins94/util/env\";\n\n";
+	const block = "if (isEntry(import.meta)) {\n\tconst assert = (await import(\"node:assert\")).strict;\n}\n";
+
+	await withRepo({
+		...findAndReplace,
+		"packages/one/src/deep/sum.ts": imported + block,
+		"packages/one/kept.tsx": imported + block,
+		"packages/one/cli.ts": imported + "if (isEntry(import.meta)) {\n\tawait run(app);\n}\n",
+		"packages/one/test/written.ts": "await write(\"a.ts\", `\n" + block + "`);\n",
+		"packages/one/notes.txt": imported + block,
+		"packages/two/sum.ts": imported + block
+	}, async function(repo) {
+		assert.deepEqual(await tested(path.join(repo, "packages/one")), ["kept.tsx", "src/deep/sum.ts"]);
+		assert.deepEqual(await tested(repo), ["packages/one/kept.tsx", "packages/one/src/deep/sum.ts", "packages/two/sum.ts"]);
 	});
 }

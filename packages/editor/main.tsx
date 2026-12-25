@@ -127,7 +127,7 @@ if (reset === "wait") {
 		rootHub.subscribe("project.openFiles", (data) => {
 			const request = data as { "files"?: { "path": string; "contents"?: string; "bytes"?: Uint8Array }[]; "openEditors"?: string[] } | null;
 
-			if (Array.isArray(request?.files) && request.files.length > 0) {
+			if (Array.isArray(request?.files)) {
 				vscodeWindow.replaceProject(request.files, request.openEditors ?? []);
 				hostLog.info("project.openFiles", { "files": request.files.length });
 			}

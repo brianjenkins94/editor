@@ -22,6 +22,8 @@ export type Step =
 	| { "kind": "nth"; "index": number }
 	// (from the iframes found, into their documents: a frame locator)
 	| { "kind": "frame" }
+	// (what's found so far, and what these find from where it all started: Playwright's `or`)
+	| { "kind": "or"; "steps": Step[] }
 	| { "kind": "filter"; "hasText"?: TextMatch; "hasNotText"?: TextMatch; "has"?: Step[]; "hasNot"?: Step[]; "visible"?: boolean };
 
 /** What to do with what a locator finds. */
@@ -38,7 +40,7 @@ export type Action =
 	| "textContent" | "innerText" | "innerHTML" | "inputValue" | "getAttribute" | "boundingBox" | "css"
 	| "isVisible" | "isHidden" | "isEnabled" | "isDisabled" | "isChecked" | "isEditable" | "isFocused"
 	| "click" | "dblclick" | "hover" | "focus" | "blur" | "fill" | "clear" | "press" | "pressSequentially"
-	| "check" | "uncheck" | "selectOption" | "dispatchEvent" | "scrollIntoViewIfNeeded" | "waitFor";
+	| "check" | "uncheck" | "selectOption" | "dispatchEvent" | "scrollIntoViewIfNeeded" | "waitFor" | "evaluate";
 
 /** An op's answer: its value; not yet, and why; or an error waiting won't fix. */
 export type Outcome = { "done": true; "value"?: unknown } | { "done": false; "why": string } | { "error": string };
@@ -637,8 +639,12 @@ function stepFrom(scopes: Scope[], step: Step): Element[] {
 		}
 	}
 
-	// (in document order, as a selector's matches are, whichever scope found them; what's across a shadow boundary has no
-	// order to compare, and stays in the order found)
+	return inOrder(found);
+}
+
+// In document order, as a selector's matches are, whichever scope found them; what's across a shadow boundary has no order
+// to compare, and stays in the order found.
+function inOrder(found: Set<Element>): Element[] {
 	return [...found].sort((one, other) => {
 		const position = one === other ? 1 : one.compareDocumentPosition(other);
 
@@ -665,6 +671,8 @@ function resolveFrom(scopes: Scope[], steps: Step[]): Element[] {
 			const at = step.index < 0 ? list.length + step.index : step.index;
 
 			current = at >= 0 && at < list.length ? [list[at]] : [];
+		} else if (step.kind === "or") {
+			current = inOrder(new Set([...current ?? [], ...resolveFrom(scopes, step.steps)]));
 		} else if (step.kind === "filter") {
 			current = (current ?? []).filter((element) => (step.hasText === undefined || matches(elementText(element), step.hasText))
 				&& (step.hasNotText === undefined || !matches(elementText(element), step.hasNotText))
@@ -1133,6 +1141,8 @@ export function run(document: Document, op: Op): Outcome {
 		case "getAttribute": return { "done": true, "value": element.getAttribute(String(args[0])) };
 		// (a property's computed value, as toHaveCSS reads it: a custom property's too)
 		case "css": return { "done": true, "value": windowOf(element).getComputedStyle(element).getPropertyValue(String(args[0])).trim() };
+		// (in its own window, its source a function of the element and what it's given)
+		case "evaluate": return { "done": true, "value": (windowOf(element) as Window & { "eval": (code: string) => (element: Element, arg: unknown) => unknown }).eval(`(${String(args[0])})`)(element, args[1]) };
 		case "boundingBox": {
 			if (!isVisible(element)) {
 				return { "done": true, "value": null };

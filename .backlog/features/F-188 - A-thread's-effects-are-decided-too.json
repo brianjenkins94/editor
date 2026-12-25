@@ -1,5 +1,14 @@
 {
   "title": "A thread's effects are decided too",
-  "why": "What a program does to the world is decided at the call (F-58), but not what its worker_threads do: a thread writes files and fetches under no policy, and nothing asks on its behalf (D-27). A program that moves a write into a thread has it done unasked. Its fetch is also the page's own, so it reaches no site a page can't read (F-79).",
-  "parent": "F-58"
+  "why": "What a program does to the world is decided at the call (F-58), in its worker_threads too: a write, a fetch, a request or a socket of a thread's goes by the policy, a package's in it by its baseline, and what neither decides is asked about, on the line of the program that started the thread. The thread waits for the answer, and the program goes on beside it, or waits on the thread and hears nothing: the question is asked past it (D-73). Several threads, or the program and a thread, are asked about one at a time, and an answer kept for the run or always decides what the others ask of the same kind. A thread that ends takes its question with it. What its calls did is its run's, in the run's record. Its fetch reaches any site, as the program's does (F-79). What a package's WebAssembly writes through node:wasi, in a thread or not, is decided as the package's own writes are, as rolldown's is.",
+  "parent": "F-45",
+  "owns": [
+    "packages/editor/run/thread-says.ts",
+    "packages/editor/test/in-editor/threads.spec.ts"
+  ],
+  "needs": [
+    "F-47",
+    "F-58",
+    "F-79"
+  ]
 }

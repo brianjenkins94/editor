@@ -1,0 +1,22 @@
+{
+  "title": "A thread asks past the program that started it",
+  "features": [
+    "F-188",
+    "F-58"
+  ],
+  "context": "A call the policy asks about stops the run inside the call (D-16), through the words the debugger shares with the run's worker. A thread is a Web Worker beside that worker (D-27), and a program can block on its threads, as synckit's callers do, hearing nothing until they answer. A thread that asked through the program would then wait on a program that waits on it.",
+  "decision": [
+    "A thread has a port of its own to the run's host, past its program (packages/editor/run/thread-says.ts): what it writes, what its calls did, what it asks, and the hub's messages, so its fetch goes on while the program is blocked.",
+    "What it asks is put to the person where the program started it, and it waits on an answer of its own. The program isn't stopped for it.",
+    "The debugger shows one stop at a time, and the next once that's gone on from. An answer that changes the policy is the run's: a question still waiting that it decides isn't asked (packages/editor/debugger/index.ts)."
+  ],
+  "consequences": [
+    "The program, blocked or not, never holds up a thread's question.",
+    "The question names the call and what it reaches, but its line is the one that started the thread, since almostnode keeps no line of what it runs (F-195).",
+    "While a thread asks, there's nothing of the program to show in Variables, and Continue, a step or Pause of the program waits for the answer; Continue or a step denies the call, as at any call's stop."
+  ],
+  "alternatives": [
+    "Ask through the program's worker: it can't hear while it's blocked, which is when a thread is most used.",
+    "Show each thread as one of the debugger's, stopped on its own: the Margin asks one question of a run at a time, and a thread's code isn't stepped, so there'd be nothing more to do there."
+  ]
+}

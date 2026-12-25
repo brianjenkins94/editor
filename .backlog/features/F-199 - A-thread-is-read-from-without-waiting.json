@@ -1,0 +1,5 @@
+{
+  "title": "A thread is read from without waiting",
+  "why": "A program that blocks on a thread and reads its answer with receiveMessageOnPort, from a port it handed the thread, gets it, as synckit's callers do in Node. Today a MessagePort made by the program can't be handed to a thread, since almostnode's ports are objects of one worker, and a browser's own ports are read only by an event, which a blocked worker never gets: the answers would go through shared memory.",
+  "parent": "F-45"
+}

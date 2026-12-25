@@ -15,10 +15,10 @@ const ENDED = { "status": "completed", "conclusion": "failure", "started_at": "2
 
 const FAILED_RUN = { "id": 7, "name": "ci", ...ENDED, "head_branch": "main", "created_at": "2026-12-24T10:00:00Z", "run_started_at": "2026-12-24T10:00:00Z" };
 
-test("what isn't pushed is kept while another repository is loaded, and comes back with its own", async ({ page }) => {
+test("what isn't pushed, and the runs, are kept while another repository is loaded, and come back with their own", async ({ page }) => {
 	const api = apiStandIn({
 		"repositories": {
-			"ann/app": { "files": { ...READABLE_TERMINAL, "README.md": "# app\n", "notes.md": "- one\n" }, "message": "First" },
+			"ann/app": { "files": { ...READABLE_TERMINAL, "README.md": "# app\n", "notes.md": "- one\n", "hello.mjs": "console.log(\"hello\");\n" }, "message": "First" },
 			"ann/other": { "files": { ...READABLE_TERMINAL, "OTHER.md": "# other\n" }, "message": "Other" }
 		}
 	});
@@ -43,17 +43,26 @@ test("what isn't pushed is kept while another repository is loaded, and comes ba
 	await expect(connection).toContainText("Signed in as ann", { "timeout": 60_000 });
 	await load("ann/app", "notes.md");
 
-	// A commit, and a file not committed, neither pushed.
+	// A run, then a commit, and a file not committed, neither pushed.
 	await openFile(workbench, "notes.md");
 
 	const first = await openTerminal(workbench);
+	// (typed so what it prints isn't in what's typed)
+	const ran = "clear && until grep -q hello.mjs .silo/local/raw/*.jsonl; do sleep 1; done; echo its run is \"kept\"\n";
 
+	await first.input.pressSequentially("node hello.mjs\n");
+	await expect(first.output).toContainText(/hello\.mjs\s*hello/u, { "timeout": 60_000 });
+	await first.input.pressSequentially(ran);
+	await expect(first.output).toContainText("its run is kept", { "timeout": 60_000 });
 	await first.input.pressSequentially("echo '- two' >> notes.md && git commit -a -m Mine && echo draft > draft.md\n");
 	await expect(first.output).toContainText("1 file changed", { "timeout": 60_000 });
 	await expect(workbench.getByRole("treeitem", { "name": "draft.md", "exact": true })).toBeVisible({ "timeout": 30_000 });
 
 	await load("ann/other", "OTHER.md");
 	await expect(workbench.getByRole("treeitem", { "name": "draft.md", "exact": true })).toBeHidden({ "timeout": 30_000 });
+	await first.input.pressSequentially("clear && ls .silo/local && echo listed\n");
+	await expect(first.output).toContainText(/elsewhere[\s\S]*listed/u, { "timeout": 30_000 });
+	await expect(first.output).not.toContainText("raw");
 
 	// GitHub moved ahead meanwhile, and the page was loaded again: its own comes back as it was left, and offers to catch up.
 	api.repository("ann/app").commit({ "CHANGELOG.md": "- Second\n" }, "Second");
@@ -72,6 +81,54 @@ test("what isn't pushed is kept while another repository is loaded, and comes ba
 
 	await input.pressSequentially("clear && git log --oneline | cut -c9- | tr '\\n' ' ' && cat notes.md draft.md\n");
 	await expect(output).toContainText(/into main Mine Second First - one\s*- two\s*draft/u, { "timeout": 60_000 });
+	await input.pressSequentially(ran);
+	await expect(output).toContainText("its run is kept", { "timeout": 30_000 });
+});
+
+test("files written before a repository is loaded are kept, and come back once it's closed", async ({ page }) => {
+	const api = apiStandIn({
+		"repositories": {
+			"ann/app": { "files": { "README.md": "# app\n", "notes.md": "- one\n" }, "message": "First" }
+		}
+	});
+
+	await page.route(`**${TEST_API}/**`, api.handle);
+
+	const workbench = await openEditor(page, READABLE_TERMINAL, { "api": TEST_API });
+	const connection = page.locator("[role=group][aria-label='GitHub']");
+	const github = page.locator("icon-button[label^='GitHub']");
+	const mine = workbench.getByRole("treeitem", { "name": "mine.txt", "exact": true });
+	const notes = workbench.getByRole("treeitem", { "name": "notes.md", "exact": true });
+
+	// (written here, not given to openEditor, whose files the page signing in comes back to hasn't got)
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially("echo written first > mine.txt\n");
+	await expect(mine).toBeVisible({ "timeout": 60_000 });
+	await page.waitForTimeout(1000);
+	await github.click({ "timeout": 30_000 });
+	await connection.locator("wa-button", { "hasText": "Sign in" }).click({ "timeout": 30_000 });
+	await expect(connection).toContainText("Signed in as ann", { "timeout": 60_000 });
+	await expect(mine).toBeVisible({ "timeout": 120_000 });
+	await expect(async () => {
+		if (!await connection.isVisible()) {
+			await github.click({ "timeout": 1000 });
+		}
+
+		await connection.locator("wa-input input").fill("ann/app", { "timeout": 1000 });
+	}).toPass({ "timeout": 60_000 });
+	await connection.locator("wa-button", { "hasText": /^\s*Load/u }).click();
+	await expect(notes.or(connection.getByText("Repo not found"))).toBeVisible({ "timeout": 120_000 });
+	await expect(mine).toBeHidden({ "timeout": 30_000 });
+	await expect(workbench.locator(".notifications-toasts")).toContainText("Your files that were in no repository are kept", { "timeout": 30_000 });
+	expect(new URL(await page.url()).pathname).toMatch(/\/ann\/app$/u);
+
+	await github.click({ "timeout": 30_000 });
+	await connection.locator("wa-button", { "hasText": "Close ann/app" }).click({ "timeout": 30_000 });
+	await expect(mine).toBeVisible({ "timeout": 60_000 });
+	await expect(notes).toBeHidden({ "timeout": 30_000 });
+	expect(await mine.evaluate((element, attribute) => element.getAttribute(attribute), "role")).toBe("treeitem");
+	expect(new URL(await page.url()).pathname).not.toMatch(/\/ann\/app$/u);
 });
 
 test("signed in from the GitHub button, a repository loads, catches up with GitHub, and takes a push", async ({ page }) => {

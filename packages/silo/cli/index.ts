@@ -8,7 +8,7 @@ import { reduce } from "@brianjenkins94/util/silo/reduce";
 import { gitUser } from "@brianjenkins94/util/silo/runs";
 import { check } from "../src/check";
 import { keep } from "../src/runs";
-import { matched, runInline, runTests } from "../src/test";
+import { matched, runInline, runTests, tested } from "../src/test";
 
 export const app = subcommands({
 	"name": "silo",
@@ -53,7 +53,7 @@ export const app = subcommands({
 			"name": "test",
 			"description": "Run the tests a change needs, and keep each file's run, and in Node where its time went, in .silo/local/. Exits 1 when a test fails.",
 			"config": juvy({
-				"files": { "format": String, "default": "", "doc": "The test files the runner would run: globs from the working folder, comma-separated." },
+				"files": { "format": String, "default": "", "doc": "The test files the runner would run: globs from the working folder, comma-separated. With none, --inline runs every file there whose isEntry block has tests." },
 				"run": { "format": String, "default": "", "doc": "The runner's command. The files selected and silo's reporter are added." },
 				"inline": { "format": Boolean, "default": false, "doc": "Each file is a script with its tests under isEntry, run on its own: it passed if it exits 0. A file without isEntry is skipped." },
 				"out": {
@@ -68,9 +68,12 @@ export const app = subcommands({
 
 				const cwd = process.cwd();
 
-				const files = await matched(config.get("files"), cwd, span);
+				const inline = config.get("inline") === true;
+				const files = inline && config.get("files") === ""
+					? await tested(cwd, span)
+					: await matched(config.get("files"), cwd, span);
 
-				const { status, runs } = config.get("inline") === true
+				const { status, runs } = inline
 					? await runInline(files, config.get("run"), cwd, span)
 					: await runTests(files, config.get("run"), cwd, span);
 

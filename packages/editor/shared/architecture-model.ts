@@ -88,6 +88,13 @@ export const nodes: NodeSpec[] = [
 		"condition": "while a file runs"
 	},
 	{
+		"id": "thread",
+		"hub": true,
+		"description": "A worker_threads Worker a program starts: a Web Worker the run's host makes, beside Run File's worker, its file under almostnode, on the same copy of the workspace (D-27). The workbench hears it past the program that started it, which may be waiting on it (D-73).",
+		"observedBy": "the workbench's link to it",
+		"condition": "while a program has a thread"
+	},
+	{
 		"id": "spec",
 		"hub": true,
 		"description": "Run Spec's worker: a spec's tests, driving preview windows through the shell.",
@@ -212,6 +219,7 @@ const hubLinks: [string, string][] = [
 	["workbench", "bridge"],
 	["workbench", "bablr"],
 	["workbench", "run"],
+	["workbench", "thread"],
 	["workbench", "spec"]
 ];
 
@@ -377,7 +385,7 @@ const subjects: SubjectFamily[] = [
 	{
 		"pattern": "virtual.tab",
 		// (Run File's worker too, so a server the program starts answers at this tab's address: D-29)
-		"from": ["shell", "workbench", "run"],
+		"from": ["shell", "workbench", "run", "thread"],
 		"to": ["root"]
 	},
 	{
@@ -443,12 +451,12 @@ const subjects: SubjectFamily[] = [
 	},
 	{
 		"pattern": "site.fetch",
-		"from": ["run"],
+		"from": ["run", "thread"],
 		"to": ["shell"]
 	},
 	{
 		"pattern": "site.read",
-		"from": ["run"],
+		"from": ["run", "thread"],
 		"to": ["shell"]
 	},
 	{

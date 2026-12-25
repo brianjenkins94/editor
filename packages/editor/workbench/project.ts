@@ -11,8 +11,9 @@ import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs as store } from "@zenfs/core";
 import { callerFs } from "../shared/fs-caller";
 import { ESLINT_CONFIGS, FALLTHROUGH_DEFAULTS, OVERRIDABLE_DEFAULTS } from "./default-files";
+import { bringLocalBack, EVERY_REPOSITORYS, keepLocal, repositoryThere } from "./elsewhere";
 import * as gitEngine from "./git-engine";
-import { bringBack, keepUnpushed, UNPUSHED } from "./unpushed";
+import { bringBack, keepUnpushed, NONE } from "./unpushed";
 
 const workspaceStore = callerFs(store, "project");
 
@@ -54,17 +55,22 @@ export async function announceWorkspaceSettings(vscode: typeof vscodeApi, root: 
 	store?.announce(uris);
 }
 
-export async function openProject(vscode: typeof vscodeApi, root: string, log: Logger, { files = [], openEditors = [], replace = false }: Project): Promise<Back | undefined> {
+export async function openProject(vscode: typeof vscodeApi, root: string, log: Logger, { files = [], openEditors = [], replace = false }: Project): Promise<{ "back"?: Back; "kept"?: string }> {
 	const encoder = new TextEncoder();
 	const madeDirs = new Set<string>();
 
 	let back: Back | undefined;
+	let kept: string | undefined;
 
 	if (replace) {
+		const there = await repositoryThere(root);
+
 		// (one whose load was cut short holds no one's work yet)
 		if (!workspaceStore.existsSync(`${root}/${LOADING}`)) {
-			await keepUnpushed(vscode, root, log);
+			kept = await keepUnpushed(vscode, root, log);
 		}
+
+		await keepLocal(vscode, root, there);
 
 		await clearWorkspace(vscode, root);
 
@@ -73,28 +79,31 @@ export async function openProject(vscode: typeof vscodeApi, root: string, log: L
 		const local = LOCAL_DIR.slice(LOCAL_DIR.lastIndexOf("/") + 1);
 		const silo = LOCAL_DIR.slice(0, LOCAL_DIR.lastIndexOf("/"));
 
-		for (const [dir, leave] of [
-			[silo, local],
-			[LOCAL_DIR, UNPUSHED]
-		]) {
+		for (const [dir, left] of [
+			[silo, new Set([local])],
+			[LOCAL_DIR, EVERY_REPOSITORYS]
+		] as const) {
 			for (const [name] of await vscode.workspace.fs.readDirectory(vscode.Uri.file(`${root}/${dir}`)).then((entries) => entries, () => [])) {
-				if (name !== leave) {
+				if (!left.has(name)) {
 					await vscode.workspace.fs.delete(vscode.Uri.file(`${root}/${dir}/${name}`), { "recursive": true, "useTrash": false }).then(undefined, () => { /* already gone */ });
 				}
 			}
 		}
 
-		workspaceStore.mkdirSync(`${root}/${LOADING.slice(0, LOADING.lastIndexOf("/"))}`, { "recursive": true });
-		workspaceStore.writeFileSync(`${root}/${LOADING}`, encoder.encode(""));
-
 		const config = files.find(({ path }) => path === `${root}/.git/config`);
-		const repo = config === undefined
+		const repo = (config === undefined
 			? undefined
-			: gitEngine.clonedRepo(config.bytes ?? config.contents ?? "");
+			: gitEngine.clonedRepo(config.bytes ?? config.contents ?? "")) ?? NONE;
 
-		back = repo === undefined
-			? undefined
-			: await bringBack(root, repo, log);
+		workspaceStore.mkdirSync(`${root}/${LOADING.slice(0, LOADING.lastIndexOf("/"))}`, { "recursive": true });
+		// (naming it, so what's brought back is still its own if the load's cut short)
+		workspaceStore.writeFileSync(`${root}/${LOADING}`, encoder.encode(repo));
+		await bringLocalBack(vscode, root, repo);
+
+		// (files in no repository, given to open, are opened as they're given)
+		if (repo !== NONE || files.length === 0) {
+			back = await bringBack(root, repo, log);
+		}
 	}
 
 	for (const file of back === undefined
@@ -163,7 +172,7 @@ export async function openProject(vscode: typeof vscodeApi, root: string, log: L
 	void Promise.resolve(vscode.commands.executeCommand("workbench.view.explorer")).catch(() => undefined);
 	log.info("openProject wrote sample", { "files": files.length });
 
-	return back;
+	return { "back": back, "kept": kept };
 }
 
 export function followProjectSwitches(hub: Hub, open: (project: Project) => Promise<void>, log: Logger): void {
@@ -242,6 +251,7 @@ if (isEntry(import.meta)) {
 						? 2
 						: 1
 				])),
+				"rename": async (from: { "path": string }, to: { "path": string }) => store.promises.rename(from.path, to.path),
 				"delete": async ({ path }: { "path": string }) => {
 					store.rmSync(path, { "recursive": true });
 
@@ -272,12 +282,26 @@ if (isEntry(import.meta)) {
 
 	// loaded again, it's as it was left: what isn't pushed isn't GitHub's to replace
 	store.writeFileSync(`${ROOT}/a.txt`, "a, edited\n");
+	store.mkdirSync(`${ROOT}/${LOCAL_DIR}/raw`, { "recursive": true });
+	store.writeFileSync(`${ROOT}/${LOCAL_DIR}/raw/local.jsonl`, "{}\n");
 
-	const back = await openProject(vscode, ROOT, log, { "files": files, "replace": true });
+	const { back } = await openProject(vscode, ROOT, log, { "files": files, "replace": true });
 
 	assert.equal(store.readFileSync(`${ROOT}/a.txt`, "utf8"), "a, edited\n");
+	assert.equal(store.readFileSync(`${ROOT}/${LOCAL_DIR}/raw/local.jsonl`, "utf8"), "{}\n");
 	assert.equal(back.repo, "someone/thing");
 	assert.deepEqual(await origin(), { "owner": "someone", "repo": "thing", "branch": "main" });
+
+	// closed, the workspace is no repository's, and what's written there is as it was once that repository's closed again
+	await openProject(vscode, ROOT, log, { "replace": true });
+	assert.equal(await origin(), null);
+	assert.equal(store.existsSync(`${ROOT}/a.txt`), false);
+	store.writeFileSync(`${ROOT}/mine.txt`, "mine\n");
+	assert.equal((await openProject(vscode, ROOT, log, { "files": files, "replace": true })).kept, NONE);
+	assert.deepEqual(["a.txt", "mine.txt"].map((name) => store.existsSync(`${ROOT}/${name}`)), [true, false]);
+	await openProject(vscode, ROOT, log, { "replace": true });
+	assert.equal(store.readFileSync(`${ROOT}/mine.txt`, "utf8"), "mine\n");
+	await openProject(vscode, ROOT, log, { "files": files, "replace": true });
 
 	// a load cut short (as a closed browser's is, by never writing the rest) leaves the workspace no repository's, so it's
 	// loaded again, not opened half there; here by a file it can't write, after its .git/config

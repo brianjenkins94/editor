@@ -1,0 +1,6 @@
+{
+  "title": "The editor's Playwright has toPass",
+  "why": "A spec run in the editor can't retry a block until it passes: its expect has no toPass, so one that uses it passes on a machine and fails in the editor, and says a function is missing.",
+  "parent": "F-21",
+  "went": "Built, in F-22."
+}

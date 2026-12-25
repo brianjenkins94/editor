@@ -3,13 +3,16 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
+import type { Answered } from "../capabilities/gate";
 import type { Answer, Breakpoint, Breakpoints, Evaluated } from "../run/paused";
 import type { Ended, Paused } from "../run/worker";
+import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
 import { POST_VALUES } from "@brianjenkins94/editor-api";
 import { isEntry } from "@brianjenkins94/util/env";
 import { installDecide } from "../capabilities/decide";
+import { decidedSince } from "../capabilities/gate";
 import { installPolicy } from "../capabilities/policy";
 import { exitOf, runInWorker } from "../run";
 import { CONTINUE, CONTROL_BYTES, decide, EVALUATE, isHits, PAUSE, putExpression, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "../run/paused";
@@ -42,10 +45,16 @@ interface Session {
 	// (each file's breakpoints, by line from 0, as the program's worker reads them, and what sets them again as it runs; the word that continues the program or
 	// asks what it sees, with its argument; where it stopped, while it's stopped; and what's waiting on an answer)
 	"breakpoints": Breakpoints;
+	// (what a session was started to stop at thrown, beside what's ticked in the Breakpoints view: F-185)
+	"thrown"?: Breakpoints["thrown"];
 	"breaking"?: (breakpoints: Breakpoints) => void;
 	"control": Int32Array;
 	"tell"?: () => void;
 	"paused"?: Paused;
+	// (the stops that wait for this one to be gone on from: a thread asks beside the program, and other threads, D-73)
+	"stops": Paused[];
+	// (the run's from its last answer that changed it: what's asked after goes by it, whichever thread asks)
+	"policy"?: Policy;
 	"asking": Promise<unknown>;
 	"answered"?: (answer: Answer) => void;
 	// (the files the run told values of, each with the line of its last, and whether the Margin's been told how it ended)
@@ -156,6 +165,10 @@ function ask(session: Session, question: number, argument = 0, expression?: stri
 		return Promise.reject(new Error("The program isn't stopped, so there's nothing to show of it."));
 	}
 
+	if (at.thread !== undefined) {
+		return Promise.reject(new Error("A thread is stopped at its call, not the program, so there's nothing to show of it."));
+	}
+
 	const asked = session.asking.then(() => new Promise<Answer>(function(resolve, reject) {
 		if (session.paused !== at) {
 			resolve({ "failed": WENT_ON });
@@ -217,10 +230,91 @@ function goOn(session: Session): void {
 	session.answered = undefined;
 }
 
-// The stopped program goes on, as Continue or a step says: its worker reads the word as it wakes.
+// How a call that's asked about goes, told to what asked: a thread, or the program (D-73).
+function answerAsk(session: Session, at: Paused, { verdict, value, policy, decided }: Pick<Answered, "verdict" | "value"> & Partial<Pick<Answered, "decided">> & { "policy"?: Policy }): void {
+	if (at.thread !== undefined) {
+		at.thread.answers({ "verdict": verdict, "value": value, "policy": policy, "decided": decided ?? (verdict === "allow" ? "once" : "refused") });
+
+		return;
+	}
+
+	// (first, so an answer too long to hand the run leaves it stopped, to be answered again)
+	decide(session.control, verdict, { "policy": policy, "value": value }, decided);
+	session.tell?.();
+}
+
+function show(session: Session, at: Paused): void {
+	const since = at.ask === undefined || session.policy === undefined
+		? undefined
+		: decidedSince(session.policy, at.ask);
+
+	if (since !== undefined) {
+		answerAsk(session, at, { ...since, "policy": session.policy });
+		next(session);
+
+		return;
+	}
+
+	session.paused = at;
+	session.event("stopped", {
+		"reason": at.reason,
+		"threadId": 1,
+		...at.thrown === undefined
+			? {}
+			: { "text": `${at.thrown.name}: ${at.thrown.message}` }
+	});
+
+	if (at.ask !== undefined) {
+		session.event("ask", {
+			...at.ask,
+			...afterValues(session)
+		});
+	}
+}
+
+function next(session: Session): void {
+	const at = session.stops.shift();
+
+	if (at !== undefined) {
+		show(session, at);
+	}
+}
+
+// The run stopped, shown once what it's stopped at already is gone on from. One a thread asked goes with the thread.
+function stoppedAt(session: Session, at: Paused): void {
+	void at.thread?.gone.then(function() {
+		session.stops = session.stops.filter((each) => each !== at);
+
+		if (session.paused === at) {
+			goOn(session);
+			session.event("continued", { "threadId": 1, "allThreadsContinued": true });
+			next(session);
+		}
+	});
+
+	if (session.paused === undefined) {
+		show(session, at);
+	} else {
+		session.stops.push(at);
+	}
+}
+
+// The stopped program goes on, as Continue or a step says: its worker reads the word as it wakes. A thread's call left
+// without an answer is denied, as the program's is.
 function resume(session: Session, how: number): void {
+	const at = session.paused;
+
 	goOn(session);
-	put(session, how);
+
+	if (at?.thread === undefined) {
+		put(session, how);
+	} else {
+		answerAsk(session, at, { "verdict": "deny" });
+	}
+
+	session.then(function() {
+		next(session);
+	});
 }
 
 // The debug protocol counts lines from 1, as the editor shows them; tsval from 0, as TypeScript does.
@@ -269,6 +363,7 @@ const REQUESTS: Record<string, Handler> = {
 		session.program = args["program"] as string;
 		session.launched = launchOf(args["__launch"]);
 		session.live = args["__live"] === true || session.launched?.live === true;
+		session.thrown = args["exceptions"] as Breakpoints["thrown"];
 
 		return undefined;
 	},
@@ -365,9 +460,11 @@ const REQUESTS: Record<string, Handler> = {
 			? breakpoints
 			: { ...breakpoints, "files": { ...breakpoints.files, [program]: [{ "line": enter }] } });
 		// (a live run starts as a file's saved, so only a breakpoint stops it)
-		const thrownOf = ({ thrown, ...breakpoints }: Breakpoints): Breakpoints => (live === true || thrown === undefined
+		const thrownOf = ({ thrown, ...breakpoints }: Breakpoints): Breakpoints => (live === true
 			? breakpoints
-			: { ...breakpoints, "thrown": thrown });
+			: { ...breakpoints, "thrown": [thrown, session.thrown].includes("all")
+					? "all"
+					: thrown ?? session.thrown });
 
 		session.stop = resolve;
 		void launched?.running.stopped.then(resolve);
@@ -415,21 +512,7 @@ const REQUESTS: Record<string, Handler> = {
 						return;
 					}
 
-					session.paused = at;
-					session.event("stopped", {
-						"reason": at.reason,
-						"threadId": 1,
-						...at.thrown === undefined
-							? {}
-							: { "text": `${at.thrown.name}: ${at.thrown.message}` }
-					});
-
-					if (at.ask !== undefined) {
-						session.event("ask", {
-							...at.ask,
-							...afterValues(session)
-						});
-					}
+					stoppedAt(session, at);
 				},
 				"answered": function(answer) {
 					const { answered } = session;
@@ -500,7 +583,9 @@ const REQUESTS: Record<string, Handler> = {
 	// waits: a frame's id is its call's place in the stack, from 1)
 	"scopes": async function(session, args) {
 		return {
-			"scopes": await ask(session, SCOPES, args["frameId"] as number - 1)
+			"scopes": session.paused?.thread === undefined
+				? await ask(session, SCOPES, args["frameId"] as number - 1)
+				: []
 		};
 	},
 	"variables": async function(session, args) {
@@ -556,18 +641,18 @@ const REQUESTS: Record<string, Handler> = {
 	// (at a call's stop, how the call goes, with the value it's given if it is, and the policy from then on if the answer
 	// changed it: F-58)
 	"decide": function(session, args) {
-		const { verdict, value, policy, decided } = args as unknown as DecideRequest;
+		const decision = args as unknown as Parameters<typeof answerAsk>[2];
 
 		if (session.paused?.reason !== "capability") {
 			throw new Error("The program isn't stopped at a call, so there's nothing to decide.");
 		}
 
-		// (first, so an answer too long to hand the run leaves it stopped, to be answered again)
-		decide(session.control, verdict, { "policy": policy, "value": value }, decided);
-		session.tell?.();
+		answerAsk(session, session.paused, decision);
+		session.policy = decision.policy ?? session.policy;
 		goOn(session);
 		session.then(function() {
 			session.event("continued", { "threadId": 1, "allThreadsContinued": true });
+			next(session);
 		});
 
 		return undefined;
@@ -647,6 +732,7 @@ function adapterOf(vscode: typeof vscodeApi, { id, configuration }: vscodeApi.De
 		"breakpoints": { "files": {} },
 		"control": new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT),
 		"asking": Promise.resolve(),
+		"stops": [],
 		"told": new Map(),
 		"event": function(event, body) {
 			send({ "type": "event", "event": event, "body": body });
@@ -736,6 +822,11 @@ export const debuggerExtension: OwnExtension = {
 								"description": "The file to run.",
 								// eslint-disable-next-line no-template-curly-in-string -- VS Code's variable, for it to substitute
 								"default": "${file}"
+							},
+							"exceptions": {
+								"type": "string",
+								"enum": ["all", "uncaught"],
+								"description": "Stop where the program throws, whether or not it catches it (all), or only what nothing catches (uncaught), beside what the Breakpoints view says."
 							}
 						}
 					}
@@ -831,12 +922,17 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { EMPTY_POLICY, withRule } = await import("@brianjenkins94/util/silo/policy");
 
 	const stop: Paused = { "calls": [], "reason": "breakpoint", "back": true };
 	const session = {
 		"control": new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT),
 		"asking": Promise.resolve(),
-		"paused": stop
+		"stops": [],
+		"paused": stop,
+		"then": function(each) {
+			each();
+		}
 	} as Session;
 	const word = () => session.control[0];
 
@@ -862,6 +958,54 @@ if (isEntry(import.meta)) {
 	assert.equal(word(), SCOPES);
 	session.answered([]);
 	assert.deepEqual(await third, []);
+
+	// A thread asks while the program is stopped, and is shown once that's gone on from. Answered, the thread is told and
+	// the program isn't, and what another thread asks that the answer decided goes the same way, unasked. One still waiting
+	// goes with its thread (D-73).
+	{
+		const shown: string[] = [];
+		const answers: string[] = [];
+		const gone = Promise.withResolvers<void>();
+		const asks = (thread: string, resource: string): Paused => ({
+			"calls": [],
+			"reason": "capability",
+			"back": "",
+			"ask": { "capability": "fs:write", "callee": "fs.writeFileSync", "resource": resource, "resolved": true, "dangerous": true, "file": "/a.ts", "line": 0 },
+			"thread": {
+				"answers": function({ verdict, policy }) {
+					answers.push(`${thread} ${verdict} ${policy === undefined ? "" : "from now on"}`.trim());
+				},
+				"gone": gone.promise
+			}
+		});
+		const decide = REQUESTS["decide"];
+
+		session.event = function(event, body) {
+			shown.push(event === "ask"
+				? `ask ${(body as { "resource": string }).resource}`
+				: event);
+		};
+		session.paused = undefined;
+		stoppedAt(session, { ...stop });
+		stoppedAt(session, asks("one", "/out"));
+		stoppedAt(session, asks("two", "/out"));
+		stoppedAt(session, asks("three", "/other"));
+		assert.deepEqual(shown, ["stopped"]);
+		resume(session, CONTINUE);
+		assert.equal(word(), CONTINUE);
+		assert.deepEqual(shown, ["stopped", "stopped", "ask /out"]);
+		session.control[0] = 0;
+		decide(session, { "verdict": "allow", "decided": "always", "policy": withRule(EMPTY_POLICY, "fs:write", "/out", "allow") });
+		assert.equal(word(), 0);
+		assert.deepEqual(answers, ["one allow from now on", "two allow from now on"]);
+		assert.deepEqual(shown.slice(3), ["continued", "stopped", "ask /other"]);
+		await assert.rejects(ask(session, SCOPES), { "message": "A thread is stopped at its call, not the program, so there's nothing to show of it." });
+		gone.resolve();
+		await gone.promise;
+		await Promise.resolve();
+		assert.equal(session.paused, undefined);
+		assert.deepEqual(shown.slice(6), ["continued"]);
+	}
 
 	// A breakpoint stops where a statement starts: on its own line, or else at the next in its function, and nowhere past
 	// its function's last.

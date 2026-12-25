@@ -14,6 +14,7 @@ import { failureText } from "@brianjenkins94/editor-api/failures";
 import { requestOnce, serve } from "@brianjenkins94/hub";
 import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
+import { together } from "../capabilities/gate";
 import { policyOf } from "../capabilities/policy";
 import { linesRan } from "../shared/coverage";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
@@ -23,6 +24,7 @@ import { childrenOf, spawned } from "./children";
 import { runHost } from "./host";
 import { told } from "./paused";
 import { exitOf, runInSession, sharedBuffer } from "./session";
+import { threadsOf } from "./threads";
 
 export { exitOf } from "./session";
 
@@ -84,7 +86,7 @@ export async function workspaceFile(vscode: typeof vscodeApi, path: string): Pro
 
 // What the worker says, to where it goes: the program's output, the debugger's stops and values, node it runs, and how
 // it ended.
-function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted: Hosted, hubHeard: (message: unknown) => void, children: ReturnType<typeof childrenOf>, ended: (ended: Ended) => void): void {
+function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted: Hosted, hubHeard: (message: unknown) => void, children: ReturnType<typeof childrenOf>, threads: ReturnType<typeof threadsOf>, ended: (ended: Ended) => void): void {
 	if ("log" in said) {
 		running.log(said.log);
 	} else if ("write" in said) {
@@ -111,8 +113,11 @@ function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted
 		running.channel?.heard(said);
 	} else if ("hub" in said) {
 		hubHeard(said.hub);
+	} else if ("thread" in said || "threadEnded" in said) {
+		threads.said(said);
 	} else {
-		ended(said);
+		// (what its threads did, its process did)
+		ended({ ...said, "effects": together([...said.effects, ...threads.effects()]) });
 	}
 }
 
@@ -162,6 +167,10 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			hosted.say(message);
 		});
 
+		const threads = threadsOf(running.hub, running.paused, function(message) {
+			hosted.say(message);
+		});
+
 		if (tab === undefined) {
 			void requestOnce(running.hub, "virtual.tab", undefined, { "timeoutMs": Infinity }).then(function(name) {
 				tab = name as string;
@@ -185,7 +194,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			if ("failed" in message) {
 				reject(new Error(message.failed));
 			} else {
-				heard(message.said, running, vscode, hosted, (said) => { hubHeard?.(said); }, children, resolve);
+				heard(message.said, running, vscode, hosted, (said) => { hubHeard?.(said); }, children, threads, resolve);
 			}
 		});
 		const unlink = running.hub.link({
@@ -227,6 +236,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		} finally {
 			hosted.stop();
 			children.stop();
+			threads.stop();
 			unlink();
 		}
 	} catch (error) {

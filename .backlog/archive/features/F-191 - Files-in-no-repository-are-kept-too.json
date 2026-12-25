@@ -1,0 +1,6 @@
+{
+  "title": "Files in no repository are kept too",
+  "why": "Someone who writes files before loading any repository loses them when they load one: what isn't pushed is kept by the repository it's of (F-106), and these are of none. An address that names a repository loads it without asking.",
+  "parent": "F-34",
+  "went": "Built: what's in no repository is kept as a repository's work is, in F-106, and Close in the GitHub panel brings it back (F-34)."
+}

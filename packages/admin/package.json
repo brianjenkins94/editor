@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite --port 5174 --strictPort",
     "build": "vite build",
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"deployment.ts\" --run \"node --import tsx\""
+    "test": "tsx ../silo/cli/index.ts test --inline --run \"node --import tsx\""
   },
   "dependencies": {
     "@awesome.me/webawesome": "latest",

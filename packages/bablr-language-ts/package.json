@@ -7,7 +7,7 @@
     ".": "./lib/index.ts"
   },
   "scripts": {
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"lib/*.ts\" --run \"node --import tsx\""
+    "test": "tsx ../silo/cli/index.ts test --inline --run \"node --import tsx\""
   },
   "dependencies": {
     "@bablr/agast-helpers": "latest",

@@ -10,6 +10,8 @@ export interface Outcome {
 	"program": string;
 	"state": "running" | "stopped" | "terminated";
 	"reason"?: string;
+	// (what the program threw there: its name and message)
+	"thrown"?: string;
 	"line"?: number;
 	"code"?: string;
 	"locals"?: { "name": string; "value": string }[];
@@ -32,7 +34,7 @@ const ACTIONS = new Set([
 const THREAD = 1;
 
 // What a session has said: its state, why it last stopped, what it logged, and who waits for it to stop or end.
-interface Heard { "session": vscodeApi.DebugSession; "state": Outcome["state"]; "reason"?: string; "output": string[]; "settled": PromiseWithResolvers<void> }
+interface Heard { "session": vscodeApi.DebugSession; "state": Outcome["state"]; "reason"?: string; "thrown"?: string; "output": string[]; "settled": PromiseWithResolvers<void> }
 
 function heard(each: Heard, message: { "type"?: string; "event"?: string; "body"?: Record<string, unknown> }): void {
 	if (message.type !== "event") {
@@ -46,6 +48,7 @@ function heard(each: Heard, message: { "type"?: string; "event"?: string; "body"
 			? "stopped"
 			: "terminated";
 		each.reason = message.body?.["reason"] as string | undefined;
+		each.thrown = message.body?.["text"] as string | undefined;
 		each.settled.resolve();
 	} else if (message.event === "continued") {
 		each.state = "running";
@@ -68,12 +71,16 @@ async function outcomeOf(vscode: typeof vscodeApi, each: Heard): Promise<Outcome
 
 	const { "stackFrames": [frame] } = await session.customRequest("stackTrace", { "threadId": THREAD }) as { "stackFrames": { "id": number; "line": number; "source": { "path": string } }[] };
 	const { "scopes": [local] } = await session.customRequest("scopes", { "frameId": frame.id }) as { "scopes": { "variablesReference": number }[] };
-	const { variables } = await session.customRequest("variables", { "variablesReference": local.variablesReference }) as { "variables": { "name": string; "value": string }[] };
+	// (a thread that asks has none to show)
+	const { variables } = local === undefined
+		? { "variables": [] }
+		: await session.customRequest("variables", { "variablesReference": local.variablesReference }) as { "variables": { "name": string; "value": string }[] };
 	const document = await vscode.workspace.openTextDocument(vscode.Uri.file(frame.source.path));
 
 	return {
 		...outcome,
 		"reason": reason,
+		"thrown": each.thrown,
 		"line": frame.line,
 		"code": document.lineAt(frame.line - 1).text,
 		"locals": variables.map(({ name, value }) => ({ "name": name, "value": value }))
@@ -165,7 +172,7 @@ export function serveDriven(vscode: typeof vscodeApi, hub: Hub): void {
 	});
 
 	serve(hub, "debug.start", async function(args) {
-		const { program, breakpoints } = args as { "program": string; "breakpoints"?: (number | Asked)[] };
+		const { program, breakpoints, exceptions } = args as { "program": string; "breakpoints"?: (number | Asked)[]; "exceptions"?: "all" | "uncaught" };
 		const uri = await workspaceFile(vscode, program);
 
 		if (breakpoints !== undefined) {
@@ -183,6 +190,7 @@ export function serveDriven(vscode: typeof vscodeApi, hub: Hub): void {
 				"request": "launch",
 				"name": `Run ${vscode.workspace.asRelativePath(uri)}`,
 				"program": uri.path,
+				"exceptions": exceptions,
 				"__driven": driven
 			})) {
 				throw new Error(`The debugger couldn't start ${program}.`);

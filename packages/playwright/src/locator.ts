@@ -476,6 +476,16 @@ export class Locator extends Finder {
 		return step === undefined ? this : this.further([step], "filter(…)");
 	}
 
+	/** What it finds, and what `other` does. */
+	public or(other: Locator): Locator {
+		return this.further([{ "kind": "or", "steps": other.steps }], `or(${other.description})`);
+	}
+
+	/** What `fn` returns of the element, run on the page. */
+	public async evaluate<T>(fn: ((element: never, arg: never) => T) | string, arg?: unknown, options: ActionOptions = {}): Promise<Awaited<T>> {
+		return await this.waited("evaluate", [typeof fn === "function" ? String(fn) : `() => (${fn})`, arg], options) as Awaited<T>;
+	}
+
 	/** Ask once (no waiting): an answer that's true now, or not (isVisible, count…). */
 	private async now(action: Action, args: unknown[] = []): Promise<unknown> {
 		const outcome = await this.driver.run({ "steps": this.steps, "action": action, "args": args });

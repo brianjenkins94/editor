@@ -113,6 +113,15 @@ async function loadRepo(input = state.get().input): Promise<void> {
 	}
 }
 
+// The workspace with no repository in it, and what was written there before one was. What isn't pushed of the one closed is
+// kept, as it is when another is loaded.
+function closeRepo(): void {
+	shell?.hub.publish("project.openFiles", { "files": [], "openEditors": [] });
+	shared.set({ "boundRepo": undefined, "githubOpen": false });
+	showRepo(undefined);
+	state.set({ "error": undefined, "behind": undefined, "caught": undefined });
+}
+
 async function fromAddress(rpc: ShellContext["rpc"]): Promise<void> {
 	await signInSettled;
 
@@ -241,7 +250,7 @@ async function fastForward(): Promise<void> {
 }
 
 export function LoadSection() {
-	const { githubUser } = useStore(shared);
+	const { githubUser, boundRepo } = useStore(shared);
 	const { input, loading, error, behind, catching, caught } = useStore(state);
 
 	return (
@@ -286,6 +295,12 @@ export function LoadSection() {
 				onInput={(event: Event) => { state.set({ "input": (event.currentTarget as HTMLElement & { "value": string }).value }); }}
 				onsend={() => { void loadRepo(); }}
 			/>
+
+			{boundRepo !== undefined && (
+				<wa-button size="s" appearance="outlined" disabled={loading} onClick={closeRepo}>
+					{`Close ${boundRepo.owner}/${boundRepo.repo}`}
+				</wa-button>
+			)}
 		</>
 	);
 }

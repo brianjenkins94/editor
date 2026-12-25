@@ -48,7 +48,7 @@ import { installPreviewOpen, previewOpenExtension } from "./preview-open";
 import { installPreviewReports } from "./preview-reports";
 import { installPreviewSessions, previewSessionExtension } from "./preview-session";
 import { announceWorkspaceSettings, followProjectSwitches, openProject, serveOrigin } from "./project";
-import { saidBack } from "./unpushed";
+import { NONE, saidBack } from "./unpushed";
 import { installRepositoryTools } from "./repository-tools";
 import { installRunningStatus } from "./running-status";
 import { installTasks, tasksExtension } from "./tasks";
@@ -453,11 +453,15 @@ followProjectSwitches(workbenchHub, async (project) => {
 	const vscode = await vscodeApi;
 
 	// (a load cut short, as one past the buffer is, leaves the workspace no repository's until it's loaded again)
-	const back = await openProject(vscode, init?.workspaceFolder ?? "/workspace", paneLog, project).catch((error: unknown) => {
+	const { back, kept } = await openProject(vscode, init?.workspaceFolder ?? "/workspace", paneLog, project).catch((error: unknown) => {
 		void vscode.window.showErrorMessage(`The repository didn't finish loading (${error instanceof Error ? error.message : String(error)}). Load it again from GitHub.`);
 
 		throw error;
 	});
+
+	if (kept === NONE) {
+		void vscode.window.showInformationMessage("Your files that were in no repository are kept in this browser. Close, in the GitHub panel, brings them back.");
+	}
 
 	if (back !== undefined) {
 		void vscode.window.showInformationMessage(saidBack(back));

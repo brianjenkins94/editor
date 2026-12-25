@@ -2342,6 +2342,7 @@ export type { Send } from "./shims/http";
 export { clientWith, loopback, loopbackWebSocket, setServerCloseCallback, setServerListenCallback } from "./shims/http";
 export { runTicks } from "./shims/process";
 export type { Said, Thread, ThreadOptions } from "./shims/worker_threads";
+export { wasiFiles, wasiOver } from "./shims/wasi";
 export { becomeThread, MessagePort, setThreads } from "./shims/worker_threads";
 
 export default Runtime;

@@ -160,32 +160,64 @@ export function effectsOf(gate: Pick<Gate, "effects">): Effect[] {
 	];
 }
 
-export function counted(gate: Pick<Gate, "effects" | "package">, capability: string, resource: string, { verdict, decided }: Answered): Verdict {
-	const effects = gate.effects ?? new Map<string, Effect>();
-	const key = JSON.stringify([
+// (what makes one kind of call: all an effect says but how many times)
+export function kindOf({ capability, resource, how, decided, "package": by }: Effect): string {
+	return JSON.stringify([
 		capability,
 		resource,
-		verdict,
+		how,
 		decided,
-		gate.package
+		by
 	]);
-	const known = effects.get(key);
+}
+
+// The effects of a run and of its threads as one run's: each kind of call once.
+export function together(effects: Effect[]): Effect[] {
+	const all = new Map<string, Effect>();
+
+	for (const effect of effects) {
+		const kind = kindOf(effect);
+
+		all.set(kind, { ...effect, "calls": effect.calls + (all.get(kind)?.calls ?? 0) });
+	}
+
+	return [...all.values()];
+}
+
+export function counted(gate: Pick<Gate, "effects" | "package">, capability: string, resource: string, { verdict, decided }: Answered): Verdict {
+	const effects = gate.effects ?? new Map<string, Effect>();
+	const effect: Effect = {
+		"capability": capability,
+		"resource": resource,
+		"how": HOW[verdict],
+		"calls": 1,
+		"decided": decided,
+		...gate.package === undefined
+			? {}
+			: { "package": gate.package }
+	};
+	const kind = kindOf(effect);
 
 	gate.effects = effects;
-	effects.set(key, known === undefined
-		? {
-				"capability": capability,
-				"resource": resource,
-				"how": HOW[verdict],
-				"calls": 1,
-				"decided": decided,
-				...gate.package === undefined
-					? {}
-					: { "package": gate.package }
-			}
-		: { ...known, "calls": known.calls + 1 });
+	effects.set(kind, { ...effect, "calls": 1 + (effects.get(kind)?.calls ?? 0) });
 
 	return verdict;
+}
+
+// How the policy has a call go that was asked about, if an answer since has decided it: another thread's "always", say.
+export function decidedSince(policy: Policy, { capability, resource, dangerous }: Pick<Asked, "capability" | "resource" | "dangerous">): Answered | undefined {
+	const subject: Subject = { "trigger": "you", "capability": capability, "resource": resource };
+	const given = givenBy(policy, subject);
+
+	if (given !== undefined) {
+		return { "verdict": "give", "value": given.value, "decided": "policy" };
+	}
+
+	const disposition = effectiveDisposition(policy, capability, resource, dangerous, { "trigger": "you" });
+
+	return disposition === "review"
+		? undefined
+		: { "verdict": disposition, "decided": "policy" };
 }
 
 // How a call goes: as the policy decides it, or, where it asks, as the person answers (D-16). A live run gives what a rule
@@ -442,6 +474,26 @@ export function gatedFs(fs: Record<string, unknown>, cwd: () => string, gate: Ga
 	}
 
 	return gated;
+}
+
+// The files a WebAssembly module opens through WASI, each decided as a package's fs is: what isn't opened, skipped or given
+// a value in its place, is refused, as the module takes a descriptor or an error and nothing else.
+export function gatedWasiFiles(files: Record<string, unknown>, gate: Gate): Record<string, unknown> {
+	const gated = gatedFs(files, () => "/", gate);
+	const open = gated["openSync"] as (path: string, ...rest: unknown[]) => unknown;
+
+	return {
+		...gated,
+		"openSync": function(path: string, ...rest: unknown[]) {
+			const fd = open(path, ...rest);
+
+			if (typeof fd !== "number") {
+				throw refused("open", path);
+			}
+
+			return fd;
+		}
+	};
 }
 
 const SPAWNS = [
@@ -812,6 +864,23 @@ if (isEntry(import.meta)) {
 		assert.equal(effectsOf(gate).find((effect) => effect.how === "given" && effect.resource.endsWith("/rates.json"))?.calls, 3);
 		gate.policy = withRule(EMPTY_POLICY, "fs:write", resolved(folder, "out.txt"), "allow");
 
+		// A call asked about that an answer has decided since goes as it says, and one it hasn't is still asked about.
+		assert.deepEqual(decidedSince(gate.policy, { "capability": "fs:write", "resource": resolved(folder, "out.txt"), "dangerous": true }), { "verdict": "allow", "decided": "policy" });
+		assert.equal(decidedSince(gate.policy, { "capability": "fs:write", "resource": resolved(folder, "other.txt"), "dangerous": true }), undefined);
+
+		// What a WebAssembly module opens to write through WASI is asked about; skipped, it's refused, as it takes a
+		// descriptor or an error, and nothing's written. What it opens to read isn't asked about.
+		const files = gatedWasiFiles(fs, gate) as unknown as typeof import("node:fs");
+		const wasm = path.join(folder, "wasm.txt").replaceAll("\\", "/");
+
+		answer = "skip";
+		asked.length = 0;
+		assert.throws(() => files.openSync(wasm, fs.constants.O_WRONLY | fs.constants.O_CREAT), { "code": "EACCES" });
+		assert.equal(asked.length, 1);
+		assert.equal(fs.existsSync(wasm), false);
+		fs.closeSync(files.openSync(path.join(folder, "out.txt"), fs.constants.O_RDONLY));
+		assert.equal(asked.splice(0).length, 1);
+
 		// The run's record says what its calls did: each kind once, how many times, and what decided it (F-64).
 		const out = resolved(folder, "out.txt");
 		const said = (how: string, decided: string): number | undefined => effectsOf(gate).find((effect) => effect.capability === "fs:write" && effect.resource === out && effect.how === how && effect.decided === decided)?.calls;
@@ -820,6 +889,9 @@ if (isEntry(import.meta)) {
 		assert.equal(said("denied", "refused"), 2);
 		assert.equal(said("made", "once"), 1);
 		assert.equal(said("made", "policy"), 1);
+
+		// (a thread's, added to its run's, are the run's: each kind once)
+		assert.equal(together([...effectsOf(gate), ...effectsOf(gate)]).find((effect) => effect.resource === out && effect.how === "denied")?.calls, 4);
 
 		// A live run asks nothing: a read is made, and a write is skipped, even one the policy allows.
 		gate.live = true;

@@ -9,12 +9,13 @@
   "exports": {
     ".": "./src/index.ts",
     "./cli": "./cli/index.ts",
+    "./git": "./src/git.ts",
     "./ownership": "./src/ownership.ts",
     "./repo": "./src/repo.ts"
   },
   "scripts": {
     "backlog": "tsx cli/index.ts",
-    "test": "tsx ../silo/cli/index.ts test --inline --files \"src/*.ts\" --run \"node --import tsx\""
+    "test": "tsx ../silo/cli/index.ts test --inline --run \"node --import tsx\""
   },
   "dependencies": {
     "isomorphic-git": "latest"

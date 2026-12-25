@@ -251,6 +251,37 @@ class ValueAssertions {
 		}
 	}
 
+	/** The function it's of, called until it doesn't throw (does, for `.not`): with no timeout, as long as its test has. */
+	public async toPass({ timeout = 0, intervals = [100, 250, 500, 1000] }: Options & { "intervals"?: number[] } = {}): Promise<void> {
+		const started = Date.now();
+
+		for (let attempt = 0; ; attempt += 1) {
+			let thrown: unknown;
+			let passed = true;
+
+			try {
+				await (this.actual as () => unknown)();
+			} catch (error) {
+				thrown = error;
+				passed = false;
+			}
+
+			if (passed !== this.negated) {
+				return;
+			}
+
+			const wait = intervals[Math.min(attempt, intervals.length - 1)] ?? 1000;
+
+			if (timeout > 0 && Date.now() + wait - started > timeout) {
+				throw new AssertionError(`expect(…).${this.negated ? "not." : ""}toPass() failed after ${String(timeout)}ms${passed ? "" : ` — ${String(thrown)}`}`, { "cause": thrown });
+			}
+
+			await new Promise((resolve) => {
+				setTimeout(resolve, wait);
+			});
+		}
+	}
+
 	public toBe(expected: unknown): void {
 		this.check(Object.is(this.actual, expected), "toBe", expected);
 	}
@@ -369,6 +400,19 @@ if (isEntry(import.meta)) {
 	fails(function() {
 		expect(3).not.toBeGreaterThan(2);
 	}, /not\.toBeGreaterThan\(2\)/u);
+
+	// toPass: a function called until it doesn't throw, or its time is up
+	let calls = 0;
+	const thirdTime = async () => {
+		calls += 1;
+		await Promise.resolve();
+		expect(calls).toBe(3);
+	};
+
+	await expect(thirdTime).toPass({ "intervals": [1] });
+	assert.equal(calls, 3);
+	await expect(thirdTime).not.toPass({ "intervals": [1] });
+	await assert.rejects(expect(thirdTime).toPass({ "timeout": 20, "intervals": [5] }), /toPass\(\) failed after 20ms[\s\S]*toBe\(3\) failed/u);
 
 	// toEqual: what it holds, at any depth, undefined properties and classes aside
 	expect({

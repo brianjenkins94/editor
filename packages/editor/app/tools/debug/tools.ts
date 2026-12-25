@@ -13,7 +13,7 @@ const BREAKPOINTS = z.array(z.union([
 		"logMessage": z.string().optional().describe("Logs this instead of stopping, each {expression} in it as what it's worth.")
 	})
 ]));
-const OUTCOME = "{ session, program, state (running, stopped or terminated), reason, line, code, locals: [{ name, value }], output }";
+const OUTCOME = "{ session, program, state (running, stopped or terminated), reason, thrown, line, code, locals: [{ name, value }], output }";
 
 const debug: ToolFamily = ({ request }) => [
 	{
@@ -24,10 +24,11 @@ const debug: ToolFamily = ({ request }) => [
 				"description": `Run a file under the editor's debugger, as F5 does (a debug session in its UI, stopping at its breakpoints), and get where it first stops or that it ended: ${OUTCOME}. Lines count from 1.`,
 				"inputSchema": {
 					"program": PROGRAM,
-					"breakpoints": BREAKPOINTS.optional().describe("Lines to stop at in that file, in place of its breakpoints, as debug_breakpoints sets them.")
+					"breakpoints": BREAKPOINTS.optional().describe("Lines to stop at in that file, in place of its breakpoints, as debug_breakpoints sets them."),
+					"exceptions": z.enum(["all", "uncaught"]).optional().describe("Also stop where the program throws, before anything catches it, with what it threw in thrown: all, or uncaught for only what nothing catches. For this session alone, beside what's ticked in the Breakpoints view.")
 				}
 			},
-			"handler": async ({ program, breakpoints }, { signal }) => ok(request("debug.start", { "program": program, "breakpoints": breakpoints }, signal, 60_000))
+			"handler": async ({ program, breakpoints, exceptions }, { signal }) => ok(request("debug.start", { "program": program, "breakpoints": breakpoints, "exceptions": exceptions }, signal, 60_000))
 		})
 	},
 	{

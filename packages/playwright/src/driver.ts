@@ -14,7 +14,12 @@ export function windowDriver(window: Window | (() => Window)): Driver {
 	const current = (): Window => (typeof window === "function" ? window() : window);
 
 	return {
-		"run": async (op) => run(current().document, op),
+		// (what a function run on an element promises is what it's answered with)
+		"run": async (op) => {
+			const outcome = run(current().document, op);
+
+			return "value" in outcome ? { ...outcome, "value": await outcome.value } : outcome;
+		},
 		"goto": async (url) => {
 			const target = current();
 			const before = target.document;
