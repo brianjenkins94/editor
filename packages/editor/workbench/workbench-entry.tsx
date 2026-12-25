@@ -1,6 +1,7 @@
 /** @jsxImportSource preact */
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
 import type { Given } from "../type-server";
+import { installEditorState } from "./editor-state";
 import type { LocalKind, Registered } from "./extensions";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { classifyUrl, identifyWorker } from "@brianjenkins94/editor-api/probes";
@@ -350,6 +351,7 @@ function maybeBoot(): void {
 				installTasks(await own.tasks, nodeRunner, workbenchHub, paneLog);
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
+				installEditorState(api as typeof import("vscode"), workbenchHub);
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
 				installCodeTools(await own.codeTools, workbenchHub, git, lint, paneLog);
 				const backlog = backlogReader(api as typeof import("vscode"), paneLog);

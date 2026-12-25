@@ -574,6 +574,16 @@ const subjects: SubjectFamily[] = [
 		"to": ["workbench"]
 	},
 	{
+		"pattern": "editor.state",
+		"from": ["root"],
+		"to": ["workbench"]
+	},
+	{
+		"pattern": "editor.problems",
+		"from": ["root"],
+		"to": ["workbench"]
+	},
+	{
 		"pattern": "notifications.list",
 		"from": ["root"],
 		"to": ["workbench"]

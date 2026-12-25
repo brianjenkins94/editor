@@ -1,0 +1,5 @@
+{
+  "title": "An agent reads what a VS Code component logs",
+  "why": "What a VS Code component logs while it works is read by a person and by an agent: a command, Trace a VS Code Component, shows it as it's logged, and a tool answers with it. An agent reads the editor's state, Problems and notifications already (F-39), but not why VS Code did what it did. At pre-cut it was workbench/editor-state.ts's editor.trace and editor.trace.show, with the agent tool editor_trace.",
+  "parent": "F-39"
+}
