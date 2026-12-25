@@ -1,8 +1,17 @@
 {
   "title": "An agent drives a preview",
-  "why": "An agent's tools open a preview window, go to an address, click, type and take a screenshot, as a person does in the window (F-96), so an agent can start servers and use their pages. They run on Playwright's engine (F-22), so a tool's click acts as a spec's does. previews_cdp, through chobitsu, evaluates code and reads the page but can't drive it.",
+  "why": "An agent that starts a server uses its page as a person does in the preview window (F-96), so interface built in the editor is tried there too. previews_open opens a window onto a port a run serves, or says which ports are served, previews_goto sends one to an address as its address bar does, previews_read says what's on its page as roles, names and states, which is how previews_act is told what to click, type in or choose, and previews_screenshot gives a picture of what the window shows. Each says where the page is after. An action runs on Playwright's engine (F-22), so it finds an element by role, label or text and waits for it as a spec's does. A picture is the page drawn again from its document (D-74). Another site's page is shown, but can't be read or used (previews-driven.ts, through debug-mcp).",
   "parent": "F-23",
+  "owns": [
+    "npm:@zumer/snapdom",
+    "packages/editor/shell/preview-drive.ts",
+    "packages/editor/test/agent-tools/previews-driven.ts"
+  ],
   "needs": [
+    "F-7",
+    "F-8",
+    "F-22",
     "F-96"
-  ]
+  ],
+  "untested": "It runs in the shell and is used through debug-mcp, so what holds it is an architecture suite, previews-driven.ts, which CI runs (F-75): a window opens onto a server, its form is filled in and sent, another address is gone to, and the colors of a picture are the page's, on a dark page too."
 }

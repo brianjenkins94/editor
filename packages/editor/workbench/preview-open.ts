@@ -3,6 +3,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { OwnExtension } from "./extensions";
 import type { NodeRunner } from "./node-runner";
+import { requestOnce } from "@brianjenkins94/hub";
 import { log } from "@brianjenkins94/util/logger";
 
 export const previewOpenExtension: OwnExtension = {
@@ -53,8 +54,8 @@ export function installPreviewOpen(vscode: typeof vscodeApi, runner: NodeRunner,
 		span.info("opened", {
 			"port": Number(typed)
 		});
-		hub.publish("preview.open", {
+		await requestOnce(hub, "preview.open", {
 			"port": Number(typed)
-		});
+		}, { "timeoutMs": 10_000 });
 	});
 }

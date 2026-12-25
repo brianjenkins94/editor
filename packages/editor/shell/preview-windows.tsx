@@ -15,6 +15,7 @@ import { site } from "../shared/site";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { askInWindow } from "./preview-ask";
 import { installPreviewCdp, openDevtoolsPanel } from "./preview-devtools";
+import { installPreviewDrive } from "./preview-drive";
 import { CAN_PROFILE, createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
 import { installPreviewReports } from "./preview-reports";
 import { installPreviewRoutes } from "./preview-routes";
@@ -307,26 +308,23 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 	// A window onto any port a run serves, as a browser opens one on localhost: another, where it has one already. (its
 	// windows closing don't stop the server, as a browser's tab closing doesn't; a run says it's listening a moment before its
 	// server answers here)
-	hub.subscribe("preview.open", (data) => {
-		const { port, run = false } = data as { "port": number; "run"?: boolean };
+	serve(hub, "preview.open", async (args) => {
+		const { port, run = false } = args as { "port": number; "run"?: boolean };
 
-		if (servers.has(port)) {
-			open(port);
-
-			return;
-		}
-
-		void reached(`http://localhost:${String(port)}/`, run
+		const url = servers.get(port)?.url ?? await reached(`http://localhost:${String(port)}/`, run
 			? 10_000
-			: 0).then((url) => {
+			: 0);
+
+		if (!servers.has(port)) {
 			servers.set(port, {
 				"url": url,
 				"windows": new Set(),
 				"opened": 0,
 				"offUpdates": () => undefined
 			});
-			open(port);
-		});
+		}
+
+		open(port);
 	});
 
 	hub.subscribe("preview.show", (data) => {
@@ -392,6 +390,20 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		return element === undefined || frame === null || frame === undefined
 			? undefined
 			: { "key": element.dataset["previewWindow"], "frame": frame };
+	});
+
+	installPreviewDrive(hub, (port) => {
+		const element = windowAt({ "port": port });
+		const body = element?.querySelector<BrowserFrame>("browser-frame");
+
+		return element === undefined
+			? undefined
+			: {
+					"page": body.page,
+					"load": (url) => { body.setAttribute("src", url); },
+					"shownAt": () => shownAt(body) ?? body.getAttribute("src"),
+					"reached": async (typed) => reached(addressOf(typed, Number(element.dataset["previewPort"])))
+				};
 	});
 
 	installPreviewProfiler(hub, profile, (asked) => {

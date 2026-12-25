@@ -15,6 +15,13 @@ const KEPT = 100;
 // (an answer past this is cut, and says how long it was)
 const ANSWER_CHARACTERS = 200_000;
 
+// A picture a page's tool took, among its answer's parts. (util's ToolResult has text alone)
+export function isPicture(part: unknown): part is { "type": "image"; "data": string; "mimeType": string } {
+	const { type, data, mimeType } = part as Record<string, unknown>;
+
+	return type === "image" && typeof data === "string" && typeof mimeType === "string";
+}
+
 export interface Exchange {
 	"id": string;
 	"tool": string;
@@ -82,7 +89,9 @@ export function exchangesOn(hub: Hub): Exchanges {
 				return;
 			}
 
-			const answer = content.map((part) => part.text).join("\n");
+			const answer = content.map((part) => (isPicture(part)
+				? "(a picture)"
+				: part.text)).join("\n");
 
 			say({
 				...asked,

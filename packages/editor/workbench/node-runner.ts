@@ -4,6 +4,7 @@ import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { RunRegistry } from "./running";
+import { requestOnce } from "@brianjenkins94/hub";
 import { exitOf } from "../run";
 import { runInSession, sharedBuffer } from "../run/session";
 import { createDevServers } from "./dev-server";
@@ -109,7 +110,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 			return exitOf(result);
 		},
 		"openWindow": function(port) {
-			hub.publish("preview.open", { "port": port, "run": true });
+			void requestOnce(hub, "preview.open", { "port": port, "run": true }, { "timeoutMs": 30_000 }).catch(() => undefined);
 		},
 		"closeWindow": function(port) {
 			hub.publish("preview.close", { "port": port });

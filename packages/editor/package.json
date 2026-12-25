@@ -48,6 +48,7 @@
     "@rolldown/browser": "latest",
     "@zenfs/core": "3.0.0",
     "@zenfs/dom": "1.4.0",
+    "@zumer/snapdom": "latest",
     "account": "file:../account",
     "ajv": "latest",
     "diff": "latest",

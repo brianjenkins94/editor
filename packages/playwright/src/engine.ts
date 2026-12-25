@@ -40,7 +40,7 @@ export type Action =
 	| "textContent" | "innerText" | "innerHTML" | "inputValue" | "getAttribute" | "boundingBox" | "css"
 	| "isVisible" | "isHidden" | "isEnabled" | "isDisabled" | "isChecked" | "isEditable" | "isFocused"
 	| "click" | "dblclick" | "hover" | "focus" | "blur" | "fill" | "clear" | "press" | "pressSequentially"
-	| "check" | "uncheck" | "selectOption" | "dispatchEvent" | "scrollIntoViewIfNeeded" | "waitFor" | "evaluate";
+	| "check" | "uncheck" | "selectOption" | "dispatchEvent" | "scrollIntoViewIfNeeded" | "waitFor" | "evaluate" | "ariaSnapshot";
 
 /** An op's answer: its value; not yet, and why; or an error waiting won't fix. */
 export type Outcome = { "done": true; "value"?: unknown } | { "done": false; "why": string } | { "error": string };
@@ -211,8 +211,10 @@ function checkedOf(element: Element): boolean | undefined {
 
 // ── roles and accessible names ───────────────────────────────────────────────────────────────────────────────────────
 
-const INPUT_ROLES: Record<string, string> = { "button": "button", "submit": "button", "reset": "button", "image": "button", "checkbox": "checkbox", "radio": "radio", "range": "slider", "number": "spinbutton", "search": "searchbox", "email": "textbox", "tel": "textbox", "text": "textbox", "url": "textbox", "password": "textbox", "": "textbox" };
+const INPUT_ROLES: Record<string, string> = { "button": "button", "file": "button", "submit": "button", "reset": "button", "image": "button", "checkbox": "checkbox", "radio": "radio", "range": "slider", "number": "spinbutton", "search": "searchbox", "email": "textbox", "tel": "textbox", "text": "textbox", "url": "textbox", "password": "textbox", "": "textbox" };
 const SECTIONING = "article, aside, main, nav, section";
+// (what HTML gives an element whatever it holds and wherever it is)
+const TAG_ROLES: Record<string, string> = { "ARTICLE": "article", "ASIDE": "complementary", "BLOCKQUOTE": "blockquote", "CAPTION": "caption", "CODE": "code", "DD": "definition", "DEL": "deletion", "DETAILS": "group", "DFN": "term", "DIALOG": "dialog", "DT": "term", "EM": "emphasis", "FIELDSET": "group", "FIGURE": "figure", "HR": "separator", "INS": "insertion", "LI": "listitem", "MAIN": "main", "MARK": "mark", "MENU": "list", "METER": "meter", "NAV": "navigation", "OL": "list", "OPTGROUP": "group", "OPTION": "option", "OUTPUT": "status", "P": "paragraph", "PROGRESS": "progressbar", "SEARCH": "search", "STRONG": "strong", "SUB": "subscript", "SUP": "superscript", "SVG": "img", "TABLE": "table", "TBODY": "rowgroup", "TEXTAREA": "textbox", "TFOOT": "rowgroup", "THEAD": "rowgroup", "TIME": "time", "TR": "row", "UL": "list" };
 
 /** An element's role: its `role` attribute's first token, else the one HTML gives it (the common ones). */
 export function roleOf(element: Element): string | undefined {
@@ -222,57 +224,42 @@ export function roleOf(element: Element): string | undefined {
 		return explicit;
 	}
 
-	const tag = element.tagName;
+	// (an <svg>'s is lowercase in an HTML page)
+	const tag = element.tagName.toUpperCase();
 	const named = (): boolean => element.hasAttribute("aria-label") || element.hasAttribute("aria-labelledby") || element.hasAttribute("title");
 
 	switch (tag) {
 		case "A": case "AREA": return element.hasAttribute("href") ? "link" : undefined;
-		case "BUTTON": case "SUMMARY": return "button";
+		case "BUTTON": return "button";
 		case "INPUT": {
 			const input = element as HTMLInputElement;
 
-			if (input.type === "hidden" || input.type === "file") {
+			if (input.type === "hidden") {
 				return undefined;
 			}
 
 			return input.hasAttribute("list") && ["", "text", "search", "email", "tel", "url"].includes(input.type) ? "combobox" : INPUT_ROLES[input.type] ?? "textbox";
 		}
-		case "TEXTAREA": return "textbox";
 		case "SELECT": return (element as HTMLSelectElement).multiple || (element as HTMLSelectElement).size > 1 ? "listbox" : "combobox";
-		case "OPTION": return "option";
 		case "IMG": return element.getAttribute("alt") === "" && !named() ? "presentation" : "img";
 		case "H1": case "H2": case "H3": case "H4": case "H5": case "H6": return "heading";
-		case "UL": case "OL": case "MENU": return "list";
-		case "LI": return "listitem";
-		case "NAV": return "navigation";
-		case "MAIN": return "main";
-		case "ASIDE": return "complementary";
 		case "HEADER": return element.closest(SECTIONING) === null || element.closest(SECTIONING) === element ? "banner" : undefined;
 		case "FOOTER": return element.closest(SECTIONING) === null || element.closest(SECTIONING) === element ? "contentinfo" : undefined;
 		case "SECTION": return named() ? "region" : undefined;
 		case "FORM": return named() ? "form" : undefined;
-		case "ARTICLE": return "article";
-		case "DIALOG": return "dialog";
-		case "FIELDSET": return "group";
-		case "TABLE": return "table";
-		case "TR": return "row";
 		case "TD": return "cell";
 		case "TH": return element.closest("thead") !== null || element.getAttribute("scope") === "col" ? "columnheader" : "rowheader";
-		case "HR": return "separator";
-		case "PROGRESS": return "progressbar";
-		case "METER": return "meter";
-		case "P": return "paragraph";
-		case "DL": return "list";
-		default: return undefined;
+		default: return TAG_ROLES[tag];
 	}
 }
 
 /** Roles whose name comes from their content when nothing names them (WAI-ARIA's "name from: contents"). */
-const NAME_FROM_CONTENT = new Set(["button", "cell", "checkbox", "columnheader", "gridcell", "heading", "link", "listitem", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "row", "rowheader", "switch", "tab", "tooltip", "treeitem"]);
+const NAME_FROM_CONTENT = new Set(["button", "cell", "checkbox", "columnheader", "gridcell", "heading", "link", "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "row", "rowheader", "switch", "tab", "tooltip", "treeitem"]);
 
 /** A subtree's text for a name: text nodes, an image's alt, a named element's name, hidden parts left out, a space
  *  around what renders as a block. */
-function contentName(element: Element, includeHidden: boolean): string {
+// (inside a label, each control gives its value and all else its text: `within` is what's being named, which gives neither)
+function contentName(element: Element, includeHidden: boolean, within?: Element): string {
 	let text = "";
 	// (what it renders: an open shadow root's instead of its own children, and a slot's assigned nodes, or else its fallback)
 	const assigned = element.tagName === "SLOT" ? (element as HTMLSlotElement).assignedNodes() : [];
@@ -294,14 +281,52 @@ function contentName(element: Element, includeHidden: boolean): string {
 			continue;
 		}
 
-		const label = each.getAttribute("aria-label")?.trim();
-		const part = label !== undefined && label !== "" ? label : each.tagName === "IMG" ? each.getAttribute("alt") ?? "" : contentName(each, includeHidden);
+		const part = each === within ? "" : partName(each, includeHidden, within);
 		const display = windowOf(each).getComputedStyle(each).display;
 
-		text += display.startsWith("inline") ? part : ` ${part} `;
+		text += display === "inline" && each.tagName !== "BR" ? part : ` ${part} `;
 	}
 
 	return text;
+}
+
+// Roles whose text isn't part of what they're in: a spinner's or a badge's status, say, inside a button.
+const NOT_IN_CONTENT = new Set(["alert", "alertdialog", "application", "article", "banner", "blockquote", "complementary", "dialog", "feed", "figure", "form", "grid", "group", "img", "log", "main", "marquee", "math", "menu", "menubar", "navigation", "note", "radiogroup", "search", "separator", "status", "tablist", "tabpanel", "timer", "toolbar", "tree", "treegrid"]);
+const RANGES = new Set(["meter", "progressbar", "scrollbar", "slider", "spinbutton"]);
+// (roles ARIA doesn't let be named)
+const NAMELESS = new Set(["caption", "code", "definition", "deletion", "emphasis", "generic", "insertion", "mark", "paragraph", "presentation", "strong", "subscript", "superscript", "term", "time"]);
+
+/** What an element inside a label, or a button's own content, adds to that name. */
+function partName(element: Element, includeHidden: boolean, within?: Element): string {
+	const role = roleOf(element) ?? "";
+
+	if (role === "textbox" || role === "searchbox") {
+		return (element as HTMLInputElement).value ?? element.textContent;
+	}
+
+	if (element.tagName === "SELECT") {
+		return [...(element as HTMLSelectElement).selectedOptions].map((option) => option.label).join(" ");
+	}
+
+	if (RANGES.has(role)) {
+		return element.getAttribute("aria-valuetext") ?? element.getAttribute("aria-valuenow") ?? element.getAttribute("value") ?? "";
+	}
+
+	const label = element.getAttribute("aria-label")?.trim();
+
+	if (label !== undefined && label !== "") {
+		return label;
+	}
+
+	if (element.tagName === "IMG") {
+		return element.getAttribute("alt") ?? "";
+	}
+
+	if (element.tagName === "svg") {
+		return element.querySelector(":scope > title")?.textContent ?? "";
+	}
+
+	return within === undefined && NOT_IN_CONTENT.has(role) ? element.getAttribute("title") ?? "" : contentName(element, includeHidden, within);
 }
 
 /** An element's accessible name, the common parts of the computation: aria-labelledby, aria-label, a control's labels,
@@ -311,8 +336,12 @@ export function nameOf(element: Element, includeHidden = false): string {
 	const document = element.ownerDocument;
 	const labelledBy = element.getAttribute("aria-labelledby")?.trim();
 
+	if (NAMELESS.has(roleOf(element) ?? "")) {
+		return "";
+	}
+
 	if (labelledBy !== undefined && labelledBy !== "") {
-		const named = labelledBy.split(/\s+/u).map((id) => document.getElementById(id)).filter((each) => each !== null).map((each) => normalized(each.getAttribute("aria-label") ?? contentName(each, true)));
+		const named = labelledBy.split(/\s+/u).map((id) => document.getElementById(id)).filter((each) => each !== null).map((each) => normalized(each.getAttribute("aria-label") ?? contentName(each, true, element)));
 
 		if (named.join("") !== "") {
 			return normalized(named.join(" "));
@@ -344,22 +373,22 @@ export function nameOf(element: Element, includeHidden = false): string {
 	const labels = (element as HTMLInputElement).labels;
 
 	if (labels !== undefined && labels !== null && labels.length > 0) {
-		return normalized([...labels].map((each) => contentName(each, includeHidden)).join(" "));
+		return normalized([...labels].map((each) => contentName(each, includeHidden, element)).join(" "));
 	}
 
 	if (tag === "FIELDSET") {
 		const legend = element.querySelector(":scope > legend");
 
 		if (legend !== null) {
-			return normalized(contentName(legend, includeHidden));
+			return normalized(contentName(legend, includeHidden, element));
 		}
 	}
 
-	if (tag === "TABLE") {
-		const caption = element.querySelector(":scope > caption");
+	if (tag === "TABLE" || tag === "FIGURE" || tag === "svg") {
+		const caption = element.querySelector(":scope > caption, :scope > figcaption, :scope > title");
 
 		if (caption !== null) {
-			return normalized(contentName(caption, includeHidden));
+			return normalized(tag === "svg" ? caption.textContent ?? "" : contentName(caption, includeHidden, element));
 		}
 	}
 
@@ -435,6 +464,159 @@ function roleMatches(element: Element, step: Extract<Step, { "kind": "role" }>):
 	}
 
 	return step.name === undefined || matches(nameOf(element, step.includeHidden === true), step.name, step.exact);
+}
+
+// ── what a page says ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** An element as a page's outline has it: its role, name and state, and what's in it. */
+interface Said { "role": string; "name": string; "states": string[]; "props": [string, string][]; "children": (Said | string)[] }
+
+// The roles each state is said of.
+const CHECKABLE = new Set(["checkbox", "menuitemcheckbox", "menuitemradio", "option", "radio", "switch", "treeitem"]);
+const EXPANDABLE = new Set(["application", "button", "checkbox", "columnheader", "combobox", "gridcell", "link", "listbox", "menuitem", "menuitemcheckbox", "menuitemradio", "row", "rowheader", "switch", "tab", "treeitem"]);
+const LEVELLED = new Set(["heading", "listitem", "row", "treeitem"]);
+const REQUIRABLE = new Set(["checkbox", "columnheader", "combobox", "gridcell", "listbox", "radiogroup", "rowheader", "searchbox", "spinbutton", "switch", "textbox", "tree", "treegrid"]);
+const SELECTABLE = new Set(["columnheader", "gridcell", "option", "row", "rowheader", "tab", "treeitem"]);
+const NEVER_DISABLED = new Set(["alert", "article", "banner", "blockquote", "caption", "cell", "code", "complementary", "contentinfo", "definition", "deletion", "dialog", "emphasis", "figure", "form", "heading", "img", "insertion", "list", "listitem", "main", "mark", "meter", "navigation", "paragraph", "progressbar", "region", "rowgroup", "search", "status", "strong", "subscript", "superscript", "table", "tabpanel", "term", "time", "tooltip"]);
+
+function statesOf(element: Element, role: string): string[] {
+	const states: string[] = [];
+	const mixed = (name: string): boolean => element.getAttribute(name) === "mixed";
+	const level = headingLevel(element);
+
+	if (CHECKABLE.has(role) && checkedOf(element) === true || (element as HTMLInputElement).indeterminate === true) {
+		states.push(mixed("aria-checked") || (element as HTMLInputElement).indeterminate === true ? "checked=mixed" : "checked");
+	}
+
+	// (a disabled fieldset is said of what's in it)
+	if (!NEVER_DISABLED.has(role) && isDisabled(element) && !(element.tagName === "FIELDSET" && element.hasAttribute("disabled"))) {
+		states.push("disabled");
+	}
+
+	if (EXPANDABLE.has(role) && element.getAttribute("aria-expanded") === "true") {
+		states.push("expanded");
+	}
+
+	if (LEVELLED.has(role) && level !== undefined) {
+		states.push(`level=${String(level)}`);
+	}
+
+	if (role === "button" && (element.getAttribute("aria-pressed") === "true" || mixed("aria-pressed"))) {
+		states.push(mixed("aria-pressed") ? "pressed=mixed" : "pressed");
+	}
+
+	if (REQUIRABLE.has(role) && (element.hasAttribute("required") || element.getAttribute("aria-required") === "true")) {
+		states.push("required");
+	}
+
+	if (SELECTABLE.has(role) && selectedOf(element) === true) {
+		states.push("selected");
+	}
+
+	return states;
+}
+
+/** Runs of text joined, whitespace collapsed; and none, where all it says is its element's name. */
+function joined(children: (Said | string)[], name: string): (Said | string)[] {
+	const merged: (Said | string)[] = [];
+
+	for (const child of children) {
+		if (typeof child === "string" && typeof merged.at(-1) === "string") {
+			merged.push(String(merged.pop()) + child);
+		} else {
+			merged.push(child);
+		}
+	}
+
+	const said = merged.map((child) => (typeof child === "string" ? normalized(child) : child)).filter((child) => child !== "");
+
+	return said.length === 1 && said[0] === name ? [] : said;
+}
+
+/** What `element` says, put in `into`: itself where it has a role, else what's in it. */
+function sayInto(into: (Said | string)[], element: Element): void {
+	if (NOT_TEXT.has(element.tagName) || hiddenForAria(element)) {
+		return;
+	}
+
+	const role = element.tagName === "IFRAME" ? "iframe" : roleOf(element);
+	const input = ["INPUT", "TEXTAREA"].includes(element.tagName) && !["checkbox", "radio", "file"].includes((element as HTMLInputElement).type);
+	const itself = role === undefined || role === "presentation" || role === "none"
+		? undefined
+		: { "role": role, "name": role === "iframe" ? "" : nameOf(element), "states": statesOf(element, role), "props": [], "children": input ? [(element as HTMLInputElement).value] : [] } as Said;
+	const children = itself?.children ?? into;
+	const block = windowOf(element).getComputedStyle(element).display === "inline" && element.tagName !== "BR" ? "" : " ";
+	const assigned = element.tagName === "SLOT" ? (element as HTMLSlotElement).assignedNodes() : [];
+
+	children.push(block);
+
+	// (its own children that no slot shows aren't rendered, and those one does are said there)
+	for (const child of element.shadowRoot?.childNodes ?? (assigned.length > 0 ? assigned : element.childNodes)) {
+		if (child.nodeType === 1) {
+			sayInto(children, child as Element);
+		} else if (child.nodeType === 3 && role !== "textbox" && !(element.tagName === "DETAILS" && !(element as HTMLDetailsElement).open)) {
+			children.push(child.nodeValue ?? "");
+		}
+	}
+
+	children.push(block);
+
+	if (itself === undefined) {
+		return;
+	}
+
+	itself.children = joined(children, itself.name);
+
+	if (role === "link" && element.hasAttribute("href")) {
+		itself.props.push(["url", element.getAttribute("href")!]);
+	}
+
+	const placeholder = element.getAttribute("placeholder");
+
+	if (role === "textbox" && placeholder !== null && placeholder !== itself.name) {
+		itself.props.push(["placeholder", placeholder]);
+	}
+
+	into.push(itself);
+}
+
+/** Whether YAML would read `text` as something else than the text it is. */
+function quotable(text: string): boolean {
+	return text === "" || /^\s|\s$|^-|[\n:](?:\s|$)|\s#|[\n\r]|^[&*\],?!>|@"'#%[]|[{}`]/u.test(text) || !Number.isNaN(Number(text)) || /^(?:y|n|yes|no|true|false|on|off|null|~|[-+]?\.(?:inf|nan))$/iu.test(text);
+}
+
+function outlined(said: (Said | string)[], depth: number): string[] {
+	const indent = "  ".repeat(depth);
+	const value = (text: string): string => (quotable(text) ? JSON.stringify(text) : text);
+
+	return said.flatMap((each) => {
+		if (typeof each === "string") {
+			return [`${indent}- text: ${value(each)}`];
+		}
+
+		const key = [each.role, ...each.name === "" ? [] : [JSON.stringify(each.name)], ...each.states.map((state) => `[${state}]`)].join(" ");
+		const written = `${indent}- ${quotable(key) ? `'${key.replaceAll("'", "''")}'` : key}`;
+
+		if (each.props.length === 0 && each.children.length === 0) {
+			return [written];
+		}
+
+		if (each.props.length === 0 && each.children.length === 1 && typeof each.children[0] === "string") {
+			return [`${written}: ${value(each.children[0])}`];
+		}
+
+		return [`${written}:`, ...each.props.map(([name, text]) => `${indent}  - /${name}: ${value(text)}`), ...outlined(each.children, depth + 1)];
+	});
+}
+
+/** What `element` says to assistive technology, as Playwright's ariaSnapshot writes it: a line for each role, with its
+ *  name and states, and text, nested as they are. */
+function outlineOf(element: Element): string {
+	const said: (Said | string)[] = [];
+
+	sayInto(said, element);
+
+	return outlined(joined(said, ""), 0).join("\n");
 }
 
 /** A form control's label texts: aria-labelledby's, aria-label, and its <label>s'. */
@@ -1138,6 +1320,7 @@ export function run(document: Document, op: Op): Outcome {
 		case "textContent": return { "done": true, "value": element.textContent };
 		case "innerText": return { "done": true, "value": (element as HTMLElement).innerText };
 		case "innerHTML": return { "done": true, "value": element.innerHTML };
+		case "ariaSnapshot": return { "done": true, "value": outlineOf(element) };
 		case "getAttribute": return { "done": true, "value": element.getAttribute(String(args[0])) };
 		// (a property's computed value, as toHaveCSS reads it: a custom property's too)
 		case "css": return { "done": true, "value": windowOf(element).getComputedStyle(element).getPropertyValue(String(args[0])).trim() };

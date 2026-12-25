@@ -18,6 +18,7 @@ import { defineTool, fail, ok, removeTool, toolNames, updateTool } from "@brianj
 import { z } from "zod";
 import { PAGE_TOOL, PAGE_TOOL_NAME, PAGE_TOOL_STEP, PAGE_TOOLS, PAGE_TOOLS_CHANGED } from "../../observability/src/page-tools";
 import { judged } from "./asks";
+import { isPicture } from "./exchanges";
 import { callTab, resolveTab } from "./forward";
 import { chosen } from "./hold";
 
@@ -49,9 +50,9 @@ export interface PageToolSync {
 
 /** Keep `server`'s page tools in step with the tabs linked to `debugMcp`. Call once debug-mcp's own tools are on it. */
 
-/** An answer that's already a tool's result (`ok` / `fail`): its content parts, each text. */
+/** An answer that's already a tool's result (`ok` / `fail`): its content parts, each text or a picture. */
 function isToolResult(answer: unknown): answer is ToolResult {
-	return typeof answer === "object" && answer !== null && Array.isArray((answer as ToolResult).content) && (answer as ToolResult).content.every((part) => typeof part === "object" && part !== null && part.type === "text" && typeof part.text === "string");
+	return typeof answer === "object" && answer !== null && Array.isArray((answer as ToolResult).content) && (answer as ToolResult).content.every((part) => typeof part === "object" && part !== null && (isPicture(part) || (part.type === "text" && typeof part.text === "string")));
 }
 
 export function syncPageTools(server: McpServer, debugMcp: DebugMcp): PageToolSync {

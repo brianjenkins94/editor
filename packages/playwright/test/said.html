@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- roles HTML gives, states, text YAML would misread, names with controls in them, and what a shadow root and its slots show -->
+<blockquote>said: so</blockquote>
+<p>a <strong>b</strong> <code>x = 1</code></p>
+<details><summary>More</summary>inside</details>
+<details open><summary>Open</summary>shown</details>
+<dl><dt>Term</dt><dd>Def</dd></dl>
+<figure><img src="x"><figcaption>Cap</figcaption></figure>
+<svg width="10" height="10"><title>Pic</title></svg>
+<output>42</output>
+<input required aria-label="Must">
+<input type="range" aria-label="Loud" value="3">
+<input type="file" aria-label="Upload">
+<button aria-expanded="true" aria-label="A: b">x</button>
+<div role="tab" aria-selected="true">One</div>
+<p>true</p>loose<br>text<iframe></iframe>
+<input id="some" type="checkbox" aria-label="Some">
+<select><optgroup label="Group"><option>one</optgroup></select>
+<textarea>long text</textarea>
+<p>say "hi" {x}</p>
+<button>Add <b role="status">3 new</b><progress aria-label="Loading"></progress></button>
+<label>Every <input value="5"> minutes <select><option>or so</select></label>
+<p aria-label="No name">named?</p>
+<x-said><span slot="icon">i</span>Body</x-said>
+<script>
+	some.indeterminate = true;
+	document.querySelector("x-said").attachShadow({ mode: "open" }).innerHTML = "<label><input type=checkbox><slot></slot></label><h2>Own</h2><slot name=icon></slot>";
+</script>

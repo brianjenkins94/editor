@@ -559,6 +559,11 @@ export class Locator extends Finder {
 		return await this.waited("innerHTML", [], options) as string;
 	}
 
+	/** What it says to assistive technology: each role in it, with its name and states, and text, as YAML. */
+	public async ariaSnapshot(options: ActionOptions = {}): Promise<string> {
+		return await this.waited("ariaSnapshot", [], options) as string;
+	}
+
 	public async inputValue(options: ActionOptions = {}): Promise<string> {
 		return await this.waited("inputValue", [], options) as string;
 	}

@@ -672,7 +672,13 @@ const subjects: SubjectFamily[] = [
 	},
 	{
 		"pattern": "preview.open",
-		"from": ["workbench"],
+		"from": ["workbench", "root"],
+		"to": ["shell"]
+	},
+	// (an agent using a preview's page: F-97)
+	{
+		"pattern": "preview.drive",
+		"from": ["root"],
 		"to": ["shell"]
 	},
 	{

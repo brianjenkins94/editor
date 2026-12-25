@@ -1,0 +1,22 @@
+{
+  "title": "A picture of a page is drawn from its document",
+  "features": [
+    "F-97"
+  ],
+  "context": "An agent building interface has to see it (F-97), and a page can't photograph its own tab: the browser gives that only to a person who picks the tab each time, or to a program outside the browser.",
+  "decision": [
+    "The shell draws the preview's page again from its document, styles and all, with @zumer/snapdom, at the window's size and scroll, on the background the browser gives a page that sets none (packages/editor/shell/preview-drive.ts).",
+    "It's loaded with the first picture, not with the editor."
+  ],
+  "consequences": [
+    "It works in any browser the editor does, with nothing beside it and nobody asked.",
+    "It's close, not exact. Beside a browser's own screenshots, a scrolled page, form values, a canvas, an SVG, a dialog and our components matched, but for a loading button, whose label shows through its spinner. Another site's frame comes out blank.",
+    "What a picture shows wrong isn't proof the page is wrong: the pictures a review compares (F-170) are to be a browser's own."
+  ],
+  "alternatives": [
+    "modern-screenshot: it left out half of each split button's Web Awesome controls, and took about three times as long.",
+    "chobitsu, which previews_cdp loads: it draws only for a screencast's viewer, with html2canvas.",
+    "getDisplayMedia: it asks the person to pick what's shared, each time.",
+    "debug-mcp asking the browser over its DevTools port: only a browser started with one has it."
+  ]
+}

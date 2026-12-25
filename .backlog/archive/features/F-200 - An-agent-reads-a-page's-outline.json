@@ -1,0 +1,9 @@
+{
+  "title": "An agent reads a page's outline",
+  "why": "An agent is told what's on a preview's page as Playwright's ariaSnapshot tells it: each element's role, name and state, nested, so it knows what to say to previews_act (F-97) without reading names off a picture or writing a query for previews_cdp. The engine works out roles and names already, one element at a time.",
+  "parent": "F-23",
+  "needs": [
+    "F-97"
+  ],
+  "went": "Built: Playwright's ariaSnapshot in the engine (F-22), and the agent tool previews_read, which answers with it (F-97)."
+}

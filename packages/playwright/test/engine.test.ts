@@ -208,6 +208,24 @@ test("states, as Playwright reads them", async () => {
 	}
 });
 
+test("ariaSnapshot: what a page says, written as Playwright writes it", async () => {
+	try {
+		assert.equal(await ours.locator("body").ariaSnapshot(), await page.locator("body").ariaSnapshot());
+		assert.equal(await ours.getByRole("table").ariaSnapshot(), await page.getByRole("table").ariaSnapshot());
+
+		await page.setContent(fs.readFileSync(new URL("said.html", import.meta.url)));
+		await page.addScriptTag({ "content": ENGINE });
+
+		const said = await ours.locator("body").ariaSnapshot();
+
+		assert.equal(said, await page.locator("body").ariaSnapshot());
+		// (its last script ran, so the shadow root was read)
+		assert.match(said, /- heading "Own" \[level=2\]\n- text: i$/u);
+	} finally {
+		await fresh();
+	}
+});
+
 test("evaluate: a function of the element, run on the page", async () => {
 	const read = async (where) => where.getByRole("link", { "name": "Cart" }).evaluate((element, more) => element.getAttribute("href") + more, "!");
 
