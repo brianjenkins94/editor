@@ -47,6 +47,15 @@ async function signedIn(holder: KeyHolder) {
 	});
 }
 
+// The status of a call through the proxy, once its answer has streamed: its in-flight slot is back only then.
+async function proxied(holder: KeyHolder, accessToken: string, path: string): Promise<number> {
+	const answer = await holder.send("GET", path, { "accessToken": accessToken });
+
+	await answer.arrayBuffer();
+
+	return answer.status;
+}
+
 async function rows(event: string): Promise<{ "reason": string | null; "detail": string | null; "trace_id": string | null; "ip_hash": string | null }[]> {
 	return (await api.env.DB.prepare("SELECT reason, detail, trace_id, ip_hash FROM audit WHERE event = ? ORDER BY id").bind(event).all<{ "reason": string | null; "detail": string | null; "trace_id": string | null; "ip_hash": string | null }>()).results;
 }
@@ -169,7 +178,7 @@ test("the proxy is limited per user: 300 a minute", async () => {
 	// so a run that crosses into the next minute (CI is slow) starts a fresh count: the 429 can come as late as twice the
 	// limit, but it comes.
 	while (!limited && succeeded <= 600) {
-		const statuses = await Promise.all(Array.from({ "length": 8 }, async () => (await holder.send("GET", "/github/api/user", { "accessToken": accessToken })).status));
+		const statuses = await Promise.all(Array.from({ "length": 8 }, async () => proxied(holder, accessToken, "/github/api/user")));
 
 		succeeded += statuses.filter((status) => status === 200).length;
 		limited = statuses.includes(429);
@@ -236,7 +245,7 @@ test("refusals at the token endpoint, and oversized requests, are recorded with 
 test("at most 8 proxied requests in flight per sign-in; the slots come back when the answers have streamed", async () => {
 	const holder = await key();
 	const { accessToken, grantId } = await signedIn(holder);
-	const statuses = await Promise.all(Array.from({ "length": 10 }, async () => (await holder.send("GET", "/github/api/repos/octo/slow", { "accessToken": accessToken })).status));
+	const statuses = await Promise.all(Array.from({ "length": 10 }, async () => proxied(holder, accessToken, "/github/api/repos/octo/slow")));
 
 	assert.deepEqual(statuses.toSorted((a, b) => a - b), [
 		...Array.from({ "length": 8 }, () => 200),
@@ -245,7 +254,7 @@ test("at most 8 proxied requests in flight per sign-in; the slots come back when
 	]);
 	assert.equal((await api.env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE grant_id = ? AND event = 'rate_limited' AND reason = 'PROXY_CONCURRENCY'").bind(grantId).first<{ "n": number }>())?.n, 2);
 
-	const again = await Promise.all(Array.from({ "length": 8 }, async () => (await holder.send("GET", "/github/api/repos/octo/slow", { "accessToken": accessToken })).status));
+	const again = await Promise.all(Array.from({ "length": 8 }, async () => proxied(holder, accessToken, "/github/api/repos/octo/slow")));
 
 	assert.deepEqual(again, Array.from({ "length": 8 }, () => 200), "all eight slots free again");
 });

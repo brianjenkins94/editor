@@ -884,6 +884,14 @@ export const channels: ChannelSpec[] = [
 	},
 	{
 		"a": "workbench",
+		"b": "lock:editor.workspace-file*",
+		"protocol": "Web Locks",
+		"transport": "navigator.locks",
+		"reason": "platform",
+		"description": "A file each tab of a workspace adds to, as a run's is, added to by one of them at a time (workbench/tabs.ts, F-99)."
+	},
+	{
+		"a": "workbench",
 		"b": "zenfs",
 		"protocol": "zen-fs",
 		"transport": "SharedArrayBuffer (owner)",

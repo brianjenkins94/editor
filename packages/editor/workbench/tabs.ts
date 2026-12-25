@@ -19,7 +19,9 @@ export async function adding<T>(path: string, add: () => Promise<T>): Promise<T>
 		return add();
 	}
 
-	return navigator.locks.request(`workspace.${instance ?? ""}.${path}`, async function() {
+	const lock = `editor.workspace-file.${instance ?? ""}.${path}`;
+
+	return navigator.locks.request(lock, async function() {
 		await files.refresh(path);
 
 		const added = await add();
