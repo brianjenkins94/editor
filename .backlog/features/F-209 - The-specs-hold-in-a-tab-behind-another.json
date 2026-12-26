@@ -1,0 +1,5 @@
+{
+  "title": "The specs hold in a tab behind another",
+  "why": "An agent tries a change to the editor with its specs, in a tab nobody is looking at, and a failure means the change is wrong. It draws there now (F-12), so terminals and the status bar show, but on 2026-12-25 two of ten specs run that way still failed for reasons of their own, on an editor served by the workspace's dev server. review-panel.spec picks its files before the workbench has listed .gitignore, and the late row picks every file again: the panel itself may lose what a person picked, too. run-menu.spec's dev server, a third editor's depth down, shows its page empty. Each also takes a minute or more, as the system gives a hidden tab's process idle priority, and a run cut short leaves its editor's window open, which the next one pays for.",
+  "parent": "F-25"
+}

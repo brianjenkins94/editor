@@ -2,6 +2,9 @@ import { isEntry } from "@brianjenkins94/util/env";
 
 const LONG_MS = 1000;
 
+// How often a hidden tab draws, which a browser gives no frames: what waits for one, as VS Code's status bar does, still comes.
+const HIDDEN_FRAME_MS = 100;
+
 const FIRST_ID = 1_000_000_000;
 
 const CLOCK = "const timers = new Map(); onmessage = ({ data }) => { const { id, ms, repeat } = data; clearTimeout(timers.get(id)); clearInterval(timers.get(id)); timers.delete(id); if (ms !== undefined) { timers.set(id, repeat ? setInterval(() => { postMessage(id); }, ms) : setTimeout(() => { timers.delete(id); postMessage(id); }, ms)); } };";
@@ -13,6 +16,8 @@ interface Realm {
 	"setInterval": typeof globalThis.setInterval;
 	"clearTimeout": typeof globalThis.clearTimeout;
 	"clearInterval": typeof globalThis.clearInterval;
+	"requestAnimationFrame"?: typeof globalThis.requestAnimationFrame;
+	"cancelAnimationFrame"?: typeof globalThis.cancelAnimationFrame;
 	"Worker"?: typeof Worker;
 	"document"?: { "hidden": boolean };
 	"__hiddenTabTimers"?: true;
@@ -86,6 +91,15 @@ function installHiddenTabTimers(realm: Realm = globalThis): void {
 	realm.setInterval = set(true) as unknown as typeof globalThis.setInterval;
 	realm.clearTimeout = clear(own.clearTimeout) as typeof globalThis.clearTimeout;
 	realm.clearInterval = clear(own.clearInterval) as typeof globalThis.clearInterval;
+
+	if (realm.requestAnimationFrame !== undefined) {
+		const ownFrame = realm.requestAnimationFrame.bind(realm);
+
+		realm.requestAnimationFrame = (callback) => (realm.document?.hidden === true
+			? set(false)(() => { callback(performance.now()); }, HIDDEN_FRAME_MS)
+			: ownFrame(callback));
+		realm.cancelAnimationFrame = clear(realm.cancelAnimationFrame.bind(realm));
+	}
 }
 
 installHiddenTabTimers();
@@ -142,6 +156,15 @@ if (isEntry(import.meta)) {
 			},
 			"clearTimeout": clearTimeout,
 			"clearInterval": clearInterval,
+			// (the browser's: none while the tab is hidden)
+			"requestAnimationFrame": function(callback: FrameRequestCallback) {
+				own.push(["frame", 0]);
+
+				return hidden
+					? 1
+					: setTimeout(callback, 0, 0);
+			},
+			"cancelAnimationFrame": clearTimeout,
 			"Worker": ClockWorker
 		} as unknown as Realm;
 
@@ -192,6 +215,26 @@ if (isEntry(import.meta)) {
 		}, 10));
 		await wait(50);
 		assert.equal(fired, false);
+	}
+
+	// a hidden tab's frames come too, unless cancelled, and a shown one's are the browser's
+	{
+		const { scope } = realm(true);
+		const drawn: string[] = [];
+
+		scope.requestAnimationFrame(() => { drawn.push("kept"); });
+		scope.cancelAnimationFrame(scope.requestAnimationFrame(() => { drawn.push("cancelled"); }));
+		await wait(HIDDEN_FRAME_MS + 80);
+		assert.deepEqual(drawn, ["kept"]);
+
+		const shown = realm(false);
+
+		shown.scope.requestAnimationFrame(() => { drawn.push("shown"); });
+		await wait(30);
+		assert.deepEqual(drawn, ["kept", "shown"]);
+		assert.deepEqual(shown.own, [
+			["frame", 0]
+		]);
 	}
 
 	// while the tab is shown, a short timer is the realm's own; one of a second or more is the worker's

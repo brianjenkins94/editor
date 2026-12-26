@@ -4,8 +4,8 @@
  */
 import { expect } from "@playwright/test";
 
-/** An editor of its own, holding `files` (each path from its workspace's root, with its text): its workbench, once it's up. `extension`: one from outside the editor, by its address. */
-export async function openEditor(page, files, { extension, api }: { "extension"?: string; "api"?: string } = {}) {
+/** An editor of its own, holding `files` (each path from its workspace's root, with its text): its workbench, once it's up. `extension`: one from outside the editor, by its address. `hash`: the address's. */
+export async function openEditor(page, files, { extension, api, hash = "" }: { "extension"?: string; "api"?: string; "hash"?: string } = {}) {
 	const seed = encodeURIComponent(btoa(String.fromCodePoint(...new TextEncoder().encode(JSON.stringify(files)))));
 
 	// (`api`: its API's address, the test's own — api-stand-in.ts — for one on localhost)
@@ -13,7 +13,7 @@ export async function openEditor(page, files, { extension, api }: { "extension"?
 		? ""
 		: `&extension=${encodeURIComponent(extension)}`}${api === undefined
 		? ""
-		: `&api=${encodeURIComponent(api)}`}`);
+		: `&api=${encodeURIComponent(api)}`}${hash}`);
 
 	const workbench = page.frameLocator("iframe[title='editor']").frameLocator("iframe");
 

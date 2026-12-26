@@ -379,6 +379,17 @@ const subjects: SubjectFamily[] = [
 		"from": ["workbench"],
 		"to": ["shell"]
 	},
+	// (the file the address links to, and that it links to another: F-119)
+	{
+		"pattern": "link.page",
+		"from": ["workbench"],
+		"to": ["shell"]
+	},
+	{
+		"pattern": "link.changed",
+		"from": ["shell"],
+		"to": ["workbench"]
+	},
 	{
 		"pattern": "virtual.tab",
 		// (Run File's worker too, so a server the program starts answers at this tab's address: D-29)

@@ -1,5 +1,20 @@
 {
   "title": "Links to files and lines",
-  "why": "Copy Link to Selection copies the editor's address with #/<path>:<line>:<column>-<line>:<column>, and opening that address opens the file there. At pre-cut it was workbench/file-links.ts and shared/file-link.ts (editor.files.copyLink).",
-  "parent": "F-15"
+  "why": "A person is sent to code by the editor's address. Copy Link to Selection, in the palette and the editor's right-click menu, copies it with what's selected in its hash, as short as says it: #/src/page.ts:12 is a line, :12-20 lines, :12:5-14:2 characters. Opening that address opens the file with that selected, once the repository the address names is the workspace's, and so does the hash changing under an open editor. A hash never reaches a server, and its slash keeps it apart from a TypeScript Playground's #code/ (F-120). The link says nothing of a branch or a commit, so it shows the file as the workspace has it. What was in debug, seed or an extension in the address is the person's own, and isn't copied.",
+  "parent": "F-15",
+  "owns": [
+    "packages/editor/shared/file-link.ts",
+    "packages/editor/shell/file-links.ts",
+    "packages/editor/test/in-editor/file-links.spec.ts",
+    "packages/editor/workbench/file-links.ts"
+  ],
+  "needs": [
+    "F-7",
+    "F-8",
+    "F-19",
+    "F-20",
+    "F-25",
+    "F-26",
+    "F-33"
+  ]
 }

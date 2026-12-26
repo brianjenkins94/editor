@@ -35,6 +35,7 @@ import { codeToolsExtension, installCodeTools } from "./code-tools";
 import { decisionsExtension, installDecisions } from "./decisions";
 import { OVERRIDABLE_DEFAULTS } from "./default-files";
 import { loadContributedExtensions, ownApi, registerExtensionFolder } from "./extensions";
+import { fileLinksExtension, followLink, installFileLinks } from "./file-links";
 import { fsTraceExtension, installFsTrace } from "./fs-trace";
 import { gitHistoryExtension, installGitHistory } from "./git-history";
 import { installGitPush } from "./git-push";
@@ -307,6 +308,7 @@ function maybeBoot(): void {
 				"backlog": ownApi(backlogExtension, answered.promise),
 				"decisions": ownApi(decisionsExtension, answered.promise),
 				"architectureCheck": ownApi(architectureCheckExtension, answered.promise),
+				"fileLinks": ownApi(fileLinksExtension, answered.promise),
 				"fsTrace": ownApi(fsTraceExtension, answered.promise),
 				"vscodeTrace": ownApi(vscodeTraceExtension, answered.promise),
 				"gitHistory": ownApi(gitHistoryExtension, answered.promise),
@@ -365,6 +367,7 @@ function maybeBoot(): void {
 				installTestNotice(await own.testNotice, (await mounting)?.buffer, nodeRunner.runs, bablr, workbenchHub, paneLog);
 				installBacklog(await own.backlog, workbenchHub, backlog);
 				installDecisions(await own.decisions, workbenchHub, backlog);
+				installFileLinks(await own.fileLinks, workbenchHub, paneLog);
 				installFsTrace(workbenchHub, await own.fsTrace, paneLog);
 				installVscodeTrace(workbenchHub, await own.vscodeTrace, paneLog);
 				installArchitectureCheck(await own.architectureCheck, workbenchHub, architectureSeen, paneLog);
@@ -472,6 +475,8 @@ followProjectSwitches(workbenchHub, async (project) => {
 		void vscode.window.showInformationMessage(saidBack(back));
 		workbenchHub.publish("project.back", { "repo": back.repo });
 	}
+
+	await followLink(vscode, workbenchHub, paneLog);
 }, paneLog);
 
 paneLog.info("pane ready", { "pane": paneId });
