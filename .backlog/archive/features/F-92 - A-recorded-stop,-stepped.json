@@ -4,5 +4,6 @@
   "parent": "F-60",
   "needs": [
     "F-87"
-  ]
+  ],
+  "went": "Merged into F-87, whose values it needs."
 }

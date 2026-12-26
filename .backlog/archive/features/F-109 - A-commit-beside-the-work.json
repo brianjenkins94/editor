@@ -4,5 +4,6 @@
   "parent": "F-28",
   "needs": [
     "F-49"
-  ]
+  ],
+  "went": "Let go by its author on 2026-12-26: git_show and a file's diff and history (F-28) have been enough to read code as it was."
 }

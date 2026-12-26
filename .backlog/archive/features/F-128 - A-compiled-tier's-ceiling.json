@@ -1,5 +1,6 @@
 {
   "title": "A compiled tier's ceiling",
   "why": "How fast tsval could run if it compiled the AST to closures once, rather than walking it: a feasibility prototype, not a second engine. At pre-cut it was packages/tsval/bench/compile-ceiling.ts.",
-  "parent": "F-44"
+  "parent": "F-44",
+  "went": "Let go by its author on 2026-12-26: how fast tsval could be isn't what holds anything up."
 }

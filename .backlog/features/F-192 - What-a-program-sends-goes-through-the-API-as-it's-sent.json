@@ -1,0 +1,5 @@
+{
+  "title": "What a program sends goes through the API as it's sent",
+  "why": "A fetch or node:http request whose body the program is still writing, such as a large upload, reaches the site as it's written. Today the run collects the whole body before it's sent, and the API takes 32 MB at most, so a larger one through it is refused (F-79). A WebSocket a program opens with headers, as ws takes them, sends them too, as a service that wants an Authorization header or a cookie on the socket needs. Today it's the browser's own WebSocket, which takes none, and the API carries no sockets.",
+  "parent": "F-79"
+}

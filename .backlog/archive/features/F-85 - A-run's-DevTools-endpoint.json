@@ -1,5 +1,6 @@
 {
   "title": "A run's DevTools endpoint",
   "why": "A run that Chrome DevTools can attach to, as Node's --inspect gives. At pre-cut it was extensions/tsval/worker/devtools.ts.",
-  "parent": "F-47"
+  "parent": "F-47",
+  "went": "Let go by its author on 2026-12-26: the editor's own debugger is what a run is stepped with (F-47)."
 }

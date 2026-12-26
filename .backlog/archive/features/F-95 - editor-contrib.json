@@ -4,5 +4,6 @@
   "parent": "F-74",
   "needs": [
     "F-84"
-  ]
+  ],
+  "went": "Let go by its author on 2026-12-26: nobody plugs another interpreter into the editor, which is what it was for."
 }

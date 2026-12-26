@@ -1,5 +1,6 @@
 {
   "title": "Explore orderings",
   "why": "A run tried in every order its event loop could take, so an ordering bug shows without waiting for it. At pre-cut it was extensions/tsval/explore.ts and worker/explore.ts, with the agent tool debug_explore.",
-  "parent": "F-47"
+  "parent": "F-47",
+  "went": "Let go by its author on 2026-12-26: no run has met an ordering bug it would have found."
 }

@@ -1,5 +1,6 @@
 {
   "title": "Type queries",
   "why": "A // ^? comment shows the type of what's above it, as the TypeScript Playground does. At pre-cut it was extensions/type-queries/.",
-  "parent": "F-19"
+  "parent": "F-19",
+  "went": "Let go by its author on 2026-12-26: a hover shows the type."
 }

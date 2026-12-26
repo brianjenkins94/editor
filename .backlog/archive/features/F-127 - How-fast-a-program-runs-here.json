@@ -1,5 +1,6 @@
 {
   "title": "How fast a program runs here",
   "why": "A bench times the same programs natively, in tsval and under the debugger, so what running in the editor costs is a number. At pre-cut it was packages/editor/bench/running.ts.",
-  "parent": "F-45"
+  "parent": "F-45",
+  "went": "Let go by its author on 2026-12-26: how time is spent and how it changes matters here, not how fast it is beside Node, and each run samples itself (F-56)."
 }

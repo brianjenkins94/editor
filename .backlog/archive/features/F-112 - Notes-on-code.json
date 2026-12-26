@@ -4,5 +4,6 @@
   "parent": "F-57",
   "needs": [
     "F-49"
-  ]
+  ],
+  "went": "Let go by its author on 2026-12-26: a comment stays with its code, and why it's so goes in a record."
 }

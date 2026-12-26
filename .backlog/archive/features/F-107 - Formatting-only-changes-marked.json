@@ -4,5 +4,6 @@
   "parent": "F-29",
   "needs": [
     "F-49"
-  ]
+  ],
+  "went": "Let go by its author on 2026-12-26: a file's diff says so, and the changes panel takes no more marks unless they're missed (F-104)."
 }

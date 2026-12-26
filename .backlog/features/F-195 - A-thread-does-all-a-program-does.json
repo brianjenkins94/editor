@@ -1,5 +1,5 @@
 {
   "title": "A thread does all a program does",
-  "why": "A worker_threads thread starts a command, a thread of its own or a server that others reach, as one of Node's does. Today a command it starts fails as where nothing can be started, a Worker it makes never starts, and only the thread itself reaches a server it opens. What it asks is asked on the line that started it, not on its own line, as almostnode keeps no line of what it runs (D-73).",
+  "why": "A worker_threads thread starts a command, a thread of its own or a server that others reach, as one of Node's does. Today a command it starts fails as where nothing can be started, a Worker it makes never starts, and only the thread itself reaches a server it opens. What it asks is asked on the line that started it, not on its own line, as almostnode keeps no line of what it runs (D-73). And a program that blocks on a thread and reads its answer with receiveMessageOnPort, from a port it handed the thread, gets it, as synckit's callers do in Node. Today a MessagePort made by the program can't be handed to a thread, since almostnode's ports are objects of one worker, and a browser's own ports are read only by an event, which a blocked worker never gets: the answers would go through shared memory. setEnvironmentData, which gives threads a value each can read, does nothing.",
   "parent": "F-45"
 }

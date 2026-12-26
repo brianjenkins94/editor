@@ -4,5 +4,6 @@
   "parent": "F-13",
   "needs": [
     "F-14"
-  ]
+  ],
+  "went": "Let go by its author on 2026-12-26: a repository's address opens it, and a link goes to a file and its lines (F-119)."
 }
