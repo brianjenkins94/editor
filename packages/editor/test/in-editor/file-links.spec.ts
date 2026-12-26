@@ -17,10 +17,12 @@ test("a link copied from a selection opens the file there, by a click on it or a
 	await codeOf(workbench).press("ArrowDown");
 	await codeOf(workbench).press("Shift+ArrowDown");
 	await codeOf(workbench).press("Shift+ArrowDown");
+	// (a clipboard of its own: the browser's is the person's, and a window behind another waits on it for good)
+	await workbench.locator("body").evaluate((body) => {
+		body.ownerDocument.defaultView.navigator.clipboard.writeText = async (text) => { body.setAttribute("data-copied", text); };
+	});
 	await runCommand(workbench, "Files: Copy Link to Selection");
-	// (in the center, which keeps it: its toast goes by itself)
-	await runCommand(workbench, "Notifications: Show Notifications");
-	await expect(workbench.locator(".notifications-center")).toContainText("Copied a link to src/page.ts:2-3", { "timeout": 30_000 });
+	await expect(workbench.locator("body")).toHaveAttribute("data-copied", `${await page.evaluate(() => location.origin + location.pathname)}#/src/page.ts:2-3`, { "timeout": 30_000 });
 
 	// Followed from another file: the hash changes, and nothing's loaded again.
 	await openFile(workbench, "README.md");
