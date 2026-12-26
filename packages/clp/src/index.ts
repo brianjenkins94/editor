@@ -2,7 +2,17 @@ import { isEntry } from "@brianjenkins94/util/env";
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
-export interface Hit { "row": number; "path": (string | number)[]; "value": string }
+// (from its record's place in the archive down: `[2, "values", 40, "name"]`)
+export type Path = (string | number)[];
+
+export interface Hit { "path": Path; "value": string }
+
+export interface Archive {
+	"records": () => Promise<Json[]>;
+	"read": (path: Path) => Promise<Json | undefined>;
+	// (only what's kept under `key`, when one's given: `"value"`, or a list of them)
+	"search": (matches: (text: string) => boolean, key?: string) => AsyncGenerator<Hit>;
+}
 
 // (one number: every one is it)
 type Numbers = number | number[] | { "steps": number[] };
@@ -13,6 +23,15 @@ type Kind = "null" | "true" | "false" | "number" | "string" | "array" | string[]
 interface Column { "kinds": [Kind, unknown?][]; "which"?: Numbers }
 
 interface Items { "lengths": Numbers; "items": Column }
+
+interface Wanted { "ids": ReadonlySet<number>; "key"?: string; "under"?: string }
+
+// (a column, or a kind's part of one, read where it is: `find`'s hits are its own values' indexes and the path in each)
+interface Opened {
+	"value": (index: number) => Json;
+	"read": (index: number, path: Path) => Json | undefined;
+	"find": (wanted: Wanted) => Generator<{ "index": number; "path": Path; "id": number }>;
+}
 
 function packNumbers(values: number[]): Numbers {
 	if (values.length > 0 && values.every((value) => value === values[0])) {
@@ -123,57 +142,166 @@ function packColumn(values: Json[], idOf: (text: string) => number): Column {
 	};
 }
 
-function unpackKind(kind: Kind, packed: unknown, count: number, strings: string[]): Json[] {
-	if (Array.isArray(kind)) {
-		const columns = (packed as Column[]).map((column) => unpackColumn(column, count, strings));
+function once<T>(make: () => T): () => T {
+	let made: { "value": T } | undefined;
 
-		return Array.from({ "length": count }, (_, row) => Object.fromEntries(kind.map((key, index) => [key, columns[index][row]])));
+	return () => (made ??= {
+		"value": make()
+	}).value;
+}
+
+function openPlain(value: (index: number) => Json): Opened {
+	return {
+		"value": value,
+		"read": (index, path) => (path.length === 0
+			? value(index)
+			: undefined),
+		"find": function *() {}
+	};
+}
+
+function openStrings(packed: Numbers, count: number, strings: string[]): Opened {
+	const ids = unpackNumbers(packed, count);
+
+	return {
+		...openPlain((index) => strings[ids[index]]),
+		"find": function *({ "ids": matching, key, under }) {
+			if (key !== under && key !== undefined) {
+				return;
+			}
+
+			for (const [index, id] of ids.entries()) {
+				if (matching.has(id)) {
+					yield { "index": index, "path": [], "id": id };
+				}
+			}
+		}
+	};
+}
+
+function openObjects(keys: string[], packed: Column[], count: number, strings: string[]): Opened {
+	const columns = packed.map((column) => once(() => openColumn(column, count, strings)));
+	const value = (index: number): Json => Object.fromEntries(keys.map((key, at) => [
+		key,
+		columns[at]().value(index)
+	]));
+
+	return {
+		"value": value,
+		"read": (index, [key, ...rest]) => (key === undefined
+			? value(index)
+			: columns[keys.indexOf(key as string)]?.().read(index, rest)),
+		"find": function *(wanted) {
+			for (const [at, column] of columns.entries()) {
+				for (const hit of column().find({ ...wanted, "under": keys[at] })) {
+					yield {
+						...hit,
+						"path": [keys[at], ...hit.path]
+					};
+				}
+			}
+		}
+	};
+}
+
+function openArrays({ "lengths": packed, items }: Items, count: number, strings: string[]): Opened {
+	const starts = [0];
+
+	for (const length of unpackNumbers(packed, count)) {
+		starts.push(starts.at(-1) + length);
+	}
+
+	const opened = once(() => openColumn(items, starts.at(-1), strings));
+	const value = (index: number): Json => Array.from({ "length": starts[index + 1] - starts[index] }, (_, at) => opened().value(starts[index] + at));
+	const arrayHolding = (item: number): number => {
+		let low = 0;
+		let high = count - 1;
+
+		while (low < high) {
+			const middle = Math.ceil((low + high) / 2);
+
+			if (starts[middle] <= item) {
+				low = middle;
+			} else {
+				high = middle - 1;
+			}
+		}
+
+		return low;
+	};
+
+	return {
+		"value": value,
+		"read": (index, [at, ...rest]) => {
+			if (at === undefined) {
+				return value(index);
+			}
+
+			return typeof at === "number" && at >= 0 && at < starts[index + 1] - starts[index]
+				? opened().read(starts[index] + at, rest)
+				: undefined;
+		},
+		"find": function *(wanted) {
+			for (const hit of opened().find(wanted)) {
+				const index = arrayHolding(hit.index);
+
+				yield {
+					...hit,
+					"index": index,
+					"path": [hit.index - starts[index], ...hit.path]
+				};
+			}
+		}
+	};
+}
+
+function openKind(kind: Kind, packed: unknown, count: number, strings: string[]): Opened {
+	if (Array.isArray(kind)) {
+		return openObjects(kind, packed as Column[], count, strings);
 	}
 
 	switch (kind) {
-		case "number":
-			return unpackNumbers(packed as Numbers, count);
-		case "string":
-			return unpackNumbers(packed as Numbers, count).map((id) => strings[id]);
-		case "array": {
-			const lengths = unpackNumbers((packed as Items).lengths, count);
-			const items = unpackColumn((packed as Items).items, lengths.reduce((sum, length) => sum + length, 0), strings);
-			let at = 0;
+		case "number": {
+			const numbers = unpackNumbers(packed as Numbers, count);
 
-			return lengths.map(function(length) {
-				at += length;
-
-				return items.slice(at - length, at);
-			});
+			return openPlain((index) => numbers[index]);
 		}
 
-		default:
-			return Array.from({ "length": count }, () => JSON.parse(kind));
+		case "string":
+			return openStrings(packed as Numbers, count, strings);
+		case "array":
+			return openArrays(packed as Items, count, strings);
+		default: {
+			const value = JSON.parse(kind) as null | boolean;
+
+			return openPlain(() => value);
+		}
 	}
 }
 
-function unpackColumn({ kinds, which }: Column, count: number, strings: string[]): Json[] {
+function openColumn({ kinds, which }: Column, count: number, strings: string[]): Opened {
 	if (which === undefined) {
 		return kinds.length === 0
-			? []
-			: unpackKind(kinds[0][0], kinds[0][1], count, strings);
+			? openPlain(() => null)
+			: openKind(kinds[0][0], kinds[0][1], count, strings);
 	}
 
 	const order = unpackNumbers(which, count);
-	const counts = kinds.map(() => 0);
+	const places: number[][] = kinds.map(() => []);
+	const nth = order.map((kind, index) => places[kind].push(index) - 1);
+	const parts = kinds.map(([kind, packed], at) => once(() => openKind(kind, packed, places[at].length, strings)));
 
-	for (const kind of order) {
-		counts[kind] += 1;
-	}
-
-	const values = kinds.map(([kind, packed], index) => unpackKind(kind, packed, counts[index], strings));
-	const next = kinds.map(() => 0);
-
-	return order.map(function(kind) {
-		next[kind] += 1;
-
-		return values[kind][next[kind] - 1];
-	});
+	return {
+		"value": (index) => parts[order[index]]().value(nth[index]),
+		"read": (index, path) => parts[order[index]]?.().read(nth[index], path),
+		"find": function *(wanted) {
+			for (const [at, part] of parts.entries()) {
+				for (const hit of part().find(wanted)) {
+					yield { ...hit, "index": places[at][hit.index] };
+				}
+			}
+		}
+	};
 }
 
 async function zip(value: unknown): Promise<Uint8Array<ArrayBuffer>> {
@@ -218,49 +346,51 @@ function columnsAt(bytes: Uint8Array<ArrayBuffer>): number {
 	return LENGTH + new DataView(bytes.buffer, bytes.byteOffset).getUint32(0);
 }
 
-async function stringsOf(bytes: Uint8Array<ArrayBuffer>): Promise<string[]> {
-	return await unzip(bytes.subarray(LENGTH, columnsAt(bytes))) as string[];
-}
+export async function open(bytes: Uint8Array<ArrayBuffer>): Promise<Archive> {
+	const strings = await unzip(bytes.subarray(LENGTH, columnsAt(bytes))) as string[];
+	const opened = once(async () => {
+		const { rows, column } = await unzip(bytes.subarray(columnsAt(bytes))) as { "rows": number; "column": Column };
 
-async function rowsOf(bytes: Uint8Array<ArrayBuffer>, strings: string[]): Promise<Json[]> {
-	const { rows, column } = await unzip(bytes.subarray(columnsAt(bytes))) as { "rows": number; "column": Column };
+		return {
+			"rows": rows,
+			"column": openColumn(column, rows, strings)
+		};
+	});
 
-	return unpackColumn(column, rows, strings);
-}
+	return {
+		"records": async () => {
+			const { rows, column } = await opened();
 
-export async function rebuild(bytes: Uint8Array<ArrayBuffer>): Promise<Json[]> {
-	return rowsOf(bytes, await stringsOf(bytes));
-}
+			return Array.from({ "length": rows }, (_, row) => column.value(row));
+		},
+		"read": async ([row, ...path]) => {
+			const { rows, column } = await opened();
 
-export async function search(bytes: Uint8Array<ArrayBuffer>, matches: (text: string) => boolean): Promise<Hit[]> {
-	const strings = await stringsOf(bytes);
-	const matching = new Set(strings.filter(matches));
+			return typeof row === "number" && row >= 0 && row < rows
+				? column.read(row, path)
+				: undefined;
+		},
+		"search": async function *(matches, key) {
+			const matching = new Set<number>();
 
-	if (matching.size === 0) {
-		return [];
-	}
-
-	const hits: Hit[] = [];
-
-	for (const [row, record] of (await rowsOf(bytes, strings)).entries()) {
-		(function recurse(value: Json, path: Hit["path"]) {
-			if (typeof value === "string") {
-				if (matching.has(value)) {
-					hits.push({ "row": row, "path": path, "value": value });
-				}
-			} else if (Array.isArray(value)) {
-				for (const [index, item] of value.entries()) {
-					recurse(item, [...path, index]);
-				}
-			} else if (value !== null && typeof value === "object") {
-				for (const [key, item] of Object.entries(value)) {
-					recurse(item, [...path, key]);
+			for (const [id, text] of strings.entries()) {
+				if (matches(text)) {
+					matching.add(id);
 				}
 			}
-		})(record, []);
-	}
 
-	return hits;
+			if (matching.size === 0) {
+				return;
+			}
+
+			for (const { index, path, id } of (await opened()).column.find({ "ids": matching, "key": key })) {
+				yield {
+					"path": [index, ...path],
+					"value": strings[id]
+				};
+			}
+		}
+	};
 }
 
 if (isEntry(import.meta)) {
@@ -306,8 +436,54 @@ if (isEntry(import.meta)) {
 		}
 	];
 
-	assert.equal(text(await rebuild(await compact(odd))), text(odd), "records come back as they were, in their order, their keys in theirs");
-	assert.deepEqual(await rebuild(await compact([])), []);
+	const strings = (value: unknown, path: Path = []): Hit[] => {
+		if (typeof value === "string") {
+			return [
+				{ "path": path, "value": value }
+			];
+		}
+
+		return value === null || typeof value !== "object"
+			? []
+			: Object.entries(value).flatMap(([key, item]) => strings(item, [
+					...path,
+					Array.isArray(value)
+						? Number(key)
+						: key
+				]));
+	};
+
+	const found = async (archive: Archive, matches: (text: string) => boolean, key?: string): Promise<Hit[]> => {
+		const hits: Hit[] = [];
+
+		for await (const hit of archive.search(matches, key)) {
+			hits.push(hit);
+		}
+
+		return hits;
+	};
+
+	const inOrder = (hits: Hit[]) => hits.map((hit) => JSON.stringify(hit)).toSorted();
+	const archive = await open(await compact(odd));
+
+	assert.equal(text(await archive.records()), text(odd), "records come back as they were, in their order, their keys in theirs");
+	assert.deepEqual(await (await open(await compact([]))).records(), []);
+	assert.deepEqual(inOrder(await found(archive, () => true)), inOrder(strings(odd)), "each string is found where it is");
+
+	for (const { path, value } of strings(odd)) {
+		assert.equal(await archive.read(path), value);
+	}
+
+	assert.deepEqual(await archive.read([2, "request", "steps", 1]), { "line": 1, "name": "x" });
+
+	for (const nowhere of [
+		[99],
+		[0, "request", "steps"],
+		[2, "request", "tags", 9],
+		[0, "level", "x"]
+	]) {
+		assert.equal(await archive.read(nowhere), undefined);
+	}
 
 	const runs = Array.from({ "length": 8 }, (_, run) => ({
 		"id": `run ${run}`,
@@ -323,7 +499,7 @@ if (isEntry(import.meta)) {
 	}));
 	const kept = await compact(runs);
 
-	assert.deepEqual(await rebuild(kept), runs);
+	assert.deepEqual(await (await open(kept)).records(), runs);
 
 	const { "length": zipped } = new Uint8Array(await new Response(new Blob([
 		text(runs)
@@ -331,20 +507,20 @@ if (isEntry(import.meta)) {
 
 	assert.ok(kept.length < zipped * 0.75, `kept smaller than zipped lines are: ${kept.length} bytes, and ${zipped}`);
 
-	assert.deepEqual(await search(kept, (string) => string === "run 5"), [
+	const values = strings(runs).filter((each) => each.value === "1008");
+
+	assert.ok(values.length > 0);
+	assert.deepEqual(inOrder(await found(await open(kept), (string) => string === "1008")), inOrder(values));
+
+	assert.deepEqual(await found(archive, (string) => string === "c" || string === "info", "tags"), [
 		{
-			"row": 5,
-			"path": ["id"],
-			"value": "run 5"
+			"path": [2, "request", "tags", 2, 0],
+			"value": "c"
 		}
-	]);
-
-	const [hit] = await search(kept, (string) => string === "1008");
-
-	assert.equal(runs[hit.row][hit.path[0]][hit.path[1]][hit.path[2]], "1008", "a hit says where its string is");
+	], "only under the key asked for");
 
 	const unreadable = kept.slice();
 
 	unreadable.fill(0, columnsAt(unreadable));
-	assert.deepEqual(await search(unreadable, (string) => string === "nowhere"), [], "what isn't there is answered from the strings alone");
+	assert.deepEqual(await found(await open(unreadable), (string) => string === "nowhere"), [], "what isn't there is answered from the strings alone");
 }

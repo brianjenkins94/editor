@@ -4,13 +4,13 @@ import type { PaneAction, PaneAt, PaneCell, PaneContent, PaneItem, PaneMark, Pan
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { ordered } from "./posted";
 import type { Row } from "./rows";
-import type { RunTrace } from "./traces";
+import type { RunTrace, TraceValue } from "./traces";
 import { Anchors } from "@brianjenkins94/editor-api/anchors";
 import { annotations } from "@brianjenkins94/editor-api/annotations";
 import * as vscode from "vscode";
 import { blobOid } from "../../shared/blob-oid";
 import { listenForValues } from "./posted";
-import { rowsOf } from "./rows";
+import { rowsOf, turnOf } from "./rows";
 import { compactKept, keepRun, keptRuns } from "./runs";
 import { declarationsHolding, inputOf, spanAround, traceKey } from "./traces";
 
@@ -375,6 +375,28 @@ async function restoreRuns(uri: string): Promise<boolean> {
 
 	kept.set(uri, runs);
 	sessions.set(uri, runs.at(-1));
+
+	return true;
+}
+
+// A value a kept run saw, shown: its run, the call and the turn it was seen in. The Margin can have let the run go since.
+export async function showKept(uri: string, id: string, value: TraceValue): Promise<boolean> {
+	await restoreRuns(uri);
+
+	const run = kept.get(uri)?.find((each) => each.id === id);
+
+	if (run === undefined) {
+		return false;
+	}
+
+	const { picked, held } = turnOf(run.values, run.calls, value);
+
+	if (picked !== undefined) {
+		run.picked.set(picked.function, picked.index);
+	}
+
+	run.held = held;
+	sessions.set(uri, run);
 
 	return true;
 }

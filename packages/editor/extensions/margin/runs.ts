@@ -1,12 +1,13 @@
+import type { Archive } from "@brianjenkins94/clp";
 import type { RunTrace } from "./traces";
-import { compact, rebuild } from "@brianjenkins94/clp";
+import { compact, open } from "@brianjenkins94/clp";
 import { GITATTRIBUTES, GITIGNORE, localTracesPath, SILO_DIR, withLines } from "@brianjenkins94/util/silo/layout";
 import * as vscode from "vscode";
 
 import { gunzip } from "../../shared/gzip";
 import { parseTraces, withRun } from "./traces";
 
-const rootOf = (): vscode.Uri | undefined => vscode.workspace.workspaceFolders?.[0]?.uri;
+export const rootOf = (): vscode.Uri | undefined => vscode.workspace.workspaceFolders?.[0]?.uri;
 
 async function read(uri: vscode.Uri): Promise<Uint8Array<ArrayBuffer> | undefined> {
 	return Promise.resolve(vscode.workspace.fs.readFile(uri)).then((bytes) => bytes as Uint8Array<ArrayBuffer>, () => undefined);
@@ -18,7 +19,8 @@ async function write(uri: vscode.Uri, bytes: Uint8Array): Promise<void> {
 }
 
 // (as text, a run's values fill the workspace's 512 MB: 195 MB of them is 3.4 MB so)
-const compacted = (path: string): string => path.replace(/\.jsonl(?:\.gz)?$/u, ".clp");
+const COMPACTED = ".clp";
+const compacted = (path: string): string => path.replace(/\.jsonl(?:\.gz)?$/u, COMPACTED);
 const tracesIn = (root: vscode.Uri, file: string): vscode.Uri => vscode.Uri.joinPath(root, compacted(localTracesPath(file)));
 
 async function readTraces(uri: vscode.Uri): Promise<RunTrace[]> {
@@ -26,7 +28,7 @@ async function readTraces(uri: vscode.Uri): Promise<RunTrace[]> {
 
 	return bytes === undefined
 		? []
-		: await rebuild(bytes) as unknown as RunTrace[];
+		: await (await open(bytes)).records() as unknown as RunTrace[];
 }
 
 async function seeded(root: vscode.Uri): Promise<void> {
@@ -81,7 +83,6 @@ export async function keepRun(run: RunTrace, keep: number): Promise<void> {
 	await changed(tracesIn(root, run.file), (traces) => withRun(traces, run, keep));
 }
 
-// TODO: Delete these two once no browser has traces kept as lines of JSON, zipped or not, as they were until 2026-12-26.
 function tracesFolder(): vscode.Uri | undefined {
 	const root = rootOf();
 
@@ -90,6 +91,26 @@ function tracesFolder(): vscode.Uri | undefined {
 		: vscode.Uri.joinPath(root, localTracesPath(""), "..");
 }
 
+export async function *keptArchives(folder = tracesFolder(), within = ""): AsyncGenerator<{ "file": string; "archive": Archive }> {
+	if (folder === undefined) {
+		return;
+	}
+
+	for (const [name, type] of await Promise.resolve(vscode.workspace.fs.readDirectory(folder)).catch(() => [])) {
+		const uri = vscode.Uri.joinPath(folder, name);
+
+		if (type === vscode.FileType.Directory) {
+			yield* keptArchives(uri, `${within}${name}/`);
+		} else if (name.endsWith(COMPACTED)) {
+			yield {
+				"file": within + name.slice(0, -COMPACTED.length),
+				"archive": await open(await vscode.workspace.fs.readFile(uri) as Uint8Array<ArrayBuffer>)
+			};
+		}
+	}
+}
+
+// TODO: Delete this once no browser has traces kept as lines of JSON, zipped or not, as they were until 2026-12-26.
 export async function compactKept(keep: number, folder = tracesFolder()): Promise<void> {
 	if (folder === undefined) {
 		return;

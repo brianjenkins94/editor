@@ -13,6 +13,13 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "commands": [
+      {
+        "command": "margin.find",
+        "title": "Find a Value Runs Saw…",
+        "category": "Margin"
+      }
+    ],
     "paneViews": [
       {
         "id": "margin",

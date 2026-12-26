@@ -1,0 +1,5 @@
+{
+  "title": "Compacted records added to in place",
+  "why": "Keeping one more run rebuilds the file's runs and packs them all again. packages/clp could put new records after the old in a part of their own, with the strings they add, and pack the parts together when there are many, as YScope's CLP grows. The Margin has little need of it, as it keeps a file's last 8 runs and counts the ones alike: it's for what only grows, like logs, or a machine's every run.",
+  "parent": "F-213"
+}

@@ -1,5 +1,0 @@
-{
-  "title": "A value looked for across kept runs",
-  "why": "Type a value and see which kept runs saw it, on which line of which file, and go there. packages/clp's search (F-213) answers from each file's strings, 2.3 MB for the 163 runs a browser kept on 2026-12-26, but nothing in the editor asks it yet. A person's view or command comes first, then an agent's tool that asks the same (README, *Agent tools*).",
-  "parent": "F-57"
-}

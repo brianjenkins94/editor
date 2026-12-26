@@ -1,0 +1,5 @@
+{
+  "title": "An agent looks for a value across kept runs",
+  "why": "Margin: Find a Value Runs Saw (F-57) answers a person which code saw a value, and when. An agent asks the same by running the program again, or with nothing. A tool would ask the same search (README, *Agent tools*).",
+  "parent": "F-57"
+}

@@ -191,11 +191,41 @@ function rowOfLine(line: number, lineValues: LiveValue[], ordered: Map<string, s
 	};
 }
 
+const functionOf = (call: LiveCall): string => `${call.name}:${String(call.line)}`;
+
+// What to pick and hold for the Margin to show the turn a value was seen in.
+export function turnOf(values: LiveValue[], calls: Map<number, LiveCall>, { "call": id, turns }: Pick<LiveValue, "call" | "turns">): { "picked"?: Picker; "held"?: string } {
+	const call = calls.get(id);
+	const alike = call === undefined
+		? []
+		: [
+				...calls.values()
+			].filter((each) => functionOf(each) === functionOf(call)).map((each) => each.id).toSorted((left, right) => left - right);
+	const inOrder = [
+		...new Set(homed(values).filter((value) => value.call === id && value.turns.length === turns.length).map((value) => value.turns.join(".")))
+	].toSorted(compareTurns);
+
+	return {
+		...call === undefined
+			? {}
+			: {
+					"picked": {
+						"function": functionOf(call),
+						"index": alike.indexOf(id),
+						"count": alike.length
+					}
+				},
+		...turns.length === 0
+			? {}
+			: { "held": `${String(id)}/${String(turns.length)}#${String(inOrder.indexOf(turns.join(".")))}` }
+	};
+}
+
 export function rowsOf(values: LiveValue[], calls: Map<number, LiveCall>, picked = new Map<string, number>()): Row[] {
 	const byFunction = new Map<string, LiveCall[]>();
 
 	for (const call of calls.values()) {
-		const key = `${call.name}:${call.line}`;
+		const key = functionOf(call);
 
 		const each = byFunction.get(key);
 

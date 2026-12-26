@@ -4,6 +4,7 @@ import type { Rule } from "@brianjenkins94/util/silo/policy";
 import { refreshPane } from "@brianjenkins94/editor-api/pane";
 import * as vscode from "vscode";
 import { installCoverage } from "./coverage";
+import { findValue } from "./find";
 import { ordered } from "./posted";
 import { endMarks, installValues, runsShown, valueItems, valuesState } from "./values";
 
@@ -118,6 +119,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	installValues(context, undefined, redraw, clear, order);
 
 	context.subscriptions.push(
+		vscode.commands.registerCommand("margin.find", findValue),
 		vscode.commands.registerCommand("margin.paneView", (uri: unknown): PaneContent | undefined => {
 			if (typeof uri !== "string") {
 				return undefined;
