@@ -109,7 +109,7 @@ const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
 
 // A command a program starts, run as the terminal runs it, over the same files and catalog (D-46), in the terminal the
 // program is in for the streams it shares with it, else with none to show it in. One that neither the catalog nor just-bash has isn't there, as a machine without it says (ENOENT).
-export async function runCommand(api: VscodeApi, hub: Hub, command: string, args: string[], { cwd, env, input, signal, terminal: [reads, writes, errs] = [false, false, false], lent }: { "terminal"?: ChildStart["terminal"]; "lent": Lending; "cwd": string; "env": Record<string, string | undefined>; "input"?: string; "signal"?: AbortSignal }): Promise<Spawned> {
+export async function runCommand(api: VscodeApi, hub: Hub, command: string, args: string[], { cwd, env, input, signal, "terminal": [reads, writes, errs] = [false, false, false], lent }: { "terminal"?: ChildStart["terminal"]; "lent": Lending; "cwd": string; "env": Record<string, string | undefined>; "input"?: string; "signal"?: AbortSignal }): Promise<Spawned> {
 	const module = await import("just-bash/browser");
 
 	if (!COMMANDS.some((each) => each.name === command) && !module.getCommandNames().includes(command)) {
@@ -131,6 +131,7 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 			lent.write?.(stream, data);
 		}
 	};
+
 	let session: BashSession | undefined;
 	// (what its jobs print, after what it printed itself)
 	const later = { "out": "", "err": "" };
@@ -144,7 +145,9 @@ export async function runCommand(api: VscodeApi, hub: Hub, command: string, args
 		"runner": served,
 		"hub": hub,
 		"writeLive": function(stream, data) {
-			if (stream === "out" ? writes : errs) {
+			if (stream === "out"
+				? writes
+				: errs) {
 				show(stream, data);
 			} else {
 				later[stream] += data;
@@ -458,27 +461,25 @@ export function createBashProcess(api: VscodeApi, runner: NodeRunner, hub: Hub, 
 
 			if (typing === undefined) {
 				ahead += character;
-			} else {
-				if (code === 0x0D || code === 0x0A) {
-					fire("\r\n");
-					typing(`${stdinBuffer}\n`);
-					stdinBuffer = "";
-				} else if (code === 0x7F || code === 0x08) {
-					if (stdinBuffer !== "") {
-						stdinBuffer = stdinBuffer.slice(0, -1);
-						fire("\b \b");
-					}
-				} else if (code === 0x04) {
-					if (stdinBuffer === "") {
-						typing(null);
-					} else {
-						typing(stdinBuffer);
-						stdinBuffer = "";
-					}
-				} else if (code >= 0x20 || code === 0x09) {
-					fire(character);
-					stdinBuffer += character;
+			} else if (code === 0x0D || code === 0x0A) {
+				fire("\r\n");
+				typing(`${stdinBuffer}\n`);
+				stdinBuffer = "";
+			} else if (code === 0x7F || code === 0x08) {
+				if (stdinBuffer !== "") {
+					stdinBuffer = stdinBuffer.slice(0, -1);
+					fire("\b \b");
 				}
+			} else if (code === 0x04) {
+				if (stdinBuffer === "") {
+					typing(null);
+				} else {
+					typing(stdinBuffer);
+					stdinBuffer = "";
+				}
+			} else if (code >= 0x20 || code === 0x09) {
+				fire(character);
+				stdinBuffer += character;
 			}
 		}
 	};
@@ -844,9 +845,13 @@ function runIn(shell: Shell, line: string, signal: AbortSignal): Promise<{ "exit
 
 const SERVED_MS = 5000;
 
+const SHOWN_MS = 1000;
+
+const SHOWN_LINES = 20;
+
 export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, parent: Logger = log): void {
 	served = runner;
-	serve(hub, "terminal.run", async (args, { signal }) => {
+	serve(hub, "terminal.run", async (args, { signal, progress }) => {
 		const { line, terminal } = args as { "line": string; "terminal"?: number };
 
 		using span = parent.span("editor.workbench.terminal.run", { "op": line });
@@ -897,6 +902,20 @@ export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, par
 			}
 		});
 
+		// (how it's going, for a caller that listens: the end of what the terminal shows, as it changes)
+		const endOf = (): string => (tails.get(number)?.text ?? "").split("\n").slice(-SHOWN_LINES).join("\n").replaceAll(ESCAPES, "");
+		let shown = endOf();
+		const showing = setInterval(function() {
+			const end = endOf();
+
+			if (end !== shown) {
+				shown = end;
+				progress(`terminal ${String(number)}:\n${end}`);
+			}
+		}, SHOWN_MS);
+
+		progress(`terminal ${String(number)}`);
+
 		try {
 			const answer = await Promise.race([
 				runIn(shell, line, signal),
@@ -940,6 +959,7 @@ export function serveTerminals(api: VscodeApi, runner: NodeRunner, hub: Hub, par
 
 			return { "terminal": number, "exitCode": answer.exitCode, "output": answer.output };
 		} finally {
+			clearInterval(showing);
 			listening.dispose();
 			unfollow();
 		}

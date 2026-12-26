@@ -34,6 +34,39 @@ const CONFIG_FILES = [
 	"eslint.config.mts"
 ];
 
+// The project of a workspace with no tsconfig.json, which the type-aware rules read as they'd read its own: every file in
+// it, as the TypeScript server takes a file that's in no project.
+const STAND_IN = {
+	"compilerOptions": {
+		"allowJs": true,
+		"jsx": "preserve",
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"noEmit": true,
+		"skipLibCheck": true,
+		"target": "esnext"
+	},
+	"include": ["/workspace/**/*"],
+	"exclude": ["/workspace/**/node_modules"]
+};
+
+function standIn(): Linter.Config[] {
+	if (fs.existsSync("/workspace/tsconfig.json")) {
+		return [];
+	}
+
+	fs.writeFileSync("/eslint/tsconfig.json", JSON.stringify(STAND_IN));
+
+	return [
+		{
+			"files": ["**/*.{ts,tsx,mts,cts}"],
+			"languageOptions": {
+				"parserOptions": { "projectService": false, "project": "/eslint/tsconfig.json" }
+			}
+		}
+	];
+}
+
 // The bundle, run here, with Node's built-ins from almostnode, and the files it reads beside it written where it looks
 // for them. Then the workspace's own config, in almostnode: its import of util/eslint is the bundle's config, and what
 // else it imports is installed as a program's is (F-48). Loaded once.
@@ -84,10 +117,14 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<Bundle
 	fs.writeFileSync("/eslint/config.mjs", "export default globalThis.__bundledConfig;\n");
 	fs.writeFileSync("/eslint/import.mjs", "export default (file) => import(file);\n");
 
+	const config = [
+		...bundled.config,
+		...standIn()
+	];
 	const file = CONFIG_FILES.map((name) => `/workspace/${name}`).find((path) => fs.existsSync(path));
 
 	if (file === undefined) {
-		return bundled;
+		return { "ESLint": bundled.ESLint, "config": config };
 	}
 
 	const imported = await (runtime.requireFrom("/eslint/import.mjs")("/eslint/import.mjs") as { "default": (file: string) => Promise<{ "default": Linter.Config | Linter.Config[] }> }).default(file);
@@ -95,7 +132,7 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<Bundle
 	return {
 		"ESLint": bundled.ESLint,
 		"config": [
-			...bundled.config,
+			...config,
 			...[imported.default].flat()
 		]
 	};

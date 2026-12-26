@@ -28,15 +28,23 @@ export interface PageToolSpec {
 	"inputSchema": Record<string, unknown>;
 	/** How long a caller waits for the answer (ms) unless the call passes its own `timeoutMs`. Default 30000. */
 	"timeoutMs"?: number;
+	/** Past this long, an agent's call answers with how it's going and goes on (util/mcp's calls_wait gives the rest). */
+	"yieldMs"?: number;
 	"steps"?: true;
+}
+
+export interface PageToolContext {
+	"signal": AbortSignal;
+	/** Says how it's going, to whoever called. */
+	"progress": (said: unknown) => void;
 }
 
 export interface PageTool extends Omit<PageToolSpec, "steps"> {
 	/** Runs in the page; its result must be structured-clonable / JSON-safe. `signal` aborts when the caller gives up
 	 *  (its timeout, or it cancelled) — pass it on to anything the tool waits for. */
-	"handler": (args: Record<string, unknown>, context: { "signal": AbortSignal }) => unknown;
+	"handler": (args: Record<string, unknown>, context: PageToolContext) => unknown;
 	/** The same call, for the person to step through: it may take as long as they do. */
-	"step"?: (args: Record<string, unknown>, context: { "signal": AbortSignal }) => unknown;
+	"step"?: (args: Record<string, unknown>, context: PageToolContext) => unknown;
 }
 
 /** A tab's served page tools: unsubscribe all of it by calling it; `add` serves more (a page that learns what it is
@@ -58,7 +66,7 @@ export function servePageToolSet(hub: Hub, tab: string, tools: PageTool[]): Page
 			}
 		}
 
-		for (const { name, description, inputSchema, timeoutMs, handler, step } of more) {
+		for (const { name, description, inputSchema, timeoutMs, yieldMs, handler, step } of more) {
 			const spec: PageToolSpec = {
 				"name": name,
 				"description": description,
@@ -66,16 +74,19 @@ export function servePageToolSet(hub: Hub, tab: string, tools: PageTool[]): Page
 				...timeoutMs === undefined
 					? {}
 					: { "timeoutMs": timeoutMs },
+				...yieldMs === undefined
+					? {}
+					: { "yieldMs": yieldMs },
 				...step === undefined
 					? {}
 					: { "steps": true }
 			};
 
 			specs.push(spec);
-			added.push(serve(hub, PAGE_TOOL + "." + name + "." + tab, async (args, { signal }) => handler((args ?? {}) as Record<string, unknown>, { "signal": signal })));
+			added.push(serve(hub, PAGE_TOOL + "." + name + "." + tab, async (args, { signal, progress }) => handler((args ?? {}) as Record<string, unknown>, { "signal": signal, "progress": progress })));
 
 			if (step !== undefined) {
-				added.push(serve(hub, PAGE_TOOL_STEP + "." + name + "." + tab, async (args, { signal }) => step((args ?? {}) as Record<string, unknown>, { "signal": signal })));
+				added.push(serve(hub, PAGE_TOOL_STEP + "." + name + "." + tab, async (args, { signal, progress }) => step((args ?? {}) as Record<string, unknown>, { "signal": signal, "progress": progress })));
 			}
 
 			added.push(function() {
@@ -164,15 +175,35 @@ if (isEntry(import.meta)) {
 	// tools added later can be withdrawn, leaving the rest, and one that steps says so and serves its step apart
 	{
 		const hub = createHub();
-		const set = servePageToolSet(hub, "t3", [{ "name": "kept", "description": "", "inputSchema": {}, "handler": () => "kept" }]);
-		const withdraw = set.add([{ "name": "shop_total", "description": "", "inputSchema": {}, "handler": () => "ran", "step": () => "stepped" }]);
+		const set = servePageToolSet(hub, "t3", [
+			{
+				"name": "kept",
+				"description": "",
+				"inputSchema": {},
+				"handler": () => "kept"
+			}
+		]);
+		const withdraw = set.add([
+			{
+				"name": "shop_total",
+				"description": "",
+				"inputSchema": {},
+				"handler": () => "ran",
+				"step": () => "stepped"
+			}
+		]);
 		const rpc = createRpcClient(hub);
 		const listed = async () => (await rpc.request("page_tools.t3", undefined, { "timeoutMs": 1000 }) as PageToolSpec[]).map(({ name, steps }) => [name, steps]);
 
-		assert.deepEqual(await listed(), [["kept", undefined], ["shop_total", true]]);
+		assert.deepEqual(await listed(), [
+			["kept", undefined],
+			["shop_total", true]
+		]);
 		assert.equal(await rpc.request("tool_step.shop_total.t3", {}, { "timeoutMs": 1000 }), "stepped");
 		withdraw();
-		assert.deepEqual(await listed(), [["kept", undefined]]);
+		assert.deepEqual(await listed(), [
+			["kept", undefined]
+		]);
 		assert.equal(await rpc.request("tool.kept.t3", {}, { "timeoutMs": 1000 }), "kept");
 	}
 

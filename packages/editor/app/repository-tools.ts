@@ -16,9 +16,21 @@ export function followRepositoryTools(hub: Hub, set: PageToolSet, taken: Set<str
 	let withdraw: (() => void) | undefined;
 
 	function toolOf({ name, description, inputSchema }: PageToolSpec): PageTool {
-		const call = (step: boolean): PageTool["handler"] => (args, { signal }) => rpc.request(REPOSITORY_TOOL_CALL, { "name": name, "args": args, "step": step }, { "timeoutMs": Infinity, "waitForResponderMs": RESPONDER_MS, "signal": signal });
+		const call = (step: boolean): PageTool["handler"] => (args, { signal, progress }) => rpc.request(REPOSITORY_TOOL_CALL, { "name": name, "args": args, "step": step }, {
+			"timeoutMs": Infinity,
+			"waitForResponderMs": RESPONDER_MS,
+			"signal": signal,
+			"onProgress": progress
+		});
 
-		return { "name": name, "description": description, "inputSchema": inputSchema, "timeoutMs": CALL_MS, "handler": call(false), "step": call(true) };
+		return {
+			"name": name,
+			"description": description,
+			"inputSchema": inputSchema,
+			"timeoutMs": CALL_MS,
+			"handler": call(false),
+			"step": call(true)
+		};
 	}
 
 	async function refresh(): Promise<void> {
@@ -35,13 +47,17 @@ export function followRepositoryTools(hub: Hub, set: PageToolSet, taken: Set<str
 		if (now !== served) {
 			served = now;
 			withdraw?.();
-			withdraw = ours.length === 0 ? undefined : set.add(ours.map(toolOf));
+			withdraw = ours.length === 0
+				? undefined
+				: set.add(ours.map(toolOf));
 		}
 	}
 
 	hub.subscribe(REPOSITORY_TOOLS_CHANGED, function() {
 		refresh().catch(function(error: unknown) {
-			log.warn("the repository's tools couldn't be read", { "error": String(error) });
+			log.warn("the repository's tools couldn't be read", {
+				"error": String(error)
+			});
 		});
 	});
 }

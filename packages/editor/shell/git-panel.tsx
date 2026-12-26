@@ -60,6 +60,8 @@ function GitPanel({ diff, needed, hub, headerEnd }: { "diff": ReturnType<typeof 
 
 	const deselected = useRef(new Set<string>()).current;
 	const unofferedSeen = useRef(new Set<string>()).current;
+	// (with every change turned off, one listed since is off too: what's picked is what the person picked)
+	const listed = useRef({ "paths": new Set<string>(), "picked": true }).current;
 	const lineDeselect = useRef(new Map<string, Set<number>>()).current;
 	const changedCount = useRef(new Map<string, number>()).current;
 	const formRef = useRef<InlineForm>(null);
@@ -152,6 +154,14 @@ function GitPanel({ diff, needed, hub, headerEnd }: { "diff": ReturnType<typeof 
 				deselected.add(file.path);
 			}
 		}
+
+		for (const { path } of next) {
+			if (!listed.picked && !listed.paths.has(path)) {
+				deselected.add(path);
+			}
+		}
+
+		listed.paths = new Set(next.map(({ path }) => path));
 
 		for (const path of [
 			...lineDeselect.keys()
@@ -249,6 +259,7 @@ function GitPanel({ diff, needed, hub, headerEnd }: { "diff": ReturnType<typeof 
 	const toggleAll = (checked: boolean): void => {
 		deselected.clear();
 		lineDeselect.clear();
+		listed.picked = checked;
 
 		if (!checked) {
 			for (const file of files) {

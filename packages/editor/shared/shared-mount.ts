@@ -8,6 +8,7 @@ interface Writing {
 	"spareFloor": number;
 	"recycled": number[];
 	"retired": [offset: number, size: number][];
+	"allocate": (size: number) => number;
 	"free": (block: number) => void;
 	"pushSpare": (block: number) => void;
 	"appendPending": (offset: number, size: number) => void;
@@ -37,7 +38,20 @@ function mend(store: SharedStore): void {
 
 	mended.add(writing);
 
-	const { pushSpare, commit } = writing;
+	const { allocate, pushSpare, commit } = writing;
+
+	// (ZenFS says "sbfs: no free extent is large enough")
+	writing.allocate = function(this: Writing, size) {
+		try {
+			return allocate.call(this, size);
+		} catch (error) {
+			if ((error as { "code"?: string }).code === "ENOSPC") {
+				(error as Error).message = `There's no room for this in the ${String(Math.round(this.store.byteLength / 1024 / 1024))} MB here. Delete what can be made again, like a build's output.`;
+			}
+
+			throw error;
+		}
+	};
 
 	writing.pushSpare = function(this: Writing, block) {
 		while (this.spareHead !== 0 && this.spareCount === 0 && this.spareFloor > 0) {
@@ -157,4 +171,13 @@ if (isEntry(import.meta)) {
 	}
 
 	assert.ok(before - free() < 5 * 4096, `${String(before - free())} bytes are gone`);
+
+	// A write there's no room for says so, and what to do: here, room enough in all, but in pieces too small for it.
+	vfs.mount("/pieces", sharedMount(new SharedArrayBuffer(4 * 1024 * 1024)));
+
+	const pieces = Array.from({ "length": 48 }, (_, piece) => `/pieces/${String(piece)}`);
+
+	pieces.forEach((piece) => { fs.writeFileSync(piece, new Uint8Array(64 * 1024)); });
+	pieces.filter((_, piece) => piece % 2 === 0).forEach((piece) => { fs.rmSync(piece); });
+	assert.throws(() => { fs.writeFileSync("/pieces/large", new Uint8Array(1536 * 1024)); }, { "code": "ENOSPC", "message": /no room for this in the 4 MB here/u });
 }

@@ -1,5 +1,0 @@
-{
-  "title": "A long tool call says how it's going",
-  "why": "An agent that starts something slow keeps hearing about it, so the person it works for does too. Asked for on 2026-12-25, when eight specs ran for nine minutes behind one terminal_run and the person asked if it was stuck. Two halves. A call yields: past a time, it answers with what it has so far and a name for the rest, which goes on, and is asked for again by that name, waiting for more or for the end. That's the half an agent needs, as it reads nothing until a call answers. And it reports progress meanwhile, for the person's own screen: the framework's tools can (`progress` in lib's util/mcp/tool.ts, sent only to a client that asks for it), and none of debug-mcp's or the editor's does. Yielding belongs in the framework too, where every tool that says it can be long gets it alike: terminal_run, runs_tests, code_problems and git_commit's wait for the project. Today terminal_run answers early only for a server or a question, and giving up on it stops what it runs.",
-  "parent": "F-36"
-}

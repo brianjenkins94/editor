@@ -1,5 +1,0 @@
-{
-  "title": "Lint without a tsconfig",
-  "why": "A TypeScript file is linted in a workspace that has no tsconfig.json. The editor's config, lib's util/eslint, names tsconfig.json as the project its type-aware rules read, so without one each TypeScript file gets a single error, \"Parsing error: Could not read Project Service default project 'tsconfig.json'\", and nothing else ESLint would find. Seen 2026-12-25 in CI's empty workspace, where it came before TypeScript's own error in Problems. The editor could lint with TypeScript's defaults there, as its TypeScript server does, or leave the type-aware rules out.",
-  "parent": "F-114"
-}

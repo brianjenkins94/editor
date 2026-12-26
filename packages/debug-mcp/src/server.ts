@@ -38,7 +38,7 @@ import { sessionReader } from "./reader";
 import { LOOPBACK, mcpSessions } from "./sessions";
 import { RecordStore } from "./store";
 
-/** Origins allowed to connect. Loopback (any port) for local dev, plus the deployed Pages origin — so the
+/** Origins allowed to connect. Loopback (any port) for local dev, plus where the editor is deployed — so the
  *  PUBLIC site can still reach a debug-mcp on YOUR machine over `ws://localhost` (loopback is exempt from
  *  mixed-content blocking). The check matters: without it any site you visit could open your debug-mcp and read
  *  your logs, or call the page tools (which include in-page `eval`). Extra origins via `origins`. A connection
@@ -58,7 +58,7 @@ function originAllowed(origin: string | undefined, extra: string[]): boolean {
 		}
 	} catch { /* malformed origin — fall through to the allowlist */ }
 
-	return ["https://brianjenkins94.github.io", ...extra].includes(origin);
+	return ["https://editor.unusuallygood.dev", "https://brianjenkins94.github.io", ...extra].includes(origin);
 }
 
 export interface DebugMcp {

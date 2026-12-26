@@ -13,9 +13,17 @@ export function createToolHost(hub: Hub): ToolHost {
 	const rpc = createRpcClient(hub);
 
 	return {
-		"request": async (name, args, signal, timeoutMs, timeoutMessage) => {
+		"request": async (name, args, context, timeoutMs, timeoutMessage) => {
+			const options = { "timeoutMs": timeoutMs ?? Infinity, "waitForResponderMs": RESPONDER_MS };
+
 			try {
-				return await rpc.request(name, args, { "timeoutMs": timeoutMs ?? Infinity, "waitForResponderMs": RESPONDER_MS, "signal": signal });
+				return await rpc.request(name, args, "progress" in context
+					? {
+							...options,
+							"signal": context.signal,
+							"onProgress": (said) => { context.progress(0, undefined, String(said)); }
+						}
+					: { ...options, "signal": context });
 			} catch (error) {
 				if (error instanceof RpcError && error.code === "timeout" && timeoutMessage !== undefined) {
 					throw new Error(timeoutMessage, { "cause": error });
@@ -32,15 +40,20 @@ export function toPageTools(tools: EditorTool[]): PageTool[] {
 		"name": tool.name,
 		"description": tool.config.description,
 		"inputSchema": z.toJSONSchema(z.object(tool.config.inputSchema as z.ZodRawShape)),
-		...timeoutMs === undefined ? {} : { "timeoutMs": timeoutMs },
-		"handler": async (args, { signal }) => {
+		...timeoutMs === undefined
+			? {}
+			: { "timeoutMs": timeoutMs },
+		...tool.config.yieldMs === undefined
+			? {}
+			: { "yieldMs": tool.config.yieldMs },
+		"handler": async (args, { signal, progress }) => {
 			const context: ToolContext = {
 				"signal": signal,
 				"elicit": unavailable("ask for input"),
 				"confirm": unavailable("ask the person"),
 				"addTool": () => { throw new Error("a page tool can't add tools"); },
 				"updateTool": () => { throw new Error("a page tool can't update tools"); },
-				"progress": () => undefined,
+				"progress": (_count, _total, said) => { progress(said); },
 				"confidence": () => undefined
 			};
 

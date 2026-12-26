@@ -3,6 +3,7 @@ import type { ToolFamily, ToolHost } from "../host";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
 import { cut, cutFiles } from "../cut";
+import { YIELD_MS } from "../host";
 
 // (TypeScript loads the project the first time; a commit doesn't wait on it longer)
 const COMPARING_MS = 120_000;
@@ -121,6 +122,7 @@ const git: ToolFamily = ({ request }) => [
 			"name": "git_commit",
 			"config": {
 				"description": "Commit every change, or the files given — each whole, or only some of its hunks (ids from git_review) — with a message. The working tree keeps what isn't committed. Returns { oid, broke?, unchecked? }: broke is the errors TypeScript and ESLint find that weren't there before the change, in the files committed and those importing them, as code_made gives them: they're this change's, so fix them. unchecked is why that couldn't be asked. The first commit in a page waits while the project loads.",
+				"yieldMs": YIELD_MS,
 				"inputSchema": {
 					"message": z.string().describe("The commit message."),
 					"files": z.array(z.union([

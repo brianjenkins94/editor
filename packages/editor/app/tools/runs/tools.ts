@@ -1,6 +1,7 @@
 import type { ToolFamily } from "../host";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
+import { YIELD_MS } from "../host";
 
 const runs: ToolFamily = ({ request }) => [
 	{
@@ -20,13 +21,14 @@ const runs: ToolFamily = ({ request }) => [
 			"name": "runs_tests",
 			"config": {
 				"description": "Run test files as Run File runs them (node:test in the editor's debugger, one file after another, each run kept) and get each test's outcome back, beside how it came out before (before), so a newly failing test reads apart from one failing all along. Without files, the stale ones runs_affected picks run. A file that stops at a call your policy hasn't decided is asking, in the Margin, and the files after it aren't run (left). A file that failed with no test failing has its output's end. Returns { files: [{ file, exit?, tests: [{ id, outcome, ms?, before? }], output?, asking?, running?, stopped? }], left }.",
+				"yieldMs": YIELD_MS,
 				"inputSchema": {
 					"files": z.array(z.string()).optional().describe("Test files, from the workspace's root; default, the stale ones the change needs.")
 				}
 			},
-			"handler": async ({ files }, { signal }) => ok(request("tests.run", files === undefined
+			"handler": async ({ files }, context) => ok(request("tests.run", files === undefined
 				? {}
-				: { "files": files }, signal))
+				: { "files": files }, context))
 		})
 	},
 	{
@@ -35,6 +37,7 @@ const runs: ToolFamily = ({ request }) => [
 			"name": "runs_notice",
 			"config": {
 				"description": "What a test file's tests, or a module's inline tests, notice broken, as Tests: What This File's Tests Notice Broken checks it: they run whole, then again with a statement they ran left out, one at a time, until each has noticed one. One that notices none of them is a drop candidate (drop), marked in Problems, for a person to decide: say so, don't delete it. These runs write only to their temporary folder and start and fetch nothing, so a test that needs more is unchecked, with why and the last it said. They aren't kept, but what each test noticed is, so runs_suspects doesn't name it again until its file changes. Returns { file, runs, tests: [{ id, statements, tried, noticed?, unchecked? }], drop, unchecked?, said?, stopped? }.",
+				"yieldMs": YIELD_MS,
 				"inputSchema": {
 					"file": z.string().describe("The test file, or module with inline tests, from the workspace's root.")
 				}

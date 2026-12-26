@@ -1,4 +1,4 @@
-import type { Hub } from "@brianjenkins94/hub";
+import type { Hub, ServeContext } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { Reacher, RunEnvelope } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
@@ -181,7 +181,7 @@ export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitR
 		};
 	}
 
-	async function run(given?: string[]): Promise<Ran> {
+	async function run(given: string[] | undefined, { signal, progress }: Pick<ServeContext, "progress" | "signal">): Promise<Ran> {
 		using span = log.span("editor.workbench.tests-needed.run");
 
 		const files = given ?? [
@@ -193,9 +193,15 @@ export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitR
 		for (const [index, file] of files.entries()) {
 			let answer: FileAnswer;
 
+			signal.throwIfAborted();
+			progress(`${String(index)} of ${String(files.length)} files run${index === 0
+				? ""
+				: `, ${String(ran.filter(({ exit }) => exit !== 0).length)} failed`}; ${file} is running.`);
+
 			try {
-				answer = await rpc.request("run.file", { "path": file, "timeoutMs": RUN_MS }, { "timeoutMs": RUN_MS + 10_000 });
+				answer = await rpc.request("run.file", { "path": file, "timeoutMs": RUN_MS }, { "timeoutMs": RUN_MS + 10_000, "signal": signal });
 			} catch (error) {
+				signal.throwIfAborted();
 				answer = {
 					"exit": 1,
 					"output": [
@@ -254,14 +260,14 @@ export function installTestsNeeded(vscode: typeof vscodeApi, hub: Hub, git: GitR
 
 	serve(hub, "tests.affected", async () => affected());
 
-	serve(hub, "tests.run", async function(args) {
+	serve(hub, "tests.run", async function(args, context) {
 		const { files } = (args ?? {}) as { "files"?: unknown };
 
 		if (files !== undefined && (!Array.isArray(files) || files.some((file) => typeof file !== "string"))) {
 			throw new TypeError("tests.run takes { files? }: test files, from the workspace's root; without, the stale ones the change needs.");
 		}
 
-		return run(files as string[] | undefined);
+		return run(files as string[] | undefined, context);
 	});
 }
 

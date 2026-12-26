@@ -33,6 +33,16 @@ test("ESLint lints a file as it's opened, with the editor's config, and what it 
 	await expect(rows.filter({ "hasText": "no-unused-vars" })).toHaveCount(1, { "timeout": 240_000 });
 });
 
+test("A TypeScript file is linted, its types read, in a workspace with no tsconfig.json", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"later.ts": "export async function later(): Promise<number> {\n\treturn 1;\n}\n\nlater();\n"
+	});
+
+	await openFile(workbench, "later.ts");
+
+	await expect((await problems(workbench)).filter({ "hasText": "no-floating-promises" })).toHaveCount(1, { "timeout": 240_000 });
+});
+
 test("A workspace's config comes after the editor's, so where they differ the workspace's wins", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		"package.json": linting("layered"),

@@ -1,6 +1,6 @@
 {
   "title": "Changes panel",
-  "why": "The shell's right side lists what's changed, opens a file's diff over the editor, picks the files and lines a commit takes, and commits them, or discards a file's change once asked twice. Above the files are the tests the change needs (F-70). It's titled-pane, file-row, diff-view, inline-form and status-line, fed by the shell's code (D-70).",
+  "why": "The shell's right side lists what's changed, opens a file's diff over the editor, picks the files and lines a commit takes, and commits them, or discards a file's change once asked twice. Above the files are the tests the change needs (F-70). It's titled-pane, file-row, diff-view, inline-form and status-line, fed by the shell's code (D-70). With every change turned off, a file that changes after is listed off too, so a commit takes what the person picked and nothing that arrived since (review-panel.spec.ts).",
   "parent": "F-27",
   "owns": [
     "packages/editor/shell/git-panel.tsx",

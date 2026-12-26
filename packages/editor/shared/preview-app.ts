@@ -46,7 +46,7 @@ export function joinApp(hub: Hub, transport: Transport, scope: string, onRecord:
 			...specs.map((spec) => `${PAGE_TOOL}.${spec.name}.${tab}`)
 		]) {
 			if (!served.has(name)) {
-				served.set(name, serve(hub, name, async (args, { signal }) => rpc.request(name, args, { ...CALL, "signal": signal })));
+				served.set(name, serve(hub, name, async (args, { signal, progress }) => rpc.request(name, args, { ...CALL, "signal": signal, "onProgress": progress })));
 			}
 		}
 

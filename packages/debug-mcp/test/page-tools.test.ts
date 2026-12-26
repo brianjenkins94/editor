@@ -4,16 +4,16 @@ import type { Hub } from "@brianjenkins94/hub";
 
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { PageTool } from "../../observability/src/page-tools";
+import type { Exchange } from "../src/exchanges";
+import type { HeldCall } from "../src/hold";
 import type { TestClient } from "../src/testing";
+
 import * as assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-
 import { createHub, requestOnce, serve, serving } from "@brianjenkins94/hub";
 import { until } from "@brianjenkins94/util/until";
 import { PAGE_TOOLS, PAGE_TOOLS_CHANGED, servePageToolSet } from "../../observability/src/page-tools";
 import { TAB_DISCOVER, TAB_HERE } from "../../observability/src/tabs";
-import type { Exchange } from "../src/exchanges";
-import type { HeldCall } from "../src/hold";
 import { EXCHANGE, EXCHANGES } from "../src/exchanges";
 import { AGENT_HOLD, INSPECTOR_PATH } from "../src/hold";
 import { createDebugMcp } from "../src/server";
@@ -105,6 +105,51 @@ test("a call is forwarded to the page and answers with the tool's result", async
 	const invalid = await call("game_status", {});
 
 	assert.equal(invalid.isError, true, "a missing required argument is refused before it reaches the page");
+});
+
+test("a slow tool's call says how it's going and goes on: waited for, it gives its answer, and stopped, the page hears", async () => {
+	const hub = createHub({ "id": "going" });
+	const finish = Promise.withResolvers<string>();
+	let stopped = false;
+	const tool = (name: string, handler: PageTool["handler"]): PageTool => ({
+		"name": name,
+		"description": "",
+		"inputSchema": { "type": "object" },
+		"yieldMs": 100,
+		"handler": handler
+	});
+
+	answerAs(hub, "t8", { "url": "", "title": "" });
+	servePageToolSet(hub, "t8", [
+		tool("specs_run", async (_args, { progress }) => {
+			progress("3 of 8 files run");
+
+			return finish.promise;
+		}),
+		tool("watch_run", async (_args, { signal }) => new Promise((resolve) => {
+			signal.addEventListener("abort", () => {
+				stopped = true;
+				resolve("stopped");
+			});
+		}))
+	]);
+	await connectTab(hub);
+	await toolsWhen((names) => names.includes("watch_run") && names.includes("calls_wait"));
+
+	const { running, soFar } = (await call("specs_run", { "tab": "t8" })).value as { "running": string; "soFar": string };
+
+	assert.equal(soFar, "3 of 8 files run");
+
+	const waiting = call("calls_wait", { "call": running });
+
+	finish.resolve("8 passed");
+	assert.equal((await waiting).value, "8 passed");
+
+	const watching = (await call("watch_run", { "tab": "t8" })).value as { "running": string };
+
+	await call("calls_wait", { "call": watching.running, "stop": true });
+	await until("the page to hear", () => stopped || undefined, { "timeoutMs": 2000 });
+	sockets.pop()?.close();
 });
 
 test("a call waits as long as the tool says (or the call), and the page hears when it gives up", async () => {
@@ -399,11 +444,25 @@ test("a run's question is JUDICIAL's to answer where the person set one, and a c
 test("while something holds the agent's calls, each waits for the person's answer, and a denied one never reaches its tab", async () => {
 	let steps = 0;
 
-	const tab = await linkOver(port, tabHub("held", [{ "name": "game_step", "description": "Step the game.", "inputSchema": { "type": "object", "properties": {} }, "handler": () => {
-		steps += 1;
+	const tab = await linkOver(port, tabHub("held", [
+		{
+			"name": "game_step",
+			"description": "Step the game.",
+			"inputSchema": { "type": "object", "properties": {} },
+			"handler": () => {
+				steps += 1;
 
-		return { "steps": steps };
-	} }, { "name": "shop_total", "description": "The shop's total.", "inputSchema": { "type": "object", "properties": {} }, "handler": () => "ran", "step": () => "stepped" }]));
+				return { "steps": steps };
+			}
+		},
+		{
+			"name": "shop_total",
+			"description": "The shop's total.",
+			"inputSchema": { "type": "object", "properties": {} },
+			"handler": () => "ran",
+			"step": () => "stepped"
+		}
+	]));
 
 	await toolsWhen((names) => names.includes("game_step") && names.includes("shop_total"));
 
@@ -421,14 +480,18 @@ test("while something holds the agent's calls, each waits for the person's answe
 	const link = await linkOver(port, inspector, INSPECTOR_PATH);
 
 	try {
-		await until("debug-mcp sees the hold", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? true : undefined));
+		await until("debug-mcp sees the hold", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held")
+			? true
+			: undefined));
 
 		const denied = await call("game_step");
 
 		assert.equal(denied.isError, true);
 		assert.match(String(denied.value), /denied game_step/u);
 		assert.equal(steps, 0);
-		assert.deepEqual(held.map(({ tool, tab }) => [tool, tab]), [["game_step", "held"]]);
+		assert.deepEqual(held.map(({ tool, tab }) => [tool, tab]), [
+			["game_step", "held"]
+		]);
 
 		answer = { "allow": true };
 		assert.deepEqual((await call("game_step")).value, { "steps": 1 });
@@ -438,12 +501,42 @@ test("while something holds the agent's calls, each waits for the person's answe
 		assert.deepEqual(held.map(({ steps }) => steps), [undefined, undefined, true, true]);
 		// Each is said as it's asked and as it's answered, with what the agent got back; and kept for one that links later.
 		assert.deepEqual(said.slice(0, 6).map(({ tool, choice, outcome, answer }) => [tool, choice, outcome, answer]), [
-			["game_step", undefined, undefined, undefined],
-			["game_step", "denied", undefined, undefined],
-			["game_step", "denied", "failed", "The person denied game_step."],
-			["game_step", undefined, undefined, undefined],
-			["game_step", "allowed", undefined, undefined],
-			["game_step", "allowed", "answered", JSON.stringify({ "steps": 1 }, null, 2)]
+			[
+				"game_step",
+				undefined,
+				undefined,
+				undefined
+			],
+			[
+				"game_step",
+				"denied",
+				undefined,
+				undefined
+			],
+			[
+				"game_step",
+				"denied",
+				"failed",
+				"The person denied game_step."
+			],
+			[
+				"game_step",
+				undefined,
+				undefined,
+				undefined
+			],
+			[
+				"game_step",
+				"allowed",
+				undefined,
+				undefined
+			],
+			[
+				"game_step",
+				"allowed",
+				"answered",
+				JSON.stringify({ "steps": 1 }, null, 2)
+			]
 		]);
 		assert.deepEqual((await requestOnce(inspector, EXCHANGES, { "tab": "held" }) as Exchange[]).map(({ tool, choice }) => [tool, choice]), [
 			["game_step", "denied"],
@@ -456,7 +549,9 @@ test("while something holds the agent's calls, each waits for the person's answe
 		assert.equal(held.length, 4);
 		heard();
 		unserve();
-		await until("debug-mcp sees nothing holds", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? undefined : true));
+		await until("debug-mcp sees nothing holds", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held")
+			? undefined
+			: true));
 		assert.deepEqual((await call("game_step")).value, { "steps": 2 }, "with nothing holding, a call runs as it always has");
 
 		// An agent that stops waiting takes its question back: allowed after that, it doesn't run.
@@ -468,14 +563,20 @@ test("while something holds the agent's calls, each waits for the person's answe
 			return late.promise;
 		});
 
-		await until("debug-mcp sees the hold", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? true : undefined));
+		await until("debug-mcp sees the hold", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held")
+			? true
+			: undefined));
 		await assert.rejects(client.callTool({ "name": "game_step", "arguments": {} }, undefined, { "timeout": 300 }), /timed out/u);
 		await until("the question taken back", () => (stopped ? true : undefined));
 		late.resolve({ "allow": true });
-		await until("it's kept as unanswered", async () => ((await requestOnce(inspector, EXCHANGES, { "tab": "held" }) as Exchange[]).at(-1).choice === "unanswered" ? true : undefined));
+		await until("it's kept as unanswered", async () => ((await requestOnce(inspector, EXCHANGES, { "tab": "held" }) as Exchange[]).at(-1).choice === "unanswered"
+			? true
+			: undefined));
 		assert.equal(steps, 2);
 		unasked();
-		await until("debug-mcp sees nothing holds again", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? undefined : true));
+		await until("debug-mcp sees nothing holds again", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held")
+			? undefined
+			: true));
 
 		// An inspector that goes with a call held can't answer it: the agent hears at once, and it doesn't run.
 		let asked = false;
@@ -485,7 +586,9 @@ test("while something holds the agent's calls, each waits for the person's answe
 
 			return new Promise(() => { /* nobody answers */ });
 		});
-		await until("debug-mcp sees the hold again", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held") ? true : undefined));
+		await until("debug-mcp sees the hold again", () => (serving(debugMcp.inspectors, AGENT_HOLD + ".held")
+			? true
+			: undefined));
 
 		const waiting = call("game_step");
 

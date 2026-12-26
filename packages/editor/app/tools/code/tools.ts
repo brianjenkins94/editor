@@ -1,6 +1,7 @@
 import type { ToolFamily } from "../host";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
+import { YIELD_MS } from "../host";
 
 const code: ToolFamily = ({ request }) => [
 	{
@@ -9,6 +10,7 @@ const code: ToolFamily = ({ request }) => [
 			"name": "code_parses",
 			"config": {
 				"description": "BABLR: Check Which Files Parse (the command): every code file under a folder parsed by BABLR, one at a time, and how much its grammar takes — files and lines — with each file it can't parse and why (a warning on it in Problems too: nothing attaches to code BABLR can't parse). A file is kept by its content, so asking again is quick. Returns { path, files, parsed, lines, parsedLines, ms, cancelled?, unparsable: [{ file, lines, why }] }.",
+				"yieldMs": YIELD_MS,
 				"inputSchema": {
 					"path": z.string().describe("The folder, from the workspace's root (\"\" for all of it)."),
 					"exclude": z.string().optional().describe("A glob of files to leave out, from the folder (node_modules always is): \"**/test/**\", say.")
@@ -36,6 +38,7 @@ const code: ToolFamily = ({ request }) => [
 			"name": "code_problems",
 			"config": {
 				"description": "What TypeScript finds in files and in the files importing them, and ESLint in the files themselves: run it after an edit, as Problems: Check What Changed and What Imports It does, instead of tsc and eslint. Without paths, the files changed since the last commit; a deleted one is checked by what imported it. The errors, and how many warnings there are; the warnings too when asked. The first call waits for both to load the project. `unchecked` is the files no project holds, and those importing them past 100 files. Returns { problems: [{ file, line, column, source, code, severity, message }], errors, warnings, checked, unchecked }.",
+				"yieldMs": YIELD_MS,
 				"inputSchema": {
 					"paths": z.array(z.string()).optional().describe("Code files, relative to the workspace; without, the ones changed."),
 					"warnings": z.boolean().optional().describe("The warnings too, not only how many (default false).")
@@ -50,6 +53,7 @@ const code: ToolFamily = ({ request }) => [
 			"name": "code_made",
 			"config": {
 				"description": "The problems the change since the last commit made, and those it fixed, as Problems: What the Change Made and Fixed… lists them: what code_problems finds in the files changed and those importing them, warnings too, beside what would be found had nothing changed. So a file full of old warnings says only the new one. `by` is the changed files a problem is down to: its own, or the ones its file imports. Returns { made, fixed, unchecked }, each problem as code_problems gives it.",
+				"yieldMs": YIELD_MS,
 				"inputSchema": {}
 			},
 			"handler": async (_args, { signal }) => ok(request("code.made", undefined, signal))
@@ -76,6 +80,7 @@ const code: ToolFamily = ({ request }) => [
 			"name": "code_rename",
 			"config": {
 				"description": "Rename a name everywhere it's used, as Rename Symbol does: its declaration, every use, import and export, in one edit an undo takes back, every file saved. Text that only mentions it (a comment, a record, a string) isn't changed. Returns { renamed, to, changes, files, fixedOnSave: the files ESLint's fixes changed further as they were saved }.",
+				"yieldMs": YIELD_MS,
 				"inputSchema": {
 					"path": z.string().describe("The file, relative to the workspace."),
 					"line": z.number().describe("The line the name is on (1-based)."),
@@ -97,6 +102,7 @@ const code: ToolFamily = ({ request }) => [
 			"name": "code_move",
 			"config": {
 				"description": "Move or rename a file or folder, as a move in the Explorer does: every file importing it follows, and so do its own relative imports, each file it changed saved. Text naming the path (a record, a package.json) isn't changed. Where TypeScript can't say what imports it, nothing is moved. Returns { moved, to, files: the ones whose imports changed, fixedOnSave: those ESLint's fixes changed further as they were saved }.",
+				"yieldMs": YIELD_MS,
 				"inputSchema": {
 					"from": z.string().describe("The file or folder, relative to the workspace."),
 					"to": z.string().describe("Where it goes, relative to the workspace; nothing may be there.")

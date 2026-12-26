@@ -974,9 +974,10 @@ export function rpcReplySubject(id: string): string {
 }
 
 // A cancel rides the call's own subject (`cancel: true`, same id), so it reaches exactly the responder the call did.
-interface RpcCall { "id": string; "replyTo": string; "args"?: unknown; "cancel"?: true }
-interface RpcReply { "id": string; "result"?: unknown; "error"?: string }
-interface Pending { "resolve": (value: unknown) => void; "reject": (error: Error) => void; "timer"?: ReturnType<typeof setTimeout>; "cleanup"?: () => void }
+// (`progress`: the caller listens for it, so one that doesn't, or is older, is never sent any)
+interface RpcCall { "id": string; "replyTo": string; "args"?: unknown; "cancel"?: true; "progress"?: true }
+interface RpcReply { "id": string; "result"?: unknown; "error"?: string; "progress"?: unknown }
+interface Pending { "resolve": (value: unknown) => void; "reject": (error: Error) => void; "onProgress"?: (said: unknown) => void; "timer"?: ReturnType<typeof setTimeout>; "cleanup"?: () => void }
 
 function isRpcReply(value: unknown): value is RpcReply {
 	return typeof value === "object" && value !== null && typeof (value as RpcReply).id === "string";
@@ -1014,6 +1015,8 @@ export interface RpcRequestOptions {
 	/** Aborting rejects the call with `signal.reason` and tells the responder, whose handler sees its own signal
 	 *  abort (see `serve`) — so a long-running call can stop work nobody will read. */
 	"signal"?: AbortSignal;
+	/** What the responder says of how it's going, before its reply (ServeContext's `progress`). */
+	"onProgress"?: (said: unknown) => void;
 }
 
 export interface RpcClient {
@@ -1068,6 +1071,12 @@ export function createRpcClient(hub: Hub): RpcClient {
 			return;
 		}
 
+		if ("progress" in data) {
+			entry.onProgress?.(data.progress);
+
+			return;
+		}
+
 		pending.delete(data.id);
 		entry.cleanup?.();
 
@@ -1094,7 +1103,7 @@ export function createRpcClient(hub: Hub): RpcClient {
 					throw new RpcError("no-responder", `rpc "${name}": no responder within ${options.waitForResponderMs}ms`);
 				}
 
-				const result = await call(name, args, options.timeoutMs, signal, traced?.traceContext);
+				const result = await call(name, args, options, traced?.traceContext);
 
 				traced?.end();
 
@@ -1118,10 +1127,10 @@ export function createRpcClient(hub: Hub): RpcClient {
 		}
 	};
 
-	function call(name: string, args: unknown, timeoutMs = 15000, signal?: AbortSignal, traceContext?: Envelope["traceContext"]): Promise<unknown> {
+	function call(name: string, args: unknown, { timeoutMs = 15000, signal, onProgress }: RpcRequestOptions, traceContext?: Envelope["traceContext"]): Promise<unknown> {
 		return new Promise((resolve, reject) => {
 			const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
-			const entry: Pending = { "resolve": resolve, "reject": reject };
+			const entry: Pending = { "resolve": resolve, "reject": reject, "onProgress": onProgress };
 			// (the caller gives up, by its signal or its timeout, and the responder is told, so its work stops too)
 			const cancel = (reason: unknown): void => {
 				pending.delete(id);
@@ -1154,7 +1163,8 @@ export function createRpcClient(hub: Hub): RpcClient {
 			hub.publish(RPC_CALL + "." + name, {
 				"id": id,
 				"replyTo": hub.id,
-				"args": args
+				"args": args,
+				...onProgress !== undefined && { "progress": true }
 			} satisfies RpcCall, traceContext === undefined
 				? {}
 				: { "traceContext": traceContext });
@@ -1169,6 +1179,8 @@ export function createRpcClient(hub: Hub): RpcClient {
 export interface ServeContext {
 	/** Aborts when the caller cancels. */
 	"signal": AbortSignal;
+	/** Says how it's going to a caller that listens (`onProgress`), until the call is answered. */
+	"progress": (said: unknown) => void;
 	/** The caller's hub id, as it claims it. */
 	"from"?: string;
 	/** The adjacent link the call arrived on (undefined for a call made on this hub). */
@@ -1209,9 +1221,20 @@ export function serve(hub: Hub, name: string, handler: (args: unknown, context: 
 
 		inFlight.set(key, controller);
 
+		const progress = (said: unknown): void => {
+			if (data.progress === true && inFlight.get(key) === controller && !controller.signal.aborted) {
+				hub.publish(RPC_REPLY + "." + replyTo, { "id": id, "progress": said } satisfies RpcReply);
+			}
+		};
+
 		void (async () => {
 			try {
-				const result = await handler(args, { "signal": controller.signal, "from": envelope.from, "link": origin.link });
+				const result = await handler(args, {
+					"signal": controller.signal,
+					"progress": progress,
+					"from": envelope.from,
+					"link": origin.link
+				});
 
 				traced?.end();
 
@@ -1411,6 +1434,24 @@ if (isEntry(import.meta)) {
 		await assert.rejects(rpc.request("slow", {}, { "timeoutMs": 50, "waitForResponderMs": 1000 }), { "code": "timeout" });
 		await flush();
 		assert.equal(stopped, true);
+
+		// (one that says how it's going is heard before its answer, by a caller that listens)
+		const heard: unknown[] = [];
+
+		serve(server, "steps", async function(_args, { progress }) {
+			progress("1 of 2");
+			await flush();
+			progress("2 of 2");
+
+			return "done";
+		});
+		assert.equal(await rpc.request("steps", {}, {
+			"timeoutMs": 1000,
+			"waitForResponderMs": 1000,
+			"onProgress": (said) => { heard.push(said); }
+		}), "done");
+		assert.deepEqual(heard, ["1 of 2", "2 of 2"]);
+		assert.equal(await rpc.request("steps", {}, { "timeoutMs": 1000 }), "done");
 
 		const waiting = createRpcClient(caller);
 		const call = waiting.request("never", {}, { "timeoutMs": 60_000 });

@@ -35,6 +35,25 @@ test("changes listed, a diff opened, the picked one committed, another discarded
 	await expect(workbench.locator("[role='treeitem'][aria-label='review-a.txt']")).toHaveCount(1);
 });
 
+test("with every change turned off, a file that changes since is listed off, and the one picked stays the only one", async ({ page }) => {
+	const workbench = await openEditor(page, { ...READABLE_TERMINAL, "review-d.txt": "d\n" });
+	const { row, all, allChecked } = await changesPanel(page);
+	const picked = (name) => row(name).locator("wa-checkbox input");
+
+	await expect(row("review-d.txt")).toBeVisible({ "timeout": 60_000 });
+	await expect(allChecked).toBeChecked();
+	await all.click();
+	await expect(allChecked).not.toBeChecked();
+	await row("review-d.txt").locator("wa-checkbox").click();
+
+	const terminal = await openTerminal(workbench);
+
+	await terminal.input.pressSequentially("echo e > review-e.txt\n");
+	await expect(row("review-e.txt")).toBeVisible({ "timeout": 30_000 });
+	await expect(picked("review-e.txt")).not.toBeChecked();
+	await expect(picked("review-d.txt")).toBeChecked();
+});
+
 test("a file .gitignore comes to ignore leaves the list, as git status leaves it out", async ({ page }) => {
 	const workbench = await openEditor(page, { ...READABLE_TERMINAL, "review-c.log": "c\n" });
 	const { row } = await changesPanel(page);
