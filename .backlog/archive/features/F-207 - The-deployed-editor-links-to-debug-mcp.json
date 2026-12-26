@@ -1,0 +1,6 @@
+{
+  "title": "The deployed editor links to debug-mcp",
+  "why": "An agent works in the editor at editor.unusuallygood.dev as it does in one served on this computer. It can't today: debug-mcp takes a page from localhost or brianjenkins94.github.io only (originAllowed, packages/debug-mcp/src/server.ts) and refuses that address, so developing in the editor still needs a dev server here to open it from. Letting the address in is one line, and a restart of the debug-mcp that's running. Brave and Chrome also ask the person once before a public site may reach this computer, which the Agent pane says while it waits (F-161).",
+  "parent": "F-36",
+  "went": "Built, in F-36: debug-mcp takes a page from editor.unusuallygood.dev as it does one from this machine."
+}
