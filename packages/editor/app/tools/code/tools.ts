@@ -47,6 +47,17 @@ const code: ToolFamily = ({ request }) => [
 	{
 		"timeoutMs": 600_000,
 		"tool": defineTool({
+			"name": "code_made",
+			"config": {
+				"description": "The problems the change since the last commit made, and those it fixed, as Problems: What the Change Made and Fixed… lists them: what code_problems finds in the files changed and those importing them, warnings too, beside what would be found had nothing changed. So a file full of old warnings says only the new one. `by` is the changed files a problem is down to: its own, or the ones its file imports. Returns { made, fixed, unchecked }, each problem as code_problems gives it.",
+				"inputSchema": {}
+			},
+			"handler": async (_args, { signal }) => ok(request("code.made", undefined, signal))
+		})
+	},
+	{
+		"timeoutMs": 600_000,
+		"tool": defineTool({
 			"name": "code_references",
 			"config": {
 				"description": "Where a name is used, as Find All References finds it: TypeScript's answer, not a text search, so a same-named thing elsewhere isn't in it. Its declaration is. Returns { name, places: [{ file, line, text }], total }.",
@@ -72,7 +83,12 @@ const code: ToolFamily = ({ request }) => [
 					"to": z.string().describe("The new name.")
 				}
 			},
-			"handler": async ({ path, line, name, to }, { signal }) => ok(request("code.rename", { "path": path, "line": line, "name": name, "to": to }, signal))
+			"handler": async ({ path, line, name, to }, { signal }) => ok(request("code.rename", {
+				"path": path,
+				"line": line,
+				"name": name,
+				"to": to
+			}, signal))
 		})
 	},
 	{

@@ -2,12 +2,14 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Message } from "../eslint/worker";
+import type { ChangeProblems, Problem } from "./change-problems";
 import type { OwnExtension } from "./extensions";
 import type { GitReader } from "./git-service";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { serve } from "@brianjenkins94/hub";
 import { workspaceFile } from "../run";
 import { CODE } from "../shared/test-selection";
+import { newlyIn } from "./change-problems";
 import { saveDocument } from "./workspace-tools";
 
 // (how many places, problems and files an answer has at most)
@@ -20,10 +22,10 @@ const LOADING_MS = 540_000;
 const RETRY_MS = 500;
 const SETTLE_MS = 500;
 
-interface Problem { "file": string; "line": number; "column": number; "source": "ts" | "eslint"; "code": string | number | null; "severity": string; "message": string }
-
 // What was found in the files asked about and in those importing them, and what wasn't looked at.
 interface Problems { "problems": Problem[]; "errors": number; "warnings": number; "checked": string[]; "unchecked": string[] }
+
+interface Typed { "problems": Omit<Problem, "source">[]; "before"?: Omit<Problem, "source">[]; "importing"?: Record<string, string[]>; "checked": string[]; "unchecked": string[] }
 
 interface Renamed { "edits"?: { "file": string; "changes": { "start": number; "length": number; "text": string }[] }[]; "error"?: string }
 
@@ -35,12 +37,21 @@ export const codeToolsExtension: OwnExtension = {
 				"command": "editor.code.problems",
 				"title": "Check What Changed and What Imports It",
 				"category": "Problems"
+			},
+			{
+				"command": "editor.code.made",
+				"title": "What the Change Made and Fixed…",
+				"category": "Problems"
 			}
 		]
 	}
 };
 
-const unique = <T>(values: T[]): T[] => [...new Set(values)];
+function unique<T>(values: T[]): T[] {
+	return [
+		...new Set(values)
+	];
+}
 
 // An agent's language tools (F-117), each what a person does with VS Code's own: Find All References, Rename Symbol, a
 // move in the Explorer, and Problems, for files nobody has open.
@@ -199,7 +210,11 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 			throw new Error(`${path}:${String(line)} has no ${name}: ${text.trim()}`);
 		}
 
-		return { "document": document, "position": new vscode.Position(line - 1, column), "name": name };
+		return {
+			"document": document,
+			"position": new vscode.Position(line - 1, column),
+			"name": name
+		};
 	}
 
 	async function save(uris: vscodeApi.Uri[]): Promise<{ "files": string[]; "fixedOnSave": string[] }> {
@@ -212,7 +227,10 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 			}
 		}
 
-		return { "files": files.map(relative), "fixedOnSave": fixedOnSave };
+		return {
+			"files": files.map(relative),
+			"fixedOnSave": fixedOnSave
+		};
 	}
 
 	// What a move changes in the files importing what moved, and in its own imports: worked out before it's made, for a
@@ -252,7 +270,10 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 			const whole = new vscode.WorkspaceEdit();
 
 			for (const [uri, changes] of edits.flatMap((edit) => edit.entries())) {
-				whole.set(uri, [...whole.get(uri), ...changes]);
+				whole.set(uri, [
+					...whole.get(uri),
+					...changes
+				]);
 			}
 
 			return whole;
@@ -265,7 +286,7 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 
 		return {
 			"name": name,
-			"places": await Promise.all(found.slice(0, PLACES).map(async ({ uri, range: { start } }) => ({
+			"places": await Promise.all(found.slice(0, PLACES).map(async ({ uri, "range": { start } }) => ({
 				"file": relative(uri.path),
 				"line": start.line + 1,
 				"text": (await textOf(uri)).split("\n")[start.line].trim().slice(0, 200)
@@ -341,6 +362,36 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 		};
 	});
 
+	const linted = async (path: string, text: string, worth: (message: Message) => boolean = () => true): Promise<Problem[]> => (await lint?.(path, text) ?? []).filter(worth).map((each): Problem => ({
+		"file": relative(path),
+		"line": each.line,
+		"column": each.column,
+		"source": "eslint",
+		"code": each.ruleId,
+		"severity": each.severity === 2
+			? "error"
+			: "warning",
+		"message": each.message
+	}));
+
+	const typed = (problems: Typed["problems"]): Problem[] => problems.map((each): Problem => ({
+		...each,
+		"file": relative(each.file),
+		"source": "ts"
+	}));
+
+	// The projects holding files that are there and those that were, loaded.
+	async function loaded(files: string[], gone: string[]): Promise<void> {
+		const near = await Promise.all(unique(gone.map((path) => path.slice(0, path.lastIndexOf("/")))).map(async (folder) => beside(vscode.Uri.file(folder))));
+
+		for (const uri of [
+			...files.slice(0, 1).map((path) => vscode.Uri.file(path)),
+			...near.filter((each) => each !== undefined)
+		]) {
+			await held(uri);
+		}
+	}
+
 	// (the errors, and the warnings only when asked for: this repository's files have enough to hide a change's one error)
 	async function problemsOf({ paths, "warnings": wanted = false }: { "paths"?: string[]; "warnings"?: boolean } = {}): Promise<Problems> {
 		using span = parent.span("editor.workbench.code-tools.problems");
@@ -354,34 +405,26 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 		const files = await Promise.all(named.filter((path) => !deleted.has(path)).map(async (path) => (await workspaceFile(vscode, path)).path));
 		const gone = named.filter((path) => deleted.has(path)).map((path) => `${root}/${path}`);
 
-		const near = await Promise.all(unique(gone.map((path) => path.slice(0, path.lastIndexOf("/")))).map(async (folder) => beside(vscode.Uri.file(folder))));
-
-		for (const uri of [...files.slice(0, 1).map((path) => vscode.Uri.file(path)), ...near.filter((each) => each !== undefined)]) {
-			await held(uri);
-		}
+		await loaded(files, gone);
 
 		if (files.length === 0 && gone.length === 0) {
-			return { "problems": [], "errors": 0, "warnings": 0, "checked": [], "unchecked": [] };
+			return {
+				"problems": [],
+				"errors": 0,
+				"warnings": 0,
+				"checked": [],
+				"unchecked": []
+			};
 		}
 
 		// (what a change breaks for ESLint is in the file changed, so its importers are TypeScript's alone)
-		const [{ "problems": types, checked, unchecked }, ...linted] = await Promise.all([
-			server<{ "problems": Omit<Problem, "source">[]; "checked": string[]; "unchecked": string[] }>("_history.problems", { "paths": files, "gone": gone, "limit": FILES }),
-			...files.slice(0, FILES).map(async (file) => (await lint?.(file, await textOf(vscode.Uri.file(file))) ?? []).map((each): Problem => ({
-				"file": relative(file),
-				"line": each.line,
-				"column": each.column,
-				"source": "eslint",
-				"code": each.ruleId,
-				"severity": each.severity === 2
-					? "error"
-					: "warning",
-				"message": each.message
-			})))
+		const [{ "problems": types, checked, unchecked }, ...styles] = await Promise.all([
+			server<Typed>("_history.problems", { "paths": files, "gone": gone, "limit": FILES }),
+			...files.slice(0, FILES).map(async (file) => linted(file, await textOf(vscode.Uri.file(file))))
 		]);
 		const problems = [
-			...types.map((each): Problem => ({ ...each, "file": relative(each.file), "source": "ts" })),
-			...linted.flat()
+			...typed(types),
+			...styles.flat()
 		];
 
 		const errors = problems.filter((problem) => problem.severity === "error");
@@ -402,6 +445,83 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 			"unchecked": unchecked.map(relative)
 		};
 	}
+
+	// (what ESLint finds in a file as it was committed, kept until another commit changes it)
+	const committed = new Map<string, { "text": string; "problems": Promise<Problem[]> }>();
+
+	async function lintedBefore(path: string, text: string, worth: (message: Message) => boolean): Promise<Problem[]> {
+		const kept = committed.get(path);
+
+		if (kept?.text === text) {
+			return kept.problems;
+		}
+
+		const problems = linted(path, text, worth);
+
+		committed.set(path, { "text": text, "problems": problems });
+		problems.catch(() => committed.delete(path));
+
+		return problems;
+	}
+
+	// What the change since the last commit made and fixed: what's found now in the files changed and those importing them,
+	// beside what would be had the change not been made.
+	async function madeBy(): Promise<ChangeProblems> {
+		using span = parent.span("editor.workbench.code-tools.made");
+		const changes = (await git.status({ "whole": true })).files.filter((change) => CODE.test(change.path));
+		const pathOf = (change: { "path": string }): string => `${root}/${change.path}`;
+		const gone = changes.filter((change) => change.status === "D").map(pathOf);
+		const files = changes.filter((change) => change.status !== "D").map(pathOf);
+
+		if (changes.length === 0) {
+			return { "made": [], "fixed": [], "unchecked": [] };
+		}
+
+		const texts = Object.fromEntries(await Promise.all(changes.map(async (change) => [
+			pathOf(change),
+			change.status === "A"
+				? ""
+				: (await git.file(change.path)).head
+		] as const)));
+
+		await loaded(files, gone);
+
+		// (what ESLint can fix is fixed as the file's saved)
+		const staying = (message: Message): boolean => message.fixable !== true;
+		const [types, ...styles] = await Promise.all([
+			server<Typed>("_history.problems", {
+				"paths": files,
+				"gone": gone,
+				"limit": FILES,
+				"texts": texts
+			}),
+			...files.slice(0, FILES).map(async (file) => ({
+				"now": await linted(file, await textOf(vscode.Uri.file(file)), staying),
+				"before": await lintedBefore(file, texts[file], staying)
+			}))
+		]);
+		const now = [
+			...typed(types.problems),
+			...styles.flatMap((style) => style.now)
+		];
+		const before = [
+			...typed(types.before ?? []),
+			...styles.flatMap((style) => style.before)
+		];
+		const downTo = (problem: Problem): Problem & { "by": string[] } => ({ ...problem, "by": types.importing?.[`${root}/${problem.file}`]?.map(relative) ?? [problem.file] });
+		const made = newlyIn(now, before).map(downTo);
+		const fixed = newlyIn(before, now).map(downTo);
+
+		span.end({ "files": changes.length, "made": made.length, "fixed": fixed.length });
+
+		return {
+			"made": made.slice(0, PROBLEMS),
+			"fixed": fixed.slice(0, PROBLEMS),
+			"unchecked": types.unchecked.map(relative)
+		};
+	}
+
+	serve(hub, "code.made", madeBy);
 
 	serve(hub, "code.problems", async function(args) {
 		const { paths, warnings } = (args ?? {}) as { "paths"?: unknown; "warnings"?: unknown };
@@ -450,6 +570,48 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 			void vscode.window.showInformationMessage(`${String(errors)} errors and ${String(warnings)} warnings in the ${String(checked.length)} files changed or importing them.${unchecked.length === 0
 				? ""
 				: ` ${String(unchecked.length)} more weren't checked.`}`);
+		} catch (error) {
+			void vscode.window.showErrorMessage(failureText(error));
+		}
+	});
+
+	const listed = (problems: ChangeProblems["made"], icon: (problem: Problem) => string): (vscodeApi.QuickPickItem & { "problem": Problem })[] => problems.map((problem) => ({
+		"label": `$(${icon(problem)}) ${problem.message}`,
+		"description": `${problem.file}:${String(problem.line)}`,
+		"detail": problem.by.includes(problem.file)
+			? undefined
+			: `by ${problem.by.join(", ")}`,
+		"problem": problem
+	}));
+
+	vscode.commands.registerCommand("editor.code.made", async function() {
+		try {
+			const { made, fixed, unchecked } = await vscode.window.withProgress({
+				"location": vscode.ProgressLocation.Notification,
+				"title": "Comparing what's changed with the last commit"
+			}, madeBy);
+			const summary = `${String(made.length)} made, ${String(fixed.length)} fixed since the last commit${unchecked.length === 0
+				? ""
+				: `; ${String(unchecked.length)} files weren't checked`}`;
+
+			if (made.length + fixed.length === 0) {
+				void vscode.window.showInformationMessage(`Problems: ${summary}.`);
+
+				return;
+			}
+
+			const picked = await vscode.window.showQuickPick([
+				...listed(made, (problem) => (problem.severity === "error"
+					? "error"
+					: "warning")),
+				...listed(fixed, () => "check")
+			], { "title": `Problems: ${summary}`, "matchOnDescription": true });
+
+			if (picked !== undefined) {
+				const at = new vscode.Position(picked.problem.line - 1, picked.problem.column - 1);
+
+				await vscode.window.showTextDocument(vscode.Uri.joinPath(vscode.Uri.file(root), picked.problem.file), { "selection": new vscode.Range(at, at) });
+			}
 		} catch (error) {
 			void vscode.window.showErrorMessage(failureText(error));
 		}

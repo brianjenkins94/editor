@@ -59,7 +59,13 @@ const files: ToolFamily = ({ request }) => [
 					"all": z.boolean().optional().describe("Replace every occurrence (default: there must be exactly one).")
 				}
 			},
-			"handler": async ({ path, old, "new": replacement, all, lines }, { signal }) => ok(request("files.edit", { "path": path, "old": old, "new": replacement, "all": all, "lines": lines }, signal))
+			"handler": async ({ path, old, "new": replacement, all, lines }, { signal }) => ok(request("files.edit", {
+				"path": path,
+				"old": old,
+				"new": replacement,
+				"all": all,
+				"lines": lines
+			}, signal))
 		})
 	},
 	{
@@ -67,19 +73,21 @@ const files: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "files_replace",
 			"config": {
-				"description": "Replace exact strings across files, all or nothing: each replacement must be found as it says — once (the default), `count` times, or every time with `all` — and none may overlap another, or nothing changes and the answer says each one that didn't hold. Then it's one edit (an open editor shows it, one undo takes it back) and every file is saved. Use it for a change that spans files (a signature and its callers); for a rename or a move, code_rename and code_move. With preview, the diff it would make and nothing changed; to see what it broke once made, code_problems. Returns { files: [{ path, replaced }], replaced, fixedOnSave: the files ESLint's fixes changed further as they were saved }, or { preview, replaced, diff }.",
+				"description": "Replace exact strings across files, all or nothing: each replacement must be found as it says — once (the default), `count` times, or every time with `all` — and none may overlap another, or nothing changes and the answer says each one that didn't hold, and a name to send only those again by (`again`). Then it's one edit (an open editor shows it, one undo takes it back) and every file is saved. Use it for a change that spans files (a signature and its callers); for a rename or a move, code_rename and code_move. With preview, the diff it would make and nothing changed; to see what it broke once made, code_problems. Returns { files: [{ path, replaced }], replaced, fixedOnSave: the files ESLint's fixes changed further as they were saved }, or { preview, replaced, diff }.",
 				"inputSchema": {
 					"edits": z.array(z.object({
-						"path": z.string().describe("The file, relative to the workspace or absolute under it."),
-						"old": z.string().describe("The exact text to replace."),
-						"new": z.string().describe("What replaces it."),
+						"path": z.string().optional().describe("The file, relative to the workspace or absolute under it."),
+						"old": z.string().optional().describe("The exact text to replace."),
+						"new": z.string().optional().describe("What replaces it."),
+						"edit": z.number().optional().describe("With again: the number of the one it puts right. Alone, that one is left out."),
 						"all": z.boolean().optional().describe("Replace every occurrence, however many."),
 						"count": z.number().optional().describe("How many times it must be found (default 1).")
-					})).describe("The replacements, in any order."),
+					})).describe("The replacements, in any order, each { path, old, new }."),
+					"again": z.string().optional().describe("A refused batch's name, from its answer: edits then holds only the ones that didn't hold, and the rest are as they were sent."),
 					"preview": z.boolean().optional().describe("Say the diff it would make, and change nothing.")
 				}
 			},
-			"handler": async ({ edits, preview }, { signal }) => ok(request("files.replace", { "edits": edits, "preview": preview }, signal))
+			"handler": async ({ edits, again, preview }, { signal }) => ok(request("files.replace", { "edits": edits, "again": again, "preview": preview }, signal))
 		})
 	},
 	{
@@ -109,7 +117,12 @@ const files: ToolFamily = ({ request }) => [
 					"limit": z.number().optional().describe("At most this many matches (default 200); total says how many there are.")
 				}
 			},
-			"handler": async ({ pattern, glob, ignoreCase, limit }, { signal }) => ok(request("files.grep", { "pattern": pattern, "glob": glob, "ignoreCase": ignoreCase, "limit": limit }, signal))
+			"handler": async ({ pattern, glob, ignoreCase, limit }, { signal }) => ok(request("files.grep", {
+				"pattern": pattern,
+				"glob": glob,
+				"ignoreCase": ignoreCase,
+				"limit": limit
+			}, signal))
 		})
 	},
 	{

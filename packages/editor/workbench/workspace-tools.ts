@@ -3,6 +3,7 @@ import type * as vscodeApi from "vscode";
 import { REFS_DIR } from "@brianjenkins94/editor-api/git";
 import { serve } from "@brianjenkins94/hub";
 import { notifications } from "@brianjenkins94/monaco-vscode-api/main";
+import { CODE } from "../shared/test-selection";
 import { unifiedDiff } from "./git-service";
 
 const ROOT = "/workspace";
@@ -17,7 +18,12 @@ const GLOB_RESULTS = 500;
 
 const GREP_BYTES = 1_000_000;
 
-const SAVE_ATTEMPTS = 3;
+// (how long a save is asked for again, and how often)
+const SAVE_MS = 15_000;
+const SAVE_RETRY_MS = 250;
+
+// (how many refused batches of replacements are kept, to be put right)
+const REFUSED = 10;
 
 const EXCLUDE = "{**/node_modules/**,**/.git/**}";
 
@@ -47,11 +53,18 @@ function packageFolderOf(pattern: string): string | undefined {
 // lines may not be where they were.
 export async function saveDocument(document: vscodeApi.TextDocument, file: string): Promise<boolean> {
 	const edited = document.getText();
+	const until = Date.now() + SAVE_MS;
 
-	for (let attempt = 1; !await document.save(); attempt += 1) {
-		if (attempt === SAVE_ATTEMPTS) {
-			throw new Error(`${file} was edited, but VS Code didn't save it (${SAVE_ATTEMPTS} tries): the change is in its editor, unsaved`);
+	// (VS Code drops a save whose code actions' providers change as it's made, as they do while it opens files, and one made
+	// while another of the file's is under way: saved by that one, it isn't dirty)
+	while (!await document.save() && document.isDirty) {
+		if (Date.now() > until) {
+			throw new Error(`${file} was edited, but VS Code didn't save it in ${String(SAVE_MS / 1000)} s: the change is in its editor, unsaved`);
 		}
+
+		await new Promise(function(resolve) {
+			setTimeout(resolve, SAVE_RETRY_MS);
+		});
 	}
 
 	return document.getText() !== edited;
@@ -77,7 +90,7 @@ function occurrences(text: string, old: string): number[] {
 	return at;
 }
 
-export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void {
+export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: ((file: string, text: string) => Promise<string>) | undefined): void {
 	const decoder = new TextDecoder();
 
 	const uriOf = (path: unknown): vscodeApi.Uri => {
@@ -186,13 +199,21 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 
 		const exists = await vscode.workspace.fs.stat(uri).then(() => true, () => false);
 
+		// (fixed before it's made, not opened to be saved: a file VS Code holds open is still there to TypeScript once deleted)
 		if (!exists) {
-			await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(content));
+			const text = CODE.test(uri.path)
+				? await fix?.(uri.path, content).catch(() => content) ?? content
+				: content;
+
+			await vscode.workspace.fs.writeFile(uri, new TextEncoder().encode(text));
 
 			return {
 				"path": relative(uri),
 				"created": true,
-				"lines": content.split("\n").length
+				"lines": text.split("\n").length,
+				...text === content
+					? {}
+					: { "fixedOnSave": true }
 			};
 		}
 
@@ -306,8 +327,46 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		};
 	}));
 
+	// Batches that didn't hold, by a name their answer gives: sent again with only what was wrong put right.
+	const refused = new Map<string, Record<string, unknown>[]>();
+	let refusals = 0;
+
+	function refuse(edits: Record<string, unknown>[], problems: string[]): never {
+		refusals += 1;
+
+		const name = `r${String(refusals)}`;
+
+		refused.set(name, edits);
+		refused.delete(`r${String(refusals - REFUSED)}`);
+
+		throw new Error(`nothing was changed: ${problems.join("; ")}. The rest hold: send { again: "${name}", edits } with only those, each with its number as \`edit\` (and nothing else, to leave it out)`);
+	}
+
+	function putRight(again: unknown, edits: unknown): unknown {
+		if (typeof again !== "string" || !Array.isArray(edits)) {
+			return edits;
+		}
+
+		const earlier = refused.get(again);
+
+		if (earlier === undefined) {
+			throw new Error(`there's no refused batch ${again} here any more: send all of its edits`);
+		}
+
+		const fixes = new Map((edits as Record<string, unknown>[]).map(({ "edit": number, ...rest }) => [number, rest]));
+
+		for (const number of fixes.keys()) {
+			if (earlier[Number(number) - 1] === undefined) {
+				throw new Error(`${again} has ${String(earlier.length)} edits: each here takes the number of the one it puts right, as \`edit\``);
+			}
+		}
+
+		return earlier.map((each, index) => fixes.get(index + 1) ?? each).filter((each) => Object.values(each).some((value) => value !== undefined));
+	}
+
 	serve(hub, "files.replace", async (args) => {
-		const { edits, preview } = (args ?? {}) as { "edits"?: unknown; "preview"?: unknown };
+		const { again, "edits": given, preview } = (args ?? {}) as { "again"?: unknown; "edits"?: unknown; "preview"?: unknown };
+		const edits = putRight(again, given);
 
 		if (!Array.isArray(edits) || edits.length === 0) {
 			throw new TypeError("files.replace takes { edits: [{ path, old, new, all?, count? }] }: the exact texts to replace, in which files");
@@ -371,7 +430,7 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 		}
 
 		if (problems.length > 0) {
-			throw new Error(`nothing was changed: ${problems.join("; ")}`);
+			refuse(edits as Record<string, unknown>[], problems);
 		}
 
 		if (preview === true) {
@@ -450,9 +509,13 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub): void 
 			return vscode.workspace.findFiles(pattern, excludeFor(pattern), most);
 		}
 
-		const selector = { "pattern": new vscode.RelativePattern(vscode.Uri.file(ROOT), pattern) };
+		const selector = {
+			"pattern": new vscode.RelativePattern(vscode.Uri.file(ROOT), pattern)
+		};
 		const found: vscodeApi.Uri[] = [];
-		const folders = [uriOf(folder)];
+		const folders = [
+			uriOf(folder)
+		];
 
 		for (const uri of folders) {
 			for (const [name, type] of await Promise.resolve(vscode.workspace.fs.readDirectory(uri)).catch((): [string, vscodeApi.FileType][] => [])) {

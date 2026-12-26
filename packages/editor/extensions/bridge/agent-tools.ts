@@ -13,7 +13,8 @@ const ICONS: Record<string, string> = {
 	"candidate": "lightbulb",
 	"workaround": "tools",
 	"friction": "error",
-	"oversize": "file-binary"
+	"oversize": "file-binary",
+	"caught": "bug"
 };
 
 const ASKING = { "timeoutMs": 10_000, "waitForResponderMs": 3000 };

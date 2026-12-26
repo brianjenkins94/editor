@@ -30,6 +30,9 @@ export const eslintExtension: OwnExtension = {
 // What a lint found, and the fixed text when it was asked to fix and fixed any.
 interface Linted { "messages": Message[]; "output"?: string }
 
+// A file nobody has open: what ESLint finds in it, and its text with what can be fixed fixed, as saving it would.
+export interface Eslint { "lint": (file: string, text: string) => Promise<Message[]>; "fix": (file: string, text: string) => Promise<string> }
+
 // (`loaded` once ESLint has answered: until then, it's loading the workspace's config and plugins)
 interface Linter { "worker": Worker; "lint": (file: string, text: string, fix?: boolean) => Promise<Linted>; "loaded": () => boolean }
 
@@ -153,8 +156,9 @@ function diagnosticOf(vscode: typeof vscodeApi, message: Message): vscodeApi.Dia
 
 // ESLint lints each JavaScript or TypeScript file of the workspace as it's opened and as it's typed in, and what it
 // finds is in Problems (F-114). It runs in a worker of its own, which keeps ESLint and its config loaded, so only the
-// first file waits on them (D-48). What it gives lints a file nobody has open, for whoever waits on what it finds (F-117).
-export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger = log): ((file: string, text: string) => Promise<Message[]>) | undefined {
+// first file waits on them (D-48). What it gives lints a file nobody has open, for whoever waits on what it finds (F-117),
+// and fixes one as it's made (F-39).
+export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger = log): Eslint | undefined {
 	if (buffer === undefined) {
 		return undefined;
 	}
@@ -212,14 +216,9 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		problems.delete(document.uri);
 	});
 
-	// The edit that fixes what ESLint can fix in the document: none when there's nothing to.
-	async function fixed(document: vscodeApi.TextDocument, as: string): Promise<vscodeApi.TextEdit[]> {
-		if (vscode.workspace.getWorkspaceFolder(document.uri) === undefined) {
-			return [];
-		}
-
-		using span = parent.span("editor.eslint.fix", { "path": document.uri.path, "as": as });
-		const { version } = document;
+	// The text with what ESLint can fix in it fixed: undefined when there's nothing to, or it'd take too long.
+	async function fixedText(path: string, text: string, as: string): Promise<string | undefined> {
+		using span = parent.span("editor.eslint.fix", { "path": path, "as": as });
 		const linter = worker();
 
 		// A save while ESLint loads, 63 s for this repository on a fresh page, is made as the file is, at once: one kept
@@ -228,11 +227,11 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		if (!linter.loaded()) {
 			span.end({ "fixed": false, "loading": true });
 
-			return [];
+			return undefined;
 		}
 
 		// (and one whose fix takes longer than one does once ESLint is loaded is made as the file is too)
-		const fixing = linter.lint(document.uri.path, document.getText(), true);
+		const fixing = linter.lint(path, text, true);
 
 		// (one that fails after the save went on fails unseen, as the next lint loads ESLint again)
 		fixing.catch(() => undefined);
@@ -246,7 +245,19 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 			})
 		]);
 
-		span.end({ "fixed": output !== undefined, "stale": document.version !== version, "waited": waited === true });
+		span.end({ "fixed": output !== undefined, "waited": waited === true });
+
+		return output;
+	}
+
+	// The edit that fixes what ESLint can fix in the document: none when there's nothing to.
+	async function fixed(document: vscodeApi.TextDocument, as: string): Promise<vscodeApi.TextEdit[]> {
+		if (vscode.workspace.getWorkspaceFolder(document.uri) === undefined) {
+			return [];
+		}
+
+		const { version } = document;
+		const output = await fixedText(document.uri.path, document.getText(), as);
 
 		// (an edit made while ESLint fixed the text it was given would be lost under the whole new text)
 		return output === undefined || document.version !== version
@@ -293,5 +304,8 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		}
 	});
 
-	return async (file, text) => (await worker().lint(file, text)).messages;
+	return {
+		"lint": async (file, text) => (await worker().lint(file, text)).messages,
+		"fix": async (file, text) => await fixedText(file, text, "made") ?? text
+	};
 }

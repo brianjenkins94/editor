@@ -1,0 +1,5 @@
+{
+  "title": "A change reaches a checkout without a push",
+  "why": "What's written in the editor is in the browser's own clone, and only a commit and a push take it out. Building F-104 there on 2026-12-25, the change had to reach this machine's checkout, uncommitted, for what runs only there: the dev server that builds the editor and the browser suites. A script joined git_diff's answers, a file each, into a patch that git apply took. An editor in Chrome could write to the folder itself, once a person picks it (the File System Access API), or the changes panel could copy or save the patch, which works in any browser.",
+  "parent": "F-29"
+}

@@ -2,13 +2,13 @@
  * What the agent's tool use says about the tools (the user, 2026-11-02 and 2026-11-26): where it went around the editor
  * though a tool of the editor's does that (a bypass), where it ran something often that no tool does (a candidate for
  * one), where it stood in for a tool with page_eval (a workaround), where a tool kept failing (friction), and where an
- * answer was more than it could read (oversize). From the counts alone (agent.ts `usage`): each a finding to act on,
+ * answer was more than it could read (oversize), and which commits brought in errors (caught). From the counts alone (agent.ts `usage`): each a finding to act on,
  * by giving a tool, fixing one, or using the one there is.
  */
 import type { ToolUse, ToolUses } from "./agent";
 
 export interface Finding {
-	"kind": "bypass" | "candidate" | "workaround" | "friction" | "oversize";
+	"kind": "bypass" | "candidate" | "workaround" | "friction" | "oversize" | "caught";
 	"tool": string;
 	/** How many calls it's about. */
 	"count": number;
@@ -84,6 +84,10 @@ export function auditUse(uses: ToolUse[]): Finding[] {
 
 		if (use.failures >= FRICTION_AT.failures && use.failures / use.calls >= FRICTION_AT.share) {
 			findings.push({ "kind": "friction", "tool": use.tool, "count": use.failures, "said": `${use.tool} failed ${String(use.failures)} of ${String(use.calls)} times` });
+		}
+
+		if (use.caught !== undefined && use.caught.length > 0) {
+			findings.push({ "kind": "caught", "tool": use.tool, "count": use.caught.length, "said": `${String(use.caught.length)} of ${times(use.calls)} ${use.tool} was used, the commit brought in errors; the last, ${use.caught.at(-1)}` });
 		}
 
 		if (use.largest >= OVERSIZE_AT) {

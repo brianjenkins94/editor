@@ -55,14 +55,26 @@ test("files: written, read numbered, edited (by text, or by lines), replaced acr
 
 	assert.equal(preview.replaced, 2);
 	assert.match(preview.diff, /-gamma\n\+GAMMA/u);
-	await assert.rejects(ask("files.replace", {
+
+	const why = await ask("files.replace", {
 		"edits": [
-			...edits,
+			{ ...edits[0], "old": "BETTA" },
+			edits[1],
 			{ "path": "tools/two.txt", "old": "missing", "new": "x" }
 		]
-	}), /nothing was changed/u);
+	}).then(() => "", String);
+
+	assert.match(why, /nothing was changed: edit 1: [^;]*; edit 3: /u);
 	assert.equal((await ask("files.read", { "path": "tools/two.txt" })).content, "1\tgamma\n2\t");
-	assert.equal((await ask("files.replace", { "edits": edits })).replaced, 2);
+
+	// Then only what didn't hold is sent, put right or left out.
+	assert.equal((await ask("files.replace", {
+		"again": /again: "(r\d+)"/u.exec(why)[1],
+		"edits": [
+			{ ...edits[0], "edit": 1 },
+			{ "edit": 3 }
+		]
+	})).replaced, 2);
 	assert.deepEqual([(await ask("files.read", { "path": "tools/one.txt" })).content, (await ask("files.read", { "path": "tools/two.txt" })).content], ["1\tALPHA\n2\tbeta\n3\tALPHA\n4\t", "1\tGAMMA\n2\t"]);
 
 	assert.deepEqual((await ask("files.glob", { "pattern": "tools/*.txt" })).files.toSorted(), ["tools/one.txt", "tools/two.txt"]);

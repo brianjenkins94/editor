@@ -1,9 +1,13 @@
 {
   "title": "A change's problems",
-  "why": "Each row of the changes panel counts the TypeScript and ESLint problems its change made and fixed, against HEAD, so what a change breaks shows before it's committed. What's found now in the files changed and those importing them is Problems: Check What Changed and What Imports It (F-117), which doesn't tell a problem the change made from one there before.",
-  "parent": "F-29",
+  "why": "What a change broke is found before it's committed, apart from what was wrong already: Problems: What the Change Made and Fixed… lists the TypeScript and ESLint problems what's changed since the last commit made, then those it fixed, each opening at its line, and an agent asks for the same with code_made. In a file full of old warnings that's only the new one, which Problems: Check What Changed and What Imports It (F-117) doesn't tell apart: 10 of the 50 or so in this feature's own change. An agent isn't left to remember it: git_commit asks before it commits, and its answer gives the errors the commit brings in (`broke`), so \"those were there before\" is checked, and CI checks no types (D-32). It's told, not refused, and one that can't be asked in 2 minutes doesn't stop the commit. What's compared is the working tree, so a commit of only some files that leaves out one the rest need isn't caught, nor is one made with git in the terminal. This is a trial, begun 2026-12-25: agent_usage and Developer: Show Agents' Tool Use count the commits caught, with each one's first error, and if they've caught nothing real in a few weeks, the comparison goes. It's asked for otherwise, not on the changes panel, where a line and a count on each file's row were tried and taken out. It's what's found now in the files changed and those importing them, beside what would be found had nothing changed: TypeScript's server makes a second program with the changed files as they were, every other file and import being the one it has already (`programBefore`, in the history plugin), and ESLint lints both texts. Checking the earlier texts is most of the work (16 s here, of 20), and nothing typed in the files changed moves it, so what it found is kept until another file, the options or the last commit does: asked again after an edit, it takes 5 s. Two problems are the same by file, rule and message, not by line, which any change above moves. One in a file that wasn't changed names the changed files it imports. What ESLint can fix is left out, as saving the file fixes it.",
+  "parent": "F-117",
+  "owns": [
+    "packages/editor/test/in-editor/change-problems.spec.ts",
+    "packages/editor/workbench/change-problems.ts"
+  ],
   "needs": [
     "F-28",
-    "F-117"
+    "F-114"
   ]
 }

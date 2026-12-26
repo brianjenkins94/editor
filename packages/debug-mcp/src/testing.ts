@@ -18,7 +18,7 @@ export async function connectTestClient(debugMcp: DebugMcp): Promise<TestClient>
 	const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
 	const client = new Client({ "name": "test", "version": "0.0.0" });
 
-	await createMcpServer(debugMcp).connect(serverSide);
+	await createMcpServer(debugMcp).connect(debugMcp.agent.observe(serverSide));
 	await client.connect(clientSide);
 
 	return {

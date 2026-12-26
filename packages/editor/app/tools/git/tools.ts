@@ -1,7 +1,32 @@
-import type { ToolFamily } from "../host";
+import type { ChangeProblems } from "../../../workbench/change-problems";
+import type { ToolFamily, ToolHost } from "../host";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";
 import { cut, cutFiles } from "../cut";
+
+// (TypeScript loads the project the first time; a commit doesn't wait on it longer)
+const COMPARING_MS = 120_000;
+
+// The errors what's to be committed brings in: asked before it is, as nothing has changed since once it is. One that
+// can't be asked doesn't stop the commit.
+async function broken(request: ToolHost["request"], paths: string[] | undefined, signal: AbortSignal): Promise<{ "broke"?: ChangeProblems["made"]; "unchecked"?: string }> {
+	try {
+		const { made } = await request("code.made", undefined, signal, COMPARING_MS) as ChangeProblems;
+		const errors = made.filter(({ severity, by }) => severity === "error" && (paths === undefined || by.some((path) => paths.includes(path))));
+
+		return errors.length === 0
+			? {}
+			: { "broke": errors };
+	} catch (error) {
+		signal.throwIfAborted();
+
+		return {
+			"unchecked": error instanceof Error
+				? error.message
+				: String(error)
+		};
+	}
+}
 
 const git: ToolFamily = ({ request }) => [
 	{
@@ -95,7 +120,7 @@ const git: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "git_commit",
 			"config": {
-				"description": "Commit every change, or the files given — each whole, or only some of its hunks (ids from git_review) — with a message. The working tree keeps what isn't committed. Returns { oid }.",
+				"description": "Commit every change, or the files given — each whole, or only some of its hunks (ids from git_review) — with a message. The working tree keeps what isn't committed. Returns { oid, broke?, unchecked? }: broke is the errors TypeScript and ESLint find that weren't there before the change, in the files committed and those importing them, as code_made gives them: they're this change's, so fix them. unchecked is why that couldn't be asked. The first commit in a page waits while the project loads.",
 				"inputSchema": {
 					"message": z.string().describe("The commit message."),
 					"files": z.array(z.union([
@@ -107,16 +132,24 @@ const git: ToolFamily = ({ request }) => [
 					])).optional().describe("Only these files (relative to the workspace), a path for the whole file's change or { path, hunks } for some of it; default, every change.")
 				}
 			},
-			"handler": async ({ message, files }, { signal }) => ok(request("git.commit", {
-				"message": message,
-				...Array.isArray(files)
-					? {
-							"files": files.map((file) => (typeof file === "string"
-								? { "path": file }
-								: file))
-						}
-					: {}
-			}, signal))
+			"handler": async ({ message, files }, { signal }) => {
+				const chosen = Array.isArray(files)
+					? files.map((file) => (typeof file === "string"
+							? { "path": file }
+							: file))
+					: undefined;
+				const found = await broken(request, chosen?.map(({ path }) => path), signal);
+
+				return ok({
+					...await request("git.commit", {
+						"message": message,
+						...chosen === undefined
+							? {}
+							: { "files": chosen }
+					}, signal) as { "oid": string },
+					...found
+				});
+			}
 		})
 	},
 	{

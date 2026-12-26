@@ -63,6 +63,26 @@ before(async () => {
 		"outcome": "fast-forwarded",
 		"files": Array.from({ "length": 900 }, (_, index) => `docs/${String(index)}.txt`)
 	}));
+	serve(root, "git.commit", () => {
+		asked.push("git.commit");
+
+		return { "oid": "71cd64f6c6a4a902b3749b5c084354178b4e6c34" };
+	});
+	serve(root, "code.made", () => {
+		asked.push("code.made");
+
+		const problem = { "column": 1, "source": "ts", "code": 2362, "message": "The left-hand side must be a number." };
+
+		return {
+			"made": [
+				{ ...problem, "file": "src/total.ts", "line": 3, "severity": "error", "by": ["src/rate.ts"] },
+				{ ...problem, "file": "src/rate.ts", "line": 1, "severity": "warning", "by": ["src/rate.ts"] },
+				{ ...problem, "file": "src/unit.ts", "line": 1, "severity": "error", "by": ["src/unit.ts"] }
+			],
+			"fixed": [],
+			"unchecked": []
+		};
+	});
 	serve(root, "backlog.work", () => {
 		asked.push("backlog.work");
 
@@ -161,4 +181,19 @@ test("an answer an agent can't use whole is cut: a line's output keeps its start
 	assert.match(ran.output, /characters left out here: send the line's output to a file/u);
 	assert.equal(ran.exitCode, 0);
 	assert.deepEqual([pulled.files.length, pulled.changed, pulled.outcome], [50, 900, "fast-forwarded"]);
+});
+
+test("a commit says which errors it brings in, found before it's made, and each is counted among what agents' tool use says", async () => {
+	asked.length = 0;
+
+	const { oid, broke } = (await mcp.call("git_commit", { "message": "Rates as text", "files": ["src/rate.ts"] })).value;
+
+	assert.deepEqual(asked, ["code.made", "git.commit"]);
+	assert.equal(oid, "71cd64f6c6a4a902b3749b5c084354178b4e6c34");
+	assert.deepEqual(broke.map(({ file, line }) => [file, line]), [["src/total.ts", 3]], "neither its warning nor what another file's change broke");
+
+	const caught = (await mcp.call("agent_usage")).value.findings.find(({ kind }) => kind === "caught");
+
+	assert.equal(caught.count, 1);
+	assert.match(caught.said, /71cd64f, 1 error: src\/total\.ts:3/u);
 });

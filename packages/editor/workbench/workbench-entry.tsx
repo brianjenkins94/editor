@@ -335,7 +335,7 @@ function maybeBoot(): void {
 				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, previewEffects, paneLog);
 
 				installRunFile(await own.runFile, (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
-				const lint = installEslint(await own.eslint, (await mounting)?.buffer, paneLog);
+				const eslint = installEslint(await own.eslint, (await mounting)?.buffer, paneLog);
 				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(await own.debugger, (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
@@ -352,13 +352,13 @@ function maybeBoot(): void {
 				serveTerminals(api as typeof import("vscode"), nodeRunner, workbenchHub, paneLog);
 				installTasks(await own.tasks, nodeRunner, workbenchHub, paneLog);
 				serveOrigin(workbenchHub, paneLog);
-				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
+				installWorkspaceTools(api as typeof import("vscode"), workbenchHub, eslint?.fix);
 				installEditorState(api as typeof import("vscode"), workbenchHub);
 				workbenchHub.subscribe("error.reported", (reported) => {
 					void (api as typeof import("vscode")).window.showWarningMessage(`Something went wrong in the editor, and it's been reported as ${(reported as { "id": string }).id}. Quote that if you get in touch about it.`);
 				});
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
-				installCodeTools(await own.codeTools, workbenchHub, git, lint, paneLog);
+				installCodeTools(await own.codeTools, workbenchHub, git, eslint?.lint, paneLog);
 				const backlog = backlogReader(api as typeof import("vscode"), paneLog);
 
 				installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog);

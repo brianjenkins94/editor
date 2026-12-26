@@ -13,7 +13,7 @@ export interface Begun { "buffer": SharedArrayBuffer; "store": SharedArrayBuffer
 export interface Linting { "id": number; "file": string; "text": string; "fix"?: boolean }
 
 // One problem ESLint found, as it reports it.
-export interface Message { "line": number; "column": number; "endLine"?: number; "endColumn"?: number; "message": string; "ruleId": string | null; "severity": number }
+export interface Message { "line": number; "column": number; "endLine"?: number; "endColumn"?: number; "message": string; "ruleId": string | null; "severity": number; "fixable"?: true }
 
 // What the worker says: a package's tree to fetch while it waits, or what a lint found, and the fixed text when it fixed
 // any.
@@ -141,14 +141,17 @@ addEventListener("message", function(event: MessageEvent) {
 			say({
 				"id": data.id,
 				"output": result?.output,
-				"messages": (result?.messages ?? []).map(({ line, column, endLine, endColumn, message, ruleId, severity }) => ({
+				"messages": (result?.messages ?? []).map(({ line, column, endLine, endColumn, message, ruleId, severity, fix }) => ({
 					"line": line,
 					"column": column,
 					"endLine": endLine,
 					"endColumn": endColumn,
 					"message": message,
 					"ruleId": ruleId,
-					"severity": severity
+					"severity": severity,
+					...fix === undefined
+						? {}
+						: { "fixable": true as const }
 				}))
 			});
 		} catch (error) {

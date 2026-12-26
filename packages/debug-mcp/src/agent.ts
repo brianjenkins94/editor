@@ -42,6 +42,8 @@ export interface ToolUse {
 	"linked"?: number;
 	/** The shell's, while an editor was linked: each command's own program (`git` of `cd a && git log | head`), how often. */
 	"programs"?: Record<string, number>;
+	/** The commits whose answers said they brought in errors (git_commit's `broke`), the latest last, each with its first. */
+	"caught"?: string[];
 	"first": number;
 	"last": number;
 }
@@ -67,6 +69,24 @@ const PRELUDES = new Set(["cd", "export", "source", ".", "set", "env", "time", "
 
 /** A command's own program, of its programs in order (the hook's `target`). */
 export const commandOf = (programs: string): string | undefined => programs.split(" ").find((program) => program !== "" && !PRELUDES.has(program));
+
+const CAUGHT_KEPT = 100;
+
+/** What a commit's answer says it broke, on a line: undefined when nothing. */
+function caughtIn(tool: string, text: string | undefined): string | undefined {
+	if (tool !== "git_commit" || text === undefined || !text.includes("\"broke\"")) {
+		return undefined;
+	}
+
+	try {
+		const { oid, broke } = JSON.parse(text) as { "oid": string; "broke": { "file": string; "line": number; "message": string }[] };
+		const [{ file, line, message }] = broke;
+
+		return `${oid.slice(0, 7)}, ${String(broke.length)} ${broke.length === 1 ? "error" : "errors"}: ${file}:${String(line)} ${message.slice(0, 200)}`;
+	} catch {
+		return undefined;
+	}
+}
 
 function sizeOf(value: unknown): number {
 	return JSON.stringify(value ?? null).length;
@@ -117,7 +137,7 @@ export function agentCalls(store: RecordStore, editorLinked: () => boolean, { us
 
 	const opened = (tool: string, via: ToolUse["via"], attrs: Record<string, unknown>, around: Pick<Open, "linked" | "program"> = {}): Open => ({ "span": log.span("debug-mcp.agent.call", { "tool": tool, "via": via, ...attrs }), "tool": tool, "via": via, "started": Date.now(), ...around });
 	const reported = new Map<string, Open>();
-	const close = ({ span, tool, via, started, linked, program }: Open, ok: boolean, bytes: number | undefined, failure?: string): void => {
+	const close = ({ span, tool, via, started, linked, program }: Open, ok: boolean, bytes: number | undefined, failure?: string, caught?: string): void => {
 		if (!ok) {
 			span.error("tool failed", failure === undefined ? {} : { "message": failure });
 		}
@@ -141,6 +161,11 @@ export function agentCalls(store: RecordStore, editorLinked: () => boolean, { us
 		if (program !== undefined) {
 			use.programs = { ...use.programs, [program]: (use.programs?.[program] ?? 0) + 1 };
 		}
+
+		if (caught !== undefined) {
+			use.caught = [...use.caught ?? [], caught].slice(-CAUGHT_KEPT);
+		}
+
 		uses.set(`${via} ${tool}`, use);
 		since ??= started;
 
@@ -168,7 +193,7 @@ export function agentCalls(store: RecordStore, editorLinked: () => boolean, { us
 							const result = "result" in message ? message.result as { "isError"?: boolean; "content"?: { "text"?: string }[] } : undefined;
 							const failed = "error" in message || result?.isError === true;
 
-							close(span, !failed, sizeOf("result" in message ? message.result : message.error), failed ? ("error" in message ? message.error.message : result?.content?.[0]?.text)?.slice(0, 200) : undefined);
+							close(span, !failed, sizeOf("result" in message ? message.result : message.error), failed ? ("error" in message ? message.error.message : result?.content?.[0]?.text)?.slice(0, 200) : undefined, failed ? undefined : caughtIn(span.tool, result?.content?.[0]?.text));
 						}
 					}
 
