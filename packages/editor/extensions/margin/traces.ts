@@ -4,7 +4,7 @@
  * balls*), deduped. On this machine only: a run's values can hold anything it read, so they never go in git (decided
  * 2026-10-26) — what runs observed is shared as evidence, summed (evidence.ts).
  *
- *   .silo/local/traces/<file>.jsonl.gz       every run kept on this machine: its values as they were, and the text it ran
+ *   .silo/local/traces/<file>.clp            every run kept on this machine: its values as they were, and the text it ran
  *
  * A run is identified by its code: the BABLR span ids of the top-level declarations it executed (`declarations`) — content
  * hashes, so a reformat, a comment or an edit to code it didn't run leaves them as they were, and an edit inside one
@@ -221,7 +221,7 @@ export function withRun(traces: RunTrace[], run: RunTrace, keep = 8): RunTrace[]
 	];
 }
 
-/** A traces file's runs (one a line; a line that isn't one is skipped). */
+/** The runs in lines of JSON, as they were kept (a line that isn't one is skipped). */
 export function parseTraces(text: string): RunTrace[] {
 	const traces: RunTrace[] = [];
 
@@ -242,11 +242,6 @@ export function parseTraces(text: string): RunTrace[] {
 	}
 
 	return traces;
-}
-
-/** A traces file's text: a run a line, oldest first. */
-export function tracesText(traces: RunTrace[]): string {
-	return traces.map((each) => JSON.stringify(each) + "\n").join("");
 }
 
 if (isEntry(import.meta)) {
@@ -380,6 +375,9 @@ if (isEntry(import.meta)) {
 		}), "no declarations: by its text");
 
 		// A file's lines read back, one that isn't a run skipped.
-		assert.deepEqual(parseTraces(`not json\n${tracesText(withTests)}`), withTests);
+		assert.deepEqual(parseTraces([
+			"not json",
+			...withTests.map((each) => JSON.stringify(each))
+		].join("\n")), withTests);
 	})();
 }

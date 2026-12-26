@@ -22,6 +22,7 @@
     "@brianjenkins94/bablr-language-ts": "file:../bablr-language-ts",
     "@brianjenkins94/backlog": "file:../backlog",
     "@brianjenkins94/clipped-text": "file:../../components/clipped-text",
+    "@brianjenkins94/clp": "file:../clp",
     "@brianjenkins94/confirm-inline": "file:../../components/confirm-inline",
     "@brianjenkins94/diff-view": "file:../../components/diff-view",
     "@brianjenkins94/editor-api": "file:../editor-api",

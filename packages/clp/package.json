@@ -1,0 +1,20 @@
+{
+  "name": "@brianjenkins94/clp",
+  "version": "0.0.0",
+  "description": "JSON records kept small and searched as they're kept, as YScope's CLP does: records of the same keys kept together, column by column, and each string once.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "tsx ../silo/cli/index.ts test --inline --run \"node --import tsx\""
+  },
+  "devDependencies": {
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "@types/node": "latest",
+    "tsx": "latest"
+  }
+}

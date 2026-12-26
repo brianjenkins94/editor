@@ -1,9 +1,10 @@
 import type { RunTrace } from "./traces";
+import { compact, rebuild } from "@brianjenkins94/clp";
 import { GITATTRIBUTES, GITIGNORE, localTracesPath, SILO_DIR, withLines } from "@brianjenkins94/util/silo/layout";
 import * as vscode from "vscode";
 
-import { gunzip, gzip } from "../../shared/gzip";
-import { parseTraces, tracesText, withRun } from "./traces";
+import { gunzip } from "../../shared/gzip";
+import { parseTraces, withRun } from "./traces";
 
 const rootOf = (): vscode.Uri | undefined => vscode.workspace.workspaceFolders?.[0]?.uri;
 
@@ -16,15 +17,16 @@ async function write(uri: vscode.Uri, bytes: Uint8Array): Promise<void> {
 	await vscode.workspace.fs.writeFile(uri, bytes);
 }
 
-// (a run's values say the same few things over and over: 192 MB of them is 11 MB so, of the workspace's 512)
-const tracesIn = (root: vscode.Uri, file: string): vscode.Uri => vscode.Uri.joinPath(root, `${localTracesPath(file)}.gz`);
+// (as text, a run's values fill the workspace's 512 MB: 195 MB of them is 3.4 MB so)
+const compacted = (path: string): string => path.replace(/\.jsonl(?:\.gz)?$/u, ".clp");
+const tracesIn = (root: vscode.Uri, file: string): vscode.Uri => vscode.Uri.joinPath(root, compacted(localTracesPath(file)));
 
 async function readTraces(uri: vscode.Uri): Promise<RunTrace[]> {
 	const bytes = await read(uri);
 
 	return bytes === undefined
 		? []
-		: parseTraces(await gunzip(bytes));
+		: await rebuild(bytes) as unknown as RunTrace[];
 }
 
 async function seeded(root: vscode.Uri): Promise<void> {
@@ -54,7 +56,7 @@ const keeping = new Map<string, Promise<void>>();
 // (one change to a file's runs at a time)
 async function changed(uri: vscode.Uri, change: (traces: RunTrace[]) => RunTrace[]): Promise<void> {
 	const kept = (keeping.get(uri.path) ?? Promise.resolve()).then(async () => {
-		await write(uri, new Uint8Array(await gzip(tracesText(change(await readTraces(uri))))));
+		await write(uri, await compact(change(await readTraces(uri))));
 	});
 	const settled = kept.catch(() => undefined);
 
@@ -79,7 +81,7 @@ export async function keepRun(run: RunTrace, keep: number): Promise<void> {
 	await changed(tracesIn(root, run.file), (traces) => withRun(traces, run, keep));
 }
 
-// TODO: Delete these two once no browser has traces kept as text, as they were until 2026-12-26.
+// TODO: Delete these two once no browser has traces kept as lines of JSON, zipped or not, as they were until 2026-12-26.
 function tracesFolder(): vscode.Uri | undefined {
 	const root = rootOf();
 
@@ -88,7 +90,7 @@ function tracesFolder(): vscode.Uri | undefined {
 		: vscode.Uri.joinPath(root, localTracesPath(""), "..");
 }
 
-export async function zipKept(keep: number, folder = tracesFolder()): Promise<void> {
+export async function compactKept(keep: number, folder = tracesFolder()): Promise<void> {
 	if (folder === undefined) {
 		return;
 	}
@@ -97,12 +99,17 @@ export async function zipKept(keep: number, folder = tracesFolder()): Promise<vo
 		const uri = vscode.Uri.joinPath(folder, name);
 
 		if (type === vscode.FileType.Directory) {
-			await zipKept(keep, uri);
-		} else if (name.endsWith(".jsonl")) {
-			const old = parseTraces(new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)));
+			await compactKept(keep, uri);
+		} else if (compacted(name) !== name) {
+			const bytes = await vscode.workspace.fs.readFile(uri) as Uint8Array<ArrayBuffer>;
+			const old = parseTraces(name.endsWith(".gz")
+				? await gunzip(bytes)
+				: new TextDecoder().decode(bytes));
 
 			// (a run can have been kept since the editor opened: it's the newest)
-			await changed(uri.with({ "path": `${uri.path}.gz` }), (traces) => traces.reduce((all, run) => withRun(all, run, keep), old));
+			await changed(uri.with({
+				"path": compacted(uri.path)
+			}), (traces) => traces.reduce((all, run) => withRun(all, run, keep), old));
 			await vscode.workspace.fs.delete(uri);
 		}
 	}
