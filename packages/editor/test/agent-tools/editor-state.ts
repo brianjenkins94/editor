@@ -42,14 +42,16 @@ test("an agent reads which file a person has open, what they selected and haven'
 
 	assert.deepEqual([shown.path, shown.dirty], ["seen/total.ts", true], JSON.stringify(state.tabs));
 
-	const { problems, errors } = await session.eventually("the problem listed", async () => {
+	// (TypeScript's: ESLint has its own to say, and either may be first)
+	const { errors, found } = await session.eventually("the problem listed", async () => {
 		const now = await ask("editor.problems", { "path": "seen" });
+		const typed = now.problems.find(({ "code": said }) => said === "2322");
 
-		return now.total > 0 && now;
+		return typed !== undefined && { "errors": now.errors, "found": typed };
 	}, 120_000);
 
 	assert.ok(errors >= 1);
-	assert.deepEqual([problems[0].path, problems[0].line, problems[0].severity, problems[0].code], ["seen/total.ts", 2, "error", "2322"], JSON.stringify(problems));
+	assert.deepEqual([found.path, found.line, found.severity], ["seen/total.ts", 2, "error"]);
 	assert.equal((await ask("editor.problems", { "path": "elsewhere" })).total, 0);
 
 	await code.press("ControlOrMeta+s");
