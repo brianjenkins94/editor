@@ -8,7 +8,7 @@ import type { Ended } from "./worker";
 // `live` asks nothing (D-17). `enter` is the line (from 0) of a program the editor wrote, whose call the person steps into:
 // the session stops where that call's own code starts, and never shows the program that made it.
 // Its `run`, when the starter lists it (the run registry's), is the id the run is kept under.
-export interface Launched { "title": string; "run"?: string; "running": Pick<Running, "args" | "cwd" | "imports" | "execArgv" | "env" | "typing" | "channel" | "log" | "write" | "listening" | "stopped">; "agent"?: true; "live"?: true; "enter"?: number }
+export interface Launched { "title": string; "run"?: string; "running": Pick<Running, "args" | "cwd" | "imports" | "execArgv" | "env" | "terminal" | "typing" | "channel" | "log" | "write" | "listening" | "stopped">; "agent"?: true; "live"?: true; "enter"?: number }
 
 const launches = new Map<string, Launched & { "ended": PromiseWithResolvers<Ended | undefined> }>();
 

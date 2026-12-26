@@ -6,7 +6,7 @@
  */
 
 import type { Files, FsShim } from "./shims/fs";
-import type { Process } from "./shims/process";
+import type { Process, Terminal } from "./shims/process";
 import type { PackageJson } from "./types/package-json";
 import assertShim from "node:assert";
 import bufferShim from "node:buffer";
@@ -666,6 +666,8 @@ export interface RuntimeOptions {
 	// The editor's: called as the program calls process.exit, before almostnode throws to stop it. What it throws stops it
 	// instead, as tsval's Halt does, which no catch of the program's takes.
 	"onExit"?: (code: number) => void;
+	// The editor's: the terminal the program runs in, if it runs in one.
+	"terminal"?: Terminal;
   // The editor's: a package nothing in node_modules resolves (a bare specifier's, scope included), for a host that can
   // install it to, synchronously: true when it did, and the specifier is resolved again, once.
 	"install"?: (name: string, fromDir: string) => boolean;
@@ -1646,6 +1648,11 @@ function createRequire(
 			};
 		}
 
+		// The editor's: whether a descriptor is a terminal is its process's to say.
+		if (id === "tty") {
+			return ttyOf(process);
+		}
+
 		if (builtinModules[id]) {
 			return builtinModules[id];
 		}
@@ -2221,6 +2228,19 @@ function fillIn(target: object, from: object): void {
 	}
 }
 
+const ttys = new WeakMap<Process, typeof ttyShim>();
+
+function ttyOf(process: Process): typeof ttyShim {
+	if (!ttys.has(process)) {
+		ttys.set(process, {
+			...ttyShim,
+			"isatty": (descriptor) => [process.stdin, process.stdout, process.stderr][descriptor]?.isTTY === true
+		});
+	}
+
+	return ttys.get(process);
+}
+
 /**
  * Runtime class for executing code in virtual environment
  */
@@ -2244,7 +2264,8 @@ export class Runtime {
 			"argv": options.argv,
 			"onStdout": options.onStdout,
 			"onStderr": options.onStderr,
-			"onExit": options.onExit
+			"onExit": options.onExit,
+			"terminal": options.terminal
 		});
 		// Create fs shim with cwd getter for relative path resolution
 		// (on the disk, a package the program looks for under a node_modules is installed as one required is, D-39)
@@ -2340,7 +2361,8 @@ export { onCarrying, stores } from "./shims/async_hooks";
 export { answeringAs, setChildHost } from "./shims/child_process";
 export type { Send } from "./shims/http";
 export { clientWith, loopback, loopbackWebSocket, setServerCloseCallback, setServerListenCallback } from "./shims/http";
-export { runTicks } from "./shims/process";
+export type { Terminal } from "./shims/process";
+export { resized, runTicks } from "./shims/process";
 export type { Said, Thread, ThreadOptions } from "./shims/worker_threads";
 export { wasiFiles, wasiOver } from "./shims/wasi";
 export { becomeThread, MessagePort, setThreads } from "./shims/worker_threads";

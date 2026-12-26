@@ -1043,7 +1043,8 @@ function keyCodes(key: string): { "code": string; "keyCode": number } {
  *  Enter submitting a field's form or breaking a textarea's line, select-all — then keyup. */
 function pressKey(element: Element, combo: string): void {
 	const view = windowOf(element);
-	const parsed = parseKey(combo);
+	// (a line's end is typed with Enter, as Playwright's keyboard has it)
+	const parsed = parseKey(combo === "\n" || combo === "\r" ? "Enter" : combo);
 	// (and the legacy codes a real key sends, which plenty still read: xterm, Monaco)
 	const { code, keyCode } = keyCodes(parsed.key);
 	const init = { ...parsed, "bubbles": true, "cancelable": true, "composed": true, "code": code, "keyCode": keyCode, "which": keyCode, "view": view };
@@ -1054,7 +1055,9 @@ function pressKey(element: Element, combo: string): void {
 	// real key, it updates the context's text and tells it.
 	const context = (element as HTMLElement & { "editContext"?: TextContext | null }).editContext;
 
-	if (proceed && context !== undefined && context !== null && parsed.key.length === 1 && !modified) {
+	const announced = (inputType: string, data: string | null) => element.dispatchEvent(new view.InputEvent("beforeinput", { "bubbles": true, "cancelable": true, "composed": true, "inputType": inputType, "data": data }));
+
+	if (proceed && context !== undefined && context !== null && parsed.key.length === 1 && !modified && announced("insertText", parsed.key)) {
 		const start = context.selectionStart;
 		const end = context.selectionEnd;
 		const after = start + parsed.key.length;
@@ -1062,8 +1065,9 @@ function pressKey(element: Element, combo: string): void {
 		context.updateText(start, end, parsed.key);
 		context.updateSelection(after, after);
 		context.dispatchEvent(new (view as unknown as { "TextUpdateEvent": new (type: string, init: Record<string, unknown>) => Event }).TextUpdateEvent("textupdate", { "text": parsed.key, "updateRangeStart": start, "updateRangeEnd": end, "selectionStart": after, "selectionEnd": after }));
+	} else if (proceed && context !== undefined && context !== null && parsed.key === "Enter" && !modified) {
+		announced("insertParagraph", null);
 	}
-
 
 	if (proceed && field !== undefined) {
 		const start = field.selectionStart ?? field.value.length;

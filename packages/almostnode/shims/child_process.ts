@@ -16,8 +16,10 @@ type Stdio = "ignore" | "inherit" | "ipc" | "pipe";
 
 export interface SpawnOptions { "cwd"?: string | URL; "env"?: Record<string, string | undefined>; "encoding"?: BufferEncoding | "buffer" | null; "stdio"?: unknown; "input"?: Uint8Array | string; "shell"?: boolean | string; "timeout"?: number; "signal"?: AbortSignal; "killSignal"?: string }
 
-// A command as its host takes it: its input bytes, a character each, and whether it's given a channel, as fork gives one.
-export interface ChildStart { "command": string; "args": string[]; "cwd"?: string; "env"?: Record<string, string | undefined>; "input"?: string; "ipc"?: boolean }
+// A command as its host takes it: its input bytes, a character each, whether it's given a channel, as fork gives one,
+// and which of its stdin, stdout and stderr are the terminal its parent is in: what it prints there its host shows, as it's
+// printed.
+export interface ChildStart { "terminal"?: [boolean, boolean, boolean]; "command": string; "args": string[]; "cwd"?: string; "env"?: Record<string, string | undefined>; "input"?: string; "ipc"?: boolean }
 
 // What runs a command to its end while the program waits.
 export type Spawner = (starting: ChildStart) => Spawned;
@@ -32,7 +34,7 @@ export type Starter = (starting: ChildStart, heard: (said: ChildSaid) => void) =
 
 // The process that spawns, whose stdout and stderr a child's are where it inherits them: the program's, which isn't the
 // global one in the editor's run worker.
-type Parent = () => { "stdout": { "write": (text: Uint8Array | string) => unknown }; "stderr": { "write": (text: Uint8Array | string) => unknown } };
+type Parent = () => { "stdin"?: { "isTTY"?: boolean }; "stdout": { "isTTY"?: boolean; "write": (text: Uint8Array | string) => unknown }; "stderr": { "isTTY"?: boolean; "write": (text: Uint8Array | string) => unknown } };
 
 export interface Host { "spawner": Spawner; "starter": Starter; "parent": Parent }
 
@@ -96,6 +98,15 @@ function starting(command: string, args: string[], { cwd, env, input, shell }: S
 	};
 }
 
+// Which of them are its parent's terminal, if any is.
+function terminalOf(stdio: Stdio[], { stdin, stdout, stderr }: ReturnType<Parent>): ChildStart["terminal"] {
+	const [reads, writes, errs] = [stdin, stdout, stderr].map((stream, at) => stdio[at] === "inherit" && stream?.isTTY === true);
+
+	return reads || writes || errs
+		? [reads, writes, errs]
+		: undefined;
+}
+
 function enosys(syscall: string): NodeJS.ErrnoException {
 	return Object.assign(new Error(`${syscall} ENOSYS: a process can't be started in the editor`), {
 		"code": "ENOSYS",
@@ -147,16 +158,17 @@ function ranSync(command: string, args: string[], options: SpawnOptions, otherwi
 		throw enosys("spawnSync");
 	}
 
-	const spawned = host.spawner(starting(command, args, options));
+	const stdio = stdioOf(options.stdio, otherwise);
+	const terminal = terminalOf(stdio, host.parent());
+	const spawned = host.spawner({ ...starting(command, args, options), "terminal": terminal });
 
 	if (spawned.error !== undefined) {
 		throw Object.assign(unstarted("spawnSync", command, args, spawned), { "status": null, "signal": null });
 	}
 
-	const stdio = stdioOf(options.stdio, otherwise);
 	const { stdout, stderr } = host.parent();
 	const kept = (at: number, data: Buffer, own: typeof stdout) => {
-		if (stdio[at] === "inherit") {
+		if (stdio[at] === "inherit" && terminal?.[at] !== true) {
 			own.write(data);
 		}
 
@@ -324,7 +336,7 @@ export class ChildProcess extends EventEmitter {
 	public _start(command: string, args: string[], options: SpawnOptions, ipc: boolean): this {
 		const { starter, parent } = host ?? {};
 		const stdio = stdioOf(options.stdio);
-		const begins = { ...starting(command, args, options), "ipc": ipc || stdio.includes("ipc") };
+		const begins = { ...starting(command, args, options), "ipc": ipc || stdio.includes("ipc"), "terminal": parent === undefined ? undefined : terminalOf(stdio, parent()) };
 		const own = [undefined, "stdout", "stderr"] as const;
 		const read = (at: 1 | 2) => (stdio[at] === "pipe"
 			? new Readable({ "read": () => undefined })
@@ -388,7 +400,7 @@ export class ChildProcess extends EventEmitter {
 			keep(this);
 		}
 
-		if (stdio[0] !== "pipe") {
+		if (stdio[0] !== "pipe" && begins.terminal?.[0] !== true) {
 			this.child.type(null);
 		}
 

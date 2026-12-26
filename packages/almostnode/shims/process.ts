@@ -5,6 +5,7 @@
  */
 
 import { EventEmitter } from "node:events";
+import { clearLine, clearScreenDown, cursorTo, moveCursor } from "node:readline";
 import { Readable } from "node:stream";
 import { carried } from "./async_hooks";
 
@@ -36,7 +37,13 @@ interface ProcessStream {
 	"setEncoding"?: (encoding: string) => ProcessStream;
 }
 
+// The terminal a program runs in: which of its streams are the terminal, not a pipe or a file, and how many columns and
+// rows it has. `raw` is told whether each key is the program's as it's typed (setRawMode), or a line once it's entered.
+export interface Terminal { "columns": number; "rows": number; "reads": boolean; "writes": boolean; "raw": (mode: boolean) => void }
+
 interface ProcessWritableStream extends ProcessStream {
+	"columns"?: number;
+	"rows"?: number;
 	"write": (data: string | Uint8Array, encoding?: string | (() => void), callback?: () => void) => boolean;
 	"end"?: (data?: string | Uint8Array | (() => void), callback?: () => void) => void;
 }
@@ -61,7 +68,7 @@ export interface Process {
 	"nextTick": (callback: (...args: unknown[]) => void, ...args: unknown[]) => void;
 	"stdout": ProcessWritableStream;
 	"stderr": ProcessWritableStream;
-	"stdin": Readable & { "isTTY": boolean; "setRawMode": (mode: boolean) => Readable };
+	"stdin": Readable & { "isTTY": boolean; "isRaw": boolean; "setRawMode": (mode: boolean) => Readable };
 	"hrtime": {
 		(time?: [number, number]): [number, number];
 		"bigint": () => bigint;
@@ -204,6 +211,38 @@ function createProcessStream(writeImpl: (data: string) => boolean): ProcessWrita
 	return stream;
 }
 
+// A stream that's a terminal, as Node's tty.WriteStream is one. (the editor's shows every color)
+function onTerminal(stream: ProcessWritableStream, { columns, rows, writes }: Terminal): ProcessWritableStream {
+	const screen = stream as unknown as NodeJS.WritableStream;
+
+	return writes
+		? Object.assign(stream, {
+			"isTTY": true,
+			"columns": columns,
+			"rows": rows,
+			"getWindowSize": () => [stream.columns, stream.rows],
+			"getColorDepth": () => 24,
+			"hasColors": (count: unknown = 16) => typeof count !== "number" || count <= 2 ** 24,
+			"cursorTo": (x: number, y?: number | (() => void), written?: () => void) => cursorTo(screen, x, y as number, written),
+			"moveCursor": (dx: number, dy: number, written?: () => void) => moveCursor(screen, dx, dy, written),
+			"clearLine": (direction: -1 | 0 | 1, written?: () => void) => clearLine(screen, direction, written),
+			"clearScreenDown": (written?: () => void) => clearScreenDown(screen, written)
+		})
+		: stream;
+}
+
+// The terminal is another size: its streams say so, as Node's do.
+export function resized(process: Process, { columns, rows }: Pick<Terminal, "columns" | "rows">): void {
+	for (const stream of [process.stdout, process.stderr]) {
+		if (stream.isTTY) {
+			Object.assign(stream, { "columns": columns, "rows": rows });
+			stream.emit("resize");
+		}
+	}
+
+	process.emit("SIGWINCH", "SIGWINCH");
+}
+
 // Node's nextTick queue, one for the worker as Node has one for its process: what the host called in the program runs its
 // ticks as it returns, before the promise jobs it queued (runTicks). A tick queued where nothing runs them, in a promise
 // job, runs as a microtask instead, so it runs after what's queued already where Node's would run after every job.
@@ -220,6 +259,7 @@ export function createProcess(options?: {
 	"env"?: ProcessEnv;
 	"argv"?: string[];
 	"onExit"?: (code: number) => void;
+	"terminal"?: Terminal;
 	"onStdout"?: (data: string) => void;
 	"onStderr"?: (data: string) => void;
 }): Process {
@@ -322,8 +362,15 @@ export function createProcess(options?: {
 		"stdin": Object.assign(new Readable({
 			"read": () => undefined
 		}), {
-			"isTTY": false,
-			"setRawMode": function() {
+			"isTTY": options?.terminal?.reads === true,
+			"isRaw": false,
+			"setRawMode": function(mode: boolean) {
+				proc.stdin.isRaw = mode;
+
+				if (proc.stdin.isTTY) {
+					options.terminal.raw(mode);
+				}
+
 				return proc.stdin;
 			}
 		}),
@@ -442,6 +489,11 @@ export function createProcess(options?: {
 			return emitter.getMaxListeners();
 		}
 	};
+
+	if (options?.terminal !== undefined) {
+		onTerminal(proc.stdout, options.terminal);
+		onTerminal(proc.stderr, options.terminal);
+	}
 
 	return proc;
 }

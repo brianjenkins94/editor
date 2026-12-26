@@ -133,8 +133,10 @@ async function filesOf(root: string, entry: string, tests: Reached[], versions: 
 	return Object.fromEntries(oids.filter((oid) => oid !== undefined).toSorted(([one], [other]) => one.localeCompare(other)));
 }
 
-// The keep before this one, so two of this browser's keeps never read the same evidence and lose one's tests.
+// The keep before this one, so two of this browser's keeps never read the same list of tests and lose one's.
 let keeping: Promise<unknown> = Promise.resolve();
+// (each file whose evidence is being kept, by its path: another run's of it waits for the one before)
+const placing = new Map<string, Promise<unknown>>();
 // (each run being kept, until its envelope is too, which comes after what it saw)
 const ending = new Set<Promise<unknown>>();
 
@@ -145,7 +147,7 @@ async function write(path: string, text: string) {
 
 // A file's lines and sites as the spans BABLR's parse of it gives (D-10, D-11): for each, the span pickAnchor picks for
 // its code, and where each span is in this version of the file (`placed`). A line's code is the line, trimmed.
-async function spansOf(bablr: Bablr, file: string, source: string, lines: number[], sites: { "start": number; "end": number }[]): Promise<{ "lines": Map<number, string>; "sites": (string | undefined)[]; "placed": Map<string, Placed> } | { "unparsable": string }> {
+async function spansOf(bablr: Bablr, file: string, source: string, lines: number[], sites: { "start": number; "end": number }[], own: boolean): Promise<{ "lines": Map<number, string>; "sites": (string | undefined)[]; "placed": Map<string, Placed> } | { "unparsable": string }> {
 	if (lines.length === 0 && sites.length === 0) {
 		return {
 			"lines": new Map(),
@@ -172,7 +174,7 @@ async function spansOf(bablr: Bablr, file: string, source: string, lines: number
 	const { refs, unparsable } = await bablr.refer(source, file, [
 		...ranges,
 		...sites.map(({ start, end }) => ({ "start": start, "end": end }))
-	]);
+	], own);
 
 	if (unparsable !== undefined) {
 		return { "unparsable": unparsable };
@@ -244,11 +246,13 @@ async function keepSamples(root: string, file: string, folded: Observation[], re
 // What a run's tests and ways in reached, kept in its user's evidence for its environment (D-10): each comes off what it
 // reached before, and goes on the statements it reached now. A run tsval observed folds in its values, branches and
 // functions' purity too (D-11, D-12), and a site of a file it reached that it didn't observe fades. What's in a file BABLR can't parse isn't kept:
-// the files, each with why.
-function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], observed: Ended["observed"], profiled: Ended["profiled"], parent: Logger): Promise<Record<string, string>> {
-	const kept = keeping.catch(() => undefined).then(async function() {
-		using span = parent.span("editor.workbench.runs.evidence", { "tests": tests.length });
-		const listed = `${root}/${localReachersPathFor(envelope.user, environmentKey(envelope.environment))}`;
+// the files, each with why. Each file is kept as soon as it's placed, the one in front of its person first and then what was
+// run (bablr's `refer`), and only a run of the same file waits for the one before (F-80).
+async function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], observed: Ended["observed"], profiled: Ended["profiled"], parent: Logger): Promise<Record<string, string>> {
+	using span = parent.span("editor.workbench.runs.evidence", { "tests": tests.length });
+	const unparsed: Record<string, string> = {};
+	const listed = `${root}/${localReachersPathFor(envelope.user, environmentKey(envelope.environment))}`;
+	const listing = keeping.catch(() => undefined).then(async function() {
 		let read: Shared | undefined;
 
 		function shared(): Shared {
@@ -279,30 +283,42 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 			...before,
 			...now
 		].filter((reacher) => going.has(reacher.key)).flatMap((reacher) => reacher.files));
-		const unparsed: Record<string, string> = {};
+		const own = new Set([envelope.entry, ...tests.map((test) => test.file)]);
 		const run = { "id": envelope.id, "at": envelope.endedAt };
-		// (each file's spans asked at once, so BABLR's workers parse them side by side; kept one after another)
-		const placing = new Map([...files].map((file) => [
-			file,
-			spansOf(bablr, file, readText(`${root}/${file}`), [
+		await adding(listed, async () => write(listed, reachersText([
+			...listedNow().filter((reacher) => !going.has(reacher.key)),
+			...now
+		])));
+
+		// (each file's spans asked at once, so BABLR's workers parse them side by side)
+		return [...files].map(async function(file) {
+			const spans = spansOf(bablr, file, readText(`${root}/${file}`), [
 				...new Set(tests.flatMap((test) => test.ran[file] ?? []))
 			], [
 				...observed?.[file]?.values ?? [],
 				...observed?.[file]?.branches ?? [],
 				...observed?.[file]?.purity ?? [],
 				...profiled?.[file] ?? []
-			])
-		]));
+			], own.has(file));
+			const path = `${root}/${localEvidencePath(envelope.user, envelope.environment, file)}`;
+			const placed = Promise.allSettled([placing.get(path)]).then(async () => keepPlaced(file, await spans));
 
-		// (one that fails throws where it's kept, not as each before it is)
-		for (const asked of placing.values()) {
-			asked.catch(() => undefined);
-		}
+			// (one that fails throws where it's kept, not while the one before it is)
+			spans.catch(() => undefined);
+			placing.set(path, placed);
 
-		for (const file of files) {
+			try {
+				await placed;
+			} finally {
+				if (placing.get(path) === placed) {
+					placing.delete(path);
+				}
+			}
+		});
+
+		async function keepPlaced(file: string, found: Awaited<ReturnType<typeof spansOf>>): Promise<void> {
 			const { values = [], branches = [], purity = [] } = observed?.[file] ?? {};
 			const times = profiled?.[file] ?? [];
-			const found = await placing.get(file);
 			const spans = "lines" in found
 				? found.lines
 				: new Map<number, string>();
@@ -369,20 +385,18 @@ function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replace
 				await keepSamples(root, file, folded, seen.map(({ span, samples }) => ({ "span": span, "values": samples })));
 			}
 		}
-
-		await adding(listed, async () => write(listed, reachersText([
-			...listedNow().filter((reacher) => !going.has(reacher.key)),
-			...now
-		])));
-
-		span.end({ "files": files.size, "unparsed": Object.keys(unparsed).length });
-
-		return unparsed;
 	});
 
-	keeping = kept;
+	keeping = listing;
 
-	return kept;
+	const files = await listing;
+
+	await Promise.all(files);
+	// (again, now each is kept: what reads them all, as the Backlog pane does, reads them as the list is written)
+	await adding(listed, async () => write(listed, readText(listed)));
+	span.end({ "files": files.length, "unparsed": Object.keys(unparsed).length });
+
+	return unparsed;
 }
 
 // Each function's own time in a run, by its name, put on its program's latest, as silo test keeps Node's, for a commit to share
@@ -530,6 +544,8 @@ export async function shareRuns(root: string, present: Present, parent: Logger):
 	await Promise.allSettled(ending);
 
 	const sharing = keeping.catch(() => undefined).then(async function() {
+		await Promise.allSettled(placing.values());
+
 		using span = parent.span("editor.workbench.runs.share");
 
 		await refreshed(`${root}/${LOCAL_DIR}`);
@@ -557,6 +573,8 @@ async function fold(path: string, added: string[]): Promise<void> {
 // theirs, and the evidence folded into theirs. It waits on a keep going on, as a keep waits on the one before.
 export async function moveLocal(root: string, parent: Logger): Promise<void> {
 	const moving = keeping.catch(() => undefined).then(async function() {
+		await Promise.allSettled(placing.values());
+
 		using span = parent.span("editor.workbench.runs.move");
 		const user = userSlug(readText(`${root}/.git/config`));
 
@@ -775,6 +793,44 @@ if (isEntry(import.meta)) {
 
 		parses.resolve();
 		await slowly;
+
+		// A run's evidence doesn't wait for another's still being placed (F-80), and a commit waits for both.
+		let placeMath: () => void;
+		const held = new Promise<void>(function(resolve) {
+			placeMath = resolve;
+		});
+		const unhurried: Bablr = {
+			"refer": async function(source, file, ranges) {
+				if (file === "math.ts") {
+					await held;
+				}
+
+				return bablr.refer(source, file, ranges);
+			}
+		};
+		const reaches = (name: string, file: string) => startRun(root, { "title": "Run File math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, unhurried, log).keep({
+			"exit": 0,
+			"reach": {
+				"tests": [
+					reaching(name, {
+						[file]: [0]
+					})
+				],
+				"replaced": () => false
+			}
+		});
+		const waiting = reaches("slow", "math.ts");
+
+		await write(`${root}/other.ts`, "export const other = true;\n");
+		await reaches("quick", "other.ts");
+		assert.deepEqual(Object.values(reached("other.ts")), [
+			[reachKey("math.test.ts", "quick")]
+		]);
+		assert.equal(Object.values(reached("math.ts")).flat().includes(reachKey("math.test.ts", "slow")), false);
+
+		placeMath();
+		await waiting;
+		assert.equal(Object.values(reached("math.ts")).flat().includes(reachKey("math.test.ts", "slow")), true);
 
 		// What was kept before its person signed in is kept as `local`, and is theirs once they sign in (D-35).
 		await fs.promises.rm(`${root}/.git/config`);

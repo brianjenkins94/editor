@@ -4,7 +4,8 @@
   "owns": [
     "npm:esbuild-wasm",
     "npm:sql.js",
-    "packages/editor/run/"
+    "packages/editor/run/",
+    "packages/editor/test/in-editor/debug-program.spec.ts"
   ],
   "needs": [
     "F-17",

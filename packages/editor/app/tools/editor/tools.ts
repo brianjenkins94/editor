@@ -26,6 +26,20 @@ const editor: ToolFamily = ({ request }) => [
 			},
 			"handler": async ({ path }, { signal }) => ok(request("editor.problems", { "path": path }, signal))
 		})
+	},
+	{
+		"timeoutMs": 5000,
+		"tool": defineTool({
+			"name": "editor_trace",
+			"config": {
+				"description": "Trace a VS Code Component (the command): what VS Code's own code says while it works, at its trace level, which it otherwise drops, for when the editor did something and nothing says why: a save that didn't finish, a key that did nothing, an extension that didn't start. It keeps the messages with some text in them, each starting with its component's name: \"text file model\" (saves, what's unsaved), \"extension host\", \"keybindingservice\" (what a key ran), \"configuration\". It answers at once and closes on its own; do the thing, then read with logs_query (source workbench, in the span editor.workbench.vscode-trace.window), or the Output channel \"VS Code Trace\". One trace at a time; at most 10,000 messages written. Returns { tracing, until, read }.",
+				"inputSchema": {
+					"component": z.string().describe("Text its messages have, in any case."),
+					"seconds": z.number().optional().describe("How long (default 30, at most 300).")
+				}
+			},
+			"handler": async ({ component, seconds }, { signal }) => ok(request("vscode.trace", { "component": component, "seconds": seconds }, signal))
+		})
 	}
 ];
 

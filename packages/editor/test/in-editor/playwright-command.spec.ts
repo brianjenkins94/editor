@@ -1,0 +1,34 @@
+// `playwright test`, as a repository's own scripts have it (terminal/commands/playwright, F-201). Runs in the editor: Run
+// File.
+import { expect, test } from "@playwright/test";
+
+import { openEditor, openTerminal, READABLE_TERMINAL } from "./editor";
+
+// A repository's specs as its own test script runs them: found by its config, against the server the config starts, at its
+// baseURL, and the ones -g picks.
+test("npx playwright test runs the specs a repository's config names, against the server it starts", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"site/package.json": JSON.stringify({ "name": "site", "type": "module", "scripts": { "test": "playwright test" } }),
+		"site/playwright.config.ts": "import { defineConfig, devices } from \"@playwright/test\";\n\nexport default defineConfig({\n\t\"testDir\": \"./e2e\",\n\t\"testIgnore\": /later/u,\n\t\"use\": { \"baseURL\": \"http://localhost:4321\" },\n\t\"projects\": [{ \"name\": \"chromium\", \"use\": { ...devices[\"Desktop Chrome\"] } }],\n\t\"webServer\": { \"command\": \"node server.mjs\", \"url\": \"http://localhost:4321\", \"reuseExistingServer\": true }\n});\n",
+		"site/server.mjs": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => {\n\tresponse.end(\"At \" + request.url);\n}).listen(4321);\n",
+		"site/e2e/home.spec.ts": "import { expect, test } from \"@playwright/test\";\n\ntest.describe(\"home\", () => {\n\ttest(\"greets\", async ({ page }) => {\n\t\tawait page.goto(\"/\");\n\t\tawait expect(page.locator(\"body\")).toHaveText(\"At /\");\n\t});\n\n\ttest(\"is wrong\", () => {\n\t\texpect(1).toBe(2);\n\t});\n});\n",
+		"site/e2e/about.spec.ts": "import { expect, test } from \"@playwright/test\";\n\ntest(\"about greets\", async ({ page }) => {\n\tawait page.goto(\"/about\");\n\tawait expect(page.locator(\"body\")).toHaveText(\"At /about\");\n});\n",
+		"site/e2e/later.spec.ts": "throw new Error(\"it's ignored\");\n",
+		"site/unit.spec.ts": "throw new Error(\"it's outside testDir\");\n"
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("cd site && npx playwright test --list\n");
+	await expect(output).toContainText(/e2e\/about\.spec\.ts\s*\/workspace\/site\/e2e\/home\.spec\.ts\s*\/workspace/u, { "timeout": 60_000 });
+	await expect(output).not.toContainText("later.spec.ts");
+
+	await input.pressSequentially("clear; npm test -- -g greets | grep -E 'greets|wrong|pass'\n");
+	await expect(output).toContainText(/✔ about greets.*pass 1.*✔ greets.*pass 1/u, { "timeout": 60_000 });
+	await expect(output).not.toContainText("is wrong");
+
+	// (one by its name, whose failure is the command's)
+	await input.pressSequentially("clear; npx playwright test home > said.txt; echo exited $? >> said.txt; grep -E '✔|✖|exited' said.txt\n");
+	await expect(output).toContainText(/✔ greets.*✖ is wrong.*exited 1/u, { "timeout": 60_000 });
+	await expect(output).not.toContainText("about greets");
+});

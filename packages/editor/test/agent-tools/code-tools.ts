@@ -61,3 +61,53 @@ test("a name's uses, its rename everywhere, a file moved with its imports, and w
 		["shop/total.ts", 3, 2362]
 	], JSON.stringify(broken));
 });
+
+test("an import written before its file is there is found once it is, for who asks and in the file a person has open, and lost with it", async () => {
+	const listed = async () => (await ask("editor.problems", { "path": "late" })).problems.map(({ line, code }) => [line, code]);
+	const missing = async () => (await ask("code.problems", { "paths": ["late/total.ts"] })).problems.filter((each) => each.source === "ts").map(({ code }) => code);
+
+	await ask("files.write", { "path": "late/tsconfig.json", "content": "{ \"compilerOptions\": { \"module\": \"esnext\", \"moduleResolution\": \"bundler\", \"target\": \"esnext\", \"strict\": true } }\n" });
+	await ask("files.write", { "path": "late/total.ts", "content": "import { rate } from \"./rate\";\n\nexport const total: number = rate * 10;\n" });
+	assert.deepEqual(await missing(), [2307]);
+
+	await session.open("late/total.ts");
+	await session.eventually("the import underlined", async () => (await listed()).some(([line, code]) => line === 1 && code === "2307"), 60_000);
+
+	await ask("files.write", { "path": "late/rate.ts", "content": "export const rate = 1;\n" });
+	await session.eventually("the underline gone, with nothing typed or asked", async () => !(await listed()).some(([, code]) => code === "2307"), 30_000);
+	assert.deepEqual(await missing(), []);
+
+	await ask("files.delete", { "path": "late/rate.ts" });
+	await session.eventually("the underline back", async () => (await listed()).some(([line, code]) => line === 1 && code === "2307"), 30_000);
+	assert.deepEqual(await missing(), [2307]);
+
+	await ask("files.write", { "path": "late/rate.ts", "content": "export const rate = \"1\";\n" });
+	await session.eventually("what's wrong with the one made in its place", async () => (await listed()).some(([line, code]) => line === 3 && code === "2362"), 30_000);
+	// (asked about, it's found with what imports it, which was a move's failure when the server had looked too soon)
+	assert.deepEqual((await ask("code.problems", { "paths": ["late/rate.ts"] })).checked, ["late/rate.ts", "late/total.ts"]);
+	await ask("files.delete", { "path": "late" });
+});
+
+test("a file deleted is checked by what imported it, though it was checked just before", async () => {
+	await ask("files.write", { "path": "gone/tsconfig.json", "content": "{ \"compilerOptions\": { \"module\": \"esnext\", \"moduleResolution\": \"bundler\", \"target\": \"esnext\", \"strict\": true } }\n" });
+	await ask("files.write", { "path": "gone/rate.ts", "content": "export const rate = 1;\n" });
+	await ask("files.write", { "path": "gone/unit.ts", "content": "export const unit = 1;\n" });
+	await ask("files.write", { "path": "gone/total.ts", "content": "import { rate } from \"./rate\";\nimport { unit } from \"./unit\";\n\nexport const total: number = rate * unit;\n" });
+	await ask("git.commit", { "message": "Rates" });
+	assert.deepEqual((await ask("code.problems", { "paths": ["gone/rate.ts"] })).checked, ["gone/rate.ts", "gone/total.ts"]);
+
+	// (the first held open since it was checked, the second not)
+	await ask("files.delete", { "path": "gone/rate.ts" });
+	await ask("files.delete", { "path": "gone/unit.ts" });
+
+	const { checked, problems } = await ask("code.problems", {});
+
+	assert.deepEqual(checked, ["gone/total.ts"]);
+	assert.deepEqual(problems.filter((each) => each.source === "ts").map(({ file, line, code }) => [file, line, code]), [["gone/total.ts", 1, 2307], ["gone/total.ts", 2, 2307]], JSON.stringify(problems));
+	assert.deepEqual((await ask("code.problems", { "paths": ["gone/unit.ts"] })).checked, ["gone/total.ts"]);
+	await assert.rejects(ask("code.problems", { "paths": ["gone/never.ts"] }));
+
+	// (a change made a moment ago is one of what changed)
+	await ask("files.write", { "path": "gone/late.ts", "content": "export const late: string = 1;\n" });
+	assert.ok((await ask("code.problems", {})).problems.some((each) => each.file === "gone/late.ts" && each.code === 2322));
+});

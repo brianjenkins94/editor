@@ -6,22 +6,10 @@ import { lifecycleOfSource } from "@brianjenkins94/editor-api/lifecycle";
 import { EVAL_DIR, evaluated } from "../../../../shared/evaluated";
 import { isNodeTestFile } from "../../../../shared/test-selection";
 import { pipedIn, toBytes } from "../../bytes";
+import { filesUnder, isGlob, matchesGlob } from "../../files";
 import { resolvePosix } from "../../paths";
 
 export type NodeInvocation = ({ "file": string; "args": string[] } | { "code": string; "print": boolean; "module"?: boolean; "args": string[] } | { "tests": string[] }) & { "imports"?: string[] } | { "unsupported": string; "exitCode": number };
-
-function matchesGlob(pattern: string, path: string): boolean {
-	const source = pattern.replace(/^\.\//u, "").replaceAll(/\*\*\/|\*\*|[*?.+^${}()|[\]\\]/gu, (token) => ({
-		"**/": "(?:[^/]+/)*",
-		"**": ".*",
-		"*": "[^/]*",
-		"?": "[^/]"
-	})[token] ?? `\\${token}`);
-
-	return new RegExp(`^${source}$`, "u").test(path);
-}
-
-const isGlob = (arg: string): boolean => /[*?]/u.test(arg);
 
 function invocationOf(config: Juvy): NodeInvocation {
 	const program = config.get("program") as string[];
@@ -66,7 +54,7 @@ function invocationOf(config: Juvy): NodeInvocation {
 	};
 }
 
-export function create({ runner, writeLive, typing, captured, origin }: CommandHost): Handler {
+export function create({ runner, writeLive, typing, screen, captured, origin }: CommandHost): Handler {
 	return async (config, ctx) => {
 		const invocation = invocationOf(config);
 		const collected = { "out": "", "err": "" };
@@ -85,9 +73,9 @@ export function create({ runner, writeLive, typing, captured, origin }: CommandH
 
 		if ("tests" in invocation) {
 			const files = invocation.tests.length === 0
-				? await filesUnder(ctx.cwd, isNodeTestFile)
+				? await filesUnder(ctx, ctx.cwd, isNodeTestFile)
 				: (await Promise.all(invocation.tests.map(async (each) => (isGlob(each)
-						? filesUnder(ctx.cwd, (path) => matchesGlob(each, path))
+						? filesUnder(ctx, ctx.cwd, (path) => matchesGlob(each, path))
 						: [each])))).flat();
 
 			if (files.length === 0) {
@@ -135,35 +123,6 @@ export function create({ runner, writeLive, typing, captured, origin }: CommandH
 			}
 		}
 
-		async function filesUnder(dir: string, keep: (path: string) => boolean): Promise<string[]> {
-			const found: string[] = [];
-			const walk = async (relative: string): Promise<void> => {
-				const names = await ctx.fs.readdir(resolvePosix(dir, relative || ".")).catch((): string[] => []);
-
-				for (const name of names.toSorted()) {
-					const path = relative === ""
-						? name
-						: `${relative}/${name}`;
-
-					if (name === "node_modules" || name.startsWith(".")) {
-						continue;
-					}
-
-					const stat = await ctx.fs.stat(resolvePosix(dir, path)).catch(() => undefined);
-
-					if (stat?.isDirectory === true) {
-						await walk(path);
-					} else if (keep(path)) {
-						found.push(path);
-					}
-				}
-			};
-
-			await walk("");
-
-			return found;
-		}
-
 		// (a folder runs its index, as tsx runs it)
 		async function entryOf(path: string): Promise<string> {
 			const stat = await ctx.fs.stat(path).catch(() => undefined);
@@ -204,7 +163,16 @@ export function create({ runner, writeLive, typing, captured, origin }: CommandH
 		}
 
 		async function runFile(target: string, programArgs: string[], title: string): Promise<{ "stdout": string; "stderr": string; "exitCode": number }> {
-			const env = ctx.exportedEnv ?? Object.fromEntries(ctx.env);
+			const terminal = screen === undefined
+				? undefined
+				: { ...screen, "reads": pipedIn(ctx) === undefined, "writes": !captured() };
+			const env = {
+				// (as xterm, which shows it, sets them for the programs it runs)
+				...terminal?.writes === true
+					? { "TERM": "xterm-256color", "COLORTERM": "truecolor" }
+					: {},
+				...ctx.exportedEnv ?? Object.fromEntries(ctx.env)
+			};
 			const file = await entryOf(resolvePosix(ctx.cwd, target));
 			const controller = new AbortController();
 
@@ -269,7 +237,8 @@ export function create({ runner, writeLive, typing, captured, origin }: CommandH
 						? invocation.imports ?? []
 						: []).flatMap((each) => ["--import", each]),
 					"onListening": listening,
-					"typing": stdinOf(typing)
+					"typing": stdinOf(typing),
+					"terminal": terminal
 				}));
 			} catch (error) {
 				run.end(1);

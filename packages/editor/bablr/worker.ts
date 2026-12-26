@@ -101,20 +101,44 @@ const kept: Kept = {
 		const db = await database;
 
 		if (db !== undefined && !released) {
-			await done(db.transaction("parses", "readwrite").objectStore("parses").put({
+			const writing = db.transaction("parses", "readwrite");
+			const put = done(writing.objectStore("parses").put({
 				"at": Date.now(),
 				"bytes": bytes
 			}, key));
+
+			// (now, not once this worker is next idle: only one write is open at a time, so while it parsed on, every other
+			// worker's would wait for it, and they'd parse no faster than one)
+			writing.commit();
+			await put;
 		}
 	}
 };
+
+let parsed = 0;
 
 const parse = parser({
 	"version": parseVersion,
 	"kept": kept,
 	"log": log,
-	"parse": async (source, signal) => (await cstSpansAsync(source, "Program", { "signal": signal })).spans
+	"parse": async function(source, signal) {
+		parsed += source.length;
+
+		return (await cstSpansAsync(source, "Program", { "signal": signal })).spans;
+	}
 });
+
+// Each answer says how much was parsed for it, the rest having been kept, so the pool knows a parse's pace. (it asks one
+// thing of a worker at a time)
+function answer(name: string, handler: (args: unknown, context: { "signal": AbortSignal }) => Promise<object>): void {
+	serve(hub, `bablr.${number}.${name}`, async function(args, context) {
+		parsed = 0;
+
+		const answered = await handler(args, context);
+
+		return { ...answered, "parsedBytes": parsed };
+	});
+}
 
 function spansFor(signal: AbortSignal) {
 	return async (source: string): Promise<{ "spans": unknown[] }> => {
@@ -128,7 +152,7 @@ function spansFor(signal: AbortSignal) {
 	};
 }
 
-serve(hub, `bablr.${number}.parse`, async (args, { signal }) => {
+answer("parse", async (args, { signal }) => {
 	const { source } = (args ?? {}) as { "source"?: unknown };
 
 	if (typeof source !== "string") {
@@ -138,7 +162,7 @@ serve(hub, `bablr.${number}.parse`, async (args, { signal }) => {
 	return parse(source, signal);
 });
 
-serve(hub, `bablr.${number}.verdict`, async (args, { signal }) => {
+answer("verdict", async (args, { signal }) => {
 	const { contents } = args as { "contents": string[] };
 
 	return log.span("editor.bablr.worker.verdict", {
@@ -166,7 +190,7 @@ serve(hub, `bablr.${number}.verdict`, async (args, { signal }) => {
 	});
 });
 
-serve(hub, `bablr.${number}.spans`, async (args, { signal }) => {
+answer("spans", async (args, { signal }) => {
 	const { source } = args as { "source": string };
 
 	if (source === "") {
@@ -187,7 +211,7 @@ serve(hub, `bablr.${number}.spans`, async (args, { signal }) => {
 			};
 });
 
-serve(hub, `bablr.${number}.refer`, async (args, { signal }) => {
+answer("refer", async (args, { signal }) => {
 	const { source, ranges, file } = args as { "source": string; "ranges": { "start": number; "end": number }[]; "file": string };
 
 	if (source === "") {
@@ -310,7 +334,7 @@ async function resolutionOf(ref: SpanRef, { file, parsed, shapes, ids, baselines
 	};
 }
 
-serve(hub, `bablr.${number}.resolve`, async (args, { signal }) => {
+answer("resolve", async (args, { signal }) => {
 	const { source, file, refs, "baselines": fromGit = {}, texts = [], others = {}, observed = false, types = {} } = args as { "source": string; "file": string; "refs": SpanRef[]; "baselines"?: Record<string, string>; "texts"?: string[]; "others"?: Record<string, string>; "observed"?: boolean; "types"?: Record<string, { "inferred"?: string; "observed"?: string[] }> };
 
 	if (source === "") {

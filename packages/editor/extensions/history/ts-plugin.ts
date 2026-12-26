@@ -132,8 +132,20 @@ export default function init(modules) {
 	// A rescan (`_history.read`'s `rescan`): files made or deleted on disk, told to the projects (the browser server isn't).
 	// Every configured project's root files read again from its tsconfig, at its next update, as the server's own watcher
 	// does on a change in a folder it includes (`RootNamesAndUpdate`): a file made joins its project, a deleted one
-	// leaves. The program updates as it does for an edit, not from scratch. How many projects were told.
-	function filesChanged(projectService) {
+	// leaves. The program updates as it does for an edit, not from scratch. How many projects were told. With `paths` (files'
+	// and folders'), an import of one that was made is looked for again, and of one that's gone, and open files are checked.
+	function filesChanged(projectService, args: { "paths"?: string[] } = {}) {
+		const paths = new Set(Array.isArray(args.paths)
+			? args.paths
+			: []);
+
+		// (one open is VS Code's to say, as it's closed)
+		for (const info of [...projectService.filenameToScriptInfo.values()].filter((each) => paths.size > 0 && !each.isScriptOpen() && isUnder(paths, each.fileName))) {
+			projectService.onSourceFileChanged(info, projectService.host.fileExists(info.fileName)
+				? ts.FileWatcherEventKind.Changed
+				: ts.FileWatcherEventKind.Deleted);
+		}
+
 		const rootNames = ts.ProgramUpdateLevel === undefined
 			? 1
 			: ts.ProgramUpdateLevel.RootNamesAndUpdate;
@@ -163,9 +175,42 @@ export default function init(modules) {
 
 			project.markAsDirty();
 			told += 1;
+
+			if (paths.size > 0) {
+				lookAgain(project, paths);
+				projectService.delayUpdateProjectGraphAndEnsureProjectStructureForOpenFiles(project);
+			}
 		}
 
 		return { "projects": told };
+	}
+
+	// Whether `fileName` (a server's) is one of `paths`, or in one that's a folder.
+	function isUnder(paths, fileName) {
+		for (let path = workspacePathOf(fileName); path !== ""; path = path.slice(0, path.lastIndexOf("/"))) {
+			if (paths.has(path)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	// What `project`'s imports resolved to or missed at `paths`, resolved again at its next update: TypeScript keeps an import
+	// it couldn't find until its own watcher says a file came where it looked, and the browser server has none.
+	function lookAgain(project, paths) {
+		const cache = project.resolutionCache;
+		const isTold = (fileName) => isUnder(paths, fileName);
+		const missed = [...cache.resolutionsWithFailedLookups].filter((resolution) => (resolution.failedLookupLocations || []).some(isTold));
+
+		// (only by the file they resolved to are resolutions its to drop: these are given one)
+		cache.resolvedFileToResolution.set("/missed", new Set(missed));
+		cache.invalidateResolutionOfFile("/missed");
+		cache.resolvedFileToResolution.delete("/missed");
+
+		for (const file of [...cache.resolvedFileToResolution.keys()].filter(isTold)) {
+			cache.invalidateResolutionOfFile(file);
+		}
 	}
 
 	// `_history.fileRename`: the edits a file's move makes, its importers' and its own (workbench/code-tools.ts).
@@ -345,8 +390,13 @@ export default function init(modules) {
 		const paths = new Set(Array.isArray(args.paths)
 			? args.paths
 			: []);
+		// (deleted: what imports one finds nothing there, or, while VS Code still holds it open, what was)
+		const gone = new Set(Array.isArray(args.gone)
+			? args.gone
+			: []);
 		const found = new Map();
 		const importing = new Map();
+		const lost = new Map();
 
 		for (const project of projectsOf(projectService)) {
 			const service = project.getLanguageService();
@@ -357,17 +407,19 @@ export default function init(modules) {
 				: program.getSourceFiles()) {
 				const path = workspacePathOf(source.fileName);
 
-				if (source.isDeclarationFile || path.includes("/node_modules/") || found.has(path) || importing.has(path)) {
+				if (source.isDeclarationFile || path.includes("/node_modules/") || gone.has(path) || found.has(path) || importing.has(path)) {
 					continue;
 				}
 
+				const targets = (source.imports || []).map((specifier) => [specifier, program.getResolvedModuleFromModuleSpecifier(specifier, source)]).filter(([, target]) => target !== undefined);
+
+				lost.set(path, targets.filter(([, { resolvedModule }]) => resolvedModule !== undefined && gone.has(workspacePathOf(resolvedModule.resolvedFileName))).map(([specifier]) => specifier));
+
 				if (paths.has(path)) {
 					found.set(path, { "service": service, "source": source });
-				} else if ((source.imports || []).some(function(specifier) {
-					const target = program.getResolvedModuleFromModuleSpecifier(specifier, source);
-
-					return target !== undefined && target.resolvedModule !== undefined && paths.has(workspacePathOf(target.resolvedModule.resolvedFileName));
-				})) {
+				} else if (lost.get(path).length > 0 || targets.some(([, { resolvedModule, failedLookupLocations = [] }]) => (resolvedModule === undefined
+					? gone.size > 0 && failedLookupLocations.some((each) => gone.has(workspacePathOf(each)))
+					: paths.has(workspacePathOf(resolvedModule.resolvedFileName))))) {
 					importing.set(path, { "service": service, "source": source });
 				}
 			}
@@ -378,7 +430,9 @@ export default function init(modules) {
 
 		return {
 			"problems": checked.flatMap(function([path, { service, source }]) {
-				return [...service.getSyntacticDiagnostics(source.fileName), ...service.getSemanticDiagnostics(source.fileName)].map(function(diagnostic) {
+				const missing = lost.get(path).map((specifier) => ({ "start": specifier.getStart(source), "code": 2307, "category": ts.DiagnosticCategory.Error, "messageText": `Cannot find module '${specifier.text}': its file was deleted.` }));
+
+				return [...missing, ...service.getSyntacticDiagnostics(source.fileName), ...service.getSemanticDiagnostics(source.fileName)].map(function(diagnostic) {
 					const at = source.getLineAndCharacterOfPosition(diagnostic.start || 0);
 
 					return {

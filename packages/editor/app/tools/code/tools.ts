@@ -35,7 +35,7 @@ const code: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "code_problems",
 			"config": {
-				"description": "What TypeScript finds in files and in the files importing them, and ESLint in the files themselves: run it after an edit, as Problems: Check What Changed and What Imports It does, instead of tsc and eslint. Without paths, the files changed since the last commit. The errors, and how many warnings there are; the warnings too when asked. The first call waits for both to load the project. `unchecked` is the files no project holds, and those importing them past 100 files. Returns { problems: [{ file, line, column, source, code, severity, message }], errors, warnings, checked, unchecked }.",
+				"description": "What TypeScript finds in files and in the files importing them, and ESLint in the files themselves: run it after an edit, as Problems: Check What Changed and What Imports It does, instead of tsc and eslint. Without paths, the files changed since the last commit; a deleted one is checked by what imported it. The errors, and how many warnings there are; the warnings too when asked. The first call waits for both to load the project. `unchecked` is the files no project holds, and those importing them past 100 files. Returns { problems: [{ file, line, column, source, code, severity, message }], errors, warnings, checked, unchecked }.",
 				"inputSchema": {
 					"paths": z.array(z.string()).optional().describe("Code files, relative to the workspace; without, the ones changed."),
 					"warnings": z.boolean().optional().describe("The warnings too, not only how many (default false).")

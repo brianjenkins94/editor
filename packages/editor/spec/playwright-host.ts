@@ -17,7 +17,10 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 	const playwrightCall = async (id: string, name: string, ...args: unknown[]): Promise<unknown> => rpc.request("playwright.run", { "page": id, "call": name, "args": args }, { "timeoutMs": 60_000, "waitForResponderMs": 10_000 });
 
 	const playwright = {
-		"page": (options: { "colorScheme"?: "light" | "dark" | null } = {}) => {
+		"page": (options: { "colorScheme"?: "light" | "dark" | null; "baseURL"?: string } = {}) => {
+			const from = (url: string): string => (options.baseURL === undefined
+				? url
+				: new URL(url, options.baseURL).href);
 			const id = crypto.randomUUID();
 			const emulated = options.colorScheme === undefined
 				? Promise.resolve()
@@ -28,14 +31,14 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 					: op) as Promise<Outcome>,
 				"goto": async (url) => {
 					await emulated;
-					await playwrightCall(id, "goto", url);
+					await playwrightCall(id, "goto", from(url));
 				},
 				"evaluate": async (source, arg) => playwrightCall(id, "evaluate", uncounted(source), arg),
 				"errors": async () => playwrightCall(id, "errors") as Promise<string[]>,
 				"close": async () => playwright.release(page, false),
 				"url": async () => playwrightCall(id, "url") as Promise<string>,
 				"title": async () => playwrightCall(id, "title") as Promise<string>,
-				"fetch": async (url, init) => playwrightCall(id, "fetch", url, init) as Promise<Fetched>,
+				"fetch": async (url, init) => playwrightCall(id, "fetch", from(url), init) as Promise<Fetched>,
 				"routes": async (matches) => {
 					await playwrightCall(id, "routes", matches);
 				},

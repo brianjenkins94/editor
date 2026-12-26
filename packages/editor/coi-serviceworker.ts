@@ -138,7 +138,9 @@ async function fetchCdn(pathname, requestUrl) {
 			spec = pkg + (version === null ? "" : "@" + version) + (sub === "" ? "" : "/" + sub);
 		}
 
-		const response = await fetch(CDN + "/" + spec + (meta ? "?meta" : ""));
+		// (asked twice before it's said to be missing, which is remembered: a fetch that fails in passing looks the same)
+		const url = CDN + "/" + spec + (meta ? "?meta" : "");
+		const response = await fetch(url).catch(() => fetch(url));
 		const headers = new Headers(response.headers);
 
 		headers.set("Cross-Origin-Embedder-Policy", COEP);

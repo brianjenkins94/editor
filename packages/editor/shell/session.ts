@@ -39,6 +39,11 @@ export function canSignIn(): boolean {
 	return PAGES.includes(site());
 }
 
+// (nothing from a test's browser, or from an editor opened inside one)
+export function takesReports(): boolean {
+	return testing || (canSignIn() && instance === undefined && !navigator.webdriver);
+}
+
 export interface Me { "user": string; "githubId": number | null; "email": { "address": string } | null }
 
 let me: Promise<Me> | undefined;

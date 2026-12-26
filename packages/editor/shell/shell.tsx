@@ -13,6 +13,7 @@ import { reportShellMetrics } from "../shared/editor-metrics";
 import { renderAgent } from "./agent";
 import { BacklogPane } from "./backlog";
 import { commit } from "./commit";
+import { errorReports } from "./error-reports";
 import { renderGitPanel } from "./git-panel";
 import { github } from "./github-control";
 import { previewWindows } from "./preview-windows";
@@ -43,6 +44,7 @@ import "theme/chrome";
 import "theme/icons";
 
 const FEATURES: ShellFeature[] = [
+	errorReports,
 	push,
 	sites,
 	signIn,

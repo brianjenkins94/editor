@@ -1,5 +1,6 @@
 {
   "title": "A terminal's program edits its line",
   "why": "A program that reads the terminal with node:readline gets whole lines, but not each key: there's no editing of the line, no history on the arrows and no keypress events, which a prompt that lists choices draws itself from. What's typed while a program runs is the program's, so a line it ends without reading isn't the next prompt's, as it is on a machine.",
-  "parent": "F-51"
+  "parent": "F-51",
+  "went": "Built, in F-51: a program in the terminal has each key, a line editor in node:readline (lib's F-16), its size, and leaves what it never read to the prompt."
 }

@@ -1,5 +1,14 @@
 {
   "title": "Error reports",
-  "why": "An error in the editor is sent to the API, which groups it and queues a new group (README.md, The queue), and the person is shown an id to quote. The API takes reports; the editor sends none yet. At pre-cut it was shell/reporting.ts and shell/error-notice.tsx.",
-  "parent": "F-31"
+  "why": "An error in the editor is sent to the API, which groups it and queues a new group (README.md, The queue), and the person is shown an id to quote, in a notification. What's sent is what went uncaught in the editor's own realms, which the app frame's root gathers: its message, its stack, the realm, the release and the names of what happened just before, as run.started. What a program or a preview's page throws is the person's and is never sent (error-reports.spec.ts). The same error is sent once a minute, ten a load at most, none as the page is left, and none from a test's browser, an editor opened inside another or a site that can't sign in (shell/session.ts).",
+  "parent": "F-31",
+  "owns": [
+    "packages/editor/shell/error-reports.ts",
+    "packages/editor/test/in-editor/error-reports.spec.ts"
+  ],
+  "needs": [
+    "F-13",
+    "F-33"
+  ],
+  "untested": "It runs in the shell, against the API, so what holds it is error-reports.spec.ts, the API stood in for, run by Run File."
 }

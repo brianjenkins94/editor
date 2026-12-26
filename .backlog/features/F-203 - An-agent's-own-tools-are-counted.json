@@ -1,0 +1,5 @@
+{
+  "title": "An agent's own tools are counted",
+  "why": "agent_usage says how often an agent goes around the editor with its client's own tools, but no settings file here runs the hook that reports them (packages/debug-mcp/agent-hook.ts), so it counts none and can't say when a file was searched or renamed by text where code_references or code_rename would do. Asked on 2026-12-25 whether agents use the language tools, all it could show was 13 calls of them since 2026-12-23. The hook goes in a Claude Code settings file, which changes how every session here runs, so its author says yes first.",
+  "parent": "F-36"
+}

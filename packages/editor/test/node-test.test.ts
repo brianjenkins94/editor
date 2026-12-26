@@ -11,7 +11,7 @@ import * as fs from "@brianjenkins94/util/fs";
 // What `body` (tests declared with `test` from the editor's node:test, or with `node`, Node's own, or with `playwright`, the
 // editor's @playwright/test over its node:test, with a page that's nothing) prints when Node runs it, given `flags` and,
 // beside it, `files`, and the status it exits with.
-async function ran(body, { node = false, playwright = false, flags = [], files = {} }: { "node"?: boolean; "playwright"?: boolean; "flags"?: string[]; "files"?: Record<string, string> } = {}) {
+async function ran(body, { node = false, playwright = false, flags = [], files = {}, env = {} }: { "node"?: boolean; "playwright"?: boolean; "env"?: Record<string, string>; "flags"?: string[]; "files"?: Record<string, string> } = {}) {
 	const folder = await fs.mkdtemp(path.join(fs.tmpdir(), "node-test-"));
 
 	try {
@@ -34,7 +34,7 @@ async function ran(body, { node = false, playwright = false, flags = [], files =
 		], {
 			"cwd": folder,
 			"encoding": "utf8",
-			"env": { ...process.env, "NODE_TEST_CONTEXT": undefined }
+			"env": { ...process.env, ...env, "NODE_TEST_CONTEXT": undefined }
 		});
 
 		return { "printed": stdout, "status": status };
@@ -220,4 +220,13 @@ test.todo("someday", () => {});
 
 	assert.equal(editors, nodes);
 	assert.match(editors, /\["test:fail","Sum",0,"suite",null,"number"\]/u);
+});
+
+test("@playwright/test runs what npx playwright test asked for: the tests whose describes and title match, in the time given", async () => {
+	const body = "test.describe(\"home\", () => {\n\ttest(\"greets\", () => {});\n\ttest(\"never settles\", () => new Promise(() => {}));\n});\ntest(\"greets elsewhere\", () => {});";
+	const { printed } = await ran(body, { "playwright": true, "env": { "EDITOR_PLAYWRIGHT": JSON.stringify({ "grep": "home", "timeout": 30 }) } });
+
+	assert.match(printed, /✔ greets/u, printed);
+	assert.match(printed, /✖ never settles[^]*Test timeout of 30ms exceeded\./u, printed);
+	assert.doesNotMatch(printed, /elsewhere/u, printed);
 });

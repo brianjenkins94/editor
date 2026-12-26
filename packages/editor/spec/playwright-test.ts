@@ -18,6 +18,13 @@ import nodeTest from "node:test";
 /** The debug worker's (absent elsewhere): `page()` makes a page, and `expect`. */
 const host = globalThis.__editorPlaywright;
 
+/** What `npx playwright test` read of the config and was asked for (terminal/commands/playwright): its use.baseURL, a
+ *  test's timeout, and the expression a test's title, its describes' first, has to match. */
+const asked = JSON.parse(process.env["EDITOR_PLAYWRIGHT"] ?? "{}");
+const wanted = asked.grep === undefined ? undefined : new RegExp(asked.grep, "u");
+/** The describes being declared, outermost first. */
+const within = [];
+
 const outside = () => new Error("@playwright/test runs in the editor's debugger, against the preview you have open: there's no page here");
 
 /** Each running test's fixtures, by its node:test context — its hooks and its body share one page. */
@@ -27,7 +34,7 @@ let current;
 /** Whether a test's code is running, so `test.setTimeout` is about it, not the tests after. */
 let running = false;
 /** The timeout `test.setTimeout` set outside a test, for the tests declared after; none, or 0, is none. */
-let timeout;
+let timeout = asked.timeout;
 /** Each test's time: when its first body (a hook's or its own) started, its timeout, and how to fail what's running. */
 const clocks = new WeakMap();
 // (the run's clock, as node-test.ts times a test: what `mock.timers` puts on the global later isn't it)
@@ -41,7 +48,7 @@ function fixturesOf(context) {
 			throw outside();
 		}
 
-		const page = host.page();
+		const page = host.page({ "baseURL": asked.baseURL });
 
 		known = { "page": page, "request": page.request, "browserName": "chromium" };
 		fixtures.set(context, known);
@@ -117,6 +124,10 @@ function skip(condition = true, reason = undefined) {
 }
 
 function test(title, details?, body?) {
+	if (wanted !== undefined && !wanted.test([...within, title].join(" "))) {
+		return undefined;
+	}
+
 	return nodeTest.test(...declared(title, details, body));
 }
 
@@ -151,7 +162,19 @@ test.extend = () => {
 };
 
 function describe(title, body) {
-	return typeof title === "function" ? nodeTest.describe(title) : nodeTest.describe(title, body);
+	if (typeof title === "function") {
+		return nodeTest.describe(title);
+	}
+
+	return nodeTest.describe(title, () => {
+		within.push(title);
+
+		try {
+			return body();
+		} finally {
+			within.pop();
+		}
+	});
 }
 
 describe.skip = (title, body) => nodeTest.describe.skip(title, body);

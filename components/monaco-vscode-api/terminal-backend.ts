@@ -48,11 +48,12 @@ function whenFactory(): Promise<TerminalProcessFactory> {
 
 export class TerminalBackend extends SimpleTerminalBackend {
 	override getDefaultSystemShell = async (): Promise<string> => "bash";
-	override createProcess = async (): Promise<ITerminalChildProcess> => {
+	override createProcess = async (_config: unknown, _cwd: unknown, columns: number, rows: number): Promise<ITerminalChildProcess> => {
 		const dataEmitter = new vscode.EventEmitter<string>();
 		const cwd = "/workspace";
 		let process: TerminalProcess | undefined;
 		let buffered = "";
+		let size: [number, number] = [columns, rows];
 
 		class WorkspaceTerminalProcess extends SimpleTerminalProcess {
 			// The base answers undefined for every property, but VS Code asks for the cwd as each terminal starts and
@@ -64,6 +65,7 @@ export class TerminalBackend extends SimpleTerminalBackend {
 				const factory = await whenFactory(); // may resolve after boot creates this process
 
 				process = factory((data) => { dataEmitter.fire(data); }, cwd);
+				process.resize?.(size[0], size[1]);
 				process.start();
 
 				if (buffered !== "") {
@@ -83,6 +85,7 @@ export class TerminalBackend extends SimpleTerminalBackend {
 			}
 
 			resize(cols: number, rows: number): void {
+				size = [cols, rows];
 				process?.resize?.(cols, rows);
 			}
 

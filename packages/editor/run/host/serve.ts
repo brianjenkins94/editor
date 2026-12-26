@@ -3,7 +3,7 @@ import type { WorkspaceChange } from "../../shared/workspace-changes";
 import type { Answered } from "../../capabilities/gate";
 import type { Begun } from "../thread";
 import type { ThreadSays } from "../thread-says";
-import type { Channeled, ChildHeard, Ended, Fetching, Said, Skipping, Spawning, Started, Threading, ThreadStarted, ThreadTold, Typed } from "../worker";
+import type { Channeled, ChildHeard, Ended, Fetching, Resized, Said, Skipping, Spawning, Started, Threading, ThreadStarted, ThreadTold, Typed } from "../worker";
 import type { Leveling } from "./level";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { CONTROL_BYTES, setBreaks } from "../paused";
@@ -13,7 +13,7 @@ import { fetchFor, renewIfFull, sharedStores } from "../../npm/stores";
 export type Starting = Omit<Started, "buffer" | "store" | "disk" | "tmp" | "synced" | "control" | "port"> & { "control": Int32Array };
 
 // What the page says to the host: of a run, by its number, or of the copies (D-51).
-export type ToHost = { "run": number } & ({ "start": Starting } | { "control": Int32Array } | { "breakpoints": Started["breakpoints"] } | { "synced": true } | { "hub": unknown } | { "reply": number; "came": Spawned | Answered } | { "stop": true } | Typed | Skipping | ChildHeard | Channeled | ThreadTold) | { "level": Leveling };
+export type ToHost = { "run": number } & ({ "start": Starting } | { "control": Int32Array } | { "breakpoints": Started["breakpoints"] } | { "synced": true } | { "hub": unknown } | { "reply": number; "came": Spawned | Answered } | { "stop": true } | Resized | Typed | Skipping | ChildHeard | Channeled | ThreadTold) | { "level": Leveling };
 
 // What the host says to the page. A run it started for a program is asked for by a number, which its answer has.
 export type ToPage = { "run": number } & ({ "said": Exclude<Said, Spawning | Fetching | { "wrote": unknown } | ThreadStarted> | Omit<ThreadStarted, "begins"> | Threading | (Pick<Spawning, "spawn"> & { "reply": number }) } | { "failed": string }) | { "level": Leveling } | { "renewed": true } | { "up": true };

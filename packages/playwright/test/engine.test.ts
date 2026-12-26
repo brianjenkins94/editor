@@ -437,6 +437,33 @@ test("typing into an EditContext, as real keys do: the same events, the same tex
 	assert.deepEqual(await seen(), theirs);
 });
 
+test("a line's end typed is Enter pressed, on either side", async () => {
+	const typed = async (type: (text: string) => Promise<void>) => {
+		await page.setContent("<textarea id=lines></textarea><div id=context tabindex=0>its own text</div>");
+		await page.evaluate(() => {
+			const element = document.querySelector<HTMLElement & { "editContext"?: unknown }>("#context");
+
+			globalThis.keys = [];
+			element.editContext = new (globalThis as unknown as { "EditContext": new () => unknown }).EditContext();
+			document.addEventListener("keydown", ({ key, code, keyCode }) => globalThis.keys.push([key, code, keyCode]));
+			element.addEventListener("beforeinput", ({ inputType }) => globalThis.keys.push(inputType));
+		});
+		await type("a\nb");
+
+		return page.evaluate(() => ({ "keys": globalThis.keys, "text": document.querySelector<HTMLTextAreaElement>("#lines").value }));
+	};
+
+	const alike = async (selector: string) => {
+		const theirs = await typed((text) => page.locator(selector).pressSequentially(text));
+
+		assert.deepEqual(theirs.keys.filter((key: unknown) => Array.isArray(key))[1], ["Enter", "Enter", 13], "real keys, through Playwright");
+		assert.deepEqual(await typed((text) => ours.locator(selector).pressSequentially(text)), theirs);
+	};
+
+	await alike("#lines");
+	await alike("#context");
+});
+
 test("a click on a button whose icon is slotted into it, the icon what's under the pointer: not covered, on either side", async () => {
 	const clicks = async (click) => {
 		await page.setContent("<x-iconed><svg width=40 height=40 style='display:block'><rect width=40 height=40 /></svg></x-iconed>");

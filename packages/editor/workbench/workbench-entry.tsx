@@ -56,6 +56,7 @@ import { createBashProcess, serveTerminals } from "./terminal";
 import { installTestNotice, testNoticeExtension } from "./test-notice";
 import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
+import { installVscodeTrace, vscodeTraceExtension } from "./vscode-trace";
 import { beforeTypes, watchVersions } from "./versions";
 import { installWaysInUsed } from "./ways-in";
 import { Workbench } from "./Workbench";
@@ -307,6 +308,7 @@ function maybeBoot(): void {
 				"decisions": ownApi(decisionsExtension, answered.promise),
 				"architectureCheck": ownApi(architectureCheckExtension, answered.promise),
 				"fsTrace": ownApi(fsTraceExtension, answered.promise),
+				"vscodeTrace": ownApi(vscodeTraceExtension, answered.promise),
 				"gitHistory": ownApi(gitHistoryExtension, answered.promise),
 				"eslint": ownApi(eslintExtension, answered.promise),
 				"testNotice": ownApi(testNoticeExtension, answered.promise),
@@ -352,6 +354,9 @@ function maybeBoot(): void {
 				serveOrigin(workbenchHub, paneLog);
 				installWorkspaceTools(api as typeof import("vscode"), workbenchHub);
 				installEditorState(api as typeof import("vscode"), workbenchHub);
+				workbenchHub.subscribe("error.reported", (reported) => {
+					void (api as typeof import("vscode")).window.showWarningMessage(`Something went wrong in the editor, and it's been reported as ${(reported as { "id": string }).id}. Quote that if you get in touch about it.`);
+				});
 				installCodeReach(api as typeof import("vscode"), workbenchHub);
 				installCodeTools(await own.codeTools, workbenchHub, git, lint, paneLog);
 				const backlog = backlogReader(api as typeof import("vscode"), paneLog);
@@ -361,6 +366,7 @@ function maybeBoot(): void {
 				installBacklog(await own.backlog, workbenchHub, backlog);
 				installDecisions(await own.decisions, workbenchHub, backlog);
 				installFsTrace(workbenchHub, await own.fsTrace, paneLog);
+				installVscodeTrace(workbenchHub, await own.vscodeTrace, paneLog);
 				installArchitectureCheck(await own.architectureCheck, workbenchHub, architectureSeen, paneLog);
 				reportWorkbenchMetrics(workbenchHub, (await mounting)?.buffer, architectureSeen, storeBuffers);
 				followSystemTheme(api as typeof import("vscode"), workbenchHub, () => {

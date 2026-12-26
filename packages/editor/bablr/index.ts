@@ -26,7 +26,8 @@ const MOST_WORKERS = Math.min(4, roomFor());
 interface Parse { "parsed": boolean; "why"?: string }
 
 export interface Bablr {
-	"refer": (source: string, file: string, ranges: { "start": number; "end": number }[]) => Promise<{ "refs"?: (SpanRef | null)[]; "unparsable"?: string }>;
+	// (`own`: the file is what was run, not only what that ran)
+	"refer": (source: string, file: string, ranges: { "start": number; "end": number }[], own?: boolean) => Promise<{ "refs"?: (SpanRef | null)[]; "unparsable"?: string }>;
 }
 
 function sourceBytes(args: unknown): number {
@@ -121,7 +122,8 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 		return one;
 	}
 
-	const ask = async <T>(name: string, args: unknown, signal?: AbortSignal): Promise<T> => pool.run(name, sourceBytes(args), async (one) => log.span("editor.bablr.ask", {
+	// (what someone's waiting to see goes before what a run left to be placed, or the spans its trace is kept by)
+	const ask = async <T>(name: string, args: unknown, signal?: AbortSignal, wanted = () => 3): Promise<T> => pool.run(name, sourceBytes(args), async (one, did) => log.span("editor.bablr.ask", {
 		"op": name,
 		"worker": one.number,
 		"bytes": sourceBytes(args),
@@ -129,8 +131,15 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 	}, async () => {
 		signal?.throwIfAborted();
 
-		return one.request<T>(name, args, signal);
-	}));
+		const { parsedBytes, ...answer } = await one.request<{ "parsedBytes": number }>(name, args, signal);
+
+		// (one mostly kept is no measure of a parse)
+		did(parsedBytes * 2 >= sourceBytes(args)
+			? parsedBytes
+			: 0);
+
+		return answer as T;
+	}), wanted);
 
 	const parsing = async (text: string, signal?: AbortSignal): Promise<Parse> => {
 		const { why } = await ask<{ "why"?: string }>("parse", { "source": text }, signal);
@@ -270,8 +279,8 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 		}
 	};
 
-	const answering = async (file: string | undefined, name: string, args: unknown, take: (answer: Record<string, unknown[]>) => unknown): Promise<unknown> => {
-		const answer = await ask<Record<string, unknown[]> & { "unparsable"?: string }>(name, args);
+	const answering = async (file: string | undefined, name: string, args: unknown, take: (answer: Record<string, unknown[]>) => unknown, wanted?: () => number): Promise<unknown> => {
+		const answer = await ask<Record<string, unknown[]> & { "unparsable"?: string }>(name, args, undefined, wanted);
 
 		if (file !== undefined) {
 			told(file, answer.unparsable);
@@ -299,7 +308,7 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 		return Object.fromEntries(texts);
 	};
 
-	vscode.commands.registerCommand("editor.annotations.spans", async (source: string) => answering(undefined, "spans", { "source": source }, ({ spans }) => spans));
+	vscode.commands.registerCommand("editor.annotations.spans", async (source: string) => answering(undefined, "spans", { "source": source }, ({ spans }) => spans, () => 1));
 	vscode.commands.registerCommand("editor.annotations.refer", async (source: string, file: string, ranges: unknown[]) => answering(file, "refer", { "source": source, "file": file, "ranges": ranges }, ({ refs }) => refs.map((ref) => ref ?? undefined)));
 	vscode.commands.registerCommand("editor.annotations.resolve", async (source: string, file: string, refs: SpanRef[], options: { "observed"?: boolean; "types"?: unknown; "texts"?: string[] } = {}) => log.span("editor.bablr.resolve", { "path": file, "count": refs.length }, async (span) => {
 		const current = await blobOid(source);
@@ -426,6 +435,14 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 	});
 
 	return {
-		"refer": async (source, file, ranges) => ask("refer", { "source": source, "file": file, "ranges": ranges })
+		"refer": async (source, file, ranges, own = false) => ask("refer", { "source": source, "file": file, "ranges": ranges }, undefined, function() {
+			if (vscode.window.visibleTextEditors.some((editor) => editor.document.uri.path === `${DIR}/${file}`)) {
+				return 2;
+			}
+
+			return own
+				? 1
+				: 0;
+		})
 	};
 }

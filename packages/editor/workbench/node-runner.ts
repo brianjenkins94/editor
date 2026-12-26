@@ -3,6 +3,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
+import type { RunTerminal } from "../run";
 import type { RunRegistry } from "./running";
 import { requestOnce } from "@brianjenkins94/hub";
 import { exitOf } from "../run";
@@ -23,6 +24,7 @@ export interface NodeRunHooks {
 	"signal"?: AbortSignal;
 	"onListening"?: (port: number) => void;
 	"typing"?: Typing;
+	"terminal"?: RunTerminal;
 	"noDebug"?: boolean;
 	"runtimeArgs"?: string[];
 	"env"?: Record<string, string>;
@@ -89,6 +91,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 					"typing": function(type) {
 						hooks.typing?.(type);
 					},
+					"terminal": hooks.terminal,
 					"log": function(line) {
 						hooks.onOutput("out", line + "\n");
 					},

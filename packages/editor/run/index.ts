@@ -1,6 +1,7 @@
 import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
+import type { Terminal } from "almostnode/runtime";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { OwnExtension } from "../workbench/extensions";
@@ -21,12 +22,19 @@ import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { readText, startRun } from "../workbench/runs";
 import { syncVersions } from "../workbench/versions";
 import { childrenOf, spawned } from "./children";
+import { lending } from "./lending";
 import { runHost } from "./host";
 import { told } from "./paused";
 import { exitOf, runInSession, sharedBuffer } from "./session";
 import { threadsOf } from "./threads";
 
 export { exitOf } from "./session";
+
+type Size = Pick<Terminal, "columns" | "rows">;
+
+// The terminal a run is in: its size, and what's told as it changes, what hears whether the program takes each key, and
+// what's handed back what was typed that it never read.
+export interface RunTerminal extends Pick<Terminal, "raw" | "reads" | "writes"> { "size": () => Size; "resizing": (resize: ((size: Size) => void) | undefined) => void; "unread": (typed: string) => void }
 
 type RunSaid = Extract<ToPage, { "said": unknown }>["said"];
 
@@ -42,6 +50,7 @@ export interface Running {
 	"execArgv"?: string[];
 	"env"?: Record<string, string>;
 	"typing"?: (type: (typed: Typed["typed"]) => void) => void;
+	"terminal"?: RunTerminal;
 	"skipping"?: (skip: (skips: boolean) => void) => void;
 	"hub": Hub;
 	"log": (line: string) => void;
@@ -86,7 +95,7 @@ export async function workspaceFile(vscode: typeof vscodeApi, path: string): Pro
 
 // What the worker says, to where it goes: the program's output, the debugger's stops and values, node it runs, and how
 // it ended.
-function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted: Hosted, hubHeard: (message: unknown) => void, children: ReturnType<typeof childrenOf>, threads: ReturnType<typeof threadsOf>, ended: (ended: Ended) => void): void {
+function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted: Hosted, hubHeard: (message: unknown) => void, children: ReturnType<typeof childrenOf>, { own, lent }: ReturnType<typeof lending>, threads: ReturnType<typeof threadsOf>, ended: (ended: Ended) => void): void {
 	if ("log" in said) {
 		running.log(said.log);
 	} else if ("write" in said) {
@@ -101,10 +110,15 @@ function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted
 		running.answered?.(said.answer);
 	} else if ("values" in said) {
 		running.values?.(said.values);
+	} else if ("raw" in said) {
+		own.terminal?.raw(said.raw);
 	} else if ("listening" in said) {
 		running.listening?.(said.listening);
 	} else if ("spawn" in said) {
-		void spawned(vscode, running.hub, said.spawn, running.stopped).then(function(came) {
+		const { its, back } = lent();
+
+		void spawned(vscode, running.hub, said.spawn, running.stopped, its).then(function(came) {
+			back();
 			hosted.say({ "reply": said.reply, "came": came });
 		});
 	} else if ("child" in said) {
@@ -163,7 +177,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			resolve(undefined);
 		});
 
-		const children = childrenOf(vscode, running.hub, function(message) {
+		const lends = lending(running);
+		const { own, lent } = lends;
+		const children = childrenOf(vscode, running.hub, lent, function(message) {
 			hosted.say(message);
 		});
 
@@ -189,12 +205,15 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"policy": policyOf(cwd),
 			"live": running.live,
 			"channel": running.channel !== undefined,
+			"terminal": running.terminal === undefined
+				? undefined
+				: { ...running.terminal.size(), "reads": running.terminal.reads, "writes": running.terminal.writes },
 			"tab": tab
 		}, function(message) {
 			if ("failed" in message) {
 				reject(new Error(message.failed));
 			} else {
-				heard(message.said, running, vscode, hosted, (said) => { hubHeard?.(said); }, children, threads, resolve);
+				heard(message.said, running, vscode, hosted, (said) => { hubHeard?.(said); }, children, lends, threads, resolve);
 			}
 		});
 		const unlink = running.hub.link({
@@ -210,8 +229,11 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			}
 		});
 
-		running.typing?.(function(typed) {
+		own.typing?.(function(typed) {
 			hosted.say({ "typed": typed });
+		});
+		own.terminal?.resizing(function(size) {
+			hosted.say({ "resized": size });
 		});
 		running.channel?.sending(function(message) {
 			hosted.say(message);
@@ -235,6 +257,8 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			result = await ended;
 		} finally {
 			hosted.stop();
+			own.terminal?.resizing(undefined);
+			own.terminal?.raw(false);
 			children.stop();
 			threads.stop();
 			unlink();
@@ -243,6 +267,10 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		keep({ "exit": 1 });
 
 		throw error;
+	}
+
+	if (result?.unread !== undefined) {
+		running.terminal?.unread(result.unread);
 	}
 
 	// (a stopped program is kept as stopped, with nothing of what it ran: that went with its worker)

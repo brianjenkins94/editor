@@ -1,0 +1,6 @@
+{
+  "title": "What a deletion breaks",
+  "why": "Checking what changed (code_problems, and Problems: Check What Changed and What Imports It) names the files that imported one that was deleted. Now it reads the files changed and what imports them, and a deleted file is neither. One checked and then deleted is also held open by VS Code for about 3 minutes, and until then TypeScript takes the copy for the file: its importers have no error.",
+  "parent": "F-117",
+  "went": "Built, in F-117: what imported a deleted file is checked, and an import of one VS Code still holds open is said to be missing."
+}

@@ -1,0 +1,5 @@
+{
+  "title": "A page that crashes says where",
+  "why": "The harness says a page crashed and the machine's free memory, not where: the browser writes a minidump for it in its profile (Crashpad/reports), whose exception and module say whether it's the same crash as before. On 2026-12-25 the page crashed twice in terminal specs with 34 GB free and an access violation, each passing when run again, and three dumps from that afternoon fault at one address of Edge 159's own (msedge.dll+0xe7d1b7f, a write to null), before the terminal's change that day was written. Reading the dump as it crashes would tell those apart from one of ours.",
+  "parent": "F-75"
+}

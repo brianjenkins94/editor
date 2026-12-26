@@ -1,11 +1,13 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { ChildSaid, ChildStart, Spawned } from "almostnode/runtime";
 import type * as vscodeApi from "vscode";
+import type { Lending } from "./lending";
 import type { Childing, ChildHeard } from "./worker";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import * as fs from "@brianjenkins94/util/fs";
 import { EVAL_DIR, evaluated } from "../shared/evaluated";
 import { unspawned } from "./host/serve";
+import { terminalOf } from "./lending";
 import { exitOf, runInSession } from "./session";
 
 // Node's flags before the file that take a value, as `--import x` or `--import=x`.
@@ -89,14 +91,14 @@ function flagsOf(args: string[]): Flags & { "rest": string[] } | undefined {
 }
 
 // What a child has beside its command: where what it prints goes as it's printed, what's typed to it, what's sent to it on
-// its channel if it has one, and what stops it.
-interface Beside { "heard": (said: ChildSaid) => void; "typing": (type: (typed: string | null) => void) => void; "sending"?: (send: (message: { "channeled": unknown } | { "unchanneled": true }) => void) => void; "stopped": Promise<void> }
+// its channel if it has one, the terminal it has of its parent's, and what stops it.
+interface Beside { "terminal"?: Lending["terminal"]; "heard": (said: ChildSaid) => void; "typing": (type: (typed: string | null) => void) => void; "sending"?: (send: (message: { "channeled": unknown } | { "unchanneled": true }) => void) => void; "stopped": Promise<void> }
 
 // node, as a program runs it: a run of its own, in a debug session as the terminal's node is (D-13), stopped with the
 // program that ran it. With --test, each file named is a run, one after another, as the terminal's `node --test` runs
 // them, and it exits 1 if one did; finding them, from a glob or none named, isn't yet. Code given with -e or -p runs as a
 // file, as the terminal's node -e runs it, and what follows is its arguments.
-async function node(vscode: typeof vscodeApi, { args, cwd, env = {} }: ChildStart, { heard, typing, sending, stopped }: Beside): Promise<Spawned> {
+async function node(vscode: typeof vscodeApi, { args, cwd, env = {} }: ChildStart, { heard, typing, terminal, sending, stopped }: Beside): Promise<Spawned> {
 	const flags = flagsOf(args);
 
 	if (flags === undefined || (flags.rest.length === 0 && flags.code === undefined) || (flags.test && flags.rest.some((file) => /[*?]/u.test(file)))) {
@@ -138,6 +140,7 @@ async function node(vscode: typeof vscodeApi, { args, cwd, env = {} }: ChildStar
 					"env": Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined)),
 					"cwd": cwd,
 					"typing": typing,
+					"terminal": terminal,
 					"channel": sending === undefined
 						? undefined
 						: {
@@ -179,7 +182,7 @@ async function node(vscode: typeof vscodeApi, { args, cwd, env = {} }: ChildStar
 }
 
 // Another command runs as the terminal runs it (D-46), given its whole input as it starts.
-async function command(vscode: typeof vscodeApi, hub: Hub, { command, args, cwd, env, input }: ChildStart, stopped: Promise<void>): Promise<Spawned> {
+async function command(vscode: typeof vscodeApi, hub: Hub, { command, args, cwd, env, input, terminal }: ChildStart, stopped: Promise<void>, lent: Lending): Promise<Spawned> {
 	// (the terminal's module, loaded as a program first starts a command: it's Vite's, which this module's tests aren't)
 	const { runCommand } = await import("../workbench/terminal");
 	const controller = new AbortController();
@@ -188,7 +191,7 @@ async function command(vscode: typeof vscodeApi, hub: Hub, { command, args, cwd,
 		controller.abort();
 	});
 
-	return runCommand(vscode, hub, command, args, { "cwd": cwd, "env": env, "input": input, "signal": controller.signal });
+	return runCommand(vscode, hub, command, args, { "cwd": cwd, "env": env, "input": input, "signal": controller.signal, "terminal": terminal, "lent": lent });
 }
 
 // (its input is bytes, a character each)
@@ -196,20 +199,40 @@ function textOf(input: string, decoder = new TextDecoder()): string {
 	return decoder.decode(Uint8Array.from(input, (character) => character.charCodeAt(0)), { "stream": true });
 }
 
-// What a command came to that the program waited for, with all it printed.
-export async function spawned(vscode: typeof vscodeApi, hub: Hub, starting: ChildStart, stopped: Promise<void>): Promise<Spawned> {
+// (what it prints to its parent's terminal goes there, and the rest to `heard`)
+function shown(terminal: ChildStart["terminal"], { write }: Lending, heard: Beside["heard"]): Beside["heard"] {
+	return function(said) {
+		if ("stream" in said && terminal?.[said.stream === "out" ? 1 : 2] === true) {
+			write?.(said.stream, said.data);
+		} else {
+			heard(said);
+		}
+	};
+}
+
+// What a command came to that the program waited for, with all it printed but to its terminal.
+export async function spawned(vscode: typeof vscodeApi, hub: Hub, starting: ChildStart, stopped: Promise<void>, lent: Lending): Promise<Spawned> {
+	const { terminal } = starting;
+
 	if (starting.command !== "node") {
-		return command(vscode, hub, starting, stopped);
+		return command(vscode, hub, starting, stopped, lent);
 	}
 
 	const printed = { "out": "", "err": "" };
 	const ended = await node(vscode, starting, {
-		"heard": function(said) {
+		"heard": shown(terminal, lent, function(said) {
 			if ("stream" in said) {
 				printed[said.stream] += said.data;
 			}
-		},
+		}),
+		"terminal": terminal && terminalOf(lent, terminal),
 		"typing": function(type) {
+			if (terminal?.[0] === true) {
+				lent.typing?.(type);
+
+				return;
+			}
+
 			if (starting.input !== undefined) {
 				type(textOf(starting.input));
 			}
@@ -229,7 +252,7 @@ const INPUT_MS = 20;
 interface Going { "typed": (typed: string | null) => void; "sent": (message: { "channeled": unknown } | { "unchanneled": true }) => void; "kill": () => void }
 
 // The children a run has beside it, each stopped as the run ends, if it's still going.
-export function childrenOf(vscode: typeof vscodeApi, hub: Hub, say: (heard: ChildHeard) => void): { "said": (childing: Childing) => void; "stop": () => void } {
+export function childrenOf(vscode: typeof vscodeApi, hub: Hub, lend: () => { "its": Lending; "back": () => void }, say: (heard: ChildHeard) => void): { "said": (childing: Childing) => void; "stop": () => void } {
 	const children = new Map<number, Going>();
 
 	// (what's said before what hears it is there waits for it)
@@ -282,10 +305,21 @@ export function childrenOf(vscode: typeof vscodeApi, hub: Hub, say: (heard: Chil
 		children.set(child, { "typed": typed.say, "sent": sent.say, "kill": kill });
 
 		const decoder = new TextDecoder();
+		const { terminal } = starting;
+		const lent = terminal === undefined
+			? undefined
+			: lend();
 		const ended = await (starting.command === "node"
 			? node(vscode, starting, {
-					"heard": heard,
+					"heard": shown(terminal, lent?.its ?? {}, heard),
+					"terminal": terminal && terminalOf(lent.its, terminal),
 					"typing": function(type) {
+						if (terminal?.[0] === true) {
+							lent.its.typing?.(type);
+
+							return;
+						}
+
 						typed.hearing(function(each) {
 							type(each === null
 								? null
@@ -297,9 +331,10 @@ export function childrenOf(vscode: typeof vscodeApi, hub: Hub, say: (heard: Chil
 						: undefined,
 					"stopped": stopped
 				})
-			: inputOf(typed.hearing).then(async (input) => command(vscode, hub, { ...starting, "input": input }, stopped))).catch((error: unknown) => unspawned(failureText(error)));
+			: inputOf(typed.hearing).then(async (input) => command(vscode, hub, { ...starting, "input": input }, stopped, lent?.its ?? {}))).catch((error: unknown) => unspawned(failureText(error)));
 
 		children.delete(child);
+		lent?.back();
 		heard({ "ended": ended });
 	}
 

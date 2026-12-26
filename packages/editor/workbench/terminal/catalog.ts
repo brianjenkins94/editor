@@ -2,6 +2,7 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Juvy, Schema } from "@brianjenkins94/util/juvy";
 import type { ResolvedCommandContext } from "just-bash/browser";
+import type { RunTerminal } from "../../run";
 import type { RunInfo } from "../../shared/runs";
 import type { NodeOutput, NodeRunner, Typing } from "../node-runner";
 import type { BashSession } from "./session";
@@ -34,6 +35,8 @@ export interface CommandHost {
 	"hub": Hub;
 	"writeLive": NodeOutput;
 	"typing": Typing;
+	// (the terminal a line's program is in, which one run in the background, or with none to show it, isn't)
+	"screen"?: Omit<RunTerminal, "reads" | "writes">;
 	"captured": () => boolean;
 	"origin": RunInfo["origin"];
 	"session": () => Promise<BashSession>;

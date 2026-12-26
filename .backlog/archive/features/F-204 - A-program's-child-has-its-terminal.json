@@ -1,0 +1,6 @@
+{
+  "title": "A program's child has its terminal",
+  "why": "A program in the terminal reads its keys and knows its size, but a child it starts with stdio inherit is told it has no terminal, so an npm script's command, or a tool that starts another to ask its questions, falls back to plain lines.",
+  "parent": "F-51",
+  "went": "Built, in F-51: a child has its parent's terminal for the streams it inherits, and gives it back as it ends."
+}

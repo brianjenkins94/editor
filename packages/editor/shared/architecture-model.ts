@@ -330,7 +330,12 @@ const subjects: SubjectFamily[] = [
 	{
 		"pattern": "session.event",
 		"from": ["root", "shell", "workbench"],
-		"to": []
+		"to": ["shell"]
+	},
+	{
+		"pattern": "error.reported",
+		"from": ["shell"],
+		"to": ["workbench"]
 	},
 	{
 		"pattern": "devtools.realms",
@@ -580,6 +585,11 @@ const subjects: SubjectFamily[] = [
 	},
 	{
 		"pattern": "editor.problems",
+		"from": ["root"],
+		"to": ["workbench"]
+	},
+	{
+		"pattern": "vscode.trace",
 		"from": ["root"],
 		"to": ["workbench"]
 	},

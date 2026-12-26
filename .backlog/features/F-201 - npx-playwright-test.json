@@ -1,5 +1,13 @@
 {
   "title": "npx playwright test",
-  "why": "`npx playwright test` in the terminal runs a repository's specs, as its own package.json's test script does. Now it says no package here has a playwright command, so its specs run by path, each with `node`, or together with `node --test`. A playwright.config.ts's testDir and projects, which that command reads, are read by nothing here.",
-  "parent": "F-25"
+  "why": "`npx playwright test` in the terminal runs a repository's specs, as its own package.json's test script does. Its playwright.config is a program, so it's run, and kept as one, and what the command reads of it is testDir, testMatch, testIgnore, timeout, use.baseURL and webServer: the server's command runs beside the specs, is up before the first of them, and is stopped after the last. The specs themselves run as `node --test` runs them (F-25), each told the config's baseURL and timeout, and what -g picks, by its environment (EDITOR_PLAYWRIGHT, playwright-test.ts). Words given pick specs by their path, and --list says which would run. What only makes sense of a browser started elsewhere is accepted and does nothing: --headed, --workers, --reporter and --project. A config's projects aren't read, so a setup project, or a testMatch or baseURL set in one, does nothing yet, nor does globalSetup, nor retries.",
+  "parent": "F-51",
+  "owns": [
+    "packages/editor/workbench/terminal/commands/playwright/",
+    "packages/editor/test/in-editor/playwright-command.spec.ts"
+  ],
+  "needs": [
+    "F-25"
+  ],
+  "untested": "It runs in the workbench, over the terminal's shell and Run File's worker, so what holds it is playwright-command.spec.ts, run by Run File; what a spec does with what it's told is node-test.test.ts's."
 }

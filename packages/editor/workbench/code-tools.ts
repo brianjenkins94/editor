@@ -18,6 +18,7 @@ const FILES = 100;
 // (how long TypeScript's server has to load a project, and how often it's asked again meanwhile)
 const LOADING_MS = 540_000;
 const RETRY_MS = 500;
+const SETTLE_MS = 500;
 
 interface Problem { "file": string; "line": number; "column": number; "source": "ts" | "eslint"; "code": string | number | null; "severity": string; "message": string }
 
@@ -82,14 +83,55 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 
 	// (files made or deleted since the server last listed its folders, which it isn't told of)
 	const watcher = vscode.workspace.createFileSystemWatcher("**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json}", false, true, false);
-	let unlisted = false;
+	const untold = new Set<string>();
+	let telling = Promise.resolve();
+	let settled: ReturnType<typeof setTimeout> | undefined;
+
+	async function tell(): Promise<void> {
+		telling = telling.catch(() => undefined).then(async function() {
+			const paths = [...untold];
+
+			if (paths.length > 0) {
+				untold.clear();
+
+				try {
+					await server("_history.files", { "paths": paths });
+				} catch (error) {
+					paths.forEach((path) => untold.add(path));
+
+					throw error;
+				}
+			}
+		});
+
+		return telling;
+	}
 
 	function changed(uri: vscodeApi.Uri): void {
-		unlisted ||= !uri.path.includes("/node_modules/") && !uri.path.includes("/.silo/");
+		if (uri.path.includes("/node_modules/") || uri.path.includes("/.silo/")) {
+			return;
+		}
+
+		untold.add(uri.path);
+		clearTimeout(settled);
+
+		// (an open file's import of it is right again without anyone asking)
+		settled = setTimeout(function() {
+			if (vscode.workspace.textDocuments.some((document) => CODE.test(document.uri.path))) {
+				void tell().catch(() => undefined);
+			}
+		}, SETTLE_MS);
 	}
 
 	watcher.onDidCreate(changed);
 	watcher.onDidDelete(changed);
+	// (a folder's move is told as the folder's, which the watcher's pattern leaves out)
+	vscode.workspace.onDidRenameFiles(({ files }) => {
+		for (const { oldUri, newUri } of files) {
+			changed(oldUri);
+			changed(newUri);
+		}
+	});
 
 	// Whether a tsconfig.json covers the file: the project TypeScript's server has to have loaded to know who uses it.
 	async function configured(uri: vscodeApi.Uri): Promise<boolean> {
@@ -109,10 +151,7 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 		const until = Date.now() + LOADING_MS;
 		const wanted = await configured(uri);
 
-		if (unlisted) {
-			unlisted = false;
-			await server("_history.files", {});
-		}
+		await tell();
 
 		while (!(await server<{ "projects": { "configured": boolean }[] }>("_history.held", { "path": uri.path })).projects.some((project) => project.configured || !wanted)) {
 			if (Date.now() > until) {
@@ -125,6 +164,19 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 		}
 
 		return document;
+	}
+
+	// A code file in or above a folder one was in, whose project is likely the one that had it.
+	async function beside(within: vscodeApi.Uri): Promise<vscodeApi.Uri | undefined> {
+		for (let folder = within; folder.path === root || folder.path.startsWith(root + "/"); folder = vscode.Uri.joinPath(folder, "..")) {
+			const [found] = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, "**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"), "**/node_modules/**", 1);
+
+			if (found !== undefined) {
+				return found;
+			}
+		}
+
+		return undefined;
 	}
 
 	async function at(args: unknown): Promise<{ "document": vscodeApi.TextDocument; "position": vscodeApi.Position; "name": string }> {
@@ -292,18 +344,29 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 	// (the errors, and the warnings only when asked for: this repository's files have enough to hide a change's one error)
 	async function problemsOf({ paths, "warnings": wanted = false }: { "paths"?: string[]; "warnings"?: boolean } = {}): Promise<Problems> {
 		using span = parent.span("editor.workbench.code-tools.problems");
-		const named = paths ?? (await git.status()).files.filter((change) => change.status !== "D").map((change) => change.path);
-		const files = await Promise.all(named.filter((path) => CODE.test(path)).map(async (path) => (await workspaceFile(vscode, path)).path));
+		const isThere = async (path: string): Promise<boolean> => vscode.workspace.fs.stat(vscode.Uri.joinPath(vscode.Uri.file(root), path)).then(() => true, () => false);
+		// (all of it: git's quick answer hasn't heard of what changed a moment ago)
+		const changes = paths === undefined || (await Promise.all(paths.map(isThere))).includes(false)
+			? (await git.status({ "whole": true })).files
+			: [];
+		const deleted = new Set(changes.filter((change) => change.status === "D").map((change) => change.path));
+		const named = (paths ?? changes.map((change) => change.path)).filter((path) => CODE.test(path));
+		const files = await Promise.all(named.filter((path) => !deleted.has(path)).map(async (path) => (await workspaceFile(vscode, path)).path));
+		const gone = named.filter((path) => deleted.has(path)).map((path) => `${root}/${path}`);
 
-		if (files.length === 0) {
+		const near = await Promise.all(unique(gone.map((path) => path.slice(0, path.lastIndexOf("/")))).map(async (folder) => beside(vscode.Uri.file(folder))));
+
+		for (const uri of [...files.slice(0, 1).map((path) => vscode.Uri.file(path)), ...near.filter((each) => each !== undefined)]) {
+			await held(uri);
+		}
+
+		if (files.length === 0 && gone.length === 0) {
 			return { "problems": [], "errors": 0, "warnings": 0, "checked": [], "unchecked": [] };
 		}
 
-		await held(vscode.Uri.file(files[0]));
-
 		// (what a change breaks for ESLint is in the file changed, so its importers are TypeScript's alone)
 		const [{ "problems": types, checked, unchecked }, ...linted] = await Promise.all([
-			server<{ "problems": Omit<Problem, "source">[]; "checked": string[]; "unchecked": string[] }>("_history.problems", { "paths": files, "limit": FILES }),
+			server<{ "problems": Omit<Problem, "source">[]; "checked": string[]; "unchecked": string[] }>("_history.problems", { "paths": files, "gone": gone, "limit": FILES }),
 			...files.slice(0, FILES).map(async (file) => (await lint?.(file, await textOf(vscode.Uri.file(file))) ?? []).map((each): Problem => ({
 				"file": relative(file),
 				"line": each.line,

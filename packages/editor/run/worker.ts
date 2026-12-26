@@ -3,7 +3,7 @@ import type { AskEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Call, Fork, Here, Run, Starting, Without } from "@brianjenkins94/tsval";
 import type { Effect, RanTest } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
-import type { ChildSaid, ChildStart, Spawned } from "almostnode/runtime";
+import type { ChildSaid, ChildStart, Spawned, Terminal } from "almostnode/runtime";
 import type { Answered, Asked, Gate } from "../capabilities/gate";
 import type { Wanted } from "../npm/install";
 import type { RealmAnswer, Took } from "../shared/coverage";
@@ -73,6 +73,8 @@ export interface Started {
 	"port": MessagePort;
 	"policy": Policy;
 	"live"?: boolean;
+	// (the terminal it runs in, if it does)
+	"terminal"?: Omit<Terminal, "raw">;
 	// (whether another program forked it, with a channel between them)
 	"channel"?: boolean;
 	// (the tab's name, where the page has heard it, which its servers are reached by)
@@ -100,7 +102,7 @@ export interface AskingThread { "answers": (answered: Answered & { "policy"?: Po
 export interface Thrown { "name": string; "message": string; "stack"?: string; "caught": boolean }
 
 // (what the program logs is a line; what a package writes, to its console or process.stdout, is written as it is)
-export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | { "wrote": WorkspaceChange[] } | ThreadStarted | { "threadEnded": number } | { "hub": unknown } | Spawning | Childing | Channeled | Fetching | Ended;
+export type Said = { "log": string } | { "write": string; "stream": "out" | "err" } | { "paused": Paused } | { "answer": Answer } | { "values": ValuesEvent } | { "listening": number } | { "raw": boolean } | { "wrote": WorkspaceChange[] } | ThreadStarted | { "threadEnded": number } | { "hub": unknown } | Spawning | Childing | Channeled | Fetching | Ended;
 
 // A thread the program starts (D-27), by its number: what it begins with, for the host to start it, as no worker starts
 // while the one that made it waits, and the calls that started it, where what it asks is asked (D-73).
@@ -135,16 +137,20 @@ const ANSWER_BYTES = 64 * 1024 * 1024;
 
 // What the program ran and what went through its sites, the editor's own code that ran it (this worker's counts, all the
 // run's: it's started for the run), and the message of what the program threw if it threw, and the statement it was
-// running then (`at`, its line from 0), or the code it exited with. A test file's tests are each said with how they came
+// running then (`at`, its line from 0), or the code it exited with. What was typed in its terminal that it never read is
+// `unread`. A test file's tests are each said with how they came
 // out.
-export interface Ended { "ran": Run["ran"]; "covered": Run["covered"]; "observed": Run["observed"]; "took": Took[]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[]; "room"?: number }
+export interface Ended { "ran": Run["ran"]; "covered": Run["covered"]; "observed": Run["observed"]; "took": Took[]; "counted": RealmAnswer["ran"]; "versions": RealmAnswer["versions"]; "effects": Effect[]; "error"?: string; "at"?: { "file": string; "line": number }; "exit"?: number; "tests"?: Tested[]; "room"?: number; "unread"?: string }
 
 // A node:test test, by its titles, outermost first, how it came out, and the program's lines it ran (by file, from 0),
 // its hooks' and subtests' included; and what each page it drove ran, by its files' paths in the workspace.
 export interface Tested { "titles": string[]; "outcome": RanTest["outcome"]; "ms": number; "ran"?: Run["ran"]; "pages"?: RealmAnswer[] }
 
-// What's typed to the program, its stdin: a line, or null for its end (Ctrl-D).
+// What's typed to the program, its stdin: a line, or a key where it asked for each (`raw`), or null for its end (Ctrl-D).
 export interface Typed { "typed": string | null }
+
+// Its terminal, another size.
+export interface Resized { "resized": Pick<Terminal, "columns" | "rows"> }
 
 // Skip Waits switched on or off (F-47).
 export interface Skipping { "skipWaits": boolean }
@@ -405,6 +411,10 @@ let skip: ((skips: boolean) => void) | undefined;
 const typedEarly: Typed["typed"][] = [];
 let type: ((typed: Typed["typed"]) => void) | undefined;
 
+// (its terminal's size, if it changed before there was a program to tell)
+let sized: Resized["resized"] | undefined;
+let resize: ((size: Resized["resized"]) => void) | undefined;
+
 // What hears each child the program started and hasn't seen end.
 const childHeard = new Map<number, (said: ChildSaid) => void>();
 
@@ -419,7 +429,7 @@ let hubHeard: ((message: unknown) => void) | undefined;
 const threadFailed = new Map<number, (message: string) => void>();
 
 function told(event: MessageEvent) {
-	const message = event.data as Channeled | ChildHeard | Skipping | ThreadFailed | Typed | { "hub": unknown };
+	const message = event.data as Channeled | ChildHeard | Resized | Skipping | ThreadFailed | Typed | { "hub": unknown };
 
 	if ("skipWaits" in message) {
 		skipWaits = message.skipWaits;
@@ -430,6 +440,9 @@ function told(event: MessageEvent) {
 		} else {
 			type(message.typed);
 		}
+	} else if ("resized" in message) {
+		sized = message.resized;
+		resize?.(message.resized);
 	} else if ("heard" in message) {
 		childHeard.get(message.child)?.(message.heard);
 	} else if ("threadFailed" in message) {
@@ -507,7 +520,7 @@ async function esbuildOff(): Promise<void> {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped, on the run host's copy of the
 // workspace (D-51).
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, trial, channel, tab, "live": saved, synced, store, disk, tmp } = event.data as Started;
+	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, trial, channel, tab, terminal, "live": saved, synced, store, disk, tmp } = event.data as Started;
 	const live = saved === true || trial !== undefined;
 
 	port = (event.data as Started).port;
@@ -611,7 +624,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const sampler = createSampler();
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, standIn, timers }, { answeringAs, clientWith, loopback, loopbackWebSocket, keep, letGo, onCarrying, runTicks, Runtime, setChildHost, setServerCloseCallback, setServerListenCallback, setThreads, stores, timersSet, wasiFiles, wasiOver }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
+	const [{ Halt, run, standIn, timers }, { answeringAs, clientWith, loopback, loopbackWebSocket, keep, letGo, onCarrying, resized, runTicks, Runtime, setChildHost, setServerCloseCallback, setServerListenCallback, setThreads, stores, timersSet, wasiFiles, wasiOver }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
 		import("../npm/install"),
@@ -768,6 +781,14 @@ addEventListener("message", async function(event: MessageEvent) {
 		"onExit": function(code) {
 			throw new Halt(`Process exited with code ${code}`);
 		},
+		"terminal": terminal === undefined
+			? undefined
+			: {
+					...terminal,
+					"raw": function(mode) {
+						say({ "raw": mode });
+					}
+				},
 		"install": installer("/workspace", shared, new Disk(disk), new Int32Array(synced), function(wanted) {
 			const done = new SharedArrayBuffer(4);
 
@@ -1261,11 +1282,36 @@ addEventListener("message", async function(event: MessageEvent) {
 		});
 	}
 
+	resize = function(size) {
+		resized(packages.getProcess(), size);
+	};
+
+	if (sized !== undefined) {
+		resize(sized);
+	}
+
 	// A program that reads its stdin runs on, as Node's does, until it's ended, the program stops reading it, or exits.
 	const { stdin } = packages.getProcess();
-	const reading = () => stdin.listenerCount("data") + stdin.listenerCount("readable") > 0;
-	const { "promise": closed, "resolve": close, "reject": fail } = Promise.withResolvers<void>();
+	// (whether it has a test, which its run waits for: one that only imports node:test has none)
+	let due = false;
+	const reading = () => !due && !stdinEnded && exited === undefined && (stdin.listenerCount("readable") > 0 || (stdin.listenerCount("data") > 0 && !stdin.isPaused()));
+	const { "promise": broken, "reject": fail } = Promise.withResolvers<never>();
+	let stdinEnded = false;
 	let exited: number | undefined;
+	// (settled as it stops, and a new one as it's waited on, as a program that asks twice reads twice)
+	let done = Promise.withResolvers<void>();
+
+	function close() {
+		if (!reading()) {
+			done.resolve();
+		}
+	}
+
+	broken.catch(() => undefined);
+	// (readline pauses it as it closes, and a program may ask again at once)
+	stdin.on("pause", () => {
+		setTimeout(close, 0);
+	});
 
 	packages.getProcess().once("exit", function(code) {
 		exited = Number(code);
@@ -1273,7 +1319,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	});
 
 	// (whether something the host does for the program is still to come: a timer its packages set, a server, a fetch)
-	const left = () => timersSet() !== undefined || unserves.size > 0 || underway.ended() !== undefined;
+	const left = () => reading() || timersSet() !== undefined || unserves.size > 0 || underway.ended() !== undefined;
 
 	type = function(typed) {
 		try {
@@ -1287,9 +1333,8 @@ addEventListener("message", async function(event: MessageEvent) {
 			}
 		}
 
-		if (typed === null || exited !== undefined || !reading()) {
-			close();
-		}
+		stdinEnded ||= typed === null;
+		close();
 	};
 
 	for (const typed of typedEarly.splice(0)) {
@@ -1315,8 +1360,6 @@ addEventListener("message", async function(event: MessageEvent) {
 	const tests: Tested[] = [];
 	const { "promise": tested, "resolve": testsDone } = Promise.withResolvers<number>();
 	let testing = false;
-	// (whether it has a test, which its run waits for: one that only imports node:test has none)
-	let due = false;
 	// (the tests running, by their titles: when each began, the lines started since, by file, the pages' realms there were,
 	// and what those started since ran, each as it last said)
 	const running = new Map<string, { "began": number; "ran": Map<string, Set<number>>; "before": Set<string>; "pages": Map<string, RealmAnswer> }>();
@@ -1428,13 +1471,16 @@ addEventListener("message", async function(event: MessageEvent) {
 				"lasts": async function() {
 					if (due) {
 						await tested;
-					} else if (reading() && exited === undefined) {
-						await closed;
 					}
 
 					// (and until what ran then has run all it queued, as Node runs every microtask before it exits: a task comes
 					// only once they have, as node:test's summary comes awaits after its last test's timer)
 					do {
+						if (reading()) {
+							done = Promise.withResolvers();
+							await Promise.race([done.promise, broken]);
+						}
+
 						for (let set = timersSet(); set !== undefined; set = timersSet()) {
 							await set;
 						}
@@ -1555,7 +1601,18 @@ addEventListener("message", async function(event: MessageEvent) {
 	const counted = evidence?.ran() ?? {};
 	const versions = evidence?.versions(counted) ?? {};
 
+	const unread = terminal?.reads === true && !stdin.readableEnded
+		? stdin.read() as Uint8Array | string | null
+		: null;
+
 	const ended: Ended = {
+		...unread === null
+			? {}
+			: {
+					"unread": typeof unread === "string"
+						? unread
+						: new TextDecoder().decode(unread)
+				},
 		"ran": result.ran,
 		"covered": result.covered,
 		"observed": result.observed,
