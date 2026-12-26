@@ -10,6 +10,7 @@
     "npm:bablr",
     "packages/bablr-language-ts/",
     "packages/editor/bablr/",
+    "packages/editor/shared/gzip.ts",
     "packages/editor/build/bablr.ts",
     "packages/editor/test/in-editor/bablr.spec.ts"
   ],

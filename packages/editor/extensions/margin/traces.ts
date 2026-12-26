@@ -4,7 +4,7 @@
  * balls*), deduped. On this machine only: a run's values can hold anything it read, so they never go in git (decided
  * 2026-10-26) — what runs observed is shared as evidence, summed (evidence.ts).
  *
- *   .silo/local/traces/<file>.jsonl          every run kept on this machine: its values as they were, and the text it ran
+ *   .silo/local/traces/<file>.jsonl.gz       every run kept on this machine: its values as they were, and the text it ran
  *
  * A run is identified by its code: the BABLR span ids of the top-level declarations it executed (`declarations`) — content
  * hashes, so a reformat, a comment or an edit to code it didn't run leaves them as they were, and an edit inside one
@@ -221,9 +221,9 @@ export function withRun(traces: RunTrace[], run: RunTrace, keep = 8): RunTrace[]
 	];
 }
 
-/** A traces file's runs (one a line; a line that isn't one is skipped), the same run twice — two branches' — kept once. */
+/** A traces file's runs (one a line; a line that isn't one is skipped). */
 export function parseTraces(text: string): RunTrace[] {
-	let traces: RunTrace[] = [];
+	const traces: RunTrace[] = [];
 
 	for (const line of text.split("\n")) {
 		if (line.trim() === "") {
@@ -234,7 +234,7 @@ export function parseTraces(text: string): RunTrace[] {
 			const parsed = JSON.parse(line) as RunTrace;
 
 			if (typeof parsed.id === "string" && typeof parsed.oid === "string" && Array.isArray(parsed.values)) {
-				traces = withRun(traces, parsed, Number.POSITIVE_INFINITY);
+				traces.push(parsed);
 			}
 		} catch {
 			// not a run
@@ -244,7 +244,7 @@ export function parseTraces(text: string): RunTrace[] {
 	return traces;
 }
 
-/** A traces file's text: a run a line, oldest first (so a merge keeps both sides' lines, and the reader folds them). */
+/** A traces file's text: a run a line, oldest first. */
 export function tracesText(traces: RunTrace[]): string {
 	return traces.map((each) => JSON.stringify(each) + "\n").join("");
 }
@@ -379,18 +379,7 @@ if (isEntry(import.meta)) {
 			"oid": "other"
 		}), "no declarations: by its text");
 
-		// A file's lines read back, a merge's duplicate folded.
-		const text = tracesText([
-			run("1", [
-				x("1")
-			]),
-			run("2", [
-				x("2")
-			])
-		]);
-
-		assert.equal(parseTraces(text + text).length, 2);
-		assert.equal(parseTraces(text + text)[0].count, 2);
-		assert.equal(parseTraces("not json\n").length, 0);
+		// A file's lines read back, one that isn't a run skipped.
+		assert.deepEqual(parseTraces(`not json\n${tracesText(withTests)}`), withTests);
 	})();
 }

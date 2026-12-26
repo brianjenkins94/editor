@@ -3,6 +3,7 @@ import type { SpanShape } from "@brianjenkins94/editor-api/spans";
 import { joinSpans, piecesOf, spanAnchors } from "@brianjenkins94/bablr-language-ts";
 import { isEntry } from "@brianjenkins94/util/env";
 import { blobOid } from "../shared/blob-oid";
+import { gunzip, gzip } from "../shared/gzip";
 
 export interface ParsedNode { "type": string | null; "start": number; "end": number; "id": string; "text": string | null }
 
@@ -80,15 +81,8 @@ export function shapesOf({ nodes }: { "nodes": readonly ParsedNode[] }): SpanSha
 	});
 }
 
-async function pack(value: unknown): Promise<ArrayBuffer> {
-	return new Response(new Blob([
-		JSON.stringify(value)
-	]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
-}
-
-async function unpack<T>(bytes: ArrayBuffer): Promise<T> {
-	return JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text()) as T;
-}
+const pack = async (value: unknown): Promise<ArrayBuffer> => gzip(JSON.stringify(value));
+const unpack = async <T>(bytes: ArrayBuffer): Promise<T> => JSON.parse(await gunzip(bytes)) as T;
 
 // What's kept of a piece of a source: its code's spans and its comments.
 type Piece = Pick<Spanned, "type" | "start" | "end" | "token" | "trivia" | "hash" | "text" | "children">;

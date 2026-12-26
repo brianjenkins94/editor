@@ -466,8 +466,44 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 
 	const routes = installPreviewRoutes(hub, (page) => claimed.get(page)?.querySelector("iframe")?.contentWindow);
 
+	const release = (page: string, kept: boolean): void => {
+		routes.release(page);
+
+		const element = claimed.get(page);
+
+		schemes.delete(page);
+		claimed.delete(page);
+
+		if (element === undefined || !openedForPage.delete(element)) {
+			return;
+		}
+
+		if (!kept) {
+			closeOpened(element);
+
+			return;
+		}
+
+		if (leftOpen?.isConnected === true) {
+			closeOpened(leftOpen);
+		}
+
+		leftOpen = element;
+	};
+
+	const followed = new Set<string>();
+
 	serve(hub, "playwright.run", async (args) => {
 		const { call, "args": given = [], "page": asking = "" } = args as PlaywrightCall;
+
+		// (its run holds the page's lock: here once that's let go, released or its run stopped)
+		if (!followed.has(asking)) {
+			followed.add(asking);
+			void navigator.locks.request(asking, () => {
+				followed.delete(asking);
+				release(asking, false);
+			});
+		}
 
 		if (call === "routes") {
 			routes.routes(asking, given[0] as Parameters<typeof routes.routes>[1]);
@@ -486,24 +522,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		}
 
 		if (call === "release") {
-			routes.release(asking);
-
-			const element = claimed.get(asking);
-
-			schemes.delete(asking);
-			claimed.delete(asking);
-
-			if (element !== undefined && openedForPage.delete(element)) {
-				if (given[0] !== true) {
-					closeOpened(element);
-				} else {
-					if (leftOpen?.isConnected === true) {
-						closeOpened(leftOpen);
-					}
-
-					leftOpen = element;
-				}
-			}
+			release(asking, given[0] === true);
 
 			return undefined;
 		}

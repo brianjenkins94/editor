@@ -19,8 +19,108 @@ interface Realm {
 	"requestAnimationFrame"?: typeof globalThis.requestAnimationFrame;
 	"cancelAnimationFrame"?: typeof globalThis.cancelAnimationFrame;
 	"Worker"?: typeof Worker;
-	"document"?: { "hidden": boolean };
+	"document"?: Pick<Document, "hidden" | "addEventListener">;
+	"ResizeObserver"?: typeof globalThis.ResizeObserver;
 	"__hiddenTabTimers"?: true;
+}
+
+interface Sizing { "look": () => void }
+
+function entryOf(target: Element): ResizeObserverEntry {
+	const { width, height } = target.getBoundingClientRect();
+	const style = getComputedStyle(target);
+	const px = (...names: string[]): number => names.reduce((all, name) => all + (Number.parseFloat(style.getPropertyValue(name)) || 0), 0);
+	const left = px("padding-left");
+	const top = px("padding-top");
+	const inside = {
+		"width": Math.max(0, width - px("padding-left", "padding-right", "border-left-width", "border-right-width")),
+		"height": Math.max(0, height - px("padding-top", "padding-bottom", "border-top-width", "border-bottom-width"))
+	};
+	const content = [{ "inlineSize": inside.width, "blockSize": inside.height }];
+
+	return {
+		"target": target,
+		"contentRect": new DOMRect(left, top, inside.width, inside.height),
+		"contentBoxSize": content,
+		"borderBoxSize": [{ "inlineSize": width, "blockSize": height }],
+		"devicePixelContentBoxSize": content.map((size) => ({ "inlineSize": Math.round(size.inlineSize * devicePixelRatio), "blockSize": Math.round(size.blockSize * devicePixelRatio) }))
+	};
+}
+
+// A hidden tab tells no ResizeObserver of a size, not even the first: a split panel stays as it was laid out before it had
+// one, and VS Code its window's. So what's observed is looked at there: a frame after it's first observed, then each second.
+function watchSizes(realm: Realm, read = entryOf): void {
+	const observers = new Set<WeakRef<Sizing>>();
+	const { document } = realm;
+	let looking: ReturnType<typeof setTimeout> | undefined;
+
+	const lookIn = (ms: number): void => {
+		realm.clearTimeout(looking);
+		looking = realm.setTimeout(() => {
+			looking = undefined;
+
+			if (document.hidden) {
+				for (const observer of observers) {
+					observer.deref()?.look();
+				}
+
+				lookIn(LONG_MS);
+			}
+		}, ms);
+	};
+
+	const sizeOf = ({ "borderBoxSize": [border], "contentBoxSize": [content] }: ResizeObserverEntry): string => [border.inlineSize, border.blockSize, content.inlineSize, content.blockSize].map(Math.round).join(" ");
+
+	realm.ResizeObserver = class extends realm.ResizeObserver implements Sizing {
+		readonly #told = new Map<Element, string | undefined>();
+		readonly #tell: (entries: ResizeObserverEntry[]) => void;
+
+		public constructor(callback: ResizeObserverCallback) {
+			super((entries) => { this.#tell(entries); });
+
+			this.#tell = (entries) => {
+				for (const entry of entries) {
+					this.#told.set(entry.target, sizeOf(entry));
+				}
+
+				callback.call(this, entries, this);
+			};
+			observers.add(new WeakRef(this));
+		}
+
+		public override observe(target: Element, options?: ResizeObserverOptions): void {
+			super.observe(target, options);
+			this.#told.set(target, undefined);
+
+			if (document.hidden) {
+				lookIn(HIDDEN_FRAME_MS);
+			}
+		}
+
+		public override unobserve(target: Element): void {
+			super.unobserve(target);
+			this.#told.delete(target);
+		}
+
+		public override disconnect(): void {
+			super.disconnect();
+			this.#told.clear();
+		}
+
+		public look(): void {
+			const changed = [...this.#told].map(([target, told]) => ({ "entry": read(target), "told": told })).filter(({ entry, told }) => sizeOf(entry) !== told);
+
+			if (changed.length > 0) {
+				this.#tell(changed.map(({ entry }) => entry));
+			}
+		}
+	};
+
+	document.addEventListener("visibilitychange", () => {
+		if (document.hidden) {
+			lookIn(LONG_MS);
+		}
+	});
 }
 
 function installHiddenTabTimers(realm: Realm = globalThis): void {
@@ -99,6 +199,10 @@ function installHiddenTabTimers(realm: Realm = globalThis): void {
 			? set(false)(() => { callback(performance.now()); }, HIDDEN_FRAME_MS)
 			: ownFrame(callback));
 		realm.cancelAnimationFrame = clear(realm.cancelAnimationFrame.bind(realm));
+	}
+
+	if (realm.ResizeObserver !== undefined && realm.document !== undefined) {
+		watchSizes(realm);
 	}
 }
 
@@ -235,6 +339,39 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(shown.own, [
 			["frame", 0]
 		]);
+	}
+
+	// what observes a size is told it in a hidden tab, once until it changes, and no more once it stops
+	{
+		const { scope } = realm(true);
+		const box = { "width": 0 };
+		const told: number[] = [];
+
+		scope.document.addEventListener = () => undefined;
+		scope.ResizeObserver = class { public observe() {} public unobserve() {} public disconnect() {} };
+		watchSizes(scope, (target) => {
+			const size = [{ "inlineSize": box.width, "blockSize": 10 }];
+
+			return { "target": target, "contentBoxSize": size, "borderBoxSize": size } as unknown as ResizeObserverEntry;
+		});
+
+		const observer = new scope.ResizeObserver(([{ "borderBoxSize": [{ inlineSize }] }]) => { told.push(inlineSize); });
+
+		box.width = 700;
+		observer.observe(box as unknown as Element);
+		await wait(HIDDEN_FRAME_MS + 80);
+		assert.deepEqual(told, [700]);
+		await wait(LONG_MS + 80);
+		assert.deepEqual(told, [700]);
+		box.width = 400;
+		await wait(LONG_MS + 80);
+		assert.deepEqual(told, [700, 400]);
+		observer.disconnect();
+		box.width = 300;
+		await wait(LONG_MS + 80);
+		assert.deepEqual(told, [700, 400]);
+		// (or its clock keeps the test up)
+		(scope.document as { "hidden": boolean }).hidden = false;
 	}
 
 	// while the tab is shown, a short timer is the realm's own; one of a second or more is the worker's

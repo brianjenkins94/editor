@@ -904,6 +904,13 @@ function notActionable(element: Element, needsEnabled: boolean): string | undefi
 		element.scrollIntoView({ "block": "center", "inline": "center" });
 	}
 
+	const { left, top, width, height } = element.getBoundingClientRect();
+
+	// (nothing's there for a pointer to hit, as below a page that doesn't scroll)
+	if (left + width / 2 < 0 || top + height / 2 < 0 || left + width / 2 > view.innerWidth || top + height / 2 > view.innerHeight) {
+		return `${describe(element)} is outside of the viewport`;
+	}
+
 	const hitAtMiddle = (): Element | null => hitAt(element);
 	// (nor is it covered by its own host: a slot's content, or a button in a shadow root, hits what holds it)
 	const covered = (hit: Element | null): hit is Element => hit !== null && !isIn(hit, element) && !isHostOf(hit, element);

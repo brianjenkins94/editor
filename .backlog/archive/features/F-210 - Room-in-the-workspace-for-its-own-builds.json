@@ -1,5 +1,6 @@
 {
   "title": "Room in the workspace for its own builds",
   "why": "What can be made again doesn't take the room of what can't. The workspace has 512 MB for everything in it (packages/editor/shared/workspace-bytes.ts), and on 2026-12-25 an evening of trying the editor on itself filled it: 217 MB was what its `npm run dev` built (packages/editor/dist), and 134 MB what runs kept (.silo/local, 87 of it traces). A commit was then refused. It says why now (F-17), and not what took the room. Built output could be kept outside the workspace's store, and old traces dropped.",
-  "parent": "F-17"
+  "parent": "F-17",
+  "went": "Built, in F-57: kept runs are zipped, 192 MB of them now 11. The build's output stays in the workspace's store, which has room for it, so that a second `npm run dev` starts from it (F-133)."
 }

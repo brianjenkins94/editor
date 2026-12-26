@@ -11,7 +11,7 @@ import * as vscode from "vscode";
 import { blobOid } from "../../shared/blob-oid";
 import { listenForValues } from "./posted";
 import { rowsOf } from "./rows";
-import { keepRun, keptRuns } from "./runs";
+import { keepRun, keptRuns, zipKept } from "./runs";
 import { declarationsHolding, inputOf, spanAround, traceKey } from "./traces";
 
 interface Session { "id": string; "values": LiveValue[]; "calls": Map<number, LiveCall>; "dropped": number; "picked": Map<string, number>; "held"?: string; "anchors"?: Anchors; "at": number; "done"?: boolean; "end"?: RunEnd; "count": number; "key"?: string; "now"?: LivePlace; "live"?: true }
@@ -634,6 +634,11 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 	};
 
 	follow(vscode.window.visibleTextEditors);
+	void zipKept(KEPT).catch((error: unknown) => {
+		log?.warn("kept runs couldn't be zipped", { "error": String(error) });
+	}).then(() => {
+		follow(vscode.window.visibleTextEditors);
+	});
 
 	const changing = (change: (session: Session, key: string, ...rest: unknown[]) => void) => (value: unknown, key: unknown, ...rest: unknown[]): void => {
 		const session = typeof value === "string"

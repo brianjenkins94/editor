@@ -14,6 +14,7 @@ test("npx playwright test runs the specs a repository's config names, against th
 		"site/server.mjs": "import { createServer } from \"node:http\";\n\ncreateServer((request, response) => {\n\tresponse.end(\"At \" + request.url);\n}).listen(4321);\n",
 		"site/e2e/home.spec.ts": "import { expect, test } from \"@playwright/test\";\n\ntest.describe(\"home\", () => {\n\ttest(\"greets\", async ({ page }) => {\n\t\tawait page.goto(\"/\");\n\t\tawait expect(page.locator(\"body\")).toHaveText(\"At /\");\n\t});\n\n\ttest(\"is wrong\", () => {\n\t\texpect(1).toBe(2);\n\t});\n});\n",
 		"site/e2e/about.spec.ts": "import { expect, test } from \"@playwright/test\";\n\ntest(\"about greets\", async ({ page }) => {\n\tawait page.goto(\"/about\");\n\tawait expect(page.locator(\"body\")).toHaveText(\"At /about\");\n});\n",
+		"site/e2e/stuck.spec.ts": "import { test } from \"@playwright/test\";\n\ntest(\"never ends\", async ({ page }) => {\n\tawait page.goto(\"/stuck\");\n\tawait page.waitForTimeout(100_000);\n});\n",
 		"site/e2e/later.spec.ts": "throw new Error(\"it's ignored\");\n",
 		"site/unit.spec.ts": "throw new Error(\"it's outside testDir\");\n"
 	});
@@ -31,4 +32,10 @@ test("npx playwright test runs the specs a repository's config names, against th
 	await input.pressSequentially("clear; npx playwright test home > said.txt; echo exited $? >> said.txt; grep -E '✔|✖|exited' said.txt\n");
 	await expect(output).toContainText(/✔ greets.*✖ is wrong.*exited 1/u, { "timeout": 60_000 });
 	await expect(output).not.toContainText("about greets");
+
+	// (one stopped before it ends: its page goes with it)
+	await input.pressSequentially("clear; timeout 15 npx playwright test stuck > said.txt; echo stopped $?\n");
+	await expect(page.locator("app-window").frameLocator("iframe").locator("body")).toHaveText("At /stuck", { "timeout": 30_000 });
+	await expect(output).toContainText("stopped 124", { "timeout": 60_000 });
+	await expect(page.locator("app-window")).toHaveCount(0, { "timeout": 10_000 });
 });

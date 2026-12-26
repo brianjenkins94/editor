@@ -14,7 +14,29 @@ const uncounted = (source: string): string => source.replaceAll(COUNTER, "");
 export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 	const rpc = createRpcClient(hub);
 	const pageIds = new WeakMap<Page, string>();
-	const playwrightCall = async (id: string, name: string, ...args: unknown[]): Promise<unknown> => rpc.request("playwright.run", { "page": id, "call": name, "args": args }, { "timeoutMs": 60_000, "waitForResponderMs": 10_000 });
+	const holding = new Map<string, { "held": Promise<void>; "letGo": () => void }>();
+	const playwrightCall = async (id: string, name: string, ...args: unknown[]): Promise<unknown> => {
+		await holding.get(id)?.held;
+
+		return rpc.request("playwright.run", { "page": id, "call": name, "args": args }, { "timeoutMs": 60_000, "waitForResponderMs": 10_000 });
+	};
+
+	// (a lock of the page's own, held while this worker lives: the browser lets it go when a run is stopped, which can't
+	// release its pages, and the shell closes their windows then)
+	const hold = (id: string): void => {
+		const { promise, "resolve": letGo } = Promise.withResolvers<void>();
+
+		holding.set(id, {
+			"held": new Promise((resolve) => {
+				void navigator.locks.request(id, async () => {
+					resolve();
+
+					return promise;
+				});
+			}),
+			"letGo": letGo
+		});
+	};
 
 	const playwright = {
 		"page": (options: { "colorScheme"?: "light" | "dark" | null; "baseURL"?: string } = {}) => {
@@ -22,6 +44,9 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 				? url
 				: new URL(url, options.baseURL).href);
 			const id = crypto.randomUUID();
+
+			hold(id);
+
 			const emulated = options.colorScheme === undefined
 				? Promise.resolve()
 				: playwrightCall(id, "emulate", { "colorScheme": options.colorScheme });
@@ -58,6 +83,8 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 			if (id !== undefined) {
 				await released();
 				await playwrightCall(id, "release", kept);
+				holding.get(id)?.letGo();
+				holding.delete(id);
 			}
 		},
 		"expect": playwrightExpect

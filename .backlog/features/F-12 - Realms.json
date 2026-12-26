@@ -1,6 +1,6 @@
 {
   "title": "Realms",
-  "why": "The editor runs in separate frames, each with its own hub, linked to the one above: the shell at the top, the app frame inside it. Each reports what it is and how it performs over the hub: memory by realm, named as the editor names its windows and workers, and each filesystem boundary's calls, time, paths and bytes. A hidden tab's timers keep time, run by a worker the browser doesn't throttle, and it goes on drawing, ten times a second, where the browser would give it no animation frame: so an editor behind another tab shows what it's doing to a spec or an agent working in it.",
+  "why": "The editor runs in separate frames, each with its own hub, linked to the one above: the shell at the top, the app frame inside it. Each reports what it is and how it performs over the hub: memory by realm, named as the editor names its windows and workers, and each filesystem boundary's calls, time, paths and bytes. A hidden tab's timers keep time, run by a worker the browser doesn't throttle, it goes on drawing, ten times a second, where the browser would give it no animation frame, and what observes a size is told it, where the browser tells it nothing, not even its first: so an editor behind another tab shows what it's doing to a spec or an agent working in it.",
   "owns": [
     "npm:lucide",
     "npm:preact",

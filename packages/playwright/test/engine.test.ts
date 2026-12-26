@@ -522,6 +522,26 @@ test("a click on a button whose label is its host's own text: heard by the butto
 	await fresh();
 });
 
+test("a click on a button the page can't scroll to: it isn't clicked, and the click says why, on either side", async () => {
+	const clicked = async (click) => {
+		await page.setContent("<button style='position:fixed;top:5000px'>Below</button>");
+		await page.addScriptTag({ "content": ENGINE });
+		await page.evaluate(() => {
+			globalThis.clicked = 0;
+			document.querySelector("button").addEventListener("click", () => {
+				globalThis.clicked += 1;
+			});
+		});
+		await assert.rejects(click(), /outside of the viewport/u);
+
+		return page.evaluate(() => globalThis.clicked);
+	};
+
+	assert.equal(await clicked(async () => page.locator("button").click({ "timeout": 1000 })), 0);
+	assert.equal(await clicked(async () => ours.locator("button").click({ "timeout": 1000 })), 0);
+	await fresh();
+});
+
 test("a click on a checkbox drawn over its input, in a shadow root's label: what's under the pointer clicked, so it's checked, on either side", async () => {
 	const checked = async (click) => {
 		await page.setContent("<x-check></x-check>");

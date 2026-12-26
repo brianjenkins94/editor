@@ -31,3 +31,19 @@ test("the open file comes back as it was saved", async ({ page }) => {
 		throw new Error(`${error.message.slice(0, 160)}; tree ${JSON.stringify(await workbench.getByRole("treeitem").allTextContents())}, tabs ${JSON.stringify(await workbench.locator(".tab").allTextContents())}, code ${JSON.stringify(await workbench.locator(".view-lines").allTextContents())}`, { "cause": error });
 	}
 });
+
+test("what the open file's last run did is beside its code again", async ({ page }) => {
+	const workbench = await openEditor(page, { "summed.ts": "const rate = 2;\nconst total = rate * 21;\n\nconsole.log(total);\n" });
+	const value = workbench.locator("value-row", { "hasText": "42" }).first();
+	const finding = workbench.locator(".find-widget.visible");
+
+	await openFile(workbench, "summed.ts");
+	await runCommand(workbench, "Editor: Run File");
+	await expect(value).toBeVisible({ "timeout": 60_000 });
+
+	await codeOf(workbench).press("ControlOrMeta+f");
+	await expect(finding).toHaveCount(1, { "timeout": 15_000 });
+	await runCommand(workbench, "Developer: Reload Window");
+	await expect(finding).toHaveCount(0, { "timeout": 60_000 });
+	await expect(value).toBeVisible({ "timeout": 60_000 });
+});

@@ -5,14 +5,14 @@ import { API, dpopFetch, viaProxy } from "./session";
 
 const GITHUB = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(\/.*)$/u;
 
-const NOT_SIGNED_IN = "pushing needs you signed in with GitHub (the GitHub button, top right)";
+const NOT_SIGNED_IN = "GitHub is reached signed in to it (the GitHub button, top right)";
 
 export async function remote(request: RemoteRequest): Promise<RemoteResponse> {
 	const { url, method, headers, body } = request;
 	const match = GITHUB.exec(url);
 
 	if (match === null) {
-		throw new Error(`a push goes to a github.com repository, not ${url}`);
+		throw new Error(`git here reaches github.com's repositories, not ${url}`);
 	}
 
 	if (!await viaProxy()) {
@@ -58,7 +58,7 @@ export async function identity(): Promise<{ "name": string; "email": string } | 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 
-	// a push goes to a github.com repository, and only signed in
-	await assert.rejects(remote({ "url": "https://gitlab.com/a/b.git/info/refs", "method": "GET", "headers": {} }), /a push goes to a github\.com repository, not https:\/\/gitlab\.com/u);
+	// what's reached is a github.com repository, and only signed in
+	await assert.rejects(remote({ "url": "https://gitlab.com/a/b.git/info/refs", "method": "GET", "headers": {} }), /reaches github\.com's repositories, not https:\/\/gitlab\.com/u);
 	await assert.rejects(remote({ "url": "https://github.com/a/b.git/info/refs", "method": "GET", "headers": {} }), { "message": NOT_SIGNED_IN });
 }
