@@ -141,7 +141,7 @@ export async function retype(workbench, text) {
 	await codeOf(workbench).pressSequentially(text);
 	await codeOf(workbench).press("ControlOrMeta+s");
 
-	// (one that stayed unsaved says which, and what the editor said of it: on CI, 08869e90, nothing did)
+	// (one that stayed unsaved says which, and what the editor said of it)
 	await expect(workbench.locator(".tab.dirty")).toHaveCount(0, { "timeout": 30_000 }).catch(async (error: Error) => {
 		throw new Error(`${error.message.slice(0, 160)}; unsaved ${JSON.stringify(await workbench.locator(".tab.dirty").allTextContents())}, told ${JSON.stringify(await workbench.locator(".notification-list-item, .monaco-dialog-box").allTextContents())}, code ${JSON.stringify(await workbench.locator(".view-lines").allTextContents())}`, { "cause": error });
 	});

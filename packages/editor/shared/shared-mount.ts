@@ -16,7 +16,9 @@ interface Writing {
 	"byOffset": { "floor": (offset: number) => [offset: number, size: number] | undefined };
 }
 
-interface SharedStore {
+type FileSystem = ReturnType<typeof resolveMountConfigSync>;
+
+interface SharedStore extends DataView<SharedArrayBuffer> {
 	"snapshot": () => Disposable;
 	"usage": () => { "freeSpace": number };
 	"write": (change: (transaction: Writing) => void) => void;
@@ -96,7 +98,7 @@ function mend(store: SharedStore): void {
 // A file system in shared memory, as each realm that holds the buffer mounts it. Its reads keep no access time: ZenFS
 // writes a file's whole inode back with one, its size as the reader opened it, so a file another realm was writing then
 // would come out as long as it was when it was opened: empty, if it was new.
-export function sharedMount(buffer: SharedArrayBuffer): ReturnType<typeof resolveMountConfigSync> {
+export function sharedMount(buffer: SharedArrayBuffer): FileSystem {
 	const mounted = resolveMountConfigSync({ "backend": SingleBuffer, "buffer": buffer });
 
 	mounted.attributes.set("no_atime", undefined);
@@ -105,11 +107,12 @@ export function sharedMount(buffer: SharedArrayBuffer): ReturnType<typeof resolv
 	return mounted;
 }
 
-// How far into the buffer there's anything: up to the free space at its end. (asked of the store, as reading a buffer to
-// find where it's empty takes RAM for all of it: 512 MB for the workspace's, and half a second)
-export function writtenIn(buffer: SharedArrayBuffer): number {
-	const { store } = sharedMount(buffer) as unknown as { "store": SharedStore };
-	let end = buffer.byteLength;
+// What's in a mounted buffer: all of it up to the free space at its end. (asked of the store, as reading a buffer to find
+// where it's empty takes RAM for all of it, 512 MB for the workspace's, and half a second. Of the mount there is, as
+// making another reads every file's inode)
+export function writtenIn(mounted: FileSystem): Uint8Array<SharedArrayBuffer> {
+	const { store } = mounted as unknown as { "store": SharedStore };
+	let end = store.byteLength;
 
 	store.write(({ byOffset }) => {
 		const [offset, size] = byOffset.floor(end) ?? [end, 0];
@@ -119,7 +122,7 @@ export function writtenIn(buffer: SharedArrayBuffer): number {
 		}
 	});
 
-	return end;
+	return new Uint8Array(store.buffer, store.byteOffset, end);
 }
 
 if (isEntry(import.meta)) {
@@ -191,9 +194,9 @@ if (isEntry(import.meta)) {
 	assert.ok(before - free() < 5 * 4096, `${String(before - free())} bytes are gone`);
 
 	// What's written is all a copy needs: every file is in it, and most of an all but empty buffer isn't.
-	const whole = new SharedArrayBuffer(4 * 1024 * 1024);
+	const whole = sharedMount(new SharedArrayBuffer(4 * 1024 * 1024));
 
-	vfs.mount("/whole", sharedMount(whole));
+	vfs.mount("/whole", whole);
 	fs.writeFileSync("/whole/let-go", new Uint8Array(1024 * 1024));
 
 	for (let file = 0; file < 50; file += 1) {
@@ -202,13 +205,13 @@ if (isEntry(import.meta)) {
 
 	fs.rmSync("/whole/let-go");
 
-	const copied = new SharedArrayBuffer(whole.byteLength);
+	const copied = new SharedArrayBuffer(4 * 1024 * 1024);
 	const written = writtenIn(whole);
 
-	new Uint8Array(copied).set(new Uint8Array(whole, 0, written));
+	new Uint8Array(copied).set(written);
 	vfs.umountSync("/whole");
 	vfs.mount("/copied", sharedMount(copied));
-	assert.ok(written < 2 * 1024 * 1024, `${String(written)} bytes are written`);
+	assert.ok(written.length < 2 * 1024 * 1024, `${String(written.length)} bytes are written`);
 	assert.equal(fs.readdirSync("/copied").length, 50);
 
 	for (let file = 0; file < 50; file += 1) {

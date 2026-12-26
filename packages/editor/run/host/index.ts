@@ -2,6 +2,7 @@ import type { Hosting } from "./frame";
 import type { Level } from "./level";
 import type { Starting, ToHost, ToPage, Writes } from "./serve";
 import { failureText } from "@brianjenkins94/editor-api/failures";
+import { defaultContext } from "@zenfs/core";
 import { editorsName } from "../../shared/coverage";
 import { writtenIn } from "../../shared/shared-mount";
 import { followChanges } from "../../shared/workspace-changes";
@@ -132,7 +133,7 @@ function inPage(buffer: SharedArrayBuffer, publish: Writes["changed"]): Host {
 	return host;
 }
 
-async function inFrame(frame: HTMLIFrameElement, buffer: SharedArrayBuffer, lost: () => void): Promise<Host> {
+async function inFrame(frame: HTMLIFrameElement, lost: () => void): Promise<Host> {
 	const { port1, port2 } = new MessageChannel();
 	const lock = `editor.run-host.${crypto.randomUUID()}`;
 	const up = Promise.withResolvers<void>();
@@ -188,7 +189,7 @@ async function inFrame(frame: HTMLIFrameElement, buffer: SharedArrayBuffer, lost
 	};
 
 	// (all at one moment, as nothing but this page writes there. A reader's pin copied with it lapses: ZenFS gives each 10 s)
-	const memory = new Uint8Array(buffer, 0, writtenIn(buffer)).slice();
+	const memory = writtenIn(defaultContext.mounts.get("/workspace")).slice();
 
 	// (while nothing runs, what changes waits for the next run)
 	const unfollow = followChanges(function(changes) {
@@ -239,7 +240,7 @@ export async function runHost(buffer: SharedArrayBuffer, publish: Writes["change
 
 		return frame === undefined
 			? inPage(buffer, publish)
-			: inFrame(frame, buffer, function() {
+			: inFrame(frame, function() {
 					host = undefined;
 				});
 	})().catch(function(error: unknown) {

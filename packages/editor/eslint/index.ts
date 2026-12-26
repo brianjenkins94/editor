@@ -274,12 +274,24 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 	const fixAll = vscode.CodeActionKind.SourceFixAll.append("eslint");
 
 	vscode.languages.registerCodeActionsProvider(selector, {
-		"provideCodeActions": async function(document, _range, context) {
+		"provideCodeActions": async function(document, _range, context, token) {
 			if (context.only?.contains(fixAll) !== true) {
 				return [];
 			}
 
 			const edits = await fixed(document, "fixAll");
+
+			// WORKAROUND: VS Code drops a save, and says nothing, when any extension registers or lets go of a code action
+			// provider while it waits for these. It's saved again, once VS Code is done with the one it dropped. (only what a
+			// save asked for: Fix All, run by a person, is invoked)
+			if (token.isCancellationRequested && context.triggerKind === vscode.CodeActionTriggerKind.Automatic) {
+				setTimeout(function() {
+					if (document.isDirty) {
+						parent.info("saved again, as VS Code dropped the save", { "path": document.uri.path });
+						void document.save();
+					}
+				}, 0);
+			}
 
 			if (edits.length === 0) {
 				return [];

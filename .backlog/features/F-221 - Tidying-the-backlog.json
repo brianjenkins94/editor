@@ -1,0 +1,5 @@
+{
+  "title": "Tidying the backlog",
+  "why": "Nothing helps tidy what's recorded: backlog check says where a record and the code disagree, but an idea nobody will build, two that are one, and a why that's grown to 16,000 characters (F-41's) are found by reading all of it, and archived or merged by hand. On 2026-12-26 there were 180 features, 56 of them ideas, and 197,000 characters of why. It could list the ideas by age and by what they need, those whose words are nearly another's, and the longest whys, with archiving and merging from the Backlog pane (F-114). Which go is the author's to say.",
+  "parent": "F-1"
+}

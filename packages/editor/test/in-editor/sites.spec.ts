@@ -5,14 +5,17 @@ import { expect, test } from "@playwright/test";
 import { apiStandIn, TEST_API } from "./api-stand-in";
 import { openEditor, openTerminal, READABLE_TERMINAL } from "./editor";
 
+// (what it prints fits the terminal of a preview window's editor, five rows of 35: what scrolls off is gone from the page)
 const PROGRAM = `import { get } from "node:https";
 
 const login = await fetch("https://closed.example/login", { "method": "POST", "redirect": "manual", "body": new URLSearchParams({ "name": "ann" }) });
 const cookie = login.headers.getSetCookie().map((each) => each.split(";")[0]).join("; ");
 
 console.log(login.status, login.headers.get("location"), cookie);
-console.log(await (await fetch("https://closed.example/home", { "headers": { "cookie": cookie } })).text());
-console.log(await fetch("https://closed.example/away").then(() => "followed", (error) => error.cause.code));
+
+const home = await (await fetch("https://closed.example/home", { "headers": { "cookie": cookie } })).text();
+
+console.log(home, await fetch("https://closed.example/away").then(() => "followed", (error) => error.cause.code));
 
 get("https://closed.example/home", (response) => {
 	console.log("get", response.statusCode, JSON.stringify(response.headers["set-cookie"]));
@@ -44,7 +47,7 @@ test("a program signs in to a site no page can read, and isn't led to one that's
 		"sites": {
 			"POST https://closed.example/login": ({ body }) => ({
 				"status": 302,
-				"headers": [["location", "/home"], ["set-cookie", `session=${new URLSearchParams(body).get("name")}; Path=/; HttpOnly`], ["set-cookie", "theme=dark"]]
+				"headers": [["location", "/home"], ["set-cookie", `session=${new URLSearchParams(body).get("name")}; Path=/; HttpOnly`], ["set-cookie", "a=b"]]
 			}),
 			"GET https://closed.example/home": ({ headers }) => ({ "headers": [["set-cookie", "seen=1"], ["set-cookie", "seen=2"]], "body": `home of ${headers.get("cookie") ?? "no one"}` }),
 			"GET https://closed.example/away": () => ({ "status": 302, "headers": [["location", "https://denied.example/"]] })
@@ -81,9 +84,8 @@ test("a program signs in to a site no page can read, and isn't led to one that's
 	const again = await openTerminal(workbench);
 
 	await again.input.pressSequentially("node asks.mjs\n");
-	await expect(again.output).toContainText("302 /home session=ann; theme=dark", { "timeout": 90_000 });
-	await expect(again.output).toContainText("home of session=ann; theme=dark");
-	await expect(again.output).toContainText("EACCES");
+	await expect(again.output).toContainText("302 /home session=ann; a=b", { "timeout": 90_000 });
+	await expect(again.output).toContainText("home of session=ann; a=b EACCES");
 	await expect(again.output).toContainText("get 200 [\"seen=1\",\"seen=2\"]");
 	expect(api.asked.filter((asked) => asked.includes("denied.example"))).toEqual([]);
 });
