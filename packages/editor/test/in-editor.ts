@@ -119,6 +119,8 @@ async function ran(session, spec) {
 	const path = `in-editor/${spec}`;
 	const answer = await session.request("run.file", { "path": path, "timeoutMs": SPEC_MS }, SPEC_MS + 30_000);
 
+	await within(collect(session).catch(() => undefined), 15_000);
+
 	// (with sessions at once, which one: the specs before it there are the ones it may meet)
 	console.log(`${SESSIONS > 1
 		? `[session ${String(session.lane)}] `
@@ -154,11 +156,9 @@ async function ran(session, spec) {
 const HEAP = process.env["IN_EDITOR_HEAP"] === "1";
 const cdp = new WeakMap();
 
-async function heapOf(session) {
-	if (!HEAP) {
-		return "";
-	}
-
+/** The page's garbage collected: a closed editor's file stores, some 600 MB, are held until it is, and the browser is in no
+ *  hurry, as what holds them is small (five editors' were held as reload.spec ended, 2026-12-26: F-219). */
+async function collect(session) {
 	if (!cdp.has(session)) {
 		const client = await session.page.context().newCDPSession(session.page);
 
@@ -166,7 +166,15 @@ async function heapOf(session) {
 		cdp.set(session, client);
 	}
 
-	const { metrics } = await cdp.get(session).send("HeapProfiler.collectGarbage").then(async () => cdp.get(session).send("Performance.getMetrics"));
+	await cdp.get(session).send("HeapProfiler.collectGarbage");
+}
+
+async function heapOf(session) {
+	if (!HEAP) {
+		return "";
+	}
+
+	const { metrics } = await cdp.get(session).send("Performance.getMetrics");
 	const used = metrics.find(({ name }) => name === "JSHeapUsedSize")?.value ?? 0;
 	// (the renderers as the system has them: their workers' heaps and buffers too, which the page's own heap doesn't count)
 	const renderers = execSync("ps -A -o rss=,command=", { "encoding": "utf8" }).split("\n").filter((line) => line.includes("--type=renderer") && line.includes("ms-playwright")).map((line) => Number(line.trim().split(/\s+/u)[0]) * 1024);

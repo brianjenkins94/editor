@@ -3,6 +3,7 @@ import type { Level } from "./level";
 import type { Starting, ToHost, ToPage, Writes } from "./serve";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { editorsName } from "../../shared/coverage";
+import { writtenIn } from "../../shared/shared-mount";
 import { followChanges } from "../../shared/workspace-changes";
 import { renew, sharedStores } from "../../npm/stores";
 import { level } from "./level";
@@ -35,22 +36,6 @@ function gathered(publish: Writes["changed"]): Writes {
 		},
 		"waits": () => false
 	};
-}
-
-const PIECE = 16 * 1024 * 1024;
-
-// What's in the workspace's memory, all at one moment, as nothing but this page writes there: up to its last piece that
-// holds something, since most of it is empty. (a reader's pin copied with it lapses: ZenFS gives each 10 s)
-function memoryOf(buffer: SharedArrayBuffer): Uint8Array<ArrayBuffer> {
-	let end = buffer.byteLength;
-
-	for (; end > PIECE; end -= PIECE) {
-		if (new BigUint64Array(buffer, end - PIECE, PIECE / BigUint64Array.BYTES_PER_ELEMENT).some((word) => word !== 0n)) {
-			break;
-		}
-	}
-
-	return new Uint8Array(buffer, 0, end).slice();
 }
 
 const UP_MS = 20_000;
@@ -202,7 +187,8 @@ async function inFrame(frame: HTMLIFrameElement, buffer: SharedArrayBuffer, lost
 		}
 	};
 
-	const memory = memoryOf(buffer);
+	// (all at one moment, as nothing but this page writes there. A reader's pin copied with it lapses: ZenFS gives each 10 s)
+	const memory = new Uint8Array(buffer, 0, writtenIn(buffer)).slice();
 
 	// (while nothing runs, what changes waits for the next run)
 	const unfollow = followChanges(function(changes) {

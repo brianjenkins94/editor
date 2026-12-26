@@ -12,6 +12,7 @@ type Stores = Pick<Started, "store" | "tmp" | "disk">;
 // (a lint with this repository's ESLint config fills about 215 MB of it: 98 MB of compiled code and 117 MB of the files
 // it read)
 const STORE_BYTES = 256 * 1024 * 1024;
+const STORE_STARTS_AT = 1024 * 1024;
 const TMP_BYTES = 64 * 1024 * 1024;
 const LEAST_ROOM = 0.5;
 
@@ -94,7 +95,7 @@ export async function packageListings(wanted: Wanted[]): Promise<(string | undef
 export function sharedStores(): Stores {
 	if (shared === undefined) {
 		shared = {
-			"store": new SharedArrayBuffer(STORE_BYTES),
+			"store": new SharedArrayBuffer(STORE_STARTS_AT, { "maxByteLength": STORE_BYTES }),
 			"tmp": new SharedArrayBuffer(TMP_BYTES),
 			"disk": packagesReader().channel
 		};

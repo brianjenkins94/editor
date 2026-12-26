@@ -13,6 +13,7 @@ interface Writing {
 	"pushSpare": (block: number) => void;
 	"appendPending": (offset: number, size: number) => void;
 	"commit": (to: unknown) => void;
+	"byOffset": { "floor": (offset: number) => [offset: number, size: number] | undefined };
 }
 
 interface SharedStore {
@@ -104,6 +105,23 @@ export function sharedMount(buffer: SharedArrayBuffer): ReturnType<typeof resolv
 	return mounted;
 }
 
+// How far into the buffer there's anything: up to the free space at its end. (asked of the store, as reading a buffer to
+// find where it's empty takes RAM for all of it: 512 MB for the workspace's, and half a second)
+export function writtenIn(buffer: SharedArrayBuffer): number {
+	const { store } = sharedMount(buffer) as unknown as { "store": SharedStore };
+	let end = buffer.byteLength;
+
+	store.write(({ byOffset }) => {
+		const [offset, size] = byOffset.floor(end) ?? [end, 0];
+
+		if (offset + size === end) {
+			end = offset;
+		}
+	});
+
+	return end;
+}
+
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { once } = await import("node:events");
@@ -171,6 +189,33 @@ if (isEntry(import.meta)) {
 	}
 
 	assert.ok(before - free() < 5 * 4096, `${String(before - free())} bytes are gone`);
+
+	// What's written is all a copy needs: every file is in it, and most of an all but empty buffer isn't.
+	const whole = new SharedArrayBuffer(4 * 1024 * 1024);
+
+	vfs.mount("/whole", sharedMount(whole));
+	fs.writeFileSync("/whole/let-go", new Uint8Array(1024 * 1024));
+
+	for (let file = 0; file < 50; file += 1) {
+		fs.writeFileSync(`/whole/${String(file)}`, "x".repeat(file * 100));
+	}
+
+	fs.rmSync("/whole/let-go");
+
+	const copied = new SharedArrayBuffer(whole.byteLength);
+	const written = writtenIn(whole);
+
+	new Uint8Array(copied).set(new Uint8Array(whole, 0, written));
+	vfs.umountSync("/whole");
+	vfs.mount("/copied", sharedMount(copied));
+	assert.ok(written < 2 * 1024 * 1024, `${String(written)} bytes are written`);
+	assert.equal(fs.readdirSync("/copied").length, 50);
+
+	for (let file = 0; file < 50; file += 1) {
+		assert.equal(fs.readFileSync(`/copied/${String(file)}`, "utf8").length, file * 100);
+	}
+
+	fs.writeFileSync("/copied/after", new Uint8Array(1024 * 1024));
 
 	// A write there's no room for says so, and what to do: here, room enough in all, but in pieces too small for it.
 	vfs.mount("/pieces", sharedMount(new SharedArrayBuffer(4 * 1024 * 1024)));

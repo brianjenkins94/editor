@@ -1,0 +1,5 @@
+{
+  "title": "An editor in the editor, on its files",
+  "why": "The editor run in its own preview window starts with a workspace of its own, so trying a change to the editor on a real repository means loading that repository a second time, its memory too. The two are one site in one process, so the outer editor could hand the inner one its workspace's shared memory to mount, as it does its workers (packages/editor/shared/shared-mount.ts), when a person asks for it, only for running or testing the editor in itself. A test keeps its empty workspace. To settle when it's built: whether the inner editor may write, as those are the person's real files, and that only the outer one keeps them in the browser's storage and copies them to where programs run.",
+  "parent": "F-17"
+}

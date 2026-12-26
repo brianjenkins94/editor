@@ -8,12 +8,15 @@ const HEADER = 16;
 // (a record's words: its size, whether it's written whole, then its key's length and its bytes')
 const RECORD = 16;
 
+const GROWS_BY = 16 * 1024 * 1024;
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 // What the session's runs share (D-7): a log of records in one shared buffer, each a key and its bytes, appended and
 // never moved, so every realm that holds the buffer reads the same bytes, and appends without a lock. A record that
-// doesn't fit is kept in this realm's memory instead, and the store says it's full, so the page makes another.
+// doesn't fit is kept in this realm's memory instead, and the store says it's full, so the page makes another. A buffer
+// that can grow does as it fills, so a page has set aside only what it uses.
 export class Store {
 	public readonly "buffer": SharedArrayBuffer;
 	private readonly "words": Int32Array;
@@ -54,13 +57,15 @@ export class Store {
 		do {
 			at = Atomics.load(this.words, END);
 
-			if (at + size > this.buffer.byteLength) {
+			if (at + size > this.buffer.maxByteLength) {
 				Atomics.store(this.words, FULL, 1);
 				this.found.set(key, data);
 
 				return;
 			}
 		} while (Atomics.compareExchange(this.words, END, at, at + size) !== at);
+
+		this.growTo(at + size);
 
 		const word = at / 4;
 
@@ -82,6 +87,19 @@ export class Store {
 
 	public putText(key: string, text: string): void {
 		this.put(key, encoder.encode(text));
+	}
+
+	private growTo(end: number): void {
+		while (this.buffer.byteLength < end) {
+			try {
+				this.buffer.grow(Math.min(this.buffer.maxByteLength, Math.ceil(end / GROWS_BY) * GROWS_BY));
+			} catch (error) {
+				// (another realm grew it further first, and it can't shrink)
+				if (this.buffer.byteLength < end) {
+					throw error;
+				}
+			}
+		}
 	}
 
 	// The records appended since this realm last looked, and those it found half written then. (one whose size isn't
@@ -151,4 +169,18 @@ if (isEntry(import.meta)) {
 	assert.equal(run.get("tar:typescript@5.9.3").length, 2048);
 	assert.equal(page.get("tar:typescript@5.9.3"), undefined);
 	assert.equal(page.full, true);
+
+	// One that can grow holds what was put in it before and after it grew, for every realm.
+	const growing = new SharedArrayBuffer(1024, { "maxByteLength": 64 * 1024 * 1024 });
+	const [first, second] = [new Store(growing), new Store(growing)];
+
+	first.putText("before", "it grew");
+	assert.equal(second.getText("before"), "it grew");
+	second.put("tar:typescript@5.9.3", new Uint8Array(20 * 1024 * 1024).fill(7));
+	first.putText("after", "it grew");
+	assert.equal(first.get("tar:typescript@5.9.3").at(-1), 7);
+	assert.equal(second.getText("after"), "it grew");
+	assert.equal(second.getText("before"), "it grew");
+	assert.ok(growing.byteLength < growing.maxByteLength);
+	assert.equal(first.full, false);
 }

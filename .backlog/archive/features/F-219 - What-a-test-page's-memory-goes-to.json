@@ -1,0 +1,6 @@
+{
+  "title": "What a test page's memory goes to",
+  "why": "The page an in-editor spec runs in took more memory than the code it ran explains: up to 6.8 GB for two tests of a file of three statements (2026-12-26), and one crashed with four suites running at once. It was its editors' file stores: each set aside 832 MB, its first program read 512 MB of that into RAM to find where the files end, and a closed editor's were held until the browser next collected garbage.",
+  "parent": "F-25",
+  "went": "Built, in F-17, F-48 and F-25: how far the workspace is written is asked of the store, the package store grows as it fills, and garbage is collected after each spec. The same spec peaks at 5.0 GB claimed, and ends with 2.1 GB in RAM instead of 3.7."
+}

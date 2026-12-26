@@ -1,5 +1,0 @@
-{
-  "title": "What a test page's memory goes to",
-  "why": "The page an in-editor spec runs in, an editor with another in its preview window, takes more memory than the code it runs explains: running test/in-editor/reload.spec.ts, two tests on a file of three statements, its process grew to 6.7 GB in 38 s on 2026-12-26. With four suites running at once one such page crashed, and the debugger's spec went from 182 s to past its 300. An editor open on this repository took 1.6 to 2 GB. Nothing says which worker, parse or copy of the workspace it is.",
-  "parent": "F-25"
-}
