@@ -4,12 +4,12 @@
  * balls*), deduped. On this machine only: a run's values can hold anything it read, so they never go in git (decided
  * 2026-10-26) — what runs observed is shared as evidence, summed (evidence.ts).
  *
- *   .silo/local/traces/<file>.clp            every run kept on this machine: its values as they were, and the text it ran
+ *   .silo/local/values/<file>/<at>.<key>.clp    what a run kept on this machine saw: its values as they were, and the text it ran
  *
  * A run is identified by its code: the BABLR span ids of the top-level declarations it executed (`declarations`) — content
  * hashes, so a reformat, a comment or an edit to code it didn't run leaves them as they were, and an edit inside one
  * changes it — and each value by the span around it. It's the same run as another (`traceKey`) when those, its inputs,
- * values and end are the same: kept once (`withRun`), counted. (A run without its declarations — its text couldn't be
+ * values and end are the same: kept once, counted (./runs). (A run without its declarations — its text couldn't be
  * parsed — is identified by its text's blob oid and lines.)
  */
 
@@ -29,11 +29,6 @@ export interface TraceCall { "id": number; "name": string; "line": number; "at"?
 /** How a run ended short: crashed or stopped, on a line — and, kept locally, what it said. */
 export interface TraceEnd { "kind": "crashed" | "stopped"; "line": number; "at"?: [number, number]; "message"?: string }
 
-/** The test a run was (a test file's `node --test`): its id — the test file, and its suites' and its own titles, by
- *  ` › ` — and how it came out. A test's trace is kept on each file it executed, so a file's traces say which tests
- *  reach it, by the same declarations a run's do. */
-export interface TraceTest { "id": string; "outcome": "pass" | "fail" | "skip" | "todo" }
-
 /** One run of a file. */
 export interface RunTrace {
 	/** The run's id (its first, of the runs it stands for). */
@@ -48,12 +43,6 @@ export interface RunTrace {
 	"declarations"?: string[];
 	/** Who started it. */
 	"trigger": Trigger;
-	/** The test it was, when it was one: what of this file one test executed. */
-	"test"?: TraceTest;
-	/** The program it was a run of, from the workspace root, when that's another file: what of this file the run executed
-	 *  (its values are on the runs of the files they're in) — kept as a test's is, that program's latest, so an edit here
-	 *  can select it. */
-	"program"?: string;
 	/** When it (last) ran, ISO; how many runs it stands for. */
 	"at": string;
 	"count": number;
@@ -128,12 +117,6 @@ export function traceKey(trace: RunTrace): string {
 	// run — else by the exact text and lines.
 	if (trace.declarations !== undefined && trace.declarations.length > 0) {
 		return digest(JSON.stringify([
-			trace.test === undefined
-				? null
-				: [trace.test.id, trace.test.outcome],
-			...trace.program === undefined
-				? []
-				: [trace.program],
 			trace.declarations,
 			trace.inputs,
 			trace.values.map((each) => [
@@ -151,12 +134,6 @@ export function traceKey(trace: RunTrace): string {
 	}
 
 	return digest(JSON.stringify([
-		trace.test === undefined
-			? null
-			: [trace.test.id, trace.test.outcome],
-		...trace.program === undefined
-			? []
-			: [trace.program],
 		trace.oid,
 		trace.inputs,
 		trace.values.map((each) => [
@@ -171,77 +148,6 @@ export function traceKey(trace: RunTrace): string {
 			? null
 			: [trace.end.kind, trace.end.line]
 	]));
-}
-
-/** What reached a file, when a trace is only that: a test, or a run of another program — undefined for the file's own runs. */
-function reachOf(trace: RunTrace): string | undefined {
-	if (trace.test !== undefined) {
-		return `test ${trace.test.id}`;
-	}
-
-	return trace.program === undefined
-		? undefined
-		: `program ${trace.program}`;
-}
-
-/** `traces` with `run` kept: the same run as one kept counts there (and is the latest), else it's added; the oldest past
- *  `keep` go. A test's run — or another program's, on a file it imported — is that test's (that program's) latest,
- *  whatever came before (its `keep` is one), and doesn't count toward the others' — a file many tests reach keeps each
- *  test's, and its own runs. */
-export function withRun(traces: RunTrace[], run: RunTrace, keep = 8): RunTrace[] {
-	const key = traceKey(run);
-	const same = traces.find((each) => traceKey(each) === key);
-	const kept = same === undefined
-		? run
-		: {
-				...same,
-				"at": same.at > run.at
-					? same.at
-					: run.at,
-				"count": same.count + run.count,
-				...run.source === undefined
-					? {}
-					: { "source": run.source }
-			};
-	const reach = reachOf(run);
-
-	if (reach !== undefined) {
-		return [
-			...traces.filter((each) => each !== same && reachOf(each) !== reach),
-			kept
-		];
-	}
-
-	const reached = traces.filter((each) => reachOf(each) !== undefined);
-	const runs = traces.filter((each) => reachOf(each) === undefined && each !== same);
-
-	return [
-		...reached,
-		...[...runs, kept].slice(-keep)
-	];
-}
-
-/** The runs in lines of JSON, as they were kept (a line that isn't one is skipped). */
-export function parseTraces(text: string): RunTrace[] {
-	const traces: RunTrace[] = [];
-
-	for (const line of text.split("\n")) {
-		if (line.trim() === "") {
-			continue;
-		}
-
-		try {
-			const parsed = JSON.parse(line) as RunTrace;
-
-			if (typeof parsed.id === "string" && typeof parsed.oid === "string" && Array.isArray(parsed.values)) {
-				traces.push(parsed);
-			}
-		} catch {
-			// not a run
-		}
-	}
-
-	return traces;
 }
 
 if (isEntry(import.meta)) {
@@ -270,64 +176,6 @@ if (isEntry(import.meta)) {
 
 		assert.equal(inputOf("net", "https://api.example.com/rates?key=SECRET#x"), "net https://api.example.com/rates");
 		assert.equal(inputOf("fs:read", "/workspace/.env"), "fs:read /workspace/.env");
-
-		// The same run twice: kept once, counted, the latest time.
-		const twice = withRun(withRun([], run("1", [
-			x("1")
-		])), run("2", [
-			x("1")
-		], [], "2026-10-22T11:00:00.000Z"));
-
-		assert.equal(twice.length, 1);
-		assert.equal(twice[0].count, 2);
-		assert.equal(twice[0].id, "1");
-		assert.equal(twice[0].at, "2026-10-22T11:00:00.000Z");
-		// Another value is another run; the oldest past `keep` go.
-		assert.equal(withRun(twice, run("3", [
-			x("2")
-		])).length, 2);
-		assert.deepEqual(withRun(withRun(withRun([], run("a", [
-			x("1")
-		])), run("b", [
-			x("2")
-		]), 2), run("c", [
-			x("3")
-		]), 2).map((each) => each.id), ["b", "c"]);
-
-		// A test's run: that test's latest on the file, apart from the runs (another test's, or a run, doesn't displace it).
-		const tested = (id: string, test: string, outcome: TraceTest["outcome"] = "pass"): RunTrace => ({
-			...run(id, []),
-			"declarations": ["fnA"],
-			"test": { "id": test, "outcome": outcome }
-		});
-		const withTests = withRun(withRun(withRun(withRun([], tested("t1", "a.test.js › adds")), tested("t2", "a.test.js › subtracts")), run("r1", [
-			x("1")
-		]), 1), run("r2", [
-			x("2")
-		]), 1);
-
-		assert.deepEqual(withTests.map((each) => each.id), ["t1", "t2", "r2"]);
-		assert.deepEqual(withRun(withTests, tested("t3", "a.test.js › adds", "fail")).map((each) => each.id), ["t2", "r2", "t3"], "a test's newer run replaces its older");
-		assert.equal(withRun(withTests, tested("t4", "a.test.js › adds")).find((each) => each.test?.id === "a.test.js › adds")?.count, 2, "the same again: counted");
-
-		// Another program's run on a file it imported: that program's latest, as a test's — not counted among the file's own.
-		const reached = (id: string, program: string, declarations = ["fnA"]): RunTrace => ({
-			...run(id, []),
-			"declarations": declarations,
-			"program": program
-		});
-		const withPrograms = withRun(withRun(withRun(withTests, reached("p1", "main.js")), reached("p2", "other.js")), reached("p3", "main.js", ["fnA", "fnB"]), 1);
-
-		assert.deepEqual(withPrograms.map((each) => each.id), ["t1", "t2", "r2", "p2", "p3"], "main.js's newer reach replaces its older; the file's own runs keep their own count");
-		assert.notEqual(traceKey(reached("p4", "main.js")), traceKey(reached("p4", "other.js")), "two programs' reach of the same code: two traces");
-		assert.equal(traceKey(run("same", [
-			x("1")
-		])), traceKey({
-			...run("same", [
-				x("1")
-			])
-		}), "a trace with no program keeps its key");
-		assert.notEqual(traceKey(tested("a", "x › one")), traceKey(tested("a", "x › two")), "two tests that ran the same code are two");
 
 		// Spans: a program [0,40) of two declarations, [0,15) (with a statement [2,10) and a value [4,6) in it) and [20,38).
 		const spans: Span[] = [
@@ -373,11 +221,5 @@ if (isEntry(import.meta)) {
 			]),
 			"oid": "other"
 		}), "no declarations: by its text");
-
-		// A file's lines read back, one that isn't a run skipped.
-		assert.deepEqual(parseTraces([
-			"not json",
-			...withTests.map((each) => JSON.stringify(each))
-		].join("\n")), withTests);
 	})();
 }

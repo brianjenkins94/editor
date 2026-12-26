@@ -1,11 +1,10 @@
-import type { Archive } from "@brianjenkins94/clp";
+import type { Archive } from "@brianjenkins94/util/clp";
 import type { RunTrace } from "./traces";
-import { compact, open } from "@brianjenkins94/clp";
-import { GITATTRIBUTES, GITIGNORE, localTracesPath, SILO_DIR, withLines } from "@brianjenkins94/util/silo/layout";
+import { compact, open } from "@brianjenkins94/util/clp";
+import { GITATTRIBUTES, GITIGNORE, LOCAL_DIR, localValuesDir, SILO_DIR, withLines } from "@brianjenkins94/util/silo/layout";
 import * as vscode from "vscode";
 
-import { gunzip } from "../../shared/gzip";
-import { parseTraces, withRun } from "./traces";
+import { traceKey } from "./traces";
 
 export const rootOf = (): vscode.Uri | undefined => vscode.workspace.workspaceFolders?.[0]?.uri;
 
@@ -18,18 +17,15 @@ async function write(uri: vscode.Uri, bytes: Uint8Array): Promise<void> {
 	await vscode.workspace.fs.writeFile(uri, bytes);
 }
 
-// (as text, a run's values fill the workspace's 512 MB: 195 MB of them is 3.4 MB so)
-const COMPACTED = ".clp";
-const compacted = (path: string): string => path.replace(/\.jsonl(?:\.gz)?$/u, COMPACTED);
-const tracesIn = (root: vscode.Uri, file: string): vscode.Uri => vscode.Uri.joinPath(root, compacted(localTracesPath(file)));
-
-async function readTraces(uri: vscode.Uri): Promise<RunTrace[]> {
-	const bytes = await read(uri);
-
-	return bytes === undefined
-		? []
-		: await (await open(bytes)).records() as unknown as RunTrace[];
+async function namesIn(folder: vscode.Uri): Promise<[string, vscode.FileType][]> {
+	return Promise.resolve(vscode.workspace.fs.readDirectory(folder)).catch(() => []);
 }
+
+const COMPACTED = ".clp";
+
+// (a run's file is named by when it ran and what it did, so the oldest and the one alike are told without opening any)
+const nameOf = (run: RunTrace): string => `${run.at.replaceAll(":", "-")}.${keyOf(run)}${COMPACTED}`;
+const keyOf = (run: RunTrace): string => traceKey(run).slice(0, 16);
 
 async function seeded(root: vscode.Uri): Promise<void> {
 	for (const [name, wanted] of [
@@ -45,33 +41,28 @@ async function seeded(root: vscode.Uri): Promise<void> {
 	}
 }
 
+async function runsIn(folder: vscode.Uri): Promise<string[]> {
+	return (await namesIn(folder)).filter(([name, type]) => type === vscode.FileType.File && name.endsWith(COMPACTED)).map(([name]) => name).toSorted((one, other) => one.localeCompare(other));
+}
+
+// What each run kept saw of a file, oldest first.
 export async function keptRuns(file: string): Promise<RunTrace[]> {
 	const root = rootOf();
 
-	return root === undefined
-		? []
-		: readTraces(tracesIn(root, file));
+	if (root === undefined) {
+		return [];
+	}
+
+	const folder = vscode.Uri.joinPath(root, localValuesDir(file));
+	const kept = await Promise.all((await runsIn(folder)).map(async (name) => read(vscode.Uri.joinPath(folder, name))));
+
+	return (await Promise.all(kept.filter((bytes) => bytes !== undefined).map(async (bytes) => (await open(bytes)).records() as unknown as Promise<RunTrace[]>))).flat();
 }
 
 const keeping = new Map<string, Promise<void>>();
 
-// (one change to a file's runs at a time)
-async function changed(uri: vscode.Uri, change: (traces: RunTrace[]) => RunTrace[]): Promise<void> {
-	const kept = (keeping.get(uri.path) ?? Promise.resolve()).then(async () => {
-		await write(uri, await compact(change(await readTraces(uri))));
-	});
-	const settled = kept.catch(() => undefined);
-
-	keeping.set(uri.path, settled);
-	void settled.then(() => {
-		if (keeping.get(uri.path) === settled) {
-			keeping.delete(uri.path);
-		}
-	});
-
-	await kept;
-}
-
+// What a run saw of a file, kept: one that did what another kept did takes its place, counted, and the oldest past `keep`
+// go. (one at a time for a file)
 export async function keepRun(run: RunTrace, keep: number): Promise<void> {
 	const root = rootOf();
 
@@ -80,58 +71,73 @@ export async function keepRun(run: RunTrace, keep: number): Promise<void> {
 	}
 
 	await seeded(root);
-	await changed(tracesIn(root, run.file), (traces) => withRun(traces, run, keep));
+
+	const folder = vscode.Uri.joinPath(root, localValuesDir(run.file));
+	const kept = (keeping.get(folder.path) ?? Promise.resolve()).then(async () => {
+		const names = await runsIn(folder);
+		const alike = names.filter((name) => name.endsWith(`.${keyOf(run)}${COMPACTED}`));
+		let { count, at } = run;
+
+		for (const name of alike) {
+			const [same] = await (await open(await read(vscode.Uri.joinPath(folder, name)))).records(["values", "calls", "source"]) as unknown as RunTrace[];
+
+			count += same.count;
+			at = same.at > at
+				? same.at
+				: at;
+		}
+
+		const latest = { ...run, "count": count, "at": at };
+		const name = nameOf(latest);
+
+		await write(vscode.Uri.joinPath(folder, name), await compact([latest]));
+
+		const others = names.filter((each) => !alike.includes(each));
+
+		for (const gone of [
+			...alike,
+			...others.slice(0, Math.max(0, others.length + 1 - keep))
+		].filter((each) => each !== name)) {
+			await vscode.workspace.fs.delete(vscode.Uri.joinPath(folder, gone));
+		}
+	});
+	const settled = kept.catch(() => undefined);
+
+	keeping.set(folder.path, settled);
+	void settled.then(() => {
+		if (keeping.get(folder.path) === settled) {
+			keeping.delete(folder.path);
+		}
+	});
+
+	await kept;
 }
 
-function tracesFolder(): vscode.Uri | undefined {
+function folderOf(name: string): vscode.Uri | undefined {
 	const root = rootOf();
 
 	return root === undefined
 		? undefined
-		: vscode.Uri.joinPath(root, localTracesPath(""), "..");
+		: vscode.Uri.joinPath(root, LOCAL_DIR, name);
 }
 
-export async function *keptArchives(folder = tracesFolder(), within = ""): AsyncGenerator<{ "file": string; "archive": Archive }> {
-	if (folder === undefined) {
-		return;
-	}
-
-	for (const [name, type] of await Promise.resolve(vscode.workspace.fs.readDirectory(folder)).catch(() => [])) {
+// Each run's values of each file, opened as they're kept.
+export async function *keptArchives(folder = folderOf("values"), file = ""): AsyncGenerator<{ "file": string; "archive": Archive }> {
+	for (const [name, type] of folder === undefined
+		? []
+		: await namesIn(folder)) {
 		const uri = vscode.Uri.joinPath(folder, name);
 
 		if (type === vscode.FileType.Directory) {
-			yield* keptArchives(uri, `${within}${name}/`);
+			yield* keptArchives(uri, file === ""
+				? name
+				: `${file}/${name}`);
 		} else if (name.endsWith(COMPACTED)) {
-			yield {
-				"file": within + name.slice(0, -COMPACTED.length),
-				"archive": await open(await vscode.workspace.fs.readFile(uri) as Uint8Array<ArrayBuffer>)
-			};
-		}
-	}
-}
+			const bytes = await read(uri);
 
-// TODO: Delete this once no browser has traces kept as lines of JSON, zipped or not, as they were until 2026-12-26.
-export async function compactKept(keep: number, folder = tracesFolder()): Promise<void> {
-	if (folder === undefined) {
-		return;
-	}
-
-	for (const [name, type] of await Promise.resolve(vscode.workspace.fs.readDirectory(folder)).catch(() => [])) {
-		const uri = vscode.Uri.joinPath(folder, name);
-
-		if (type === vscode.FileType.Directory) {
-			await compactKept(keep, uri);
-		} else if (compacted(name) !== name) {
-			const bytes = await vscode.workspace.fs.readFile(uri) as Uint8Array<ArrayBuffer>;
-			const old = parseTraces(name.endsWith(".gz")
-				? await gunzip(bytes)
-				: new TextDecoder().decode(bytes));
-
-			// (a run can have been kept since the editor opened: it's the newest)
-			await changed(uri.with({
-				"path": compacted(uri.path)
-			}), (traces) => traces.reduce((all, run) => withRun(all, run, keep), old));
-			await vscode.workspace.fs.delete(uri);
+			if (bytes !== undefined) {
+				yield { "file": file, "archive": await open(bytes) };
+			}
 		}
 	}
 }

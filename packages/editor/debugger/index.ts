@@ -1,12 +1,12 @@
-import type { AfterValues, CoverageEvent, DecideRequest, PostedValues, RunEnd, ValuesEvent } from "@brianjenkins94/editor-api";
+import type { AfterValues, CoverageEvent, PostedValues, RunEnd, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
+import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { Answered } from "../capabilities/gate";
 import type { Answer, Breakpoint, Breakpoints, Evaluated } from "../run/paused";
 import type { Ended, Paused } from "../run/worker";
-import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
 import { POST_VALUES } from "@brianjenkins94/editor-api";
@@ -211,7 +211,9 @@ async function evaluate(session: Session, expression: string, frame: unknown, se
 
 	if (sets) {
 		session.then(function() {
-			session.event("invalidated", { "areas": ["variables"] });
+			session.event("invalidated", {
+				"areas": ["variables"]
+			});
 		});
 	}
 
@@ -219,7 +221,10 @@ async function evaluate(session: Session, expression: string, frame: unknown, se
 }
 
 function setBreaking(session: Session, set: Partial<Breakpoints>): void {
-	session.breakpoints = { ...session.breakpoints, ...set };
+	session.breakpoints = {
+		...session.breakpoints,
+		...set
+	};
 	session.breaking?.(session.breakpoints);
 }
 
@@ -233,7 +238,14 @@ function goOn(session: Session): void {
 // How a call that's asked about goes, told to what asked: a thread, or the program (D-73).
 function answerAsk(session: Session, at: Paused, { verdict, value, policy, decided }: Pick<Answered, "verdict" | "value"> & Partial<Pick<Answered, "decided">> & { "policy"?: Policy }): void {
 	if (at.thread !== undefined) {
-		at.thread.answers({ "verdict": verdict, "value": value, "policy": policy, "decided": decided ?? (verdict === "allow" ? "once" : "refused") });
+		at.thread.answers({
+			"verdict": verdict,
+			"value": value,
+			"policy": policy,
+			"decided": decided ?? (verdict === "allow"
+				? "once"
+				: "refused")
+		});
 
 		return;
 	}
@@ -328,7 +340,11 @@ async function stopsOf(vscode: typeof vscodeApi, uri: vscodeApi.Uri, lines: numb
 		return [];
 	}
 
-	const [{ "default": ts }, { stopLine }, bytes] = await Promise.all([import("typescript"), import("almostnode/instrument"), vscode.workspace.fs.readFile(uri)]);
+	const [{ "default": ts }, { stopLine }, bytes] = await Promise.all([
+		import("typescript"),
+		import("almostnode/instrument"),
+		vscode.workspace.fs.readFile(uri)
+	]);
 	const file = ts.createSourceFile(uri.path, new TextDecoder().decode(bytes), ts.ScriptTarget.Latest);
 
 	return lines.map((line) => stopLine(file, line));
@@ -458,16 +474,28 @@ const REQUESTS: Record<string, Handler> = {
 		// (an agent's run stops at none of the person's, and one that's entered stops at its call too)
 		const breakpointsOf = (breakpoints: Breakpoints): Breakpoints => (enter === undefined
 			? breakpoints
-			: { ...breakpoints, "files": { ...breakpoints.files, [program]: [{ "line": enter }] } });
+			: {
+					...breakpoints,
+					"files": {
+						...breakpoints.files,
+						[program]: [
+							{ "line": enter }
+						]
+					}
+				});
 		// (a live run starts as a file's saved, so only a breakpoint stops it)
 		const thrownOf = ({ thrown, ...breakpoints }: Breakpoints): Breakpoints => (live === true
 			? breakpoints
-			: { ...breakpoints, "thrown": [thrown, session.thrown].includes("all")
-					? "all"
-					: thrown ?? session.thrown });
+			: {
+					...breakpoints,
+					"thrown": [thrown, session.thrown].includes("all")
+						? "all"
+						: thrown ?? session.thrown
+				});
 
 		session.stop = resolve;
 		void launched?.running.stopped.then(resolve);
+		session.event("run", { "id": launched?.run ?? listed.id });
 		session.then(function() {
 			void runInWorker(vscode, vscode.Uri.file(program), buffer, title, {
 				...launched?.running,
@@ -970,10 +998,20 @@ if (isEntry(import.meta)) {
 			"calls": [],
 			"reason": "capability",
 			"back": "",
-			"ask": { "capability": "fs:write", "callee": "fs.writeFileSync", "resource": resource, "resolved": true, "dangerous": true, "file": "/a.ts", "line": 0 },
+			"ask": {
+				"capability": "fs:write",
+				"callee": "fs.writeFileSync",
+				"resource": resource,
+				"resolved": true,
+				"dangerous": true,
+				"file": "/a.ts",
+				"line": 0
+			},
 			"thread": {
 				"answers": function({ verdict, policy }) {
-					answers.push(`${thread} ${verdict} ${policy === undefined ? "" : "from now on"}`.trim());
+					answers.push(`${thread} ${verdict} ${policy === undefined
+						? ""
+						: "from now on"}`.trim());
 				},
 				"gone": gone.promise
 			}
@@ -985,6 +1023,7 @@ if (isEntry(import.meta)) {
 				? `ask ${(body as { "resource": string }).resource}`
 				: event);
 		};
+
 		session.paused = undefined;
 		stoppedAt(session, { ...stop });
 		stoppedAt(session, asks("one", "/out"));
@@ -995,7 +1034,11 @@ if (isEntry(import.meta)) {
 		assert.equal(word(), CONTINUE);
 		assert.deepEqual(shown, ["stopped", "stopped", "ask /out"]);
 		session.control[0] = 0;
-		decide(session, { "verdict": "allow", "decided": "always", "policy": withRule(EMPTY_POLICY, "fs:write", "/out", "allow") });
+		decide(session, {
+			"verdict": "allow",
+			"decided": "always",
+			"policy": withRule(EMPTY_POLICY, "fs:write", "/out", "allow")
+		});
 		assert.equal(word(), 0);
 		assert.deepEqual(answers, ["one allow from now on", "two allow from now on"]);
 		assert.deepEqual(shown.slice(3), ["continued", "stopped", "ask /other"]);
@@ -1031,7 +1074,20 @@ if (isEntry(import.meta)) {
 		const file = ts.createSourceFile("shop.ts", shop.join("\n"), ts.ScriptTarget.Latest);
 
 		assert.deepEqual(shop.map((_, index) => stopLine(file, index + 1)), [
-			8, 8, 8, 5, 5, undefined, 8, 8, 9, undefined, undefined, 13, 13, undefined
+			8,
+			8,
+			8,
+			5,
+			5,
+			undefined,
+			8,
+			8,
+			9,
+			undefined,
+			undefined,
+			13,
+			13,
+			undefined
 		]);
 	}
 

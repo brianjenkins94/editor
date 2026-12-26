@@ -1,4 +1,4 @@
-import type { CoverageEvent, EffectsEvent, EndedEvent, LiveCall, LivePlace, LiveValue, RunEnd, ValuesEvent } from "@brianjenkins94/editor-api";
+import type { CoverageEvent, EffectsEvent, EndedEvent, LiveCall, LivePlace, LiveValue, RunEnd, RunEvent, ValuesEvent } from "@brianjenkins94/editor-api";
 import type { Range } from "@brianjenkins94/editor-api/anchors";
 import type { PaneAction, PaneAt, PaneCell, PaneContent, PaneItem, PaneMark, PanePath, PaneRun } from "@brianjenkins94/editor-api/pane";
 import type { Logger } from "@brianjenkins94/util/logger";
@@ -11,10 +11,11 @@ import * as vscode from "vscode";
 import { blobOid } from "../../shared/blob-oid";
 import { listenForValues } from "./posted";
 import { rowsOf, turnOf } from "./rows";
-import { compactKept, keepRun, keptRuns } from "./runs";
+import { keepRun, keptRuns } from "./runs";
 import { declarationsHolding, inputOf, spanAround, traceKey } from "./traces";
 
-interface Session { "id": string; "values": LiveValue[]; "calls": Map<number, LiveCall>; "dropped": number; "picked": Map<string, number>; "held"?: string; "anchors"?: Anchors; "at": number; "done"?: boolean; "end"?: RunEnd; "count": number; "key"?: string; "now"?: LivePlace; "live"?: true }
+// (`run`, once it's kept, is the id its run is kept under: a session's own is the debugger's)
+interface Session { "id": string; "run"?: string; "values": LiveValue[]; "calls": Map<number, LiveCall>; "dropped": number; "picked": Map<string, number>; "held"?: string; "anchors"?: Anchors; "at": number; "done"?: boolean; "end"?: RunEnd; "count": number; "key"?: string; "now"?: LivePlace; "live"?: true }
 
 const KEPT = 8;
 const MAX_PATH = 400;
@@ -383,7 +384,7 @@ async function restoreRuns(uri: string): Promise<boolean> {
 export async function showKept(uri: string, id: string, value: TraceValue): Promise<boolean> {
 	await restoreRuns(uri);
 
-	const run = kept.get(uri)?.find((each) => each.id === id);
+	const run = kept.get(uri)?.find((each) => (each.run ?? each.id) === id);
 
 	if (run === undefined) {
 		return false;
@@ -427,7 +428,7 @@ async function traceOf(uri: string, run: Session, inputs: string[], executed: [[
 		: declarationsHolding(spans, ran);
 
 	return {
-		"id": run.id,
+		"id": run.run ?? run.id,
 		"file": vscode.workspace.asRelativePath(vscode.Uri.parse(uri), false),
 		"oid": await blobOid(source),
 		...declarations === undefined || declarations.length === 0
@@ -590,12 +591,15 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 		soon(uri);
 	};
 
+	const runOfSession = new Map<string, string>();
 	const inputsOf = new Map<string, string[]>();
 	const executedOf = new Map<string, Map<string, [[number, number], [number, number]][]>>();
 	const keepSession = async (id: string): Promise<void> => {
 		const inputs = inputsOf.get(id) ?? [];
 		const executed = executedOf.get(id);
+		const keptAs = runOfSession.get(id);
 
+		runOfSession.delete(id);
 		inputsOf.delete(id);
 		executedOf.delete(id);
 
@@ -603,6 +607,8 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 			const run = runs.find((each) => each.id === id);
 
 			if (run?.done === true && run.anchors !== undefined) {
+				run.run = keptAs;
+
 				const trace = await traceOf(uri, run, inputs, executed?.get(vscode.Uri.parse(uri).path) ?? []);
 				const key = traceKey(trace);
 				const now = kept.get(uri) ?? [];
@@ -613,6 +619,7 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 				} else {
 					same.count += 1;
 					same.at = run.at;
+					same.run = run.run ?? run.id;
 					kept.set(uri, [
 						...now.filter((each) => each !== run && each !== same),
 						same
@@ -656,14 +663,6 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 	};
 
 	follow(vscode.window.visibleTextEditors);
-	void compactKept(KEPT).catch((error: unknown) => {
-		log?.warn("kept runs couldn't be compacted", {
-			"error": String(error)
-		});
-	}).then(() => {
-		follow(vscode.window.visibleTextEditors);
-	});
-
 	const changing = (change: (session: Session, key: string, ...rest: unknown[]) => void) => (value: unknown, key: unknown, ...rest: unknown[]): void => {
 		const session = typeof value === "string"
 			? sessions.get(value)
@@ -748,7 +747,9 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 		vscode.debug.onDidReceiveDebugSessionCustomEvent(({ session, event, body }) => {
 			const live = session.configuration["__live"] === true;
 
-			if (event === "values") {
+			if (event === "run") {
+				runOfSession.set(session.id, (body as RunEvent).id);
+			} else if (event === "values") {
 				valuesCame(session.id, live, body as ValuesEvent);
 			} else if (event === "ended") {
 				const ended = body as EndedEvent;

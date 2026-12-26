@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { linesAt, sharedSession } from "../architecture-harness";
+import { runsKept, sharedSession } from "../architecture-harness";
 
 const session = sharedSession("tests-notice");
 const notice = async (file: string) => session.request("tests.notice", { "file": file }, 300_000);
@@ -100,7 +100,7 @@ test("starts nothing", () => {
 
 	// (none of the runs it tried is kept, as what they ran isn't what the code does: only the one before it, and what it
 	// found, so what it settled isn't doubted again)
-	const kept = (await linesAt(session, ".silo/local/raw/*.jsonl")).filter((line) => String(line.entry).includes("notice/"));
+	const kept = (await runsKept(session)).filter((line) => String(line.entry).includes("notice/"));
 
 	assert.deepEqual(kept.map((line) => line.entry), ["notice/count.test.mjs", "notice:notice/count.test.mjs"]);
 
@@ -129,7 +129,12 @@ if (isEntry(import.meta)) {
 	const noticed = await notice("notice/inline.ts");
 
 	assert.deepEqual(noticed.tests, [
-		{ "id": "notice/inline.ts#", "statements": 1, "tried": 1, "noticed": "notice/inline.ts:6" }
+		{
+			"id": "notice/inline.ts#",
+			"statements": 1,
+			"tried": 1,
+			"noticed": "notice/inline.ts:6"
+		}
 	], JSON.stringify(noticed));
 });
 

@@ -7,7 +7,7 @@ import { failureText } from "@brianjenkins94/editor-api/failures";
 import { LOADING } from "@brianjenkins94/editor-api/git";
 import { serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
-import { LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
+import { keptRunsDir, LOCAL_DIR } from "@brianjenkins94/util/silo/layout";
 import { fs as store } from "@zenfs/core";
 import { callerFs } from "../shared/fs-caller";
 import { ESLINT_CONFIGS, FALLTHROUGH_DEFAULTS, OVERRIDABLE_DEFAULTS } from "./default-files";
@@ -80,7 +80,10 @@ export async function openProject(vscode: typeof vscodeApi, root: string, log: L
 		const silo = LOCAL_DIR.slice(0, LOCAL_DIR.lastIndexOf("/"));
 
 		for (const [dir, left] of [
-			[silo, new Set([local])],
+			[
+				silo,
+				new Set([local])
+			],
 			[LOCAL_DIR, EVERY_REPOSITORYS]
 		] as const) {
 			for (const [name] of await vscode.workspace.fs.readDirectory(vscode.Uri.file(`${root}/${dir}`)).then((entries) => entries, () => [])) {
@@ -282,13 +285,13 @@ if (isEntry(import.meta)) {
 
 	// loaded again, it's as it was left: what isn't pushed isn't GitHub's to replace
 	store.writeFileSync(`${ROOT}/a.txt`, "a, edited\n");
-	store.mkdirSync(`${ROOT}/${LOCAL_DIR}/raw`, { "recursive": true });
-	store.writeFileSync(`${ROOT}/${LOCAL_DIR}/raw/local.jsonl`, "{}\n");
+	store.mkdirSync(`${ROOT}/${keptRunsDir("local")}`, { "recursive": true });
+	store.writeFileSync(`${ROOT}/${keptRunsDir("local")}/run.clp`, "kept");
 
 	const { back } = await openProject(vscode, ROOT, log, { "files": files, "replace": true });
 
 	assert.equal(store.readFileSync(`${ROOT}/a.txt`, "utf8"), "a, edited\n");
-	assert.equal(store.readFileSync(`${ROOT}/${LOCAL_DIR}/raw/local.jsonl`, "utf8"), "{}\n");
+	assert.equal(store.readFileSync(`${ROOT}/${keptRunsDir("local")}/run.clp`, "utf8"), "kept");
 	assert.equal(back.repo, "someone/thing");
 	assert.deepEqual(await origin(), { "owner": "someone", "repo": "thing", "branch": "main" });
 
@@ -307,7 +310,10 @@ if (isEntry(import.meta)) {
 	// loaded again, not opened half there; here by a file it can't write, after its .git/config
 	await assert.rejects(openProject(vscode, ROOT, log, {
 		"files": [
-			...files.map((file) => ({ ...file, "contents": file.contents.replace("someone/thing", "someone/other") })),
+			...files.map((file) => ({
+				...file,
+				"contents": file.contents.replace("someone/thing", "someone/other")
+			})),
 			{ "path": `${ROOT}/a.txt/b.txt`, "contents": "b\n" }
 		],
 		"replace": true

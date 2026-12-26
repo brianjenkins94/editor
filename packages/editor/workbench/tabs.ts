@@ -14,19 +14,14 @@ export function shareFiles(files: SharedFiles): void {
 // workspace, and saves a file whole, so one that hadn't what another saved would drop it.
 export async function adding<T>(path: string, add: () => Promise<T>): Promise<T> {
 	const { files } = kept;
-
-	if (files === undefined) {
-		return add();
-	}
-
 	const lock = `editor.workspace-file.${instance ?? ""}.${path}`;
 
 	return navigator.locks.request(lock, async function() {
-		await files.refresh(path);
+		await files?.refresh(path);
 
 		const added = await add();
 
-		await files.save(path);
+		await files?.save(path);
 
 		return added;
 	});

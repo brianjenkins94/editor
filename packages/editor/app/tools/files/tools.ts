@@ -8,7 +8,7 @@ const files: ToolFamily = ({ request }) => [
 		"tool": defineTool({
 			"name": "files_read",
 			"config": {
-				"description": "Read a workspace file, numbered as `cat -n` numbers it (`line<TAB>text`): what's open in an editor — unsaved edits included — else what's on disk. Returns { path, lines (in all), from, to, dirty (unsaved edits), content }. Read a long file in pieces with offset and limit.",
+				"description": "Read a workspace file, numbered as `cat -n` numbers it (`line<TAB>text`): what's open in an editor — unsaved edits included — else what's on disk. A compacted file (.clp, as each run in .silo/local/runs/<user>/ and what it saw of a file in .silo/local/values/<file>/ are) reads as its records, a line of JSON each. Returns { path, lines (in all), from, to, dirty (unsaved edits), content }. Read a long file in pieces with offset and limit.",
 				"inputSchema": {
 					"path": z.string().describe("The file, relative to the workspace (src/index.ts) or absolute under it (/workspace/src/index.ts)."),
 					"offset": z.number().optional().describe("The 1-based line to start at (default 1)."),

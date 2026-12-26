@@ -1,0 +1,33 @@
+{
+  "title": "A run is kept once, whole and compacted",
+  "features": [
+    "F-40",
+    "F-46",
+    "F-57"
+  ],
+  "context": [
+    "A run was kept in up to three places: its envelope in .silo/local/raw/, or in .silo/local/runs/ if it lasted or was an MCP server's tool call, and its values in .silo/local/traces/, while evidence took its counts by a way of its own. The Margin filed it by its debug session's id and silo by the run's, so nothing joined them: on 2026-12-26 at least 55 of the 57 runs with values in the editor's workspace were in raw too, by file and time, and none by id. There's no difference between them, and what the Margin keeps contributes to evidence (the user, that day).",
+    "1,065 raw runs were 18 MB as text, 2.6 MB compacted with a file each and 0.4 MB together."
+  ],
+  "decision": [
+    "A run is one record under one id, the one it's listed under while it runs: its envelope, what each test reached, the counts, the times and what each file's profile said. lib's util/silo/runs keeps it, for the editor, silo and an MCP server alike, compacted (lib's util/clp), in .silo/local/runs/<user>/.",
+    "A run is a file of its own, so adding one rewrites no other. Once there are more than 50 they're packed into one, where what they repeat is kept once. A run kept again takes the place of what a pack has of it.",
+    "That a run is this machine's alone is said in its record (`local`), not by where it is.",
+    "Evidence is folded from the record, from its counts, which are whole, as the values stop at 20,000 a file. The record says once it has been. The totals are still written down, since they outlast the runs they came from.",
+    "The values a run saw are kept beside its record rather than in it, by the file they're of and under the run's id: .silo/local/values/<file>/<when>.<what it did>.clp. The Margin opens a file and wants its runs, and in the record it would open every run to find them.",
+    "What a commit shares stays lines of text (D-50).",
+    "Runs kept the old ways were converted once, each read back the same, and nothing reads the old forms."
+  ],
+  "consequences": [
+    "The editor's workspace went from 22.2 MB of run lines to 0.4 MB, and this repository's 3,293 runs in Node from 2.5 MB to 0.2 MB.",
+    "The Margin's values went from 3.4 MB to 4.7 MB, as each run is compacted alone.",
+    "A run whose tab closed before its evidence was parsed is folded by the next tab opened. Its evidence was lost before.",
+    "grep and cat find nothing in a kept run. files_read shows its records as lines of JSON.",
+    "Each tab has a copy of the workspace, so a tab sees what others kept once it next keeps a run itself, as before."
+  ],
+  "alternatives": [
+    "Compact what's committed too. Over 25 commits of it, git needed 3.0 MB for the text and 7.1 MB for the same compacted, and couldn't merge it.",
+    "Values in the run's record. Then nothing is found by its file without opening every run.",
+    "One file added to in place, with each part's new strings after the old. Files of one run, packed when there are many, need no format of their own for it."
+  ]
+}

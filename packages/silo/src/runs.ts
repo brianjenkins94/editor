@@ -8,7 +8,7 @@ import { log } from "@brianjenkins94/util/logger";
 import { envelopeLine } from "@brianjenkins94/util/silo/evidence";
 import { slug } from "@brianjenkins94/util/silo/layout";
 import { findRoot, siloPaths } from "@brianjenkins94/util/silo/paths";
-import { appendRun, gitUser, nodeEnvironment } from "@brianjenkins94/util/silo/runs";
+import { gitUser, keepRun, nodeEnvironment, packRuns } from "@brianjenkins94/util/silo/runs";
 
 export function repoPath(root: string, file: string) {
 	return path.relative(root, file).split(path.sep).join("/");
@@ -23,7 +23,7 @@ function userOf() {
 
 // The version of a file a run ran, git's blob id for it. (with the line endings git keeps, on Windows too)
 function versionOf(file: string): string {
-	const text = fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+	const text = fs.readFileSync(file).replaceAll("\r\n", "\n");
 
 	return createHash("sha1").update(`blob ${String(Buffer.byteLength(text))}\0${text}`).digest("hex");
 }
@@ -45,7 +45,9 @@ export function runEntry(entry: string, title: string, startedAt: string, tests:
 		"environment": nodeEnvironment(),
 		"files": root === undefined
 			? {}
-			: { [entry]: versionOf(path.join(root, entry)) },
+			: {
+					[entry]: versionOf(path.join(root, entry))
+				},
 		"tests": tests
 	};
 }
@@ -56,10 +58,14 @@ export async function keep(runs: RunEnvelope[], out: string, cwd: string, parent
 	const paths = siloPaths(findRoot(cwd));
 
 	for (const run of runs) {
-		await appendRun(paths, run);
+		await keepRun(paths, run);
+	}
+
+	for (const user of new Set(runs.map((run) => run.user))) {
+		await packRuns(paths, user);
 	}
 
 	if (out !== "") {
-		await fs.appendFile(path.resolve(cwd, out), runs.map(envelopeLine).join(""));
+		await fs.appendFile(path.resolve(cwd, out), runs.map((run) => envelopeLine(run)).join(""));
 	}
 }

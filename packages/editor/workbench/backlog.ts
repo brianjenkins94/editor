@@ -67,7 +67,7 @@ export function backlogReader(vscode: typeof vscodeApi, log: Logger): BacklogRea
 	}
 
 	// (a run is kept as it ends, and what its tests reached is listed once its evidence is, minutes after if it's to be parsed)
-	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(root), "{.backlog/**,.silo/runs/**,.silo/local/raw/**,.silo/local/evidence/*/*.jsonl}"));
+	const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(root), "{.backlog/**,.silo/runs/**,.silo/local/runs/*/*.clp,.silo/local/evidence/*/*.jsonl}"));
 	let settling: ReturnType<typeof setTimeout> | undefined;
 
 	function changed(): void {
@@ -96,13 +96,14 @@ export function backlogReader(vscode: typeof vscodeApi, log: Logger): BacklogRea
 	};
 }
 
-
 const numberOf = (id: string): number => Number(id.slice(id.indexOf("-") + 1));
 
 // A test's id is its file, then `#`, then its title (empty for a module's inline tests).
-const fileOfTest = (id: string): string => (id.includes("#")
-	? id.slice(0, id.indexOf("#"))
-	: id);
+function fileOfTest(id: string): string {
+	return id.includes("#")
+		? id.slice(0, id.indexOf("#"))
+		: id;
+}
 
 function whyOf(why: string | string[]): string {
 	return Array.isArray(why)
@@ -148,7 +149,6 @@ function saidOf(model: Model, report: Report, item: WorkItem): Said {
 	return saidOfProblem(item["problem"], "finding");
 }
 
-
 function answerOf({ model, report, failed }: Backlog): BacklogAnswer {
 	if (model === undefined || report === undefined) {
 		throw new Error(`The records couldn't be read: ${failed ?? ""}`);
@@ -189,7 +189,12 @@ function answerOf({ model, report, failed }: Backlog): BacklogAnswer {
 function workOf({ features, ...answer }: BacklogAnswer): WorkAnswer {
 	return {
 		...answer,
-		"features": features.filter(({ items }) => items.length > 0).map(({ id, title, state, items }) => ({ "id": id, "title": title, "state": state, "items": items })),
+		"features": features.filter(({ items }) => items.length > 0).map(({ id, title, state, items }) => ({
+			"id": id,
+			"title": title,
+			"state": state,
+			"items": items
+		})),
 		"parked": features.filter(({ parked }) => parked === true).map(({ id, title, why }) => ({ "id": id, "title": title, "why": why }))
 	};
 }

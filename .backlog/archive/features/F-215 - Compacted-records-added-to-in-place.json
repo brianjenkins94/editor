@@ -1,0 +1,6 @@
+{
+  "title": "Compacted records added to in place",
+  "why": "Keeping one more record rebuilds its file and packs it all again. lib's util/clp could put new records after the old in a part of their own, with the strings they add, and pack the parts together when there are many, as YScope's CLP grows. Runs kept once need it (F-216), as one is added each time a program ends.",
+  "parent": "F-213",
+  "went": "Built another way, in F-40: a run is a file of its own, and they're packed together once there are more than 50, so adding one rewrites nothing (D-76)."
+}

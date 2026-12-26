@@ -4,24 +4,30 @@ import type { Environment, Observation, Placed, RunEnvelope } from "@brianjenkin
 import type { Present, Shared } from "@brianjenkins94/util/silo/reduce";
 import type { Bablr } from "../bablr";
 import type { Took } from "../shared/coverage";
-import type { ProfiledTime } from "./profile-times";
 import type { NoticedRun, Verdict } from "../shared/test-standing";
+import type { ProfiledTime } from "./profile-times";
+import { failureText } from "@brianjenkins94/editor-api/failures";
 import { isEntry } from "@brianjenkins94/util/env";
+import * as fs from "@brianjenkins94/util/fs";
 import { placer } from "@brianjenkins94/util/silo/carry";
-import { envelopeLine, environmentKey, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseRuns, parseSamples, reachedBy, reachersText, reachKey, samplesText, userSlug } from "@brianjenkins94/util/silo/evidence";
-import { LOCAL_DIR, localReachersPathFor, localTimesDir, rawRunsPath, runsPath, runtimeOf, samplesPath, sharedEvidenceDir, SILO_DIR } from "@brianjenkins94/util/silo/layout";
+import { environmentKey, evidenceText, foldBranches, foldPurity, foldReached, foldSamples, foldTimes, foldValues, fromStable, localEvidencePath, parseEvidence, parseReachers, parseRuns, parseSamples, reachedBy, reachersText, reachKey, samplesText, userSlug } from "@brianjenkins94/util/silo/evidence";
+import { keptRunsDir, LOCAL_DIR, localReachersPathFor, localTimesDir, runsPath, runtimeOf, samplesPath, sharedEvidenceDir, SILO_DIR } from "@brianjenkins94/util/silo/layout";
+import { siloPaths } from "@brianjenkins94/util/silo/paths";
 import { foldTimed, parseShared, parseTimed, reduce, timedText } from "@brianjenkins94/util/silo/reduce";
-import { fs } from "@zenfs/core";
+import { keepRun, keptRunFile, keptRuns, packRuns } from "@brianjenkins94/util/silo/runs";
 import { functionsOf } from "../../silo/src/profile/functions";
 import { blobOid } from "../shared/blob-oid";
 import { adding, refreshed } from "./tabs";
 
 // What a run is, said once as it starts: what to call it, the file it runs, and what runs it (tsval, or the browser).
-// One that lasts, like the editor as it's used, is kept again as it goes, so its envelope stays on this machine (D-6).
+// One that lasts, like the editor as it's used, is kept again as it goes, so it says it's this machine's own (D-6).
 export interface Started { "title": string; "entry": string; "runtime": Environment["runtime"]; "lasts"?: true }
 
 // What a test or a way in ran: the lines of each file, counted from 0.
 export interface Reached { "file": string; "name": string; "ran": Record<string, number[]> }
+
+// Which of the tests and ways in kept before a run's take the place of: those of a name, or every one of a file's.
+export interface Replaces { "names": string[]; "file"?: string }
 
 // What a run comes to: its exit, and whether its user stopped it; each test's outcome, if it has tests; and what each
 // test or way in ran, with which of those kept before it replaces.
@@ -29,7 +35,7 @@ export interface Ended {
 	"exit": number;
 	"stopped"?: true;
 	"tests"?: RunEnvelope["tests"];
-	"reach"?: { "tests": Reached[]; "replaced": (test: { "file": string; "name": string }) => boolean };
+	"reach"?: { "tests": Reached[]; "replaces": Replaces };
 	// (by file, what went through its value sites and branches, and how its functions' calls went, where tsval ran it: D-11, D-12)
 	"observed"?: Record<string, Observed>;
 	// (by file, where its functions' time went, for the code to say: D-12, F-56)
@@ -43,6 +49,9 @@ export interface Ended {
 	// (what a check of a file's tests found of each, F-125)
 	"noticed"?: Verdict[];
 }
+
+// A run as it's kept: its envelope, and what it saw, which its evidence is folded from (`folded`, once it has been).
+export interface KeptRun extends NoticedRun { "saw"?: Partial<Pick<Ended, "reach" | "observed" | "profiled" | "took">>; "folded"?: true }
 
 export interface Run { "id": string; "keep": (ended: Ended) => Promise<RunEnvelope> }
 
@@ -106,7 +115,7 @@ function environment(runtime: Environment["runtime"]): Environment {
 
 export function readText(path: string) {
 	return fs.existsSync(path)
-		? fs.readFileSync(path, "utf8")
+		? fs.readFileSync(path)
 		: "";
 }
 
@@ -141,8 +150,8 @@ const placing = new Map<string, Promise<unknown>>();
 const ending = new Set<Promise<unknown>>();
 
 async function write(path: string, text: string) {
-	await fs.promises.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
-	await fs.promises.writeFile(path, text);
+	await fs.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
+	await fs.writeFile(path, text);
 }
 
 // A file's lines and sites as the spans BABLR's parse of it gives (D-10, D-11): for each, the span pickAnchor picks for
@@ -248,7 +257,7 @@ async function keepSamples(root: string, file: string, folded: Observation[], re
 // functions' purity too (D-11, D-12), and a site of a file it reached that it didn't observe fades. What's in a file BABLR can't parse isn't kept:
 // the files, each with why. Each file is kept as soon as it's placed, the one in front of its person first and then what was
 // run (bablr's `refer`), and only a run of the same file waits for the one before (F-80).
-async function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, replaced: NonNullable<Ended["reach"]>["replaced"], tests: Reached[], observed: Ended["observed"], profiled: Ended["profiled"], parent: Logger): Promise<Record<string, string>> {
+async function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, { "reach": { tests, replaces }, observed, profiled }: KeptRun["saw"], parent: Logger): Promise<Record<string, string>> {
 	using span = parent.span("editor.workbench.runs.evidence", { "tests": tests.length });
 	const unparsed: Record<string, string> = {};
 	const listed = `${root}/${localReachersPathFor(envelope.user, environmentKey(envelope.environment))}`;
@@ -276,15 +285,19 @@ async function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, r
 			"files": Object.keys(test.ran)
 		}));
 		const going = new Set([
-			...before.filter((reacher) => replaced(reacher)).map((reacher) => reacher.key),
+			...before.filter((reacher) => replaces.names.includes(reacher.name) || reacher.file === replaces.file).map((reacher) => reacher.key),
 			...now.map((reacher) => reacher.key)
 		]);
 		const files = new Set([
 			...before,
 			...now
 		].filter((reacher) => going.has(reacher.key)).flatMap((reacher) => reacher.files));
-		const own = new Set([envelope.entry, ...tests.map((test) => test.file)]);
+		const own = new Set([
+			envelope.entry,
+			...tests.map((test) => test.file)
+		]);
 		const run = { "id": envelope.id, "at": envelope.endedAt };
+
 		await adding(listed, async () => write(listed, reachersText([
 			...listedNow().filter((reacher) => !going.has(reacher.key)),
 			...now
@@ -301,7 +314,9 @@ async function keepEvidence(root: string, bablr: Bablr, envelope: RunEnvelope, r
 				...profiled?.[file] ?? []
 			], own.has(file));
 			const path = `${root}/${localEvidencePath(envelope.user, envelope.environment, file)}`;
-			const placed = Promise.allSettled([placing.get(path)]).then(async () => keepPlaced(file, await spans));
+			const placed = Promise.allSettled([
+				placing.get(path)
+			]).then(async () => keepPlaced(file, await spans));
 
 			// (one that fails throws where it's kept, not while the one before it is)
 			spans.catch(() => undefined);
@@ -430,7 +445,120 @@ async function keepTimes(root: string, envelope: RunEnvelope, took: Took[], pare
 		await adding(path, async () => write(path, timedText(foldTimed(parseTimed(readText(path)), now.map((each) => ({ ...each, "ms": each.ms * 1000 / busyMs }))))));
 	}
 
-	span.end({ "ms": Math.round(busyMs), "functions": new Set(now.map((each) => each.file + "\0" + each.function)).size });
+	span.end({
+		"ms": Math.round(busyMs),
+		"functions": new Set(now.map((each) => each.file + "\0" + each.function)).size
+	});
+}
+
+// (one tab folds a run at a time, and a run no tab is folding was left by one that closed)
+const lockOf = (run: RunEnvelope): string => `editor.run.${run.id}`;
+
+async function folding<T>(run: RunEnvelope, fold: () => Promise<T>): Promise<T> {
+	return navigator.locks.request(lockOf(run), fold);
+}
+
+async function keepWhole(root: string, run: KeptRun): Promise<void> {
+	const paths = siloPaths(root);
+
+	await adding(keptRunFile(paths, run), async () => keepRun(paths, run));
+	// (and what other tabs have kept since, for what reads them here)
+	await refreshed(`${root}/${keptRunsDir(run.user)}`);
+}
+
+// What a run saw, folded into its user's times and evidence, and the run kept again saying so.
+async function foldRun(root: string, bablr: Bablr, run: KeptRun, parent: Logger): Promise<Pick<RunEnvelope, "unparsed">> {
+	if (run.saw.took !== undefined) {
+		await keepTimes(root, run, run.saw.took, parent);
+	}
+
+	const files = run.saw.reach === undefined
+		? {}
+		: await keepEvidence(root, bablr, run, run.saw, parent);
+	const unparsed = Object.keys(files).length > 0
+		? { "unparsed": files }
+		: {};
+
+	await keepWhole(root, {
+		...run,
+		...unparsed,
+		"folded": true
+	});
+	await packRuns(siloPaths(root), run.user);
+
+	return unparsed;
+}
+
+// (what a run saw of the files that are still as it ran them: its lines and offsets are of no other version)
+async function stillSeen(root: string, { saw, files }: KeptRun): Promise<KeptRun["saw"]> {
+	const same = new Set((await Promise.all(Object.entries(files).map(async ([file, oid]) => (await blobOid(readText(`${root}/${file}`)) === oid
+		? [file]
+		: [])))).flat());
+	const only = <Of>(byFile: Record<string, Of>): Record<string, Of> => Object.fromEntries(Object.entries(byFile).filter(([file]) => same.has(file)));
+
+	return {
+		...saw,
+		...saw.reach === undefined
+			? {}
+			: {
+					"reach": {
+						...saw.reach,
+						"tests": saw.reach.tests.map((test) => ({
+							...test,
+							"ran": only(test.ran)
+						}))
+					}
+				},
+		...saw.observed === undefined
+			? {}
+			: {
+					"observed": only(saw.observed)
+				},
+		...saw.profiled === undefined
+			? {}
+			: {
+					"profiled": only(saw.profiled)
+				}
+	};
+}
+
+// What a closed tab left: runs kept but not folded yet.
+export async function finishRuns(root: string, bablr: Bablr, parent: Logger): Promise<void> {
+	using span = parent.span("editor.workbench.runs.finish");
+	const left = (await keptRuns(siloPaths(root)) as KeptRun[]).filter((run) => run.saw !== undefined && run.folded !== true);
+
+	async function finish(run: KeptRun): Promise<boolean> {
+		return navigator.locks.request(lockOf(run), { "ifAvailable": true }, async function(lock) {
+			if (lock !== null) {
+				await foldRun(root, bablr, { ...run, "saw": await stillSeen(root, run) }, span);
+			}
+
+			return lock !== null;
+		});
+	}
+
+	let finished = 0;
+
+	for (const run of left) {
+		finished += Number(await finish(run));
+	}
+
+	span.end({ "left": left.length, "finished": finished });
+}
+
+// (once the editor has settled: what's left has waited since the tab that left it closed)
+const SETTLED_MS = 15_000;
+
+export function finishRunsSoon(root: string | undefined, bablr: Bablr, parent: Logger): void {
+	if (root !== undefined) {
+		setTimeout(function() {
+			finishRuns(root, bablr, parent).catch(function(error: unknown) {
+				parent.error("the runs a closed tab left couldn't be finished", {
+					"error": failureText(error)
+				});
+			});
+		}, SETTLED_MS);
+	}
 }
 
 // The editor's own files belong to its repository (D-6): what a run counted of tsval, almostnode or the workbench is kept
@@ -449,9 +577,9 @@ function keptHere(root: string, ended: Ended) {
 }
 
 // Every run of the editor's starts here, said once what it is, and is kept on this machine as silo keeps a run: its
-// envelope in .silo/local/raw, and what it ran in its user's evidence (D-10), until a commit shares what they add
-// (shareRuns). One that ends is kept once, as it ends; one that lasts is kept again as it goes, under the same id, in
-// .silo/local/runs.
+// envelope with what it saw (util's silo/runs), and that folded into its user's evidence (D-10), until a commit shares
+// what they add (shareRuns). One that ends is kept once, as it ends; one that lasts is kept again as it goes, under the
+// same id.
 export function startRun(root: string, started: Started, bablr: Bablr, parent: Logger, id: string = crypto.randomUUID()): Run {
 	const startedAt = new Date().toISOString();
 
@@ -472,6 +600,9 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 			...ended.stopped === undefined
 				? {}
 				: { "stopped": ended.stopped },
+			...started.lasts === undefined
+				? {}
+				: { "local": true },
 			"user": user,
 			"environment": environment(started.runtime),
 			"files": await filesOf(root, started.entry, here.tests, here.versions, ended.noticed),
@@ -485,32 +616,39 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 				? {}
 				: { "noticed": ended.noticed }
 		};
-		const kept = `${root}/${started.lasts === true
-			? runsPath(user, "local")
-			: rawRunsPath(user)}`;
+		const run: KeptRun = {
+			...envelope,
+			"saw": {
+				...ended.reach === undefined
+					? {}
+					: {
+							"reach": { ...ended.reach, "tests": here.tests }
+						},
+				...ended.observed === undefined
+					? {}
+					: { "observed": ended.observed },
+				...ended.profiled === undefined
+					? {}
+					: { "profiled": ended.profiled },
+				...ended.took === undefined
+					? {}
+					: { "took": ended.took }
+			}
+		};
+		const unparsed = await folding(run, async function() {
+			// (kept before its evidence, which waits for BABLR to parse what ran, for minutes the first time: the tab can close by
+			// then, and what's left is folded as the editor next starts)
+			await keepWhole(root, run);
 
-		// (kept, with its times, before its evidence, which waits for BABLR to parse what ran, for minutes the first time: the
-		// tab can close by then)
-		await fs.promises.mkdir(kept.slice(0, kept.lastIndexOf("/")), { "recursive": true });
-		await adding(kept, async () => fs.promises.appendFile(kept, envelopeLine(envelope)));
+			return foldRun(root, bablr, run, span);
+		});
 
-		if (ended.took !== undefined) {
-			await keepTimes(root, envelope, ended.took, span);
-		}
+		span.end({ "files": Object.keys(envelope.files).length });
 
-		const unparsed = ended.reach === undefined
-			? {}
-			: await keepEvidence(root, bablr, envelope, ended.reach.replaced, here.tests, ended.observed, ended.profiled, span);
-
-		if (Object.keys(unparsed).length > 0) {
-			envelope.unparsed = unparsed;
-			// (again, saying so: an id's last line is the one read)
-			await adding(kept, async () => fs.promises.appendFile(kept, envelopeLine(envelope)));
-		}
-
-		span.end({ "kept": kept, "files": Object.keys(envelope.files).length });
-
-		return envelope;
+		return {
+			...envelope,
+			...unparsed
+		};
 	};
 
 	return {
@@ -530,7 +668,7 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 }
 
 async function filesUnder(dir: string): Promise<string[]> {
-	const entries = await fs.promises.readdir(dir, { "withFileTypes": true }).catch(() => []);
+	const entries = await fs.readdir(dir, { "withFileTypes": true }).catch(() => []);
 	const found = await Promise.all(entries.map(async (entry) => (entry.isDirectory()
 		? filesUnder(`${dir}/${entry.name}`)
 		: [`${dir}/${entry.name}`])));
@@ -564,8 +702,8 @@ async function fold(path: string, added: string[]): Promise<void> {
 	const fresh = added.filter((line) => line !== "" && !known.has(line));
 
 	if (fresh.length > 0) {
-		await fs.promises.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
-		await fs.promises.appendFile(path, fresh.join("\n") + "\n");
+		await fs.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
+		await fs.appendFile(path, fresh.join("\n") + "\n");
 	}
 }
 
@@ -582,17 +720,22 @@ export async function moveLocal(root: string, parent: Logger): Promise<void> {
 			return;
 		}
 
-		// (what a commit has shared as `local` as well as this machine's own)
-		const runs = [
-			rawRunsPath("local"),
-			runsPath("local")
-		].map((file) => `${root}/${file}`);
-		const moved = parseRuns(runs.map(readText).join("\n")).map((run) => envelopeLine({
-			...run,
-			"user": user
-		}).trimEnd());
+		const paths = siloPaths(root);
 
-		await fold(`${root}/${rawRunsPath(user)}`, moved);
+		// (what a commit has shared as `local` as well as this machine's own)
+		const shared = `${root}/${runsPath("local")}`;
+		const moved = [
+			...parseRuns(readText(shared)),
+			...await keptRuns(paths, "local")
+		];
+
+		for (const run of moved) {
+			await keepRun(paths, { ...run, "user": user });
+		}
+
+		await packRuns(paths, "local", () => false);
+		await packRuns(paths, user);
+		await fs.rm(shared, { "force": true });
 
 		const files: string[] = [];
 
@@ -602,11 +745,7 @@ export async function moveLocal(root: string, parent: Logger): Promise<void> {
 				files.push(file);
 			}
 
-			await fs.promises.rm(`${evidence}/local`, { "recursive": true, "force": true });
-		}
-
-		for (const file of runs) {
-			await fs.promises.rm(file, { "force": true });
+			await fs.rm(`${evidence}/local`, { "recursive": true, "force": true });
 		}
 
 		span.end({ "runs": moved.length, "files": files.length });
@@ -622,8 +761,9 @@ if (isEntry(import.meta)) {
 	const { log } = await import("@brianjenkins94/util/logger");
 
 	const { "codeSpans": bablr } = await import("../test/bablr-stand-in");
-	const lines = (text: string) => text.split("\n").filter((line) => line !== "");
-	const root = await fs.promises.mkdtemp("/runs-");
+	const root = (await fs.mkdtemp(`${fs.tmpdir()}/runs-`)).replaceAll("\\", "/");
+	const paths = siloPaths(root);
+	const keptOf = async (whose: string) => await keptRuns(paths, whose) as KeptRun[];
 
 	try {
 		const MATH = "export function add(one, other) {\n\treturn one + other;\n}\n\nexport function times(one, other) {\n\treturn one * other;\n}\n";
@@ -652,7 +792,7 @@ if (isEntry(import.meta)) {
 						"packages/almostnode/runtime.ts": [3]
 					})
 				],
-				"replaced": () => false
+				"replaces": { "names": [] }
 			},
 			// (the editor's own, by their versions as the build compiled them: tsval's the workspace holds, almostnode's it doesn't)
 			"versions": { "packages/tsval/src/index.ts": "tsval-version", "packages/almostnode/runtime.ts": "almostnode-version" }
@@ -667,11 +807,11 @@ if (isEntry(import.meta)) {
 						"math.ts": [5]
 					})
 				],
-				"replaced": () => false
+				"replaces": { "names": [] }
 			}
 		});
 		const [envelope, stopped] = await Promise.all([adds, times]);
-		const kept = lines(readText(`${root}/${rawRunsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope);
+		const kept = await keptOf(user);
 
 		assert.deepEqual(kept.map((each) => each.id).toSorted(), [envelope.id, stopped.id].toSorted());
 		assert.deepEqual([
@@ -720,7 +860,9 @@ if (isEntry(import.meta)) {
 						"math.ts": [5]
 					})
 				],
-				"replaced": (test) => test.name === "adds"
+				"replaces": {
+					"names": ["adds"]
+				}
 			}
 		});
 		assert.deepEqual(reached("math.ts"), {
@@ -741,11 +883,10 @@ if (isEntry(import.meta)) {
 
 		await used.keep({ "exit": 0 });
 		await used.keep({ "exit": 0 });
-		assert.deepEqual(lines(readText(`${root}/${runsPath(user, "local")}`)).map((line) => (JSON.parse(line) as RunEnvelope).id), [used.id, used.id]);
-		assert.equal(lines(readText(`${root}/${rawRunsPath(user)}`)).length, 3);
+		assert.deepEqual((await keptOf(user)).filter((run) => run.local === true).map((run) => run.id), [used.id]);
+		assert.equal((await keptOf(user)).length, 4);
 
-		// A commit made as a run ends waits for it to be kept. (its envelope, which is what's reduced: in Node the reduction
-		// itself reads the disk, not this test's files)
+		// A commit made as a run ends waits for it to be kept, and shares it, but not what it saw.
 		const ends = startRun(root, { "title": "Run File math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log);
 		const ended = ends.keep({
 			"exit": 0,
@@ -758,12 +899,14 @@ if (isEntry(import.meta)) {
 						"math.ts": [1]
 					})
 				],
-				"replaced": (test) => test.name === "adds"
+				"replaces": {
+					"names": ["adds"]
+				}
 			}
 		});
 
 		await shareRuns(root, async () => undefined, log);
-		assert.ok(parseRuns(readText(`${root}/${rawRunsPath(user)}`)).some((run) => run.id === ends.id));
+		assert.deepEqual(parseRuns(readText(`${root}/${runsPath(user)}`)).filter((run) => run.id === ends.id).map((run) => "saw" in run), [false]);
 		await ended;
 
 		// A run is kept as it ends, though what it ran is still being parsed for its evidence: the tab can close by then.
@@ -783,11 +926,11 @@ if (isEntry(import.meta)) {
 						"math.ts": [5]
 					})
 				],
-				"replaced": () => false
+				"replaces": { "names": [] }
 			}
 		});
 
-		while (!parseRuns(readText(`${root}/${rawRunsPath(user)}`)).some((run) => run.id === slow.id)) {
+		while (!(await keptOf(user)).some((run) => run.id === slow.id)) {
 			await new Promise((resolve) => { setTimeout(resolve, 5); });
 		}
 
@@ -816,7 +959,7 @@ if (isEntry(import.meta)) {
 						[file]: [0]
 					})
 				],
-				"replaced": () => false
+				"replaces": { "names": [] }
 			}
 		});
 		const waiting = reaches("slow", "math.ts");
@@ -824,7 +967,9 @@ if (isEntry(import.meta)) {
 		await write(`${root}/other.ts`, "export const other = true;\n");
 		await reaches("quick", "other.ts");
 		assert.deepEqual(Object.values(reached("other.ts")), [
-			[reachKey("math.test.ts", "quick")]
+			[
+				reachKey("math.test.ts", "quick")
+			]
 		]);
 		assert.equal(Object.values(reached("math.ts")).flat().includes(reachKey("math.test.ts", "slow")), false);
 
@@ -832,8 +977,41 @@ if (isEntry(import.meta)) {
 		await waiting;
 		assert.equal(Object.values(reached("math.ts")).flat().includes(reachKey("math.test.ts", "slow")), true);
 
+		// A run whose tab closed before its evidence was folded is folded as the editor next starts, on the files still as it
+		// ran them.
+		const left = {
+			...(await keptOf(user)).find((run) => run.id === envelope.id),
+			"id": "left",
+			"folded": undefined
+		};
+
+		await write(`${root}/late.ts`, "export const late = true;\n");
+		await keepRun(paths, {
+			...left,
+			"files": { "late.ts": await blobOid(readText(`${root}/late.ts`)), "math.ts": "another" },
+			"saw": {
+				"reach": {
+					"tests": [
+						reaching("late", {
+							"late.ts": [0],
+							"math.ts": [0]
+						})
+					],
+					"replaces": { "names": [] }
+				}
+			}
+		} as KeptRun);
+		await finishRuns(root, bablr, log);
+		assert.deepEqual(Object.values(reached("late.ts")), [
+			[
+				reachKey("math.test.ts", "late")
+			]
+		]);
+		assert.equal(Object.values(reached("math.ts")).flat().includes(reachKey("math.test.ts", "late")), false);
+		assert.equal((await keptOf(user)).every((run) => run.folded), true);
+
 		// What was kept before its person signed in is kept as `local`, and is theirs once they sign in (D-35).
-		await fs.promises.rm(`${root}/.git/config`);
+		await fs.rm(`${root}/.git/config`);
 
 		const before = await startRun(root, { "title": "Run File math.test.ts", "entry": "math.test.ts", "runtime": "tsval" }, bablr, log).keep({
 			"exit": 0,
@@ -846,7 +1024,7 @@ if (isEntry(import.meta)) {
 						"math.ts": [1]
 					})
 				],
-				"replaced": () => false
+				"replaces": { "names": [] }
 			}
 		});
 
@@ -856,14 +1034,14 @@ if (isEntry(import.meta)) {
 		await write(`${root}/.git/config`, "[user]\n\tname = Ann\n\temail = ann@example.com\n");
 		await moveLocal(root, log);
 
-		assert.equal(fs.existsSync(`${root}/${rawRunsPath("local")}`), false);
-		assert.deepEqual(lines(readText(`${root}/${rawRunsPath(user)}`)).map((line) => JSON.parse(line) as RunEnvelope).filter((run) => run.id === before.id).map((run) => run.user), [user]);
+		assert.deepEqual(await keptOf("local"), []);
+		assert.deepEqual((await keptOf(user)).filter((run) => run.id === before.id).map((run) => run.user), [user]);
 		assert.equal(fs.existsSync(`${root}/${localEvidencePath("local", before.environment, "math.ts")}`), false);
 		assert.ok(parseReachers(readText(`${root}/${localReachersPathFor(user, environmentKey(before.environment))}`)).some((reacher) => reacher.at === before.endedAt));
 
 		// A machine with nothing of its own starts from what's shared: a run there of one test keeps what the others reached.
 		// (shared as `local`, it's theirs too once they sign in)
-		await fs.promises.rm(`${root}/.silo`, { "recursive": true });
+		await fs.rm(`${root}/.silo`, { "recursive": true });
 		await write(`${root}/${sharedEvidenceDir("local", runtimeOf(environmentKey(before.environment)))}/root.jsonl`, [
 			{
 				"key": reachKey("math.test.ts", "times"),
@@ -894,7 +1072,7 @@ if (isEntry(import.meta)) {
 						"math.ts": [5]
 					})
 				],
-				"replaced": () => false
+				"replaces": { "names": [] }
 			}
 		});
 		assert.deepEqual(reached("math.ts"), {
@@ -904,6 +1082,6 @@ if (isEntry(import.meta)) {
 			].toSorted()
 		});
 	} finally {
-		await fs.promises.rm(root, { "recursive": true, "force": true });
+		await fs.rm(root, { "recursive": true, "force": true });
 	}
 }

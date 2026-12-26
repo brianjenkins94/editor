@@ -9,7 +9,7 @@ import { log } from "@brianjenkins94/util/logger";
 import { parseRuns } from "@brianjenkins94/util/silo/evidence";
 import { siloPaths } from "@brianjenkins94/util/silo/paths";
 import { loadLocal, loadShared } from "@brianjenkins94/util/silo/reduce";
-import { loadRuns } from "@brianjenkins94/util/silo/runs";
+import { allRuns } from "@brianjenkins94/util/silo/runs";
 import { filesOf } from "./git";
 
 export interface Config {
@@ -200,7 +200,7 @@ export async function load(repo = ".", options: LoadOptions = {}, parent: Logger
 		"tracked": tracked,
 		"packages": packagesOf(repo, tracked),
 		"today": new Date().toISOString().slice(0, "YYYY-MM-DD".length),
-		"runs": loadRuns(siloPaths(repo)),
+		"runs": await allRuns(siloPaths(repo), ["saw"]),
 		"current": (options["runs"] ?? []).flatMap((file) => parseRuns(fs.readFileSync(file))),
 		"reach": reachOf(repo),
 		"problems": files.filter((file) => file["record"] === undefined).map(function(file) {

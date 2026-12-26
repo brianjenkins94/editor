@@ -294,7 +294,9 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 								"ran": linesRan(answers)
 							}
 						],
-						"replaced": (test) => test.name === "run|" + entry
+						"replaces": {
+							"names": ["run|" + entry]
+						}
 					},
 					"profiled": sampled.length > 0
 						? profiled

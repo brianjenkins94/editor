@@ -77,7 +77,8 @@ export function reportLines(model: Model, report: Report, parent: Logger = log):
 		// (a finding about the repository, under no feature)
 		...findings.filter((problem) => problem.features.length === 0).map(lineOf),
 		...Object.entries(byFeature).flatMap(([feature, found]) => [
-			feature + " " + model.features[feature].title,
+			// (an archived one can be misnamed too)
+			feature + " " + (model.features[feature] ?? model.archive.features[feature]).title,
 			...found.map((finding) => "  " + lineOf(finding.problem))
 		]),
 		// (each question no decision answers, as it was asked, so it's seen where the count is)
@@ -151,6 +152,19 @@ if (isEntry(import.meta)) {
 
 		assert.deepEqual(work(report).at(-1), { "part": "finding", "problem": misnamed });
 		assert.deepEqual(reportLines(await load(repo), report).at(0), lineOf(misnamed));
+	});
+
+	await withRepo({
+		...findAndReplace,
+		".backlog/archive/features/F-3 - Saving.json": {
+			"title": "Saving a file",
+			"why": "What was typed is kept.",
+			"went": "The host saves."
+		}
+	}, async function(repo) {
+		const model = await load(repo);
+
+		assert.equal(reportLines(model, check(model))[0], "F-3 Saving a file");
 	});
 
 	await withRepo(kept, async function(repo) {

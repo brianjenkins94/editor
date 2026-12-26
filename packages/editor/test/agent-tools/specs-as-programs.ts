@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { linesAt, sharedSession } from "../architecture-harness";
+import { linesAt, runsKept, sharedSession } from "../architecture-harness";
 
 const session = sharedSession("specs-as-programs");
 const { ask } = session;
@@ -50,7 +50,7 @@ test("a spec run from the terminal drives a page of its workspace's, fails as it
 	assert.match(answer.output, /✖ fails/u);
 
 	const [kept] = await session.eventually("the run kept", async () => {
-		const runs = (await linesAt(session, ".silo/local/raw/*.jsonl")).filter(({ entry }) => entry === "asprogram/app.spec.ts");
+		const runs = (await runsKept(session)).filter(({ entry }) => entry === "asprogram/app.spec.ts");
 
 		return runs.length > 0 && runs;
 	}, 60_000);

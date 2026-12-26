@@ -88,7 +88,11 @@ export function waysIn(rootOf: () => string | undefined, start: (root: string) =
 						"versions": versions,
 						"reach": {
 							"tests": ways,
-							"replaced": (test) => used.has(test.name)
+							"replaces": {
+								"names": [
+									...used.keys()
+								]
+							}
 						}
 					});
 					span.end({ "ways": ways.length });
@@ -110,10 +114,11 @@ if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const url = await import("node:url");
 	const { runInNewContext } = await import("node:vm");
-	const { fs } = await import("@zenfs/core");
+	const fs = await import("@brianjenkins94/util/fs");
 	const { log } = await import("@brianjenkins94/util/logger");
 	const { localEvidencePath, parseEvidence, reachKey, userSlug } = await import("@brianjenkins94/util/silo/evidence");
-	const { runsPath } = await import("@brianjenkins94/util/silo/layout");
+	const { siloPaths } = await import("@brianjenkins94/util/silo/paths");
+	const { keptRuns } = await import("@brianjenkins94/util/silo/runs");
 	const { instrumented } = await import("../../build/coverage");
 	const { codeSpans } = await import("../../test/bablr-stand-in");
 	const { startRun } = await import("../runs");
@@ -124,17 +129,20 @@ if (isEntry(import.meta)) {
 	// view's body does: the rest ran as the module loaded)
 	const SOURCE = "globalThis.commands = {};\n\nconst registerCommand = (name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\nconst serve = (hub: unknown, name: string, run: () => string) => {\n\tglobalThis.commands[name] = run;\n};\nconst registerCustomView = (view: { \"id\": string; \"renderBody\": () => string }) => {\n\tglobalThis.commands[view.id] = view.renderBody;\n};\n\nregisterCommand(\"editor.sample\", function() {\n\treturn \"sampled\";\n});\n\nregisterCommand(\"editor.other\", function() {\n\treturn \"another\";\n});\n\nserve(globalThis, \"sample.request\", function() {\n\treturn \"served\";\n});\n\nregisterCustomView({\n\t\"id\": \"sample.view\",\n\t\"renderBody\": function() {\n\t\treturn \"shown\";\n\t}\n});\n";
 	const code = await instrumented(SOURCE, `${REPO}/${FILE}`);
-	const root = await fs.promises.mkdtemp("/ways-in-");
+	const root = (await fs.mkdtemp(`${fs.tmpdir()}/ways-in-`)).replaceAll("\\", "/");
 
 	try {
-		await fs.promises.mkdir(`${root}/.git`, { "recursive": true });
-		await fs.promises.writeFile(`${root}/.git/config`, "[user]\n\tname = Ann\n\temail = ann@example.com\n");
-		await fs.promises.mkdir(`${root}/packages/editor/workbench`, { "recursive": true });
-		await fs.promises.writeFile(`${root}/${FILE}`, SOURCE);
+		await fs.mkdir(`${root}/.git`, { "recursive": true });
+		await fs.writeFile(`${root}/.git/config`, "[user]\n\tname = Ann\n\temail = ann@example.com\n");
+		await fs.mkdir(`${root}/packages/editor/workbench`, { "recursive": true });
+		await fs.writeFile(`${root}/${FILE}`, SOURCE);
 
 		// Two realms of this editor's, each with the module that registers the command, and one of another's.
 		Object.assign(globalThis, {
-			"__evidence": { "realm": "ours:asking", "mark": () => undefined }
+			"__evidence": {
+				"realm": "ours:asking",
+				"mark": () => undefined
+			}
 		});
 
 		function realmIn(editor: string) {
@@ -175,7 +183,10 @@ if (isEntry(import.meta)) {
 			}
 
 			// (theirs, there before the command and started during it)
-			for (const realm of [theirs, realmIn("theirs")]) {
+			for (const realm of [
+				theirs,
+				realmIn("theirs")
+			]) {
 				assert.equal(realm.commands["editor.other"](), "another");
 			}
 
@@ -200,9 +211,9 @@ if (isEntry(import.meta)) {
 		await command("view|sample.view", "sample.view");
 		await ways.keep();
 
-		const user = userSlug(fs.readFileSync(`${root}/.git/config`, "utf8"));
-		const [envelope] = fs.readFileSync(`${root}/${runsPath(user, "local")}`, "utf8").split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as import("@brianjenkins94/util/silo/evidence").RunEnvelope);
-		const reached = parseEvidence(fs.readFileSync(`${root}/${localEvidencePath(user, envelope.environment, FILE)}`, "utf8")).filter((observation) => observation.kind === "reached").map((observation) => [observation.span, observation.by]);
+		const user = userSlug(fs.readFileSync(`${root}/.git/config`));
+		const [envelope] = await keptRuns(siloPaths(root), user);
+		const reached = parseEvidence(fs.readFileSync(`${root}/${localEvidencePath(user, envelope.environment, FILE)}`)).filter((observation) => observation.kind === "reached").map((observation) => [observation.span, observation.by]);
 
 		// It goes in its person's evidence beside the tests, under the file that registers it.
 		assert.deepEqual(reached, [
@@ -229,8 +240,10 @@ if (isEntry(import.meta)) {
 
 		// Nothing new since, nothing kept again.
 		await ways.keep();
-		assert.equal(fs.readFileSync(`${root}/${runsPath(user, "local")}`, "utf8").split("\n").filter((line) => line !== "").length, 1);
+		assert.deepEqual((await keptRuns(siloPaths(root), user)).map((run) => [run.endedAt, run.local]), [
+			[envelope.endedAt, true]
+		]);
 	} finally {
-		await fs.promises.rm(root, { "recursive": true, "force": true });
+		await fs.rm(root, { "recursive": true, "force": true });
 	}
 }

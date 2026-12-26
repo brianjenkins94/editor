@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { linesAt, sharedSession } from "../architecture-harness";
+import { linesAt, runsKept, sharedSession } from "../architecture-harness";
 
 const session = sharedSession("evidence-kept");
 const { ask } = session;
@@ -24,7 +24,7 @@ test("what a run observed is kept on this machine, every count, and a commit of 
 
 	// (written as the run ends, before its evidence, which waits for BABLR's parse)
 	const runs = await session.eventually("the run's envelope", async () => {
-		const lines = (await linesAt(session, ".silo/local/raw/*.jsonl")).filter((run) => run.entry === "observed.mjs");
+		const lines = (await runsKept(session)).filter((run) => run.entry === "observed.mjs");
 
 		return lines.length > 0
 			? lines

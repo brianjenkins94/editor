@@ -11,15 +11,38 @@ import { expect, test } from "@playwright/test";
 import { apiStandIn, TEST_API } from "./api-stand-in";
 import { changesPanel, openEditor, openFile, openTerminal, READABLE_TERMINAL, retype } from "./editor";
 
-const ENDED = { "status": "completed", "conclusion": "failure", "started_at": "2026-12-24T10:00:00Z", "completed_at": "2026-12-24T10:01:00Z" };
+const ENDED = {
+	"status": "completed",
+	"conclusion": "failure",
+	"started_at": "2026-12-24T10:00:00Z",
+	"completed_at": "2026-12-24T10:01:00Z"
+};
 
-const FAILED_RUN = { "id": 7, "name": "ci", ...ENDED, "head_branch": "main", "created_at": "2026-12-24T10:00:00Z", "run_started_at": "2026-12-24T10:00:00Z" };
+const FAILED_RUN = {
+	"id": 7,
+	"name": "ci",
+	...ENDED,
+	"head_branch": "main",
+	"created_at": "2026-12-24T10:00:00Z",
+	"run_started_at": "2026-12-24T10:00:00Z"
+};
 
 test("what isn't pushed, and the runs, are kept while another repository is loaded, and come back with their own", async ({ page }) => {
 	const api = apiStandIn({
 		"repositories": {
-			"ann/app": { "files": { ...READABLE_TERMINAL, "README.md": "# app\n", "notes.md": "- one\n", "hello.mjs": "console.log(\"hello\");\n" }, "message": "First" },
-			"ann/other": { "files": { ...READABLE_TERMINAL, "OTHER.md": "# other\n" }, "message": "Other" }
+			"ann/app": {
+				"files": {
+					...READABLE_TERMINAL,
+					"README.md": "# app\n",
+					"notes.md": "- one\n",
+					"hello.mjs": "console.log(\"hello\");\n"
+				},
+				"message": "First"
+			},
+			"ann/other": {
+				"files": { ...READABLE_TERMINAL, "OTHER.md": "# other\n" },
+				"message": "Other"
+			}
 		}
 	});
 
@@ -48,7 +71,7 @@ test("what isn't pushed, and the runs, are kept while another repository is load
 
 	const first = await openTerminal(workbench);
 	// (typed so what it prints isn't in what's typed)
-	const ran = "clear && until grep -q hello.mjs .silo/local/raw/*.jsonl; do sleep 1; done; echo its run is \"kept\"\n";
+	const ran = "clear && until ls .silo/local/runs/*/*.clp > /dev/null 2>&1; do sleep 1; done; echo its run is \"kept\"\n";
 
 	await first.input.pressSequentially("node hello.mjs\n");
 	await expect(first.output).toContainText(/hello\.mjs\s*hello/u, { "timeout": 60_000 });
@@ -88,7 +111,10 @@ test("what isn't pushed, and the runs, are kept while another repository is load
 test("files written before a repository is loaded are kept, and come back once it's closed", async ({ page }) => {
 	const api = apiStandIn({
 		"repositories": {
-			"ann/app": { "files": { "README.md": "# app\n", "notes.md": "- one\n" }, "message": "First" }
+			"ann/app": {
+				"files": { "README.md": "# app\n", "notes.md": "- one\n" },
+				"message": "First"
+			}
 		}
 	});
 
@@ -141,9 +167,27 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 		},
 		// (GitHub's answer once it has that commit: its CI ran, and its lint failed)
 		"answers": {
-			"GET /github/api/repos/ann/app/actions/runs": (_form, url) => ({ "workflow_runs": [{ ...FAILED_RUN, "head_sha": url.searchParams.get("head_sha") }] }),
+			"GET /github/api/repos/ann/app/actions/runs": (_form, url) => ({
+				"workflow_runs": [
+					{
+						...FAILED_RUN,
+						"head_sha": url.searchParams.get("head_sha")
+					}
+				]
+			}),
 			"GET /github/api/repos/ann/app/actions/runs/7": FAILED_RUN,
-			"GET /github/api/repos/ann/app/actions/runs/7/jobs": { "jobs": [{ "id": 71, "name": "lint", ...ENDED, "steps": [{ "number": 1, "name": "Run lint", ...ENDED }] }] },
+			"GET /github/api/repos/ann/app/actions/runs/7/jobs": {
+				"jobs": [
+					{
+						"id": 71,
+						"name": "lint",
+						...ENDED,
+						"steps": [
+							{ "number": 1, "name": "Run lint", ...ENDED }
+						]
+					}
+				]
+			},
 			"GET /github/api/repos/ann/app/actions/jobs/71/logs": "2026-12-24T10:00:03.2Z index.ts has a semicolon too many\n"
 		}
 	});
@@ -219,6 +263,7 @@ test("signed in from the GitHub button, a repository loads, catches up with GitH
 	// Another, from the changes panel: committing there pushes too, in one step, and says so.
 	await retype(workbench, "export const answer = 44;\n");
 	const { row, message, commit, push, outcome } = await changesPanel(page);
+
 	// (its own row: what the last commit of everything shared of its runs may be listed too)
 	await expect(row(/(^|\s)src\/index\.ts/u)).toBeVisible({ "timeout": 60_000 });
 	await expect(commit).toContainText("and push");

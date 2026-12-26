@@ -13,7 +13,6 @@ import type { Answer } from "./paused";
 import type { Channeled, Ended, Paused, Started, Typed } from "./worker";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { requestOnce, serve } from "@brianjenkins94/hub";
-import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { together } from "../capabilities/gate";
 import { policyOf } from "../capabilities/policy";
@@ -22,8 +21,8 @@ import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { readText, startRun } from "../workbench/runs";
 import { syncVersions } from "../workbench/versions";
 import { childrenOf, spawned } from "./children";
-import { lending } from "./lending";
 import { runHost } from "./host";
+import { lending } from "./lending";
 import { told } from "./paused";
 import { exitOf, runInSession, sharedBuffer } from "./session";
 import { threadsOf } from "./threads";
@@ -131,7 +130,13 @@ function heard(said: RunSaid, running: Running, vscode: typeof vscodeApi, hosted
 		threads.said(said);
 	} else {
 		// (what its threads did, its process did)
-		ended({ ...said, "effects": together([...said.effects, ...threads.effects()]) });
+		ended({
+			...said,
+			"effects": together([
+				...said.effects,
+				...threads.effects()
+			])
+		});
 	}
 }
 
@@ -207,7 +212,11 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"channel": running.channel !== undefined,
 			"terminal": running.terminal === undefined
 				? undefined
-				: { ...running.terminal.size(), "reads": running.terminal.reads, "writes": running.terminal.writes },
+				: {
+						...running.terminal.size(),
+						"reads": running.terminal.reads,
+						"writes": running.terminal.writes
+					},
 			"tab": tab
 		}, function(message) {
 			if ("failed" in message) {
@@ -357,7 +366,12 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 							...ranIt,
 							...reached
 						],
-						"replaced": (test) => test.name === "run|" + entry || (reached.length > 0 && test.file === entry)
+						"replaces": {
+							"names": ["run|" + entry],
+							...reached.length === 0
+								? {}
+								: { "file": entry }
+						}
 					}
 				},
 		// (a live run skipped its writes, so its times aren't what the program takes)

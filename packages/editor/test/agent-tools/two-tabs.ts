@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { linesAt, sharedSession } from "../architecture-harness";
+import { linesAt, runsKept, sharedSession } from "../architecture-harness";
 
 const session = sharedSession("two-tabs");
 
@@ -25,7 +25,9 @@ test("two tabs that each keep a run keep both, and what each ran", async () => {
 			"request": async (subject, data, timeoutMs) => {
 				for (;;) {
 					const frame = second.frames().find((each) => each.url().includes("/__vscode__/host.html"));
-					const answer = await frame?.evaluate(async ([asked, given, ms]) => globalThis.__architecture?.request(asked, given, ms), [subject, data, timeoutMs]).catch((error: unknown) => (/no-responder|context was destroyed/u.test(String(error)) ? undefined : Promise.reject(error)));
+					const answer = await frame?.evaluate(async ([asked, given, ms]) => globalThis.__architecture?.request(asked, given, ms), [subject, data, timeoutMs]).catch((error: unknown) => (/no-responder|context was destroyed/u.test(String(error))
+						? undefined
+						: Promise.reject(error)));
 
 					if (answer !== undefined) {
 						return answer;
@@ -36,7 +38,7 @@ test("two tabs that each keep a run keep both, and what each ran", async () => {
 			}
 		};
 		const kept = async (tab, entry) => session.eventually(`${entry}'s run and evidence`, async () => {
-			const [run] = (await linesAt(tab, ".silo/local/raw/*.jsonl")).filter((each) => each.entry === entry);
+			const [run] = (await runsKept(tab)).filter((each) => each.entry === entry);
 
 			return run !== undefined && (await linesAt(tab, `.silo/local/evidence/**/${entry}.jsonl`)).length > 0
 				? run
@@ -50,7 +52,7 @@ test("two tabs that each keep a run keep both, and what each ran", async () => {
 		assert.equal((await inSecond.request("run.file", { "path": "other.mjs" }, 120_000)).exit, 0);
 		await kept(inSecond, "other.mjs");
 
-		assert.deepEqual((await linesAt(inSecond, ".silo/local/raw/*.jsonl")).map((run) => run.entry).filter((entry) => /^(?:shared|other)\.mjs$/u.test(entry)), ["shared.mjs", "other.mjs"]);
+		assert.deepEqual((await runsKept(inSecond)).map((run) => run.entry).filter((entry) => /^(?:shared|other)\.mjs$/u.test(entry)), ["shared.mjs", "other.mjs"]);
 
 		// (both ran shout's file: its statements were reached by both)
 		const reached = (await linesAt(inSecond, ".silo/local/evidence/**/shared.mjs.jsonl")).filter(({ kind }) => kind === "reached");

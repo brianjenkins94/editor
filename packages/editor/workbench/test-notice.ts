@@ -1,19 +1,19 @@
-import type { Without } from "@brianjenkins94/tsval";
 import type { Hub } from "@brianjenkins94/hub";
+import type { Without } from "@brianjenkins94/tsval";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Bablr } from "../bablr";
 import type { Ended } from "../run/worker";
+import type { NoticedRun, Suspect, Verdict } from "../shared/test-standing";
 import type { OwnExtension } from "./extensions";
 import type { RunRegistry } from "./running";
-import type { Bablr } from "../bablr";
-import type { NoticedRun, Suspect, Verdict } from "../shared/test-standing";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { createHub, serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { siloPaths } from "@brianjenkins94/util/silo/paths";
-import { loadRuns } from "@brianjenkins94/util/silo/runs";
+import { allRuns } from "@brianjenkins94/util/silo/runs";
 import { policyOf } from "../capabilities/policy";
 import { exitOf, workspaceFile } from "../run";
 import { runHost } from "../run/host";
@@ -58,15 +58,26 @@ function textAt(source: string[], [startLine, startCharacter]: [number, number])
 function outcomesOf(file: string, ended: Ended | undefined): Map<string, boolean> {
 	return new Map(ended?.tests === undefined
 		? [
-				[testId(file, []), exitOf(ended) === 0]
+				[
+					testId(file, []),
+					exitOf(ended) === 0
+				]
 			]
-		: ended.tests.map((test) => [testId(file, test.titles), test.outcome !== "fail"]));
+		: ended.tests.map((test) => [
+				testId(file, test.titles),
+				test.outcome !== "fail"
+			]));
 }
 
 // The statements each test ran that can be left out, by test: a test file's tests', in the code under `scope` that isn't
 // a test, and a module's inline tests', in the module itself. The code beyond is its own tests' to notice.
 function statementsOf(root: string, file: string, scope: string, ended: Ended): Map<string, Map<string, Without>> {
-	const found = new Map([...outcomesOf(file, ended).keys()].map((id) => [id, new Map<string, Without>()]));
+	const found = new Map([
+		...outcomesOf(file, ended).keys()
+	].map((id) => [
+		id,
+		new Map<string, Without>()
+	]));
 
 	for (const [path, { source, statements }] of Object.entries(ended.covered)) {
 		const own = path.slice(root.length + 1);
@@ -90,7 +101,14 @@ function statementsOf(root: string, file: string, scope: string, ended: Ended): 
 
 			const statement = { "file": path, "line": start[0], "character": start[1] };
 
-			for (const test of ended.tests ?? [{ "titles": [], "ran": { [path]: [start[0]] } }]) {
+			for (const test of ended.tests ?? [
+				{
+					"titles": [],
+					"ran": {
+						[path]: [start[0]]
+					}
+				}
+			]) {
 				if (test.ran?.[path]?.includes(start[0]) === true) {
 					found.get(testId(file, test.titles)).set(keyOf(statement), statement);
 				}
@@ -105,7 +123,12 @@ function statementsOf(root: string, file: string, scope: string, ended: Ended): 
 // has none left. A test that noticed one isn't tried again: that's enough to say it earns its place.
 async function noticing(root: string, file: string, scope: string, trial: Trial, stopped: () => boolean): Promise<Noticed> {
 	const whole = await trial();
-	const answer: Noticed = { "file": file, "runs": 1, "tests": [], "drop": [] };
+	const answer: Noticed = {
+		"file": file,
+		"runs": 1,
+		"tests": [],
+		"drop": []
+	};
 
 	if (stopped()) {
 		return { ...answer, "stopped": true };
@@ -210,7 +233,12 @@ function saidOfAll(found: Noticed[]): string {
 	const unchecked = found.filter((each) => each.unchecked !== undefined);
 
 	return [
-		saidOf({ "file": "", "runs": 0, "tests": found.flatMap((each) => each.tests), "drop": found.flatMap((each) => each.drop) }),
+		saidOf({
+			"file": "",
+			"runs": 0,
+			"tests": found.flatMap((each) => each.tests),
+			"drop": found.flatMap((each) => each.drop)
+		}),
 		...unchecked.length > 0
 			? [`Couldn't check ${unchecked.map((each) => each.file).join(", ")}.`]
 			: []
@@ -382,7 +410,7 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 			await mark(uri, noticed);
 
 			const verdicts: Verdict[] = noticed.unchecked === undefined
-				? noticed.tests.map(({ id, tried: count, "noticed": by, unchecked }) => ({
+				? noticed.tests.map(({ id, "tried": count, "noticed": by, unchecked }) => ({
 						"id": id,
 						"tried": count,
 						...by === undefined
@@ -392,7 +420,13 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 							? {}
 							: { "unchecked": unchecked }
 					}))
-				: [{ "id": testId(file, []), "tried": 0, "unchecked": noticed.unchecked }];
+				: [
+						{
+							"id": testId(file, []),
+							"tried": 0,
+							"unchecked": noticed.unchecked
+						}
+					];
 
 			if (!stopping) {
 				await keeping.keep({ "exit": 0, "noticed": verdicts });
@@ -411,8 +445,11 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 
 	// What the runs kept say is worth checking, by the versions the workspace's files are at.
 	async function doubted(root: string): Promise<{ "suspects": Suspect[]; "drop": string[] }> {
-		const kept: NoticedRun[] = loadRuns(siloPaths(root));
-		const files = new Set(kept.flatMap((run) => [...run.tests ?? [], ...run.noticed ?? []].map(({ id }) => id.slice(0, id.indexOf("#")))));
+		const kept: NoticedRun[] = await allRuns(siloPaths(root), ["saw"]);
+		const files = new Set(kept.flatMap((run) => [
+			...run.tests ?? [],
+			...run.noticed ?? []
+		].map(({ id }) => id.slice(0, id.indexOf("#")))));
 		const present = [...files].filter((file) => fs.existsSync(`${root}/${file}`));
 
 		return suspectsOf(kept, new Map(await Promise.all(present.map(async (file): Promise<[string, string]> => [file, await blobOid(readText(`${root}/${file}`))]))));
@@ -435,7 +472,11 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 		const { suspects, drop } = await doubted(root);
 
 		const picked = await vscode.window.showQuickPick([
-			...drop.map((id) => ({ "label": id, "description": "noticed nothing: for you to decide", "file": id.slice(0, id.indexOf("#")) })),
+			...drop.map((id) => ({
+				"label": id,
+				"description": "noticed nothing: for you to decide",
+				"file": id.slice(0, id.indexOf("#"))
+			})),
 			...suspects.map(({ file, tests, "runs": green, versions, unchecked }, index) => ({
 				"label": file,
 				"description": `${String(tests.length)} never failed, in up to ${String(green)} runs over ${String(versions)} versions of their code`,
@@ -510,25 +551,57 @@ if (isEntry(import.meta)) {
 		"/workspace/math/add.ts": {
 			"source": source,
 			"statements": [
-				{ "start": [1, 1], "end": [1, 10], "count": 2 },
-				{ "start": [2, 1], "end": [2, 20], "count": 2 }
+				{
+					"start": [1, 1],
+					"end": [1, 10],
+					"count": 2
+				},
+				{
+					"start": [2, 1],
+					"end": [2, 20],
+					"count": 2
+				}
 			]
 		},
 		"/workspace/other/far.ts": {
 			"source": "far();",
-			"statements": [{ "start": [0, 0], "end": [0, 6], "count": 1 }]
+			"statements": [
+				{
+					"start": [0, 0],
+					"end": [0, 6],
+					"count": 1
+				}
+			]
 		}
 	};
-	const ran = { "/workspace/math/add.ts": [1, 2], "/workspace/other/far.ts": [0] };
+	const ran = {
+		"/workspace/math/add.ts": [1, 2],
+		"/workspace/other/far.ts": [0]
+	};
 
 	// (a run of three tests, each passing or not)
 	function ended(sums: boolean, writes: boolean): Ended {
 		return {
 			"covered": covered,
 			"tests": [
-				{ "titles": ["sums"], "outcome": sums ? "pass" : "fail", "ms": 1, "ran": ran },
-				{ "titles": ["asserts nothing"], "outcome": "pass", "ms": 1, "ran": ran },
-				{ "titles": ["writes"], "outcome": writes ? "pass" : "fail", "ms": 1, "ran": ran }
+				{
+					"titles": ["sums"],
+					"outcome": sums ? "pass" : "fail",
+					"ms": 1,
+					"ran": ran
+				},
+				{
+					"titles": ["asserts nothing"],
+					"outcome": "pass",
+					"ms": 1,
+					"ran": ran
+				},
+				{
+					"titles": ["writes"],
+					"outcome": writes ? "pass" : "fail",
+					"ms": 1,
+					"ran": ran
+				}
 			]
 		} as unknown as Ended;
 	}
@@ -553,9 +626,21 @@ if (isEntry(import.meta)) {
 			"/workspace/one.ts": {
 				"source": "work();\nif (isEntry(import.meta)) {\n\tcheck();\n}",
 				"statements": [
-					{ "start": [0, 0], "end": [0, 7], "count": 1 },
-					{ "start": [1, 0], "end": [3, 1], "count": 1 },
-					{ "start": [2, 1], "end": [2, 9], "count": 1 }
+					{
+						"start": [0, 0],
+						"end": [0, 7],
+						"count": 1
+					},
+					{
+						"start": [1, 0],
+						"end": [3, 1],
+						"count": 1
+					},
+					{
+						"start": [2, 1],
+						"end": [2, 9],
+						"count": 1
+					}
 				]
 			}
 		}
@@ -564,6 +649,11 @@ if (isEntry(import.meta)) {
 	assert.deepEqual((await noticing(root, "one.ts", "", async (each) => (each === undefined
 		? inline
 		: undefined), () => false)).tests, [
-		{ "id": "one.ts#", "statements": 1, "tried": 1, "noticed": "one.ts:1" }
+		{
+			"id": "one.ts#",
+			"statements": 1,
+			"tried": 1,
+			"noticed": "one.ts:1"
+		}
 	]);
 }

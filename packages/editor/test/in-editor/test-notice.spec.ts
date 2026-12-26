@@ -29,9 +29,28 @@ test("a test that never failed is picked from the runs kept, and checked", async
 	const workbench = await openEditor(page, {
 		"add.mjs": "export function add(one, other) {\n\treturn one + other;\n}\n",
 		"add.test.mjs": "import assert from \"node:assert\";\nimport { test } from \"node:test\";\nimport { add } from \"./add.mjs\";\n\ntest(\"adds\", () => { assert.equal(add(1, 2), 3); });\n",
-		".silo/local/raw/local.jsonl": JSON.stringify({
-			"type": "run", "version": 1, "id": "one", "title": "Run File add.test.mjs", "entry": "add.test.mjs", "cwd": "", "startedAt": "2026-12-01T00:00:00.000Z", "endedAt": "2026-12-01T00:00:01.000Z", "exit": 0, "user": "local",
-			"environment": { "runtime": "tsval", "engine": "chromium-150", "os": "windows", "cores": 8, "name": "default" }, "files": { "add.mjs": "a1", "add.test.mjs": "t1" }, "tests": [{ "id": "add.test.mjs#adds", "outcome": "pass" }]
+		".silo/runs/local.jsonl": JSON.stringify({
+			"type": "run",
+			"version": 1,
+			"id": "one",
+			"title": "Run File add.test.mjs",
+			"entry": "add.test.mjs",
+			"cwd": "",
+			"startedAt": "2026-12-01T00:00:00.000Z",
+			"endedAt": "2026-12-01T00:00:01.000Z",
+			"exit": 0,
+			"user": "local",
+			"environment": {
+				"runtime": "tsval",
+				"engine": "chromium-150",
+				"os": "windows",
+				"cores": 8,
+				"name": "default"
+			},
+			"files": { "add.mjs": "a1", "add.test.mjs": "t1" },
+			"tests": [
+				{ "id": "add.test.mjs#adds", "outcome": "pass" }
+			]
 		}) + "\n"
 	});
 

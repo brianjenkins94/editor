@@ -7,9 +7,10 @@ import { failureText } from "@brianjenkins94/editor-api/failures";
 import { localOf } from "@brianjenkins94/editor-api/git";
 import { isEntry } from "@brianjenkins94/util/env";
 import { detect } from "@brianjenkins94/util/silo/detect";
-import { parseRuns } from "@brianjenkins94/util/silo/evidence";
 import { baselinePath, policyPath } from "@brianjenkins94/util/silo/layout";
+import { siloPaths } from "@brianjenkins94/util/silo/paths";
 import { parsePolicy, ruleMatches } from "@brianjenkins94/util/silo/policy";
+import { allRuns } from "@brianjenkins94/util/silo/runs";
 import { fs } from "@zenfs/core";
 import { readText } from "./runs";
 
@@ -122,16 +123,6 @@ export function dependenciesOf(consumer: Record<string, WsConsumer> | undefined)
 	return can;
 }
 
-// (every run kept here: every user's shared ones, and this machine's own)
-function runsIn(root: string): RunEnvelope[] {
-	const runs = [`${root}/.silo/runs`, `${root}/.silo/local/runs`, `${root}/.silo/local/raw`].filter((folder) => fs.existsSync(folder)).flatMap((folder) => fs.readdirSync(folder).filter((name) => name.endsWith(".jsonl")).flatMap((name) => parseRuns(readText(`${folder}/${name}`))));
-
-	// (one shared since is still here as it ended: the same run)
-	return [
-		...new Map(runs.map((run) => [run.id, run])).values()
-	];
-}
-
 function policyFilesIn(root: string): string[] {
 	const mine = `${root}/.silo/policy`;
 
@@ -187,7 +178,7 @@ export function installCapabilityConfirm(vscode: typeof vscodeApi, parent: Logge
 			return;
 		}
 
-		const runs = runsIn(root.path);
+		const runs = await allRuns(siloPaths(root.path), ["saw"]);
 		let code: Map<string, string[]> | undefined;
 		let count = 0;
 
@@ -257,7 +248,7 @@ export function installCapabilityConfirm(vscode: typeof vscodeApi, parent: Logge
 		"providedCodeActionKinds": [vscode.CodeActionKind.QuickFix]
 	});
 
-	for (const pattern of ["**/.silo/{runs,local/raw,local/runs}/*.jsonl", "**/.silo/{policy.json,policy/*.json}"]) {
+	for (const pattern of ["**/.silo/runs/*.jsonl", "**/.silo/local/runs/*/*.clp", "**/.silo/{policy.json,policy/*.json}"]) {
 		const watcher = vscode.workspace.createFileSystemWatcher(pattern);
 
 		watcher.onDidCreate(recheck);

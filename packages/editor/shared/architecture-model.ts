@@ -937,6 +937,14 @@ export const channels: ChannelSpec[] = [
 	},
 	{
 		"a": "workbench",
+		"b": "lock:editor.run.*",
+		"protocol": "Web Locks",
+		"transport": "navigator.locks",
+		"reason": "platform",
+		"description": "A run being folded into its evidence, by one tab of a workspace at a time: one no tab holds was left by a tab that closed, for the next to fold (workbench/runs.ts, D-76)."
+	},
+	{
+		"a": "workbench",
 		"b": "zenfs",
 		"protocol": "zen-fs",
 		"transport": "SharedArrayBuffer (owner)",

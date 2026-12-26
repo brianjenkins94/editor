@@ -1,7 +1,6 @@
 /** @jsxImportSource preact */
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
 import type { Given } from "../type-server";
-import { installEditorState } from "./editor-state";
 import type { LocalKind, Registered } from "./extensions";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { classifyUrl, identifyWorker } from "@brianjenkins94/editor-api/probes";
@@ -18,9 +17,9 @@ import { render } from "preact";
 import { bablrExtension, installBablr } from "../bablr";
 import { debuggerExtension, installDebugger } from "../debugger";
 import { eslintExtension, installEslint } from "../eslint";
+import { packagesChannel, storeBuffers } from "../npm/stores";
 import { installRunFile, runFileExtension } from "../run";
 import { installLiveRuns } from "../run/live";
-import { packagesChannel, storeBuffers } from "../npm/stores";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { nameEditorsWorkers } from "../shared/coverage";
 import { reportWorkbenchMetrics } from "../shared/editor-metrics";
@@ -34,6 +33,7 @@ import { installCodeReach } from "./code-reach";
 import { codeToolsExtension, installCodeTools } from "./code-tools";
 import { decisionsExtension, installDecisions } from "./decisions";
 import { OVERRIDABLE_DEFAULTS } from "./default-files";
+import { installEditorState } from "./editor-state";
 import { loadContributedExtensions, ownApi, registerExtensionFolder } from "./extensions";
 import { fileLinksExtension, followLink, installFileLinks } from "./file-links";
 import { fsTraceExtension, installFsTrace } from "./fs-trace";
@@ -49,16 +49,17 @@ import { installPreviewOpen, previewOpenExtension } from "./preview-open";
 import { installPreviewReports } from "./preview-reports";
 import { installPreviewSessions, previewSessionExtension } from "./preview-session";
 import { announceWorkspaceSettings, followProjectSwitches, openProject, serveOrigin } from "./project";
-import { NONE, saidBack } from "./unpushed";
 import { installRepositoryTools } from "./repository-tools";
 import { installRunningStatus } from "./running-status";
+import { finishRunsSoon } from "./runs";
 import { installTasks, tasksExtension } from "./tasks";
 import { createBashProcess, serveTerminals } from "./terminal";
 import { installTestNotice, testNoticeExtension } from "./test-notice";
 import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
-import { installVscodeTrace, vscodeTraceExtension } from "./vscode-trace";
+import { NONE, saidBack } from "./unpushed";
 import { beforeTypes, watchVersions } from "./versions";
+import { installVscodeTrace, vscodeTraceExtension } from "./vscode-trace";
 import { installWaysInUsed } from "./ways-in";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
@@ -110,7 +111,11 @@ installMonacoProbes(architecture, {
 
 		return buffer && {
 			"url": new URL("./type-server.js", location.href).href,
-			"data": { "root": root, "buffer": buffer, "channel": packagesChannel() } satisfies Given
+			"data": {
+				"root": root,
+				"buffer": buffer,
+				"channel": packagesChannel()
+			} satisfies Given
 		};
 	}
 });
@@ -338,6 +343,7 @@ function maybeBoot(): void {
 
 				installRunFile(await own.runFile, (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
 				const eslint = installEslint(await own.eslint, (await mounting)?.buffer, paneLog);
+
 				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);
 				watchVersions(api as typeof import("vscode"));
 				installDebugger(await own.debugger, (await mounting)?.buffer, workbenchHub, bablr, nodeRunner.runs, paneLog);
@@ -345,6 +351,7 @@ function maybeBoot(): void {
 				installRepositoryTools(api as typeof import("vscode"), (await mounting)?.buffer, workbenchHub, paneLog);
 				installCapabilityConfirm(api as typeof import("vscode"), paneLog);
 				installWaysInUsed(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
+				finishRunsSoon(workspaceFolder, bablr, paneLog);
 				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
 				installPreviewSessions(await own.previewSession, nodeRunner, workbenchHub, paneLog);
 				installPreviewReports(api as typeof import("vscode"), nodeRunner, workbenchHub);
@@ -462,7 +469,9 @@ followProjectSwitches(workbenchHub, async (project) => {
 
 	// (a load cut short, as one past the buffer is, leaves the workspace no repository's until it's loaded again)
 	const { back, kept } = await openProject(vscode, init?.workspaceFolder ?? "/workspace", paneLog, project).catch((error: unknown) => {
-		void vscode.window.showErrorMessage(`The repository didn't finish loading (${error instanceof Error ? error.message : String(error)}). Load it again from GitHub.`);
+		void vscode.window.showErrorMessage(`The repository didn't finish loading (${error instanceof Error
+			? error.message
+			: String(error)}). Load it again from GitHub.`);
 
 		throw error;
 	});

@@ -3,6 +3,7 @@ import type * as vscodeApi from "vscode";
 import { REFS_DIR } from "@brianjenkins94/editor-api/git";
 import { serve } from "@brianjenkins94/hub";
 import { notifications } from "@brianjenkins94/monaco-vscode-api/main";
+import { open as openCompacted } from "@brianjenkins94/util/clp";
 import { CODE } from "../shared/test-selection";
 import { unifiedDiff } from "./git-service";
 
@@ -130,6 +131,13 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 		}
 	};
 
+	// (a compacted file, as a kept run is, reads as the records in it, a line of JSON each)
+	const recordsOf = async (uri: vscodeApi.Uri): Promise<string> => {
+		const archive = await openCompacted(await vscode.workspace.fs.readFile(uri) as Uint8Array<ArrayBuffer>);
+
+		return (await archive.records()).map((record) => JSON.stringify(record)).join("\n");
+	};
+
 	const applyAndSave = async (uri: vscodeApi.Uri, edits: (document: vscodeApi.TextDocument) => { "range": vscodeApi.Range; "text": string }[]): Promise<{ "fixedOnSave"?: true }> => {
 		const document = await vscode.workspace.openTextDocument(uri);
 		const edit = new vscode.WorkspaceEdit();
@@ -163,10 +171,12 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 	serve(hub, "notifications.list", () => notifications());
 
 	serve(hub, "files.read", async (args) => {
-		// (`whole` leaves a long line uncut, as a kept run's envelope is read to be parsed)
+		// (`whole` leaves a long line uncut, as a kept run is read to be parsed)
 		const { path, offset, limit, whole } = (args ?? {}) as { "path"?: unknown; "offset"?: unknown; "limit"?: unknown; "whole"?: unknown };
 		const uri = uriOf(path);
-		const { text, dirty } = await textOf(uri);
+		const { text, dirty } = uri.path.endsWith(".clp")
+			? { "text": await recordsOf(uri), "dirty": false }
+			: await textOf(uri);
 		const lines = text.split("\n");
 		const from = typeof offset === "number" && offset > 1
 			? Math.floor(offset)

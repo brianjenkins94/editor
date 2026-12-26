@@ -1,4 +1,4 @@
-import type { Archive } from "@brianjenkins94/clp";
+import type { Archive } from "@brianjenkins94/util/clp";
 import type { TraceValue } from "./traces";
 import { Anchors } from "@brianjenkins94/editor-api/anchors";
 import { refreshPane } from "@brianjenkins94/editor-api/pane";
@@ -9,7 +9,7 @@ import { showKept } from "./values";
 interface Kept { "file": string; "archive": Archive }
 
 // (one value on one piece of code, however many turns and runs saw it: placed by the latest)
-interface Seen extends Kept { "row": number; "value": TraceValue; "times": number; "runs": Set<number>; "at": string }
+interface Seen extends Kept { "value": TraceValue; "times": number; "runs": number; "at": string }
 
 type SeenItem = vscode.QuickPickItem & { "seen": Seen };
 
@@ -28,10 +28,10 @@ async function seenOf(archives: readonly Kept[], typed: string, going: () => boo
 	const seen = new Map<string, Seen>();
 
 	for (const { file, archive } of archives) {
-		const ranAt = new Map<number, string>();
+		const inThis = new Set<Seen>();
+		let ranAt: string | undefined;
 
 		for await (const { path } of archive.search((value) => value.toLowerCase().includes(text), "value")) {
-			const row = path[0] as number;
 			const value = await archive.read(path.slice(0, -1)) as unknown as TraceValue;
 
 			// (which way a branch went, kept as 0 or 1)
@@ -45,10 +45,10 @@ async function seenOf(archives: readonly Kept[], typed: string, going: () => boo
 				value.name,
 				value.value
 			]);
-			const at = ranAt.get(row) ?? await archive.read([row, "at"]) as string;
-			const known = seen.get(key);
 
-			ranAt.set(row, at);
+			ranAt ??= await archive.read([0, "at"]) as string;
+
+			let known = seen.get(key);
 
 			if (known === undefined) {
 				if (seen.size === SHOWN) {
@@ -57,22 +57,26 @@ async function seenOf(archives: readonly Kept[], typed: string, going: () => boo
 					];
 				}
 
-				seen.set(key, {
+				known = {
 					"file": file,
 					"archive": archive,
-					"row": row,
 					"value": value,
-					"times": 1,
-					"runs": new Set([row]),
-					"at": at
-				});
-			} else {
-				known.times += 1;
-				known.runs.add(row);
+					"times": 0,
+					"runs": 0,
+					"at": ranAt
+				};
+				seen.set(key, known);
+			}
 
-				if (at > known.at) {
-					Object.assign(known, { "row": row, "value": value, "at": at });
-				}
+			known.times += 1;
+
+			if (!inThis.has(known)) {
+				inThis.add(known);
+				known.runs += 1;
+			}
+
+			if (ranAt > known.at) {
+				Object.assign(known, { "archive": archive, "value": value, "at": ranAt });
 			}
 		}
 
@@ -93,17 +97,17 @@ function itemOf(seen: Seen): SeenItem {
 		"label": value.value ?? "",
 		"description": value.name,
 		// (the place is here, not beside the value, as a long value would push it out of sight)
-		"detail": `${file}:${String(value.line + 1)}, ${counted(times, "time")} in ${counted(runs.size, "run")}, last ${new Date(at).toLocaleString()}`,
+		"detail": `${file}:${String(value.line + 1)}, ${counted(times, "time")} in ${counted(runs, "run")}, last ${new Date(at).toLocaleString()}`,
 		"alwaysShow": true,
 		"seen": seen
 	};
 }
 
-async function show({ file, archive, row, value }: Seen): Promise<void> {
+async function show({ file, archive, value }: Seen): Promise<void> {
 	const uri = vscode.Uri.joinPath(rootOf(), file);
 	const document = await vscode.workspace.openTextDocument(uri);
 	const text = document.getText();
-	const source = await archive.read([row, "source"]) as string | undefined;
+	const source = await archive.read([0, "source"]) as string | undefined;
 	let line: number | undefined = value.line;
 
 	if (source !== text) {
@@ -122,7 +126,7 @@ async function show({ file, archive, row, value }: Seen): Promise<void> {
 		void vscode.window.showInformationMessage(`The code that saw ${value.value ?? "this"} isn't in ${file} any more.`);
 	}
 
-	if (await showKept(uri.toString(), await archive.read([row, "id"]) as string, value)) {
+	if (await showKept(uri.toString(), await archive.read([0, "id"]) as string, value)) {
 		await refreshPane(vscode.commands, "margin", uri.toString());
 	}
 }

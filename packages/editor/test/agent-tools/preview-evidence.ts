@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { linesAt, sharedSession } from "../architecture-harness";
+import { linesAt, runsKept, sharedSession } from "../architecture-harness";
 
 const session = sharedSession("preview-evidence");
 const { ask } = session;
@@ -82,14 +82,14 @@ test("what a preview ran is kept too: what its page ran on this machine and in g
 			: lines;
 	}, 60_000).catch(async (error: unknown) => {
 		const after = (await ask("runs.list")).find(({ id }) => id === server.id);
-		const envelopes = (await linesAt(session, ".silo/local/raw/*.jsonl")).filter((envelope) => JSON.stringify(envelope).includes("evpreview"));
+		const envelopes = (await runsKept(session)).filter((envelope) => JSON.stringify(envelope).includes("evpreview"));
 
 		throw new Error(`${(error as Error).message}: the page counted ${JSON.stringify(counted)}; its server's run, after: ${JSON.stringify(after)}; its envelopes: ${JSON.stringify(envelopes)}; evidence kept: ${JSON.stringify((await ask("files.glob", { "pattern": ".silo/local/evidence/**" })).files)}`, { "cause": error });
 	});
 
 	assert.ok(observations.some(({ kind, w }) => kind === "reached" && w >= 1), JSON.stringify(observations));
 
-	const run = await session.eventually("the preview's run", async () => (await linesAt(session, ".silo/local/raw/*.jsonl")).find((envelope) => envelope.title === "vite evpreview/index.html"), 30_000);
+	const run = await session.eventually("the preview's run", async () => (await runsKept(session)).find((envelope) => envelope.title === "vite evpreview/index.html"), 30_000);
 
 	assert.deepEqual([
 		run.environment.runtime,

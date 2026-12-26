@@ -205,8 +205,12 @@ export type IdleEvent = Record<string, never>;
  *  so what waits on a run (a test run's stall check) can tell a long computation from a run that's stuck. */
 export type BusyEvent = Record<string, never>;
 
+/** The `run` event, as the program starts: the id the run is kept under, for what else is kept of it. */
+export interface RunEvent { "id": string }
+
 /** Every event, by its name. */
 export interface Events {
+	"run": RunEvent;
 	"values": ValuesEvent;
 	"coverage": CoverageEvent;
 	"effects": EffectsEvent;

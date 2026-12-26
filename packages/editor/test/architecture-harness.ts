@@ -683,7 +683,7 @@ export async function startSession(options: SessionOptions = {}) {
 		/** An RPC into the hub tree, from the workbench realm. */
 		// (a request that times out says what the page was saying about runs meanwhile)
 		"request": async (subject: string, data?: unknown, timeoutMs?: number) => workbench().evaluate(([sentSubject, sentData, sentTimeoutMs]) => globalThis.__architecture.request(sentSubject, sentData, sentTimeoutMs), [subject, data, timeoutMs]).catch((error: unknown) => {
-			if (!/timed out/u.test((error as Error).message)) {
+			if (!(error as Error).message.includes("timed out")) {
 				throw error;
 			}
 
@@ -756,7 +756,7 @@ export async function startSession(options: SessionOptions = {}) {
  * `options`). What's returned stands for the session as its tests use it — `session.request(…)`, `session.page` — once
  * it's started, with `ask` (a request, 30 s) and `runTests` (test files run as runs_tests runs them) beside it.
  */
-/** The lines of every JSONL file `session`'s workspace has at `pattern` (what silo keeps: .silo/local/raw/*.jsonl). */
+/** The lines of every JSONL file `session`'s workspace has at `pattern`, or the records of every compacted one (what silo keeps). */
 export async function linesAt(session, pattern) {
 	const lines = [];
 
@@ -765,6 +765,11 @@ export async function linesAt(session, pattern) {
 	}
 
 	return lines;
+}
+
+/** The runs `session`'s workspace keeps on its machine, as they were last kept, oldest first. */
+export async function runsKept(session) {
+	return (await linesAt(session, ".silo/local/runs/*/*.clp")).toSorted((one, other) => one.endedAt.localeCompare(other.endedAt));
 }
 
 export function sharedSession(name: string, options?: SessionOptions) {
