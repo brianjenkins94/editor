@@ -577,6 +577,13 @@ export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositori
 
 	return {
 		"handle": handle,
+		// (GitHub as someone signed out reaches it: api.github.com, and its git through the CORS proxy)
+		"signedOut": async (route, request) => {
+			const api = `https://signed-out.test${TEST_API}`;
+			const url = request.url().replace("https://api.github.com", `${api}/github/api`).replace("https://cors.isomorphic-git.org/github.com", `${api}/github/git`);
+
+			return handle(route, Object.assign(Object.create(request), { "url": () => url }));
+		},
 		"repository": (name) => kept.get(name),
 		"seen": seen,
 		"asked": asked

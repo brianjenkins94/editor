@@ -613,7 +613,8 @@ async function routedFirst(event, answerer) {
 	}
 
 	// A preview's tab, or with no server's address (a test's window: an editor driven by a spec), every tab that's routing,
-	// the window known by its address: the referrer's, which follows the page's history (a client's is where it loaded).
+	// the window known by its address: the referrer's, which follows the page's history, or where it loaded, as another site is
+	// told only the referrer's origin.
 	const asked = preview === undefined ? [...routing].map((tab) => ({ "tab": tab, "port": 0 })) : routing.has(preview.tab) ? [preview] : [];
 
 	if (asked.length === 0) {
@@ -631,7 +632,7 @@ async function routedFirst(event, answerer) {
 		let answered: RouteAnswer = { "continue": true };
 
 		for (const { tab, port } of asked) {
-			answered = await rpc.request(`playwright.route.${tab}`, { "port": port, "client": request.referrer || client?.url, "url": request.url, "method": request.method, "headers": headers, "body": body, "resourceType": request.destination || "fetch" }, { "timeoutMs": 120000, "waitForResponderMs": 2000 }).then((answer) => answer as RouteAnswer, (error: unknown) => {
+			answered = await rpc.request(`playwright.route.${tab}`, { "port": port, "client": new URL(request.url).origin === globalThis.location.origin ? request.referrer || client?.url : client?.url, "url": request.url, "method": request.method, "headers": headers, "body": body, "resourceType": request.destination || "fetch" }, { "timeoutMs": 120000, "waitForResponderMs": 2000 }).then((answer) => answer as RouteAnswer, (error: unknown) => {
 				span.warn("the routes didn't answer: continued", { "error": String(error) });
 
 				return { "continue": true };

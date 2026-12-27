@@ -2,14 +2,11 @@
 import { Buffer } from "node:buffer";
 import { fs, InMemory } from "@zenfs/core";
 import { clone, currentBranch } from "isomorphic-git";
-import http from "isomorphic-git/http/web";
-import { answerOf, remoteHttp } from "../shared/git-remote";
-import { API, dpopFetch } from "./session";
+import { remoteHttp } from "../shared/git-remote";
+import { remote } from "./git-push";
 
 // eslint-disable-next-line ts/naming-convention -- the `Buffer` global isomorphic-git reads
 (globalThis as unknown as { "Buffer"?: unknown }).Buffer ??= Buffer;
-
-const CORS_PROXY = "https://cors.isomorphic-git.org";
 
 const MOUNT = "/clone";
 
@@ -18,19 +15,7 @@ export interface ClonedRepo {
 	"files": { "path": string; "bytes": Uint8Array }[];
 }
 
-const signedInHttp = remoteHttp(async function({ url, method, headers, body }) {
-	return answerOf(await dpopFetch(url, {
-		"method": method,
-		"headers": headers,
-		...body === undefined
-			? {}
-			: {
-					"body": new Uint8Array(body)
-				}
-	}));
-});
-
-export async function cloneRepo(owner: string, repo: string, signedIn: boolean): Promise<ClonedRepo> {
+export async function cloneRepo(owner: string, repo: string): Promise<ClonedRepo> {
 	const dir = MOUNT + "/" + owner + "-" + repo;
 
 	fs.mount(MOUNT, InMemory.create({ "label": "clone" }));
@@ -39,9 +24,8 @@ export async function cloneRepo(owner: string, repo: string, signedIn: boolean):
 		await clone({
 			"fs": fs,
 			"dir": dir,
-			...signedIn
-				? { "http": signedInHttp, "url": `${API}/github/git/${owner}/${repo}.git` }
-				: { "http": http, "url": "https://github.com/" + owner + "/" + repo + ".git", "corsProxy": CORS_PROXY },
+			"http": remoteHttp(remote),
+			"url": `https://github.com/${owner}/${repo}.git`,
 			"singleBranch": true,
 			"depth": 1
 		});

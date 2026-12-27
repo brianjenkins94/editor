@@ -12,12 +12,13 @@ const WAIT_FOR_ONE_MS = 20_000;
 
 const ANSWER_WITHIN_MS = 100_000;
 
-// The addresses of a window and every frame in it this page can read (another origin's can't be).
+// The addresses of a window and every frame in it this page can read (another origin's can't be): each where it is, and where
+// it loaded, which its history can have moved it from.
 function framesOf(window: Window): string[] {
 	const addresses: string[] = [];
 
 	try {
-		addresses.push(window.location.href);
+		addresses.push(window.location.href, ...window.performance.getEntriesByType("navigation").map((entry) => entry.name));
 	} catch {
 		return addresses;
 	}

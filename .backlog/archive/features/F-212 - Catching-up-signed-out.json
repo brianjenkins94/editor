@@ -1,5 +1,6 @@
 {
   "title": "Catching up signed out",
   "why": "A public repository is loaded signed out, and then can't be brought up to date: `git fetch` and `git pull` reach GitHub only through the API, which asks for a sign-in (packages/editor/shell/git-push.ts). On 2026-12-26 an agent's tab, signed out, stayed two commits behind for it. What loads the repository signed out could fetch it too.",
-  "parent": "F-32"
+  "parent": "F-32",
+  "went": "Built on 2026-12-26: signed out, `git fetch` and `git pull` go through the CORS proxy a load already went through (F-32)."
 }

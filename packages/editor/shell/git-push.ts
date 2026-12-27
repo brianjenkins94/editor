@@ -5,7 +5,30 @@ import { API, dpopFetch, viaProxy } from "./session";
 
 const GITHUB = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?(\/.*)$/u;
 
-const NOT_SIGNED_IN = "GitHub is reached signed in to it (the GitHub button, top right)";
+// (github.com's git answers no other site's page itself)
+const CORS_PROXY = "https://cors.isomorphic-git.org";
+
+const READS = /\/info\/refs\?service=git-upload-pack$|\/git-upload-pack$/u;
+
+const NOT_SIGNED_IN = "a push, or a repository that isn't public, needs you signed in with GitHub (the GitHub button, top right)";
+
+const publicOnes = new Set<string>();
+
+// (asked of GitHub itself, so the proxy is never told a private repository's name)
+async function isPublic(repository: string): Promise<boolean> {
+	if (!publicOnes.has(repository)) {
+		const { connectGitHub } = await import("./github");
+		const [owner, repo] = repository.split("/");
+
+		if (await (await connectGitHub()).getRepo(owner, repo) === undefined) {
+			return false;
+		}
+
+		publicOnes.add(repository);
+	}
+
+	return true;
+}
 
 export async function remote(request: RemoteRequest): Promise<RemoteResponse> {
 	const { url, method, headers, body } = request;
@@ -15,11 +38,13 @@ export async function remote(request: RemoteRequest): Promise<RemoteResponse> {
 		throw new Error(`git here reaches github.com's repositories, not ${url}`);
 	}
 
-	if (!await viaProxy()) {
+	const signedIn = await viaProxy();
+
+	if (!signedIn && !(READS.test(match[2]) && await isPublic(match[1]))) {
 		throw new Error(NOT_SIGNED_IN);
 	}
 
-	const response = await dpopFetch(`${API}/github/git/${match[1]}.git${match[2]}`, {
+	const response = await (signedIn ? dpopFetch : fetch)(`${signedIn ? `${API}/github/git` : `${CORS_PROXY}/github.com`}/${match[1]}.git${match[2]}`, {
 		"method": method,
 		"headers": headers,
 		...body === undefined || body.length === 0
@@ -58,7 +83,7 @@ export async function identity(): Promise<{ "name": string; "email": string } | 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 
-	// what's reached is a github.com repository, and only signed in
+	// what's reached is a github.com repository, and pushed to only signed in
 	await assert.rejects(remote({ "url": "https://gitlab.com/a/b.git/info/refs", "method": "GET", "headers": {} }), /reaches github\.com's repositories, not https:\/\/gitlab\.com/u);
-	await assert.rejects(remote({ "url": "https://github.com/a/b.git/info/refs", "method": "GET", "headers": {} }), { "message": NOT_SIGNED_IN });
+	await assert.rejects(remote({ "url": "https://github.com/a/b.git/info/refs?service=git-receive-pack", "method": "GET", "headers": {} }), { "message": NOT_SIGNED_IN });
 }

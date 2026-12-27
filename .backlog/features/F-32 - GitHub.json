@@ -1,6 +1,6 @@
 {
   "title": "GitHub",
-  "why": "The editor works on a GitHub repository: a person signs in with GitHub through the API, loads a repository into the workspace, and pushes what they commit, from one control in the shell's header. Signing in from the GitHub button pushes the request to the API with a proof of the key, goes to its start page and comes back signed in; a repository then loads through the API, catches up when GitHub has moved ahead, and takes a push, from the terminal or the changes panel, by who's signed in.",
+  "why": "The editor works on a GitHub repository: a person signs in with GitHub through the API, loads a repository into the workspace, and pushes what they commit, from one control in the shell's header. Signing in from the GitHub button pushes the request to the API with a proof of the key, goes to its start page and comes back signed in; a repository then loads through the API, catches up when GitHub has moved ahead, and takes a push, from the terminal or the changes panel, by who's signed in. Signed out, a public repository loads, fetches and pulls through cors.isomorphic-git.org, as github.com's git answers no other site's page; GitHub is asked first whether it's public, so the proxy is never told a private one's name. A push asks for a sign-in.",
   "owns": [
     "packages/editor/test/in-editor/github.spec.ts"
   ],

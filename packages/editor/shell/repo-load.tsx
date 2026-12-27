@@ -57,7 +57,7 @@ async function loadRepo(input = state.get().input): Promise<void> {
 		try {
 			const { cloneRepo } = await import("./git-clone");
 
-			({ files } = await cloneRepo(owner, repo, signedIn));
+			({ files } = await cloneRepo(owner, repo));
 			span.info("cloned", { "files": files.length });
 		} catch (error) {
 			span.warn("clone failed — reading through the API", {

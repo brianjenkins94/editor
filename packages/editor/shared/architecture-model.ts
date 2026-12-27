@@ -186,9 +186,9 @@ export const nodes: NodeSpec[] = [
 	},
 	{
 		"id": "net:cors.isomorphic-git.org",
-		"description": "A signed-out public repo's clone: github.com's git endpoints send no CORS headers.",
+		"description": "A public repo's clone, fetch and pull, signed out: github.com's git endpoints send no CORS headers.",
 		"observedBy": "the service worker's fetch probe",
-		"condition": "when a public repo is loaded signed out"
+		"condition": "when a public repo is loaded or brought up to date signed out"
 	},
 	{
 		"id": "net:editor-api-dev.brianjenkins94.workers.dev",

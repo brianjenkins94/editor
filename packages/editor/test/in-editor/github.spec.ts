@@ -108,6 +108,44 @@ test("what isn't pushed, and the runs, are kept while another repository is load
 	await expect(output).toContainText("its run is kept", { "timeout": 30_000 });
 });
 
+test("signed out, a public repository loads and is brought up to date, and a push, or one that isn't public, asks for a sign-in", async ({ page }) => {
+	const api = apiStandIn({
+		"repositories": {
+			"ann/app": {
+				"files": { ...READABLE_TERMINAL, "README.md": "# app\n" },
+				"message": "First"
+			}
+		}
+	});
+
+	await page.route("https://api.github.com/**", api.signedOut);
+	await page.route("https://cors.isomorphic-git.org/**", api.signedOut);
+
+	const workbench = await openEditor(page, READABLE_TERMINAL);
+	const connection = page.locator("[role=group][aria-label='GitHub']");
+
+	await page.locator("icon-button[label^='GitHub']").click({ "timeout": 30_000 });
+	await connection.locator("wa-input input").fill("ann/app", { "timeout": 30_000 });
+	await connection.locator("wa-button", { "hasText": /^\s*Load/u }).click();
+	await expect(workbench.getByRole("treeitem", { "name": "README.md", "exact": true })).toBeVisible({ "timeout": 120_000 });
+	expect(api.asked).toContain("POST /github/git/ann/app.git/git-upload-pack");
+
+	api.repository("ann/app").commit({ "CHANGELOG.md": "- Second\n" }, "Second");
+
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("git pull\n");
+	await expect(workbench.getByRole("treeitem", { "name": "CHANGELOG.md", "exact": true })).toBeVisible({ "timeout": 60_000 });
+	await input.pressSequentially("clear && git push\n");
+	await expect(output).toContainText("signed in with GitHub", { "timeout": 60_000 });
+
+	// One GitHub doesn't show, as a private one loaded before signing out: the proxy isn't told its name.
+	await input.pressSequentially("clear && sed -i s/app/secret/ .git/config && echo elsewhere && git fetch\n");
+	await expect(output).toContainText(/elsewhere\s*fatal[\s\S]*signed in with GitHub/u, { "timeout": 60_000 });
+	expect(api.asked).toContain("GET /github/api/repos/ann/secret");
+	expect(api.asked.filter((call) => call.includes("/github/git/ann/secret"))).toEqual([]);
+});
+
 test("files written before a repository is loaded are kept, and come back once it's closed", async ({ page }) => {
 	const api = apiStandIn({
 		"repositories": {
