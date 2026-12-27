@@ -1,4 +1,4 @@
-import type { Site } from "almostnode/instrument";
+import type { Place, Site } from "almostnode/instrument";
 import * as url from "node:url";
 import * as fs from "@brianjenkins94/util/fs";
 
@@ -31,23 +31,33 @@ function textOf(bundled: { "default"?: unknown } | undefined, ts: typeof import(
 		: scriptOf(ts, fs.readFileSync(url.fileURLToPath(new URL(file, import.meta.url))))).replaceAll("\r", "").replace(/^export /mu, "").replaceAll(/^[\t ]+/gmu, "").replaceAll(/\n+/gu, "\n").trim();
 }
 
-const [realm, sampler] = await Promise.all([
+const [realm, sampler, values] = await Promise.all([
 	import("./evidence-realm?script" as string),
-	import("./sampler?script" as string)
+	import("./sampler?script" as string),
+	import("./values-realm?script" as string)
 ]).catch(() => []) as { "default"?: unknown }[];
 const compiler = typeof realm?.default === "string"
 	? undefined
 	: (await import(/* @vite-ignore */ TYPESCRIPT) as { "default": typeof import("typescript") }).default;
 const REALM = textOf(realm, compiler, "./evidence-realm.ts");
 const SAMPLER = textOf(sampler, compiler, "./sampler.ts");
+const VALUES = textOf(values, compiler, "./values-realm.ts");
 
-// The lines in front of an instrumented module (almostnode/instrument): they count what the module runs in its realm.
-export function preludeOf(name: string, version: string, sites: Site[], tag = ""): string {
+// The lines in front of an instrumented module (almostnode/instrument): they count what the module runs in its realm, and
+// tell its values, if it's told where they are (F-87).
+export function preludeOf(name: string, version: string, sites: Site[], tag = "", seen?: { "places": Place[]; "functions": Place[] }): string {
 	const table = JSON.stringify(sites.map((site) => [
 		site.kind,
 		...site.start,
 		...site.end
 	]));
 
-	return `globalThis.__evidence ??= (${REALM})(${JSON.stringify(tag)}, ${String(MAX_HITS)}, ${String(STOP_REPORT_MS)}, ${SAMPLER});\nconst __ev = globalThis.__evidence.module(${JSON.stringify(name)}, ${JSON.stringify(version)}, ${table});`;
+	return `globalThis.__evidence ??= (${REALM})(${JSON.stringify(tag)}, ${String(MAX_HITS)}, ${String(STOP_REPORT_MS)}, ${SAMPLER});\nconst __ev = globalThis.__evidence.module(${JSON.stringify(name)}, ${JSON.stringify(version)}, ${table});${seen === undefined
+		? ""
+		: `\nglobalThis.__values ??= (${VALUES})(globalThis.__evidence);\nObject.assign(__ev, globalThis.__values(${[
+			name,
+			version,
+			seen.places,
+			seen.functions
+		].map((each) => JSON.stringify(each)).join(", ")}));\nconst __evc = __ev.c();`}`;
 }

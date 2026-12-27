@@ -13,14 +13,25 @@
  * around it, its imports, and what's declared before it in the blocks around it, so nothing is read before it's set),
  * `this` by another (`() => this`, called carefully: before `super()` it throws), and the functions it sits in by name
  * (`App › onClick`).
+ *
+ * Told to (`values`, F-87), it has each value told too, as tsval tells a program's: what's declared, assigned, passed and
+ * returned, and which way each branch went (`__ev.v(place, call, turns, value)`, which gives the value back), with the call
+ * it was in (`__evc`, a constant of each function's own, so an async one keeps its) and its turn of each loop there.
  */
 import ts from "typescript";
 
 /** A counted statement in the module: its range in the original source (0-based line and character). */
 export interface Site { "kind": "statement"; "start": [number, number]; "end": [number, number] }
 
+/** A place a value is told from, and a function whose calls are told: its line (from 0), and its offsets. */
+export interface Place { "name": string; "line": number; "at": [number, number]; "kind"?: "bind" | "return" | "branch" }
+
 /** The name the instrumented module calls the runtime by. */
 const EV = "__ev";
+
+/** The call a value's in, and, with how deep its loop is, its turns. */
+const CALL = "__evc";
+const TURNS = "__evt";
 
 /** At most this many names a recorded stop reads, innermost first. */
 const MAX_SCOPE = 40;
@@ -71,15 +82,17 @@ export function stopLine(sourceFile: ts.SourceFile, line: number): number | unde
 }
 
 /** A transformer that instruments one module, and the module's sites once it has run. */
-export function instrument(stops: ReadonlySet<number> = new Set()): { "before": ts.TransformerFactory<ts.SourceFile>; "sites": () => Site[] } {
+export function instrument(stops: ReadonlySet<number> = new Set(), values = false): { "before": ts.TransformerFactory<ts.SourceFile>; "sites": () => Site[]; "places": Place[]; "functions": Place[] } {
 	const sites: Site[] = [];
+	const places: Place[] = [];
+	const functions: Place[] = [];
 
 	const before: ts.TransformerFactory<ts.SourceFile> = (context) => (sourceFile) => {
 		const { factory } = context;
 		// Each original node's parent (the compile may not have set them): what a stop reads of its scope walks up.
 		const parents = new Map<ts.Node, ts.Node>();
 
-		if (stops.size > 0) {
+		if (stops.size > 0 || values) {
 			(function link(node: ts.Node): void {
 				node.forEachChild(function(child) {
 					parents.set(child, node);
@@ -98,6 +111,33 @@ export function instrument(stops: ReadonlySet<number> = new Set()): { "before": 
 
 			return [line, character];
 		}
+
+		// How many loops of its function what's visited is in, and how many the module has.
+		let depth = 0;
+		let loops = 0;
+
+		const place = (node: ts.Node, name: string): Place => ({
+			"name": name,
+			"line": position(node.getStart(sourceFile))[0],
+			"at": [node.getStart(sourceFile), node.getEnd()]
+		});
+		const runtime = (name: string, ...given: (ts.Expression | undefined)[]): ts.Expression => factory.createCallExpression(factory.createPropertyAccessExpression(factory.createIdentifier(EV), name), undefined, given.map((each) => each ?? factory.createVoidZero()));
+		const constant = (name: string, value: ts.Expression): ts.Statement => factory.createVariableStatement(undefined, factory.createVariableDeclarationList([
+			factory.createVariableDeclaration(name, undefined, undefined, value)
+		], ts.NodeFlags.Const));
+		const turns = (at = depth): ts.Expression | undefined => (at === 0
+			? undefined
+			: factory.createIdentifier(TURNS + String(at)));
+
+		/** `value`, told as `node`'s. */
+		const told = (node: ts.Node, name: string, kind: Place["kind"], value: ts.Expression): ts.Expression => {
+			places.push({ ...place(node, name), "kind": kind });
+
+			return runtime("v", factory.createNumericLiteral(places.length - 1), factory.createIdentifier(CALL), turns(), value);
+		};
+
+		/** What `declaration` binds, each name told: a parameter, or a loop's own. */
+		const bound = (declaration: ts.ParameterDeclaration | ts.VariableDeclaration): ts.Statement[] => boundNames(declaration.name).filter((name) => name !== "this").map((name) => factory.createExpressionStatement(told(declaration, name, "bind", factory.createIdentifier(name))));
 
 		/** A recorded stop before `statement`, if one of `stops` stops at its line and none is placed there yet. */
 		const stopBefore = (statement: ts.Statement): ts.Statement[] => {
@@ -146,11 +186,17 @@ export function instrument(stops: ReadonlySet<number> = new Set()): { "before": 
 			...counted(statement)
 				? [
 						...stopBefore(statement),
-						counter(statement)
+						counter(statement),
+						...labelled(statement).map(counter)
 					]
 				: [],
 			ts.visitNode(statement, visit) as ts.Statement
 		]);
+
+		/** The loop a label is on, counted before the label: a counter between them would leave `continue` nothing to go to. */
+		const labelled = (statement: ts.Statement): ts.Statement[] => (ts.isLabeledStatement(statement) && (ts.isIterationStatement(statement.statement, false) || ts.isLabeledStatement(statement.statement))
+			? [statement.statement, ...labelled(statement.statement)]
+			: []);
 
 		/** A statement in a place that holds one (an `if`'s arm, a loop's body): counted inside a block of its own. */
 		const embedded = (statement: ts.Statement | undefined): ts.Statement | undefined => {
@@ -163,10 +209,66 @@ export function instrument(stops: ReadonlySet<number> = new Set()): { "before": 
 			return factory.createBlock(counting(factory.createNodeArray([statement])), true);
 		};
 
-		/** A function's body, counted. */
-		const countedBody = (body: ts.ConciseBody): ts.ConciseBody => {
+		/** A loop's body, counted, and told which turn it's in and what the loop binds for it. */
+		const turning = (loop: ts.IterationStatement): ts.Statement => {
+			if (!values) {
+				return embedded(loop.statement);
+			}
+
+			const outer = turns();
+			const initializer = ts.isForStatement(loop) || ts.isForInStatement(loop) || ts.isForOfStatement(loop)
+				? loop.initializer
+				: undefined;
+
+			depth += 1;
+			loops += 1;
+
+			// (the body in a block of its own: it may declare what the loop binds again)
+			const block = factory.createBlock([
+				constant(TURNS + String(depth), runtime("t", factory.createIdentifier(CALL), factory.createNumericLiteral(loops - 1), outer)),
+				...initializer !== undefined && ts.isVariableDeclarationList(initializer)
+					? initializer.declarations.flatMap(bound)
+					: [],
+				embedded(loop.statement)
+			], true);
+
+			depth -= 1;
+
+			return block;
+		};
+
+		/** A function's body, counted, and told its call and what it's given. */
+		const countedBody = (fn: FunctionWithBody): ts.ConciseBody => {
+			const { body } = fn;
+			const outer = depth;
+			let calling: ts.Statement[] = [];
+
+			if (values) {
+				functions.push(place(fn, functionName(fn, parents.get(fn))));
+				depth = 0;
+				calling = [
+					constant(CALL, runtime("c", factory.createNumericLiteral(functions.length - 1))),
+					...fn.parameters.flatMap(bound)
+				];
+			}
+
+			const inside = countedInside(body, calling);
+
+			depth = outer;
+
+			return inside;
+		};
+
+		const countedInside = (body: ts.ConciseBody, calling: ts.Statement[]): ts.ConciseBody => {
 			if (!ts.isBlock(body)) {
-				return ts.visitNode(body, visit) as ts.Expression;
+				const value = ts.visitNode(body, visit) as ts.Expression;
+
+				return values
+					? factory.createBlock([
+							...calling,
+							factory.createReturnStatement(told(body, "return", "return", value))
+						], true)
+					: value;
 			}
 
 			// A prologue ("use strict") stays first.
@@ -174,6 +276,7 @@ export function instrument(stops: ReadonlySet<number> = new Set()): { "before": 
 
 			return factory.updateBlock(body, [
 				...prologue.map((statement) => ts.visitNode(statement, visit) as ts.Statement),
+				...calling,
 				...counting(factory.createNodeArray(body.statements.slice(prologue.length)))
 			]);
 		};
@@ -204,26 +307,67 @@ export function instrument(stops: ReadonlySet<number> = new Set()): { "before": 
 			}
 
 			if (ts.isIfStatement(node)) {
-				return factory.updateIfStatement(node, ts.visitNode(node.expression, visit) as ts.Expression, embedded(node.thenStatement), embedded(node.elseStatement));
+				const condition = ts.visitNode(node.expression, visit) as ts.Expression;
+
+				return factory.updateIfStatement(node, values
+					? told(node, "if", "branch", condition)
+					: condition, embedded(node.thenStatement), embedded(node.elseStatement));
 			}
 
-			if (holdsStatement(node)) {
+			if (holdsStatement(node) && (!ts.isLabeledStatement(node) || labelled(node).length === 0)) {
 				// Their bodies are statements in a place that holds one.
 				const body = node.statement;
 
 				return ts.visitEachChild(node, (child) => (child === body
-					? embedded(body)
+					? ts.isIterationStatement(node, false)
+						? turning(node)
+						: embedded(body)
 					: visit(child)), context);
 			}
 
-			return hasBody(node)
-				? visitFunction(node)
-				: ts.visitEachChild(node, visit, context);
+			if (hasBody(node)) {
+				return visitFunction(node);
+			}
+
+			return (values
+				? visitValue(node)
+				: undefined) ?? ts.visitEachChild(node, visit, context);
+		}
+
+		/** What makes a value, with it told. */
+		function visitValue(node: ts.Node): ts.Node | undefined {
+			if (ts.isVariableDeclaration(node) && node.initializer !== undefined && !namesItself(node.initializer)) {
+				return factory.updateVariableDeclaration(node, ts.visitNode(node.name, visit) as ts.BindingName, undefined, undefined, told(node, node.name.getText(sourceFile), "bind", ts.visitNode(node.initializer, visit) as ts.Expression));
+			}
+
+			if (ts.isReturnStatement(node) && node.expression !== undefined) {
+				return factory.updateReturnStatement(node, told(node, "return", "return", ts.visitNode(node.expression, visit) as ts.Expression));
+			}
+
+			if (ts.isConditionalExpression(node)) {
+				return factory.updateConditionalExpression(node, told(node, "?", "branch", ts.visitNode(node.condition, visit) as ts.Expression), node.questionToken, ts.visitNode(node.whenTrue, visit) as ts.Expression, node.colonToken, ts.visitNode(node.whenFalse, visit) as ts.Expression);
+			}
+
+			// (only one that's a statement: what `a = 1` is anywhere else may be a pattern's default)
+			if (ts.isExpressionStatement(node)) {
+				const { expression } = node;
+
+				if (ts.isBinaryExpression(expression) && expression.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && expression.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+					return factory.updateExpressionStatement(node, told(expression, expression.left.getText(sourceFile), "bind", ts.visitEachChild(expression, visit, context)));
+				}
+
+				// (`count++`, whose own value is the one before)
+				if (ts.isPostfixUnaryExpression(expression) || (ts.isPrefixUnaryExpression(expression) && (expression.operator === ts.SyntaxKind.PlusPlusToken || expression.operator === ts.SyntaxKind.MinusMinusToken))) {
+					return factory.updateExpressionStatement(node, told(expression, expression.operand.getText(sourceFile), "bind", factory.createPrefixUnaryExpression(expression.operator, ts.visitNode(expression.operand, visit) as ts.UnaryExpression)));
+				}
+			}
+
+			return undefined;
 		}
 
 		/** A function: its parameters' own children (defaults, decorators) visited, and its body counted. */
 		function visitFunction(node: FunctionWithBody): ts.Node {
-			const body = countedBody(node.body);
+			const body = countedBody(node);
 			const updated = ts.visitEachChild<FunctionWithBody>(node, (child) => (child === node.body
 				? child
 				: visit(child)), context);
@@ -236,7 +380,9 @@ export function instrument(stops: ReadonlySet<number> = new Set()): { "before": 
 
 	return {
 		"before": before,
-		"sites": () => sites
+		"sites": () => sites,
+		"places": places,
+		"functions": functions
 	};
 }
 
@@ -255,6 +401,13 @@ function holdsStatement(node: ts.Node): node is ts.IterationStatement | ts.Label
 
 function hasBody(node: ts.Node): node is FunctionWithBody {
 	return ts.isFunctionLike(node) && "body" in node && node.body !== undefined;
+}
+
+// A function or a class, which takes its name from what it's put in: one handed on to be told would have none.
+function namesItself(node: ts.Expression): boolean {
+	return ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
+		? namesItself(node.expression)
+		: ts.isFunctionLike(node) || ts.isClassExpression(node);
 }
 
 /** A function passed to a call, named by the call: `addEventListener("click")`, `map`, `setTimeout`. */

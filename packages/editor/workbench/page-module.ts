@@ -49,12 +49,12 @@ async function readdressed(ts: typeof import("typescript"), code: string, resolv
 }
 
 // A module of the workspace's as its page loads it: TypeScript's emit, with a counter on each statement (F-41's
-// `preview`: coverage), named by its path in the workspace, and counted in a realm whose name starts with `tag`. Each
+// `preview`: coverage) and its values told (F-87), named by its path in the workspace, and counted in a realm whose name starts with `tag`. Each
 // of `stops`' lines (1-based) keeps what was in scope each time it ran (F-60).
 export async function compiled(code: string, name: string, tag: string, stops: number[] = [], { jsx = "react", resolve }: PageOptions = {}): Promise<{ "code": string; "version": string }> {
 	const [{ "default": ts }, { instrument }] = await Promise.all([import("typescript"), import("almostnode/instrument")]);
 	const version = await blobOid(code);
-	const sites = instrument(new Set(stops));
+	const sites = instrument(new Set(stops), true);
 	const addressed = await readdressed(ts, code, resolve);
 	const output = ts.transpileModule(code, {
 		"fileName": name,
@@ -76,7 +76,7 @@ export async function compiled(code: string, name: string, tag: string, stops: n
 		}
 	}).outputText;
 
-	const prelude = preludeOf(name, version, sites.sites(), tag);
+	const prelude = preludeOf(name, version, sites.sites(), tag, sites);
 
 	return { "code": prelude + "\n" + shifted(output, prelude.split("\n").length), "version": version };
 }

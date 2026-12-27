@@ -4,6 +4,7 @@
  */
 
 import type { DevServerOptions, HMRUpdate, ResponseData } from "../dev-server";
+import { isEntry } from "@brianjenkins94/util/env";
 import { REACT_CDN, REACT_DOM_CDN, REACT_REFRESH_CDN } from "../config/cdn";
 import { DevServer } from "../dev-server";
 import { simpleHash } from "../utils/hash";
@@ -549,21 +550,16 @@ export default css;
 ${JSON.stringify({ "imports": imports }, null, 2)}
 </script>`;
 
-				if (content.includes("</head>")) {
-					content = content.replace("</head>", `${importMap}\n</head>`);
-				} else if (content.includes("<head>")) {
-					content = content.replace("<head>", `<head>\n${importMap}`);
-				} else {
-					// (a page may leave its head out: the browser starts one for it here)
-					content = content.replace(/^(?:\s*<!doctype[^>]*>)?(?:\s*<html[^>]*>)?/iu, (start) => start + importMap);
-				}
+				// (before any script of its own, which could import; a page may leave its head out: the browser starts one for it here)
+				content = content.replace(/^(?:\s*<!doctype[^>]*>)?(?:\s*<html[^>]*>)?(?:\s*<head(?:\s[^>]*)?>)?/iu, (start) => start + importMap);
 			}
 
-      // Inject React Refresh preamble before any app module scripts.
+      // Inject React Refresh's preamble and the HMR client, which each module of a React page calls, before any of them.
       // Firefox requires all <script type="importmap"> to appear before any <script type="module">,
       // so if the HTML contains an import map, inject AFTER the last one (not right after <head>).
+			const setup = REACT_REFRESH_PREAMBLE + HMR_CLIENT_SCRIPT;
 			const importMapRegex = /<script\b[^>]+\btype\s*=\s*["']importmap["'][^>]*>[\s\S]*?<\/script>/giu;
-			let lastImportMapEnd = -1;
+			let lastImportMapEnd = 0;
 			let match = importMapRegex.exec(content);
 
 			while (match !== null) {
@@ -571,28 +567,7 @@ ${JSON.stringify({ "imports": imports }, null, 2)}
 				match = importMapRegex.exec(content);
 			}
 
-			if (lastImportMapEnd !== -1) {
-        // Insert preamble right after the last import map </script>
-				content = content.slice(0, lastImportMapEnd) + REACT_REFRESH_PREAMBLE + content.slice(lastImportMapEnd);
-			} else if (content.includes("<head>")) {
-				content = content.replace("<head>", `<head>${REACT_REFRESH_PREAMBLE}`);
-			} else if (content.includes("<html")) {
-        // If no <head>, inject after <html...>
-				content = content.replace(/<html[^>]*>/u, `$&${REACT_REFRESH_PREAMBLE}`);
-			} else {
-        // Prepend if no html tag
-				content = REACT_REFRESH_PREAMBLE + content;
-			}
-
-      // Inject HMR client script before </head> or </body>
-			if (content.includes("</head>")) {
-				content = content.replace("</head>", `${HMR_CLIENT_SCRIPT}</head>`);
-			} else if (content.includes("</body>")) {
-				content = content.replace("</body>", `${HMR_CLIENT_SCRIPT}</body>`);
-			} else {
-        // Append at the end if no closing tag found
-				content += HMR_CLIENT_SCRIPT;
-			}
+			content = content.slice(0, lastImportMapEnd) + setup + content.slice(lastImportMapEnd);
 
 			const buffer = Buffer.from(content);
 
@@ -614,3 +589,34 @@ ${JSON.stringify({ "imports": imports }, null, 2)}
 }
 
 export default ViteDevServer;
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const fs = await import("node:fs");
+	const os = await import("node:os");
+	const path = await import("node:path");
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "vite-"));
+
+	try {
+		// What a React page's modules call is set up before any of them runs, whatever tags the page leaves out.
+		/* eslint-disable webawesome/no-html-in-strings -- a page to serve, which nothing shows */
+		for (const [before, after] of [
+			["<!doctype html>", ""],
+			["<!doctype html><html><head>", "</head><body></body></html>"],
+			["<!doctype html><html><body>", "</body></html>"]
+		]) {
+			fs.writeFileSync(path.join(root, "index.html"), `${before}<script type=module src=/main.tsx></script>${after}`);
+			/* eslint-enable webawesome/no-html-in-strings */
+
+			const server = new ViteDevServer({ "root": root, "compile": async (code) => code });
+			const { body } = await server.handleRequest("GET", "/", {});
+			const page = body.toString();
+			const places = ["\"importmap\"", "$RefreshRuntime$ =", "__vite_hot_context__ =", "src=/main.tsx"].map((each) => page.indexOf(each));
+
+			assert.ok(places[0] > 0);
+			assert.deepEqual(places, places.toSorted((one, other) => one - other));
+		}
+	} finally {
+		fs.rmSync(root, { "recursive": true });
+	}
+}

@@ -531,7 +531,11 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 		if (replace === true) {
 			run.values = [];
 			run.calls.clear();
-			run.anchors = undefined;
+
+			// (where its values are is found once for a text: a page says all its values again as each changes)
+			if (run.anchors?.text !== source) {
+				run.anchors = undefined;
+			}
 		}
 
 		anchorsFrom(run, file, source);

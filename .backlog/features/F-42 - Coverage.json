@@ -8,6 +8,7 @@
     "packages/editor/shared/coverage.ts",
     "packages/editor/shared/evidence-realm.ts",
     "packages/editor/shared/evidence-runtime.ts",
+    "packages/editor/shared/values-realm.ts",
     "packages/editor/test/in-editor/coverage.spec.ts",
     "packages/editor/workbench/page-module.ts"
   ],

@@ -7,6 +7,8 @@ import type { Bablr } from "../bablr";
 import type { RealmAnswer } from "../shared/coverage";
 import type { WorkspaceChange } from "../shared/workspace-changes";
 import type { NodeRunner } from "./node-runner";
+import type { RecordedStop } from "./page-stops";
+import type { PageValues } from "./page-values";
 import type { ProfiledTime, ServedModule } from "./profile-times";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { askRealms, linesRan, onPublished, ownEditor, versionsOf, watchRealms } from "../shared/coverage";
@@ -15,7 +17,8 @@ import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
 import { importsOf, packageAt } from "./page-imports";
 import { compiled } from "./page-module";
 import { createPageResolver, jsxSourceOf } from "./page-resolve";
-import { breakpointsOf, onStops, stopsValues } from "./page-stops";
+import { breakpointsOf, onStops } from "./page-stops";
+import { onValues, pageValues } from "./page-values";
 import { profileTimes, tookTimes } from "./profile-times";
 import { startRun } from "./runs";
 import { inlineSourceMap, originalPosition } from "./sourcemap";
@@ -209,15 +212,29 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					}
 				}
 			});
+			// (what each file's breakpoints kept and what values it told, last, of the version of it served)
+			const stopped = new Map<string, RecordedStop[]>();
+			const seen = new Map<string, PageValues>();
+			const show = (file: string): void => {
+				const { version, source } = sources.get(file) ?? {};
+				const ran = (stopped.get(file) ?? []).filter((stop) => stop.version === version);
+				const values = seen.get(file);
+
+				if (ran.length > 0 || (values !== undefined && values.version === version)) {
+					hub.publish(`preview.values.${String(port)}`, pageValues(workspace + "/" + file, source, values?.version === version
+						? values
+						: { "calls": [], "values": [] }, ran));
+				}
+			};
 			const unstopped = onStops(tag, function(stops) {
 				for (const file of new Set(stops.map((stop) => stop.file))) {
-					const served = sources.get(file);
-					const ran = stops.filter((stop) => stop.file === file && stop.version === served?.version);
-
-					if (ran.length > 0) {
-						hub.publish(`preview.values.${String(port)}`, stopsValues(workspace + "/" + file, served.source, ran));
-					}
+					stopped.set(file, stops.filter((stop) => stop.file === file));
+					show(file);
 				}
+			});
+			const unseen = onValues(tag, function(values) {
+				seen.set(values.file, values);
+				show(values.file);
 			});
 			const unfollow = hub.subscribe(WORKSPACE_CHANGED, function(data) {
 				for (const change of data as WorkspaceChange[]) {
@@ -235,6 +252,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				unfollow();
 				unplaced.dispose();
 				unstopped();
+				unseen();
 				unprofiled();
 				unserve();
 				server.stop();

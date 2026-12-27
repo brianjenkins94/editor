@@ -7,7 +7,9 @@ export function evidenceRealm(tag, maxHits, stopReportMs, createSampler) {
 	function shown(value) {
 		try {
 			if (typeof value === "string") {
-				return JSON.stringify(value);
+				return value.length > 500
+					? JSON.stringify(value.slice(0, 500)) + "… (" + String(value.length) + " characters)"
+					: JSON.stringify(value);
 			}
 
 			if (typeof value === "function") {
@@ -103,6 +105,7 @@ export function evidenceRealm(tag, maxHits, stopReportMs, createSampler) {
 
 	const api = {
 		"realm": realm,
+		"shown": shown,
 		"ran": function() {
 			const ran = {};
 
