@@ -19,6 +19,7 @@ import { installPreviewDrive } from "./preview-drive";
 import { CAN_PROFILE, createPreviewProfiler, installPreviewProfiler, PROFILE_MS } from "./preview-profile";
 import { installPreviewReports } from "./preview-reports";
 import { installPreviewRoutes } from "./preview-routes";
+import { installPreviewStyles } from "./preview-styles";
 import "theme/components/button";
 import "theme/components/input";
 
@@ -184,6 +185,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 
 		const key = `${String(port)}~${String(server.opened + 1)}`;
 		const actions = document.createElement("div");
+
 		actions.className = "wa-cluster wa-flex-nowrap wa-gap-3xs";
 
 		const at = cascadeAt(server.opened);
@@ -407,6 +409,8 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 					"reached": async (typed) => reached(addressOf(typed, Number(element.dataset["previewPort"])))
 				};
 	});
+
+	installPreviewStyles(hub, () => windowAt({})?.querySelector<BrowserFrame>("browser-frame")?.page);
 
 	installPreviewProfiler(hub, profile, (asked) => {
 		const element = windowAt(asked);

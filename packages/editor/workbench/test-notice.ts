@@ -3,6 +3,7 @@ import type { Without } from "@brianjenkins94/tsval";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
+import type { Longest } from "../run/trial";
 import type { Ended } from "../run/worker";
 import type { NoticedRun, Suspect, Verdict } from "../shared/test-standing";
 import type { OwnExtension } from "./extensions";
@@ -286,7 +287,7 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 		const file = uri.path.slice(root.length + 1);
 		const { "promise": stopped, "resolve": stop } = Promise.withResolvers<void>();
 		let stopping = false;
-		let limit = WHOLE_MS;
+		let limit: Longest = { "ms": WHOLE_MS };
 		let output = "";
 
 		function end(): void {
@@ -317,7 +318,7 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 				});
 
 				if (without === undefined) {
-					limit = longestOf(performance.now() - began);
+					limit = longestOf(performance.now() - began, ended);
 				}
 
 				return ended;

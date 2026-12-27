@@ -52,9 +52,11 @@ import { installPreviewOpen, previewOpenExtension } from "./preview-open";
 import { installPreviewReports } from "./preview-reports";
 import { installPreviewSessions, previewSessionExtension } from "./preview-session";
 import { announceWorkspaceSettings, followProjectSwitches, openProject, serveOrigin } from "./project";
+import { installRemovals, removalsExtension } from "./removals";
 import { installRepositoryTools } from "./repository-tools";
 import { finishRunsSoon } from "./runs";
-import { installSaves, savesExtension } from "./saves";
+import { installSaves } from "./saves";
+import { installStylesNeeded, stylesNeededExtension } from "./styles-needed";
 import { installTasks, tasksExtension } from "./tasks";
 import { createBashProcess, serveTerminals } from "./terminal";
 import { installTestNotice, testNoticeExtension } from "./test-notice";
@@ -331,7 +333,8 @@ function maybeBoot(): void {
 				"vscodeTrace": ownApi(vscodeTraceExtension, answered.promise),
 				"gitHistory": ownApi(gitHistoryExtension, answered.promise),
 				"eslint": ownApi(eslintExtension, answered.promise),
-				"saves": ownApi(savesExtension, answered.promise),
+				"removals": ownApi(removalsExtension, answered.promise),
+				"stylesNeeded": ownApi(stylesNeededExtension, answered.promise),
 				"testNotice": ownApi(testNoticeExtension, answered.promise),
 				"codeTools": ownApi(codeToolsExtension, answered.promise)
 			};
@@ -386,7 +389,10 @@ function maybeBoot(): void {
 
 				installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog);
 				installTestNotice(await own.testNotice, (await mounting)?.buffer, nodeRunner.runs, bablr, workbenchHub, paneLog);
-				installSaves(await own.saves, (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
+				const removals = installRemovals(await own.removals, workbenchHub, paneLog);
+
+				installSaves(api as typeof import("vscode"), (await mounting)?.buffer, nodeRunner.runs, removals, paneLog);
+				installStylesNeeded(await own.stylesNeeded, workbenchHub, removals, paneLog);
 				installBacklog(await own.backlog, workbenchHub, backlog);
 				installDecisions(await own.decisions, workbenchHub, backlog);
 				installFileLinks(await own.fileLinks, workbenchHub, paneLog);

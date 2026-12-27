@@ -1,5 +1,5 @@
 // What a save finds no test notices gone, asked of the agent (F-229): it hears of it with its next tool's answer, what it
-// says is beside the suggestion, and a question that doesn't matter any more is taken back.
+// says is unneeded is a suggestion, what's untested is counted, and a question that doesn't matter any more is taken back.
 //
 //   node --import tsx --test --test-global-setup=test/architecture-harness.ts test/agent-tools/saves-asked.ts
 import assert from "node:assert/strict";
@@ -38,7 +38,7 @@ after(async () => {
 const code = () => session.workbench().locator(".editor-instance .native-edit-context").first();
 const asking = async () => (await debugMcp.asks.list()).find((each) => each.asks !== undefined)?.asks;
 
-test("the agent is asked about what no test notices gone, and what it says is in the Margin", async () => {
+test("the agent is asked about what no test notices gone, and what it says is unneeded is suggested", async () => {
 	const workbench = session.workbench();
 	const suggestion = workbench.locator(".pane-item", { "hasText": "No test notices this gone" });
 
@@ -57,9 +57,11 @@ test("the agent is asked about what no test notices gone, and what it says is in
 
 	assert.match(content.at(-1).text, /Waiting for your answer.*asked\/add\.mjs:2: the statement can be taken out/u);
 	assert.match(text, /1 test tried/u);
+	assert.equal(await suggestion.count(), 0);
 	assert.deepEqual(choices, ["unneeded", "untested"]);
 	assert.notEqual((await mcp.call("jobs_answer", { "question": id, "answer": "unneeded", "why": "Nothing reads `globalThis.took`." })).isError, true);
 	await suggestion.filter({ "hasText": "Your agent says it's unneeded: Nothing reads `globalThis.took`." }).waitFor({ "timeout": 30_000 });
+	await session.page.locator("activity-line").getByText("1 for you").waitFor({ "timeout": 10_000 });
 
 	// saved again as it is, what's found again has its answer already
 	await code().press("End");
@@ -83,6 +85,16 @@ test("a question is taken back as its code changes, or its tab goes", async () =
 		: undefined), { "timeoutMs": 10_000 });
 	await code().press("ControlOrMeta+s");
 	await until("it asks again", asking, { "timeoutMs": 60_000 });
+
+	// what's only untested is counted, not suggested
+	await mcp.call("jobs_answer", { "question": (await asking()).id, "answer": "untested" });
+	await session.workbench().locator(".pane-item", { "hasText": "No test checks 1 place here." }).waitFor({ "timeout": 30_000 });
+	assert.equal(await session.workbench().locator(".pane-item", { "hasText": "No test notices this gone" }).count(), 0);
+	assert.equal(await session.page.locator("activity-line").getByText("for you").count(), 0);
+
+	await code().pressSequentially(" four");
+	await code().press("ControlOrMeta+s");
+	await until("it asks once more", asking, { "timeoutMs": 60_000 });
 	await session.page.goto("about:blank");
 	await until("nobody's asked", async () => (await asking() === undefined
 		? true

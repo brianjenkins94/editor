@@ -726,6 +726,12 @@ const subjects: SubjectFamily[] = [
 		"from": ["root"],
 		"to": ["shell"]
 	},
+	// (which of a stylesheet's declarations its page shows: F-231)
+	{
+		"pattern": "preview.styles",
+		"from": ["workbench"],
+		"to": ["shell"]
+	},
 	{
 		"pattern": "preview.ready",
 		"from": ["workbench"],

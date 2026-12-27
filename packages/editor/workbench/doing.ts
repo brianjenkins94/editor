@@ -82,7 +82,7 @@ export async function under<T>(title: string, work: (far: (done: number, of: num
 	}
 }
 
-function saysOf({ state, waits, frozeMs = 0, exitCode }: RunInfo): string | undefined {
+function saysOf({ state, waits, said, frozeMs = 0, exitCode }: RunInfo): string | undefined {
 	const says = [
 		...state === "running" && waits !== undefined
 			? [`waiting for ${waits}`]
@@ -90,6 +90,9 @@ function saysOf({ state, waits, frozeMs = 0, exitCode }: RunInfo): string | unde
 		...state === "failed"
 			? [`failed with ${String(exitCode)}`]
 			: [],
+		...said === undefined
+			? []
+			: [said],
 		...frozeMs < FROZE_MS
 			? []
 			: [`the editor froze ${(frozeMs / 1000).toFixed(1)} s`]

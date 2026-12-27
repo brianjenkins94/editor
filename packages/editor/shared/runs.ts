@@ -23,6 +23,8 @@ export interface RunInfo {
 	"frozeMs"?: number;
 	// (what it waits for, until it goes on)
 	"waits"?: string;
+	// (what it came to, where how it ended doesn't say)
+	"said"?: string;
 	// (how far along it is)
 	"done"?: number;
 	"of"?: number;

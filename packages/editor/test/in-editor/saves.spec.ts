@@ -20,7 +20,9 @@ test("a save suggests taking out what no test notices gone, with what only it us
 	const code = codeOf(workbench);
 
 	await code.press("Control+s");
-	await expect(suggestion).toBeVisible({ "timeout": 90_000 });
+	// (no agent says whether it's needed, so it's only counted until it's asked for)
+	await workbench.locator(".pane-item", { "hasText": "1 place no test notices gone" }).getByText("Show").click({ "timeout": 90_000 });
+	await expect(suggestion).toBeVisible();
 
 	// (left, it isn't made again)
 	await suggestion.hover();
@@ -46,7 +48,7 @@ test("files saved one after another are each looked at", async ({ page }) => {
 		...Object.fromEntries(names.map((name) => [`${name}.mjs`, `export function ${name}(value) {\n\tglobalThis.${name} = true;\n\treturn value;\n}\n`])),
 		"all.test.mjs": `import assert from "node:assert";\nimport { test } from "node:test";\n${names.map((name) => `import { ${name} } from "./${name}.mjs";\n`).join("")}\ntest("all", () => { assert.equal(one(two(three(1))), 1); });\n`
 	});
-	const suggestion = workbench.locator(".pane-item", { "hasText": "No test notices this gone, so it's unneeded, or untested. 1 test tried." });
+	const suggestion = workbench.locator(".pane-item", { "hasText": "1 place no test notices gone" });
 
 	await openFile(workbench, "all.test.mjs");
 	await runCommand(workbench, "Editor: Run File");

@@ -22,8 +22,11 @@
     "packages/editor/app/vscode.tsx": 2,
     "packages/editor/build/vite.ts": 2,
     "packages/editor/coi-serviceworker.ts": 1,
+    "packages/editor/shared/css-declarations.ts": 1,
+    "packages/editor/shell/preview-styles.ts": 1,
     "packages/editor/shell/preview-windows.tsx": 1,
     "packages/editor/test/agent-tools/previews-driven.ts": 1,
+    "packages/editor/test/agent-tools/styles-needed.ts": 2,
     "packages/editor/test/in-editor/packages.spec.ts": 1,
     "packages/editor/test/in-editor/preview-port.spec.ts": 3,
     "packages/editor/workbench/workbench-entry.tsx": 1

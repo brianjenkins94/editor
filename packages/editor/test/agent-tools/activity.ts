@@ -35,25 +35,18 @@ test("the line says what's going and how it went, and its list stops one", async
 	await session.page.keyboard.press("Escape");
 });
 
-test("a suggestion and a run's question wait on the person, and the list shows where", async () => {
+test("a run's question waits on the person, and the list shows where", async () => {
 	const { page } = session;
 	const line = page.locator("activity-line");
 	const row = (title: string) => page.locator("toolbar-popover:has(activity-line) activity-row", { "hasText": title });
 
 	await ask("files.write", { "path": "doing/writes.mjs", "content": "import * as fs from \"node:fs\";\n\nfs.writeFileSync(\"/workspace/doing/out.txt\", \"1\");\n" });
-	await ask("files.write", { "path": "doing/add.mjs", "content": "export function add(one, other) {\n\tglobalThis.took = one;\n\n\treturn one + other;\n}\n" });
-	await ask("files.write", { "path": "doing/add.test.mjs", "content": "import assert from \"node:assert\";\nimport { test } from \"node:test\";\nimport { add } from \"./add.mjs\";\n\ntest(\"adds\", () => { assert.equal(add(1, 2), 3); });\n" });
-	assert.equal((await ask("run.file", { "path": "doing/add.test.mjs" })).exit, 0);
-	await session.open("doing/add.mjs");
-	await session.workbench().locator(".editor-instance .native-edit-context").first().press("ControlOrMeta+s");
-	await line.getByText("1 for you").waitFor({ "timeout": 60_000 });
 
 	const asked = await ask("run.file", { "path": "doing/writes.mjs" });
 
 	assert.ok(asked.asking !== undefined, JSON.stringify(asked));
-	await line.getByText("2 for you").waitFor({ "timeout": 10_000 });
+	await line.getByText("1 for you").waitFor({ "timeout": 10_000 });
 	await line.click();
-	await row("1 suggestion").waitFor();
 	await row("/workspace/doing/out.txt").locator("icon-button[label='Show it']").click();
 	await session.workbench().locator(".tab.active", { "hasText": "writes.mjs" }).waitFor({ "timeout": 10_000 });
 
@@ -64,7 +57,18 @@ test("a suggestion and a run's question wait on the person, and the list shows w
 
 	// answered, it's no longer theirs
 	await ask("debug.decide", { "choice": "deny", "session": asked.asking.session });
-	await line.getByText("1 for you").waitFor({ "timeout": 30_000 });
+	await line.getByText("1 for you").waitFor({ "state": "detached", "timeout": 30_000 });
+});
+
+test("a save whose tests couldn't be tried says which", async () => {
+	const { page } = session;
+
+	await ask("files.write", { "path": "doing/broken.mjs", "content": "if (isEntry(import.meta)) {\n\tthrow new Error(\"It never passes.\");\n}\n" });
+	await session.open("doing/broken.mjs");
+	await session.workbench().locator(".editor-instance .native-edit-context").first().press("ControlOrMeta+s");
+	await page.locator("activity-line").click();
+	await page.locator("toolbar-popover:has(activity-line) activity-row", { "hasText": "couldn't try doing/broken.mjs" }).waitFor({ "timeout": 60_000 });
+	await page.keyboard.press("Escape");
 });
 
 test("a server that's running isn't what's going on", async () => {

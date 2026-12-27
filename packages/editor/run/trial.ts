@@ -10,12 +10,21 @@ import { runHost } from "./host";
 import { CONTROL_BYTES, told } from "./paused";
 import { sharedBuffer } from "./session";
 
-// (a run without a statement can go on forever, as a loop without what ends it does: past this many times what the whole
-// run took, and never less than this long, it's stopped, and that's noticed)
-const SLOWER = 4;
-const LEAST_MS = 10_000;
+// How long a run may go on: by the clock, and by how many statements it starts.
+export interface Longest { "ms": number; "statements"?: number }
 
-export const longestOf = (whole: number): number => Math.max(LEAST_MS, whole * SLOWER);
+// (a run without a statement can go on forever, as a loop without what ends it does: past this many times what the whole
+// run did, and never less than this, it's stopped, and that's noticed. A loop is stopped by what it starts, and
+// what only waits by the clock)
+const MORE = 4;
+const LEAST_MS = 10_000;
+const LEAST_STATEMENTS = 20_000;
+
+export function longestOf(ms: number, whole: Ended | undefined): Longest {
+	const started = Object.values(whole?.covered ?? {}).flatMap(({ statements }) => statements).reduce((sum, { count }) => sum + count, 0);
+
+	return { "ms": Math.max(LEAST_MS, ms * MORE), "statements": Math.max(LEAST_STATEMENTS, started * MORE) };
+}
 
 // How each test came out: a test file's, or a module's inline tests as the one they are.
 export function outcomesOf(file: string, ended: Ended | undefined): Map<string, boolean> {
@@ -35,13 +44,13 @@ export function outcomesOf(file: string, ended: Ended | undefined): Map<string, 
 // One run that's only tried: it isn't kept, shows nothing, and is linked to a hub of its own, so what it does without
 // a statement reaches nothing of the editor's. What it came to, or undefined if it was stopped or took too long.
 export function trialRunner(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined) {
-	return async function tried(uri: vscodeApi.Uri, root: string, without: Without[] | undefined, ms: number, stopped: Promise<void>, hear: (text: string) => void): Promise<Ended | undefined> {
+	return async function tried(uri: vscodeApi.Uri, root: string, without: Without[] | undefined, longest: Longest, stopped: Promise<void>, hear: (text: string) => void): Promise<Ended | undefined> {
 		const host = await runHost(sharedBuffer(buffer), () => undefined);
 		const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
 		const alone = createHub({ "id": "trial" });
 		const timer = setTimeout(function() {
 			resolve(undefined);
-		}, ms);
+		}, longest.ms);
 		let hubHeard: ((message: unknown) => void) | undefined;
 
 		void stopped.then(function() {
@@ -54,7 +63,7 @@ export function trialRunner(vscode: typeof vscodeApi, buffer: SharedArrayBuffer 
 			"breakpoints": { "files": {} },
 			"control": told(new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT)),
 			"policy": policyOf(root),
-			"trial": { "without": without }
+			"trial": { "without": without, "most": longest.statements }
 		}, function(message) {
 			if ("failed" in message) {
 				reject(new Error(message.failed));

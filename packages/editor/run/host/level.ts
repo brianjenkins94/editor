@@ -109,11 +109,7 @@ function *entriesUnder(fs: Files, path: string, fresh: boolean): Generator<Retur
 function remove(fs: Files, path: string, kept: (path: string) => boolean): void {
 	if (!kept(path)) {
 		fs.rmSync(path, { "recursive": true, "force": true });
-
-		return;
-	}
-
-	if (fs.lstatSync(path, { "throwIfNoEntry": false })?.isDirectory() === true) {
+	} else if (isFolder(fs, path)) {
 		for (const name of fs.readdirSync(path)) {
 			remove(fs, `${path}/${name}`, kept);
 		}
@@ -258,10 +254,6 @@ export function level(send: (message: Leveling, transfer: Transferable[]) => voi
 		},
 		"tell": function() {
 			keepLate();
-
-			if (dirty.size === 0) {
-				return;
-			}
 
 			const told = dirty;
 

@@ -79,8 +79,9 @@ export interface Started {
 	"channel"?: boolean;
 	// (the tab's name, where the page has heard it, which its servers are reached by)
 	"tab"?: string;
-	// (a run that's only tried, whole or without some statements, to see what its tests notice: F-125)
-	"trial"?: { "without"?: Without[] };
+	// (a run that's only tried, whole or without some statements, to see what its tests notice, F-125, and ended once it has
+	// started `most` of them)
+	"trial"?: { "without"?: Without[]; "most"?: number };
 	// (0 until the workspace's package.json files are resolved, then 1)
 	"synced": SharedArrayBuffer;
 	// (what the session's runs share: its packages from npm and the code almostnode made ready to run, D-7)
@@ -637,7 +638,15 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (each statement's number, as it first starts)
 	const started = new Map<Parameters<Starting>[0], number>();
 
+	let begun = 0;
+
 	function starting(place: Parameters<Starting>[0]) {
+		begun += 1;
+
+		if (begun > trial?.most) {
+			throw new Halt(`It had started ${String(trial.most)} statements, and hadn't ended.`);
+		}
+
 		let id = started.get(place);
 
 		if (id === undefined) {

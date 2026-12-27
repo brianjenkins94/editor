@@ -1,5 +1,6 @@
 import type { Without } from "@brianjenkins94/tsval";
 import type { Step, Value } from "@brianjenkins94/util/jobs";
+import type { Longest } from "../run/trial";
 import type { Ended } from "../run/worker";
 import { isEntry } from "@brianjenkins94/util/env";
 import { longestOf, outcomesOf } from "../run/trial";
@@ -12,15 +13,19 @@ export type Part = { "start": [number, number]; "end": [number, number] };
 // them, and the test files that couldn't be tried.
 export interface Unneeded { "parts": Part[]; "tests": number; "untried": string[] }
 
-export type Trial = (test: string, without: Without[], ms: number, signal: AbortSignal) => Promise<Ended | undefined>;
+export type Trial = (test: string, without: Without[], longest: Longest, signal: AbortSignal) => Promise<Ended | undefined>;
 
 // eslint-disable-next-line ts/consistent-type-definitions -- as Part is
-type Whole = { "file": string; "ran": Part[]; "passed": string[]; "ms": number; "world": string };
+type Whole = { "file": string; "ran": Part[]; "passed": string[]; "longest": { "ms": number; "statements"?: number }; "world": string };
 
 const WHOLE_MS = 10_000;
+// (its first run fetches its packages, so one that's slow is timed again with them here)
+const FIRST_MS = 45_000;
 
 // What leaving it out says nothing: what does nothing, and what's another file's to need.
 const NOTHING = /^(?:;|debugger\b|export\b|import\b|(?:await\s+)?using\s)/u;
+
+const BLOCK = /^(?:do|for|if|switch|try|while)\b/u;
 
 const placeOf = ({ start }: Part): string => `${String(start[0])}:${String(start[1])}`;
 
@@ -28,6 +33,14 @@ const holds = (outer: Part, inner: Part): boolean => before(outer.start, inner.s
 
 function before([line, character]: [number, number], [other, at]: [number, number]): boolean {
 	return line < other || (line === other && character <= at);
+}
+
+// A function's last `return undefined;`, which lint asks for and which comes to what its end does: one in a block of the
+// function's ends it early, so isn't.
+function endsAnyway(lines: string[], part: Part, all: Part[]): boolean {
+	const [within] = all.filter((each) => each !== part && holds(each, part)).toSorted((one, other) => (holds(one, other) ? 1 : -1));
+
+	return /^return(?:\s+undefined)?;$/u.test(textOf(lines, part)) && (within === undefined || !BLOCK.test(textOf(lines, within)));
 }
 
 function textOf(lines: string[], { start, end }: Part): string {
@@ -71,7 +84,7 @@ function namesOf(text: string): Set<string> {
 // The statements a file's tests ran and that no test notices gone (F-227). Each is left out in turn, outermost first,
 // and one nothing notices stays out while the rest are tried, so what only it used is found the next time round, until
 // a round finds none.
-export async function unneeded(path: string, source: string, tests: string[], step: Step["run"], trial: Trial, kept: (asked: string) => Promise<boolean>, tried: (done: number, of: number) => void = () => undefined): Promise<Unneeded[]> {
+export async function unneeded(path: string, source: string, tests: string[], step: Step["run"], trial: Trial, kept: (asked: string) => Promise<boolean>, tried: (done: number, of: number) => void = () => undefined): Promise<{ "found": Unneeded[]; "untried": string[] }> {
 	const lines = source.split("\n");
 	const wholes: Whole[] = [];
 	const untried: string[] = [];
@@ -80,8 +93,15 @@ export async function unneeded(path: string, source: string, tests: string[], st
 	// or takes too long to run on a save.
 	for (const test of tests) {
 		const whole = await step(`whole ${test}`, undefined, async function(signal): Promise<Whole | null> {
-			const began = performance.now();
-			const ended = await trial(test, [], WHOLE_MS, signal);
+			let began = performance.now();
+			let ended = await trial(test, [], { "ms": FIRST_MS }, signal);
+
+			if (ended !== undefined && performance.now() - began > WHOLE_MS) {
+				began = performance.now();
+				ended = await trial(test, [], { "ms": WHOLE_MS }, signal);
+			}
+
+			const longest = longestOf(performance.now() - began, ended);
 			const covered = ended?.covered[path];
 			const passed = [
 				...outcomesOf(test, ended)
@@ -97,7 +117,7 @@ export async function unneeded(path: string, source: string, tests: string[], st
 					"file": test,
 					"ran": [],
 					"passed": passed,
-					"ms": 0,
+					"longest": longest,
 					"world": ""
 				};
 			}
@@ -108,9 +128,9 @@ export async function unneeded(path: string, source: string, tests: string[], st
 			return {
 				"file": test,
 				// (one with a part no test ran is another's to say: whether the tests are enough)
-				"ran": covered.statements.filter((each) => each.count > 0 && !(inline !== undefined && holds(inline, each)) && !missed.some((part) => holds(each, part)) && !NOTHING.test(textOf(lines, each))).map(({ start, end }) => ({ "start": start, "end": end })),
+				"ran": covered.statements.filter((each) => each.count > 0 && !(inline !== undefined && holds(inline, each)) && !missed.some((part) => holds(each, part)) && !NOTHING.test(textOf(lines, each)) && !endsAnyway(lines, each, covered.statements)).map(({ start, end }) => ({ "start": start, "end": end })),
 				"passed": passed,
-				"ms": performance.now() - began,
+				"longest": longest,
 				"world": await blobOid(Object.entries(ended.covered).filter(([file]) => file !== path && !file.includes("/node_modules/")).map(([file, each]) => `${file}\n${each.source}`).toSorted().join("\n"))
 			};
 		});
@@ -132,8 +152,8 @@ export async function unneeded(path: string, source: string, tests: string[], st
 	const ranBy = (part: Part): Whole[] => wholes.filter(({ ran }) => ran.some((each) => placeOf(each) === placeOf(part)));
 
 	async function noticed(by: Whole[], without: Part[], signal: AbortSignal): Promise<boolean> {
-		for (const { file, passed, ms } of by) {
-			const outcomes = outcomesOf(file, await trial(file, without.map(({ start }) => ({ "file": path, "line": start[0], "character": start[1] })), longestOf(ms), signal));
+		for (const { file, passed, longest } of by) {
+			const outcomes = outcomesOf(file, await trial(file, without.map(({ start }) => ({ "file": path, "line": start[0], "character": start[1] })), longest, signal));
 
 			signal.throwIfAborted();
 
@@ -219,7 +239,7 @@ export async function unneeded(path: string, source: string, tests: string[], st
 		}
 	}
 
-	return answer;
+	return { "found": answer, "untried": untried };
 }
 
 if (isEntry(import.meta)) {
@@ -233,9 +253,12 @@ if (isEntry(import.meta)) {
 		"\t\tthrow new Error(\"big\");",
 		"\t}",
 		"\treturn one + other;",
+		"}",
+		"function note() {",
+		"\treturn undefined;",
 		"}"
 	];
-	const statements = [1, 2, 3, 4, 5, 7].map((line) => ({
+	const statements = [1, 2, 3, 4, 5, 7, 10].map((line) => ({
 		"start": [line, source[line].lastIndexOf("\t") + 1],
 		"end": line === 4
 			? [6, 2]
@@ -290,10 +313,10 @@ if (isEntry(import.meta)) {
 		} as unknown as Ended);
 	}
 
-	const found = async (keep = false) => unneeded("/workspace/add.ts", source.join("\n"), ["add.test.ts"], step, trial, async () => Promise.resolve(keep));
+	const found = async (keep = false) => (await unneeded("/workspace/add.ts", source.join("\n"), ["add.test.ts"], step, trial, async () => Promise.resolve(keep))).found;
 
 	// What nothing notices gone frees what only it used, all one lot, and what the tests notice isn't in it, nor what they
-	// only partly ran.
+	// only partly ran, nor a function's last `return undefined;`.
 	assert.deepEqual((await found()).map(({ parts, tests }) => [
 		parts.map(({ start }) => start[0]),
 		tests
