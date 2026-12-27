@@ -6,6 +6,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { logger } from "@brianjenkins94/util/logger";
 import { SILO_DIR, versionsPath } from "@brianjenkins94/util/silo/layout";
 import semver from "semver";
+import { loading } from "./doing";
 import { splitPackage } from "./node-modules-prefetch";
 import { installedWith, installsLocally, tarballUrl } from "./tarballs";
 
@@ -650,6 +651,8 @@ export function syncVersions(vscode: typeof vscodeApi, root = "/workspace"): Pro
 
 		return undefined;
 	});
+
+	loading("Working out packages' versions", syncing);
 
 	return syncing;
 }

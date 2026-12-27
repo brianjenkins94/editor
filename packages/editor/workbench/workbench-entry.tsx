@@ -1,5 +1,6 @@
 /** @jsxImportSource preact */
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
+import type { StepSaid } from "../shared/startup";
 import type { Given } from "../type-server";
 import type { LocalKind, Registered } from "./extensions";
 import { failureText } from "@brianjenkins94/editor-api/failures";
@@ -24,6 +25,7 @@ import { NETWORK_PROBES } from "../shared/architecture";
 import { nameEditorsWorkers } from "../shared/coverage";
 import { reportWorkbenchMetrics } from "../shared/editor-metrics";
 import { windowClientTransport } from "../shared/pane-link";
+import { STARTUP } from "../shared/startup";
 import { architectureCheckExtension, installArchitectureCheck } from "./architecture-check";
 import { architectureStore } from "./architecture-store";
 import { backlogExtension, backlogReader, installBacklog } from "./backlog";
@@ -33,6 +35,7 @@ import { installCodeReach } from "./code-reach";
 import { codeToolsExtension, installCodeTools } from "./code-tools";
 import { decisionsExtension, installDecisions } from "./decisions";
 import { OVERRIDABLE_DEFAULTS } from "./default-files";
+import { installDoing } from "./doing";
 import { installEditorState } from "./editor-state";
 import { loadContributedExtensions, ownApi, registerExtensionFolder } from "./extensions";
 import { fileLinksExtension, followLink, installFileLinks } from "./file-links";
@@ -50,11 +53,10 @@ import { installPreviewReports } from "./preview-reports";
 import { installPreviewSessions, previewSessionExtension } from "./preview-session";
 import { announceWorkspaceSettings, followProjectSwitches, openProject, serveOrigin } from "./project";
 import { installRepositoryTools } from "./repository-tools";
-import { installRunningStatus } from "./running-status";
 import { finishRunsSoon } from "./runs";
+import { installSaves, savesExtension } from "./saves";
 import { installTasks, tasksExtension } from "./tasks";
 import { createBashProcess, serveTerminals } from "./terminal";
-import { installSaves, savesExtension } from "./saves";
 import { installTestNotice, testNoticeExtension } from "./test-notice";
 import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
@@ -188,6 +190,11 @@ function errText(error: unknown): string {
 	}
 }
 
+// How a step of the editor's starting goes, for the shell's line (F-228).
+function startupSays(step: StepSaid["step"], state: StepSaid["state"]): void {
+	workbenchHub.publish(STARTUP, { "step": step, "state": state } satisfies StepSaid);
+}
+
 let workbenchContainer: HTMLElement | undefined;
 let init: Init | undefined;
 let booted = false;
@@ -229,6 +236,7 @@ function maybeBoot(): void {
 
 	booted = true;
 	performance.mark("editor/boot");
+	startupSays("vscode", "loading");
 	const { files, workspaceFolder } = init;
 
 	const bootSpan = paneLog.span("editor.workbench.workbench-entry.boot", { "files": files.length });
@@ -248,6 +256,9 @@ function maybeBoot(): void {
 	});
 
 	void mounting.then(function(workspace) {
+		startupSays("files", workspace === undefined
+			? "failed"
+			: "exited");
 		mountedWorkspace({ "root": workspaceFolder ?? "/workspace", "buffer": workspace?.buffer });
 	});
 	holdFiles(mounting, workspaceFolder ?? "/workspace");
@@ -288,6 +299,7 @@ function maybeBoot(): void {
 	})
 		.then(async () => {
 			bootSpan.info("monaco booted");
+			startupSays("vscode", "exited");
 			const publishColors = showVsCodeTheme(workbenchHub);
 
 			setTimeout(bootDone, PAINT_FIRST_MS);
@@ -354,7 +366,7 @@ function maybeBoot(): void {
 				installCapabilityConfirm(api as typeof import("vscode"), paneLog);
 				installWaysInUsed(api as typeof import("vscode"), workbenchHub, bablr, paneLog);
 				finishRunsSoon(workspaceFolder, bablr, paneLog);
-				installRunningStatus(api as typeof import("vscode"), nodeRunner.runs);
+				installDoing(api as typeof import("vscode"), workbenchHub, nodeRunner.runs);
 				installPreviewSessions(await own.previewSession, nodeRunner, workbenchHub, paneLog);
 				installPreviewReports(api as typeof import("vscode"), nodeRunner, workbenchHub);
 				installPreviewOpen(await own.previewOpen, nodeRunner, workbenchHub, paneLog);
@@ -388,13 +400,17 @@ function maybeBoot(): void {
 				answered.resolve();
 				apiReady(api as typeof import("vscode"));
 				bootSpan.info("the bridge's vscode api, for core");
+				startupSays("tools", "exited");
 				await loadContributedExtensions(api as typeof import("vscode"), paneLog);
+				startupSays("extensions", "exited");
 			}).catch((error: unknown) => {
 				// (F5 and the palette aren't left waiting)
 				answered.resolve();
 				bootSpan.error("the bridge's setup failed", {
 					"error": errText(error)
 				});
+				startupSays("tools", "failed");
+				startupSays("extensions", "failed");
 			});
 
 			// (what runs observed, beside the code: in a web worker's host, as it asks core only by commands)
@@ -424,6 +440,7 @@ function maybeBoot(): void {
 			bootSpan.error("workbench boot failed", {
 				"error": errText(error)
 			});
+			startupSays("vscode", "failed");
 			bootSpan.end();
 		});
 }
@@ -472,12 +489,15 @@ followProjectSwitches(workbenchHub, async (project) => {
 
 	// (a load cut short, as one past the buffer is, leaves the workspace no repository's until it's loaded again)
 	const { back, kept } = await openProject(vscode, init?.workspaceFolder ?? "/workspace", paneLog, project).catch((error: unknown) => {
+		startupSays("repository", "failed");
 		void vscode.window.showErrorMessage(`The repository didn't finish loading (${error instanceof Error
 			? error.message
 			: String(error)}). Load it again from GitHub.`);
 
 		throw error;
 	});
+
+	startupSays("repository", "exited");
 
 	if (kept === NONE) {
 		void vscode.window.showInformationMessage("Your files that were in no repository are kept in this browser. Close, in the GitHub panel, brings them back.");

@@ -184,6 +184,8 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 
 		const key = `${String(port)}~${String(server.opened + 1)}`;
 		const actions = document.createElement("div");
+		actions.className = "wa-cluster wa-flex-nowrap wa-gap-3xs";
+
 		const at = cascadeAt(server.opened);
 		let devtools: DevtoolsPanel | undefined;
 

@@ -14,6 +14,7 @@
   "dependencies": {
     "@awesome.me/webawesome": "latest",
     "@brianjenkins94/action-callout": "file:../../components/action-callout",
+    "@brianjenkins94/activity-line": "file:../../components/activity-line",
     "@brianjenkins94/activity-row": "file:../../components/activity-row",
     "@brianjenkins94/app-window": "file:../../components/app-window",
     "@brianjenkins94/async-view": "file:../../components/async-view",

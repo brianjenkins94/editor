@@ -9,7 +9,7 @@
           "kind": "class",
           "name": "ToolbarPopover",
           "tagName": "toolbar-popover",
-          "description": "An icon button and the panel it opens.",
+          "description": "An icon button, or what it's given in its place, and the panel it opens.",
           "customElement": true,
           "attributes": [
             {
@@ -29,11 +29,19 @@
               "description": "Where the panel opens, as wa-popover's: bottom-start unless set."
             },
             {
+              "name": "wide",
+              "description": "The panel is as wide as a list of things needs."
+            },
+            {
               "name": "open",
               "description": "The panel is open (reflected)."
             }
           ],
           "slots": [
+            {
+              "name": "trigger",
+              "description": "What opens it, in place of the icon button."
+            },
             {
               "name": "",
               "description": "What's in the panel. In a framework, one element, which it keeps."

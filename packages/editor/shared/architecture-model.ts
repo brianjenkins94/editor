@@ -283,6 +283,28 @@ const subjects: SubjectFamily[] = [
 		"from": ["bridge"],
 		"to": ["debug-mcp"]
 	},
+	// (what the editor has under way, for the shell's activity line, which stops one and opens what waits on the person)
+	{
+		"pattern": "doing",
+		"from": ["workbench"],
+		"to": ["shell"]
+	},
+	{
+		"pattern": "startup",
+		"from": ["workbench", "shell"],
+		"to": ["shell"]
+	},
+	{
+		"pattern": "doing.*",
+		"from": ["shell"],
+		"to": ["workbench"]
+	},
+	// (what the person's agent is asked, as whether what a save finds is unneeded)
+	{
+		"pattern": "agent.ask",
+		"from": ["workbench"],
+		"to": ["debug-mcp"]
+	},
 	// (the agent pane, on a link of its own: each call as it's asked, chosen and answered, the last ones, and one held for
 	// the person)
 	{

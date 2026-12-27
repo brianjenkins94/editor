@@ -10,6 +10,7 @@ import { runInSession, sharedBuffer } from "../run/session";
 import { EVAL_DIR, evaluated } from "../shared/evaluated";
 import { REPOSITORY_TOOL_CALL, REPOSITORY_TOOLS, REPOSITORY_TOOLS_CHANGED } from "../shared/repository-tools";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
+import { loading } from "./doing";
 
 // Where a repository's tools are, as this one's own are laid out (F-139).
 const TOOLS = "**/tools/*/tools.ts";
@@ -96,7 +97,7 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 	}
 
 	// The editor's own program over a tool's file, and what it answered.
-	async function run(title: string, program: (mark: string) => string, launched: { "agent"?: true; "live"?: true; "step"?: boolean }, signal: AbortSignal): Promise<unknown> {
+	async function run(title: string, program: (mark: string) => string, launched: { "unlisted"?: true; "agent"?: true; "live"?: true; "step"?: boolean }, signal: AbortSignal): Promise<unknown> {
 		sharedBuffer(buffer);
 
 		const mark = crypto.randomUUID();
@@ -112,6 +113,8 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 
 			const ended = await runInSession(vscode, path, {
 				"title": title,
+				// (a run that's given its id is listed by whoever gave it)
+				...launched.unlisted === true && { "run": mark },
 				"running": {
 					"log": function(line) {
 						if (line.startsWith(mark)) {
@@ -157,7 +160,11 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 
 		if (files.length > 0) {
 			// (live, so what a file does as it loads asks nothing, and writes nothing: D-17)
-			const said = await run("Agent tools", (mark) => describing(files, mark), { "agent": true, "live": true }, AbortSignal.timeout(DESCRIBE_MS))
+			const describes = run("Agent tools", (mark) => describing(files, mark), { "unlisted": true, "agent": true, "live": true }, AbortSignal.timeout(DESCRIBE_MS));
+
+			loading("Reading the repository's agent tools", describes);
+
+			const said = await describes
 				.catch((error: unknown) => files.map((file) => ({
 					"file": file,
 					"error": failureText(error)

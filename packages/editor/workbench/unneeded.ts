@@ -71,7 +71,7 @@ function namesOf(text: string): Set<string> {
 // The statements a file's tests ran and that no test notices gone (F-227). Each is left out in turn, outermost first,
 // and one nothing notices stays out while the rest are tried, so what only it used is found the next time round, until
 // a round finds none.
-export async function unneeded(path: string, source: string, tests: string[], step: Step["run"], trial: Trial, kept: (asked: string) => Promise<boolean>): Promise<Unneeded[]> {
+export async function unneeded(path: string, source: string, tests: string[], step: Step["run"], trial: Trial, kept: (asked: string) => Promise<boolean>, tried: (done: number, of: number) => void = () => undefined): Promise<Unneeded[]> {
 	const lines = source.split("\n");
 	const wholes: Whole[] = [];
 	const untried: string[] = [];
@@ -152,8 +152,10 @@ export async function unneeded(path: string, source: string, tests: string[], st
 	for (let round = 0; trying.length > 0; round += 1) {
 		const found: Part[] = [];
 
-		for (const part of trying) {
+		for (const [at, part] of trying.entries()) {
 			const gone = lots.flat();
+
+			tried(at, trying.length);
 
 			if (gone.some((each) => holds(each, part))) {
 				continue;

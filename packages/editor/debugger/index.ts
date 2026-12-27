@@ -17,6 +17,7 @@ import { installPolicy } from "../capabilities/policy";
 import { exitOf, runInWorker } from "../run";
 import { CONTINUE, CONTROL_BYTES, decide, EVALUATE, isHits, PAUSE, putExpression, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "../run/paused";
 import { launchOf, sharedBuffer } from "../run/session";
+import { EVAL_DIR } from "../shared/evaluated";
 import { serveDriven } from "./driven";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.
@@ -462,7 +463,10 @@ const REQUESTS: Record<string, Handler> = {
 		// (a run nobody listed, F5's or a live one, is listed here, under the id it's kept under)
 		const listed = launched?.run === undefined
 			? runs.start({
-					"title": `${title} ${vscode.workspace.asRelativePath(program)}`,
+					// (code it was given has no file worth naming)
+					"title": program.startsWith(EVAL_DIR)
+						? title
+						: `${title} ${vscode.workspace.asRelativePath(program)}`,
 					"kind": "task",
 					"cwd": vscode.workspace.getWorkspaceFolder(vscode.Uri.file(program))?.uri.path ?? "/",
 					"origin": { "other": title },

@@ -14,9 +14,6 @@ export const readerStyles = stylesheet({
 		"background": "var(--wa-color-warning-fill-normal)",
 		"boxDecorationBreak": "clone"
 	},
-	".dimmed": {
-		"opacity": "0.5"
-	},
 	".reason": {
 		"fontFamily": "var(--wa-font-family-code)"
 	},

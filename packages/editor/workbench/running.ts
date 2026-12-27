@@ -5,7 +5,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 
 export interface RunHandle {
 	"id": string;
-	"update": (change: Partial<Pick<RunInfo, "port" | "served" | "title" | "kind" | "runtime" | "tests">>) => void;
+	"update": (change: Partial<Pick<RunInfo, "port" | "served" | "title" | "kind" | "runtime" | "tests" | "waits" | "done" | "of">>) => void;
 	"say": (text: string) => void;
 	"end": (exitCode: number, stopped?: boolean) => void;
 }

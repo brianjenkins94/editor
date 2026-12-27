@@ -1,5 +1,19 @@
 {
   "title": "What the editor is doing, in one list",
-  "why": "Everything the editor has under way is in one place: what's running, what's waiting and on what, and what's still loading. Today the status bar's Running entry (F-52) lists only runs. A save's job (F-227) looks like it's running while it waits its turn or for a run of the person's own, BABLR's and the package slices' workers (F-78) show nothing, and nor do TypeScript's server, ESLint, which took 63 s to load for this repository on a fresh page, and a package's versions being worked out (F-48), so an editor that's still loading looks like one that has found nothing. The entry it has now is where it goes, not another panel: it counts what's running, waiting and loading, and its list says each, a job's waits and how far it's got with it. A pool is one line, how many of its jobs are going and how many wait, since most of its jobs last milliseconds, and what's over within a second isn't shown. runs_list tells an agent the same.",
-  "parent": "F-52"
+  "why": "Everything the editor has under way is in one place: what's running, what's waiting and on what, what's still loading, and what waits on the person. Without it, an editor that's still loading looks like one that has found nothing, and a save's job (F-227) looks like it's running while it waits its turn or for a run of the person's own. It's one line in the middle of the shell's top bar, always on screen and outside VS Code (the user, 2026-12-27), whose sides are full: the Explorer, the Margin and the shell's panel each take width from the code. As Xcode's does, it keeps its width whatever it says: what's going, how far along, and how many more there are, or, with nothing going, how the last one went. A run the editor starts for itself, as reading the repository's agent tools (F-139), shows only as something loading. What waits on the person, a save's suggestions and a run stopped at a call (F-58), is counted apart, so what's going never hides it. It opens the list: a run stops from it, and what waits on the person is shown where it is. A pool is one line, since most of its jobs last milliseconds: BABLR's, and reading what packages reach (F-78). What's over within a second is never shown as under way. As the editor starts, it counts the steps gone through, known from the first moment and each named: VS Code, your files, git with the terminal and the debugger, extensions, and the repository, downloaded and opened. Then it says it's ready and how long that took, or what failed. The shell keeps the count, since it's there before VS Code is. What only a file needs loads after, when one is opened: TypeScript's server, until it first answers, ESLint, until its first lint, and the packages' versions (F-48). It's kept in the page, so a reload starts it over. runs_list gives an agent the runs, with what each waits for and how far it is.",
+  "parent": "F-52",
+  "owns": [
+    "packages/editor/shared/doing.ts",
+    "packages/editor/shared/startup.ts",
+    "packages/editor/shell/activity.tsx",
+    "packages/editor/workbench/doing.ts"
+  ],
+  "needs": [
+    "F-26",
+    "F-58",
+    "F-152",
+    "F-158",
+    "F-227",
+    "F-230"
+  ]
 }

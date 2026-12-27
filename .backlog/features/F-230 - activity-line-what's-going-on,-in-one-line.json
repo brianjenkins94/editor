@@ -1,0 +1,9 @@
+{
+  "title": "activity-line: what's going on, in one line",
+  "why": "A line for what's going on that keeps its width whatever it says, so nothing beside it moves: a spinner while it's going or an icon for how it went, what it is, cut short where there's no room, a thin bar for how far along it is, how many more there are, and a badge for what waits on whoever's looking, which is always in view. It's a wa-button, so it opens what it's put in, as toolbar-popover does (F-152), by pointer or keyboard. The shell's activity line is one (F-228). Its page, made from its examples (components/activity-line/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/activity-line/",
+    "npm:@brianjenkins94/activity-line"
+  ]
+}

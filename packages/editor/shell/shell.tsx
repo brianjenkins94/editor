@@ -10,6 +10,7 @@ import { editorFrame, injectGlobals, mainWrap, railRegion, sideHost, spacer, spl
 import { applyVsCodeColors } from "theme/vscode-colors";
 import { reportArchitecture } from "../shared/architecture";
 import { reportShellMetrics } from "../shared/editor-metrics";
+import { activity } from "./activity";
 import { renderAgent } from "./agent";
 import { BacklogPane } from "./backlog";
 import { commit } from "./commit";
@@ -52,6 +53,7 @@ const FEATURES: ShellFeature[] = [
 	signIn,
 	repoLoad,
 	runMenu,
+	activity,
 	commit,
 	github,
 	previewWindows
@@ -175,7 +177,7 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 		}
 	};
 
-	const controls = (place: "start" | "end") => (shell === undefined
+	const controls = (place: ShellFeature["control"]["place"]) => (shell === undefined
 		? []
 		: FEATURES.flatMap((feature, index) => {
 				const { control } = feature;
@@ -191,6 +193,10 @@ function Shell({ controlled }: { "controlled": Promise<void> }) {
 				<span class="wa-font-weight-semibold wa-color-text-quiet">editor</span>
 
 				{controls("start")}
+
+				<span class={spacer()} />
+
+				{controls("middle")}
 
 				<span class={spacer()} />
 

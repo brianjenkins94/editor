@@ -5,6 +5,7 @@ import type { Begun, Linting, Message, Said } from "./worker";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { log } from "@brianjenkins94/util/logger";
 import { fetchFor, sharedStores } from "../npm/stores";
+import { loading } from "../workbench/doing";
 import { syncVersions } from "../workbench/versions";
 
 const LANGUAGES = new Set([
@@ -176,7 +177,14 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		const { version } = document;
 
 		try {
-			const { messages } = await worker().lint(document.uri.path, document.getText());
+			const linter = worker();
+			const linting = linter.lint(document.uri.path, document.getText());
+
+			if (!linter.loaded()) {
+				loading("Loading ESLint", linting);
+			}
+
+			const { messages } = await linting;
 
 			span.end({ "count": messages.length });
 

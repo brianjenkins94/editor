@@ -43,6 +43,10 @@
           ],
           "slots": [
             {
+              "name": "end",
+              "description": "An icon button or two at the end of its line. One element given is kept, so what's in it can change."
+            },
+            {
               "name": "actions",
               "description": "Controls under its line, in view whether it's open or not. One element given is kept, so what's in it can change."
             },

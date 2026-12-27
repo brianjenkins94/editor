@@ -21,4 +21,9 @@ export interface RunInfo {
 	"runtime"?: "tsval" | "almostnode" | "preview" | (string & {});
 	"tests"?: RanTest[];
 	"frozeMs"?: number;
+	// (what it waits for, until it goes on)
+	"waits"?: string;
+	// (how far along it is)
+	"done"?: number;
+	"of"?: number;
 }

@@ -27,6 +27,17 @@ test("a row says how it stands on its line, opens to its body, and its actions a
 		assert.equal((await clicks()).length, 2);
 		assert.equal(await row("Waiting on someone").getAttribute("open"), null);
 
+		// What's at its end is on its line, and doesn't open it either.
+		const [stop, watch] = await Promise.all([
+			row("With a button at its end").locator("wa-button"),
+			row("With a button at its end").getByText("Watch", { "exact": true })
+		].map(async (each) => each.boundingBox()));
+
+		assert.ok(stop.x > watch.x + watch.width && Math.abs((stop.y + stop.height / 2) - (watch.y + watch.height / 2)) <= 2);
+		assert.ok(await row("With a button at its end").evaluate((each) => each.querySelector("wa-button").getBoundingClientRect().left - each.querySelector("wa-spinner").getBoundingClientRect().right) < 16);
+		await row("With a button at its end").locator("wa-button").click();
+		assert.equal(await row("With a button at its end").getAttribute("open"), null);
+
 		// Its arrow is beside its label, whatever's under them.
 		const [arrow, label] = await Promise.all([
 			row("Waiting on someone").locator("[part~=icon]"),

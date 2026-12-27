@@ -6,7 +6,29 @@ import { recipe } from "../stitches";
 export const variantText = recipe({ "color": "var(--wa-color-on-quiet)" });
 
 // A panel a toolbar's button opens: as wide whatever's in it.
-export const toolbarPanel = recipe({ "width": "300px", "maxWidth": "80vw" });
+export const toolbarPanel = recipe({
+	"width": "300px",
+	"maxWidth": "80vw",
+	"variants": {
+		"wide": {
+			"true": { "width": "30rem" }
+		}
+	}
+});
+
+// (the panel says how wide it is, not Web Awesome's own limit)
+export const popoverWidth = recipe({ "--max-width": "none" });
+
+// A line that says what's going on: as wide whatever it says, its words from its start, a thin bar under it while it's
+// partway.
+export const activityWidth = recipe({
+	"width": "26rem",
+	"maxWidth": "80vw",
+	"minWidth": "0",
+	"& wa-button::part(label)": { "flex": "1 1 0", "minWidth": "0", "textAlign": "start" },
+	"& wa-progress-bar": { "--track-height": "2px" },
+	"&:not([progress]) wa-progress-bar": { "visibility": "hidden" }
+});
 
 // A pane: its title's line, a body that scrolls and a footer, whatever order they're given in. What it's given stays its
 // own child, placed by its slot, so a framework's nodes stay where it put them.

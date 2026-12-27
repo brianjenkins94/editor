@@ -232,6 +232,20 @@ async function readPackages(context: vscode.ExtensionContext, resolved: Versions
 		"most": Math.min(MOST_WORKERS, roomFor())
 	});
 
+	let done = 0;
+	const say = (over = false): void => {
+		void Promise.resolve(vscode.commands.executeCommand("editor.does", "baseline", over
+			? undefined
+			: {
+					"title": "Reading what packages reach",
+					"state": "running",
+					"done": done,
+					"of": wanted.length
+				})).catch(() => undefined);
+	};
+
+	say();
+
 	try {
 		await Promise.all(wanted.map(async ([name, { version, tarball }]) => {
 			const asked = slices.get(name) ?? [];
@@ -261,8 +275,13 @@ async function readPackages(context: vscode.ExtensionContext, resolved: Versions
 					? error.message
 					: String(error)})`);
 			}
+
+			done += 1;
+			say();
 		}));
 	} finally {
+		say(true);
+
 		for (const worker of pool.workers()) {
 			worker.end();
 		}

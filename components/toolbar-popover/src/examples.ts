@@ -19,6 +19,16 @@ export const examples = {
 
 		return popover;
 	},
+	"Opened by something of its own": () => toolbarPopover({
+		"heading": "Downloads",
+		"wide": true,
+		"trigger": [
+			Object.assign(document.createElement("wa-button"), { "size": "s", "textContent": "3 downloading" })
+		],
+		"children": [
+			Object.assign(document.createElement("span"), { "textContent": "photos.zip" })
+		]
+	}),
 	"Only something to read": () => toolbarPopover({
 		"icon": "bug",
 		"label": "What went wrong",

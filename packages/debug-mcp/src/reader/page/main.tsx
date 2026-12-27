@@ -339,7 +339,7 @@ function Reader({ state, options, onOptions }: { "state": ReaderState; "options"
 					? <small class="reason wa-color-text-quiet">{ref + " "}</small>
 					: null}
 
-				<span class={"sentence " + sentence.tier} role="button" tabIndex={0} title={sentence.ref} onClick={open} onKeyDown={(event) => { if (event.key === "Enter") { open(); } }}>{draw(children)}</span>
+				<span class={`sentence ${sentence.tier === "dimmed" ? "wa-color-text-quiet" : sentence.tier}`} role="button" tabIndex={0} title={sentence.ref} onClick={open} onKeyDown={(event) => { if (event.key === "Enter") { open(); } }}>{draw(children)}</span>
 
 				{reasons && sentence.reason !== ""
 					? <small class="reason wa-color-text-quiet">{" " + sentence.reason}</small>

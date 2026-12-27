@@ -54,6 +54,16 @@ export const examples = {
 			line("Its first line.")
 		]
 	}),
+	"With a button at its end": () => activityRow({
+		"label": "Watch",
+		"busy": true,
+		"end": [
+			button("Stop")
+		],
+		"children": [
+			line("Since this morning.")
+		]
+	}),
 	"Its summary cut short": () => activityRow({
 		"label": "Search",
 		"summary": "Every file under packages/ that names a component by its tag, ".repeat(5),

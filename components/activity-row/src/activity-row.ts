@@ -18,6 +18,7 @@ export const definition = {
 		"open": "Its body shows (reflected)."
 	},
 	"slots": {
+		"end": "An icon button or two at the end of its line. One element given is kept, so what's in it can change.",
 		"actions": "Controls under its line, in view whether it's open or not. One element given is kept, so what's in it can change.",
 		"": "Its body, which it opens to. One element given is kept, so what's in it can change."
 	},
@@ -29,6 +30,7 @@ export class ActivityRow extends HTMLElement {
 
 	readonly #details = document.createElement("wa-details");
 	readonly #heading = document.createElement("div");
+	readonly #after = document.createElement("div");
 	readonly #label = document.createElement("span");
 	readonly #summary = document.createElement("span");
 	readonly #end = document.createElement("div");
@@ -49,13 +51,15 @@ export class ActivityRow extends HTMLElement {
 		// (cut short, so its end stays in view, and its actions go under it, however narrow this is)
 		this.#heading.className = "wa-split wa-flex-wrap wa-gap-2xs wa-text-truncate";
 		top.className = "wa-split wa-flex-nowrap wa-gap-s";
+		this.#after.className = "wa-cluster wa-flex-nowrap wa-gap-2xs";
 		line.className = "wa-caption-s wa-text-truncate";
 		this.#label.className = "wa-heading-s wa-text-nowrap";
 		this.#end.className = "wa-cluster wa-flex-nowrap wa-gap-2xs";
 		this.#status.setAttribute("appearance", "outlined");
 		this.#note.className = "wa-caption-s";
 		line.append(this.#label, "\u2002", this.#summary);
-		top.append(line, this.#end);
+		this.#after.append(this.#end);
+		top.append(line, this.#after);
 		this.#heading.append(top);
 		this.#details.append(this.#heading);
 
@@ -75,11 +79,14 @@ export class ActivityRow extends HTMLElement {
 		if (this.#details.parentNode !== this) {
 			const actions = [...this.querySelectorAll(":scope > [slot=actions]")];
 
-			for (const each of actions) {
+			const ends = [...this.querySelectorAll(":scope > [slot=end]")];
+
+			for (const each of [...actions, ...ends]) {
 				// (the line opens on Enter, which on a control in it is that control's)
 				each.addEventListener("keydown", (event) => { event.stopPropagation(); });
 			}
 
+			this.#after.append(...ends);
 			this.#heading.append(...actions);
 			this.#details.append(...this.childNodes);
 			this.append(this.#details);

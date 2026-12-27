@@ -39,7 +39,7 @@ const KEPT = 3;
 function plainLine(text: string, variant = "neutral") {
 	const line = document.createElement("div");
 
-	line.className = `sxs-plain-row wa-${variant}`;
+	line.className = `sxs-code sxs-changed wa-${variant}`;
 	line.textContent = text;
 
 	return line;
@@ -47,7 +47,10 @@ function plainLine(text: string, variant = "neutral") {
 
 // The change as text, a line under a line, where its code can't be colored.
 function plain({ before, after, rows }: DiffChange): HTMLElement {
-	const [left, right] = [before.split("\n"), after.split("\n")];
+	const [left, right] = [
+		before.split("\n"),
+		after.split("\n")
+	];
 	const near = (at: number) => rows.slice(Math.max(0, at - KEPT), at + KEPT + 1).some(({ type }) => type !== "ctx");
 	const diff = document.createElement("div");
 	let skipped = 0;
@@ -118,7 +121,10 @@ export class DiffView extends HTMLElement {
 		this.#scheme.addEventListener("change", this.#mode);
 
 		for (let around = this.parentElement; around !== null; around = around.parentElement) {
-			this.#modes.observe(around, { "attributes": true, "attributeFilter": ["class"] });
+			this.#modes.observe(around, {
+				"attributes": true,
+				"attributeFilter": ["class"]
+			});
 		}
 
 		this.#dark = this.#isDark();

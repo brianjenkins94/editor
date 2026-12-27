@@ -14,7 +14,7 @@ export interface ShellContext {
 
 export interface ShellFeature {
 	"start"?: (shell: ShellContext) => void;
-	"control"?: { "place": "start" | "end"; "Control": FunctionComponent<{ "shell": ShellContext }> };
+	"control"?: { "place": "start" | "middle" | "end"; "Control": FunctionComponent<{ "shell": ShellContext }> };
 	"Overlay"?: FunctionComponent<{ "shell": ShellContext }>;
 }
 

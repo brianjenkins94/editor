@@ -25,5 +25,16 @@ test("its button opens a titled panel, which closes on a click outside or as it'
 		await page.locator("h1").click();
 		await said("popover-hide");
 		assert.equal(await branch.getAttribute("open"), null);
+
+		const own = example("Opened by something of its own");
+
+		assert.equal(await own.locator("icon-button").count(), 0);
+		await own.getByText("3 downloading").click();
+		await own.getByText("photos.zip").waitFor({ "state": "visible" });
+		assert.equal(await own.locator("wa-popover").evaluate((popover) => {
+			const [shown, panel] = [popover.shadowRoot.querySelector("[part~=body]"), popover.firstElementChild].map((each) => each.getBoundingClientRect());
+
+			return panel.right <= shown.right;
+		}), true);
 	});
 });

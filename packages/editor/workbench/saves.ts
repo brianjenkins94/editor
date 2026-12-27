@@ -17,6 +17,7 @@ import { trialRunner } from "../run/trial";
 import { blobOid } from "../shared/blob-oid";
 import { CODE, isTestFile } from "../shared/test-selection";
 import { askAgent } from "./agent-ask";
+import { does } from "./doing";
 import { KeptAnswers } from "./jobs";
 import { readText, runsWritten } from "./runs";
 import { leftAs, unneeded } from "./unneeded";
@@ -186,6 +187,14 @@ export function installSaves(vscode: typeof vscodeApi, buffer: SharedArrayBuffer
 			}
 
 			void refreshPane(vscode.commands, VIEW, uri.toString());
+			does(`saves:${uri.path}`, found.length === 0
+				? undefined
+				: {
+						"title": `${vscode.workspace.asRelativePath(uri, false)}: ${countOf(found.length, "suggestion")}`,
+						"state": "yours",
+						"says": "take out or leave, in the Margin",
+						"opens": { "path": uri.path, "line": found[0].parts[0].start[0] }
+					});
 		}
 	}
 
@@ -265,14 +274,18 @@ export function installSaves(vscode: typeof vscodeApi, buffer: SharedArrayBuffer
 		jobs ??= createJobs({
 			"save": async ({ id }, step) => work.get(id)(step.run)
 		}, { "storage": new KeptAnswers() }, parent);
+		run.update({ "waits": "another save's job" });
 		work.set(run.id, async function(step) {
+			run.update({ "waits": undefined });
 			found = await unneeded(uri.path, source, tests, step, async function(test, without, ms, signal) {
 				// (a spec of the editor's own opens pages, which a trial can't)
 				if (/["']@playwright\/test["']/u.test(readText(`${root}/${test}`))) {
 					return undefined;
 				}
 
+				run.update({ "waits": "what you're running" });
 				await idle(signal);
+				run.update({ "waits": undefined });
 				signal.throwIfAborted();
 				trials += 1;
 
@@ -283,7 +296,9 @@ export function installSaves(vscode: typeof vscodeApi, buffer: SharedArrayBuffer
 				}, { "once": true });
 
 				return tried(vscode.Uri.joinPath(folder.uri, test), root, without, ms, stopped.promise, () => undefined);
-			}, async (asked) => left().includes(await blobOid(asked)));
+			}, async (asked) => left().includes(await blobOid(asked)), (done, of) => {
+				run.update({ "done": done, "of": of });
+			});
 		});
 
 		const job = jobs.start("save", { "id": run.id });

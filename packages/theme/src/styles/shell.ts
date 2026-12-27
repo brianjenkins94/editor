@@ -8,8 +8,8 @@ import { css, globalCss } from "../stitches";
 export const injectGlobals = globalCss({
 	// `clip`, not `hidden`: the shell page must never scroll, and a hidden overflow still scrolls programmatically — as
 	// when VS Code focuses an editor in a dock panel mid-layout and the browser scrolls the page to show it.
-	"html, body": { "height": "100%", "margin": 0, "overflow": "clip" },
-	"body": { "backgroundColor": "var(--wa-color-surface-default)", "color": "var(--wa-color-text-normal)", "fontFamily": "var(--wa-font-family-body)" },
+	"html, body": { "height": "100%", "overflow": "clip" },
+	"body": { "backgroundColor": "var(--wa-color-surface-default)", "color": "var(--wa-color-text-normal)" },
 	// The shell fills the viewport; it has no menu.
 	".wa-shell": { "height": "100vh", "--menu-width": "0px" }
 });
@@ -34,11 +34,8 @@ export const railRegion = css({ "paddingBlockStart": "var(--wa-space-2xs)" });
 // Keeps an imperatively-mounted region (the git panel) in the DOM but out of view while its pane is collapsed.
 export const sideHost = css({ "flex": "1 1 0", "minHeight": 0 });
 
-// The dock fills the `main` region (the editor iframe is its fixed panel); the diff overlay covers it when a file is opened.
 // The editor, filling the main region.
 export const editorFrame = css({
-	"position": "absolute",
-	"inset": 0,
 	"display": "block",
 	"width": "100%",
 	"height": "100%",
@@ -54,8 +51,6 @@ export const overlay = css({
 	"zIndex": 20,
 	"backgroundColor": "var(--wa-color-surface-default)"
 });
-
-/** A preview window's page, filling its body, on a browser page's own background (a frame is transparent). */
 
 /** A preview window's body: its page, and DevTools under it while it's docked, edge to edge, so the page has all of it. */
 export const previewBody = css({ "--app-window-padding": "0" });

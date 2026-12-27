@@ -16,6 +16,7 @@ declare module "preact" {
 			"wa-dialog": WaAttributes;
 			"wa-icon": WaAttributes;
 			"action-callout": WaAttributes;
+			"activity-line": WaAttributes;
 			"async-view": WaAttributes;
 			"badge-line": WaAttributes;
 			"confirm-inline": WaAttributes;

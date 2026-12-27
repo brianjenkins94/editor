@@ -1,7 +1,9 @@
 /** @jsxImportSource preact */
+import type { StepSaid } from "../shared/startup";
 import type { ShellContext, ShellFeature } from "./feature";
 import type { RepoBinding } from "./github-auth";
 import { instance } from "../shared/instance";
+import { STARTUP } from "../shared/startup";
 import { WORKSPACE_BYTES } from "../shared/workspace-bytes";
 import { addressRepo, showRepo } from "./address";
 import { createStore, errText, githubLog, shared, statusOf, useStore } from "./feature";
@@ -122,6 +124,11 @@ function closeRepo(): void {
 	state.set({ "error": undefined, "behind": undefined, "caught": undefined });
 }
 
+// (the workbench says it's over once a repository's files are written: until then it's downloading, or being opened)
+function startupSays(repository: StepSaid["state"], title?: string): void {
+	shell?.hub.publish(STARTUP, { "step": "repository", "state": repository, "title": title } satisfies StepSaid);
+}
+
 async function fromAddress(rpc: ShellContext["rpc"]): Promise<void> {
 	await signInSettled;
 
@@ -147,6 +154,10 @@ async function fromAddress(rpc: ShellContext["rpc"]): Promise<void> {
 		return true;
 	});
 
+	if (!ran) {
+		startupSays("exited");
+	}
+
 	if (!ran && addressRepo() !== undefined) {
 		githubLog.info("another tab is loading into this workspace: this one waits for a reload");
 		shared.set({ "githubOpen": true });
@@ -163,6 +174,7 @@ async function fromAddressNow(rpc: ShellContext["rpc"]): Promise<void> {
 
 	if ("error" in asked) {
 		githubLog.warn("the workspace's origin went unanswered: it's kept", asked);
+		startupSays("exited");
 
 		return;
 	}
@@ -172,6 +184,8 @@ async function fromAddressNow(rpc: ShellContext["rpc"]): Promise<void> {
 	shared.set({ "boundRepo": bound });
 
 	if (wanted === undefined || `${bound?.owner}/${bound?.repo}`.toLowerCase() === `${wanted.owner}/${wanted.repo}`.toLowerCase()) {
+		startupSays("exited");
+
 		if (bound !== undefined) {
 			await behindGitHub(rpc, bound);
 		}
@@ -182,12 +196,18 @@ async function fromAddressNow(rpc: ShellContext["rpc"]): Promise<void> {
 	shared.set({ "githubOpen": true });
 
 	if (bound !== undefined) {
+		startupSays("exited");
 		state.set({ "input": `${wanted.owner}/${wanted.repo}`, "error": `This workspace is ${bound.owner}/${bound.repo}. Load opens ${wanted.owner}/${wanted.repo} in its place. What of ${bound.owner}/${bound.repo} isn't pushed is kept in this browser, and comes back when it's loaded again.` });
 
 		return;
 	}
 
+	startupSays("loading", `Loading ${wanted.owner}/${wanted.repo}`);
 	await loadRepo(`${wanted.owner}/${wanted.repo}`);
+
+	if (state.get().error !== undefined) {
+		startupSays("failed");
+	}
 }
 
 async function behindGitHub(rpc: ShellContext["rpc"], bound: RepoBinding): Promise<void> {
@@ -228,11 +248,13 @@ async function fastForward(): Promise<void> {
 			if (pulled.outcome === "conflicts") {
 				state.set({ "error": `GitHub changed files you've changed here, so it can't catch up: ${(pulled.conflicts ?? []).join(", ")}` });
 			} else if (pulled.outcome === "merge conflicts") {
-				state.set({ "behind": undefined, "error": `GitHub and this workspace changed the same lines of ${(pulled.conflicts ?? []).join(", ")}: both are marked in the file${pulled.conflicts?.length === 1
+				state.set({ "behind": undefined,
+"error": `GitHub and this workspace changed the same lines of ${(pulled.conflicts ?? []).join(", ")}: both are marked in the file${pulled.conflicts?.length === 1
 					? ""
 					: "s"}. Settle them and commit.` });
 			} else {
-				state.set({ "behind": undefined, "caught": `${pulled.outcome === "merged"
+				state.set({ "behind": undefined,
+"caught": `${pulled.outcome === "merged"
 					? "Merged"
 					: "Caught up with"} GitHub (${String(pulled.files?.length ?? 0)} files).` });
 			}

@@ -20,9 +20,9 @@
  * `body-height` sets). Its controls are icon-buttons, so it needs Web Awesome (D-68); its frame reads Web Awesome's
  * tokens' defaults where its theme isn't loaded.
  */
-import "@brianjenkins94/icon-button";
 import { component } from "theme/component";
 import { recipe } from "theme/stitches";
+import "@brianjenkins94/icon-button";
 
 /** What it takes and fires: its custom-elements.json and `appWindow()`'s options are made from this. */
 export const definition = {
@@ -48,31 +48,38 @@ export const definition = {
 	}
 } as const;
 
+// Its bar over its body, whatever order they're given in, and the body's children one over another.
 const frame = recipe({
 	"position": "fixed",
 	"zIndex": "var(--app-window-z, 2147483000)",
 	"maxWidth": "calc(100vw - var(--wa-space-m))",
 	"maxHeight": "calc(100vh - var(--wa-space-m))",
 	"display": "grid",
-	"gridTemplateColumns": "minmax(0, 1fr) auto auto",
-	"gridTemplateRows": "auto var(--app-window-body-height, minmax(0, 1fr))",
-	"gridTemplateAreas": "\"title actions controls\" \"body body body\"",
+	"grid": "auto var(--app-window-body-height, minmax(0, 1fr)) / minmax(0, 1fr) auto auto",
 	"boxSizing": "border-box",
 	"overflow": "hidden",
 	"background": "var(--wa-color-surface-raised)",
 	"border": "var(--wa-panel-border-width) var(--wa-panel-border-style) var(--wa-color-surface-border)",
 	"borderRadius": "var(--wa-panel-border-radius)",
 	"boxShadow": "var(--wa-shadow-l)",
-	"& > *": { "gridArea": "body", "minWidth": 0, "minHeight": 0, "padding": "var(--app-window-padding, var(--wa-space-s))", "overflow": "hidden" },
-	"& > * > iframe": { "display": "block", "border": 0, "width": "100%", "height": "100%" },
-	"& > .app-window-title, & > [slot=header-actions], & > .app-window-controls": { "padding": "var(--wa-space-2xs)", "borderBottom": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)", "alignSelf": "stretch", "display": "flex", "alignItems": "center" },
-	// The title takes the header's room (all of it a drag handle) and gives it up: a long title truncates.
-	"& > .app-window-title": { "gridArea": "title", "paddingInlineStart": "var(--wa-space-s)", "cursor": "grab", "userSelect": "none", "touchAction": "none" },
-	"& > .app-window-title.dragging": { "cursor": "grabbing" },
-	"& > [slot=header-actions], & > .app-window-controls": { "gap": "var(--wa-space-3xs)" },
-	"& > [slot=header-actions]": { "gridArea": "actions", "borderInlineEnd": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)" },
-	"& > [slot=header-actions]:empty": { "display": "none" },
-	"& > .app-window-controls": { "gridArea": "controls", "paddingInlineEnd": "var(--wa-space-s)" },
+	"& > *": { "padding": "var(--wa-space-2xs)", "borderBottom": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)" },
+	"& > :not([slot], [data-bar])": {
+		"gridArea": "2 / 1 / 3 / -1",
+		"minHeight": 0,
+		"padding": "var(--app-window-padding, var(--wa-space-s))",
+		"border": 0,
+		"overflow": "hidden"
+	},
+	// (all the room the bar has is the title's, to drag it by)
+	"& > [data-bar=title]": {
+		"gridArea": "1 / 1",
+		"alignContent": "center",
+		"padding": "var(--wa-space-2xs) var(--wa-space-s)",
+		"cursor": "grab",
+		"userSelect": "none",
+		"touchAction": "none"
+	},
+	"& > [data-bar=controls]": { "gridArea": "1 / 3" },
 	// Collapsed, the body's row is nothing and the frame clips it, whatever display its content is given.
 	"&[collapsed]": { "gridTemplateRows": "auto 0" }
 });
@@ -83,7 +90,9 @@ const STORE = "wa-win:";
 
 function loadState(key: string | null): Persisted {
 	try {
-		return key === null ? {} : JSON.parse(localStorage.getItem(STORE + key) ?? "{}") as Persisted;
+		return key === null
+			? {}
+			: JSON.parse(localStorage.getItem(STORE + key) ?? "{}") as Persisted;
 	} catch {
 		return {};
 	}
@@ -92,7 +101,10 @@ function loadState(key: string | null): Persisted {
 function saveState(key: string | null, patch: Persisted): void {
 	try {
 		if (key !== null) {
-			localStorage.setItem(STORE + key, JSON.stringify({ ...loadState(key), ...patch }));
+			localStorage.setItem(STORE + key, JSON.stringify({
+				...loadState(key),
+				...patch
+			}));
 		}
 	} catch {
 		/* private mode / disabled */
@@ -100,7 +112,13 @@ function saveState(key: string | null, patch: Persisted): void {
 }
 
 export class AppWindow extends HTMLElement {
-	public static observedAttributes = ["label", "closable", "collapsed", "width", "body-height"];
+	public static observedAttributes = [
+		"label",
+		"closable",
+		"collapsed",
+		"width",
+		"body-height"
+	];
 
 	/** Where it opens when it has no place of its own saved. Default: centred. */
 	public "initialLeft"?: number;
@@ -115,7 +133,9 @@ export class AppWindow extends HTMLElement {
 	public constructor() {
 		super();
 		this.#title.className = "app-window-title wa-text-truncate wa-font-weight-semibold";
-		this.#controls.className = "app-window-controls";
+		this.#title.dataset["bar"] = "title";
+		this.#controls.className = "app-window-controls wa-cluster wa-flex-nowrap wa-gap-3xs";
+		this.#controls.dataset["bar"] = "controls";
 
 		this.#collapse.setAttribute("icon", "minus");
 		this.#collapse.setAttribute("label", "Collapse");
@@ -168,7 +188,9 @@ export class AppWindow extends HTMLElement {
 
 			this.#placed = true;
 			this.collapsed = state.collapsed ?? this.collapsed;
-			const initial = (name: string, property?: number) => property ?? (this.hasAttribute(name) ? Number(this.getAttribute(name)) : undefined);
+			const initial = (name: string, property?: number) => property ?? (this.hasAttribute(name)
+				? Number(this.getAttribute(name))
+				: undefined);
 
 			this.moveTo(state.left ?? initial("initial-left", this.initialLeft) ?? (window.innerWidth - this.offsetWidth) / 2, state.top ?? initial("initial-top", this.initialTop) ?? (window.innerHeight - this.offsetHeight) / 2 - 24);
 		}
@@ -207,8 +229,12 @@ export class AppWindow extends HTMLElement {
 	// Its `width` and its body's height (`body-height`), in px: the body's row is that tall, so what's in it has a definite
 	// height to measure (an iframe does, at boot).
 	#size(): void {
-		this.style.width = this.hasAttribute("width") ? this.getAttribute("width") + "px" : "";
-		this.style.setProperty("--app-window-body-height", this.hasAttribute("body-height") ? this.getAttribute("body-height") + "px" : null);
+		this.style.width = this.hasAttribute("width")
+			? this.getAttribute("width") + "px"
+			: "";
+		this.style.setProperty("--app-window-body-height", this.hasAttribute("body-height")
+			? this.getAttribute("body-height") + "px"
+			: null);
 	}
 	/* eslint-enable webawesome/no-inline-styles */
 
@@ -224,17 +250,18 @@ export class AppWindow extends HTMLElement {
 		const title = this.#title;
 
 		title.setPointerCapture(event.pointerId);
-		title.classList.add("dragging");
 
 		const move = (moving: PointerEvent): void => {
 			this.moveTo(moving.clientX - offsetX, moving.clientY - offsetY);
 		};
 
 		const up = (): void => {
-			title.classList.remove("dragging");
 			title.removeEventListener("pointermove", move);
 			title.removeEventListener("pointerup", up);
-			saveState(this.storageKey, { "left": Number.parseInt(this.style.left, 10), "top": Number.parseInt(this.style.top, 10) });
+			saveState(this.storageKey, {
+				"left": Number.parseInt(this.style.left, 10),
+				"top": Number.parseInt(this.style.top, 10)
+			});
 		};
 
 		title.addEventListener("pointermove", move);

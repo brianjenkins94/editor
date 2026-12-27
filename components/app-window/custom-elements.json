@@ -112,10 +112,6 @@
               "default": "calc(1 * 0.25rem)"
             },
             {
-              "name": "--wa-space-3xs",
-              "default": "calc(1 * 0.125rem)"
-            },
-            {
               "name": "--wa-space-m",
               "default": "calc(1 * 1rem)"
             },

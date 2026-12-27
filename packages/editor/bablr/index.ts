@@ -8,6 +8,7 @@ import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { createRpcClient, portTransport, serve } from "@brianjenkins94/hub";
 import { createPool, roomFor } from "@brianjenkins94/pool";
 import { blobOid } from "../shared/blob-oid";
+import { does } from "../workbench/doing";
 import { blobText, status } from "../workbench/git-engine";
 
 const DIR = "/workspace";
@@ -122,8 +123,32 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 		return one;
 	}
 
+	// (all its workers' jobs are one thing under way)
+	let asked = 0;
+
+	async function counted<T>(job: () => Promise<T>): Promise<T> {
+		const say = (by: number): void => {
+			asked += by;
+			does("bablr", asked === 0
+				? undefined
+				: {
+						"title": "Reading code",
+						"state": "running",
+						"says": `${String(asked)} to go, ${String(Math.min(asked, pool.limit()))} at once`
+					});
+		};
+
+		say(1);
+
+		try {
+			return await job();
+		} finally {
+			say(-1);
+		}
+	}
+
 	// (what someone's waiting to see goes before what a run left to be placed, or the spans its trace is kept by)
-	const ask = async <T>(name: string, args: unknown, signal?: AbortSignal, wanted = () => 3): Promise<T> => pool.run(name, sourceBytes(args), async (one, did) => log.span("editor.bablr.ask", {
+	const ask = async <T>(name: string, args: unknown, signal?: AbortSignal, wanted = () => 3): Promise<T> => counted(() => pool.run(name, sourceBytes(args), async (one, did) => log.span("editor.bablr.ask", {
 		"op": name,
 		"worker": one.number,
 		"bytes": sourceBytes(args),
@@ -139,7 +164,7 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 			: 0);
 
 		return answer as T;
-	}), wanted);
+	}), wanted));
 
 	const parsing = async (text: string, signal?: AbortSignal): Promise<Parse> => {
 		const { why } = await ask<{ "why"?: string }>("parse", { "source": text }, signal);

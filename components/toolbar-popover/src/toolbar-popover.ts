@@ -1,20 +1,22 @@
 import { component } from "theme/component";
-import { toolbarPanel } from "theme/styles/components";
+import { popoverWidth, toolbarPanel } from "theme/styles/components";
 import "@brianjenkins94/icon-button";
 import "theme/components/popover";
 
 // What it takes and fires: its custom-elements.json and `toolbarPopover()`'s options are made from this.
 export const definition = {
 	"tag": "toolbar-popover",
-	"description": "An icon button and the panel it opens.",
+	"description": "An icon button, or what it's given in its place, and the panel it opens.",
 	"attributes": {
 		"icon": "The button's icon, from theme/icons.",
 		"label": "What the button is: its accessible name, and its tooltip.",
 		"heading": "The panel's title.",
 		"placement": "Where the panel opens, as wa-popover's: bottom-start unless set.",
+		"wide": "The panel is as wide as a list of things needs.",
 		"open": "The panel is open (reflected)."
 	},
 	"slots": {
+		"trigger": "What opens it, in place of the icon button.",
 		"": "What's in the panel. In a framework, one element, which it keeps."
 	},
 	"events": {
@@ -28,6 +30,7 @@ let made = 0;
 export class ToolbarPopover extends HTMLElement {
 	public static observedAttributes = Object.keys(definition.attributes);
 
+	readonly #made: string;
 	readonly #button = document.createElement("icon-button");
 	readonly #popover = document.createElement("wa-popover");
 	readonly #panel = document.createElement("div");
@@ -36,10 +39,8 @@ export class ToolbarPopover extends HTMLElement {
 	public constructor() {
 		super();
 		made += 1;
-		this.#button.id = "toolbar-popover-" + String(made);
-		this.#popover.setAttribute("for", this.#button.id);
+		this.#made = "toolbar-popover-" + String(made);
 		this.#heading.className = "wa-heading-s";
-		this.#panel.className = "wa-stack wa-gap-xs " + toolbarPanel().className;
 		this.#panel.setAttribute("role", "group");
 		this.#panel.append(this.#heading);
 		this.#popover.append(this.#panel);
@@ -60,9 +61,15 @@ export class ToolbarPopover extends HTMLElement {
 
 	public connectedCallback(): void {
 		if (this.#popover.parentNode !== this) {
+			const trigger = this.querySelector(":scope > [slot=trigger]") ?? this.#button;
+
+			trigger.remove();
+			trigger.id = this.#made;
 			this.classList.add("wa-cluster", "wa-gap-0");
 			this.#panel.append(...this.childNodes);
-			this.append(this.#button, this.#popover);
+			this.#popover.className = popoverWidth().className;
+			this.append(trigger, this.#popover);
+			this.#popover.setAttribute("for", trigger.id);
 		}
 	}
 
@@ -72,6 +79,9 @@ export class ToolbarPopover extends HTMLElement {
 		this.#button.setAttribute("icon", this.getAttribute("icon") ?? "");
 		this.#button.setAttribute("label", this.getAttribute("label") ?? "");
 		this.#heading.textContent = heading;
+		this.#panel.className = "wa-stack wa-gap-xs " + toolbarPanel({
+			"wide": this.hasAttribute("wide")
+		}).className;
 		this.#panel.setAttribute("aria-label", heading);
 		this.#popover.setAttribute("placement", this.getAttribute("placement") ?? "bottom-start");
 		this.#popover.toggleAttribute("open", this.hasAttribute("open"));

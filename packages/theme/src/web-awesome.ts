@@ -17,7 +17,6 @@ export const tokens: Readonly<Record<string, string>> = {
 	"--wa-panel-border-width": "calc(1 * 0.0625rem)",
 	"--wa-shadow-l": "calc(0 * 0.5rem) calc(1 * 0.5rem) calc(1 * 0.5rem) calc(-0.5 * 0.5rem) color-mix( in oklab, #101219 calc(1 * 4% + 8%), transparent )",
 	"--wa-space-2xs": "calc(1 * 0.25rem)",
-	"--wa-space-3xs": "calc(1 * 0.125rem)",
 	"--wa-space-m": "calc(1 * 1rem)",
 	"--wa-space-s": "calc(1 * 0.75rem)"
 };

@@ -470,6 +470,10 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 						output.appendLine(line);
 						said?.(line);
 					},
+					// (one that listens is a server, which runs until it's stopped)
+					"listening": function(port) {
+						run.update({ "kind": "service", "port": port });
+					},
 					"write": function(_stream, data) {
 						output.append(data);
 						said?.(data.replace(/\n$/u, ""));

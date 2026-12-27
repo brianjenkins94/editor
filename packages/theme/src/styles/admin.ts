@@ -20,15 +20,6 @@ export const adminStyles = stylesheet({
 	".pair": {
 		"--min-column-size": "24rem"
 	},
-	"nav[slot=\"navigation\"] a": {
-		"padding": "var(--wa-space-xs) var(--wa-space-s)",
-		"borderRadius": "var(--wa-border-radius-m)"
-	},
-	"nav[slot=\"navigation\"] a.active": {
-		"background": "var(--wa-color-brand-fill-quiet)",
-		"color": "var(--wa-color-brand-on-quiet)",
-		"fontWeight": "var(--wa-font-weight-semibold)"
-	},
 	"main": {
 		"padding": "var(--wa-space-l)"
 	},

@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "ActivityLine",
+          "tagName": "activity-line",
+          "description": "What's going on, in one line that keeps its width whatever it says. It's a button, for what opens the whole of it.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "text",
+              "description": "What's going on, or what did last: cut short where there's no room."
+            },
+            {
+              "name": "icon",
+              "description": "How the last went, from theme/icons, in place of the spinner."
+            },
+            {
+              "name": "busy",
+              "description": "It's going: a spinner before it."
+            },
+            {
+              "name": "progress",
+              "description": "How far along it is, from 0 to 100: a bar under it."
+            },
+            {
+              "name": "note",
+              "description": "Something small at its end, as how many more there are."
+            },
+            {
+              "name": "wanted",
+              "description": "What waits on whoever's looking, as a badge at its end."
+            }
+          ],
+          "slots": [],
+          "events": [],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-badge",
+            "wa-button",
+            "wa-icon",
+            "wa-progress-bar",
+            "wa-spinner"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "ActivityLine",
+          "declaration": {
+            "name": "ActivityLine",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "activity-line",
+          "declaration": {
+            "name": "ActivityLine",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

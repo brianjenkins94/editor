@@ -172,7 +172,7 @@ function Shell({ me, onSignOut }: { "me": Me; "onSignOut": () => void }) {
 									: path === "/queue" ? <QueuePage query={query} />
 									: path === "/account" ? <AccountPage api={ACCOUNT} />
 								: <Overview switch={me.permissions.includes("maintenance:switch") ? <><KillSwitch maintenance={me.maintenance} /><Switches switches={me.switches} /></> : undefined} />;
-	const link = (href: string, label: string, active: boolean) => <a href={href} data-drawer="close" class={active ? "wa-link-plain active" : "wa-link-plain"}>{label}</a>;
+	const link = (href: string, label: string, active: boolean) => <wa-button href={href} data-drawer="close" size="s" variant={active ? "brand" : "neutral"} appearance={active ? "filled" : "plain"}>{label}</wa-button>;
 
 	useEffect(() => {
 		void get<{ "users": { "id": string; "githubId": number | null }[] }>("/users").then(({ users }) => users.find((user) => user.id === me.user)).then((self) => (self === undefined || self.githubId === null ? undefined : loginOf(self.githubId))).then(setLogin, () => undefined);
@@ -190,7 +190,7 @@ function Shell({ me, onSignOut }: { "me": Me; "onSignOut": () => void }) {
 					<wa-button size="s" appearance="outlined" onClick={onSignOut}>Sign out</wa-button>
 				</div>
 			</header>
-			<nav slot="navigation" class="wa-stack wa-gap-2xs">
+			<nav slot="navigation" class="wa-stack wa-gap-2xs wa-align-items-start">
 				{link("#/", "Overview", path === "/")}
 				{link("#/users", "Users", path.startsWith("/users"))}
 				{link("#/sessions", "Sign-ins", path === "/sessions")}
