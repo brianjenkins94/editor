@@ -12,7 +12,7 @@ import { blobOid } from "../../shared/blob-oid";
 import { listenForValues } from "./posted";
 import { rowsOf, turnOf } from "./rows";
 import { keepAsRan, keepRun, keptRuns } from "./runs";
-import { inputOf, placedIn, traceKey } from "./traces";
+import { placedIn, traceKey } from "./traces";
 
 // (`run`, once it's kept, is the id its run is kept under: a session's own is the debugger's)
 interface Session { "id": string; "run"?: string; "values": LiveValue[]; "calls": Map<number, LiveCall>; "dropped": number; "picked": Map<string, number>; "held"?: string; "anchors"?: Anchors; "at": number; "done"?: boolean; "end"?: RunEnd; "count": number; "key"?: string; "now"?: LivePlace; "live"?: true }
@@ -744,7 +744,7 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 					endedCame(session.id, live, ended);
 				});
 			} else if (event === "effects") {
-				inputsOf.set(session.id, (body as EffectsEvent).effects.filter((effect) => effect.how === "made" || effect.how === "given").map((effect) => inputOf(effect.capability, effect.resource)));
+				inputsOf.set(session.id, (body as EffectsEvent).effects.filter((effect) => effect.how === "made" || effect.how === "given").map((effect) => `${effect.capability} ${effect.resource}`));
 			} else if (event === "coverage") {
 				const executed = new Map<string, [[number, number], [number, number]][]>();
 

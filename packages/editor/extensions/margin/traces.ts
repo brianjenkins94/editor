@@ -60,8 +60,9 @@ export interface Span { "id": string; "start": number; "end": number }
 
 /** The text's top-level declarations: the spans nothing but the whole program contains. */
 function topLevel(spans: Span[]): Span[] {
+	// (the widest first of those that start together, as a declaration and its first word do: so the program's the first)
 	const sorted = spans.toSorted((left, right) => left.start - right.start || right.end - left.end);
-	const root = sorted.find((span) => sorted.every((other) => other.start >= span.start && other.end <= span.end));
+	const [root] = sorted;
 	const tops: Span[] = [];
 
 	for (const span of sorted) {
@@ -131,124 +132,183 @@ export function placedIn(spans: Span[], trace: RunTrace, executed: [number, numb
 	};
 }
 
-/** An input as a run lists it: a URL without its query and fragment (a token rides there), anything else as it is. */
-export function inputOf(capability: string, resource: string): string {
-	const shown = capability.startsWith("net")
-		? resource.replace(/[?#].*$/u, "")
-		: resource;
-
-	return `${capability} ${shown}`.trim();
-}
-
 /** What makes a run the same run as another: the text it ran, its inputs, its values and its end. */
 export function traceKey(trace: RunTrace): string {
 	// By its code's spans when it has them — a reformat, a comment or an edit to code it didn't run leaves it the same
 	// run — else by the exact text and lines.
-	if (trace.declarations !== undefined && trace.declarations.length > 0) {
-		return digest(JSON.stringify([
-			trace.declarations,
-			trace.inputs,
-			trace.values.map((each) => [
-				each.span ?? each.line,
-				each.name,
-				each.kind,
-				each.call,
-				each.turns,
-				each.value ?? null
-			]),
-			trace.end === undefined
-				? null
-				: [trace.end.kind]
-		]));
-	}
-
 	return digest(JSON.stringify([
-		trace.oid,
+		trace.declarations ?? trace.oid,
 		trace.inputs,
 		trace.values.map((each) => [
-			each.line,
+			each.span ?? each.line,
 			each.name,
 			each.kind,
 			each.call,
 			each.turns,
-			each.value ?? null
+			each.value
 		]),
 		trace.end === undefined
 			? null
-			: [trace.end.kind, trace.end.line]
+			: [
+					trace.end.kind,
+					...trace.declarations === undefined
+						? [trace.end.line]
+						: []
+				]
 	]));
 }
 
 if (isEntry(import.meta)) {
-	void (async function() {
-		const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
-		const run = (id: string, values: TraceValue[], inputs: string[] = [], at = "2026-10-22T10:00:00.000Z"): RunTrace => ({
-			"id": id,
-			"file": "src/a.js",
-			"oid": "abc",
-			"trigger": "edit",
-			"at": at,
-			"count": 1,
-			"inputs": inputs,
-			"values": values,
-			"calls": [],
-			"source": "const x = 1;"
-		});
-		const x = (value: string): TraceValue => ({
-			"line": 0,
-			"name": "x",
-			"kind": "bind",
-			"call": 0,
-			"turns": [],
-			"value": value
-		});
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 
-		assert.equal(inputOf("net", "https://api.example.com/rates?key=SECRET#x"), "net https://api.example.com/rates");
-		assert.equal(inputOf("fs:read", "/workspace/.env"), "fs:read /workspace/.env");
+	// Spans, as BABLR gives them, a node's own before it: a program [0,40) of two declarations, [0,15) (which its first word
+	// starts with, and a statement [2,10) and a value [4,6) are in) and [20,38).
+	const spans: Span[] = [
+		{ "id": "word", "start": 0, "end": 1 },
+		{ "id": "name", "start": 0, "end": 2 },
+		{ "id": "val", "start": 4, "end": 6 },
+		{ "id": "stmt", "start": 2, "end": 10 },
+		{ "id": "fnA", "start": 0, "end": 15 },
+		{ "id": "fnB", "start": 20, "end": 38 },
+		{ "id": "prog", "start": 0, "end": 40 }
+	];
 
-		// Spans: a program [0,40) of two declarations, [0,15) (with a statement [2,10) and a value [4,6) in it) and [20,38).
-		const spans: Span[] = [
-			{ "id": "prog", "start": 0, "end": 40 },
-			{ "id": "fnA", "start": 0, "end": 15 },
-			{ "id": "stmt", "start": 2, "end": 10 },
-			{ "id": "val", "start": 4, "end": 6 },
-			{ "id": "fnB", "start": 20, "end": 38 }
-		];
+	assert.deepEqual(topLevel(spans).map((span) => span.id), ["fnA", "fnB"]);
+	assert.equal(spanAround(spans, 4, 6)?.id, "val");
+	assert.equal(spanAround(spans, 3, 9)?.id, "stmt");
+	assert.equal(spanAround(spans, 5, 12)?.id, "fnA");
+	assert.equal(spanAround(spans, 16, 18)?.id, "prog");
+	assert.equal(spanAround(spans.toReversed(), 4, 6)?.id, "val");
+	assert.deepEqual(declarationsHolding(spans, [
+		[25, 30],
+		[3, 9]
+	]), ["fnA", "fnB"], "in one order, whichever ran first");
+	assert.deepEqual(declarationsHolding(spans, [
+		[16, 18]
+	]), [], "what's between declarations holds nothing");
 
-		assert.deepEqual(topLevel(spans).map((span) => span.id), ["fnA", "fnB"]);
-		assert.equal(spanAround(spans, 4, 6)?.id, "val");
-		assert.equal(spanAround(spans, 3, 9)?.id, "stmt");
-		assert.deepEqual(declarationsHolding(spans, [
-			[3, 9],
-			[25, 30],
-			[16, 18]
-		]), ["fnA", "fnB"], "what's between declarations holds nothing");
+	const ran: RunTrace = {
+		"id": "a",
+		"file": "src/a.js",
+		"oid": "abc",
+		"trigger": "edit",
+		"at": "2026-10-22T10:00:00.000Z",
+		"count": 1,
+		"inputs": ["fs:read /workspace/.env"],
+		"values": [
+			{
+				"line": 0,
+				"name": "x",
+				"kind": "bind",
+				"call": 0,
+				"turns": [],
+				"at": [4, 6],
+				"value": "1"
+			}
+		],
+		"calls": [],
+		"end": { "kind": "crashed", "line": 1 }
+	};
+	const [value] = ran.values;
+	const call: TraceCall = {
+		"id": 1,
+		"name": "b",
+		"line": 3,
+		"at": [20, 38]
+	};
 
-		// Identified by its code: its lines moved (an edit above, a reformat) — the same run; a declaration it ran changed —
-		// another.
-		const placed = (line: number, declarations = ["fnA"]): RunTrace => ({
-			...run("s", [
+	// Placed by whatever says a declaration ran: a statement of it, a value in it, or a call of one with nothing in it.
+	const placed = placedIn(spans, ran, []);
+
+	assert.deepEqual(placed, {
+		...ran,
+		"declarations": ["fnA"],
+		"values": [
+			{ ...value, "span": "val" }
+		]
+	});
+	assert.deepEqual(placedIn(spans, ran, [
+		[25, 30]
+	]).declarations, ["fnA", "fnB"]);
+	assert.deepEqual(placedIn(spans, {
+		...ran,
+		"calls": [call]
+	}, []).declarations, ["fnA", "fnB"]);
+
+	// (a value or a call with no place of its own, as an input's, or in a text with no spans, stays as it is)
+	const { "at": _, ...unplaced } = value;
+	const elsewhere = {
+		...ran,
+		"values": [unplaced],
+		"calls": [
+			{ "id": 1, "name": "b", "line": 3 }
+		]
+	};
+
+	assert.deepEqual(placedIn(spans, elsewhere, []), elsewhere);
+	assert.deepEqual(placedIn([], ran, []), ran);
+
+	// Identified by its code: its lines moved (an edit above, a reformat), it's the same run.
+	assert.equal(traceKey({
+		...placed,
+		"oid": "moved",
+		"values": [
+			{ ...placed.values[0], "line": 7 }
+		],
+		"end": { "kind": "crashed", "line": 8 }
+	}), traceKey(placed));
+
+	// Anything it did otherwise, or a declaration it ran changed, it's another; and with no declarations, by its text.
+	const others: RunTrace[] = [
+		placed,
+		ran,
+		...[placed, ran].flatMap((run): RunTrace[] => [
+			{ ...run, "inputs": [] },
+			{ ...run, "end": undefined },
+			{
+				...run,
+				"end": { "kind": "stopped", "line": 1 }
+			},
+			...[
+				{ "name": "y" },
+				{ "kind": "return" },
+				{ "call": 1 },
 				{
-					...x("1"),
-					"line": line,
-					"span": "val"
-				}
-			]),
-			"declarations": declarations
-		});
+					"turns": [1]
+				},
+				{ "value": "2" }
+			].map((other) => ({
+				...run,
+				"values": [
+					{
+						...run.values[0],
+						...other
+					}
+				]
+			}))
+		]),
+		{
+			...placed,
+			"declarations": ["fnA2"]
+		},
+		{
+			...placed,
+			"values": [
+				{ ...placed.values[0], "span": "val2" }
+			]
+		},
+		{ ...ran, "oid": "other" },
+		{
+			...ran,
+			"values": [
+				{ ...value, "line": 1 }
+			]
+		},
+		{
+			...ran,
+			"end": { "kind": "crashed", "line": 2 }
+		}
+	];
 
-		assert.equal(traceKey(placed(0)), traceKey({
-			...placed(7),
-			"oid": "moved"
-		}));
-		assert.notEqual(traceKey(placed(0)), traceKey(placed(0, ["fnA2"])));
-		assert.notEqual(traceKey(run("a", [
-			x("1")
-		])), traceKey({
-			...run("a", [
-				x("1")
-			]),
-			"oid": "other"
-		}), "no declarations: by its text");
-	})();
+	assert.equal(new Set(others.map(traceKey)).size, others.length);
 }
