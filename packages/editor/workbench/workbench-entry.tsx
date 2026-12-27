@@ -374,7 +374,7 @@ function maybeBoot(): void {
 
 				installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog);
 				installTestNotice(await own.testNotice, (await mounting)?.buffer, nodeRunner.runs, bablr, workbenchHub, paneLog);
-				installSaves(await own.saves, (await mounting)?.buffer, nodeRunner.runs, paneLog);
+				installSaves(await own.saves, (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
 				installBacklog(await own.backlog, workbenchHub, backlog);
 				installDecisions(await own.decisions, workbenchHub, backlog);
 				installFileLinks(await own.fileLinks, workbenchHub, paneLog);

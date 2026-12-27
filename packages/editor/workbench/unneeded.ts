@@ -1,7 +1,6 @@
 import type { Without } from "@brianjenkins94/tsval";
-import type { PersistedValue } from "reflow-ts";
+import type { Step, Value } from "@brianjenkins94/util/jobs";
 import type { Ended } from "../run/worker";
-import type { Step } from "./jobs";
 import { isEntry } from "@brianjenkins94/util/env";
 import { longestOf, outcomesOf } from "../run/trial";
 import { blobOid } from "../shared/blob-oid";
@@ -72,7 +71,7 @@ function namesOf(text: string): Set<string> {
 // The statements a file's tests ran and that no test notices gone (F-227). Each is left out in turn, outermost first,
 // and one nothing notices stays out while the rest are tried, so what only it used is found the next time round, until
 // a round finds none.
-export async function unneeded(path: string, source: string, tests: string[], step: Step, trial: Trial, kept: (asked: string) => Promise<boolean>): Promise<Unneeded[]> {
+export async function unneeded(path: string, source: string, tests: string[], step: Step["run"], trial: Trial, kept: (asked: string) => Promise<boolean>): Promise<Unneeded[]> {
 	const lines = source.split("\n");
 	const wholes: Whole[] = [];
 	const untried: string[] = [];
@@ -247,7 +246,7 @@ if (isEntry(import.meta)) {
 	const tried: number[][] = [];
 
 	// (a step answered by what it's asked, as a job's is)
-	async function step<T extends PersistedValue>(_name: string, about: PersistedValue | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+	async function step<T extends Value>(_name: string, about: Value | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
 		const key = about === undefined
 			? undefined
 			: JSON.stringify(about);

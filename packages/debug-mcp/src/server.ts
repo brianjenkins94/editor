@@ -8,6 +8,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AgentCalls, AgentToolCall } from "./agent";
+import type { AgentAsks } from "./agent-asks";
 import type { Exchanges } from "./exchanges";
 import type { Hub, RpcClient } from "@brianjenkins94/hub";
 import type { WebSocket } from "ws";
@@ -28,6 +29,7 @@ import { discoverTabs, markOutdated, TAB_HERE, TAB_LEAVING } from "../../observa
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 import { AGENT_SOURCE, agentCalls } from "./agent";
+import { agentAsks } from "./agent-asks";
 import { withFindings } from "./agent-audit";
 import { exchangesOn } from "./exchanges";
 import { INSPECTOR_PATH } from "./hold";
@@ -63,6 +65,8 @@ function originAllowed(origin: string | undefined, extra: string[]): boolean {
 
 export interface DebugMcp {
 	"hub": Hub;
+	// (what the tabs ask the agent: agent-asks.ts)
+	"asks": AgentAsks["jobs"];
 	// (what inspectors link to, apart from the tabs, and the agent's calls to the tabs as they're shown there: exchanges.ts)
 	"inspectors": Hub;
 	"exchanges": Exchanges;
@@ -347,6 +351,7 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 		socket.addEventListener("close", () => {
 			links.delete(socket);
 			openLinks.delete(unlink.id);
+			asks.left(unlink.id);
 
 			// How its tab went, before the unlink withdraws its interest (a call waiting on it asks: forward.ts).
 			const info = infoByLink.get(unlink.id);
@@ -388,8 +393,10 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 
 	});
 
+	const asks = agentAsks(hub, (link) => tabByLink.get(link));
 	const debugMcp: DebugMcp = {
 		"hub": hub,
+		"asks": asks.jobs,
 		"inspectors": inspectors,
 		"exchanges": exchanges,
 		"store": store,
@@ -437,6 +444,7 @@ export function createDebugMcp(options: { "port": number; "max"?: number; "origi
 			}
 
 			void sessions.close();
+			void asks.close();
 
 			agent.dispose();
 			memory?.close();

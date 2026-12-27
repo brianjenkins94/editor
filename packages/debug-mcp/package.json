@@ -29,6 +29,7 @@
     "mdast-util-gfm-table": "latest",
     "micromark-extension-gfm-table": "latest",
     "porter2": "latest",
+    "reflow-ts": "latest",
     "ws": "latest",
     "zod": "latest"
   },

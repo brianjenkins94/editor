@@ -14,6 +14,7 @@
  * in dev (localhost, or `?debug`).
  */
 import type { DebugMcp } from "./server";
+import { serveJobs } from "@brianjenkins94/util/mcp/jobs";
 import { registerTool } from "@brianjenkins94/util/mcp/tool";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { syncPageTools } from "./page-tools";
@@ -30,6 +31,8 @@ export function createMcpServer(debugMcp: DebugMcp): McpServer {
 			registerTool(server, tool);
 		}
 	}
+
+	serveJobs(server, debugMcp.asks);
 
 	// Everything a tab exposes — page_eval, page_query, the editor's debugger, a game's own — is a page tool, registered
 	// while a tab serving it is connected (each call to ONE tab: the one named, or the only one connected — forward.ts).

@@ -1,0 +1,11 @@
+{
+  "title": "An agent says whether a suggestion is unneeded or untested",
+  "why": "What a save finds no test notices gone (F-227) is either code nothing needs or code no test checks, and telling them apart takes reading it. Where a debug-mcp is linked, the editor asks the person's agent, once for each suggestion: which file and line, what goes with it and how many tests were tried, never the code, which the agent reads for itself. The question is a job of util's (lib's F-39), so it waits as long as it takes, and an agent hears of it once, with its next tool's answer, and answers with jobs_answer, saying why. What it says is under the suggestion in the Margin, whose buttons stay the person's: an answer changes no code. A question is taken back as the file is edited, the person decides, or the tab goes, and is asked again of the next debug-mcp if the one asked goes. An answer holds, until the page reloads, for the declaration the statement is in as it was, so a file saved again isn't asked about again. With no debug-mcp linked nothing is asked, and the suggestion is as it was. The call the page makes, agent.ask, takes any question of util's jobs, so another part of the editor can ask one. Not built: many at once. Each question is told whole to the session, which reads the code to answer, so a save with ten suggestions fills it with work that is not its own. It could be told only how many wait, and to give them all to one subagent, which has the same jobs_list and jobs_answer and hands nothing back but that it is done.",
+  "parent": "F-227",
+  "owns": [
+    "packages/debug-mcp/src/agent-asks.ts",
+    "packages/editor/test/agent-tools/saves-asked.ts",
+    "packages/editor/workbench/agent-ask.ts",
+    "packages/observability/src/agent-ask.ts"
+  ]
+}
