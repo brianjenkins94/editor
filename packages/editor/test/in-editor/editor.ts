@@ -4,12 +4,12 @@
  */
 import { expect } from "@playwright/test";
 
-/** An editor of its own, holding `files` (each path from its workspace's root, with its text): its workbench, once it's up. `extension`: one from outside the editor, by its address. `hash`: the address's. */
-export async function openEditor(page, files, { extension, api, hash = "" }: { "extension"?: string; "api"?: string; "hash"?: string } = {}) {
+/** An editor of its own, holding `files` (each path from its workspace's root, with its text): its workbench, once it's up. `extension`: one from outside the editor, by its address. `hash`: the address's. `at`: where it's served, if not where this one is. */
+export async function openEditor(page, files, { extension, api, at = "", hash = "" }: { "extension"?: string; "api"?: string; "at"?: string; "hash"?: string } = {}) {
 	const seed = encodeURIComponent(btoa(String.fromCodePoint(...new TextEncoder().encode(JSON.stringify(files)))));
 
 	// (`api`: its API's address, the test's own — api-stand-in.ts — for one on localhost)
-	await page.goto(`?instance=test-${crypto.randomUUID()}&seed=${seed}${extension === undefined
+	await page.goto(`${at}?instance=test-${crypto.randomUUID()}&seed=${seed}${extension === undefined
 		? ""
 		: `&extension=${encodeURIComponent(extension)}`}${api === undefined
 		? ""

@@ -25,17 +25,21 @@ test("search: findFiles honours its globs; Quick Open and Find in Files find wha
 	const view = session.workbench();
 
 	await session.command("Go to File...");
-	await session.page.keyboard.type("srchdeepc");
+
+	const quick = view.locator(".quick-input-widget .quick-input-box input").first();
+
+	await quick.pressSequentially("srchdeepc");
 	await session.eventually("c.ts offered", async () => (await view.locator(".quick-input-list .monaco-list-row", { "hasText": "c.ts" }).count() > 0
 		? true
 		: undefined), 30_000);
-	await session.page.keyboard.press("Escape");
+	await quick.press("Escape");
 
 	// Find in Files: the text, in the files to include and not in those to exclude.
 	await session.command("Search: Find in Files");
-	await session.page.keyboard.type("needle");
 
 	const search = view.locator(".search-view");
+
+	await search.locator(".search-widget .search-container textarea").first().pressSequentially("needle");
 
 	if (await search.locator(".file-types.includes").isHidden()) {
 		await search.locator(".query-details .more").click();

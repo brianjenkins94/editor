@@ -1,14 +1,15 @@
 {
   "title": "Architecture suites",
-  "why": "The editor runs in CI as a browser runs it, so a change that breaks its wiring, or an upstream monaco-vscode-api release, fails before it ships. In headless Chromium against the dev server: every module the editor starts loads in a realm of its own, every in-editor spec passes, the workbench answers what agents' tools ask of it, and boot, a typed hover, a 1000-file load and each realm's memory stay within performance-budgets.json (the workbench's shared buffers, its workspace and the runs' stores, on a line of their own: Chrome counts a buffer whole, used or not, so with them the workbench's line would hide what else it holds), with a warning on a rise since the last green run. CI runs them in architecture.yml, its own workflow, so they don't hold back the release. They run under tsx, which follows the root tsconfig's paths to the root's util, so the root installs the peers they reach: playwright, zod and ajv.",
+  "why": "The editor runs in CI as a browser runs it, so a change that breaks its wiring, or an upstream monaco-vscode-api release, fails before it ships. In headless Chromium against the dev server: every module the editor starts loads in a realm of its own, every in-editor spec passes, the workbench answers what agents' tools ask of it, and boot, a typed hover, a 1000-file load and each realm's memory stay within performance-budgets.json (the workbench's shared buffers, its workspace and the runs' stores, on a line of their own: Chrome counts a buffer whole, used or not, so with them the workbench's line would hide what else it holds), with a warning on a rise since the last green run. CI runs them in architecture.yml, its own workflow, so they don't hold back the release. They run under tsx, which follows the root tsconfig's paths to the root's util, so the root installs the peers they reach: playwright, zod and ajv. The agent tools' suites run in the editor too, from its terminal or Run File, but for the four that need debug-mcp beside them or a second tab (F-222): there a suite's session is an editor in a preview window (packages/editor/test/in-editor/session.ts), the one it runs in, or the one its workspace's code makes, by ARCH_URL. So a change to the editor made in the editor needs no checkout to be tested (F-133). Checked on 2026-12-26, in Edge from outside: vscode-trace.ts failed on what had been changed in the workspace, served there by `npm run dev`, 2.5 minutes from nothing built. in-editor.ts runs one of them so.",
   "owns": [
     "packages/editor/test/agent-tools/",
     "packages/editor/test/architecture-harness.ts",
     "packages/editor/test/in-editor.ts",
+    "packages/editor/test/in-editor/session.ts",
     "packages/editor/test/performance-budgets.json",
     "packages/editor/test/performance.ts",
-    "packages/editor/test/worker-realms.ts",
-    "packages/editor/test/workbench/"
+    "packages/editor/test/workbench/",
+    "packages/editor/test/worker-realms.ts"
   ],
   "needs": [
     "F-6",

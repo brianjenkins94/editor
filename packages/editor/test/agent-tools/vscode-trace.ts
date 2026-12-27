@@ -10,7 +10,7 @@ const session = sharedSession("vscode-trace");
 const { ask } = session;
 
 test("Trace a VS Code Component: what it says as a file is saved, which nothing kept before, for a while", async () => {
-	const host = session.page.frames().find((frame) => frame.url().includes("/__vscode__/host.html"));
+	const host = session.workbench();
 	const code = host.locator(".editor-instance .native-edit-context").first();
 	const said = (text: string) => session.printed().filter((line) => line.startsWith("[workbench]") && line.includes("[text file model]") && line.includes(text));
 

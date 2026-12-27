@@ -21,9 +21,12 @@ const FOLDER = new URL("in-editor/", import.meta.url);
 /** IN_EDITOR_SHARD=<i>/<n>: every n-th spec from the i-th, for CI's shards, each on a runner of its own — one at a time,
  *  all of them took 32 min there on 2026-11-19 (96bb5b36), past the job's limit. */
 const [SHARD, SHARDS] = (process.env["IN_EDITOR_SHARD"] || "1/1").split("/").map(Number);
+/** One of the agent tools' suites, run in the editor as a person changing the editor there runs it: it holds the session they
+ *  have there (in-editor/session.ts). The rest run on a machine, where each has a browser of its own. */
+const SUITE = "../agent-tools/vscode-trace.ts";
 /** IN_EDITOR_ONLY=<part of a name>[,<another>]: only the specs they name, while writing one, or one after another to see
  *  what one leaves the next (IN_EDITOR_SESSIONS=1). */
-const SPECS = fs.readdirSync(FOLDER).filter((file) => file.endsWith(".spec.ts") && (process.env["IN_EDITOR_ONLY"] ?? "").split(",").some((part) => file.includes(part))).filter((_, index) => index % SHARDS === SHARD - 1);
+const SPECS = [...fs.readdirSync(FOLDER).filter((file) => file.endsWith(".spec.ts")), SUITE].filter((file) => (process.env["IN_EDITOR_ONLY"] ?? "").split(",").some((part) => file.includes(part))).filter((_, index) => index % SHARDS === SHARD - 1);
 
 /** What a spec serves from its workspace as the repository has it: for admin.spec the admin app and the configs
  *  its architecture page is drawn from, each with the packages it's linked to (linkedFrom). There only while that spec runs: the editor parses and lints what its
@@ -62,12 +65,22 @@ const servedTo = (spec) => [...new Set<string>(SERVED[spec].flatMap((folder) => 
 async function sessionWithSpecs() {
 	const session = await startSession();
 
-	for (const file of fs.readdirSync(FOLDER)) {
+	for (const file of [...fs.readdirSync(FOLDER), SUITE, "../architecture-harness.ts"]) {
 		await session.request("files.write", {
-			"path": `in-editor/${file}`,
+			"path": path.posix.join("in-editor", file),
 			"content": fs.readFileSync(new URL(file, FOLDER))
 		}, 30_000);
 	}
+
+	// (what the suite's harness imports, by the manifest a run finds its packages in)
+	const { dependencies } = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url)));
+
+	await session.request("files.write", {
+		"path": "package.json",
+		"content": JSON.stringify({
+			"dependencies": { "@brianjenkins94/util": dependencies["@brianjenkins94/util"] }
+		})
+	}, 30_000);
 
 	return session;
 }
@@ -116,8 +129,8 @@ async function ranServed(session, spec) {
  *  than holding every spec after it. */
 async function ran(session, spec) {
 	const started = Date.now();
-	const path = `in-editor/${spec}`;
-	const answer = await session.request("run.file", { "path": path, "timeoutMs": SPEC_MS }, SPEC_MS + 30_000);
+	const file = path.posix.join("in-editor", spec);
+	const answer = await session.request("run.file", { "path": file, "timeoutMs": SPEC_MS }, SPEC_MS + 30_000);
 
 	await within(collect(session).catch(() => undefined), 15_000);
 
@@ -131,7 +144,7 @@ async function ran(session, spec) {
 	}
 
 	if (answer.exit === undefined) {
-		for (const run of (await session.request("runs.list", {})).filter((each) => each.title === `Run File ${path}` && each.state === "running")) {
+		for (const run of (await session.request("runs.list", {})).filter((each) => each.title === `Run File ${file}` && each.state === "running")) {
 			await session.request("runs.stop", { "id": run.id });
 		}
 

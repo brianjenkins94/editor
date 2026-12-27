@@ -1,5 +1,6 @@
 {
   "title": "A change reaches a checkout without a push",
   "why": "What's written in the editor is in the browser's own clone, and only a commit and a push take it out. Building F-104 there on 2026-12-25, the change had to reach this machine's checkout, uncommitted, for what runs only there: the dev server that builds the editor and the browser suites. A script joined git_diff's answers, a file each, into a patch that git apply took. An editor in Chrome could write to the folder itself, once a person picks it (the File System Access API), or the changes panel could copy or save the patch, which works in any browser.",
-  "parent": "F-29"
+  "parent": "F-29",
+  "went": "Let go on 2026-12-26, as its author saw no value in a patch file: nothing that tests a change needs the checkout now but F-222's four suites, as the dev server (F-133) and the agent tools' other suites (F-75) run in the editor. Writing to a folder isn't Brave's to do: it has no showDirectoryPicker."
 }

@@ -16,7 +16,7 @@ test("an agent reads which file a person has open, what they selected and haven'
 	await session.open("seen/first.ts");
 	await session.open("seen/total.ts");
 
-	const code = session.page.frames().find((frame) => frame.url().includes("/__vscode__/host.html")).locator(".editor-instance .native-edit-context").first();
+	const code = session.workbench().locator(".editor-instance .native-edit-context").first();
 
 	// (typed at the end and not saved, then the first line and the second selected)
 	await code.press("ControlOrMeta+End");

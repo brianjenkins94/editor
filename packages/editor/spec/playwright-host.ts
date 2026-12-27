@@ -18,7 +18,8 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 	const playwrightCall = async (id: string, name: string, ...args: unknown[]): Promise<unknown> => {
 		await holding.get(id)?.held;
 
-		return rpc.request("playwright.run", { "page": id, "call": name, "args": args }, { "timeoutMs": 60_000, "waitForResponderMs": 10_000 });
+		// (what a page is asked to do can take as long as it does, as Playwright's evaluate has no time of its own)
+		return rpc.request("playwright.run", { "page": id, "call": name, "args": args }, { "timeoutMs": name === "evaluate" ? 600_000 : 60_000, "waitForResponderMs": 10_000 });
 	};
 
 	// (a lock of the page's own, held while this worker lives: the browser lets it go when a run is stopped, which can't

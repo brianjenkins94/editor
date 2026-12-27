@@ -15,7 +15,7 @@ test("an agent's run goes past the person's breakpoint", async () => {
 	await session.request("files.write", { "path": "two.ts", "content": "console.log(\"one\");\nconsole.log(\"two\");\n" }, 30_000);
 
 	// (as the person sets one: the file open, the cursor on its second line, F9)
-	const workbench = session.page.frames().find((frame) => frame.url().includes("/__vscode__/host.html"));
+	const workbench = session.workbench();
 	const row = workbench.locator("[role='treeitem'][aria-level='1'][aria-label='two.ts']");
 
 	await row.waitFor({ "timeout": 60_000 });

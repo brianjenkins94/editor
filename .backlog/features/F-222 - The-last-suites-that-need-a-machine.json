@@ -1,0 +1,5 @@
+{
+  "title": "The last suites that need a machine",
+  "why": "Four of the agent tools' suites still run only on a machine (F-75). agent-pane.ts, agent-usage.ts and previews-driven.ts start debug-mcp and link the editor's page to it, and in the editor a server is a run's: a page's WebSocket reaches it from a preview window onto a server (F-96), not from an editor in one. two-tabs.ts opens the same workspace in a second tab, and a preview window has one editor for each page a program opens. Three more need the browser itself, so they stay in CI: performance.ts times a fresh one, started with a flag of its own, theme-follows.ts changes the system's theme and controlled.ts loads a page for the first time. worker-realms.ts, admin.ts and architecture-plane.ts haven't been tried there.",
+  "parent": "F-75"
+}

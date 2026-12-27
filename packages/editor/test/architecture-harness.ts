@@ -334,6 +334,48 @@ export interface SessionOptions {
 	"boot"?: boolean;
 }
 
+// What the architecture view showed over a session. A context that came and went is kept: a snapshot has only that moment's
+// subscriptions, and each run's worker reports as `run`, in the place of the one before.
+export function seenOver() {
+	const nodes = new Map();
+	const channels = new Map();
+	const topology: Record<string, { "subscriptions": unknown[]; "sites": Record<string, unknown> }> = {};
+	let last;
+
+	return {
+		"take": (snapshot) => {
+			last = snapshot;
+
+			for (const node of snapshot.nodes) {
+				nodes.set(node.id, node);
+			}
+
+			for (const channel of snapshot.channels) {
+				channels.set(channel.id, channel);
+			}
+
+			for (const [hub, { subscriptions, sites }] of Object.entries(snapshot.topology as typeof topology)) {
+				const known = topology[hub] ?? { "subscriptions": [], "sites": {} };
+
+				topology[hub] = {
+					"subscriptions": [
+						...new Set([...known.subscriptions, ...subscriptions])
+					],
+					"sites": { ...known.sites, ...sites }
+				};
+			}
+
+			return snapshot;
+		},
+		"seen": () => ({
+			...last,
+			"nodes": [...nodes.values()],
+			"channels": [...channels.values()],
+			"topology": topology
+		})
+	};
+}
+
 export async function startSession(options: SessionOptions = {}) {
 	const processes = [];
 
@@ -480,13 +522,7 @@ export async function startSession(options: SessionOptions = {}) {
 	await page.goto(URL_UNDER_TEST);
 
 	let snapshot;
-	// Every hub's subscriptions over the whole session (a snapshot's are that moment's): a context that came and went
-	// keeps what it served, as its node stays on the diagram once seen.
-	const topologySeen: Record<string, { "subscriptions": unknown[]; "sites": Record<string, unknown> }> = {};
-	// Every node and channel over the whole session, likewise: a context's report is replaced by the next one under its
-	// name (each run's worker reports as `run`), so a snapshot's are only what the last one said.
-	const nodesSeen = new Map();
-	const channelsSeen = new Map();
+	const over = seenOver();
 	const workbench = () => page.frames().find((frame) => frame.url().includes("/__vscode__/host.html"));
 
 	/** Take the store's snapshot now, and keep what it's seen. */
@@ -497,32 +533,7 @@ export async function startSession(options: SessionOptions = {}) {
 			return undefined;
 		}
 
-		snapshot = await frame.evaluate(() => globalThis.__architecture.snapshot());
-
-		for (const [hub, topology] of Object.entries(snapshot.topology as typeof topologySeen)) {
-			const known = topologySeen[hub] ?? { "subscriptions": [], "sites": {} };
-
-			topologySeen[hub] = {
-				"subscriptions": [
-					...new Set([
-						...known.subscriptions,
-						...topology.subscriptions
-					])
-				],
-				"sites": {
-					...known.sites,
-					...topology.sites
-				}
-			};
-		}
-
-		for (const node of snapshot.nodes) {
-			nodesSeen.set(node.id, node);
-		}
-
-		for (const channel of snapshot.channels) {
-			channelsSeen.set(channel.id, channel);
-		}
+		snapshot = over.take(await frame.evaluate(() => globalThis.__architecture.snapshot()));
 
 		return snapshot;
 	}
@@ -667,19 +678,8 @@ export async function startSession(options: SessionOptions = {}) {
 		"notable": () => notable,
 		"until": observed,
 		"eventually": eventually,
-		"snapshot": () => snapshot,
-		"topologySeen": () => topologySeen,
 		/** Everything seen all session: the last snapshot, with every node and channel any look saw. */
-		"seen": () => ({
-			...snapshot,
-			"nodes": [
-				...nodesSeen.values()
-			],
-			"channels": [
-				...channelsSeen.values()
-			],
-			"topology": topologySeen
-		}),
+		"seen": over.seen,
 		/** An RPC into the hub tree, from the workbench realm. */
 		// (a request that times out says what the page was saying about runs meanwhile)
 		"request": async (subject: string, data?: unknown, timeoutMs?: number) => workbench().evaluate(([sentSubject, sentData, sentTimeoutMs]) => globalThis.__architecture.request(sentSubject, sentData, sentTimeoutMs), [subject, data, timeoutMs]).catch((error: unknown) => {
@@ -776,7 +776,10 @@ export function sharedSession(name: string, options?: SessionOptions) {
 	let session: Awaited<ReturnType<typeof startSession>>;
 
 	before(async () => {
-		session = await startSession(options);
+		// (a suite run in the editor has its session in a preview window)
+		session = globalThis.__editorServe === undefined
+			? await startSession(options)
+			: await (await import("./in-editor/session")).startSession() as unknown as typeof session;
 	});
 
 	after(async () => {
