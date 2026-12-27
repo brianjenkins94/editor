@@ -1,0 +1,5 @@
+{
+  "title": "What the editor is doing, in one list",
+  "why": "Everything the editor has under way is in one place: what's running, what's waiting and on what, and what's still loading. Today the status bar's Running entry (F-52) lists only runs. A save's job (F-227) looks like it's running while it waits its turn or for a run of the person's own, BABLR's and the package slices' workers (F-78) show nothing, and nor do TypeScript's server, ESLint, which took 63 s to load for this repository on a fresh page, and a package's versions being worked out (F-48), so an editor that's still loading looks like one that has found nothing. The entry it has now is where it goes, not another panel: it counts what's running, waiting and loading, and its list says each, a job's waits and how far it's got with it. A pool is one line, how many of its jobs are going and how many wait, since most of its jobs last milliseconds, and what's over within a second isn't shown. runs_list tells an agent the same.",
+  "parent": "F-52"
+}

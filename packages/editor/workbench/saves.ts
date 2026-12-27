@@ -14,13 +14,16 @@ import { trialRunner } from "../run/trial";
 import { blobOid } from "../shared/blob-oid";
 import { CODE, isTestFile } from "../shared/test-selection";
 import { createJobs } from "./jobs";
-import { readText } from "./runs";
+import { readText, runsWritten } from "./runs";
 import { leftAs, unneeded } from "./unneeded";
 
 const VIEW = "saves";
 
 // (how long after a save its job starts, so typing on puts it off)
 const PAUSE = 2_000;
+
+// (what a save's run says it came from)
+const ORIGIN = "Save";
 
 // (what the person left in, by what it is)
 const LEFT = "editor.saves.left";
@@ -115,13 +118,11 @@ export function installSaves(vscode: typeof vscodeApi, buffer: SharedArrayBuffer
 		underway.delete(uri.toString());
 	}
 
-	// (a run of the person's own goes first)
-	async function idle(own: string, signal: AbortSignal): Promise<void> {
-		const busy = (): boolean => runs.list().some((run) => run.state === "running" && run.kind === "task" && run.id !== own);
+	// (a run of the person's own goes first: another save's is in line behind this one, or this one behind it)
+	async function idle(signal: AbortSignal): Promise<void> {
+		const busy = (): boolean => runs.list().some((run) => run.state === "running" && run.kind === "task" && !("other" in run.origin && run.origin.other === ORIGIN));
 
-		while (busy()) {
-			signal.throwIfAborted();
-
+		while (busy() && !signal.aborted) {
 			const changed = Promise.withResolvers<void>();
 			const unhear = runs.onChange(changed.resolve);
 
@@ -158,9 +159,17 @@ export function installSaves(vscode: typeof vscodeApi, buffer: SharedArrayBuffer
 
 		const root = folder.uri.path;
 		const file = uri.path.slice(root.length + 1);
+		const waiting = new AbortController();
+
+		underway.set(uri.toString(), { "stop": () => { waiting.abort(); } });
+
+		// (a test still going as its file is saved says what it ran once it's over)
+		await idle(waiting.signal);
+		await runsWritten();
+
 		const tests = await testsOf(root, file, source);
 
-		if (tests.length === 0 || document.isDirty || document.getText() !== source) {
+		if (tests.length === 0 || waiting.signal.aborted || document.isDirty || document.getText() !== source) {
 			return;
 		}
 
@@ -170,7 +179,7 @@ export function installSaves(vscode: typeof vscodeApi, buffer: SharedArrayBuffer
 			"title": `What ${file} could do without`,
 			"kind": "task",
 			"cwd": root,
-			"origin": { "other": "Save" },
+			"origin": { "other": ORIGIN },
 			"entry": uri.path,
 			"runtime": "tsval"
 		}, () => { handle.job?.stop(); });
@@ -185,7 +194,8 @@ export function installSaves(vscode: typeof vscodeApi, buffer: SharedArrayBuffer
 					return undefined;
 				}
 
-				await idle(run.id, signal);
+				await idle(signal);
+				signal.throwIfAborted();
 				trials += 1;
 
 				const stopped = Promise.withResolvers<void>();

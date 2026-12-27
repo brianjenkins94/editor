@@ -149,6 +149,13 @@ const placing = new Map<string, Promise<unknown>>();
 // (each run being kept, until its envelope is too, which comes after what it saw)
 const ending = new Set<Promise<unknown>>();
 
+const written = new Set<Promise<void>>();
+
+// The runs that have ended are there to read, with what they ran: their evidence can be minutes behind.
+export async function runsWritten(): Promise<void> {
+	await Promise.all(written);
+}
+
 async function write(path: string, text: string) {
 	await fs.mkdir(path.slice(0, path.lastIndexOf("/")), { "recursive": true });
 	await fs.writeFile(path, text);
@@ -583,7 +590,7 @@ function keptHere(root: string, ended: Ended) {
 export function startRun(root: string, started: Started, bablr: Bablr, parent: Logger, id: string = crypto.randomUUID()): Run {
 	const startedAt = new Date().toISOString();
 
-	const keep = async (ended: Ended): Promise<RunEnvelope> => {
+	const keep = async (ended: Ended, whole: () => void): Promise<RunEnvelope> => {
 		using span = parent.span("editor.workbench.runs.keep", { "entry": started.entry });
 		const user = userSlug(readText(`${root}/.git/config`)) ?? "local";
 		const endedAt = new Date().toISOString();
@@ -639,6 +646,7 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 			// (kept before its evidence, which waits for BABLR to parse what ran, for minutes the first time: the tab can close by
 			// then, and what's left is folded as the editor next starts)
 			await keepWhole(root, run);
+			whole();
 
 			return foldRun(root, bablr, run, span);
 		});
@@ -654,14 +662,18 @@ export function startRun(root: string, started: Started, bablr: Bablr, parent: L
 	return {
 		"id": id,
 		"keep": async function(ended) {
-			const kept = keep(ended);
+			const { promise, resolve } = Promise.withResolvers<void>();
+			const kept = keep(ended, resolve);
 
 			ending.add(kept);
+			written.add(promise);
 
 			try {
 				return await kept;
 			} finally {
 				ending.delete(kept);
+				written.delete(promise);
+				resolve();
 			}
 		}
 	};

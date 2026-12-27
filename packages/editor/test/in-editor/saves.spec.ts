@@ -39,3 +39,25 @@ test("a save suggests taking out what no test notices gone, with what only it us
 	await expect(workbench.locator(".editor-instance .view-lines").first()).not.toContainText("began");
 	await expect(workbench.locator(".editor-instance .view-lines").first()).toContainText("one + other");
 });
+
+test("files saved one after another are each looked at", async ({ page }) => {
+	const names = ["one", "two", "three"];
+	const workbench = await openEditor(page, {
+		...Object.fromEntries(names.map((name) => [`${name}.mjs`, `export function ${name}(value) {\n\tglobalThis.${name} = true;\n\treturn value;\n}\n`])),
+		"all.test.mjs": `import assert from "node:assert";\nimport { test } from "node:test";\n${names.map((name) => `import { ${name} } from "./${name}.mjs";\n`).join("")}\ntest("all", () => { assert.equal(one(two(three(1))), 1); });\n`
+	});
+	const suggestion = workbench.locator(".pane-item", { "hasText": "No test notices this gone, so it's unneeded, or untested. 1 test tried." });
+
+	await openFile(workbench, "all.test.mjs");
+	await runCommand(workbench, "Editor: Run File");
+
+	for (const name of names) {
+		await openFile(workbench, `${name}.mjs`);
+		await codeOf(workbench).press("Control+s");
+	}
+
+	for (const name of names) {
+		await openFile(workbench, `${name}.mjs`);
+		await expect(suggestion).toBeVisible({ "timeout": 30_000 });
+	}
+});
