@@ -11,8 +11,8 @@ import * as vscode from "vscode";
 import { blobOid } from "../../shared/blob-oid";
 import { listenForValues } from "./posted";
 import { rowsOf, turnOf } from "./rows";
-import { keepRun, keptRuns } from "./runs";
-import { declarationsHolding, inputOf, spanAround, traceKey } from "./traces";
+import { keepAsRan, keepRun, keptRuns } from "./runs";
+import { inputOf, placedIn, traceKey } from "./traces";
 
 // (`run`, once it's kept, is the id its run is kept under: a session's own is the debugger's)
 interface Session { "id": string; "run"?: string; "values": LiveValue[]; "calls": Map<number, LiveCall>; "dropped": number; "picked": Map<string, number>; "held"?: string; "anchors"?: Anchors; "at": number; "done"?: boolean; "end"?: RunEnd; "count": number; "key"?: string; "now"?: LivePlace; "live"?: true }
@@ -402,38 +402,13 @@ export async function showKept(uri: string, id: string, value: TraceValue): Prom
 	return true;
 }
 
-async function traceOf(uri: string, run: Session, inputs: string[], executed: [[number, number], [number, number]][]): Promise<RunTrace> {
+async function traceOf(uri: string, run: Session, inputs: string[]): Promise<RunTrace> {
 	const source = run.anchors?.text ?? "";
-	const answer = await annotations(vscode.commands).spans(source).catch(() => undefined);
-	const spans = answer !== undefined && "value" in answer
-		? answer.value
-		: undefined;
-	const offsetOf = offsetsIn(source);
-	const ran: [number, number][] = [
-		...executed.map(([start, end]): [number, number] => [
-			offsetOf(start),
-			offsetOf(end)
-		]),
-		...run.values.flatMap((value) => (value.at === undefined
-			? []
-			: [value.at])),
-		...[
-			...run.calls.values()
-		].flatMap((call) => (call.at === undefined
-			? []
-			: [call.at]))
-	];
-	const declarations = spans === undefined
-		? undefined
-		: declarationsHolding(spans, ran);
 
 	return {
 		"id": run.run ?? run.id,
 		"file": vscode.workspace.asRelativePath(vscode.Uri.parse(uri), false),
 		"oid": await blobOid(source),
-		...declarations === undefined || declarations.length === 0
-			? {}
-			: { "declarations": declarations },
 		"trigger": "you",
 		"at": new Date(run.at).toISOString(),
 		"count": 1,
@@ -454,31 +429,34 @@ async function traceOf(uri: string, run: Session, inputs: string[], executed: [[
 		"inputs": [
 			...new Set(inputs)
 		].toSorted(),
-		"values": run.values.map((value) => {
-			const span = spans === undefined || value.at === undefined
-				? undefined
-				: spanAround(spans, value.at[0], value.at[1]);
-
-			return {
-				"line": value.line,
-				"name": value.name,
-				"kind": value.kind,
-				"call": value.call,
-				"turns": value.turns,
-				"value": value.value,
-				...value.at === undefined
-					? {}
-					: { "at": value.at },
-				...span === undefined
-					? {}
-					: { "span": span.id }
-			};
-		}),
+		"values": run.values.map((value) => ({
+			"line": value.line,
+			"name": value.name,
+			"kind": value.kind,
+			"call": value.call,
+			"turns": value.turns,
+			"value": value.value,
+			...value.at === undefined
+				? {}
+				: { "at": value.at }
+		})),
 		"calls": [
 			...run.calls.values()
 		],
 		"source": source
 	};
+}
+
+async function placed(trace: RunTrace, executed: [[number, number], [number, number]][]): Promise<RunTrace> {
+	const answer = await annotations(vscode.commands).spans(trace.source).catch(() => undefined);
+	const offsetOf = offsetsIn(trace.source);
+
+	return answer !== undefined && "value" in answer
+		? placedIn(answer.value, trace, executed.map(([start, end]) => [
+				offsetOf(start),
+				offsetOf(end)
+			]))
+		: trace;
 }
 
 export function installValues(context: vscode.ExtensionContext, log: Logger | undefined, redraw: (uri: string) => void, answered: (session: string) => void, order: ReturnType<typeof ordered>): void {
@@ -603,36 +581,43 @@ export function installValues(context: vscode.ExtensionContext, log: Logger | un
 		inputsOf.delete(id);
 		executedOf.delete(id);
 
-		for (const [uri, runs] of kept) {
-			const run = runs.find((each) => each.id === id);
+		// (as each ran, before any is parsed: a parse takes seconds, and the page can be gone by then)
+		const ended = await Promise.all([
+			...kept
+		].flatMap(([uri, runs]) => runs.filter((run) => run.id === id && run.done && run.anchors !== undefined).map(async (run) => {
+			run.run = keptAs;
 
-			if (run?.done === true && run.anchors !== undefined) {
-				run.run = keptAs;
+			const trace = await traceOf(uri, run, inputs);
 
-				const trace = await traceOf(uri, run, inputs, executed?.get(vscode.Uri.parse(uri).path) ?? []);
-				const key = traceKey(trace);
-				const now = kept.get(uri) ?? [];
-				const same = now.find((each) => each !== run && each.key === key);
+			await keepAsRan(trace);
 
-				if (same === undefined) {
-					run.key = key;
-				} else {
-					same.count += 1;
-					same.at = run.at;
-					same.run = run.run ?? run.id;
-					kept.set(uri, [
-						...now.filter((each) => each !== run && each !== same),
-						same
-					]);
+			return { "uri": uri, "run": run, "asRan": trace };
+		})));
 
-					if (sessions.get(uri) === run) {
-						sessions.set(uri, same);
-					}
+		for (const { uri, run, asRan } of ended) {
+			const trace = await placed(asRan, executed?.get(vscode.Uri.parse(uri).path) ?? []);
+			const key = traceKey(trace);
+			const now = kept.get(uri) ?? [];
+			const same = now.find((each) => each !== run && each.key === key);
+
+			if (same === undefined) {
+				run.key = key;
+			} else {
+				same.count += 1;
+				same.at = run.at;
+				same.run = run.run ?? run.id;
+				kept.set(uri, [
+					...now.filter((each) => each !== run && each !== same),
+					same
+				]);
+
+				if (sessions.get(uri) === run) {
+					sessions.set(uri, same);
 				}
-
-				redraw(uri);
-				await keepRun(trace, KEPT);
 			}
+
+			redraw(uri);
+			await keepRun(trace, asRan, KEPT);
 		}
 	};
 

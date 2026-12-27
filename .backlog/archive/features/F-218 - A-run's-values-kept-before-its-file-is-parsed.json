@@ -1,5 +1,6 @@
 {
   "title": "A run's values kept before its file is parsed",
   "why": "The Margin keeps what a run saw only once BABLR has parsed the file, as the declarations it ran are what says two runs did the same (extensions/margin/traces.ts). So a page that reloads or closes first loses those values, though not the run (D-76): test/in-editor/reload.spec.ts met it on 2026-12-26, with four suites running at once, where the parse took 4.8 s. They could be kept as the run ends and told apart after, as its evidence is.",
-  "parent": "F-57"
+  "parent": "F-57",
+  "went": "Built on 2026-12-26: a run's values are kept as it ran, then placed in its code once that's parsed (F-57)."
 }

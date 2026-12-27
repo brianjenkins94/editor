@@ -1,0 +1,5 @@
+{
+  "title": "An editor served in the editor is itself",
+  "why": "Three things blur an editor this workspace serves with the one it's served in, met on 2026-12-26 while F-218 was built in the editor. One opened at an address past 4,096 characters, as a spec's is with 40 KB of files in it, asks for its scripts with only its origin as referrer, so the service worker answers with the outer editor's, and a spec passes or fails on the wrong code without saying so (packages/editor/coi-serviceworker.ts); where its window loaded would tell them apart. Its spans and logs reach no tool of an agent's (spans_query, logs_query), only its own console. And a change to an extension isn't in it until its server is stopped and started, 70 to 110 s.",
+  "parent": "F-21"
+}

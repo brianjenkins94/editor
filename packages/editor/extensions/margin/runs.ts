@@ -61,20 +61,28 @@ export async function keptRuns(file: string): Promise<RunTrace[]> {
 
 const keeping = new Map<string, Promise<void>>();
 
-// What a run saw of a file, kept: one that did what another kept did takes its place, counted, and the oldest past `keep`
-// go. (one at a time for a file)
-export async function keepRun(run: RunTrace, keep: number): Promise<void> {
+// What a run saw of a file, kept as it ran: beside the others, whatever they did, until keepRun has it placed.
+export async function keepAsRan(run: RunTrace): Promise<void> {
+	const root = rootOf();
+
+	if (root !== undefined) {
+		await seeded(root);
+		await write(vscode.Uri.joinPath(root, localValuesDir(run.file), nameOf(run)), await compact([run]));
+	}
+}
+
+// What a run saw of a file, kept in the place of what it was kept `asRan`: one that did what another kept did takes its
+// place, counted, and the oldest past `keep` go. (one at a time for a file)
+export async function keepRun(run: RunTrace, asRan: RunTrace, keep: number): Promise<void> {
 	const root = rootOf();
 
 	if (root === undefined) {
 		return;
 	}
 
-	await seeded(root);
-
 	const folder = vscode.Uri.joinPath(root, localValuesDir(run.file));
 	const kept = (keeping.get(folder.path) ?? Promise.resolve()).then(async () => {
-		const names = await runsIn(folder);
+		const names = (await runsIn(folder)).filter((name) => name !== nameOf(asRan));
 		const alike = names.filter((name) => name.endsWith(`.${keyOf(run)}${COMPACTED}`));
 		let { count, at } = run;
 
@@ -95,6 +103,7 @@ export async function keepRun(run: RunTrace, keep: number): Promise<void> {
 		const others = names.filter((each) => !alike.includes(each));
 
 		for (const gone of [
+			nameOf(asRan),
 			...alike,
 			...others.slice(0, Math.max(0, others.length + 1 - keep))
 		].filter((each) => each !== name)) {

@@ -102,6 +102,35 @@ export function declarationsHolding(spans: Span[], ranges: [number, number][]): 
 	return [...ids].toSorted();
 }
 
+/** A run's trace, placed in its code: the declarations it ran, and the span around each value. */
+export function placedIn(spans: Span[], trace: RunTrace, executed: [number, number][]): RunTrace {
+	const declarations = declarationsHolding(spans, [
+		...executed,
+		...[
+			...trace.values,
+			...trace.calls
+		].flatMap(({ at }) => (at === undefined
+			? []
+			: [at]))
+	]);
+
+	return {
+		...trace,
+		...declarations.length === 0
+			? {}
+			: { "declarations": declarations },
+		"values": trace.values.map((value) => {
+			const span = value.at === undefined
+				? undefined
+				: spanAround(spans, ...value.at);
+
+			return span === undefined
+				? value
+				: { ...value, "span": span.id };
+		})
+	};
+}
+
 /** An input as a run lists it: a URL without its query and fragment (a token rides there), anything else as it is. */
 export function inputOf(capability: string, resource: string): string {
 	const shown = capability.startsWith("net")

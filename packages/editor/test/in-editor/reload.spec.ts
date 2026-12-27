@@ -8,7 +8,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile, retype, runCommand } from "./editor";
+import { codeOf, openEditor, openFile, openTerminal, READABLE_TERMINAL, retype, runCommand } from "./editor";
 
 test("the open file comes back as it was saved", async ({ page }) => {
 	const workbench = await openEditor(page, { "kept.mjs": "const kept = 1;\n", "other.mjs": "const other = 2;\n" });
@@ -33,7 +33,14 @@ test("the open file comes back as it was saved", async ({ page }) => {
 });
 
 test("what the open file's last run did is beside its code again", async ({ page }) => {
-	const workbench = await openEditor(page, { "summed.ts": "const rate = 2;\nconst total = rate * 21;\n\nconsole.log(total);\n" });
+	// (one function long enough that it's still being parsed as the page goes: several short ones are parsed side by side, and
+	// one parsed before is kept)
+	const workbench = await openEditor(page, { ...READABLE_TERMINAL, "summed.ts": "const rate = 2;\nconst total = rate * 21;\n\nconsole.log(total);\n\nexport function uncalled(): void {\n" });
+	const { input } = await openTerminal(workbench);
+
+	await input.pressSequentially(`seq 400 | sed 's/.*/console.log([&, "${crypto.randomUUID()}"].map((each) => String(each)));/' >> summed.ts; echo } >> summed.ts; echo > longer.txt\n`);
+	await expect(workbench.getByRole("treeitem", { "name": "longer.txt", "exact": true })).toBeVisible({ "timeout": 30_000 });
+
 	const value = workbench.locator("value-row", { "hasText": "42" }).first();
 	const finding = workbench.locator(".find-widget.visible");
 
