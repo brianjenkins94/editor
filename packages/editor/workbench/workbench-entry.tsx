@@ -54,6 +54,7 @@ import { installRunningStatus } from "./running-status";
 import { finishRunsSoon } from "./runs";
 import { installTasks, tasksExtension } from "./tasks";
 import { createBashProcess, serveTerminals } from "./terminal";
+import { installSaves, savesExtension } from "./saves";
 import { installTestNotice, testNoticeExtension } from "./test-notice";
 import { installTestsNeeded } from "./tests-needed";
 import { followSystemTheme, showVsCodeTheme } from "./theme-follow";
@@ -318,6 +319,7 @@ function maybeBoot(): void {
 				"vscodeTrace": ownApi(vscodeTraceExtension, answered.promise),
 				"gitHistory": ownApi(gitHistoryExtension, answered.promise),
 				"eslint": ownApi(eslintExtension, answered.promise),
+				"saves": ownApi(savesExtension, answered.promise),
 				"testNotice": ownApi(testNoticeExtension, answered.promise),
 				"codeTools": ownApi(codeToolsExtension, answered.promise)
 			};
@@ -372,6 +374,7 @@ function maybeBoot(): void {
 
 				installTestsNeeded(api as typeof import("vscode"), workbenchHub, git, paneLog);
 				installTestNotice(await own.testNotice, (await mounting)?.buffer, nodeRunner.runs, bablr, workbenchHub, paneLog);
+				installSaves(await own.saves, (await mounting)?.buffer, nodeRunner.runs, paneLog);
 				installBacklog(await own.backlog, workbenchHub, backlog);
 				installDecisions(await own.decisions, workbenchHub, backlog);
 				installFileLinks(await own.fileLinks, workbenchHub, paneLog);

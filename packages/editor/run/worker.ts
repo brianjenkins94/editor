@@ -79,8 +79,8 @@ export interface Started {
 	"channel"?: boolean;
 	// (the tab's name, where the page has heard it, which its servers are reached by)
 	"tab"?: string;
-	// (a run that's only tried, whole or without a statement, to see what its tests notice: F-125)
-	"trial"?: { "without"?: Without };
+	// (a run that's only tried, whole or without some statements, to see what its tests notice: F-125)
+	"trial"?: { "without"?: Without[] };
 	// (0 until the workspace's package.json files are resolved, then 1)
 	"synced": SharedArrayBuffer;
 	// (what the session's runs share: its packages from npm and the code almostnode made ready to run, D-7)

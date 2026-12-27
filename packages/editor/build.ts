@@ -359,6 +359,17 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 			bundledExtension("capabilities", capabilitiesFiles),
 			bundledExtension("history", historyFiles),
 			editorSettingsDefaultsPlugin(),
+			// (reflow-ts asks which step it's in only as the step begins, before any await, so what it asks carries none: the
+			// programs' own, almostnode's, changes every promise of the page to; ahead of the polyfills, which have none)
+			{
+				"name": "reflow",
+				"enforce": "pre",
+				"resolveId": function(id, importer) {
+					return id === "node:async_hooks" && /[\\/]reflow-ts[\\/]/u.test(importer ?? "")
+						? resolvePath("./workbench/step-storage.ts")
+						: undefined;
+				}
+			},
 			polyfillNode(NODE_POLYFILLS),
 			{
 				"name": "made",

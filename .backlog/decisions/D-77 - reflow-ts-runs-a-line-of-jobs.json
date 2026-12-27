@@ -1,0 +1,23 @@
+{
+  "title": "reflow-ts runs a line of jobs",
+  "features": [
+    "F-227"
+  ],
+  "context": [
+    "What a save sets off is a line of jobs, each of named steps, whose answers are reused, that can be stopped and that will wait on an agent's answer. MCP servers need the same: a slow tool's call that goes on, and a question an agent answers later.",
+    "reflow-ts (https://github.com/danfry1/reflow-ts, MIT) does all of it. Its core is 6,300 lines, for work that must happen once across crashes and machines, and it's young: 0.11, and a workflow written as a function is its beta."
+  ],
+  "decision": [
+    "The editor and lib's util/mcp both run their jobs on it (the user, 2026-12-27).",
+    "One file knows it, packages/editor/workbench/jobs.ts, so it can be replaced. It goes to lib when util/mcp needs it too.",
+    "In the editor its storage is its own in-memory one, with the answers alone kept in IndexedDB: a job a reload ended starts again with a save, and is answered at once what it had asked."
+  ],
+  "consequences": [
+    "It's 68 KB in the workbench, 23 KB zipped.",
+    "Its node:async_hooks is a stand-in of a few lines (step-storage.ts), which knows a step only until its first await. The programs' own, almostnode's, changes every promise of the page.",
+    "Leases, retries, schedules, its SQL stores and its dashboard aren't used in the editor."
+  ],
+  "alternatives": [
+    "Our own, a few hundred lines with its shape. An MCP server's questions outlive its process, so it would have come to need what reflow-ts is for."
+  ]
+}

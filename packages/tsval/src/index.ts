@@ -27,8 +27,8 @@ export { timers } from "./timers";
 // `throwing` is told of each thing thrown, before anything takes it.
 // `context` is what the host keeps for what the program does later, as AsyncLocalStorage's stores (D-23).
 // `origins`, with `told`, has each value told say which it came from, and what's put in an object told too (F-226).
-// `without` is a statement coverage counts that the program goes without, to see what notices (F-125).
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ending"?: () => boolean; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "origins"?: boolean; "without"?: Without; "place"?: (file: string) => string; "throwing"?: Throwing; "context"?: Context }
+// `without` is the statements coverage counts that the program goes without, to see what notices (F-125).
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ending"?: () => boolean; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "origins"?: boolean; "without"?: readonly Without[]; "place"?: (file: string) => string; "throwing"?: Throwing; "context"?: Context }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -3260,7 +3260,7 @@ if (isEntry(import.meta)) {
 		]);
 		assert.ok(performance.now() - skipStart < 5000);
 
-		// A program goes without one statement, wherever it would run, as if it weren't written: a loop's body too.
+		// A program goes without some of its statements, wherever they would run, as if they weren't written: a loop's body too.
 		logged.length = 0;
 		const without = await run(await program("without.ts", [
 			"let total = 0;",
@@ -3270,19 +3270,25 @@ if (isEntry(import.meta)) {
 			"console.log(total);"
 		]), {
 			"globals": { "console": console },
-			"without": {
-				"file": at("without.ts"),
-				"line": 2,
-				"character": 1
-			}
+			"without": [
+				{
+					"file": at("without.ts"),
+					"line": 2,
+					"character": 1
+				},
+				{
+					"file": at("without.ts"),
+					"line": 4,
+					"character": 0
+				}
+			]
 		});
 
 		assert.equal(without.error, undefined);
 		assert.deepEqual(logged, [
 			[1],
 			[2],
-			[3],
-			[0]
+			[3]
 		]);
 
 		// Stopped, the host sees the run's timers still to fire, as the debugger's Variables view lists them (F-47): each by

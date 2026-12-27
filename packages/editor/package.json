@@ -60,6 +60,7 @@
     "pako": "latest",
     "preact": "latest",
     "readable-stream": "latest",
+    "reflow-ts": "latest",
     "semver": "latest",
     "sql.js": "latest",
     "theme": "file:../theme",

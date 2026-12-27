@@ -8,28 +8,20 @@ import type { NoticedRun, Suspect, Verdict } from "../shared/test-standing";
 import type { OwnExtension } from "./extensions";
 import type { RunRegistry } from "./running";
 import { failureText } from "@brianjenkins94/editor-api/failures";
-import { createHub, serve } from "@brianjenkins94/hub";
+import { serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { siloPaths } from "@brianjenkins94/util/silo/paths";
 import { allRuns } from "@brianjenkins94/util/silo/runs";
-import { policyOf } from "../capabilities/policy";
 import { exitOf, workspaceFile } from "../run";
-import { runHost } from "../run/host";
-import { CONTROL_BYTES, told } from "../run/paused";
-import { sharedBuffer } from "../run/session";
+import { longestOf, outcomesOf, trialRunner } from "../run/trial";
 import { blobOid } from "../shared/blob-oid";
 import { isTestFile } from "../shared/test-selection";
 import { suspectsOf } from "../shared/test-standing";
 import { readText, startRun } from "./runs";
-import { syncVersions } from "./versions";
 
 const WHOLE_MS = 60_000;
-// (a run without a statement can go on forever, as a loop without what ends it does: past this many times what the whole
-// run took, and never less than this long, it's stopped, and that's noticed)
-const SLOWER = 4;
-const LEAST_MS = 10_000;
 const SAID = 1_000;
 
 // (how many files the most doubtful are, picked to begin with)
@@ -52,21 +44,6 @@ const keyOf = (statement: Without): string => `${statement.file}:${String(statem
 
 function textAt(source: string[], [startLine, startCharacter]: [number, number]): string {
 	return source[startLine].slice(startCharacter);
-}
-
-// How each test came out: a test file's, or a module's inline tests as the one they are.
-function outcomesOf(file: string, ended: Ended | undefined): Map<string, boolean> {
-	return new Map(ended?.tests === undefined
-		? [
-				[
-					testId(file, []),
-					exitOf(ended) === 0
-				]
-			]
-		: ended.tests.map((test) => [
-				testId(file, test.titles),
-				test.outcome !== "fail"
-			]));
 }
 
 // The statements each test ran that can be left out, by test: a test file's tests', in the code under `scope` that isn't
@@ -265,73 +242,13 @@ export const testNoticeExtension: OwnExtension = {
 
 export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, bablr: Bablr, hub: Hub, parent: Logger): void {
 	const problems = vscode.languages.createDiagnosticCollection("tests-notice");
+	const tried = trialRunner(vscode, buffer);
 
 	vscode.workspace.onDidChangeTextDocument(function({ document, contentChanges }) {
 		if (contentChanges.length > 0) {
 			problems.delete(document.uri);
 		}
 	});
-
-	// One run that's only tried: it isn't kept, shows nothing, and is linked to a hub of its own, so what it does without
-	// a statement reaches nothing of the editor's. What it came to, or undefined if it was stopped or took too long.
-	async function tried(uri: vscodeApi.Uri, root: string, without: Without | undefined, ms: number, stopped: Promise<void>, hear: (text: string) => void): Promise<Ended | undefined> {
-		const host = await runHost(sharedBuffer(buffer), () => undefined);
-		const { "promise": ended, resolve, reject } = Promise.withResolvers<Ended | undefined>();
-		const alone = createHub({ "id": "trial" });
-		const timer = setTimeout(function() {
-			resolve(undefined);
-		}, ms);
-		let hubHeard: ((message: unknown) => void) | undefined;
-
-		void stopped.then(function() {
-			resolve(undefined);
-		});
-
-		const hosted = host.start({
-			"path": uri.path,
-			"cwd": root,
-			"breakpoints": { "files": {} },
-			"control": told(new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT)),
-			"policy": policyOf(root),
-			"trial": { "without": without }
-		}, function(message) {
-			if ("failed" in message) {
-				reject(new Error(message.failed));
-			} else if ("hub" in message.said) {
-				hubHeard?.(message.said.hub);
-			} else if ("log" in message.said) {
-				hear(message.said.log + "\n");
-			} else if ("write" in message.said) {
-				hear(message.said.write);
-			} else if ("ran" in message.said) {
-				resolve(message.said);
-			}
-		});
-		const unlink = alone.link({
-			"send": function(message) {
-				hosted.say({ "hub": message });
-			},
-			"listen": function(hears) {
-				hubHeard = hears;
-
-				return function() {
-					hubHeard = undefined;
-				};
-			}
-		});
-
-		void syncVersions(vscode).finally(function() {
-			hosted.say({ "synced": true });
-		});
-
-		try {
-			return await ended;
-		} finally {
-			clearTimeout(timer);
-			hosted.stop();
-			unlink();
-		}
-	}
 
 	// (the folder of the package.json nearest a file, "" for the workspace's own)
 	async function packageOf(root: string, file: string): Promise<string> {
@@ -392,12 +309,14 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 		try {
 			const noticed = await noticing(root, file, await packageOf(root, file), async function(without) {
 				const began = performance.now();
-				const ended = await tried(uri, root, without, limit, stopped, function(text) {
+				const ended = await tried(uri, root, without === undefined
+					? undefined
+					: [without], limit, stopped, function(text) {
 					output += text;
 				});
 
 				if (without === undefined) {
-					limit = Math.max(LEAST_MS, (performance.now() - began) * SLOWER);
+					limit = longestOf(performance.now() - began);
 				}
 
 				return ended;

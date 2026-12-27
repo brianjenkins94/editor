@@ -329,7 +329,7 @@ export class Machine {
 	// (told each statement coverage counts as it starts, by its place, one object for each statement)
 	public begun?: Starting;
 	// (the statement it goes without, if it does)
-	public without?: Without;
+	public without?: readonly Without[];
 	// (Node's nextTick queue, run as a timer's callback returns, RunOptions' ticks)
 	public ticks?: () => void;
 
@@ -485,7 +485,7 @@ export class Machine {
 			return;
 		}
 
-		if (this.without !== undefined && place.counted && place.line === this.without.line && place.character === this.without.character && place.file === this.without.file) {
+		if (this.without !== undefined && place.counted && this.without.some((each) => place.line === each.line && place.character === each.character && place.file === each.file)) {
 			return;
 		}
 
