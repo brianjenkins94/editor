@@ -166,6 +166,8 @@ export function taken(machine: Machine, frame: Frame, { key, rest }: Element): u
 		? keyFrom(machine.values.pop())
 		: (key as ts.Identifier).text;
 
+	machine.origins?.taken(value, name);
+
 	keys.push(name);
 
 	return property(value, name);
@@ -289,7 +291,7 @@ function declarations(machine: Machine, frame: Frame): void {
 }
 
 // Each pass of a `for` has its own copy of what its `let` declares, as a closure made in one pass keeps that pass's.
-function nextPass(frame: Frame): void {
+function nextPass(machine: Machine, frame: Frame): void {
 	const pass = new Scope(frame.scope.parent);
 
 	for (const [name, value] of frame.scope.bindings) {
@@ -300,6 +302,7 @@ function nextPass(frame: Frame): void {
 		pass.constants.add(name);
 	}
 
+	machine.origins?.copied(frame.scope, pass);
 	frame.scope = pass;
 }
 
@@ -513,7 +516,7 @@ function pass(machine: Machine, frame: Frame, initializer: ts.ForInitializer, st
 	}
 
 	if (isVariableDeclarationList(initializer)) {
-		machine.declare(initializer.declarations[0].name, value, scope);
+		machine.declare(initializer.declarations[0].name, value, scope, machine.origins?.from(frame));
 	} else {
 		machine.values.push(value);
 		machine.enterAs(given, initializer, scope);
@@ -610,7 +613,7 @@ function forStatement(machine: Machine, frame: Frame): void {
 			machine.values.pop();
 		}
 
-		nextPass(frame);
+		nextPass(machine, frame);
 		frame.phase = FOR_TESTING;
 	} else if (frame.phase === FOR_TESTING) {
 		frame.phase = 3;
@@ -630,7 +633,7 @@ function forStatement(machine: Machine, frame: Frame): void {
 		machine.statement(statement);
 		frame.phase = 4;
 	} else if (frame.phase === 4) {
-		nextPass(frame);
+		nextPass(machine, frame);
 		frame.phase = FOR_TESTING;
 
 		if (incrementor !== undefined) {
@@ -781,6 +784,8 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 
 			if (frame.phase === 1) {
 				const iterable = machine.values.pop() as Iterable<unknown> & AsyncIterable<unknown>;
+
+				machine.origins?.contents(iterable);
 
 				frame.iterator = awaitModifier === undefined
 					? iteratorOf(iterable)
@@ -1055,6 +1060,7 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 
 			if (branch !== undefined) {
 				machine.statement(branch);
+				machine.origins?.decides(frame, branch);
 			}
 		}
 	],
@@ -1095,8 +1101,13 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 				? (frame.value as { "value": unknown }).value
 				: machine.values.pop();
 
-			machine.observe(frame.node, value);
+			const from = machine.observe(frame.node, value);
+
 			returning(machine, value);
+
+			if (from !== undefined) {
+				machine.origins?.returned(from);
+			}
 		}
 	],
 	[

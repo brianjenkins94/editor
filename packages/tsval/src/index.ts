@@ -4,6 +4,7 @@ import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
 import { Machine } from "./machine";
+import { Origins } from "./origins";
 
 export { Halt } from "./bindings";
 export { standIn } from "./expressions";
@@ -25,8 +26,9 @@ export { timers } from "./timers";
 // `place` is where a file's imports are found from, for one that isn't where it says it is, as node -e's code is.
 // `throwing` is told of each thing thrown, before anything takes it.
 // `context` is what the host keeps for what the program does later, as AsyncLocalStorage's stores (D-23).
+// `origins`, with `told`, has each value told say which it came from, and what's put in an object told too (F-226).
 // `without` is a statement coverage counts that the program goes without, to see what notices (F-125).
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ending"?: () => boolean; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "without"?: Without; "place"?: (file: string) => string; "throwing"?: Throwing; "context"?: Context }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ending"?: () => boolean; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "origins"?: boolean; "without"?: Without; "place"?: (file: string) => string; "throwing"?: Throwing; "context"?: Context }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -38,6 +40,9 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	const machine = new Machine(options["globals"] ?? {}, options["load"], { "now": options["now"], "seed": options["seed"] }, options["statement"], options["resolve"], options["effects"], options["entering"]);
 
 	machine.told = options["told"];
+	machine.origins = options["origins"] === true && options["told"] !== undefined
+		? new Origins(machine)
+		: undefined;
 	machine.ticks = options["ticks"];
 	machine.begun = options["starting"];
 	machine.locate = options["locate"];

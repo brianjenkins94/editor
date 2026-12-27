@@ -77,6 +77,11 @@ export function batchValues(send: (event: ValuesEvent) => void, read: (file: str
 
 	return {
 		"told": function({ file, start, end, line, name, kind, value, call, turns }: Told) {
+			// (told only in a run that keeps where values came from, which none here asks for yet: F-226)
+			if (kind === "put") {
+				return;
+			}
+
 			const telling = of(file);
 
 			telling.told += 1;

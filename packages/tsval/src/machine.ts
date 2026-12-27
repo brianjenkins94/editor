@@ -1,4 +1,5 @@
 import type { Closure, Receiver } from "./bindings";
+import type { Origins } from "./origins";
 import type { Capability } from "./promises";
 import type { Wait } from "./timers";
 import * as path from "node:path";
@@ -47,8 +48,10 @@ export interface Calling { "function": ts.Node; "id": number; "born": number; "i
 
 // A value as the program makes it, said as it's made (D-14): its site's offsets and line (from 0) in its file, a name
 // for it (the variable's, `return`, or a branch's `if`, `?` or operator), what it was (a branch's arm: 0 the first),
-// the call it was made in (none at a top level), and the turn of each loop around it in that call, outermost first.
-export interface Told { "file": string; "start": number; "end": number; "line": number; "name": string; "kind": "bind" | "return" | "branch"; "value": unknown; "call"?: ToldCall; "turns": number[] }
+// the call it was made in (none at a top level), and the turn of each loop around it in that call, outermost first. In a
+// run that keeps where each came from (F-226), what's put in an object is told too, and each has an id, the ids of those
+// it came from, and the branch it was made under.
+export interface Told { "file": string; "start": number; "end": number; "line": number; "name": string; "kind": "bind" | "return" | "branch" | "put"; "value": unknown; "call"?: ToldCall; "turns": number[]; "id"?: number; "from"?: number[]; "under"?: number }
 
 // A call of the program's: which of the run (from 1), its function's name ("" for one that has none), and where the
 // function is.
@@ -321,6 +324,8 @@ export class Machine {
 	public readonly sites = new Map<ts.Node, Omit<Value, "start" | "end">>();
 	// (what the host is told of each value as it's made, D-14)
 	public told?: Tell;
+	// (which values each came from, where the run's asked to keep it)
+	public origins?: Origins;
 	// (told each statement coverage counts as it starts, by its place, one object for each statement)
 	public begun?: Starting;
 	// (the statement it goes without, if it does)
@@ -449,6 +454,8 @@ export class Machine {
 	// An expression's value onto the stack: a simple one's at once (operand), with no frame of its own, and any other's
 	// from its frame, as it's left.
 	public evaluate(node: ts.Expression, scope = this.frames.at(-1).scope): void {
+		this.origins?.evaluating();
+
 		if (simple(node)) {
 			this.values.push(operand(this, node, scope));
 		} else {
@@ -457,8 +464,10 @@ export class Machine {
 	}
 
 	public leave(value: unknown): void {
-		this.frames.pop();
+		const frame = this.frames.pop();
+
 		this.values.push(value);
+		this.origins?.left(frame);
 	}
 
 	// (the host's hook is called as the statement's frame is first stepped, so the calls it's in end with it, and what
@@ -501,14 +510,14 @@ export class Machine {
 
 	// A value going through a value site (D-11), said to the host (D-14). A parameter is bound before its call's frame
 	// is, so it's given its call.
-	public observe(node: ts.Node, value: unknown, calling?: Calling): void {
+	public observe(node: ts.Node, value: unknown, calling?: Calling, from?: ReadonlySet<number>): ReadonlySet<number> | undefined {
 		if (this.asked) {
-			return;
+			return undefined;
 		}
 
-		this.tell(node, "site", node.kind === RETURN_STATEMENT
+		const told = this.tell(node, "site", node.kind === RETURN_STATEMENT
 			? "return"
-			: "bind", value, calling);
+			: "bind", value, calling, from);
 
 		let site = this.sites.get(node);
 
@@ -541,6 +550,15 @@ export class Machine {
 				site.samples.push(sample);
 			}
 		}
+
+		return told;
+	}
+
+	// A value put in an object, told where the run keeps what each came from.
+	public put(node: ts.Node, value: unknown): ReadonlySet<number> | undefined {
+		return this.asked
+			? undefined
+			: this.tell(node, "site", "put", value);
 	}
 
 	// A branch taking an arm (D-11).
@@ -556,7 +574,11 @@ export class Machine {
 			this.arms.set(node, arms);
 		}
 
-		this.tell(node, "branch", "branch", index);
+		const [id] = this.tell(node, "branch", "branch", index) ?? [];
+
+		if (id !== undefined) {
+			this.origins.decided(id);
+		}
 
 		arms[index] += 1;
 	}
@@ -752,6 +774,8 @@ export class Machine {
 					throw new ReferenceError(`Cannot access '${name}' before initialization`);
 				}
 
+				this.origins?.name(each, name);
+
 				return value instanceof Imported
 					? this.read(value)
 					: value;
@@ -779,6 +803,7 @@ export class Machine {
 
 				this.wrote(each.born, name);
 				each.bindings.set(name, value);
+				this.origins?.named(each, name);
 
 				return;
 			}
@@ -1002,13 +1027,15 @@ export class Machine {
 
 	// What a declaration names: an identifier takes the value, and a pattern takes it apart on a frame of its own, above
 	// the caller's, so a default in it is evaluated as any expression is.
-	public declare(name: ts.BindingName, value: unknown, scope: Scope): void {
+	public declare(name: ts.BindingName, value: unknown, scope: Scope, from = this.origins?.from()): void {
 		if (!isIdentifier(name)) {
 			this.enter(name, scope, value);
+			this.origins?.given(this.frames.at(-1), from);
 		} else if (isVar(name)) {
 			this.assign(name.text, value, scope);
 		} else {
 			scope.bindings.set(name.text, value);
+			this.origins?.named(scope, name.text, from);
 		}
 	}
 
@@ -1049,6 +1076,9 @@ export class Machine {
 			"entered": false
 		};
 
+		const given = this.origins?.arguments();
+
+		this.origins?.called(calling);
 		callee.arguments ??= !isArrowFunction(declaration) && readsArguments(declaration);
 
 		if (callee.arguments) {
@@ -1065,14 +1095,18 @@ export class Machine {
 				? values[index]
 				: values.slice(index);
 
+			let from = given?.(index, parameter.dotDotDotToken !== undefined);
+
 			if (isIdentifier(parameter.name)) {
-				this.observe(parameter, value, calling);
+				from = this.observe(parameter, value, calling, from);
 			}
 
 			if (isIdentifier(parameter.name) && (parameter.initializer === undefined || value !== undefined)) {
 				scope.bindings.set(parameter.name.text, value);
+				this.origins?.named(scope, parameter.name.text, from);
 			} else {
 				pending.push(frameOf(parameter, scope, value));
+				this.origins?.given(pending.at(-1), from);
 			}
 		}
 
@@ -1389,6 +1423,7 @@ export class Machine {
 		}
 
 		if (awaiting === undefined) {
+			this.origins?.settled(task.frames);
 			task.resolve(task.values.pop());
 
 			return;
@@ -1447,6 +1482,8 @@ export class Machine {
 			if (this.throwing !== undefined && !this.asked && (this.thrown === undefined || this.thrown.error !== error)) {
 				this.throwing({ "error": error, "caught": catches(this.frames) }, this.here);
 			}
+
+			this.origins?.threw(error);
 
 			if (!caught(this, error, this.floor)) {
 				this.thrown = { "error": error };
@@ -1536,10 +1573,12 @@ export class Machine {
 		};
 	}
 
-	private tell(node: ts.Node, as: "site" | "branch", kind: Told["kind"], value: unknown, fresh?: Calling): void {
+	private tell(node: ts.Node, as: "site" | "branch", kind: Told["kind"], value: unknown, fresh?: Calling, given?: ReadonlySet<number>): ReadonlySet<number> | undefined {
 		if (this.told === undefined) {
-			return;
+			return undefined;
 		}
+
+		const origin = this.origins?.tell(value, fresh, given);
 
 		const place = placeOf(node);
 		const { file, start, end, line } = place;
@@ -1561,10 +1600,11 @@ export class Machine {
 				"name": name,
 				"kind": kind,
 				"value": value,
-				"turns": turns
+				"turns": turns,
+				...origin
 			});
 
-			return;
+			return origin && new Set([origin.id]);
 		}
 
 		const declaration = placeOf(call.function);
@@ -1585,8 +1625,11 @@ export class Machine {
 				"start": declaration.start,
 				"end": declaration.end
 			},
-			"turns": turns
+			"turns": turns,
+			...origin
 		});
+
+		return origin && new Set([origin.id]);
 	}
 
 	private impure(call: Calling, kind: Impure, what: string): void {
@@ -1634,6 +1677,7 @@ export class Machine {
 			"reject": reject
 		};
 
+		this.origins?.split(task.frames, promise);
 		this.wait(task, this.awaiting);
 		this.awaiting = undefined;
 		this.leave(promise);

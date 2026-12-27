@@ -242,6 +242,10 @@ function reference(machine: Machine, frame: Frame, target: ts.Expression): boole
 function read(machine: Machine, frame: Frame): unknown {
 	const { name, object, key, "private": hidden } = frame.value as Reference;
 
+	if (name === undefined) {
+		machine.origins?.member(object, hidden ?? key);
+	}
+
 	if (hidden !== undefined) {
 		return readPrivate(hidden, object);
 	}
@@ -263,6 +267,8 @@ function write(machine: Machine, frame: Frame, value: unknown): void {
 
 		return;
 	}
+
+	machine.origins?.put(frame.node, object, hidden ?? key, value);
 
 	if (hidden !== undefined) {
 		writePrivate(machine, hidden, object, value);
@@ -453,7 +459,9 @@ function assign(machine: Machine, frame: Frame): void {
 			}
 		} else if (COMPOUND.has(operator)) {
 			machine.values.push(read(machine, frame));
-		} else if (operator !== EQUALS) {
+		} else if (operator === EQUALS) {
+			machine.origins?.apart();
+		} else {
 			throw notYet(operatorToken);
 		}
 

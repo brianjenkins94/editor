@@ -163,6 +163,8 @@ function argumentsOf(machine: Machine, args: ts.NodeArray<ts.Expression>): unkno
 
 	for (const [index, arg] of args.entries()) {
 		if (isSpreadElement(arg)) {
+			machine.origins?.contents(values[index]);
+
 			for (const value of values[index] as Iterable<unknown>) {
 				spread.push(value);
 			}
@@ -353,6 +355,11 @@ const EVAL = Reflect.get(globalThis, "eval") as unknown;
 function invoke(machine: Machine, callee: ts.Expression, given: unknown[]): void {
 	const [fn, receiver, values] = through(machine.values.pop(), machine.values.pop(), given);
 	const own = CLOSURES.get(fn as object);
+
+	// (through `call` or a spread, which argument is which isn't followed: each comes from all of them)
+	if (own !== undefined && values === given && !(machine.frames.at(-1).node as ts.CallExpression).arguments?.some(isSpreadElement)) {
+		machine.origins?.passing(given.length);
+	}
 
 	if (own === undefined && typeof fn !== "function") {
 		throw new TypeError(`${callee.getText()} is not a function`);
@@ -612,6 +619,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				const key = machine.values.pop() as PropertyKey;
 				const object = machine.values.pop();
 
+				machine.origins?.member(object, key);
 				machine.leave(read(object, key));
 
 				return;
@@ -817,6 +825,9 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				return;
 			}
 
+			machine.origins?.member(object, isPrivateIdentifier(node.name)
+				? privateName(frame.scope, node.name)
+				: node.name.text);
 			machine.leave(member(frame, object, node.name));
 		}
 	],
@@ -833,10 +844,12 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 					"frame": frame,
 					"value": machine.values.pop()
 				};
+				machine.origins?.awaits(frame, machine.awaiting.value);
 				frame.phase = 2;
 			} else if ("thrown" in (frame.value as Settled)) {
 				throw (frame.value as { "thrown": unknown }).thrown;
 			} else {
+				machine.origins?.resumed(frame);
 				machine.leave((frame.value as { "value": unknown }).value);
 			}
 		}
@@ -966,6 +979,7 @@ export const EXPRESSIONS: [ts.SyntaxKind, Handler][] = [
 				const object = machine.values.at(-1) as Record<PropertyKey, unknown>;
 
 				if (isSpreadAssignment(done)) {
+					machine.origins?.contents(value);
 					spread(object, value);
 				} else if (method) {
 					putMethod(machine, object, done, frame.scope, key);

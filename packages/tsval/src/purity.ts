@@ -255,6 +255,15 @@ export function calling(machine: Machine, fn: unknown, receiver: unknown, values
 		? undefined
 		: WRITERS.get(fn);
 
+	machine.origins?.native(fn, receiver, values, writer === undefined
+		? undefined
+		: {
+				"object": writer.first === true
+					? values[0]
+					: receiver,
+				"value": values.at(-1)
+			});
+
 	if (clock !== undefined) {
 		if (clock.bare !== true || values.length === 0) {
 			machine.wrote(0, clock.name, "nondeterministic");
@@ -272,6 +281,8 @@ export function calling(machine: Machine, fn: unknown, receiver: unknown, values
 
 // What a host call gave back: made by it, when it's what `new` made or what a built-in makes.
 export function called(machine: Machine, fn: unknown, value: unknown, constructing: boolean): unknown {
+	machine.origins?.gave(value);
+
 	return constructing || FRESH.has(fn)
 		? machine.made(value)
 		: value;

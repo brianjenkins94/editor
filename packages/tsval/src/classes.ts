@@ -340,6 +340,7 @@ export function parameterProperties(machine: Machine, declaration: ts.SignatureD
 			const { text } = parameter.name;
 
 			(receiverOf(scope).this as Record<string, unknown>)[text] = machine.lookup(text, scope);
+			machine.origins?.parameterProperty(receiverOf(scope).this, scope, text);
 		}
 	}
 }
@@ -643,6 +644,9 @@ export const CLASSES_HANDLERS: [ts.SyntaxKind, Handler][] = [
 			const key = keyOf(field, frame.scope);
 
 			machine.wrote(machine.bornOf(instance), String(key));
+			machine.origins?.holding(instance, ts.isPrivateIdentifier(field.name)
+				? privateName(frame.scope, field.name)
+				: key);
 
 			if (ts.isPrivateIdentifier(field.name)) {
 				const { values } = privateName(frame.scope, field.name);
