@@ -10,6 +10,7 @@ import { serve } from "@brianjenkins94/hub";
 import { workspaceFile } from "../run";
 import { CODE } from "../shared/test-selection";
 import { newlyIn } from "./change-problems";
+import { under } from "./doing";
 import { saveDocument } from "./workspace-tools";
 
 // (how many places, problems and files an answer has at most)
@@ -542,10 +543,7 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 
 	vscode.commands.registerCommand("editor.code.problems", async function() {
 		try {
-			const { problems, errors, warnings, checked, unchecked } = await vscode.window.withProgress({
-				"location": vscode.ProgressLocation.Notification,
-				"title": "Checking what changed, and what imports it"
-			}, async () => problemsOf({ "warnings": true }));
+			const { problems, errors, warnings, checked, unchecked } = await under("Checking what changed, and what imports it", async () => problemsOf({ "warnings": true }));
 
 			shown.clear();
 
@@ -586,10 +584,7 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 
 	vscode.commands.registerCommand("editor.code.made", async function() {
 		try {
-			const { made, fixed, unchecked } = await vscode.window.withProgress({
-				"location": vscode.ProgressLocation.Notification,
-				"title": "Comparing what's changed with the last commit"
-			}, madeBy);
+			const { made, fixed, unchecked } = await under("Comparing what's changed with the last commit", async () => madeBy());
 			const summary = `${String(made.length)} made, ${String(fixed.length)} fixed since the last commit${unchecked.length === 0
 				? ""
 				: `; ${String(unchecked.length)} files weren't checked`}`;
@@ -610,7 +605,9 @@ export function installCodeTools(vscode: typeof vscodeApi, hub: Hub, git: GitRea
 			if (picked !== undefined) {
 				const at = new vscode.Position(picked.problem.line - 1, picked.problem.column - 1);
 
-				await vscode.window.showTextDocument(vscode.Uri.joinPath(vscode.Uri.file(root), picked.problem.file), { "selection": new vscode.Range(at, at) });
+				await vscode.window.showTextDocument(vscode.Uri.joinPath(vscode.Uri.file(root), picked.problem.file), {
+					"selection": new vscode.Range(at, at)
+				});
 			}
 		} catch (error) {
 			void vscode.window.showErrorMessage(failureText(error));

@@ -58,8 +58,19 @@ export function unrunView(context: vscode.ExtensionContext, root: vscode.Uri, vi
 		return { "tested": tested, "used": used };
 	}
 
+	// (on the activity line, F-228, which the workbench keeps)
+	async function under<T>(title: string, work: () => Promise<T>): Promise<T> {
+		void vscode.commands.executeCommand("editor.does", "unrun", { "title": title, "state": "running" });
+
+		try {
+			return await work();
+		} finally {
+			void vscode.commands.executeCommand("editor.does", "unrun", undefined);
+		}
+	}
+
 	async function show(): Promise<void> {
-		await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": "What nothing ran: reading the program" }, fresh);
+		await under("What nothing ran: reading the program", fresh);
 
 		if (program === undefined) {
 			void vscode.window.showInformationMessage("The program isn't read yet: TypeScript's server is still reading it. Try again in a moment.");
@@ -68,7 +79,7 @@ export function unrunView(context: vscode.ExtensionContext, root: vscode.Uri, vi
 		}
 
 		const { graph, analyses } = program;
-		const unrun = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": "What nothing ran: reading what runs did" }, async () => {
+		const unrun = await under("What nothing ran: reading what runs did", async () => {
 			const { texts } = await view.workspace();
 			const { tested, used } = await ranIn([
 				...analyses.keys()

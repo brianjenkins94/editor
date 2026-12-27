@@ -1,0 +1,11 @@
+{
+  "title": "What a change did to a page's look",
+  "why": "A component's page, or an app's, pictured and compared with a ground truth, so a change that moved something it wasn't meant to shows before it's committed, in the editor (the user, 2026-12-27). The user's idea is that the editor asks debug-mcp, which can drive a real browser where a page can't photograph itself, and compares what comes back with a picture that's committed. A component's page can be opened there as it is; a page only a preview window serves lives in the editor's own tab, so another browser would need it handed over. F-231 asks the other question, whether a style does anything, and compares the page only with itself.",
+  "parent": "F-160",
+  "questions": [
+    {
+      "id": "ground-truth",
+      "text": "What is the ground truth: pictures committed beside each component, or the last commit's code, pictured anew beside the change on the same machine? Committed ones are there to look at and review, but fonts differ between a Mac, Windows and CI, so they'd need one machine to take them, and each change keeps another copy in git. The last commit's needs no files and can't go stale, but takes twice the pictures. The default is the last commit's."
+    }
+  ]
+}

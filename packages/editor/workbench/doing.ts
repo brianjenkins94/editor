@@ -26,6 +26,7 @@ const TYPED = new Set([
 ]);
 
 const others = new Map<string, Doing>();
+const stoppers = new Map<string, AbortController>();
 const listeners = new Set<() => void>();
 
 // Something under way that isn't a run, by a name of its own: what it is now, or nothing once it's over.
@@ -54,6 +55,31 @@ export function loading(title: string, until: Promise<unknown>): void {
 	};
 
 	until.then(over, over);
+}
+
+// Something the editor does because it was asked to, until it's done: it says how far it is, and one given a signal it
+// heeds is stopped from the list.
+export async function under<T>(title: string, work: (far: (done: number, of: number) => void, signal: AbortSignal) => Promise<T>, { stops = false } = {}): Promise<T> {
+	const id = `under:${crypto.randomUUID()}`;
+	const stopper = new AbortController();
+	const say = (far?: Pick<Doing, "done" | "of">): void => {
+		does(id, {
+			"title": title,
+			"state": "running",
+			...far,
+			...stops && { "stops": true }
+		});
+	};
+
+	say();
+	stoppers.set(id, stopper);
+
+	try {
+		return await work((done, of) => { say({ "done": done, "of": of }); }, stopper.signal);
+	} finally {
+		stoppers.delete(id);
+		does(id, undefined);
+	}
 }
 
 function saysOf({ state, waits, frozeMs = 0, exitCode }: RunInfo): string | undefined {
@@ -126,7 +152,13 @@ export function serveDoing(hub: Hub, runs: Pick<RunRegistry, "list" | "onChange"
 
 	listeners.add(changed);
 	runs.onChange(changed);
-	serve(hub, DOING_STOP, (id) => runs.stop(id as string));
+	serve(hub, DOING_STOP, function(id) {
+		const stopper = stoppers.get(id as string);
+
+		return stopper === undefined
+			? runs.stop(id as string)
+			: stopper.abort();
+	});
 	// (the shell may not be linked yet)
 	void hub.whenInterested(DOING, 60_000).then(tell);
 }
@@ -164,8 +196,8 @@ export function installDoing(vscode: typeof vscodeApi, hub: Hub, runs: RunRegist
 			"selection": new vscode.Range(line, 0, line, 0)
 		});
 	});
-	// (an extension of the editor's own, in a realm of its own, says so by command)
-	vscode.commands.registerCommand("editor.does", does);
+	// (an extension of the editor's own, in a realm of its own, says so by command, whose undefined comes as null)
+	vscode.commands.registerCommand("editor.does", (id: string, what: Parameters<typeof does>[1] | null) => { does(id, what ?? undefined); });
 
 	const typed = vscode.workspace.onDidOpenTextDocument(watch);
 
@@ -209,7 +241,7 @@ export function installDoing(vscode: typeof vscodeApi, hub: Hub, runs: RunRegist
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
-	const { createHub } = await import("@brianjenkins94/hub");
+	const { createHub, createRpcClient } = await import("@brianjenkins94/hub");
 	const { until } = await import("@brianjenkins94/util/until");
 	const { createRunRegistry } = await import("./running");
 	const hub = createHub({ "id": "doing" });
@@ -250,4 +282,19 @@ if (isEntry(import.meta)) {
 	await until("it", () => told.length === 2 || undefined, { "timeoutMs": 500 });
 	run.end(0);
 	await until("it ended", () => told[1].state === "exited" || undefined);
+	does("yours", undefined);
+
+	// what the editor was asked to do says how far it is, stops from the list, and is gone once it's over
+	const asked = under("Checking", async function(far, signal) {
+		far(1, 4);
+		await new Promise((resolve) => { signal.addEventListener("abort", resolve); });
+
+		return "stopped";
+	}, { "stops": true });
+	const checking = await until("it", () => told.find(({ title }) => title === "Checking"));
+
+	assert.deepEqual([checking.done, checking.of, checking.stops], [1, 4, true]);
+	await createRpcClient(hub).request(DOING_STOP, checking.id);
+	assert.equal(await asked, "stopped");
+	await until("it's gone", () => !told.some(({ title }) => title === "Checking") || undefined);
 }

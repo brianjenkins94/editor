@@ -8,7 +8,7 @@ import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { createRpcClient, portTransport, serve } from "@brianjenkins94/hub";
 import { createPool, roomFor } from "@brianjenkins94/pool";
 import { blobOid } from "../shared/blob-oid";
-import { does } from "../workbench/doing";
+import { does, under } from "../workbench/doing";
 import { blobText, status } from "../workbench/git-engine";
 
 const DIR = "/workspace";
@@ -267,17 +267,7 @@ export function installBablr(vscode: typeof vscodeApi, hub: Hub, log: Logger): B
 			return;
 		}
 
-		const checked = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": "BABLR", "cancellable": true }, async (report, token) => {
-			const cancelled = new AbortController();
-
-			token.onCancellationRequested(() => {
-				cancelled.abort();
-			});
-
-			return check(path.trim(), undefined, cancelled.signal, (done, of) => {
-				report.report({ "message": `${String(done)} of ${String(of)} files`, "increment": 100 / of });
-			});
-		});
+		const checked = await under("Checking which files BABLR parses", async (far, signal) => check(path.trim(), undefined, signal, far), { "stops": true });
 		const percent = checked.lines === 0
 			? 100
 			: Math.round((checked.parsedLines / checked.lines) * 100);

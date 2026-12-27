@@ -8,12 +8,16 @@ export function registerGitPush(context: vscode.ExtensionContext): void {
 	const rpc = createRpcClient(bridgeHub);
 
 	context.subscriptions.push(vscode.commands.registerCommand("editor.git.push", async function() {
-		const done = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": "Pushing" }, async () => (rpc.request("git.pushWaiting", undefined, { "timeoutMs": 600_000, "waitForResponderMs": 3000 }) as Promise<{ "said": string; "failed": boolean }>).catch((error: unknown) => ({
+		void vscode.commands.executeCommand("editor.does", "push", { "title": "Pushing", "state": "running" });
+
+		const done = await (rpc.request("git.pushWaiting", undefined, { "timeoutMs": 600_000, "waitForResponderMs": 3000 }) as Promise<{ "said": string; "failed": boolean }>).catch((error: unknown) => ({
 			"said": error instanceof Error
 				? error.message
 				: "The push failed.",
 			"failed": true
-		})));
+		}));
+
+		void vscode.commands.executeCommand("editor.does", "push", undefined);
 
 		void (done.failed
 			? vscode.window.showErrorMessage(done.said)

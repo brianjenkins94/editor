@@ -6,6 +6,7 @@ import { serve } from "@brianjenkins94/hub";
 import { blameOf } from "../shared/git-hunks";
 import * as engine from "./git-engine";
 import { unifiedDiff } from "./git-service";
+import { under } from "./doing";
 
 const DIR = "/workspace";
 
@@ -147,7 +148,7 @@ export function installGitHistory(vscode: typeof vscodeApi, hub: Hub, remote?: H
 		}
 
 		const path = vscode.workspace.asRelativePath(editor.document.uri, false);
-		const said = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Window, "title": `Blame of ${path}` }, async () => blame(path));
+		const said = await under(`Blame of ${path}`, async () => blame(path));
 		const lines = said.working.split("\n");
 		const width = Math.max(...said.runs.map((run) => labelOf(run).length), 0);
 		const text = said.runs.flatMap((run) => Array.from({ "length": run.to - run.from + 1 }, (_, index) => `${(index === 0 ? labelOf(run) : "").padEnd(width)} │ ${lines[run.from - 1 + index] ?? ""}`));

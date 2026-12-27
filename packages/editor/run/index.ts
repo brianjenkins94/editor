@@ -425,7 +425,7 @@ export const runFileExtension: OwnExtension = {
 };
 
 // A run is a debug session (D-15), its output in Run File's channel. It's listed with what else is running while it runs,
-// so the status bar's list shows it, and stops it as Cancel does. Run File runs the file open in the editor, or one by
+// so the activity line shows it, and its list stops it (F-228). Run File runs the file open in the editor, or one by
 // its path; `run.file` asks the same run of a file in the workspace, for an agent's script_run, and says what it printed
 // and how it ended, or that it's stopped at a call, asking in the Margin (F-66).
 export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, runs: RunRegistry, hub: Hub, parent: Logger): void {
@@ -445,54 +445,48 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 		output.show(true);
 
 		const title = `Run File ${vscode.workspace.asRelativePath(uri)}`;
-		const result = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Notification, "title": title, "cancellable": true }, async function(_progress, cancelled) {
-			const { "promise": stopped, resolve } = Promise.withResolvers<void>();
-			const run = runs.start({
-				"title": title,
-				"kind": "task",
-				"cwd": vscode.workspace.getWorkspaceFolder(uri)?.uri.path ?? "/",
-				"origin": { "other": "Run File" },
-				"entry": uri.path,
-				"runtime": "tsval"
-			}, () => {
-				resolve();
-			});
-
-			cancelled.onCancellationRequested(() => {
-				resolve();
-			});
-
-			const ran = runInSession(vscode, uri.path, {
-				"title": "Run File",
-				"run": run.id,
-				"running": {
-					"log": function(line) {
-						output.appendLine(line);
-						said?.(line);
-					},
-					// (one that listens is a server, which runs until it's stopped)
-					"listening": function(port) {
-						run.update({ "kind": "service", "port": port });
-					},
-					"write": function(_stream, data) {
-						output.append(data);
-						said?.(data.replace(/\n$/u, ""));
-					},
-					"stopped": stopped
-				},
-				...said === undefined
-					? {}
-					: { "agent": true }
-			});
-
-			ran.then(function(ended) {
-				run.end(exitOf(ended), ended === undefined);
-			}, function() {
-				run.end(1);
-			});
-
-			return ran;
+		const { "promise": stopped, resolve } = Promise.withResolvers<void>();
+		const run = runs.start({
+			"title": title,
+			"kind": "task",
+			"cwd": vscode.workspace.getWorkspaceFolder(uri)?.uri.path ?? "/",
+			"origin": { "other": "Run File" },
+			"entry": uri.path,
+			"runtime": "tsval"
+		}, () => {
+			resolve();
 		});
+
+		const ran = runInSession(vscode, uri.path, {
+			"title": "Run File",
+			"run": run.id,
+			"running": {
+				"log": function(line) {
+					output.appendLine(line);
+					said?.(line);
+				},
+				// (one that listens is a server, which runs until it's stopped)
+				"listening": function(port) {
+					run.update({ "kind": "service", "port": port });
+				},
+				"write": function(_stream, data) {
+					output.append(data);
+					said?.(data.replace(/\n$/u, ""));
+				},
+				"stopped": stopped
+			},
+			...said === undefined
+				? {}
+				: { "agent": true }
+		});
+
+		ran.then(function(ended) {
+			run.end(exitOf(ended), ended === undefined);
+		}, function() {
+			run.end(1);
+		});
+
+		const result = await ran;
 
 		if (result === undefined) {
 			output.appendLine("Stopped.");

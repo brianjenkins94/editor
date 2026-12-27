@@ -19,6 +19,7 @@ import { longestOf, outcomesOf, trialRunner } from "../run/trial";
 import { blobOid } from "../shared/blob-oid";
 import { isTestFile } from "../shared/test-selection";
 import { suspectsOf } from "../shared/test-standing";
+import { under } from "./doing";
 import { readText, startRun } from "./runs";
 
 const WHOLE_MS = 60_000;
@@ -279,7 +280,7 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 		}));
 	}
 
-	async function notice(uri: vscodeApi.Uri, cancelled?: vscodeApi.CancellationToken): Promise<Noticed> {
+	async function notice(uri: vscodeApi.Uri, signal?: AbortSignal): Promise<Noticed> {
 		using span = parent.span("editor.workbench.test-notice.check", { "path": uri.path });
 		const root = vscode.workspace.getWorkspaceFolder(uri)?.uri.path ?? "/workspace";
 		const file = uri.path.slice(root.length + 1);
@@ -293,7 +294,7 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 			stop();
 		}
 
-		cancelled?.onCancellationRequested(end);
+		signal?.addEventListener("abort", end);
 
 		// (kept as a run of its own, with its verdicts, so a test it settled isn't doubted again: the runs it tries aren't)
 		const keeping = startRun(root, { "title": `What ${file}'s tests notice`, "entry": `notice:${file}`, "runtime": "tsval" }, bablr, parent);
@@ -410,26 +411,23 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 		}
 
 		try {
-			const said = await vscode.window.withProgress({
-				"location": vscode.ProgressLocation.Notification,
-				"title": "What tests that never failed notice broken",
-				"cancellable": true
-			}, async function(progress, cancelled) {
+			const said = await under("What tests that never failed notice broken", async function(far, signal) {
 				const found: Noticed[] = [];
+				const files = new Set(picked.map((each) => each.file));
 
-				for (const file of new Set(picked.map((each) => each.file))) {
-					if (cancelled.isCancellationRequested) {
+				for (const file of files) {
+					if (signal.aborted) {
 						break;
 					}
 
-					progress.report({ "message": file });
-					found.push(await notice(await workspaceFile(vscode, file), cancelled));
+					far(found.length, files.size);
+					found.push(await notice(await workspaceFile(vscode, file), signal));
 				}
 
 				return found.length === 1
 					? saidOf(found[0])
 					: saidOfAll(found);
-			});
+			}, { "stops": true });
 
 			void vscode.window.showInformationMessage(said);
 		} catch (error) {
@@ -449,13 +447,7 @@ export function installTestNotice(vscode: typeof vscodeApi, buffer: SharedArrayB
 		await document.save();
 
 		try {
-			const noticed = await vscode.window.withProgress({
-				"location": vscode.ProgressLocation.Notification,
-				"title": `What ${vscode.workspace.asRelativePath(document.uri, false)}'s tests notice broken`,
-				"cancellable": true
-			}, async (_progress, cancelled) => notice(document.uri, cancelled));
-
-			void vscode.window.showInformationMessage(saidOf(noticed));
+			void vscode.window.showInformationMessage(saidOf(await notice(document.uri)));
 		} catch (error) {
 			void vscode.window.showErrorMessage(failureText(error));
 		}

@@ -21,6 +21,8 @@ test("the line says what's going and how it went, and its list stops one", async
 
 	await line.locator("[title*='long.mjs']").waitFor({ "timeout": 30_000 });
 	assert.equal(await line.locator("wa-spinner").isVisible(), true);
+	// (and nothing of VS Code's says it a second time)
+	assert.equal(await session.workbench().locator(".notification-toast").count(), 0);
 
 	await line.click();
 	await row("long.mjs").locator("icon-button[label=Stop]").click();
@@ -79,6 +81,19 @@ test("a server that's running isn't what's going on", async () => {
 	await row.locator("icon-button[label=Stop]").click();
 	await row.getByText("stopped", { "exact": true }).waitFor({ "timeout": 10_000 });
 	await session.page.keyboard.press("Escape");
+});
+
+test("what an extension says it does is gone once it is over", async () => {
+	const { page } = session;
+	const rows = page.locator("toolbar-popover:has(activity-line) activity-row");
+
+	await session.command("History: What Nothing Ran…");
+	// (its list, or, while TypeScript still reads the program, that it isn't read yet)
+	await session.workbench().getByText(/What nothing ran: \d+|read yet: TypeScript/u).first().waitFor({ "timeout": 60_000 });
+	// (what's over within a second is never shown: one still said to be going would be by now)
+	await page.waitForTimeout(2000);
+	assert.equal(await rows.and(page.locator(":not([label])")).count(), 0);
+	await page.keyboard.press("Escape");
 });
 
 test("as the editor starts, the line counts the steps it goes through, then says it's ready", async () => {

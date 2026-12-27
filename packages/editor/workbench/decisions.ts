@@ -8,6 +8,7 @@ import { covers, ownersOf } from "@brianjenkins94/backlog/ownership";
 import { serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
+import { under } from "./doing";
 
 const MOST_DOC_LINES = 50;
 
@@ -232,7 +233,7 @@ export function installDecisions(vscode: typeof vscodeApi, hub: Hub, reader: Bac
 			return;
 		}
 
-		const decided = await vscode.window.withProgress({ "location": vscode.ProgressLocation.Window, "title": `What's been decided about ${target.trim()}` }, async () => decide(target.trim()));
+		const decided = await under(`What's been decided about ${target.trim()}`, async () => decide(target.trim()));
 		const uri = vscode.Uri.from({ "scheme": SCHEME, "path": `/${decided.target}.md` });
 
 		shown.set(uri.toString(), markdownOf(decided));
