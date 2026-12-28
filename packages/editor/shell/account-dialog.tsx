@@ -1,6 +1,8 @@
 /** @jsxImportSource preact */
 import "theme/components/dialog";
 import "theme/components/callout";
+import "theme/components/copy-button";
+import "theme/components/format-date";
 import "theme/components/qr-code";
 import { accountStyles } from "theme/styles/account";
 import { AccountPage } from "account";

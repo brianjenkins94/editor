@@ -1,7 +1,7 @@
 /**
  * theme/styles/admin — The admin app's own few rules (packages/admin); everything else is Web Awesome's: its themes, utilities (layout,
  * alignment, wa-link-plain, wa-text-truncate) and native table styles. Left here: sizes, the navigation's links, the
- * page's padding, tables' scrolling and monospace text — on --wa-* tokens. The app
+ * page's padding, and tables' scrolling — on --wa-* tokens. The app
  * imports Web Awesome's stylesheet first, so `app` is declared after its layers.
  */
 import { stylesheet } from "../stitches";
@@ -28,9 +28,6 @@ export const adminStyles = stylesheet({
 	},
 	".table th, .table td": {
 		"whiteSpace": "nowrap"
-	},
-	".mono": {
-		"fontFamily": "var(--wa-font-family-code)"
 	},
 	".agent": {
 		"maxWidth": "40ch"

@@ -154,7 +154,7 @@ const EVERY = 60_000;
 function Section({ title, children }: { "title": string; "children": ComponentChildren }) {
 	return (
 		<div class="wa-stack wa-gap-s">
-			<h2 class="wa-heading-l">{title}</h2>
+			<heading-row heading={title} level={2} />
 			{children}
 		</div>
 	);
@@ -199,17 +199,18 @@ export function ArchitecturePage({ query }: { "query": URLSearchParams }) {
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<h1 class="wa-heading-xl">Architecture</h1>
-			<p class="wa-color-text-quiet">
-				The <strong>{environment}</strong> system, drawn from its code: the Workers, hosts and bindings from {workers.map((worker) => worker.config).join(", ")}, read when this app was built; the API's routes, stores and tables from the API itself, live ({at === undefined ? "" : new Date(at).toLocaleTimeString()}, every minute). Names and counts only: no one's data. Click a box to follow it.
-			</p>
+			<heading-row heading="Architecture" level={1}>
+				<p>
+					The <strong>{environment}</strong> system, drawn from its code: the Workers, hosts and bindings from {workers.map((worker) => worker.config).join(", ")}, read when this app was built; the API's routes, stores and tables from the API itself, live ({at !== undefined && <wa-format-date date={new Date(at).toISOString()} hour="numeric" minute="2-digit" second="2-digit" />}, every minute). Names and counts only: no one's data. Click a box to follow it.
+				</p>
+			</heading-row>
 			<box-diagram label="The system's architecture" columns={COLUMNS} boxes={nodes} links={edges} />
 			<div class="wa-grid wa-gap-l wa-align-items-start pair">
 				<Section title={`Routes (${described.routes.length})`}>
-					<div class="mono wa-font-size-s">{described.routes.map((route) => <div key={`${route.method} ${route.path}`}>{route.method} {route.path}</div>)}</div>
+					<pre>{described.routes.map((route) => `${route.method} ${route.path}`).join("\n")}</pre>
 				</Section>
 				<Section title={`GitHub calls relayed (${described.proxied.length})`}>
-					<div class="mono wa-font-size-s">{described.proxied.map((call) => <div key={`${call.base} ${call.call}`}>{call.base === "git" ? "git " : ""}{call.call}</div>)}</div>
+					<pre>{described.proxied.map((call) => (call.base === "git" ? "git " : "") + call.call).join("\n")}</pre>
 				</Section>
 			</div>
 		</section>

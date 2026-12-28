@@ -3,9 +3,10 @@
  * Your account (packages/api/README.md, *Sign-in methods*, C3–C7): how you sign in (GitHub, your email, a password), setting or
  * changing your password (a code to your email first, the action's own check), and two-factor. The same for the editor
  * and the admin app: each passes how it reaches the API's account routes (`AccountApi`), registers the Web Awesome
- * components used here (button, callout, input) and calls `accountStyles()` (theme/styles/account) once. It's
+ * components used here (button, callout, copy-button, format-date, input) and calls `accountStyles()` (theme/styles/account) once. It's
  * linked (`file:`), not published; each app's build dedupes Preact so there's one copy.
  */
+import type { ComponentChildren } from "preact";
 import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 import "@brianjenkins94/action-callout";
@@ -114,12 +115,17 @@ function useAsking() {
 	};
 }
 
+/** The day a moment is in. */
+function Day({ at }: { "at": number }) {
+	return <wa-format-date date={new Date(at).toISOString()} />;
+}
+
 /** What to say of a way in that's another account's: merge it in (it holds nothing else), or keep them apart. */
 function TakenBy({ what, taken, busy, onMerge }: { "what": string; "taken": Taken; "busy": boolean; "onMerge": () => void }) {
 	if (!taken.mergeable) {
 		return (
 			<wa-callout variant="warning">
-				That {what} is another account's (<span class="account-mono wa-font-size-s">{taken.account.slice(0, 8)}</span>), which holds more than it: a password, two-factor, a role or another way in. Sign in with it and delete that account first, or keep them apart.
+				That {what} is another account's (<code>{taken.account.slice(0, 8)}</code>), which holds more than it: a password, two-factor, a role or another way in. Sign in with it and delete that account first, or keep them apart.
 			</wa-callout>
 		);
 	}
@@ -217,16 +223,14 @@ function Passkeys({ account, onChanged }: { "account": Account; "onChanged": () 
 		});
 	}, []);
 
-	const when = (at: number): string => new Date(at).toLocaleDateString();
-
 	return (
 		<div class="wa-stack">
 			<p>Sign in with your device instead: its fingerprint, face or PIN, or your password manager. Nothing to type, and it works only on our own sign-in page, so it can't be phished.</p>
 			<status-line text={added ? "Your passkey is added. Choose “Sign in with a passkey” next time." : undefined} variant="success" />
 			<status-line text={problem} variant="danger" />
 			{account.passkeys.map((passkey) => (
-				<heading-row key={passkey.id} heading={`Added ${when(passkey.createdAt)}`}>
-					<span>{passkey.lastUsedAt === null ? "Not used yet" : `Last used ${when(passkey.lastUsedAt)}`} · {passkey.synced ? "synced" : "this device only"}</span>
+				<heading-row key={passkey.id} heading={`Added ${new Date(passkey.createdAt).toLocaleDateString()}`}>
+					<span>{passkey.lastUsedAt === null ? "Not used yet" : <>Last used <Day at={passkey.lastUsedAt} /></>} · {passkey.synced ? "synced" : "this device only"}</span>
 					<wa-button
 						slot="actions"
 						size="s"
@@ -402,7 +406,10 @@ function RecoveryCodes({ codes }: { "codes": string[] }) {
 			<div class="wa-stack wa-gap-s">
 				<strong>Save these recovery codes somewhere safe.</strong>
 				<span>Each gets you in once if you lose your authenticator app. They won't be shown again.</span>
-				<div class="account-mono wa-font-size-s account-recovery">{codes.map((code) => <span key={code}>{code}</span>)}</div>
+				<div class="wa-flank:end">
+					<pre>{codes.join("\n")}</pre>
+					<wa-copy-button value={codes.join("\n")} copy-label="Copy them all" />
+				</div>
 			</div>
 		</wa-callout>
 	);
@@ -458,8 +465,8 @@ function TwoFactor({ account, onChanged }: { "account": Account; "onChanged": ()
 			{account.mfa === null && setup !== undefined && (
 				<div class="wa-stack">
 					<p>Scan this with your authenticator app, then type the code it shows.</p>
-					<wa-qr-code class="account-qr" label="QR code for your authenticator app" value={setup.uri} size={192} error-correction="M" />
-					<p class="wa-color-text-quiet">Or enter this key by hand: <span class="account-mono wa-font-size-s">{setup.secret.replaceAll(/(.{4})/gu, "$1 ").trim()}</span></p>
+					<wa-qr-code class="account-qr wa-align-self-start" label="QR code for your authenticator app" value={setup.uri} size={192} error-correction="M" />
+					<p class="wa-color-text-quiet">Or enter this key by hand: <code>{setup.secret.replaceAll(/(.{4})/gu, "$1 ").trim()}</code> <wa-copy-button value={setup.secret} copy-label="Copy the key" /></p>
 					{withCode("Code from the app", "Turn on", "/account/mfa/confirm", (body) => {
 						setCodes(body.recoveryCodes);
 						setSetup(undefined);
@@ -469,7 +476,7 @@ function TwoFactor({ account, onChanged }: { "account": Account; "onChanged": ()
 			)}
 			{account.mfa !== null && (
 				<div class="wa-stack">
-					<p>On since {new Date(account.mfa.enrolledAt).toLocaleDateString()}. {account.mfa.recoveryLeft} recovery code{account.mfa.recoveryLeft === 1 ? "" : "s"} left.</p>
+					<p>On since <Day at={account.mfa.enrolledAt} />. {account.mfa.recoveryLeft} recovery code{account.mfa.recoveryLeft === 1 ? "" : "s"} left.</p>
 					{withCode("Code from the app", "New recovery codes", "/account/mfa/recovery", (body) => {
 						setCodes(body.recoveryCodes);
 						onChanged();
@@ -497,11 +504,11 @@ function EmailTwoFactor({ account, onChanged }: { "account": Account; "onChanged
 
 	return (
 		<div class="wa-stack">
-			<h3 class="wa-heading-m">Or: a code by email</h3>
+			<heading-row heading="Or: a code by email" level={3} />
 			<wa-callout variant="neutral">
 				A code by email after your password stops someone who has only your password. It doesn't stop someone who has your inbox: your inbox can reset your password too. An authenticator app, above, protects against both.
 			</wa-callout>
-			<p>{account.emailMfa === null ? "Off." : `On since ${new Date(account.emailMfa.enrolledAt).toLocaleDateString()}: after a password, we email you a code.`}{account.mfa !== null && account.emailMfa !== null ? " (With the authenticator app on, it's the app we ask for.)" : ""}</p>
+			<p>{account.emailMfa === null ? "Off." : <>On since <Day at={account.emailMfa.enrolledAt} />: after a password, we email you a code.</>}{account.mfa !== null && account.emailMfa !== null ? " (With the authenticator app on, it's the app we ask for.)" : ""}</p>
 			<status-line text={problem} variant="danger" />
 			{sent ? (
 				<inline-form
@@ -565,18 +572,18 @@ export function AccountPage({ api, heading = true }: { "api": AccountApi; "headi
 		return <async-view busy={failed === undefined} problem={failed} />;
 	}
 
-	const row = (method: string, detail: string) => <tr key={method}><td>{method}</td><td>{detail}</td></tr>;
+	const row = (method: string, detail: ComponentChildren) => <tr key={method}><td>{method}</td><td>{detail}</td></tr>;
 
 	return (
 		<Api.Provider value={api}>
 			<section class="wa-stack wa-gap-l">
-				{heading && <h1 class="wa-heading-xl">Your account</h1>}
+				{heading && <heading-row heading="Your account" level={1} />}
 				<div class="table">
 					<table class="wa-zebra-rows">
 						<tbody>
 							{row("GitHub", account.githubId === null ? "Not connected" : login ?? `GitHub user ${account.githubId}`)}
 							{row("Email", account.email?.address ?? "None")}
-							{row("Password", account.password === null ? "Not set" : `Set ${new Date(account.password.setAt).toLocaleDateString()}`)}
+							{row("Password", account.password === null ? "Not set" : <>Set <Day at={account.password.setAt} /></>)}
 						{row("Passkeys", account.passkeys.length === 0 ? "None" : String(account.passkeys.length))}
 							{row("Two-factor", [account.mfa === null ? undefined : `an authenticator app, ${account.mfa.recoveryLeft} recovery codes left`, account.emailMfa === null ? undefined : "a code by email after a password"].filter((part) => part !== undefined).join("; ") || "Off")}
 						</tbody>
@@ -584,7 +591,7 @@ export function AccountPage({ api, heading = true }: { "api": AccountApi; "headi
 				</div>
 				{(account.githubId === null || account.email === null) && (
 					<>
-						<h2 class="wa-heading-l">Ways to sign in</h2>
+						<heading-row heading="Ways to sign in" level={2} />
 						{account.githubId === null && (
 							<ConnectGitHub
 								onChanged={() => {
@@ -601,14 +608,14 @@ export function AccountPage({ api, heading = true }: { "api": AccountApi; "headi
 						)}
 					</>
 				)}
-				<h2 class="wa-heading-l">Passkeys</h2>
+				<heading-row heading="Passkeys" level={2} />
 				<Passkeys
 					account={account}
 					onChanged={() => {
 						setReads(reads + 1);
 					}}
 				/>
-				<h2 class="wa-heading-l">Two-factor</h2>
+				<heading-row heading="Two-factor" level={2} />
 				<TwoFactor
 					account={account}
 					onChanged={() => {
@@ -621,14 +628,14 @@ export function AccountPage({ api, heading = true }: { "api": AccountApi; "headi
 						setReads(reads + 1);
 					}}
 				/>
-				<h2 class="wa-heading-l">Password</h2>
+				<heading-row heading="Password" level={2} />
 				<SetPassword
 					account={account}
 					onSet={() => {
 						setReads(reads + 1);
 					}}
 				/>
-				<p class="account-mono wa-font-size-s wa-color-text-quiet">{account.user}</p>
+				<p><code>{account.user}</code></p>
 			</section>
 		</Api.Provider>
 	);

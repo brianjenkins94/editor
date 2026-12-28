@@ -22,6 +22,8 @@ declare module "preact" {
 			"wa-card": WaAttributes;
 			"wa-button": WaAttributes;
 			"wa-badge": WaAttributes;
+			"wa-breadcrumb": WaAttributes;
+			"wa-breadcrumb-item": WaAttributes;
 			"wa-callout": WaAttributes;
 			"wa-spinner": WaAttributes;
 			"wa-input": WaAttributes;
@@ -29,6 +31,9 @@ declare module "preact" {
 			"wa-select": WaAttributes;
 			"wa-option": WaAttributes;
 			"wa-qr-code": WaAttributes;
+			"wa-copy-button": WaAttributes;
+			"wa-format-date": WaAttributes;
+			"wa-format-number": WaAttributes;
 			"wa-relative-time": WaAttributes;
 			"wa-divider": WaAttributes;
 			"wa-dialog": WaAttributes;

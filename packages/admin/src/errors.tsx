@@ -7,9 +7,10 @@
  */
 import type { SourceMapInput } from "@jridgewell/trace-mapping";
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
+import { Fragment } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { get } from "./session";
-import { Loading, short, Table, useRead, ViewSelect, When } from "./ui";
+import { At, Code, Loading, short, Table, Trail, useRead, ViewSelect, When } from "./ui";
 
 interface Group { "fingerprint": string; "source": string; "name": string; "message": string | null; "route": string | null; "first_seen": number; "last_seen": number; "count": number; "releases": string; "recent"?: number }
 
@@ -47,11 +48,6 @@ function FindById() {
 	);
 }
 
-/** A stack, a line each. */
-function Stack({ text }: { "text": string }) {
-	return <div class="wa-stack wa-gap-3xs wa-caption-m mono">{text.split("\n").map((line, index) => <span key={index}>{line}</span>)}</div>;
-}
-
 const REPO = "https://github.com/brianjenkins94/editor";
 
 /** A frame's script as a path in the site, and its line and column: Chrome's `at f (https://…/__vscode__/main.js:1:2)`
@@ -67,7 +63,7 @@ function Place({ at, release }: { "at": Original; "release": string }) {
 
 	return (
 		<span class="wa-color-text-quiet">
-			{"  → "}
+			{"\n      → "}
 			{ours ? <a href={`${REPO}/blob/${release}/${at.source}#L${at.line}`} target="_blank" rel="noreferrer">{where}</a> : where}
 			{at.name === null ? "" : ` (${at.name})`}
 		</span>
@@ -111,18 +107,18 @@ function MappedStack({ text, release }: { "text": string; "release": string }) {
 		<div class="wa-stack wa-gap-xs">
 			{state === "mapping" && <span class="wa-color-text-quiet">Mapping it through release {release}'s source maps…</span>}
 			{state === "no maps" && <span class="wa-color-text-quiet">Release {release}'s source maps aren't kept (only production's deploys keep them, for 45 days): the stack is as it ran.</span>}
-			<div class="wa-stack wa-gap-3xs wa-caption-m mono">
+			<pre>
 				{lines.map((line, index) => {
 					const at = mapped[index];
 
 					return (
-						<div key={index} class="wa-stack wa-gap-0">
-							<span>{line}</span>
+						<Fragment key={index}>
+							{index === 0 ? line : "\n" + line}
 							{at !== undefined && <Place at={at} release={release} />}
-						</div>
+						</Fragment>
 					);
 				})}
-			</div>
+			</pre>
 		</div>
 	);
 }
@@ -158,7 +154,7 @@ function ErrorsPage({ days }: { "days": string }) {
 									<td>{group.count}</td>
 									<td><When at={group.first_seen} /></td>
 									<td><When at={group.last_seen} /></td>
-									<td class="mono">{group.releases}</td>
+									<td><Code text={group.releases} /></td>
 								</tr>
 							))}
 						</Table>
@@ -179,16 +175,17 @@ function ErrorGroupPage({ fingerprint }: { "fingerprint": string }) {
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<div><a href="#/errors">Errors</a></div>
-			<h1 class="wa-heading-xl">{error.name}</h1>
+			<Trail above={{ "#/errors": "Errors" }} here={error.name} />
+			<heading-row heading={error.name} level={1}>
+				<p>{error.source} · {error.route} · {error.count} in all, first <When at={error.first_seen} />, last <When at={error.last_seen} /> · releases {error.releases}</p>
+			</heading-row>
 			<p>{error.message}</p>
-			<p class="wa-color-text-quiet">{error.source} · {error.route} · {error.count} in all, first <When at={error.first_seen} />, last <When at={error.last_seen} /> · releases {error.releases}</p>
 			<Table head={["Id", "When", "Release", "Signed in as"]}>
 				{occurrences.map((occurrence) => (
 					<tr key={occurrence.id}>
-						<td class="mono"><a href={`#/errors/${occurrence.id}`}>{occurrence.id}</a></td>
+						<td><a href={`#/errors/${occurrence.id}`}><Code text={occurrence.id} /></a></td>
 						<td><When at={occurrence.at} /></td>
-						<td class="mono">{occurrence.release}</td>
+						<td><Code text={occurrence.release} /></td>
 						<td><Who user={occurrence.user_id} /></td>
 					</tr>
 				))}
@@ -203,7 +200,7 @@ function ErrorOccurrencePage({ id }: { "id": string }) {
 	if (read.data === undefined) {
 		return (
 			<section class="wa-stack wa-gap-l">
-				<div><a href="#/errors">Errors</a></div>
+				<Trail above={{ "#/errors": "Errors" }} />
 				<Loading read={read}>{() => null}</Loading>
 				{read.error !== undefined && <FindById />}
 			</section>
@@ -214,29 +211,30 @@ function ErrorOccurrencePage({ id }: { "id": string }) {
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<div><a href="#/errors">Errors</a> · <a href={`#/errors/${occurrence.fingerprint}`}>its group ({occurrence.count})</a></div>
-			<h1 class="wa-heading-xl">{occurrence.id}</h1>
+			<Trail above={{ "#/errors": "Errors", [`#/errors/${occurrence.fingerprint}`]: `${occurrence.name} (${occurrence.count})` }} here={occurrence.id} />
+			<heading-row heading={occurrence.id} level={1} />
 			<p><strong>{occurrence.name}</strong> {occurrence.message}</p>
 			<Table head={["When", "Where", "Release", "Signed in as", "Trace"]}>
 				<tr>
-					<td>{new Date(occurrence.at).toLocaleString()}</td>
+					<td><At at={occurrence.at} /></td>
 					<td>{occurrence.source} · {occurrence.route}</td>
-					<td class="mono">{occurrence.release}</td>
+					<td><Code text={occurrence.release} /></td>
 					<td><Who user={occurrence.user_id} /></td>
-					<td class="mono">{occurrence.trace_id ?? "—"}</td>
+					<td>{occurrence.trace_id === null ? "—" : <><Code text={occurrence.trace_id} /> <wa-copy-button value={occurrence.trace_id} copy-label="Copy the trace id" /></>}</td>
 				</tr>
 			</Table>
 			{occurrence.breadcrumbs !== null && occurrence.breadcrumbs !== undefined && (
 				<div class="wa-stack wa-gap-2xs">
-					<h2 class="wa-heading-l">Just before</h2>
-					<p class="wa-color-text-quiet">What the editor said happened last, oldest first (signed in, the sign-in's timeline has it all).</p>
+					<heading-row heading="Just before" level={2}>
+						<p>What the editor said happened last, oldest first (signed in, the sign-in's timeline has it all).</p>
+					</heading-row>
 					<div class="wa-cluster wa-gap-2xs">{occurrence.breadcrumbs.split(",").map((crumb, index) => <wa-badge key={index} variant="neutral" appearance="outlined">{crumb}</wa-badge>)}</div>
 				</div>
 			)}
-			<h2 class="wa-heading-l">Stack</h2>
+			<heading-row heading="Stack" level={2} />
 			{occurrence.stack === null || occurrence.stack === undefined ? <p class="wa-color-text-quiet">None recorded.</p>
 				: occurrence.source === "editor" && occurrence.release !== null && /^[\da-f]{7,40}$/u.test(occurrence.release) ? <MappedStack text={occurrence.stack} release={occurrence.release} />
-					: <Stack text={occurrence.stack} />}
+					: <pre>{occurrence.stack}</pre>}
 		</section>
 	);
 }

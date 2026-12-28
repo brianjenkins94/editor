@@ -15,12 +15,17 @@ import "theme/components/page";
 import "theme/components/card";
 import "theme/components/button";
 import "theme/components/badge";
+import "theme/components/breadcrumb";
+import "theme/components/breadcrumb-item";
 import "theme/components/callout";
 import "theme/components/spinner";
 import "theme/components/input";
 import "theme/components/checkbox";
 import "theme/components/select";
 import "theme/components/option";
+import "theme/components/copy-button";
+import "theme/components/format-date";
+import "theme/components/format-number";
 import "theme/components/relative-time";
 import "theme/components/dialog";
 import "theme/components/divider";
@@ -87,7 +92,7 @@ function Alone({ heading, children }: { "heading": string; "children": Component
 		<div class="auth-screen wa-stack wa-align-items-center wa-justify-content-center">
 			<wa-card class="auth-card">
 				<div class="wa-stack wa-gap-l">
-					<h1 class="wa-heading-l">{heading}</h1>
+					<heading-row heading={heading} level={1} />
 					{children}
 				</div>
 			</wa-card>
@@ -138,7 +143,7 @@ function NoAccess({ me, onSignOut }: { "me": Me; "onSignOut": () => void }) {
 
 	return (
 		<Alone heading="No access">
-			<p>You're signed in, but this sign-in holds no admin roles. <span class="mono wa-font-size-s wa-color-text-quiet">{me.user}</span></p>
+			<p>You're signed in, but this sign-in holds no admin roles. <code>{me.user}</code></p>
 			<p class="wa-color-text-quiet">Roles go with a sign-in made with GitHub or a passkey, or with an authenticator app as its second step.</p>
 			<div class="wa-cluster">
 				<wa-button

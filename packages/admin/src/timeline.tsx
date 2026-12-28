@@ -5,7 +5,7 @@
  * `sessions:replay`; reading it is audited, as every admin read is.
  */
 import { useState } from "preact/hooks";
-import { Loading, Table, useRead, When } from "./ui";
+import { At, Code, Loading, short, Table, Trail, useRead, When } from "./ui";
 
 type Item =
 	| { "kind": "request"; "at": number; "route": string; "status": number; "ms": number; "trace": string | null }
@@ -21,12 +21,12 @@ export interface Timeline {
 /** What a row of the timeline says, in the What and Detail columns. */
 function describe(item: Item) {
 	if (item.kind === "request") {
-		return [<span key="what" class="mono">{item.route}</span>, <span key="detail"><wa-badge variant={item.status >= 500 ? "danger" : item.status >= 400 ? "warning" : "success"}>{item.status}</wa-badge> {item.ms} ms</span>];
+		return [<code key="what">{item.route}</code>, <span key="detail"><wa-badge variant={item.status >= 500 ? "danger" : item.status >= 400 ? "warning" : "success"}>{item.status}</wa-badge> {item.ms} ms</span>];
 	}
 
 	// What the editor said: a fixed vocabulary; a repo as the audit log's keyed tag, an error by its id.
 	if (item.kind === "editor") {
-		return [<span key="what" class="wa-cluster wa-gap-2xs"><wa-badge variant="brand" appearance="outlined">editor</wa-badge>{item.name}</span>, item.name === "error" && item.detail !== null ? <a key="detail" href={`#/errors/${item.detail}`}>{item.detail}</a> : <span key="detail" class={"mono wa-color-text-quiet"}>{item.detail ?? ""}</span>];
+		return [<span key="what" class="wa-cluster wa-gap-2xs"><wa-badge variant="brand" appearance="outlined">editor</wa-badge>{item.name}</span>, item.name === "error" && item.detail !== null ? <a key="detail" href={`#/errors/${item.detail}`}>{item.detail}</a> : <Code key="detail" text={item.detail} />];
 	}
 
 	if (item.kind === "audit") {
@@ -49,11 +49,12 @@ export function TimelinePage({ id }: { "id": string }) {
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<div><a href="#/sessions">Sign-ins</a> · <a href={`#/users/${session.user_id}`}>its user</a></div>
-			<h1 class="wa-heading-xl">Sign-in <span class="mono">{session.id.slice(0, 8)}…</span></h1>
-			<p class="wa-color-text-quiet">
-				{session.client}, {session.label ?? "an unknown device"}, signed in by {session.method ?? "an unknown method"}; started <When at={session.created_at} />, last used <When at={session.last_used_at} />{session.revoked_at === null ? ", live" : <>, ended <When at={session.revoked_at} /></>}.
-			</p>
+			<Trail above={{ "#/sessions": "Sign-ins" }} here={short(session.id)} />
+			<heading-row heading={`Sign-in ${short(session.id)}`} level={1}>
+				<p>
+					{session.client}, {session.label ?? "an unknown device"}, signed in by {session.method ?? "an unknown method"}; started <When at={session.created_at} />, last used <When at={session.last_used_at} />{session.revoked_at === null ? ", live" : <>, ended <When at={session.revoked_at} /></>}. <a href={`#/users/${session.user_id}`}>Its user</a>
+				</p>
+			</heading-row>
 			<heading-row heading="Timeline" level={2}>
 				<wa-select
 					slot="actions"
@@ -76,10 +77,10 @@ export function TimelinePage({ id }: { "id": string }) {
 
 						return (
 							<tr key={index}>
-								<td title={new Date(item.at).toISOString()}>{new Date(item.at).toLocaleString()}</td>
+								<td title={new Date(item.at).toISOString()}><At at={item.at} /></td>
 								<td>{what}</td>
 								<td>{detail}</td>
-								<td class="mono wa-caption-s">{item.trace ?? ""}</td>
+								<td><Code text={item.trace} /></td>
 							</tr>
 						);
 					})}

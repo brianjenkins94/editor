@@ -6,7 +6,7 @@
 import type { ComponentChildren } from "preact";
 import { AuditRows, ROUTINE } from "./audit";
 import { SessionRows } from "./sessions";
-import { Loading, Login, short, Table, useRead, When } from "./ui";
+import { Code, Day, Loading, Login, short, Table, useLogin, useRead, When } from "./ui";
 
 export interface User { "id": string; "githubId": number | null; "createdAt": number; "deletedAt": number | null; "liveSessions": number; "lastSeenAt": number | null }
 
@@ -25,7 +25,7 @@ export function Overview({ "switch": killSwitch }: { "switch"?: ComponentChildre
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<h1 class="wa-heading-xl">Overview</h1>
+			<heading-row heading="Overview" level={1} />
 			<div class="wa-grid wa-gap-l stats">
 				<stat-card label="Users" value={users.data?.users.length} href="#/users" />
 				<stat-card label="Live sign-ins" value={sessions.data?.sessions.length} href="#/sessions" />
@@ -42,7 +42,7 @@ export function Users() {
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<h1 class="wa-heading-xl">Users</h1>
+			<heading-row heading="Users" level={1} />
 			<Loading read={read}>{() => (
 				<Table head={["GitHub", "Joined", "Live sign-ins", "Last seen", "Our id"]}>
 					{read.data!.users.map((user) => (
@@ -51,12 +51,22 @@ export function Users() {
 							<td><When at={user.createdAt} /></td>
 							<td>{user.liveSessions}</td>
 							<td><When at={user.lastSeenAt} /></td>
-							<td class="mono wa-font-size-s">{short(user.id)}</td>
+							<td><Code text={short(user.id)} /></td>
 						</tr>
 					))}
 				</Table>
 			)}</Loading>
 		</section>
+	);
+}
+
+/** Who they are, in their page's heading. */
+function UserHeading({ id, user }: { "id": string; "user": Pick<User, "githubId" | "createdAt" | "deletedAt"> }) {
+	return (
+		<heading-row heading={useLogin(user.githubId)} level={1}>
+			{user.deletedAt !== null && <span slot="actions"><Deleted at={user.deletedAt} /></span>}
+			<p>{user.githubId === null ? "No GitHub account" : `GitHub user ${user.githubId}`} · joined <When at={user.createdAt} /> · our id <Code text={id} /></p>
+		</heading-row>
 	);
 }
 
@@ -66,12 +76,11 @@ export function UserPage({ id }: { "id": string }) {
 	return (
 		<Loading read={read}>{() => (
 			<section class="wa-stack wa-gap-l">
-				<h1 class="wa-heading-xl"><Login id={read.data!.user.githubId} /> <Deleted at={read.data!.user.deletedAt} /></h1>
-				<p class="wa-color-text-quiet">{read.data!.user.githubId === null ? "No GitHub account" : `GitHub user ${read.data!.user.githubId}`} · joined <When at={read.data!.user.createdAt} /> · our id <span class="mono wa-font-size-s">{id}</span></p>
-				{read.data!.user.deletedAt !== null && <wa-callout variant="warning">They deleted their account <When at={read.data!.user.deletedAt} />. It's purged after {new Date(read.data!.user.deletedAt + PURGE_AFTER).toLocaleDateString()}, unless they sign in again before then.</wa-callout>}
-				<h2 class="wa-heading-l">Sign-ins</h2>
+				<UserHeading id={id} user={read.data!.user} />
+				{read.data!.user.deletedAt !== null && <wa-callout variant="warning">They deleted their account <When at={read.data!.user.deletedAt} />. It's purged after <Day at={read.data!.user.deletedAt + PURGE_AFTER} />, unless they sign in again before then.</wa-callout>}
+				<heading-row heading="Sign-ins" level={2} />
 				<SessionRows sessions={read.data!.sessions} withUser={false} />
-				<h2 class="wa-heading-l">Latest audit rows</h2>
+				<heading-row heading="Latest audit rows" level={2} />
 				<AuditRows rows={read.data!.audit} />
 			</section>
 		)}</Loading>

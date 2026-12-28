@@ -3,7 +3,7 @@
  * packages/api/src/spend.ts), then Cloudflare's analytics of the zone and the Workers for a window
  * (packages/api/src/traffic.ts).
  */
-import { Loading, Table, useRead, ViewSelect } from "./ui";
+import { At, Code, Loading, Table, useRead, ViewSelect } from "./ui";
 
 /** The cost guard's estimate (packages/api/src/spend.ts): overage rates, so an overestimate. */
 export interface Spend {
@@ -24,7 +24,10 @@ export interface Traffic {
 	"workers": { "script": string; "requests": number; "errors": number; "subrequests": number; "cpuP50": number; "cpuP99": number }[];
 }
 
-const money = (dollars: number): string => `$${dollars < 0.01 && dollars > 0 ? dollars.toFixed(4) : dollars.toFixed(2)}`;
+/** Dollars, to the cent, or closer where they're less than one. */
+function Money({ dollars }: { "dollars": number }) {
+	return <wa-format-number type="currency" value={dollars} minimum-fraction-digits={dollars < 0.01 && dollars > 0 ? 4 : 2} />;
+}
 
 /** The Traffic page's first section: what the last 24 hours would cost, against the budget, and the last 14 days. */
 function SpendSection() {
@@ -38,21 +41,21 @@ function SpendSection() {
 			return (
 				<div class="wa-stack">
 					<heading-row heading="Spend" level={2}>
-						<p>The last 24 hours at Cloudflare's overage rates (what the plan includes isn't taken off, so this is high). At {money(spend.warnAt)} you're emailed; at {money(spend.budget)} the cost guard turns the kill switch on. Checked hourly.</p>
+						<p>The last 24 hours at Cloudflare's overage rates (what the plan includes isn't taken off, so this is high). At <Money dollars={spend.warnAt} /> you're emailed; at <Money dollars={spend.budget} /> the cost guard turns the kill switch on. Checked hourly.</p>
 					</heading-row>
 					<div class="wa-cluster wa-gap-s">
-						<strong class="wa-heading-2xl">{money(spend.last24Hours.total)}</strong>
-						<span class="wa-color-text-quiet">of {money(spend.budget)} a day</span>
+						<strong class="wa-heading-2xl"><Money dollars={spend.last24Hours.total} /></strong>
+						<span class="wa-color-text-quiet">of <Money dollars={spend.budget} /> a day</span>
 					</div>
 					<wa-progress-bar value={share * 100} label="Share of the daily budget" />
 					<Table head={["Meter", "Last 24 hours", "Cost"]}>
 						{spend.last24Hours.meters.map((meter) => (
-							<tr key={meter.meter}><td>{meter.meter}</td><td>{Math.round(meter.amount).toLocaleString()}</td><td>{money(meter.dollars)}</td></tr>
+							<tr key={meter.meter}><td>{meter.meter}</td><td><wa-format-number value={Math.round(meter.amount)} /></td><td><Money dollars={meter.dollars} /></td></tr>
 						))}
 					</Table>
 					<Table head={["Day (UTC)", "Estimate"]}>
 						{spend.days.toReversed().map((day) => (
-							<tr key={day.date}><td>{day.date}</td><td>{money(day.dollars)}</td></tr>
+							<tr key={day.date}><td>{day.date}</td><td><Money dollars={day.dollars} /></td></tr>
 						))}
 					</Table>
 				</div>
@@ -87,45 +90,45 @@ export function TrafficPage({ query }: { "query": URLSearchParams }) {
 				return (
 					<div class="wa-stack wa-gap-l">
 						<SpendSection />
-						<p class="wa-color-text-quiet">Cloudflare's analytics, {new Date(traffic.window.since).toLocaleString()} to {new Date(traffic.window.until).toLocaleString()}. The Free plan has no network (ASN) or security-event breakdowns.</p>
-						<h2 class="wa-heading-l">Workers</h2>
+						<p class="wa-color-text-quiet">Cloudflare's analytics, <At at={traffic.window.since} /> to <At at={traffic.window.until} />. The Free plan has no network (ASN) or security-event breakdowns.</p>
+						<heading-row heading="Workers" level={2} />
 						<Table head={["Worker", "Requests", "Errors", "Subrequests", "CPU p50", "CPU p99"]}>
 							{traffic.workers.map((row) => (
-								<tr key={row.script}><td class="mono wa-font-size-s">{row.script}</td><td>{row.requests}</td><td>{row.errors}</td><td>{row.subrequests}</td><td>{(row.cpuP50 / 1000).toFixed(1)} ms</td><td>{(row.cpuP99 / 1000).toFixed(1)} ms</td></tr>
+								<tr key={row.script}><td><Code text={row.script} /></td><td>{row.requests}</td><td>{row.errors}</td><td>{row.subrequests}</td><td>{(row.cpuP50 / 1000).toFixed(1)} ms</td><td>{(row.cpuP99 / 1000).toFixed(1)} ms</td></tr>
 							))}
 						</Table>
-						<h2 class="wa-heading-l">By host and status</h2>
+						<heading-row heading="By host and status" level={2} />
 						<Table head={["Host", "Requests", "Statuses"]}>
 							{hosts.map((host) => (
 								<tr key={host}>
-									<td class="mono wa-font-size-s">{host}</td>
+									<td><Code text={host} /></td>
 									<td>{total(host)}</td>
 									<td><div class="wa-cluster wa-gap-2xs">{traffic.byHost.filter((row) => row.host === host).map((row) => <span key={row.status}><Status code={row.status} /> {row.requests}</span>)}</div></td>
 								</tr>
 							))}
 						</Table>
-						<h2 class="wa-heading-l">By hour</h2>
+						<heading-row heading="By hour" level={2} />
 						<Table head={["Hour", ...hosts]}>
 							{hours.map((hour) => (
 								<tr key={hour}>
-									<td>{new Date(hour).toLocaleString([], { "month": "short", "day": "numeric", "hour": "numeric" })}</td>
+									<td><wa-format-date date={hour} month="short" day="numeric" hour="numeric" /></td>
 									{hosts.map((host) => <td key={host}>{traffic.hours.find((row) => row.hour === hour && row.host === host)?.requests ?? ""}</td>)}
 								</tr>
 							))}
 						</Table>
-						<h2 class="wa-heading-l">Top paths</h2>
+						<heading-row heading="Top paths" level={2} />
 						<Table head={["Requests", "Status", "Host", "Path"]}>
-							{traffic.paths.map((row) => <tr key={`${row.host}${row.path}${row.status}`}><td>{row.requests}</td><td><Status code={row.status} /></td><td class="mono wa-font-size-s">{row.host}</td><td class="mono wa-font-size-s">{row.path}</td></tr>)}
+							{traffic.paths.map((row) => <tr key={`${row.host}${row.path}${row.status}`}><td>{row.requests}</td><td><Status code={row.status} /></td><td><Code text={row.host} /></td><td><Code text={row.path} /></td></tr>)}
 						</Table>
 						<div class="wa-grid wa-gap-l wa-align-items-start pair">
 							<div class="wa-stack">
-								<h2 class="wa-heading-l">Top agents</h2>
+								<heading-row heading="Top agents" level={2} />
 								<Table head={["Requests", "User agent"]}>
-									{traffic.agents.map((row) => <tr key={row.agent}><td>{row.requests}</td><td class="mono wa-font-size-s agent wa-text-truncate" title={row.agent}>{row.agent === "" ? "(none)" : row.agent}</td></tr>)}
+									{traffic.agents.map((row) => <tr key={row.agent}><td>{row.requests}</td><td class="agent wa-text-truncate" title={row.agent}>{row.agent === "" ? "(none)" : <Code text={row.agent} />}</td></tr>)}
 								</Table>
 							</div>
 							<div class="wa-stack">
-								<h2 class="wa-heading-l">Countries</h2>
+								<heading-row heading="Countries" level={2} />
 								<Table head={["Requests", "Country"]}>
 									{traffic.countries.map((row) => <tr key={row.country}><td>{row.requests}</td><td>{row.country}</td></tr>)}
 								</Table>

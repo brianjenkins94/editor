@@ -3,7 +3,7 @@
  */
 import { useEffect, useState } from "preact/hooks";
 import { get } from "./session";
-import { short, Table, When } from "./ui";
+import { Code, short, Table, When } from "./ui";
 
 export interface AuditRow { "id": number; "at": number; "event": string; "userId": string | null; "grantId": string | null; "country": string | null; "ipHash": string | null; "reason": string | null; "detail": string | null; "traceId": string | null }
 
@@ -18,11 +18,11 @@ export function AuditRows({ rows }: { "rows": AuditRow[] }) {
 					<td><When at={row.at} /></td>
 					<td><wa-badge variant={ROUTINE.has(row.event) ? "neutral" : "warning"}>{row.event}</wa-badge></td>
 					<td>{row.reason ?? ""}</td>
-					<td class="mono wa-font-size-s">{row.detail ?? ""}</td>
-					<td>{row.userId === null ? "" : <a class="mono wa-font-size-s" href={`#/users/${row.userId}`}>{short(row.userId)}</a>}</td>
-					<td class="mono wa-font-size-s">{short(row.grantId)}</td>
+					<td><Code text={row.detail} /></td>
+					<td>{row.userId === null ? "" : <a href={`#/users/${row.userId}`}><Code text={short(row.userId)} /></a>}</td>
+					<td><Code text={short(row.grantId)} /></td>
 					<td>{[row.country, row.ipHash === null ? null : `ip#${row.ipHash.slice(0, 6)}`].filter(Boolean).join(" ")}</td>
-					<td class="mono wa-font-size-s" title={row.traceId ?? ""}>{short(row.traceId)}</td>
+					<td><Code text={short(row.traceId)} title={row.traceId ?? undefined} /></td>
 				</tr>
 			))}
 		</Table>
@@ -72,7 +72,7 @@ export function Audit({ query }: { "query": URLSearchParams }) {
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<h1 class="wa-heading-xl">Audit log</h1>
+			<heading-row heading="Audit log" level={1} />
 			<form class="wa-cluster wa-gap-m wa-align-items-end" onSubmit={(event) => {
 				event.preventDefault();
 				const field = (name: string): string => (event.currentTarget.elements.namedItem(name) as HTMLInputElement).value.trim();

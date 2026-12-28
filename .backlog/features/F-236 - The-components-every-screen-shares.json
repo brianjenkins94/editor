@@ -1,0 +1,5 @@
+{
+  "title": "The components every screen shares",
+  "why": "Half of the 24 components serve one screen of the editor, and what most screens share is still made by hand (2026-12-27). Three are missing: a data-table, which shows its own loading, failed and empty states (the admin app has 23 tables, and the account page and the session reader one each of their own); an empty-state, with a place for a button, split out of async-view, 7 of whose 15 uses only say there is nothing; and a detail-list of names and values, which the admin app writes as a sentence, or as a table of one row. A bar chart (the hourly and daily tables), a filter bar and a picture comparison (F-170, F-232) wait for a screen that needs them. What the workbench draws itself, its trees, tabs, menus, quick picks and notifications, stays VS Code's. Shopify's Polaris web components are the nearest example of the design, and Cloudscape's patterns of the behaviour.",
+  "parent": "F-24"
+}

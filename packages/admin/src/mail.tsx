@@ -7,7 +7,7 @@
  */
 import { useContext, useState } from "preact/hooks";
 import { post } from "./session";
-import { Loading, Permissions, Table, useRead, ViewSelect } from "./ui";
+import { At, Code, Loading, Permissions, Table, useRead, ViewSelect } from "./ui";
 
 export interface Mail {
 	"window": { "days": number; "since": string; "until": string };
@@ -69,7 +69,7 @@ function AlertsSection() {
 				<Table empty="None yet." head={["When", "Alert", "Delivery"]}>
 					{alerts!.alerts.map((alert) => (
 						<tr key={alert.id}>
-							<td>{new Date(alert.at).toLocaleString()}</td>
+							<td><At at={alert.at} /></td>
 							<td>
 								<a
 									href="#/mail"
@@ -129,7 +129,7 @@ function Smoke({ runs, onRan }: { "runs": Mail["smoke"]; "onRan": () => void }) 
 			<Table empty="No runs yet." head={["When", "Result", "Detail"]}>
 					{runs.map((run) => (
 						<tr key={run.at}>
-							<td>{new Date(run.at).toLocaleString()}</td>
+							<td><At at={run.at} /></td>
 							<td><wa-badge variant={run.passed ? "success" : "danger"}>{run.passed ? "passed" : "failed"}</wa-badge></td>
 							<td>{run.reason}</td>
 						</tr>
@@ -149,9 +149,9 @@ function InboxSection({ inbox }: { "inbox": Inbox | undefined }) {
 			<Table empty="Nothing in the last day." head={["When", "To", "From", "Subject", "Size"]}>
 					{(inbox?.mail ?? []).map((mail) => (
 						<tr key={mail.id}>
-							<td>{new Date(mail.at).toLocaleString()}</td>
-							<td class="mono wa-font-size-s">{mail.address}</td>
-							<td class="mono wa-font-size-s">{mail.sender}</td>
+							<td><At at={mail.at} /></td>
+							<td><Code text={mail.address} /></td>
+							<td><Code text={mail.sender} /></td>
 							<td>{mail.subject}</td>
 							<td>{`${Math.ceil(mail.size / 1024)} KB`}</td>
 						</tr>
@@ -190,7 +190,7 @@ export function MailPage({ query }: { "query": URLSearchParams }) {
 				<stat-card label="Not delivered" value={cloudflare === undefined ? "—" : total("failed")} />
 				<stat-card label="Signed in by email" value={total("signedIn")} />
 			</div>
-			<h2 class="wa-heading-l">By day</h2>
+			<heading-row heading="By day" level={2} />
 			<Table head={["Day", "Sent", "Delivered", "Not delivered", "Signed in", "Refused"]}>
 				{mail.days.toReversed().map((day) => (
 					<tr key={day.day}>
@@ -205,13 +205,13 @@ export function MailPage({ query }: { "query": URLSearchParams }) {
 			</Table>
 			<div class="wa-grid wa-gap-l wa-align-items-start pair">
 				<div class="wa-stack">
-					<h2 class="wa-heading-l">Refused, by reason</h2>
+					<heading-row heading="Refused, by reason" level={2} />
 					<Table empty="None." head={["Reason", "Times"]}>
 							{mail.refusals.map((row) => <tr key={row.reason}><td>{row.reason}</td><td>{row.count}</td></tr>)}
 					</Table>
 				</div>
 				<div class="wa-stack">
-					<h2 class="wa-heading-l">Not delivered, by reason</h2>
+					<heading-row heading="Not delivered, by reason" level={2} />
 					<Table empty="None." head={["Status and cause", "Emails"]}>
 							{mail.failures.map((row) => <tr key={row.reason}><td>{row.reason}</td><td>{row.count}</td></tr>)}
 					</Table>
@@ -227,7 +227,7 @@ export function MailPage({ query }: { "query": URLSearchParams }) {
 			<InboxSection inbox={inbox} />
 			{cloudflare !== undefined && (
 				<div class="wa-stack">
-					<h2 class="wa-heading-l">Authentication</h2>
+					<heading-row heading="Authentication" level={2} />
 					<Table head={["Check", "Results"]}>
 						{mail.authentication.map((check) => (
 							<tr key={check.check}>

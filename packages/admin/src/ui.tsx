@@ -79,9 +79,8 @@ export function Loading({ read, children }: { "read": { "data"?: unknown; "error
 	return <async-view busy={read.data === undefined && read.error === undefined} problem={read.error}>{read.data !== undefined && children()}</async-view>;
 }
 
-/** A GitHub user, by login (looked up live) with their id; a user with no GitHub account signs in by email (C2), and
- *  the admin app doesn't show their address. */
-export function Login({ id }: { "id": number | null }) {
+/** What a GitHub user is called: their login, or their id until it's looked up. */
+export function useLogin(id: number | null): string {
 	const [login, setLogin] = useState<string | undefined>();
 
 	useEffect(() => {
@@ -90,12 +89,45 @@ export function Login({ id }: { "id": number | null }) {
 		}
 	}, [id]);
 
-	return id === null ? <span class="wa-color-text-quiet" title="No GitHub account: signs in by email">by email</span> : <span title={`GitHub user ${id}`}>{login ?? `#${id}`}</span>;
+	return id === null ? "by email" : login ?? `#${id}`;
+}
+
+/** A GitHub user, by login (looked up live) with their id; a user with no GitHub account signs in by email (C2), and
+ *  the admin app doesn't show their address. */
+export function Login({ id }: { "id": number | null }) {
+	const login = useLogin(id);
+
+	return id === null ? <span class="wa-color-text-quiet" title="No GitHub account: signs in by email">{login}</span> : <span title={`GitHub user ${id}`}>{login}</span>;
 }
 
 /** A moment, relative ("3 minutes ago"), with the exact time on hover. */
 export function When({ at }: { "at": number | null }) {
 	return at === null ? <span class="wa-color-text-quiet">never</span> : <wa-relative-time date={new Date(at).toISOString()} title={new Date(at).toLocaleString()} />;
+}
+
+/** A moment in full, to the second. */
+export function At({ at }: { "at": number | string }) {
+	return <wa-format-date date={new Date(at).toISOString()} year="numeric" month="numeric" day="numeric" hour="numeric" minute="2-digit" second="2-digit" />;
+}
+
+/** The day a moment is in. */
+export function Day({ at }: { "at": number }) {
+	return <wa-format-date date={new Date(at).toISOString()} />;
+}
+
+/** An id, or anything else a machine said; nothing, if it said nothing. */
+export function Code({ text, title }: { "text": string | null | undefined; "title"?: string }) {
+	return text === null || text === undefined || text === "" ? null : <code title={title}>{text}</code>;
+}
+
+/** The pages above this one, by their address, then this one. */
+export function Trail({ above, here }: { "above": Record<string, string>; "here"?: string }) {
+	return (
+		<wa-breadcrumb label="The pages above this one">
+			{Object.entries(above).map(([href, name]) => <wa-breadcrumb-item key={href} href={href}>{name}</wa-breadcrumb-item>)}
+			{here !== undefined && <wa-breadcrumb-item>{here}</wa-breadcrumb-item>}
+		</wa-breadcrumb>
+	);
 }
 
 export const short = (id: string | null | undefined): string => (typeof id === "string" ? `${id.slice(0, 8)}…` : "");

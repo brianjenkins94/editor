@@ -7,7 +7,7 @@ import type { ComponentChildren } from "preact";
 import type { Session } from "./ui";
 import { useContext, useState } from "preact/hooks";
 import { post } from "./session";
-import { Loading, Login, Permissions, short, Table, useRead, When } from "./ui";
+import { Code, Loading, Login, Permissions, short, Table, useRead, When } from "./ui";
 
 /** Columns a page adds to the sign-in table, before End: their headings, and each sign-in's cells. */
 export interface Columns<S extends Session> { "head": string[]; "cells": (session: S) => ComponentChildren }
@@ -45,7 +45,7 @@ export function SessionRows<S extends Session>({ sessions, withUser, columns }: 
 							<td><When at={session.createdAt} /></td>
 							<td><When at={session.lastUsedAt} /></td>
 							<td>{revokedAt === null ? <wa-badge variant="success">live</wa-badge> : <When at={revokedAt} />}</td>
-							<td class="mono wa-font-size-s">{canReplay ? <a href={`#/sessions/${session.id}`} title="Its timeline">{short(session.id)}</a> : short(session.id)}</td>
+							<td>{canReplay ? <a href={`#/sessions/${session.id}`} title="Its timeline"><Code text={short(session.id)} /></a> : <Code text={short(session.id)} />}</td>
 							{columns?.cells(session)}
 							{canEnd && <td>{session.current ? <span class="wa-color-text-quiet">this one</span> : revokedAt === null && endButton(session)}</td>}
 						</tr>
@@ -112,7 +112,7 @@ export function Sessions() {
 
 	return (
 		<section class="wa-stack wa-gap-l">
-			<h1 class="wa-heading-xl">Live sign-ins</h1>
+			<heading-row heading="Live sign-ins" level={1} />
 			<Loading read={read}>{() => <SessionRows sessions={read.data!.sessions} withUser={true} />}</Loading>
 		</section>
 	);

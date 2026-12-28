@@ -13,7 +13,9 @@ declare module "preact" {
 			"wa-button": WaAttributes;
 			"wa-callout": WaAttributes;
 			"wa-checkbox": WaAttributes;
+			"wa-copy-button": WaAttributes;
 			"wa-dialog": WaAttributes;
+			"wa-format-date": WaAttributes;
 			"wa-icon": WaAttributes;
 			"action-callout": WaAttributes;
 			"activity-line": WaAttributes;
