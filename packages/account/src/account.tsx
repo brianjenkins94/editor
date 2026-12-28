@@ -11,6 +11,7 @@ import { createContext } from "preact";
 import { useContext, useEffect, useState } from "preact/hooks";
 import "@brianjenkins94/action-callout";
 import "@brianjenkins94/async-view";
+import "@brianjenkins94/data-table";
 import "@brianjenkins94/heading-row";
 import "@brianjenkins94/inline-form";
 import "@brianjenkins94/status-line";
@@ -578,17 +579,17 @@ export function AccountPage({ api, heading = true }: { "api": AccountApi; "headi
 		<Api.Provider value={api}>
 			<section class="wa-stack wa-gap-l">
 				{heading && <heading-row heading="Your account" level={1} />}
-				<div class="table">
-					<table class="wa-zebra-rows">
+				<data-table label="How you sign in" wrap>
+					<table>
 						<tbody>
 							{row("GitHub", account.githubId === null ? "Not connected" : login ?? `GitHub user ${account.githubId}`)}
 							{row("Email", account.email?.address ?? "None")}
 							{row("Password", account.password === null ? "Not set" : <>Set <Day at={account.password.setAt} /></>)}
-						{row("Passkeys", account.passkeys.length === 0 ? "None" : String(account.passkeys.length))}
+							{row("Passkeys", account.passkeys.length === 0 ? "None" : String(account.passkeys.length))}
 							{row("Two-factor", [account.mfa === null ? undefined : `an authenticator app, ${account.mfa.recoveryLeft} recovery codes left`, account.emailMfa === null ? undefined : "a code by email after a password"].filter((part) => part !== undefined).join("; ") || "Off")}
 						</tbody>
 					</table>
-				</div>
+				</data-table>
 				{(account.githubId === null || account.email === null) && (
 					<>
 						<heading-row heading="Ways to sign in" level={2} />

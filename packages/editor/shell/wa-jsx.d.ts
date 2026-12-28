@@ -22,6 +22,7 @@ declare module "preact" {
 			"async-view": WaAttributes;
 			"badge-line": WaAttributes;
 			"confirm-inline": WaAttributes;
+			"data-table": WaAttributes;
 			"file-row": WaAttributes;
 			"heading-row": WaAttributes;
 			"icon-button": IconButtonAttributes;
