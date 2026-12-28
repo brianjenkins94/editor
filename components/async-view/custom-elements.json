@@ -42,6 +42,7 @@
           "events": [],
           "cssProperties": [],
           "dependencies": [
+            "wa-avatar",
             "wa-callout",
             "wa-icon",
             "wa-spinner"

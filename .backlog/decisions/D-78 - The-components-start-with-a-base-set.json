@@ -1,0 +1,25 @@
+{
+  "title": "The components start with a base set",
+  "features": [
+    "F-24"
+  ],
+  "context": [
+    "Everything here is built when a run reaches it, and a component when a feature needs one (D-70), so half of the components serve one screen, and what most screens share was still made by hand (F-236).",
+    "Web Awesome's elements are smaller than what a screen is made of, so something has to be built on them. Basecoat's 66 component pages were gone through for what a library like it has and Web Awesome hasn't, and for how each looks and behaves (2026-12-28)."
+  ],
+  "decision": [
+    "The components start with a basic collection that's used and built on, whether or not a screen needs each one yet (the user, 2026-12-28).",
+    "Each is committed when something uses it, with what uses it (the user, 2026-12-28). Until then it is built and tested, and stays out of the history.",
+    "It's Basecoat's catalog, less what Web Awesome has an element for. Each component's record names the page of Basecoat's it answers to, as Empty (F-244) and Data Table (F-245). Its Chart is left out, as charts would be billboard.js's (F-246). detail-list and option-list answer to none: the first is for the admin app's tables of one row, and the second is what Command and Combobox share.",
+    "Basecoat is a reference for what one looks like, holds and does, never for its code or its CSS: each is made of Web Awesome's (D-59)."
+  ],
+  "consequences": [
+    "This is the one place built ahead (README.md, *Exceptions*). A base component is still held to D-70: its examples, its own page and a test of it.",
+    "One no screen uses is kept working for no one until one does. The 23 are 3,662 lines, and 45 declarations of CSS. The most are the calendar's grid (15), the table (9) and the list of options (6), which Web Awesome has no element for.",
+    "Web Awesome Pro has some of these (its free package's code names a combobox), so buying it would replace what's ours."
+  ],
+  "alternatives": [
+    "Go on building each as a screen needs it: what's shared is seen only once it's been written by hand a few times.",
+    "Take Basecoat itself: it's Tailwind, so it's a second theme to map onto VS Code's, and its markup is written out at each use."
+  ]
+}

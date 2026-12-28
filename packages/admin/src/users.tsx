@@ -43,19 +43,17 @@ export function Users() {
 	return (
 		<section class="wa-stack wa-gap-l">
 			<heading-row heading="Users" level={1} />
-			<Loading read={read}>{() => (
-				<Table head={["GitHub", "Joined", "Live sign-ins", "Last seen", "Our id"]}>
-					{read.data!.users.map((user) => (
-						<tr key={user.id}>
-							<td><a href={`#/users/${user.id}`}><Login id={user.githubId} /></a> <Deleted at={user.deletedAt} /></td>
-							<td><When at={user.createdAt} /></td>
-							<td>{user.liveSessions}</td>
-							<td><When at={user.lastSeenAt} /></td>
-							<td><Code text={short(user.id)} /></td>
-						</tr>
-					))}
-				</Table>
-			)}</Loading>
+			<Table label="Users" head={["GitHub", "Joined", "Live sign-ins", "Last seen", "Our id"]} numbers={["Live sign-ins"]} busy={read.data === undefined} problem={read.error}>
+				{read.data?.users.map((user) => (
+					<tr key={user.id}>
+						<td><a href={`#/users/${user.id}`}><Login id={user.githubId} /></a> <Deleted at={user.deletedAt} /></td>
+						<td><When at={user.createdAt} /></td>
+						<td>{user.liveSessions}</td>
+						<td><When at={user.lastSeenAt} /></td>
+						<td><Code text={short(user.id)} /></td>
+					</tr>
+				))}
+			</Table>
 		</section>
 	);
 }

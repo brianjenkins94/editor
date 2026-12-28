@@ -48,12 +48,12 @@ function SpendSection() {
 						<span class="wa-color-text-quiet">of <Money dollars={spend.budget} /> a day</span>
 					</div>
 					<wa-progress-bar value={share * 100} label="Share of the daily budget" />
-					<Table head={["Meter", "Last 24 hours", "Cost"]}>
+					<Table label="What the last 24 hours cost" head={["Meter", "Last 24 hours", "Cost"]} numbers={["Last 24 hours", "Cost"]}>
 						{spend.last24Hours.meters.map((meter) => (
 							<tr key={meter.meter}><td>{meter.meter}</td><td><wa-format-number value={Math.round(meter.amount)} /></td><td><Money dollars={meter.dollars} /></td></tr>
 						))}
 					</Table>
-					<Table head={["Day (UTC)", "Estimate"]}>
+					<Table label="What each day cost" head={["Day (UTC)", "Estimate"]} numbers={["Estimate"]}>
 						{spend.days.toReversed().map((day) => (
 							<tr key={day.date}><td>{day.date}</td><td><Money dollars={day.dollars} /></td></tr>
 						))}
@@ -92,13 +92,13 @@ export function TrafficPage({ query }: { "query": URLSearchParams }) {
 						<SpendSection />
 						<p class="wa-color-text-quiet">Cloudflare's analytics, <At at={traffic.window.since} /> to <At at={traffic.window.until} />. The Free plan has no network (ASN) or security-event breakdowns.</p>
 						<heading-row heading="Workers" level={2} />
-						<Table head={["Worker", "Requests", "Errors", "Subrequests", "CPU p50", "CPU p99"]}>
+						<Table label="Workers" head={["Worker", "Requests", "Errors", "Subrequests", "CPU p50", "CPU p99"]} numbers={["Requests", "Errors", "Subrequests", "CPU p50", "CPU p99"]}>
 							{traffic.workers.map((row) => (
 								<tr key={row.script}><td><Code text={row.script} /></td><td>{row.requests}</td><td>{row.errors}</td><td>{row.subrequests}</td><td>{(row.cpuP50 / 1000).toFixed(1)} ms</td><td>{(row.cpuP99 / 1000).toFixed(1)} ms</td></tr>
 							))}
 						</Table>
 						<heading-row heading="By host and status" level={2} />
-						<Table head={["Host", "Requests", "Statuses"]}>
+						<Table label="Requests by host and status" head={["Host", "Requests", "Statuses"]} numbers={["Requests"]}>
 							{hosts.map((host) => (
 								<tr key={host}>
 									<td><Code text={host} /></td>
@@ -108,7 +108,7 @@ export function TrafficPage({ query }: { "query": URLSearchParams }) {
 							))}
 						</Table>
 						<heading-row heading="By hour" level={2} />
-						<Table head={["Hour", ...hosts]}>
+						<Table label="Requests by hour" head={["Hour", ...hosts]} numbers={hosts}>
 							{hours.map((hour) => (
 								<tr key={hour}>
 									<td><wa-format-date date={hour} month="short" day="numeric" hour="numeric" /></td>
@@ -117,19 +117,19 @@ export function TrafficPage({ query }: { "query": URLSearchParams }) {
 							))}
 						</Table>
 						<heading-row heading="Top paths" level={2} />
-						<Table head={["Requests", "Status", "Host", "Path"]}>
+						<Table label="Top paths" head={["Requests", "Status", "Host", "Path"]} numbers={["Requests"]}>
 							{traffic.paths.map((row) => <tr key={`${row.host}${row.path}${row.status}`}><td>{row.requests}</td><td><Status code={row.status} /></td><td><Code text={row.host} /></td><td><Code text={row.path} /></td></tr>)}
 						</Table>
 						<div class="wa-grid wa-gap-l wa-align-items-start pair">
 							<div class="wa-stack">
 								<heading-row heading="Top agents" level={2} />
-								<Table head={["Requests", "User agent"]}>
+								<Table label="Top agents" head={["Requests", "User agent"]} numbers={["Requests"]}>
 									{traffic.agents.map((row) => <tr key={row.agent}><td>{row.requests}</td><td class="agent wa-text-truncate" title={row.agent}>{row.agent === "" ? "(none)" : <Code text={row.agent} />}</td></tr>)}
 								</Table>
 							</div>
 							<div class="wa-stack">
 								<heading-row heading="Countries" level={2} />
-								<Table head={["Requests", "Country"]}>
+								<Table label="Countries" head={["Requests", "Country"]} numbers={["Requests"]}>
 									{traffic.countries.map((row) => <tr key={row.country}><td>{row.requests}</td><td>{row.country}</td></tr>)}
 								</Table>
 							</div>

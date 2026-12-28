@@ -76,6 +76,21 @@ export const headingGrid = recipe({
 	"& > [slot='actions']": { "gridArea": "1 / 2" }
 });
 
+// A table's cells and the lines between its rows, where Web Awesome's native styles aren't loaded, as in the editor (D-65).
+export const tableLines = recipe({
+	"& table": { "borderCollapse": "collapse", "width": "100%" },
+	"& :is(tbody tr, tfoot)": { "borderBlockStart": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)" },
+	"& :is(tfoot, tr[data-picked])": { "background": "var(--wa-color-neutral-fill-quiet)" },
+	"& :is(td, th)": { "padding": "var(--wa-space-xs) var(--wa-space-s)", "textAlign": "start" },
+	"& :is([data-number], [data-end])": { "textAlign": "end" },
+	"& [data-pick]": { "width": "0" },
+	"variants": {
+		"boxed": {
+			"true": { "border": "var(--wa-border-width-s) var(--wa-border-style) var(--wa-color-surface-border)" }
+		}
+	}
+});
+
 // A line's values, in the code's type and as tall as its line: columns are measured in characters, as code is.
 export const valueRow = recipe({
 	"whiteSpace": "pre",

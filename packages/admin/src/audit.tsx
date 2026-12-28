@@ -10,10 +10,10 @@ export interface AuditRow { "id": number; "at": number; "event": string; "userId
 /** The everyday record; everything else is worth a second look (packages/api/src/audit-copies.ts, ROUTINE). */
 export const ROUTINE = new Set(["login", "token_issued", "refreshed", "grant_revoked", "github_refresh_refused", "proxy_call", "email_code_sent", "smoke_test_passed", "admin_access"]);
 
-export function AuditRows({ rows }: { "rows": AuditRow[] }) {
+export function AuditRows({ rows }: { "rows": AuditRow[] | undefined }) {
 	return (
-		<Table head={["When", "Event", "Reason", "What", "User", "Sign-in", "Where", "Trace"]}>
-			{rows.map((row) => (
+		<Table label="Audit rows" busy={rows === undefined} head={["When", "Event", "Reason", "What", "User", "Sign-in", "Where", "Trace"]}>
+			{rows?.map((row) => (
 				<tr key={row.id}>
 					<td><When at={row.at} /></td>
 					<td><wa-badge variant={ROUTINE.has(row.event) ? "neutral" : "warning"}>{row.event}</wa-badge></td>
@@ -31,7 +31,7 @@ export function AuditRows({ rows }: { "rows": AuditRow[] }) {
 
 /** The audit log, filtered as the address says (`#/audit?event=…&suspicious=true&since=24h`), a page at a time. */
 export function Audit({ query }: { "query": URLSearchParams }) {
-	const [rows, setRows] = useState<AuditRow[]>([]);
+	const [rows, setRows] = useState<AuditRow[] | undefined>();
 	const [more, setMore] = useState<number | undefined>();
 	const [error, setError] = useState<string | undefined>();
 	const filters = (overrides: Record<string, string>): string => {
@@ -59,7 +59,7 @@ export function Audit({ query }: { "query": URLSearchParams }) {
 		try {
 			const { rows: next } = await get<{ "rows": AuditRow[] }>(`/audit?${page}`);
 
-			setRows((current) => (before === undefined ? next : [...current, ...next]));
+			setRows((current) => (before === undefined ? next : [...current ?? [], ...next]));
 			setMore(next.length === 100 ? next.at(-1)?.id : undefined);
 		} catch (failure) {
 			setError(failure instanceof Error && / 403$/u.test(failure.message) ? "Your roles don't include this." : "Couldn't load this.");

@@ -1,0 +1,9 @@
+{
+  "title": "data-table: a table that says why it has no rows",
+  "why": "A table is read as anything else is: it's loading, it failed, there's nothing, or here it is. This says which, from the rows it's given, and scrolls sideways by itself, from the keyboard too, so a wide one never widens its page. It answers to Basecoat's Table and Data Table: its rows can be filtered, sorted, picked and paged, and its columns hidden, each only where it's asked for. The table stays the caller's own element, so what it holds is what's sorted and filtered: rows that are fetched a page at a time are sorted by who fetches them, as table-sort can be prevented. Its cells are spaced where Web Awesome's native styles aren't loaded too, as in the editor (D-65). Every table in the admin app is one (ui.tsx's Table). Its page, made from its examples (components/data-table/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/data-table/",
+    "npm:@brianjenkins94/data-table"
+  ]
+}

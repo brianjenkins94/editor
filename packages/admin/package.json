@@ -15,6 +15,7 @@
     "@brianjenkins94/async-view": "file:../../components/async-view",
     "@brianjenkins94/box-diagram": "file:../../components/box-diagram",
     "@brianjenkins94/confirm-inline": "file:../../components/confirm-inline",
+    "@brianjenkins94/data-table": "file:../../components/data-table",
     "@brianjenkins94/heading-row": "file:../../components/heading-row",
     "@brianjenkins94/inline-form": "file:../../components/inline-form",
     "@brianjenkins94/stat-card": "file:../../components/stat-card",

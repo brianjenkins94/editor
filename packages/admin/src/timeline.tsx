@@ -71,7 +71,7 @@ export function TimelinePage({ id }: { "id": string }) {
 				</wa-select>
 				<p class="wa-color-text-quiet">Each request through this sign-in (the last 30 days, at most 5,000), what the editor said happened (pages shown, repos loaded, commands run, panes opened, runs; never code, keystrokes or file contents), its audit rows and its errors, oldest first. A trace id finds the request in Cloudflare's logs (Workers → editor-api → Observability).</p>
 			</heading-row>
-			<Table empty="Nothing yet." head={["When", "What", "Detail", "Trace"]}>
+			<Table label="Timeline" empty="Nothing yet." head={["When", "What", "Detail", "Trace"]}>
 					{shown.map((item, index) => {
 						const [what, detail] = describe(item);
 

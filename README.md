@@ -53,6 +53,8 @@ Where this repository departs from CLAUDE.md, and why.
 - **silo is split between lib and `packages/silo`.** lib runs its install itself, and lib's `util/mcp/tool` keeps a run
   ledger and a policy gate on silo's paths, layout, runs, evidence, policy and `enforce/decide`, so those stay in lib,
   with what evidence imports. The rest is here: the command line, and the span annotations, in editor-api's `spans.ts`.
+- **A base set of components is built ahead,** before a screen needs each one, so there's something for a screen to be
+  made of (D-78). Everything else is still built when hit.
 
 ## Styling
 

@@ -30,7 +30,7 @@ test("it says it's loading, what went wrong or that there's nothing, and keeps w
 
 		const page = example("There's nothing on a whole page").locator("async-view");
 
-		assert.equal(await page.locator("wa-icon").isVisible(), true);
+		assert.equal(await page.locator("wa-icon[name=inbox]").isVisible(), true);
 		assert.equal(await page.getByText("Nothing open").isVisible(), true);
 		assert.equal(await page.getByText("What's been dealt with is under Closed.").isVisible(), true);
 

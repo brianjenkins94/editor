@@ -1,0 +1,9 @@
+{
+  "title": "empty-state: there's nothing here, and what to do about it",
+  "why": "Where there's nothing yet, or no more, a page says what's missing and why, and gives the button, or the field, that changes it. It answers to Basecoat's Empty: a picture or people can stand in the icon's place, and a dashed box can go around it. async-view's own, on a whole page, is one (F-142), without the button. Its page, made from its examples (components/empty-state/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/empty-state/",
+    "npm:@brianjenkins94/empty-state"
+  ]
+}

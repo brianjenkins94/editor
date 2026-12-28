@@ -142,24 +142,19 @@ function ErrorsPage({ days }: { "days": string }) {
 				<p>{`Every uncaught error in the last ${days} days, grouped by its name and where in the code it happened. A person who saw one was shown its id: find it here.`}</p>
 			</heading-row>
 			<FindById />
-			<Loading read={read}>{() => (read.data!.errors.length === 0
-				? <async-view empty="No errors" about={`Nothing went uncaught in the last ${days} days.`} icon="circle-check" />
-				: (
-						<Table head={["Error", "Where", `Last ${days} days`, "In all", "First seen", "Last seen", "Releases"]}>
-							{read.data!.errors.map((group) => (
-								<tr key={group.fingerprint}>
-									<td><a href={`#/errors/${group.fingerprint}`}><strong>{group.name}</strong></a> <span class="wa-color-text-quiet">{group.message}</span></td>
-									<td>{group.source} · {group.route}</td>
-									<td>{group.recent}</td>
-									<td>{group.count}</td>
-									<td><When at={group.first_seen} /></td>
-									<td><When at={group.last_seen} /></td>
-									<td><Code text={group.releases} /></td>
-								</tr>
-							))}
-						</Table>
-					)
-			)}</Loading>
+			<Table label="Errors" head={["Error", "Where", `Last ${days} days`, "In all", "First seen", "Last seen", "Releases"]} numbers={[`Last ${days} days`, "In all"]} busy={read.data === undefined} problem={read.error} empty="No errors" about={`Nothing went uncaught in the last ${days} days.`} icon="circle-check">
+				{read.data?.errors.map((group) => (
+					<tr key={group.fingerprint}>
+						<td><a href={`#/errors/${group.fingerprint}`}><strong>{group.name}</strong></a> <span class="wa-color-text-quiet">{group.message}</span></td>
+						<td>{group.source} · {group.route}</td>
+						<td>{group.recent}</td>
+						<td>{group.count}</td>
+						<td><When at={group.first_seen} /></td>
+						<td><When at={group.last_seen} /></td>
+						<td><Code text={group.releases} /></td>
+					</tr>
+				))}
+			</Table>
 		</section>
 	);
 }
@@ -180,7 +175,7 @@ function ErrorGroupPage({ fingerprint }: { "fingerprint": string }) {
 				<p>{error.source} · {error.route} · {error.count} in all, first <When at={error.first_seen} />, last <When at={error.last_seen} /> · releases {error.releases}</p>
 			</heading-row>
 			<p>{error.message}</p>
-			<Table head={["Id", "When", "Release", "Signed in as"]}>
+			<Table label="When it happened" head={["Id", "When", "Release", "Signed in as"]}>
 				{occurrences.map((occurrence) => (
 					<tr key={occurrence.id}>
 						<td><a href={`#/errors/${occurrence.id}`}><Code text={occurrence.id} /></a></td>
@@ -214,7 +209,7 @@ function ErrorOccurrencePage({ id }: { "id": string }) {
 			<Trail above={{ "#/errors": "Errors", [`#/errors/${occurrence.fingerprint}`]: `${occurrence.name} (${occurrence.count})` }} here={occurrence.id} />
 			<heading-row heading={occurrence.id} level={1} />
 			<p><strong>{occurrence.name}</strong> {occurrence.message}</p>
-			<Table head={["When", "Where", "Release", "Signed in as", "Trace"]}>
+			<Table label="This one" head={["When", "Where", "Release", "Signed in as", "Trace"]}>
 				<tr>
 					<td><At at={occurrence.at} /></td>
 					<td>{occurrence.source} · {occurrence.route}</td>

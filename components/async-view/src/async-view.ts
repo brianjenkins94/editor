@@ -1,6 +1,6 @@
 import { component } from "theme/component";
+import "@brianjenkins94/empty-state";
 import "theme/components/callout";
-import "theme/components/icon";
 import "theme/components/spinner";
 
 // What it takes and fires: its custom-elements.json and `asyncView()`'s options are made from this.
@@ -67,19 +67,11 @@ export class AsyncView extends HTMLElement {
 		}
 
 		if (empty !== "" && about !== "") {
-			const page = document.createElement("div");
-			const icon = document.createElement("wa-icon");
-			const heading = document.createElement("p");
-			const more = document.createElement("p");
+			const page = document.createElement("empty-state");
 
-			page.className = "wa-stack wa-align-items-center wa-text-center";
-			icon.className = "wa-color-text-quiet wa-font-size-3xl";
-			icon.setAttribute("name", this.getAttribute("icon") ?? "inbox");
-			heading.className = "wa-heading-l";
-			heading.textContent = empty;
-			more.className = "wa-caption-m";
-			more.textContent = about;
-			page.append(icon, heading, more);
+			page.setAttribute("heading", empty);
+			page.setAttribute("about", about);
+			page.setAttribute("icon", this.getAttribute("icon") ?? "inbox");
 
 			return page;
 		}

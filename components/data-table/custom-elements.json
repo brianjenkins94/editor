@@ -1,0 +1,120 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "index.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "DataTable",
+          "tagName": "data-table",
+          "description": "A table that says it's loading, what went wrong, or that it has no rows, and whose rows can be filtered, sorted, picked and paged.",
+          "customElement": true,
+          "attributes": [
+            {
+              "name": "label",
+              "description": "What the table is of, for who can't see it."
+            },
+            {
+              "name": "busy",
+              "description": "Its rows are on their way: a spinner, over the ones here already."
+            },
+            {
+              "name": "problem",
+              "description": "What went wrong, which is said whatever else is set."
+            },
+            {
+              "name": "empty",
+              "description": "What's said in the table's place while it has no rows."
+            },
+            {
+              "name": "about",
+              "description": "More about there being none, where that's all a page has."
+            },
+            {
+              "name": "icon",
+              "description": "The icon over both, by its name in theme/icons: an inbox unless set."
+            },
+            {
+              "name": "wrap",
+              "description": "Its cells wrap, for long text: each is one line unless set."
+            },
+            {
+              "name": "boxed",
+              "description": "A line around it."
+            },
+            {
+              "name": "filter",
+              "description": "A field over it that keeps the rows with what's typed in it: what it says while it's empty."
+            },
+            {
+              "name": "columns",
+              "description": "A menu over it of the columns it shows."
+            },
+            {
+              "name": "pickable",
+              "description": "Its rows can be picked, one by one or all that match."
+            },
+            {
+              "name": "page-size",
+              "description": "How many rows it shows at a time, with the way to the rest under it."
+            }
+          ],
+          "slots": [
+            {
+              "name": "",
+              "description": "The table, one element, which can come later. Its rows can change. A heading with data-sort sorts by its column, one with data-number is over numbers, which end together, and one with data-end over what else does; a cell's data-value is what it sorts by, where that isn't its text."
+            }
+          ],
+          "events": [
+            {
+              "name": "table-sort",
+              "description": "A heading was clicked: its column and whether it's descending. Prevented, the rows stay as they are, for who draws them to put in order."
+            },
+            {
+              "name": "table-pick",
+              "description": "Which rows are picked changed: the rows."
+            }
+          ],
+          "cssProperties": [],
+          "dependencies": [
+            "wa-avatar",
+            "wa-button",
+            "wa-callout",
+            "wa-checkbox",
+            "wa-dropdown",
+            "wa-dropdown-item",
+            "wa-icon",
+            "wa-input",
+            "wa-option",
+            "wa-pagination",
+            "wa-popup",
+            "wa-scroller",
+            "wa-select",
+            "wa-spinner",
+            "wa-tag"
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "DataTable",
+          "declaration": {
+            "name": "DataTable",
+            "module": "index.js"
+          }
+        },
+        {
+          "kind": "custom-element-definition",
+          "name": "data-table",
+          "declaration": {
+            "name": "DataTable",
+            "module": "index.js"
+          }
+        }
+      ]
+    }
+  ]
+}

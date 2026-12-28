@@ -7,6 +7,7 @@ import "theme";
 import "@brianjenkins94/action-callout";
 import "@brianjenkins94/async-view";
 import "@brianjenkins94/confirm-inline";
+import "@brianjenkins94/data-table";
 import "@brianjenkins94/heading-row";
 import "@brianjenkins94/inline-form";
 import "@brianjenkins94/stat-card";

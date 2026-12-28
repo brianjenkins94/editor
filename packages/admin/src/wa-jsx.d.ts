@@ -14,6 +14,7 @@ declare module "preact" {
 			"async-view": WaAttributes;
 			"box-diagram": WaAttributes;
 			"confirm-inline": WaAttributes;
+			"data-table": WaAttributes;
 			"heading-row": WaAttributes;
 			"inline-form": WaAttributes;
 			"stat-card": WaAttributes;

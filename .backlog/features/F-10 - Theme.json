@@ -1,6 +1,6 @@
 {
   "title": "Theme",
-  "why": "All styling goes through one package, and none of it is written: Web Awesome retoned for the brand, its components the only way in to Web Awesome, its utility classes for layout, and VS Code's colors mapped onto its tokens (D-59). Lint holds what may style what, with messages naming what to use instead. What's left outside Web Awesome, each surface's Stitches declarations, each composed component's recipe and each lint rule turned off, is counted file by file and held to budget.json, where each file's count may only go down and a file it doesn't name has none. The budget counts every file git tracks, and every call on the theme's Stitches however it's imported, all but its tokens, which are the theme itself (test/budget.ts). It holds the div and span elements an app's own code makes the same way, as an interface is made of components (D-70).",
+  "why": "All styling goes through one package, and none of it is written: Web Awesome retoned for the brand, its components the only way in to Web Awesome, its utility classes for layout, and VS Code's colors mapped onto its tokens (D-59). Lint holds what may style what, with messages naming what to use instead. What's left outside Web Awesome, each surface's Stitches declarations, each composed component's recipe and each lint rule turned off, is counted file by file and held to budget.json, where each file's count may only go down and a file it doesn't name has none. The budget counts every file git tracks, and every call on the theme's Stitches however it's imported, all but its tokens, which are the theme itself (test/budget.ts). It holds the div and span elements an app's own code makes the same way, as an interface is made of components (D-70). Its icons are registered where wa-icon is (theme/components/icon), so a component alone on its page has them too, and none is fetched from Web Awesome's CDN.",
   "owns": [
     "npm:@awesome.me/webawesome",
     "npm:@stitches/core",
@@ -15,6 +15,10 @@
     {
       "id": "sign-in-sheet",
       "text": "The API's sign-in pages keep the one stylesheet, packages/api/public/sign-in.css, because Stitches would paint them unstyled until their script runs (D-62). Is that flash acceptable, so they can be Stitches like everything else? The default is no."
+    },
+    {
+      "id": "dark-fill",
+      "text": "In the dark theme Web Awesome's quiet fill is almost the page's own color, so a filled card, a bubble of what someone said or a row pointed at barely shows. Is it mapped onto one of VS Code's colors, as surfaces are, for every screen at once? The default is no."
     }
   ]
 }

@@ -12,7 +12,7 @@ import type { ErrorGroup, ErrorOccurrence, ErrorsSeen } from "./errors";
 import type { Alerts, Inbox, Mail } from "./mail";
 import type { Item } from "./queue";
 import type { Timeline } from "./timeline";
-import { createContext, toChildArray } from "preact";
+import { createContext } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { loginOf } from "./logins";
 import { get } from "./session";
@@ -132,19 +132,19 @@ export function Trail({ above, here }: { "above": Record<string, string>; "here"
 
 export const short = (id: string | null | undefined): string => (typeof id === "string" ? `${id.slice(0, 8)}…` : "");
 
-/** A table, or, with no rows, `empty` said. */
-export function Table({ head, empty, children }: { "head": string[]; "empty"?: string; "children": ComponentChildren }) {
-	if (empty !== undefined && toChildArray(children).length === 0) {
-		return <async-view empty={empty} />;
-	}
+/** What a table says in its rows' place: that there are none, and more about it, where that's all its page has; that they're
+ *  on their way; or what went wrong. */
+export interface Instead { "empty"?: string; "about"?: string; "icon"?: string; "busy"?: boolean; "problem"?: string }
 
+/** A table of what `label` says, under its headings: those in `numbers` are over numbers, which end together. */
+export function Table({ label, head, numbers = [], empty = "None.", children, ...instead }: Instead & { "label": string; "head": string[]; "numbers"?: string[]; "children": ComponentChildren }) {
 	return (
-		<div class="table">
-			<table class="wa-zebra-rows wa-hover-rows">
-				<thead><tr>{head.map((label) => <th key={label}>{label}</th>)}</tr></thead>
+		<data-table label={label} empty={empty} {...instead}>
+			<table>
+				<thead><tr>{head.map((name) => <th key={name} data-number={numbers.includes(name) ? "" : undefined}>{name}</th>)}</tr></thead>
 				<tbody>{children}</tbody>
 			</table>
-		</div>
+		</data-table>
 	);
 }
 

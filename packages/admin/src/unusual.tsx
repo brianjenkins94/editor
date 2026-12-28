@@ -6,7 +6,7 @@
 import type { Columns } from "./sessions";
 import type { Session } from "./ui";
 import { SessionRows } from "./sessions";
-import { Loading, useRead } from "./ui";
+import { useRead } from "./ui";
 
 /** A sign-in as /admin/unusual answers it: its score, and what it did that the editor doesn't. */
 export interface Unusual extends Session {
@@ -38,7 +38,7 @@ export function UnusualPage() {
 			<heading-row heading="Unusual sign-ins" level={1}>
 				<p>Each sign-in's steps, scored against what sign-ins usually do next (packages/api/README.md, "Behavior"): the mean surprise a step, in bits, highest first. Steps and calls are templates; no values, repositories or contents.</p>
 			</heading-row>
-			<Loading read={read}>{() => (read.data!.sessions.length === 0 ? <async-view empty="Nothing scored yet" about="Sign-ins are scored an hour after they're used." icon="hourglass" /> : <SessionRows sessions={read.data!.sessions} withUser={true} columns={columns} />)}</Loading>
+			<SessionRows sessions={read.data?.sessions} withUser={true} columns={columns} busy={read.data === undefined} problem={read.error} empty="Nothing scored yet" about="Sign-ins are scored an hour after they're used." icon="hourglass" />
 		</section>
 	);
 }

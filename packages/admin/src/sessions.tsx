@@ -4,15 +4,15 @@
  * a confirm.
  */
 import type { ComponentChildren } from "preact";
-import type { Session } from "./ui";
+import type { Instead, Session } from "./ui";
 import { useContext, useState } from "preact/hooks";
 import { post } from "./session";
-import { Code, Loading, Login, Permissions, short, Table, useRead, When } from "./ui";
+import { Code, Login, Permissions, short, Table, useRead, When } from "./ui";
 
 /** Columns a page adds to the sign-in table, before End: their headings, and each sign-in's cells. */
 export interface Columns<S extends Session> { "head": string[]; "cells": (session: S) => ComponentChildren }
 
-export function SessionRows<S extends Session>({ sessions, withUser, columns }: { "sessions": S[]; "withUser": boolean; "columns"?: Columns<S> }) {
+export function SessionRows<S extends Session>({ sessions, withUser, columns, ...instead }: Instead & { "sessions": S[] | undefined; "withUser": boolean; "columns"?: Columns<S> }) {
 	const canEnd = useContext(Permissions).includes("sessions:revoke");
 	const canReplay = useContext(Permissions).includes("sessions:replay");
 	// Ended here since the list was read: when, by id.
@@ -33,8 +33,8 @@ export function SessionRows<S extends Session>({ sessions, withUser, columns }: 
 
 	return (
 		<>
-			<Table head={[...withUser ? ["GitHub"] : [], "Client", "Device", "Started", "Last used", "Ended", "Sign-in", ...columns?.head ?? [], ...canEnd ? [""] : []]}>
-				{sessions.map((session) => {
+			<Table label="Sign-ins" {...instead} head={[...withUser ? ["GitHub"] : [], "Client", "Device", "Started", "Last used", "Ended", "Sign-in", ...columns?.head ?? [], ...canEnd ? [""] : []]}>
+				{sessions?.map((session) => {
 					const revokedAt = session.revokedAt ?? ended[session.id] ?? null;
 
 					return (
@@ -113,7 +113,7 @@ export function Sessions() {
 	return (
 		<section class="wa-stack wa-gap-l">
 			<heading-row heading="Live sign-ins" level={1} />
-			<Loading read={read}>{() => <SessionRows sessions={read.data!.sessions} withUser={true} />}</Loading>
+			<SessionRows sessions={read.data?.sessions} withUser={true} busy={read.data === undefined} problem={read.error} />
 		</section>
 	);
 }

@@ -1,0 +1,22 @@
+{
+  "name": "@brianjenkins94/data-table",
+  "version": "0.0.0",
+  "description": "<data-table>, a table that scrolls when it's wider than its room, and says it's loading, what went wrong, or that it has no rows; and dataTable(), the same as a function. Web Awesome's elements, which it requires (D-68).",
+  "type": "module",
+  "scripts": {
+    "dev": "util-dev",
+    "test": "node --import tsx ../../packages/silo/cli/index.ts test --files \"test/page.ts\" --run \"node --import tsx --test\""
+  },
+  "exports": {
+    ".": "./src/data-table.ts"
+  },
+  "customElements": "custom-elements.json",
+  "license": "MIT",
+  "dependencies": {
+    "@brianjenkins94/async-view": "file:../async-view",
+    "theme": "file:../../packages/theme"
+  },
+  "peerDependencies": {
+    "@awesome.me/webawesome": ">=3"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "title": "Charts, drawn by billboard.js",
+  "why": "Numbers over time, as the admin app's hourly and daily tables, read quicker drawn. A chart would be billboard.js, not one of our own (the user, 2026-12-28), as a component that gives it the theme's colors, with the table it's drawn from beside it, so each number can be read without the picture. Basecoat's Chart is the nearest design.",
+  "parent": "F-24"
+}

@@ -65,9 +65,8 @@ function AlertsSection() {
 			</heading-row>
 			{alerts !== undefined && !alerts.configured && <wa-callout variant="danger">ALERT_EMAIL isn't set in this environment: alerts are logged here but not sent.</wa-callout>}
 			{alerts?.delivery !== null && alerts?.delivery !== undefined && <wa-callout variant="neutral">{alerts.delivery}</wa-callout>}
-			<Loading read={read}>{() => (
-				<Table empty="None yet." head={["When", "Alert", "Delivery"]}>
-					{alerts!.alerts.map((alert) => (
+			<Table label="Alerts" empty="None yet." busy={alerts === undefined} problem={read.error} head={["When", "Alert", "Delivery"]}>
+					{alerts?.alerts.map((alert) => (
 						<tr key={alert.id}>
 							<td><At at={alert.at} /></td>
 							<td>
@@ -85,8 +84,7 @@ function AlertsSection() {
 							<td><wa-badge variant={variantOf(alert.status)}>{alert.status}</wa-badge>{alert.detail === null ? "" : ` ${alert.detail}`}</td>
 						</tr>
 					))}
-				</Table>
-			)}</Loading>
+			</Table>
 		</div>
 	);
 }
@@ -126,7 +124,7 @@ function Smoke({ runs, onRan }: { "runs": Mail["smoke"]; "onRan": () => void }) 
 				<p class="wa-color-text-quiet">Daily, and on demand: a sign-in by email with our own address, the code sent through Email Service and read back from our inbox through Email Routing, then the sign-in ended.</p>
 			</heading-row>
 			<status-line text={result} variant={result?.startsWith("Passed") === true ? "success" : "danger"} />
-			<Table empty="No runs yet." head={["When", "Result", "Detail"]}>
+			<Table label="Smoke test runs" empty="No runs yet." head={["When", "Result", "Detail"]}>
 					{runs.map((run) => (
 						<tr key={run.at}>
 							<td><At at={run.at} /></td>
@@ -140,14 +138,16 @@ function Smoke({ runs, onRan }: { "runs": Mail["smoke"]; "onRan": () => void }) 
 }
 
 /** Our own inbox: mail to our own addresses, kept a day. */
-function InboxSection({ inbox }: { "inbox": Inbox | undefined }) {
+function InboxSection({ again }: { "again": number }) {
+	const { "data": inbox, error } = useRead("/inbox", { "again": again });
+
 	return (
 		<div class="wa-stack">
 			<heading-row heading="Inbox" level={2}>
 				<p>Mail to our own addresses ({inbox?.addresses.join(", ") ?? "…"}), routed here by Email Routing: who from, its subject and size, kept a day. Never its body.</p>
 			</heading-row>
-			<Table empty="Nothing in the last day." head={["When", "To", "From", "Subject", "Size"]}>
-					{(inbox?.mail ?? []).map((mail) => (
+			<Table label="Inbox" empty="Nothing in the last day." busy={inbox === undefined} problem={error} head={["When", "To", "From", "Subject", "Size"]} numbers={["Size"]}>
+					{inbox?.mail.map((mail) => (
 						<tr key={mail.id}>
 							<td><At at={mail.at} /></td>
 							<td><Code text={mail.address} /></td>
@@ -167,7 +167,6 @@ export function MailPage({ query }: { "query": URLSearchParams }) {
 	const days = query.get("days") ?? "14";
 	const [reads, setReads] = useState(0);
 	const read = useRead(`/mail?days=${encodeURIComponent(days)}`, { "again": reads });
-	const { "data": inbox } = useRead("/inbox", { "again": reads });
 	const mail = read.data;
 
 	if (mail === undefined) {
@@ -191,7 +190,7 @@ export function MailPage({ query }: { "query": URLSearchParams }) {
 				<stat-card label="Signed in by email" value={total("signedIn")} />
 			</div>
 			<heading-row heading="By day" level={2} />
-			<Table head={["Day", "Sent", "Delivered", "Not delivered", "Signed in", "Refused"]}>
+			<Table label="By day" head={["Day", "Sent", "Delivered", "Not delivered", "Signed in", "Refused"]} numbers={["Sent", "Delivered", "Not delivered", "Signed in", "Refused"]}>
 				{mail.days.toReversed().map((day) => (
 					<tr key={day.day}>
 						<td>{day.day}</td>
@@ -206,13 +205,13 @@ export function MailPage({ query }: { "query": URLSearchParams }) {
 			<div class="wa-grid wa-gap-l wa-align-items-start pair">
 				<div class="wa-stack">
 					<heading-row heading="Refused, by reason" level={2} />
-					<Table empty="None." head={["Reason", "Times"]}>
+					<Table label="Refused, by reason" head={["Reason", "Times"]} numbers={["Times"]}>
 							{mail.refusals.map((row) => <tr key={row.reason}><td>{row.reason}</td><td>{row.count}</td></tr>)}
 					</Table>
 				</div>
 				<div class="wa-stack">
 					<heading-row heading="Not delivered, by reason" level={2} />
-					<Table empty="None." head={["Status and cause", "Emails"]}>
+					<Table label="Not delivered, by reason" head={["Status and cause", "Emails"]} numbers={["Emails"]}>
 							{mail.failures.map((row) => <tr key={row.reason}><td>{row.reason}</td><td>{row.count}</td></tr>)}
 					</Table>
 				</div>
@@ -224,11 +223,11 @@ export function MailPage({ query }: { "query": URLSearchParams }) {
 				}}
 			/>
 			<AlertsSection />
-			<InboxSection inbox={inbox} />
+			<InboxSection again={reads} />
 			{cloudflare !== undefined && (
 				<div class="wa-stack">
 					<heading-row heading="Authentication" level={2} />
-					<Table head={["Check", "Results"]}>
+					<Table label="Authentication" head={["Check", "Results"]}>
 						{mail.authentication.map((check) => (
 							<tr key={check.check}>
 								<td>{check.check.toUpperCase()}</td>
