@@ -47,3 +47,18 @@ test("a repository's components' pages are served, with their values, and again 
 	await write("components/wait-line/src/wait-line.ts", WAIT_LINE.replace("minutes * 60_000", "minutes * 120_000"));
 	await component.getByText("2 minutes").waitFor({ "timeout": 30_000 });
 });
+
+test("a folder's own page is served, with what lib's util asks of Node and what's beside the folder", async () => {
+	const write = async (path: string, content: string) => ask("files.write", { "path": path, "content": content });
+
+	await write("game/package.json", JSON.stringify({
+		"type": "module",
+		"scripts": { "dev": "util-dev" },
+		"dependencies": { "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz" }
+	}));
+	await write("game/index.html", "<!doctype html><html><body><p id=\"where\"></p><script type=\"module\" src=\"./index.ts\"></script></body></html>\n");
+	await write("game/index.ts", "import { where } from \"../shared/where\";\n\ndocument.querySelector(\"#where\").textContent = where;\n");
+	await write("shared/where.ts", "import { isBrowser } from \"@brianjenkins94/util/env\";\n\nexport const where = isBrowser ? \"in a browser\" : \"elsewhere\";\n");
+	await session.terminal("cd /workspace/game && npm run dev", { "fresh": true });
+	await session.page.locator("app-window[data-preview-port] iframe").last().contentFrame().getByText("in a browser").waitFor({ "timeout": 60_000 });
+});

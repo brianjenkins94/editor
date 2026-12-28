@@ -4,6 +4,9 @@ import { pinsOf } from "../../npm/install";
 
 interface Manifest { "main"?: string; "module"?: string; "exports"?: unknown; "dependencies"?: Record<string, string>; "devDependencies"?: Record<string, string>; "peerDependencies"?: Record<string, string> }
 
+// lib's modules of Node's built-ins for a browser, each by its built-in's name (F-141).
+const BUILTINS = "@brianjenkins94/util/node/";
+
 // Where a page's server has the packages the editor installed in the workspace's node_modules (npm/install-locally.ts).
 const PACKAGES = "/@pkg/";
 
@@ -261,7 +264,20 @@ export function importsOf(workspace: string, folder: string, server: string): Re
 		}
 	}
 
-	return imports;
+	return {
+		...Object.fromEntries(Object.entries(imports).filter(([specifier]) => specifier.startsWith(BUILTINS)).map(([specifier, address]) => [
+			"node:" + specifier.slice(BUILTINS.length),
+			address
+		])),
+		...imports
+	};
+}
+
+// A package's module with `process` where it reads one and has none, on its first line, so its lines hold.
+export function withProcess(code: string): string {
+	return /(?<![\w.$])process\s*[.[]/u.test(code) && !/\b(?:function|var|let|const|class|import)\s+process\b/u.test(code)
+		? "import process from \"node:process\"; " + code
+		: code;
 }
 
 if (isEntry(import.meta)) {
@@ -289,6 +305,10 @@ if (isEntry(import.meta)) {
 		await write("parts/src/styles/admin.ts", "");
 		await write("parts/src/styles/deep/table.ts", "");
 		await write("node_modules/@scope/tools/package.json", JSON.stringify({ "main": "./main.js" }));
+		await write("game/package.json", JSON.stringify({
+			"dependencies": { "@brianjenkins94/util": "https://tools.example/util@latest.tgz" }
+		}));
+		await write("node_modules/@brianjenkins94/util/package.json", JSON.stringify({ "exports": { "./env": "./env.js", "./node/path": "./node/path.js" } }));
 		await fs.promises.symlink(`${root}/parts`, `${root}/node_modules/parts`);
 
 		const imports = importsOf(root, `${root}/app`, "/__virtual__/tab/5173/");
@@ -317,6 +337,15 @@ if (isEntry(import.meta)) {
 		assert.equal(imports["/__virtual__/tab/5173/@pkg/parts/src/styles/admin"], imports["parts/styles/admin"]);
 		assert.equal(imports["/__virtual__/tab/5173/@pkg/parts/src/index"], imports["parts"]);
 		assert.equal(imports["/__virtual__/tab/5173/@pkg/parts/src"], imports["parts"]);
+
+		// Node's built-ins, where the page has lib's modules of them, and none where it doesn't.
+		assert.equal(importsOf(root, `${root}/game`, "/")["node:path"], "/@pkg/@brianjenkins94/util/node/path.js");
+		assert.equal(imports["node:path"], undefined);
+
+		// `process` for a module that reads one, not for one that has its own, or asks whether there is one.
+		assert.equal(withProcess("var isWindows = process.platform === \"win32\";"), "import process from \"node:process\"; var isWindows = process.platform === \"win32\";");
+		assert.equal(withProcess("var process = { \"env\": {} };\nprocess.env;"), "var process = { \"env\": {} };\nprocess.env;");
+		assert.equal(withProcess("globalThis.process?.argv;"), "globalThis.process?.argv;");
 
 		// Which are the linked folder's files, and the tarball's.
 		assert.deepEqual(packageAt(root, "/@pkg/parts/src/index.ts"), { "folder": `${root}/parts`, "address": "/@pkg/parts" });

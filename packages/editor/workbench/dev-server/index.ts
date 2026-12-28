@@ -16,7 +16,7 @@ import { WORKSPACE_CHANGED } from "../../shared/workspace-changes";
 import { profileTimes, tookTimes } from "../profile-times";
 import { inlineSourceMap, originalPosition } from "../profile-times/sourcemap";
 import { startRun } from "../runs";
-import { importsOf, packageAt } from "./page-imports";
+import { importsOf, packageAt, withProcess } from "./page-imports";
 import { compiled, plain } from "./page-module";
 import { createPagePlugins } from "./page-plugins";
 import { createPageResolver, jsxSourceOf } from "./page-resolve";
@@ -25,6 +25,9 @@ import { watchPageValues } from "./page-values";
 
 // (what changes under a served folder that its page doesn't load)
 const UNWATCHED = /\/(?:\.git|node_modules|\.silo)(?:\/|$)/u;
+
+// Where a file outside the served folder is, by its path, as Vite has it.
+const OUTSIDE = "/@fs";
 
 // What Vite's dev server gives a module as import.meta.env.
 const ENV = `import.meta.env = ${JSON.stringify({
@@ -73,13 +76,15 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			// (each file's breakpoints, and the text of the version of it last served, by its path in the workspace: F-60)
 			let breakpoints = breakpointsOf(vscode, folder);
 			const sources = new Map<string, { "version": string; "source": string }>();
-			// (the folders files are served from, the page's own last, each with its address: a package's as it's first asked for)
+			// (the folders files are served from, each with its address: a package's as it's first asked for, the page's own, and
+			// the rest of the workspace, which a page's relative imports may reach)
 			const packages = new Map<string, string>();
 
 			function addressOf(filePath: string): string | undefined {
 				const [from, at] = [
 					...packages,
-					[folder, ""]
+					[folder, ""],
+					[workspace, OUTSIDE + workspace]
 				].find(([each]) => filePath.startsWith(each + "/")) ?? [];
 
 				return from === undefined
@@ -96,7 +101,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const plugins = createPagePlugins(vscode, folder, function(text) {
 				span.info("vite.config", { "said": text });
 			}, config);
-			const resolver = createPageResolver(workspace, address, () => (imports ??= importsOf(workspace, folder, address)), plugins.ask);
+			const resolver = createPageResolver(workspace, address, () => (imports ??= importsOf(workspace, folder, address)), plugins.ask, addressOf);
 			const server = new ViteDevServer({
 				"root": folder,
 				"react": jsx === "react",
@@ -127,6 +132,10 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					return imports;
 				},
 				"locate": function(pathname) {
+					if (pathname.startsWith(`${OUTSIDE}${workspace}/`)) {
+						return decodeURIComponent(pathname.slice(OUTSIDE.length));
+					}
+
 					const found = packageAt(workspace, pathname);
 
 					if (found === undefined) {
@@ -202,6 +211,14 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 							? await server.page(String(said), folder + new URL(url, "http://localhost").pathname)
 							: { "statusCode": status, "statusMessage": "", "headers": given, "body": Buffer.from(said) };
 					}
+				}
+
+				const { pathname } = new URL(url, "http://localhost");
+
+				if (response.statusCode === 200 && /\.m?js$/u.test(pathname) && packageAt(workspace, pathname) !== undefined && imports?.["node:process"] !== undefined) {
+					const body = Buffer.from(withProcess(Buffer.from(response.body).toString("utf8")));
+
+					response = { ...response, "headers": { ...response.headers, "Content-Length": String(body.length) }, "body": body };
 				}
 
 				answering.end({ "status": response.statusCode });

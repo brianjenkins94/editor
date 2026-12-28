@@ -69,13 +69,23 @@ await new Promise((resolve, reject) => {
 // (what a relative import leaves out: TypeScript's have no extension, or a folder for its index)
 const ENDINGS = ["", ...[".tsx", ".ts", ".jsx", ".js", ".mjs", ".json"].flatMap((extension) => [extension, "/index" + extension])];
 
-// A relative import by its file's whole name, so a module has one address however it's asked for: a browser runs one once
-// for each.
-function wholeName(specifier: string, importer: string): string | undefined {
+// A relative import by its file's whole name, or by its address where the browser would look for it somewhere else, as from
+// the served folder to one beside it: a module has one address however it's asked for, since a browser runs one once for each.
+function wholeName(specifier: string, importer: string, address: string, addressOf: (file: string) => string | undefined): string | undefined {
 	const at = new URL(specifier, `file://${importer}`).pathname;
 	const ending = ENDINGS.find((each) => fs.existsSync(at + each) && fs.statSync(at + each).isFile());
 
-	return ending === undefined || ending === ""
+	if (ending === undefined) {
+		return undefined;
+	}
+
+	const placed = addressOf(at + ending);
+
+	if (placed !== undefined && placed !== new URL(specifier + ending, `file://${addressOf(importer)}`).pathname) {
+		return address + placed.slice(1);
+	}
+
+	return ending === ""
 		? undefined
 		: specifier + ending;
 }
@@ -84,7 +94,7 @@ function wholeName(specifier: string, importer: string): string | undefined {
 // page's hasn't, a file inside a package, a package's stylesheet, which a browser takes only as a module, and what the
 // config's plugins make. The last two have an address of the server's own, which `load` answers with a module's code, and
 // its file where it's one's.
-export function createPageResolver(workspace: string, address: string, imports: () => Record<string, string>, ask: (asked: Asked) => Promise<Answered>) {
+export function createPageResolver(workspace: string, address: string, imports: () => Record<string, string>, ask: (asked: Asked) => Promise<Answered>, addressOf: (file: string) => string | undefined) {
 	const made = new Map<string, Promise<Answered>>();
 	const declared = new Map<string, Record<string, string>>();
 
@@ -111,7 +121,7 @@ export function createPageResolver(workspace: string, address: string, imports: 
 			}
 
 			if (specifier.startsWith(".")) {
-				return wholeName(specifier, importer);
+				return wholeName(specifier, importer, address, addressOf);
 			}
 
 			if (!BARE.test(specifier)) {
@@ -182,7 +192,7 @@ if (isEntry(import.meta)) {
 			return "specifier" in question && question.specifier === "virtual:said"
 				? { "id": "said", "code": "export {};" }
 				: {};
-		});
+		}, (file) => file.slice(root.length));
 		const main = `${root}/app/main.ts`;
 
 		// What the import map has is the browser's to find, but for a stylesheet, which the server makes a module of.
@@ -202,6 +212,16 @@ if (isEntry(import.meta)) {
 		assert.equal(await resolver.resolve("../parts/said", main), "../parts/said.ts");
 		assert.equal(await resolver.resolve("../parts/said.ts", main), undefined);
 		assert.equal(await resolver.resolve("/parts/said.ts", main), "/at/parts/said.ts");
+
+		// So has one outside the served folder, and one of the folder's asked for from there.
+		const inApp = createPageResolver(root, "/at/", () => ({}), async () => ({}), (file) => (file.startsWith(`${root}/app/`)
+			? file.slice(`${root}/app`.length)
+			: "/@fs" + file));
+
+		await fs.promises.writeFile(main, "");
+		assert.equal(await inApp.resolve("../parts/said", main), `/at/@fs${root}/parts/said.ts`);
+		assert.equal(await inApp.resolve("../app/main", `${root}/parts/said.ts`), "/at/main.ts");
+		assert.equal(await inApp.resolve("./said", `${root}/parts/other.ts`), "./said.ts");
 
 		// And a plugin is asked for what nothing else has, once.
 		assert.equal(await resolver.resolve("virtual:said", main), "/at/@id/virtual%3Asaid");
