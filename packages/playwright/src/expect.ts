@@ -179,11 +179,11 @@ class LocatorAssertions {
 		const read = async (): Promise<string[]> => (Array.isArray(expected)
 			? (options.useInnerText === true
 					? this.locator.allInnerTexts()
-					: this.locator.allTextContents())
+					: this.locator.allTexts())
 			: [
 					options.useInnerText === true
 						? await this.locator.innerText(this.quick)
-						: await this.locator.textContent(this.quick) ?? ""
+						: await this.locator.text(this.quick)
 				]);
 		const wanted = Array.isArray(expected)
 			? expected

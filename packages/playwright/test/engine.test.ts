@@ -384,6 +384,11 @@ test("into open shadow roots, as Playwright goes: selectors crossing them, roles
 	await same((where) => where.getByPlaceholder("Hint"), 1);
 	await same((where) => where.locator("#plain"), ["Save"], texts);
 
+	// What toHaveText reads has a shadow root's text, where textContent hasn't.
+	await same((where) => where.locator("x-panel"), "", (locator) => locator.textContent());
+	await expect(ours.locator("x-panel")).toContainText("A panel");
+	await expect(ours.locator("x-panel")).toHaveText(["A panelInnerPlain"]);
+
 	// An action on what's inside one, not covered by its own host: on the same element a real click lands on.
 	for (const where of [page, ours]) {
 		await where.getByRole("button", { "name": "Inner" }).click();

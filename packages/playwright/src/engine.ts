@@ -36,8 +36,8 @@ export interface Op {
 }
 
 export type Action =
-	| "count" | "allTextContents" | "allInnerTexts"
-	| "textContent" | "innerText" | "innerHTML" | "inputValue" | "getAttribute" | "boundingBox" | "css"
+	| "count" | "allTextContents" | "allInnerTexts" | "allTexts"
+	| "text" | "textContent" | "innerText" | "innerHTML" | "inputValue" | "getAttribute" | "boundingBox" | "css"
 	| "isVisible" | "isHidden" | "isEnabled" | "isDisabled" | "isChecked" | "isEditable" | "isFocused"
 	| "click" | "dblclick" | "hover" | "focus" | "blur" | "fill" | "clear" | "press" | "pressSequentially"
 	| "check" | "uncheck" | "selectOption" | "dispatchEvent" | "scrollIntoViewIfNeeded" | "waitFor" | "evaluate" | "ariaSnapshot";
@@ -1138,7 +1138,7 @@ function selectOptions(select: HTMLSelectElement, wanted: unknown[]): string[] |
 }
 
 const POINTER_ACTIONS = new Set<Action>(["click", "dblclick", "hover", "check", "uncheck"]);
-const MANY = new Set<Action>(["count", "allTextContents", "allInnerTexts", "waitFor"]);
+const MANY = new Set<Action>(["count", "allTextContents", "allInnerTexts", "allTexts", "waitFor"]);
 
 const keeping = new WeakSet<Document>();
 /** A blur this frame is told after all, because focus stayed in it. */
@@ -1297,6 +1297,7 @@ export function run(document: Document, op: Op): Outcome {
 		switch (op.action) {
 			case "count": return { "done": true, "value": found.length };
 			case "allTextContents": return { "done": true, "value": found.map((element) => element.textContent ?? "") };
+			case "allTexts": return { "done": true, "value": found.map(elementText) };
 			case "allInnerTexts": return { "done": true, "value": found.map((element) => (element as HTMLElement).innerText ?? "") };
 			default: {
 				// waitFor({ state }): attached, detached, visible (the default) or hidden
@@ -1328,6 +1329,8 @@ export function run(document: Document, op: Op): Outcome {
 	}
 
 	switch (op.action) {
+		// (as toHaveText reads it: open shadow roots' text too, unlike textContent)
+		case "text": return { "done": true, "value": elementText(element) };
 		case "textContent": return { "done": true, "value": element.textContent };
 		case "innerText": return { "done": true, "value": (element as HTMLElement).innerText };
 		case "innerHTML": return { "done": true, "value": element.innerHTML };

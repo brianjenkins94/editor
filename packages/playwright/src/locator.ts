@@ -514,6 +514,11 @@ export class Locator extends Finder {
 		return await this.now("allTextContents") as string[];
 	}
 
+	/** Not Playwright's: each one's text as toHaveText reads it: open shadow roots' too, unlike allTextContents. */
+	public async allTexts(): Promise<string[]> {
+		return await this.now("allTexts") as string[];
+	}
+
 	public async allInnerTexts(): Promise<string[]> {
 		return await this.now("allInnerTexts") as string[];
 	}
@@ -570,6 +575,11 @@ export class Locator extends Finder {
 
 	public async getAttribute(name: string, options: ActionOptions = {}): Promise<string | null> {
 		return await this.waited("getAttribute", [name], options) as string | null;
+	}
+
+	/** Not Playwright's: its text as toHaveText reads it: open shadow roots' too, unlike textContent. */
+	public async text(options: ActionOptions = {}): Promise<string> {
+		return await this.waited("text", [], options) as string;
 	}
 
 	/** Not Playwright's: a property's computed value, what `toHaveCSS` reads. */
