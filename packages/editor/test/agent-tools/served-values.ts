@@ -99,3 +99,26 @@ test("a page a program serves with Vite shows its values as it's used, an edit's
 	assert.equal(run.stopped, true);
 	assert.ok("counter/main.ts" in run.files, JSON.stringify(run.files));
 });
+
+test("a package's build script, `vite build`, is its own Vite's, with its options and its exit code", { "timeout": 240_000 }, async () => {
+	await ask("files.write", {
+		"path": "counter/package.json",
+		"content": JSON.stringify({
+			"type": "module",
+			"scripts": { "build": "vite build" },
+			"dependencies": { "vite": "^8" }
+		})
+	});
+
+	const line = async (text: string) => session.request("terminal.run", { "line": text }, 120_000);
+	const built = await line("cd counter && npm run build -- --outDir out");
+
+	assert.equal(built.exitCode, 0, built.output);
+	assert.match((await line("cat counter/out/index.html")).output, /src="\/assets\/index-/u);
+
+	await ask("files.write", { "path": "counter/said.ts", "content": "export function said( {\n" });
+
+	const failed = await line("cd counter && npm run build");
+
+	assert.notEqual(failed.exitCode, 0, failed.output);
+});

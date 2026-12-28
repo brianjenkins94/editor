@@ -1,6 +1,7 @@
 import type { ResolvedCommandContext } from "just-bash/browser";
 import type { NodeRunner } from "../../../programs/node-runner";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
+import { fromPackage } from "../npm/npm";
 
 const BASE_PORT = 5173;
 const inUse = new Set<number>();
@@ -131,5 +132,12 @@ export async function serveUntilStopped({ runner, writeLive, origin }: CommandHo
 }
 
 export function create(host: CommandHost): Handler {
-	return async (_config, ctx) => serveUntilStopped(host, ctx, "vite", ctx.cwd);
+	return async function(config, ctx) {
+		const args = config.get("args") as string[];
+
+		// (the editor's own only serves the folder it's in: F-238)
+		return args.length > 0
+			? fromPackage("vite", host.session, "vite", args, ctx)
+			: serveUntilStopped(host, ctx, "vite", ctx.cwd);
+	};
 }
