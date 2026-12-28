@@ -14,7 +14,11 @@ export const ASKED = 1;
 export const ANSWERED = 2;
 
 // What a realm asks the reader: a package's listing, or from where in one of its files.
-export type Asked = Wanted & { "path"?: string; "from": number };
+export type Asked = (Wanted & { "path"?: string; "from": number }) | Ready;
+
+// What a realm asks of a package's code made ready to run, which the store has: to put there what's kept on disk of it
+// (`of`), or to keep there what the realm has just made, by its key in the store.
+export interface Ready { "of": string; "keep"?: string }
 
 // (a package's name as a file's: a scope's slash isn't one)
 export const keyOf = (name: string, version: string): string => `${name.replace("/", "+")}@${version}`;
@@ -26,6 +30,7 @@ const decoder = new TextDecoder();
 export interface Packages {
 	listing(want: Wanted): string;
 	read(want: Wanted, path: string): Uint8Array;
+	ready(code: Ready): void;
 }
 
 // The packages runs share, unpacked on disk (OPFS) by the reader worker the page starts, and read from there by a realm
@@ -48,7 +53,11 @@ export class Disk implements Packages {
 		return this.ask({ ...want, "path": path });
 	}
 
-	private ask(asked: Omit<Asked, "from">): Uint8Array {
+	public ready(code: Ready): void {
+		this.ask(code);
+	}
+
+	private ask(asked: Ready | (Wanted & { "path"?: string })): Uint8Array {
 		while (Atomics.compareExchange(this.words, LOCK, 0, 1) !== 0) {
 			Atomics.wait(this.words, LOCK, 1);
 		}

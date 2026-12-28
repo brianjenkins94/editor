@@ -94,7 +94,7 @@ async function load({ buffer, store, disk, tmp, synced }: Begun): Promise<Bundle
 			say({ "fetch": wanted, "done": done });
 			Atomics.wait(new Int32Array(done), 0, 0);
 		}),
-		"compiled": compiledIn(shared),
+		"compiled": compiledIn(shared, new Disk(disk)),
 		"modules": { "@brianjenkins94/util/eslint": "/eslint/config.mjs" }
 	});
 	const site = new URL("../eslint/", location.href);

@@ -100,6 +100,8 @@ export function sharedStores(): Stores {
 			"disk": packagesReader().channel
 		};
 
+		packagesReader().worker.postMessage({ "store": shared.store } satisfies Told);
+
 		if (defaultContext.mounts.has("/tmp")) {
 			vfs.umountSync("/tmp");
 		}

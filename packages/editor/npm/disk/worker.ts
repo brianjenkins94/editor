@@ -1,15 +1,16 @@
-import type { Asked } from ".";
+import type { Asked, Ready } from ".";
 import type { Wanted } from "../install";
 import { configure, fs } from "@zenfs/core";
 import { WebAccess } from "@zenfs/dom";
 import { unpack } from "almostnode/packages";
 import { ANSWERED, ASKED, CHUNK, DATA, keyOf, LENGTH, STATE, TOTAL } from ".";
+import { Store } from "../store";
 import { tarball } from "../tarballs";
 import { importedBy } from "./declarations";
 
-// What the page tells the reader: a realm's channel to serve, packages to list, a run's tree to fetch ahead of its
+// What the page tells the reader: the store its runs share, a realm's channel to serve, packages to list, a run's tree to fetch ahead of its
 // requires, or a file the workbench reads.
-export type Told = { "serve": SharedArrayBuffer } | { "id": number; "list": Wanted[] } | { "id": number; "prefetch": Wanted[] } | { "id": number; "read": Wanted & { "path": string } };
+export type Told = { "store": SharedArrayBuffer } | { "serve": SharedArrayBuffer } | { "id": number; "list": Wanted[] } | { "id": number; "prefetch": Wanted[] } | { "id": number; "read": Wanted & { "path": string } };
 
 export type Answer = { "id": number; "listings": (string | undefined)[] } | { "id": number; "bytes": Uint8Array } | { "id": number; "error": string };
 
@@ -274,6 +275,71 @@ async function readSome(want: Wanted, path: string, from = 0, most = Infinity): 
 	return { "total": size, "bytes": bytes };
 }
 
+const KEEPS_AFTER_MS = 1000;
+
+// (the store runs share now, and what of the disk's it has been given)
+let shared: { "store": Store; "given": Map<string, Promise<void>> } | undefined;
+const keeping = new Map<string, Set<string>>();
+let keepsAt: ReturnType<typeof setTimeout> | undefined;
+
+// A package's code made ready to run, put in the store from disk: all that any run made of it, as the first to miss any
+// asks, so a run after a reload makes none of it again.
+async function give(of: string, store: Store): Promise<void> {
+	await mounted;
+
+	for (const file of await fs.promises.readdir(`${AT}/${of}`).catch(() => [])) {
+		for (const [key, code] of JSON.parse(await fs.promises.readFile(`${AT}/${of}/${file}`, "utf8")) as [string, string][]) {
+			store.putText(key, code);
+		}
+	}
+}
+
+// (a file of its own for each time, as another tab's reader may be keeping some too)
+async function keep(): Promise<void> {
+	const all = [...keeping];
+	const { store } = shared;
+
+	keeping.clear();
+	await mounted;
+
+	for (const [of, keys] of all) {
+		const code = [...keys].map((key) => [key, store.getText(key)]).filter(([, text]) => text !== undefined);
+
+		if (code.length === 0) {
+			continue;
+		}
+
+		await fs.promises.mkdir(`${AT}/${of}`, { "recursive": true });
+		await fs.promises.writeFile(`${AT}/${of}/${crypto.randomUUID()}`, JSON.stringify(code));
+	}
+}
+
+async function ready({ of, "keep": key }: Ready): Promise<void> {
+	if (shared === undefined) {
+		return;
+	}
+
+	if (key === undefined) {
+		if (!shared.given.has(of)) {
+			shared.given.set(of, give(of, shared.store));
+		}
+
+		// (what can't be read is made again)
+		await shared.given.get(of).catch(() => undefined);
+
+		return;
+	}
+
+	if (!keeping.has(of)) {
+		keeping.set(of, new Set());
+	}
+
+	keeping.get(of).add(key);
+	clearTimeout(keepsAt);
+	// (a disk with no room keeps none of it)
+	keepsAt = setTimeout(() => { void keep().catch(() => undefined); }, KEEPS_AFTER_MS);
+}
+
 // A realm's channel, answered as it asks, one ask at a time.
 async function serve(channel: SharedArrayBuffer): Promise<void> {
 	const words = new Int32Array(channel);
@@ -297,7 +363,10 @@ async function serve(channel: SharedArrayBuffer): Promise<void> {
 		try {
 			let answer: { "total": number; "bytes": Uint8Array };
 
-			if (asked.path === undefined) {
+			if ("of" in asked) {
+				await ready(asked);
+				answer = { "total": 0, "bytes": new Uint8Array() };
+			} else if (asked.path === undefined) {
 				const listing = encoder.encode(await listed(asked));
 
 				answer = {
@@ -326,6 +395,12 @@ async function serve(channel: SharedArrayBuffer): Promise<void> {
 
 addEventListener("message", function(event: MessageEvent) {
 	const told = event.data as Told;
+
+	if ("store" in told) {
+		shared = { "store": new Store(told.store), "given": new Map() };
+
+		return;
+	}
 
 	if ("serve" in told) {
 		void serve(told.serve);

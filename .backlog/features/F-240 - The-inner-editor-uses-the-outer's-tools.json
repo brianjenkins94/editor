@@ -1,0 +1,5 @@
+{
+  "title": "The inner editor uses the outer's tools",
+  "why": "The author's (2026-12-28): the editor built and run inside the editor could use the rolldown, Vite, TypeScript, esbuild and other large parts the outer one already has, and not load its own. The two are one site, so they share the packages on disk already, and their code made ready to run (F-48). What each still has of its own is in memory: the store its runs share, up to 256 MB, and each tool started again, its WebAssembly compiled and its threads begun. The outer one could hand the inner its store and its packages' reader, as F-220 would its workspace's memory. A tool already started is harder to share: the build runs in a process of its own (D-51), and a tool there is held by the run that loaded it. Neither is measured: what's saved is to be found first.",
+  "parent": "F-220"
+}

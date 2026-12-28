@@ -5,6 +5,7 @@ import type { Store } from "./store";
 import type { Resolved, VersionsFile } from "./versions";
 import { isEntry } from "@brianjenkins94/util/env";
 import { defaultContext, fs, InMemory, vfs } from "@zenfs/core";
+import { keyOf } from "./disk";
 import { NodeModules } from "./node-modules";
 
 // Where a run finds its packages from npm, read from the store: its own mount, not the workspace (D-7). almostnode looks
@@ -133,12 +134,57 @@ function treeOf(packages: Record<string, Resolved>, store: Store, name: string):
 	].filter((want) => !store.has(listKey(want)));
 }
 
-// A module's code as almostnode makes it ready to run, kept in the store, so a run after this one doesn't make it again.
-export function compiledIn(store: Store): Compiled {
+// A module's code as almostnode makes it ready to run, kept in the store, so a run after this one doesn't make it again,
+// and a package's on disk too, so none does after a reload.
+export function compiledIn(store: Store, disk: Packages): Compiled {
+	const folders = new Map<string, string | undefined>();
+	const asked = new Set<string>();
+
+	// (the package it's a file of, at its version, and how almostnode made it, the last but one or two of the key's parts)
+	function folderOf(key: string): string | undefined {
+		const [path, , made] = key.split("|");
+		const name = /^\/node_modules\/((?:@[^/]+\/)?[^/]+)\//u.exec(path)?.[1];
+
+		if (name === undefined) {
+			return undefined;
+		}
+
+		if (!folders.has(name)) {
+			// (a folder there that's no package, as Vite's own is, keeps none)
+			const manifest = `${MEMORY}/${name}/package.json`;
+
+			folders.set(name, fs.existsSync(manifest)
+				? `${keyOf(name, (JSON.parse(fs.readFileSync(manifest, "utf8")) as { "version": string }).version)}.ready-${made}`
+				: undefined);
+		}
+
+		return folders.get(name);
+	}
+
 	return {
-		"get": (key) => store.getText(`compiled:${key}`),
+		"get": function(key) {
+			const code = store.getText(`compiled:${key}`);
+			const of = code === undefined
+				? folderOf(key)
+				: undefined;
+
+			if (of === undefined || asked.has(of)) {
+				return code;
+			}
+
+			asked.add(of);
+			disk.ready({ "of": of });
+
+			return store.getText(`compiled:${key}`);
+		},
 		"set": function(key, code) {
+			const of = folderOf(key);
+
 			store.putText(`compiled:${key}`, code);
+
+			if (of !== undefined) {
+				disk.ready({ "of": of, "keep": `compiled:${key}` });
+			}
 		}
 	};
 }
@@ -248,8 +294,22 @@ if (isEntry(import.meta)) {
 			read.push(`${want.name}@${want.version}/${path}`);
 
 			return filesOf(want).get(path);
+		},
+		"ready": function({ of, "keep": key }) {
+			if (key === undefined) {
+				for (const [each, code] of ready.get(of) ?? []) {
+					after.putText(each, code);
+				}
+
+				return;
+			}
+
+			ready.set(of, [...ready.get(of) ?? [], [key, store.getText(key)]]);
 		}
 	};
+	const ready = new Map<string, [string, string][]>();
+	// (the store a reload makes)
+	const after = new Store(new SharedArrayBuffer(1024 * 1024));
 
 	const root = await fs.promises.mkdtemp("/run-install-");
 	const store = new Store(new SharedArrayBuffer(1024 * 1024));
@@ -341,8 +401,15 @@ if (isEntry(import.meta)) {
 		assert.equal(installer(root, store, disk)("left-pad"), true);
 		assert.equal(version(`${MEMORY}/left-pad`), "1.3.0");
 		assert.deepEqual([fetched, read], [[], []]);
-		compiledIn(store).set("/node_modules/left-pad/index.js|1x2y", "module.exports = 1;");
-		assert.equal(compiledIn(store).get("/node_modules/left-pad/index.js|1x2y"), "module.exports = 1;");
+
+		// Code made ready to run is there for the next run, and a package's, not a file's of the workspace, after a reload too.
+		for (const key of ["/node_modules/left-pad/index.js|1x2y|4", "/workspace/index.ts|3x4y|4"]) {
+			compiledIn(store, disk).set(key, "module.exports = 1;");
+			assert.equal(compiledIn(store, disk).get(key), "module.exports = 1;");
+		}
+
+		assert.equal(compiledIn(after, disk).get("/node_modules/left-pad/index.js|1x2y|4"), "module.exports = 1;");
+		assert.equal(compiledIn(after, disk).get("/workspace/index.ts|3x4y|4"), undefined);
 
 		// A run that can wait on its host has a package's tree unpacked at once, as its first require reaches it: what it
 		// depends on and nests, at the versions it's linked with, but not what the store has or what's built for a

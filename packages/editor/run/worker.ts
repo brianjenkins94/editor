@@ -808,7 +808,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			sampler?.rest();
 			Atomics.wait(new Int32Array(done), 0, 0);
 		}),
-		"compiled": compiledIn(shared),
+		"compiled": compiledIn(shared, new Disk(disk)),
 		// (a package's fs, child_process and fetch are its own, decided by its baseline, D-36)
 		"required": function(id, from, loaded) {
 			const given = served(id, loaded);

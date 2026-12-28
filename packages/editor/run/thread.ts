@@ -127,7 +127,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"env": env,
 		// (a package the thread needs is installed as the run installs one, its link in the thread's own memory)
 		"install": installer("/workspace", shared, new Disk(disk), new Int32Array(synced)),
-		"compiled": compiledIn(shared),
+		"compiled": compiledIn(shared, new Disk(disk)),
 		"required": (id, from, loaded) => world.ofPackage.module(id, from, loaded) ?? (from.includes("/node_modules/") || !DECIDED.has(id)
 			? undefined
 			: world.program.module(id, loaded)),
