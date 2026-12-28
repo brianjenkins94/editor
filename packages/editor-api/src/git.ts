@@ -1,5 +1,5 @@
 /**
- * The editor's git's answers (workbench/git-service.ts): `editor.git.status`'s files, as the Source Control view reads
+ * The editor's git's answers (workbench/git/git-service.ts): `editor.git.status`'s files, as the Source Control view reads
  * them (packages/editor/ARCHITECTURE.md, *Extension points* 3), and the hub's `git.*`, as the shell's review panel does — and what BABLR says of a change
  * (`editor.annotations.classify`: the cosmetic extension's badge, the panel's). And where the editor keeps the files it
  * makes for a project (`keptAt`), and where a commit opened beside the work is (`REFS_DIR`).

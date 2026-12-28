@@ -5,10 +5,6 @@
   "owns": [
     "npm:reflow-ts",
     "packages/editor/test/in-editor/saves.spec.ts",
-    "packages/editor/workbench/jobs.ts",
-    "packages/editor/workbench/removals.ts",
-    "packages/editor/workbench/saves.ts",
-    "packages/editor/workbench/step-storage.ts",
-    "packages/editor/workbench/unneeded.ts"
+    "packages/editor/workbench/saves/"
   ]
 }

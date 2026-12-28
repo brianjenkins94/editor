@@ -26,7 +26,7 @@
     "It doesn't know what called what. The Profile button does, where the browser has one, and its profile is what's shown on the code for a run that has one."
   ],
   "alternatives": [
-    "Read where time goes from how often each statement ran, which coverage counts already, with no thread: a statement that reads a file counts as much as one that adds two numbers. Against V8's profiler in Node it put 74% of the time on the wrong functions in tsval's own tests, and 93% in workbench/runs.ts's, where reading files was 44% of the time and 0.2% of the statements.",
+    "Read where time goes from how often each statement ran, which coverage counts already, with no thread: a statement that reads a file counts as much as one that adds two numbers. Against V8's profiler in Node it put 74% of the time on the wrong functions in tsval's own tests, and 93% in workbench/runs/index.ts's, where reading files was 44% of the time and 0.2% of the statements.",
     "The code reads the clock itself, so no thread: reading it takes longer than a small statement does, so small functions would look far larger than they are.",
     "DevTools' profiler: exact, with callers, but only while debug-mcp is connected to a browser started with its debugging port.",
     "A sampler for each page or realm: what was built first. All but one read the same thread.",

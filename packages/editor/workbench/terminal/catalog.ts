@@ -4,7 +4,7 @@ import type { Juvy, Schema } from "@brianjenkins94/util/juvy";
 import type { ResolvedCommandContext } from "just-bash/browser";
 import type { RunTerminal } from "../../run";
 import type { RunInfo } from "../../shared/runs";
-import type { NodeOutput, NodeRunner, Typing } from "../node-runner";
+import type { NodeOutput, NodeRunner, Typing } from "../programs/node-runner";
 import type { BashSession } from "./session";
 
 export interface CommandDefinition {

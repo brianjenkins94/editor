@@ -8,7 +8,7 @@ import type { Answered } from "../run/gate";
 import type { Answer, Breakpoint, Breakpoints, Evaluated } from "../run/paused";
 import type { Ended, Paused } from "../run/worker";
 import type { OwnExtension } from "../workbench/extensions";
-import type { RunRegistry } from "../workbench/running";
+import type { RunRegistry } from "../workbench/programs/running";
 import { POST_VALUES } from "@brianjenkins94/editor-api";
 import { isEntry } from "@brianjenkins94/util/env";
 import { exitOf, runInWorker } from "../run";

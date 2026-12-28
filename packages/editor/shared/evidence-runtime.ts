@@ -23,7 +23,7 @@ export function scriptOf(ts: typeof import("typescript"), code: string): string 
 // What counts an instrumented module's statements in its realm (shared/evidence-realm.ts), and answers on the coverage
 // channel what ran (shared/coverage.ts). A realm's name starts with its tag, or with its editor's name without one,
 // so whoever asks can tell its realms from the others. A page breakpoint's line keeps what was in scope each time it ran, and the event being handled, and
-// tells them on the same channel (F-60, workbench/page-stops.ts). Each realm runs the module's JavaScript, as text: a
+// tells them on the same channel (F-60, workbench/dev-server/page-stops.ts). Each realm runs the module's JavaScript, as text: a
 // bundle has it from its `?script` (build/coverage.ts), and Node, which can't import that, compiles the file as it does.
 function textOf(bundled: { "default"?: unknown } | undefined, ts: typeof import("typescript") | undefined, file: string): string {
 	return (typeof bundled?.default === "string"

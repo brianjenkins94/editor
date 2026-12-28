@@ -9,7 +9,7 @@
   ],
   "decision": [
     "The editor and lib's util/mcp both run their jobs on it (the user, 2026-12-27).",
-    "One file knows it, packages/editor/workbench/jobs.ts, so it can be replaced. It goes to lib when util/mcp needs it too.",
+    "One file knows it, packages/editor/workbench/saves/jobs.ts, so it can be replaced. It goes to lib when util/mcp needs it too.",
     "In the editor its storage is its own in-memory one, with the answers alone kept in IndexedDB: a job a reload ended starts again with a save, and is answered at once what it had asked."
   ],
   "consequences": [

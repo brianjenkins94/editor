@@ -6,7 +6,7 @@
     "packages/editor/shared/git-remote.ts",
     "packages/editor/shell/git-push.ts",
     "packages/editor/shell/push.ts",
-    "packages/editor/workbench/git-push.ts"
+    "packages/editor/workbench/git/git-push.ts"
   ],
   "needs": [
     "F-7",

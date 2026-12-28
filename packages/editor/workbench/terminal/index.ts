@@ -8,7 +8,7 @@ import type { Bash } from "just-bash/browser";
 
 import type { Lending } from "../../run/lending";
 import type { RunInfo } from "../../shared/runs";
-import type { NodeOutput, NodeRunner } from "../node-runner";
+import type { NodeOutput, NodeRunner } from "../programs/node-runner";
 import type { CommandFactory, CommandHost } from "./catalog";
 import type { Jobs } from "./jobs";
 import type { BashSession, SessionState } from "./session";

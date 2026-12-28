@@ -4,10 +4,10 @@
   "owns": [
     "packages/editor/app/tools/",
     "packages/editor/test/page-tools.test.ts",
-    "packages/editor/workbench/editor-state.ts",
-    "packages/editor/workbench/fs-trace.ts",
-    "packages/editor/workbench/vscode-trace.ts",
-    "packages/editor/workbench/workspace-tools.ts"
+    "packages/editor/workbench/agent-tools/editor-state.ts",
+    "packages/editor/workbench/agent-tools/fs-trace.ts",
+    "packages/editor/workbench/agent-tools/vscode-trace.ts",
+    "packages/editor/workbench/agent-tools/workspace-tools.ts"
   ],
   "needs": [
     "F-17",

@@ -8,8 +8,8 @@ import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { createRpcClient, portTransport, serve } from "@brianjenkins94/hub";
 import { createPool, roomFor } from "@brianjenkins94/pool";
 import { blobOid } from "../shared/blob-oid";
-import { does, under } from "../workbench/doing";
-import { blobText, status } from "../workbench/git-engine";
+import { blobText, status } from "../workbench/git/git-engine";
+import { does, under } from "../workbench/programs/doing";
 
 const DIR = "/workspace";
 

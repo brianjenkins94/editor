@@ -4,7 +4,7 @@
   "parent": "F-117",
   "owns": [
     "packages/editor/test/in-editor/change-problems.spec.ts",
-    "packages/editor/workbench/change-problems.ts"
+    "packages/editor/workbench/agent-tools/change-problems.ts"
   ],
   "needs": [
     "F-28",

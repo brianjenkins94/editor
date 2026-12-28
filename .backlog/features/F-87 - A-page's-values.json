@@ -4,7 +4,7 @@
   "parent": "F-54",
   "owns": [
     "packages/editor/test/agent-tools/page-values.ts",
-    "packages/editor/workbench/page-values.ts"
+    "packages/editor/workbench/dev-server/page-values.ts"
   ],
   "needs": [
     "F-41",

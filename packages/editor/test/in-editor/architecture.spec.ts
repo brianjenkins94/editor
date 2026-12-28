@@ -1,4 +1,4 @@
-// Architecture conformance, as a person checks it (workbench/architecture-check.ts): Check the Architecture holds what
+// Architecture conformance, as a person checks it (workbench/architecture/architecture-check.ts): Check the Architecture holds what
 // every context reported, Run File's worker's file calls too, to shared/architecture-model.ts. Runs in the editor: Run
 // Spec.
 import { expect, test } from "@playwright/test";

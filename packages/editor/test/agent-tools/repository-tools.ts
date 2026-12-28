@@ -1,5 +1,5 @@
 /**
- * A repository's own agent tools (workbench/repository-tools.ts, F-139): found in tools/<family>/tools.ts as they're
+ * A repository's own agent tools (workbench/agent-tools/repository-tools.ts, F-139): found in tools/<family>/tools.ts as they're
  * saved, each call a run of its own, and one stepped through, stopped where the tool's code starts.
  *
  *   node --import tsx --test --test-global-setup=test/architecture-harness.ts test/agent-tools/repository-tools.ts

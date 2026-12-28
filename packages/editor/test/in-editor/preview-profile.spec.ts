@@ -1,5 +1,5 @@
 /**
- * Preview CPU profiles (shell/preview-profile.ts, workbench/profile-times.ts, extensions/insights/times.ts), as a person has
+ * Preview CPU profiles (shell/preview-profile.ts, workbench/profile-times/index.ts, extensions/insights/times.ts), as a person has
  * them: the Profile button in a preview window's title bar samples its page, and each of the app's functions says on the
  * code where the time went, kept with the run: its share and its time at the end of its line, and on hover its time with
  * what it called and who called it. Runs in the editor: test/in-editor.ts.

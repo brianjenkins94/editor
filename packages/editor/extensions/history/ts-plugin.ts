@@ -219,7 +219,7 @@ export default function init(modules) {
 		}
 	}
 
-	// `_history.fileRename`: the edits a file's move makes, its importers' and its own (workbench/code-tools.ts).
+	// `_history.fileRename`: the edits a file's move makes, its importers' and its own (workbench/agent-tools/code-tools.ts).
 	function projectsOf(projectService) {
 		return [
 			...projectService.configuredProjects

@@ -5,7 +5,7 @@
   "owns": [
     "packages/editor/shared/test-standing.ts",
     "packages/editor/test/in-editor/test-notice.spec.ts",
-    "packages/editor/workbench/test-notice.ts"
+    "packages/editor/workbench/tests-needed/test-notice.ts"
   ],
   "needs": [
     "F-44",

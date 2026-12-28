@@ -6,7 +6,7 @@
     "packages/editor/shared/doing.ts",
     "packages/editor/shared/startup.ts",
     "packages/editor/shell/activity.tsx",
-    "packages/editor/workbench/doing.ts"
+    "packages/editor/workbench/programs/doing.ts"
   ],
   "needs": [
     "F-26",

@@ -1,4 +1,4 @@
-import type { ChangeProblems } from "../../../workbench/change-problems";
+import type { ChangeProblems } from "../../../workbench/agent-tools/change-problems";
 import type { ToolFamily, ToolHost } from "../host";
 import { defineTool, ok } from "@brianjenkins94/util/mcp/tool";
 import { z } from "zod";

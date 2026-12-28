@@ -1,5 +1,5 @@
 /**
- * What a preview's page ran, kept in git (workbench/dev-server.ts): its dev server's run, kept as the server stops, with
+ * What a preview's page ran, kept in git (workbench/dev-server/index.ts): its dev server's run, kept as the server stops, with
  * the statements its page ran in .silo/evidence and their counts on this machine. What else a page observed (values,
  * branches) is F-41's `preview` question, not kept yet.
  *

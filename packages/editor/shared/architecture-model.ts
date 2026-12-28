@@ -961,7 +961,7 @@ export const channels: ChannelSpec[] = [
 		"protocol": "Web Locks",
 		"transport": "navigator.locks",
 		"reason": "platform",
-		"description": "A file each tab of a workspace adds to, as a run's is, added to by one of them at a time (workbench/tabs.ts, F-99)."
+		"description": "A file each tab of a workspace adds to, as a run's is, added to by one of them at a time (workbench/runs/tabs.ts, F-99)."
 	},
 	{
 		"a": "workbench",
@@ -969,7 +969,7 @@ export const channels: ChannelSpec[] = [
 		"protocol": "Web Locks",
 		"transport": "navigator.locks",
 		"reason": "platform",
-		"description": "A run being folded into its evidence, by one tab of a workspace at a time: one no tab holds was left by a tab that closed, for the next to fold (workbench/runs.ts, D-76)."
+		"description": "A run being folded into its evidence, by one tab of a workspace at a time: one no tab holds was left by a tab that closed, for the next to fold (workbench/runs/index.ts, D-76)."
 	},
 	{
 		"a": "workbench",

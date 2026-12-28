@@ -6,7 +6,7 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { logger } from "@brianjenkins94/util/logger";
 import { SILO_DIR, versionsPath } from "@brianjenkins94/util/silo/layout";
 import semver from "semver";
-import { loading } from "../workbench/doing";
+import { loading } from "../workbench/programs/doing";
 import { splitPackage } from "./split-package";
 import { installedWith, installsLocally, tarballUrl } from "./tarballs";
 

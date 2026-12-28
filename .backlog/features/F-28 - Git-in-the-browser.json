@@ -1,15 +1,15 @@
 {
   "title": "Git in the browser",
-  "why": "The workbench keeps the workspace a git repository, with isomorphic-git over zen-fs, and answers over the hub what changed, each file's diff and history, and a commit of all or part of it (git.status, git.review, git.diff, git.log, git.commit). What changed is what a walk of the whole tree would say, though it walks again only where something was written, and a file just committed isn't listed. A commit reads what's staged from HEAD and the index alone, without the working tree, and resets only that, so a commit of a file beside 1,410 other changes takes 10 s, most of it the walk that finds what changed and who it's by, where a reset of every changed path took 69 s; its steps run in spans, editor.workbench.git-engine's commit and those under it (packages/editor/workbench/git-engine.ts). A change under .silo/ isn't offered for a commit until the repository has a .silo/ committed, unless a person picks it: a repository that doesn't keep runs doesn't start to by accident.",
+  "why": "The workbench keeps the workspace a git repository, with isomorphic-git over zen-fs, and answers over the hub what changed, each file's diff and history, and a commit of all or part of it (git.status, git.review, git.diff, git.log, git.commit). What changed is what a walk of the whole tree would say, though it walks again only where something was written, and a file just committed isn't listed. A commit reads what's staged from HEAD and the index alone, without the working tree, and resets only that, so a commit of a file beside 1,410 other changes takes 10 s, most of it the walk that finds what changed and who it's by, where a reset of every changed path took 69 s; its steps run in spans, editor.workbench.git-engine's commit and those under it (packages/editor/workbench/git/git-engine.ts). A change under .silo/ isn't offered for a commit until the repository has a .silo/ committed, unless a person picks it: a repository that doesn't keep runs doesn't start to by accident.",
   "parent": "F-27",
   "owns": [
     "npm:diff",
     "npm:isomorphic-git",
     "packages/editor/shared/git-hunks.ts",
-    "packages/editor/workbench/git-engine.ts",
-    "packages/editor/workbench/git-history.ts",
-    "packages/editor/workbench/git-review.ts",
-    "packages/editor/workbench/git-service.ts"
+    "packages/editor/workbench/git/git-engine.ts",
+    "packages/editor/workbench/git/git-history.ts",
+    "packages/editor/workbench/git/git-review.ts",
+    "packages/editor/workbench/git/git-service.ts"
   ],
   "needs": [
     "F-3",

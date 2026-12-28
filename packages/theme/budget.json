@@ -61,6 +61,6 @@
     "packages/editor/shell/shell.tsx": 9,
     "packages/editor/shell/sign-in.tsx": 11,
     "packages/editor/shell/tests-needed.tsx": 6,
-    "packages/editor/workbench/pane-views.ts": 2
+    "packages/editor/workbench/pane-views/index.ts": 2
   }
 }

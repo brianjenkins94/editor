@@ -5,8 +5,7 @@
   "owns": [
     "packages/editor/shared/architecture-model.ts",
     "packages/editor/test/in-editor/architecture.spec.ts",
-    "packages/editor/workbench/architecture-check.ts",
-    "packages/editor/workbench/architecture-store.ts"
+    "packages/editor/workbench/architecture/"
   ],
   "needs": [
     "F-8",

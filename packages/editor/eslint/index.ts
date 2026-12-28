@@ -6,7 +6,7 @@ import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { log } from "@brianjenkins94/util/logger";
 import { fetchFor, sharedStores } from "../npm/stores";
 import { syncVersions } from "../npm/versions";
-import { loading } from "../workbench/doing";
+import { loading } from "../workbench/programs/doing";
 
 const LANGUAGES = new Set([
 	"javascript",

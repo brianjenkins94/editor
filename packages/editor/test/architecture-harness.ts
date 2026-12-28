@@ -789,7 +789,7 @@ export function sharedSession(name: string, options?: SessionOptions) {
 	const ask = async (subject: string, data?: unknown) => session.request(subject, data, 30_000);
 
 	/** Test files run as runs_tests runs them (`tests.run`), one after another, to their end or to a call one asks about
-	 *  (each file waits up to 5 minutes: workbench/tests-needed.ts). */
+	 *  (each file waits up to 5 minutes: workbench/tests-needed/index.ts). */
 	const runTests = async (files) => session.request("tests.run", { "files": files }, 330_000);
 	const helpers = { "ask": ask, "runTests": runTests };
 

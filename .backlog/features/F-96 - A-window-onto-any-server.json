@@ -5,6 +5,6 @@
   "owns": [
     "packages/editor/run/sockets.ts",
     "packages/editor/test/in-editor/preview-port.spec.ts",
-    "packages/editor/workbench/preview-open.ts"
+    "packages/editor/workbench/previews/preview-open.ts"
   ]
 }

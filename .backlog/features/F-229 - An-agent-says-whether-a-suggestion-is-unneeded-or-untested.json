@@ -5,7 +5,7 @@
   "owns": [
     "packages/debug-mcp/src/agent-asks.ts",
     "packages/editor/test/agent-tools/saves-asked.ts",
-    "packages/editor/workbench/agent-ask.ts",
+    "packages/editor/workbench/saves/agent-ask.ts",
     "packages/observability/src/agent-ask.ts"
   ]
 }

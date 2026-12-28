@@ -366,7 +366,7 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 				"enforce": "pre",
 				"resolveId": function(id, importer) {
 					return id === "node:async_hooks" && /[\\/]reflow-ts[\\/]/u.test(importer ?? "")
-						? resolvePath("./workbench/step-storage.ts")
+						? resolvePath("./workbench/saves/step-storage.ts")
 						: undefined;
 				}
 			},

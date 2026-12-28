@@ -6,7 +6,7 @@
     "packages/editor/shell/git-clone.ts",
     "packages/editor/shell/github-control.tsx",
     "packages/editor/shell/repo-load.tsx",
-    "packages/editor/workbench/project.ts"
+    "packages/editor/workbench/project/"
   ],
   "needs": [
     "F-10",

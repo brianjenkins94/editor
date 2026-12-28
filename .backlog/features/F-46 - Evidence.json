@@ -29,7 +29,7 @@
     },
     {
       "id": "pre-commit",
-      "text": "A commit of everything in the editor takes .silo/ as it is (workbench/git-engine.ts's stageAll), and a commit of only some files leaves it out. Proposed: a commit of everything first runs the reduction, which also drops what's kept of files the commit doesn't hold and spans no longer in the code, and reads back what it wrote. A commit of some files still leaves .silo/ out, as what was observed is of the whole working tree, the files left out too; the next commit of everything brings it. The reduction is util's, beside silo/evidence, so silo can run it for a commit made in a terminal. Agreed?"
+      "text": "A commit of everything in the editor takes .silo/ as it is (workbench/git/git-engine.ts's stageAll), and a commit of only some files leaves it out. Proposed: a commit of everything first runs the reduction, which also drops what's kept of files the commit doesn't hold and spans no longer in the code, and reads back what it wrote. A commit of some files still leaves .silo/ out, as what was observed is of the whole working tree, the files left out too; the next commit of everything brings it. The reduction is util's, beside silo/evidence, so silo can run it for a commit made in a terminal. Agreed?"
     },
     {
       "id": "profiles",

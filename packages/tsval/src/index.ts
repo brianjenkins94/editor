@@ -3026,7 +3026,7 @@ if (isEntry(import.meta)) {
 			["on"]
 		]);
 
-		// As workbench/git-history.ts imports git-engine.ts whole: the namespace holds what it exports, and nothing else.
+		// As workbench/git/git-history.ts imports git-engine.ts whole: the namespace holds what it exports, and nothing else.
 		logged.length = 0;
 		await program("engine.ts", [
 			"export const log = (): number => 2;",

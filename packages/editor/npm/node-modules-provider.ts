@@ -2,7 +2,7 @@ import type { IFileSystemProviderWithFileReadWriteCapability, IStat } from "@bri
 import type { Wanted } from "./install";
 import type { Listed } from "./listed";
 import { FileSystemProviderCapabilities, FileType } from "@brianjenkins94/monaco-vscode-api/main";
-import { createChangeEvent, notFound, readOnly } from "../workbench/provider-base";
+import { createChangeEvent, notFound, readOnly } from "../workbench/workspace-fs/provider-base";
 import { FILE, inNodeModules, listed } from "./listed";
 import { packageFile, packageListings } from "./stores";
 import { aliases, pinned } from "./versions";

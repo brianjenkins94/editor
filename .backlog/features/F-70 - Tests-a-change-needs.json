@@ -4,7 +4,7 @@
   "owns": [
     "packages/editor/shared/test-selection.ts",
     "packages/editor/shell/tests-needed.tsx",
-    "packages/editor/workbench/tests-needed.ts"
+    "packages/editor/workbench/tests-needed/"
   ],
   "needs": [
     "F-28",

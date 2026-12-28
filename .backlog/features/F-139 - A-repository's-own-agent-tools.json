@@ -5,7 +5,7 @@
   "owns": [
     "packages/editor/app/repository-tools.ts",
     "packages/editor/shared/repository-tools.ts",
-    "packages/editor/workbench/repository-tools.ts",
+    "packages/editor/workbench/agent-tools/repository-tools.ts",
     "packages/editor/test/agent-tools/repository-tools.ts"
   ],
   "needs": [

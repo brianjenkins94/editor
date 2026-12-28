@@ -6,7 +6,7 @@
     "packages/editor/shared/preview-app.ts",
     "packages/editor/shell/preview-reports.ts",
     "packages/editor/test/in-editor/preview-reports.spec.ts",
-    "packages/editor/workbench/preview-reports.ts"
+    "packages/editor/workbench/previews/preview-reports.ts"
   ],
   "needs": [
     "F-8",

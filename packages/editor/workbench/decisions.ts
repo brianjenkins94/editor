@@ -8,7 +8,7 @@ import { covers, ownersOf } from "@brianjenkins94/backlog/ownership";
 import { serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
-import { under } from "./doing";
+import { under } from "./programs/doing";
 
 const MOST_DOC_LINES = 50;
 

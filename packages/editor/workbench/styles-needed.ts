@@ -3,14 +3,14 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { PreviewStyles, Shows } from "../shell/preview-styles";
 import type { OwnExtension } from "./extensions";
-import type { Kind, Removal, Removals } from "./removals";
-import type { Part } from "./unneeded";
+import type { Kind, Removal, Removals } from "./saves/removals";
+import type { Part } from "./saves/unneeded";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { createRpcClient } from "@brianjenkins94/hub";
 import { declarationsOf } from "../shared/css-declarations";
-import { under } from "./doing";
-import { countOf } from "./removals";
-import { leftAs } from "./unneeded";
+import { under } from "./programs/doing";
+import { countOf } from "./saves/removals";
+import { leftAs } from "./saves/unneeded";
 
 const COMMAND = "editor.styles.needed";
 

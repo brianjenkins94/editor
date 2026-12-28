@@ -1,5 +1,5 @@
 import type { Bash, ResolvedCommandContext } from "just-bash/browser";
-import type { NodeOutput } from "../node-runner";
+import type { NodeOutput } from "../programs/node-runner";
 import type { CommandResult } from "./catalog";
 import { isEntry } from "@brianjenkins94/util/env";
 

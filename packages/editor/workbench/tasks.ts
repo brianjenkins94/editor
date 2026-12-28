@@ -2,7 +2,7 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
 import type { OwnExtension } from "./extensions";
-import type { NodeRunner } from "./node-runner";
+import type { NodeRunner } from "./programs/node-runner";
 import { serve } from "@brianjenkins94/hub";
 import { createBashProcess } from "./terminal";
 import { commandExecuted, FINISHED } from "./terminal/integration";

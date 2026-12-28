@@ -305,7 +305,7 @@ async function sendBody(call, first, reader) {
 
 // Answer `request` from the server on `port` in `tab`, as `path` on it.
 // ── a preview's outside calls ──────────────────────────────────────────────────────────────────
-// The worker holds no policy: it asks this tab's workbench (workbench/preview-gate.ts, F-65), which may ask a person, in the
+// The worker holds no policy: it asks this tab's workbench (workbench/previews/preview-gate.ts, F-65), which may ask a person, in the
 // preview's window. It fails closed: a tab that can't be reached is a refusal.
 const DECIDE = { "timeoutMs": 300000, "waitForResponderMs": 10000 };
 const SOCKET_GATE = "/__capability";

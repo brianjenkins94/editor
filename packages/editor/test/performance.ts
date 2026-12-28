@@ -289,7 +289,7 @@ test("loading a 1000-file project", async () => {
 		globalThis.__architecture.hub.publish("project.openFiles", { "files": delivered, "openEditors": [] });
 
 		while (performance.now() - start < 120_000) {
-			// (the workspace's own file system: workbench/workspace-fs.ts)
+			// (the workspace's own file system: workbench/workspace-fs/index.ts)
 			if (globalThis.__workspaceFs.has(last)) {
 				return performance.now() - start;
 			}

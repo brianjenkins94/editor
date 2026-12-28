@@ -5,7 +5,7 @@ import type { Terminal } from "almostnode/runtime";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { OwnExtension } from "../workbench/extensions";
-import type { RunRegistry } from "../workbench/running";
+import type { RunRegistry } from "../workbench/programs/running";
 import type { Run } from "../workbench/runs";
 import type { Hosted } from "./host";
 import type { ToPage } from "./host/serve";

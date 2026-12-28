@@ -1,5 +1,5 @@
 import type { Juvy } from "@brianjenkins94/util/juvy";
-import type { NodeOutput } from "../../../node-runner";
+import type { NodeOutput } from "../../../programs/node-runner";
 import type { CommandHost, Handler } from "../../catalog";
 
 import { lifecycleOfSource } from "@brianjenkins94/editor-api/lifecycle";
