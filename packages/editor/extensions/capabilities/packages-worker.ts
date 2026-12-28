@@ -2,7 +2,7 @@ import type { Slice } from "./baseline";
 import type { Rolldown } from "./slice";
 import { packageCaps } from "@brianjenkins94/util/silo/detect";
 import { unpack } from "almostnode/packages";
-import { tarballUrl } from "../../workbench/tarballs";
+import { tarballUrl } from "../../npm/tarballs";
 import { sliceCaps } from "./slice";
 
 const READ = /(?:\.[cm]?js|^package\.json)$/u;

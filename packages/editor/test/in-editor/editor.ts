@@ -147,7 +147,7 @@ export async function retype(workbench, text) {
 	});
 }
 
-/** A package of this workspace's, served by its `npm run dev` in the editor running the spec (spec/dev-server.ts), not one
+/** A package of this workspace's, served by its `npm run dev` in the editor running the spec (run/serve-folder.ts), not one
  *  of its own: its address, and `stop`. What its page runs is the workspace's code, so a test's run reaches it. */
 export const serveFolder = async (folder) => globalThis.__editorServe(folder);
 

@@ -1,9 +1,9 @@
 import type { Hub } from "@brianjenkins94/hub";
-import type { Gate } from "../capabilities/gate";
+import type { Gate } from "./gate";
 import type { Underway } from "./underway";
 import { settledReach } from "@brianjenkins94/util/silo/evidence";
 import { fs } from "@zenfs/core";
-import { gatedChildProcess, gatedFetch, gatedFs, gatedWasiFiles, gatedWebSocket, packageGate, refusing } from "../capabilities/gate";
+import { gatedChildProcess, gatedFetch, gatedFs, gatedWasiFiles, gatedWebSocket, packageGate, refusing } from "./gate";
 import { followingRedirects, tabLoopback } from "./tab-servers";
 
 type Files = Record<string, unknown>;

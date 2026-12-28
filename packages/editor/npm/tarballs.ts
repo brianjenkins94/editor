@@ -28,7 +28,7 @@ export function tarball(name: string, version: string, resolved?: string): Promi
 	const url = tarballUrl(name, version, resolved);
 
 	if (!fetching.has(url)) {
-		fetching.set(url, log.span("editor.workbench.tarballs.fetch", { "name": name, "version": version }, async (span) => {
+		fetching.set(url, log.span("editor.npm.tarballs.fetch", { "name": name, "version": version }, async (span) => {
 			const response = await fetch(url);
 
 			if (!response.ok) {

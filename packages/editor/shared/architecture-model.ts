@@ -124,7 +124,7 @@ export const nodes: NodeSpec[] = [
 	{ "id": "net:unpkg.com", "description": "The service worker's upstream for the node_modules overlay.", "observedBy": "the service worker's fetch probe" },
 	{
 		"id": "net:registry.npmjs.org",
-		"description": "The workbench's dependency resolver (workbench/versions.ts) and npm install: each version's own dependencies and tarball.",
+		"description": "The workbench's dependency resolver (npm/versions.ts) and npm install: each version's own dependencies and tarball.",
 		"observedBy": "the service worker's fetch probe",
 		"condition": "when a project's dependencies change"
 	},
@@ -136,7 +136,7 @@ export const nodes: NodeSpec[] = [
 	},
 	{
 		"id": "net:brianjenkins94.github.io",
-		"description": "Tarball dependencies from Pages (workbench/tarballs.ts).",
+		"description": "Tarball dependencies from Pages (npm/tarballs.ts).",
 		"observedBy": "the service worker's fetch probe",
 		"condition": "when a project depends on a tarball"
 	},

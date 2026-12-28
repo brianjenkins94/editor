@@ -1,9 +1,9 @@
 import type { ResolvedCommandContext } from "just-bash/browser";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
+import { EVAL_DIR } from "../../../../shared/evaluated";
 import { pipedIn } from "../../bytes";
 import { withPackages } from "../../session";
 import { stoppable } from "../../stopping";
-import { EVAL_DIR } from "../../../../shared/evaluated";
 
 const VERSION = "10.0.0";
 
@@ -215,8 +215,8 @@ async function runScript(name: string, getSession: CommandHost["session"], scrip
 }
 
 async function installed(name: string, api: CommandHost["api"]): Promise<CommandResult> {
-	const { syncVersions } = await import("../../../versions");
-	const { installsLocally } = await import("../../../tarballs");
+	const { syncVersions } = await import("../../../../npm/versions");
+	const { installsLocally } = await import("../../../../npm/tarballs");
 	const versions = await syncVersions(api);
 
 	if (versions === undefined) {

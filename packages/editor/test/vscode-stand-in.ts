@@ -36,7 +36,7 @@ async function typeOf(path: string): Promise<number> {
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
-// Enough of VS Code's api for code that reads and writes the workspace through it (workbench/versions.ts,
+// Enough of VS Code's api for code that reads and writes the workspace through it (npm/versions.ts,
 // terminal/fs.ts): its file system over ZenFS, as the editor's is. What else a test needs of it comes in `extra`.
 export function vscodeStandIn(extra: Record<string, unknown> & { "workspace"?: Record<string, unknown> } = {}): typeof vscodeApi {
 	return {

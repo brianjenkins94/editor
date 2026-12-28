@@ -1,6 +1,6 @@
 import type { Here, Visible } from "@brianjenkins94/tsval";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
-import type { Answered, Verdict } from "../capabilities/gate";
+import type { Answered, Verdict } from "./gate";
 
 // The words the debugger says to the worker of the program it runs: [0] is what's asked, [1] its argument. What
 // resumes the program: Continue, or a step, back as well as forward, or at a call's stop, the answer (D-16). Pause is

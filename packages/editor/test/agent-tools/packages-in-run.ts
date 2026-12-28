@@ -1,5 +1,5 @@
 /**
- * A package a run imports, loaded in the run at the version package.json's range pins (workbench/versions.ts,
+ * A package a run imports, loaded in the run at the version package.json's range pins (npm/versions.ts,
  * npm/install.ts): nothing installed.
  *
  *   node --import tsx --test --test-global-setup=test/architecture-harness.ts test/agent-tools/packages-in-run.ts

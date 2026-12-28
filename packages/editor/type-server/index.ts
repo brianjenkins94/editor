@@ -3,9 +3,9 @@ import { configure, fs, InMemory } from "@zenfs/core";
 import { Disk } from "../npm/disk";
 import { keptFiles, pinsOf } from "../npm/install";
 import { FILE, FOLDER, inNodeModules, listed } from "../npm/listed";
+import { splitPackage } from "../npm/split-package";
+import { installsLocally } from "../npm/tarballs";
 import { sharedMount } from "../shared/shared-mount";
-import { splitPackage } from "../workbench/node-modules-prefetch";
-import { installsLocally } from "../workbench/tarballs";
 
 // What the page gives TypeScript's server to read by: the workspace, and a channel of its own to the packages on disk.
 export interface Given { "root": string; "buffer": SharedArrayBuffer; "channel": SharedArrayBuffer }

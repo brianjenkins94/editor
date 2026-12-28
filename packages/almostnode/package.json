@@ -30,6 +30,7 @@
   "exports": {
     "./runtime": "./runtime.ts",
     "./instrument": "./frameworks/instrument.ts",
+    "./node-test": "./node-test.ts",
     "./packages": "./packages.ts",
     "./vite": "./frameworks/vite-dev-server.ts"
   },

@@ -6,8 +6,8 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { logger } from "@brianjenkins94/util/logger";
 import { SILO_DIR, versionsPath } from "@brianjenkins94/util/silo/layout";
 import semver from "semver";
-import { loading } from "./doing";
-import { splitPackage } from "./node-modules-prefetch";
+import { loading } from "../workbench/doing";
+import { splitPackage } from "./split-package";
 import { installedWith, installsLocally, tarballUrl } from "./tarballs";
 
 const MIN_AGE_DAYS = 7;
@@ -506,14 +506,14 @@ function dependenciesOf(manifests: { "dir": string; "manifest": unknown }[]): { 
 	return { "roots": roots, "local": local };
 }
 
-async function installOwn(vscode: typeof vscodeApi, root: string, dependencies: Record<string, Resolved>, known: Record<string, Resolved>): ReturnType<typeof import("./install").install> {
+async function installOwn(vscode: typeof vscodeApi, root: string, dependencies: Record<string, Resolved>, known: Record<string, Resolved>): ReturnType<typeof import("./install-locally").install> {
 	const ours = Object.fromEntries(Object.entries(dependencies).filter(([, each]) => installsLocally(each)).map(([name, each]): [string, Resolved] => [
 		name,
 		known[name]?.range === each.range
 			? known[name]
 			: each
 	]));
-	const { install } = await import("./install");
+	const { install } = await import("./install-locally");
 
 	for (const name of Object.keys(ours)) {
 		installedLocally.add(name);

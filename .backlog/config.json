@@ -6,6 +6,7 @@
   "api": [
     "components/monaco-vscode-api/",
     "examples/consumer/src/types.ts",
+    "packages/almostnode/node-test.ts",
     "packages/almostnode/shims/",
     "packages/bablr-language-ts/lib/record.ts",
     "packages/editor/extensions/bridge/extension.ts",
@@ -19,9 +20,8 @@
     "packages/editor/run/vite.ts",
     "packages/editor/run/wrangler.ts",
     "packages/editor/shared/evidence-realm.ts",
-    "packages/editor/spec/node-test.ts",
-    "packages/editor/spec/playwright-test.ts",
-    "packages/editor/spec/playwright.ts",
-    "packages/editor/test/architecture-harness.ts"
+    "packages/editor/test/architecture-harness.ts",
+    "packages/playwright/src/playwright-test.ts",
+    "packages/playwright/src/playwright.ts"
   ]
 }

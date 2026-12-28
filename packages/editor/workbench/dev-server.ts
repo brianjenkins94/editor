@@ -11,6 +11,7 @@ import type { RecordedStop } from "./page-stops";
 import type { PageValues } from "./page-values";
 import type { ProfiledTime, ServedModule } from "./profile-times";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
+import { syncVersions } from "../npm/versions";
 import { askRealms, linesRan, onPublished, ownEditor, versionsOf, watchRealms } from "../shared/coverage";
 import { parseVirtual, virtualUrl } from "../shared/virtual-path";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
@@ -22,7 +23,6 @@ import { onValues, pageValues } from "./page-values";
 import { profileTimes, tookTimes } from "./profile-times";
 import { startRun } from "./runs";
 import { inlineSourceMap, originalPosition } from "./sourcemap";
-import { syncVersions } from "./versions";
 
 // (what changes under a served folder that its page doesn't load)
 const UNWATCHED = /\/(?:\.git|node_modules|\.silo)(?:\/|$)/u;

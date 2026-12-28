@@ -1,10 +1,10 @@
 import type { IFileSystemProviderWithFileReadWriteCapability, IStat } from "@brianjenkins94/monaco-vscode-api/main";
-import type { Wanted } from "../npm/install";
-import type { Listed } from "../npm/listed";
+import type { Wanted } from "./install";
+import type { Listed } from "./listed";
 import { FileSystemProviderCapabilities, FileType } from "@brianjenkins94/monaco-vscode-api/main";
-import { FILE, inNodeModules, listed } from "../npm/listed";
-import { packageFile, packageListings } from "../npm/stores";
-import { createChangeEvent, notFound, readOnly } from "./provider-base";
+import { createChangeEvent, notFound, readOnly } from "../workbench/provider-base";
+import { FILE, inNodeModules, listed } from "./listed";
+import { packageFile, packageListings } from "./stores";
 import { aliases, pinned } from "./versions";
 
 type Found = { "file": number; "want": Wanted; "path": string } | { "folder": [string, FileType][] } | undefined;

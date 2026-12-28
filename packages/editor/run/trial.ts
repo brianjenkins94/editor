@@ -4,10 +4,10 @@ import type { Ended } from "./worker";
 import { createHub } from "@brianjenkins94/hub";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { exitOf } from ".";
-import { policyOf } from "../capabilities/policy";
-import { syncVersions } from "../workbench/versions";
+import { syncVersions } from "../npm/versions";
 import { runHost } from "./host";
 import { CONTROL_BYTES, told } from "./paused";
+import { policyOf } from "./policy";
 import { sharedBuffer } from "./session";
 
 // How long a run may go on: by the clock, and by how many statements it starts.

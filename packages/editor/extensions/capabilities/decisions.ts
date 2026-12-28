@@ -3,7 +3,7 @@ import type { Disposition, Effective, Rule } from "@brianjenkins94/util/silo/pol
 import type { Finding } from "./engine";
 import { effectiveDisposition, EMPTY_POLICY, isDangerous, parsePolicy, ruleFor } from "@brianjenkins94/util/silo/policy";
 import * as vscode from "vscode";
-import { DECIDING, givenBy } from "../../capabilities/gate";
+import { DECIDING, givenBy } from "../../run/gate";
 import { pickRule, pickValue } from "./rule-picker";
 import { describeRule } from "./rules";
 

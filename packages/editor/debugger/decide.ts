@@ -3,7 +3,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Disposition, Rule } from "@brianjenkins94/util/silo/policy";
 import type * as vscodeApi from "vscode";
 import { problemOf, ruleMatches } from "@brianjenkins94/util/silo/policy";
-import { keepAlways, policyOf, replaceRule } from "./policy";
+import { keepAlways, policyFiles, policyOf, replaceRule } from "../run/policy";
 
 type Lasts = "call" | "run" | "always" | "rule";
 
@@ -88,7 +88,7 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 	const runRules = new Map<string, Rule[]>();
 
 	vscode.commands.registerCommand("editor.capability.decide", async function(id: string, choice: CapabilityChoice, rule?: Rule, given?: unknown) {
-		using span = parent.span("editor.capabilities.decide.decide", {
+		using span = parent.span("editor.debugger.decide.decide", {
 			"choice": choice
 		});
 		const session = sessions.get(id);
@@ -158,5 +158,23 @@ export function installDecide(vscode: typeof vscodeApi, parent: Logger): void {
 		sessions.delete(session.id);
 		asks.delete(session.id);
 		runRules.delete(session.id);
+	});
+}
+
+// The policy a file's runs are decided by, as `editor.capability.policy` answers it: for the capability findings, which
+// say how a run decides each call (F-61), from an extension that reads the disk only through the workbench.
+// `editor.capability.policyFiles` and `editor.capability.replaceRule` read and write them apart, for the rules made at a
+// call (F-63).
+export function installPolicy(vscode: typeof vscodeApi): void {
+	const rootOf = (file: string): string => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file))?.uri.path ?? "/";
+
+	vscode.commands.registerCommand("editor.capability.policy", function(file: string) {
+		return policyOf(rootOf(file));
+	});
+	vscode.commands.registerCommand("editor.capability.policyFiles", function(file: string) {
+		return policyFiles(rootOf(file));
+	});
+	vscode.commands.registerCommand("editor.capability.replaceRule", function(file: string, previous: Rule | undefined, rule: Rule | undefined) {
+		replaceRule(rootOf(file), previous ?? undefined, rule ?? undefined);
 	});
 }

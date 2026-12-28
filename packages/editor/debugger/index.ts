@@ -4,20 +4,19 @@ import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
-import type { Answered } from "../capabilities/gate";
+import type { Answered } from "../run/gate";
 import type { Answer, Breakpoint, Breakpoints, Evaluated } from "../run/paused";
 import type { Ended, Paused } from "../run/worker";
 import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/running";
 import { POST_VALUES } from "@brianjenkins94/editor-api";
 import { isEntry } from "@brianjenkins94/util/env";
-import { installDecide } from "../capabilities/decide";
-import { decidedSince } from "../capabilities/gate";
-import { installPolicy } from "../capabilities/policy";
 import { exitOf, runInWorker } from "../run";
+import { decidedSince } from "../run/gate";
 import { CONTINUE, CONTROL_BYTES, decide, EVALUATE, isHits, PAUSE, putExpression, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "../run/paused";
 import { launchOf, sharedBuffer } from "../run/session";
 import { EVAL_DIR } from "../shared/evaluated";
+import { installDecide, installPolicy } from "./decide";
 import { serveDriven } from "./driven";
 
 // The debug protocol's messages (the Debug Adapter Protocol), as far as this adapter reads them.

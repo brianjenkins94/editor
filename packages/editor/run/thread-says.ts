@@ -1,6 +1,6 @@
 import type { Effect } from "@brianjenkins94/util/silo/evidence";
-import type { Asked } from "../capabilities/gate";
 import type { WorkspaceChange } from "../shared/workspace-changes";
+import type { Asked } from "./gate";
 import { isEntry } from "@brianjenkins94/util/env";
 
 // What a thread says past the program that started it, which may wait on it, hearing nothing: what it wrote, as it's

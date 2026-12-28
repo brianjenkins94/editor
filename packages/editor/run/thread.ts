@@ -1,18 +1,17 @@
 /// <reference types="vite/client" />
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { Said } from "almostnode/runtime";
-import type { Answered, Gate } from "../capabilities/gate";
+import type { Answered, Gate } from "./gate";
 import type { ThreadHeard, ThreadSays } from "./thread-says";
 import { createHub, requestOnce } from "@brianjenkins94/hub";
 import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
+import { sharedMount } from "../shared/shared-mount";
+import { watchWorkspaceStore } from "../shared/workspace-changes";
 import { decidedWorld, decideShared } from "./decided";
 import { Request, Response } from "./fetch";
 import { anySite } from "./sites";
-import { followingRedirects } from "./tab-servers";
 import { Effects, reply } from "./thread-says";
 import { createUnderway } from "./underway";
-import { sharedMount } from "../shared/shared-mount";
-import { watchWorkspaceStore } from "../shared/workspace-changes";
 
 // What a thread starts with: the file its Worker was given, or its code, the run's files, and the process it's part of.
 export interface Begun {

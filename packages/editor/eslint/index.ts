@@ -5,8 +5,8 @@ import type { Begun, Linting, Message, Said } from "./worker";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { log } from "@brianjenkins94/util/logger";
 import { fetchFor, sharedStores } from "../npm/stores";
+import { syncVersions } from "../npm/versions";
 import { loading } from "../workbench/doing";
-import { syncVersions } from "../workbench/versions";
 
 const LANGUAGES = new Set([
 	"javascript",

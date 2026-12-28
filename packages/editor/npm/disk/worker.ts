@@ -4,8 +4,8 @@ import { configure, fs } from "@zenfs/core";
 import { WebAccess } from "@zenfs/dom";
 import { unpack } from "almostnode/packages";
 import { ANSWERED, ASKED, CHUNK, DATA, keyOf, LENGTH, STATE, TOTAL } from ".";
+import { tarball } from "../tarballs";
 import { importedBy } from "./declarations";
-import { tarball } from "../../workbench/tarballs";
 
 // What the page tells the reader: a realm's channel to serve, packages to list, a run's tree to fetch ahead of its
 // requires, or a file the workbench reads.

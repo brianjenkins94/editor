@@ -1,8 +1,8 @@
 import type { settledReach } from "@brianjenkins94/util/silo/evidence";
 import type { Compiled } from "almostnode/runtime";
-import type { Resolved, VersionsFile } from "../workbench/versions";
 import type { Packages } from "./disk";
 import type { Store } from "./store";
+import type { Resolved, VersionsFile } from "./versions";
 import { isEntry } from "@brianjenkins94/util/env";
 import { defaultContext, fs, vfs } from "@zenfs/core";
 import { NodeModules } from "./node-modules";

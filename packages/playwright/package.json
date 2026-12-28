@@ -6,7 +6,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./engine": "./src/engine.ts",
-    "./route": "./src/route.ts"
+    "./route": "./src/route.ts",
+    "./playwright": "./src/playwright.ts",
+    "./playwright-test": "./src/playwright-test.ts"
   },
   "license": "MIT",
   "engines": {

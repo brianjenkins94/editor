@@ -4,7 +4,7 @@ import { pinsOf } from "../npm/install";
 
 interface Manifest { "main"?: string; "module"?: string; "exports"?: unknown; "dependencies"?: Record<string, string>; "devDependencies"?: Record<string, string>; "peerDependencies"?: Record<string, string> }
 
-// Where a page's server has the packages the editor installed in the workspace's node_modules (workbench/install.ts).
+// Where a page's server has the packages the editor installed in the workspace's node_modules (npm/install-locally.ts).
 const PACKAGES = "/@pkg/";
 
 // (the conditions of a package's exports a page meets)

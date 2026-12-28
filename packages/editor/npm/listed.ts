@@ -1,5 +1,5 @@
 import type { Wanted } from "./install";
-import { splitPackage } from "../workbench/node-modules-prefetch";
+import { splitPackage } from "./split-package";
 
 // VS Code's own numbers for them (its FileType)
 export const FILE = 1;

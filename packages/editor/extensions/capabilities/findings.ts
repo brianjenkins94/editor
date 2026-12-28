@@ -2,7 +2,7 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Decision, PolicyFiles } from "./decisions";
 import type { Finding } from "./engine";
 import * as vscode from "vscode";
-import { resolved } from "../../capabilities/gate";
+import { resolved } from "../../run/gate";
 import { actionsFor, decisionOf, POLICY_FILES, sayDecision } from "./decisions";
 
 export const LANGUAGES = new Set([

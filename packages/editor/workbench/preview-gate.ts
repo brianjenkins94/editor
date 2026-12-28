@@ -3,13 +3,13 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type * as vscodeApi from "vscode";
-import type { Answered, Gate } from "../capabilities/gate";
+import type { Answered, Gate } from "../run/gate";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { isEntry } from "@brianjenkins94/util/env";
 import { effectiveDisposition, isDangerous } from "@brianjenkins94/util/silo/policy";
-import { counted, effectsOf, givenBy, keptAs } from "../capabilities/gate";
-import { policyOf, replaceRule } from "../capabilities/policy";
 import { scopesOf } from "../extensions/capabilities/rules";
+import { counted, effectsOf, givenBy, keptAs } from "../run/gate";
+import { policyOf, replaceRule } from "../run/policy";
 
 // A call a preview's page makes outside its own server, as the service worker asks about it: its port, what it can do
 // (net, net.ws), and where it goes.

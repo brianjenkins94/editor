@@ -1,4 +1,4 @@
-// The editor's node:test (spec/node-test.ts), run here by Node as the debugger runs it: a test's `timeout`
+// The editor's node:test (packages/almostnode/node-test.ts), run here by Node as the debugger runs it: a test's `timeout`
 // fails it as node's does once it hasn't settled in time, and one that settles within it passes; and its `mock` holds
 // where node's does, the same tests passing under both; its reporters are given the events node's are; and a failed hook
 // fails the process as node's does.
@@ -17,8 +17,8 @@ async function ran(body, { node = false, playwright = false, flags = [], files =
 	try {
 		// (the TypeScript as the run's worker hands it over, which Node runs by stripping its types; the page's host is set by a
 		// module of its own, imported first, as imports run before the code around them)
-		await fs.copyFile(new URL("../spec/node-test.ts", import.meta.url), path.join(folder, "node-test.ts"));
-		await fs.writeFile(path.join(folder, "playwright-test.ts"), fs.readFileSync(new URL("../spec/playwright-test.ts", import.meta.url)).replace("from \"node:test\"", "from \"./node-test.ts\""));
+		await fs.copyFile(new URL("../../almostnode/node-test.ts", import.meta.url), path.join(folder, "node-test.ts"));
+		await fs.writeFile(path.join(folder, "playwright-test.ts"), fs.readFileSync(new URL("../../playwright/src/playwright-test.ts", import.meta.url)).replace("from \"node:test\"", "from \"./node-test.ts\""));
 		await fs.writeFile(path.join(folder, "host.mjs"), "globalThis.__editorPlaywright = { \"page\": () => ({}), \"release\": async () => {} };\n");
 		await fs.writeFile(path.join(folder, "tests.mjs"), playwright
 			? `import "./host.mjs";\nimport { test } from "./playwright-test.ts";\n${body}\n`

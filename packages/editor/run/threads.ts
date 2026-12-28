@@ -1,8 +1,8 @@
 import type { Hub } from "@brianjenkins94/hub";
 import type { Effect } from "@brianjenkins94/util/silo/evidence";
-import type { Answered } from "../capabilities/gate";
+import type { Answered } from "./gate";
 import type { Paused, Threading, ThreadStarted, ThreadTold } from "./worker";
-import { kindOf } from "../capabilities/gate";
+import { kindOf } from "./gate";
 
 interface Going { "calls": Paused["calls"]; "hears"?: (message: unknown) => void; "unlink": () => void; "gone": PromiseWithResolvers<void> }
 
