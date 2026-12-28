@@ -75,6 +75,8 @@ export class Store {
 		this.bytes.set(name, at + RECORD);
 		this.bytes.set(data, at + RECORD + name.length);
 		Atomics.store(this.words, word + 1, 1);
+		// (a look for it could end before it, at one another realm has only just taken its place for)
+		this.found.set(key, this.bytes.subarray(at + RECORD + name.length, at + RECORD + name.length + data.length));
 	}
 
 	public getText(key: string): string | undefined {
@@ -183,4 +185,9 @@ if (isEntry(import.meta)) {
 	assert.equal(second.getText("before"), "it grew");
 	assert.ok(growing.byteLength < growing.maxByteLength);
 	assert.equal(first.full, false);
+
+	// What a realm put is there for it at once, though another has taken a place before it and written nothing there yet.
+	Atomics.add(new Int32Array(growing), END, 64);
+	first.putText("file:rolldown@1.5.1/dist/index.mjs", "export {};");
+	assert.equal(first.getText("file:rolldown@1.5.1/dist/index.mjs"), "export {};");
 }
