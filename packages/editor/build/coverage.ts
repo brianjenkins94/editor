@@ -95,6 +95,24 @@ export function scriptText(): Plugin {
 	};
 }
 
+// Each module's counted code until its text changes: a build of the workbench reads one for each worker and extension that
+// has it, and a build after an edit reads them all again, which took over half of it in the editor (F-133).
+const last = new Map<string, { "code": string; "made": ReturnType<typeof counted> }>();
+
+async function countedOnce(code: string, id: string): ReturnType<typeof counted> {
+	if (ours(id) === undefined) {
+		return undefined;
+	}
+
+	const [file] = id.split("?");
+
+	if (last.get(file)?.code !== code) {
+		last.set(file, { "code": code, "made": counted(code, id) });
+	}
+
+	return last.get(file).made;
+}
+
 export function coverage(): Plugin[] {
 	if (process.env["COVERAGE"] === "0") {
 		return [];
@@ -104,7 +122,7 @@ export function coverage(): Plugin[] {
 		{
 			"name": "coverage",
 			"enforce": "pre",
-			"transform": (code, id) => counted(code, id)
+			"transform": async (code, id) => countedOnce(code, id)
 		}
 	];
 }
@@ -209,6 +227,13 @@ if (isEntry(import.meta)) {
 		undefined,
 		undefined
 	]);
+
+	// One build after another has a module as it is now: the same again while it's unchanged, and the edit's once it isn't.
+	const transform = coverage()[0].transform as (code: string, id: string) => ReturnType<typeof counted>;
+	const built = await transform(SOURCE, `${REPO}/${FILE}`);
+
+	assert.equal(await transform(SOURCE, `${REPO}/${FILE}?worker`), built);
+	assert.ok((await transform(SOURCE.replace("hello", "goodbye"), `${REPO}/${FILE}`)).code.includes("goodbye"));
 
 	// COVERAGE=0 builds without the counters.
 	process.env["COVERAGE"] = "0";
