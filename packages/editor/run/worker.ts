@@ -12,6 +12,7 @@ import type { Answer, Breakpoint, Breakpoints } from "./paused";
 import type { Begun, Written } from "./thread";
 import type { ThreadHeard, ThreadSays } from "./thread-says";
 import type { Values } from "./values";
+import type { Pages } from "./vite-pages";
 import { createHub, requestOnce, serve } from "@brianjenkins94/hub";
 import { createArchReporter } from "@brianjenkins94/observability";
 import playwrightTest from "@brianjenkins94/playwright/playwright-test?raw";
@@ -42,6 +43,7 @@ import { serveSockets } from "./sockets";
 import { reply } from "./thread-says";
 import { createUnderway } from "./underway";
 import { batchValues } from "./values";
+import { servingPages } from "./vite-pages";
 import vite from "./vite.ts?raw";
 import wrangler from "./wrangler.ts?raw";
 
@@ -72,6 +74,8 @@ export interface Started {
 	"port": MessagePort;
 	"policy": Policy;
 	"live"?: boolean;
+	// (what a server of its own serves is the run's, if the run is kept)
+	"pages"?: Pages;
 	// (the terminal it runs in, if it does)
 	"terminal"?: Omit<Terminal, "raw">;
 	// (whether another program forked it, with a channel between them)
@@ -520,7 +524,7 @@ async function esbuildOff(): Promise<void> {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped, on the run host's copy of the
 // workspace (D-51).
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, trial, channel, tab, terminal, "live": saved, synced, store, disk, tmp } = event.data as Started;
+	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, trial, channel, tab, terminal, "pages": servedPages, "live": saved, synced, store, disk, tmp } = event.data as Started;
 	const live = saved === true || trial !== undefined;
 
 	port = (event.data as Started).port;
@@ -806,7 +810,11 @@ addEventListener("message", async function(event: MessageEvent) {
 		}),
 		"compiled": compiledIn(shared),
 		// (a package's fs, child_process and fetch are its own, decided by its baseline, D-36)
-		"required": (id, from, loaded) => world.ofPackage.module(id, from, loaded),
+		"required": function(id, from, loaded) {
+			const given = served(id, loaded);
+
+			return world.ofPackage.module(id, from, given) ?? given;
+		},
 		"globalsFor": (from) => world.ofPackage.globals(from),
 		// A module of the workspace's that runs here and not in tsval, as the Worker's main and what it imports (D-25), counts
 		// what it runs as the editor's own do, so the run keeps its lines too (F-42).
@@ -1252,6 +1260,9 @@ addEventListener("message", async function(event: MessageEvent) {
 			return { "verdict": "deny", "decided": "refused" };
 		}
 	};
+	const served = servedPages === undefined
+		? (_id: string, loaded: unknown) => loaded
+		: servingPages(servedPages);
 	const world = decidedWorld({
 		"gate": gate,
 		"hub": linked,
@@ -1575,7 +1586,7 @@ addEventListener("message", async function(event: MessageEvent) {
 						return packages.requireFrom(from)(specifier);
 					}
 
-					return world.program.module(specifier, packages.requireFrom(from)(specifier));
+					return world.program.module(specifier, served(specifier, packages.requireFrom(from)(specifier)));
 				},
 				"settling": (specifier, from) => packages.settling(specifier, from),
 				"resolve": own,

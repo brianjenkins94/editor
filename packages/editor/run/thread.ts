@@ -92,7 +92,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		});
 	}
 
-	const [almostnode, { baselineOf, installer }, { Store }, { Disk }] = await Promise.all([
+	const [almostnode, { baselineOf, compiledIn, installer }, { Store }, { Disk }] = await Promise.all([
 		import("almostnode/runtime"),
 		import("../npm/install"),
 		import("../npm/store"),
@@ -121,11 +121,13 @@ addEventListener("message", async function(event: MessageEvent) {
 		});
 	}
 
+	const shared = new Store(store);
 	const packages = new Runtime({
 		"cwd": cwd,
 		"env": env,
 		// (a package the thread needs is installed as the run installs one, its link in the thread's own memory)
-		"install": installer("/workspace", new Store(store), new Disk(disk), new Int32Array(synced)),
+		"install": installer("/workspace", shared, new Disk(disk), new Int32Array(synced)),
+		"compiled": compiledIn(shared),
 		"required": (id, from, loaded) => world.ofPackage.module(id, from, loaded) ?? (from.includes("/node_modules/") || !DECIDED.has(id)
 			? undefined
 			: world.program.module(id, loaded)),

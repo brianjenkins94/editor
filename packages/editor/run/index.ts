@@ -15,8 +15,10 @@ import { failureText } from "@brianjenkins94/editor-api/failures";
 import { requestOnce, serve } from "@brianjenkins94/hub";
 import { testId } from "@brianjenkins94/util/silo/evidence";
 import { syncVersions } from "../npm/versions";
-import { linesRan, versionsOf } from "../shared/coverage";
+import { blobOid } from "../shared/blob-oid";
+import { linesRan, ownEditor, versionsOf, watchPages } from "../shared/coverage";
 import { WORKSPACE_CHANGED } from "../shared/workspace-changes";
+import { watchPageValues } from "../workbench/dev-server/page-values";
 import { readText, startRun } from "../workbench/runs";
 import { childrenOf, spawned } from "./children";
 import { together } from "./gate";
@@ -156,6 +158,19 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		: startRun(root, { "title": `${title} ${entry}`, "entry": entry, "runtime": "tsval" }, bablr, span, running.id);
 	let result: Ended | undefined;
 	const started = performance.now();
+	// (the pages a server of its own serves, whose modules are given this name to go by: vite-pages.ts)
+	const tag = `${ownEditor()}:preview-${crypto.randomUUID().slice(0, 8)}-`;
+	const serving = watchPages(tag);
+	// (one edited since is told again as the page has the edit)
+	const unseen = watchPageValues(tag, root, async function(file) {
+		const source = readText(`${root}/${file}`);
+
+		return { "version": await blobOid(source), "source": source };
+	}, function(event) {
+		running.values?.(event);
+	});
+	const breaks = new BroadcastChannel(tag);
+	let served: Awaited<ReturnType<typeof serving.ran>>;
 	// The run answers as its program ends or is stopped, and is kept after, so what's listed as running is: placing the lines of
 	// a file it ran parses it with BABLR, which takes minutes for the 70 or so files of the editor's that run a program, until
 	// each is parsed once.
@@ -209,6 +224,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 			"control": told(running.control),
 			"policy": policyOf(cwd),
 			"live": running.live,
+			"pages": root === undefined
+				? undefined
+				: { "tag": tag, "root": root, "breakpoints": running.breakpoints.files },
 			"channel": running.channel !== undefined,
 			"terminal": running.terminal === undefined
 				? undefined
@@ -257,6 +275,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		});
 		running.breaking(function(breakpoints) {
 			hosted.say({ "breakpoints": breakpoints });
+			breaks.postMessage(breakpoints.files);
 		});
 		void synced.finally(function() {
 			hosted.say({ "synced": true });
@@ -264,7 +283,12 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 
 		try {
 			result = await ended;
+			// (its window closes once this has answered, and its realms with it)
+			served = await serving.ran();
 		} finally {
+			unseen();
+			breaks.close();
+			serving.stop();
 			hosted.stop();
 			own.terminal?.resizing(undefined);
 			own.terminal?.raw(false);
@@ -282,11 +306,29 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 		running.terminal?.unread(result.unread);
 	}
 
-	// (a stopped program is kept as stopped, with nothing of what it ran: that went with its worker)
+	// What the pages it served ran is a way in of its own, beside what the program did. (a test file's pages are its tests')
+	const servedReach = served.answers.length === 0 || result?.tests !== undefined
+		? []
+		: [
+				{ "file": entry, "name": "page|" + entry, "ran": linesRan(served.answers) }
+			];
+
+	// (a stopped program is kept as stopped, as a server ends, with nothing of what it ran but its pages: that went with its
+	// worker)
 	if (result === undefined) {
 		keep({
 			"exit": exitOf(result),
-			"stopped": true
+			"stopped": true,
+			...servedReach.length === 0
+				? {}
+				: {
+						"versions": served.versions,
+						"reach": {
+							"tests": servedReach,
+							"replaces": { "names": servedReach.map((each) => each.name) }
+						},
+						"took": served.took
+					}
 		});
 		span.end({ "stopped": true });
 
@@ -351,7 +393,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	// A live run skipped its writes (D-17), so its tests' outcomes and what it reached aren't what the code does: it's kept
 	// with neither.
 	keep({
-		"versions": versionsOf(pages, result.versions),
+		"versions": versionsOf(pages, { ...servedReach.length === 0 ? {} : served.versions, ...result.versions }),
 		"exit": exitOf(result),
 		"effects": result.effects,
 		...tests === undefined || running.live === true
@@ -364,10 +406,14 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 						"tests": [
 							{ "file": entry, "name": "run|" + entry, "ran": ran },
 							...ranIt,
+							...servedReach,
 							...reached
 						],
 						"replaces": {
-							"names": ["run|" + entry],
+							"names": [
+								"run|" + entry,
+								...servedReach.map((each) => each.name)
+							],
 							...reached.length === 0
 								? {}
 								: { "file": entry }
@@ -383,6 +429,9 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 							...each,
 							"file": each.file.slice(root.length + 1)
 						})),
+						...servedReach.length === 0
+							? []
+							: served.took,
 						...pages.flatMap((each) => each.took ?? [])
 					]
 				},

@@ -4,12 +4,13 @@ import type { Packages } from "./disk";
 import type { Store } from "./store";
 import type { Resolved, VersionsFile } from "./versions";
 import { isEntry } from "@brianjenkins94/util/env";
-import { defaultContext, fs, vfs } from "@zenfs/core";
+import { defaultContext, fs, InMemory, vfs } from "@zenfs/core";
 import { NodeModules } from "./node-modules";
 
 // Where a run finds its packages from npm, read from the store: its own mount, not the workspace (D-7). almostnode looks
 // here last.
 const MEMORY = "/node_modules";
+const SCRATCH = `${MEMORY}/.vite-temp`;
 
 // (the realm's mount there, made as its first package is placed)
 function nodeModules(): NodeModules {
@@ -22,6 +23,8 @@ function nodeModules(): NodeModules {
 	const modules = new NodeModules();
 
 	vfs.mount(MEMORY, modules);
+	// (where Vite puts a config it bundled, to import it, and takes it away)
+	vfs.mount(SCRATCH, InMemory.create({}));
 
 	return modules;
 }
@@ -283,6 +286,7 @@ if (isEntry(import.meta)) {
 		// of its own nested under it.
 		assert.equal(install("ms"), true);
 		assert.equal(version(`${MEMORY}/ms`), "2.1.3");
+		fs.writeFileSync(`${SCRATCH}/vite.config.ts.mjs`, "");
 		assert.equal(fs.existsSync(`${root}/node_modules/ms`), false);
 		assert.equal(install("isomorphic-git"), true);
 		assert.equal(version(`${MEMORY}/isomorphic-git/node_modules/ignore`), "5.3.2");
@@ -330,6 +334,7 @@ if (isEntry(import.meta)) {
 
 		// A run after those, with a node_modules of its own, finds what they listed and read in the session's store, and
 		// the code they made ready to run, and asks the disk for none of it.
+		vfs.umountSync(SCRATCH);
 		vfs.umountSync(MEMORY);
 		fetched.length = 0;
 		read.length = 0;
@@ -377,6 +382,7 @@ if (isEntry(import.meta)) {
 		assert.equal(version(`${MEMORY}/eslint/node_modules/ajv`), "6.12.6");
 	} finally {
 		await fs.promises.rm(root, { "recursive": true, "force": true });
+		vfs.umountSync(SCRATCH);
 		vfs.umountSync(MEMORY);
 	}
 }

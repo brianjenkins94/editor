@@ -1,5 +1,6 @@
 import type { ResolvedCommandContext } from "just-bash/browser";
 import type { CommandHost, CommandResult, Handler } from "../../catalog";
+import { blobOid } from "../../../../shared/blob-oid";
 import { EVAL_DIR } from "../../../../shared/evaluated";
 import { pipedIn } from "../../bytes";
 import { withPackages } from "../../session";
@@ -61,18 +62,15 @@ export async function exec(name: string, getSession: CommandHost["session"], wor
 		return inShell(getSession, [bare, ...args].map(quote).join(" "), ctx);
 	}
 
-	const shim = `${EVAL_DIR}/${bare}-${crypto.randomUUID().slice(0, 8)}.mjs`;
+	const packages = (await dependenciesOf(ctx)).filter((each) => each !== bare);
+	const script = binShim(name, bare, [bare, ...packages]);
+	// (one file for a command, there after, so its runs are kept as the same program's)
+	const shim = `${EVAL_DIR}/${bare}-${(await blobOid(script)).slice(0, 8)}.mjs`;
 
 	await ctx.fs.mkdir(EVAL_DIR, { "recursive": true });
-	const packages = (await dependenciesOf(ctx)).filter((each) => each !== bare);
+	await ctx.fs.writeFile(shim, script);
 
-	await ctx.fs.writeFile(shim, binShim(name, bare, [bare, ...packages]));
-
-	try {
-		return await inShell(getSession, ["node", shim, ...args].map(quote).join(" "), ctx);
-	} finally {
-		await ctx.fs.rm(shim, { "force": true }).catch(() => undefined);
-	}
+	return inShell(getSession, ["node", shim, ...args].map(quote).join(" "), ctx);
 }
 
 // A package's command, as npm's node_modules/.bin links it: the first of these packages whose package.json names it in

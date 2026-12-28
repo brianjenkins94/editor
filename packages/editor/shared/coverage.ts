@@ -1,3 +1,5 @@
+import type { LiveCall, LiveValue } from "@brianjenkins94/editor-api";
+
 // What a realm ran, by file, and the version of each of those files: its blob oid as the build compiled it.
 export interface RealmAnswer { "realm": string; "ran"?: Record<string, [number, number][]>; "versions"?: Record<string, string>; "took"?: Took[] }
 
@@ -195,6 +197,63 @@ export function onPublished(tag: string, listener: (answer: RealmAnswer) => void
 		}
 
 		listener({ "realm": realm, "ran": ran, "versions": versions, "took": took ?? [] });
+	});
+
+	return function() {
+		channel.close();
+	};
+}
+
+// What the pages of one server ran, each of their realms named after its `tag`: those that went as they said it, and those
+// still there as they're asked. A page that went before a save ran the version before, which is left out.
+export function watchPages(tag: string): { "ran": () => Promise<{ "answers": RealmAnswer[]; "versions": Record<string, string>; "took": Took[] }>; "stop": () => void } {
+	const went: RealmAnswer[] = [];
+	const watching = watchRealms(tag);
+	const unheard = onPublished(tag, function(answer) {
+		went.push(answer);
+	});
+
+	return {
+		"ran": async function() {
+			const realms = watching.realms();
+			const all = [
+				...went,
+				...realms.length > 0
+					? await askRealms({ "ask": "ran", "realms": realms })
+					: []
+			];
+			const versions = versionsOf(all);
+
+			return {
+				"answers": all.map((answer) => ({
+					...answer,
+					"ran": Object.fromEntries(Object.entries(answer.ran ?? {}).filter(([file]) => answer.versions?.[file] === versions[file]))
+				})),
+				"versions": versions,
+				"took": all.flatMap((answer) => answer.took ?? []).filter((each) => each.version === versions[each.file])
+			};
+		},
+		"stop": function() {
+			unheard();
+			watching.stop();
+		}
+	};
+}
+
+// What a page's module has seen lately, as its realm tells it (shared/values-realm.ts): the last calls of each of its
+// functions, with the last values of each place in them.
+export interface PageValues { "file": string; "version": string; "calls": LiveCall[]; "values": LiveValue[] }
+
+// Each module's values, as a realm whose name starts with `tag` tells them.
+export function onValues(tag: string, listener: (values: PageValues) => void): () => void {
+	const channel = new BroadcastChannel(CHANNEL);
+
+	channel.addEventListener("message", function(event: MessageEvent<PageValues & { "answer": "values"; "realm": string }>) {
+		const { answer, realm, ...values } = event.data;
+
+		if (answer === "values" && realm.startsWith(tag)) {
+			listener(values);
+		}
 	});
 
 	return function() {

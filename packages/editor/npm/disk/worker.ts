@@ -214,6 +214,40 @@ async function fetched(want: Wanted, path: string, size: number, at: string): Pr
 	return bytes;
 }
 
+// (what was last read of a few tarballs, each from the file asked for on: a bundler reads a package's files one after
+// another, as lucide's 1,900 icons are, and opening its tarball for each cost more than the reading)
+const AHEAD = 1024 * 1024;
+const AHEAD_OF = 8;
+const ahead = new Map<string, { "at": number; "bytes": Uint8Array }>();
+
+async function bytesAt(key: string, at: number, length: number): Promise<Uint8Array> {
+	const kept = ahead.get(key);
+
+	if (kept !== undefined && at >= kept.at && at + length <= kept.at + kept.bytes.length) {
+		return kept.bytes.slice(at - kept.at, at - kept.at + length);
+	}
+
+	const bytes = new Uint8Array(Math.max(length, AHEAD));
+	const handle = await fs.promises.open(`${AT}/${key}.tar`, "r");
+
+	try {
+		const { bytesRead } = await handle.read(bytes, 0, bytes.length, at);
+
+		if (length <= AHEAD) {
+			ahead.delete(key);
+			ahead.set(key, { "at": at, "bytes": bytes.subarray(0, bytesRead) });
+		}
+	} finally {
+		await handle.close();
+	}
+
+	if (ahead.size > AHEAD_OF) {
+		ahead.delete(ahead.keys().next().value);
+	}
+
+	return bytes.slice(0, length);
+}
+
 // (at most `most` bytes of a file, from `from` on, and how long it is: a file that runs makes its package whole first)
 async function readSome(want: Wanted, path: string, from = 0, most = Infinity): Promise<{ "total": number; "bytes": Uint8Array }> {
 	let [offset, size] = await placeOf(want, path);
@@ -231,14 +265,7 @@ async function readSome(want: Wanted, path: string, from = 0, most = Infinity): 
 		[offset, size] = await placeOf(want, path);
 	}
 
-	const bytes = new Uint8Array(Math.max(0, Math.min(most, size - from)));
-	const handle = await fs.promises.open(`${AT}/${keyOf(want.name, want.version)}.tar`, "r");
-
-	try {
-		await handle.read(bytes, 0, bytes.length, offset + from);
-	} finally {
-		await handle.close();
-	}
+	const bytes = await bytesAt(keyOf(want.name, want.version), offset + from, Math.max(0, Math.min(most, size - from)));
 
 	if (!declares(path)) {
 		void runs(want.name);

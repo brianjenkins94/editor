@@ -35,6 +35,8 @@ const SHARED_PACKAGES = [
 	"typescript"
 ];
 
+const SELDOM_COMPILES = ["run/thread.ts", "eslint/worker.ts"];
+
 const KNOWN_WARNINGS = [/has been externalized for browser compatibility, imported by "[^"]*[\\/]@brianjenkins94[\\/]util[\\/]/u, /\[EVAL\][\s\S]*[\\/]vm-browserify[\\/]/u];
 
 const sourcemap: boolean | "hidden" = !isCI || (process.env["SOURCE_MAPS"] === "hidden"
@@ -342,6 +344,24 @@ export async function preBuild(watch = false): Promise<{ "files": string[]; "bui
 	return undefined;
 }
 
+// A worker is a build of its own, so one that seldom compiles has TypeScript only once it does (run/typescript.ts).
+function typescriptAsNeeded(): Plugin {
+	let seldom = false;
+
+	return {
+		"name": "typescript-as-needed",
+		"enforce": "pre",
+		"buildStart": function({ input }) {
+			seldom = SELDOM_COMPILES.some((worker) => Object.values(input).some((each) => path.resolve(root, each.split("?")[0]) === resolvePath(worker)));
+		},
+		"resolveId": function(id) {
+			return seldom && id === "typescript"
+				? resolvePath("./run/typescript.ts")
+				: undefined;
+		}
+	};
+}
+
 // Watched, the workbench is built again as a file it reaches changes, and a worker keeps one name, so an edit to Run
 // File's worker or to tsval reaches the next run in a page already open.
 async function buildWorkbench(watch: boolean): Promise<void> {
@@ -402,6 +422,7 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 			"plugins": () => [
 				...countingRead(),
 				bablr(),
+				typescriptAsNeeded(),
 				polyfillNode(NODE_POLYFILLS)
 			],
 			"rolldownOptions": watch

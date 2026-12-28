@@ -293,8 +293,8 @@ export function createProcess(options?: {
 		},
 
 		"platform": "linux", // Pretend to be linux for better compatibility
-		"version": "v20.0.0",
-		"versions": { "node": "20.0.0", "v8": "11.3.244.8", "uv": "1.44.2" },
+		"version": "v24.23.0",
+		"versions": { "node": "24.23.0", "v8": "13.6.233.17-node.66", "uv": "1.52.1" },
 		// (it compiles a .ts file it loads, as Node does in its "transform" mode, so ESLint imports a .ts config itself under
 		// unstable_native_nodejs_ts_config, without jiti)
 		"features": { "typescript": "transform" },

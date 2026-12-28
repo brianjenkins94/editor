@@ -1,31 +1,9 @@
-import type { LiveCall, LiveValue, ValuesEvent } from "@brianjenkins94/editor-api";
+import type { ValuesEvent } from "@brianjenkins94/editor-api";
+import type { PageValues } from "../../shared/coverage";
 import type { RecordedStop } from "./page-stops";
 import { isEntry } from "@brianjenkins94/util/env";
-import { CHANNEL } from "../../shared/coverage";
-import { stopsValues } from "./page-stops";
-
-// What a page's module has seen lately, as its realm tells it (shared/values-realm.ts): the last calls of each of its
-// functions, with the last values of each place in them.
-export interface PageValues { "file": string; "version": string; "calls": LiveCall[]; "values": LiveValue[] }
-
-interface Told extends PageValues { "answer": "values"; "realm": string }
-
-// Each module's values, as a realm whose name starts with `tag` tells them.
-export function onValues(tag: string, listener: (values: PageValues) => void): () => void {
-	const channel = new BroadcastChannel(CHANNEL);
-
-	channel.addEventListener("message", function(event: MessageEvent<Told>) {
-		const { answer, realm, ...values } = event.data;
-
-		if (answer === "values" && realm.startsWith(tag)) {
-			listener(values);
-		}
-	});
-
-	return function() {
-		channel.close();
-	};
-}
+import { onValues } from "../../shared/coverage";
+import { onStops, stopsValues } from "./page-stops";
 
 // A file as the Margin shows it, in place of what it showed before: its values, and on a breakpoint's line what was in scope
 // there instead (F-60).
@@ -40,6 +18,41 @@ export function pageValues(file: string, source: string, { calls, values }: Pick
 			...values.filter((value) => !lines.has(value.line)),
 			...stopped.values
 		]
+	};
+}
+
+// Each file of the workspace's, under `root`, as the Margin shows it, each time a page of one server's, whose realms' names
+// start with `tag`, tells more of it: `sourceOf` is its text and version now, and what another version told isn't shown.
+export function watchPageValues(tag: string, root: string, sourceOf: (file: string) => { "version": string; "source": string } | undefined | Promise<{ "version": string; "source": string }>, show: (event: ValuesEvent) => void): () => void {
+	const stopped = new Map<string, RecordedStop[]>();
+	const seen = new Map<string, PageValues>();
+
+	async function tell(file: string): Promise<void> {
+		const { version, source } = await sourceOf(file) ?? {};
+		const ran = (stopped.get(file) ?? []).filter((stop) => stop.version === version);
+		const values = seen.get(file);
+
+		if (version !== undefined && (ran.length > 0 || values?.version === version)) {
+			show(pageValues(`${root}/${file}`, source, values?.version === version
+				? values
+				: { "calls": [], "values": [] }, ran));
+		}
+	}
+
+	const unstopped = onStops(tag, function(stops) {
+		for (const file of new Set(stops.map((stop) => stop.file))) {
+			stopped.set(file, stops.filter((stop) => stop.file === file));
+			void tell(file);
+		}
+	});
+	const unseen = onValues(tag, function(values) {
+		seen.set(values.file, values);
+		void tell(values.file);
+	});
+
+	return function() {
+		unstopped();
+		unseen();
 	};
 }
 

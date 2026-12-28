@@ -2123,6 +2123,21 @@ function setupImmediatePolyfill(): void {
 	}
 }
 
+// A port of the page's has no ref or unref, where Node's is ref'd to keep the process going, as rolldown's binding refs one
+// while a call of its is under way.
+function setupPortPolyfill(): void {
+	const ports = globalThis.MessagePort?.prototype as unknown as { "ref"?: () => void; "unref"?: () => void } | undefined;
+
+	if (ports !== undefined && ports.ref === undefined) {
+		ports.ref = function() {
+			keep(this);
+		};
+		ports.unref = function() {
+			letGo(this);
+		};
+	}
+}
+
 // setTimeout and setInterval give Node's Timeout objects, with ref, unref, refresh and hasRef, where a browser gives a
 // number: many packages call unref. One set and not unref'd keeps the process going until it fires or is cleared.
 function setupTimerPolyfill(): void {
@@ -2313,6 +2328,7 @@ export class Runtime {
 		};
 
 		setupImmediatePolyfill();
+		setupPortPolyfill();
 		setupTimerPolyfill();
 
 		// Polyfill Error.captureStackTrace/prepareStackTrace for Safari/WebKit

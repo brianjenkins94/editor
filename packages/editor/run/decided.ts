@@ -124,7 +124,8 @@ export function decidedWorld({ gate, hub, tabbed, underway, "fetch": reach, "Web
 	}
 
 	// (a package is the folder in node_modules its module is in, by its name and version, with what its baseline knows it to
-	// do if the baseline is of this version)
+	// do if the baseline is of this version. A folder a tool keeps files of its own in there, as Vite does a config it bundled,
+	// is a package nothing is known of: what it does is asked about)
 	function packageOf(from: string): Package | undefined {
 		const at = from.lastIndexOf("/node_modules/");
 
@@ -139,7 +140,9 @@ export function decidedWorld({ gate, hub, tabbed, underway, "fetch": reach, "Web
 		let known = packages.get(dir);
 
 		if (known === undefined) {
-			const { name, version } = JSON.parse(fs.readFileSync(`${dir}/package.json`, "utf8")) as { "name": string; "version": string };
+			const { name, version } = (first.startsWith(".")
+				? { "name": first, "version": "" }
+				: JSON.parse(fs.readFileSync(`${dir}/package.json`, "utf8"))) as { "name": string; "version": string };
 
 			known = {
 				"gate": packageGate(gate, `${name}@${version}`, baseline.packages?.[name]?.version === version

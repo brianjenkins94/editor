@@ -4,15 +4,12 @@ import type { Logger } from "@brianjenkins94/util/logger";
 import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../../bablr";
-import type { RealmAnswer } from "../../shared/coverage";
 import type { WorkspaceChange } from "../../shared/workspace-changes";
 import type { ProfiledTime, ServedModule } from "../profile-times";
 import type { NodeRunner } from "../programs/node-runner";
-import type { RecordedStop } from "./page-stops";
-import type { PageValues } from "./page-values";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
 import { syncVersions } from "../../npm/versions";
-import { askRealms, linesRan, onPublished, ownEditor, versionsOf, watchRealms } from "../../shared/coverage";
+import { linesRan, ownEditor, watchPages } from "../../shared/coverage";
 import { parseVirtual, virtualUrl } from "../../shared/virtual-path";
 import { WORKSPACE_CHANGED } from "../../shared/workspace-changes";
 import { profileTimes, tookTimes } from "../profile-times";
@@ -21,8 +18,8 @@ import { startRun } from "../runs";
 import { importsOf, packageAt } from "./page-imports";
 import { compiled } from "./page-module";
 import { createPageResolver, jsxSourceOf } from "./page-resolve";
-import { breakpointsOf, onStops } from "./page-stops";
-import { onValues, pageValues } from "./page-values";
+import { breakpointsOf } from "./page-stops";
+import { watchPageValues } from "./page-values";
 
 // (what changes under a served folder that its page doesn't load)
 const UNWATCHED = /\/(?:\.git|node_modules|\.silo)(?:\/|$)/u;
@@ -134,13 +131,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					return found.folder + pathname.slice(found.address.length);
 				}
 			});
-			// (what the page's realms said as they went, a reload's among them)
-			const went: RealmAnswer[] = [];
-			// (and the realms it has, as each starts)
-			const watching = watchRealms(tag);
-			const unheard = onPublished(tag, function(answer) {
-				went.push(answer);
-			});
+			const pages = watchPages(tag);
 			const unprofiled = hub.subscribe("preview.profiled", function(data) {
 				const { "port": at, profile } = data as { "port": number; "profile": CpuProfile };
 
@@ -212,29 +203,8 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					}
 				}
 			});
-			// (what each file's breakpoints kept and what values it told, last, of the version of it served)
-			const stopped = new Map<string, RecordedStop[]>();
-			const seen = new Map<string, PageValues>();
-			const show = (file: string): void => {
-				const { version, source } = sources.get(file) ?? {};
-				const ran = (stopped.get(file) ?? []).filter((stop) => stop.version === version);
-				const values = seen.get(file);
-
-				if (ran.length > 0 || (values !== undefined && values.version === version)) {
-					hub.publish(`preview.values.${String(port)}`, pageValues(workspace + "/" + file, source, values?.version === version
-						? values
-						: { "calls": [], "values": [] }, ran));
-				}
-			};
-			const unstopped = onStops(tag, function(stops) {
-				for (const file of new Set(stops.map((stop) => stop.file))) {
-					stopped.set(file, stops.filter((stop) => stop.file === file));
-					show(file);
-				}
-			});
-			const unseen = onValues(tag, function(values) {
-				seen.set(values.file, values);
-				show(values.file);
+			const unseen = watchPageValues(tag, workspace, (file) => sources.get(file), function(event) {
+				hub.publish(`preview.values.${String(port)}`, event);
 			});
 			const unfollow = hub.subscribe(WORKSPACE_CHANGED, function(data) {
 				for (const change of data as WorkspaceChange[]) {
@@ -251,24 +221,19 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 
 				unfollow();
 				unplaced.dispose();
-				unstopped();
 				unseen();
 				unprofiled();
 				unserve();
 				server.stop();
 
 				// (asked before its window closes, which ends its realms)
-				const realms = watching.realms();
-				const asked = realms.length > 0
-					? await askRealms({ "ask": "ran", "realms": realms })
-					: [];
+				const { answers, versions, took } = await pages.ran();
 
 				// (and said before it closes, which forgets them)
 				const reached = effects(port);
 
 				hub.publish("preview.close", { "port": port });
-				unheard();
-				watching.stop();
+				pages.stop();
 
 				// (each function's time in all the page's profiles, as a share of all they sampled)
 				const sampled = await Promise.all(profiles);
@@ -280,25 +245,6 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 						(profiled[file] ??= []).push(...functions.map((each) => ({ ...each, "profiledMs": profiledMs })));
 					}
 				}
-
-				// (each file's lines as its last version ran them: a page that went before a save ran the one before)
-				const versions = versionsOf([
-					...went,
-					...asked
-				]);
-				const answers = [
-					...went,
-					...asked
-				].map((answer) => ({
-					...answer,
-					"ran": Object.fromEntries(Object.entries(answer.ran ?? {}).filter(([file]) => answer.versions?.[file] === versions[file]))
-				}));
-
-				// (what its own sampler says, each file as its last version ran; on the code, a profile someone took says more: its calls)
-				const took = [
-					...went,
-					...asked
-				].flatMap((answer) => answer.took ?? []).filter((each) => each.version === versions[each.file]);
 
 				// (a dev server ends by being stopped, as it's meant to: that's a clean exit, not a run cut short)
 				await run.keep({
@@ -316,13 +262,14 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 							"names": ["run|" + entry]
 						}
 					},
+					// (on the code, a profile someone took says more than its own sampler: its calls)
 					"profiled": sampled.length > 0
 						? profiled
 						: await tookTimes(took, (file) => sources.get(file)?.source),
 					"took": took,
 					"effects": reached
 				});
-				stopping.end({ "realms": realms.length + went.length });
+				stopping.end({ "realms": answers.length });
 			});
 
 			const url = new URL(address, location.href).href;

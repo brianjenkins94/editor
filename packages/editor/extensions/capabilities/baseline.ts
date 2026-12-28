@@ -7,6 +7,7 @@ import { createPool, roomFor } from "@brianjenkins94/pool";
 import { add, consumerOf, surfaceEntries } from "@brianjenkins94/util/silo/detect";
 import { JOIN, joinedBefore, joinsWanted, syncConsumer, syncPackages } from "@brianjenkins94/util/silo/evidence";
 import { baselinePath, checked, LOCAL_DIR, versioned, VERSIONS, versionsPath } from "@brianjenkins94/util/silo/layout";
+import { sleep } from "@brianjenkins94/util/sleep";
 import * as vscode from "vscode";
 import { resolvedSince } from "./resolved";
 
@@ -23,9 +24,22 @@ const RETRY_MS = 2000;
 
 const SETTLE_MS = 1500;
 
+// (how long a program has to start before packages are read beside it: its own come first)
+const STARTS_MS = 30_000;
+
 const CODE = /\.[cm]?[jt]sx?$/u;
 
 interface VersionsFile { "from": string; "packages": Record<string, { "version": string; "tarball"?: string; "platform"?: true; "link"?: string }> }
+
+let startedAt = -Infinity;
+
+// Once no program has just started: a first read of a repository's packages, about 760 of them, is as much work as a dev
+// server's start, and nothing waits for it.
+async function quiet(): Promise<void> {
+	for (let left = startedAt + STARTS_MS - performance.now(); left > 0; left = startedAt + STARTS_MS - performance.now()) {
+		await sleep(left);
+	}
+}
 
 function packageWorker(context: vscode.ExtensionContext): { "read": (name: string, version: string, tarball: string | undefined, slices: Slice[]) => Promise<{ "caps": string[]; "slices": Record<string, string[] | null> }>; "end": () => void; "failed": () => boolean } {
 	const worker = new Worker(vscode.Uri.joinPath(context.extensionUri, "packages.js").toString(true), { "name": "packages" });
@@ -253,7 +267,7 @@ async function readPackages(context: vscode.ExtensionContext, resolved: Versions
 			try {
 				const answer = await pool.run(asked.length > 0
 					? "slice"
-					: "read", 1 + asked.length, async (worker) => worker.read(name, version, tarball, asked).catch((error: unknown) => {
+					: "read", 1 + asked.length, async (worker) => quiet().then(async () => worker.read(name, version, tarball, asked)).catch((error: unknown) => {
 					if (worker.failed()) {
 						pool.retire(worker);
 					}
@@ -420,7 +434,9 @@ export function keepBaseline(context: vscode.ExtensionContext, log?: Logger): vo
 		}
 	};
 
-	context.subscriptions.push(watcher, watcher.onDidCreate(sync), watcher.onDidChange(sync), vscode.workspace.onDidChangeConfiguration((event) => {
+	context.subscriptions.push(vscode.debug.onDidStartDebugSession(() => {
+		startedAt = performance.now();
+	}), watcher, watcher.onDidCreate(sync), watcher.onDidChange(sync), vscode.workspace.onDidChangeConfiguration((event) => {
 		if (event.affectsConfiguration("silo.baseline")) {
 			sync();
 		}

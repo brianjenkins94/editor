@@ -128,13 +128,12 @@ export class Worker extends EventEmitter {
 
 // A port, which posts where it's made to: a thread's parentPort to its host, and one of a channel's to the other. What
 // comes waits until something listens, as Node's port holds it until a listener starts it (D-27), and one that's listened
-// to keeps the process going until it's closed or unref'd.
+// to, or ref'd, keeps the process going until it's closed or unref'd.
 export class MessagePort extends EventEmitter {
 	private readonly post: ((value: unknown, transfer?: Transferable[]) => void) | undefined;
 	private readonly came: unknown[] = [];
 	private started = false;
 	private closed = false;
-	private refed = true;
 	// (closed with the other end of its channel)
 	private other: MessagePort | undefined;
 
@@ -144,12 +143,12 @@ export class MessagePort extends EventEmitter {
 		this.on("newListener", (name) => {
 			if (name === "message") {
 				this.start();
-				this.lasts(true);
+				this.ref();
 			}
 		});
 		this.on("removeListener", (name) => {
-			if (name === "message") {
-				this.lasts(this.listenerCount("message") > 0);
+			if (name === "message" && this.listenerCount("message") === 0) {
+				this.unref();
 			}
 		});
 	}
@@ -208,21 +207,13 @@ export class MessagePort extends EventEmitter {
 	}
 
 	public ref(): void {
-		this.refed = true;
-		this.lasts(this.listenerCount("message") > 0);
+		if (!this.closed) {
+			keep(this);
+		}
 	}
 
 	public unref(): void {
-		this.refed = false;
 		letGo(this);
-	}
-
-	private lasts(listened: boolean): void {
-		if (listened && this.refed && !this.closed) {
-			keep(this);
-		} else {
-			letGo(this);
-		}
 	}
 
 	private deliver(): void {
@@ -345,6 +336,16 @@ if (isEntry(import.meta)) {
 
 	// A Worker keeps its process going until its thread ends, which it hears once.
 	const { keeps } = await import("./alive");
+	const { port1 } = new MessageChannel();
+	const deaf = (): undefined => undefined;
+
+	// (as does a port that's ref'd, until its last listener goes)
+	port1.ref();
+	assert.equal(keeps(port1), true);
+	port1.on("message", deaf);
+	port1.off("message", deaf);
+	assert.equal(keeps(port1), false);
+
 	let tell: (told: Said) => void;
 	const ended: number[] = [];
 

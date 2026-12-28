@@ -516,7 +516,12 @@ export function installWorkspaceTools(vscode: typeof vscodeApi, hub: Hub, fix: (
 		const folder = packageFolderOf(pattern);
 
 		if (folder === undefined) {
-			return vscode.workspace.findFiles(pattern, excludeFor(pattern), most);
+			// (from the folder the pattern names, if it starts with one: a search of the whole workspace takes half a minute in a big one)
+			const [, base, rest] = /^((?:[^*?{}[\]/]+\/)+)(.+)$/u.exec(pattern) ?? [];
+
+			return vscode.workspace.findFiles(base === undefined
+				? pattern
+				: new vscode.RelativePattern(uriOf(base.slice(0, -1)), rest), excludeFor(pattern), most);
 		}
 
 		const selector = {

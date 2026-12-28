@@ -1,5 +1,6 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import { onValues, ownEditor } from "../shared/coverage";
 
 // (a program the debugger runs: a JavaScript or TypeScript file, not a declaration file)
 const PROGRAM = /(?<!\.d)\.[cm]?[jt]sx?$/u;
@@ -16,13 +17,20 @@ const programOf = (session: vscodeApi.DebugSession): string => String(session.co
 // The program you're editing runs again each time you save it, live (F-59): a debug session started without debugging,
 // so no breakpoint stops it, and without its toolbar, status bar, view or Debug Console, whose values show in the Margin
 // once it ends. It asks nothing (D-17). It stops after a few seconds (D-33), an edit stops it, and your own run of the file
-// stops it and holds off the next.
+// stops it and holds off the next. A page's module isn't run beside its page: the page has the edit, and without one the
+// module fails, in place of what the page saw.
 export function installLiveRuns(vscode: typeof vscodeApi, parent: Logger): void {
 	// (each program's live run while it runs, and your own runs, by their sessions)
 	const running = new Map<string, vscodeApi.DebugSession>();
 	const starting = new Set<string>();
 	const yours = new Map<string, string>();
+	// (what a page has loaded, while anything of yours still runs, as its server does)
+	const paged = new Set<string>();
 	let saved: ReturnType<typeof setTimeout> | undefined;
+
+	onValues(`${ownEditor()}:preview-`, function({ file }) {
+		paged.add(`${vscode.workspace.workspaceFolders?.[0]?.uri.path ?? "/workspace"}/${file}`);
+	});
 
 	function stop(path: string): void {
 		const session = running.get(path);
@@ -101,6 +109,14 @@ export function installLiveRuns(vscode: typeof vscodeApi, parent: Logger): void 
 	});
 	vscode.workspace.onDidSaveTextDocument(function(document) {
 		if (document.uri.scheme !== "file" || !PROGRAM.test(document.uri.path) || document !== vscode.window.activeTextEditor?.document) {
+			return;
+		}
+
+		if (yours.size === 0) {
+			paged.clear();
+		}
+
+		if (paged.has(document.uri.path)) {
 			return;
 		}
 

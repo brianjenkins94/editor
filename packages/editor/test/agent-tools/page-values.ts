@@ -56,4 +56,10 @@ test("a page's values show beside its code, and change as it's used", async () =
 	await beside(/count =\s*2/u).waitFor({ "timeout": 10_000 });
 	await beside(/if\s*then/u).waitFor();
 	await beside(/return\s*"2 times"/u).waitFor();
+
+	// as it's edited: the page's own values still, not those of the module run without its page
+	await ask("files.write", { "path": "counter/main.ts", "content": COUNTER.replace("count = 0", "count = 40") });
+	await beside(/count =\s*40/u).waitFor({ "timeout": 30_000 });
+	await button.dispatchEvent("click");
+	await beside(/count =\s*41/u).waitFor({ "timeout": 10_000 });
 });

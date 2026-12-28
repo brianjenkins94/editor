@@ -1,0 +1,8 @@
+{
+  "title": "A first start waits on less",
+  "why": "`npm run dev` on this repository, just after it's first opened, takes 20 s or so to its window and 20 s more to its first page; a second start takes 9 s and 3 s (2026-12-27). A small project's takes the real Vite about 4 s from its command, once it has run before: two of rolldown's threads start one after the other. What's left of it, biggest first. Every program waits until each of about 900 packages has a version, 10 to 15 s the first time a repository is opened, though it needs only its own packages' (F-48); asking for 96 at once rather than 32 was hardly faster. About 4 s goes to making packages' code ready to run, once a session: it's kept in what the session's runs share, so a reload loses it, and the packages' reader could keep it on disk beside them. Vite's own bundling of Web Awesome and lucide is 9 s, the first time only.",
+  "parent": "F-48",
+  "needs": [
+    "F-48"
+  ]
+}

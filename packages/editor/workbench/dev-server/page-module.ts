@@ -11,7 +11,8 @@ function shifted(code: string, lines: number): string {
 	});
 }
 
-// What a page's own server makes of its modules: the runtime its JSX calls, and the address of an import its import map
+// What a page's own server makes of its modules: the runtime its JSX calls (or `preserve`, for a server that compiles it
+// itself), and the address of an import its import map
 // can't find.
 export interface PageOptions { "jsx"?: string; "resolve"?: (specifier: string) => Promise<string | undefined> }
 
@@ -59,8 +60,9 @@ export async function compiled(code: string, name: string, tag: string, stops: n
 	const output = ts.transpileModule(code, {
 		"fileName": name,
 		"compilerOptions": {
-			"jsx": ts.JsxEmit.ReactJSX,
-			"jsxImportSource": jsx,
+			...jsx === "preserve"
+				? { "jsx": ts.JsxEmit.Preserve }
+				: { "jsx": ts.JsxEmit.ReactJSX, "jsxImportSource": jsx },
 			"module": ts.ModuleKind.ESNext,
 			"target": ts.ScriptTarget.ESNext,
 			"inlineSourceMap": true,

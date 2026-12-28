@@ -223,7 +223,8 @@ export function decidedSince(policy: Policy, { capability, resource, dangerous }
 // How a call goes: as the policy decides it, or, where it asks, as the person answers (D-16). A live run gives what a rule
 // gives, makes a read the policy allows, and skips the rest (D-17). A package's call the policy would ask about goes on
 // unasked where its baseline knows the package to do it (D-36). A write to the run's temporary folder goes on unasked too,
-// as a tool's cache there does, ESLint's jiti's: nothing outside the session's runs sees that folder.
+// as a tool's cache there does, ESLint's jiti's: nothing outside the session's runs sees that folder. Nor does anything
+// outside the run see its own node_modules, where Vite puts a config it bundled.
 function answerOf(gate: Gate, capability: string, resource: string, callee: string): Answered {
 	const dangerous = isDangerous(capability);
 	const trigger = gate.live === true
@@ -241,7 +242,7 @@ function answerOf(gate: Gate, capability: string, resource: string, callee: stri
 
 	const disposition = effectiveDisposition(gate.policy, capability, resource, dangerous, { "trigger": trigger });
 	const undenied = disposition === "allow" || disposition === "review";
-	const temporary = capability === "fs:write" && gate.tmp !== undefined && (resource === gate.tmp || resource.startsWith(gate.tmp + "/"));
+	const temporary = capability === "fs:write" && gate.tmp !== undefined && (resource === gate.tmp || resource.startsWith(gate.tmp + "/") || resource.startsWith("/node_modules/"));
 
 	if (gate.live === true) {
 		return {
@@ -1072,6 +1073,8 @@ if (isEntry(import.meta)) {
 	asked.length = 0;
 	program.mkdirSync("/tmp/cache", { "recursive": true });
 	program.writeFileSync("/tmp/cache/config.mjs", "c");
+	// (as is one to the run's own node_modules)
+	program.mkdirSync("/node_modules/.vite-temp", { "recursive": true });
 	assert.deepEqual(asked, []);
 	run.policy = withRule(EMPTY_POLICY, "fs:write", "/tmp/cache/config.mjs", "deny");
 	assert.throws(() => {
