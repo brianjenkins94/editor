@@ -123,10 +123,12 @@ test("Vite's own server serves a page, in the window its package's dev script op
 			"const server = await createServer({ \"configFile\": false, \"define\": { \"CONSTANTS\": JSON.stringify([fs.constants, fs.promises.constants]) }, \"server\": { \"port\": 4325 } });",
 			"",
 			"await server.listen();",
+			"console.log(`Open http://localhost:4325/pages/index.html`);",
 			""
 		].join("\n"),
+		// (the page its server says to open)
 		// eslint-disable-next-line webawesome/no-html-in-strings -- it's the page a program in the test serves
-		"served/index.html": "<body><script type=\"module\" src=\"/main.ts\"></script></body>\n",
+		"served/pages/index.html": "<body><script type=\"module\" src=\"/main.ts\"></script></body>\n",
 		// (Vite's cache)
 		".silo/policy.json": writesAllowed("/workspace/served/node_modules/.vite"),
 		"served/main.ts": "import { h } from \"preact\";\n\nconst said: string = \"served by Vite, with \" + typeof h + \" and \" + CONSTANTS.length;\n\ndocument.body.textContent = said;\n"

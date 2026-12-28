@@ -1455,6 +1455,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		} else if (failed === undefined) {
 			try {
 				packages.requireFrom(here)(specifier);
+				await packages.settling(specifier, here);
 			} catch (error) {
 				failed = error;
 			}
@@ -1577,6 +1578,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 					return world.program.module(specifier, packages.requireFrom(from)(specifier));
 				},
+				"settling": (specifier, from) => packages.settling(specifier, from),
 				"resolve": own,
 				"place": (file) => evaluatedIn(cwd, file),
 				"locate": (specifier, from) => packages.requireFrom(from).resolve(specifier)

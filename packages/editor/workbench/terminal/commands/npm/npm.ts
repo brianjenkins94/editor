@@ -102,7 +102,7 @@ function binShim(name: string, bin: string, packages: string[]): string {
 		"\tif (file !== undefined && !found) {",
 		"\t\tfound = true;",
 		"\t\tprocess.argv[1] = path.join(path.dirname(manifest), file);",
-		"\t\timport(process.argv[1]);",
+		"\t\tawait import(process.argv[1]);",
 		"\t}",
 		"}",
 		"",

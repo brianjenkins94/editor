@@ -119,6 +119,23 @@ test("npm test runs a package's tests, what they print and their exit code its o
 
 // npx runs a package's command as npm's node_modules/.bin holds it, and a script has it by its name: tsc is typescript's,
 // which the folder depends on.
+// (what it awaits holds nothing open, so only waiting for it keeps the run going, as Node does while it loads)
+test("a package that awaits as it loads is waited for: by a program that imports it, and by npx, whose command it is", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"package.json": JSON.stringify({ "name": "waiting", "type": "module" }),
+		"node_modules/slow/package.json": JSON.stringify({ "name": "slow", "version": "1.0.0", "type": "module", "main": "index.js", "bin": "index.js" }),
+		"node_modules/slow/index.js": "export let word = \"early\";\n\nconst { port1, port2 } = new MessageChannel();\n\nawait new Promise((resolve) => { port1.onmessage = resolve; port2.postMessage(1); });\nword = \"loaded\";\nconsole.log(\"slow is \" + word);\n",
+		"uses.ts": "import { word } from \"slow\";\n\nconst { word: again } = await import(\"slow\");\n\nconsole.log(\"uses \" + word + \" \" + again);\n"
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node uses.ts\n");
+	await expect(output).toContainText("uses loaded loaded", { "timeout": 60_000 });
+	await input.pressSequentially("clear; npx slow; echo exited $?\n");
+	await expect(output).toContainText(/slow is loaded\s*exited 0/u, { "timeout": 60_000 });
+});
+
 test("npx and a script run a dependency's command, its package fetched from npm", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...READABLE_TERMINAL,

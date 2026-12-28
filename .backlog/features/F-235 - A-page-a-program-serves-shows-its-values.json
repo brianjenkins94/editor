@@ -1,0 +1,5 @@
+{
+  "title": "A page a program serves shows its values",
+  "why": "A page served by the editor's own `vite` shows its values beside its code (F-87) and keeps the lines it ran. One a program serves with the real Vite, as this repository's `npm run dev` serves its components' pages, shows neither: its modules are compiled by that Vite, which knows nothing of either. Vite takes plugins, so the one a run loads could be given one that compiles the workspace's modules as the editor's own server does (packages/editor/workbench/page-module.ts), and what the page then tells would be gathered as that server's is. Found on 2026-12-27, when the components' pages first ran in the editor.",
+  "parent": "F-54"
+}

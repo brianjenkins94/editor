@@ -1,4 +1,4 @@
-import type { Context, Covered, Load, Locate, Observed, Purity, Resolve, Starting, Statement, Tell, Throwing, Time, Without } from "./machine";
+import type { Context, Covered, Load, Locate, Observed, Purity, Resolve, Settling, Starting, Statement, Tell, Throwing, Time, Without } from "./machine";
 import * as path from "node:path";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
@@ -24,11 +24,12 @@ export { timers } from "./timers";
 // `entering` is called as `statement` is, as a function that's one expression starts it.
 // `crashing` is given what ends the program with an error, for a host that hears of a rejection nothing handles.
 // `place` is where a file's imports are found from, for one that isn't where it says it is, as node -e's code is.
+// `settling` is what a package it loaded is still waiting on, as one that awaits at its top level is.
 // `throwing` is told of each thing thrown, before anything takes it.
 // `context` is what the host keeps for what the program does later, as AsyncLocalStorage's stores (D-23).
 // `origins`, with `told`, has each value told say which it came from, and what's put in an object told too (F-226).
 // `without` is the statements coverage counts that the program goes without, to see what notices (F-125).
-export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ending"?: () => boolean; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "origins"?: boolean; "without"?: readonly Without[]; "place"?: (file: string) => string; "throwing"?: Throwing; "context"?: Context }
+export interface RunOptions extends Time { "globals"?: Record<string, unknown>; "load"?: Load; "resolve"?: Resolve; "locate"?: Locate; "settling"?: Settling; "statement"?: Statement; "entering"?: Statement; "starting"?: Starting; "told"?: Tell; "effects"?: Map<unknown, string>; "imports"?: string[]; "lasts"?: () => Promise<unknown> | undefined; "ending"?: () => boolean; "ticks"?: () => void; "skipping"?: (skip: (skips: boolean) => void) => void; "crashing"?: (crash: (error: unknown) => void) => void; "origins"?: boolean; "without"?: readonly Without[]; "place"?: (file: string) => string; "throwing"?: Throwing; "context"?: Context }
 
 // By file, the lines its statements started on (from 0, as TypeScript counts them), how many times each of its statements
 // did, what went through its sites (D-11) and how its functions' calls went (D-12), and what it threw, if it did.
@@ -46,6 +47,7 @@ export async function run(file: string, options: RunOptions = {}): Promise<Run> 
 	machine.ticks = options["ticks"];
 	machine.begun = options["starting"];
 	machine.locate = options["locate"];
+	machine.settling = options["settling"];
 	machine.without = options["without"];
 	machine.place = options["place"];
 	machine.throwing = options["throwing"];
@@ -1911,6 +1913,46 @@ if (isEntry(import.meta)) {
 		})).error, undefined);
 		assert.deepEqual(logged, [
 			["own", 1]
+		]);
+
+		// A package still loading, as one that awaits at its top level is, is waited for: by a module that imports it, before its
+		// first statement, and by an import() of it. What it throws is what they throw.
+		logged.length = 0;
+		const slow: Record<string, { "exports": { "__esModule": boolean; "word"?: string }; "settling": Promise<void> }> = {};
+		const loading = await run(await program("slow.ts", [
+			"import { word } from \"slow\";",
+			"",
+			"console.log(word, (await import(\"later\")).word);",
+			"",
+			"await import(\"broken\").catch((error) => { console.log(error.message); });"
+		]), {
+			"globals": { "console": console },
+			"load": function(specifier) {
+				const exports: { "__esModule": boolean; "word"?: string } = { "__esModule": true };
+
+				slow[specifier] ??= {
+					"exports": exports,
+					"settling": new Promise(function(resolve, reject) {
+						setTimeout(function() {
+							if (specifier === "broken") {
+								reject(new Error("It broke."));
+							}
+
+							exports.word = specifier;
+							resolve();
+						}, 5);
+					})
+				};
+
+				return slow[specifier].exports;
+			},
+			"settling": (specifier) => slow[specifier].settling
+		});
+
+		assert.equal(loading.error, undefined);
+		assert.deepEqual(logged, [
+			["slow", "later"],
+			["It broke."]
 		]);
 
 		// A CommonJS file has require, module and exports, as Node's has: another's exports, a package's and a .json file's, each

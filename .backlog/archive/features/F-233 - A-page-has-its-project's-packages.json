@@ -1,5 +1,6 @@
 {
   "title": "A page has its project's packages",
   "why": "A page whose folder has no package.json of its own, as one served from a project's `rows/` is, gets the packages of the nearest one above it, as Node and Vite find them. Its import map is made from its own folder's alone (packages/editor/workbench/page-imports.ts), so on 2026-12-27 a page under a project that asks for React 19 loaded React 18.2, almostnode's default, and any other package would not have been found.",
-  "parent": "F-54"
+  "parent": "F-54",
+  "went": "Built on 2026-12-27: a page's packages are those of the nearest package.json to its folder, and its JSX the nearest tsconfig.json's (F-54)."
 }

@@ -17,7 +17,8 @@ import { PRELOAD } from "./preload";
 async function profile<T>(files: string[], root: string, run: (env: NodeJS.ProcessEnv) => T, parent: Logger): Promise<T> {
 	using span = parent.span("silo.profile.run", { "files": files.length });
 
-	const inspects = await import("node:inspector").then(({ Session }) => typeof new Session().connect === "function", () => false);
+	// (one that isn't there says so as it's made)
+	const inspects = await import("node:inspector").then(({ Session }) => typeof new Session().connect === "function").catch(() => false);
 
 	if (!inspects) {
 		return run(process.env);

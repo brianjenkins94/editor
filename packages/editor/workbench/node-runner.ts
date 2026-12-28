@@ -35,7 +35,7 @@ export interface NodeRunner {
 	"runs": RunRegistry;
 	"debug": (file: string, cwd: string, hooks: NodeRunHooks & { "args"?: string[] }) => Promise<number>;
 	// (a window onto a port a run serves, for as long as it does)
-	"openWindow": (port: number) => void;
+	"openWindow": (port: number, path?: string) => void;
 	"closeWindow": (port: number) => void;
 	"startDevServer": (port: number, root: string) => Promise<string>;
 	"stopDevServer": (port: number) => Promise<void>;
@@ -112,8 +112,8 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 
 			return exitOf(result);
 		},
-		"openWindow": function(port) {
-			void requestOnce(hub, "preview.open", { "port": port, "run": true }, { "timeoutMs": 30_000 }).catch(() => undefined);
+		"openWindow": function(port, path) {
+			void requestOnce(hub, "preview.open", { "port": port, "path": path, "run": true }, { "timeoutMs": 30_000 }).catch(() => undefined);
 		},
 		"closeWindow": function(port) {
 			hub.publish("preview.close", { "port": port });

@@ -253,13 +253,16 @@ function dynamicImport(machine: Machine, frame: Frame): void {
 	machine.leave(machine.spawn(function(each) {
 		const imported = each.source(specifier, from);
 
-		// (the module's frame leaves no value, so the task ends with the namespace under it)
-		each.values.push(imported instanceof Module
-			? imported.namespace(each)
-			: packageNamespace(imported));
-
 		if (imported instanceof Module) {
+			// (the module's frame leaves no value, so the task ends with the namespace under it)
+			each.values.push(imported.namespace(each));
 			each.start(imported);
+		} else {
+			const settling = each.settlingOf(specifier, from);
+
+			each.values.push(settling === undefined
+				? packageNamespace(imported)
+				: settling.then(() => packageNamespace(imported)));
 		}
 	}));
 }

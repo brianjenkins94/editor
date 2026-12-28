@@ -89,7 +89,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const tab = await rpc.request("virtual.tab") as string;
 			const base = location.pathname.slice(0, location.pathname.indexOf("/__vscode__/") + 1);
 			const address = virtualUrl(base, tab, port);
-			const jsx = await jsxSourceOf(folder);
+			const jsx = await jsxSourceOf(workspace, folder);
 			// (the import map the page was last given, made as it's served: what its modules' imports are looked up in)
 			let imports: Record<string, string> | undefined;
 			const resolver = createPageResolver(vscode, folder, address, () => (imports ??= importsOf(workspace, folder, address)), function(text) {

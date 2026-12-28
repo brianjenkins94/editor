@@ -549,14 +549,20 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 	};
 
 	const CHANGE_TYPES: Record<WorkspaceChange["type"], FileChangeType> = { "added": FileChangeType.ADDED, "changed": FileChangeType.UPDATED, "deleted": FileChangeType.DELETED };
+	const inWorkspace = (path: string): boolean => path === "/workspace" || path.startsWith("/workspace/");
 	const inGit = (path: string): boolean => /\/\.git(?:\/|$)/u.test(path);
 	const found = statCache<IStat>();
-	const forget = found.forget;
+	// (what each folder holds: Quick Open lists every folder there is at each key)
+	const held = statCache<[string, FileType][]>();
+	const forget = (changes: readonly WorkspaceChange[]): void => {
+		found.forget(changes);
+		held.forget(changes);
+	};
 	const apply = (changes: WorkspaceChange[]): void => {
 		forget(changes);
 
 		for (const change of changes) {
-			if ((change.path === "/workspace" || change.path.startsWith("/workspace/"))) {
+			if (inWorkspace(change.path)) {
 				persist(change.path);
 
 				if (!inGit(change.path)) {
@@ -603,7 +609,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 				}
 
 				// (only the workspace's changes are told, so what's elsewhere, as in /tmp, is asked for each time)
-				if (resource.path === "/workspace" || resource.path.startsWith("/workspace/")) {
+				if (inWorkspace(resource.path)) {
 					found.remember(resource.path, result);
 				}
 			} else {
@@ -626,7 +632,22 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 		}),
 
 		"readdir": (resource): Promise<[string, FileType][]> => settled(() => {
-			return orNotFound(() => fs.readdirSync(resource.path, { "withFileTypes": true })).map((entry): [string, FileType] => [entry.name, fileType(entry.isSymbolicLink() ? fs.statSync(resource.path.replace(/\/$/u, "") + "/" + entry.name) : entry)]);
+			const path = resource.path.replace(/\/$/u, "");
+			const kept = held.get(path);
+
+			if (kept !== undefined && kept !== null) {
+				return [...kept];
+			}
+
+			const entries = orNotFound(() => fs.readdirSync(resource.path, { "withFileTypes": true }));
+			const listed = entries.map((entry): [string, FileType] => [entry.name, fileType(entry.isSymbolicLink() ? fs.statSync(path + "/" + entry.name) : entry)]);
+
+			// (what a link names can change where nothing here is told)
+			if (inWorkspace(path) && !entries.some((entry) => entry.isSymbolicLink())) {
+				held.remember(path, [...listed]);
+			}
+
+			return listed;
 		}),
 
 		"writeFile": (resource, content): Promise<void> => settled(() => {

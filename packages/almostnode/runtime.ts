@@ -630,6 +630,7 @@ function evaluate(module: Module, run: () => unknown, linked: Linked | undefined
 
 		await run();
 		module.loaded = true;
+		module.settling = undefined;
 	})();
 	module.settling.catch(failed);
 }
@@ -2344,6 +2345,12 @@ export class Runtime {
 		return require;
 	}
 
+  // The editor's: what a package `require` gave the file at `from` is still waiting on, as one that awaits at its top level
+  // is, for a program's import of it to wait for too.
+	public settling(specifier: string, from: string): Promise<void> | undefined {
+		return settlingOf(this.requireFrom(from), specifier);
+	}
+
   /**
    * Get the process object
    */
@@ -2465,6 +2472,16 @@ if (isEntry(import.meta)) {
 		disk.writeFileSync(`${folder}/npx.cjs`, `process.argv[1] = ${JSON.stringify(`${folder}/node_modules/said/command.js`)};\nmodule.exports = import(process.argv[1]);`);
 		assert.deepEqual((await (load("npx.cjs", ["node", `${folder}/npx.cjs`]) as Promise<{ "did": string[] }>)).did, ["ran"]);
 		assert.deepEqual((program("said/command.js") as { "did": string[] }).did, []);
+
+		// What a program's own import of one that awaits waits for, until it's done.
+		disk.writeFileSync(`${folder}/node_modules/said/waits.mjs`, "export let word;\nawait Promise.resolve();\nword = \"waited\";");
+		const waiting = new Runtime({ "cwd": folder });
+		const waited = waiting.requireFrom(`${folder}/program.js`)("said/waits.mjs") as { "word"?: string };
+
+		assert.equal(waited.word, undefined);
+		await waiting.settling("said/waits.mjs", `${folder}/program.js`);
+		assert.equal(waited.word, "waited");
+		assert.equal(waiting.settling("said/waits.mjs", `${folder}/program.js`), undefined);
 
 		// One whose isEntry block awaits, as util's env does, doesn't await at its top level, so what imports it is all
 		// there as a require returns it, as backlog's command line takes juvy.

@@ -7,6 +7,7 @@ import { EVAL_DIR, evaluated } from "../../../../shared/evaluated";
 import { isNodeTestFile } from "../../../../shared/test-selection";
 import { pipedIn, toBytes } from "../../bytes";
 import { filesUnder, isGlob, matchesGlob } from "../../files";
+import { pageSaid } from "../../page-said";
 import { resolvePosix } from "../../paths";
 
 export type NodeInvocation = ({ "file": string; "args": string[] } | { "code": string; "print": boolean; "module"?: boolean; "args": string[] } | { "tests": string[] }) & { "imports"?: string[] } | { "unsupported": string; "exitCode": number };
@@ -206,6 +207,7 @@ export function create({ runner, writeLive, typing, screen, captured, origin }: 
 			});
 			// (the port its window is onto)
 			let shown: number | undefined;
+			const { heard, pageOf } = pageSaid();
 			const ended = (exitCode: number): { "stdout": string; "stderr": string; "exitCode": number } => {
 				if (shown !== undefined) {
 					runner.closeWindow(shown);
@@ -222,14 +224,19 @@ export function create({ runner, writeLive, typing, screen, captured, origin }: 
 				// (a package's dev script opens a window onto what it serves, as `vite` does, F-54)
 				if (event === "dev" && shown === undefined) {
 					shown = port;
-					runner.openWindow(port);
+					void pageOf(port).then((path) => {
+						runner.openWindow(port, path);
+					});
 				}
 			};
 
 			try {
 				return ended(await runner.debug(file, ctx.cwd, {
 					"run": run.id,
-					"onOutput": output,
+					"onOutput": function(stream, data) {
+						output(stream, data);
+						heard(data);
+					},
 					"signal": controller.signal,
 					"args": programArgs,
 					"env": env,

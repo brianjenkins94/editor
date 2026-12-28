@@ -707,7 +707,8 @@ function switchStatement(machine: Machine, frame: Frame): void {
 export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 	// Phase 0 links the module: its functions are declared and its imports bound before any statement runs, and the files
 	// it imports run first, each once: a module that had already started when its frame is reached (queued by one
-	// importer, then started above another that ran first) leaves. Then one phase per statement.
+	// importer, then started above another that ran first) leaves. Then one phase per statement, the first once every package
+	// it imports has settled.
 	[
 		ts.SyntaxKind.SourceFile,
 		function(machine, frame) {
@@ -721,10 +722,21 @@ export const STATEMENTS: [ts.SyntaxKind, Handler][] = [
 
 			if (frame.phase === 0) {
 				machine.modules.get((frame.node as ts.SourceFile).fileName).linked = true;
-				machine.link(frame.node as ts.SourceFile, frame.scope);
+				frame.value = machine.link(frame.node as ts.SourceFile, frame.scope);
 				frame.phase = 1;
 
 				return;
+			}
+
+			if (frame.value instanceof Promise) {
+				machine.awaiting = { "frame": frame, "value": frame.value };
+				frame.value = undefined;
+
+				return;
+			}
+
+			if (frame.value !== undefined && "thrown" in (frame.value as Settled)) {
+				throw (frame.value as { "thrown": unknown }).thrown;
 			}
 
 			if (frame.phase - 1 < statements.length) {

@@ -15,6 +15,17 @@ const CONDITIONS = new Set([
 	"default"
 ]);
 
+// The nearest file of a name to a folder: in it, or in one above it up to the workspace's, as Node and TypeScript look.
+export function nearest(workspace: string, folder: string, name: string): string | undefined {
+	if (fs.existsSync(`${folder}/${name}`)) {
+		return `${folder}/${name}`;
+	}
+
+	return folder.startsWith(workspace + "/")
+		? nearest(workspace, folder.slice(0, folder.lastIndexOf("/")), name)
+		: undefined;
+}
+
 function manifestIn(folder: string): Manifest | undefined {
 	try {
 		return JSON.parse(fs.readFileSync(`${folder}/package.json`, "utf8")) as Manifest;
@@ -204,13 +215,13 @@ function registryEntries(pins: ReturnType<typeof pinsOf>, name: string, range: s
 	];
 }
 
-// Where a page's bare imports load from: each dependency its folder's package.json declares, from esm.sh, at the version
+// Where a page's bare imports load from: each dependency the nearest package.json to its folder declares, from esm.sh, at the version
 // the editor pinned for the workspace (F-48), or the range it declares where none is pinned. One that isn't the registry's
 // (a tarball, or a folder's) is the server's to serve, from the workspace's node_modules, and what it depends on is the
 // page's too, where the page doesn't declare it. `server` is the server's address, which each of the package's has in front,
 // as its modules' own relative imports do: a module reached both ways is one.
 export function importsOf(workspace: string, folder: string, server: string): Record<string, string> {
-	const manifest = manifestIn(folder);
+	const manifest = manifestIn(nearest(workspace, folder, "package.json")?.replace(/\/package\.json$/u, "") ?? folder);
 	const pins = pinsOf(workspace);
 	const declared = new Map(Object.entries({
 		...manifest?.devDependencies,
@@ -286,6 +297,11 @@ if (isEntry(import.meta)) {
 		// package depends on.
 		assert.equal(imports["ms"], registryUrl("ms", "2.1.3", ""));
 		assert.equal(imports["uqr"], registryUrl("uqr", "0.1.2", ""));
+
+		// A page in a folder below its package's has the package's.
+		await write("app/pages/index.html", "");
+		assert.deepEqual(importsOf(root, `${root}/app/pages`, "/__virtual__/tab/5173/"), imports);
+		assert.deepEqual(importsOf(root, `${root}/none`, "/__virtual__/tab/5173/"), {});
 
 		// A folder's and a tarball's from the page's server, each by its exports: a pattern's for each file it matches, and
 		// none for what a page can't load.

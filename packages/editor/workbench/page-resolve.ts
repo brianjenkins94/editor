@@ -2,6 +2,7 @@ import type * as vscodeApi from "vscode";
 import { isEntry } from "@brianjenkins94/util/env";
 import { fs } from "@zenfs/core";
 import { runInSession } from "../run/session";
+import { nearest } from "./page-imports";
 
 // (what the editor's vite stand-in says a plugin answered: run/vite.ts)
 const ANSWER = /\0vite (.*)\n/u;
@@ -19,12 +20,12 @@ const BARE = /^(?![./]|[a-z][\d+.a-z-]*:\/\/|data:|blob:)/iu;
 const STYLES = "@css/";
 const MADE = "@id/";
 
-// The runtime a page's JSX compiles to calls of: its folder's tsconfig.json's, whichever package a module of it is from.
-export async function jsxSourceOf(folder: string): Promise<string> {
+// The runtime a page's JSX compiles to calls of: the nearest tsconfig.json's to its folder, whichever package a module of it is from.
+export async function jsxSourceOf(workspace: string, folder: string): Promise<string> {
 	const { "default": ts } = await import("typescript");
-	const config = `${folder}/tsconfig.json`;
+	const config = nearest(workspace, folder, "tsconfig.json");
 
-	if (!fs.existsSync(config)) {
+	if (config === undefined) {
 		return "react";
 	}
 
@@ -165,12 +166,13 @@ if (isEntry(import.meta)) {
 	const root = await fs.promises.mkdtemp("/page-resolve-");
 
 	try {
-		// A page's JSX is its folder's tsconfig.json's, one it extends included, and React's where it says nothing.
+		// A page's JSX is the nearest tsconfig.json's, one it extends included, and React's where there's none.
 		await fs.promises.mkdir(`${root}/app`);
 		await fs.promises.writeFile(`${root}/tsconfig.json`, JSON.stringify({ "compilerOptions": { "jsx": "react-jsx", "jsxImportSource": "preact" } }));
 		await fs.promises.writeFile(`${root}/app/tsconfig.json`, JSON.stringify({ "extends": "../tsconfig.json" }));
-		assert.equal(await jsxSourceOf(`${root}/app`), "preact");
-		assert.equal(await jsxSourceOf(`${root}/elsewhere`), "react");
+		assert.equal(await jsxSourceOf(root, `${root}/app`), "preact");
+		assert.equal(await jsxSourceOf(root, `${root}/elsewhere/pages`), "preact");
+		assert.equal(await jsxSourceOf(`${root}/elsewhere`, `${root}/elsewhere/pages`), "react");
 
 		const resolver = createPageResolver(undefined, `${root}/app`, "/at/", () => ({ "ms": "https://esm.sh/ms@2.1.3?dev", "ms/": "https://esm.sh/ms@2.1.3&dev/" }), () => { /* nothing runs */ });
 

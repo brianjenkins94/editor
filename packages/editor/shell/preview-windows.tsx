@@ -313,9 +313,9 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 	// windows closing don't stop the server, as a browser's tab closing doesn't; a run says it's listening a moment before its
 	// server answers here)
 	serve(hub, "preview.open", async (args) => {
-		const { port, run = false } = args as { "port": number; "run"?: boolean };
+		const { path = "/", port, run = false } = args as { "path"?: string; "port": number; "run"?: boolean };
 
-		const url = servers.get(port)?.url ?? await reached(`http://localhost:${String(port)}/`, run
+		const url = servers.get(port)?.url ?? await reached(`http://localhost:${String(port)}${path}`, run
 			? 10_000
 			: 0);
 

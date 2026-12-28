@@ -7,8 +7,8 @@ import { test } from "node:test";
 
 import { sharedSession } from "../architecture-harness";
 
-// (as a person who shares the tab when asked)
-const session = sharedSession("styles-needed", { "chromium": { "args": ["--auto-accept-this-tab-capture"] } });
+// (as a person who shares the tab when asked, in the full build: the headless shell takes no pictures of a tab)
+const session = sharedSession("styles-needed", { "chromium": { "channel": "chromium", "args": ["--auto-accept-this-tab-capture"] } });
 const { ask } = session;
 
 // eslint-disable-next-line webawesome/no-css-in-strings -- the stylesheet of a page in the test

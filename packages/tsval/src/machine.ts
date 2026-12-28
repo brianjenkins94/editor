@@ -27,6 +27,10 @@ const { "ReturnStatement": RETURN_STATEMENT } = ts.SyntaxKind;
 // program's own files.
 export type Load = (specifier: string, from: string) => unknown;
 
+// What a package the host loaded is still waiting on, as one that awaits at its top level is, if it is: what imports it
+// waits for it too.
+export type Settling = (specifier: string, from: string) => Promise<unknown> | undefined;
+
 // The program file a bare import names when it's one of the program's own, as a package of its repository is, and
 // undefined for a package the host loads: the host's, as it's the host that finds packages (D-7).
 export type Resolve = (specifier: string, from: string) => string | undefined;
@@ -334,6 +338,7 @@ export class Machine {
 	public ticks?: () => void;
 
 	public locate?: Locate;
+	public settling?: Settling;
 	public readonly arms = new Map<ts.Node, [number, number]>();
 	public readonly purity = new Map<ts.Node, Omit<Purity, "start" | "end">>();
 	// (the host's functions that are effects, by what to call them, as its console's)
@@ -887,6 +892,11 @@ export class Machine {
 		return loaded;
 	}
 
+	// What an import of a package waits for, where it's still settling.
+	public settlingOf(specifier: string, from: string): Promise<unknown> | undefined {
+		return this.settling?.(specifier, this.place?.(from) ?? from);
+	}
+
 	// A CommonJS file's exports, once it has run: now, above whatever asked for it, or as far as it's got in a cycle.
 	private exportsOf(module: Module): unknown {
 		if (!module.linked) {
@@ -990,12 +1000,21 @@ export class Machine {
 	}
 
 	// The module's functions are declared and its imports and re-exports bound, then the files they're from that haven't
-	// run are pushed above it, last first, so the first runs first.
-	public link(sourceFile: ts.SourceFile, scope: Scope): void {
+	// run are pushed above it, last first, so the first runs first. It gives what its packages are still waiting on, if any.
+	public link(sourceFile: ts.SourceFile, scope: Scope): Promise<unknown> | undefined {
 		const starting: Module[] = [];
+		const waits: Promise<unknown>[] = [];
 		// (a package loads here, from the host, before the program's files this one imports run)
 		const load = (specifier: ts.Expression): Module | object => {
 			const imported = this.source((specifier as ts.StringLiteral).text, sourceFile.fileName);
+
+			const settling = imported instanceof Module
+				? undefined
+				: this.settlingOf((specifier as ts.StringLiteral).text, sourceFile.fileName);
+
+			if (settling !== undefined) {
+				waits.push(settling);
+			}
 
 			// (one queued by another importer but not started yet is started above this one too, so it runs before this one)
 			if (imported instanceof Module && !imported.linked && !starting.includes(imported)) {
@@ -1023,6 +1042,11 @@ export class Machine {
 		for (const imported of starting.toReversed()) {
 			this.start(imported);
 		}
+
+		// (one a require runs can't wait)
+		return waits.length === 0 || this.nesting > 0
+			? undefined
+			: Promise.all(waits);
 	}
 
 	// What a declaration names: an identifier takes the value, and a pattern takes it apart on a frame of its own, above
