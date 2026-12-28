@@ -62,6 +62,11 @@ export async function exec(name: string, getSession: CommandHost["session"], wor
 		return inShell(getSession, [bare, ...args].map(quote).join(" "), ctx);
 	}
 
+	return fromPackage(name, getSession, bare, args, ctx);
+}
+
+// A package's own command, whether or not this shell has one of its name.
+export async function fromPackage(name: string, getSession: CommandHost["session"], bare: string, args: string[], ctx: ResolvedCommandContext): Promise<CommandResult> {
 	const packages = (await dependenciesOf(ctx)).filter((each) => each !== bare);
 	const script = binShim(name, bare, [bare, ...packages]);
 	// (one file for a command, there after, so its runs are kept as the same program's)

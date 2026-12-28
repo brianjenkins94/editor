@@ -1,18 +1,7 @@
-import type * as vscodeApi from "vscode";
+import type { Answered, Asked } from "./page-plugins";
 import { isEntry } from "@brianjenkins94/util/env";
 import { fs } from "@zenfs/core";
-import { runInSession } from "../../run/session";
-import { nearest } from "./page-imports";
-
-// (what the editor's vite stand-in says a plugin answered: run/vite.ts)
-const ANSWER = /\0vite (.*)\n/u;
-
-const CONFIGS = [
-	"vite.config.ts",
-	"vite.config.mts",
-	"vite.config.js",
-	"vite.config.mjs"
-];
+import { importsOf, nearest } from "./page-imports";
 
 const BARE = /^(?![./]|[a-z][\d+.a-z-]*:\/\/|data:|blob:)/iu;
 
@@ -62,13 +51,13 @@ function fileAt(imports: Record<string, string>, specifier: string): string | un
 		: undefined;
 }
 
-// A stylesheet a page's module imports from a package, as a module: linked, where the page's import map has it, so what
-// it imports itself is found from there.
-function stylesheet(specifier: string): string {
+// A stylesheet a page's module imports from a package, as a module: linked, where the package's is, so what it imports
+// itself is found from there.
+function stylesheet(address: string): string {
 	return `const link = document.createElement("link");
 link.rel = "stylesheet";
 link.crossOrigin = "anonymous";
-link.href = import.meta.resolve(${JSON.stringify(specifier)});
+link.href = new URL(${JSON.stringify(address)}, location.href).href;
 await new Promise((resolve, reject) => {
 	link.onload = resolve;
 	link.onerror = () => { reject(new Error("Unable to load " + link.href + ".")); };
@@ -77,81 +66,89 @@ await new Promise((resolve, reject) => {
 `;
 }
 
-// What the folder's vite.config.ts's plugins make of an import: the config runs as a program does, kept as a run of its own.
-async function madeBy(vscode: typeof vscodeApi, folder: string, specifier: string, say: (text: string) => void): Promise<string | undefined> {
-	const config = CONFIGS.map((name) => `${folder}/${name}`).find((file) => fs.existsSync(file));
+// (what a relative import leaves out: TypeScript's have no extension, or a folder for its index)
+const ENDINGS = ["", ...[".tsx", ".ts", ".jsx", ".js", ".mjs", ".json"].flatMap((extension) => [extension, "/index" + extension])];
 
-	if (config === undefined) {
-		return undefined;
-	}
+// A relative import by its file's whole name, so a module has one address however it's asked for: a browser runs one once
+// for each.
+function wholeName(specifier: string, importer: string): string | undefined {
+	const at = new URL(specifier, `file://${importer}`).pathname;
+	const ending = ENDINGS.find((each) => fs.existsSync(at + each) && fs.statSync(at + each).isFile());
 
-	let out = "";
-
-	const ended = await runInSession(vscode, config, {
-		"title": "vite",
-		"running": {
-			"cwd": folder,
-			"env": { "EDITOR_VITE_IMPORT": specifier },
-			"log": function(line) {
-				say(line + "\n");
-			},
-			"write": function(stream, text) {
-				out += stream === "out"
-					? text
-					: "";
-				say(text.replace(ANSWER, ""));
-			},
-			"stopped": new Promise(() => { /* it ends by itself */ })
-		}
-	}, { "noDebug": true, "quiet": true });
-	const [, said] = ANSWER.exec(out) ?? [];
-
-	if (said === undefined) {
-		throw new Error(`${config} didn't say what its plugins make of ${specifier}${ended !== undefined && "error" in ended
-			? `: ${ended.error}`
-			: ""}.`);
-	}
-
-	const { code, error } = JSON.parse(said) as { "code"?: string; "error"?: string };
-
-	if (error !== undefined) {
-		throw new Error(error);
-	}
-
-	return code;
+	return ending === undefined || ending === ""
+		? undefined
+		: specifier + ending;
 }
 
-// What a page's bare imports are where its import map can't say: a file inside a package, a package's stylesheet, which a
-// browser takes only as a module, and what the config's plugins make. The last two have an address of the server's own,
-// which `load` answers.
-export function createPageResolver(vscode: typeof vscodeApi, folder: string, address: string, imports: () => Record<string, string>, say: (text: string) => void) {
-	const made = new Map<string, Promise<string | undefined>>();
+// Where a page's imports are, where its import map can't say: a package the importing file's own package.json has and the
+// page's hasn't, a file inside a package, a package's stylesheet, which a browser takes only as a module, and what the
+// config's plugins make. The last two have an address of the server's own, which `load` answers with a module's code, and
+// its file where it's one's.
+export function createPageResolver(workspace: string, address: string, imports: () => Record<string, string>, ask: (asked: Asked) => Promise<Answered>) {
+	const made = new Map<string, Promise<Answered>>();
+	const declared = new Map<string, Record<string, string>>();
+
+	function importsFrom(importer: string): Record<string, string> {
+		const manifest = nearest(workspace, importer.slice(0, importer.lastIndexOf("/")), "package.json");
+
+		if (manifest === undefined) {
+			return {};
+		}
+
+		const found = declared.get(manifest) ?? importsOf(workspace, manifest.slice(0, manifest.lastIndexOf("/")), address);
+
+		declared.set(manifest, found);
+
+		return found;
+	}
 
 	return {
-		"resolve": async function(specifier: string): Promise<string | undefined> {
+		"resolve": async function(specifier: string, importer: string): Promise<string | undefined> {
+			if (/^\/(?!\/)/u.test(specifier)) {
+				return specifier.startsWith(address)
+					? undefined
+					: address + specifier.slice(1);
+			}
+
+			if (specifier.startsWith(".")) {
+				return wholeName(specifier, importer);
+			}
+
 			if (!BARE.test(specifier)) {
 				return undefined;
 			}
 
-			const mapped = addressIn(imports(), specifier);
+			const own = addressIn(imports(), specifier) === undefined
+				? importsFrom(importer)
+				: undefined;
+			const from = own ?? imports();
+			const mapped = addressIn(from, specifier);
 
 			if (mapped !== undefined) {
-				return specifier.endsWith(".css")
-					? address + STYLES + specifier
-					: fileAt(imports(), specifier);
+				if (specifier.endsWith(".css")) {
+					return address + STYLES + encodeURIComponent(mapped);
+				}
+
+				return fileAt(from, specifier) ?? (own === undefined
+					? undefined
+					: mapped);
 			}
 
-			const making = made.get(specifier) ?? madeBy(vscode, folder, specifier, say);
+			const making = made.get(specifier) ?? ask({ "specifier": specifier, "importer": importer });
 
 			made.set(specifier, making);
 
-			return await making === undefined
+			return (await making).code === undefined
 				? undefined
 				: address + MADE + encodeURIComponent(specifier);
 		},
-		"load": async function(pathname: string): Promise<string | undefined> {
+		// (what the package.json files say, read again: the page is loading)
+		"forget": function(): void {
+			declared.clear();
+		},
+		"load": async function(pathname: string): Promise<Answered | undefined> {
 			if (pathname.startsWith("/" + STYLES)) {
-				return stylesheet(decodeURIComponent(pathname.slice(STYLES.length + 1)));
+				return { "code": stylesheet(decodeURIComponent(pathname.slice(STYLES.length + 1))) };
 			}
 
 			return pathname.startsWith("/" + MADE)
@@ -174,19 +171,43 @@ if (isEntry(import.meta)) {
 		assert.equal(await jsxSourceOf(root, `${root}/elsewhere/pages`), "preact");
 		assert.equal(await jsxSourceOf(`${root}/elsewhere`, `${root}/elsewhere/pages`), "react");
 
-		const resolver = createPageResolver(undefined, `${root}/app`, "/at/", () => ({ "ms": "https://esm.sh/ms@2.1.3?dev", "ms/": "https://esm.sh/ms@2.1.3&dev/" }), () => { /* nothing runs */ });
+		await fs.promises.mkdir(`${root}/parts`);
+		await fs.promises.writeFile(`${root}/parts/package.json`, JSON.stringify({ "dependencies": { "uqr": "0.1.2" } }));
+		await fs.promises.writeFile(`${root}/parts/said.ts`, "");
+
+		const asked: Asked[] = [];
+		const resolver = createPageResolver(root, "/at/", () => ({ "ms": "https://esm.sh/ms@2.1.3?dev", "ms/": "https://esm.sh/ms@2.1.3&dev/" }), async function(question) {
+			asked.push(question);
+
+			return "specifier" in question && question.specifier === "virtual:said"
+				? { "id": "said", "code": "export {};" }
+				: {};
+		});
+		const main = `${root}/app/main.ts`;
 
 		// What the import map has is the browser's to find, but for a stylesheet, which the server makes a module of.
-		assert.equal(await resolver.resolve("ms"), undefined);
-		assert.equal(await resolver.resolve("./ms.css"), undefined);
-		assert.equal(await resolver.resolve("ms/all.css"), "/at/@css/ms/all.css");
-		assert.match(await resolver.load("/@css/ms/all.css"), /import\.meta\.resolve\("ms\/all\.css"\)/u);
+		assert.equal(await resolver.resolve("ms", main), undefined);
+		assert.equal(await resolver.resolve("./ms.css", main), undefined);
+		assert.equal((await resolver.resolve("ms/all.css", main)).startsWith("/at/@css/"), true);
+		assert.match((await resolver.load(await resolver.resolve("ms/all.css", main).then((at) => at.slice("/at".length)))).code, /new URL\("https:\/\/esm\.sh\/ms@2\.1\.3&dev\/all\.css"/u);
 
 		// Nor is a file inside a package, which comes unbundled, so what two of them share is one module.
-		assert.equal(await resolver.resolve("ms/dist/one.js"), "https://esm.sh/ms@2.1.3/dist/one.js?dev&bundle=false");
+		assert.equal(await resolver.resolve("ms/dist/one.js", main), "https://esm.sh/ms@2.1.3/dist/one.js?dev&bundle=false");
 
-		// And with no config, there are no plugins to ask.
-		assert.equal(await resolver.resolve("virtual:deployment"), undefined);
+		// What the page's package.json hasn't is found by the importing file's.
+		assert.match(await resolver.resolve("uqr", `${root}/parts/said.ts`), /^https:\/\/esm\.sh\/uqr@0\.1\.2\?/u);
+		assert.equal(await resolver.resolve("uqr", main), undefined);
+
+		// A module of the page's has one address, however it's asked for, and it's the server's.
+		assert.equal(await resolver.resolve("../parts/said", main), "../parts/said.ts");
+		assert.equal(await resolver.resolve("../parts/said.ts", main), undefined);
+		assert.equal(await resolver.resolve("/parts/said.ts", main), "/at/parts/said.ts");
+
+		// And a plugin is asked for what nothing else has, once.
+		assert.equal(await resolver.resolve("virtual:said", main), "/at/@id/virtual%3Asaid");
+		await resolver.resolve("virtual:said", main);
+		assert.deepEqual(await resolver.load("/@id/virtual%3Asaid"), { "id": "said", "code": "export {};" });
+		assert.equal(asked.filter((each) => "specifier" in each && each.specifier === "virtual:said").length, 1);
 	} finally {
 		await fs.promises.rm(root, { "recursive": true });
 	}

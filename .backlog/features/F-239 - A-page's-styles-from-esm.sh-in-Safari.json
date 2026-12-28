@@ -1,0 +1,9 @@
+{
+  "title": "A page's styles from esm.sh in Safari",
+  "why": "A page the editor's own Vite serves asks esm.sh for a package's stylesheets with a plain link, which a page isolated with require-corp is refused, and its modules wait on them, so the page stays blank. Safari has no credentialless, so the service worker isolates with require-corp there. Seen in Edge on a site served with that header (2026-12-28), where the components' page stayed blank; Safari itself hasn't been tried. esm.sh allows any origin, so asking for them with CORS would do, a stylesheet's own imports too.",
+  "parent": "F-54",
+  "needs": [
+    "F-5",
+    "F-54"
+  ]
+}

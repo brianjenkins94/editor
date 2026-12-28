@@ -5,6 +5,7 @@ import type { Effect } from "@brianjenkins94/util/silo/evidence";
 import type * as vscodeApi from "vscode";
 import type { Bablr } from "../../bablr";
 import type { WorkspaceChange } from "../../shared/workspace-changes";
+import type { Answered } from "./page-plugins";
 import type { ProfiledTime, ServedModule } from "../profile-times";
 import type { NodeRunner } from "../programs/node-runner";
 import { createRpcClient, serve } from "@brianjenkins94/hub";
@@ -16,7 +17,8 @@ import { profileTimes, tookTimes } from "../profile-times";
 import { inlineSourceMap, originalPosition } from "../profile-times/sourcemap";
 import { startRun } from "../runs";
 import { importsOf, packageAt } from "./page-imports";
-import { compiled } from "./page-module";
+import { compiled, plain } from "./page-module";
+import { createPagePlugins } from "./page-plugins";
 import { createPageResolver, jsxSourceOf } from "./page-resolve";
 import { breakpointsOf } from "./page-stops";
 import { watchPageValues } from "./page-values";
@@ -48,7 +50,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 	const serving = new Map<number, { "workspace": string; "served": Map<string, ServedModule> }>();
 
 	return {
-		"startDevServer": async function(port, root) {
+		"startDevServer": async function(port, root, { config, page = "" } = {}) {
 			using span = parent.span("editor.workbench.dev-server.start", { "port": port, "path": root });
 			const { ViteDevServer } = await import("almostnode/vite");
 
@@ -57,7 +59,9 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 
 			const folder = root.replace(/\/+$/u, "");
 			const workspace = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(folder + "/index.html"))?.uri.path ?? folder;
-			const entry = (folder + "/index.html").slice(workspace.length + 1);
+			const entry = `${folder}/${page === ""
+				? "index.html"
+				: page}`.slice(workspace.length + 1);
 			const tag = `${ownEditor()}:preview-${crypto.randomUUID().slice(0, 8)}-`;
 			// (each module the page loaded, by its address under the folder: what its profiles' frames are found by)
 			const served = new Map<string, ServedModule>();
@@ -89,14 +93,15 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 			const jsx = await jsxSourceOf(workspace, folder);
 			// (the import map the page was last given, made as it's served: what its modules' imports are looked up in)
 			let imports: Record<string, string> | undefined;
-			const resolver = createPageResolver(vscode, folder, address, () => (imports ??= importsOf(workspace, folder, address)), function(text) {
+			const plugins = createPagePlugins(vscode, folder, function(text) {
 				span.info("vite.config", { "said": text });
-			});
+			}, config);
+			const resolver = createPageResolver(workspace, address, () => (imports ??= importsOf(workspace, folder, address)), plugins.ask);
 			const server = new ViteDevServer({
 				"root": folder,
 				"react": jsx === "react",
 				"compile": async function(code, filePath) {
-					const { "code": output, version } = await compiled(code, filePath.slice(workspace.length + 1), tag, breakpoints.get(filePath), { "jsx": jsx, "resolve": resolver.resolve });
+					const { "code": output, version } = await compiled(code, filePath.slice(workspace.length + 1), tag, breakpoints.get(filePath), { "jsx": jsx, "resolve": async (specifier) => resolver.resolve(specifier, filePath) });
 					const map = inlineSourceMap(output);
 
 					if (map !== undefined) {
@@ -114,7 +119,9 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 						? ENV + output
 						: output;
 				},
+				"inline": async (code, filePath) => plain(code, filePath + ".ts", async (specifier) => resolver.resolve(specifier, filePath)),
 				"imports": function() {
+					resolver.forget();
 					imports = importsOf(workspace, folder, address);
 
 					return imports;
@@ -173,11 +180,29 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 						"status": 200,
 						"statusText": "OK",
 						"headers": { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-cache" },
-						"body": new TextEncoder().encode(made)
+						"body": new TextEncoder().encode(made.id === undefined
+							? made.code
+							: await plain(made.code, made.id, async (specifier) => resolver.resolve(specifier, made.id)))
 					};
 				}
 
-				const response = await server.handleRequest(method, url, headers, body);
+				let response = await server.handleRequest(method, url, headers, body);
+
+				// What nothing on the disk answers, a plugin may. (a browser asks for the icon by itself)
+				if (response.statusCode === 404 && !url.startsWith("/favicon.ico")) {
+					// (a config that can't run here leaves it what it was, not found)
+					const { status, "headers": given, "body": said } = await plugins.ask({ "method": method, "url": url, "headers": headers }).catch(function(error: unknown): Answered {
+						answering.warn("vite.config", { "error": String(error) });
+
+						return {};
+					});
+
+					if (status !== undefined) {
+						response = given["content-type"]?.startsWith("text/html") === true
+							? await server.page(String(said), folder + new URL(url, "http://localhost").pathname)
+							: { "statusCode": status, "statusMessage": "", "headers": given, "body": Buffer.from(said) };
+					}
+				}
 
 				answering.end({ "status": response.statusCode });
 
@@ -211,7 +236,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					const changed = addressOf(change.path);
 
 					if (changed !== undefined && !UNWATCHED.test(changed)) {
-						server.notifyChange(changed);
+						server.notifyChange(changed, change.path);
 					}
 				}
 			});
@@ -225,6 +250,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				unprofiled();
 				unserve();
 				server.stop();
+				plugins.stop();
 
 				// (asked before its window closes, which ends its realms)
 				const { answers, versions, took } = await pages.ran();
@@ -272,7 +298,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 				stopping.end({ "realms": answers.length });
 			});
 
-			const url = new URL(address, location.href).href;
+			const url = new URL(address + page, location.href).href;
 
 			hub.publish("preview.ready", { "port": port, "url": url });
 

@@ -34,6 +34,9 @@ export interface ViteDevServerOptions extends DevServerOptions {
 	// The editor's: compiles a module to what the page loads, in place of esbuild, as instrumented to count what it runs.
 	"compile": (code: string, filePath: string) => Promise<string>;
 
+	// The editor's: what a page's inline module script imports, where the page finds it, by the page's file.
+	"inline"?: (code: string, filePath: string) => Promise<string>;
+
 	// The editor's: whether the page's JSX is React's, whose components React Refresh updates in place. Another's (Preact's)
 	// aren't its to update, so a change to one reloads the page.
 	"react"?: boolean;
@@ -238,13 +241,18 @@ export class ViteDevServer extends DevServer {
 	private hmrTargetWindow: Window | null = null;
 	private readonly transformCache = new Map<string, { "code": string; "hash": string }>();
 	private readonly compile: ViteDevServerOptions["compile"];
+	private readonly inline: ViteDevServerOptions["inline"];
 	private readonly react: boolean;
+	// (what a page has loaded, or looked for and not found: a change to nothing of it is no news to the page)
+	private readonly loaded = new Set<string>();
+	private missed = false;
 	private readonly imports: ViteDevServerOptions["imports"];
 	private readonly locate: ViteDevServerOptions["locate"];
 
 	public constructor(options: ViteDevServerOptions) {
 		super(options);
 		this.compile = options.compile;
+		this.inline = options.inline;
 		this.react = options.react ?? true;
 		this.imports = options.imports;
 		this.locate = options.locate;
@@ -294,7 +302,7 @@ export class ViteDevServer extends DevServer {
 		if (!this.exists(filePath)) {
       // Try with .html extension
 			if (this.exists(filePath + ".html")) {
-				return this.serveFile(filePath + ".html");
+				return this.serveHtml(filePath + ".html");
 			}
 
 			// An extensionless import ("./said" for "./said.ts", or a folder for its index): TypeScript's imports leave out
@@ -305,8 +313,10 @@ export class ViteDevServer extends DevServer {
 				filePath += suffix;
 				pathname += suffix;
 			} else if (this.isDirectory(filePath) && this.exists(filePath + "/index.html")) {
-				return this.serveFile(filePath + "/index.html");
+				return this.serveHtml(filePath + "/index.html");
 			} else {
+				this.missed = true;
+
 				return this.notFound(pathname);
 			}
 		}
@@ -314,10 +324,21 @@ export class ViteDevServer extends DevServer {
     // If it's a directory, redirect to index.html
 		if (this.isDirectory(filePath)) {
 			if (this.exists(filePath + "/index.html")) {
-				return this.serveFile(filePath + "/index.html");
+				return this.serveHtml(filePath + "/index.html");
 			}
 
 			return this.notFound(pathname);
+		}
+
+		this.loaded.add(filePath);
+
+		// A file asked for as its text, or JSON a module imports: a module of it, as Vite gives it.
+		if (urlObj.searchParams.has("raw")) {
+			return this.serveValue(this.vfs.readFileSync(filePath, "utf8"));
+		}
+
+		if (pathname.endsWith(".json") && headers["sec-fetch-dest"] === "script") {
+			return this.serveValue(JSON.parse(this.vfs.readFileSync(filePath, "utf8")));
 		}
 
     // Check if file needs transformation (JSX/TS)
@@ -354,7 +375,7 @@ export class ViteDevServer extends DevServer {
 
     // Check if it's HTML that needs HMR client injection
 		if (pathname.endsWith(".html")) {
-			return this.serveHtmlWithHMR(filePath);
+			return this.serveHtml(filePath);
 		}
 
     // Serve static file
@@ -371,7 +392,11 @@ export class ViteDevServer extends DevServer {
   /**
    * Handle file change event
    */
-	public notifyChange(path: string): void {
+	public notifyChange(path: string, filePath: string): void {
+		if (!this.missed && !this.loaded.has(filePath)) {
+			return;
+		}
+
     // Determine update type:
     // - CSS and JS/JSX/TSX files: 'update' (handled by HMR client)
     // - Other files: 'full-reload'
@@ -411,6 +436,27 @@ export class ViteDevServer extends DevServer {
         // Window may be closed or unavailable
 			}
 		}
+	}
+
+	private async serveHtml(filePath: string): Promise<ResponseData> {
+		this.loaded.add(filePath);
+
+		return this.page(this.vfs.readFileSync(filePath, "utf8"), filePath);
+	}
+
+	private serveValue(value: unknown): ResponseData {
+		const buffer = Buffer.from(`export default ${JSON.stringify(value)};\n`);
+
+		return {
+			"statusCode": 200,
+			"statusMessage": "OK",
+			"headers": {
+				"Content-Type": "application/javascript; charset=utf-8",
+				"Content-Length": String(buffer.length),
+				"Cache-Control": "no-cache"
+			},
+			"body": buffer
+		};
 	}
 
   /**
@@ -524,7 +570,7 @@ export default css;
 	}
 
   /**
-   * Serve HTML file with HMR client script injected
+   * A page's HTML with HMR client script injected
    *
    * IMPORTANT: React Refresh preamble MUST be injected before any module scripts.
    * The preamble uses top-level await to block until React Refresh is loaded
@@ -532,9 +578,18 @@ export default css;
    * React BEFORE React is imported by any module.
    */
 	/* eslint-disable webawesome/no-html-in-strings -- it edits the HTML served to the preview page, not the editor's UI */
-	private serveHtmlWithHMR(filePath: string): ResponseData {
+	public async page(html: string, filePath: string): Promise<ResponseData> {
 		try {
-			let content = this.vfs.readFileSync(filePath, "utf8");
+			let content = html;
+
+			// (before the page has any of the server's own)
+			for (const [whole, start, code] of this.inline === undefined
+				? []
+				: html.matchAll(/(<script\s(?![^>]*src\s*=)[^>]*type\s*=\s*["']?module\b[^>]*>)([\s\S]*?)<\/script>/giu)) {
+				const placed = await this.inline(code, filePath);
+
+				content = content.replace(whole, () => `${start}\n${placed}</script>`);
+			}
 
       // Inject a React import map if the HTML doesn't already have one.
       // This lets seed HTML omit the esm.sh boilerplate — the platform provides it.
@@ -557,7 +612,9 @@ ${JSON.stringify({ "imports": imports }, null, 2)}
       // Inject React Refresh's preamble and the HMR client, which each module of a React page calls, before any of them.
       // Firefox requires all <script type="importmap"> to appear before any <script type="module">,
       // so if the HTML contains an import map, inject AFTER the last one (not right after <head>).
-			const setup = REACT_REFRESH_PREAMBLE + HMR_CLIENT_SCRIPT;
+			const setup = (this.react
+				? REACT_REFRESH_PREAMBLE
+				: "") + HMR_CLIENT_SCRIPT;
 			const importMapRegex = /<script\b[^>]+\btype\s*=\s*["']importmap["'][^>]*>[\s\S]*?<\/script>/giu;
 			let lastImportMapEnd = 0;
 			let match = importMapRegex.exec(content);

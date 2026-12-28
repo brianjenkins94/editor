@@ -838,7 +838,7 @@ addEventListener("message", async function(event: MessageEvent) {
 			"playwright-core": "/editor/playwright.ts",
 			"esbuild": `${ESBUILD}/index.ts`,
 			// (only where the dev server runs a config for what its plugins give: a program that runs Vite gets Vite)
-			...environment["EDITOR_VITE_IMPORT"] === undefined
+			...environment["EDITOR_VITE"] === undefined
 				? {}
 				: { "vite": "/editor/vite.ts" },
 			"wrangler": "/editor/wrangler.ts",

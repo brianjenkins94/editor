@@ -49,6 +49,23 @@ async function readdressed(ts: typeof import("typescript"), code: string, resolv
 	};
 }
 
+// A module that isn't a file of the workspace's, a page's inline script or what a plugin made: TypeScript's emit, with each
+// import where `resolve` has it, and nothing counted.
+export async function plain(code: string, name: string, resolve: PageOptions["resolve"]): Promise<string> {
+	const { "default": ts } = await import("typescript");
+	const addressed = await readdressed(ts, code, resolve);
+
+	return ts.transpileModule(code, {
+		"fileName": name,
+		"compilerOptions": { "module": ts.ModuleKind.ESNext, "target": ts.ScriptTarget.ESNext },
+		"transformers": {
+			"after": addressed === undefined
+				? []
+				: [addressed]
+		}
+	}).outputText;
+}
+
 // A module of the workspace's as its page loads it: TypeScript's emit, with a counter on each statement (F-41's
 // `preview`: coverage) and its values told (F-87), named by its path in the workspace, and counted in a realm whose name starts with `tag`. Each
 // of `stops`' lines (1-based) keeps what was in scope each time it ran (F-60).

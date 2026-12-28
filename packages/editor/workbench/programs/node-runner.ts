@@ -37,7 +37,8 @@ export interface NodeRunner {
 	// (a window onto a port a run serves, for as long as it does)
 	"openWindow": (port: number, path?: string) => void;
 	"closeWindow": (port: number) => void;
-	"startDevServer": (port: number, root: string) => Promise<string>;
+	// (`config` is the vite.config.ts it takes, in place of the folder's own, and `page` the one its window opens on)
+	"startDevServer": (port: number, root: string, options?: { "config"?: string; "page"?: string }) => Promise<string>;
 	"stopDevServer": (port: number) => Promise<void>;
 	"onDevServerUpdate": (port: number, handler: (message: unknown) => void) => () => void;
 	"onDevServerClosed": (port: number, handler: () => void) => () => void;
