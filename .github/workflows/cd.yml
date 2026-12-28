@@ -23,8 +23,9 @@
   },
   "jobs": {
     "cd": {
-      # Only after a manual dispatch or a successful CI run on main.
-      "if": "${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}",
+      # Only after a manual dispatch or a successful CI run on main. Not a pull request's: one from a fork's own main
+      # passes the branch filter above, with the fork's code.
+      "if": "${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request') }}",
       # lib's reusable app-deploy workflow: setup → run → pages-deploy(docs). workspace-packages makes CI an
       # ephemeral pnpm workspace so sibling packages link (bablr → its bablr-language-ts sibling). util-publish
       # builds every workspace (packages/editor's workbench app → docs/), then publishes the `release` workspaces'
@@ -46,7 +47,7 @@
       # the repository variable CLOUDFLARE_ACCOUNT_ID exists, so the workflow is green before the Cloudflare account
       # is set up. The API token is a secret of the `dev` environment, scoped to Workers on this one
       # account; production deploys are production.yml, after this (A7).
-      "if": "${{ (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') && vars.CLOUDFLARE_ACCOUNT_ID != '' }}",
+      "if": "${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')) && vars.CLOUDFLARE_ACCOUNT_ID != '' }}",
       "runs-on": "ubuntu-latest",
       "environment": "dev",
       "permissions": {
@@ -77,6 +78,19 @@
         }
       ],
       "timeout-minutes": 10
+    },
+    "production": {
+      # Once both are out, and with the commit they were built from: a workflow this one's run started would be told
+      # main's newest commit instead, which CI may not have passed.
+      "needs": ["cd", "dev"],
+      "uses": "./.github/workflows/production.yml",
+      "with": { "commit": "${{ github.event.workflow_run.head_sha || github.sha }}" },
+      "permissions": {
+        "contents": "read",
+        "actions": "read"
+      },
+      # The production environment's own, which a called workflow is given only this way.
+      "secrets": "inherit"
     }
   }
 }
