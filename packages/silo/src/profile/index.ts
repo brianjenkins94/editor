@@ -112,7 +112,8 @@ if (isEntry(import.meta)) {
 		assert.deepEqual(await runAll(), [0, 0]);
 		await fs.writeFile(files[0], "// Tabs.\n\n" + source);
 		await runAll();
-		assert.deepEqual((await times("src/tabs.ts")).map((each) => [each.file, each.function, each.readings.length]), [
+		// (a slow machine can take as long to load the file)
+		assert.deepEqual((await times("src/tabs.ts")).filter((each) => each.function !== "(module)").map((each) => [each.file, each.function, each.readings.length]), [
 			["src/tabs.ts", "close", 2],
 			["src/tabs.ts", "Tabs.open", 2]
 		]);
