@@ -182,3 +182,24 @@ export async function changesPanel(page) {
 		"allChecked": page.locator("wa-checkbox[aria-label='Select all changes'] input")
 	};
 }
+
+// A policy that lets a program write under `folder`, so its run doesn't stop to ask (D-16).
+export function writesAllowed(folder: string): string {
+	return JSON.stringify({
+		"version": 1,
+		"rules": [
+			{
+				"when": {
+					"logicalType_id": "all",
+					"predicates": [
+						{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
+						{ "target_id": "resource", "operator_id": "starts_with", "argument": folder }
+					]
+				},
+				"then": [
+					{ "action_id": "allow" }
+				]
+			}
+		]
+	});
+}

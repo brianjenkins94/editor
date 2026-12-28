@@ -98,7 +98,10 @@ addEventListener("message", async function(event: MessageEvent) {
 		import("../npm/store"),
 		import("../npm/disk")
 	]);
-	const { becomeThread, MessagePort, Runtime, timersSet } = almostnode;
+	const { becomeThread, MessagePort, Runtime, StartsSmall, timersSet } = almostnode;
+
+	WebAssembly.Memory = StartsSmall;
+
 	const effects = new Effects(function(changed) {
 		tell({ "effects": changed });
 	});

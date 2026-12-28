@@ -29,12 +29,12 @@ test("a save suggests taking out what no test notices gone, with what only it us
 	await suggestion.getByText("Leave").click();
 	await expect(suggestion).toHaveCount(0);
 
-	// (its code changed, it is)
+	// (its code changed, it is: by what ESLint, as the file's saved, doesn't take out)
 	await code.press("Control+End");
 	await code.press("ArrowUp");
 	await code.press("ArrowUp");
 	await code.press("End");
-	await code.press("Space");
+	await code.pressSequentially(" // both");
 	await code.press("Control+s");
 	await expect(suggestion).toBeVisible({ "timeout": 90_000 });
 	await suggestion.getByText("Take out").click();

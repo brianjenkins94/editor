@@ -11,11 +11,13 @@ import { NodeModules } from "./node-modules";
 // Where a run finds its packages from npm, read from the store: its own mount, not the workspace (D-7). almostnode looks
 // here last.
 const MEMORY = "/node_modules";
-const SCRATCH = `${MEMORY}/.vite-temp`;
+
+// (beside the workspace, so ESLint's worker holds two whose packages are at versions of their own: F-240)
+const memoryOf = (root: string): string => `${root.slice(0, root.lastIndexOf("/"))}${MEMORY}`;
 
 // (the realm's mount there, made as its first package is placed)
-function nodeModules(): NodeModules {
-	const mounted = defaultContext.mounts.get(MEMORY);
+function nodeModules(memory: string): NodeModules {
+	const mounted = defaultContext.mounts.get(memory);
 
 	if (mounted instanceof NodeModules) {
 		return mounted;
@@ -23,9 +25,9 @@ function nodeModules(): NodeModules {
 
 	const modules = new NodeModules();
 
-	vfs.mount(MEMORY, modules);
+	vfs.mount(memory, modules);
 	// (where Vite puts a config it bundled, to import it, and takes it away)
-	vfs.mount(SCRATCH, InMemory.create({}));
+	vfs.mount(`${memory}/.vite-temp`, InMemory.create({}));
 
 	return modules;
 }
@@ -197,13 +199,14 @@ export function compiledIn(store: Store, disk: Packages): Compiled {
 // fetched alone would wait on the last: of it, what earlier runs required, so what none did is fetched only as a
 // require reaches it.
 export function installer(root: string, store: Store, disk: Packages, synced?: Int32Array, fetchAll?: (wanted: Wanted[]) => void): (name: string, fromDir?: string) => boolean {
+	const memory = memoryOf(root);
 	let packages: Record<string, Resolved> | undefined;
 	// (what's placed in node_modules, at which version, so a package asked for again isn't placed again)
 	const placed = new Map<string, string>();
 
 	// (a mount isn't in its folder's listing unless it's on a folder there, and esbuild looks for a package only under a
 	// node_modules the listing has: D-52)
-	fs.mkdirSync(MEMORY, { "recursive": true });
+	fs.mkdirSync(memory, { "recursive": true });
 
 	return function install(name, fromDir = "/") {
 		const first = packages === undefined;
@@ -217,7 +220,7 @@ export function installer(root: string, store: Store, disk: Packages, synced?: I
 
 			// (a scope's folder is there before any of its packages is: esbuild opens it first, and looks no further without it)
 			for (const [name] of Object.entries(packages).filter(([each, { link, platform }]) => each.startsWith("@") && link === undefined && platform !== true)) {
-				nodeModules().directory(`/${name.split("/")[0]}`);
+				nodeModules(memory).directory(`/${name.split("/")[0]}`);
 			}
 		}
 
@@ -250,7 +253,7 @@ export function installer(root: string, store: Store, disk: Packages, synced?: I
 			fetchAll(tree);
 		}
 
-		const modules = nodeModules();
+		const modules = nodeModules(memory);
 
 		modules.placing = install;
 		mount(modules, `/${name}`, store, disk, { "name": pinned.alias ?? name, "version": pinned.version, "tarball": pinned.tarball });
@@ -271,6 +274,7 @@ export function installer(root: string, store: Store, disk: Packages, synced?: I
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { tarballOf } = await import("../test/tarball-stand-in");
+	const SCRATCH = `${MEMORY}/.vite-temp`;
 	const { Store } = await import("./store");
 
 	const { unpack } = await import("almostnode/packages");

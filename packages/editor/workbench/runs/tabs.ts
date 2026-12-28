@@ -4,17 +4,22 @@ import { instance } from "../../shared/instance";
 // this tab's saved.
 export interface SharedFiles { "refresh": (path: string) => Promise<void>; "save": (path: string) => Promise<void> }
 
-const kept: { "files"?: SharedFiles } = {};
+const kept: { "files"?: SharedFiles; "instance": string } = { "instance": instance ?? "" };
 
 export function shareFiles(files: SharedFiles): void {
 	kept.files = files;
+}
+
+// (an editor on another's files takes turns with it)
+export function takeTurnsWith(other: string): void {
+	kept.instance = other;
 }
 
 // A change to a file that adds to what's there, as a run's is, made by one tab at a time (F-99): each tab has a copy of the
 // workspace, and saves a file whole, so one that hadn't what another saved would drop it.
 export async function adding<T>(path: string, add: () => Promise<T>): Promise<T> {
 	const { files } = kept;
-	const lock = `editor.workspace-file.${instance ?? ""}.${path}`;
+	const lock = `editor.workspace-file.${kept.instance}.${path}`;
 
 	return navigator.locks.request(lock, async function() {
 		await files?.refresh(path);

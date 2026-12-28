@@ -2,7 +2,7 @@ import type { Answer, Told } from "./disk/worker";
 import type { Wanted } from "./install";
 import type { Fetching, Started } from "../run/worker";
 import { defaultContext, vfs } from "@zenfs/core";
-import { sharedMount } from "../shared/shared-mount";
+import { growingMemory, sharedMount } from "../shared/shared-mount";
 import { watchWorkspaceStore } from "../shared/workspace-changes";
 import { CHANNEL_BYTES } from "./disk";
 import { Store } from "./store";
@@ -96,7 +96,7 @@ export function sharedStores(): Stores {
 	if (shared === undefined) {
 		shared = {
 			"store": new SharedArrayBuffer(STORE_STARTS_AT, { "maxByteLength": STORE_BYTES }),
-			"tmp": new SharedArrayBuffer(TMP_BYTES),
+			"tmp": growingMemory(TMP_BYTES),
 			"disk": packagesReader().channel
 		};
 

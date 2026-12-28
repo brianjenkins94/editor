@@ -2,13 +2,15 @@ import { isEntry } from "@brianjenkins94/util/env";
 import { resolveMountConfigSync, SingleBuffer } from "@zenfs/core";
 
 interface Writing {
-	"store": DataView;
+	"store": SharedStore;
 	"spareHead": number;
 	"spareCount": number;
 	"spareFloor": number;
 	"recycled": number[];
 	"retired": [offset: number, size: number][];
 	"allocate": (size: number) => number;
+	"takeBestFit": (size: number) => number;
+	"freeExtent": (offset: number, size: number) => void;
 	"free": (block: number) => void;
 	"pushSpare": (block: number) => void;
 	"appendPending": (offset: number, size: number) => void;
@@ -19,12 +21,17 @@ interface Writing {
 type FileSystem = ReturnType<typeof resolveMountConfigSync>;
 
 interface SharedStore extends DataView<SharedArrayBuffer> {
+	"bytes": Uint8Array<SharedArrayBuffer>;
+	"copy": (extent: { "offset": number; "size": number } | undefined, offset: number, end?: number) => Uint8Array | undefined;
 	"snapshot": () => Disposable;
-	"usage": () => { "freeSpace": number };
+	"usage": () => { "freeSpace": number; "totalSpace": number };
 	"write": (change: (transaction: Writing) => void) => void;
 }
 
 const mended = new WeakSet<Writing>();
+
+// (how much more memory is asked for at a time, as a write needs it)
+const GROWS_BY = 16 * 1024 * 1024;
 
 // WORKAROUND: ZenFS keeps the blocks a write may take in lists, each a block itself. A write that takes the last from the
 // newest list, then gives one back, put a new list over the empty one, which was never reached again: about 0.5 MB in 9 s
@@ -41,15 +48,32 @@ function mend(store: SharedStore): void {
 
 	mended.add(writing);
 
-	const { allocate, pushSpare, commit } = writing;
+	const { allocate, takeBestFit, pushSpare, commit } = writing;
 
-	// (ZenFS says "sbfs: no free extent is large enough")
+	// (its memory grows to hold what's placed past its end. One writer at a time, so it's grown by one)
+	writing.takeBestFit = function(this: Writing, size) {
+		const offset = takeBestFit.call(this, size);
+		const { buffer } = this.store;
+		const end = this.store.byteOffset + offset + size;
+
+		if (end > buffer.byteLength) {
+			try {
+				buffer.grow(Math.min(buffer.maxByteLength, Math.ceil(end / GROWS_BY) * GROWS_BY));
+			} catch {
+				throw Object.assign(new Error("The browser has no more memory to give."), { "code": "ENOSPC" });
+			}
+		}
+
+		return offset;
+	};
+
+	// (ZenFS says "sbfs: no free extent is large enough". What the browser refused has said so itself)
 	writing.allocate = function(this: Writing, size) {
 		try {
 			return allocate.call(this, size);
 		} catch (error) {
-			if ((error as { "code"?: string }).code === "ENOSPC") {
-				(error as Error).message = `There's no room for this in the ${String(Math.round(this.store.byteLength / 1024 / 1024))} MB here. Delete what can be made again, like a build's output.`;
+			if ((error as { "code"?: string }).code === "ENOSPC" && (error as Error).message.startsWith("sbfs")) {
+				(error as Error).message = `There's no room for this in the ${String(Math.round(this.store.buffer.maxByteLength / 1024 / 1024))} MB here. Delete what can be made again, like a build's output.`;
 			}
 
 			throw error;
@@ -99,12 +123,57 @@ function mend(store: SharedStore): void {
 // writes a file's whole inode back with one, its size as the reader opened it, so a file another realm was writing then
 // would come out as long as it was when it was opened: empty, if it was new.
 export function sharedMount(buffer: SharedArrayBuffer): FileSystem {
-	const mounted = resolveMountConfigSync({ "backend": SingleBuffer, "buffer": buffer });
+	// WORKAROUND: ZenFS views a buffer at the length it has as it's mounted, so one that grows says none, and a view of it is
+	// then as long as it is.
+	if (buffer.growable) {
+		Object.defineProperty(buffer, "byteLength", { "configurable": true, "value": undefined });
+	}
+
+	let mounted: FileSystem;
+
+	try {
+		mounted = resolveMountConfigSync({ "backend": SingleBuffer, "buffer": buffer });
+	} finally {
+		Reflect.deleteProperty(buffer, "byteLength");
+	}
+
+	const { store } = mounted as unknown as { "store": SharedStore };
+	const { usage } = store;
+	const bytes = new Uint8Array(buffer);
+
+	store.bytes = bytes;
+	// (what's read is copied to memory of the reader's own. ZenFS makes more shared memory for it, about 5% slower for
+	// small files)
+	store.copy = (extent, offset, end = extent?.size) => (extent === undefined
+		? undefined
+		: bytes.slice(extent.offset + Math.min(offset, extent.size), extent.offset + Math.min(end, extent.size)));
+	store.usage = () => ({ "freeSpace": usage.call(store).freeSpace, "totalSpace": buffer.maxByteLength });
 
 	mounted.attributes.set("no_atime", undefined);
-	mend((mounted as unknown as { "store": SharedStore }).store);
+	mend(store);
 
 	return mounted;
+}
+
+// Memory for a file system of up to `most` bytes, which has what's written in it and little more. All of `most` is free to
+// ZenFS from the start, which takes room from the front, so what's past the end is there once something is put in it.
+export function growingMemory(most: number): SharedArrayBuffer {
+	const buffer = new SharedArrayBuffer(Math.min(most, GROWS_BY), { "maxByteLength": most });
+
+	(sharedMount(buffer) as unknown as { "store": SharedStore }).store.write((transaction) => {
+		transaction.freeExtent(buffer.byteLength, most - buffer.byteLength);
+	});
+
+	return buffer;
+}
+
+// The same, of what `writtenIn` gave.
+export function copiedMemory(written: Uint8Array, most: number): SharedArrayBuffer {
+	const buffer = new SharedArrayBuffer(Math.min(most, Math.ceil(written.length / GROWS_BY) * GROWS_BY), { "maxByteLength": most });
+
+	new Uint8Array(buffer).set(written);
+
+	return buffer;
 }
 
 // What's in a mounted buffer: all of it up to the free space at its end. (asked of the store, as reading a buffer to find
@@ -112,13 +181,14 @@ export function sharedMount(buffer: SharedArrayBuffer): FileSystem {
 // making another reads every file's inode)
 export function writtenIn(mounted: FileSystem): Uint8Array<SharedArrayBuffer> {
 	const { store } = mounted as unknown as { "store": SharedStore };
+	const most = store.buffer.maxByteLength;
 	let end = store.byteLength;
 
 	store.write(({ byOffset }) => {
-		const [offset, size] = byOffset.floor(end) ?? [end, 0];
+		const [offset, size] = byOffset.floor(most) ?? [most, 0];
 
-		if (offset + size === end) {
-			end = offset;
+		if (offset + size === most) {
+			end = Math.min(end, offset);
 		}
 	});
 
@@ -129,7 +199,7 @@ if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 	const { once } = await import("node:events");
 	const { Worker } = await import("node:worker_threads");
-	const { fs, vfs } = await import("@zenfs/core");
+	const { defaultContext, fs, vfs } = await import("@zenfs/core");
 
 	const buffer = new SharedArrayBuffer(1024 * 1024);
 
@@ -219,6 +289,62 @@ if (isEntry(import.meta)) {
 	}
 
 	fs.writeFileSync("/copied/after", new Uint8Array(1024 * 1024));
+
+	// Memory that grows is as long as what's in it needs, wherever it's mounted: a thread that mounted it before it grew reads
+	// what's past the end it had, and grows it itself. A copy of it grows too, up to the same most.
+	const most = 128 * 1024 * 1024;
+	const large = 40 * 1024 * 1024;
+	const growing = growingMemory(most);
+
+	vfs.mount("/growing", sharedMount(growing));
+
+	const started = growing.byteLength;
+	const thread = new Worker(`
+		const { parentPort, workerData } = require("node:worker_threads");
+
+		import("tsx/esm/api").then(async function({ register }) {
+			register();
+
+			const { sharedMount } = await import(workerData.module);
+			const { fs, vfs } = await import(workerData.zenfs);
+
+			fs.mkdirSync("/thread");
+			vfs.mount("/thread", sharedMount(workerData.buffer));
+			parentPort.once("message", function() {
+				const read = fs.readFileSync("/thread/given");
+
+				fs.writeFileSync("/thread/taken", read);
+				parentPort.postMessage(read.length);
+			});
+			parentPort.postMessage("mounted");
+		});
+	`, {
+		"eval": true,
+		"workerData": {
+			"buffer": growing,
+			"module": import.meta.url,
+			"zenfs": import.meta.resolve("@zenfs/core")
+		}
+	});
+
+	await once(thread, "message");
+	fs.writeFileSync("/growing/given", new Uint8Array(large).fill(7));
+	thread.postMessage("read");
+	assert.deepEqual(await once(thread, "message"), [large]);
+	await thread.terminate();
+	assert.ok(fs.readFileSync("/growing/taken").every((byte) => byte === 7));
+	assert.ok(started < large && growing.byteLength > 2 * large && growing.byteLength < most, `${String(growing.byteLength)} bytes for ${String(2 * large)}, from ${String(started)}`);
+
+	const growingWritten = writtenIn(defaultContext.mounts.get("/growing"));
+
+	vfs.umountSync("/growing");
+
+	const again = copiedMemory(growingWritten, most);
+
+	vfs.mount("/again", sharedMount(again));
+	assert.equal(fs.readFileSync("/again/taken").length, large);
+	assert.ok(again.byteLength <= growing.byteLength);
+	assert.throws(() => { fs.writeFileSync("/again/more", new Uint8Array(60 * 1024 * 1024)); }, { "code": "ENOSPC" });
 
 	// A write there's no room for says so, and what to do: here, room enough in all, but in pieces too small for it.
 	vfs.mount("/pieces", sharedMount(new SharedArrayBuffer(4 * 1024 * 1024)));

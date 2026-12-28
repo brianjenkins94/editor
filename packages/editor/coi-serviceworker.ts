@@ -706,6 +706,12 @@ function answererOf(event) {
 		return { "fromPreview": true, "answer": () => passThrough(request) };
 	}
 
+	// This editor's workbench and its ESLint bundle, which one served in it asks for by their address here
+	// (app/workbench-site.ts, eslint/bundle-site.ts).
+	if (requestUrl.origin === globalThis.location.origin && pathname.startsWith(SITE.pathname + "__vscode__/") && /^(?:eslint\/.+|host\.html|made-from\.json)$/u.test(pathname.slice((SITE.pathname + "__vscode__/").length))) {
+		return { "answer": () => passThrough(request) };
+	}
+
 	// A same-origin request with no address, but a referer from a page of a server: the app used an absolute path or
 	// navigated. Keep it inside its server: sent to its address there, so a module's own imports are its server's too
 	// (one answered here would resolve them against the address it was asked by). Origin-guarded, so a cross-origin import (react from the CDN) is never hijacked.

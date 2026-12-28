@@ -296,6 +296,7 @@ globalThis.Request = NodeRequest;
 const HOST_GLOBALS = [
 	"queueMicrotask",
 	"structuredClone",
+	"WebAssembly",
 	"atob",
 	"btoa",
 	"crypto",
@@ -628,7 +629,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	const sampler = createSampler();
 
 	// (TypeScript is 9 MB: it loads when a file is run, in the worker that runs it)
-	const [{ Halt, run, standIn, timers }, { answeringAs, clientWith, loopback, loopbackWebSocket, keep, letGo, onCarrying, resized, runTicks, Runtime, setChildHost, setServerCloseCallback, setServerListenCallback, setThreads, stores, timersSet, wasiFiles, wasiOver }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
+	const [{ Halt, run, standIn, timers }, { answeringAs, clientWith, loopback, loopbackWebSocket, keep, letGo, onCarrying, resized, runTicks, Runtime, setChildHost, setServerCloseCallback, setServerListenCallback, setThreads, StartsSmall, stores, timersSet, wasiFiles, wasiOver }, { baselineOf, compiledIn, installer }, { Store }, { Disk }, { instrument }, { preludeOf }] = await Promise.all([
 		import("@brianjenkins94/tsval"),
 		import("almostnode/runtime"),
 		import("../npm/install"),
@@ -637,6 +638,8 @@ addEventListener("message", async function(event: MessageEvent) {
 		import("almostnode/instrument"),
 		import("../shared/evidence-runtime")
 	]);
+
+	WebAssembly.Memory = StartsSmall;
 	const shared = new Store(store);
 	// (each statement's number, as it first starts)
 	const started = new Map<Parameters<Starting>[0], number>();

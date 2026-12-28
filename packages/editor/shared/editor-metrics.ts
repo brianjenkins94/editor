@@ -85,7 +85,7 @@ function workspaceFill(buffer: ArrayBufferLike): Record<string, number> | undefi
 		return undefined;
 	}
 
-	const total = Number(view.getBigUint64(24, true));
+	const total = (buffer as SharedArrayBuffer).maxByteLength;
 	const state = view.getUint32(48, true);
 	let free: number;
 

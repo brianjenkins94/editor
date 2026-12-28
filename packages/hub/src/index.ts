@@ -191,6 +191,11 @@ interface Link {
 	"advertised": Set<string>;
 	/** False for a link that must not be joined to other such links (see LinkOptions). */
 	"transit": boolean;
+	/** The subjects of the only requests it carries, and the calls of those not yet answered (see LinkOptions). */
+	"requests"?: Set<string>;
+	/** The only topics it carries beside them. */
+	"topics": Set<string>;
+	"calls": Set<string>;
 	/** The peer hub's session (Control.session), once it has sent one. */
 	"session"?: string;
 	"detach": () => void;
@@ -255,6 +260,47 @@ export interface LinkOptions {
 	 *  another (each tree still reaches this hub, and this hub reaches each tree), so a request in one tab can't be
 	 *  answered by another tab. */
 	"transit"?: boolean;
+	/** The only requests the link carries, either way, by name, with the replies to them: for two hubs that serve the
+	 *  same names, or share an id, and want only these of each other. */
+	"requests"?: string[];
+	/** Topics such a link carries too, each a whole subject. */
+	"topics"?: string[];
+}
+
+/** Does `link` carry `envelope`? One of named requests carries a call of those, and what answers a call it carried. */
+function carries(link: Link, { subject, data }: Envelope): boolean {
+	if (link.requests === undefined || link.topics.has(subject)) {
+		return true;
+	}
+
+	if (link.requests.has(subject)) {
+		if (!isRpcCall(data)) {
+			return false;
+		}
+
+		if (data.cancel === true) {
+			return link.calls.delete(data.id);
+		}
+
+		link.calls.add(data.id);
+
+		return true;
+	}
+
+	if (!subject.startsWith(RPC_REPLY + ".") || !isRpcReply(data) || !link.calls.has(data.id)) {
+		return false;
+	}
+
+	if (!("progress" in data)) {
+		link.calls.delete(data.id);
+	}
+
+	return true;
+}
+
+/** Does the far side of `link` want `subject`? A link of named requests isn't told who wants replies: it knows whose. */
+function wants(link: Link, subject: string): boolean {
+	return (link.requests !== undefined && subject.startsWith(RPC_REPLY + ".")) || [...link.remoteInterest].some((pattern) => matches(pattern, subject));
 }
 
 /** May a message (or interest) from link `from` pass on to link `to`? Never between two non-transit links. */
@@ -475,6 +521,11 @@ export class Hub {
 			"remoteInterest": new Set(),
 			"advertised": new Set(),
 			"transit": options.transit !== false,
+			"requests": options.requests === undefined
+				? undefined
+				: new Set(options.requests.map(rpcCallSubject)),
+			"topics": new Set(options.topics),
+			"calls": new Set(),
 			"detach": () => undefined,
 			"settle": settle
 		};
@@ -551,6 +602,10 @@ export class Hub {
 			return;
 		}
 
+		if (!carries(link, message)) {
+			return; // the other end may not name the same requests
+		}
+
 		this.route(message, link);
 	}
 
@@ -619,7 +674,7 @@ export class Hub {
 			return;
 		}
 
-		if (link.remoteInterest.has(subject)) {
+		if (link.remoteInterest.has(subject) || (link.requests?.has(subject) === false && !link.topics.has(subject))) {
 			return;
 		}
 
@@ -673,16 +728,8 @@ export class Hub {
 		}
 
 		for (const link of this.links) {
-			if (link === from || !crosses(from, link)) {
-				continue;
-			}
-
-			for (const pattern of link.remoteInterest) {
-				if (matches(pattern, envelope.subject)) {
-					this.wire(link, envelope);
-
-					break;
-				}
+			if (link !== from && crosses(from, link) && wants(link, envelope.subject) && carries(link, envelope)) {
+				this.wire(link, envelope);
 			}
 		}
 	}
@@ -692,7 +739,7 @@ export class Hub {
 	 *  is what keeps traffic local: a link hears about a subject only when something on THIS side wants it. */
 	private readvertise(): void {
 		for (const link of this.links) {
-			const desired = new Set<string>(this.handlers.keys());
+			let desired = new Set<string>(this.handlers.keys());
 
 			for (const other of this.links) {
 				if (other === link || !crosses(other, link)) {
@@ -702,6 +749,12 @@ export class Hub {
 				for (const pattern of other.remoteInterest) {
 					desired.add(pattern);
 				}
+			}
+
+			if (link.requests !== undefined) {
+				const all = [...desired];
+
+				desired = new Set([...link.requests, ...link.topics].filter((subject) => all.some((pattern) => matches(pattern, subject))));
 			}
 
 			for (const subject of desired) {
@@ -1495,6 +1548,107 @@ if (isEntry(import.meta)) {
 
 		// The center reaches tab B.
 		assert.equal(await createRpcClient(center).request("tool", {}, { "timeoutMs": 1000 }), "from tab B");
+	}
+
+	// a link of named requests carries those and their replies, and nothing else, even between hubs of the same id
+	{
+		const lender = createHub({ "id": "workbench" });
+		const borrower = createHub({ "id": "workbench" });
+		const below = createHub({ "id": "below" });
+		const [a, b] = pipe();
+		const [c, d] = pipe();
+		const crossed: string[] = [];
+		const [lends, borrows] = [createRpcClient(lender), createRpcClient(borrower)];
+
+		serve(lender, "lint", (text, { progress }) => {
+			progress("half");
+
+			return `lender's ${String(text)}`;
+		});
+		serve(lender, "files.write", () => "lender's");
+		serve(borrower, "files.write", () => "borrower's");
+		serve(lender, "files.read", () => "lender's");
+		serve(lender, "waits", async (_args, { signal }) => new Promise(function(_resolve, reject) {
+			signal.addEventListener("abort", function() {
+				crossed.push("cancelled");
+				reject(new Error("cancelled"));
+			});
+		}));
+		borrower.subscribe("event", function() {
+			crossed.push("event");
+		});
+		lender.tap(function(event) {
+			if (event.type === "send" && "subject" in event.frame && !("hub" in event.frame)) {
+				crossed.push(event.frame.subject);
+			}
+		});
+		await Promise.all([
+			lender.link(a, { "requests": ["lint", "waits"], "transit": false }).ready,
+			borrower.link(b, { "requests": ["lint", "waits"] }).ready,
+			borrower.link(c).ready,
+			below.link(d).ready
+		]);
+
+		const said: unknown[] = [];
+
+		assert.equal(await borrows.request("lint", "a", { "onProgress": (each) => said.push(each) }), "lender's a");
+		assert.equal(await createRpcClient(below).request("lint", "b"), "lender's b");
+		assert.deepEqual(said, ["half"]);
+		assert.deepEqual(crossed, ["$rpc.reply.workbench", "$rpc.reply.workbench", "$rpc.reply.below"]);
+
+		// Each answers its own, a request it isn't named for finds nobody, and neither hears the other's events or replies.
+		crossed.length = 0;
+		assert.equal(await borrows.request("files.write"), "borrower's");
+		assert.equal(await lends.request("files.write"), "lender's");
+		await assert.rejects(borrows.request("files.read", {}, { "waitForResponderMs": 50 }), { "code": "no-responder" });
+		lender.publish("event");
+		await flush();
+		assert.deepEqual(crossed, []);
+
+		await assert.rejects(borrows.request("waits", {}, { "timeoutMs": 50 }), { "code": "timeout" });
+		await flush();
+		assert.deepEqual(crossed, ["cancelled"]);
+	}
+
+	// one that names topics too carries those both ways, and still no other
+	{
+		const outer = createHub({ "id": "workbench" });
+		const inner = createHub({ "id": "workbench" });
+		const [a, b] = pipe();
+		const heard: string[] = [];
+
+		for (const [name, hub] of Object.entries({ "outer": outer, "inner": inner })) {
+			for (const topic of ["changed", "event"]) {
+				hub.subscribe(topic, (data, _envelope, { link }) => heard.push(`${name}: ${String(data)}${link === undefined ? "" : ", from the other"}`));
+			}
+		}
+
+		await Promise.all([a, b].map(async (end, index) => [outer, inner][index].link(end, { "requests": ["files"], "topics": ["changed"] }).ready));
+		outer.publish("changed", "by outer");
+		inner.publish("changed", "by inner");
+		outer.publish("event", "outer's");
+		await flush();
+		assert.deepEqual(heard.sort(), ["inner: by inner", "inner: by outer, from the other", "outer: by inner, from the other", "outer: by outer", "outer: outer's"]);
+	}
+
+	// one end names them, the other doesn't: what isn't named still doesn't cross
+	{
+		const lender = createHub({ "id": "lender" });
+		const other = createHub({ "id": "other" });
+		const [a, b] = pipe();
+		const heard: unknown[] = [];
+
+		serve(lender, "lint", () => "linted");
+		serve(lender, "files.write", () => heard.push("written"));
+		lender.subscribe("event", (data) => heard.push(data));
+		await Promise.all([lender.link(a, { "requests": ["lint"] }).ready, other.link(b).ready]);
+
+		assert.equal(await createRpcClient(other).request("lint"), "linted");
+		assert.ok(!other.interested("event"));
+		b.send({ "\0hub": { "subject": "$rpc.call.files.write", "data": { "id": "1", "replyTo": "other" }, "from": "other" } });
+		b.send({ "\0hub": { "subject": "event", "data": 1, "from": "other" } });
+		await flush();
+		assert.deepEqual(heard, []);
 	}
 
 	// a multi-homed leaf: a ring through a hub whose links are all non-transit carries nothing round — the leaf hears each tree once

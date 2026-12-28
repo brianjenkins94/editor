@@ -110,6 +110,21 @@ function answered<T extends (...args: never[]) => unknown>(call: T): T {
 	} as T;
 }
 
+// The memory a napi-rs package's threads share, which its loader asks for in full as it starts: 1 GB in rolldown's and
+// Tailwind's, 250 MB in oxc's. Each module starts in 62 MB and grows what it has as it needs to, so it's given that: what's
+// asked for is set aside whether it's used or not, and a program with rolldown took 1.2 GB more than one without (F-240).
+const ASKED_PAGES = new Set([4000, 16384]);
+const START_PAGES = 1024;
+
+// (WebAssembly's own class but for that, as a thread is handed one made in another, and its package checks what it is)
+export const StartsSmall = new Proxy(WebAssembly.Memory, {
+	"construct": function(Memory, [asked]: [WebAssembly.MemoryDescriptor]) {
+		return new Memory(asked.shared === true && ASKED_PAGES.has(asked.initial) && asked.maximum === 65536
+			? { ...asked, "initial": START_PAGES }
+			: asked);
+	}
+});
+
 // node:wasi: a WebAssembly module's system calls, as WASI preview1 has them, made on the runtime's disk, as Node's are
 // made on the machine's (@tybys/wasm-util's, given node:fs). rolldown's wasm32-wasi binding opens its preopens with it.
 export class WASI extends Preview1 {
@@ -142,4 +157,13 @@ if (isEntry(import.meta)) {
 	assert.equal(answered(function() {
 		throw Object.assign(new Error("ENOSPC"), { "code": "ENOSPC" });
 	})(), 51);
+
+	// A package's memory starts small and has room to grow to what it asked for; any other's is as it was asked for.
+	const memory = new StartsSmall({ "initial": 16384, "maximum": 65536, "shared": true });
+
+	assert.equal(memory.buffer.byteLength, START_PAGES * 65536);
+	assert.equal(new WebAssembly.Memory({ "initial": 1 }) instanceof StartsSmall, true);
+	memory.grow(16384 - START_PAGES);
+	assert.equal(memory.buffer.byteLength, 2 ** 30);
+	assert.equal(new StartsSmall({ "initial": 32, "maximum": 65536, "shared": true }).buffer.byteLength, 32 * 65536);
 }

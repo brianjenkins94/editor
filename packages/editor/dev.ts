@@ -1,18 +1,17 @@
-import * as path from "node:path";
 import { polyfillNodeRolldown } from "@brianjenkins94/util/vite/plugins/polyfillNode";
 import { createServer } from "vite";
-import { hostPlugins, logger, preBuild, root } from "./build";
+import { hostPlugins, logger, root, servedWorkbench } from "./build";
 import { buildComponent, isComponentBuilt, watchComponent } from "./build/component";
 
-// (what's built before it listens takes seconds on a machine, and minutes in the editor, with nothing said: F-133)
-logger.info("building the workbench...");
+// (Node's own navigator says it's Node; a program's in the editor is the browser's)
+const inEditor = !navigator.userAgent.startsWith("Node.js/");
 
 if (!isComponentBuilt()) {
 	logger.info("building monaco-vscode-api: it's changed since it was...");
 	await buildComponent();
 }
 
-const kept = await preBuild(true);
+const workbench = servedWorkbench();
 
 const server = await createServer({
 	"customLogger": logger,
@@ -22,24 +21,14 @@ const server = await createServer({
 	"esbuild": { "jsx": "automatic", "jsxImportSource": "preact" },
 	"resolve": { "dedupe": ["preact", "preact/hooks", "preact/jsx-runtime", "@brianjenkins94/hub", "@brianjenkins94/observability", "@awesome.me/webawesome"] },
 	"optimizeDeps": { "rolldownOptions": { "plugins": [polyfillNodeRolldown(["fs", "path", "url", "util"])] } },
-	"plugins": hostPlugins(),
+	"plugins": [workbench.plugin, ...hostPlugins()],
 	"server": process.env["PORT"] === undefined ? {} : { "port": Number(process.env["PORT"]), "strictPort": true }
 });
 
-if (kept !== undefined) {
-	const files = new Set(kept.files.map((file) => path.resolve(file)));
-	const { watcher } = server;
-
-	// (as rolldown builds it again once it's watching: the first change here starts that)
-	watcher.add(kept.files);
-	watcher.on("all", function changed(event, file) {
-		if (files.has(path.resolve(file))) {
-			watcher.off("all", changed);
-			logger.info(`building the workbench: ${path.relative(root, file)} changed...`);
-			void kept.build();
-		}
-	});
-	logger.info("the workbench is as it was built: nothing it's made from has changed");
+// (it's built in seconds on a machine, so before anything's served, and in minutes in the editor, so only once the page
+// there has said what the editor it's in was made from: F-133)
+if (!inEditor) {
+	await workbench.ready();
 }
 
 watchComponent(server, logger);

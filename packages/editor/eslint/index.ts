@@ -1,12 +1,16 @@
+import type { RpcClient } from "@brianjenkins94/hub";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
+import type { Lends } from "../shared/lent";
 import type { OwnExtension } from "../workbench/extensions";
-import type { Begun, Linting, Message, Said } from "./worker";
+import type { Begun, Joins, Leaves, Linting, Message, Said } from "./worker";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { log } from "@brianjenkins94/util/logger";
 import { fetchFor, sharedStores } from "../npm/stores";
 import { syncVersions } from "../npm/versions";
+import { ESLINT } from "../shared/lent";
 import { loading } from "../workbench/programs/doing";
+import { OWN, rootOf } from "./roots";
 
 const LANGUAGES = new Set([
 	"javascript",
@@ -32,16 +36,27 @@ export const eslintExtension: OwnExtension = {
 interface Linted { "messages": Message[]; "output"?: string }
 
 // A file nobody has open: what ESLint finds in it, and its text with what can be fixed fixed, as saving it would.
-export interface Eslint { "lint": (file: string, text: string) => Promise<Message[]>; "fix": (file: string, text: string) => Promise<string> }
+export interface Eslint {
+	"lint": (file: string, text: string) => Promise<Message[]>;
+	"fix": (file: string, text: string) => Promise<string>;
+	// (its worker, for an editor opened in this one's page, with that one's workspace: shared/lent.ts)
+	"lends": Lends;
+}
 
-// (`loaded` once ESLint has answered: until then, it's loading the workspace's config and plugins)
-interface Linter { "worker": Worker; "lint": (file: string, text: string, fix?: boolean) => Promise<Linted>; "loaded": () => boolean }
+// One workspace's, of those the worker holds. (`loaded` once ESLint has answered: until then, it's loading the
+// workspace's config and plugins)
+interface Linter { "lint": (file: string, text: string, changed: string[], fix?: boolean) => Promise<Linted>; "loaded": () => boolean }
+
+interface Started { "worker": Worker; "ask": (linting: Omit<Linting, "id">) => Promise<Linted>; "failed": (error: Error) => void }
+
+// (`workspace`: none where it's the lender's own)
+interface Lent { "workspace"?: SharedArrayBuffer; "file": string; "text": string; "changed": string[]; "fix": boolean }
 
 // ESLint's worker, started as a file is first linted, once the workspace's packages are pinned: ESLint and its config's
 // plugins are fetched as the worker first requires them (F-48). One that failed is let go, so the next lint starts
 // another, as a package.json that now asks for eslint is pinned.
-function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Linter {
-	let started: Linter | undefined;
+function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Started {
+	let started: Started | undefined;
 
 	return function() {
 		if (started !== undefined) {
@@ -53,7 +68,6 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 		const { store, disk, tmp } = sharedStores();
 		const synced = new SharedArrayBuffer(4);
 		let next = 0;
-		let loaded = false;
 
 		void syncVersions(vscode).finally(function() {
 			Atomics.store(new Int32Array(synced), 0, 1);
@@ -93,7 +107,6 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 			if ("error" in said) {
 				call?.reject(new Error(said.error));
 			} else {
-				loaded = true;
 				call?.resolve({ "messages": said.messages, "output": said.output });
 			}
 		});
@@ -105,35 +118,106 @@ function starter(buffer: SharedArrayBuffer, vscode: typeof vscodeApi): () => Lin
 			"synced": synced
 		} satisfies Begun);
 
-		const one: Linter = {
+		started = {
 			"worker": worker,
-			"loaded": () => loaded,
-			"lint": async function(file, text, fix = false) {
+			"failed": failed,
+			"ask": async function(linting) {
 				next += 1;
 
 				const id = next;
 				const { promise, resolve, reject } = Promise.withResolvers<Linted>();
 
 				pending.set(id, { "resolve": resolve, "reject": reject });
-				worker.postMessage({
-					"id": id,
-					"file": file,
-					"text": text,
-					"fix": fix
-				} satisfies Linting);
+				worker.postMessage({ "id": id, ...linting } satisfies Linting);
 
-				return promise.catch(function(error: unknown) {
-					// (ESLint that couldn't load is loaded again for the next file)
-					failed(error as Error);
-
-					throw error;
-				});
+				return promise;
 			}
 		};
 
-		started = one;
+		return started;
+	};
+}
 
-		return one;
+// This editor's own workspace, which the worker starts with.
+function ownLinter(start: () => Started): Linter {
+	let loadedIn: Started | undefined;
+
+	return {
+		"loaded": () => loadedIn !== undefined && loadedIn === start(),
+		"lint": async function(file, text, changed, fix = false) {
+			const started = start();
+
+			try {
+				const linted = await started.ask({ "root": OWN, "file": file, "text": text, "changed": changed, "fix": fix });
+
+				loadedIn = started;
+
+				return linted;
+			} catch (error) {
+				// (ESLint that couldn't load is loaded again for the next file)
+				started.failed(error as Error);
+
+				throw error;
+			}
+		}
+	};
+}
+
+// A workspace of an editor opened in this one's page, which the worker holds beside its own, at a root of its own: a new
+// one each time it joins, as what ESLint read of the last is kept by its path. One that fails leaves, and joins again for
+// the next file, so its config that throws stops nobody else's lint.
+let joined = 0;
+
+function joinedLinter(start: () => Started, buffer: SharedArrayBuffer): Pick<Linter, "lint"> & { "leave": () => void } {
+	let at: { "root": string; "in": Started } | undefined;
+
+	function leave(): void {
+		at?.in.worker.postMessage({ "leaves": at.root } satisfies Leaves);
+		at = undefined;
+	}
+
+	return {
+		"leave": leave,
+		"lint": async function(file, text, changed, fix = false) {
+			const started = start();
+
+			if (at?.in !== started) {
+				joined += 1;
+				at = { "root": rootOf(joined), "in": started };
+				started.worker.postMessage({ "joins": at.root, "workspace": buffer } satisfies Joins);
+			}
+
+			const { root } = at;
+
+			try {
+				return await started.ask({ "root": root, "file": file, "text": text, "changed": changed, "fix": fix });
+			} catch (error) {
+				if (at?.root === root) {
+					leave();
+				}
+
+				throw error;
+			}
+		}
+	};
+}
+
+// This editor's workspace, linted by the worker of the page's own editor, once its packages are pinned.
+function borrowedLinter(rpc: RpcClient, buffer: SharedArrayBuffer | undefined, vscode: typeof vscodeApi): Linter {
+	let pinned: Promise<unknown> | undefined;
+	let loaded = false;
+
+	return {
+		"loaded": () => loaded,
+		"lint": async function(file, text, changed, fix = false) {
+			await (pinned ??= syncVersions(vscode).catch(() => undefined));
+
+			const linted = await rpc.request(ESLINT, { "workspace": buffer, "file": file, "text": text, "changed": changed, "fix": fix } satisfies Lent, { "timeoutMs": Infinity }) as Linted;
+
+			loaded = true;
+
+			return linted;
+		}
 	};
 }
 
@@ -159,14 +243,31 @@ function diagnosticOf(vscode: typeof vscodeApi, message: Message): vscodeApi.Dia
 // finds is in Problems (F-114). It runs in a worker of its own, which keeps ESLint and its config loaded, so only the
 // first file waits on them (D-48). What it gives lints a file nobody has open, for whoever waits on what it finds (F-117),
 // and fixes one as it's made (F-39).
-export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, parent: Logger = log): Eslint | undefined {
+// (`borrowed`: the page's own editor's, for one opened in it, and `same` where it's on that one's files)
+export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffer | undefined, borrowed: Promise<RpcClient | undefined>, same: boolean, parent: Logger = log): Eslint | undefined {
 	if (buffer === undefined) {
 		return undefined;
 	}
 
 	const problems = vscode.languages.createDiagnosticCollection("eslint");
-	const worker = starter(buffer, vscode);
+	const start = starter(buffer, vscode);
+	const linterHere = borrowed.then((rpc) => (rpc === undefined
+		? ownLinter(start)
+		: borrowedLinter(rpc, same
+				? undefined
+				: buffer, vscode)));
 	const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+	// (the files changed since the last lint, for the rules that read other files' types)
+	const changed = new Set<string>();
+
+	const changes = (): string[] => {
+		const each = [...changed];
+
+		changed.clear();
+
+		return each;
+	};
 
 	async function lint(document: vscodeApi.TextDocument): Promise<void> {
 		if (!LANGUAGES.has(document.languageId) || vscode.workspace.getWorkspaceFolder(document.uri) === undefined) {
@@ -177,8 +278,8 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		const { version } = document;
 
 		try {
-			const linter = worker();
-			const linting = linter.lint(document.uri.path, document.getText());
+			const linter = await linterHere;
+			const linting = linter.lint(document.uri.path, document.getText(), changes());
 
 			if (!linter.loaded()) {
 				loading("Loading ESLint", linting);
@@ -224,10 +325,27 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		problems.delete(document.uri);
 	});
 
+	// A file changed on the disk, by git, a program or a save, may change what's found in the ones on screen.
+	const watcher = vscode.workspace.createFileSystemWatcher("**/{*.ts,*.tsx,*.mts,*.cts,*.js,*.jsx,*.mjs,*.cjs,tsconfig*.json}");
+
+	function heard(uri: vscodeApi.Uri): void {
+		changed.add(uri.path);
+
+		for (const { document } of vscode.window.visibleTextEditors) {
+			if (document.uri.path !== uri.path) {
+				settle(document, SETTLE_MS);
+			}
+		}
+	}
+
+	watcher.onDidCreate(heard);
+	watcher.onDidDelete(heard);
+	watcher.onDidChange(heard);
+
 	// The text with what ESLint can fix in it fixed: undefined when there's nothing to, or it'd take too long.
 	async function fixedText(path: string, text: string, as: string): Promise<string | undefined> {
 		using span = parent.span("editor.eslint.fix", { "path": path, "as": as });
-		const linter = worker();
+		const linter = await linterHere;
 
 		// A save while ESLint loads, 63 s for this repository on a fresh page, is made as the file is, at once: one kept
 		// waiting even a moment spans the extensions that register their code actions as a page starts, and VS Code drops a
@@ -239,7 +357,7 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		}
 
 		// (and one whose fix takes longer than one does once ESLint is loaded is made as the file is too)
-		const fixing = linter.lint(path, text, true);
+		const fixing = linter.lint(path, text, changes(), true);
 
 		// (one that fails after the save went on fails unseen, as the next lint loads ESLint again)
 		fixing.catch(() => undefined);
@@ -324,8 +442,27 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 		}
 	});
 
+	// (by the editor each is of)
+	const joinedLinters = new WeakMap<AbortSignal, ReturnType<typeof joinedLinter>>();
+
 	return {
-		"lint": async (file, text) => (await worker().lint(file, text)).messages,
+		"lends": async function(asked, gone) {
+			const { workspace, file, text, changed: theirs, fix } = asked as Lent;
+
+			if (workspace === undefined) {
+				return (await linterHere).lint(file, text, theirs, fix);
+			}
+
+			if (!joinedLinters.has(gone)) {
+				const linter = joinedLinter(start, workspace);
+
+				joinedLinters.set(gone, linter);
+				gone.addEventListener("abort", linter.leave);
+			}
+
+			return joinedLinters.get(gone).lint(file, text, theirs, fix);
+		},
+		"lint": async (file, text) => (await (await linterHere).lint(file, text, changes())).messages,
 		"fix": async (file, text) => await fixedText(file, text, "made") ?? text
 	};
 }

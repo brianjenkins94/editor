@@ -212,7 +212,9 @@ const hubLinks: [string, string][] = [
 	["workbench", "bridge"],
 	["workbench", "bablr"],
 	["workbench", "run"],
-	["workbench", "thread"]
+	["workbench", "thread"],
+	// (an editor opened in another's page, to the page's own)
+	["workbench", "workbench"]
 ];
 
 const subjects: SubjectFamily[] = [
@@ -343,6 +345,22 @@ const subjects: SubjectFamily[] = [
 		"pattern": "repository.tools.changed",
 		"from": ["workbench"],
 		"to": ["root"]
+	},
+	// (what an editor opened in this one's page asks of it: shared/lent.ts)
+	{
+		"pattern": "bablr.lent",
+		"from": ["workbench"],
+		"to": ["workbench"]
+	},
+	{
+		"pattern": "eslint.lent",
+		"from": ["workbench"],
+		"to": ["workbench"]
+	},
+	{
+		"pattern": "workspace.lent",
+		"from": ["workbench"],
+		"to": ["workbench"]
 	},
 	{
 		"pattern": "architecture.violations",
@@ -688,7 +706,7 @@ const subjects: SubjectFamily[] = [
 	{
 		"pattern": "virtual.request.*.*",
 		"from": ["sw"],
-		"to": ["workbench"]
+		"to": ["workbench", "run"]
 	},
 	{
 		"pattern": "capability.decide.*",
@@ -1034,6 +1052,14 @@ export const channels: ChannelSpec[] = [
 		"transport": "Worker.postMessage",
 		"reason": "platform",
 		"description": "The workers built-in extensions start: TypeScript's syntax and semantic servers, the JSON language server."
+	},
+	{
+		"a": "exthost:LocalWebWorker:0",
+		"b": "ext:capabilities/packages",
+		"protocol": "packages.js's",
+		"transport": "Worker.postMessage",
+		"reason": "platform",
+		"description": "The worker that reads what a workspace's packages can reach."
 	}
 ];
 
@@ -1184,8 +1210,12 @@ function familyAllowsHop(family: SubjectFamily, kind: MessageKind, first: string
 
 	for (const sender of senders) {
 		for (const receiver of receivers) {
+			// (between two of one name, only what names it at both ends, not what goes to or from any)
+			const own = family.from.includes(sender) && family.to.includes(sender) && hubLinks.some(([one, other]) => one === sender && other === sender)
+				? [sender, sender]
+				: [];
 			const path = sender === receiver
-				? []
+				? own
 				: treePath(sender, receiver) ?? [];
 
 			if (path.some((hub, index) => hub === x && path[index + 1] === y)) {
@@ -1236,10 +1266,13 @@ const DYNAMIC_PREFIXES = [
 	"store:"
 ];
 
-// A hub every tab of the origin shares links each tab's peer of one name: the service worker, each tab's root. A second
-// tab is a second link, not a duplicate.
-const ONE_A_TAB: [string, string][] = [
-	["sw", "root"]
+// A hub that links many peers of one name, each a link and not a duplicate: the service worker, which every tab of the
+// origin shares, each tab's root; and a workbench, each thread a program starts, and, a page's own, that of each editor
+// opened in it.
+const ONE_EACH: [string, string][] = [
+	["sw", "root"],
+	["workbench", "thread"],
+	["workbench", "workbench"]
 ];
 
 function checkSubjects(channel: ObservedChannel, violations: Violation[]): void {
@@ -1301,7 +1334,7 @@ export function checkConformance(observed: { "nodes": string[]; "channels": Obse
 		}
 
 		for (const [peer, links] of peers) {
-			if (links > 1 && !ONE_A_TAB.some(([shared, each]) => shared === hub && each === peer)) {
+			if (links > 1 && !ONE_EACH.some(([shared, each]) => shared === hub && each === peer)) {
 				violations.push({
 					"type": "duplicate-peer",
 					"hub": hub,
@@ -1366,6 +1399,26 @@ if (isEntry(import.meta)) {
 			"a": "workbench",
 			"b": "bablr",
 			"labels": hubLabels("bablr.1.refer()", "↩ bablr.1.refer()")
+		},
+		{
+			"a": "workbench",
+			"b": "workbench",
+			"labels": hubLabels("eslint.lent()", "↩ eslint.lent()", "workspace.changed")
+		},
+		{
+			"a": "workbench",
+			"b": "run",
+			"labels": new Map([
+				[
+					"virtual.request.tab-1.5173()",
+					{
+						"count": 1,
+						"hub": 1,
+						"forward": 1,
+						"backward": 0
+					}
+				]
+			])
 		},
 		{
 			"a": "run",
@@ -1456,6 +1509,11 @@ if (isEntry(import.meta)) {
 				"labels": new Map()
 			},
 			{
+				"a": "workbench",
+				"b": "workbench",
+				"labels": hubLabels("files.write()", "$sys.arch.sync")
+			},
+			{
 				"a": "root",
 				"b": "workbench",
 				"labels": new Map([
@@ -1500,6 +1558,20 @@ if (isEntry(import.meta)) {
 		])
 	}), [
 		{ "type": "undeclared-channel", "a": "bablr", "b": "run" },
+		{
+			"type": "unexpected-subject",
+			"a": "workbench",
+			"b": "workbench",
+			"subject": "files.write",
+			"count": 1
+		},
+		{
+			"type": "unexpected-subject",
+			"a": "workbench",
+			"b": "workbench",
+			"subject": "$sys.arch.sync",
+			"count": 1
+		},
 		{
 			"type": "unexpected-subject",
 			"a": "workbench",

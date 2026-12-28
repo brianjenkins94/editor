@@ -13,6 +13,13 @@ declare module "editor:release" {
 	export default release;
 }
 
+// How ESLint's bundle is made, hashed (build/eslint.ts), so an editor served in another knows whether that one's is its own.
+declare module "editor:eslint-made-by" {
+	const madeBy: string;
+
+	export default madeBy;
+}
+
 // What a BABLR parse depends on, hashed (build/bablr.ts), so the parses its worker keeps are told apart by it.
 declare module "editor:bablr-version" {
 	const version: string;

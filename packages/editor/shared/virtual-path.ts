@@ -16,6 +16,15 @@ export interface VirtualPath {
 	"prefix": string;
 }
 
+// The site of the editor a page's server runs in, by the page's path: the outermost's, where one is served in another.
+export function outerSite(pathname: string): string | undefined {
+	const at = pathname.indexOf("/__virtual__/");
+
+	return at === -1
+		? undefined
+		: pathname.slice(0, at + 1);
+}
+
 export function parseVirtual(pathname: string): VirtualPath | undefined {
 	const match = VIRTUAL_RE.exec(pathname);
 

@@ -3,8 +3,8 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { WorkbenchFile } from "@brianjenkins94/monaco-vscode-api/main";
 import { serve } from "@brianjenkins94/hub";
 import { windowServerTransport } from "../shared/pane-link";
-import { site } from "../shared/site";
 import { hostLog } from "./logging";
+import { workbenchSite } from "./workbench-site";
 
 const PANE_ID = "editor";
 
@@ -47,7 +47,11 @@ export function createVscodeWindow(options: VscodeWindowOptions = {}): VscodeWin
 		query.append("extension", extension);
 	}
 
-	iframe.src = site() + "__vscode__/host.html?" + query.toString();
+	void workbenchSite().then(function(at) {
+		iframe.src = at + "__vscode__/host.html?" + query.toString();
+	}, function(error: unknown) {
+		span.error("the workbench's site couldn't be found", { "error": String(error) });
+	});
 
 	// eslint-disable-next-line webawesome/no-inline-styles, webawesome/no-css-in-strings -- an iframe filling its own mount box; not themeable chrome
 	iframe.style.cssText = "width:100%;height:100%;border:0;display:block;";

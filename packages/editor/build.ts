@@ -1,4 +1,4 @@
-import type { BuildOptions, Plugin, PluginOption, Rolldown } from "vite";
+import type { BuildOptions, Plugin, PluginOption, Rolldown, ViteDevServer } from "vite";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as path from "node:path";
@@ -14,11 +14,13 @@ import { bablr } from "./build/bablr";
 import { capabilitiesFiles } from "./build/capabilities";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
 import { coverage, scriptText } from "./build/coverage";
-import { eslintBundle } from "./build/eslint";
+import { eslintBundle, eslintMadeBy } from "./build/eslint";
 import { historyFiles } from "./build/history";
 import { dropBuilt, keepBuilt, keptBuilt } from "./build/kept";
 import { editorTypesPlugin } from "./build/package-types";
 import { editorSettingsDefaultsPlugin, editorWorkspacePlugin } from "./build/snapshot";
+import { filesOf, isMadeFrom, madeFrom } from "./build/made-from";
+import type { MadeFrom } from "./build/made-from";
 import { buildServiceWorker, staticHostPlugin } from "./build/static-host";
 import { vscodePlugin, workbenchPreloadPlugin } from "./build/vite";
 
@@ -211,7 +213,7 @@ function eslintPlugin(): Plugin {
 		"name": "eslint-bundle",
 		"configureServer": function(server) {
 			server.middlewares.use(function(req, _res, next) {
-				if (!/\/eslint\/(?:bundle\.mjs|files\.json)(?:\?|$)/u.test(req.url ?? "")) {
+				if (!/\/eslint\/(?:bundle\.mjs|files\.json|made-by\.json)(?:\?|$)/u.test(req.url ?? "")) {
 					next();
 
 					return;
@@ -316,32 +318,98 @@ async function buildESLint(watch: boolean): Promise<void> {
 	const out = path.join(root, "dist", "eslint");
 	const since = Date.now();
 
-	keepBuilt("eslint", since, [...builders(), ...await eslintBundle(out)], ["bundle.mjs", "files.json"].map((file) => path.join(out, file)));
+	keepBuilt("eslint", since, await eslintBundle(out), ["bundle.mjs", "files.json", "made-by.json"].map((file) => path.join(out, file)));
 }
 
-// What's served beside the editor's page, built. Watched, for the dev server, ESLint's bundle waits until it's asked for
-// (eslintPlugin), and the workbench is used as it was built if nothing it's made from has changed, and then what's given
-// back builds it as one of its files, which it names, first changes.
-export async function preBuild(watch = false): Promise<{ "files": string[]; "build": () => Promise<void> } | undefined> {
-	if (!watch) {
-		await buildESLint(false);
+// What's served beside the editor's page, built.
+async function preBuild(): Promise<void> {
+	await buildESLint(false);
+	await buildWorkbench(false);
+	await buildServiceWorker(root, logger);
+}
+
+// The workbench a dev server serves, and builds again as it changes: as it was built, if nothing it's made from has
+// changed since; the one of the editor it's served in, if that's made from the same files; or built now. One that isn't
+// built now is as one of its files first changes, as rolldown builds it again once it's watching.
+export function servedWorkbench(): { "plugin": Plugin; "ready": () => Promise<void> } {
+	let use: "building" | "outer" | "own" | undefined;
+	let server: ViteDevServer | undefined;
+	let building: Promise<void> | undefined;
+
+	async function build(): Promise<void> {
+		use = "building";
+		await buildWorkbench(true);
+		use = "own";
 	}
 
-	const files = watch
-		? keptBuilt("workbench")
-		: undefined;
+	function buildOnChange(watched: string[]): void {
+		const files = new Set(watched.map((file) => path.resolve(file)));
 
-	if (files !== undefined) {
-		return { "files": files, "build": async () => buildWorkbench(true) };
+		server.watcher.add(watched);
+		server.watcher.on("all", function changed(_event, file) {
+			if (files.has(path.resolve(file))) {
+				server.watcher.off("all", changed);
+				logger.info(`building the workbench: ${path.relative(root, file)} changed...`);
+				building = build();
+			}
+		});
 	}
 
-	await buildWorkbench(watch);
+	function decide(outer: MadeFrom): void {
+		const kept = keptBuilt("workbench");
 
-	if (!watch) {
-		await buildServiceWorker(root, logger);
+		if (kept !== undefined) {
+			use = "own";
+			logger.info("the workbench is as it was built: nothing it's made from has changed");
+			buildOnChange(kept);
+		} else if (isMadeFrom(outer)) {
+			use = "outer";
+			logger.info("the workbench is this editor's: it's made from the same files");
+			buildOnChange(filesOf(outer));
+		} else {
+			logger.info("building the workbench...");
+			building = build();
+		}
 	}
 
-	return undefined;
+	return {
+		"plugin": {
+			"name": "served-workbench",
+			"configureServer": function(served) {
+				server = served;
+				served.middlewares.use(function(req, res, next) {
+					if (req.method !== "POST" || !/\/__vscode__\/workbench(?:\?|$)/u.test(req.url ?? "")) {
+						next();
+
+						return;
+					}
+
+					void (async function() {
+						let asked = "";
+
+						for await (const piece of req) {
+							asked += String(piece);
+						}
+
+						if (use === undefined) {
+							decide(JSON.parse(asked) as MadeFrom);
+							building?.catch(function(error: unknown) {
+								logger.error(`the workbench didn't build: ${String(error)}`);
+								use = undefined;
+							});
+						}
+
+						res.setHeader("content-type", "application/json");
+						res.end(JSON.stringify({ "use": use }));
+					})().catch(next);
+				});
+			}
+		},
+		"ready": async function() {
+			decide({});
+			await building;
+		}
+	};
 }
 
 // A worker is a build of its own, so one that seldom compiles has TypeScript only once it does (run/typescript.ts).
@@ -394,11 +462,17 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 			{
 				"name": "made",
 				"writeBundle": function(_options, bundle) {
+					const from = path.join(root, "dist", "made-from.json");
+
 					made.clear();
 
 					for (const file of Object.keys(bundle)) {
 						made.add(path.join(root, "dist", file));
 					}
+
+					// (for an editor served in this one to tell whether it can open this workbench: servedWorkbench)
+					fs.writeFileSync(from, JSON.stringify(madeFrom([...builders(), ...read])));
+					made.add(from);
 				}
 			}
 		],
@@ -422,6 +496,7 @@ async function buildWorkbench(watch: boolean): Promise<void> {
 			"plugins": () => [
 				...countingRead(),
 				bablr(),
+				eslintMadeBy(),
 				typescriptAsNeeded(),
 				polyfillNode(NODE_POLYFILLS)
 			],

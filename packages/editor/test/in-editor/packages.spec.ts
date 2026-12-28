@@ -2,28 +2,7 @@
 // would hold them, so its types check what's imported from it. Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile, openTerminal, previewWindows, problems, READABLE_TERMINAL, retype } from "./editor";
-
-// A policy that lets a program write under `folder`, so its run doesn't stop to ask (D-16).
-function writesAllowed(folder: string): string {
-	return JSON.stringify({
-		"version": 1,
-		"rules": [
-			{
-				"when": {
-					"logicalType_id": "all",
-					"predicates": [
-						{ "target_id": "capability", "operator_id": "is", "argument": "fs:write" },
-						{ "target_id": "resource", "operator_id": "starts_with", "argument": folder }
-					]
-				},
-				"then": [
-					{ "action_id": "allow" }
-				]
-			}
-		]
-	});
-}
+import { codeOf, openEditor, openFile, openTerminal, previewWindows, problems, READABLE_TERMINAL, retype, writesAllowed } from "./editor";
 
 // rolldown, which loads a native binding, runs on its WebAssembly one, its threads Web Workers over the workspace's files
 // (D-27): the editor's build.ts bundles with it. lightningcss, which Vite minifies CSS with, is

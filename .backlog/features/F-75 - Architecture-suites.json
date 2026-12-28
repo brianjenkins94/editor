@@ -6,6 +6,7 @@
     "packages/editor/test/architecture-harness.ts",
     "packages/editor/test/in-editor.ts",
     "packages/editor/test/in-editor/session.ts",
+    "packages/editor/test/opened-editor.ts",
     "packages/editor/test/performance-budgets.json",
     "packages/editor/test/performance.ts",
     "packages/editor/test/workbench/",

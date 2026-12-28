@@ -6,5 +6,11 @@
     "packages/editor/shared/instance.ts",
     "packages/editor/shell/reset.ts",
     "packages/editor/test/in-editor/instances.spec.ts"
+  ],
+  "questions": [
+    {
+      "id": "seed",
+      "text": "A spec's editor is given the files it starts with in its address, after ?seed=, as an address is all a page a person goes to is handed. So they're sent to the server, which has no use for them and refuses an address of more than about 16 KB: a spec with many files gets a blank page. Do they go after the #, which the browser keeps to itself? The default is yes, once a spec needs more files than fit."
+    }
   ]
 }

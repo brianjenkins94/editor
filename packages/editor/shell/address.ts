@@ -1,22 +1,12 @@
 import { site } from "../shared/site";
-import { parseVirtual } from "../shared/virtual-path";
 
 export const PRODUCTION = { "site": "https://editor.unusuallygood.dev", "api": "https://api.unusuallygood.dev", "app": "unusually-good-editor" };
 
 export const isProduction = (): boolean => globalThis.location?.origin === PRODUCTION.site;
 
-// Where this editor's own addresses start: the site's root, or one served in another editor's preview, that server's.
-function root(): string {
-	const served = parseVirtual(location.pathname);
-
-	return served === undefined
-		? site()
-		: `${location.origin}${served.prefix}/`;
-}
-
 export function addressRepo(): { "owner": string; "repo": string } | undefined {
-	const path = location.href.startsWith(root())
-		? new URL(location.href).pathname.slice(new URL(root()).pathname.length)
+	const path = location.href.startsWith(site())
+		? new URL(location.href).pathname.slice(new URL(site()).pathname.length)
 		: "";
 	const match = /^([^/]+)\/([^/]+)\/?$/u.exec(path);
 
@@ -35,8 +25,8 @@ export function showRepo(repo: { "owner": string; "repo": string } | undefined):
 		? location.hash
 		: "";
 	const url = (repo === undefined
-		? root()
-		: `${root()}${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`) + location.search + hash;
+		? site()
+		: `${site()}${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`) + location.search + hash;
 
 	if (url !== location.href) {
 		history.replaceState(history.state, "", url);

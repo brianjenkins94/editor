@@ -3,7 +3,7 @@ import type { ToHost, ToPage } from "./serve";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { configure, InMemory } from "@zenfs/core";
 import { nameWorkers } from "../../shared/coverage";
-import { sharedMount } from "../../shared/shared-mount";
+import { copiedMemory, sharedMount } from "../../shared/shared-mount";
 import { WORKSPACE_BYTES } from "../../shared/workspace-bytes";
 import { sharedStores } from "../../npm/stores";
 import { level } from "./level";
@@ -27,9 +27,7 @@ addEventListener("message", function(event: MessageEvent) {
 	}
 
 	void navigator.locks.request(lock, async function() {
-		const buffer = new SharedArrayBuffer(WORKSPACE_BYTES);
-
-		new Uint8Array(buffer).set(memory);
+		const buffer = copiedMemory(memory, WORKSPACE_BYTES);
 
 		await configure({
 			"mounts": {

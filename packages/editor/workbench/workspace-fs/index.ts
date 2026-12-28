@@ -3,15 +3,16 @@ import type { IFileSystemProviderWithFileReadWriteCapability, IStat, WorkbenchFi
 import type { ArchSink } from "@brianjenkins94/observability";
 import type { Logger } from "@brianjenkins94/util/logger";
 import type { WorkspaceChange } from "../../shared/workspace-changes";
+import type { OuterFiles } from "./outer";
 import { FileChangeType, FileSystemProviderCapabilities, FileType, registerFileSystemOverlay, Uri } from "@brianjenkins94/monaco-vscode-api/main";
 import { configure, defaultContext, fs, InMemory } from "@zenfs/core";
 
 import { observeStores, ZENFS_NODE } from "../../shared/architecture-zenfs";
 import { countCall, timeCall } from "../../shared/fs-boundaries";
 import { fsCaller, vscodeCaller } from "../../shared/fs-caller";
-import { sharedMount } from "../../shared/shared-mount";
+import { growingMemory, sharedMount } from "../../shared/shared-mount";
 import { WORKSPACE_BYTES } from "../../shared/workspace-bytes";
-import { watchWorkspaceStore, WORKSPACE_CHANGED } from "../../shared/workspace-changes";
+import { changedElsewhere, watchWorkspaceStore, WORKSPACE_CHANGED } from "../../shared/workspace-changes";
 import { shareFiles } from "../runs/tabs";
 import { OVERRIDABLE_DEFAULTS } from "./default-files";
 import { timeKept, withTime } from "./kept-times";
@@ -126,23 +127,29 @@ export interface WorkspaceFsOptions {
 	"architecture"?: ArchSink;
 	// (told when what's changed can't be kept in this browser, so the person knows a reload loses it)
 	"unsaved"?: (message: string) => void;
+	// (another editor's workspace, which is filled and kept there)
+	"outer"?: OuterFiles;
+	// (whether a link is to an editor this one's workspace is lent to)
+	"lentTo"?: (link: string) => boolean;
 }
 
 const relative = (path: string): string => path.replace(/^\/workspace\//u, "");
 
-function seedFiles(files: WorkbenchFile[], readonlyPaths: Set<string>): Set<string> {
+function seedFiles(files: WorkbenchFile[], readonlyPaths: Set<string>, write: boolean): Set<string> {
 	const seeded = new Set<string>();
 	const made = new Set<string>();
 
 	for (const file of files) {
-		const dir = file.path.slice(0, file.path.lastIndexOf("/"));
+		if (write) {
+			const dir = file.path.slice(0, file.path.lastIndexOf("/"));
 
-		if (!made.has(dir)) {
-			made.add(dir);
-			ensureParent(file.path);
+			if (!made.has(dir)) {
+				made.add(dir);
+				ensureParent(file.path);
+			}
+
+			fs.writeFileSync(file.path, file.contents);
 		}
-
-		fs.writeFileSync(file.path, file.contents);
 
 		for (let { path } = file; path.startsWith("/workspace/"); path = path.slice(0, path.lastIndexOf("/"))) {
 			seeded.add(path);
@@ -209,9 +216,9 @@ export function holdFiles(mounting: Promise<WorkspaceFs | undefined>, root: stri
 }
 
 export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, options: WorkspaceFsOptions = {}): Promise<WorkspaceFs> {
-	const { "architecture": sink, hub, unsaved } = options;
+	const { "architecture": sink, hub, unsaved, outer, lentTo } = options;
 	const shared = typeof SharedArrayBuffer !== "undefined" && globalThis.crossOriginIsolated === true;
-	const buffer = shared ? new SharedArrayBuffer(WORKSPACE_BYTES) : undefined;
+	const buffer = outer?.workspace ?? (shared ? growingMemory(WORKSPACE_BYTES) : undefined);
 
 	if (buffer !== undefined) {
 		await configure({ "mounts": { "/": InMemory, "/workspace": sharedMount(buffer) } });
@@ -238,7 +245,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 
 	caller = "seed";
 
-	const seeded = seedFiles(files, readonlyPaths);
+	const seeded = seedFiles(files, readonlyPaths, outer === undefined);
 	const seededFolders = new Set([...seeded].flatMap((path) => {
 		const folders: string[] = [];
 
@@ -250,7 +257,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 	}));
 
 	caller = undefined;
-	const db = await openPersist();
+	const db = outer === undefined ? await openPersist() : undefined;
 	let restored = 0;
 	let tombstoned = 0;
 
@@ -307,7 +314,7 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 
 		const span = log.span("editor.workbench.workspace-fs.restore", { "count": persisted.length });
 
-		({ restored, tombstoned, retired, leftOut } = restorePersisted(persisted, folders, mkdir, create, buffer?.byteLength));
+		({ restored, tombstoned, retired, leftOut } = restorePersisted(persisted, folders, mkdir, create, buffer?.maxByteLength));
 		span.end({ "restored": restored, "tombstoned": tombstoned, "folders": made, "leftOut": leftOut.length });
 		caller = undefined;
 
@@ -468,6 +475,10 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 	};
 
 	const persist = (path: string): void => {
+		if (outer !== undefined) {
+			return;
+		}
+
 		dirty.add(path);
 		flushTimer ??= setTimeout(() => {
 			flush();
@@ -578,8 +589,12 @@ export async function installWorkspaceFs(files: WorkbenchFile[], log: Logger, op
 		}, undefined, forget);
 	}
 
-	hub?.subscribe(WORKSPACE_CHANGED, (data) => {
+	hub?.subscribe(WORKSPACE_CHANGED, (data, _envelope, { link }) => {
 		apply(data as WorkspaceChange[]);
+
+		if (link !== undefined && (outer?.changedBy(link.id) === true || lentTo?.(link.id) === true)) {
+			changedElsewhere(data as WorkspaceChange[]);
+		}
 	});
 
 	const provider: IFileSystemProviderWithFileReadWriteCapability = {

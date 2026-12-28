@@ -1,0 +1,9 @@
+{
+  "title": "Lint sees files changed elsewhere",
+  "why": "A rule that needs types, as ts/no-floating-promises does, reads what a file imports once, and typescript-eslint's project service watches no file. One changed by git, a terminal or a program isn't seen until the page is loaded again: with given.ts changed that way from void to a promise, the call to it in use.ts wasn't found, nor was a module made later (2026-12-28). One changed in an open document, or by an agent's files_write, is seen, as ESLint is given its text. The worker could compare the times of the files the service asked to watch before each lint, which the workspace in shared memory makes cheap.",
+  "parent": "F-19",
+  "needs": [
+    "F-114"
+  ],
+  "went": "Built on 2026-12-28, as part of ESLint in the editor (F-114): the worker is told each file that changed since the last lint, and typescript-eslint asks it to watch them."
+}

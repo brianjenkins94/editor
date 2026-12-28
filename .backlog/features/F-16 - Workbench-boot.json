@@ -5,6 +5,7 @@
   "owns": [
     "packages/editor/app/logging.ts",
     "packages/editor/app/vscode.tsx",
+    "packages/editor/app/workbench-site.ts",
     "packages/editor/shared/pane-link.ts",
     "packages/editor/test/in-editor/color-theme.spec.ts",
     "packages/editor/test/in-editor/workspace-settings.spec.ts",

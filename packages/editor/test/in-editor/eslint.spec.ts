@@ -2,7 +2,7 @@
 // workspace's, and what it finds is in Problems (D-49). Runs in the editor: Run File.
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile, problems, retype, runCommand } from "./editor";
+import { codeOf, openEditor, openFile, openTerminal, previewWindows, problems, READABLE_TERMINAL, retype, runCommand, writesAllowed } from "./editor";
 
 // (a workspace's package, whose eslint.config.js is an ES module; it installs nothing to lint)
 function linting(name) {
@@ -42,6 +42,33 @@ test("A TypeScript file is linted, its types read, in a workspace with no tsconf
 
 	await expect((await problems(workbench)).filter({ "hasText": "no-floating-promises" })).toHaveCount(1, { "timeout": 240_000 });
 });
+
+// (changed by a program, not in the editor: ESLint isn't given their text)
+for (const [given, project] of [["a tsconfig.json", { "tsconfig.json": "{ \"compilerOptions\": { \"module\": \"esnext\", \"moduleResolution\": \"bundler\", \"strict\": true, \"target\": \"esnext\" } }\n" }], ["no tsconfig.json", {}]] as const) {
+	test(`What's found in a file follows the files it imports, as a program changes and makes them, with ${given}`, async ({ page }) => {
+		const workbench = await openEditor(page, {
+			...READABLE_TERMINAL,
+			...project,
+			".silo/policy.json": writesAllowed("/workspace"),
+			"change.mjs": "import * as fs from \"node:fs\";\n\nfs.writeFileSync(\"given.ts\", \"export declare function given(): Promise<void>;\\n\");\nfs.writeFileSync(\"late.ts\", \"export declare function late(): Promise<void>;\\n\");\n",
+			"given.ts": "export declare function given(): void;\n",
+			"use.ts": "import { given } from \"./given\";\nimport { late } from \"./late\";\n\ngiven();\nlate();\nalert(\"said\");\n"
+		});
+
+		await openFile(workbench, "use.ts");
+
+		const rows = await problems(workbench);
+
+		await expect(rows.filter({ "hasText": "no-alert" })).toHaveCount(1, { "timeout": 240_000 });
+		await expect(rows.filter({ "hasText": "no-floating-promises" })).toHaveCount(0);
+
+		const { input } = await openTerminal(workbench);
+
+		await input.pressSequentially("node change.mjs\n");
+		await problems(workbench);
+		await expect(rows.filter({ "hasText": "no-floating-promises" })).toHaveCount(2, { "timeout": 60_000 });
+	});
+}
 
 test("A workspace's config comes after the editor's, so where they differ the workspace's wins", async ({ page }) => {
 	const workbench = await openEditor(page, {
@@ -95,4 +122,31 @@ test("A save before ESLint has loaded is made as the file is, while ESLint goes 
 
 	await expect(workbench.locator(".tab.dirty")).toHaveCount(0, { "timeout": 10_000 });
 	await expect(workbench.locator(".editor-instance .view-lines").first()).toContainText("var early = 0;");
+});
+
+// (as an editor served in the editor asks for them, not to make its own: its other absolute addresses are its server's)
+test("a page served in the editor has the editor's ESLint bundle, and what its workbench is made from, at the editor's address", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"serve.mjs": [
+			"import { createServer } from \"node:http\";",
+			"",
+			"createServer((request, response) => {",
+			"\tresponse.writeHead(200, { \"content-type\": \"text/html\" });",
+			"\tresponse.end(request.url === \"/\"",
+			// eslint-disable-next-line webawesome/no-html-in-strings -- it's the page of the program the test runs
+			"\t\t? `<body><script type=module>const at = async (path) => (await fetch(location.pathname.split(\"/__virtual__/\")[0] + path)).text(); document.body.textContent = await at(\"/__vscode__/eslint/made-by.json\") + \" \" + JSON.parse(await at(\"/__vscode__/made-from.json\"))[\"packages/editor/build.ts\"] + \" \" + await at(\"/other\");</script>`",
+			"\t\t: \"its server's\");",
+			"}).listen(4321, () => console.log(\"listening\"));",
+			""
+		].join("\n")
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node serve.mjs\n");
+	await expect(output).toContainText("listening", { "timeout": 60_000 });
+	await runCommand(workbench, "Preview: Open a Window onto a Port");
+	await expect(workbench.locator(".quick-input-list .monaco-list-row", { "hasText": ":4321" })).toBeVisible({ "timeout": 15_000 });
+	await workbench.locator(".quick-input-widget input").first().press("Enter");
+	await expect(previewWindows(page).frameLocator("iframe").locator("body")).toHaveText(/^"[\da-f]{12}" [\da-f]{12} its server's$/u, { "timeout": 60_000 });
 });

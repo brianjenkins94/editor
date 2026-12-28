@@ -1,0 +1,6 @@
+{
+  "title": "A workspace's memory grows as it fills",
+  "why": "The author's (2026-12-28): what a workspace asks for and never uses is waste. Each has 512 MB of shared memory, asked for whole as it's opened (packages/editor/shared/workspace-bytes.ts), one in the page and one in the process programs run in, so about 1 GB for each editor, where this repository's files are 15 MB. It isn't RAM: asked for in Node on Windows, 512 MB added 1 MB of RAM. But Windows sets it aside from RAM and the page file together, all 513 MB, so on a full machine it's what makes another program's request fail. Memory that starts at 32 MB and may grow to 512 set aside 32, and 32 more when it grew by that. The packages' store already grows so (packages/editor/npm/store.ts). ZenFS doesn't: it writes a file system's size as it makes it, and each realm views the memory at the length it had then. shared-mount.ts already changes how it takes room for a write, so a write that finds none could grow the memory and give what's new to the free space, if every realm's view follows the length.",
+  "parent": "F-17",
+  "went": "Built on 2026-12-28, in how every realm mounts the shared memory (F-17): with a program running, the editor sets aside 1.4 GB, not 2.7."
+}

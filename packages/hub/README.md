@@ -22,6 +22,9 @@ router a few lines long); the rest are named tests in `src/index.ts`, under `isE
    transport can't send…", "subjects, patterns and ids are validated…")*
 7. **Liveness.** A link whose transport closes (`Transport.onClose`) is unlinked. A new hub on the same transport (a
    reloaded frame) replaces the old one's interest. *("a link whose transport closes…", "a peer that restarts…")*
+8. **Named requests.** A link made with `requests` carries those, by name, and the replies to them, and nothing else,
+   whatever the far side sends, so two hubs that serve the same names, or share an id, can still be linked. *("a link of
+   named requests…", "one end names them…")* It carries the `topics` it's given too. *("one that names topics too…")*
 
 ## What it assumes
 
@@ -38,5 +41,5 @@ router a few lines long); the rest are named tests in `src/index.ts`, under `isE
 ## What it doesn't do
 
 No persistence or acknowledgement (a router, not a broker); no reconnect (the transport's owner relinks); no loop
-detection; no queue groups (every subscriber gets every message); no permissions (every link carries whatever its peer
-asks for); no headers (per-message metadata goes in `data`).
+detection; no queue groups (every subscriber gets every message); no permissions beyond `requests` (any other link
+carries whatever its peer asks for); no headers (per-message metadata goes in `data`).

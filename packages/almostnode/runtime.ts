@@ -2387,7 +2387,7 @@ export { clientWith, loopback, loopbackWebSocket, setServerCloseCallback, setSer
 export type { Terminal } from "./shims/process";
 export { resized, runTicks } from "./shims/process";
 export type { Said, Thread, ThreadOptions } from "./shims/worker_threads";
-export { wasiFiles, wasiOver } from "./shims/wasi";
+export { StartsSmall, wasiFiles, wasiOver } from "./shims/wasi";
 export { becomeThread, MessagePort, setThreads } from "./shims/worker_threads";
 
 export default Runtime;

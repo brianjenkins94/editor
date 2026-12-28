@@ -1,4 +1,6 @@
 import type { Plugin } from "esbuild";
+import type { Plugin as VitePlugin } from "vite";
+import { createHash } from "node:crypto";
 import { builtinModules } from "node:module";
 import * as path from "node:path";
 import * as url from "node:url";
@@ -22,6 +24,20 @@ function placedAt(file: string): string | undefined {
 		: parts.slice(at).join("/");
 }
 
+// typescript-eslint watches no file, so what a rule reads of a type would stay as it was first read: what it'd watch is
+// kept where the bundle's host can say a file changed (eslint/watched.ts), if it has a place for it.
+const WATCHES: Record<string, [string, string][]> = {
+	"@typescript-eslint/project-service/dist/createProjectService.js": [
+		["watchDirectory: createStubFileWatcher,", "watchDirectory: globalThis.__bundleWatching?.on(globalThis.__bundleWatching.folders) ?? createStubFileWatcher,"],
+		["watchFile: createStubFileWatcher,", "watchFile: globalThis.__bundleWatching?.on(globalThis.__bundleWatching.files) ?? createStubFileWatcher,"],
+		["allowDefaultProject: options.allowDefaultProject,", "allowDefaultProject: (Object.assign(globalThis.__bundleWatching ?? {}, { service }), options.allowDefaultProject),"]
+	],
+	"@typescript-eslint/typescript-estree/dist/create-program/getWatchProgramsForProjects.js": [
+		["const fileWatchCallbackTrackingMap = new Map();", "const fileWatchCallbackTrackingMap = globalThis.__bundleWatching?.files ?? new Map();"],
+		["const folderWatchCallbackTrackingMap = new Map();", "const folderWatchCallbackTrackingMap = globalThis.__bundleWatching?.folders ?? new Map();"]
+	]
+};
+
 // Each module where it was, under node_modules/ beside the bundle: its import.meta and its __dirname and __filename say
 // so. A package's own require, made from import.meta.url or handed out by a bundler's runtime as __require, with a
 // literal path, is a plain require, which esbuild follows; any other resolves what it can't find to its name, as a
@@ -37,6 +53,14 @@ const placed: Plugin = {
 
 			if (file === undefined) {
 				return undefined;
+			}
+
+			for (const [was, is] of Object.entries(WATCHES).find(([name]) => file.endsWith(`node_modules/${name}`))?.[1] ?? []) {
+				if (!contents.includes(was)) {
+					throw new Error(`typescript-eslint no longer says "${was}" in ${file}, so the editor can't tell it what changed.`);
+				}
+
+				contents = contents.replace(was, is);
 			}
 
 			const folder = path.posix.dirname(file);
@@ -188,7 +212,32 @@ function besides(inputs: string[]): Record<string, string> {
 	return files;
 }
 
-// The bundle ESLint's worker loads (eslint/worker.ts), into `out`: bundle.mjs, and files.json, what it reads beside it.
+// How the bundle is made: this file, hashed, whichever way its lines end. Not the packages in it, whose versions float.
+const HERE = url.fileURLToPath(import.meta.url);
+const madeBy = (): string => createHash("sha256").update(fs.readFileSync(HERE).replaceAll("\r\n", "\n")).digest("hex").slice(0, 12);
+
+export function eslintMadeBy(): VitePlugin {
+	const id = "editor:eslint-made-by";
+
+	return {
+		"name": "eslint-made-by",
+		"resolveId": (source) => (source === id
+			? `\0${id}`
+			: undefined),
+		"load": function(moduleId) {
+			if (moduleId !== `\0${id}`) {
+				return undefined;
+			}
+
+			this.addWatchFile(HERE);
+
+			return `export default ${JSON.stringify(madeBy())};`;
+		}
+	};
+}
+
+// The bundle ESLint's worker loads (eslint/worker.ts), into `out`: bundle.mjs, files.json, what it reads beside it, and
+// made-by.json, for an editor served in this one to tell whether it can load it too.
 // Minified in CI only, so a stack read while developing names its lines. What it was made from, by file.
 export async function eslintBundle(out: string): Promise<string[]> {
 	const result = await build({
@@ -210,7 +259,9 @@ export async function eslintBundle(out: string): Promise<string[]> {
 
 	fs.writeFileSync(path.join(out, "files.json"), JSON.stringify(besides(Object.keys(result.metafile.inputs))));
 
-	return Object.keys(result.metafile.inputs).map((input) => path.resolve(EDITOR, input));
+	fs.writeFileSync(path.join(out, "made-by.json"), JSON.stringify(madeBy()));
+
+	return [HERE, ...Object.keys(result.metafile.inputs).map((input) => path.resolve(EDITOR, input))];
 }
 
 if (isEntry(import.meta)) {
@@ -221,6 +272,8 @@ if (isEntry(import.meta)) {
 
 	try {
 		await eslintBundle(out);
+
+		assert.equal(JSON.parse(fs.readFileSync(path.join(out, "made-by.json"))), madeBy());
 
 		const files = JSON.parse(fs.readFileSync(path.join(out, "files.json"))) as Record<string, string>;
 

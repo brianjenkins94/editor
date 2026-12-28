@@ -28,6 +28,7 @@
     "packages/editor/test/agent-tools/page-values.ts": 1,
     "packages/editor/test/agent-tools/previews-driven.ts": 1,
     "packages/editor/test/agent-tools/styles-needed.ts": 2,
+    "packages/editor/test/in-editor/eslint.spec.ts": 1,
     "packages/editor/test/in-editor/packages.spec.ts": 1,
     "packages/editor/test/in-editor/preview-port.spec.ts": 3,
     "packages/editor/workbench/workbench-entry.tsx": 1

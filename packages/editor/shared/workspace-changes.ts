@@ -36,6 +36,13 @@ export function followChanges(follow: (changes: WorkspaceChange[]) => void): () 
 	};
 }
 
+// Changes another editor on this workspace made, for what follows this one's own.
+export function changedElsewhere(changes: WorkspaceChange[]): void {
+	for (const follow of following) {
+		follow(changes);
+	}
+}
+
 const WATCHED = Symbol.for("workspace.changes.watched");
 
 interface Inode { "size"?: number; "mtimeMs"?: number }

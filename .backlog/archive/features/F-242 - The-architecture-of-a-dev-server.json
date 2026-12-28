@@ -1,0 +1,9 @@
+{
+  "title": "The architecture of a dev server",
+  "why": "Check the Architecture, run in the editor while the editor is served in it by `npm run dev`, lists four things that are as they should be (2026-12-28), so one that isn't would be lost among them: virtual.request from the workbench to a run, as a server answers in its run's worker (packages/editor/run/worker.ts) where the declaration has only the workbench answer; 13 links from the workbench to threads, one for each of rolldown's; and the packages extension's channel to its host. The declaration needs run among what answers virtual.request, thread as a peer there are many of, and that channel.",
+  "parent": "F-8",
+  "needs": [
+    "F-71"
+  ],
+  "went": "Done on 2026-12-28, in the declaration Check the Architecture reads (F-71): a dev server running in the editor breaks none of it."
+}

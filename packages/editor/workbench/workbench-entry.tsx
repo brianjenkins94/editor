@@ -26,6 +26,7 @@ import { installLiveRuns } from "../run/live";
 import { NETWORK_PROBES } from "../shared/architecture";
 import { nameEditorsWorkers } from "../shared/coverage";
 import { reportWorkbenchMetrics } from "../shared/editor-metrics";
+import { BABLR, borrow, ESLINT, isPagesOwn, lend } from "../shared/lent";
 import { windowClientTransport } from "../shared/pane-link";
 import { STARTUP } from "../shared/startup";
 import { codeToolsExtension, installCodeTools } from "./agent-tools/code-tools";
@@ -69,6 +70,7 @@ import { installWaysInUsed } from "./ways-in";
 import { Workbench } from "./Workbench";
 import { configuration, keybindings } from "./workspace";
 import { holdFiles, installWorkspaceFs } from "./workspace-fs";
+import { installOuterFiles, lendFiles, onOuterFiles, outerFiles, outerFilesExtension } from "./workspace-fs/outer";
 import { OVERRIDABLE_DEFAULTS } from "./workspace-fs/default-files";
 import "../shared/instance";
 import "../shared/hidden-timers";
@@ -243,7 +245,16 @@ function maybeBoot(): void {
 
 	const bootSpan = paneLog.span("editor.workbench.workbench-entry.boot", { "files": files.length });
 	const { "promise": bootOver, "resolve": bootDone } = Promise.withResolvers<void>();
+	const outer = outerFiles(workbenchHub);
+	const lentTo = lendFiles(workbenchHub, workspaceMounted.then(({ buffer }) => buffer));
+
+	outer.catch(async function(error: unknown) {
+		(await vscodeApi).window.showErrorMessage(`${errText(error)} Reload this one to ask again.`);
+	});
+
 	const mounting = bootOver.then(async () => installWorkspaceFs(files, paneLog, {
+		"outer": await outer,
+		"lentTo": lentTo,
 		"hub": workbenchHub,
 		"architecture": architecture,
 		"unsaved": function(message) {
@@ -312,7 +323,17 @@ function maybeBoot(): void {
 				"publisher": "brianjenkins94",
 				"version": "0.0.1",
 				"engines": { "vscode": "*" },
-				"contributes": { "configurationDefaults": settingsDefaults }
+				"contributes": {
+					// (TypeScript's extension runs a second server that only parses, about 85 MB, for what's asked while the other
+					// loads a project: an editor opened in another's page waits for the one, F-240)
+					"configurationDefaults": isPagesOwn()
+						? settingsDefaults
+						: {
+								...settingsDefaults,
+								"js/ts.tsserver.useSyntaxServer": "never",
+								"typescript.tsserver.useSyntaxServer": "never"
+							}
+				}
 			});
 
 			const bridgeExt = builtIn(bridgeExtension, ExtensionHostKind.LocalProcess);
@@ -329,6 +350,7 @@ function maybeBoot(): void {
 				"decisions": ownApi(decisionsExtension, answered.promise),
 				"architectureCheck": ownApi(architectureCheckExtension, answered.promise),
 				"fileLinks": ownApi(fileLinksExtension, answered.promise),
+				"outerFiles": ownApi(outerFilesExtension, answered.promise),
 				"fsTrace": ownApi(fsTraceExtension, answered.promise),
 				"vscodeTrace": ownApi(vscodeTraceExtension, answered.promise),
 				"gitHistory": ownApi(gitHistoryExtension, answered.promise),
@@ -353,13 +375,18 @@ function maybeBoot(): void {
 
 				installGitHistory(await own.gitHistory, workbenchHub, remote);
 				installPaneViews(api as typeof import("vscode"));
-				const bablr = installBablr(await own.bablr, workbenchHub, paneLog);
+				installOuterFiles(await own.outerFiles);
+				const onOuter = await outer.catch(() => undefined) !== undefined;
+				const borrowed = borrow(workbenchHub, import.meta.url, [BABLR, ESLINT]).then((from) => from?.rpc);
+				const bablr = installBablr(await own.bablr, workbenchHub, borrowed, paneLog);
 
 				const previewEffects = installPreviewGate(api as typeof import("vscode"), workbenchHub, paneLog);
 				const nodeRunner = createNodeRunner(api as typeof import("vscode"), workbenchHub, (await mounting)?.buffer, bablr, previewEffects, paneLog);
 
 				installRunFile(await own.runFile, (await mounting)?.buffer, nodeRunner.runs, workbenchHub, paneLog);
-				const eslint = installEslint(await own.eslint, (await mounting)?.buffer, paneLog);
+				const eslint = installEslint(await own.eslint, (await mounting)?.buffer, borrowed, onOuter, paneLog);
+
+				lend(workbenchHub, import.meta.url, { [BABLR]: bablr.lends, ...eslint !== undefined && { [ESLINT]: eslint.lends } });
 
 				void announceWorkspaceSettings(api as typeof import("vscode"), workspaceFolder ?? "/workspace", await mounting);
 				watchVersions(api as typeof import("vscode"));
@@ -492,6 +519,13 @@ render(
 
 followProjectSwitches(workbenchHub, async (project) => {
 	const vscode = await vscodeApi;
+
+	if (onOuterFiles()) {
+		startupSays("repository", "failed");
+		void vscode.window.showErrorMessage("These are the files of the editor this one is in, so a repository is loaded or closed there.");
+
+		return;
+	}
 
 	// (a load cut short, as one past the buffer is, leaves the workspace no repository's until it's loaded again)
 	const { back, kept } = await openProject(vscode, init?.workspaceFolder ?? "/workspace", paneLog, project).catch((error: unknown) => {
