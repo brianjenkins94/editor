@@ -28,3 +28,18 @@ test("The Margin draws a box around each step of a file, which says whether it r
 	await expect.poll(async () => off("priced", "function priced"), { "timeout": 30_000 }).toBeLessThan(3);
 	await expect(labels).toHaveCount(5);
 });
+
+test("A file's boxes are drawn from the top as it's read, and one that can't be read in pieces has them too", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"long.ts": "const first = 1;\n\nfunction long() {\n" + Array.from({ "length": 150 }, (_, index) => `\tconsole.log(first + ${String(index)}, "${String(index)}");\n`).join("") + "}\n",
+		"quoted.ts": "const quoted = `\nconst inside = 1;\n`;\n\nfunction after() {\n\treturn quoted;\n}\n"
+	});
+	const labels = workbench.locator(".notes-margin-group-label");
+
+	await openFile(workbench, "long.ts");
+	await expect(labels).toHaveText(["first"], { "timeout": 60_000 });
+	await expect(labels).toHaveText(["first", "long"], { "timeout": 60_000 });
+
+	await openFile(workbench, "quoted.ts");
+	await expect(labels).toHaveText(["quoted", "after"], { "timeout": 60_000 });
+});

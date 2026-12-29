@@ -4,7 +4,8 @@
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./lib/index.ts"
+    ".": "./lib/index.ts",
+    "./pieces": "./lib/pieces.ts"
   },
   "scripts": {
     "test": "tsx ../silo/cli/index.ts test --inline --run \"node --import tsx\""

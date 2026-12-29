@@ -6,8 +6,11 @@ export interface Step { "start": number; "end": number; "label": string; "commen
 
 const OWN = new Set(["ClassDeclaration", "FunctionDeclaration"]);
 
-// Each statement at the top level, with the spans in it, itself first.
-function statementsOf(spans: readonly Span[]): { "start": number; "end": number; "spans": Span[] }[] {
+// A statement at the top level, by its offsets: whether it's a function or class, and its first name (none for an import).
+export interface Statement { "start": number; "end": number; "own": boolean; "name"?: string }
+
+// The statements of `source`, by its spans.
+export function statementsIn(source: string, spans: readonly Span[]): Statement[] {
 	const statements: { "start": number; "end": number; "spans": Span[] }[] = [];
 
 	for (const span of spans.filter(({ type }) => type !== "Program" && type !== "EmptyStatement").toSorted((one, other) => one.start - other.start || other.end - one.end)) {
@@ -24,7 +27,19 @@ function statementsOf(spans: readonly Span[]): { "start": number; "end": number;
 		}
 	}
 
-	return statements;
+	return statements.map(({ start, end, spans: [first, ...inside] }) => {
+		const named = [first, ...inside].find(({ type }) => type === "Identifier");
+
+		return {
+			"start": start,
+			"end": end,
+			// (`export function add() {}` ends where its function does)
+			"own": [first, ...inside].some((span) => OWN.has(span.type) && span.end === end),
+			...first.type === "ImportDeclaration" || named === undefined
+				? {}
+				: { "name": source.slice(named.start, named.end) }
+		};
+	});
 }
 
 // The comment right above a statement, `gap` being what's between it and the one before, whose own line a comment can
@@ -41,41 +56,38 @@ function textOf(comment: string): string {
 	return comment.split("\n").map((line) => line.trim().replace(/^(?:\/\/|\/\*+|\*(?!\/))|\*\/$/gu, "").trim()).filter((line) => line !== "").join(" ");
 }
 
-// The steps of `source`, by its spans: statements with no blank line between them are one, a comment above a statement
+// The steps of `source`, by its statements, or as far as they've been read: those with no blank line between them are one, a comment above a statement
 // starts one, and a function or class is its own.
-export function stepsIn(source: string, spans: readonly Span[]): Step[] {
+export function stepsIn(source: string, statements: readonly Statement[]): Step[] {
 	const steps: (Omit<Step, "label"> & { "own": boolean; "names": string[] })[] = [];
 	let until = 0;
 
-	for (const statement of statementsOf(spans)) {
-		const gap = source.slice(until, statement.start);
+	for (const { start, end, own, name } of statements) {
+		const gap = source.slice(until, start);
 		const comment = above(gap, steps.length === 0);
-		// (`export function add() {}` ends where its function does)
-		const own = statement.spans.some(({ type, end }) => OWN.has(type) && end === statement.end);
-		const named = statement.spans.find(({ type }) => type === "Identifier");
-		const name = statement.spans[0].type === "ImportDeclaration" || named === undefined
+		const names = name === undefined
 			? []
-			: [source.slice(named.start, named.end)];
+			: [name];
 		const step = steps.at(-1);
 
 		if (step === undefined || step.own || own || comment !== "" || /\n\s*\n/u.test(gap)) {
 			steps.push({
 				"start": comment === ""
-					? statement.start
+					? start
 					: until + gap.lastIndexOf(comment),
-				"end": statement.end,
+				"end": end,
 				...comment === ""
 					? {}
 					: { "comment": textOf(comment) },
 				"own": own,
-				"names": name
+				"names": names
 			});
 		} else {
-			step.end = statement.end;
-			step.names.push(...name);
+			step.end = end;
+			step.names.push(...names);
 		}
 
-		until = statement.end;
+		until = end;
 	}
 
 	return steps.map(({ own, names, ...step }) => ({
@@ -127,7 +139,8 @@ if (isEntry(import.meta)) {
 		"// The end.",
 		""
 	].join("\n");
-	const steps = stepsIn(source, spanAnchors(source, "Program", await cstSpansAsync(source, "Program", {})).filter(({ type }) => type !== null));
+	const statements = statementsIn(source, spanAnchors(source, "Program", await cstSpansAsync(source, "Program", {})).filter(({ type }) => type !== null));
+	const steps = stepsIn(source, statements);
 	const lines = ({ start, end }: Step) => [start, end].map((at) => source.slice(0, at).split("\n").length);
 
 	assert.deepEqual(steps.map((step) => [step.label, ...lines(step)]), [
@@ -137,6 +150,9 @@ if (isEntry(import.meta)) {
 		["A box.", 12, 13],
 		["total … console", 15, 20]
 	]);
+
+	// Read as far as the function, its steps so far are the ones it ends with.
+	assert.deepEqual(stepsIn(source, statements.slice(0, 5)), steps.slice(0, 3));
 
 	// A step's box stays on its code as the file's typed in.
 	const [, costs] = steps;
