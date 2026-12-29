@@ -5,7 +5,6 @@ import type { Hub } from "@brianjenkins94/hub";
 import type { ShellFeature } from "./feature";
 import type { PreviewAsk } from "./preview-ask";
 import type { DevtoolsPanel } from "./preview-devtools";
-import { appWindow } from "@brianjenkins94/app-window";
 import { browserFrame } from "@brianjenkins94/browser-frame";
 import { requestOnce, serve, serving } from "@brianjenkins94/hub";
 import { render } from "preact";
@@ -108,6 +107,14 @@ function framesUnder(root: Window): Window[] {
 
 function install(hub: Hub, editor: HTMLIFrameElement): void {
 	const servers = new Map<number, Server>();
+	let windows: Promise<typeof import("@brianjenkins94/app-window")> | undefined;
+	// What makes a window, loaded with the first one: dockview is a fifth of the script the page would start with, and
+	// nothing else here needs it (D-79). One promise, so what's asked while it loads is answered in the order it was asked.
+	const windowsLoaded = async () => {
+		windows ??= import("@brianjenkins94/app-window");
+
+		return windows;
+	};
 	const used: AppWindow[] = [];
 	const undock = new WeakMap<HTMLElement, () => void>();
 	const profile = createPreviewProfiler(hub);
@@ -177,7 +184,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			: `http://localhost:${String(port)}/${trimmed.replace(/^\//u, "")}`;
 	};
 
-	const open = (port: number): AppWindow | undefined => {
+	const open = (made: Awaited<typeof windows>, port: number): AppWindow | undefined => {
 		const server = servers.get(port);
 
 		if (server === undefined) {
@@ -222,7 +229,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			});
 		}
 
-		const element = appWindow({
+		const element = made.appWindow({
 			"label": port === NO_SERVER
 				? "Preview"
 				: `Preview :${String(port)}`,
@@ -250,7 +257,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 				restart={port === NO_SERVER
 					? undefined
 					: () => { hub.publish("preview.restart", { "port": port }); }}
-				another={() => { open(port); }}
+				another={() => { open(made, port); }}
 				profile={async () => {
 					const found = profiled(element);
 
@@ -292,7 +299,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 	hub.subscribe("preview.ready", (data) => {
 		const { port, url } = data as { "port": number; "url": string };
 
-		servers.set(port, {
+		const server: Server = {
 			"url": url,
 			"windows": new Set(),
 			"opened": 0,
@@ -307,8 +314,15 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 					}
 				}
 			})
+		};
+
+		servers.set(port, server);
+		void windowsLoaded().then((made) => {
+			// (it may have stopped as they loaded)
+			if (servers.get(port) === server) {
+				open(made, port);
+			}
 		});
-		open(port);
 	});
 
 	// A window onto any port a run serves, as a browser opens one on localhost: another, where it has one already. (its
@@ -317,6 +331,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 	serve(hub, "preview.open", async (args) => {
 		const { path = "/", port, run = false } = args as { "path"?: string; "port": number; "run"?: boolean };
 
+		const made = await windowsLoaded();
 		const url = servers.get(port)?.url ?? await reached(`http://localhost:${String(port)}${path}`, run
 			? 10_000
 			: 0);
@@ -330,17 +345,17 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			});
 		}
 
-		open(port);
+		open(made, port);
 	});
 
 	hub.subscribe("preview.show", (data) => {
 		const { port } = data as { "port": number };
-		const windows = servers.get(port)?.windows ?? new Set<AppWindow>();
-		const shown = used.findLast((element) => windows.has(element)) ?? open(port);
 
-		if (shown !== undefined) {
-			shown.toFront();
-		}
+		void windowsLoaded().then((made) => {
+			const shown = used.findLast((element) => servers.get(port)?.windows.has(element) === true) ?? open(made, port);
+
+			shown?.toFront();
+		});
 	});
 
 	// (a preview's call outside its server, asked in its window, the one in front: none shown, each collapsed or behind another's tab, or the
@@ -429,7 +444,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		servers.get(NO_SERVER)?.windows.delete(element);
 	};
 
-	const windowOf = (page: string, opening: boolean): AppWindow | undefined => {
+	const windowOf = (page: string, opening?: Awaited<typeof windows>): AppWindow | undefined => {
 		const known = claimed.get(page);
 
 		if (known?.isConnected === true) {
@@ -439,14 +454,14 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		const others = new Set(claimed.values());
 		let found: AppWindow | undefined;
 
-		if (opening) {
+		if (opening !== undefined) {
 			servers.set(NO_SERVER, servers.get(NO_SERVER) ?? {
 				"url": "about:blank",
 				"windows": new Set(),
 				"opened": 0,
 				"offUpdates": () => undefined
 			});
-			found = open(NO_SERVER);
+			found = open(opening, NO_SERVER);
 
 			if (found !== undefined) {
 				openedForPage.add(found);
@@ -552,7 +567,16 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			return undefined;
 		}
 
-		const frame = windowOf(asking, call === "goto")?.querySelector("iframe");
+		const opening = call === "goto"
+			? await windowsLoaded()
+			: undefined;
+
+		// (its run may have stopped as they loaded, with nobody left to close a window)
+		if (!followed.has(asking)) {
+			throw new Error("The run this page belongs to has stopped.");
+		}
+
+		const frame = windowOf(asking, opening)?.querySelector("iframe");
 
 		if (frame !== null && frame !== undefined && schemes.has(asking)) {
 			emulateScheme(frame, schemes.get(asking) ?? "");

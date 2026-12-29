@@ -14,7 +14,8 @@
     "Its bar moves it, its edges size it, and its tab goes into another window, beside one, or, let go over the page, out into a window of its own. Nothing docks into the page itself, as it would cover the editor.",
     "A window opens with all of its bar on the page, and one that's clicked comes over the others. When the one in front closes, the one under it is in front, where dockview would bring forward the first opened.",
     "Its body is drawn by dockview's `always` renderer, which holds it over its window and never moves it in the document: a frame that's moved loads again, and a preview's page would start over each time its window was docked (components/app-window/test/page.ts).",
-    "dockview comes in through the theme alone (theme/dockview), its code with its stylesheet, as the two have to be one version. The sheet is in the `vendor` layer (D-63), and its colours are VS Code's title bar and editor groups (theme/tokens)."
+    "dockview comes in through the theme alone (theme/dockview), its code with its stylesheet, as the two have to be one version. The sheet is in the `vendor` layer (D-63), and its colours are VS Code's title bar and editor groups (theme/tokens).",
+    "The editor's page loads app-window, and dockview with it, for its first preview window: it's 2.8 MB of script in development, over a fifth of what the page would start with (packages/editor/test/performance-budgets.json holds that to 11 MB)."
   ],
   "consequences": [
     "An app-window isn't where it was put: it's in the dock. A framework that renders one in its own tree finds it gone from there, so it's made with appWindow() and rendered into, as the preview windows are.",
