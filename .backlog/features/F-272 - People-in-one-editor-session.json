@@ -1,0 +1,7 @@
+{
+  "title": "People in one editor session",
+  "why": "More than one person works in the same editor session, each from their own browser. It's planned, and a long way off (the user, 2026-12-29). Hub links pages over WebRTC (F-7), as games play (games' F-3), so the link is there. What one person may ask of another's editor is to be decided first: a hub's link can be made to carry only the requests and topics it names.",
+  "needs": [
+    "F-7"
+  ]
+}

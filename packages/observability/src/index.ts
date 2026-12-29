@@ -870,6 +870,7 @@ export * from "./log-subject";
 export * from "./metrics";
 export * from "./agent-ask";
 export * from "./page-tools";
+export * from "./peer-connection";
 export * from "./tabs";
 
 if (isEntry(import.meta)) {

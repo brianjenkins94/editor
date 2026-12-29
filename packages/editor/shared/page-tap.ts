@@ -1,5 +1,5 @@
-// What a preview's page says to the shell (shell/preview-reports.ts), posted to the window that holds its frame, each
-// naming the preview window it's in. The page stays off the editor's hub: this is all the editor hears of it (D-56).
+// What a preview's page says to the shell (shell/preview-reports.ts), posted to the window that holds its frame, or that
+// opened it, each naming the preview window it's in. The page stays off the editor's hub: this is all the editor hears of it (D-56).
 export type FromPage = { "window": string } & ({ "said": Said } | { "joined": true } | { "gone": true });
 
 // A console call, or an error nothing handled: where it was thrown, in the page's own addresses, and its stack.
@@ -33,12 +33,17 @@ export function installPageTap(channel: string, named: string): void {
 		known = top.name;
 	} catch { /* (as above) */ }
 
-	if (!known.startsWith(named) || top.parent === top) {
+	// (a preview's page in a window of its own was opened by the shell)
+	const shell = (top.parent === top
+		? top.opener
+		: top.parent) as Window | null;
+
+	if (!known.startsWith(named) || shell === null) {
 		return;
 	}
 
 	const tell = (message: Record<string, unknown>, port?: MessagePort): void => {
-		top.parent.postMessage({
+		shell.postMessage({
 			[channel]: { "window": known, ...message }
 		}, location.origin, port === undefined
 			? []

@@ -1,13 +1,14 @@
 {
   "title": "Metrics",
-  "why": "What a tab measures on an interval (long frames, frame rate, memory by realm, what a hub channel carried) rides the hub beside its logs, and an agent reads it with metrics_query, a person with Developer: Show the Editor's Performance, so a slowdown shows as a number. A tab samples only while something listens, so one nobody is reading measures nothing. Memory by realm (the page, each worker, each frame) is read through the browser's DevTools endpoint where there is one, and metrics_query says why there's none where there isn't.",
+  "why": "What a tab measures on an interval (long frames, frame rate, memory by realm, what a hub channel carried) rides the hub beside its logs, and an agent reads it with metrics_query, a person with Developer: Show the Editor's Performance, so a slowdown shows as a number. So does an app's peer connection to another page, which it hands to watchPeerConnection: its round trip, what it sends and hears a second and what waits to be sent, with each state it comes to in the logs, and what the browser said was wrong when it fails. A tab samples only while something listens, so one nobody is reading measures nothing. Memory by realm (the page, each worker, each frame) is read through the browser's DevTools endpoint where there is one, and metrics_query says why there's none where there isn't.",
   "parent": "F-36",
   "owns": [
     "packages/debug-mcp/src/cdp-memory.ts",
     "packages/debug-mcp/src/tools/metrics.ts",
     "packages/debug-mcp/test/cdp-memory-realms.test.ts",
     "packages/debug-mcp/test/cdp-memory.test.ts",
-    "packages/observability/src/metrics.ts"
+    "packages/observability/src/metrics.ts",
+    "packages/observability/src/peer-connection.ts"
   ],
   "needs": [
     "F-7"

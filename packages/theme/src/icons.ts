@@ -1,5 +1,5 @@
 import { registerIconLibrary } from "@awesome.me/webawesome/dist/components/icon/library.js";
-import { AppWindow, ArrowDown, ArrowUp, ArrowUpDown, Bot, Bug, ChevronRight, Circle, CircleCheck, CircleDot, CircleX, createElement, File, Gauge, GitBranch, GitCommit, Hourglass, Inbox, ListChecks, LogOut, Minus, PanelRight, Pause, Play, Plus, RotateCcw, Search, Trash2, X } from "lucide";
+import { AppWindow, ArrowDown, ArrowUp, ArrowUpDown, Bot, Bug, ChevronRight, Circle, CircleCheck, CircleDot, CircleX, createElement, ExternalLink, File, Gauge, GitBranch, GitCommit, Hourglass, Inbox, ListChecks, LogOut, Minus, PanelRight, Pause, Play, Plus, RotateCcw, Search, Trash2, X } from "lucide";
 
 // The icons a page may name, by lucide's kebab-case names: a closed set, as the components are, so another is a line here
 // that review sees. Web Awesome's default library is Font Awesome's, fetched from its CDN; these replace it, and its
@@ -16,6 +16,7 @@ const ICONS = {
 	"circle-check": CircleCheck,
 	"circle-dot": CircleDot,
 	"circle-x": CircleX,
+	"external-link": ExternalLink,
 	"file": File,
 	"gauge": Gauge,
 	"git-branch": GitBranch,

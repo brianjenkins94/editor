@@ -42,14 +42,14 @@ function cascadeAt(opened: number): number {
 	return FIRST_AT + (opened % Math.max(FEWEST_PLACES, Math.floor(room / CASCADE) + 1)) * CASCADE;
 }
 
-interface Server { "url": string; "windows": Set<AppWindow>; "opened": number; "offUpdates": () => void }
+interface Server { "url": string; "windows": Set<AppWindow>; "away": Set<Window>; "opened": number; "offUpdates": () => void }
 
 const NO_SERVER = 0;
 
 // (this machine, as a program names it)
 const LOCALHOST = /^(?:localhost|127\.0\.0\.1|\[::1\])$/u;
 
-function WindowActions({ restart, another, profile, devtools }: { "restart"?: () => void; "another": () => void; "profile": () => Promise<unknown>; "devtools": () => boolean }) {
+function WindowActions({ restart, another, away, profile, devtools }: { "restart"?: () => void; "another": () => void; "away"?: () => void; "profile": () => Promise<unknown>; "devtools": () => boolean }) {
 	const [docked, setDocked] = useState(false);
 	const [profiling, setProfiling] = useState(false);
 	const title = CAN_PROFILE
@@ -61,6 +61,8 @@ function WindowActions({ restart, another, profile, devtools }: { "restart"?: ()
 			{restart !== undefined && <icon-button icon="rotate-ccw" label="Restart this server" onClick={restart} />}
 
 			<icon-button icon="app-window" label="Another window onto this server" onClick={another} />
+
+			{away !== undefined && <icon-button icon="external-link" label="Another, in a window of the browser's" onClick={away} />}
 
 			<icon-button
 				icon="gauge"
@@ -184,6 +186,19 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			: `http://localhost:${String(port)}/${trimmed.replace(/^\//u, "")}`;
 	};
 
+	// (its page joins the editor as a preview's does, through the shell that opened it: shared/page-tap.ts)
+	const openAway = (port: number): void => {
+		const server = servers.get(port);
+		const page = server === undefined
+			? null
+			: window.open(server.url, `${PREVIEW_WINDOW}${String(port)}~${String(server.opened + 1)}`, `popup,width=${String(WIDTH)},height=${String(HEIGHT)}`);
+
+		if (page !== null) {
+			server.opened += 1;
+			server.away.add(page);
+		}
+	};
+
 	const open = (made: Awaited<typeof windows>, port: number): AppWindow | undefined => {
 		const server = servers.get(port);
 
@@ -244,7 +259,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 				used.splice(used.indexOf(element) >>> 0, 1);
 				server.windows.delete(element);
 
-				if (server.windows.size === 0 && port !== NO_SERVER) {
+				if (server.windows.size === 0 && [...server.away].every(({ closed }) => closed) && port !== NO_SERVER) {
 					hub.publish("preview.close", { "port": port });
 				}
 			}
@@ -258,6 +273,9 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 					? undefined
 					: () => { hub.publish("preview.restart", { "port": port }); }}
 				another={() => { open(made, port); }}
+				away={port === NO_SERVER
+					? undefined
+					: () => { openAway(port); }}
 				profile={async () => {
 					const found = profiled(element);
 
@@ -302,12 +320,16 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		const server: Server = {
 			"url": url,
 			"windows": new Set(),
+			"away": new Set(),
 			"opened": 0,
 			"offUpdates": hub.subscribe(`preview.hmr.${String(port)}`, (message) => {
-				for (const element of servers.get(port)?.windows ?? []) {
-					const page = element.querySelector("iframe")?.contentWindow;
+				const { windows, away } = servers.get(port) ?? { "windows": [], "away": [] };
 
-					if (page !== null && page !== undefined) {
+				for (const page of [
+					...[...windows].map((element) => element.querySelector("iframe")?.contentWindow),
+					...away
+				]) {
+					if (page?.closed === false) {
 						for (const target of framesUnder(page)) {
 							target.postMessage(message, "*");
 						}
@@ -340,6 +362,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			servers.set(port, {
 				"url": url,
 				"windows": new Set(),
+				"away": new Set(),
 				"opened": 0,
 				"offUpdates": () => undefined
 			});
@@ -375,6 +398,10 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 
 		if (server !== undefined) {
 			server.offUpdates();
+
+			for (const page of server.away) {
+				page.close();
+			}
 
 			for (const element of server.windows) {
 				undock.get(element)?.();
@@ -458,6 +485,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			servers.set(NO_SERVER, servers.get(NO_SERVER) ?? {
 				"url": "about:blank",
 				"windows": new Set(),
+				"away": new Set(),
 				"opened": 0,
 				"offUpdates": () => undefined
 			});

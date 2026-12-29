@@ -22,6 +22,7 @@
     "packages/editor/run/wrangler.ts",
     "packages/editor/shared/evidence-realm.ts",
     "packages/editor/test/architecture-harness.ts",
+    "packages/observability/src/peer-connection.ts",
     "packages/playwright/src/playwright-test.ts",
     "packages/playwright/src/playwright.ts"
   ]
