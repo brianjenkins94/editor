@@ -121,12 +121,12 @@ if (isEntry(import.meta)) {
 
 				tab.on("pageerror", (error) => errors.push(error.message));
 				await tab.goto(new URL("with-web-awesome.html", server.resolvedUrls.local[0]).href);
-				await tab.waitForSelector("app-window .app-window-controls > *");
+				await tab.waitForSelector(".app-window-controls > *");
 
 				const seen = await tab.evaluate(() => ({
 					"background": getComputedStyle(document.documentElement).backgroundColor,
 					"controls": [
-						...document.querySelectorAll("app-window .app-window-controls > *")
+						...document.querySelectorAll<HTMLElement>(".app-window-controls icon-button")
 					].map((element) => element.title)
 				}));
 
@@ -137,7 +137,7 @@ if (isEntry(import.meta)) {
 
 				// The window's controls draw their icons, though the page registered none.
 				await tab.waitForFunction(() => [
-					...document.querySelectorAll("app-window .app-window-controls wa-icon")
+					...document.querySelectorAll(".app-window-controls wa-icon")
 				].every((icon) => icon.shadowRoot?.querySelector("svg") !== null));
 
 				if (scheme === "light") {
@@ -150,7 +150,7 @@ if (isEntry(import.meta)) {
 					assert.equal(await tab.textContent("#clicks"), "1");
 				}
 
-				await tab.click("app-window .app-window-controls > :last-child");
+				await tab.click(".app-window-controls > :last-child");
 				assert.equal(await tab.textContent("#status"), "The window was closed.");
 				assert.deepEqual(errors, []);
 				await tab.close();

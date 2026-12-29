@@ -66,7 +66,7 @@ test("what the page looks the same without is offered, and what it doesn't show 
 	await workbench.getByText("the preview shows 4 of its 10 styles, looks the same without 3, and doesn't show 3.").first().waitFor({ "timeout": 60_000 });
 
 	// (its window is over the Margin)
-	await session.page.locator("app-window[label='Preview :4335'] wa-button[aria-label=Close], app-window[label='Preview :4335'] icon-button[label=Close]").first().click();
+	await session.page.locator("[role=dialog][aria-label='Preview :4335'] icon-button[label=Close]").click();
 	await count.getByText("Show").click();
 	await offered("min-width: 0").waitFor();
 

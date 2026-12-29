@@ -4,6 +4,7 @@
   "owns": [
     "npm:@awesome.me/webawesome",
     "npm:@stitches/core",
+    "npm:dockview",
     "npm:theme",
     "packages/theme/"
   ],

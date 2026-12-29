@@ -243,7 +243,7 @@ async function sayWhatHappened(session) {
  *  said: each holds a whole editor, and three left open crashed a session's renderer (2026-11-18). Only one spec at a time,
  *  when every test window open is the failed spec's. */
 async function closeLeftOpen(session) {
-	const close = session.page.locator("app-window[data-preview-port='0']").locator(".app-window-controls [title='Close'], .app-window-controls [aria-label='Close']");
+	const close = session.page.locator("[role='dialog'][aria-label='Preview'] [title='Close']");
 
 	for (let left = await close.count(); left > 0; left -= 1) {
 		await close.first().click({ "timeout": 5000 }).catch(() => undefined);

@@ -1,6 +1,7 @@
 {
   "stitchesDeclarations": {
-    "components/app-window/src/app-window.ts": 27,
+    "components/app-window/src/app-window.ts": 9,
+    "components/app-window/src/dock.ts": 9,
     "packages/theme/src/styles/account.ts": 4,
     "packages/theme/src/styles/admin.ts": 7,
     "packages/theme/src/styles/components.ts": 108,
@@ -14,7 +15,6 @@
     "packages/theme/src/vscode-theme.ts": 5
   },
   "webawesomeDisables": {
-    "components/app-window/src/app-window.ts": 1,
     "components/monaco-vscode-api/main.ts": 2,
     "components/monaco-vscode-api/pane.ts": 8,
     "components/value-row/src/value-row.ts": 1,

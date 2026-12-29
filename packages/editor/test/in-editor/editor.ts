@@ -163,6 +163,9 @@ export function devApp(folder, said) {
 /** What a dev server's window is: as many as are open. */
 export const previewWindows = (page) => page.locator("app-window[data-preview-port]");
 
+// Each one's bar, where its controls are.
+export const previewBars = (page) => page.locator("[role='dialog'][aria-label^='Preview']");
+
 /** The changes panel (shell/git-panel.tsx), shown: what's changed since the last commit, a row a file. */
 export async function changesPanel(page) {
 	if (!await page.locator("titled-pane[heading='Changes']").isVisible()) {

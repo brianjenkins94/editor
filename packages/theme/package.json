@@ -17,6 +17,7 @@
     "./component": "./src/component.ts",
     "./icons": "./src/icons.ts",
     "./sheet": "./src/sheet.ts",
+    "./dockview": "./src/dockview.ts",
     "./styles/*": "./src/styles/*.ts",
     "./documents": "./src/documents.ts",
     "./components/*": "./src/components/*.ts"
@@ -27,6 +28,7 @@
   "license": "MIT",
   "dependencies": {
     "@stitches/core": "latest",
+    "dockview": "latest",
     "lucide": "latest"
   },
   "peerDependencies": {

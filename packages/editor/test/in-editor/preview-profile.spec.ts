@@ -6,7 +6,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openEditor, openFile, openTerminal, previewWindows, READABLE_TERMINAL, runCommand } from "./editor";
+import { codeOf, openEditor, openFile, openTerminal, previewBars, previewWindows, READABLE_TERMINAL, runCommand } from "./editor";
 
 /** An app that spends its time in `spin`, written on line 2 (its served module has a prelude and its types gone). */
 const BUSY = `const hold: number = 25;
@@ -104,16 +104,16 @@ test("a preview window's Profile button keeps where its page's time went with th
 
 	// (a browser without the profiler, as Brave is, has the button say so, and there's nothing more to profile)
 	if (!await page.evaluate(() => "Profiler" in window)) {
-		await expect(shown.locator("icon-button[label^='This browser can\\'t profile a page']")).toHaveAttribute("disabled");
+		await expect(previewBars(page).locator("icon-button[label^='This browser can\\'t profile a page']")).toHaveAttribute("disabled");
 
 		return;
 	}
 
-	await shown.locator("icon-button[label^='Profile its page']").click();
+	await previewBars(page).locator("icon-button[label^='Profile its page']").click();
 
 	// While it samples, the button says so.
-	await expect(shown.locator("icon-button[label^='Profiling its page']")).toBeVisible();
-	await expect(shown.locator("icon-button[label^='Profile its page']")).toBeVisible({ "timeout": 60_000 });
+	await expect(previewBars(page).locator("icon-button[label^='Profiling its page']")).toBeVisible();
+	await expect(previewBars(page).locator("icon-button[label^='Profile its page']")).toBeVisible({ "timeout": 60_000 });
 
 	// What it profiled is kept with the dev server's run, when the server stops.
 	await input.press("Control+c");

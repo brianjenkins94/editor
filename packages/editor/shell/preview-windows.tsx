@@ -1,4 +1,5 @@
 /** @jsxImportSource preact */
+import type { AppWindow } from "@brianjenkins94/app-window";
 import type { BrowserFrame } from "@brianjenkins94/browser-frame";
 import type { Hub } from "@brianjenkins94/hub";
 import type { ShellFeature } from "./feature";
@@ -42,7 +43,7 @@ function cascadeAt(opened: number): number {
 	return FIRST_AT + (opened % Math.max(FEWEST_PLACES, Math.floor(room / CASCADE) + 1)) * CASCADE;
 }
 
-interface Server { "url": string; "windows": Set<HTMLElement>; "opened": number; "offUpdates": () => void }
+interface Server { "url": string; "windows": Set<AppWindow>; "opened": number; "offUpdates": () => void }
 
 const NO_SERVER = 0;
 
@@ -107,7 +108,7 @@ function framesUnder(root: Window): Window[] {
 
 function install(hub: Hub, editor: HTMLIFrameElement): void {
 	const servers = new Map<number, Server>();
-	const used: HTMLElement[] = [];
+	const used: AppWindow[] = [];
 	const undock = new WeakMap<HTMLElement, () => void>();
 	const profile = createPreviewProfiler(hub);
 
@@ -123,11 +124,11 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 				};
 	};
 
-	const windowAt = ({ key, port }: { "key"?: string; "port"?: number }): HTMLElement | undefined => (key === undefined
+	const windowAt = ({ key, port }: { "key"?: string; "port"?: number }): AppWindow | undefined => (key === undefined
 		? used.findLast((each) => port === undefined || servers.get(port)?.windows.has(each) === true)
 		: used.find((each) => each.dataset["previewWindow"] === key));
 
-	const useWindow = (element: HTMLElement): void => {
+	const useWindow = (element: AppWindow): void => {
 		used.splice(used.indexOf(element) >>> 0, 1);
 		used.push(element);
 	};
@@ -176,7 +177,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			: `http://localhost:${String(port)}/${trimmed.replace(/^\//u, "")}`;
 	};
 
-	const open = (port: number): HTMLElement | undefined => {
+	const open = (port: number): AppWindow | undefined => {
 		const server = servers.get(port);
 
 		if (server === undefined) {
@@ -190,6 +191,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 
 		const at = cascadeAt(server.opened);
 		let devtools: DevtoolsPanel | undefined;
+		let height = HEIGHT;
 
 		const body = browserFrame({
 			"label": port === NO_SERVER
@@ -261,12 +263,13 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 						devtools = openDevtoolsPanel(hub, element.dataset["previewWindow"], body.page);
 						undock.set(element, devtools.dispose);
 						body.append(devtools.element);
-						element.setAttribute("body-height", String(Math.max(HEIGHT, Math.min(HEIGHT + DEVTOOLS_HEIGHT, window.innerHeight - element.getBoundingClientRect().top - FIRST_AT))));
+						height = element.offsetHeight;
+						element.setAttribute("body-height", String(Math.max(height, Math.min(height + DEVTOOLS_HEIGHT, window.innerHeight - element.getBoundingClientRect().top - FIRST_AT))));
 					} else {
 						devtools.dispose();
 						undock.delete(element);
 						devtools = undefined;
-						element.setAttribute("body-height", String(HEIGHT));
+						element.setAttribute("body-height", String(height));
 					}
 
 					return devtools !== undefined;
@@ -278,11 +281,10 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		element.initialTop = at;
 		server.opened += 1;
 		server.windows.add(element);
-		document.body.append(element);
-		useWindow(element);
-		element.addEventListener("pointerdown", () => {
+		element.addEventListener("app-front", () => {
 			useWindow(element);
 		});
+		document.body.append(element);
 
 		return element;
 	};
@@ -333,24 +335,20 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 
 	hub.subscribe("preview.show", (data) => {
 		const { port } = data as { "port": number };
-		const windows = servers.get(port)?.windows ?? new Set<HTMLElement>();
+		const windows = servers.get(port)?.windows ?? new Set<AppWindow>();
 		const shown = used.findLast((element) => windows.has(element)) ?? open(port);
 
 		if (shown !== undefined) {
-			const front = Math.max(...used.map((element) => Number(getComputedStyle(element).zIndex)));
-
-			shown.removeAttribute("collapsed");
-			shown.style.setProperty("--app-window-z", String(front + 1));
-			useWindow(shown);
+			shown.toFront();
 		}
 	});
 
-	// (a preview's call outside its server, asked in its window, the one in front: none shown, or the tab hidden, is
-	// nobody watching, F-65)
+	// (a preview's call outside its server, asked in its window, the one in front: none shown, each collapsed or behind another's tab, or the
+	// browser's tab hidden, is nobody watching, F-65)
 	serve(hub, "preview.ask", async (args) => {
 		const ask = args as PreviewAsk;
 		const windows = servers.get(ask.port)?.windows;
-		const shown = used.findLast((element) => windows?.has(element) === true && !element.hasAttribute("collapsed"));
+		const shown = used.findLast((element) => windows?.has(element) === true && element.bodyShown);
 
 		return shown === undefined || document.visibilityState !== "visible"
 			? "unwatched"
@@ -420,18 +418,18 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 			: profiled(element);
 	});
 
-	const claimed = new Map<string, HTMLElement>();
-	const openedForPage = new Set<HTMLElement>();
+	const claimed = new Map<string, AppWindow>();
+	const openedForPage = new Set<AppWindow>();
 	// (the last failed test's window, left open to look at: each holds a whole editor, so only one is, F-25)
-	let leftOpen: HTMLElement | undefined;
-	const closeOpened = (element: HTMLElement) => {
+	let leftOpen: AppWindow | undefined;
+	const closeOpened = (element: AppWindow) => {
 		undock.get(element)?.();
 		element.remove();
 		used.splice(used.indexOf(element) >>> 0, 1);
 		servers.get(NO_SERVER)?.windows.delete(element);
 	};
 
-	const windowOf = (page: string, opening: boolean): HTMLElement | undefined => {
+	const windowOf = (page: string, opening: boolean): AppWindow | undefined => {
 		const known = claimed.get(page);
 
 		if (known?.isConnected === true) {
@@ -439,7 +437,7 @@ function install(hub: Hub, editor: HTMLIFrameElement): void {
 		}
 
 		const others = new Set(claimed.values());
-		let found: HTMLElement | undefined;
+		let found: AppWindow | undefined;
 
 		if (opening) {
 			servers.set(NO_SERVER, servers.get(NO_SERVER) ?? {

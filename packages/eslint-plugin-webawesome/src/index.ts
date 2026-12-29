@@ -1187,7 +1187,7 @@ const preferUtilities = {
 		}));
 
 		// A nested selector a class on an element can stand in for: one that names the element by its class (`.gp-row`,
-		// `& > .app-window-title`). Not a state, which a class that's always there can't follow: a
+		// `& > .label`). Not a state, which a class that's always there can't follow: a
 		// pseudo-class or element (`&:hover`, `::part(base)`), an attribute (`&[collapsed]`), a class joined to the element
 		// or to another (`&.open`, `.notes-margin-group.lit .label`), or an at-rule. Nor a type (`body`, `& > *`): that's
 		// a page's default, and a page's first-paint styles can sit above the utilities' layer.

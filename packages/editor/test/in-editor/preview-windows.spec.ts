@@ -5,7 +5,7 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { devApp, openEditor, openFile, openTerminal, previewWindows, READABLE_TERMINAL, retype } from "./editor";
+import { devApp, openEditor, openFile, openTerminal, previewBars, previewWindows, READABLE_TERMINAL, retype } from "./editor";
 
 const said = (text) => `document.querySelector("#app")!.textContent = "${text}";`;
 
@@ -30,7 +30,7 @@ test("vite opens a window: its page runs, a save reaches it, another opens, and 
 	await expect(pageOf(0)).toHaveText("saved", { "timeout": 60_000 });
 
 	// Another window onto the same server, not over the first.
-	await shown.locator("[title='Another window onto this server']").click();
+	await previewBars(page).locator("[title='Another window onto this server']").click();
 	await expect(pageOf(1)).toHaveText("saved", { "timeout": 60_000 });
 
 	const [one, two] = [await shown.nth(0).boundingBox(), await shown.nth(1).boundingBox()];
@@ -43,7 +43,7 @@ test("vite opens a window: its page runs, a save reaches it, another opens, and 
 	await expect(pageOf(1)).toHaveText("both", { "timeout": 60_000 });
 
 	// Closing one keeps the server, and the other; closing the last stops it.
-	const close = shown.last().locator(".app-window-controls [title='Close'], .app-window-controls [aria-label='Close']").first();
+	const close = previewBars(page).last().locator("[title='Close']");
 
 	await close.click();
 	await expect(shown).toHaveCount(1);
@@ -82,9 +82,9 @@ test("a window's Restart starts its server again, in one window", async ({ page 
 
 	await input.pressSequentially("cd winapp5 && vite\n");
 	await expect(shown).toHaveCount(1, { "timeout": 90_000 });
-	await shown.first().locator("[title='Another window onto this server']").click();
+	await previewBars(page).first().locator("[title='Another window onto this server']").click();
 	await expect(shown).toHaveCount(2);
-	await shown.last().locator("[title='Restart this server']").click();
+	await previewBars(page).last().locator("[title='Restart this server']").click();
 	await expect(shown).toHaveCount(1, { "timeout": 30_000 });
 	await expect(shown.frameLocator("iframe").locator("#app")).toHaveText("again", { "timeout": 60_000 });
 });
@@ -96,8 +96,9 @@ test("past the room for it, the cascade of windows starts again rather than goin
 	await input.pressSequentially("cd winapp3 && vite\n");
 
 	const shown = previewWindows(page);
+	// (from the one in front: another clicked would come over the rest)
 	const another = async (count) => {
-		await shown.first().locator("[title='Another window onto this server']").click();
+		await previewBars(page).last().locator("[title='Another window onto this server']").click();
 		await expect(shown).toHaveCount(count);
 	};
 
@@ -114,7 +115,7 @@ test("past the room for it, the cascade of windows starts again rather than goin
 	expect(last.y).toBe(first.y);
 
 	for (const left of [4, 3, 2, 1, 0]) {
-		await shown.last().locator(".app-window-controls [title='Close'], .app-window-controls [aria-label='Close']").first().click();
+		await previewBars(page).last().locator("[title='Close']").click();
 		await expect(shown).toHaveCount(left);
 	}
 });

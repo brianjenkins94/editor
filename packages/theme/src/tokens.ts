@@ -189,11 +189,11 @@ export const vscodeTokens = unlayeredGlobalCss({
 		"--code-value-number": "var(--vscode-debugTokenExpression-number)",
 		"--code-value-boolean": "var(--vscode-debugTokenExpression-boolean)"
 	},
-	// The shell's dock (dockview), in the shell once it carries VS Code's colours (theme/vscode-colors): a window's bar is
-	// VS Code's title bar, so a docked editor's window reads as one of VS Code's own, its title in the bar and the editor's
-	// tabs and status bar inside; groups and separators are VS Code's editor groups'. On dockview's theme class, which
-	// declares its own values there.
+	// app-window's dock (theme/dockview): a window's bar is VS Code's title bar, and groups and separators are its editor
+	// groups'. On dockview's theme class, which declares its own values there. (its color-scheme too, which a page in a window
+	// would take for the system's)
 	":is(.dockview-theme-light, .dockview-theme-dark)": {
+		"colorScheme": "inherit",
 		"--dv-group-view-background-color": "var(--vscode-editor-background)",
 		"--dv-tabs-and-actions-container-background-color": "var(--vscode-titleBar-activeBackground)",
 		"--dv-floating-titlebar-background-color": "var(--vscode-titleBar-activeBackground)",
