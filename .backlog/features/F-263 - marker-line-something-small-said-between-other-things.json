@@ -1,0 +1,9 @@
+{
+  "title": "marker-line: something small said between other things",
+  "why": "What happened, what's happening, or where one part ends, between a conversation's turns or a list's items. It answers to Basecoat's Marker. Its page, made from its examples (components/marker-line/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/marker-line/",
+    "npm:@brianjenkins94/marker-line"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "title": "menu-bar: an app's menus in a row",
+  "why": "A row of wa-dropdowns with one Tab stop: the arrows go from one to the next, open or not. It answers to Basecoat's Menubar. The workbench's own menus stay VS Code's. Its page, made from its examples (components/menu-bar/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/menu-bar/",
+    "npm:@brianjenkins94/menu-bar"
+  ]
+}

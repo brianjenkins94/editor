@@ -1,0 +1,9 @@
+{
+  "title": "chat-message: a turn in a conversation",
+  "why": "Who, when, what they said and how it stands, in one bubble or several, or with none where the answer's long. It answers to Basecoat's Message. Its page, made from its examples (components/chat-message/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/chat-message/",
+    "npm:@brianjenkins94/chat-message"
+  ]
+}

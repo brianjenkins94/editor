@@ -1,0 +1,9 @@
+{
+  "title": "date-picker: a day chosen from a calendar",
+  "why": "A form's day, or from one to another, that says itself on a button and opens month-calendar (F-253) to change it. It answers to Basecoat's Date Picker. Where the day is known by heart, as a birthday is, wa-known-date is quicker. Its page, made from its examples (components/date-picker/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/date-picker/",
+    "npm:@brianjenkins94/date-picker"
+  ]
+}

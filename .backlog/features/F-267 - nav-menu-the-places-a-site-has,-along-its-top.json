@@ -1,0 +1,9 @@
+{
+  "title": "nav-menu: the places a site has, along its top",
+  "why": "Links in a row, some of them a name that opens to more, each with a line about it. It answers to Basecoat's Navigation Menu. Its page, made from its examples (components/nav-menu/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/nav-menu/",
+    "npm:@brianjenkins94/nav-menu"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "title": "chat-bubble: what someone said",
+  "why": "Words in a bubble at the side of whose they are, never the whole line wide, so that shows. It answers to Basecoat's Bubble. The editor hosts no chat; this is for showing one, as the session reader shows a transcript. Its page, made from its examples (components/chat-bubble/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/chat-bubble/",
+    "npm:@brianjenkins94/chat-bubble"
+  ]
+}

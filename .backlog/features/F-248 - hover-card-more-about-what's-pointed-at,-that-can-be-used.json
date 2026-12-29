@@ -1,0 +1,9 @@
+{
+  "title": "hover-card: more about what's pointed at, that can be used",
+  "why": "More about a link, a name or a word, where it is, for who points at it or reaches it by keyboard. It answers to Basecoat's Hover Card. A tooltip goes as the pointer nears it and shouldn't hold a link, and wa-popover takes the focus as it opens, so neither can be read, scrolled and clicked in on the way past. What's on it can wait to be made until it's first shown. Its page, made from its examples (components/hover-card/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/hover-card/",
+    "npm:@brianjenkins94/hover-card"
+  ]
+}

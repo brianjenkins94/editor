@@ -1,0 +1,9 @@
+{
+  "title": "side-bar: the places an app has, down its side",
+  "why": "Places in groups, the one that's open marked, that can be put out of the way, and that move into a drawer where the page is narrow. It answers to Basecoat's Sidebar. wa-page does this for a whole page; this is for a part of one. Its page, made from its examples (components/side-bar/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/side-bar/",
+    "npm:@brianjenkins94/side-bar"
+  ]
+}

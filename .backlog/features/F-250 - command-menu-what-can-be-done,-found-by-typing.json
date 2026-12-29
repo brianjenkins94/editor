@@ -1,0 +1,9 @@
+{
+  "title": "command-menu: what can be done, found by typing",
+  "why": "Everything that can be done is found by typing part of its name, on the page or over it. It answers to Basecoat's Command. VS Code's own command palette stays the workbench's; this is for a page. Its page, made from its examples (components/command-menu/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/command-menu/",
+    "npm:@brianjenkins94/command-menu"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "title": "month-calendar: a month's days, to choose from",
+  "why": "A day, or from one to another, chosen from one month or two, by pointer or by the arrows, with days that are taken or out of reach. The week starts, and the months are named, as the reader's language has them. It answers to Basecoat's Calendar, all but the numbers of its weeks. Its page, made from its examples (components/month-calendar/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/month-calendar/",
+    "npm:@brianjenkins94/month-calendar"
+  ]
+}

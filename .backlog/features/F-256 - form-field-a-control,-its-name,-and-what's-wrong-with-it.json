@@ -1,0 +1,9 @@
+{
+  "title": "form-field: a control, its name, and what's wrong with it",
+  "why": "Every control in a form is laid out alike, whichever it is: its name, a line about it and what's wrong with it, read out as it appears, or beside it as a setting is. It answers to Basecoat's Field. The name is given to the control itself, so a screen reader has it, and what's wrong stops its form from being sent. A Web Awesome control never lets go of an error it was first drawn with, so it's set after that. Its page, made from its examples (components/form-field/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/form-field/",
+    "npm:@brianjenkins94/form-field"
+  ]
+}

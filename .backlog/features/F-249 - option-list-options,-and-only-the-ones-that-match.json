@@ -1,0 +1,9 @@
+{
+  "title": "option-list: options, and only the ones that match",
+  "why": "The list combo-box (F-251) and command-menu (F-250) are both made of: options under headings, the ones that match what's typed, one of them marked by the arrows while the focus stays in the field. It holds no field of its own. Its page, made from its examples (components/option-list/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/option-list/",
+    "npm:@brianjenkins94/option-list"
+  ]
+}

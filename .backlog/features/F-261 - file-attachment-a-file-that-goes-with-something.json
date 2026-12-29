@@ -1,0 +1,9 @@
+{
+  "title": "file-attachment: a file that goes with something",
+  "why": "A file's name and what's known of it, how much of it is here, or why it isn't. It answers to Basecoat's Attachment. Who holds it sends it and takes it away; this says so. Its page, made from its examples (components/file-attachment/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/file-attachment/",
+    "npm:@brianjenkins94/file-attachment"
+  ]
+}

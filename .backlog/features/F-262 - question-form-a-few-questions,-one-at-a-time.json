@@ -1,0 +1,9 @@
+{
+  "title": "question-form: a few questions, one at a time",
+  "why": "One question in view, how many there are, and the way back to the ones before, with every answer sent together at the end. It answers to Basecoat's Questionnaire. What each answer is given with is a form control of the caller's. Its page, made from its examples (components/question-form/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/question-form/",
+    "npm:@brianjenkins94/question-form"
+  ]
+}

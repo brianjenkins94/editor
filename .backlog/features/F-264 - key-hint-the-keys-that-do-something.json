@@ -1,0 +1,9 @@
+{
+  "title": "key-hint: the keys that do something",
+  "why": "A shortcut is said as the keyboard in front of the person says it: Command's sign on Apple's, Ctrl on the rest, from one way of writing it. It answers to Basecoat's Kbd: each key is a badge, in a line of text, a button or a field. Its page, made from its examples (components/key-hint/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/key-hint/",
+    "npm:@brianjenkins94/key-hint"
+  ]
+}

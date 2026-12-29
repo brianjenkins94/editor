@@ -1,0 +1,9 @@
+{
+  "title": "combo-box: a choice from many, found by typing",
+  "why": "A choice from more than a wa-select reads well with: typing narrows them, and several can be chosen, each a tag that can be taken off. It's a form's control. It answers to Basecoat's Combobox. Web Awesome's own isn't in the free package. Its page, made from its examples (components/combo-box/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/combo-box/",
+    "npm:@brianjenkins94/combo-box"
+  ]
+}

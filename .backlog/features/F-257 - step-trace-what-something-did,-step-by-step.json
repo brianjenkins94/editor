@@ -1,0 +1,9 @@
+{
+  "title": "step-trace: what something did, step by step",
+  "why": "The steps something took, each an activity-row (F-158) that opens to the whole of it, with the last few in view and the earlier ones a click away. It answers to Basecoat's Trace. Its page, made from its examples (components/step-trace/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/step-trace/",
+    "npm:@brianjenkins94/step-trace"
+  ]
+}

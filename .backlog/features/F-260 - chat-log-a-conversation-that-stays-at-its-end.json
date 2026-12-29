@@ -1,0 +1,9 @@
+{
+  "title": "chat-log: a conversation that stays at its end",
+  "why": "It follows what's being said, until its reader goes back up, and then leaves them there with a button to the newest. It answers to Basecoat's Message Scroller. Its page, made from its examples (components/chat-log/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/chat-log/",
+    "npm:@brianjenkins94/chat-log"
+  ]
+}

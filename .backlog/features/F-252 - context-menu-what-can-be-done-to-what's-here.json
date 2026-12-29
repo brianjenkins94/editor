@@ -1,0 +1,9 @@
+{
+  "title": "context-menu: what can be done to what's here",
+  "why": "What a right click, a long press or the keyboard's menu key opens, where it was asked for: a wa-dropdown's items, with menus in them, checks and shortcuts. It answers to Basecoat's Context Menu. Its page, made from its examples (components/context-menu/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/context-menu/",
+    "npm:@brianjenkins94/context-menu"
+  ]
+}

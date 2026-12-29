@@ -1,0 +1,9 @@
+{
+  "title": "list-item: one thing of many",
+  "why": "A thing's picture, its name, a line about it and what can be done about it, with a line around it, a tint behind it or neither. It answers to Basecoat's Item. heading-row (F-146) is a heading with a button beside it; this has a picture, a box and a place it goes, so the whole of it can be clicked. Its page, made from its examples (components/list-item/src/examples.ts), shows each state.",
+  "parent": "F-24",
+  "owns": [
+    "components/list-item/",
+    "npm:@brianjenkins94/list-item"
+  ]
+}
