@@ -1,9 +1,10 @@
 /**
  * What the editor reads from a run: the custom events a debugger sends (Debug Adapter Protocol `event` messages) —
- * tsval's, and any interpreter plugged in as `run.debugger` (editor-contrib's starting point). The editor turns each
- * into what it shows and keeps, the same way whichever debugger sent it:
+ * tsval's, and any other's. The editor turns each into what it shows and keeps, the same way whichever
+ * debugger sent it:
  *
- * - `values`: shown in the margin beside their code, as they come;
+ * - `values`: shown in the margin beside their code, as they come. A debugger that tells many tells them on the Margin's own
+ *   channel (./values), as tsval does;
  * - `coverage`: marks the lines that ran, and is kept as the run's evidence (`.silo/evidence/`);
  * - `effects`: what the run did to the world — each gated call, and how it went — kept in its envelope in the run ledger
  *   (`.silo/runs/`);
@@ -15,18 +16,22 @@
  * - `tests`: a test file's tests (node:test), each with how it came out and the statements it ran — kept as a trace of
  *   that test on each file it ran, so a file's traces say which tests reach it;
  * - `listening`: a server the program started listens on a port — the run is a service, its preview there;
+ * - `raw`, `unread`: its terminal is asked for each key, or a line at a time again; and, as it ends, what was typed that it
+ *   never read, which is the next program's;
+ * - `message`: what it sent the program that forked it;
  * - `idle`: the run is waiting — on a request, its stdin or a timer — with no stop to step from (until it stops, or ends).
  *
- * A run started in a terminal (`__startedBy: "terminal"` in its launch configuration) prints there: its `output` events'
- * `stdout` and `stderr` (not `console`, which only the Debug Console shows).
+ * What starts a run, Run File, the terminal or a program that runs another, prints its `output` events, and knows how it
+ * went by its `exited` (`ExitedEvent`: the protocol's, and what the program threw). What its program is given is its launch
+ * configuration's `args`, `cwd` and `env`, and a terminal's run has `__terminal`, a forked one `__channel`.
  *
  * The editor's requests (custom requests, `Requests`):
  *
  * - `decide`, at a capability stop: how the call goes — and, when the answer changed it (a rule saved, a call allowed
  *   for the rest of the run), the policy in effect from now on. Apply it to the call, then continue;
- * - `getCoverage`, while stopped: answer with a `CoverageEvent`, or fail it if you don't keep one;
- * - `stdin`: what was typed for the program's standard input (a terminal's run, the Debug Console, an agent) — `end`
- *   when it's closed (Ctrl-D).
+ * - `stdin`: what was typed for the program's standard input — `end` when it's closed (Ctrl-D);
+ * - `resize`: its terminal's size, as the program starts and as it changes;
+ * - `message`: what the program that forked it sent it.
  *
  * Agents drive a session with DAP's own requests (continue, next, the steps, setVariable) and read it with stackTrace,
  * scopes and variables — a scope named `Event loop` is shown as the run's event loop — so a debugger that answers those
@@ -82,11 +87,8 @@ export interface LivePlace { "line": number; "at"?: [number, number] }
  *  every value of the file so far, in place of those told before (a preview's recorded stops, each report all its hits). */
 export interface ValuesEvent extends LiveBatch { "file": string; "source"?: string; "replace"?: boolean }
 
-/** A `values` event posted to the Margin itself, on the channel it named with POST_VALUES, not as a custom event (D-14). */
+/** A `values` event told on the Margin's own channel (./values), not as a custom event (D-14). */
 export interface PostedValues { "session": string; "live": boolean; "event": ValuesEvent }
-
-/** The command the Margin gives the page its channel's name with. */
-export const POST_VALUES = "editor.debug.postValues";
 
 /** On an event that followed values posted apart from it: how many of the session's `values` went before it. */
 export interface AfterValues { "after"?: number }
@@ -159,7 +161,7 @@ export interface TestReport {
 	"statements"?: number;
 	/** The gated calls it made while it ran (its hooks' and subtests' too), as the run's `effects` are told. */
 	"effects"?: Effect[];
-	"files": { "file": string; "statements": [[number, number], [number, number]][] }[];
+	"files"?: { "file": string; "statements": [[number, number], [number, number]][] }[];
 }
 
 /** The `tests` event, sent as a test file's run ends (before `coverage`): its tests in the order they ran — `file` the
@@ -198,6 +200,18 @@ export interface RecordedEvent { "capability": string; "resource": string; "valu
 /** The `listening` event: a server the program started listens on `port`. */
 export interface ListeningEvent { "port": number }
 
+/** The `raw` event: whether the program's terminal is asked for each key. */
+export interface RawEvent { "raw": boolean }
+
+/** The `unread` event: what was typed that the program never read. */
+export interface UnreadEvent { "data": string }
+
+/** The `message` event and request: what a forked program and the one that forked it send each other, or that one hung up. */
+export type MessageEvent = { "channeled": unknown } | { "unchanneled": true };
+
+/** The protocol's own `exited` event, with whether the run was stopped, and what its program threw, if it did. */
+export interface ExitedEvent { "exitCode": number; "stopped"?: true; "error"?: string }
+
 /** The `idle` event. */
 export type IdleEvent = Record<string, never>;
 
@@ -219,6 +233,9 @@ export interface Events {
 	"recorded": RecordedEvent;
 	"tests": TestsEvent;
 	"listening": ListeningEvent;
+	"raw": RawEvent;
+	"unread": UnreadEvent;
+	"message": MessageEvent;
 	"idle": IdleEvent;
 	"busy": BusyEvent;
 }
@@ -245,9 +262,13 @@ export type CapabilityChoice = "allow-once" | "allow-run" | "allow-always" | "sk
 /** The `stdin` request: input for the program's standard input; `end`, it's closed. */
 export interface StdinRequest { "data": string; "end"?: boolean }
 
+/** The `resize` request: the terminal's size. */
+export interface ResizeRequest { "columns": number; "rows": number }
+
 /** Every request the editor makes of a debugger, by its name. */
 export interface Requests {
 	"decide": DecideRequest;
-	"getCoverage": Record<string, never>;
 	"stdin": StdinRequest;
+	"resize": ResizeRequest;
+	"message": MessageEvent;
 }

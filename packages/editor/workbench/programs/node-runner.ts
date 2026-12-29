@@ -6,7 +6,6 @@ import type { Bablr } from "../../bablr";
 import type { RunTerminal } from "../../run";
 import type { RunRegistry } from "./running";
 import { requestOnce } from "@brianjenkins94/hub";
-import { exitOf } from "../../run";
 import { runInSession, sharedBuffer } from "../../run/session";
 import { createDevServers } from "../dev-server";
 import { createRunRegistry } from "./running";
@@ -81,7 +80,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 				resolve();
 			}, { "once": true });
 
-			const result = await runInSession(vscode, file, {
+			const { exit } = await runInSession(vscode, file, {
 				"title": "node",
 				"run": hooks.run,
 				"running": {
@@ -93,9 +92,6 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 						hooks.typing?.(type);
 					},
 					"terminal": hooks.terminal,
-					"log": function(line) {
-						hooks.onOutput("out", line + "\n");
-					},
 					"write": hooks.onOutput,
 					"listening": hooks.onListening,
 					"stopped": stopped
@@ -107,11 +103,7 @@ export function createNodeRunner(vscode: typeof vscodeApi, hub: Hub, buffer: Sha
 				hooks.typing?.(undefined);
 			});
 
-			if (result !== undefined && "error" in result) {
-				hooks.onOutput("err", result.error + "\n");
-			}
-
-			return exitOf(result);
+			return exit;
 		},
 		"openWindow": function(port, path) {
 			void requestOnce(hub, "preview.open", { "port": port, "path": path, "run": true }, { "timeoutMs": 30_000 }).catch(() => undefined);

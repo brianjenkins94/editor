@@ -10,6 +10,7 @@ import type { Run } from "../workbench/runs";
 import type { Hosted } from "./host";
 import type { ToPage } from "./host/serve";
 import type { Answer } from "./paused";
+import type { Came } from "./session";
 import type { Channeled, Ended, Paused, Started, Typed } from "./worker";
 import { failureText } from "@brianjenkins94/editor-api/failures";
 import { requestOnce, serve } from "@brianjenkins94/hub";
@@ -481,7 +482,7 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 	const output = vscode.window.createOutputChannel("Run File");
 
 	// (an agent's, when what it says is to be said back)
-	async function runFile(uri: vscodeApi.Uri, said?: (line: string) => void): Promise<Ended | undefined> {
+	async function runFile(uri: vscodeApi.Uri, said?: (line: string) => void): Promise<Came> {
 		sharedBuffer(buffer);
 		// (tsval reads the file and what it imports from the disk, so what's run is what's saved)
 		const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString());
@@ -510,17 +511,16 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 			"title": "Run File",
 			"run": run.id,
 			"running": {
-				"log": function(line) {
-					output.appendLine(line);
-					said?.(line);
-				},
 				// (one that listens is a server, which runs until it's stopped)
 				"listening": function(port) {
 					run.update({ "kind": "service", "port": port });
 				},
 				"write": function(_stream, data) {
 					output.append(data);
-					said?.(data.replace(/\n$/u, ""));
+
+					for (const line of data.replace(/\n$/u, "").split("\n")) {
+						said?.(line);
+					}
 				},
 				"stopped": stopped
 			},
@@ -529,19 +529,16 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 				: { "agent": true }
 		});
 
-		ran.then(function(ended) {
-			run.end(exitOf(ended), ended === undefined);
+		ran.then(function({ exit, stopped }) {
+			run.end(exit, stopped === true);
 		}, function() {
 			run.end(1);
 		});
 
 		const result = await ran;
 
-		if (result === undefined) {
+		if (result.stopped === true) {
 			output.appendLine("Stopped.");
-		} else if ("error" in result) {
-			output.appendLine(result.error);
-			said?.(result.error);
 		}
 
 		return result;
@@ -633,16 +630,16 @@ export function installRunFile(vscode: typeof vscodeApi, buffer: SharedArrayBuff
 
 			return {
 				...lastLines(lines),
-				...answer.ended === undefined
+				...answer.ended.stopped === true
 					? { "stopped": true }
 					: {
-							"exit": exitOf(answer.ended)
+							"exit": answer.ended.exit
 						},
-				...answer.ended !== undefined && "error" in answer.ended
-					? { "error": answer.ended.error }
-					: {},
+				...answer.ended.error === undefined
+					? {}
+					: { "error": answer.ended.error },
 				// (a test file's tests, each as its run is kept: `<file>#<titles>`, F-70)
-				...answer.ended?.tests === undefined
+				...answer.ended.tests === undefined
 					? {}
 					: {
 							"tests": answer.ended.tests.map((test) => ({

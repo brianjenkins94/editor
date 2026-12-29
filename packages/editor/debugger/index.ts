@@ -1,4 +1,4 @@
-import type { AfterValues, CoverageEvent, PostedValues, RunEnd, ValuesEvent } from "@brianjenkins94/editor-api";
+import type { CoverageEvent, ExitedEvent, RunEnd, StdinRequest, TestsEvent } from "@brianjenkins94/editor-api";
 import type { Hub } from "@brianjenkins94/hub";
 import type { Logger, Span } from "@brianjenkins94/util/logger";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
@@ -6,15 +6,17 @@ import type * as vscodeApi from "vscode";
 import type { Bablr } from "../bablr";
 import type { Answered } from "../run/gate";
 import type { Answer, Breakpoint, Breakpoints, Evaluated } from "../run/paused";
-import type { Ended, Paused } from "../run/worker";
+import type { Settings } from "../run/session";
+import type { Channeled, Ended, Paused, Resized, Typed } from "../run/worker";
 import type { OwnExtension } from "../workbench/extensions";
 import type { RunRegistry } from "../workbench/programs/running";
-import { POST_VALUES } from "@brianjenkins94/editor-api";
+import { valuesOf } from "@brianjenkins94/editor-api/values";
 import { isEntry } from "@brianjenkins94/util/env";
 import { exitOf, runInWorker } from "../run";
 import { decidedSince } from "../run/gate";
 import { CONTINUE, CONTROL_BYTES, decide, EVALUATE, isHits, PAUSE, putExpression, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "../run/paused";
-import { launchOf, sharedBuffer } from "../run/session";
+import { hearStarted, sharedBuffer, withSettings } from "../run/session";
+import { waiting } from "../run/waiting";
 import { EVAL_DIR } from "../shared/evaluated";
 import { installDecide, installPolicy } from "./decide";
 import { serveDriven } from "./driven";
@@ -31,12 +33,18 @@ interface Session {
 	"runs": RunRegistry;
 	"span": Span;
 	"event": (event: string, body?: unknown) => void;
+	"print": (category: "stdout" | "stderr", output: string) => void;
 	// (what to do once the request being answered has its response: an event that must come after it)
 	"then": (next: () => void) => void;
 	// (the file launch was given, run once the configuration's done)
 	"program"?: string;
-	// (what Run File or the terminal handed the run, when one of them started the session: D-15)
-	"launched"?: ReturnType<typeof launchOf>;
+	// (what its program is run with: D-15)
+	"settings": Settings;
+	// (what's typed to its program, sent it on its channel, and its terminal's size as it changes, each once it takes it)
+	"typed": ReturnType<typeof waiting<Typed["typed"]>>;
+	"sent": ReturnType<typeof waiting<Channeled>>;
+	"size"?: Resized["resized"];
+	"resize"?: (size: Resized["resized"]) => void;
 	// (a live run's, started after a save: F-59)
 	"live"?: boolean;
 	"stop"?: () => void;
@@ -59,23 +67,14 @@ interface Session {
 	"answered"?: (answer: Answer) => void;
 	// (the files the run told values of, each with the line of its last, and whether the Margin's been told how it ended)
 	"told": Map<string, number>;
-	// (sends a values event, to the Margin itself once it's listening, else as the session's: D-14; and how many it has)
-	"values": (event: ValuesEvent) => void;
-	"posted"?: number;
+	// (tells the Margin its values: D-14)
+	"valuesTo": () => ReturnType<typeof valuesOf>;
+	"values"?: Awaited<ReturnType<typeof valuesOf>>;
 	"ended"?: true;
 }
 
 // Where a run ended short, in which file.
 type EndIn = RunEnd & { "file": string };
-
-// (the Margin's channel, once it has named it)
-let margin: BroadcastChannel | undefined;
-
-function afterValues(session: Session): AfterValues {
-	return session.posted === undefined
-		? {}
-		: { "after": session.posted };
-}
 
 // How the run ended, for the Margin, once (the run contract's `ended`): each file it told values of, and the program, the
 // one it ended short in with where. First, what its calls reached (`effects`), which the Margin keeps its trace by, and how
@@ -115,7 +114,7 @@ function tellEnded(session: Session, result: Ended | undefined): void {
 
 		session.event("ended", {
 			"file": file,
-			...afterValues(session),
+			...session.values.after(),
 			...kind === undefined
 				? {}
 				: {
@@ -279,7 +278,7 @@ function show(session: Session, at: Paused): void {
 	if (at.ask !== undefined) {
 		session.event("ask", {
 			...at.ask,
-			...afterValues(session)
+			...session.values.after()
 		});
 	}
 }
@@ -353,7 +352,8 @@ async function stopsOf(vscode: typeof vscodeApi, uri: vscodeApi.Uri, lines: numb
 // What the adapter answers of each request: the body of its response, or a throw, which answers it as failed. A request
 // it has no handler for is one the debugger doesn't do.
 const REQUESTS: Record<string, Handler> = {
-	"initialize": function(session) {
+	"initialize": async function(session) {
+		session.values = await session.valuesTo();
 		session.then(function() {
 			session.event("initialized");
 		});
@@ -377,8 +377,9 @@ const REQUESTS: Record<string, Handler> = {
 	"launch": function(session, args) {
 		sharedBuffer(session.buffer);
 		session.program = args["program"] as string;
-		session.launched = launchOf(args["__launch"]);
-		session.live = args["__live"] === true || session.launched?.live === true;
+		session.settings = args as Settings;
+		session.size = session.settings.__terminal;
+		session.live = args["__live"] === true || session.settings.__unasked === true;
 		session.thrown = args["exceptions"] as Breakpoints["thrown"];
 
 		return undefined;
@@ -451,16 +452,17 @@ const REQUESTS: Record<string, Handler> = {
 			"details": { "message": thrown.message, "typeName": thrown.name, "stackTrace": thrown.stack }
 		};
 	},
-	// The program runs once the breakpoints are set, and what it logs is the Debug Console's, or where what started the
-	// session sends it, whose stop stops it too (D-15).
+	// The program runs once the breakpoints are set, and what it logs is the Debug Console's, and what started the session's
+	// (D-15).
 	"configurationDone": function(session) {
-		const { vscode, buffer, hub, bablr, runs, program, span, launched, live } = session;
+		const { vscode, buffer, hub, bablr, runs, program, span, live } = session;
+		const { args, cwd, env, imports, execArgv, __title, "__run": run, "__agent": agent, "__enter": enter, "__terminal": terminal, "__channel": channel } = session.settings;
 		const { "promise": stopped, resolve } = Promise.withResolvers<void>();
-		const title = launched?.title ?? (live === true
+		const title = __title ?? (live === true
 			? "Live"
 			: "Run");
 		// (a run nobody listed, F5's or a live one, is listed here, under the id it's kept under)
-		const listed = launched?.run === undefined
+		const listed = run === undefined
 			? runs.start({
 					// (code it was given has no file worth naming)
 					"title": program.startsWith(EVAL_DIR)
@@ -473,7 +475,6 @@ const REQUESTS: Record<string, Handler> = {
 					"runtime": "tsval"
 				}, resolve)
 			: undefined;
-		const enter = launched?.enter;
 		// (an agent's run stops at none of the person's, and one that's entered stops at its call too)
 		const breakpointsOf = (breakpoints: Breakpoints): Breakpoints => (enter === undefined
 			? breakpoints
@@ -497,12 +498,15 @@ const REQUESTS: Record<string, Handler> = {
 				});
 
 		session.stop = resolve;
-		void launched?.running.stopped.then(resolve);
-		session.event("run", { "id": launched?.run ?? listed.id });
+		session.event("run", { "id": run ?? listed.id });
 		session.then(function() {
 			void runInWorker(vscode, vscode.Uri.file(program), buffer, title, {
-				...launched?.running,
-				"id": launched?.run ?? listed?.id,
+				"args": args,
+				"cwd": cwd,
+				"env": env,
+				"imports": imports,
+				"execArgv": execArgv,
+				"id": run ?? listed?.id,
 				"hub": hub,
 				"live": live,
 				// (each value as it's made, for the Margin: D-14)
@@ -511,20 +515,49 @@ const REQUESTS: Record<string, Handler> = {
 
 					session.told.delete(event.file);
 					session.told.set(event.file, line ?? session.told.get(event.file) ?? 0);
-					session.values(event);
+					session.values.tell(event);
 				},
-				"log": launched?.running.log ?? function(line) {
-					session.event("output", { "category": "stdout", "output": line + "\n" });
+				"log": function(line) {
+					session.print("stdout", line + "\n");
+				},
+				"write": function(stream, data) {
+					session.print(stream === "out"
+						? "stdout"
+						: "stderr", data);
+				},
+				"listening": function(port) {
+					session.event("listening", { "port": port });
+				},
+				"typing": session.typed.hearing,
+				"terminal": terminal && {
+					"reads": terminal.reads,
+					"writes": terminal.writes,
+					"size": () => session.size,
+					"resizing": function(resize) {
+						session.resize = resize;
+					},
+					"raw": function(raw) {
+						session.event("raw", { "raw": raw });
+					},
+					"unread": function(data) {
+						session.event("unread", { "data": data });
+					}
+				},
+				"channel": channel && {
+					"sending": session.sent.hearing,
+					"heard": function(message) {
+						session.event("message", message);
+					}
 				},
 				"stopped": stopped,
 				"skipping": function(skip) {
 					session.skip = skip;
 				},
-				"breakpoints": launched?.agent === true
+				"breakpoints": agent === true
 					? { "files": {} }
 					: breakpointsOf(thrownOf(session.breakpoints)),
 				"breaking": function(set) {
-					session.breaking = launched?.agent === true
+					session.breaking = agent === true
 						? undefined
 						: (breakpoints) => { set(breakpointsOf(thrownOf(breakpoints))); };
 				},
@@ -553,22 +586,33 @@ const REQUESTS: Record<string, Handler> = {
 				}
 			}, bablr, span).then(function(result) {
 				listed?.end(exitOf(result), result === undefined);
-				launched?.ended.resolve(result);
 				tellEnded(session, result);
 
-				// (what started it says what it threw itself)
-				if (launched === undefined && result !== undefined && "error" in result) {
-					session.event("output", { "category": "stderr", "output": result.error + "\n" });
+				if (result?.error !== undefined) {
+					session.print("stderr", result.error + "\n");
+				}
+
+				if (result?.tests !== undefined) {
+					session.event("tests", {
+						"file": program,
+						"tests": result.tests.map(({ titles, outcome, ms }) => ({ "titles": titles, "outcome": outcome, "ms": ms }))
+					} satisfies TestsEvent);
 				}
 
 				session.event("exited", {
-					"exitCode": exitOf(result)
-				});
+					"exitCode": exitOf(result),
+					"stopped": result === undefined || undefined,
+					"error": result?.error
+				} satisfies ExitedEvent);
 				session.event("terminated");
 			}, function(error: unknown) {
 				listed?.end(1);
-				launched?.ended.reject(error);
-				session.event("output", { "category": "stderr", "output": (error as Error).message + "\n" });
+
+				const { message } = error as Error;
+
+				span.error("the program couldn't be run", { "error": message });
+				session.print("stderr", message + "\n");
+				session.event("exited", { "exitCode": 1, "error": message } satisfies ExitedEvent);
 				session.event("terminated");
 			});
 		});
@@ -589,9 +633,9 @@ const REQUESTS: Record<string, Handler> = {
 	// (where it stopped, the statement about to run, then each call that led there: a function by its name, a module's top
 	// level by its file)
 	"stackTrace": function(session) {
-		const { launched, program } = session;
+		const { settings, program } = session;
 		// (innermost first, so the editor's own program, outermost, leaves the rest their places)
-		const calls = session.paused.calls.filter(({ file }) => launched?.enter === undefined || file !== program);
+		const calls = session.paused.calls.filter(({ file }) => settings.__enter === undefined || file !== program);
 
 		return {
 			"stackFrames": calls.map(function({ name, file, line }, index) {
@@ -698,6 +742,31 @@ const REQUESTS: Record<string, Handler> = {
 
 		return undefined;
 	},
+	// (what's typed to the program, what's sent it on its channel, and its terminal's size)
+	"stdin": function(session, args) {
+		const { data, end } = args as unknown as StdinRequest;
+
+		if (data !== "") {
+			session.typed.say(data);
+		}
+
+		if (end === true) {
+			session.typed.say(null);
+		}
+
+		return undefined;
+	},
+	"message": function(session, args) {
+		session.sent.say(args as Channeled);
+
+		return undefined;
+	},
+	"resize": function(session, args) {
+		session.size = args as Resized["resized"];
+		session.resize?.(session.size);
+
+		return undefined;
+	},
 	// (asked while it runs: it stops as its next statement starts)
 	"pause": function(session) {
 		put(session, PAUSE);
@@ -721,17 +790,43 @@ const REQUESTS: Record<string, Handler> = {
 };
 
 // A session's adapter: VS Code hands it the session's requests, and it answers each and says what happened.
-function adapterOf(vscode: typeof vscodeApi, { id, configuration }: vscodeApi.DebugSession, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, runs: RunRegistry, span: Span): vscodeApi.DebugAdapter {
+function adapterOf(vscode: typeof vscodeApi, debugged: vscodeApi.DebugSession, buffer: SharedArrayBuffer | undefined, hub: Hub, bablr: Bablr, runs: RunRegistry, span: Span): vscodeApi.DebugAdapter {
 	const sent = new vscode.EventEmitter<vscodeApi.DebugProtocolMessage>();
 	let seq = 0;
 	let next: (() => void)[] = [];
-	// (one way for all a session's values, so they come in order)
-	const channel = margin;
+
+	// (what's printed as fast as it comes is one event: VS Code carries each on its own, at about 0.1 ms)
+	const soon = new MessageChannel();
+	let printed: { "category": "stdout" | "stderr"; "output": string } | undefined;
 
 	function send(message: Record<string, unknown>): void {
+		flush();
 		seq += 1;
 		sent.fire({ "seq": seq, ...message });
 	}
+
+	function print(category: "stdout" | "stderr", output: string): void {
+		if (printed?.category === category) {
+			printed.output += output;
+
+			return;
+		}
+
+		flush();
+		printed = { "category": category, "output": output };
+		soon.port2.postMessage(undefined);
+	}
+
+	function flush(): void {
+		if (printed !== undefined) {
+			const body = printed;
+
+			printed = undefined;
+			send({ "type": "event", "event": "output", "body": body });
+		}
+	}
+
+	soon.port1.onmessage = flush;
 
 	function respond(request: Request, answered: { "body": unknown } | { "failed": string }): void {
 		send({
@@ -760,6 +855,9 @@ function adapterOf(vscode: typeof vscodeApi, { id, configuration }: vscodeApi.De
 		"bablr": bablr,
 		"runs": runs,
 		"span": span,
+		"settings": {},
+		"typed": waiting(),
+		"sent": waiting(),
 		"breakpoints": { "files": {} },
 		"control": new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT),
 		"asking": Promise.resolve(),
@@ -768,16 +866,8 @@ function adapterOf(vscode: typeof vscodeApi, { id, configuration }: vscodeApi.De
 		"event": function(event, body) {
 			send({ "type": "event", "event": event, "body": body });
 		},
-		"values": function(event) {
-			if (channel === undefined) {
-				session.event("values", event);
-
-				return;
-			}
-
-			channel.postMessage({ "session": id, "live": configuration["__live"] === true, "event": event } satisfies PostedValues);
-			session.posted = (session.posted ?? 0) + 1;
-		},
+		"print": print,
+		"valuesTo": () => valuesOf(vscode.commands, debugged, (event) => session.event("values", event)),
 		"then": function(each) {
 			next.push(each);
 		}
@@ -785,6 +875,8 @@ function adapterOf(vscode: typeof vscodeApi, { id, configuration }: vscodeApi.De
 
 	return Object.assign(new vscode.Disposable(function() {
 		sent.dispose();
+		soon.port1.close();
+		session.values?.close();
 		span.end();
 	}), {
 		"onDidSendMessage": sent.event,
@@ -854,6 +946,20 @@ export const debuggerExtension: OwnExtension = {
 								// eslint-disable-next-line no-template-curly-in-string -- VS Code's variable, for it to substitute
 								"default": "${file}"
 							},
+							"args": {
+								"type": "array",
+								"items": { "type": "string" },
+								"description": "What the program is given on its command line."
+							},
+							"cwd": {
+								"type": "string",
+								"description": "The folder it runs in, the workspace's if this isn't said."
+							},
+							"env": {
+								"type": "object",
+								"additionalProperties": { "type": "string" },
+								"description": "Its environment variables, beside the .env in its folder."
+							},
 							"exceptions": {
 								"type": "string",
 								"enum": ["all", "uncaught"],
@@ -895,6 +1001,7 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 	installDecide(vscode, parent);
 	installPolicy(vscode);
 	serveDriven(vscode, hub);
+	hearStarted(vscode);
 
 	// Skip Waits, on the debug toolbar while the run waits in real time, and Wait in Real Time while it skips them.
 	for (const skips of [
@@ -915,13 +1022,11 @@ export function installDebugger(vscode: typeof vscodeApi, buffer: SharedArrayBuf
 		});
 	}
 
-	vscode.commands.registerCommand(POST_VALUES, function(name: string) {
-		margin = new BroadcastChannel(name);
-	});
 	vscode.debug.onDidStartDebugSession(function() {
 		void vscode.commands.executeCommand("setContext", "editor.skipWaits", false);
 	});
 	vscode.debug.registerDebugConfigurationProvider("tsval", {
+		"resolveDebugConfigurationWithSubstitutedVariables": (_folder, config) => withSettings(vscode, config),
 		// (F5 with no launch configuration runs the open file)
 		"resolveDebugConfiguration": function(_folder, config) {
 			if (config.type !== undefined) {
@@ -960,6 +1065,7 @@ if (isEntry(import.meta)) {
 		"control": new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT),
 		"asking": Promise.resolve(),
 		"stops": [],
+		"values": { "after": () => ({}) },
 		"paused": stop,
 		"then": function(each) {
 			each();
@@ -1101,6 +1207,7 @@ if (isEntry(import.meta)) {
 		const ending = {
 			"program": "/src/read.ts",
 			"told": new Map(),
+			"values": { "after": () => ({}) },
 			"event": function(event: string, body: unknown) {
 				told.push([event, body]);
 			}

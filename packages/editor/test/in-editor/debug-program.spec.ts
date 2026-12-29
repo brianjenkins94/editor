@@ -57,3 +57,31 @@ test("A program's console has each of Node's methods, as a package binds them al
 
 	await expect(workbench.locator(".repl")).toContainText("Console assert clear context count countReset createTask debug dir dirxml error group groupCollapsed groupEnd info log profile profileEnd table time timeEnd timeLog timeStamp trace warn", { "timeout": 30_000 });
 });
+
+test("F5 runs a launch configuration's program with its arguments, environment and folder", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"given.ts": "import { readFileSync } from \"node:fs\";\nconsole.log(process.argv.slice(2).join(\" \"), process.env.SPEED, process.cwd(), readFileSync(\"price.txt\", \"utf8\"));\n",
+		"shop/price.txt": "80",
+		".vscode/launch.json": JSON.stringify({
+			"version": "0.2.0",
+			"configurations": [
+				{
+					"type": "tsval",
+					"request": "launch",
+					"name": "Given",
+					// eslint-disable-next-line no-template-curly-in-string -- VS Code's variable, which it does or doesn't put in
+					"program": "${workspaceFolder}/given.ts",
+					"args": ["--from", "a depot"],
+					// eslint-disable-next-line no-template-curly-in-string -- VS Code's variable, which it does or doesn't put in
+					"cwd": "${workspaceFolder}/shop",
+					"env": { "SPEED": "12" }
+				}
+			]
+		})
+	});
+
+	await openFile(workbench, "given.ts");
+	await codeOf(workbench).press("F5");
+
+	await expect(workbench.locator(".repl")).toContainText("--from a depot 12 /workspace/shop 80", { "timeout": 30_000 });
+});

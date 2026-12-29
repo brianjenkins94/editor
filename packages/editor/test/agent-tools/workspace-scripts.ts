@@ -58,3 +58,16 @@ test("a script over the workspace, an agent's: a count across files, what it pri
 	await stopRun("Run File scripted/script.mjs");
 	await ask("files.delete", { "path": "scripted" });
 });
+
+test("what a program is given reaches it as it's written, though VS Code would put a variable of its own in it, or run a command", async () => {
+	await ask("files.write", { "path": "scripted/given.mjs", "content": "console.log(process.argv.slice(2).join(\"|\"), process.env.GIVEN);\n" });
+
+	const { exitCode, output } = await session.request("terminal.run", {
+		// eslint-disable-next-line no-template-curly-in-string -- VS Code's variable, which it does or doesn't put in
+		"line": "GIVEN='${workspaceFolder}' node scripted/given.mjs '${command:workbench.action.files.newUntitledFile}' '${file}'"
+	}, 60_000);
+
+	assert.equal(exitCode, 0, output);
+	assert.match(output, /\$\{command:workbench\.action\.files\.newUntitledFile\}\|\$\{file\} \$\{workspaceFolder\}/u);
+	await ask("files.delete", { "path": "scripted" });
+});

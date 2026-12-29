@@ -939,7 +939,7 @@ export const channels: ChannelSpec[] = [
 		"protocol": "a run's values, as the run contract's values events (D-14)",
 		"transport": "BroadcastChannel",
 		"reason": "bulk data",
-		"description": "The Margin's own channel, opened as it activates and named to the page with editor.debug.postValues."
+		"description": "The Margin's own channel, opened as it activates, and named to any debugger that asks (margin.valuesChannel)."
 	},
 	{
 		"a": "*",

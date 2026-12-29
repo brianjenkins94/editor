@@ -1,6 +1,6 @@
 import type { PostedValues, ValuesEvent } from "@brianjenkins94/editor-api";
 import type * as vscodeApi from "vscode";
-import { POST_VALUES } from "@brianjenkins94/editor-api";
+import { VALUES_CHANNEL } from "@brianjenkins94/editor-api/values";
 import { isEntry } from "@brianjenkins94/util/env";
 
 // What a session has posted so far, and what waits for more of it.
@@ -51,7 +51,7 @@ export function ordered(): { "came": (session: string) => void; "once": (session
 	};
 }
 
-// A channel of this Margin's own, which the page posts each tsval session's values on once it's told its name.
+// A channel of this Margin's own, whose name it tells any debugger that asks, to tell its sessions' values on.
 export function listenForValues(vscode: typeof vscodeApi, heard: (session: string, live: boolean, event: ValuesEvent) => void): vscodeApi.Disposable {
 	const channel = new BroadcastChannel(`editor.values.${crypto.randomUUID()}`);
 
@@ -59,11 +59,9 @@ export function listenForValues(vscode: typeof vscodeApi, heard: (session: strin
 		heard(data.session, data.live, data.event);
 	};
 
-	void vscode.commands.executeCommand(POST_VALUES, channel.name);
-
-	return new vscode.Disposable(function() {
+	return vscode.Disposable.from(vscode.commands.registerCommand(VALUES_CHANNEL, () => channel.name), new vscode.Disposable(function() {
 		channel.close();
-	});
+	}));
 }
 
 if (isEntry(import.meta)) {

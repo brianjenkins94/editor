@@ -1,0 +1,9 @@
+{
+  "title": "Runs under a debugger other than tsval",
+  "why": "Every way tsval has to the editor is one another debugger has too (D-14, D-15), but nothing starts another: Run File, the terminal, a live run and an agent's run each start the type tsval by name, and Skip Waits shows for tsval by name. At pre-cut a setting, run.debugger, said which. Nobody has another debugger now, so it waits for one.",
+  "needs": [
+    "F-9",
+    "F-45",
+    "F-47"
+  ]
+}

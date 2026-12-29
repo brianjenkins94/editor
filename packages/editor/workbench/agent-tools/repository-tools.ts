@@ -116,16 +116,20 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 				// (a run that's given its id is listed by whoever gave it)
 				...launched.unlisted === true && { "run": mark },
 				"running": {
-					"log": function(line) {
-						if (line.startsWith(mark)) {
-							// (nothing, for a tool that returns undefined)
-							answer = {
-								"said": line === mark + "undefined"
-									? undefined
-									: JSON.parse(line.slice(mark.length))
-							};
-						} else {
-							output.appendLine(line);
+					"write": function(_stream, data) {
+						for (const line of data.split(/(?<=\n)/u)) {
+							if (line.startsWith(mark)) {
+								const said = line.slice(mark.length).trimEnd();
+
+								// (nothing, for a tool that returns undefined)
+								answer = {
+									"said": said === "undefined"
+										? undefined
+										: JSON.parse(said)
+								};
+							} else {
+								output.append(line);
+							}
 						}
 					},
 					"stopped": stopped.promise
@@ -147,7 +151,7 @@ export function installRepositoryTools(vscode: typeof vscodeApi, buffer: SharedA
 				return answer.said;
 			}
 
-			throw new Error(ended === undefined
+			throw new Error(ended.stopped === true
 				? `${title} was stopped before it answered.`
 				: ended.error ?? `${title} ended without an answer.`);
 		} finally {

@@ -45,17 +45,14 @@ export function createPagePlugins(vscode: typeof vscodeApi, folder: string, say:
 			"running": {
 				"cwd": folder,
 				"env": { "EDITOR_VITE": name },
-				"log": function(line) {
-					say(line + "\n");
-				},
 				"write": function(_stream, text) {
 					say(text);
 				},
 				"stopped": stopped.promise
 			}
-		}, { "noDebug": true, "quiet": true }).then((ended) => (ended !== undefined && "error" in ended
-			? `: ${ended.error}`
-			: "."), (error: unknown) => `: ${String(error)}`).then(function(why) {
+		}, { "noDebug": true, "quiet": true }).then((ended) => (ended.error === undefined
+			? "."
+			: `: ${ended.error}`), (error: unknown) => `: ${String(error)}`).then(function(why) {
 			ended = new Error(`${config} ended, so its plugins answer nothing${why}`);
 
 			channel.close();

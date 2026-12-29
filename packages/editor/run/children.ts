@@ -8,7 +8,8 @@ import * as fs from "@brianjenkins94/util/fs";
 import { EVAL_DIR, evaluated } from "../shared/evaluated";
 import { unspawned } from "./host/serve";
 import { terminalOf } from "./lending";
-import { exitOf, runInSession } from "./session";
+import { runInSession } from "./session";
+import { waiting } from "./waiting";
 
 // Node's flags before the file that take a value, as `--import x` or `--import=x`.
 const VALUED = new Set(["--import", "--test-reporter", "--test-reporter-destination"]);
@@ -130,7 +131,7 @@ async function node(vscode: typeof vscodeApi, { args, cwd, env = {} }: ChildStar
 		}
 
 		for (const file of files) {
-			const result = await runInSession(vscode, new URL(file, `file://${cwd}/`).pathname, {
+			const { exit } = await runInSession(vscode, new URL(file, `file://${cwd}/`).pathname, {
 				"title": "node",
 				"running": {
 					"args": given,
@@ -151,9 +152,6 @@ async function node(vscode: typeof vscodeApi, { args, cwd, env = {} }: ChildStar
 										: { "disconnected": true });
 								}
 							},
-					"log": function(line) {
-						heard({ "stream": "out", "data": line + "\n" });
-					},
 					"write": function(stream, data) {
 						heard({ "stream": stream, "data": data });
 					},
@@ -164,11 +162,7 @@ async function node(vscode: typeof vscodeApi, { args, cwd, env = {} }: ChildStar
 				"quiet": true
 			});
 
-			if (result !== undefined && "error" in result) {
-				heard({ "stream": "err", "data": String(result.error) + "\n" });
-			}
-
-			status ||= exitOf(result);
+			status ||= exit;
 		}
 
 		return { "status": status, "stdout": "", "stderr": "" };
@@ -254,28 +248,6 @@ interface Going { "typed": (typed: string | null) => void; "sent": (message: { "
 // The children a run has beside it, each stopped as the run ends, if it's still going.
 export function childrenOf(vscode: typeof vscodeApi, hub: Hub, lend: () => { "its": Lending; "back": () => void }, say: (heard: ChildHeard) => void): { "said": (childing: Childing) => void; "stop": () => void } {
 	const children = new Map<number, Going>();
-
-	// (what's said before what hears it is there waits for it)
-	function waiting<T>(): { "say": (said: T) => void; "hearing": (hears: (said: T) => void) => void } {
-		const early: T[] = [];
-		let hears: ((said: T) => void) | undefined;
-
-		return {
-			"say": function(said) {
-				if (hears === undefined) {
-					early.push(said);
-				} else {
-					hears(said);
-				}
-			},
-			"hearing": function(given) {
-				hears = given;
-				early.splice(0).forEach((said) => {
-					given(said);
-				});
-			}
-		};
-	}
 
 	function inputOf(typing: (type: (typed: string | null) => void) => void): Promise<string | undefined> {
 		return new Promise(function(resolve) {
