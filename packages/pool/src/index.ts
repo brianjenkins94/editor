@@ -1,12 +1,13 @@
 import { isEntry } from "@brianjenkins94/util/env";
 
 // Workers that run as many jobs side by side as the machine has room for (D-40). The pool learns each kind of job's
-// pace, its best time per unit of size, and after each round, as many jobs as run at once, it runs one fewer at once if
+// pace, its best time per unit of work, and after each round, as many jobs as run at once, it runs one fewer at once if
 // they ran slower than that by more than SLOWER, or one more if jobs are waiting and they didn't. A worker that failed
 // is retired, and the next job that needs one starts another, numbered past every one before it. A job waits by how much
 // it's wanted, asked as each worker comes free, as what's wanted changes while it waits; those wanted alike, in turn.
-// A job that turned out smaller than it was asked as says what it did (`did`), as one answered from a cache did none of
-// its work: its time would make every other of its kind look slow.
+// How hard a job was is its own to say, once it knows (`did`), in whatever its kind's time goes by: a parse's spans, a
+// package's slices. One that doesn't say is as hard as any other of its kind; one answered from a cache did nothing, and
+// one that failed isn't counted, as its time says nothing of the rest.
 
 export interface PoolOptions<W> {
 	// (a worker, by its number from 1, never one again)
@@ -15,7 +16,7 @@ export interface PoolOptions<W> {
 }
 
 export interface Pool<W> {
-	"run": <T>(kind: string, size: number, job: (worker: W, did: (size: number) => void) => Promise<T>, wanted?: () => number) => Promise<T>;
+	"run": <T>(kind: string, job: (worker: W, did: (work: number) => void) => Promise<T>, wanted?: () => number) => Promise<T>;
 	"retire": (worker: W) => void;
 	"limit": () => number;
 	"workers": () => W[];
@@ -74,8 +75,8 @@ export function createPool<W>({ spawn, most = roomFor() }: PoolOptions<W>): Pool
 		return worker;
 	}
 
-	function paced(kind: string, size: number, ms: number): void {
-		const rate = ms / Math.max(1, size);
+	function paced(kind: string, work: number, ms: number): void {
+		const rate = ms / work;
 		const fastest = Math.min((best.get(kind) ?? rate) * FORGETS, rate);
 
 		best.set(kind, fastest);
@@ -97,23 +98,27 @@ export function createPool<W>({ spawn, most = roomFor() }: PoolOptions<W>): Pool
 	}
 
 	return {
-		"run": async function(kind, size, job, wanted = () => 0) {
+		"run": async function(kind, job, wanted = () => 0) {
 			const worker = await acquire(wanted);
 			const started = performance.now();
-			let done = size;
+			let work = 1;
 
 			try {
 				return await job(worker, function(its) {
-					done = its;
+					work = its;
 				});
+			} catch (error) {
+				work = 0;
+
+				throw error;
 			} finally {
 				running -= 1;
 
 				if (retired.has(worker)) {
 					retired.delete(worker);
 				} else {
-					if (done > 0) {
-						paced(kind, done, performance.now() - started);
+					if (work > 0) {
+						paced(kind, work, performance.now() - started);
 					}
 
 					idle.push(worker);
@@ -150,7 +155,7 @@ if (isEntry(import.meta)) {
 		});
 		let at = 0;
 		let widest = 0;
-		const done = await Promise.all(Array.from({ "length": jobs }, async (_, index) => pool.run("parse", 10, async function(worker) {
+		const done = await Promise.all(Array.from({ "length": jobs }, async (_, index) => pool.run("parse", async function(worker) {
 			at += 1;
 			widest = Math.max(widest, at);
 			await sleep(30 * (1 + Math.max(0, at - room)));
@@ -186,7 +191,7 @@ if (isEntry(import.meta)) {
 			"most": 4
 		});
 
-		await Promise.all(Array.from({ "length": 60 }, async (_, index) => pool.run("parse", 10, async function(worker, did) {
+		await Promise.all(Array.from({ "length": 60 }, async (_, index) => pool.run("parse", async function(worker, did) {
 			if (index % 3 === 0) {
 				did(0);
 			} else {
@@ -196,12 +201,30 @@ if (isEntry(import.meta)) {
 		assert.equal(pool.limit(), 4);
 	}
 
+	// jobs that differ in how hard they are, and say so, aren't taken for a busy machine; nor does one that failed at once
+	// make the rest look slow
+	{
+		const pool = createPool({
+			"spawn": (number) => number,
+			"most": 4
+		});
+
+		await assert.rejects(pool.run("parse", () => Promise.reject(new Error("Cancelled."))));
+		await Promise.all(Array.from({ "length": 40 }, async (_, index) => pool.run("parse", async function(worker, did) {
+			const work = 1 + (index % 4);
+
+			await sleep(20 * work);
+			did(work);
+		})));
+		assert.equal(pool.limit(), 4);
+	}
+
 	// what's wanted most goes next, though it came last or came to be wanted as it waited
 	{
 		const pool = createPool({ "spawn": (number) => number, "most": 1 });
 		const ran: string[] = [];
 		let shown = "";
-		const job = async (name: string, wanted?: () => number) => pool.run("parse", 1, async function() {
+		const job = async (name: string, wanted?: () => number) => pool.run("parse", async function() {
 			ran.push(name);
 			await sleep(1);
 			shown = "third";
@@ -224,16 +247,16 @@ if (isEntry(import.meta)) {
 			"spawn": (number) => ({ "number": number })
 		});
 
-		await pool.run("parse", 1, async function(worker) {
+		await pool.run("parse", async function(worker) {
 			await Promise.resolve();
 			pool.retire(worker);
 		});
 
-		const second = await pool.run("parse", 1, (worker) => Promise.resolve(worker));
+		const second = await pool.run("parse", (worker) => Promise.resolve(worker));
 
 		pool.retire(second);
 
-		assert.equal((await pool.run("parse", 1, (worker) => Promise.resolve(worker))).number, 3);
+		assert.equal((await pool.run("parse", (worker) => Promise.resolve(worker))).number, 3);
 		assert.equal(pool.workers().length, 1);
 	}
 }

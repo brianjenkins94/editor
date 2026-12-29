@@ -65,7 +65,8 @@ const database = new Promise<IDBDatabase | undefined>((resolve) => {
 	}
 }).then(async (db) => {
 	if (db !== undefined) {
-		const parses = db.transaction("parses", "readwrite").objectStore("parses");
+		const tidying = db.transaction("parses", "readwrite");
+		const parses = tidying.objectStore("parses");
 
 		for (const key of await done(parses.getAllKeys()) as string[]) {
 			if (!key.startsWith(parseVersion + "/")) {
@@ -80,6 +81,8 @@ const database = new Promise<IDBDatabase | undefined>((resolve) => {
 				parses.delete(key);
 			}
 		}
+
+		tidying.commit();
 	}
 
 	return db;
@@ -93,9 +96,13 @@ const kept: Kept = {
 			return undefined;
 		}
 
-		const found = await done(db.transaction("parses").objectStore("parses").get(key) as IDBRequest<{ "bytes": ArrayBuffer } | undefined>);
+		const reading = db.transaction("parses");
+		const found = done(reading.objectStore("parses").get(key) as IDBRequest<{ "bytes": ArrayBuffer } | undefined>);
 
-		return found?.bytes;
+		// (now, as a write's is: what's not kept is parsed from here, and every worker's write would wait for that)
+		reading.commit();
+
+		return (await found)?.bytes;
 	},
 	"put": async (key, bytes) => {
 		const db = await database;
@@ -115,16 +122,19 @@ const kept: Kept = {
 	}
 };
 
-let parsed = 0;
+let parsed = { "bytes": 0, "spans": 0 };
 
 const parse = parser({
 	"version": parseVersion,
 	"kept": kept,
 	"log": log,
 	"parse": async function(source, signal) {
-		parsed += source.length;
+		const { spans } = await cstSpansAsync(source, "Program", { "signal": signal });
 
-		return (await cstSpansAsync(source, "Program", { "signal": signal })).spans;
+		parsed.bytes += source.length;
+		parsed.spans += spans.length;
+
+		return spans;
 	}
 });
 
@@ -132,11 +142,11 @@ const parse = parser({
 // thing of a worker at a time)
 function answer(name: string, handler: (args: unknown, context: { "signal": AbortSignal }) => Promise<object>): void {
 	serve(hub, `bablr.${number}.${name}`, async function(args, context) {
-		parsed = 0;
+		parsed = { "bytes": 0, "spans": 0 };
 
 		const answered = await handler(args, context);
 
-		return { ...answered, "parsedBytes": parsed };
+		return { ...answered, "parsed": parsed };
 	});
 }
 

@@ -116,7 +116,7 @@ function createParsers(hub: Hub, log: Logger): Parsers {
 	}
 
 	return async (name, args, signal, wanted) => ({
-		"answer": await pool.run(name, sourceBytes(args), async (one, did) => log.span("editor.bablr.ask", {
+		"answer": await pool.run(name, async (one, did) => log.span("editor.bablr.ask", {
 			"op": name,
 			"worker": one.number,
 			"bytes": sourceBytes(args),
@@ -124,11 +124,11 @@ function createParsers(hub: Hub, log: Logger): Parsers {
 		}, async () => {
 			signal?.throwIfAborted();
 
-			const { parsedBytes, ...answer } = await one.request<{ "parsedBytes": number }>(name, args, signal);
+			const { parsed, ...answer } = await one.request<{ "parsed": { "bytes": number; "spans": number } }>(name, args, signal);
 
-			// (one mostly kept is no measure of a parse)
-			did(parsedBytes * 2 >= sourceBytes(args)
-				? parsedBytes
+			// (by its spans: the same bytes can take three times as long to parse; and one mostly kept is no measure of a parse)
+			did(parsed.bytes * 2 >= sourceBytes(args)
+				? parsed.spans
 				: 0);
 
 			return answer;

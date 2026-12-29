@@ -267,13 +267,21 @@ async function readPackages(context: vscode.ExtensionContext, resolved: Versions
 			try {
 				const answer = await pool.run(asked.length > 0
 					? "slice"
-					: "read", 1 + asked.length, async (worker) => quiet().then(async () => worker.read(name, version, tarball, asked)).catch((error: unknown) => {
-					if (worker.failed()) {
-						pool.retire(worker);
-					}
+					: "read", async function(worker, did) {
+					await quiet();
 
-					throw error;
-				}));
+					const its = await worker.read(name, version, tarball, asked).catch((error: unknown) => {
+						if (worker.failed()) {
+							pool.retire(worker);
+						}
+
+						throw error;
+					});
+
+					did(1 + asked.length);
+
+					return its;
+				});
 
 				installed[name] = { "version": version, "caps": answer.caps };
 
