@@ -355,6 +355,20 @@ export function expect(actual: unknown): LocatorAssertions | ValueAssertions {
 		: new ValueAssertions(actual);
 }
 
+type Matchers = Exclude<keyof ValueAssertions, "not" | "toPass">;
+type Polled = Record<Matchers, (expected?: unknown) => Promise<void>>;
+
+// A value read again until its matcher holds, or its time is up.
+expect.poll = function(read: () => unknown, { timeout = EXPECT_TIMEOUT, intervals }: Options & { "intervals"?: number[] } = {}): Polled & { "not": Polled } {
+	const polled = (negated: boolean): Polled => new Proxy({} as Polled, {
+		"get": (_, name) => async (...expected: [unknown]) => new ValueAssertions(async () => {
+			(new ValueAssertions(await read(), negated)[name as Matchers] as (expected: unknown) => void)(...expected);
+		}).toPass({ "timeout": timeout, "intervals": intervals })
+	});
+
+	return Object.assign(Object.create(polled(false)) as Polled, { "not": polled(true) });
+};
+
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
 
@@ -413,6 +427,16 @@ if (isEntry(import.meta)) {
 	assert.equal(calls, 3);
 	await expect(thirdTime).not.toPass({ "intervals": [1] });
 	await assert.rejects(expect(thirdTime).toPass({ "timeout": 20, "intervals": [5] }), /toPass\(\) failed after 20ms[\s\S]*toBe\(3\) failed/u);
+
+	// poll: a value read until its matcher holds
+	let reads = 0;
+	const next = async () => Promise.resolve(reads += 1);
+
+	await expect.poll(next, { "intervals": [1] }).toBe(3);
+	assert.equal(reads, 3);
+	await expect.poll(next, { "intervals": [1] }).not.toBeLessThan(6);
+	assert.equal(reads, 6);
+	await assert.rejects(expect.poll(() => "no", { "timeout": 20, "intervals": [5] }).toBe("yes"), /failed after 20ms[\s\S]*"no"[\s\S]*toBe\("yes"\) failed/u);
 
 	// toEqual: what it holds, at any depth, undefined properties and classes aside
 	expect({
