@@ -1,5 +1,14 @@
 {
   "title": "Boxes around a program's steps",
-  "why": "The Margin draws a box around each step of a file, so its parts are seen before they're read, for any program (the user, 2026-12-28, by way of the games session: the Margin has the boxes, and so does a game's own tab). A step is top-level statements with no blank line between them; a // comment above starts one and titles it, and a function or class is its own. Each is found in BABLR's parse and placed by its span (F-49), never by line, so its box stays on its code through an edit (the user, 2026-12-28). The box says its title and whether it ran. What draws them is still here (PaneContent's groups, pane-views' renderGroup and monaco-vscode-api's pane.ts), and nothing fills them in; the full-editor tag's stepsOf (packages/editor/extensions/margin/margin.ts) did, by TypeScript's statements and their lines. Whether a step ran is coverage's, which the gutter draws already. A box inside another is set in from its sides, by how many hold it, which pane.ts doesn't do yet: a game's rule can hold others. What's only a game's, its rule cards, is the games repository's own tab.",
-  "parent": "F-57"
+  "why": "The Margin draws a box around each step of a file, so its parts are seen before they're read, for any program (the user, 2026-12-28, by way of the games session: the Margin has the boxes, and so does a game's own tab). A step is top-level statements with no blank line between them; a comment above starts one and titles it, and a function or class is its own. An untitled one is called by the first name in its first statement and in its last. Each is found in BABLR's spans (F-49), never by line, and moves with what's typed until the file's read again, so its box stays on its code through an edit, one that doesn't parse too (the user, 2026-12-28). The box says its title, whole on hover, and once the file's run whether it ran, partly ran or didn't, from the marks in the gutter. A box inside another is set in from its sides, by how many hold it (monaco-vscode-api's pane.ts), which a game's rules need, as one can hold others; no program's steps do. What's only a game's, its rule cards, is the games repository's own tab. A file's parsed as it's opened, not only once it's run: the first time on a machine that's about 40 ms a line, in BABLR's worker, and the boxes come when it's done.",
+  "parent": "F-57",
+  "owns": [
+    "packages/editor/extensions/margin/boxes.ts",
+    "packages/editor/extensions/margin/steps.ts",
+    "packages/editor/test/in-editor/boxes.spec.ts"
+  ],
+  "needs": [
+    "F-9",
+    "F-49"
+  ]
 }

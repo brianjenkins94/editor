@@ -1,5 +1,5 @@
 import type { CoverageEvent } from "@brianjenkins94/editor-api";
-import type { PaneMark } from "@brianjenkins94/editor-api/pane";
+import type { PaneGroup, PaneMark } from "@brianjenkins94/editor-api/pane";
 import { Anchors, offsetOf } from "@brianjenkins94/editor-api/anchors";
 import { refreshPane } from "@brianjenkins94/editor-api/pane";
 import * as vscode from "vscode";
@@ -26,7 +26,8 @@ function markOf(line: number, { all, some, count }: Line): PaneMark {
 		: { "at": at, "kind": "missed", "title": "Didn't run" };
 }
 
-export function installCoverage(context: vscode.ExtensionContext): void {
+// How the lines from `from` to `to` of a file ran, all together, by its marks (undefined: none of them has any).
+export function installCoverage(context: vscode.ExtensionContext): (uri: string, from: number, to: number) => PaneGroup["state"] {
 	const ran = vscode.window.createTextEditorDecorationType({ "overviewRulerColor": "#2ea04340", "overviewRulerLane": vscode.OverviewRulerLane.Left });
 	const missed = vscode.window.createTextEditorDecorationType({ "overviewRulerColor": "#f85149a0", "overviewRulerLane": vscode.OverviewRulerLane.Left });
 	const reports = new Map<string, Reports>();
@@ -145,4 +146,18 @@ export function installCoverage(context: vscode.ExtensionContext): void {
 			}
 		})
 	);
+
+	return (uri, from, to) => {
+		const kinds = new Set((marked.get(uri) ?? []).filter(({ at }) => "lines" in at && at.lines[0] >= from && at.lines[0] <= to).map(({ kind }) => kind));
+
+		if (kinds.size === 0) {
+			return undefined;
+		}
+
+		return kinds.size > 1 || kinds.has("partial")
+			? "partial"
+			: kinds.has("ran")
+				? "ran"
+				: "missed";
+	};
 }

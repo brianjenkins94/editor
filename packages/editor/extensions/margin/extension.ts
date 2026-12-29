@@ -3,6 +3,7 @@ import type { PaneAction, PaneContent, PaneItem, PaneMark } from "@brianjenkins9
 import type { Rule } from "@brianjenkins94/util/silo/policy";
 import { refreshPane } from "@brianjenkins94/editor-api/pane";
 import * as vscode from "vscode";
+import { installBoxes } from "./boxes";
 import { installCoverage } from "./coverage";
 import { findValue } from "./find";
 import { ordered } from "./posted";
@@ -83,7 +84,7 @@ function questionOf({ session, ask }: Asking): { "items": PaneItem[]; "marks": P
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-	installCoverage(context);
+	installBoxes(context, installCoverage(context));
 
 	// (each file's question, while a run's stopped at a call in it)
 	const asks = new Map<string, Asking>();

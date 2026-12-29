@@ -9,7 +9,8 @@
  *
  * Entries can be grouped (`groups`): a group is a card drawn around the lines it spans — behind its entries, from its
  * first line's top to its last line's bottom, view zones included — with a label its consumer renders (through `render`,
- * handed the group) on its bottom border, in the blank line between steps; the cursor in it lights it. The program's projection (packages/editor/RUNTIME-EVIDENCE.md, *Projections*): a card per
+ * handed the group) on its bottom border, in the blank line between steps; the cursor in it lights it. One inside others
+ * is set in from its sides, by how many hold it. The program's projection (packages/editor/RUNTIME-EVIDENCE.md, *Projections*): a card per
  * step, several statements long, Automator's look, its values still level with their lines.
  *
  * The pane has a gutter column of its own too, right of the line numbers: a mark per line the consumer gives (`marks`:
@@ -64,6 +65,9 @@ const runsOf = new Map<string, { "runs": PaneRunBall[]; "pick": (id: string) => 
 const rolled = new Map<string, string>();
 /** The run each file's ball is following as it goes, by URI: when it ends, its ball settles where it is. */
 const following = new Map<string, string>();
+
+/** How far a card is set in from the sides of the one that holds it, in pixels. */
+const INSET = 6;
 
 /** A ball's roll: at most this long however many lines a run went through, and at most this long a line. */
 const ROLL_MS = 1600;
@@ -158,7 +162,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 	private rolling: ReturnType<typeof setTimeout> | undefined;
 	private cells: Cell[] = [];
 	/** The cards drawn around groups of lines, behind the cells. */
-	private groups: { "fromLine": number; "toLine": number; "element": HTMLElement }[] = [];
+	private groups: { "fromLine": number; "toLine": number; "inset": number; "element": HTMLElement }[] = [];
 	private disposers: (() => void)[] = [];
 	private marked: string[] = [];
 	/** Whether the code wraps (at the divider), and the editor's own wrap options to give back when the pane goes. */
@@ -322,7 +326,8 @@ class Frame implements monaco.editor.IOverlayWidget {
 	public show(entries: PaneEntry[], render: PaneRender, marks: PaneMark[] = [], groups: PaneEntry[] = []): void {
 		this.clear();
 		// The cards first, so the cells draw over them.
-		this.groups = groups.map((group) => {
+		this.groups = groups.map((group, index) => {
+			const holding = groups.filter((other, at) => other.fromLine <= group.fromLine && group.toLine <= other.toLine && (other.fromLine < group.fromLine || group.toLine < other.toLine || at < index)).length;
 			const element = document.createElement("div");
 			const label = document.createElement("div");
 
@@ -337,7 +342,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 				this.disposers.push(dispose);
 			}
 
-			return { "fromLine": group.fromLine, "toLine": group.toLine, "element": element };
+			return { "fromLine": group.fromLine, "toLine": group.toLine, "inset": holding * INSET, "element": element };
 		});
 		this.marks = marks.map((mark) => {
 			const element = document.createElement("div");
@@ -679,7 +684,7 @@ class Frame implements monaco.editor.IOverlayWidget {
 				: this.bottomOf(group.toLine) + (this.cells.find((cell) => cell.toLine === group.toLine)?.zone?.height ?? 0);
 
 			// eslint-disable-next-line webawesome/no-inline-styles -- dynamic geometry: around its lines, as the editor scrolls
-			Object.assign(group.element.style, { "top": `${top - this.editor.getScrollTop()}px`, "height": `${bottom - top}px` });
+			Object.assign(group.element.style, { "top": `${top - this.editor.getScrollTop()}px`, "height": `${bottom - top}px`, "marginInline": `${group.inset}px` });
 			group.element.classList.toggle("lit", group.fromLine <= cursor && cursor <= group.toLine);
 		}
 	}

@@ -5,7 +5,7 @@
  * call:
  *
  * - `spans(source)`: the spans of a text an annotation can attach to — each one's id (a content-addressed hash, so it
- *   survives edits around it and moves with its code) and offsets; punctuation left out.
+ *   survives edits around it and moves with its code), type and offsets; punctuation and comments left out.
  * - `refer(source, file, ranges)`: a reference to the span standing for each `[start, end)` range of `source` — what an
  *   annotation keeps (silo's `SpanRef`: the span's id, its shape and neighbours, the commit it was made against).
  *   `undefined` for a range no span stands for.
@@ -45,8 +45,9 @@ import { isEntry } from "@brianjenkins94/util/env";
 
 export type { Resolution, SpanRef, Status } from "./spans";
 
-/** A span of a text an annotation can attach to: its id, and its `[start, end)` offsets. */
-export interface Span { "id": string; "start": number; "end": number }
+/** A span of a text an annotation can attach to: its id, what BABLR's grammar calls it (`FunctionDeclaration`, `Identifier`),
+ *  and its `[start, end)` offsets. One code can have several, each a name for it. */
+export interface Span { "id": string; "type": string; "start": number; "end": number }
 
 /** Where a reference's span is now, and — when it was found other than by its id — the reference as made there now. */
 export type Resolved = Resolution & { "ref"?: SpanRef };

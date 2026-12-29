@@ -1,6 +1,6 @@
 {
   "title": "An extension reads the parse tree",
-  "why": "An extension can place something on a span of code (F-9's annotations), but not ask what the code is: spans says each one's id and offsets, not what kind it is or what's inside it. So each finds its code its own way, contrib/'s numbers by a pattern in the text, and the games repository's rule cards by TypeScript's parser, most of its extension's 7.9 MB (the games session, 2026-12-28). BABLR has parsed the file already (F-49). The boxes around a program's steps (F-270) need the same of the page.",
+  "why": "An extension finds the code it's about in BABLR's parse, which the page has made already (F-49), not by a way of its own: spans (F-9's annotations) says each piece's type, as well as its id and offsets, which is what the boxes around a program's steps are found by (F-270). Two still do it their own way: contrib/'s numbers, by a pattern in the text, and the games repository's rule cards, by TypeScript's parser, most of its extension's 7.9 MB (the games session, 2026-12-28).",
   "needs": [
     "F-9",
     "F-49"

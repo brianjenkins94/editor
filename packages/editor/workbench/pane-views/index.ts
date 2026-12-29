@@ -345,7 +345,7 @@ function renderItem(item: PaneItem, element: HTMLElement, line: number, columns:
 
 function renderGroup(group: PaneGroup, element: HTMLElement): void {
 	const said = [
-		{ "text": group.label, "className": "wa-color-text-normal" },
+		{ "text": group.label, "className": "wa-color-text-normal wa-text-truncate" },
 		{ "text": group.detail ?? "", "className": "" },
 		{
 			"text": group.state === undefined
@@ -355,7 +355,7 @@ function renderGroup(group: PaneGroup, element: HTMLElement): void {
 		}
 	];
 
-	element.classList.add("wa-cluster", "wa-gap-xs");
+	element.classList.add("wa-cluster", "wa-flex-nowrap", "wa-gap-xs");
 	element.append(...said.filter(({ text }) => text !== "").map(({ text, className }) => Object.assign(document.createElement("span"), { "className": className, "textContent": text })));
 
 	if (group.title !== undefined) {
