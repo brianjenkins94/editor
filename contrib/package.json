@@ -1,0 +1,48 @@
+{
+  "name": "editor-contrib",
+  "displayName": "Editor contribution",
+  "description": "Adding to the editor from outside it, by example, as a VS Code web extension: a pane of its own beside the Margin, and a renderer that draws a file its own way.",
+  "publisher": "brianjenkins94",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "vscode": "*"
+  },
+  "browser": "dist/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "paneViews": [
+      {
+        "id": "contrib.numbers",
+        "label": "Numbers",
+        "title": "The file's numbers, each beside its code, to change from here"
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "contrib.renderer",
+        "displayName": "Rendered (contrib)",
+        "selector": [
+          {
+            "filenamePattern": "*.{ts,js}"
+          }
+        ],
+        "priority": "option"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "tsx dev.ts"
+  },
+  "devDependencies": {
+    "@brianjenkins94/editor-api": "file:../packages/editor-api",
+    "@brianjenkins94/util": "https://brianjenkins94.github.io/lib/util@latest.tgz",
+    "@types/vscode": "latest",
+    "tsx": "latest",
+    "vite": "latest"
+  }
+}

@@ -234,7 +234,14 @@ function rowOf(item: PaneItem, line: number, columns: Columns | undefined, state
 
 		field.addEventListener("keydown", (event) => {
 			if (event.key === "Enter") {
-				void run(input.submit, field.value ?? "").catch(() => undefined);
+				// (what's typed stays when it's refused, and why is said under it)
+				void run(input.submit, field.value ?? "").then(() => {
+					field.hint = "";
+				}, (error: unknown) => {
+					field.hint = error instanceof Error
+						? error.message
+						: String(error);
+				});
 			}
 		});
 		row.append(field);
@@ -366,6 +373,12 @@ async function contentOf(view: string, uri: string): Promise<PaneContent[]> {
 	return answers.filter((answer): answer is PaneContent => answer !== undefined && answer !== null && Array.isArray(answer.items));
 }
 
+async function othersHave(uri: string): Promise<boolean> {
+	const contents = await Promise.all(tabs().filter(({ id }) => id !== active).map(async ({ id }) => contentOf(id, uri)));
+
+	return contents.some((content) => content.length > 0);
+}
+
 async function draw(uri: string): Promise<void> {
 	const file = api?.workspace.textDocuments.find((each) => each.uri.toString() === uri);
 	const token = (drawing.get(uri) ?? 0) + 1;
@@ -379,11 +392,14 @@ async function draw(uri: string): Promise<void> {
 	const contents = await contentOf(active, uri);
 
 	if (contents.length === 0) {
+		// (with nothing in the Margin, its tabs are there still if another has something: how that one's found)
+		const stays = !native && (active !== MARGIN || await othersHave(uri));
+
 		if (drawing.get(uri) === token) {
 			nativeFace?.show(uri, undefined);
-			showPane(uri, active === MARGIN || native
-				? undefined
-				: [], () => undefined);
+			showPane(uri, stays
+				? []
+				: undefined, () => undefined);
 		}
 
 		return;
@@ -547,7 +563,8 @@ function showStrip(): void {
 }
 
 function refreshView(view: string, uri?: string): void {
-	if (view !== active && !declared.some((each) => each.id === view && each.into === active)) {
+	// (another tab's too while the Margin's shown: whether the tabs are there can turn on it)
+	if (view !== active && !declared.some((each) => each.id === view && (each.into === active || (each.into === undefined && active === MARGIN)))) {
 		return;
 	}
 

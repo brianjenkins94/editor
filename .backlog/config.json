@@ -5,6 +5,7 @@
   },
   "api": [
     "components/monaco-vscode-api/",
+    "contrib/src/extension.ts",
     "examples/consumer/src/types.ts",
     "packages/almostnode/node-test.ts",
     "packages/almostnode/shims/",

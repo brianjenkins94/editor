@@ -133,6 +133,8 @@ Vite prints where it's listening; `PORT` picks the port. `npm run build` there w
 
 - `packages/`: the editor and what it's built from, each a feature in `.backlog/features/`.
 - `components/`: what's published for other pages to use (F-18, F-24).
+- `contrib/`: adding to the editor from outside it, by example: an extension with a pane beside the Margin and
+  a renderer (F-95). It isn't published.
 - `examples/`: what uses the published packages as someone outside this repository would. Nothing here is published.
 - `.backlog/`: what's been decided. Features (`F-*`) say what each part is for and own its files; decisions (`D-*`)
   say why. `backlog check` holds them to the code (F-1).

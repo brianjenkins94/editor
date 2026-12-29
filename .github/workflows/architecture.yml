@@ -24,6 +24,7 @@
         "packages/theme/**",
         "packages/tsval/**",
         "components/**",
+        "contrib/**",
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
@@ -58,6 +59,7 @@
         "packages/theme/**",
         "packages/tsval/**",
         "components/**",
+        "contrib/**",
         "package.json",
         "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
@@ -119,7 +121,7 @@
       },
       "steps": [
         { "uses": "actions/checkout@v4" },
-        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*" } },
+        { "uses": "brianjenkins94/lib/.github/actions/setup@main", "with": { "workspace-packages": "packages/*,components/*,contrib" } },
         # The dev server the suites start (dev.ts) needs the monaco-vscode-api component's dist and the built sibling
         # packages; it prebuilds packages/editor itself (whose full build would need the component first anyway).
         # Dispatched, the admin app is built counted too (its vite.config.ts), as the editor's own modules are below, so what

@@ -1,0 +1,13 @@
+{
+  "title": "editor-contrib",
+  "why": "How someone adds to the editor from outside it, by example (the user, 2026-12-28): contrib/ is a VS Code web extension that imports only editor-api, in two parts, a file each. A pane: a tab of its own, Numbers, beside the Margin, with each number a file names, placed by its BABLR span, to change from there; that changes the code, and the pane follows the code. A renderer: a file drawn its own way, with Reopen Editor With. It has no interpreter: nobody plugs one in, and tsval is what holds the run contract to being enough for one. `npm run dev` there builds it on each change, serves it from this machine and prints the editor's address with it loaded; the editor loads again as it's built. Out of this repository, its editor-api is the tarball on the editor's Pages.",
+  "owns": [
+    "contrib/"
+  ],
+  "needs": [
+    "F-9",
+    "F-19",
+    "F-57"
+  ],
+  "untested": "It's only an extension once an editor has loaded it: test/workbench/contrib.ts, run by CI in a real browser, fails when its tab isn't beside the Margin, when what's changed there doesn't change the code or the code the pane, and when its renderer draws nothing."
+}
