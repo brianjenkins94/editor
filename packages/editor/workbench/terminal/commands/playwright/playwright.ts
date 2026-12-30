@@ -21,13 +21,15 @@ interface Project {
 	"testMatch": Pattern[];
 	"testIgnore": Pattern[];
 	"timeout"?: number;
+	"retries"?: number;
+	"expect"?: Record<string, unknown>;
 	"use"?: { "defaultBrowserType"?: string; "browserName"?: string; [option: string]: unknown };
 }
 
 interface Config { "projects": Project[]; "servers": Server[] }
 
 // (what a test file reads of the command, playwright-test.ts)
-export interface Given { "use"?: Project["use"]; "timeout"?: number; "grep"?: string }
+export interface Given extends Pick<Project, "expect" | "name" | "retries" | "timeout" | "use"> { "grep"?: string }
 
 const NONE: Config = { "projects": [{ "testMatch": [], "testIgnore": [] }], "servers": [] };
 
@@ -39,7 +41,7 @@ const { projects, webServer, ...own } = loaded.default?.default ?? loaded.defaul
 const patterns = (given) => [given ?? []].flat().map((each) => (each instanceof RegExp ? { "source": each.source, "flags": each.flags } : String(each)));
 
 console.log(${JSON.stringify(mark)} + JSON.stringify({
-	"projects": (projects?.length > 0 ? projects : [{}]).map((project) => ({ ...own, ...project, "use": { ...own.use, ...project.use } })).map(({ name, dependencies, testDir, testMatch, testIgnore, timeout, use }) => ({ name, dependencies, testDir, timeout, use, "testMatch": patterns(testMatch), "testIgnore": patterns(testIgnore) })),
+	"projects": (projects?.length > 0 ? projects : [{}]).map((project) => ({ ...own, ...project, "use": { ...own.use, ...project.use } })).map(({ name, dependencies, testDir, testMatch, testIgnore, timeout, retries, expect, use }) => ({ name, dependencies, testDir, timeout, retries, expect, use, "testMatch": patterns(testMatch), "testIgnore": patterns(testIgnore) })),
 	"servers": [webServer ?? []].flat().map(({ command, cwd, env, port, url, reuseExistingServer, timeout }) => ({ command, cwd, env, reuseExistingServer, timeout, "port": port ?? (Number(new URL(url).port) || undefined) }))
 }));
 `;
@@ -217,6 +219,7 @@ export function create({ runner, session, writeLive, origin }: CommandHost): Rec
 			}
 
 			const timeout = given.get("timeout") as string;
+			const retries = given.get("retries") as string;
 
 			try {
 				const why = await serve(config.servers, folder, ctx, controller);
@@ -229,7 +232,12 @@ export function create({ runner, session, writeLive, origin }: CommandHost): Rec
 
 				for (const { "project": each, files } of found) {
 					const told: Given = {
+						"name": each.name,
 						"use": each.use,
+						"expect": each.expect,
+						"retries": retries === ""
+							? each.retries
+							: Number(retries),
 						"timeout": timeout === ""
 							? each.timeout
 							: Number(timeout),

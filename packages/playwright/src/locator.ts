@@ -6,9 +6,11 @@
  */
 import type { Action, ClickOptions, MouseButton, MouseMove, Op, Outcome, Step, TextMatch } from "./engine";
 import type { Fetched, FetchInit } from "./request";
+import type { Asked, Found } from "./expect";
 import type { RouteAnswer, Routed, RouteEntry, RouteMatch, UrlMatcher } from "./route";
+import { expecting, quoted } from "./expect";
 import { APIRequestContext } from "./request";
-import { crossing, handle } from "./route";
+import { crossing, handle, matches } from "./route";
 
 /** Where a page's ops run, how it's navigated, and where its test's own requests are made (request.ts). */
 export interface Size { "width": number; "height": number }
@@ -17,6 +19,8 @@ export interface Driver {
 	"run": (op: Op) => Promise<Outcome>;
 	"goto"?: (url: string) => Promise<void>;
 	"reload"?: () => Promise<void>;
+	/** What its addresses are relative to (Playwright's option). */
+	"baseURL"?: string;
 	/** Where the page is, now. */
 	"url"?: () => string;
 	/** The size its page is shown at, and shown at another; null is its window's own. */
@@ -50,7 +54,14 @@ function textMatch(text: Text): TextMatch {
 	return typeof text === "string" ? text : { "source": text.source, "flags": text.flags };
 }
 
-const shown = (text: Text): string => (typeof text === "string" ? JSON.stringify(text) : String(text));
+const shown = (text: Text): string => (typeof text === "string" ? quoted(text) : String(text));
+
+// What an assertion asks of what `steps` find.
+const asking = (driver: Driver, steps: Step[]) => async (asked: Asked): Promise<Found> => {
+	const outcome = await driver.run({ "steps": steps, "action": "expect", "args": [asked] });
+
+	return "error" in outcome ? { "refused": outcome.error } : (outcome as { "value": Found }).value;
+};
 
 /** How long to wait between asks: soon at first, then less often — as Playwright polls. */
 const BACKOFF = [0, 20, 50, 100, 100, 250, 500];
@@ -100,7 +111,7 @@ abstract class Finder {
 
 	public locator(selector: string | Locator, options: FilterOptions = {}): Locator {
 		const steps = typeof selector === "string" ? [{ "kind": "css", "selector": selector } as Step] : selector.steps;
-		const more = typeof selector === "string" ? `locator(${JSON.stringify(selector)})` : `locator(${selector.description})`;
+		const more = typeof selector === "string" ? `locator(${quoted(selector)})` : `locator(${selector.description})`;
 		const filtered = filterStep(options);
 
 		return this.further(filtered === undefined ? steps : [...steps, filtered], more);
@@ -108,13 +119,13 @@ abstract class Finder {
 
 	/** Into an iframe's document, as Playwright's: what it finds is in that frame. */
 	public frameLocator(selector: string): FrameLocator {
-		return new FrameLocator(this.driver, this.page, [...this.steps, { "kind": "css", "selector": selector }], `${this.description}.frameLocator(${JSON.stringify(selector)})`);
+		return new FrameLocator(this.driver, this.page, [...this.steps, { "kind": "css", "selector": selector }], `${this.description}.frameLocator(${quoted(selector)})`);
 	}
 
 	public getByRole(role: string, options: RoleOptions = {}): Locator {
 		const { name, ...rest } = options;
 
-		return this.further([{ "kind": "role", "role": role, ...rest, ...name === undefined ? {} : { "name": textMatch(name) } }], `getByRole(${JSON.stringify(role)}${name === undefined ? "" : `, { name: ${shown(name)} }`})`);
+		return this.further([{ "kind": "role", "role": role, ...rest, ...name === undefined ? {} : { "name": textMatch(name) } }], `getByRole(${quoted(role)}${name === undefined ? "" : `, { name: ${shown(name)} }`})`);
 	}
 
 	public getByText(text: Text, options: { "exact"?: boolean } = {}): Locator {
@@ -384,6 +395,44 @@ export class Page extends Finder {
 		return this.driver.title === undefined ? "" : this.driver.title();
 	}
 
+	/** It being somewhere `url` matches, waited for; the page there has loaded, as whatever sends it there waits for. */
+	public async waitForURL(url: UrlMatcher, { timeout = this.timeout }: { "timeout"?: number } = {}): Promise<void> {
+		for (const until = Date.now() + timeout; !matches(url, this.url(), this.driver.baseURL);) {
+			if (timeout > 0 && Date.now() >= until) {
+				throw new TimeoutError(`page.waitForURL: timeout ${String(timeout)}ms exceeded — it's at ${this.url()}`);
+			}
+
+			await this.waitForTimeout(50);
+		}
+	}
+
+	// (what Playwright's `expect` knows a page by, and asks of it: its address is the one it's served at, which the page's own
+	// window doesn't have)
+	public readonly _apiName = "Page";
+
+	public context(): { "_options": { "baseURL"?: string } } {
+		return { "_options": { "baseURL": this.driver.baseURL } };
+	}
+
+	public mainFrame(): { "waitForURL": Page["waitForURL"]; "_expect": Locator["_expect"] } {
+		const ask = asking(this.driver, []);
+		const askAddress = async ({ expectedText: [{ string, regexSource, regexFlags, ignoreCase }] }: Asked): Promise<Found> => {
+			const cased = (text: string): string => (ignoreCase === true ? text.toLowerCase() : text);
+			const url = this.url();
+
+			return {
+				"matches": regexSource === undefined ? cased(url) === cased(string) : new RegExp(regexSource, ignoreCase === true && !regexFlags.includes("i") ? regexFlags + "i" : regexFlags).test(url),
+				"received": { "value": url },
+				"resolved": "the page's address"
+			};
+		};
+
+		return {
+			"waitForURL": async (...given) => this.waitForURL(...given),
+			"_expect": async (expression, options) => expecting(expression === "to.have.url" ? askAddress : ask, undefined, expression, options)
+		};
+	}
+
 	public async waitForTimeout(ms: number): Promise<void> {
 		await new Promise((resolve) => {
 			setTimeout(resolve, ms);
@@ -607,6 +656,17 @@ export class Locator extends Finder {
 		return this.description;
 	}
 
+	// (what Playwright's `expect` knows a locator by, and asks of it)
+	public readonly _apiName = "Locator";
+
+	public get "_selector"(): string {
+		return this.description;
+	}
+
+	public async _expect(expression: string, options: Parameters<typeof expecting>[3]): Promise<object> {
+		return expecting(asking(this.driver, this.steps), this.description, expression, options);
+	}
+
 	public first(): Locator {
 		return this.further([{ "kind": "nth", "index": 0 }], "first()");
 	}
@@ -663,11 +723,6 @@ export class Locator extends Finder {
 		return await this.now("allTextContents") as string[];
 	}
 
-	/** Not Playwright's: each one's text as toHaveText reads it: open shadow roots' too, unlike allTextContents. */
-	public async allTexts(): Promise<string[]> {
-		return await this.now("allTexts") as string[];
-	}
-
 	public async allInnerTexts(): Promise<string[]> {
 		return await this.now("allInnerTexts") as string[];
 	}
@@ -690,11 +745,6 @@ export class Locator extends Finder {
 
 	public async isChecked(options: ActionOptions = {}): Promise<boolean> {
 		return await this.waited("isChecked", [], options) as boolean;
-	}
-
-	/** Whether it has focus (for expect's toBeFocused). */
-	public async isFocused(options: ActionOptions = {}): Promise<boolean> {
-		return await this.waited("isFocused", [], options) as boolean;
 	}
 
 	public async isEditable(options: ActionOptions = {}): Promise<boolean> {
@@ -724,16 +774,6 @@ export class Locator extends Finder {
 
 	public async getAttribute(name: string, options: ActionOptions = {}): Promise<string | null> {
 		return await this.waited("getAttribute", [name], options) as string | null;
-	}
-
-	/** Not Playwright's: its text as toHaveText reads it: open shadow roots' too, unlike textContent. */
-	public async text(options: ActionOptions = {}): Promise<string> {
-		return await this.waited("text", [], options) as string;
-	}
-
-	/** Not Playwright's: a property's computed value, what `toHaveCSS` reads. */
-	public async computedStyle(name: string, options: ActionOptions = {}): Promise<string> {
-		return await this.waited("css", [name], options) as string;
 	}
 
 	public async boundingBox(options: ActionOptions = {}): Promise<{ "x": number; "y": number; "width": number; "height": number } | null> {

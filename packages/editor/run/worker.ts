@@ -837,6 +837,7 @@ addEventListener("message", async function(event: MessageEvent) {
 		"modules": {
 			"node:test": "/editor/node-test.ts",
 			"@playwright/test": "/editor/playwright-test.ts",
+			"playwright/test": "/editor/playwright-test.ts",
 			"playwright": "/editor/playwright.ts",
 			"playwright-core": "/editor/playwright.ts",
 			"esbuild": `${ESBUILD}/index.ts`,

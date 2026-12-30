@@ -39,6 +39,13 @@ class APIResponse {
 		this.answer = answer;
 	}
 
+	// (what Playwright's `expect` knows a response by, and says of one that isn't ok)
+	public readonly _apiName = "APIResponse";
+
+	public async _fetchLog(): Promise<string[]> {
+		return [`  - ← ${String(this.status())} ${this.statusText()}`];
+	}
+
 	public status(): number {
 		return this.answer.status;
 	}

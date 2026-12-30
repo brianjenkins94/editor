@@ -6,6 +6,8 @@
 // Playwright's auto-waiting does) or an error that waiting won't fix. Everything an op carries is plain data, so it
 // crosses realms and the hub: a RegExp as its source and flags.
 
+import type { Asked, Found } from "./expect";
+
 /** A text to match: a string, or a RegExp as its source and flags. */
 export type TextMatch = string | { "source": string; "flags": string };
 
@@ -32,9 +34,11 @@ export interface Op {
 }
 
 export type Action =
-	| "count" | "allTextContents" | "allInnerTexts" | "allTexts"
-	| "text" | "textContent" | "innerText" | "innerHTML" | "inputValue" | "getAttribute" | "boundingBox" | "css"
-	| "isVisible" | "isHidden" | "isEnabled" | "isDisabled" | "isChecked" | "isEditable" | "isFocused"
+	| "count" | "allTextContents" | "allInnerTexts"
+	| "textContent" | "innerText" | "innerHTML" | "inputValue" | "getAttribute" | "boundingBox"
+	| "isVisible" | "isHidden" | "isEnabled" | "isDisabled" | "isChecked" | "isEditable"
+	// (an assertion, asked of what's found: expect.ts)
+	| "expect"
 	| "click" | "dblclick" | "hover" | "focus" | "blur" | "fill" | "clear" | "press" | "pressSequentially"
 	| "check" | "uncheck" | "selectOption" | "dispatchEvent" | "scrollIntoViewIfNeeded" | "waitFor" | "evaluate" | "ariaSnapshot"
 	// (the page's own, of no element: `page.mouse`, `page.keyboard`)
@@ -66,8 +70,9 @@ interface Injected {
 	"dispatchEvent": (node: Node, type: string, init: object) => void;
 	"strictModeViolationError": (selector: ParsedSelector, matches: Element[]) => Error;
 	"ariaSnapshot": (node: Node, options: { "mode": string }) => string;
+	"expect": (element: Element, asked: Asked, elements: Element[], frameVisible: boolean) => Promise<Found>;
+	"_ariaSnapshotForExpect": () => undefined;
 	"utils": {
-		"elementText": (cache: Map<Element, unknown>, element: Element) => { "full": string };
 		"isElementVisible": (element: Element) => boolean;
 		"getAriaRole": (element: Element) => string | null;
 		"getElementAccessibleNameText": (element: Element, includeHidden: boolean) => string;
@@ -94,13 +99,14 @@ function injected(document: Document): Injected {
 		const view = document.defaultView as unknown as { "eval": (code: string) => Injected };
 
 		script = view.eval(`(() => { const module = {}; ${pageScript}; return new (module.exports.InjectedScript())(globalThis, ${JSON.stringify(OPTIONS)}); })()`);
+		// (a report's picture of the page as an assertion failed, made each time it's asked again: nothing here shows it)
+		script._ariaSnapshotForExpect = () => undefined;
 		known.set(document, script);
 	}
 
 	return script;
 }
 
-const elementText = (element: Element): string => injected(element.ownerDocument).utils.elementText(new Map(), element).full;
 const stateOf = (element: Element, state: string): boolean => injected(element.ownerDocument).elementState(element, state, true).matches;
 
 export const isVisible = (element: Element): boolean => injected(element.ownerDocument).utils.isElementVisible(element);
@@ -941,7 +947,28 @@ function focused(document: Document): Element {
 }
 
 const POINTER_ACTIONS = new Set<Action>(["click", "dblclick", "hover", "check", "uncheck"]);
-const MANY = new Set<Action>(["count", "allTextContents", "allInnerTexts", "allTexts", "waitFor"]);
+const MANY = new Set<Action>(["count", "allTextContents", "allInnerTexts", "waitFor"]);
+
+const ofMany = ({ expression }: Asked): boolean => expression === "to.have.count" || expression.endsWith(".array");
+/** What holds of an element that isn't there. */
+const OF_NONE: Record<string, boolean> = { "to.be.hidden": true, "to.be.detached": true, "to.be.visible": false, "to.be.attached": false, "to.be.in.viewport": false };
+
+// An assertion's answer from what's found, as Playwright's frame has it of its page script.
+async function assertion(found: Element[], asked: Asked): Promise<Found> {
+	const resolved = `locator resolved to ${ofMany(asked) ? `${String(found.length)} element${found.length === 1 ? "" : "s"}` : describe(found[0])}`;
+
+	if (found.length === 0) {
+		return asked.expression === "to.have.count"
+			? { "matches": asked["expectedNumber"] === 0, "received": { "value": 0 }, "resolved": resolved }
+			: { "matches": (asked.expectedText?.length ?? 0) === 0, "received": { "value": [] }, "resolved": resolved };
+	}
+
+	try {
+		return { ...await injected(found[0].ownerDocument).expect(found[0], asked, found, true), "resolved": resolved };
+	} catch (error) {
+		return { "refused": (error as Error).message };
+	}
+}
 
 const keeping = new WeakSet<Document>();
 /** A blur this frame is told after all, because focus stayed in it. */
@@ -1104,11 +1131,23 @@ export function run(document: Document, op: Op): Outcome {
 	const found = resolve(document, op.steps);
 	const args = op.args ?? [];
 
+	if (op.action === "expect") {
+		const asked = args[0] as Asked;
+
+		if (ofMany(asked) || found.length === 1) {
+			// (a page's own snapshot is its body's)
+			return { "done": true, "value": assertion(op.steps.length === 0 && asked.expression === "to.match.aria" ? [document.body] : found, asked) };
+		}
+
+		if (found.length === 0) {
+			return { "done": true, "value": { "matches": OF_NONE[asked.expression] ?? asked.isNot } satisfies Found };
+		}
+	}
+
 	if (MANY.has(op.action)) {
 		switch (op.action) {
 			case "count": return { "done": true, "value": found.length };
 			case "allTextContents": return { "done": true, "value": found.map((element) => element.textContent ?? "") };
-			case "allTexts": return { "done": true, "value": found.map(elementText) };
 			case "allInnerTexts": return { "done": true, "value": found.map((element) => (element as HTMLElement).innerText ?? "") };
 			default: {
 				// waitFor({ state }): attached, detached, visible (the default) or hidden
@@ -1130,7 +1169,7 @@ export function run(document: Document, op: Op): Outcome {
 	const element = found[0];
 
 	if (element === undefined) {
-		if (op.action === "isVisible" || op.action === "isChecked" || op.action === "isEditable" || op.action === "isEnabled" || op.action === "isFocused") {
+		if (op.action === "isVisible" || op.action === "isChecked" || op.action === "isEditable" || op.action === "isEnabled") {
 			return op.action === "isVisible" ? { "done": true, "value": false } : { "done": false, "why": "no element matches" };
 		}
 
@@ -1142,15 +1181,11 @@ export function run(document: Document, op: Op): Outcome {
 	}
 
 	switch (op.action) {
-		// (as toHaveText reads it: open shadow roots' text too, unlike textContent)
-		case "text": return { "done": true, "value": elementText(element) };
 		case "textContent": return { "done": true, "value": element.textContent };
 		case "innerText": return { "done": true, "value": (element as HTMLElement).innerText };
 		case "innerHTML": return { "done": true, "value": element.innerHTML };
 		case "ariaSnapshot": return { "done": true, "value": injected(element.ownerDocument).ariaSnapshot(element, { "mode": "default" }) };
 		case "getAttribute": return { "done": true, "value": element.getAttribute(String(args[0])) };
-		// (a property's computed value, as toHaveCSS reads it: a custom property's too)
-		case "css": return { "done": true, "value": windowOf(element).getComputedStyle(element).getPropertyValue(String(args[0])).trim() };
 		// (in its own window, its source a function of the element and what it's given)
 		case "evaluate": return { "done": true, "value": (windowOf(element) as Window & { "eval": (code: string) => (element: Element, arg: unknown) => unknown }).eval(`(${String(args[0])})`)(element, args[1]) };
 		case "boundingBox": {
@@ -1174,7 +1209,6 @@ export function run(document: Document, op: Op): Outcome {
 		case "isEnabled": return { "done": true, "value": !isDisabled(element) };
 		case "isDisabled": return { "done": true, "value": isDisabled(element) };
 		case "isEditable": return { "done": true, "value": isEditable(element) };
-		case "isFocused": return { "done": true, "value": element.ownerDocument.activeElement === element };
 		case "isChecked": {
 			const checked = checkedOf(element);
 

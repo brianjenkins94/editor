@@ -4,7 +4,8 @@
 export type { Action, Op, Outcome, Step, TextMatch } from "./engine";
 export { run } from "./engine";
 export { windowDriver } from "./driver";
-export { expect } from "./expect";
+export type { Expecting } from "./expect";
+export { expectOf } from "./expect";
 export type { Driver, Size } from "./locator";
 export { Locator, Page, TimeoutError } from "./locator";
 export type { Fetched, FetchInit, RequestOptions } from "./request";

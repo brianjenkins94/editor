@@ -306,6 +306,7 @@ function builders(): string[] {
 		...fs.readdirSync(resolvePath("./build")).map((file) => `./build/${file}`),
 		"./settings-defaults.jsonc",
 		"../bablr-language-ts/package.json",
+		"../playwright/src/page-script.ts",
 		...fs.readdirSync(resolvePath("./extensions")).map((name) => `./extensions/${name}/package.json`)
 	].map(resolvePath);
 }

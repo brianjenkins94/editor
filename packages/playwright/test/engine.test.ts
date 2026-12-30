@@ -3,11 +3,30 @@ import assert from "node:assert/strict";
 import { stripTypeScriptTypes } from "node:module";
 import { after, before, test } from "node:test";
 
+import * as path from "node:path";
+import * as url from "node:url";
 import * as fs from "@brianjenkins94/util/fs";
 import { launchChromium } from "@brianjenkins94/util/playwright/chromium";
+import { createRequire } from "node:module";
 
-const { Page, expect, TimeoutError } = await import("../src");
-const { pageScript } = await import("../src/page-script");
+const { Page, expectOf, TimeoutError } = await import("../src");
+const { expectModule, pageScript } = await import("../src/page-script");
+
+// (as the editor's build hands it over: a module of its own)
+async function madeExpect() {
+	const folder = await fs.mkdtemp(path.join(fs.tmpdir(), "expect-"));
+
+	try {
+		await fs.writeFile(path.join(folder, "expect.mjs"), expectModule());
+
+		return expectOf((await import(url.pathToFileURL(path.join(folder, "expect.mjs")).href)).default);
+	} finally {
+		await fs.rm(folder, { "recursive": true, "force": true });
+	}
+}
+
+const { expect, expecting } = await madeExpect();
+const theirs = () => createRequire(import.meta.url)(createRequire(import.meta.url).resolve("playwright/package.json").replace(/package\.json$/u, "lib/matchers/expect.js"));
 
 const FIXTURE = fs.readFileSync(new URL("fixture.html", import.meta.url));
 // The engine as a page script: its types stripped, its exports plain functions, then handed to the page.
@@ -35,7 +54,12 @@ before(async () => {
 	browser = await launchChromium({});
 	page = await browser.newPage();
 	ours = new Page({
-		"run": async (op) => page.evaluate((each) => globalThis.__engine.run(document, each), op)
+		"run": async (op) => page.evaluate(async (each) => {
+			const outcome = globalThis.__engine.run(document, each);
+
+			return "value" in outcome ? { ...outcome, "value": await outcome.value } : outcome;
+		}, op),
+		"url": () => page.url()
 	});
 	await fresh();
 });
@@ -316,14 +340,150 @@ test("expect: waits until it holds, and .not", async () => {
 	await expect(ours.getByRole("button", { "name": "Disabled save" })).toBeDisabled();
 	await expect(ours.locator("button", { "hasText": "Hidden by display" })).toBeHidden();
 	await expect(ours.getByText("Nothing like it")).not.toBeVisible();
-	await assert.rejects(expect(ours.getByRole("heading", { "level": 1 })).toHaveText("Wrong", { "timeout": 300 }), /toHaveText\("Wrong"\)[\s\S]*Shop \(3\)/u);
-	expect(3).toBe(3);
-	expect({
-		"a": [1]
-	}).toEqual({
-		"a": [1]
-	});
-	expect("abc").not.toContain("z");
+});
+
+// Assertions, each made of Playwright's page with Playwright's `expect` and of ours with ours: that hold, and that don't.
+const BRIEFLY = { "timeout": 500 };
+const AT_ONCE = 30;
+const ASSERTIONS = [
+	(it, on) => it(on.locator("h1")).toHaveText("Shop", BRIEFLY),
+	(it, on) => it(on.locator("h1")).toHaveText("Wrong", BRIEFLY),
+	(it, on) => it(on.locator("h1")).toHaveText("SHOP", { ...BRIEFLY, "ignoreCase": true }),
+	(it, on) => it(on.locator("h1")).not.toHaveText(/^Sh/u, BRIEFLY),
+	(it, on) => it(on.locator("h1")).toContainText("it's", BRIEFLY),
+	(it, on) => it(on.locator("li")).toHaveText(["One", /tw/iu, "Three"], BRIEFLY),
+	(it, on) => it(on.locator("li")).toHaveText(["One", "Three"], BRIEFLY),
+	(it, on) => it(on.locator("li")).toContainText(["One", "Three"], BRIEFLY),
+	(it, on) => it(on.locator("li")).toHaveText("One", BRIEFLY),
+	(it, on) => it(on.locator("li")).toHaveCount(5, BRIEFLY),
+	(it, on) => it(on.locator("li")).toHaveCount(3, BRIEFLY),
+	(it, on) => it(on.locator("nothing")).toHaveCount(0, BRIEFLY),
+	(it, on) => it(on.locator("nothing")).toHaveText("x", BRIEFLY),
+	(it, on) => it(on.locator("nothing")).not.toHaveText("x", BRIEFLY),
+	...["toBeVisible", "toBeHidden", "toBeAttached", "toBeEnabled", "toBeDisabled", "toBeEditable", "toBeEmpty", "toBeFocused", "toBeInViewport"].flatMap((name) => ["#field", "#off", "#gone", "#below", "nothing"].flatMap((selector) => [
+		(it, on) => it(on.locator(selector))[name](BRIEFLY),
+		(it, on) => it(on.locator(selector)).not[name](BRIEFLY)
+	])),
+	(it, on) => it(on.getByRole("checkbox", { "name": "Agreed" })).toBeChecked(BRIEFLY),
+	(it, on) => it(on.getByRole("checkbox", { "name": "Agreed" })).toBeChecked({ ...BRIEFLY, "checked": false }),
+	(it, on) => it(on.locator("h1")).toBeChecked(BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveValue("typed", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveValue(/^other/u, BRIEFLY),
+	(it, on) => it(on.locator("#many")).toHaveValues(["a", /c/u], BRIEFLY),
+	(it, on) => it(on.locator("#many")).toHaveValues(["a"], BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveValues(["a"], BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveAttribute("title", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveAttribute("title", "Hint", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveAttribute("title", "Other", BRIEFLY),
+	(it, on) => it(on.locator("#field")).not.toHaveAttribute("nothing", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveClass("one two", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveClass("one", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toContainClass("two", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toContainClass("three", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveCSS("color", "rgb(1, 2, 3)", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveCSS("color", "red", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveId("field", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveJSProperty("value", "typed", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveJSProperty("value", { "a": 1 }, BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveRole("textbox", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveRole("button", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveAccessibleName("Name", BRIEFLY),
+	(it, on) => it(on.locator("#field")).toHaveAccessibleDescription("Other", BRIEFLY),
+	(it, on) => it(on.locator("ul")).toMatchAriaSnapshot("- list:\n  - listitem: One\n  - listitem: /T.o/", BRIEFLY),
+	(it, on) => it(on.locator("ul")).toMatchAriaSnapshot("\n\t- list:\n\t  - listitem: Four\n", BRIEFLY),
+	(it, on) => it(on.locator("ul")).not.toMatchAriaSnapshot("- list", BRIEFLY),
+	(it, on) => it(on.locator("ul")).toMatchAriaSnapshot("- list:\n  - /children: equal\n  - listitem: One", BRIEFLY),
+	(it, on) => it(on.locator("ul")).toMatchAriaSnapshot("- list [level=x]", BRIEFLY),
+	(it, on) => it(on.locator("nothing")).toMatchAriaSnapshot("- list", BRIEFLY),
+	(it, on) => it(on).toMatchAriaSnapshot("- heading \"Shop, it's open\" [level=1]\n- checkbox \"Agreed\" [checked]", BRIEFLY),
+	(it, on) => it(on).toMatchAriaSnapshot("- heading \"Another\"", BRIEFLY),
+	(it, on) => it(on).toHaveTitle("A shop", BRIEFLY),
+	(it, on) => it(on).toHaveTitle(/^B/u, BRIEFLY),
+	(it, on) => it(on).toHaveURL("about:blank", BRIEFLY),
+	(it, on) => it(on).toHaveURL((address) => address.protocol === "about:", BRIEFLY),
+	(it, on) => it(on).not.toHaveURL((address) => address.protocol === "about:", BRIEFLY),
+	(it, on) => it.soft(on.locator("h1")).toHaveText("Shop, it's open", BRIEFLY),
+	(it, on) => it(on.locator("h1"), "the shop's name").toHaveText("Wrong", BRIEFLY),
+	(it, on) => it.configure(BRIEFLY)(on.locator("h1")).toHaveText("Wrong"),
+	(it) => it({ "a": [1, { "b": 2 }] }).toEqual({ "a": [1, { "b": 2 }], "c": undefined }),
+	(it) => it({ "a": [1, { "b": 2 }] }).toEqual({ "a": [1, { "b": 3 }] }),
+	(it) => it({ "a": 1, "b": undefined }).toStrictEqual({ "a": 1 }),
+	(it) => it({ "a": 1, "b": 2 }).toMatchObject({ "a": it.any(Number), "b": it.closeTo(2.001) }),
+	(it) => it([1, 2]).toEqual(it.arrayContaining([3])),
+	(it) => it("a needle").toMatch(/thread/u),
+	(it) => it([1, 2, 3]).toContain(4),
+	(it) => it([{ "a": 1 }]).toContainEqual({ "a": 1 }),
+	(it) => it(0.1 + 0.2).toBeCloseTo(0.3),
+	(it) => it({ "a": { "b": 1 } }).toHaveProperty("a.b", 2),
+	(it) => it(new Map()).toBeInstanceOf(Set),
+	(it) => it(() => { throw new TypeError("no such thing"); }).toThrow(/such/u),
+	(it) => it(() => undefined).toThrow("anything"),
+	(it) => it(Promise.resolve(3)).resolves.toBe(4),
+	(it) => it(Promise.reject(new Error("refused"))).rejects.toThrow("refused"),
+	(it) => it.poll(() => 3, BRIEFLY).toBe(4),
+	(it) => it(() => { throw new Error("not yet"); }).toPass(BRIEFLY),
+	(it) => it.extend({ "toBeEven": (value) => ({ "pass": value % 2 === 0, "message": () => `${String(value)} is odd` }) })(3).toBeEven()
+];
+
+// What an assertion comes to: nothing, or what it says (how often it asked, and when, aside).
+async function said(assertion: () => unknown) {
+	try {
+		await assertion();
+
+		return "holds";
+	} catch (error) {
+		return String((error as Error).message).replaceAll(/^ {4}(?:\d+ ×|-) /gmu, "    ").replaceAll(/\n\s+at .*/gu, "");
+	}
+}
+
+test("expect: each of Playwright's assertions holds or fails as its own does, and says the same", async (context) => {
+	if (browser.newBrowserCDPSession === undefined) {
+		context.skip("In the editor, Playwright's own isn't there to compare with: it starts a browser's process.");
+
+		return;
+	}
+
+	await page.setContent(`<!doctype html><title>A shop</title><h1>Shop, it's open</h1><ul><li>One</li><li>Two</li><li>Three</li></ul>
+<label>Name <input id=field class="one two" title=Hint value=typed style="color:rgb(1,2,3)"></label><input id=off disabled><p id=gone hidden></p>
+<label><input type=checkbox checked>Agreed</label><select id=many multiple><option selected>a<option>b<option selected>c</select><div style="height:5000px"></div><p id=below>Below</p>`);
+	await page.addScriptTag({ "content": ENGINE });
+
+	// (each in a test, without which a snapshot isn't matched)
+	const { "expect": theirExpect, "setExpectConfig": giveTheirs } = theirs();
+
+	expecting({});
+	giveTheirs({ "updateSnapshots": "none", "filteredStackTrace": (frames) => frames, "testInfo": { "_addStep": () => ({ "complete": () => undefined }), "_deadline": () => ({ "deadline": Infinity, "timeout": 0 }) } });
+
+	const outcomes = [];
+	const bothSay = async (assertion) => Promise.all([said(() => assertion(theirExpect, page)), said(() => assertion(expect, ours))]);
+
+	// (some at once, for time, and not all, for each to be asked more than once in its own)
+	for (let from = 0; from < ASSERTIONS.length; from += AT_ONCE) {
+		outcomes.push(...await Promise.all(ASSERTIONS.slice(from, from + AT_ONCE).map(bothSay)));
+	}
+
+	for (const [at, [theirs, mine]] of outcomes.entries()) {
+		assert.equal(mine, theirs, String(ASSERTIONS[at]));
+	}
+
+	assert.ok(outcomes.filter(([theirs]) => theirs === "holds").length > 20 && outcomes.filter(([theirs]) => theirs !== "holds").length > 20);
+});
+
+test("expect: what a test gives it: a time, how long the test has left, and where a soft failure goes", async () => {
+	const soft: string[] = [];
+	const began = performance.now();
+
+	expecting({ "timeout": 100, "time": () => ({ "left": 600, "timeout": 1000 }), "soft": ({ message }) => soft.push(message) });
+
+	try {
+		await assert.rejects(expect(ours.locator("nothing")).toBeVisible(), /Timeout: 100ms/u);
+		await expect.soft(ours.locator("nothing")).toBeVisible();
+		assert.equal(soft.length, 1);
+		await assert.rejects(expect(() => { throw new Error("not yet"); }).toPass(), /not yet[^]*Test timeout of 1000ms exceeded/u);
+		assert.ok(performance.now() - began < 2000);
+	} finally {
+		expecting({});
+	}
 });
 
 test("into open shadow roots, as Playwright goes: selectors crossing them, roles, names, text and actions", async () => {
@@ -1001,10 +1161,12 @@ test("Tab goes where a real one goes, there and back: tabindex, radios, shadow r
 
 		await page.evaluate(() => {
 			document.querySelector("#host").attachShadow({ "mode": "open" }).append(...[["button", "shadowed"], ["slot", ""], ["button", "after"]].map(([tag, id]) => Object.assign(document.createElement(tag), { "id": id })));
-			document.querySelector<HTMLElement>("#link").focus();
+			document.querySelector<HTMLElement>("#first").focus();
 		});
 
-		for (const key of [...Array.from({ "length": 13 }, () => "Tab"), ...Array.from({ "length": 12 }, () => "Shift+Tab")]) {
+		// (to the last and back to the first: where it goes past them is the browser's to say, not the page's, and Edge and
+		// Playwright's own Chromium differ)
+		for (const key of [...Array.from({ "length": 11 }, () => "Tab"), ...Array.from({ "length": 11 }, () => "Shift+Tab")]) {
 			await keyboard.press(key);
 			places.push(await place());
 		}
@@ -1013,7 +1175,7 @@ test("Tab goes where a real one goes, there and back: tabindex, radios, shadow r
 	});
 
 	assert.deepEqual(went[1], went[0]);
-	assert.ok(went[0].includes("host>after") && went[0].includes("frame>typed") && went[0].includes("first"), went[0].join(" "));
+	assert.ok(went[0].includes("host>after") && went[0].includes("frame>typed") && went[0][10] === "last" && went[0].at(-1) === "first", went[0].join(" "));
 });
 
 test("keys held, and a click's button, count, place and modifiers: heard as a real one's are, on either side", async () => {
@@ -1067,7 +1229,7 @@ test("into frames, as Playwright goes: what's in one, and in one in it, and not 
 	// An action inside one, and waiting on it.
 	await ours.frameLocator("#one").getByRole("button").click();
 	await expect(ours.frameLocator("#one").frameLocator("#deeper").getByRole("button")).toHaveText("Deep");
-	await assert.rejects(expect(ours.frameLocator("#nothing").getByRole("button")).toBeVisible({ "timeout": 200 }), /toBeVisible\(\) failed/u);
+	await assert.rejects(expect(ours.frameLocator("#nothing").getByRole("button")).toBeVisible({ "timeout": 200 }), /element\(s\) not found/u);
 });
 
 test("toHaveCSS: a property's computed value, a custom property's too, as the browser computes it", async () => {
@@ -1085,6 +1247,6 @@ test("toHaveCSS: a property's computed value, a custom property's too, as the br
 	assert.equal(computed, "flex");
 	await expect(ours.locator("#styled")).toHaveCSS("display", "flex");
 	await expect(ours.locator("#styled")).toHaveCSS("--tone", /^#1e1e1e$/u);
-	await assert.rejects(expect(ours.locator("#styled")).toHaveCSS("display", "block", { "timeout": 200 }), /toHaveCSS\("display", "block"\)[\s\S]*flex/u);
+	await assert.rejects(expect(ours.locator("#styled")).toHaveCSS("display", "block", { "timeout": 200 }), /Received: "flex"/u);
 	await fresh();
 });

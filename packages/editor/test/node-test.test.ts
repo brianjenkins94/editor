@@ -19,10 +19,11 @@ async function ran(body, { node = false, playwright = false, flags = [], files =
 		// (the TypeScript as the run's worker hands it over, which Node runs by stripping its types; the page's host is set by a
 		// module of its own, imported first, as imports run before the code around them)
 		await fs.copyFile(new URL("../../almostnode/node-test.ts", import.meta.url), path.join(folder, "node-test.ts"));
-		await fs.writeFile(path.join(folder, "playwright-test.ts"), fs.readFileSync(new URL("../../playwright/src/playwright-test.ts", import.meta.url)).replace("from \"node:test\"", "from \"./node-test.ts\""));
+		await fs.copyFile(new URL("../../playwright/src/playwright.ts", import.meta.url), path.join(folder, "playwright.ts"));
+		await fs.writeFile(path.join(folder, "playwright-test.ts"), fs.readFileSync(new URL("../../playwright/src/playwright-test.ts", import.meta.url)).replace("from \"node:test\"", "from \"./node-test.ts\"").replace("from \"playwright\"", "from \"./playwright.ts\""));
 		await fs.writeFile(path.join(folder, "host.mjs"), "globalThis.__editorPlaywright = { \"page\": () => ({}), \"release\": async () => {}, \"devices\": { \"iPhone 13\": { \"viewport\": { \"width\": 390 } } } };\n");
 		await fs.writeFile(path.join(folder, "tests.mjs"), playwright
-			? `import "./host.mjs";\nimport { devices, test } from "./playwright-test.ts";\n${body}\n`
+			? `import "./host.mjs";\nimport { devices, mergeTests, test } from "./playwright-test.ts";\n${body}\n`
 			: `import test from ${JSON.stringify(node ? "node:test" : "./node-test.ts")};\n${body}\n`);
 
 		for (const [name, text] of Object.entries(files)) {
@@ -95,6 +96,61 @@ test("not one of them", () => { throw new Error("it ran"); });
 test.only("one", () => {});
 test.describe("some", () => { test("not this", () => { throw new Error("it ran"); }); test.only("this", () => {}); });
 test.describe.only("all of these", () => { test("a", () => {}); test("b", () => {}); });
+`,
+	"fixtures": `
+const same = (one, other) => { if (String(one) !== String(other)) { throw new Error(one + " isn't " + other); } };
+const log = [];
+const made = test.extend({
+	"size": [3, { "option": true }],
+	"server": [async ({}, use) => { log.push("server"); await use("a server"); }, { "scope": "worker" }],
+	"always": [async ({}, use, testInfo) => { log.push("always for " + testInfo.title); await use(); log.push("always over"); }, { "auto": true }],
+	"box": async ({ size, server }, use) => { log.push("box"); await use({ size, server }); log.push("box over"); },
+	"lid": async ({ box: { size }, always }, use) => { log.push("lid"); await use("a lid of " + size); log.push("lid over"); },
+	"broken": async ({}, use) => { throw new Error("not made"); },
+	"leaking": async ({}, use) => { await use(1); throw new Error("not let go of"); }
+});
+const over = made.extend({ "box": async ({ box }, use) => { await use({ ...box, "size": box.size * 2 }); }, "lid": "a plain lid" });
+
+made.describe("in order", () => {
+	made.beforeEach(({ box }) => { log.push("before with " + box.size); });
+	made.afterEach(({ lid }) => { log.push("after with " + lid); });
+	made("takes a lid", async ({ lid, size: given = 7 }, testInfo) => { log.push("the test"); same(given, 3); same(testInfo.retry, 0); same(testInfo.title, "takes a lid"); });
+	made.afterAll(() => { same(log.join(), "always for takes a lid,server,box,before with 3,lid,the test,after with a lid of 3,lid over,box over,always over"); });
+});
+made("they were made and let go of in order", () => { same(log.at(-1), "always for they were made and let go of in order"); same(log.filter((each) => each === "server").length, 1); });
+made("fails with one that can't be made", ({ broken }) => {});
+made("fails with one that can't be let go of", ({ leaking }) => {});
+over("made over another of its name", ({ box, lid }) => { same([box.size, box.server, lid], [6, "a server", "a plain lid"]); });
+made.describe("used", () => {
+	made.use({ "size": 5, "lid": async ({ lid }, use) => { await use(lid + ", used"); } });
+	made("has what's used", ({ lid }) => { same(lid, "a lid of 5, used"); });
+});
+const merged = mergeTests(made, test.extend({ "other": "another's" }));
+merged("merged", ({ size, other }) => { same([size, other], [3, "another's"]); });
+merged("hears of itself", async function({ browserName }, { title, titlePath, project, annotations }) { same([browserName, title, titlePath.at(-1), typeof project.use, annotations.length], ["chromium", "hears of itself", "hears of itself", "object", 0]); });
+`,
+	"retries": `
+import * as fs from "node:fs";
+const same = (one, other) => { if (String(one) !== String(other)) { throw new Error(one + " isn't " + other); } };
+const told = (name) => fs.existsSync(name) ? fs.readFileSync(name, "utf8") : "";
+const kept = test.extend({ "thing": async ({}, use, { retry }) => { fs.appendFileSync("things", "made " + retry + ";"); await use(retry); fs.appendFileSync("things", "over " + retry + ";"); } });
+
+test("not run again", () => { fs.appendFileSync("once", "x"); throw new Error("it fails"); });
+test("it wasn't", () => { same(told("once"), "x"); });
+test.describe("again", () => {
+	test.describe.configure({ "retries": 2 });
+	kept.afterEach(({ thing }) => { fs.appendFileSync("things", "after " + thing + ";"); });
+	kept("passes the third time", ({ thing }, testInfo) => { same(testInfo.project.retries, 0); if (testInfo.retry < 2) { throw new Error("not yet"); } same(thing, 2); });
+	kept("each time was whole", () => { same(told("things").replace(/;made 0;$/u, ";"), [0, 1, 2].map((each) => "made " + each + ";after " + each + ";over " + each + ";").join("")); });
+	kept("never does", () => { fs.appendFileSync("never", "x"); throw new Error("it fails"); });
+	kept("was run three times", () => { same(told("never"), "xxx"); });
+});
+test.describe.serial("one after another, again", () => {
+	test.describe.configure({ "retries": 1 });
+	test("a", () => {});
+	test("b, the second time", ({}, { retry }) => { same(retry, 1); });
+	test("c", () => {});
+});
 `
 };
 
@@ -104,14 +160,17 @@ async function ranByPlaywright(body: string): Promise<string[]> {
 	const folder = await fs.mkdtemp(new URL("../node_modules/.playwright-", import.meta.url).pathname.replace(/^\/(?=[A-Z]:)/u, ""));
 
 	try {
-		await fs.writeFile(path.join(folder, "one.spec.mjs"), `import { devices, test } from "playwright/test";\n${body}`);
+		await fs.writeFile(path.join(folder, "one.spec.mjs"), `import { devices, mergeTests, test } from "playwright/test";\n${body}`);
 		await fs.writeFile(path.join(folder, "playwright.config.mjs"), "export default { \"testDir\": \".\", \"outputDir\": \"out\", \"workers\": 1, \"reporter\": \"json\", \"use\": { \"baseURL\": \"http://a/\" } };\n");
 
 		const cli = new URL("../node_modules/playwright/cli.js", import.meta.url);
 		const { stdout } = spawnSync(process.execPath, [url.fileURLToPath(cli), "test", "-c", folder], { "cwd": folder, "encoding": "utf8", "env": { ...process.env, "CI": undefined, "NODE_TEST_CONTEXT": undefined, "NODE_OPTIONS": undefined } });
-		const titled = ({ specs = [], suites = [] }) => [...specs.map(({ title, tests }) => `${{ "expected": "✔", "unexpected": "✖", "skipped": "﹣" }[tests[0].status]} ${title}`), ...suites.flatMap(titled)];
+		const titled = ({ specs = [], suites = [] }) => [...specs.map(({ title, tests }) => `${{ "expected": "✔", "flaky": "✔", "unexpected": "✖", "skipped": "﹣" }[tests[0].status]} ${title}`), ...suites.flatMap(titled)];
 
-		return titled(JSON.parse(stdout));
+		const told = JSON.parse(stdout);
+
+		// (a spec it can't load has no tests, and says why)
+		return [...told.errors.map(({ message }) => message), ...titled(told)];
 	} finally {
 		await fs.rm(folder, { "recursive": true, "force": true });
 	}
@@ -131,6 +190,23 @@ for (const [name, body] of Object.entries(SPECS)) {
 		assert.deepEqual(ours.toSorted(byName), theirs.toSorted(byName), printed);
 	});
 }
+
+test("a describe's hook that fails fails the process, and what's after the describe runs, as under node", async () => {
+	const body = [
+		"import { after, before, describe } from \"node:test\";",
+		"describe(\"one\", () => { after(() => { throw new Error(\"not cleaned up\"); }); test(\"in one\", () => {}); });",
+		"describe(\"two\", () => { before(() => { throw new Error(\"not set up\"); }); test(\"in two\", () => {}); });",
+		"test(\"after them\", () => {});"
+	].join("\n");
+
+	for (const node of [true, false]) {
+		const { printed, status } = await ran(node ? body : body.replace("import { after, before, describe } from \"node:test\";", "const { after, before, describe } = test;"), { "node": node });
+
+		assert.equal(status, 1, printed);
+		assert.match(printed, /✔ in one[^]*✔ after them/u, printed);
+		assert.doesNotMatch(printed, /✔ in two/u, printed);
+	}
+});
 
 test("a hook that fails fails the process, as node's does, though no test ran", async () => {
 	const body = [

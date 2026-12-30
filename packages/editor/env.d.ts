@@ -34,6 +34,13 @@ declare module "editor:playwright-devices" {
 	export default devices;
 }
 
+// Playwright's own `expect`, from the same: made, given what it takes from playwright-core.
+declare module "editor:playwright-expect" {
+	const library: Parameters<typeof import("@brianjenkins94/playwright").expectOf>[0];
+
+	export default library;
+}
+
 // What a BABLR parse depends on, hashed (build/bablr.ts), so the parses its worker keeps are told apart by it.
 declare module "editor:bablr-version" {
 	const version: string;

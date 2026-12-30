@@ -222,6 +222,8 @@ let declaring = root;
 let scheduled = false;
 /** Whether what's marked `only` is all that's run: asked for by the flag, or by a test library over this one. */
 let onlyOnly = globalThis.process?.execArgv?.includes("--test-only") ?? false;
+/** How many times over a test that fails is run, by its name: a test library's over this one to say. */
+let retriesOf = (_name) => 0;
 const counts = { "tests": 0, "pass": 0, "fail": 0, "skipped": 0, "todo": 0 };
 
 // What --test-reporter and --test-reporter-destination name in the run's execArgv, in pairs, as node pairs them.
@@ -495,7 +497,6 @@ async function within(work, timeout) {
 
 async function runTest(node, titles, suite, depth) {
 	const skip = node.options.skip;
-	const todo = node.options.todo;
 
 	const began = performance.now();
 
@@ -511,6 +512,44 @@ async function runTest(node, titles, suite, depth) {
 		return;
 	}
 
+	await tell("start", JSON.stringify(titles));
+
+	const retries = retriesOf(titles.join(" > "));
+	let ran = await attempt(node, titles, suite, depth, 0);
+
+	for (let retry = 1; retry <= retries && ran.error !== undefined && ran.skipped === undefined && ran.todoed === undefined; retry += 1) {
+		print(depth, `↻ ${node.name}: it failed, so it's run again (${retry} of ${retries})`);
+
+		for (const line of errorText(ran.error).split("\n")) {
+			print(depth + 2, line);
+		}
+
+		ran = await attempt(node, titles, suite, depth, retry);
+	}
+
+	const { skipped, todoed, error } = ran;
+	const outcome = skipped !== undefined ? "skip" : todoed !== undefined ? "todo" : error === undefined ? "pass" : "fail";
+
+	counts[{ "pass": "pass", "fail": "fail", "skip": "skipped", "todo": "todo" }[outcome]] += 1;
+	ended(titles, outcome, began, "test", { "skip": skipped, "todo": todoed, "error": error });
+	tell("end", JSON.stringify(titles), outcome, error === undefined ? undefined : errorText(error), assertionOf(error));
+
+	if (outcome === "pass") {
+		print(depth, `✔ ${node.name}`);
+	} else if (outcome === "fail") {
+		print(depth, `✖ ${node.name}`);
+
+		for (const line of errorText(error).split("\n")) {
+			print(depth + 2, line);
+		}
+	} else {
+		print(depth, `﹣ ${node.name} # ${outcome.toUpperCase()}${typeof (skipped ?? todoed) === "string" ? " " + (skipped ?? todoed) : ""}`);
+	}
+}
+
+/** A test run once, its hooks with it: the `retry`th time over, and what came of it. */
+async function attempt(node, titles, suite, depth, retry) {
+	const todo = node.options.todo;
 	const subtests = [];
 	const afters = [];
 	let skipped;
@@ -519,6 +558,8 @@ async function runTest(node, titles, suite, depth) {
 	const context = {
 		"name": node.name,
 		"fullName": titles.join(" > "),
+		// (not node's: a test library's over this one)
+		"retry": retry,
 		"assert": assert,
 		"diagnostic": (message) => print(depth + 1, `ℹ ${message}`),
 		"skip": (message) => { skipped = message ?? true; },
@@ -538,28 +579,29 @@ async function runTest(node, titles, suite, depth) {
 	};
 	const suites = chain(suite);
 
-	await tell("start", JSON.stringify(titles));
-
-	try {
-		// (its hooks, itself and its subtests, within its `timeout`, as node times them)
-		await within((async () => {
-			for (const each of suites) {
-				for (const fn of each.hooks.beforeEach) {
-					await call(fn, context);
-				}
+	// (its hooks, itself and its subtests, within its `timeout`, as node times them; what's to run after it does so whether
+	// or not it failed)
+	for (const part of [async () => {
+		for (const each of suites) {
+			for (const fn of each.hooks.beforeEach) {
+				await call(fn, context);
 			}
+		}
 
-			await call(node.fn, context);
-			await Promise.all(subtests);
-
-			for (const each of suites.toReversed()) {
-				for (const fn of each.hooks.afterEach) {
-					await call(fn, context);
-				}
+		await call(node.fn, context);
+		await Promise.all(subtests);
+	}, async () => {
+		for (const each of suites.toReversed()) {
+			for (const fn of each.hooks.afterEach) {
+				await call(fn, context);
 			}
-		})(), node.options.timeout);
-	} catch (thrown) {
-		error = thrown;
+		}
+	}]) {
+		try {
+			await within(part(), node.options.timeout);
+		} catch (thrown) {
+			error ??= thrown;
+		}
 	}
 
 	for (const fn of afters) {
@@ -570,23 +612,7 @@ async function runTest(node, titles, suite, depth) {
 		}
 	}
 
-	const outcome = skipped !== undefined ? "skip" : todoed !== undefined ? "todo" : error === undefined ? "pass" : "fail";
-
-	counts[{ "pass": "pass", "fail": "fail", "skip": "skipped", "todo": "todo" }[outcome]] += 1;
-	ended(titles, outcome, began, "test", { "skip": skipped, "todo": todoed, "error": error });
-	tell("end", JSON.stringify(titles), outcome, error === undefined ? undefined : errorText(error), assertionOf(error));
-
-	if (outcome === "pass") {
-		print(depth, `✔ ${node.name}`);
-	} else if (outcome === "fail") {
-		print(depth, `✖ ${node.name}`);
-
-		for (const line of errorText(error).split("\n")) {
-			print(depth + 2, line);
-		}
-	} else {
-		print(depth, `﹣ ${node.name} # ${outcome.toUpperCase()}${typeof (skipped ?? todoed) === "string" ? " " + (skipped ?? todoed) : ""}`);
-	}
+	return { "skipped": skipped, "todoed": todoed, "error": error };
 }
 
 async function runSuite(suite, titles, depth) {
@@ -610,22 +636,36 @@ async function runSuite(suite, titles, depth) {
 		return;
 	}
 
-	for (const fn of suite.hooks.before) {
-		await call(fn, {});
-	}
-
-	for (const child of suite.children) {
-		const childTitles = [...titles, child.name];
-
-		if (child.kind === "suite") {
-			await runSuite(child, childTitles, depth + 1);
-		} else {
-			await runTest(child, childTitles, suite, suite === root ? depth : depth + 1);
+	try {
+		for (const fn of suite.hooks.before) {
+			await call(fn, {});
 		}
-	}
 
-	for (const fn of suite.hooks.after) {
-		await call(fn, {});
+		for (const child of suite.children) {
+			const childTitles = [...titles, child.name];
+
+			if (child.kind === "suite") {
+				await runSuite(child, childTitles, depth + 1);
+			} else {
+				await runTest(child, childTitles, suite, suite === root ? depth : depth + 1);
+			}
+		}
+
+		for (const fn of suite.hooks.after) {
+			await call(fn, {});
+		}
+	} catch (error) {
+		// (a describe's hook fails it, and what's after it runs; the file's ends the file)
+		if (suite === root) {
+			throw error;
+		}
+
+		counts.fail += 1;
+		print(depth, `✖ ${suite.name}: a hook failed`);
+
+		for (const line of errorText(error).split("\n")) {
+			print(depth + 2, line);
+		}
 	}
 
 	if (suite !== root) {
@@ -691,6 +731,7 @@ const afterEach = hook("afterEach");
 // (node's default export is `test`, with the rest on it too)
 Object.assign(test, {
 	"onlyOnly": () => { onlyOnly = true; },
+	"retrying": (of) => { retriesOf = of; },
 	"mock": mock,
 	"test": test,
 	"it": test,

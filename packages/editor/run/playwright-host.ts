@@ -1,8 +1,9 @@
 import type { Hub } from "@brianjenkins94/hub";
-import type { Fetched, Outcome, Routed, Size } from "@brianjenkins94/playwright";
+import type { Expecting, Fetched, Outcome, Routed, Size } from "@brianjenkins94/playwright";
 import { createRpcClient } from "@brianjenkins94/hub";
-import { Page, expect as playwrightExpect } from "@brianjenkins94/playwright";
+import { expectOf, Page } from "@brianjenkins94/playwright";
 import devices from "editor:playwright-devices";
+import library from "editor:playwright-expect";
 
 // A counter the instrumenter writes before a statement (almostnode/instrument): always a statement of its own.
 const COUNTER = /\b__ev\.s\(\d+\);?/gu;
@@ -13,9 +14,29 @@ const uncounted = (source: string): string => source.replaceAll(COUNTER, "");
 // Playwright's options for a page (a config's `use`, `test.use`'s, a context's).
 export interface PageOptions { "colorScheme"?: "light" | "dark" | null; "baseURL"?: string; "viewport"?: Size | null; "actionTimeout"?: number; [option: string]: unknown }
 
-const EMULATED = new Set(["actionTimeout", "baseURL", "colorScheme", "viewport"]);
+const EMULATED = new Set([
+	"actionTimeout",
+	"baseURL",
+	"colorScheme",
+	"viewport"
+]);
 // (about how it's run or kept, not what the page is)
-const ASIDE = new Set(["acceptDownloads", "browserName", "bypassCSP", "channel", "contextOptions", "headless", "ignoreHTTPSErrors", "launchOptions", "navigationTimeout", "screen", "screenshot", "serviceWorkers", "trace", "video"]);
+const ASIDE = new Set([
+	"acceptDownloads",
+	"browserName",
+	"bypassCSP",
+	"channel",
+	"contextOptions",
+	"headless",
+	"ignoreHTTPSErrors",
+	"launchOptions",
+	"navigationTimeout",
+	"screen",
+	"screenshot",
+	"serviceWorkers",
+	"trace",
+	"video"
+]);
 const VIEWPORT: Size = { "width": 1280, "height": 720 };
 
 // What `options` ask of a page that a window here isn't, by name: what differs from a desktop Chrome's.
@@ -32,7 +53,12 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 		await holding.get(id)?.held;
 
 		// (what a page is asked to do can take as long as it does, as Playwright's evaluate has no time of its own)
-		return rpc.request("playwright.run", { "page": id, "call": name, "args": args }, { "timeoutMs": name === "evaluate" ? 600_000 : 60_000, "waitForResponderMs": 10_000 });
+		return rpc.request("playwright.run", { "page": id, "call": name, "args": args }, {
+			"timeoutMs": name === "evaluate"
+				? 600_000
+				: 60_000,
+			"waitForResponderMs": 10_000
+		});
 	};
 
 	// (a lock of the page's own, held while this worker lives: the browser lets it go when a run is stopped, which can't
@@ -52,7 +78,12 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 		});
 	};
 
+	// (made as a program first asks for it: most never do)
+	let made: ReturnType<typeof expectOf> | undefined;
 	const playwright = {
+		get "expect"() { return (made ??= expectOf(library)).expect; },
+		get "mergeExpects"() { return (made ??= expectOf(library)).mergeExpects; },
+		"expecting": (given: Expecting) => { (made ??= expectOf(library)).expecting(given); },
 		"devices": devices,
 		"unmet": unmet,
 		"page": (options: PageOptions = {}) => {
@@ -71,10 +102,21 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 			}));
 			hold(id);
 
-			const emulated = playwrightCall(id, "emulate", { "colorScheme": options.colorScheme === undefined ? "light" : options.colorScheme, "viewport": viewport });
+			const emulated = playwrightCall(id, "emulate", {
+				"colorScheme": options.colorScheme === undefined
+					? "light"
+					: options.colorScheme,
+				"viewport": viewport
+			});
 			const page = new Page({
 				"run": async (op) => playwrightCall(id, "run", op.action === "evaluate"
-					? { ...op, "args": [uncounted(String(op.args[0])), op.args[1]] }
+					? {
+							...op,
+							"args": [
+								uncounted(String(op.args[0])),
+								op.args[1]
+							]
+						}
 					: op) as Promise<Outcome>,
 				"goto": async (url) => {
 					await emulated;
@@ -86,6 +128,7 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 				"evaluate": async (source, arg) => playwrightCall(id, "evaluate", uncounted(source), arg),
 				"errors": async () => playwrightCall(id, "errors") as Promise<string[]>,
 				"close": async () => playwright.release(page, false),
+				"baseURL": options.baseURL,
 				"url": () => address,
 				"viewportSize": () => viewport,
 				"setViewportSize": async (size) => {
@@ -122,8 +165,7 @@ export function editorPlaywright(hub: Hub, released: () => Promise<void>) {
 				told.get(id)?.();
 				told.delete(id);
 			}
-		},
-		"expect": playwrightExpect
+		}
 	};
 
 	return playwright;

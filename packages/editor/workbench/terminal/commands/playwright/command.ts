@@ -18,6 +18,7 @@ export default {
 				"grep": { "format": String, "default": "", "short": "g", "doc": "Only the tests whose title this expression matches." },
 				"list": { "format": Boolean, "default": false, "doc": "Say which spec files would run, and run none." },
 				"timeout": { "format": String, "default": "", "doc": "How long a test may take, in ms." },
+				"retries": { "format": String, "default": "", "doc": "How many times over a test that fails is run." },
 				"headed": { "format": Boolean, "default": false, "doc": "Accepted: a test's page is always in a window here." },
 				"reporter": { "format": String, "default": "", "doc": "Accepted: tests are told as node's spec reporter tells them." },
 				"workers": { "format": String, "default": "", "short": "j", "doc": "Accepted: tests run one at a time." },
