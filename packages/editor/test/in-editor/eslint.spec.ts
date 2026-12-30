@@ -106,6 +106,32 @@ test("What ESLint can fix in a file is fixed as it's saved, with ESLint as the f
 	await expect(workbench.locator(".notifications-center .notification-list-item", { "hasText": "not available" })).toHaveCount(0);
 });
 
+test("A file whose cursor moves as it's saved is saved, with what ESLint fixed", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		"package.json": linting("moved"),
+		".vscode/settings.json": FIX_ON_SAVE,
+		// (a rule that takes a while, so the cursor moves while the file's formatted)
+		"eslint.config.js": "const slow = {\n\tcreate() {\n\t\tconst until = Date.now() + 300;\n\n\t\twhile (Date.now() < until);\n\n\t\treturn {};\n\t}\n};\n\nexport default [{ \"plugins\": { \"own\": { \"rules\": { \"slow\": slow } } }, \"rules\": { \"no-var\": \"error\", \"own/slow\": \"error\" } }];\n",
+		"moved.js": `var moved = "${"-".repeat(200)}";\n`
+	});
+
+	await openFile(workbench, "moved.js");
+	await expect((await problems(workbench)).filter({ "hasText": "no-var" })).toHaveCount(1, { "timeout": 240_000 });
+
+	// (fixed, and not yet written, for the 300 ms it's formatted. The first fix can take longer than a save waits for it, 2 s,
+	// so the file's saved as it is: saved again then)
+	await expect(async () => {
+		await codeOf(workbench).press("ControlOrMeta+s");
+		await expect.poll(async () => workbench.locator(".tab.dirty").count(), { "intervals": [20], "timeout": 5000 }).toBe(1);
+	}).toPass({ "timeout": 60_000 });
+
+	// (VS Code gives up its formatting as the cursor moves, and the save with it)
+	await codeOf(workbench).press("ArrowRight");
+
+	await expect(workbench.locator(".tab.dirty")).toHaveCount(0, { "timeout": 10_000 });
+	await expect(workbench.locator(".editor-instance .view-lines").first()).toContainText("const moved");
+});
+
 test("A save before ESLint has loaded is made as the file is, while ESLint goes on loading", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		"package.json": linting("early"),

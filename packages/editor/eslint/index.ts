@@ -395,6 +395,25 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 
 	const selector = [...LANGUAGES].map((language) => ({ "language": language }));
 
+	// (each document being saved, by its fixes having been asked for, until it's written)
+	const saving = new Set<vscodeApi.TextDocument>();
+
+	vscode.workspace.onDidSaveTextDocument(function(document) {
+		saving.delete(document);
+	});
+
+	// WORKAROUND: VS Code drops a save, and says nothing, when it gives up its fixes, as any extension registers or lets go
+	// of a code action provider, or its formatting, as the cursor moves or another file is opened over it: what was fixed by
+	// then is left unsaved. It's saved again, once VS Code is done with the one it dropped.
+	function saveAgain(document: vscodeApi.TextDocument): void {
+		setTimeout(function() {
+			if (document.isDirty) {
+				parent.info("saved again, as VS Code dropped the save", { "path": document.uri.path });
+				void document.save();
+			}
+		}, 0);
+	}
+
 	// What ESLint can fix, fixed as the file is saved: settings-defaults.jsonc asks for source.fixAll.eslint on save, as
 	// the vscode-eslint extension has it. Only when asked for by that kind, so a light bulb doesn't lint the file again.
 	const fixAll = vscode.CodeActionKind.SourceFixAll.append("eslint");
@@ -405,18 +424,17 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 				return [];
 			}
 
+			// (only what a save asked for: Fix All, run by a person, is invoked)
+			const onSave = context.triggerKind === vscode.CodeActionTriggerKind.Automatic;
+
+			if (onSave) {
+				saving.add(document);
+			}
+
 			const edits = await fixed(document, "fixAll");
 
-			// WORKAROUND: VS Code drops a save, and says nothing, when any extension registers or lets go of a code action
-			// provider while it waits for these. It's saved again, once VS Code is done with the one it dropped. (only what a
-			// save asked for: Fix All, run by a person, is invoked)
-			if (token.isCancellationRequested && context.triggerKind === vscode.CodeActionTriggerKind.Automatic) {
-				setTimeout(function() {
-					if (document.isDirty) {
-						parent.info("saved again, as VS Code dropped the save", { "path": document.uri.path });
-						void document.save();
-					}
-				}, 0);
+			if (onSave && token.isCancellationRequested) {
+				saveAgain(document);
 			}
 
 			if (edits.length === 0) {
@@ -437,8 +455,15 @@ export function installEslint(vscode: typeof vscodeApi, buffer: SharedArrayBuffe
 	// Formatting is fixing, as vscode-eslint's formatter is: a workspace's settings that make it the formatter, with
 	// formatOnSave, have the same fixes the fix-all makes.
 	vscode.languages.registerDocumentFormattingEditProvider(selector, {
-		"provideDocumentFormattingEdits": async function(document) {
-			return fixed(document, "format");
+		"provideDocumentFormattingEdits": async function(document, _options, token) {
+			const edits = await fixed(document, "format");
+
+			// (not one a person ran, which saves nothing)
+			if (token.isCancellationRequested && saving.has(document)) {
+				saveAgain(document);
+			}
+
+			return edits;
 		}
 	});
 
