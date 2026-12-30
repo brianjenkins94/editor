@@ -13,7 +13,7 @@ import { build, createLogger } from "vite";
 import { bablr } from "./build/bablr";
 import { capabilitiesFiles } from "./build/capabilities";
 import { commandTap, TAPPED_VSCODE } from "./build/command-tap";
-import { coverage, scriptText } from "./build/coverage";
+import { countAhead, coverage, scriptText } from "./build/coverage";
 import { eslintBundle, eslintMadeBy } from "./build/eslint";
 import { historyFiles } from "./build/history";
 import { dropBuilt, keepBuilt, keptBuilt, savedSince } from "./build/kept";
@@ -383,7 +383,12 @@ export function servedWorkbench(): { "plugin": Plugin; "ready": () => Promise<vo
 		} else if (isMadeFrom(outer)) {
 			use = "outer";
 			logger.info("the workbench is this editor's: it's made from the same files");
-			buildOnChange(filesOf(outer));
+			const files = filesOf(outer);
+			const how = new Set(builders());
+
+			buildOnChange(files);
+			// (the editor being opened has this process to itself for a while first)
+			setTimeout(() => void countAhead(files.filter((file) => !how.has(file))), 20_000);
 		} else {
 			logger.info("building the workbench...");
 			building = build();

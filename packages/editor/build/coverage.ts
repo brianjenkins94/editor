@@ -1,5 +1,6 @@
 import type { Plugin } from "vite";
 import * as path from "node:path";
+import { setTimeout } from "node:timers/promises";
 import * as url from "node:url";
 import { isEntry } from "@brianjenkins94/util/env";
 import * as fs from "@brianjenkins94/util/fs";
@@ -104,10 +105,45 @@ export function scriptText(): Plugin {
 }
 
 // Each module's counted code until its text changes: a build of the workbench reads one for each worker and extension that
-// has it, and a build after an edit reads them all again, which took over half of it in the editor (F-133).
+// has it, and a build after an edit reads them all again, which took over half of it in the editor (F-133). It's kept on
+// disk too, one file for each module, for the first build of a dev server started again.
 const last = new Map<string, { "code": string; "made": ReturnType<typeof counted> }>();
 
-async function countedOnce(code: string, id: string): ReturnType<typeof counted> {
+const KEPT = url.fileURLToPath(new URL("../node_modules/.vite/counted/", import.meta.url));
+
+// How a module is counted: a change to any of it counts them all again.
+const COUNTERS = ["./coverage.ts", "../shared/evidence-runtime.ts", "../../almostnode/frameworks/instrument.ts"].map((file) => url.fileURLToPath(new URL(file, import.meta.url)));
+let counters: Promise<string> | undefined;
+
+async function countedKept(code: string, id: string, folder: string): ReturnType<typeof counted> {
+	const [module] = id.split("?");
+	const file = path.join(folder, `${ours(id).replaceAll("/", "+")}.json`);
+
+	counters ??= blobOid([ts.version, ...COUNTERS.map((each) => fs.readFileSync(each))].join("\n"));
+
+	// (its inline tests are left out by a package's code, whose version floats: what's left is asked for, not that version)
+	const by = await blobOid(JSON.stringify([await counters, module, code, withoutInlineTests(code, id)]));
+
+	try {
+		const kept = JSON.parse(fs.readFileSync(file)) as { "by": string; "code": string; "map": string };
+
+		if (kept.by === by) {
+			return { "code": kept.code, "map": kept.map };
+		}
+	} catch {
+	}
+
+	const made = await counted(code, id);
+
+	if (made !== undefined) {
+		fs.mkdirSync(folder, { "recursive": true });
+		fs.writeFileSync(file, JSON.stringify({ "by": by, ...made }));
+	}
+
+	return made;
+}
+
+async function countedOnce(code: string, id: string, folder: string): ReturnType<typeof counted> {
 	if (ours(id) === undefined) {
 		return undefined;
 	}
@@ -115,13 +151,30 @@ async function countedOnce(code: string, id: string): ReturnType<typeof counted>
 	const [file] = id.split("?");
 
 	if (last.get(file)?.code !== code) {
-		last.set(file, { "code": code, "made": counted(code, id) });
+		last.set(file, { "code": code, "made": countedKept(code, id, folder) });
 	}
 
 	return last.get(file).made;
 }
 
-export function coverage(): Plugin[] {
+// Counts what a build will read before there is one, a file at a time, so what else this process does goes on between.
+export async function countAhead(files: string[], folder = KEPT): Promise<void> {
+	if (process.env["COVERAGE"] === "0") {
+		return;
+	}
+
+	for (const file of files) {
+		// (one that's gone, or that can't be counted, is the build's to say)
+		try {
+			await countedOnce(fs.readFileSync(file), file.split(path.sep).join("/"), folder);
+		} catch {
+		}
+
+		await setTimeout(50);
+	}
+}
+
+export function coverage(folder = KEPT): Plugin[] {
 	if (process.env["COVERAGE"] === "0") {
 		return [];
 	}
@@ -130,7 +183,7 @@ export function coverage(): Plugin[] {
 		{
 			"name": "coverage",
 			"enforce": "pre",
-			"transform": async (code, id) => countedOnce(code, id)
+			"transform": async (code, id) => countedOnce(code, id, folder)
 		}
 	];
 }
@@ -236,15 +289,34 @@ if (isEntry(import.meta)) {
 		undefined
 	]);
 
-	// One build after another has a module as it is now: the same again while it's unchanged, and the edit's once it isn't.
-	const transform = coverage()[0].transform as (code: string, id: string) => ReturnType<typeof counted>;
-	const built = await transform(SOURCE, `${REPO}/${FILE}`);
+	const folder = await fs.mkdtemp(path.join((await import("node:os")).tmpdir(), "counted-"));
 
-	assert.equal(await transform(SOURCE, `${REPO}/${FILE}?worker`), built);
-	assert.ok((await transform(SOURCE.replace("hello", "goodbye"), `${REPO}/${FILE}`)).code.includes("goodbye"));
+	try {
+		// One build after another has a module as it is now: the same again while it's unchanged, and the edit's once it isn't.
+		const transform = coverage(folder)[0].transform as (code: string, id: string) => ReturnType<typeof counted>;
+		const built = await transform(SOURCE, `${REPO}/${FILE}`);
 
-	// Code that doesn't parse stays as it's written.
-	assert.equal(await transform("export function activate((context: string): void {}\n", `${REPO}/${FILE}`), undefined);
+		assert.equal(await transform(SOURCE, `${REPO}/${FILE}?worker`), built);
+		assert.ok((await transform(SOURCE.replace("hello", "goodbye"), `${REPO}/${FILE}`)).code.includes("goodbye"));
+
+		// Code that doesn't parse stays as it's written.
+		assert.equal(await transform("export function activate((context: string): void {}\n", `${REPO}/${FILE}`), undefined);
+
+		// What's counted before there's a build is kept for it, past a file that's gone.
+		await countAhead(["gone.ts", "packages/editor/shared/blob-oid.ts"].map((name) => path.join(REPO, name)), folder);
+		assert.ok(fs.readdirSync(folder).includes("packages+editor+shared+blob-oid.ts.json"));
+
+		// A dev server started again takes what the last one kept, until the module changes.
+		assert.deepEqual(await countedKept(SOURCE, `${REPO}/${FILE}`, folder), built);
+
+		const file = path.join(folder, `${FILE.replaceAll("/", "+")}.json`);
+
+		fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file)) as object, "code": "kept" }));
+		assert.equal((await countedKept(SOURCE, `${REPO}/${FILE}`, folder)).code, "kept");
+		assert.ok((await countedKept(SOURCE.replace("hello", "goodbye"), `${REPO}/${FILE}`, folder)).code.includes("goodbye"));
+	} finally {
+		await fs.rm(folder, { "recursive": true, "force": true });
+	}
 
 	// COVERAGE=0 builds without the counters.
 	process.env["COVERAGE"] = "0";
