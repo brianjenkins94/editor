@@ -14,7 +14,7 @@ import { valuesOf } from "@brianjenkins94/editor-api/values";
 import { isEntry } from "@brianjenkins94/util/env";
 import { exitOf, runInWorker } from "../run";
 import { decidedSince } from "../run/gate";
-import { CONTINUE, CONTROL_BYTES, decide, EVALUATE, isHits, PAUSE, putExpression, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "../run/paused";
+import { CONTINUE, decide, EVALUATE, isHits, pageWords, PAUSE, putExpression, SCOPES, STEP_BACK, STEP_INTO, STEP_OUT, STEP_OVER, VARIABLES } from "../run/paused";
 import { hearStarted, sharedBuffer, withSettings } from "../run/session";
 import { waiting } from "../run/waiting";
 import { EVAL_DIR } from "../shared/evaluated";
@@ -168,7 +168,7 @@ function ask(session: Session, question: number, argument = 0, expression?: stri
 		return Promise.reject(new Error("A thread is stopped at its call, not the program, so there's nothing to show of it."));
 	}
 
-	const asked = session.asking.then(() => new Promise<Answer>(function(resolve, reject) {
+	const asked = session.asking.then(() => new Promise<Answer>(function(resolve) {
 		if (session.paused !== at) {
 			resolve({ "failed": WENT_ON });
 
@@ -176,13 +176,7 @@ function ask(session: Session, question: number, argument = 0, expression?: stri
 		}
 
 		if (expression !== undefined) {
-			try {
-				putExpression(session.control, expression);
-			} catch (error) {
-				reject(error as Error);
-
-				return;
-			}
+			putExpression(session.control, expression);
 		}
 
 		session.answered = resolve;
@@ -249,7 +243,6 @@ function answerAsk(session: Session, at: Paused, { verdict, value, policy, decid
 		return;
 	}
 
-	// (first, so an answer too long to hand the run leaves it stopped, to be answered again)
 	decide(session.control, verdict, { "policy": policy, "value": value }, decided);
 	session.tell?.();
 }
@@ -859,7 +852,7 @@ function adapterOf(vscode: typeof vscodeApi, debugged: vscodeApi.DebugSession, b
 		"typed": waiting(),
 		"sent": waiting(),
 		"breakpoints": { "files": {} },
-		"control": new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT),
+		"control": pageWords(),
 		"asking": Promise.resolve(),
 		"stops": [],
 		"told": new Map(),
@@ -1062,7 +1055,7 @@ if (isEntry(import.meta)) {
 
 	const stop: Paused = { "calls": [], "reason": "breakpoint", "back": true };
 	const session = {
-		"control": new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT),
+		"control": pageWords(),
 		"asking": Promise.resolve(),
 		"stops": [],
 		"values": { "after": () => ({}) },

@@ -1,0 +1,28 @@
+{
+  "title": "What can grow isn't sent where its length is limited",
+  "features": [
+    "F-14",
+    "F-47",
+    "F-79",
+    "F-223"
+  ],
+  "answers": [
+    "F-14#seed"
+  ],
+  "context": "An editor a spec opens was given its files in its address. An address past 4,096 characters is cut to its origin where the browser tells a request's referrer, and the service worker went by that, so an editor served in the editor got the outer one's scripts; one of about 45 KB opened a blank page (2026-12-29). The user: \"anything sensitive to an arbitrary character limit should find a less fragile way to communicate\". Looking for others found a program's request to another site, written out in a header of ours, and the debugger's answers and breakpoints, which were refused past 64 KB.",
+  "decision": [
+    "`?seed=` names where an instance's files are, an address of its own site, and the page fetches them: a spec answers it with a route, and a page that opens an editor makes a blob of them.",
+    "The service worker tells whose a request is by where the page that asks loaded, and by the referrer only where that already says.",
+    "What a program asks of a site, and what the site said, are a line of JSON ahead of the body, both ways.",
+    "What the debugger hands a stopped program is in shared memory that grows to fit it."
+  ],
+  "consequences": [
+    "A page loaded before the API that reads the line is deployed can't reach other sites through it until it's reloaded.",
+    "A frame that a server's page opens by a plain path, where the page's address is past 4,096 characters, isn't known to be the server's: a browser says neither who asked for it nor from where (tried in Edge, 2026-12-30; a link says who).",
+    "esm.sh takes the exact versions of what a package needs in its address, and no other way, so that stays as long as they make it."
+  ],
+  "alternatives": [
+    "The files after the address's #: the server never gets them and a referrer leaves them out, but a browser limits how long an address is, that part included.",
+    "The files in localStorage: a browser limits it to about 5 MB, and a spec has to be on a page of the site before it can write there."
+  ]
+}

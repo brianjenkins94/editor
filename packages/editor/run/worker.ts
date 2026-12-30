@@ -70,6 +70,8 @@ export interface Started {
 	"buffer": SharedArrayBuffer;
 	"breakpoints": Breakpoints;
 	"control": SharedArrayBuffer;
+	// (the breakpoints, as they're set while it runs)
+	"breaks": SharedArrayBuffer;
 	// (what the run says, and what's said to it after this)
 	"port": MessagePort;
 	"policy": Policy;
@@ -525,7 +527,7 @@ async function esbuildOff(): Promise<void> {
 // The program runs here, in a worker of its own, so one that doesn't end can be stopped, on the run host's copy of the
 // workspace (D-51).
 addEventListener("message", async function(event: MessageEvent) {
-	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, policy, trial, channel, tab, terminal, "pages": servedPages, "live": saved, synced, store, disk, tmp } = event.data as Started;
+	const { path, args = [], imports = [], execArgv = [], "env": exported = {}, cwd, buffer, breakpoints, control, "breaks": breaksSet, policy, trial, channel, tab, terminal, "pages": servedPages, "live": saved, synced, store, disk, tmp } = event.data as Started;
 	const live = saved === true || trial !== undefined;
 
 	port = (event.data as Started).port;
@@ -983,6 +985,7 @@ addEventListener("message", async function(event: MessageEvent) {
 	// (tsval steps a program synchronously, so the program stops by this worker waiting, on a word the debugger sets to
 	// continue it; Stop ends the worker, waiting or not)
 	const word = new Int32Array(control);
+	const setSince = new Int32Array(breaksSet);
 	// (a step, once resumed by one: Step Over ends at a statement no deeper in calls than where it started, Step Into at
 	// the next statement, and Step Out at one shallower)
 	let stepping: { "how": number; "from": number } | undefined;
@@ -1078,7 +1081,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	// (why the program stops at a statement, if it does)
 	function stopping(file: string, line: number, calls: Call[] | undefined, here: Here): Paused["reason"] | undefined {
-		breaks = breaksSince(word, breaks.seen) ?? breaks;
+		breaks = breaksSince(setSince, breaks.seen) ?? breaks;
 
 		for (const breakpoint of breaks.breakpoints.files[file] ?? []) {
 			if (breakpoint.line === line && stops(file, breakpoint, here)) {
@@ -1170,7 +1173,7 @@ addEventListener("message", async function(event: MessageEvent) {
 
 	// (what's thrown stops the program where it is, before anything catches it, if the person asked to stop there)
 	function throwing({ error, caught }: { "error": unknown; "caught": boolean }, here: Here): void {
-		breaks = breaksSince(word, breaks.seen) ?? breaks;
+		breaks = breaksSince(setSince, breaks.seen) ?? breaks;
 
 		const { thrown } = breaks.breakpoints;
 

@@ -40,17 +40,21 @@ async function signedIn() {
 	return signing;
 }
 
-async function ask(asked: { "url": string; "method": string; "headers": [string, string][] }, body?: string) {
+async function ask(asked: { "url": string; "method": string; "headers": [string, string][] }, body = "") {
 	const { holder, accessToken } = await signedIn();
 
 	return holder.send("POST", "/fetch", {
 		"accessToken": accessToken,
-		"headers": { "x-request": encodeURIComponent(JSON.stringify(asked)) },
-		"body": body
+		"body": `${JSON.stringify(asked)}\n${body}`
 	});
 }
 
-const said = (response: { "headers": { "get": (name: string) => string | null } }) => JSON.parse(decodeURIComponent(response.headers.get("x-response") ?? "null"));
+// (what the site said, and its body)
+function answerOf(text: string): { "said": { "status": number; "headers": [string, string][] }; "body": string } {
+	const end = text.indexOf("\n");
+
+	return { "said": JSON.parse(text.slice(0, end)), "body": text.slice(end + 1) };
+}
 
 test("a site gets what the program sent and nothing of the browser's, and the program gets the site's own answer", async () => {
 	const response = await ask({
@@ -58,28 +62,39 @@ test("a site gets what the program sent and nothing of the browser's, and the pr
 		"method": "POST",
 		"headers": [["cookie", "seen=1"], ["content-type", "application/json"], ["authorization", "Bearer the-program's"]]
 	}, "{\"name\":\"ann\"}");
+	const { said, body } = answerOf(await response.text());
 	const [request] = seen.splice(0);
 
 	assert.equal(response.status, 200);
-	assert.equal(await response.text(), "short and stout");
-	assert.equal(said(response).status, 418);
-	assert.deepEqual(said(response).headers.filter(([name]) => name === "set-cookie"), [["set-cookie", "session=3f2a; Path=/"], ["set-cookie", "theme=dark"]]);
+	assert.equal(body, "short and stout");
+	assert.equal(said.status, 418);
+	assert.deepEqual(said.headers.filter(([name]) => name === "set-cookie"), [["set-cookie", "session=3f2a; Path=/"], ["set-cookie", "theme=dark"]]);
 	assert.deepEqual([request.method, request.url, request.body], ["POST", "/login?next=%2F", "{\"name\":\"ann\"}"]);
 	assert.deepEqual([request.headers.cookie, request.headers.authorization, request.headers["user-agent"]], ["seen=1", "Bearer the-program's", "node"]);
-	assert.deepEqual(["dpop", "origin", "x-request", "sec-fetch-site"].filter((name) => name in request.headers), []);
+	assert.deepEqual(["dpop", "origin", "sec-fetch-site"].filter((name) => name in request.headers), []);
+});
+
+test("a cookie as long as the site takes gets to it, however it would be written in a header of ours", async () => {
+	const cookie = `seen=${"\"".repeat(12 * 1024)}`;
+
+	assert.equal((await ask({ "url": `${site}/`, "method": "GET", "headers": [["cookie", cookie]] })).status, 200);
+	assert.equal(seen.splice(0)[0].headers.cookie, cookie);
 });
 
 test("an answer comes as the site sends it, not once it has ended", { "timeout": 20_000 }, async () => {
 	const response = await ask({ "url": `${site}/slow`, "method": "GET", "headers": [] });
 	const decoder = new TextDecoder();
-	const parts: string[] = [];
+	let came = "";
 
 	for await (const chunk of response.body) {
-		parts.push(decoder.decode(chunk as Uint8Array));
-		firstRead.resolve();
+		came += decoder.decode(chunk as Uint8Array);
+
+		if (came.endsWith("data: first\n\n")) {
+			firstRead.resolve();
+		}
 	}
 
-	assert.deepEqual(parts, ["data: first\n\n", "data: second\n\n"]);
+	assert.equal(answerOf(came).body, "data: first\n\ndata: second\n\n");
 });
 
 test("only a signed-in person's program is answered, and each call is recorded without naming the site", async () => {
@@ -88,7 +103,7 @@ test("only a signed-in person's program is answered, and each call is recorded w
 
 	const { results } = await api.env.DB.prepare("SELECT detail, reason FROM audit WHERE grant_id = ? AND event = 'proxy_call' ORDER BY id").bind((await signedIn()).grantId).all<{ "detail": string; "reason": string }>();
 
-	assert.deepEqual(results.map(({ reason }) => reason), ["site 418, 15 bytes", "site 200, 27 bytes"]);
+	assert.deepEqual(results.map(({ reason }) => reason), ["site 418, 15 bytes", "site 418, 15 bytes", "site 200, 27 bytes"]);
 	assert.ok(results.every(({ detail }) => /^POST \/fetch #[\w-]{22}$/u.test(detail)));
 });
 

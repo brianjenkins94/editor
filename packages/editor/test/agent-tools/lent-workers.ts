@@ -52,7 +52,7 @@ test("an editor opened in the page parses and lints with the page's workers, and
 
 	const lent = () => linter.evaluate("self.joined?.deref()?.byteLength ?? 0") as Promise<number>;
 
-	const { opened, close } = await openedEditor(page, `?instance=opened&seed=${encodeURIComponent(btoa(SEEDED))}`);
+	const { opened, close } = await openedEditor(page, `?instance=opened&seed=${encodeURIComponent(await page.evaluate("URL.createObjectURL(new Blob([" + JSON.stringify(SEEDED) + "]))"))}`);
 	const box = opened.locator(".quick-input-widget");
 
 	async function check(): Promise<void> {

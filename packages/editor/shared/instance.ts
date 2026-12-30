@@ -95,14 +95,27 @@ export function ownKeys(): string[] {
 		: keys.flatMap((key) => ownName(instance, key) ?? []);
 }
 
-export function seedFiles(search: string): Record<string, string> | undefined {
-	const seed = new URLSearchParams(search).get("seed");
+// The files an instance starts with, in place of the starter: at an address of this site, as JSON, each one's text by its path.
+export async function seedFiles(): Promise<Record<string, string> | undefined> {
+	const seed = new URLSearchParams(location.search).get("seed");
 
 	if (instance === undefined || seed === null) {
 		return undefined;
 	}
 
-	return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(seed), (character) => character.codePointAt(0)))) as Record<string, string>;
+	const at = new URL(seed, location.href);
+
+	if (at.origin !== location.origin) {
+		throw new Error("An editor starts with files of its own site only.");
+	}
+
+	const answer = await fetch(at);
+
+	if (!answer.ok) {
+		throw new Error(`The files to start with answered ${String(answer.status)}.`);
+	}
+
+	return await answer.json() as Record<string, string>;
 }
 
 function isolate(name: string, factory: Pick<IDBFactory, "open" | "deleteDatabase" | "databases">, storage: Pick<Storage, "getItem" | "setItem" | "removeItem" | "clear">, entries: (store: Storage) => string[]): void {

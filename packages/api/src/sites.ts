@@ -6,9 +6,10 @@ import { counting } from "./proxy";
 import { isSite } from "./site-address";
 
 // Any site, for a program a signed-in person runs in the editor (F-79): what a browser won't let a page read, asked for
-// from here. The request comes whole, in X-Request and the body, and is sent with that and nothing of the browser's or the
-// sign-in's. The answer is always a 200 whose X-Response says what the site's was, so a refusal of ours is never taken for
-// the site's. A redirect is answered as it is, never followed: where it leads is asked for as its own request, which the
+// from here. The request comes whole, in the body, and is sent with that and nothing of the browser's or the sign-in's: a
+// line of JSON says what's asked, and the site's own body is what follows it. The answer is a 200 made the same way, its line
+// saying what the site's was, so a refusal of ours is never taken for the site's. (never in a header, which each hop limits
+// the length of) A redirect is answered as it is, never followed: where it leads is asked for as its own request, which the
 // run decides (D-31) and this checks.
 
 interface Asked { "url": string; "method": string; "headers": [string, string][] }
@@ -18,9 +19,11 @@ const OURS = /^(?:accept-encoding|connection|content-length|expect|host|keep-ali
 // (the body streams decoded, so what described it as it was encoded is no longer true of it)
 const ENCODED = new Set(["content-encoding", "content-length", "transfer-encoding"]);
 
-function read(header: string | undefined): Asked | undefined {
+const NEWLINE = 10;
+
+function read(line: Uint8Array): Asked | undefined {
 	try {
-		const { url, method, headers } = JSON.parse(decodeURIComponent(header ?? "")) as Asked;
+		const { url, method, headers } = JSON.parse(new TextDecoder().decode(line)) as Asked;
 
 		return { "url": new URL(url).href, "method": method.toUpperCase(), "headers": [...new Headers(headers)] };
 	} catch {
@@ -29,7 +32,9 @@ function read(header: string | undefined): Asked | undefined {
 }
 
 export async function sites(context: Context<AppEnv>): Promise<Response> {
-	const asked = read(context.req.header("x-request"));
+	const sent = new Uint8Array(await context.req.arrayBuffer());
+	const end = sent.indexOf(NEWLINE);
+	const asked = read(sent.subarray(0, Math.max(end, 0)));
 
 	if (asked === undefined) {
 		return context.json({ "error": "invalid_request" }, 400);
@@ -58,7 +63,7 @@ export async function sites(context: Context<AppEnv>): Promise<Response> {
 			"method": asked.method,
 			"redirect": "manual",
 			"headers": headers,
-			...asked.method === "GET" || asked.method === "HEAD" ? {} : { "body": context.req.raw.body }
+			...asked.method === "GET" || asked.method === "HEAD" ? {} : { "body": sent.subarray(end + 1) }
 		});
 	} catch (error) {
 		context.get("span").info("fetch failed", { "error": (error as Error).name });
@@ -77,9 +82,14 @@ export async function sites(context: Context<AppEnv>): Promise<Response> {
 		]
 	};
 
-	return new Response(counting(answer.body, async (bytes) => {
+	const line = new TextEncoder().encode(`${JSON.stringify(said)}\n`);
+	const body = counting(answer.body, async (bytes) => {
 		await finish(context.env, row, `site ${answer.status}, ${bytes} bytes`);
-	}), {
-		"headers": { "content-type": "application/octet-stream", "cache-control": "no-store", "x-response": encodeURIComponent(JSON.stringify(said)) }
+	});
+
+	return new Response(body?.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+		"start": (controller) => { controller.enqueue(line); }
+	})) ?? line, {
+		"headers": { "content-type": "application/octet-stream", "cache-control": "no-store" }
 	});
 }

@@ -9,13 +9,10 @@
  */
 import { expect, test } from "@playwright/test";
 
-import { codeOf, openFile } from "./editor";
+import { codeOf, openFile, startingWith } from "./editor";
 
 /** A name of this run's own, so a test's instance is new each time. */
 const named = (what) => `${what}-${crypto.randomUUID().slice(0, 8)}`;
-
-/** `files`, as `&seed=` takes them. */
-const seeded = (files) => encodeURIComponent(btoa(JSON.stringify(files)));
 
 /** The page gone to `query`, once its editor's Explorer shows something. */
 async function goTo(page, query) {
@@ -45,7 +42,7 @@ async function change(page, workbench, path, content) {
 }
 
 test("an editor in a window is the top of itself: its shell, and a workspace of its own", async ({ page }) => {
-	const workbench = await goTo(page, `instance=${named("top")}&seed=${seeded({ "only-here.txt": "here\n" })}`);
+	const workbench = await goTo(page, await startingWith(page, named("top"), { "only-here.txt": "here\n" }));
 
 	await expect(page.locator("[title='Toggle changes panel']")).toHaveCount(1, { "timeout": 30_000 });
 	await expect(shown(workbench, "only-here.txt")).toBeVisible();
@@ -55,12 +52,12 @@ test("an editor in a window is the top of itself: its shell, and a workspace of 
 });
 
 test("two editors on one origin: neither sees the other's files, and each keeps what it changed", async ({ page }) => {
-	const one = `instance=${named("one")}&seed=${seeded({ "only-one.txt": "one\n" })}`;
+	const one = await startingWith(page, named("one"), { "only-one.txt": "one\n" });
 	let workbench = await goTo(page, one);
 
 	await change(page, workbench, "only-one.txt", "kept");
 
-	workbench = await goTo(page, `instance=${named("two")}&seed=${seeded({ "only-two.txt": "two\n" })}`);
+	workbench = await goTo(page, await startingWith(page, named("two"), { "only-two.txt": "two\n" }));
 	await expect(shown(workbench, "only-two.txt")).toBeVisible();
 	await expect(shown(workbench, "only-one.txt")).toHaveCount(0);
 
@@ -72,7 +69,7 @@ test("two editors on one origin: neither sees the other's files, and each keeps 
 });
 
 test("an instance's reset is only its own: what it changed goes, and the editor it's in keeps its workspace", async ({ page }) => {
-	const one = `instance=${named("reset")}&seed=${seeded({ "only-one.txt": "one\n" })}`;
+	const one = await startingWith(page, named("reset"), { "only-one.txt": "one\n" });
 	let workbench = await goTo(page, one);
 
 	await change(page, workbench, "only-one.txt", "changed");

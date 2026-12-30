@@ -479,7 +479,8 @@ export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositori
 		}
 
 		if (path === "/fetch") {
-			const { method, url: reached, headers } = JSON.parse(decodeURIComponent(request.headers()["x-request"]));
+			const sent = request.postData();
+			const { method, url: reached, headers } = JSON.parse(sent.slice(0, sent.indexOf("\n")));
 			const site = sites[`${method} ${reached}`];
 
 			asked[asked.length - 1] = `${method} ${reached}`;
@@ -488,11 +489,10 @@ export function apiStandIn({ person = { "id": 4242, "login": "ann" }, repositori
 				return json({ "error": "unreachable", "reason": "no such site" }, 502);
 			}
 
-			const said = site({ "headers": new Headers(headers), "body": request.postData() ?? "" });
+			const said = site({ "headers": new Headers(headers), "body": sent.slice(sent.indexOf("\n") + 1) });
 
 			return route.fulfill({
-				"headers": { "x-response": encodeURIComponent(JSON.stringify({ "status": said.status ?? 200, "statusText": "", "headers": said.headers ?? [] })) },
-				"body": said.body ?? ""
+				"body": `${JSON.stringify({ "status": said.status ?? 200, "statusText": "", "headers": said.headers ?? [] })}\n${said.body ?? ""}`
 			});
 		}
 

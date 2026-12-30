@@ -28,8 +28,7 @@ if (reset === "wait") {
 		renderShell(hostLog.span("editor.main.controlled", {}, async () => serviceWorkerActive()));
 	});
 } else if (isolated) {
-	const seeded = seedFiles(location.search);
-	const files = Promise.all([import("editor:workspace"), import("editor:types")]).then(([workspace, types]) => [...seeded === undefined ? workspace.default : Object.entries(seeded).map(([path, contents]) => ({ "path": `/workspace/${path}`, "contents": contents })), ...types.default]);
+	const files = Promise.all([seedFiles(), import("editor:workspace"), import("editor:types")]).then(([seeded, workspace, types]) => [...seeded === undefined ? workspace.default : Object.entries(seeded).map(([path, contents]) => ({ "path": `/workspace/${path}`, "contents": contents })), ...types.default]);
 
 	const rootHub = createHub({ "id": "root" });
 

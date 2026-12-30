@@ -107,9 +107,9 @@ app.use("/github/git/*", async (context, next) => (context.req.path.endsWith("/g
 app.use(cors({
 	"origin": (requested, context) => (allowedOrigins(context.env).includes(requested) ? requested : null),
 	"allowMethods": ["GET", "POST"],
-	"allowHeaders": ["authorization", "content-type", "dpop", "accept", "x-github-api-version", "x-request"],
+	"allowHeaders": ["authorization", "content-type", "dpop", "accept", "x-github-api-version"],
 	// And GitHub's, through the proxy: what fido paginates (link) and backs off by (retry-after, x-ratelimit-*).
-	"exposeHeaders": ["dpop-nonce", "www-authenticate", "link", "retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-used", "x-response"],
+	"exposeHeaders": ["dpop-nonce", "www-authenticate", "link", "retry-after", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "x-ratelimit-used"],
 	"maxAge": 600
 }));
 

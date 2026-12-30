@@ -6,7 +6,7 @@ import { testId } from "@brianjenkins94/util/silo/evidence";
 import { exitOf } from ".";
 import { syncVersions } from "../npm/versions";
 import { runHost } from "./host";
-import { CONTROL_BYTES, told } from "./paused";
+import { pageWords, told } from "./paused";
 import { policyOf } from "./policy";
 import { sharedBuffer } from "./session";
 
@@ -61,7 +61,7 @@ export function trialRunner(vscode: typeof vscodeApi, buffer: SharedArrayBuffer 
 			"path": uri.path,
 			"cwd": root,
 			"breakpoints": { "files": {} },
-			"control": told(new Int32Array(CONTROL_BYTES / Int32Array.BYTES_PER_ELEMENT)),
+			"control": told(pageWords()),
 			"policy": policyOf(root),
 			"trial": { "without": without, "most": longest.statements }
 		}, function(message) {

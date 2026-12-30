@@ -4,12 +4,21 @@
  */
 import { expect } from "@playwright/test";
 
+/** The page's address for an editor `instance` that starts with `files`, which the page is given as it asks for them. */
+export async function startingWith(page, instance: string, files) {
+	const seed = `/__test-files/${instance}.json`;
+
+	await page.route(`**${seed}`, async (route) => route.fulfill({ "json": files }));
+
+	return `instance=${instance}&seed=${seed}`;
+}
+
 /** An editor of its own, holding `files` (each path from its workspace's root, with its text): its workbench, once it's up. `extension`: one from outside the editor, by its address. `hash`: the address's. `at`: where it's served, if not where this one is. */
 export async function openEditor(page, files, { extension, api, at = "", hash = "" }: { "extension"?: string; "api"?: string; "at"?: string; "hash"?: string } = {}) {
-	const seed = encodeURIComponent(btoa(String.fromCodePoint(...new TextEncoder().encode(JSON.stringify(files)))));
+	const starting = await startingWith(page, `test-${crypto.randomUUID()}`, files);
 
 	// (`api`: its API's address, the test's own — api-stand-in.ts — for one on localhost)
-	await page.goto(`${at}?instance=test-${crypto.randomUUID()}&seed=${seed}${extension === undefined
+	await page.goto(`${at}?${starting}${extension === undefined
 		? ""
 		: `&extension=${encodeURIComponent(extension)}`}${api === undefined
 		? ""

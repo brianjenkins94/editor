@@ -30,7 +30,7 @@ function framesOf(window: Window): string[] {
 	];
 }
 
-export interface HeldRequest { "port": number; "client"?: string; "url": string; "method": string; "headers": Record<string, string>; "body"?: string; "resourceType": string }
+export interface HeldRequest { "port": number; "clients": (string | undefined)[]; "url": string; "method": string; "headers": Record<string, string>; "body"?: string; "resourceType": string }
 
 export interface PreviewRoutes {
 	"routes": (page: string, matches: RouteMatch[]) => void;
@@ -98,7 +98,7 @@ export function installPreviewRoutes(hub: Hub, windowOf: (page: string) => Windo
 		const theOne = here.find(function(page) {
 			const window = windowOf(page);
 
-			return window !== undefined && window !== null && framesOf(window).includes(request.client);
+			return window !== undefined && window !== null && framesOf(window).some((address) => request.clients.includes(address));
 		});
 
 		return request.port === 0

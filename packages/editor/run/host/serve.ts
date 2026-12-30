@@ -7,10 +7,10 @@ import type { Channeled, ChildHeard, Ended, Fetching, Resized, Said, Skipping, S
 import type { Leveling } from "./level";
 import { watchWorker } from "@brianjenkins94/editor-api/failures";
 import { fetchFor, renewIfFull, sharedStores } from "../../npm/stores";
-import { CONTROL_BYTES, setBreaks } from "../paused";
+import { handOn, setBreaks, sharedWords } from "../paused";
 
 // What a run starts with that a message carries: the rest is the host's own memory.
-export type Starting = Omit<Started, "buffer" | "store" | "disk" | "tmp" | "synced" | "control" | "port"> & { "control": Int32Array };
+export type Starting = Omit<Started, "buffer" | "store" | "disk" | "tmp" | "synced" | "control" | "breaks" | "port"> & { "control": Int32Array };
 
 // What the page says to the host: of a run, by its number, or of the copies (D-51).
 export type ToHost = { "run": number } & ({ "start": Starting } | { "control": Int32Array } | { "breakpoints": Started["breakpoints"] } | { "synced": true } | { "hub": unknown } | { "reply": number; "came": Spawned | Answered } | { "stop": true } | Resized | Typed | Skipping | ChildHeard | Channeled | ThreadTold) | { "level": Leveling };
@@ -21,7 +21,7 @@ export type ToPage = { "run": number } & ({ "said": Exclude<Said, Spawning | Fet
 // What a program wrote, gathered, and told to the page before anything that could show it was written.
 export interface Writes { "changed": (changes: WorkspaceChange[]) => void; "tell": () => void; "waits": () => boolean }
 
-interface Going { "port": MessagePort; "worker": Worker; "control": Int32Array; "synced": Int32Array; "replies": Map<number, SharedArrayBuffer>; "threads": Map<number, { "worker": Worker; "port": MessagePort }>; "stores": ReturnType<typeof sharedStores> }
+interface Going { "port": MessagePort; "worker": Worker; "control": Int32Array<SharedArrayBuffer>; "breaks": Int32Array<SharedArrayBuffer>; "synced": Int32Array; "replies": Map<number, SharedArrayBuffer>; "threads": Map<number, { "worker": Worker; "port": MessagePort }>; "stores": ReturnType<typeof sharedStores> }
 
 export function unspawned(error: string): Spawned {
 	return {
@@ -46,13 +46,6 @@ function answer(buffer: SharedArrayBuffer, said: Spawned | Answered): void {
 	new Uint8Array(buffer, 8).set(bytes);
 	words[1] = bytes.length;
 	Atomics.store(words, 0, 1);
-	Atomics.notify(words, 0);
-}
-
-// (the word last: the worker reads the rest as it wakes)
-function set(words: Int32Array, to: Int32Array): void {
-	words.set(to.subarray(1), 1);
-	Atomics.store(words, 0, to[0]);
 	Atomics.notify(words, 0);
 }
 
@@ -184,7 +177,8 @@ export function serveRuns(buffer: SharedArrayBuffer, writes: Writes, say: (messa
 		const going: Going = {
 			"port": port1,
 			"worker": worker,
-			"control": new Int32Array(new SharedArrayBuffer(CONTROL_BYTES)),
+			"control": sharedWords(),
+			"breaks": sharedWords(),
 			"synced": new Int32Array(new SharedArrayBuffer(4)),
 			"replies": new Map(),
 			"threads": new Map(),
@@ -192,7 +186,7 @@ export function serveRuns(buffer: SharedArrayBuffer, writes: Writes, say: (messa
 		};
 
 		runs.set(run, going);
-		set(going.control, started.control);
+		handOn(going.control, started.control);
 		port1.onmessage = function(event: MessageEvent) {
 			heard(run, going, event.data as Said);
 		};
@@ -204,7 +198,8 @@ export function serveRuns(buffer: SharedArrayBuffer, writes: Writes, say: (messa
 		worker.postMessage({
 			...started,
 			"buffer": buffer,
-			"control": going.control.buffer as SharedArrayBuffer,
+			"control": going.control.buffer,
+			"breaks": going.breaks.buffer,
 			"synced": going.synced.buffer as SharedArrayBuffer,
 			"port": port2,
 			...going.stores
@@ -227,9 +222,9 @@ export function serveRuns(buffer: SharedArrayBuffer, writes: Writes, say: (messa
 		}
 
 		if ("control" in message) {
-			set(going.control, message.control);
+			handOn(going.control, message.control);
 		} else if ("breakpoints" in message) {
-			setBreaks(going.control, message.breakpoints);
+			setBreaks(going.breaks, message.breakpoints);
 		} else if ("synced" in message) {
 			Atomics.store(going.synced, 0, 1);
 			Atomics.notify(going.synced, 0);

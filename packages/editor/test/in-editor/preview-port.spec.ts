@@ -191,3 +191,48 @@ test("a server hears of an edit, and tells its page over a socket, which hears t
 	await input.press("Control+c");
 	await expect(served).toHaveText("the server went", { "timeout": 30_000 });
 });
+
+// (a browser tells a request only the origin of a page whose address is this long)
+test("a server's page at a long address gets its own files by their plain paths, and so do its workers", async ({ page }) => {
+	const workbench = await openEditor(page, {
+		...READABLE_TERMINAL,
+		"serve.mjs": [
+			"import { createServer } from \"node:http\";",
+			"",
+			"const served = {",
+			// eslint-disable-next-line webawesome/no-html-in-strings -- it's the page of the program the test runs
+			"\t\"/\": \"<body><script type=module src=/page.mjs></script></body>\",",
+			"\t\"/page.mjs\": \"import { said } from '/said.mjs'; new Worker('/worker.mjs', { type: 'module' }).onmessage = ({ data }) => { document.body.textContent = said + ' ' + data; };\",",
+			"\t\"/said.mjs\": \"export const said = 'its own';\",",
+			"\t\"/worker.mjs\": \"import { said } from '/said.mjs'; postMessage(said + ' ' + await (await fetch('/api')).text());\",",
+			"\t\"/api\": \"answer\"",
+			"};",
+			"",
+			"createServer((request, response) => {",
+			"\tconst { pathname } = new URL(request.url, \"http://localhost\");",
+			"",
+			"\tresponse.writeHead(200, { \"content-type\": pathname === \"/\" ? \"text/html\" : pathname.endsWith(\".mjs\") ? \"text/javascript\" : \"text/plain\" });",
+			"\tresponse.end(served[pathname]);",
+			"}).listen(4322, () => console.log(\"listening\"));",
+			""
+		].join("\n")
+	});
+	const { input, output } = await openTerminal(workbench);
+
+	await input.pressSequentially("node serve.mjs\n");
+	await expect(output).toContainText("listening", { "timeout": 60_000 });
+	await runCommand(workbench, "Preview: Open a Window onto a Port");
+	await expect(workbench.locator(".quick-input-list .monaco-list-row", { "hasText": ":4322" })).toBeVisible({ "timeout": 15_000 });
+	await workbench.locator(".quick-input-widget input").first().press("Enter");
+
+	const shown = previewWindows(page);
+	const body = shown.frameLocator("iframe").locator("body");
+	const address = shown.locator("wa-input[aria-label='Address'] input");
+
+	await expect(body).toHaveText("its own its own answer", { "timeout": 30_000 });
+
+	await address.fill(`/?${"long".repeat(1500)}`);
+	await address.press("Enter");
+	await expect(address).toHaveValue(/long/u);
+	await expect(body).toHaveText("its own its own answer", { "timeout": 30_000 });
+});

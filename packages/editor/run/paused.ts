@@ -1,6 +1,7 @@
 import type { Here, Visible } from "@brianjenkins94/tsval";
 import type { Policy } from "@brianjenkins94/util/silo/policy";
 import type { Answered, Verdict } from "./gate";
+import { isEntry } from "@brianjenkins94/util/env";
 
 // The words the debugger says to the worker of the program it runs: [0] is what's asked, [1] its argument. What
 // resumes the program: Continue, or a step, back as well as forward, or at a call's stop, the answer (D-16). Pause is
@@ -33,13 +34,34 @@ const WITH_LENGTH = 2;
 const DECIDED = 3;
 const WITH_AT = 4 * Int32Array.BYTES_PER_ELEMENT;
 
-// Then the breakpoints, as they were last set while the program runs: how many times they were (odd while they're being
-// written), the length of their text, and the text. Apart from the word, so neither waits on the other.
-const BREAKS_AT = WITH_AT + 64 * 1024;
-const BREAKS = BREAKS_AT / Int32Array.BYTES_PER_ELEMENT;
-const BREAKS_TEXT_AT = BREAKS_AT + 2 * Int32Array.BYTES_PER_ELEMENT;
+// The breakpoints, as they were last set while the program runs, are in memory of their own, so neither waits on the other:
+// how many times they were set (odd while they're being written), the length of their text, and the text.
+const SET = 0;
+const BREAKS_LENGTH = 1;
+const BREAKS_AT = 2 * Int32Array.BYTES_PER_ELEMENT;
 
-export const CONTROL_BYTES = BREAKS_TEXT_AT + 64 * 1024;
+// Each grows to what it's handed. (what it may grow to is only address space until it does)
+const GROWS = { "maxByteLength": 64 * 1024 * 1024 };
+
+// The words as the page has them, and as the run does, which shares them with its host.
+export const pageWords = (): Int32Array => new Int32Array(new ArrayBuffer(WITH_AT, GROWS));
+
+export const sharedWords = (): Int32Array<SharedArrayBuffer> => new Int32Array(new SharedArrayBuffer(WITH_AT, GROWS));
+
+function growTo(words: Int32Array, bytes: number): void {
+	const { buffer } = words;
+	const size = Math.ceil(bytes / Int32Array.BYTES_PER_ELEMENT) * Int32Array.BYTES_PER_ELEMENT;
+
+	if (size <= buffer.byteLength) {
+		return;
+	}
+
+	if (buffer instanceof ArrayBuffer) {
+		buffer.resize(size);
+	} else {
+		buffer.grow(size);
+	}
+}
 
 // Where a run stops: on a line (from 0), if its condition holds there, once it's been reached as often as `hits` says
 // (`5` or more, `== 5`, `% 5`), or, with a message to log, only to log it.
@@ -69,32 +91,28 @@ export function isHits(hits: string): boolean {
 	return HITS.test(hits);
 }
 
-export function setBreaks(word: Int32Array, breakpoints: Breakpoints): void {
+export function setBreaks(words: Int32Array, breakpoints: Breakpoints): void {
 	const text = new TextEncoder().encode(JSON.stringify(breakpoints));
-	const bytes = new Uint8Array(word.buffer, BREAKS_TEXT_AT);
 
-	if (text.length > bytes.length) {
-		throw new Error("There are too many breakpoints to hand the run.");
-	}
-
-	Atomics.add(word, BREAKS, 1);
-	bytes.set(text);
-	word[BREAKS + 1] = text.length;
-	Atomics.add(word, BREAKS, 1);
+	growTo(words, BREAKS_AT + text.length);
+	Atomics.add(words, SET, 1);
+	new Uint8Array(words.buffer, BREAKS_AT).set(text);
+	words[BREAKS_LENGTH] = text.length;
+	Atomics.add(words, SET, 1);
 }
 
 // The worker's side: the breakpoints, if they've been set since `seen`, and what's seen then.
-export function breaksSince(word: Int32Array, seen: number): { "seen": number; "breakpoints": Breakpoints } | undefined {
-	const now = Atomics.load(word, BREAKS);
+export function breaksSince(words: Int32Array, seen: number): { "seen": number; "breakpoints": Breakpoints } | undefined {
+	const now = Atomics.load(words, SET);
 
 	if (now === seen || now % 2 === 1) {
 		return undefined;
 	}
 
-	const text = new TextDecoder().decode(new Uint8Array(word.buffer, BREAKS_TEXT_AT, word[BREAKS + 1]).slice());
+	const text = new TextDecoder().decode(new Uint8Array(words.buffer, BREAKS_AT, words[BREAKS_LENGTH]).slice());
 
 	// (set again as it was read: the next statement reads it)
-	return Atomics.load(word, BREAKS) === now
+	return Atomics.load(words, SET) === now
 		? { "seen": now, "breakpoints": JSON.parse(text) as Breakpoints }
 		: undefined;
 }
@@ -104,19 +122,23 @@ export function told(word: Int32Array): Int32Array {
 	return word.slice(0, (WITH_AT / Int32Array.BYTES_PER_ELEMENT) + Math.ceil(word[WITH_LENGTH] / Int32Array.BYTES_PER_ELEMENT));
 }
 
+// The host's side: the words handed on to the run. (the word last: the worker reads the rest as it wakes)
+export function handOn(words: Int32Array, to: Int32Array): void {
+	growTo(words, to.byteLength);
+	words.set(to.subarray(1), 1);
+	Atomics.store(words, 0, to[0]);
+	Atomics.notify(words, 0);
+}
+
 const VERDICTS: Verdict[] = ["allow", "skip", "deny", "give"];
 
 interface With { "policy"?: Policy; "value"?: unknown }
 
-function put(word: Int32Array, text: string, tooLong: string): void {
+function put(word: Int32Array, text: string): void {
 	const encoded = new TextEncoder().encode(text);
-	const bytes = new Uint8Array(word.buffer, WITH_AT, BREAKS_AT - WITH_AT);
 
-	if (encoded.length > bytes.length) {
-		throw new Error(tooLong);
-	}
-
-	bytes.set(encoded);
+	growTo(word, WITH_AT + encoded.length);
+	new Uint8Array(word.buffer, WITH_AT).set(encoded);
 	word[WITH_LENGTH] = encoded.length;
 }
 
@@ -126,7 +148,7 @@ function got(word: Int32Array): string {
 
 // The debugger's side of an expression asked about, put before the word that asks it.
 export function putExpression(word: Int32Array, expression: string): void {
-	put(word, expression, "The expression is too long to hand the run.");
+	put(word, expression);
 }
 
 const DECISIONS: Answered["decided"][] = ["once", "always", "refused", "policy"];
@@ -135,7 +157,7 @@ const DECISIONS: Answered["decided"][] = ["once", "always", "refused", "policy"]
 export function decide(word: Int32Array, verdict: Verdict, given: With = {}, decided: Answered["decided"] = verdict === "allow"
 	? "once"
 	: "refused"): void {
-	put(word, JSON.stringify(given), "The answer is too long to hand the run.");
+	put(word, JSON.stringify(given));
 	word[1] = VERDICTS.indexOf(verdict);
 	word[DECIDED] = DECISIONS.indexOf(decided);
 	word[0] = DECIDE;
@@ -302,4 +324,25 @@ export function pause(word: Int32Array, here: Pick<Here, "visible" | "waits" | "
 		// (unless it was resumed while answering)
 		Atomics.compareExchange(word, 0, asked, WAITING);
 	}
+}
+
+if (isEntry(import.meta)) {
+	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const long = "é".repeat(1024 * 1024);
+	const page = pageWords();
+	const run = sharedWords();
+	const breaks = sharedWords();
+
+	// A run is handed an answer, and its breakpoints, of any length.
+	decide(page, "give", { "value": long }, "once");
+	handOn(run, told(page));
+	assert.deepEqual(decided(run), { "value": long, "verdict": "give", "decided": "once" });
+
+	setBreaks(breaks, { "files": { "/workspace/a.ts": [{ "line": 1, "log": long }] } });
+	assert.equal(breaksSince(breaks, 0)?.breakpoints.files["/workspace/a.ts"][0].log, long);
+
+	// (one shorter than the last is itself)
+	decide(page, "deny");
+	handOn(run, told(page));
+	assert.deepEqual(decided(run), { "verdict": "deny", "decided": "refused" });
 }

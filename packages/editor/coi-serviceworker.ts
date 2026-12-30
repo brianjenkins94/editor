@@ -29,6 +29,7 @@ import { installCookiePaths } from "./shared/cookie-paths";
 import { installPageTap, PAGE_TAP, PREVIEW_WINDOW } from "./shared/page-tap";
 import { cookieOf, cookiePath } from "./shared/server-cookies";
 import { installSocketGate } from "./shared/socket-gate";
+import type { VirtualPath } from "./shared/virtual-path";
 import { parseVirtual, socketsOf, virtualUrl } from "./shared/virtual-path";
 
 // The SW is a first-class hub node. Its otherwise-invisible lifecycle (CDN fallbacks, dev-server relays,
@@ -575,7 +576,8 @@ globalThis.addEventListener("activate", (event) => {
 // route's handler, which fulfills, aborts or continues them; one no route matches goes on at once.
 const routing = new Set();
 
-const TEST_API = "/__test-api/";
+// (a test's own API, and the files its editor starts with)
+const TESTS_OWN = /^\/__test-(?:api|files)\//u;
 
 // (a test's route's answer, as @brianjenkins94/playwright's route.ts makes it: one of these)
 type RouteAnswer = { "continue"?: true; "abort"?: string; "fulfill"?: { "status": number; "headers": Record<string, string>; "body": string } };
@@ -613,8 +615,8 @@ async function routedFirst(event, answerer) {
 	}
 
 	// A preview's tab, or with no server's address (a test's window: an editor driven by a spec), every tab that's routing,
-	// the window known by its address: the referrer's, which follows the page's history, or where it loaded, as another site is
-	// told only the referrer's origin.
+	// the window known by its addresses: the referrer's, which follows the page's history, unless it's cut to its origin, and
+	// where it loaded.
 	const asked = preview === undefined ? [...routing].map((tab) => ({ "tab": tab, "port": 0 })) : routing.has(preview.tab) ? [preview] : [];
 
 	if (asked.length === 0) {
@@ -632,7 +634,7 @@ async function routedFirst(event, answerer) {
 		let answered: RouteAnswer = { "continue": true };
 
 		for (const { tab, port } of asked) {
-			answered = await rpc.request(`playwright.route.${tab}`, { "port": port, "client": new URL(request.url).origin === globalThis.location.origin ? request.referrer || client?.url : client?.url, "url": request.url, "method": request.method, "headers": headers, "body": body, "resourceType": request.destination || "fetch" }, { "timeoutMs": 120000, "waitForResponderMs": 2000 }).then((answer) => answer as RouteAnswer, (error: unknown) => {
+			answered = await rpc.request(`playwright.route.${tab}`, { "port": port, "clients": [request.referrer, client?.url], "url": request.url, "method": request.method, "headers": headers, "body": body, "resourceType": request.destination || "fetch" }, { "timeoutMs": 120000, "waitForResponderMs": 2000 }).then((answer) => answer as RouteAnswer, (error: unknown) => {
 				span.warn("the routes didn't answer: continued", { "error": String(error) });
 
 				return { "continue": true };
@@ -677,6 +679,12 @@ function isRepoPage(request) {
 	return request.mode === "navigate" && pathname.startsWith(SITE.pathname) && /^[\w.-]+\/[\w.-]+$/u.test(pathname.slice(SITE.pathname.length));
 }
 
+const refererOf = (request) => (request.referrer ? parseVirtual(new URL(request.referrer).pathname) : undefined);
+
+// Which run's server each page is of, by where its window loaded: a referrer says too, but the browser cuts one past 4,096
+// characters to its origin, and it follows the page's history out of its server's addresses.
+const pageOf = new Map<string, VirtualPath | undefined>();
+
 function answererOf(event) {
 	const request = event.request;
 	const requestUrl = new URL(request.url);
@@ -701,8 +709,9 @@ function answererOf(event) {
 		return { "answer": () => serveWorkspace(request, requestUrl, pathname.slice(SITE.pathname.length - 1)) };
 	}
 
-	// A test's API (shell/session.ts: ?api=/__test-api on a localhost editor): nothing serves it but a test's routes.
-	if (requestUrl.origin === globalThis.location.origin && pathname.startsWith(TEST_API)) {
+	// A test's API (shell/session.ts: ?api=/__test-api on a localhost editor), or the files its editor starts with
+	// (shared/instance.ts): nothing serves them but a test's routes.
+	if (requestUrl.origin === globalThis.location.origin && TESTS_OWN.test(pathname)) {
 		return { "fromPreview": true, "answer": () => passThrough(request) };
 	}
 
@@ -712,11 +721,11 @@ function answererOf(event) {
 		return { "answer": () => passThrough(request) };
 	}
 
-	// A same-origin request with no address, but a referer from a page of a server: the app used an absolute path or
+	// A same-origin request with no address, but from a page of a server: the app used an absolute path or
 	// navigated. Keep it inside its server: sent to its address there, so a module's own imports are its server's too
 	// (one answered here would resolve them against the address it was asked by). Origin-guarded, so a cross-origin import (react from the CDN) is never hijacked.
-	if (requestUrl.origin === globalThis.location.origin && request.referrer) {
-		const from = parseVirtual(new URL(request.referrer).pathname);
+	if (requestUrl.origin === globalThis.location.origin) {
+		const from = refererOf(request) ?? pageOf.get(event.clientId);
 
 		if (from !== undefined) {
 			const target = pathname + requestUrl.search;
@@ -745,14 +754,25 @@ function answererOf(event) {
 	return { "answer": () => passThrough(request) };
 }
 
-globalThis.addEventListener("fetch", (event) => {
-	const answerer = answererOf(event);
+const answered = (event, answerer) => (routing.size > 0 && (answerer.preview !== undefined || answerer.fromPreview === true) ? routedFirst(event, answerer) : answerer.answer());
 
-	if (answerer === undefined) {
+globalThis.addEventListener("fetch", (event) => {
+	const { clientId, request } = event;
+
+	// (what the browser is left to answer is known at once, so only what's always answered here waits to know its page)
+	if (clientId && !pageOf.has(clientId) && request.cache !== "only-if-cached" && new URL(request.url).origin === globalThis.location.origin && refererOf(request) === undefined) {
+		event.respondWith(globalThis.clients.get(clientId).then((client) => {
+			pageOf.set(clientId, client && parseVirtual(new URL(client.url).pathname));
+
+			return answered(event, answererOf(event));
+		}));
+
 		return;
 	}
 
-	const routable = routing.size > 0 && (answerer.preview !== undefined || answerer.fromPreview === true);
+	const answerer = answererOf(event);
 
-	event.respondWith(routable ? routedFirst(event, answerer) : answerer.answer());
+	if (answerer !== undefined) {
+		event.respondWith(answered(event, answerer));
+	}
 });
