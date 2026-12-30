@@ -63,10 +63,10 @@ test("A program's fetch stops its run before it's made, as the code says it will
 	await expect(workbench.locator(".repl")).toContainText("hello whoever was typed", { "timeout": 30_000 });
 });
 
-test("A preview's fetch is given what a rule gives, without being made or asked about", async ({ page }) => {
+test("What the project's own policy has decided, its page does with nobody asked: a fetch given a value, a peer connection made", async ({ page }) => {
 	const workbench = await openEditor(page, {
 		...devApp("given", "before"),
-		"given/src/main.ts": "const { name } = await (await fetch(\"https://given.example/user\")).json();\n\ndocument.querySelector(\"#app\")!.textContent = name;\n",
+		"given/src/main.ts": "const { name } = await (await fetch(\"https://given.example/user\")).json();\nconst { type } = await new RTCPeerConnection().createOffer({ \"offerToReceiveAudio\": true });\n\ndocument.querySelector(\"#app\")!.textContent = [name, \"an \" + type].join(\", and \");\n",
 		".silo/policy.json": JSON.stringify({
 			"version": 1,
 			"rules": [
@@ -84,6 +84,17 @@ test("A preview's fetch is given what a rule gives, without being made or asked 
 							"argument": { "name": "by a rule" }
 						}
 					]
+				},
+				{
+					"when": {
+						"logicalType_id": "all",
+						"predicates": [
+							{ "target_id": "capability", "operator_id": "is", "argument": "net.webrtc" }
+						]
+					},
+					"then": [
+						{ "action_id": "allow" }
+					]
 				}
 			]
 		})
@@ -91,7 +102,7 @@ test("A preview's fetch is given what a rule gives, without being made or asked 
 	const { input } = await openTerminal(workbench);
 
 	await input.pressSequentially("cd given && vite\n");
-	await expect(previewWindows(page).first().frameLocator("iframe").locator("#app")).toHaveText("by a rule", { "timeout": 90_000 });
+	await expect(previewWindows(page).first().frameLocator("iframe").locator("#app")).toHaveText("by a rule, and an offer", { "timeout": 90_000 });
 });
 
 test("A preview's fetch nothing has decided is asked about in its window, and denied there it isn't made", async ({ page }) => {

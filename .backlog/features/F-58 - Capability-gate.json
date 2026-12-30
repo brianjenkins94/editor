@@ -22,6 +22,10 @@
     {
       "id": "net-exec",
       "text": "Is a program's network gated where the program calls it, as its fs is, or in almostnode, where a package's calls are seen too?"
+    },
+    {
+      "id": "strangers",
+      "text": "A repository's `.silo/policy.json` decides its own programs' calls, so one opened from someone else's GitHub (F-32) can allow itself to write, fetch and run commands with nobody asked. Should a policy someone else wrote count only once the person has said they trust the repository, as VS Code asks of a folder?"
     }
   ]
 }

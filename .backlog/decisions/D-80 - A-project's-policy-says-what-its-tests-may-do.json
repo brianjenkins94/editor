@@ -1,0 +1,24 @@
+{
+  "title": "A project's policy says what its tests may do",
+  "features": [
+    "F-65",
+    "F-58"
+  ],
+  "answers": [
+    "F-65#unattended"
+  ],
+  "context": "A test's page that reaches outside its server is asked about in its window (F-65), and the test waits until someone answers: games' war2 stopped at its peer connection until someone clicked Allow. The user, asked whether a project may say in its own files what its tests may do or whether that stays with the person running them, asked for it to be done (2026-12-29).",
+  "decision": [
+    "A project says so in `.silo/policy.json`, the shared policy every call in it is already decided by (F-58), and nothing is asked about what it decides: a page's as a program's, in a test or not. The person's own policy goes before it, so what they've denied stays denied.",
+    "People write that file. An answer kept always goes in the person's own (lib's util/silo/policy-files), so nothing a program asks for ends up allowed for everyone by one click."
+  ],
+  "consequences": [
+    "A rule there is the whole project's, not only its tests': a page allowed a peer connection in a test has it when it's opened by hand too.",
+    "A test that reaches what no rule has decided still waits for whoever is there, and is refused where nobody is.",
+    "A repository from someone else brings its policy with it, and is allowed what that says (F-58#strangers)."
+  ],
+  "alternatives": [
+    "A policy for tests alone, in playwright.config or a rule about who started the call: the same calls would be decided in two places, and what a project's page needs, it needs outside its tests too.",
+    "Allow for the project as an answer in the window: the click would decide for everyone who opens it."
+  ]
+}
