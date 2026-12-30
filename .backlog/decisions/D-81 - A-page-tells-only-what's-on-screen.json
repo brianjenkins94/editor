@@ -1,0 +1,17 @@
+{
+  "title": "A page tells only what's on screen",
+  "features": [
+    "F-87"
+  ],
+  "answers": [
+    "F-87#unseen"
+  ],
+  "context": "A page told the values of every module it ran, whether or not the Margin showed its file. With three windows of games' war2 open, which draws and simulates all the time, that's 2.3 MB a second, and the editor drew 8 or 9 frames a second (2026-12-29).",
+  "decision": "The editor tells a server's pages which files are in an editor on screen, on the coverage channel, as that changes and as a page starts. A page tells those files' values alone. Of the rest it says their names, once as each loads, which is all a live run needs to leave a page's module be (F-59).",
+  "consequences": [
+    "The same three windows, with one file on screen, tell 0.2 MB a second, and the editor draws 41 frames a second.",
+    "A page still keeps each function's last calls in every file, so a file opened later shows what it had made by then.",
+    "A page gone before it's told what's on screen, moments after it starts, tells none of its values."
+  ],
+  "alternatives": "Tell every file that's open in a tab: those behind another are shown by no Margin, and a tab brought forward is told as it is."
+}

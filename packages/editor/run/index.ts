@@ -163,7 +163,7 @@ export async function runInWorker(vscode: typeof vscodeApi, uri: vscodeApi.Uri, 
 	const tag = `${ownEditor()}:preview-${crypto.randomUUID().slice(0, 8)}-`;
 	const serving = watchPages(tag);
 	// (one edited since is told again as the page has the edit)
-	const unseen = watchPageValues(tag, root, async function(file) {
+	const unseen = watchPageValues(vscode, tag, root, async function(file) {
 		const source = readText(`${root}/${file}`);
 
 		return { "version": await blobOid(source), "source": source };

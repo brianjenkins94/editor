@@ -1,8 +1,9 @@
 import type { ValuesEvent } from "@brianjenkins94/editor-api";
+import type * as vscodeApi from "vscode";
 import type { PageValues } from "../../shared/coverage";
 import type { RecordedStop } from "./page-stops";
 import { isEntry } from "@brianjenkins94/util/env";
-import { onValues } from "../../shared/coverage";
+import { onLoaded, onValues } from "../../shared/coverage";
 import { onStops, stopsValues } from "./page-stops";
 
 // A file as the Margin shows it, in place of what it showed before: its values, and on a breakpoint's line what was in scope
@@ -22,8 +23,9 @@ export function pageValues(file: string, source: string, { calls, values }: Pick
 }
 
 // Each file of the workspace's, under `root`, as the Margin shows it, each time a page of one server's, whose realms' names
-// start with `tag`, tells more of it: `sourceOf` is its text and version now, and what another version told isn't shown.
-export function watchPageValues(tag: string, root: string, sourceOf: (file: string) => { "version": string; "source": string } | undefined | Promise<{ "version": string; "source": string }>, show: (event: ValuesEvent) => void): () => void {
+// start with `tag`, tells more of it: `sourceOf` is its text and version now, and what another version told isn't shown. Only
+// the files in an editor on screen are told, as the Margin is beside no other.
+export function watchPageValues({ window }: Pick<typeof vscodeApi, "window">, tag: string, root: string, sourceOf: (file: string) => { "version": string; "source": string } | undefined | Promise<{ "version": string; "source": string }>, show: (event: ValuesEvent) => void): () => void {
 	const stopped = new Map<string, RecordedStop[]>();
 	const seen = new Map<string, PageValues>();
 
@@ -45,27 +47,34 @@ export function watchPageValues(tag: string, root: string, sourceOf: (file: stri
 			void tell(file);
 		}
 	});
-	const unseen = onValues(tag, function(values) {
-		seen.set(values.file, values);
-		void tell(values.file);
+	const values = onValues(tag, () => window.visibleTextEditors.map(({ document }) => document.uri.path).filter((path) => path.startsWith(root + "/")).map((path) => path.slice(root.length + 1)), function(told) {
+		seen.set(told.file, told);
+		void tell(told.file);
 	});
+	const unshown = window.onDidChangeVisibleTextEditors(values.reshown);
 
 	return function() {
 		unstopped();
-		unseen();
+		unshown.dispose();
+		values.stop();
 	};
 }
 
 if (isEntry(import.meta)) {
 	const assert: typeof import("node:assert").strict = (await import("node:assert")).strict;
+	const { setTimeout } = await import("node:timers/promises");
+	const { Worker } = await import("node:worker_threads");
 	const { compiled } = await import("./page-module");
 
 	async function valuesOf(text: string): Promise<string[]> {
 		const { code } = await compiled(text, "src/main.ts", "values-");
 		const told = new Promise<PageValues>(function(resolve) {
-			const off = onValues("values-", function(values) {
-				off();
-				resolve(values);
+			const { stop } = onValues("values-", () => ["src/main.ts"], function(values) {
+				// (told as it's shown, its code still to run)
+				if (values.values.length > 0) {
+					stop();
+					resolve(values);
+				}
 			});
 		});
 
@@ -150,4 +159,36 @@ if (isEntry(import.meta)) {
 	const often = await valuesOf("function add(one: number) { return one + 1; }\nfor (let turn = 0; turn < 100000; turn += 1) { add(turn); }");
 
 	assert.equal(often.filter((each) => each.startsWith("0 ")).length, 20);
+
+	// A file off screen is told by name alone, and what it had made is told as it's shown.
+	const { "code": unseen } = await compiled("const made = 1;", "src/unseen.ts", "unseen-");
+	const heard: string[] = [];
+	let onScreen: string[] = [];
+	const { reshown, stop } = onValues("unseen-", () => onScreen, function({ file, values }) {
+		heard.push(...values.map(({ name, value }) => `${file} ${name} = ${value}`));
+	});
+	const loaded = new Promise<string[]>(function(resolve) {
+		const off = onLoaded("unseen-", function(files) {
+			if (files.length > 0) {
+				off();
+				resolve(files);
+			}
+		});
+	});
+
+	// (a realm of its own, open as a page is)
+	const worker = new Worker(`${unseen}\nsetInterval(() => undefined, 1000);`, { "eval": true });
+
+	assert.deepEqual(await loaded, ["src/unseen.ts"]);
+	assert.deepEqual(heard, []);
+	onScreen = ["src/unseen.ts"];
+	reshown();
+
+	while (heard.length === 0) {
+		await setTimeout(10);
+	}
+
+	assert.deepEqual(heard, ["src/unseen.ts made = 1"]);
+	stop();
+	await worker.terminate();
 }

@@ -1,6 +1,6 @@
 import type { Logger } from "@brianjenkins94/util/logger";
 import type * as vscodeApi from "vscode";
-import { onValues, ownEditor } from "../shared/coverage";
+import { onLoaded, ownEditor } from "../shared/coverage";
 
 // (a program the debugger runs: a JavaScript or TypeScript file, not a declaration file)
 const PROGRAM = /(?<!\.d)\.[cm]?[jt]sx?$/u;
@@ -28,8 +28,10 @@ export function installLiveRuns(vscode: typeof vscodeApi, parent: Logger): void 
 	const paged = new Set<string>();
 	let saved: ReturnType<typeof setTimeout> | undefined;
 
-	onValues(`${ownEditor()}:preview-`, function({ file }) {
-		paged.add(`${vscode.workspace.workspaceFolders?.[0]?.uri.path ?? "/workspace"}/${file}`);
+	onLoaded(`${ownEditor()}:preview-`, function(files) {
+		for (const file of files) {
+			paged.add(`${vscode.workspace.workspaceFolders?.[0]?.uri.path ?? "/workspace"}/${file}`);
+		}
 	});
 
 	function stop(path: string): void {

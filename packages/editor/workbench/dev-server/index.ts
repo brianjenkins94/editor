@@ -245,7 +245,7 @@ export function createDevServers(vscode: typeof vscodeApi, hub: Hub, bablr: Babl
 					}
 				}
 			});
-			const unseen = watchPageValues(tag, workspace, (file) => sources.get(file), function(event) {
+			const unseen = watchPageValues(vscode, tag, workspace, (file) => sources.get(file), function(event) {
 				hub.publish(`preview.values.${String(port)}`, event);
 			});
 			const unfollow = hub.subscribe(WORKSPACE_CHANGED, function(data) {

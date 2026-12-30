@@ -245,19 +245,48 @@ export function watchPages(tag: string): { "ran": () => Promise<{ "answers": Rea
 // functions, with the last values of each place in them.
 export interface PageValues { "file": string; "version": string; "calls": LiveCall[]; "values": LiveValue[] }
 
-// Each module's values, as a realm whose name starts with `tag` tells them.
-export function onValues(tag: string, listener: (values: PageValues) => void): () => void {
+type Told = { "realm": string } & (({ "answer": "values" } & PageValues) | { "answer": "loaded"; "files": string[] });
+
+// The files each realm whose name starts with `tag` has loaded, as it says them.
+export function onLoaded(tag: string, listener: (files: string[]) => void): () => void {
 	const channel = new BroadcastChannel(VALUES);
 
-	channel.addEventListener("message", function(event: MessageEvent<PageValues & { "answer": "values"; "realm": string }>) {
-		const { answer, realm, ...values } = event.data;
-
-		if (answer === "values" && realm.startsWith(tag)) {
-			listener(values);
+	channel.addEventListener("message", function({ data }: MessageEvent<Told>) {
+		if (data.answer === "loaded" && data.realm.startsWith(tag)) {
+			listener(data.files);
 		}
 	});
 
 	return function() {
 		channel.close();
+	};
+}
+
+// The values of the files `shown` gives, as each realm whose name starts with `tag` tells them: a page draws and works all
+// the time, and what no one sees of it would keep the editor busy. `reshown` says they've changed, and one shown since is
+// told as it is.
+export function onValues(tag: string, shown: () => string[], listener: (values: PageValues) => void): { "reshown": () => void; "stop": () => void } {
+	const channel = new BroadcastChannel(VALUES);
+	const asking = new BroadcastChannel(CHANNEL);
+	const reshown = (): void => {
+		asking.postMessage({ "ask": "show", "pages": tag, "files": shown() });
+	};
+
+	// (one that starts says what it's loaded, and is told what's shown)
+	const unloaded = onLoaded(tag, reshown);
+
+	channel.addEventListener("message", function({ data }: MessageEvent<Told>) {
+		if (data.answer === "values" && data.realm.startsWith(tag)) {
+			listener(data);
+		}
+	});
+
+	return {
+		"reshown": reshown,
+		"stop": function() {
+			unloaded();
+			channel.close();
+			asking.close();
+		}
 	};
 }

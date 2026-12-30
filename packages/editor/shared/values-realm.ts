@@ -1,29 +1,46 @@
 // What a page's modules saw (F-87): each value as it's made, in its call and its turn of the loops around it. A function
 // keeps its last calls, and a call each place's last values, and no more of either are taken between two tellings, so what
-// runs often costs its page little. Runs in the page, as text (shared/evidence-runtime.ts).
+// runs often costs its page little. It says which files it has, and tells the values of those its editor shows, as each is
+// shown. Runs in the page, as text (shared/evidence-runtime.ts).
 export function valuesRealm({ realm, shown }) {
 	const KEPT_CALLS = 10;
 	const KEPT_VALUES = 20;
 	const TOLD_EVERY_MS = 250;
 	// (not the channel every realm listens to for its coverage: each would be given a copy of all this)
 	const channel = new BroadcastChannel("editor.coverage.values");
+	const asked = new BroadcastChannel("editor.coverage");
+	const known = new Map<string, any>();
 	const changed = new Set<any>();
+	const loaded: string[] = [];
+	let shows = new Set<string>();
 	let telling;
 	let round = 0;
 	let ids = 0;
 	let order = 0;
 
+	function say(message) {
+		try {
+			channel.postMessage({ ...message, "realm": realm });
+		} catch {
+			// (a closed channel tells no one)
+		}
+	}
+
 	function tell() {
+		clearTimeout(telling);
 		telling = undefined;
 		round += 1;
+
+		if (loaded.length > 0) {
+			say({ "answer": "loaded", "files": loaded.splice(0) });
+		}
 
 		for (const { file, version, places, functions, top } of changed) {
 			const calls = functions.flatMap((each) => each.calls);
 
-			try {
-				channel.postMessage({
+			if (shows.has(file)) {
+				say({
 					"answer": "values",
-					"realm": realm,
 					"file": file,
 					"version": version,
 					"calls": calls.map(({ id, of }) => ({ "id": id, "name": of.name, "line": of.line, "at": of.at })),
@@ -34,8 +51,6 @@ export function valuesRealm({ realm, shown }) {
 						...seen
 					].flatMap(([place, { values }]) => values.map((value) => ({ ...places[place], ...value, "call": id })))).toSorted((one, other) => one.order - other.order)
 				});
-			} catch {
-				// (a closed channel tells no one)
 			}
 		}
 
@@ -59,7 +74,29 @@ export function valuesRealm({ realm, shown }) {
 		return from.taken <= most;
 	}
 
-	(channel as unknown as { "unref"?: () => void }).unref?.();
+	for (const each of [channel, asked]) {
+		(each as unknown as { "unref"?: () => void }).unref?.();
+	}
+
+	asked.onmessage = function({ data }) {
+		if (data?.ask !== "show" || !realm.startsWith(data.pages)) {
+			return;
+		}
+
+		const before = shows;
+
+		shows = new Set(data.files);
+
+		for (const file of shows.difference(before)) {
+			if (known.has(file)) {
+				changed.add(known.get(file));
+			}
+		}
+
+		tell();
+	};
+	// (what's shown is asked for before there's any of it to tell)
+	say({ "answer": "loaded", "files": [] });
 	globalThis.addEventListener?.("pagehide", tell);
 
 	return function(file, version, places, functions) {
@@ -70,6 +107,10 @@ export function valuesRealm({ realm, shown }) {
 			"functions": functions.map((each) => ({ ...each, "calls": [], "round": 0, "taken": 0 })),
 			"top": { "id": 0, "seen": new Map(), "loops": [] }
 		};
+
+		known.set(file, module);
+		loaded.push(file);
+		touched(module);
 
 		return {
 			// A function called, or the module itself: what its values are told with, or nothing if they aren't taken.
